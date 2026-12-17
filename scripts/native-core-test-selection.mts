@@ -142,6 +142,12 @@ const nativeRequestEffectHandoffTestFile =
 const nativeCanonicalSavedPolicyTestFile =
   'src/platform_native/client_host/local_saved_policy_canonical_wbtest.mbt';
 
+const nativeCanonicalSavedPolicyReopenTests = new Set([
+  'Native canonical Saved restores the exact accepted SDK policy across close and reopen',
+  'Native canonical Saved preserves authorised Effect compiler evidence and finite policy',
+  'Native canonical Journal reopens preparing intent and refuses a changed commit stop',
+]);
+
 const nativeFiniteEffectPolicyTestFile =
   'src/platform_native/client_host/local_effect_run_policy_wbtest.mbt';
 
@@ -206,8 +212,9 @@ function nativeCoreScopedNamedTimingCase(source: string, name: string | undefine
 
 // The same installed SQLite component is admitted once per process. The
 // retained half uses the first half's closed installation and one test witness.
-export function nativeCoreScopedSavedPolicyPhases({source, index}: Pick<ScopedCase, 'source' | 'index'>) {
-  const both = source === nativeCanonicalSavedPolicyTestFile ||
+export function nativeCoreScopedSavedPolicyPhases({source, index, name}: ScopedCase) {
+  const both = (source === nativeCanonicalSavedPolicyTestFile && name !== undefined &&
+    nativeCanonicalSavedPolicyReopenTests.has(name)) ||
     (source === nativeFiniteEffectPolicyTestFile && (index === 0 || index === 4));
   return both ? ['admit', 'retained'] as const : [undefined] as const;
 }

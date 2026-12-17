@@ -7,7 +7,8 @@ import {basename, dirname, join, resolve} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {nativeCoreTestSelection, portableMoonTestCount, nativeCoreHttpArguments, nativeCoreHttpTestFiles,
   nativeCoreOrdinaryPartitions, nativeCorePartitionProfiles, nativeScopedTestFiles, nativeCoreScopedAllocationProfile,
-  nativeCoreScopedTestEnvironment, nativeCoreScopedBackingPages, nativeCoreCheckpointRequired} from './native-core-test-selection.mjs';
+  nativeCoreScopedTestEnvironment, nativeCoreScopedBackingPages, nativeCoreCheckpointRequired,
+  nativeCoreScopedSavedPolicyPhases} from './native-core-test-selection.mjs';
 import {assertTestExecution} from './test-execution.mjs';
 import {nativeCoreCiPartitions, nativeCoreHostedPartitions} from './ci-core-partitions.mjs';
 
@@ -16,6 +17,25 @@ type CompilerExecution = NonNullable<NonNullable<Parameters<typeof nativeCoreTes
 type NativeProfiles = Parameters<typeof nativeCorePartitionProfiles>[0];
 type PhysicalProfile = NativeProfiles['http'];
 type TimedOptions = Parameters<CompilerExecution>[2];
+
+test('canonical saved policy runs both processes only for tests that reopen the original', () => {
+  const source = 'src/platform_native/client_host/local_saved_policy_canonical_wbtest.mbt';
+  const names = Array.from(readFileSync(new URL('../' + source, import.meta.url), 'utf8')
+    .matchAll(/^test "([^"]+)"/gmu), ([, name]) => name!);
+  const phases = new Map(names.map((name, index) => [name,
+    nativeCoreScopedSavedPolicyPhases({source, name, index: names.length - index})]));
+  assert.deepEqual([...phases].filter(([, runs]) => runs.length === 2).map(([name]) => name), [
+    'Native canonical Saved restores the exact accepted SDK policy across close and reopen',
+    'Native canonical Saved preserves authorised Effect compiler evidence and finite policy',
+    'Native canonical Journal reopens preparing intent and refuses a changed commit stop',
+  ]);
+  assert.deepEqual(phases.get('Native preparation refusal settles only the exact original preparing revision'), [undefined]);
+  const sibling = 'src/platform_native/client_host/local_effect_run_policy_wbtest.mbt';
+  for (const index of [0, 4]) {
+    assert.deepEqual(nativeCoreScopedSavedPolicyPhases({source: sibling, index}), ['admit', 'retained']);
+  }
+  assert.deepEqual(nativeCoreScopedSavedPolicyPhases({source: sibling, index: 1}), [undefined]);
+});
 
 test('Journal metadata original Read selects its scoped allocator without changing sibling profiles', () => {
   const source = 'src/platform_native/client_host/journal_metadata_original_read_physical_scoped_wbtest.mbt';
