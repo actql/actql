@@ -1,21 +1,4 @@
 ///|
-#cfg(target="native")
-fn runtime_member_fixture_root() -> @filesystem.Root {
-  let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
-  @filesystem.open_private_root(path).unwrap()
-}
-
-///|
-#cfg(target="js")
-fn runtime_member_fixture_root() -> @filesystem.Root {
-  let path = create_epoch_test_directory()
-  let opener = @filesystem.managed_local_root_opener(
-    @node_filesystem.node_local_filesystem(),
-  )
-  opener(path, true, 128).unwrap()
-}
-
-///|
 fn runtime_member_writer(
   root : @filesystem.Root,
   name : String,
@@ -31,7 +14,7 @@ fn runtime_member_writer(
 
 ///|
 test "Native Runtime observes binary members and reads exact asset text" {
-  let root = runtime_member_fixture_root()
+  let root = open_private_host_test_root()
   let runtime = local_runtime_empty(None)
   runtime.roots.push(root)
   let binary = runtime_member_writer(
@@ -74,7 +57,7 @@ test "Native Runtime observes binary members and reads exact asset text" {
 
 ///|
 test "Native Runtime refuses missing members and wrong size or mode without accepting a witness" {
-  let root = runtime_member_fixture_root()
+  let root = open_private_host_test_root()
   let runtime = local_runtime_empty(None)
   runtime.roots.push(root)
   let writer = runtime_member_writer(root, "runtime-size-mismatch", b"abc")
@@ -126,7 +109,7 @@ test "Native Runtime refuses missing members and wrong size or mode without acce
 // Independent SHA-256 vectors, not expectations computed by the product Hasher.
 // The binary case crosses sixteen 64 KiB reads, including a final short read.
 test "Native product digest handles empty and chunk-boundary files repeatedly" {
-  let root = runtime_member_fixture_root()
+  let root = open_private_host_test_root()
   let runtime = local_runtime_empty(None)
   runtime.roots.push(root)
   let vectors = [
@@ -186,7 +169,7 @@ test "Native product digest handles empty and chunk-boundary files repeatedly" {
 
 ///|
 test "Native Runtime preserves empty and asset collection limits" {
-  let root = runtime_member_fixture_root()
+  let root = open_private_host_test_root()
   let runtime = local_runtime_empty(None)
   runtime.roots.push(root)
   let empty = runtime_member_writer(root, "shared-digest-empty", b"")
@@ -260,7 +243,7 @@ test "Native Runtime preserves empty and asset collection limits" {
 
 ///|
 test "Native product digest rejects wrong length and digest without witnesses" {
-  let root = runtime_member_fixture_root()
+  let root = open_private_host_test_root()
   let runtime = local_runtime_empty(None)
   runtime.roots.push(root)
   let writer = runtime_member_writer(root, "shared-digest-refused", b"abc")

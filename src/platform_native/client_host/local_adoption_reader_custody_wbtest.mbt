@@ -1,7 +1,6 @@
 ///|
 test "adoption propagates the original rejected Reader carrier without replacing its reason" {
-  let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
-  let root = @filesystem.open_private_root(path).unwrap()
+  let root = open_private_host_test_root()
   let writer = root.create_writer("adoption-read.stage", 32L).unwrap()
   writer.append(b"original\r\n").unwrap()
   let generation = writer.seal("adoption-read.json").unwrap()
@@ -34,8 +33,7 @@ test "adoption propagates the original rejected Reader carrier without replacing
 
 ///|
 test "adoption reads exact bounded bytes and the original generation" {
-  let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
-  let root = @filesystem.open_private_root(path).unwrap()
+  let root = open_private_host_test_root()
   let writer = root.create_writer("adoption-exact.stage", 32L).unwrap()
   let expected = b"e\xcc\x81\r\n\xc3\xa9\n"
   writer.append(expected).unwrap()
@@ -152,8 +150,7 @@ test "unknown Reader retirement keeps the original session lock and never retrie
 
 ///|
 test "adoption byte copies preserve empty exact and cross-chunk bounded originals" {
-  let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
-  let root = @filesystem.open_private_root(path).unwrap()
+  let root = open_private_host_test_root()
   for length in [0, 1, 65535, 65536, 65537, 1048576] {
     let name = "adoption-copy-" + length.to_string()
     let expected = Bytes::makei(length, i => ((i * 37 + 23) % 256).to_byte())
@@ -181,8 +178,7 @@ test "adoption byte copies preserve empty exact and cross-chunk bounded original
 
 ///|
 test "adoption byte copies stay owned after another chunked read and Root close" {
-  let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
-  let root = @filesystem.open_private_root(path).unwrap()
+  let root = open_private_host_test_root()
   let first = Bytes::makei(65537, i => ((i * 19 + 3) % 256).to_byte())
   let second = Bytes::makei(65537, i => ((i * 53 + 201) % 256).to_byte())
   let writers : Array[@filesystem.Writer] = []
