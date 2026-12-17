@@ -34,7 +34,9 @@ test "Native saved wire observed construction preserves DATA and consumes origin
   let (preflight, geometry) = saved_effect_observed_fixture(wire, limits)
   defer @source.cancel_json_source_preflight(preflight)
   let (retained, peak, raw) = saved_effect_wire_construction(geometry).unwrap()
-  assert_true(retained > 0L && peak >= retained && raw > 0L)
+  assert_true(
+    retained > 0L && peak >= retained && test_matches_target_raw_placement(raw),
+  )
   let cursor = saved_effect_admit_preflight(preflight, limits).unwrap()
   let fields = @decode.closed_object(cursor, ["é", "rows"]).unwrap()
   assert_eq(

@@ -1,11 +1,22 @@
 ///|
+// Logical byte costs apply on both targets. A raw span only describes storage
+// in the Native allocator, which the JavaScript target does not use.
+fn test_matches_target_raw_placement(raw : Int64) -> Bool {
+  if @resources.has_managed_allocator_placement() {
+    raw > 0L
+  } else {
+    raw == 0L
+  }
+}
+
+///|
 test "static plan quote controls are retained before any dynamic quote" {
   let mut calls = 0
   let mut retained = 0L
   let result = native_prepare_static_plan_quote_controls((r, e, raw) => {
     calls += 1
     retained = r
-    if r > 0L && e == r && raw > 0L {
+    if r > 0L && e == r && test_matches_target_raw_placement(raw) {
       Err(CapacityExceeded)
     } else {
       Err(CustodyLost)
@@ -42,7 +53,7 @@ test "carrier measurement and issuance quotes keep distinct constructors" {
   }
   let (r, e, raw) = native_static_plan_carrier_measurement_working(data).unwrap()
   assert_eq(r, 0L)
-  assert_true(e > 0L && raw > 0L)
+  assert_true(e > 0L && test_matches_target_raw_placement(raw))
   let codec = native_static_plan_carrier_codec_layout(data, (50, 3, 1)).unwrap()
   assert_eq(codec.retained.owned_utf16_units, 71L)
   assert_true(codec.scratch.owned_wire_bytes > 0L)

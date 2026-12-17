@@ -14,7 +14,7 @@ test "fresh plan funded orchestration preserves exact small plan bytes and stops
       valid_quotes = valid_quotes &&
         retained >= 0L &&
         execution >= retained &&
-        raw > 0L
+        test_matches_target_raw_placement(raw)
       calls += 1
       Ok(())
     }),

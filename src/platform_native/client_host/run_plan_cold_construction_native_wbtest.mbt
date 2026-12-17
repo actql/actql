@@ -81,7 +81,7 @@ test "cold plan admission keeps canonical identity and requires every constructi
     Some(captured.program_cid),
     before_construction=Some((r, e, raw) => {
       calls += 1
-      assert_true(r >= 0L && e >= r && raw > 0L) catch {
+      assert_true(r >= 0L && e >= r && test_matches_target_raw_placement(raw)) catch {
         _ => return Err(Encoding)
       }
       Ok(())
