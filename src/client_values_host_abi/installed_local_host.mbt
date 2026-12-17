@@ -58,6 +58,10 @@ pub fn client_open_installed_local_runtime(
   crypto : @local_crypto.LocalCryptoPrimitives,
   journal_open : @installed_host.NativeLocalJournalOpen,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
+  let crypto = match @local_crypto.bind_local_crypto(crypto) {
+    Ok(library) => library
+    Err(issue) => return Err(Refused(Crypto(issue)))
+  }
   let capture = fn(
     read : @installed_arena.InstalledArenaPinnedLocalRead,
   ) -> InstalledLocalRuntime {
@@ -66,7 +70,7 @@ pub fn client_open_installed_local_runtime(
       connections: @host.ClientLocalConnectionOwner::new(),
       root_opener: @local_filesystem.managed_local_root_opener(filesystem),
       read_effective_account: filesystem.read_effective_account,
-      crypto: @local_crypto.bind_local_crypto(crypto),
+      crypto,
       runtime: None,
       retained: None,
       adoption: None,

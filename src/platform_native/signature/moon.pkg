@@ -38,6 +38,8 @@ options(
     "model_private_evidence_native_wbtest.mbt": [ "native" ],
     "signature_unsupported.mbt": [ "wasm" ],
     "signature_js.mbt": [ "js" ],
+    "local_crypto_unsupported.mbt": [ "not", "js" ],
+    "local_crypto_unsupported_wbtest.mbt": [ "not", "js" ],
     "signature_js_wbtest.mbt": [ "js" ],
     "signature_unsupported_wbtest.mbt": [ "not", "native" ],
   },

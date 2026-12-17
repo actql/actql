@@ -11,7 +11,7 @@ test "managed Host crypto uses the original primitives and authenticates exact b
   let library = bind_local_crypto({
     random: count => Ok(test_random_bytes(count)),
     equal_tag: (left, right) => Ok(test_timing_safe_equal(left, right)),
-  })
+  }).unwrap()
   assert_eq(library.random_bytes(32).unwrap().length(), 32)
 
   let key = Bytes::make(20, b'\x0b')

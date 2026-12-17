@@ -14,6 +14,22 @@ pub(all) enum NativeSignatureIssue {
 }
 
 ///|
+/// The installed environment supplies synchronous entropy and tag comparison.
+/// Admitting these capabilities never generates a key or grants signing access.
+pub(all) struct LocalCryptoPrimitives {
+  random : (Int32) -> Result[Bytes, NativeSignatureIssue]
+  equal_tag : (Bytes, Bytes) -> Result[Bool, NativeSignatureIssue]
+}
+
+///|
+/// Open crypto from the caller's supplied primitives where supported.
+pub fn bind_local_crypto(
+  primitives : LocalCryptoPrimitives,
+) -> Result[Library, NativeSignatureIssue] {
+  bind_local_crypto_backend(primitives)
+}
+
+///|
 /// Both ready and partial receivers remain with the same installed owner until
 /// explicit component and module retirement. This is not an installed profile.
 pub(all) enum NativeCryptoComponentAcquisition {
