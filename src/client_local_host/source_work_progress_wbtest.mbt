@@ -1,0 +1,127 @@
+///|
+fn source_progress_fixture() -> @builtin.ConfiguredComputeHost[
+  @strategy.RunIssue,
+] raise {
+  let prepared = source_free_tasks_original_union()
+  let assets = @publication_host.client_local_product_assets()
+  let contracts = prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  let requirements = prepare_source_free_local_requirements(
+    prepared,
+    contracts,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  let ledger = @resources.create_ledger(requirements.maximum_limits()).unwrap()
+  open_source_free_local_retained_host_on_ledger(
+    prepared,
+    ledger,
+    contracts,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+    requirements=Some(requirements),
+  ).unwrap()
+}
+
+///|
+async test "the original task scope stops selection after a consumer fails" {
+  for blocking in [true, false] {
+    let owner = source_progress_fixture()
+    let original = open_source_free_local_tasks_guarded(owner, 64, 100000, () => {
+      true
+    }).unwrap()
+    let inspected : Array[Int32?] = []
+    let started : Array[Int32] = []
+    let scope = {
+      ..original,
+      prepare_original: expected => {
+        inspected.push(expected)
+        (original.prepare_original)(expected).map(plan => {
+          plan.map(value => {
+            ..value,
+            start_original: () => {
+              started.push(value.index)
+              (value.start_original)().map(task => {
+                if value.index == 1 {
+                  task.map(active => {
+                    ..active,
+                    advance_compute_original: _ => Err(Fenced),
+                  })
+                } else {
+                  task
+                }
+              })
+            },
+          })
+        })
+      },
+    }
+    let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
+    let outcome = if blocking {
+      drive_local_task_execution_scope(scope)
+    } else {
+      drive_scheduled_local_task_execution(scope, 64, authorize, () => 0.0, () => {
+        true
+      })
+      .map(result => result.0)
+      .map_err(error => error.0)
+    }
+    guard outcome is Err(failure) else {
+      fail("a consumer refusal must stop the original DAG")
+    }
+    assert_true(local_values_execution_failure_issue(failure) is Fenced)
+    assert_eq(inspected, [Some(0), Some(1)])
+    assert_eq(started, [0, 1])
+    assert_true(@strategy.captured_task_completed(original.run, 0))
+    assert_false(@strategy.captured_task_completed(original.run, 1))
+  }
+}
+
+///|
+async test "the original task scope rejects an incomplete stopped graph without starting work" {
+  for blocking in [true, false] {
+    let owner = source_progress_fixture()
+    let run = @host_driver.dispatch_driver_run(
+      @builtin.configured_host_driver(owner),
+    )
+    @strategy.stop_captured_dag(run)
+    let work = Ref(0)
+    let finalized = Ref(false)
+    let execute : (Int32) -> Result[Unit, LocalValuesExecutionIssue] = _ => {
+      work.val += 1
+      Ok(())
+    }
+    let scope = open_local_cooperative_task_scope(
+      run,
+      () => true,
+      index => execute(index),
+      () => finalized.val = true,
+      () => true,
+      execute_immediate=execute,
+    )
+    let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
+    let outcome = if blocking {
+      drive_local_task_execution_scope(scope)
+    } else {
+      drive_scheduled_local_task_execution(scope, 64, authorize, () => 0.0, () => {
+        true
+      })
+      .map(_ => ())
+      .map_err(error => error.0)
+    }
+    guard outcome is Err(failure) else {
+      fail("a stopped graph must remain incomplete")
+    }
+    assert_true(
+      local_values_execution_failure_issue(failure) is UnsupportedGraph,
+    )
+    assert_eq(work.val, 0)
+    assert_false(finalized.val)
+  }
+}
