@@ -128,6 +128,25 @@ pub fn NativeLocalJournalCapture::record_local_preparation_refusal_in_original_r
 }
 
 ///|
+pub fn NativeLocalJournalCapture::record_local_source_refusal_in_original_read(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  expected : NativeClientSubmittedIntentRecord,
+  issue : @resources.LedgerIssue,
+  clock : () -> Double,
+) -> Result[Bool, NativeLocalAdoptionIssue] {
+  match native_local_source_installation_problem(issue) {
+    Some(problem) =>
+      self
+      .record_local_preparation_refusal_in_original_read(
+        policy, expected, problem, clock,
+      )
+      .map(_ => true)
+    None => Ok(false)
+  }
+}
+
+///|
 fn NativeClientRunJournal::record_local_preparation_refusal_with_operations(
   self : Self,
   epoch : NativeClientEpochAuthority,

@@ -1506,6 +1506,7 @@ pub fn NativeLocalJournalCapture::read_model_http_configuration_in_original_read
 pub fn NativeLocalJournalCapture::read_saved_submission_original_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, Double) -> Result[Result[@run_publication_host.ClientSavedSubmissionSnapshot?, NativeClientRunJournalIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::record_checked_local_submission(Self, String, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientSubmittedIntent, () -> Double, selection_current? : (() -> Bool)?) -> Result[NativeClientSubmittedIntentRecord, NativeLocalSubmissionRecordIssue]
 pub fn NativeLocalJournalCapture::record_local_preparation_refusal_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmittedIntentRecord, (String, String), () -> Double) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::record_local_source_refusal_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmittedIntentRecord, @physical_resources.LedgerIssue, () -> Double) -> Result[Bool, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::record_submitted_intent_in_original_read(Self, String, String, String, NativeClientSubmissionReference, @run_publication_host.ClientSubmittedIntent, Double) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::recover_expired_effect_review_in_original_read(Self, @publication_store.Store, String, Int64, NativeLocalCheckpointSelection) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::recover_unselected_expired_effect_reviews_in_original_read(Self, @publication_store.Store, String, Int64) -> Unit
@@ -1734,9 +1735,9 @@ pub(all) enum NativeLocalPublisherBindingIssue {
   OriginalOperation(NativeLocalPublisherBindingIssue?, NativeLocalStoreOperationIssue)
 }
 
-pub(all) enum NativeLocalPureRunInputs[Failure] {
-  Values(NativeLocalValuesWorkInputs[Failure])
-  Source((NativeLocalValuesRunDefinition, NativeLocalStoreOperation, @publication_store.Store) -> Result[NativeLocalResidentSourceEntry, Failure], (async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> @host.CooperativeComputeObservation noraise)?, (Result[NativeClientSourceWork, NativeClientSourceWorkIssue]) -> Unit)
+pub(all) struct NativeLocalPureRunInputs[Failure] {
+  values : NativeLocalValuesWorkInputs[Failure]?
+  source : NativeLocalSourceWorkInputs[Failure]?
 }
 
 pub(all) enum NativeLocalReadBindingIssue {
@@ -2069,6 +2070,12 @@ pub(all) enum NativeLocalSourceSavePreparationIssue {
   ResultContexts(NativeClientSourcePublicationIssue)
   PublicationService(NativeClientSourcePublicationIssue)
   Prepare(NativeClientSourcePublicationIssue)
+}
+
+pub(all) struct NativeLocalSourceWorkInputs[Failure] {
+  prepare : (NativeLocalValuesRunDefinition, NativeLocalStoreOperation, @publication_store.Store) -> Result[NativeLocalResidentSourceEntry, Failure]
+  compute : (async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> @host.CooperativeComputeObservation noraise)?
+  retain_work : (Result[NativeClientSourceWork, NativeClientSourceWorkIssue]) -> Unit
 }
 
 type NativeLocalStoreOperation

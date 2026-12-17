@@ -93,18 +93,15 @@ async fn local_run_pure(
               admitted.definition,
             )
             is Err(issue) {
-            if @local_host.native_local_source_installation_problem(issue)
-              is Some(problem) {
-              if selection.capture.record_local_preparation_refusal_in_original_read(
-                  policy,
-                  original,
-                  problem,
-                  () => @env.now().to_double(),
-                )
-                is Err(problem_write) {
-                local_report_submission_failure(problem_write)
-                stop("LocalSubmissionAcceptanceUnknown")
-              }
+            if selection.capture.record_local_source_refusal_in_original_read(
+                policy,
+                original,
+                issue,
+                () => @env.now().to_double(),
+              )
+              is Err(problem_write) {
+              local_report_submission_failure(problem_write)
+              stop("LocalSubmissionAcceptanceUnknown")
             }
             stop("LocalSourceCaptureCapacityUnavailable")
           }
@@ -301,38 +298,38 @@ async fn local_run_pure(
         }
       },
     },
-    if resident {
-      Source(
-        (accepted, operation, store) => {
-          Ok(
-            selection.prepare_resident_source_entry(
-              business,
-              settings,
-              request,
-              prepared,
-              accepted,
-              operation,
-              store,
-              selection.configuration.settings.state_parent,
-            ),
-          ) catch {
-            ClientStop(_) as issue => Err(issue)
-          }
-        },
-        None,
-        opened => {
-          match opened {
-            Ok(work) => business.resident_work = Some(work)
-            Err(Open(_, cleanup)) => business.resident_failure = Some(cleanup)
-            Err(_) => ()
-          }
-        },
-      )
-    } else {
-      let installed = run.source_free.unwrap_or_else(() => {
-        stop("LocalValuesInstallationRequired")
-      })
-      Values({
+    {
+      source: if resident {
+        Some({
+          prepare: (accepted, operation, store) => {
+            Ok(
+              selection.prepare_resident_source_entry(
+                business,
+                settings,
+                request,
+                prepared,
+                accepted,
+                operation,
+                store,
+                selection.configuration.settings.state_parent,
+              ),
+            ) catch {
+              ClientStop(_) as issue => Err(issue)
+            }
+          },
+          compute: None,
+          retain_work: opened => {
+            match opened {
+              Ok(work) => business.resident_work = Some(work)
+              Err(Open(_, cleanup)) => business.resident_failure = Some(cleanup)
+              Err(_) => ()
+            }
+          },
+        })
+      } else {
+        None
+      },
+      values: run.source_free.map(installed => {
         result_policy_cid: installed.result_policy_cid,
         result_policy_wire: installed.result_policy_wire,
         installed_contracts: selection.installed_contracts,
@@ -356,7 +353,7 @@ async fn local_run_pure(
             Err(failure) => business.values_failure = Some(failure)
           }
         },
-      })
+      }),
     },
   )
   match saved {

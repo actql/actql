@@ -722,8 +722,15 @@ async fn InstalledLocalSubmission::run_pure(
         }
       })
     }
-    let (assets, contracts, source_capture) = match selected {
-      Values(_) => {
+    let prepared_inputs : (
+      @client.ClientInstalledSequenceContracts,
+      (
+        @installed_host.NativeLocalResidentSourceSettings,
+        Array[@installed_host.NativeLocalCooperativeResidentSourceInstallation],
+      )?,
+      @installed_host.NativeLocalPureRunInputs[InstalledLocalSubmissionIssue],
+    ) = match selected {
+      Values(requirements) => {
         let (assets, contracts) = match
           journal.runtime_submission_assets_in_original_read(
             reference, preparation, 1000,
@@ -733,11 +740,34 @@ async fn InstalledLocalSubmission::run_pure(
           Ok(Pending(None)) => return Err(Environment)
           Err(issue) => return Err(Journal(issue))
         }
-        (assets, contracts, None)
+        let inputs : @installed_host.NativeLocalValuesWorkInputs[
+          InstalledLocalSubmissionIssue,
+        ] = {
+          result_policy_cid: "sha256:" +
+          @sha.hex(@utf8.encode(assets.result_policy)),
+          result_policy_wire: assets.result_policy,
+          installed_contracts: contracts,
+          values_body: assets.values,
+          fragment_body: Some(assets.fragment),
+          ordered_body: assets.ordered,
+          requirements: Some(requirements),
+          borrow_managed: () => {
+            guard self.managed is Some(managed) else {
+              return Err(Configuration)
+            }
+            Ok(Some(managed))
+          },
+          retain_work: opened => {
+            match opened {
+              Ok(work) => self.work = Some(work)
+              Err(issue) => self.work_failure = Some(issue)
+            }
+          },
+        }
+        (contracts, None, { values: Some(inputs), source: None, })
       }
       Resident(source) => {
-        guard runtime.installed_assets() is Ok((assets, _)) &&
-          journal.managed_root_path_in_original_read() is Ok(Some(root)) else {
+        guard journal.managed_root_path_in_original_read() is Ok(Some(root)) else {
           return Err(Environment)
         }
         let (configuration, installations) = require_installed_local_submission(
@@ -748,14 +778,47 @@ async fn InstalledLocalSubmission::run_pure(
           )
           .map_err(issue => SourceWork(issue)),
         )
+        let inputs : @installed_host.NativeLocalSourceWorkInputs[
+          InstalledLocalSubmissionIssue,
+        ] = {
+          prepare: (run, operation, _) => {
+            guard self.managed is Some(managed) else {
+              return Err(Configuration)
+            }
+            host
+            .prepare_original_cooperative_resident_source_work(
+              operation,
+              principal,
+              connection,
+              request,
+              prepared,
+              run.compiled,
+              run.definition,
+              managed,
+              configuration,
+              installations,
+            )
+            .map_err(issue => SourceWork(issue))
+          },
+          compute: Some(
+            @duckdb_node.node_installed_cooperative_compute(physical.compute),
+          ),
+          retain_work: opened => {
+            match opened {
+              Ok(work) => self.source_work = Some(work)
+              Err(Open(_, failure)) => self.source_failure = Some(failure)
+              Err(_) => ()
+            }
+          },
+        }
         (
-          assets,
           source.settings.installed_contracts,
-          Some((source.settings, configuration, installations)),
+          Some((source.settings, installations)),
+          { values: None, source: Some(inputs), },
         )
       }
     }
-    let policy_cid = "sha256:" + @sha.hex(@utf8.encode(assets.result_policy))
+    let (contracts, source_adoption, inputs) = prepared_inputs
     let selection : @installed_host.NativeLocalValuesRunSelection = {
       reference,
       attempt: submitted.attempt,
@@ -773,7 +836,7 @@ async fn InstalledLocalSubmission::run_pure(
       issue_time: observed_at,
       clock: () => @env.now().to_double(),
       publication_time: () => {
-        if source_capture is Some(_) {
+        if source_adoption is Some(_) {
           @values.epoch_milliseconds_timestamp(
             @env.now().reinterpret_as_int64(),
           ).unwrap_or(observed_at)
@@ -789,9 +852,9 @@ async fn InstalledLocalSubmission::run_pure(
           journal,
           contracts,
           request,
-          source_capture.map(value => (prepared, value.0, value.2)),
+          source_adoption.map(value => (prepared, value.0, value.1)),
         )
-        .map(managed => source_capture.map(_ => managed))
+        .map(managed => source_adoption.map(_ => managed))
       },
       observe: observe_accepted,
       selection_current: None,
@@ -865,83 +928,20 @@ async fn InstalledLocalSubmission::run_pure(
         }
       },
     }
-    let inputs : @installed_host.NativeLocalPureRunInputs[
-      InstalledLocalSubmissionIssue,
-    ] = match (selected, source_capture) {
-      (Resident(_), Some((_, configuration, installations))) =>
-        Source(
-          (run, operation, _) => {
-            guard self.managed is Some(managed) else {
-              return Err(Configuration)
-            }
-            host
-            .prepare_original_cooperative_resident_source_work(
-              operation,
-              principal,
-              connection,
-              request,
-              prepared,
-              run.compiled,
-              run.definition,
-              managed,
-              configuration,
-              installations,
-            )
-            .map_err(issue => SourceWork(issue))
-          },
-          Some(
-            @duckdb_node.node_installed_cooperative_compute(physical.compute),
-          ),
-          opened => {
-            match opened {
-              Ok(work) => self.source_work = Some(work)
-              Err(Open(_, failure)) => self.source_failure = Some(failure)
-              Err(_) => ()
-            }
-          },
-        )
-      (Values(requirements), None) =>
-        Values({
-          result_policy_cid: policy_cid,
-          result_policy_wire: assets.result_policy,
-          installed_contracts: contracts,
-          values_body: assets.values,
-          fragment_body: Some(assets.fragment),
-          ordered_body: assets.ordered,
-          requirements: Some(requirements),
-          borrow_managed: () => {
-            guard self.managed is Some(managed) else {
-              return Err(Configuration)
-            }
-            Ok(Some(managed))
-          },
-          retain_work: opened => {
-            match opened {
-              Ok(work) => self.work = Some(work)
-              Err(issue) => self.work_failure = Some(issue)
-            }
-          },
-        })
-      _ => return Err(Configuration)
-    }
     let result = journal.run_original_local_work(
       host, policy, prepared, selection, ports, inputs,
     )
     match result {
-      Err(SourceInstallationCapacity(issue)) => {
-        guard @installed_host.native_local_source_installation_problem(issue)
-          is Some(problem) else {
-          return result
-        }
+      Err(SourceInstallationCapacity(issue)) =>
         journal
-        .record_local_preparation_refusal_in_original_read(
-          policy,
-          original,
-          problem,
-          () => @env.now().to_double(),
-        )
+        .record_local_source_refusal_in_original_read(policy, original, issue, () => {
+          @env.now().to_double()
+        })
         .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-        .bind(_ => {
+        .bind(recorded => {
+          if !recorded {
+            return result
+          }
           installed_local_observe_accepted_reply(
             journal,
             policy,
@@ -958,7 +958,6 @@ async fn InstalledLocalSubmission::run_pure(
             }
           })
         })
-      }
       _ => result
     }
   } catch {

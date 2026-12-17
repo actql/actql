@@ -418,19 +418,27 @@ pub(all) struct NativeLocalValuesWorkInputs[Failure] {
 }
 
 ///|
-/// The existing request admits the prepared inputs and lends physical
-/// operations. Only the Host opens, advances and publishes the original Work.
-pub(all) enum NativeLocalPureRunInputs[Failure] {
+/// The installed Source capability supplies physical work and retains its handles.
+pub(all) struct NativeLocalSourceWorkInputs[Failure] {
+  prepare : (
+    NativeLocalValuesRunDefinition,
+    NativeLocalStoreOperation,
+    @publication_store.Store,
+  ) -> Result[NativeLocalResidentSourceEntry, Failure]
+  compute : @resident.ResidentCooperativeCompute?
+  retain_work : (Result[NativeClientSourceWork, NativeClientSourceWorkIssue]) -> Unit
+}
+
+///|
+pub(all) struct NativeLocalPureRunInputs[Failure] {
+  values : NativeLocalValuesWorkInputs[Failure]?
+  source : NativeLocalSourceWorkInputs[Failure]?
+}
+
+///|
+priv enum NativeLocalPureWork[Failure] {
   Values(NativeLocalValuesWorkInputs[Failure])
-  Source(
-    (
-      NativeLocalValuesRunDefinition,
-      NativeLocalStoreOperation,
-      @publication_store.Store,
-    ) -> Result[NativeLocalResidentSourceEntry, Failure],
-    @resident.ResidentCooperativeCompute?,
-    (Result[NativeClientSourceWork, NativeClientSourceWorkIssue]) -> Unit,
-  )
+  Source(NativeLocalResidentSourceEntry, NativeLocalSourceWorkInputs[Failure])
 }
 
 ///|
@@ -443,19 +451,29 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
   ports : NativeLocalValuesRunPorts[Output, Failure],
   inputs : NativeLocalPureRunInputs[Failure],
 ) -> Result[Output, Failure] noraise {
-  let result_policy : NativeLocalCompiledRunPolicy = match inputs {
-    Values(values) =>
-      OrdinaryValues(values.result_policy_cid, values.result_policy_wire)
-    Source(_, _, _) => Source
-  }
-  let prepare = (run, operation, store) => {
-    match inputs {
-      Values(_) => Ok(None)
-      Source(prepare, _, _) =>
-        prepare(run, operation, store).map(entry => Some(entry))
+  let (result_policy, prepare) = if @host.prepared_client_has_checked_sources(
+      prepared,
+    ) {
+    guard inputs.source is Some(source) else {
+      return Err((ports.refuse)(Publication(SourceGeometry)))
     }
+    let prepare = (run, operation, store) => {
+      (source.prepare)(run, operation, store).map(entry => {
+        NativeLocalPureWork::Source(entry, source)
+      })
+    }
+    (NativeLocalCompiledRunPolicy::Source, prepare)
+  } else {
+    guard inputs.values is Some(values) else {
+      return Err((ports.refuse)(CompiledRun(ResultPolicyUnavailable)))
+    }
+    let prepare = (_, _, _) => Ok(NativeLocalPureWork::Values(values))
+    (
+      OrdinaryValues(values.result_policy_cid, values.result_policy_wire),
+      prepare,
+    )
   }
-  let (run, accepted, operation, store, publisher, entry) = match
+  let (run, accepted, operation, store, publisher, work) = match
     self.prepare_original_local_pure_run(
       host, policy, prepared, selection, result_policy, ports, prepare,
     ) {
@@ -464,7 +482,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
       (run, accepted, operation, store, publisher, entry)
     Err(issue) => return Err(issue)
   }
-  let saved = match inputs {
+  let saved = match work {
     Values(physical) =>
       self.publish_original_local_values(
         host,
@@ -481,10 +499,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         ports.retain,
         issue => (ports.refuse)(Publication(issue)),
       )
-    Source(_, compute, retain_work) => {
-      guard entry is Some(entry) else {
-        return Err((ports.refuse)(Publication(SourceGeometry)))
-      }
+    Source(entry, source) => {
       let authoring = match (ports.authoring)() {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -501,8 +516,8 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         selection.attempt,
         authoring,
         ports.publication_time,
-        compute,
-        retain_work,
+        source.compute,
+        source.retain_work,
         ports.retain,
       )
       .map_err(issue => (ports.refuse)(Publication(issue)))
