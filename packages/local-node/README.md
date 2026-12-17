@@ -1,5 +1,36 @@
 # Installed Local Node Host
 
+## Share a Local Host in one process
+
+Open a Host with `openLocalHost(options)` and call `host.connect()` for each
+consumer. Every Client uses the installation selected when the Host opened.
+Close each Client separately, then close the Host. A close while Clients are
+still open reports `ClientCleanupPending` and can be retried.
+
+```js
+import {openLocalHost} from '@actql/local-node';
+
+const host = await openLocalHost({mode: 'local', installation: {directory: './.actql'}});
+try {
+  const app = await host.connect();
+  try {
+    const inspector = await host.connect();
+    try {
+      // Use app and inspector as independent SDK Clients.
+    } finally {
+      await inspector.close();
+    }
+  } finally {
+    await app.close();
+  }
+} finally {
+  await host.close();
+}
+```
+
+Pass a Client to Explorer's `startExplorer({client})` to use the same Host.
+Close the Explorer gateway before closing the Client that it borrows.
+
 ## Public helper imports
 
 `@actql/local-node/observation` exposes `createHostObservationConnection` and

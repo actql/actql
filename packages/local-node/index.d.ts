@@ -127,10 +127,20 @@ export type HostInstallation = Readonly<{
   retainedRelationOutput?: boolean;
   observation?: HostObservationConnection;
 }>;
-export declare function connect(options: Readonly<{
+type LocalConnectionOptions = Readonly<{
   mode: 'local'; owner?: 'local'; runtime?: 'embedded'; durability?: 'volatile' | 'durable';
   consentRefs?: readonly string[]; profile?: string; installation?: HostInstallation;
-}>): Promise<Client>;
+}>;
+export declare function connect(options: LocalConnectionOptions): Promise<Client>;
+
+export interface LocalHost {
+  /** Open an independent Client using this Host's installed authority and settings. */
+  connect(): Promise<Client>;
+  /** Close the Host after all its Clients have closed. A refused close can be retried. */
+  close(): Promise<void>;
+}
+/** Open one process-local Host and explicitly share it with multiple Clients. */
+export declare function openLocalHost(options: LocalConnectionOptions): Promise<LocalHost>;
 /** Configure SDK-free generation for one protected Local Host deployment. Supply the
  * returned callback as installation.llm.transport. */
 export declare function createHttpChatProvider(options: HttpChatProviderOptions):

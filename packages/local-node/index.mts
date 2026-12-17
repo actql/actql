@@ -1,4 +1,4 @@
-import {connectSharedLocal} from './shared-local-host.mjs';
+import {connectSharedLocal, openSharedLocalHost} from './shared-local-host.mjs';
 import {ClientError} from '@actql/sdk';
 import {createRequire} from 'node:module';
 export {createInstalledConnectorTable} from './adapters/host-node/installed-connectors.mjs';
@@ -37,10 +37,19 @@ export async function publishEffect(options?: PublishEffectOptions) {
   return publishInstalledEffect(options);
 }
 
-export function connect(options: ConnectOptions) {
+function validateLocalMode(options: ConnectOptions) {
   const mode = options?.mode, owner = options?.owner;
   if (mode !== 'local' || owner !== undefined && owner !== 'local') {
     throw new ClientError('LocalHybridUnavailable');
   }
+}
+
+export function connect(options: ConnectOptions) {
+  validateLocalMode(options);
   return connectSharedLocal(options);
+}
+
+export function openLocalHost(options: ConnectOptions) {
+  validateLocalMode(options);
+  return openSharedLocalHost(options);
 }

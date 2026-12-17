@@ -16,16 +16,18 @@ type HostPort = {
   clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
     profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown): MoonResult<unknown>;
   clientCloseInstalledLocalRuntime(host: unknown): MoonResult<unknown>;
-  clientInstalledLocalConnect(host: unknown, workspace: string, now: number): MoonResult<string>;
-  clientInstalledLocalSubmit(host: unknown, request: string, now: number,
+  clientAcquireInstalledLocalSdk(host: unknown, ownsRuntime: boolean): MoonResult<unknown>;
+  clientSealInstalledLocalSdk(lease: unknown): void;
+  clientInstalledLocalConnect(lease: unknown, workspace: string, now: number): MoonResult<string>;
+  clientInstalledLocalSubmit(lease: unknown, request: string, now: number,
     read: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBRead']>,
     compute: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBCompute']>): Promise<MoonResult<string>>;
-  clientInstalledLocalLookupSubmission(host: unknown, request: string, now: number): MoonResult<string, string>;
-  clientInstalledLocalAttach(host: unknown, request: string): MoonResult<string>;
-  clientInstalledLocalRead(host: unknown, request: string,
+  clientInstalledLocalLookupSubmission(lease: unknown, request: string, now: number): MoonResult<string, string>;
+  clientInstalledLocalAttach(lease: unknown, request: string): MoonResult<string>;
+  clientInstalledLocalRead(lease: unknown, request: string,
     write: (bytes: Uint8Array) => Promise<boolean>, finish: () => Promise<boolean>,
     now: () => number, cancelled: () => boolean): Promise<MoonResult<void>>;
-  clientCloseInstalledLocalSdk(host: unknown): Promise<MoonResult<void>>;
+  clientCloseInstalledLocalSdk(lease: unknown): Promise<MoonResult<void>>;
 };
 type LocalIo = {
   nodeLocalFilesystem(): unknown;
@@ -39,7 +41,7 @@ function requireHostReply<T>(reply: MoonResult<T>, code: string): T {
   throw new ClientError(code, {cause: reply._0});
 }
 
-export async function connectSharedLocal(options: Options) {
+async function openInstalledLocalHost(options: Options, ownedByClient: boolean) {
   const runtime = new URL('./_build/native/local-runtime/', import.meta.url);
   const core = new URL('./_build/js/release/build/client_values_host_abi/client_values_host_abi.js',
     import.meta.url);
@@ -62,42 +64,51 @@ export async function connectSharedLocal(options: Options) {
   const original = requireHostReply(host.clientOpenInstalledLocalSdk(fileURLToPath(runtime).replace(/\/$/u, ''),
     artifact, directory, homedir(), selected._0, io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeLocalJournal),
     'LocalHostOpeningUnavailable');
-  try {
-    const {mode, runtime, durability, consentRefs} = options;
+  const {mode, runtime: executionRuntime, durability, consentRefs} = options;
+  const connectionOptions = {mode, owner: 'local' as const, runtime: executionRuntime, durability, consentRefs};
+  function closeHost() {
+    requireHostReply(host.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
+  }
+
+  async function connect(...options: []) {
+    if (options.length !== 0) throw new ClientError('InvalidConnectionOptions');
+    const lease = requireHostReply(host.clientAcquireInstalledLocalSdk(original, ownedByClient), 'ClientConnectionDenied');
+    const lifetime = new AbortController();
     let maxRowBytes: number;
-    return await connectInProcess({mode, owner: 'local', runtime, durability, consentRefs}, {
+    const port: Parameters<typeof connectInProcess>[1] = {
       async perform(operation, request, signal) {
         if (operation === 'connect') {
-          const reply = host.clientInstalledLocalConnect(original, request.connection.workspaceId ?? '', Date.now());
+          const reply = host.clientInstalledLocalConnect(lease, request.connection.workspaceId ?? '', Date.now());
           const profile = JSON.parse(requireHostReply(reply, 'ClientConnectionDenied'));
           maxRowBytes = profile.limits.maxRowWireBytes;
           return profile;
         }
         if (operation === 'submit-intent') {
+          const pending = signal === undefined ? lifetime.signal : AbortSignal.any([signal, lifetime.signal]);
           const load = async () => {
             const runtime: DuckDB = await import(duckdb.href);
             return (await runtime.loadDuckDBNativeRuntime()).host;
           };
-          const reply = await host.clientInstalledLocalSubmit(original, JSON.stringify(request), Date.now(),
+          const reply = await host.clientInstalledLocalSubmit(lease, JSON.stringify(request), Date.now(),
             limits => async (...args) =>
-              (await load()).bindCooperativeDuckDBRead(JSON.parse(limits), signal)(...args),
+              (await load()).bindCooperativeDuckDBRead(JSON.parse(limits), pending)(...args),
             limits => async (...args) =>
-              (await load()).bindCooperativeDuckDBCompute(JSON.parse(limits), signal)(...args));
+              (await load()).bindCooperativeDuckDBCompute(JSON.parse(limits), pending)(...args));
           return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
         }
         if (operation === 'lookup-submission') {
           signal?.throwIfAborted();
-          const reply = host.clientInstalledLocalLookupSubmission(original, JSON.stringify(request), Date.now());
+          const reply = host.clientInstalledLocalLookupSubmission(lease, JSON.stringify(request), Date.now());
           if (reply.$tag === 0) throw new ClientError(reply._0);
           return JSON.parse(reply._0);
         }
         if (operation === 'attach') {
-          const reply = host.clientInstalledLocalAttach(original, JSON.stringify(request));
+          const reply = host.clientInstalledLocalAttach(lease, JSON.stringify(request));
           return JSON.parse(requireHostReply(reply, 'RunAccessDenied'));
         }
         if (operation === 'read') {
           return authorizedLocalResultFrames(async (input, sink, deliverySignal) => {
-            const reply = await host.clientInstalledLocalRead(original, JSON.stringify(input),
+            const reply = await host.clientInstalledLocalRead(lease, JSON.stringify(input),
               async bytes => {
                 try { await sink.write(bytes); return true; } catch { return false; }
               },
@@ -110,12 +121,30 @@ export async function connectSharedLocal(options: Options) {
         }
         throw new ClientError('ClientExecutionProfileUnsupported');
       },
-      async close() {
-        requireHostReply(await host.clientCloseInstalledLocalSdk(original), 'ClientDispatchCleanupPending');
+      seal() {
+        host.clientSealInstalledLocalSdk(lease);
+        lifetime.abort();
       },
-    });
-  } catch (cause) {
-    requireHostReply(host.clientCloseInstalledLocalRuntime(original), 'ClientDispatchCleanupPending');
-    throw cause;
+      async close() {
+        requireHostReply(await host.clientCloseInstalledLocalSdk(lease), 'ClientDispatchCleanupPending');
+      },
+    };
+    try {
+      return await connectInProcess(connectionOptions, port);
+    } catch (cause) {
+      port.seal?.();
+      await port.close?.();
+      throw cause;
+    }
   }
+  return Object.freeze({connect, async close() {closeHost();}});
+}
+
+export function openSharedLocalHost(options: Options) {
+  return openInstalledLocalHost(options, false);
+}
+
+export async function connectSharedLocal(options: Options) {
+  const host = await openInstalledLocalHost(options, true);
+  return host.connect();
 }

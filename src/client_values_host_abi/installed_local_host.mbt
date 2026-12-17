@@ -13,6 +13,7 @@ pub(all) struct InstalledLocalRuntimeSelection {
 ///|
 struct InstalledLocalRuntime {
   read : @installed_arena.InstalledArenaPinnedLocalRead
+  connections : @host.ClientLocalConnectionOwner
   root_opener : @local_filesystem.LocalRootOpener
   read_effective_account : (Bytes) -> Int32
   crypto : @local_crypto.Library
@@ -61,6 +62,7 @@ pub fn client_open_installed_local_runtime(
   ) -> InstalledLocalRuntime {
     {
       read,
+      connections: @host.ClientLocalConnectionOwner::new(),
       root_opener: @local_filesystem.managed_local_root_opener(filesystem),
       read_effective_account: filesystem.read_effective_account,
       crypto: @local_crypto.bind_local_crypto(crypto),
@@ -157,6 +159,9 @@ fn InstalledLocalRuntime::open(
 pub fn client_close_installed_local_runtime(
   original : InstalledLocalRuntime,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  guard original.connections.begin_close() else {
+    return Err(Adoption(OriginalResourceScopePending))
+  }
   if original.saved_read is Some(_) {
     return Err(SavedRead(ReadPending))
   }
@@ -187,6 +192,32 @@ pub fn client_close_installed_local_runtime(
     Ok(_) => ()
   }
   original.read.close().map_err(issue => Read(issue))
+}
+
+///|
+struct InstalledLocalSdkLease {
+  original : InstalledLocalRuntime
+  connection : @host.ClientLocalConnectionLease
+  owns_runtime : Bool
+}
+
+///|
+#export_name("clientAcquireInstalledLocalSdk")
+pub fn client_acquire_installed_local_sdk(
+  original : InstalledLocalRuntime,
+  owns_runtime : Bool,
+) -> Result[InstalledLocalSdkLease, InstalledLocalRuntimeIssue] {
+  guard original.journal is Some(_) &&
+    original.connections.connect() is Some(connection) else {
+    return Err(Adoption(Closed))
+  }
+  Ok({ original, connection, owns_runtime, })
+}
+
+///|
+#export_name("clientSealInstalledLocalSdk")
+pub fn client_seal_installed_local_sdk(lease : InstalledLocalSdkLease) -> Unit {
+  lease.connection.seal()
 }
 
 ///|
@@ -261,11 +292,13 @@ pub fn client_open_installed_local_sdk(
 ///|
 #export_name("clientInstalledLocalConnect")
 pub fn client_installed_local_connect(
-  original : InstalledLocalRuntime,
+  lease : InstalledLocalSdkLease,
   workspace : String,
   now : Double,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  guard original.journal is Some(journal) && original.runtime is Some(runtime) else {
+  let original = lease.original
+  guard lease.connection.is_open() &&
+    original.journal is Some(journal) && original.runtime is Some(runtime) else {
     return Err(Adoption(Closed))
   }
   let connected = journal.with_original_read(_ => {

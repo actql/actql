@@ -52,10 +52,12 @@ fn installed_local_adopted_run(
 ///|
 #export_name("clientInstalledLocalAttach")
 pub fn client_installed_local_attach(
-  original : InstalledLocalRuntime,
+  lease : InstalledLocalSdkLease,
   wire : String,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  guard original.journal is Some(journal) && original.submission is None else {
+  let original = lease.original
+  guard lease.connection.is_open() &&
+    original.journal is Some(journal) && original.submission is None else {
     return Err(Adoption(Closed))
   }
   let parsed = @json.parse(wire) catch {
@@ -86,6 +88,7 @@ pub fn client_installed_local_attach(
 
 ///|
 priv struct InstalledLocalSavedRead {
+  connection : @host.ClientLocalConnectionLease
   publication_store : InstalledLocalStoreAccess
   mut running : Bool
   mut terminal : (async () -> Bool)?
@@ -263,7 +266,7 @@ async fn InstalledLocalSavedReadSelection::deliver(
 ///|
 #export_name("clientInstalledLocalRead")
 pub fn client_installed_local_read(
-  original : InstalledLocalRuntime,
+  lease : InstalledLocalSdkLease,
   wire : String,
   write_chunk : (Bytes) -> @js_async.Promise[Bool],
   finish_sink : () -> @js_async.Promise[Bool],
@@ -271,7 +274,9 @@ pub fn client_installed_local_read(
   cancelled : () -> Bool,
 ) -> @js_async.Promise[Result[Unit, InstalledLocalRuntimeIssue]] {
   @js_async.Promise::from_async(() => {
-    guard original.journal is Some(journal) &&
+    let original = lease.original
+    guard lease.connection.is_open() &&
+      original.journal is Some(journal) &&
       original.runtime is Some(runtime) &&
       original.submission is None &&
       original.saved_read is None else {
@@ -281,6 +286,7 @@ pub fn client_installed_local_read(
       _ => return Err(Adoption(InvalidInput))
     }
     let read : InstalledLocalSavedRead = {
+      connection: lease.connection,
       publication_store: local_store_access(),
       running: true,
       terminal: None,
@@ -311,10 +317,13 @@ pub fn client_installed_local_read(
 ///|
 #export_name("clientCloseInstalledLocalSdk")
 pub fn client_close_installed_local_sdk(
-  original : InstalledLocalRuntime,
+  lease : InstalledLocalSdkLease,
 ) -> @js_async.Promise[Result[Unit, InstalledLocalRuntimeIssue]] {
   @js_async.Promise::from_async(() => {
-    if original.saved_read is Some(read) {
+    let original = lease.original
+    lease.connection.seal()
+    if original.saved_read is Some(read) &&
+      physical_equal(read.connection, lease.connection) {
       if read.running {
         return Err(SavedRead(ReadPending))
       }
@@ -329,6 +338,18 @@ pub fn client_close_installed_local_sdk(
         Ok(_) => original.saved_read = None
       }
     }
-    client_close_installed_local_runtime(original)
+    if original.submission is Some(submission) &&
+      physical_equal(submission.connection, lease.connection) {
+      match submission.close() {
+        Err(issue) => return Err(Submission(issue))
+        Ok(_) => original.submission = None
+      }
+    }
+    lease.connection.release()
+    if lease.owns_runtime {
+      client_close_installed_local_runtime(original)
+    } else {
+      Ok(())
+    }
   })
 }

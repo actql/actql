@@ -93,11 +93,13 @@ fn installed_local_preparation_failed_outcome(
 ///|
 #export_name("clientInstalledLocalLookupSubmission")
 pub fn client_installed_local_lookup_submission(
-  original : InstalledLocalRuntime,
+  lease : InstalledLocalSdkLease,
   wire : String,
   now : Double,
 ) -> Result[String, String] {
-  guard original.journal is Some(journal) && original.submission is None else {
+  let original = lease.original
+  guard lease.connection.is_open() &&
+    original.journal is Some(journal) && original.submission is None else {
     return Err("ClientConnectionDenied")
   }
   let parsed = @json.parse(wire) catch {

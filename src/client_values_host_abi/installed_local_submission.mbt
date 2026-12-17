@@ -23,6 +23,7 @@ priv struct InstalledLocalSourcePorts {
 
 ///|
 priv struct InstalledLocalSubmission {
+  connection : @host.ClientLocalConnectionLease
   scope : @installed_arena.InstalledLocalRequestScope[
     InstalledLocalSubmissionInput,
   ]
@@ -1075,25 +1076,27 @@ fn InstalledLocalSubmission::open_values_work(
 ///|
 #export_name("clientInstalledLocalSubmit")
 pub fn client_installed_local_submit(
-  original : InstalledLocalRuntime,
+  lease : InstalledLocalSdkLease,
   wire : String,
   now : Double,
   read : @duckdb_node.NodeInstalledCooperativeSourceRead,
   compute : @duckdb_node.NodeInstalledCooperativeCompute,
 ) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]] {
   @js_async.Promise::from_async(() => {
-    submit_installed_local(original, wire, now, { read, compute, })
+    submit_installed_local(lease, wire, now, { read, compute, })
   })
 }
 
 ///|
 async fn submit_installed_local(
-  original : InstalledLocalRuntime,
+  lease : InstalledLocalSdkLease,
   wire : String,
   now : Double,
   physical : InstalledLocalSourcePorts,
 ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
-  guard original.journal is Some(journal) &&
+  let original = lease.original
+  guard lease.connection.is_open() &&
+    original.journal is Some(journal) &&
     original.runtime is Some(runtime) &&
     original.submission is None else {
     return Err(Adoption(Closed))
@@ -1160,6 +1163,7 @@ async fn submit_installed_local(
         return Err(Configuration)
       }
       let submission : InstalledLocalSubmission = {
+        connection: lease.connection,
         scope: request_scope,
         parent: None,
         body: None,

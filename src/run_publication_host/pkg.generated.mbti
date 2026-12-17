@@ -6993,6 +6993,16 @@ pub(all) enum ClientLocalCheckpointProofIssue {
   ForeignOriginal
 }
 
+type ClientLocalConnectionLease
+pub fn ClientLocalConnectionLease::is_open(Self) -> Bool
+pub fn ClientLocalConnectionLease::release(Self) -> Unit
+pub fn ClientLocalConnectionLease::seal(Self) -> Unit
+
+type ClientLocalConnectionOwner
+pub fn ClientLocalConnectionOwner::begin_close(Self) -> Bool
+pub fn ClientLocalConnectionOwner::connect(Self) -> ClientLocalConnectionLease?
+pub fn ClientLocalConnectionOwner::new() -> Self
+
 pub struct ClientLocalEffectApprovalSelection {
   registration : @checkpoint_runtime.ReviewerAuthority
   reviewer_public_key : String
