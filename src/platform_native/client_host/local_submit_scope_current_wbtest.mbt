@@ -241,3 +241,117 @@ test "Native submit scope DATA never overrides Deny or changed original custody"
   )
   assert_eq(capture.close().issue_family(), 0)
 }
+
+///|
+#cfg(target="js")
+fn fixed_submit_account_journal(
+  body : Bytes,
+) -> (NativeLocalJournalCapture, () -> Unit) {
+  let (path, root_opening, custody) = product_staging_test_roots()
+  let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
+  local_adoption_write(root, "account.json", body).unwrap() |> ignore
+  root.close().unwrap()
+  open_fixed_account_test_journal(
+    path,
+    "account.json",
+    epoch_test_crypto(),
+    root_opening,
+  )
+}
+
+///|
+#cfg(target="js")
+test "installed submission requires the current Account even with the exact original scope" {
+  let wrong_scope = "sha256:" + "0".repeat(64)
+  let reference = {
+    let (allowed, release_allowed) = fixed_submit_account_journal(
+      policy_reuse_account_original,
+    )
+    defer release_allowed()
+    let (scope, reference, wrong_epoch) = allowed
+      .with_original_read(_ => {
+        let scope = allowed
+          .authority_scope_cid_in_original_read("operator", "cli")
+          .unwrap()
+        let wrong_epoch = allowed.issue_epoch_in_original_read(
+          "operator", "cli", wrong_scope, 1000.0,
+        )
+        let epoch = allowed
+          .issue_epoch_in_original_read("operator", "cli", scope, 1000.0)
+          .unwrap()
+        let reference = prepare_native_client_submission_reference(
+          epoch, "current-submit",
+        ).unwrap()
+        let intent = submitted_test_intent("SELECT 1 AS answer")
+        allowed
+        .record_submitted_intent_in_original_read(
+          "operator", "cli", scope, reference, intent, 1001.0,
+        )
+        .unwrap()
+        |> ignore
+        (scope, reference, wrong_epoch)
+      })
+      .unwrap()
+    assert_true(wrong_epoch is Err(Epoch(ScopeMismatch)))
+    let (foreign, correct) = allowed
+      .with_original_read(_ => {
+        (
+          allowed.lookup_submitted_intent_in_original_read(
+            "operator", "cli", wrong_scope, reference, 1002.0,
+          ),
+          allowed.lookup_submitted_intent_in_original_read(
+            "operator", "cli", scope, reference, 1002.0,
+          ),
+        )
+      })
+      .unwrap()
+    assert_true(foreign is Err(Epoch(ScopeMismatch)))
+    assert_true(
+      correct is Ok(Submitted(record)) &&
+      record.reference.wire == reference.wire,
+    )
+    let host = allowed.original_host().unwrap()
+    let source = host.session.source_root
+    let name = host.session.source_name
+    source.reclaim_generation(name, host.session.source_generation).unwrap()
+    local_adoption_write(source, name, policy_reuse_account_original).unwrap()
+    |> ignore
+    let after_replacement = allowed.with_original_read(_ => {
+      allowed.lookup_submitted_intent_in_original_read(
+        "operator", "cli", scope, reference, 1003.0,
+      )
+    })
+    assert_true(after_replacement is Err(SourceChanged))
+    reference
+  }
+  let without_submit = @utf8.decode(policy_reuse_account_original).replace(
+    old="\"operation\":{\"any_of\":[\"read\",\"submit\"]}",
+    new="\"operation\":{\"any_of\":[\"read\"]}",
+  )
+  let (denied, release_denied) = fixed_submit_account_journal(
+    @utf8.encode(without_submit),
+  )
+  defer release_denied()
+  let (run_read, epoch, lookup) = denied
+    .with_original_read(_ => {
+      let scope = denied
+        .authority_scope_cid_in_original_read("operator", "cli")
+        .unwrap()
+      (
+        denied.authorize_in_original_read({
+          principal: "operator",
+          connection: "cli",
+          resource: "run",
+          operation: "read",
+        }),
+        denied.issue_epoch_in_original_read("operator", "cli", scope, 1000.0),
+        denied.lookup_submitted_intent_in_original_read(
+          "operator", "cli", scope, reference, 1002.0,
+        ),
+      )
+    })
+    .unwrap()
+  assert_true(run_read is Ok(Allow(_)))
+  assert_true(epoch is Err(Epoch(AuthorizationDenied)))
+  assert_true(lookup is Err(Journal(AuthorizationDenied)))
+}

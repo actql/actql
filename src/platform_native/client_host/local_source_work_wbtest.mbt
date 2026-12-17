@@ -54,6 +54,20 @@ fn open_local_source_authority_test_journal(
   crypto : @crypto.Library,
   root_opening : NativeLocalAdoptionRootOpening,
 ) -> (NativeLocalHostConnection, () -> Unit) {
+  let (journal, release) = open_fixed_account_test_journal(
+    path, account, crypto, root_opening,
+  )
+  (journal.original_host().unwrap(), release)
+}
+
+///|
+#cfg(target="js")
+fn open_fixed_account_test_journal(
+  path : String,
+  account : String,
+  crypto : @crypto.Library,
+  root_opening : NativeLocalAdoptionRootOpening,
+) -> (NativeLocalJournalCapture, () -> Unit) {
   let mib = 1048576L
   let limits = @local.client_local_preparation_initial_limits(
     @local.client_local_resource_policy(),
@@ -120,7 +134,7 @@ fn open_local_source_authority_test_journal(
     abort("Source authority fixture could not open its fixed Journal")
   }
   (
-    journal.original_host().unwrap(),
+    journal,
     () => {
       guard adoption.close().issue() is None else {
         abort("Source authority fixture could not release its Journal")
