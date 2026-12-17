@@ -1,0 +1,184 @@
+///|
+async test "a selected Model wait resumes the same admitted task and currentness fence" {
+  for
+    mode in ["resume", "lost-current", "failed-io", "physical", "physical-lost"] {
+    let prepared = source_free_tasks_original_union()
+    let assets = @publication_host.client_local_product_assets()
+    let contracts = prepare_installed_sequence_contracts(
+      assets.registry,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+    ).unwrap()
+    let requirements = prepare_source_free_local_requirements(
+      prepared,
+      contracts,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+    ).unwrap()
+    let ledger = @resources.create_ledger(requirements.maximum_limits()).unwrap()
+    let setup = open_source_free_local_retained_host_on_ledger(
+      prepared,
+      ledger,
+      contracts,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+      requirements=Some(requirements),
+    ).unwrap()
+    let admitted = Ref(true)
+    let returned = Ref(true)
+    let authorized : Array[Int32] = []
+    let selected = Ref(0)
+    let physical_waits = Ref(0)
+    let resumed = Ref(0)
+    let scope = open_source_free_local_tasks_guarded(
+      setup,
+      64,
+      100000,
+      () => admitted.val,
+      cleanup_ready=Some(() => returned.val),
+      scheduled_model=Some((index, operations) => {
+        if index != 0 {
+          return None
+        }
+        selected.val += 1
+        Some(quantum => {
+          if physical_waits.val == 0 {
+            if mode == "physical" || mode == "physical-lost" {
+              return Ok(
+                ModelAwaitPhysical(() => {
+                  physical_waits.val += 1
+                  admitted.val = mode != "physical-lost"
+                  Ok(())
+                }),
+              )
+            }
+            return Ok(
+              ModelAwaitIo(async fn() noraise {
+                @async.pause()
+                physical_waits.val += 1
+                if mode == "lost-current" {
+                  admitted.val = false
+                }
+                if mode == "failed-io" {
+                  returned.val = false
+                  Err(MissingOutput)
+                } else {
+                  Ok(())
+                }
+              }),
+            )
+          }
+          resumed.val += 1
+          (operations.advance)(quantum)
+          .map_err(issue => Driver(issue))
+          .map(progress => {
+            if progress.complete {
+              ModelComplete
+            } else {
+              ModelYield
+            }
+          })
+        })
+      }),
+    ).unwrap()
+    let authorize : async (Int32) -> Result[Unit, Unit] noraise = index => {
+      authorized.push(index)
+      Ok(())
+    }
+    if mode == "physical" || mode == "physical-lost" {
+      let result = drive_local_task_execution_scope(scope)
+      assert_eq(selected.val, 1)
+      assert_eq(physical_waits.val, 1)
+      match (mode, result) {
+        ("physical", Ok(execution)) => {
+          assert_true(resumed.val > 0)
+          assert_eq(execution.rows().unwrap(), ["{\"n\":1}", "{\"n\":2}"])
+          assert_true(execution.close())
+        }
+        ("physical-lost", Err(failure)) => {
+          assert_eq(resumed.val, 0)
+          assert_true(local_values_execution_failure_issue(failure) is Fenced)
+          assert_true(retry_local_values_execution_failure_cleanup(failure))
+        }
+        _ =>
+          fail("physical wait must return to the original task under its fence")
+      }
+      assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
+      assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
+      continue
+    }
+    let outcome = drive_scheduled_local_task_execution(
+      scope,
+      64,
+      authorize,
+      () => 0.0,
+      () => true,
+    )
+    assert_eq(selected.val, 1)
+    assert_eq(physical_waits.val, 1)
+    match (mode, outcome) {
+      ("resume", Ok((execution, _))) => {
+        assert_true(resumed.val > 0)
+        assert_eq(execution.rows().unwrap(), ["{\"n\":1}", "{\"n\":2}"])
+        assert_true(execution.close())
+      }
+      ("lost-current" | "failed-io", Err((failure, None))) => {
+        assert_eq(resumed.val, 0)
+        assert_eq(authorized, [0])
+        // The original task was selected but its fixture paused before the
+        // first Compute advance, so its refusal must never enter an attempt.
+        assert_eq(@resources.ledger_usage(ledger).attempts, 0)
+        if mode == "failed-io" {
+          assert_true(local_values_execution_failure_cleanup_pending(failure))
+          assert_false(retry_local_values_execution_failure_cleanup(failure))
+          returned.val = true
+        }
+        assert_true(retry_local_values_execution_failure_cleanup(failure))
+        match mode {
+          "lost-current" =>
+            assert_true(local_values_execution_failure_issue(failure) is Fenced)
+          _ =>
+            assert_true(
+              local_values_execution_failure_issue(failure) is MissingOutput,
+            )
+        }
+      }
+      _ =>
+        fail(
+          "the original Model task must finish or retain the existing refusal",
+        )
+    }
+    assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
+    assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
+  }
+}
+
+///|
+test "an ordinary compute pause cannot request a Model wait" {
+  let task : LocalValuesPreparedTask = {
+    advance_compute_original: _ => {
+      local_values_compute_observation({
+        complete: false,
+        waiting: true,
+        await_io: false,
+        settlement: None,
+        progress: 0L,
+        work: 0L,
+      })
+    },
+    finalization: None,
+    complete_original: () => abort("ordinary pause must never complete"),
+    current: () => true,
+    refuse: issue => { issue, cleanup: () => true, cleaned: true, },
+  }
+  guard task.advance_compute(64) is Err(failure) else {
+    fail("an unclassified pause must refuse")
+  }
+  assert_true(
+    local_values_execution_failure_issue(failure)
+    is Driver(Configuration(InputUnavailable)),
+  )
+}

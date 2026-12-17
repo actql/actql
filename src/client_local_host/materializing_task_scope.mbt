@@ -37,11 +37,7 @@ pub fn open_local_materializing_tasks(
       first,
       count,
       stopped,
-      index => {
-        if tasks[index] is Some(task) {
-          (task.operations.close)()
-        }
-      },
+      index => if tasks[index] is Some(task) { (task.operations.close)() },
       () => @host_driver.stop_dispatch_driver(driver),
       index => {
         guard tasks[index] is Some(task) else { return true }
@@ -78,7 +74,9 @@ pub fn open_local_materializing_tasks(
       Err(_) => return Err(refuse(UnsupportedGraph))
     }
     if @host_driver.prepared_task_index(ticket) != index ||
-      index < first || index >= count || tasks[index] is Some(_) {
+      index < first ||
+      index >= count ||
+      tasks[index] is Some(_) {
       return Err(refuse(Fenced))
     }
     let start_original = fn() {
@@ -110,12 +108,9 @@ pub fn open_local_materializing_tasks(
       Ok(
         Some({
           advance_compute_original: quantum => {
-            (operations.advance)(quantum).map(
-              @local_driver.local_compute_advance,
-            )
-          },
-          drive_original: () => {
-            (operations.execute)().map_err(issue => refuse(Driver(issue)))
+            (operations.advance)(quantum)
+            .map_err(issue => Driver(issue))
+            .bind(local_values_compute_observation)
           },
           finalization: None,
           complete_original: commit_original,

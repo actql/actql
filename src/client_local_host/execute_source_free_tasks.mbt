@@ -71,6 +71,7 @@ pub fn execute_source_free_local_tasks_guarded(
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
+  scheduled_model~ : LocalScheduledModelDriver? = None,
   drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
     LocalValuesExecutionIssue,
@@ -82,13 +83,14 @@ pub fn execute_source_free_local_tasks_guarded(
     finalization_quantum,
     max_finalization_rounds,
     require_current,
+    scheduled_model~,
     drive_task~,
     cleanup_ready~,
   ).bind(drive_local_task_execution_scope)
 }
 
 ///|
-fn open_source_free_local_tasks_guarded(
+pub fn open_source_free_local_tasks_guarded(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
@@ -98,6 +100,7 @@ fn open_source_free_local_tasks_guarded(
     LocalValuesExecutionIssue,
   ])? = None,
   cleanup_ready~ : (() -> Bool)? = None,
+  scheduled_model~ : LocalScheduledModelDriver? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -110,6 +113,7 @@ fn open_source_free_local_tasks_guarded(
     first=0,
     drive_task~,
     cleanup_ready~,
+    scheduled_model~,
   )
 }
 
@@ -125,6 +129,7 @@ pub fn execute_installed_whole_source_values_guarded(
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
+  scheduled_model~ : LocalScheduledModelDriver? = None,
   drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
     LocalValuesExecutionIssue,
@@ -162,6 +167,7 @@ pub fn execute_installed_whole_source_values_guarded(
     max_finalization_rounds,
     require_current,
     first=0,
+    scheduled_model~,
     drive_task~,
     cleanup_ready~,
     whole_source=Some(plan),
@@ -353,6 +359,7 @@ pub fn execute_installed_captured_local_tasks_guarded(
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
+  scheduled_model~ : LocalScheduledModelDriver? = None,
   drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
     LocalValuesExecutionIssue,
@@ -391,6 +398,7 @@ pub fn execute_installed_captured_local_tasks_guarded(
     max_finalization_rounds,
     current,
     first=@strategy.graph_captured_prefix(plan.graph),
+    scheduled_model~,
     drive_task~,
     cleanup_ready~,
     captured_source=Some(plan),
@@ -404,6 +412,7 @@ fn execute_local_tasks_guarded(
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
   first~ : Int32,
+  scheduled_model~ : LocalScheduledModelDriver? = None,
   drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
     LocalValuesExecutionIssue,
@@ -424,6 +433,7 @@ fn execute_local_tasks_guarded(
     max_finalization_rounds,
     require_current,
     first~,
+    scheduled_model~,
     drive_task~,
     cleanup_ready~,
     retained_effect~,
@@ -450,7 +460,7 @@ struct LocalValuesTaskExecutionScope[Output] {
 }
 
 ///|
-struct LocalComputeTaskPlan {
+priv struct LocalComputeTaskPlan {
   index : Int32
   start_original : () -> Result[
     LocalValuesPreparedTask?,
@@ -461,12 +471,11 @@ struct LocalComputeTaskPlan {
 ///|
 /// The exact started operation stays in the task table throughout Compute.
 /// Hosts may drive its physical steps before completing the original Task.
-struct LocalValuesPreparedTask {
+priv struct LocalValuesPreparedTask {
   advance_compute_original : (Int32) -> Result[
-    @local_driver.LocalComputeAdvance,
-    @local_driver.LocalDispatchIssue,
+    LocalValuesComputeTurn,
+    LocalValuesExecutionIssue,
   ]
-  drive_original : () -> Result[Unit, LocalValuesExecutionFailure]
   finalization : LocalValuesTaskFinalization?
   complete_original : () -> Result[Unit, LocalValuesExecutionFailure]
   current : () -> Bool
@@ -527,33 +536,26 @@ fn LocalValuesPreparedTask::finalize(
 fn LocalValuesPreparedTask::advance_compute(
   self : Self,
   quantum : Int32,
-) -> Result[Bool, LocalValuesExecutionFailure] {
+) -> Result[LocalValuesComputeTurn, LocalValuesExecutionFailure] {
   if !(self.current)() {
     return Err((self.refuse)(Fenced))
   }
   match (self.advance_compute_original)(quantum) {
-    Ok(progress) => self.finish_compute_step(progress)
-    Err(issue) => Err((self.refuse)(Driver(issue)))
+    Ok(ComputeFinished) => self.finish_compute().map(_ => ComputeFinished)
+    Ok(progress) => Ok(progress)
+    Err(issue) => Err((self.refuse)(issue))
   }
 }
 
 ///|
-// A scheduler may drive the work synchronously or yield between physical
-// slices. The exact same readiness decision releases it to finalization.
-fn LocalValuesPreparedTask::finish_compute_step(
+/// Both drivers finish the same completed Compute under the current scope.
+fn LocalValuesPreparedTask::finish_compute(
   self : Self,
-  progress : @local_driver.LocalComputeAdvance,
-) -> Result[Bool, LocalValuesExecutionFailure] {
-  match progress {
-    ComputeYield => Ok(false)
-    ComputePaused => Err((self.refuse)(Driver(Configuration(InputUnavailable))))
-    ComputeComplete =>
-      if !(self.current)() {
-        Err((self.refuse)(Fenced))
-      } else {
-        self.finalize().map(_ => true)
-      }
+) -> Result[Unit, LocalValuesExecutionFailure] {
+  if !(self.current)() {
+    return Err((self.refuse)(Fenced))
   }
+  self.finalize()
 }
 
 ///|
@@ -568,6 +570,7 @@ fn prepare_local_tasks_guarded(
     LocalValuesExecutionIssue,
   ])? = None,
   cleanup_ready~ : (() -> Bool)? = None,
+  scheduled_model~ : LocalScheduledModelDriver? = None,
   retained_effect~ : @strategy.CapturedEffectRunDAG? = None,
   whole_source~ : ClientInstalledManagedCapturePlan? = None,
   on_first_compute_yield~ : (() -> Unit)? = None,
@@ -845,24 +848,19 @@ fn prepare_local_tasks_guarded(
     }
     // The selected Host may advance this one task across physical pauses.
     // Finalization below still requires these operations' actual completion.
-    let drive_native = () => {
-      let executed = match drive_task {
-        None if supplied_whole =>
-          match
-            @local_driver.execute_local_managed_dispatch_guarded(
-              operations,
-              current,
-              on_first_yield=on_first_compute_yield,
-            ) {
-            Err(issue) => Err(Driver(issue))
-            Ok(true) => Ok(())
-            Ok(_) => Err(Fenced)
+    let mut observe = if supplied_whole { on_first_compute_yield } else { None }
+    let advance_task = quantum => {
+      match drive_task {
+        None => {
+          let progress = (operations.advance)(quantum)
+            .map_err(issue => Driver(issue))
+            .bind(local_values_compute_observation)
+          if progress is Ok(ComputeNextTurn) && observe is Some(call) {
+            observe = None
+            call()
           }
-        None =>
-          match (operations.execute)() {
-            Err(issue) => Err(Driver(issue))
-            Ok(_) => Ok(())
-          }
+          progress
+        }
         Some(drive) => {
           let fenced = Ref(false)
           let enter = () => {
@@ -878,11 +876,10 @@ fn prepare_local_tasks_guarded(
           if fenced.val {
             Err(Fenced)
           } else {
-            driven
+            driven.map(_ => ComputeFinished)
           }
         }
       }
-      executed.map_err(reject)
     }
     let prepare_finalization = () => {
       (operations.prepare_finalization)(
@@ -938,12 +935,16 @@ fn prepare_local_tasks_guarded(
       }
       Ok(())
     }
+    let scheduled = scheduled_model.bind(select => select(index, operations))
     Ok(
       Some({
         advance_compute_original: quantum => {
-          (operations.advance)(quantum).map(@local_driver.local_compute_advance)
+          match scheduled {
+            Some(advance) =>
+              advance(quantum).map(local_values_model_compute_turn)
+            None => advance_task(quantum)
+          }
         },
-        drive_original: drive_native,
         finalization: Some({
           rounds: max_finalization_rounds,
           observe_between_rounds: supplied_whole,

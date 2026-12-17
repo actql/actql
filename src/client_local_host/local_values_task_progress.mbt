@@ -1,10 +1,4 @@
 ///|
-priv enum LocalValuesTaskDriveMode {
-  Synchronous
-  Sliced(Int32)
-}
-
-///|
 priv enum LocalValuesTaskContinuation {
   NextTask
   StartTask(LocalComputeTaskPlan)
@@ -12,9 +6,63 @@ priv enum LocalValuesTaskContinuation {
 }
 
 ///|
+/// The installed Model returns its already retained physical use after the
+/// original Read returns. Awaiting it never prepares another task or call.
+pub(all) enum LocalScheduledModelStep {
+  ModelYield
+  ModelComplete
+  ModelAwaitPhysical(() -> Result[Unit, LocalValuesExecutionIssue])
+  ModelAwaitIo(async () -> Result[Unit, LocalValuesExecutionIssue] noraise)
+}
+
+///|
+/// Select once from the already started managed task. Ordinary task pauses
+/// keep the existing failure path, including when no Model step was selected.
+pub type LocalScheduledModelDriver = (
+  Int32,
+  @local_driver.LocalManagedDispatchOperations[Int32],
+) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?
+
+///|
+priv enum LocalValuesComputeTurn {
+  ComputeFinished
+  ComputeNextTurn
+  ComputePhysical(() -> Result[Unit, LocalValuesExecutionIssue])
+  ComputeWaitIo(async () -> Result[Unit, LocalValuesExecutionIssue] noraise)
+}
+
+///|
+fn local_values_compute_observation(
+  progress : @local_driver.LocalManagedAdvance,
+) -> Result[LocalValuesComputeTurn, LocalValuesExecutionIssue] {
+  match @local_driver.local_compute_advance(progress) {
+    ComputeYield => Ok(ComputeNextTurn)
+    ComputePaused => Err(Driver(Configuration(InputUnavailable)))
+    ComputeComplete => Ok(ComputeFinished)
+  }
+}
+
+///|
+fn local_values_model_compute_turn(
+  progress : LocalScheduledModelStep,
+) -> LocalValuesComputeTurn {
+  match progress {
+    ModelYield => ComputeNextTurn
+    ModelComplete => ComputeFinished
+    ModelAwaitPhysical(wait) => ComputePhysical(wait)
+    ModelAwaitIo(wait) => ComputeWaitIo(wait)
+  }
+}
+
+///|
 priv enum LocalValuesTaskTurn[Output] {
   AwaitAuthorization(LocalComputeTaskPlan)
   AwaitSchedule(Int32, LocalValuesPreparedTask)
+  AwaitIo(
+    Int32,
+    LocalValuesPreparedTask,
+    async () -> Result[Unit, LocalValuesExecutionIssue] noraise,
+  )
   AllTasksComplete(Output)
 }
 
@@ -24,7 +72,7 @@ priv enum LocalValuesTaskTurn[Output] {
 fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
   self : Self[Output],
   slots : Iter[Int32],
-  mode : LocalValuesTaskDriveMode,
+  quantum : Int32,
   initial : LocalValuesTaskContinuation,
   completed : (Int32) -> Unit,
 ) -> Result[LocalValuesTaskTurn[Output], LocalValuesExecutionFailure] {
@@ -40,10 +88,7 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
           Ok(None) => break
           Err(issue) => return Err(issue)
         }
-        match mode {
-          Synchronous => continue StartTask(plan)
-          Sliced(_) => return Ok(AwaitAuthorization(plan))
-        }
+        return Ok(AwaitAuthorization(plan))
       }
       StartTask(plan) =>
         match (plan.start_original)() {
@@ -51,23 +96,22 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
           Ok(None) => break
           Err(issue) => return Err(issue)
         }
-      ComputeTask(index, task) => {
-        let finished = match mode {
-          Synchronous =>
-            (task.drive_original)().bind(_ => {
-              task.finish_compute_step(ComputeComplete)
-            })
-          Sliced(quantum) => task.advance_compute(quantum)
-        }
-        match finished {
-          Ok(true) => {
+      ComputeTask(index, task) =>
+        match task.advance_compute(quantum) {
+          Ok(ComputePhysical(wait)) => {
+            if wait() is Err(issue) {
+              return Err((task.refuse)(issue))
+            }
+            continue ComputeTask(index, task)
+          }
+          Ok(ComputeFinished) => {
             completed(index)
             continue NextTask
           }
-          Ok(false) => return Ok(AwaitSchedule(index, task))
+          Ok(ComputeNextTurn) => return Ok(AwaitSchedule(index, task))
+          Ok(ComputeWaitIo(wait)) => return Ok(AwaitIo(index, task, wait))
           Err(issue) => return Err(issue)
         }
-      }
     }
   }
   if !(self.completion_confirmed)() {
@@ -77,20 +121,27 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
 }
 
 ///|
-fn drive_local_task_execution_scope(
-  scope : LocalValuesTaskExecutionScope[LocalValuesExecution],
-) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
+pub fn[Output] drive_local_task_execution_scope(
+  scope : LocalValuesTaskExecutionScope[Output],
+) -> Result[Output, LocalValuesExecutionFailure] {
   let slots = @strategy.host_task_steps(scope.first, scope.count)
-  match scope.drive_until_wait(slots, Synchronous, NextTask, _ => ()) {
-    Ok(AllTasksComplete(output)) => Ok(output)
-    Ok(_) => Err((scope.refuse_original)(UnsupportedGraph))
-    Err(issue) => Err(issue)
+  // A blocking caller has already admitted this scope. It services turns
+  // immediately, with the original managed driver's 1024-unit slice.
+  for step = NextTask {
+    match scope.drive_until_wait(slots, 1024, step, _ => ()) {
+      Ok(AwaitAuthorization(plan)) => continue StartTask(plan)
+      Ok(AwaitSchedule(index, task)) => continue ComputeTask(index, task)
+      Ok(AwaitIo(_, task, _)) =>
+        return Err((task.refuse)(Driver(Configuration(InputUnavailable))))
+      Ok(AllTasksComplete(output)) => return Ok(output)
+      Err(issue) => return Err(issue)
+    }
   }
 }
 
 ///|
-/// Drive the accepted task scope with the installed scheduler. Authorization
-/// and a scheduling turn are the only waits between synchronous transitions.
+/// Drive the accepted task scope with the installed scheduler. Only a
+/// selected Model can lend a physical wait after returning its original Read.
 pub async fn[Output, Cause] drive_scheduled_local_task_execution(
   scope : LocalValuesTaskExecutionScope[Output],
   quantum : Int32,
@@ -106,7 +157,7 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
   let completed : Array[(Int32, Double)] = []
   let record = index => completed.push((index, now() - entered.val))
   for step = NextTask {
-    match scope.drive_until_wait(slots, Sliced(quantum), step, record) {
+    match scope.drive_until_wait(slots, quantum, step, record) {
       Ok(AwaitAuthorization(plan)) => {
         if authorize(plan.index) is Err(cause) {
           return Err(((scope.refuse_original)(Fenced), Some(cause)))
@@ -117,6 +168,12 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
       Ok(AwaitSchedule(index, task)) => {
         if !yield_turn() {
           return Err(((scope.refuse_original)(Fenced), None))
+        }
+        continue ComputeTask(index, task)
+      }
+      Ok(AwaitIo(index, task, wait)) => {
+        if wait() is Err(issue) {
+          return Err(((task.refuse)(issue), None))
         }
         continue ComputeTask(index, task)
       }
