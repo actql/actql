@@ -26,23 +26,10 @@ pub fn client_broad_residual_advance(
   owner : @client_local_host.ClientBroadResidual,
   quantum : Int32,
 ) -> Bool raise ClientBroadResidualNodeIssue {
-  match
-    @local.advance_managed_provider(
-      @client_local_host.client_broad_residual_execution(owner),
-      quantum,
-    ) {
-    Ok(Continue(..)) => false
-    Ok(Complete(_, ..)) => true
-    Ok(Stopped(..)) => raise Stopped
-    Ok(Failed(issue, ..)) | Err(issue) => raise Local(issue)
-    Ok(AwaitIo(..)) | Ok(Waiting(..)) | Ok(Settling(_, ..)) => {
-      @local.cancel_managed_provider(
-        @client_local_host.client_broad_residual_execution(owner),
-      )
-      |> ignore
-      raise Local(ComputeUnsupported)
-    }
-    Ok(CarrierComplete(_, ..)) => raise Local(ComputeUnsupported)
+  match @client_local_host.advance_client_broad_residual(owner, quantum) {
+    Ok(done) => done
+    Err(Stopped) => raise Stopped
+    Err(Local(issue)) => raise Local(issue)
   }
 }
 

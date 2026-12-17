@@ -1,0 +1,302 @@
+///|
+#export_name("cooperativeJoinSourcesFixture")
+pub fn cooperative_join_sources_fixture(
+  environment_wire : String,
+  environment_cid : String,
+  program_wire : String,
+  registry_wire : String,
+  values_wire : String,
+  fragment_wire : String,
+  query_wire : String,
+  evidence_wire : String,
+  left_path : String,
+  right_path : String,
+  allow_right : Bool,
+  native_ms : Int64,
+  current : () -> Bool,
+  left_read : @node_source.NodeCooperativeSourceRead,
+  right_read : @node_source.NodeCooperativeSourceRead,
+  compute : @node_source.NodeCooperativeCompute,
+  left_planning_wire : String,
+  observe_release : (() -> @js_async.Promise[Bool])?,
+) -> @js_async.Promise[String] {
+  @js_async.Promise::from_async(() => {
+    let environment = @publication_host.admit_client_check_environment(
+      environment_wire,
+      environment_cid,
+      { text_time: false, veca: false, },
+      { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+    ).unwrap()
+    let prepared = @publication_host.prepare_effect_free_client_program(
+      program_wire,
+      Json,
+      environment,
+      None,
+      @publication_host.client_standard_program_preparation_limits(),
+    ).unwrap()
+    let source : @resident_host.ResidentSourceConfiguration = {
+      source_ref: "connector://crm/main/r#v",
+      source_contract_cid: "sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3",
+      physical: @resident_host.Cooperative(
+        @node_source.node_cooperative_source_read(left_read),
+      ),
+      retained_output_root: None,
+      database_path: left_path,
+      memory_bytes: 134217728L,
+      database_schema: "main",
+      table: "records",
+      query_contract_body: query_wire,
+      evidence_contract_body: evidence_wire,
+      fragment_contract_body: fragment_wire,
+      ledger: {
+        planning_work: 10000,
+        attempts: 10,
+        holdings: 10,
+        transfer_bytes: 1000000L,
+        retained_bytes: 1073741824L,
+        execution_bytes: 1073741824L,
+      },
+    }
+    let right = {
+      ..source,
+      source_ref: "connector://crm/right/r#v",
+      source_contract_cid: "sha256:3e9acc1b4279fc56faba3fd1fd060d15305bb0c2f3e4e1bd2de827e4991e6246",
+      physical: @resident_host.Cooperative(
+        @node_source.node_cooperative_source_read(right_read),
+      ),
+      database_path: right_path,
+    }
+    let graph = @publication_host.prepared_client_graph(prepared)
+    let count = @strategy.graph_task_count(graph)
+    let installation : @resident_host.ResidentSourceComputeConfiguration = {
+      source,
+      installed_contracts: @local_host.prepare_installed_sequence_contracts(
+        registry_wire,
+        values_wire,
+        Some(fragment_wire),
+        None,
+      ).unwrap(),
+      values_body: values_wire,
+      dispatch: {
+        ..fixture_example_dispatch_limits(),
+        join_validation: { max_rows: 100, max_work: 1000, max_entries: 1000, },
+      },
+      estimates: fixture_costed_profiles(count - 2, native_ms),
+      search: {
+        max_offers: 100,
+        max_strategies: 100,
+        max_work: 10000,
+        max_revisions: 10,
+      },
+      imports: {
+        max_rows: 100,
+        max_cells: 1000,
+        max_parameters: 10,
+        max_sql_bytes: 10000,
+        max_batch_rows: 100,
+      },
+      transfer_bytes: 100000L,
+      execution_bytes: 134217728L,
+      retained: None,
+    }
+    let selected = @resident_host.prepare_resident_source_occurrences(
+      prepared,
+      [right, source],
+      value => (value.source_ref, value.source_contract_cid),
+      value => value.fragment_contract_body,
+      installation.installed_contracts,
+      values_wire,
+    ).unwrap()
+    let captures = selected.map(selection => {
+      let (_, source, requirement) = selection
+      let profile : @local_host.ClientInstalledDuckDBProfile = {
+        database_schema: source.database_schema,
+        table: source.table,
+        query_contract_body: query_wire,
+        evidence_contract_body: evidence_wire,
+      }
+      let planning = if source.source_ref == "connector://crm/main/r#v" &&
+        left_planning_wire != "" {
+        Some(
+          (
+            source.database_path,
+            @local_host.check_installed_duckdb_planning(
+              @json.parse(left_planning_wire),
+            ).unwrap(),
+          ),
+        )
+      } else {
+        None
+      }
+      let chosen = @local_host.prepare_client_resident_duckdb_acquisition(
+        requirement,
+        profile,
+        installed_planning?=planning,
+      ).unwrap()
+      @local_host.installed_duckdb_capture_capacity(chosen, profile~).unwrap()
+    })
+    let request = @publication_host.prepare_source_free_client_request_identity(
+      prepared,
+      "sha256:" + "a".repeat(64),
+      "two-local-duckdb-sources",
+    ).unwrap()
+    let plan = @local_host.prepare_installed_managed_capture_plan(
+      prepared,
+      request,
+      captures,
+      [0L, 0L],
+      selected.map(selection => selection.1.memory_bytes),
+      installation.installed_contracts,
+      values_wire,
+      Some(fragment_wire),
+      None,
+      retained_output=false,
+      provider_factory=_ => [],
+      runtime_admission=true,
+    ).unwrap()
+    let inputs = @resident_host.prepare_resident_source_inputs(
+      prepared,
+      installation,
+      [right, source],
+      plan~,
+    ).unwrap()
+    let owner = match
+      @resident_host.open_cooperative_resident_source_compute(
+        prepared,
+        installation,
+        "two-local-duckdb-sources",
+        inputs,
+        reference => allow_right || reference != right.source_ref,
+      ) {
+      Ok(value) => value
+      Err((ObservationUnrecorded(AcquisitionEntered), cleanup)) => {
+        guard @resident_output.retry_native_remote_standard_input_failure_cleanup(
+          cleanup,
+        ) else {
+          abort("Source authorization refusal left unsettled physical work")
+        }
+        return "null"
+      }
+      Err(_) => abort("Cooperative Source acquisition failed")
+    }
+    let physical_compute = @node_source.node_cooperative_compute(compute)
+    while owner.next_compute_task().unwrap() is Some(task) {
+      match owner.execute_task_cooperative(task, physical_compute, current) {
+        Ok(_) => ()
+        Err(Compute(InvalidSelection)) => {
+          guard owner.close() && owner.usage().held_bytes == 0L else {
+            abort("Compute refusal left unsettled Source captures")
+          }
+          return "null"
+        }
+        Err(Compute(CooperativeDuckDB)) if observe_release is Some(observe) => {
+          let first = owner.close()
+          let pending = owner.usage().reserved_execution_bytes > 0L
+          guard !first && pending && observe().wait() else {
+            abort(
+              "The unconfirmed physical close did not retain the original reservation",
+            )
+          }
+          let closed = owner.close() && owner.close()
+          let settled = owner.usage().held_bytes == 0L &&
+            owner.usage().reserved_execution_bytes == 0L
+          let result : Json = {
+            "pending": Json::boolean(pending),
+            "closed": Json::boolean(closed),
+            "settled": Json::boolean(settled),
+          }
+          return result.stringify()
+        }
+        Err(_) => abort("Cooperative Compute failed at task \{task}")
+      }
+    }
+    let wire : @execution.RowWireLimits = {
+      max_columns: 10,
+      max_order_work: 100,
+      max_bytes: 10000,
+      max_nodes: 1000,
+      max_depth: 20,
+    }
+    let limits : @publication_host.PublicationOutputExportLimits = {
+      max_result_fields: 10,
+      max_result_mapping_work: 100,
+      max_result_order_work: 100,
+      max_result_workspace_entries: 100,
+      max_rows: 100,
+      values: {
+        max_nodes: 1000,
+        max_text_bytes: 10000,
+        max_depth: 20,
+        max_work: 10000,
+      },
+      payload_wire: wire,
+      logical_wire: wire,
+      schema: {
+        max_fields: 10,
+        max_bytes: 10000,
+        max_nodes: 1000,
+        max_depth: 20,
+      },
+      max_batch_bytes: 64,
+    }
+    let outputs : Array[Json] = []
+    for index = @strategy.graph_result_count(graph) - 1
+        index >= 0
+        index = index - 1 {
+      let result = owner.prepare_result_export(limits, result=index).unwrap()
+      let body = StringBuilder()
+      while result.next().unwrap() is Some(chunk) {
+        body.write_string(chunk)
+      }
+      body.write_string(result.finish().unwrap())
+      outputs.push({
+        "name": @strategy.graph_result_name(graph, index).unwrap(),
+        "rows": try! @json.parse(body.to_string()),
+        "logical_cid": result.logical_relation_cid().unwrap(),
+        "schema_cid": result.result_schema_cid().unwrap(),
+      })
+      result.cancel()
+    }
+    if observe_release is Some(observe) {
+      let first = owner.close()
+      let pending = owner.usage().held_bytes > 0L
+      guard !first && pending && observe().wait() else {
+        abort("The refused release did not keep the completed task's holding")
+      }
+      let closed = owner.close() && owner.close()
+      let settled = owner.usage().held_bytes == 0L &&
+        owner.usage().reserved_execution_bytes == 0L
+      let result : Json = {
+        "outputs": Json(outputs),
+        "pending": Json::boolean(pending),
+        "closed": Json::boolean(closed),
+        "settled": Json::boolean(settled),
+      }
+      return result.stringify()
+    }
+    let parent_control = Ref(None)
+    guard owner.install_execution_recorder(run => {
+        let ledger = @strategy.captured_dag_ledger(run)
+        parent_control.val = Some(
+          (ledger, @resources.reserve_capacity(ledger, 0L, 32L).unwrap()),
+        )
+        true
+      }) &&
+      parent_control.val is Some((ledger, parent)) else {
+      abort("The Source Work did not expose its original graph")
+    }
+    let reader = owner.prepare_result_export(limits).unwrap()
+    if owner.close() {
+      abort("Source Work closed while its Result was still borrowed")
+    }
+    reader.cancel()
+    guard owner.close() &&
+      owner.usage().held_bytes == 0L &&
+      owner.usage().live_reservations == 1 &&
+      @resources.capacity_reservation_open(parent) else {
+      abort("Source Work did not settle independently of its parent allocation")
+    }
+    @resources.settle_capacity(ledger, parent).unwrap()
+    Json(outputs).stringify()
+  })
+}

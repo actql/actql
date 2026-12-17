@@ -2340,6 +2340,10 @@ pub fn client_submission_epoch_token_wire(ClientSubmissionEpochToken) -> String
 
 pub fn client_submission_lookup_problem_code(String?) -> String?
 
+pub fn client_submission_problem_evidence(String) -> ClientSubmissionProblemEvidence
+
+pub fn client_submission_problem_without_report(String, String) -> (String, String)
+
 pub fn client_submission_reference_matches_request(ClientSubmissionReferenceRecord, ClientRequestIdentity) -> Bool
 
 pub fn client_submission_reference_record_epoch(ClientSubmissionReferenceRecord) -> ClientSubmissionEpochToken
@@ -9585,6 +9589,13 @@ pub(all) enum ClientSubmissionEpochTransitionIssue {
   InvalidCustody(ClientSubmissionEpochCustodyIssue)
   ChangedCustody
   InvalidClock
+}
+
+pub(all) enum ClientSubmissionProblemEvidence {
+  NoneRequired
+  InvalidInput
+  AnalysisBudget
+  ImplementationLimit
 }
 
 pub struct ClientSubmissionReferenceRecord {

@@ -38,8 +38,10 @@ function bridgeFactory(log: string[], mode = 'success', cancellation?: AbortCont
     const bridge: ReturnType<FixtureBridge> = {
       attempt,
       port: {
-        metadataSql: () => 'SELECT table_type FROM information_schema.tables WHERE table_schema = ? AND table_name = ?',
-        metadataParameters: () => ['main', 'records'].map(value => ({ type: { id: 'VARCHAR' }, value })),
+        metadataStatement: () => ({
+          sql: 'SELECT table_type FROM information_schema.tables WHERE table_schema = ? AND table_name = ?',
+          parameters: ['main', 'records'].map(value => ({ type: { id: 'VARCHAR' }, value })),
+        }),
         acceptMetadata(chunk, actual) { owns(actual); assert.deepEqual(chunk.columns, [['BASE TABLE']]); },
         finishMetadata(_fields, actual) { owns(actual); },
         scanSql: () => 'SELECT id FROM main.records',

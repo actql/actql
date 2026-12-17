@@ -250,11 +250,10 @@ test "Runtime admits only the acquired installation's additive Source evidence" 
     "],\"contract_registry\":[{\"cid\":\"original-registry-entry\"}],\"mapping_contracts\":[]}"
   let installed = configured_source_environment_fixture(base)
   let accepts = (text : String, reference : String, contract : String) => {
-    local_runtime_source_environment_compatible(
+    local_runtime_source_installations_environment_compatible(
       configured_source_environment_fixture(text),
       installed,
-      reference,
-      contract,
+      [(reference, contract)],
     )
   }
   let reference = "connector://crm/main/rows#orders"
@@ -280,4 +279,56 @@ test "Runtime admits only the acquired installation's additive Source evidence" 
       accepts(authored.replace(old~, new~), reference, "source-original"),
     )
   }
+}
+
+///|
+test "Runtime matches every added Source to the selected installation even when sources share a view" {
+  let shared_view =
+    #|{"connector_id":"crm/main","contract_cid":"view-shared","view_id":"orders"}
+  let other_view =
+    #|{"connector_id":"warehouse","contract_cid":"view-warehouse","view_id":"accounts"}
+  let west =
+    #|{"source_ref":"connector://crm/main/west#orders","source_contract_cid":"source-west","source_view_contract_cid":"view-shared","read_mode":"snapshot"}
+  let east =
+    #|{"source_ref":"connector://crm/main/east#orders","source_contract_cid":"source-east","source_view_contract_cid":"view-shared","read_mode":"snapshot"}
+  let accounts =
+    #|{"source_ref":"connector://warehouse/raw#accounts","source_contract_cid":"source-accounts","source_view_contract_cid":"view-warehouse","read_mode":"snapshot"}
+  let crm = "{\"connector_id\":\"crm/main\",\"commands\":[],\"source_views\":[" +
+    shared_view +
+    "],\"contracts\":[{\"cid\":\"crm-original\"}]}"
+  let warehouse = "{\"connector_id\":\"warehouse\",\"commands\":[],\"source_views\":[" +
+    other_view +
+    "],\"contracts\":[{\"cid\":\"warehouse-original\"}]}"
+  let base =
+    #|{"schema_snapshots":[{}],"connector_capabilities":[],"source_views":[],"connector_catalogs":[],"contract_registry":[],"mapping_contracts":[]}
+  let evidence = [west, accounts, east].join(",")
+  let authored = "{\"schema_snapshots\":[{}," +
+    evidence +
+    "],\"connector_capabilities\":[" +
+    [east, west, accounts].join(",") +
+    "],\"source_views\":[" +
+    [other_view, shared_view].join(",") +
+    "],\"connector_catalogs\":[" +
+    [crm, warehouse].join(",") +
+    "],\"contract_registry\":[{\"cid\":\"warehouse-original\"},{\"cid\":\"crm-original\"}],\"mapping_contracts\":[]}"
+  let installed = configured_source_environment_fixture(base)
+  let accepts = (wire : String, sources : Array[(String, String)]) => {
+    local_runtime_source_installations_environment_compatible(
+      configured_source_environment_fixture(wire),
+      installed,
+      sources,
+    )
+  }
+  let west = ("connector://crm/main/west#orders", "source-west")
+  let east = ("connector://crm/main/east#orders", "source-east")
+  let accounts = ("connector://warehouse/raw#accounts", "source-accounts")
+  let sources = [east, accounts, west]
+  assert_true(accepts(authored, sources))
+  assert_false(accepts(authored, [east, west]))
+  assert_false(accepts(authored, [east, accounts, east]))
+  assert_false(accepts(authored, [east, accounts, (west.0, east.1)]))
+  assert_false(
+    accepts(authored.replace(old=other_view, new=shared_view), sources),
+  )
+  assert_false(accepts(authored.replace(old=warehouse, new=crm), sources))
 }

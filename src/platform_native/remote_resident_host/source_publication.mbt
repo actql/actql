@@ -226,16 +226,17 @@ fn ResidentSourceCompute::observe_acquired_source_for_publication(
     Err(issue) => return Err(Logical(issue))
   }
   let policy_cid = @planning.query_source_evidence_fact_values(facts)[3]
-  let evidence = match
-    @duckdb_host.issue_native_host_source_evidence(
-      original.capture,
-      context,
-      identity,
-      logical,
-      authority_scope_cid,
-      policy_cid,
-      captured_at,
-    ) {
+  let issue_evidence = match original.capture {
+    NativeReceipt(receipt) =>
+      @duckdb_host.issue_native_host_source_evidence(
+        receipt, context, identity, logical, authority_scope_cid, policy_cid, captured_at,
+      )
+    BroadReceipt(receipt) =>
+      @duckdb_host.issue_broad_host_source_evidence(
+        receipt, context, identity, logical, authority_scope_cid, policy_cid, captured_at,
+      )
+  }
+  let evidence = match issue_evidence {
     Ok(value) => value
     Err(issue) => return Err(Evidence(issue))
   }

@@ -1175,7 +1175,7 @@ pub fn client_program_abort_request_preparation(@client_local_host.ClientRequest
 
 pub fn client_program_abort_uncontinued_source_material(@physical_resources.PreparationCapacity[ClientLocalPreparationInputOriginal, Unit], ClientLocalPreparationInputOriginal) -> Result[Bool, @physical_resources.PreparationCapacityIssue]
 
-pub fn client_program_accept_duckdb_ordered_page(ClientDuckDBOrderedRead, @client_row_source_host.RowPageCharge, String, String, Int32) -> Result[Unit, @client_row_source_host.RowHostIssue]
+pub fn client_program_accept_duckdb_ordered_page(@client_local_host.ClientDuckDBOrderedRead, @client_row_source_host.RowPageCharge, String, String, Int32) -> Result[Unit, @client_row_source_host.RowHostIssue]
 
 pub fn client_program_account_read_control_bytes() -> Int64
 
@@ -1975,7 +1975,7 @@ pub fn client_program_discard_effect_run_explanation(@client_local_host.ClientRe
 
 pub fn client_program_discover_salesforce_resources(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, SalesforceDiscoveryInput, (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision], () -> Unit, (SalesforceDiscoveryDecision, String, FixedArray[String], Int32, Int32) -> @js_async.Promise[SalesforcePeekOutput]) -> @js_async.Promise[SalesforceDiscoveryReply]
 
-pub fn client_program_drain_duckdb_ordered_read(ClientDuckDBOrderedRead, () -> @js_async.Promise[Unit]) -> @js_async.Promise[Result[Unit, @client_row_source_host.RowHostIssue]]
+pub fn client_program_drain_duckdb_ordered_read(@client_local_host.ClientDuckDBOrderedRead, () -> @js_async.Promise[Unit]) -> @js_async.Promise[Result[Unit, @client_row_source_host.RowHostIssue]]
 
 pub fn client_program_drive_credential_source_pages(Int32, (Int32, Int32) -> @js_async.Promise[JsSourcePageObservation], (Int64) -> @js_async.Promise[Unit]) -> @js_async.Promise[JsSourcePageOutcome]
 
@@ -1987,7 +1987,7 @@ pub fn client_program_duckdb_capture_capacity_values__js(@client_local_host.Clie
 
 pub fn client_program_duckdb_native_candidate_unavailable(Result[@actql/actql/connectors/duckdb/host.NativeHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]) -> Bool
 
-pub fn client_program_duckdb_ordered_statement(ClientDuckDBOrderedRead) -> String
+pub fn client_program_duckdb_ordered_statement(@client_local_host.ClientDuckDBOrderedRead) -> String
 
 pub fn client_program_duckdb_static_source_order(@client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32) -> @run_publication_host.ClientStaticSourcePushdown?
 
@@ -2541,7 +2541,7 @@ pub fn client_program_finish_capture(@client_local_host.ClientProgramCapture) ->
 
 pub fn client_program_finish_captured_source_identity_scan(@execution_query.CapturedSourceIdentityScan) -> Result[@execution_query.CapturedSourceRelationIdentity, @execution_query.CapturedSourceIdentityScanIssue]
 
-pub fn client_program_finish_duckdb_ordered_read(ClientDuckDBOrderedRead, @client_row_source_host.RowSourceCapture) -> Result[Unit, @client_row_source_host.RowHostIssue]
+pub fn client_program_finish_duckdb_ordered_read(@client_local_host.ClientDuckDBOrderedRead, @client_row_source_host.RowSourceCapture) -> Result[Unit, @client_row_source_host.RowHostIssue]
 
 pub fn client_program_finish_infer_node_read_state(@run_publication_host.ClientNodeModelStateWriter, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph) -> Result[String, @run_publication_host.ClientNodeModelStateIssue]
 
@@ -4985,7 +4985,7 @@ pub fn client_program_prepare_duckdb_broad_acquisition(@query_planning.QueryRequ
 
 pub fn client_program_prepare_duckdb_capture_capacity(@query_planning.QueryRequirement, String, String, String, String) -> Result[@client_local_host.ClientDuckDBCaptureCapacity, @client_local_host.ClientDuckDBAcquisitionIssue]
 
-pub fn client_program_prepare_duckdb_ordered_read(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, @client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, Int32, Int64, Int64, Int64, Int64) -> Result[ClientDuckDBOrderedRead?, @client_row_source_host.RowHostIssue]
+pub fn client_program_prepare_duckdb_ordered_read(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, @client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, Int32, Int64, Int64, Int64, Int64) -> Result[@client_local_host.ClientDuckDBOrderedRead?, @client_row_source_host.RowHostIssue]
 
 pub fn client_program_prepare_duckdb_source_evidence_context(@query_planning.QueryRequirement) -> Result[@actql/actql/connectors/duckdb/host.NativeSourceEvidenceContext, @actql/actql/connectors/duckdb/host.NativeSourceEvidenceIssue]
 
@@ -9354,8 +9354,6 @@ pub(all) enum ClientCapturedSourceLogicalIssue {
   Evidence(@run_publication.RunEvidenceValueIssue)
   Admission(@run_publication.SourceInputLogicalIssue)
 }
-
-type ClientDuckDBOrderedRead
 
 type ClientEffectCommandWorkspace
 

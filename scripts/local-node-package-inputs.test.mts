@@ -191,10 +191,13 @@ test('published adapter closure retains concrete Local helpers and their same pr
   const inputs = localNodePackageInputs(repository);
   const graph = adapterModuleGraph(repository, inputs.adapterEntries);
   const copyInputs = await localNodeAdapterSourceInputs({root: repository, inputs});
-  const duckdbSource = 'adapters/connectors/duckdb/host/installed-source.mjs';
-  assert.ok(graph.includes(duckdbSource));
-  assert.deepEqual(copyInputs.filter(entry => entry.path === duckdbSource),
-    [{path: duckdbSource, source: join(repository, duckdbSource)}]);
+  for (const path of ['adapters/connectors/duckdb/host/installed-source.mjs',
+    'adapters/connectors/duckdb/node/native-runtime.mjs', 'adapters/connectors/duckdb/node/host.mjs',
+    'adapters/connectors/duckdb/node/cooperative-compute.mjs', 'adapters/connectors/duckdb/node/cooperative-source.mjs']) {
+    assert.ok(graph.includes(path), path);
+    assert.deepEqual(copyInputs.filter(entry => entry.path === path),
+      [{path, source: join(repository, path)}]);
+  }
   for (const name of ['request-preparation-adapter', 'installed-project-mock',
     'installed-project-mock-answers', 'installed-mock-row-effect',
     'declared-project-catalog', 'declared-file-installation']) {

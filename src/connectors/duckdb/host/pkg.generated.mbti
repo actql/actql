@@ -49,6 +49,8 @@ pub fn broad_host_source_capture_source(BroadHostSourceCapture) -> Result[@execu
 
 pub fn broad_host_source_capture_source_ref(BroadHostSourceCapture) -> String?
 
+pub fn broad_host_source_statement(BroadHostRun, NativeSourceStatementKind) -> Result[NativeSourceStatement, BroadHostIssue]
+
 pub fn capture_broad_host_source(BroadHostRun, @acquisition.DuckDBBroadObservation) -> Result[BroadHostSourceCapture, @execution_query.CapturedSourceIssue]
 
 pub fn capture_native_host_source(NativeHostRun, @acquisition.DuckDBNativeObservation, Bool, Int32, @execution_relation.ValueLimits, Int32, Int32) -> Result[NativeHostSourceCapture, @execution_query.CapturedSourceIssue]
@@ -73,9 +75,15 @@ pub fn configured_broad_capacity(BroadHostConfiguration) -> NativeCapacity?
 
 pub fn configured_broad_host_limits(BroadHostConfiguration) -> BroadHostLimits
 
+pub fn configured_broad_host_source(BroadHostConfiguration) -> (String, String)
+
 pub fn configured_broad_physical_capacity(BroadHostConfiguration, Int64) -> NativeCapacity?
 
+pub fn configured_capture_broad(CaptureConfiguration) -> BroadHostConfiguration?
+
 pub fn configured_capture_capacity(CaptureConfiguration) -> NativeCapacity?
+
+pub fn configured_capture_native(CaptureConfiguration) -> NativeHostConfiguration?
 
 pub fn configured_capture_requirement(CaptureConfiguration) -> @query_planning.QueryRequirement
 
@@ -118,6 +126,8 @@ pub fn native_host_source_capture_identity_matches(NativeHostSourceCapture, @exe
 pub fn native_host_source_capture_source(NativeHostSourceCapture) -> Result[@execution_query.CapturedInputSource, @execution_query.CapturedSourceIssue]
 
 pub fn native_host_source_capture_source_ref(NativeHostSourceCapture) -> String?
+
+pub fn native_host_source_statement(NativeHostRun, NativeSourceStatementKind, NativeHostLimits) -> Result[NativeSourceStatement, NativeHostIssue]
 
 pub fn prepare_broad_host_residual_input(BroadHostRun) -> Result[(@execution_query.QuerySequence, @execution_query.QueryReceipt, () -> Bool, @query_planning.QueryLogicalGuards, @acquisition.DuckDBBroadCompletionLimits), BroadHostIssue]
 
@@ -212,6 +222,17 @@ pub(all) enum NativeSourceEvidenceIssue {
   InvalidPolicy
   Encoding(@encode_core.EncodeFailure)
   Evidence(@run_publication.RunEvidenceValueIssue)
+}
+
+pub(all) struct NativeSourceStatement {
+  sql : String
+  parameters : FixedArray[@adapter.PhysicalParameter]
+  max_rows : Int32
+}
+
+pub(all) enum NativeSourceStatementKind {
+  Metadata
+  Rows
 }
 
 // Type aliases

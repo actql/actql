@@ -6,6 +6,9 @@ import {resolve} from 'node:path';
 import {ClientError} from '@actql/sdk';
 import {connectInProcess} from '@actql/sdk/host-port';
 
+type DuckDB = typeof import('../../adapters/connectors/duckdb/node/native-runtime.mjs');
+type DuckDBHost = Awaited<ReturnType<DuckDB['loadDuckDBNativeRuntime']>>['host'];
+
 type Options = Parameters<typeof import('./index.d.ts').connect>[0];
 type MoonResult<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
 type HostPort = {
@@ -14,7 +17,10 @@ type HostPort = {
     profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown): MoonResult<unknown>;
   clientCloseInstalledLocalRuntime(host: unknown): MoonResult<unknown>;
   clientInstalledLocalConnect(host: unknown, workspace: string, now: number): MoonResult<string>;
-  clientInstalledLocalSubmit(host: unknown, request: string, now: number): MoonResult<string>;
+  clientInstalledLocalSubmit(host: unknown, request: string, now: number,
+    read: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBRead']>,
+    compute: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBCompute']>): Promise<MoonResult<string>>;
+  clientInstalledLocalLookupSubmission(host: unknown, request: string, now: number): MoonResult<string, string>;
   clientInstalledLocalAttach(host: unknown, request: string): MoonResult<string>;
   clientInstalledLocalRead(host: unknown, request: string,
     write: (bytes: Uint8Array) => Promise<boolean>, finish: () => Promise<boolean>,
@@ -40,6 +46,7 @@ export async function connectSharedLocal(options: Options) {
   const disk = new URL('./_build/js/release/build/platform_node/local_filesystem/local_filesystem.js',
     import.meta.url);
   const frames = new URL('./adapters/host-node/in-process-result.mjs', import.meta.url);
+  const duckdb = new URL('./adapters/connectors/duckdb/node/native-runtime.mjs', import.meta.url);
   const [{instantiate}, io, artifact, {authorizedLocalResultFrames}]:
     [{instantiate: (inputs: {hashSeed: number}) => HostPort}, LocalIo, string, ResultFrames] = await Promise.all([
     import(core.href), import(disk.href), readFile(new URL('artifact.json', runtime), 'utf8'),
@@ -68,8 +75,22 @@ export async function connectSharedLocal(options: Options) {
           return profile;
         }
         if (operation === 'submit-intent') {
-          const reply = host.clientInstalledLocalSubmit(original, JSON.stringify(request), Date.now());
+          const load = async () => {
+            const runtime: DuckDB = await import(duckdb.href);
+            return (await runtime.loadDuckDBNativeRuntime()).host;
+          };
+          const reply = await host.clientInstalledLocalSubmit(original, JSON.stringify(request), Date.now(),
+            limits => async (...args) =>
+              (await load()).bindCooperativeDuckDBRead(JSON.parse(limits), signal)(...args),
+            limits => async (...args) =>
+              (await load()).bindCooperativeDuckDBCompute(JSON.parse(limits), signal)(...args));
           return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
+        }
+        if (operation === 'lookup-submission') {
+          signal?.throwIfAborted();
+          const reply = host.clientInstalledLocalLookupSubmission(original, JSON.stringify(request), Date.now());
+          if (reply.$tag === 0) throw new ClientError(reply._0);
+          return JSON.parse(reply._0);
         }
         if (operation === 'attach') {
           const reply = host.clientInstalledLocalAttach(original, JSON.stringify(request));

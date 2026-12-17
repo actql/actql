@@ -4,12 +4,11 @@
 import {receiveSourceMetadata, receiveSourceRows, withSourceAcquisition} from './source-acquisition.mjs';
 import {runSettledQuery, type PrepareQuery} from './settled-query.mjs';
 import type {
-  SourceAccounting, SourceChunk, SourceFields, SourceLimits, SourceParameters, SourceReceiptPort,
+  SourceAccounting, SourceChunk, SourceFields, SourceLimits, SourceReceiptPort, SourceStatement,
 } from './source-acquisition.mjs';
 
 export type NativeAcquisitionPort = SourceReceiptPort & Readonly<{
-  nativeSql(): string;
-  nativeParameters(): SourceParameters;
+  sourceStatement(): SourceStatement;
   beginReceipt(fields: SourceFields, readView: object): unknown;
   acceptChunk(chunk: SourceChunk, readView: object): unknown;
   finishReceipt(readView: object): unknown;
@@ -24,7 +23,8 @@ export async function runNativeAcquisition(grant: object, port: NativeAcquisitio
     // Metadata transport remains in the session ledger, outside the row receipt.
     await receiveSourceMetadata(session, port, readView);
     const metadataMilliseconds = performance.now() - started;
-    const native = await receiveSourceRows(session, port.nativeSql(), port.nativeParameters(), {
+    const {sql, parameters} = port.sourceStatement();
+    const native = await receiveSourceRows(session, sql, parameters, {
       begin: fields => port.beginReceipt(fields, readView),
       accept: chunk => port.acceptChunk(chunk, readView),
       finish: () => port.finishReceipt(readView),

@@ -112,8 +112,10 @@ export function createBroadHostQuery(loadRuntime: () => Promise<BroadHostRuntime
         if (view !== current) throw new DuckDBTransportError('ForeignReadView');
       };
       const port = Object.freeze({
-        metadataSql: () => moon.broadHostSql(run, true),
-        metadataParameters: () => [0, 1].map(index => JSON.parse(checked(moon.broadHostParameter(run, index)) as string)),
+        metadataStatement: () => ({
+          sql: moon.broadHostSql(run, true),
+          parameters: [0, 1].map(index => JSON.parse(checked(moon.broadHostParameter(run, index)) as string)),
+        }),
         acceptMetadata(chunk: SourceChunk, current: object) {
           owns(current);
           checked(moon.broadHostMetadata(run, rows(chunk.rowCount), fieldsFrame(chunk.fields), JSON.stringify(chunk.columns)));

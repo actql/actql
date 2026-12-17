@@ -60,42 +60,48 @@ pub fn native_host_attempt(
 }
 
 ///|
-#export_name("nativeHostSql")
-pub fn native_host_sql(
+#external
+type NativeNodeReadStatement
+
+///|
+extern "js" fn node_read_statement(
+  sql : String,
+  parameters : FixedArray[String],
+  max_rows : Int32,
+) -> NativeNodeReadStatement =
+  #|(sql, parameters, maxRows) => ({sql, parameters, maxRows})
+
+///|
+#export_name("nativeHostReadStatement")
+pub fn native_host_read_statement(
   run : NativeNodeRun,
-  kind : Int32,
-) -> String raise NodeHostFailure {
-  let scan = @acquisition_host.native_host_scan(run.host)
-  match kind {
-    0 => @duckdb.native_scan_metadata_sql(scan)
-    2 => @duckdb.native_query_sql(@duckdb.native_scan_query(scan))
-    _ => raise InvalidCommand
+  metadata : Bool,
+) -> NativeNodeReadStatement raise NodeHostFailure {
+  let kind = if metadata { @acquisition_host.Metadata } else { Rows }
+  let statement = match
+    @acquisition_host.native_host_source_statement(run.host, kind, run.limits) {
+    Ok(value) => value
+    Err(issue) => raise Host(issue)
   }
+  encode_node_read_statement(statement, run.limits.transport)
 }
 
 ///|
-#export_name("nativeHostParameter")
-pub fn native_host_parameter(
-  run : NativeNodeRun,
-  index : Int32,
-) -> String raise NodeHostFailure {
-  let scan = @acquisition_host.native_host_scan(run.host)
-  let parameter = if index == 2 {
-    @duckdb.native_query_parameter(@duckdb.native_scan_query(scan))
-  } else {
-    match @duckdb.native_scan_metadata_parameter(scan, index) {
-      Some(value) => value
-      None => raise InvalidCommand
+fn encode_node_read_statement(
+  statement : @acquisition_host.NativeSourceStatement,
+  limits : @duckdb.TransportColumnLimits,
+) -> NativeNodeReadStatement raise NodeHostFailure {
+  let parameters = FixedArray::make(statement.parameters.length(), "")
+  for index, parameter in statement.parameters {
+    parameters[index] = try {
+      let writer = @encode.writer(limits.max_bytes, limits.max_nodes, 4)
+      @duckdb.emit_physical_parameter(parameter, writer)
+      @encode.finish(writer)
+    } catch {
+      issue => raise Encoding(issue)
     }
   }
-  try {
-    let limits = run.limits.transport
-    let writer = @encode.writer(limits.max_bytes, limits.max_nodes, 4)
-    @duckdb.emit_physical_parameter(parameter, writer)
-    @encode.finish(writer)
-  } catch {
-    issue => raise Encoding(issue)
-  }
+  node_read_statement(statement.sql, parameters, statement.max_rows)
 }
 
 ///|

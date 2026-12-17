@@ -4,9 +4,33 @@ pub fn strategy_fixture_costed_dispatch(
   f : StrategyFixture,
   native_ms : Int64,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] {
+  @dbhost.dispatch_installation(fixture_costed_standard_dispatch(f, native_ms))
+}
+
+///|
+fn fixture_costed_standard_dispatch(
+  f : StrategyFixture,
+  native_ms : Int64,
+) -> @dbhost.StrategyHostDispatch {
   let host = fixture_example_dispatch(f)
   let count = @strategy.graph_task_count(f.graph) - 1
-  let profiles : Array[@dbhost.DispatchEstimateProfile] = Array::makei(count, _ => {
+  let profiles = fixture_costed_profiles(count, native_ms)
+  @dbhost.configure_dispatch_estimates(host, profiles, {
+    max_offers: count * 2,
+    max_strategies: 16,
+    max_work: 1000,
+    max_revisions: count + 1,
+  }).unwrap()
+  @dbhost.refresh_dispatch_estimates(host).unwrap()
+  host
+}
+
+///|
+fn fixture_costed_profiles(
+  count : Int32,
+  native_ms : Int64,
+) -> Array[@dbhost.DispatchEstimateProfile] {
+  Array::makei(count, _ => {
     local_rates: [
       {
         work_slots: [0, 1, 2, 3, 4],
@@ -32,14 +56,6 @@ pub fn strategy_fixture_costed_dispatch(
     },
     output_rows_per_mille: Some(1000),
   })
-  @dbhost.configure_dispatch_estimates(host, profiles, {
-    max_offers: count * 2,
-    max_strategies: 16,
-    max_work: 1000,
-    max_revisions: count + 1,
-  }).unwrap()
-  @dbhost.refresh_dispatch_estimates(host).unwrap()
-  @dbhost.dispatch_installation(host)
 }
 
 ///|

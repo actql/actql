@@ -334,30 +334,54 @@ fn open_native_client_source_compute_owner(
   authorize_source? : (String) -> Bool,
   original_current~ : (() -> Result[Unit, NativeClientSourceWorkIssue])? = None,
 ) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue] {
-  match
-    @resident.open_resident_source_compute(
-      prepared,
-      configuration,
-      occurrence,
-      observe~,
-      inputs?,
-      authorize_source?,
-    ) {
-    Ok(owner) =>
-      Ok({
-        journal,
-        request,
-        owner,
-        compiled,
-        definition,
-        capture_started_at,
-        capture_completed_at: current_time(),
-        current_authorization,
-        original_current,
-        original_entry: None,
-        local_normalization: None,
-      })
-    Err((issue, cleanup)) => Err(Open(issue, cleanup))
+  @resident.open_resident_source_compute(
+    prepared,
+    configuration,
+    occurrence,
+    observe~,
+    inputs?,
+    authorize_source?,
+  )
+  .map(owner => {
+    new_native_client_source_work(
+      owner,
+      journal,
+      request,
+      compiled,
+      definition,
+      capture_started_at,
+      current_time(),
+      current_authorization,
+      original_current,
+    )
+  })
+  .map_err(failure => Open(failure.0, failure.1))
+}
+
+///|
+fn new_native_client_source_work(
+  owner : @resident.ResidentSourceCompute,
+  journal : NativeClientRunJournal,
+  request : @host.ClientRequestIdentity,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  capture_started_at : String,
+  capture_completed_at : String,
+  current_authorization : () -> Bool,
+  original_current : (() -> Result[Unit, NativeClientSourceWorkIssue])?,
+) -> NativeClientSourceWork {
+  {
+    journal,
+    request,
+    owner,
+    compiled,
+    definition,
+    capture_started_at,
+    capture_completed_at,
+    current_authorization,
+    original_current,
+    original_entry: None,
+    local_normalization: None,
   }
 }
 
@@ -507,6 +531,76 @@ pub fn NativeClientSourceWork::execute_task(
     Err(issue) => return Err(issue)
   }
   self.owner.execute_task(task).map(_ => ()).map_err(issue => Work(issue))
+}
+
+///|
+pub async fn NativeClientSourceWork::execute_task_cooperative(
+  self : NativeClientSourceWork,
+  task : Int32,
+  physical : @resident.ResidentCooperativeCompute,
+) -> Result[Unit, NativeClientSourceWorkIssue] noraise {
+  match self.require_current() {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  self.owner
+  .execute_task_cooperative(task, physical, () => {
+    self.require_current() is Ok(_)
+  })
+  .map(_ => ())
+  .map_err(issue => Work(issue))
+}
+
+///|
+/// Ask the admitted graph for another task only after the preceding task
+/// completed. Both physical drivers stop at the same failure or graph end.
+fn resident_source_compute_tasks(
+  next : () -> Result[Int32?, @resident.ResidentSourceComputeIssue],
+  outcome : Ref[Result[Unit, NativeClientSourceWorkIssue]],
+) -> Iter[Int32] {
+  Iter(() => {
+    guard outcome.val is Ok(_) else { return None }
+    match next() {
+      Ok(task) => task
+      Err(issue) => {
+        outcome.val = Err(Work(issue))
+        None
+      }
+    }
+  })
+}
+
+///|
+/// Execute the admitted Local graph with the synchronous physical driver.
+pub fn NativeClientSourceWork::execute_compute(
+  self : NativeClientSourceWork,
+) -> Result[Unit, NativeClientSourceWorkIssue] {
+  let outcome = Ref(Ok(()))
+  for
+    task in resident_source_compute_tasks(
+      () => self.owner.next_compute_task(),
+      outcome,
+    ) {
+    outcome.val = self.execute_task(task)
+  }
+  outcome.val
+}
+
+///|
+/// Execute the same admitted tasks with a cooperative physical DuckDB driver.
+pub async fn NativeClientSourceWork::execute_compute_cooperative(
+  self : NativeClientSourceWork,
+  physical : @resident.ResidentCooperativeCompute,
+) -> Result[Unit, NativeClientSourceWorkIssue] noraise {
+  let outcome = Ref(Ok(()))
+  for
+    task in resident_source_compute_tasks(
+      () => self.owner.next_compute_task(),
+      outcome,
+    ) {
+    outcome.val = self.execute_task_cooperative(task, physical)
+  }
+  outcome.val
 }
 
 ///|

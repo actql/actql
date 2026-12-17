@@ -1478,7 +1478,7 @@ fn main {
       max_chunk_rows: Int32::min(task_rows, 512),
     },
     observe_phase?,
-    performance?,
+    performance_configuration?=performance,
     performance_input?,
   ).unwrap()
   if normal is Some(_) {
@@ -1576,7 +1576,8 @@ fn main {
     Ok(_) => ()
     Err(@host.Closed) => abort("native strategy run closed")
     Err(@host.InvalidSelection) => abort("native strategy selection invalid")
-    Err(@host.DuckDBUnavailable) => abort("native strategy DuckDB unavailable")
+    Err(@host.DuckDBUnavailable | @host.CooperativeDuckDB) =>
+      abort("native strategy DuckDB unavailable")
     Err(@host.Dispatch(issue)) =>
       match issue {
         @standard_host.InvalidConfiguration =>

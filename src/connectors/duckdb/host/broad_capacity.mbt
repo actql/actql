@@ -244,6 +244,26 @@ pub fn broad_capture_configuration(
 }
 
 ///|
+pub fn configured_capture_native(
+  setup : CaptureConfiguration,
+) -> NativeHostConfiguration? {
+  match setup.owner {
+    Native(value) => Some(value)
+    Broad(_) => None
+  }
+}
+
+///|
+pub fn configured_capture_broad(
+  setup : CaptureConfiguration,
+) -> BroadHostConfiguration? {
+  match setup.owner {
+    Native(_) => None
+    Broad(value) => Some(value)
+  }
+}
+
+///|
 pub fn configured_capture_capacity(
   setup : CaptureConfiguration,
 ) -> NativeCapacity? {

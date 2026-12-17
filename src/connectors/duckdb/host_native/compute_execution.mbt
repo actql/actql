@@ -207,6 +207,51 @@ fn native_compute_import_plans(
 }
 
 ///|
+fn NativeComputeImportPlan::parameters(
+  self : Self,
+  row : Int32,
+  batch_rows : Int32,
+) -> Result[Array[@duckdb.PhysicalParameter], NativeComputeExecutionIssue] {
+  let parameters = []
+  for offset in 0..<batch_rows {
+    for column in 0..<self.columns {
+      match
+        @duckdb.fixed_import_parameter(self.imported, row + offset, column) {
+        Ok(parameter) => parameters.push(parameter)
+        Err(issue) => return Err(Query(Parameter(issue)))
+      }
+    }
+  }
+  Ok(parameters)
+}
+
+///|
+fn NativeComputeImportPlan::batches(
+  self : Self,
+) -> Iter[(Int32, Int32, String, Bool)] {
+  let row = Ref(0)
+  Iter(() => {
+    let remaining = self.rows - row.val
+    guard remaining > 0 else { return None }
+    let start = row.val
+    if remaining < self.batch_rows {
+      row.val = self.rows
+      Some((start, self.tail_rows, self.tail_sql, false))
+    } else {
+      row.val += self.batch_rows
+      Some(
+        (
+          start,
+          self.batch_rows,
+          self.batch_sql,
+          remaining - self.batch_rows >= self.batch_rows,
+        ),
+      )
+    }
+  })
+}
+
+///|
 fn run_native_compute_command(
   database : @native_duckdb.Database,
   sql : String,
@@ -375,39 +420,18 @@ fn execute_native_compute_import(
     )
   }
   with_native_compute_insert(database, plan.batch_sql, max_bytes, insert => {
-    let mut row = 0
-    while row < plan.rows {
-      let remaining = plan.rows - row
-      let batch_rows = if remaining < plan.batch_rows {
-        plan.tail_rows
-      } else {
-        plan.batch_rows
-      }
-      if batch_rows < 1 {
-        return Err(RuntimeState)
-      }
-      let parameters = []
-      for offset in 0..<batch_rows {
-        for column in 0..<plan.columns {
-          match
-            @duckdb.fixed_import_parameter(plan.imported, row + offset, column) {
-            Ok(parameter) => parameters.push(parameter)
-            Err(issue) => return Err(Query(Parameter(issue)))
-          }
-        }
+    for (row, batch_rows, sql, reuse) in plan.batches() {
+      let parameters = match plan.parameters(row, batch_rows) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
       }
       let executed = if batch_rows == plan.batch_rows {
-        insert.execute(parameters, remaining - batch_rows >= plan.batch_rows)
+        insert.execute(parameters, reuse)
       } else {
-        run_native_compute_command(
-          database,
-          plan.tail_sql,
-          parameters,
-          max_bytes,
-        )
+        run_native_compute_command(database, sql, parameters, max_bytes)
       }
       match executed {
-        Ok(_) => row += batch_rows
+        Ok(_) => ()
         Err(issue) => return Err(issue)
       }
     }

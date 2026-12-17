@@ -83,6 +83,54 @@ pub fn native_host_scan(run : NativeHostRun) -> @duckdb.NativeScan {
 }
 
 ///|
+pub(all) enum NativeSourceStatementKind {
+  Metadata
+  Rows
+}
+
+///|
+/// One statement from the selected read plan. Only the physical driver
+/// prepares, binds and executes it.
+pub(all) struct NativeSourceStatement {
+  sql : String
+  parameters : FixedArray[@duckdb.PhysicalParameter]
+  max_rows : Int32
+}
+
+///|
+pub fn native_host_source_statement(
+  run : NativeHostRun,
+  kind : NativeSourceStatementKind,
+  limits : NativeHostLimits,
+) -> Result[NativeSourceStatement, NativeHostIssue] {
+  if !can_receive(run) {
+    return Err(InvalidState)
+  }
+  let scan = native_host_scan(run)
+  match kind {
+    Metadata => {
+      guard @duckdb.native_scan_metadata_parameter(scan, 0) is Some(schema) &&
+        @duckdb.native_scan_metadata_parameter(scan, 1) is Some(table) else {
+        return Err(InvalidState)
+      }
+      Ok({
+        sql: @duckdb.native_scan_metadata_sql(scan),
+        parameters: [schema, table],
+        max_rows: 1,
+      })
+    }
+    Rows => {
+      let query = @duckdb.native_scan_query(scan)
+      Ok({
+        sql: @duckdb.native_query_sql(query),
+        parameters: [@duckdb.native_query_parameter(query)],
+        max_rows: limits.physical.max_rows,
+      })
+    }
+  }
+}
+
+///|
 pub fn abort_native_host(run : NativeHostRun) -> Unit {
   if run.observation is None {
     @duckdb_query.abort_duckdb_native_attempt(run.attempt)

@@ -32,7 +32,9 @@ import type {BroadHostRuntime} from './broad-host-query.mjs';
 import type {HeldRetainedComputation, NativeHostRuntime} from './native-host-query.mjs';
 import type {OwnedResidentEnvironment, ResidentRuntime} from './resident-environment.mjs';
 import type {OwnedSourceCapture, SourceEvidenceOptions} from './source-evidence-original.mjs';
-import type {SourceFields} from './source-acquisition.mjs';
+import {sourceFieldsFrame as fieldsFrame, type SourceFields} from './source-acquisition.mjs';
+export {bindCooperativeDuckDBRead} from './cooperative-source.mjs';
+export {bindCooperativeDuckDBCompute} from './cooperative-compute.mjs';
 export {runManagedColumnStrategyHostCompute} from './managed-strategy-compute.mjs';
 export {encodeManagedColumnFrame,
   managedColumnCodecContractCid} from './managed-column-codec.mjs';
@@ -956,15 +958,6 @@ async function runHostCompute(
     }
     throw error;
   }
-}
-
-function fieldsFrame(fields: SourceFields) {
-  // Structural transport only: physical type interpretation remains MoonBit's
-  // shared descriptor decoder. Names are not NFC/LF-normalized here.
-  return JSON.stringify(fields.map(({ name, type }) => [
-    name, type.id, type.precision === undefined ? null : String(type.precision),
-    type.scale === undefined ? null : String(type.scale),
-  ]));
 }
 
 function rows(value: unknown) {

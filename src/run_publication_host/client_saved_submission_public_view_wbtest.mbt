@@ -245,3 +245,25 @@ test "accepted failure candidate preserves same intent and refuses terminal or f
     Err(Encoding),
   )
 }
+
+///|
+test "saved submission lookup masks problems without a diagnostic report" {
+  for
+    problem in [
+      ("ClientProgramInvalidInput", "invalid_input"),
+      ("ClientProgramTimestampPatternInvalid", "invalid_input"),
+      ("ClientProgramAnalysisLimit", "implementation_limit"),
+      ("ClientProgramImplementationLimit", "implementation_limit"),
+    ] {
+    assert_eq(
+      client_submission_problem_without_report(problem.0, problem.1),
+      ("ClientProgramRejected", "operation_failed"),
+    )
+  }
+  assert_eq(
+    client_submission_problem_without_report(
+      "ClientProgramNeedsInputs", "requirements",
+    ),
+    ("ClientProgramNeedsInputs", "requirements"),
+  )
+}

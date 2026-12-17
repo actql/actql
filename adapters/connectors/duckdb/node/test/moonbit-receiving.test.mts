@@ -56,8 +56,10 @@ function portFor(moon: ConformanceRuntime, state = moon.create()) {
     if (!accepted) throw new Error(`MoonBit rejected ${phase}`);
   };
   const port: NativeAcquisitionPort = {
-    metadataSql: () => moon.sql(state, 0),
-    metadataParameters: () => [0, 1].map(index => JSON.parse(moon.parameter(state, 0, index)) as SourceParameters[number]),
+    metadataStatement: () => ({
+      sql: moon.sql(state, 0),
+      parameters: [0, 1].map(index => JSON.parse(moon.parameter(state, 0, index)) as SourceParameters[number]),
+    }),
     acceptMetadata(chunk, view) {
       owns(view); metadataRows += chunk.rowCount;
       metadataColumns = chunk.columns;
@@ -66,8 +68,10 @@ function portFor(moon: ConformanceRuntime, state = moon.create()) {
       owns(view);
       requireAccepted(moon.metadata(state, metadataRows, JSON.stringify(fields), JSON.stringify(metadataColumns)), 'metadata');
     },
-    nativeSql: () => { events.push('native'); return moon.sql(state, 2); },
-    nativeParameters: () => [JSON.parse(moon.parameter(state, 1, 0)) as SourceParameters[number]],
+    sourceStatement: () => {
+      events.push('native');
+      return {sql: moon.sql(state, 2), parameters: [JSON.parse(moon.parameter(state, 1, 0)) as SourceParameters[number]]};
+    },
     beginReceipt(fields, view) {
       owns(view); receipt = moon.begin(state, JSON.stringify(fields));
     },
@@ -91,8 +95,10 @@ function broadPortFor(moon: ConformanceRuntime, nodes = 9): {state: unknown; por
   const owns = (view: object) => { if (readView) assert.equal(view, readView); else readView = view; };
   const accepted = (value: boolean) => { if (!value) throw new Error('MoonBit rejected broad receipt'); };
   return { state, port: {
-    metadataSql: () => moon.broadSql(state, true),
-    metadataParameters: () => [0, 1].map(index => JSON.parse(moon.broadParameter(state, index)) as SourceParameters[number]),
+    metadataStatement: () => ({
+      sql: moon.broadSql(state, true),
+      parameters: [0, 1].map(index => JSON.parse(moon.broadParameter(state, index)) as SourceParameters[number]),
+    }),
     acceptMetadata(chunk, view) {
       owns(view); metadataRows += chunk.rowCount;
       metadataColumns[0].push(...chunk.columns[0]);

@@ -63,100 +63,151 @@ fn local_runtime_source_member_text(
 }
 
 ///|
-fn local_runtime_source_evidence_matches(
-  entry : @canonical.CanonicalValue,
-  reference : String,
-  contract : String,
-  view : String,
-) -> Bool {
-  local_runtime_source_member_text(entry, "source_ref") == Some(reference) &&
-  local_runtime_source_member_text(entry, "source_contract_cid") ==
-  Some(contract) &&
-  local_runtime_source_member_text(entry, "source_view_contract_cid") ==
-  Some(view) &&
-  local_runtime_source_member_text(entry, "read_mode") == Some("snapshot")
+fn local_runtime_source_evidence_index(
+  entries : Array[@canonical.CanonicalValue],
+) -> Map[(String, String), String]? {
+  let index : Map[(String, String), String] = Map([])
+  for entry in entries {
+    guard local_runtime_source_member_text(entry, "source_ref")
+      is Some(reference) &&
+      local_runtime_source_member_text(entry, "source_contract_cid")
+      is Some(contract) &&
+      local_runtime_source_member_text(entry, "source_view_contract_cid")
+      is Some(view) &&
+      local_runtime_source_member_text(entry, "read_mode") == Some("snapshot") &&
+      !index.contains((reference, contract)) else {
+      return None
+    }
+    index[(reference, contract)] = view
+  }
+  Some(index)
 }
 
 ///|
-// Keep the closed package comparison for all unrelated members, including its
-// policy, commands, mappings and manifest. Then match the additional Source
-// view, catalog and contracts to the same selected Snapshot and Capability.
-fn local_runtime_source_environment_compatible(
+fn local_runtime_source_ref_matches_view(
+  reference : String,
+  view : @canonical.CanonicalValue,
+) -> Bool {
+  guard local_runtime_source_member_text(view, "connector_id")
+    is Some(connector) &&
+    local_runtime_source_member_text(view, "view_id") is Some(view_id) else {
+    return false
+  }
+  !connector.is_empty() &&
+  !view_id.is_empty() &&
+  reference.length() >
+  "connector://".length() + connector.length() + view_id.length() + 2 &&
+  reference.has_prefix("connector://" + connector + "/") &&
+  reference.has_suffix("#" + view_id)
+}
+
+///|
+fn local_runtime_source_catalog_contracts(
+  catalogs : Array[@canonical.CanonicalValue],
+  views : Map[String, @canonical.CanonicalValue],
+) -> Set[String]? raise @encode.EncodeFailure {
+  let remaining = views.copy()
+  let seen : Set[String] = Set([])
+  let registered : Set[String] = Set([])
+  for catalog in catalogs {
+    guard local_runtime_source_member_text(catalog, "connector_id")
+      is Some(connector) &&
+      !seen.contains(connector) &&
+      @canonical.object_field(catalog, "source_views")
+      is Some(@canonical.Array(catalog_views)) &&
+      @canonical.array_count(catalog_views) > 0 &&
+      @canonical.object_field(catalog, "commands")
+      is Some(@canonical.Array(commands)) &&
+      @canonical.array_count(commands) == 0 &&
+      @canonical.object_field(catalog, "contracts")
+      is Some(@canonical.Array(contracts)) else {
+      return None
+    }
+    seen.insert(connector)
+    for index in 0..<@canonical.array_count(catalog_views) {
+      let catalog_view = @canonical.array_at(catalog_views, index).unwrap()
+      guard local_runtime_source_member_text(catalog_view, "contract_cid")
+        is Some(cid) &&
+        remaining.get(cid) is Some(view) &&
+        local_runtime_source_member_text(view, "connector_id") ==
+        Some(connector) &&
+        @canonical.cid_value(catalog_view, 65536, 8192, 64) ==
+        @canonical.cid_value(view, 65536, 8192, 64) else {
+        return None
+      }
+      remaining.remove(cid)
+    }
+    for index in 0..<@canonical.array_count(contracts) {
+      registered.insert(
+        @canonical.cid_value(
+          @canonical.array_at(contracts, index).unwrap(),
+          65536,
+          8192,
+          64,
+        ),
+      )
+    }
+  }
+  if remaining.is_empty() {
+    Some(registered)
+  } else {
+    None
+  }
+}
+
+///|
+/// Admit only the exact added Source originals selected from operator
+/// installations. Packaged evidence and unrelated environment members stay
+/// intact. Several selected resources may share one view and catalog.
+fn local_runtime_source_installations_environment_compatible(
   original : @canonical.CanonicalValue,
   installed : @canonical.CanonicalValue,
-  reference : String,
-  contract : String,
+  sources : Array[(String, String)],
 ) -> Bool raise @encode.EncodeFailure {
-  guard local_runtime_source_additions(original, installed, "schema_snapshots")
+  guard !sources.is_empty() &&
+    local_runtime_source_additions(original, installed, "schema_snapshots")
     is Some(snapshots) &&
-    snapshots.length() == 1 &&
+    snapshots.length() == sources.length() &&
+    local_runtime_source_evidence_index(snapshots) is Some(snapshot_by_source) &&
     local_runtime_source_additions(
       original, installed, "connector_capabilities",
     )
     is Some(capabilities) &&
-    capabilities.length() == 1 &&
+    capabilities.length() == sources.length() &&
+    local_runtime_source_evidence_index(capabilities)
+    is Some(capability_by_source) &&
     local_runtime_source_additions(original, installed, "source_views")
     is Some(views) &&
-    views.length() == 1 &&
     local_runtime_source_additions(original, installed, "connector_catalogs")
     is Some(catalogs) &&
-    catalogs.length() == 1 &&
     local_runtime_source_additions(original, installed, "contract_registry")
-    is Some(registry) &&
-    local_runtime_source_member_text(views[0], "contract_cid") is Some(view) &&
-    local_runtime_source_member_text(views[0], "connector_id")
-    is Some(connector) &&
-    local_runtime_source_member_text(views[0], "view_id") is Some(view_id) &&
-    !connector.is_empty() &&
-    !view_id.is_empty() &&
-    reference.length() >
-    "connector://".length() + connector.length() + view_id.length() + 2 &&
-    reference.has_prefix("connector://" + connector + "/") &&
-    reference.has_suffix("#" + view_id) &&
-    local_runtime_source_evidence_matches(
-      snapshots[0],
-      reference,
-      contract,
-      view,
-    ) &&
-    local_runtime_source_evidence_matches(
-      capabilities[0],
-      reference,
-      contract,
-      view,
-    ) else {
+    is Some(registry) else {
     return false
   }
-  let catalog = catalogs[0]
-  guard local_runtime_source_member_text(catalog, "connector_id") ==
-    Some(connector) &&
-    @canonical.object_field(catalog, "source_views")
-    is Some(@canonical.Array(catalog_views)) &&
-    @canonical.array_count(catalog_views) == 1 &&
-    @canonical.object_field(catalog, "commands")
-    is Some(@canonical.Array(commands)) &&
-    @canonical.array_count(commands) == 0 &&
-    @canonical.object_field(catalog, "contracts")
-    is Some(@canonical.Array(contracts)) &&
-    @canonical.cid_value(
-      @canonical.array_at(catalog_views, 0).unwrap(),
-      65536,
-      8192,
-      64,
-    ) ==
-    @canonical.cid_value(views[0], 65536, 8192, 64) else {
-    return false
+  let by_view : Map[String, @canonical.CanonicalValue] = Map([])
+  for view in views {
+    guard local_runtime_source_member_text(view, "contract_cid") is Some(cid) &&
+      !by_view.contains(cid) else {
+      return false
+    }
+    by_view[cid] = view
   }
-  let registered : Set[String] = Set([])
-  for index in 0..<@canonical.array_count(contracts) {
-    registered.insert(
-      @canonical.cid_value(
-        @canonical.array_at(contracts, index).unwrap(),
-        65536,
-        8192,
-        64,
-      ),
-    )
+  let used_views : Set[String] = Set([])
+  for source in sources {
+    let (reference, _) = source
+    guard snapshot_by_source.get(source) is Some(cid) &&
+      capability_by_source.get(source) == Some(cid) &&
+      by_view.get(cid) is Some(view) &&
+      local_runtime_source_ref_matches_view(reference, view) else {
+      return false
+    }
+    snapshot_by_source.remove(source)
+    used_views.insert(cid)
+  }
+  guard used_views.length() == by_view.length() &&
+    local_runtime_source_catalog_contracts(catalogs, by_view)
+    is Some(registered) else {
+    return false
   }
   for binding in registry {
     if !registered.contains(@canonical.cid_value(binding, 65536, 8192, 64)) {
@@ -179,4 +230,18 @@ fn local_runtime_source_environment_compatible(
   }
   @canonical.stringify_value(left, 65536, 8192, 64) ==
   @canonical.stringify_value(right, 65536, 8192, 64)
+}
+
+///|
+fn local_runtime_source_environment_compatible(
+  original : @canonical.CanonicalValue,
+  installed : @canonical.CanonicalValue,
+  reference : String,
+  contract : String,
+) -> Bool raise @encode.EncodeFailure {
+  local_runtime_source_installations_environment_compatible(
+    original,
+    installed,
+    [(reference, contract)],
+  )
 }

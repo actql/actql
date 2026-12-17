@@ -64,6 +64,39 @@ struct NativeStrategyComputeRuntime {
 }
 
 ///|
+fn finish_native_strategy_task(
+  graph : @strategy.CapturedDAG,
+  task_index : Int32,
+  task : @duckdb_driver.CapturedDuckDBTask,
+  authority : NativeComputeRuntimeAuthority,
+) -> Result[@execution.CompletedOutput, NativeStrategyComputeIssue] {
+  let attempt = @duckdb_driver.captured_duckdb_attempt(task)
+  authority.settled = Some(attempt)
+  match
+    @strategy.settle_task_execution(
+      graph,
+      @duckdb_driver.captured_duckdb_execution(task),
+      true,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(Settlement(issue))
+  }
+  match @duckdb_driver.complete_captured_duckdb_task(graph, task) {
+    Ok(_) => ()
+    Err(issue) => return Err(Strategy(issue))
+  }
+  let target = @duckdb.fixed_query_target(
+    @duckdb.fixed_compute_query(
+      @duckdb_compute.duckdb_compute_attempt_plan(attempt),
+    ),
+  )
+  match @strategy.captured_task_output(graph, task_index, target) {
+    Some(output) => Ok(output)
+    None => Err(MissingOutput)
+  }
+}
+
+///|
 /// A task-owned database stops with its close. A borrowed resident database
 /// belongs to the Run's environment: this task is stopped only by its own
 /// confirmed transaction end or by the environment's destruction.
@@ -106,6 +139,24 @@ fn dispose_native_strategy_task(
     runtime.task_disposed = true
   }
   settlement
+}
+
+///|
+fn close_native_strategy_task_execution(
+  graph : @strategy.CapturedDAG,
+  execution : @strategy.TaskExecution,
+  stopped : Bool,
+  disposed : Bool,
+) -> Result[Unit, NativeStrategyComputeCleanupIssue] {
+  match @strategy.settle_task_execution(graph, execution, stopped) {
+    Err(issue) => Err(Ledger(issue))
+    Ok(_) => {
+      if !disposed {
+        @strategy.close_task_execution(graph, execution)
+      }
+      Ok(())
+    }
+  }
 }
 
 ///|
@@ -381,39 +432,22 @@ pub fn execute_native_strategy_compute_runtime(
     Ok(_) => ()
   }
   close_native_strategy_database(runtime)
-  runtime.authority.settled = Some(attempt)
-  let execution = @duckdb_driver.captured_duckdb_execution(runtime.task)
-  match @strategy.settle_task_execution(runtime.graph, execution, true) {
-    Err(issue) => {
-      let settlement = dispose_native_strategy_task(runtime)
-      return Err({ primary: Settlement(issue), rollback: None, settlement, })
-    }
-    Ok(_) => ()
-  }
   match
-    @duckdb_driver.complete_captured_duckdb_task(runtime.graph, runtime.task) {
-    Err(issue) => {
-      let settlement = dispose_native_strategy_task(runtime)
-      return Err({ primary: Strategy(issue), rollback: None, settlement, })
-    }
-    Ok(_) => ()
-  }
-  let target = @duckdb.fixed_query_target(
-    @duckdb.fixed_compute_query(
-      @duckdb_compute.duckdb_compute_attempt_plan(attempt),
-    ),
-  )
-  guard @strategy.captured_task_output(
+    finish_native_strategy_task(
       runtime.graph,
       runtime.task_index,
-      target,
-    )
-    is Some(output) else {
-    let settlement = dispose_native_strategy_task(runtime)
-    return Err({ primary: MissingOutput, rollback: None, settlement, })
+      runtime.task,
+      runtime.authority,
+    ) {
+    Ok(output) => {
+      runtime.output = Some(output)
+      Ok(output)
+    }
+    Err(primary) => {
+      let settlement = dispose_native_strategy_task(runtime)
+      Err({ primary, rollback: None, settlement, })
+    }
   }
-  runtime.output = Some(output)
-  Ok(output)
 }
 
 ///|
@@ -441,26 +475,20 @@ pub fn close_native_strategy_compute_runtime(
   }
   close_native_strategy_database(runtime)
   let execution = @duckdb_driver.captured_duckdb_execution(runtime.task)
+  match
+    close_native_strategy_task_execution(
+      runtime.graph,
+      execution,
+      !runtime.physical_active,
+      runtime.task_disposed,
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(_) => runtime.task_disposed = true
+  }
   if runtime.physical_active {
     // A resident transaction whose end was not confirmed keeps its common
     // reservation until the shared database itself is destroyed.
-    match @strategy.settle_task_execution(runtime.graph, execution, false) {
-      Err(issue) => return Err(Ledger(issue))
-      Ok(_) => ()
-    }
-    if !runtime.task_disposed {
-      @strategy.close_task_execution(runtime.graph, execution)
-      runtime.task_disposed = true
-    }
     return Ok(false)
-  }
-  match @strategy.settle_task_execution(runtime.graph, execution, true) {
-    Err(issue) => return Err(Ledger(issue))
-    Ok(_) => ()
-  }
-  if !runtime.task_disposed {
-    @strategy.close_task_execution(runtime.graph, execution)
-    runtime.task_disposed = true
   }
   let file_failure = match runtime.retained_file.val {
     Some(file) =>

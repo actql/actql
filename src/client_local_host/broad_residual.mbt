@@ -41,6 +41,31 @@ pub fn client_broad_residual_execution(
 }
 
 ///|
+pub(all) enum ClientBroadResidualAdvanceIssue {
+  Local(@connector.FixedComputeIssue)
+  Stopped
+}
+
+///|
+pub fn advance_client_broad_residual(
+  owner : ClientBroadResidual,
+  quantum : Int32,
+) -> Result[Bool, ClientBroadResidualAdvanceIssue] {
+  let execution = client_broad_residual_execution(owner)
+  match @local.advance_managed_provider(execution, quantum) {
+    Ok(Continue(..)) => Ok(false)
+    Ok(Complete(_, ..)) => Ok(true)
+    Ok(Stopped(..)) => Err(Stopped)
+    Ok(Failed(issue, ..)) | Err(issue) => Err(Local(issue))
+    Ok(AwaitIo(..)) | Ok(Waiting(..)) | Ok(Settling(_, ..)) => {
+      @local.cancel_managed_provider(execution) |> ignore
+      Err(Local(ComputeUnsupported))
+    }
+    Ok(CarrierComplete(_, ..)) => Err(Local(ComputeUnsupported))
+  }
+}
+
+///|
 pub fn complete_client_broad_residual(
   owner : ClientBroadResidual,
 ) -> Result[@duckdb_query.DuckDBBroadObservation, @duckdb_host.BroadHostIssue] {

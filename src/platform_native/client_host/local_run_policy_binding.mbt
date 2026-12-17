@@ -33,6 +33,13 @@ pub fn NativeLocalRunPolicyBinding::is_sdk_product(self : Self) -> Bool {
 }
 
 ///|
+pub fn NativeLocalRunPolicyBinding::run_installation_name(
+  self : Self,
+) -> String {
+  self.run_file.name
+}
+
+///|
 /// The Store DATA from this binding's exact adopted SDK originals.
 pub fn NativeLocalRunPolicyBinding::sdk_publication_store(
   self : Self,

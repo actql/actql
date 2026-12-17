@@ -129,6 +129,17 @@ fn[T] NativeLocalJournalOriginalResources::stage(
   operation : () -> Result[T, NativeLocalAdoptionIssue],
   cleanup~ : Bool = false,
 ) -> Result[T, NativeLocalAdoptionIssue] {
+  self
+  .enter_stage(phase, cleanup)
+  .bind(_ => self.finish_stage(operation(), cleanup))
+}
+
+///|
+fn NativeLocalJournalOriginalResources::enter_stage(
+  self : Self,
+  phase : @arena.InstalledArenaLocalHostPhase,
+  cleanup : Bool,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
   if self.active_phase is Some(_) || self.interrupted {
     return Err(OriginalResourceScopePending)
   }
@@ -154,7 +165,15 @@ fn[T] NativeLocalJournalOriginalResources::stage(
     }
     Ok(_) => self.active_phase = Some(phase)
   }
-  let observed = operation()
+  Ok(())
+}
+
+///|
+fn[T] NativeLocalJournalOriginalResources::finish_stage(
+  self : Self,
+  observed : Result[T, NativeLocalAdoptionIssue],
+  cleanup : Bool,
+) -> Result[T, NativeLocalAdoptionIssue] {
   let result = match self.account_construction_issue {
     Some(issue) if !cleanup => Err(issue)
     _ => observed

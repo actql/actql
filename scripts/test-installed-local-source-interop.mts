@@ -1,0 +1,259 @@
+// Cross-process acceptance against an already prepared, same-version consumer.
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {mkdir, readFile, rename, writeFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {basename, isAbsolute, join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {fileURLToPath} from 'node:url';
+import {admitInstalledNativeArtifact} from './native-cli-artifact-reader.mjs';
+import {canonicalText} from './check-canonical-json.mjs';
+import {checkoutState} from './packed-client-packages.mjs';
+import {createOwnedScratch} from './owned-scratch.mjs';
+import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
+import {inspectCommittedSourceRun, inspectNamedResultManifest, inspectNativeLocalSourceFixture, installedDistinctSourceFixture,
+  residentSourceFixturePermission as permission, writeFiniteSourcePolicyFixture}
+  from './test-native-local-source-result.mjs';
+import type {RunReference} from '../packages/sdk/index.mjs';
+
+const [consumer, platformPackage, sourceSha, duckdbLibrary] = process.argv.slice(2);
+assert.equal(process.argv.length, 6,
+  'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library');
+assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
+const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
+assert(checkout.clean && checkout.revision === sourceSha, 'Use the exact clean acceptance source');
+const artifact = await admitInstalledNativeArtifact(platformPackage, sourceSha);
+const localNode = join(consumer, 'node_modules/@actql/local-node');
+const sdkArtifact = JSON.parse(await readFile(join(localNode, '_build/native/local-runtime/artifact.json'), 'utf8'));
+assert.equal(sdkArtifact.sourceSha, sourceSha);
+assert.equal(sdkArtifact.localRuntime.sha256, artifact.localRuntime?.sha256);
+const {DuckDBInstance}: typeof import('@duckdb/node-api') =
+  createRequire(join(localNode, 'package.json'))('@duckdb/node-api');
+const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
+const scratch = await createOwnedScratch({parent: '/private/tmp', prefix: 'actql-installed-source-interop-',
+  label: 'Installed Local Source interoperability', digests: () => ['report.json']});
+const report: object[] = [];
+const sdkOperation = `
+import assert from 'node:assert/strict';
+import {readFile, writeFile} from 'node:fs/promises';
+import {open} from '@actql/node';
+const [root, action, input, reference, submission, names] = process.argv.slice(1);
+const client = await open({stateDir: root, durability: 'durable'});
+try {
+  if (action === 'submit' || action === 'refuse') {
+    const submissionRef = client.newSubmission();
+    await writeFile(submission, JSON.stringify(submissionRef));
+    const source = await readFile(input, 'utf8');
+    if (action === 'refuse') {
+      await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), {code: 'SubmissionPreparationFailed'});
+    } else {
+      const execution = await client.startSource(source, {format: 'json', submissionRef});
+      await writeFile(reference, JSON.stringify(execution.ref));
+      console.log(JSON.stringify({ref: execution.ref, pid: process.pid}));
+    }
+  } else if (action === 'lookup-failed' || action === 'lookup-ready') {
+    const observed = await client.lookupSubmission(JSON.parse(await readFile(submission, 'utf8')));
+    if (action === 'lookup-failed') {
+      assert.equal(observed.kind, 'preparation_failed');
+      const problem = {code: 'ClientProgramUnsupported', classification: 'implementation_limit'};
+      assert.deepEqual(observed.problem, problem);
+      assert.equal(observed.admission, undefined);
+      const source = await readFile(input, 'utf8');
+      await assert.rejects(client.startSource(source, {format: 'json', submissionRef: observed.submissionRef}), error => {
+        assert.equal(error.code, 'SubmissionPreparationFailed');
+        assert.deepEqual(error.outcome.problem, problem);
+        return true;
+      });
+    } else {
+      assert.equal(observed.kind, 'ready');
+      assert.deepEqual(observed.admission.ref, JSON.parse(await readFile(reference, 'utf8')));
+    }
+  } else {
+    const ref = JSON.parse(await readFile(reference, 'utf8'));
+    const execution = await client.attach(ref);
+    assert.deepEqual(execution.ref, ref);
+    const rows = {};
+    for (const name of JSON.parse(names)) rows[name] = await execution.result(name).all();
+    console.log(JSON.stringify({ref, pid: process.pid, rows}));
+  }
+} finally { await client.close(); }`;
+
+async function fixture(name: string, repeatedSourceAttempts?: number) {
+  const root = join(scratch.path, name);
+  const sourceDirectory = join(root, 'source');
+  await mkdir(root, {mode: 0o700});
+  await Promise.all(['source', 'results', 'home'].map(path => mkdir(join(root, path), {mode: 0o700})));
+  const selected = await installedDistinctSourceFixture(await inspectNativeLocalSourceFixture(true), 'forward');
+  const names = selected.expectedResults.map(item => item.resultName).reverse();
+  const source = selected.sourceOriginal;
+  if (repeatedSourceAttempts !== undefined) {
+    source.native.source.ledger.attempts = repeatedSourceAttempts;
+    const [left, right] = selected.program.stages;
+    assert(left?.inputs.remote && right?.inputs.remote);
+    right.inputs = left.inputs;
+  }
+  const run = selected.runOriginal;
+  const read = selected.readOriginal;
+  read.native.result_read.result_names = [...names].sort();
+  read.native.result_read.data_policy_cids = [selected.readPolicyCid];
+  const runtime = await writeFiniteSourcePolicyFixture({artifactDirectory: platformPackage, artifact, root,
+    sourceDirectory, environmentName: 'environment.json', run, read, source, configured: selected.environment});
+  source.native.source.duckdb_library = duckdbLibrary;
+  await writeFile(join(sourceDirectory, 'source-installation.json'), JSON.stringify(source));
+  await writeFile(join(sourceDirectory, 'run-installation.json'), canonicalText(run));
+  await writeFile(join(sourceDirectory, 'read-installation.json'), JSON.stringify(read));
+  const sourceRefs = [source.native.source, ...source.native.source.additional_sources ?? []];
+  const entries = [permission('submit', 'run', ['publish', 'submit']), permission('run-read', 'run', 'read'),
+    ...names.map((result, index) => permission(`read-result-${index}`, `result/${result}`, 'read')),
+    ...sourceRefs.map((item, index) => permission(`read-source-${index}`, item.source_ref, 'read'))];
+  await writeFile(join(sourceDirectory, 'account.json'), JSON.stringify({
+    version: 'actql-execution-account-config/0.1', account_id: 'operator',
+    entries: entries.toSorted((left, right) => left.entry_id.localeCompare(right.entry_id))}));
+  const stateName = localSqliteFormat.storeLocation.stateDirectory;
+  await writeFile(join(sourceDirectory, 'config.json'), JSON.stringify({version: 'actql-config/0.1',
+    account_config: 'account.json', native: {
+      check_environment: {file: 'environment.json', evidence_bundle_cid: runtime.environmentCid},
+      local: {account_id: 'operator', principal: 'operator', connection: 'cli', state_parent: root,
+        state_name: stateName, managed_root: root, sqlite_library: runtime.sqlite, signature_library: runtime.crypto,
+        submission_ttl_ms: 60000, journal_record_limit: 8, journal_snapshot_bytes: 8388608,
+        installation_files: [...runtime.files, 'source-installation.json', 'run-installation.json',
+          'read-installation.json'].sort(), run_policy_profile_file: 'profile.json',
+        source_file: 'source-installation.json', run_file: 'run-installation.json', read_file: 'read-installation.json'},
+    }}));
+  const program = join(sourceDirectory, 'source-join-program.json');
+  await writeFile(program, JSON.stringify(selected.program));
+  for (const [file, rows] of Object.entries(selected.databaseRows)) {
+    const database = await DuckDBInstance.create(join(root, file), {storage_compatibility_version: 'v1.0.0'});
+    try {
+      const connection = await database.connect();
+      try {
+        await connection.run('CREATE TABLE records(id DOUBLE NOT NULL, amount DOUBLE)');
+        for (const {id, amount} of rows) await connection.run(`INSERT INTO records VALUES (${id}, ${amount})`);
+      } finally { connection.closeSync(); }
+    } finally { database.closeSync(); }
+  }
+  return {root, sourceDirectory, names, selected, program, runtime,
+    journal: join(root, stateName, localSqliteFormat.storeLocation.journalDatabaseFile)};
+}
+
+function child(args: string[], cwd: string, env: NodeJS.ProcessEnv, label: string, expectedStatus = 0) {
+  const value = spawnSync(process.execPath, args, {cwd, env, encoding: 'utf8', timeout: 15000, maxBuffer: 1048576});
+  report.push({label, pid: value.pid, status: value.status, stdout: value.stdout, stderr: value.stderr});
+  assert.ifError(value.error);
+  assert.equal(value.status, expectedStatus, value.stderr);
+  assert(value.pid > 0);
+  assert.throws(() => process.kill(value.pid, 0), {code: 'ESRCH'});
+  return value;
+}
+
+async function cross(producer: 'sdk' | 'cli') {
+  const {root, sourceDirectory, names, selected, program, runtime, journal} = await fixture(producer);
+  const reference = join(sourceDirectory, 'run.json');
+  const submission = join(sourceDirectory, 'submission.json');
+  const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
+  const cliCall = (label: string, args: string[]) => child([cli, '--mode', 'local', '--config-root',
+    sourceDirectory, '--config-file', 'config.json', ...args], root, env, label);
+  const sdkCall = (action: string) => child(['--input-type=module', '-e', sdkOperation, root, action, program,
+    reference, submission, JSON.stringify(names)], consumer, env, `sdk-${action}`);
+  cliCall('adopt', ['adopt', '--json']);
+  let submitPid: number;
+  if (producer === 'sdk') {
+    submitPid = sdkCall('submit').pid;
+  } else {
+    const original = cliCall('new-submission', ['new-submission', '--request-id', 'cross-process-source']);
+    await writeFile(submission, original.stdout);
+    const run = cliCall('cli-run', ['run', '--format', 'aql-json', '--json', '--program-file', basename(program),
+      '--submission-ref-file', basename(submission), '--operation-attempt-id', 'source-join']);
+    submitPid = run.pid;
+    assert.equal(JSON.parse(run.stdout).status, 'succeeded');
+    const lookup = cliCall('lookup-submission', ['lookup-submission', '--submission-ref-file', basename(submission)]);
+    await writeFile(reference, JSON.stringify(JSON.parse(lookup.stdout).ref));
+  }
+  const ref: RunReference = JSON.parse(await readFile(reference, 'utf8'));
+  assert.match(ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
+  const committed = inspectCommittedSourceRun(journal);
+  const manifest = inspectNamedResultManifest(journal, ref.runDefinitionCid);
+  for (const path of [program, ...Object.keys(selected.databaseRows).map(file => join(root, file))])
+    await rename(path, path + '.withheld');
+  const sdkRead = producer === 'cli' ? sdkCall('read') : undefined;
+  if (sdkRead) assert.notEqual(sdkRead.pid, submitPid);
+  const rows = sdkRead ? JSON.parse(sdkRead.stdout).rows : Object.fromEntries(names.map(name => {
+    const result = cliCall(`cli-read-${name}`, ['read', '--ref-file', basename(reference),
+      '--submission-ref-file', basename(submission), '--result-name', name,
+      '--purpose', 'inspection', '--format', 'jsonl', '--attempt-id', `cross-${name}`, '--max-output-bytes', '65536']);
+    assert.notEqual(result.pid, submitPid);
+    return [name, result.stdout.trim().split('\n').map(line => JSON.parse(line))];
+  }));
+  for (const expected of selected.expectedResults) {
+    const read = rows[expected.resultName];
+    assert.deepEqual(expected.unordered ? read.toSorted((a: {id: number}, b: {id: number}) => a.id - b.id) : read,
+      expected.rows);
+  }
+  const logical = Object.fromEntries(names.map(name => [name, manifest.results[name].logical_result_cid]));
+  assert.notEqual(logical.answer, logical.earlier);
+  assert.equal(logical.earlier, logical.earlier_alias);
+  assert.equal(inspectCommittedSourceRun(journal), committed);
+  assert.deepEqual(inspectNamedResultManifest(journal, ref.runDefinitionCid), manifest);
+  return {ref, logical, rows, manifestCid: manifest.result_manifest_cid};
+}
+
+async function checkRepeatedAcquisitions(producer: 'sdk' | 'cli', attempts: 1 | 2) {
+  const {root, sourceDirectory, names, program, runtime, journal} = await fixture(`${producer}-attempts-${attempts}`, attempts);
+  const allowed = attempts === 2;
+  const reference = join(sourceDirectory, 'run.json');
+  const submission = join(sourceDirectory, 'submission.json');
+  const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
+  const cliCall = (label: string, args: string[], expectedStatus?: number) => child([cli, '--mode', 'local', '--config-root',
+    sourceDirectory, '--config-file', 'config.json', ...args], root, env, label, expectedStatus);
+  const sdkCall = (action: 'submit' | 'refuse' | 'lookup-failed' | 'lookup-ready') => child(['--input-type=module', '-e', sdkOperation, root, action,
+    program, reference, submission, JSON.stringify(names)], consumer, env, `sdk-${action}`);
+  cliCall('adopt', ['adopt', '--json']);
+  if (producer === 'sdk') {
+    const submit = sdkCall(allowed ? 'submit' : 'refuse');
+    assert.notEqual(sdkCall(allowed ? 'lookup-ready' : 'lookup-failed').pid, submit.pid);
+  } else {
+    const original = cliCall('new-submission', ['new-submission', '--request-id', 'over-source-attempt-limit']);
+    await writeFile(submission, original.stdout);
+    const run = cliCall('cli-run-attempt-limit', ['run', '--format', 'aql-json', '--json', '--program-file', basename(program),
+      '--submission-ref-file', basename(submission), '--operation-attempt-id', 'source-attempt-limit'], allowed ? 0 : 1);
+    if (allowed) assert.equal(JSON.parse(run.stdout).status, 'succeeded');
+    else assert.match(run.stderr, /LocalSourceCaptureCapacityUnavailable/u);
+    const lookup = cliCall('lookup-submission', ['lookup-submission', '--submission-ref-file', basename(submission)]);
+    assert.notEqual(lookup.pid, run.pid);
+    const observed = JSON.parse(lookup.stdout);
+    assert.equal(observed.phase, allowed ? 'ready' : 'preparation_failed');
+    if (allowed) assert.match(observed.ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
+    else {
+      assert.deepEqual(observed.problem, {code: 'ClientProgramUnsupported', classification: 'implementation_limit'});
+      assert.equal(observed.ref, undefined);
+    }
+  }
+  if (allowed) { inspectCommittedSourceRun(journal); return; }
+  const database = new DatabaseSync(journal, {readOnly: true});
+  try {
+    const records = database.prepare('SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = ?');
+    assert.equal(records.all('public_index').length, 0);
+    const intents = records.all('client_submitted_intents');
+    assert.equal(intents.length, 1);
+    const intent = JSON.parse(String(intents[0].wire));
+    assert.equal(intent.phase, 'preparation_failed');
+    assert.equal(intent.run_state_original, undefined);
+  } finally { database.close(); }
+}
+
+try {
+  const native = await cross('cli');
+  const sdk = await cross('sdk');
+  assert.deepEqual(sdk.logical, native.logical);
+  for (const producer of ['cli', 'sdk'] as const) {
+    await checkRepeatedAcquisitions(producer, 2);
+    await checkRepeatedAcquisitions(producer, 1);
+  }
+  const comparison = {sourceSha, native, sdk, sourceAttemptLimit: {cli: true, sdk: true}};
+  report.push(comparison);
+  console.log(JSON.stringify(comparison));
+  scratch.passed();
+} finally {
+  await writeFile(join(scratch.path, 'report.json'), JSON.stringify(report, null, 2) + '\n');
+  console.log(join(scratch.path, 'report.json'));
+}

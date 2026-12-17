@@ -4,7 +4,7 @@
 pub(all) struct ResidentSourceConfiguration {
   source_ref : String
   source_contract_cid : String
-  library : @duckdb.Library
+  physical : ResidentSourcePhysical
   retained_output_root : String?
   database_path : String
   memory_bytes : Int64
@@ -14,6 +14,19 @@ pub(all) struct ResidentSourceConfiguration {
   evidence_contract_body : String
   fragment_contract_body : String
   ledger : @resources.LedgerLimits
+}
+
+///|
+pub(all) enum ResidentSourcePhysical {
+  Native(@duckdb_native.NativeSourceOperations)
+  Cooperative(ResidentCooperativeSourceRead)
+}
+
+///|
+pub fn native_resident_source_physical(
+  library : @duckdb.Library,
+) -> ResidentSourcePhysical {
+  Native(@duckdb_native.native_source_operations(library))
 }
 
 ///|
@@ -341,11 +354,13 @@ pub fn install_resident_acquisition_task_executor(
           return Err(failure("source-open", () => true))
         }
         let started = current_time()
+        guard source.physical is Native(operations) else {
+          return Err(failure("source-open", () => true))
+        }
         let runtime = match
-          @duckdb_native.open_native_read_only_source_acquisition(
+          operations.open_read_only(
             physical,
             setup,
-            source.library,
             @remote.dispatch_request_identity(request),
           ) {
           Ok(value) => value

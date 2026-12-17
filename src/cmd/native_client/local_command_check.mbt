@@ -746,7 +746,11 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
 ) -> String raise ClientStop {
   let settings = configuration.settings
   let input = match
-    settings.retained_adoption_input(settings.state_parent, root, selected_files) {
+    settings.retained_adoption_input(
+      settings.state_parent,
+      root,
+      selected_files,
+    ) {
     Ok(input) => input
     Err(_) => stop("LocalPublicationOriginalLocationChanged")
   }
@@ -764,6 +768,9 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
       resident_source=configuration.resident_source.map(original => {
         original.binding
       }),
+      additional_resident_sources=configuration.resident_source
+        .map(original => original.additional)
+        .unwrap_or([]),
       initialization=@local_host.WithOperationCustody,
       model_configurations=settings.model_http_installations.map(models => {
         models.map(selected => {

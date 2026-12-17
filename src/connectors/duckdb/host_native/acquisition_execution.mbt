@@ -26,36 +26,31 @@ pub(all) struct NativeAcquisitionFailure {
 ///|
 fn prepare_native_query(
   database : @native_duckdb.Database,
-  sql : String,
-  parameters : Array[@duckdb.PhysicalParameter],
-  limits : @duckdb_host.NativeHostLimits,
-  max_rows : Int32,
-) -> Result[
-  (@native_duckdb.Query, Array[(String, @duckdb.PhysicalType)]),
-  NativeAcquisitionExecutionIssue,
-] {
-  if max_rows < 0 ||
-    limits.transport.max_columns < 0 ||
-    limits.transport.max_rows < 1 ||
-    limits.transport.max_bytes < 1 {
+  statement : @duckdb_host.NativeSourceStatement,
+  limits : @duckdb.TransportColumnLimits,
+) -> Result[(@native_duckdb.Query, String), NativeAcquisitionExecutionIssue] {
+  if statement.max_rows < 0 ||
+    limits.max_columns < 0 ||
+    limits.max_rows < 1 ||
+    limits.max_bytes < 1 {
     return Err(InvalidLimits)
   }
   let query = match
     database.prepare_stream_query(
-      sql,
-      limits.transport.max_columns,
-      max_rows.to_int64(),
-      limits.transport.max_rows,
-      limits.transport.max_bytes,
+      statement.sql,
+      limits.max_columns,
+      statement.max_rows.to_int64(),
+      limits.max_rows,
+      limits.max_bytes,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Runtime(issue))
   }
-  if query.parameter_count() != parameters.length() {
+  if query.parameter_count() != statement.parameters.length() {
     query.close() |> ignore
     return Err(ParameterCount)
   }
-  for index, parameter in parameters {
+  for index, parameter in statement.parameters {
     match bind_native_parameter(query, index, parameter) {
       Ok(_) => ()
       Err(issue) => {
@@ -71,142 +66,87 @@ fn prepare_native_query(
       return Err(Runtime(issue))
     }
   }
-  let fields = match query.fields_json() {
-    Ok(text) =>
-      match @duckdb.decode_physical_fields(text, limits.transport) {
-        Ok(value) => value
-        Err(issue) => {
-          query.close() |> ignore
-          return Err(Fields(issue))
-        }
-      }
+  match query.fields_json() {
+    Ok(text) => Ok((query, text))
     Err(issue) => {
       query.close() |> ignore
-      return Err(Runtime(issue))
+      Err(Runtime(issue))
     }
   }
-  Ok((query, fields))
 }
 
 ///|
-fn decode_native_chunk(
-  chunk : @native_duckdb.NativeDuckDBChunk,
-  limits : @duckdb_host.NativeHostLimits,
-) -> Result[Array[@decode.Cursor], NativeAcquisitionExecutionIssue] {
-  match @duckdb.decode_transport_columns(chunk.columns_json, limits.transport) {
-    Ok(value) => Ok(value)
-    Err(issue) => Err(Columns(issue))
-  }
-}
-
-///|
-fn execute_native_metadata(
+fn execute_native_source_statement(
   run : @duckdb_host.NativeHostRun,
   database : @native_duckdb.Database,
   limits : @duckdb_host.NativeHostLimits,
+  kind : @duckdb_host.NativeSourceStatementKind,
 ) -> Result[Unit, NativeAcquisitionExecutionIssue] {
-  let scan = @duckdb_host.native_host_scan(run)
-  let parameters = []
-  for index in 0..<2 {
-    guard @duckdb.native_scan_metadata_parameter(scan, index) is Some(parameter) else {
-      return Err(ParameterCount)
-    }
-    parameters.push(parameter)
-  }
-  let (query, fields) = match
-    prepare_native_query(
-      database,
-      @duckdb.native_scan_metadata_sql(scan),
-      parameters,
-      limits,
-      1,
-    ) {
+  let statement = match
+    @duckdb_host.native_host_source_statement(run, kind, limits) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(Host(issue))
   }
-  let outcome = match query.next() {
-    Ok(Some(chunk)) => {
-      let accepted = match decode_native_chunk(chunk, limits) {
-        Ok(columns) =>
-          @duckdb_host.native_host_metadata(
-            run,
-            chunk.row_count,
-            fields,
-            columns,
-          ).map_err(issue => Host(issue))
-        Err(issue) => Err(issue)
-      }
-      match accepted {
-        Ok(_) =>
-          match query.next() {
-            Ok(None) => Ok(())
-            _ => Err(MetadataShape)
-          }
-        Err(issue) => Err(issue)
-      }
-    }
-    Ok(None) => Err(MetadataShape)
-    Err(issue) => Err(Runtime(issue))
-  }
-  query.close() |> ignore
-  outcome
+  let receiver = prepare_source_receiver(Native(run), kind, limits.transport)
+  execute_native_source_receipt(database, statement, receiver).map_err(
+    source_receipt_native_failure,
+  )
 }
 
 ///|
-fn execute_native_receipt(
-  run : @duckdb_host.NativeHostRun,
+fn execute_native_source_receipt(
   database : @native_duckdb.Database,
-  limits : @duckdb_host.NativeHostLimits,
-  sql : String,
-  parameters : Array[@duckdb.PhysicalParameter],
-) -> Result[Unit, NativeAcquisitionExecutionIssue] {
+  statement : @duckdb_host.NativeSourceStatement,
+  receiver : SourceReceiver,
+) -> Result[Unit, SourceReceiptIssue] {
   let (query, fields) = match
-    prepare_native_query(
-      database,
-      sql,
-      parameters,
-      limits,
-      limits.physical.max_rows,
-    ) {
+    prepare_native_query(database, statement, receiver.transport) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(NativeRead(issue))
   }
-  match @duckdb_host.begin_native_host_receipt(run, fields) {
-    Ok(_) => ()
-    Err(issue) => {
-      query.close() |> ignore
-      return Err(Host(issue))
+  let delivered = (fn() {
+    match receiver.begin(fields) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
     }
-  }
-  let mut finished = false
-  while !finished {
-    match query.next() {
-      Ok(Some(chunk)) => {
-        let columns = match decode_native_chunk(chunk, limits) {
-          Ok(value) => value
-          Err(issue) => {
-            query.close() |> ignore
-            return Err(issue)
+    while true {
+      match query.next() {
+        Ok(Some(chunk)) =>
+          match receiver.accept(chunk.row_count, chunk.columns_json) {
+            Ok(_) => ()
+            Err(issue) => return Err(issue)
           }
-        }
-        match
-          @duckdb_host.accept_native_host_chunk(run, chunk.row_count, columns) {
-          Ok(_) => ()
-          Err(issue) => {
-            query.close() |> ignore
-            return Err(Host(issue))
-          }
-        }
-      }
-      Ok(None) => finished = true
-      Err(issue) => {
-        query.close() |> ignore
-        return Err(Runtime(issue))
+        Ok(None) => break
+        Err(_) if receiver.kind is Metadata && receiver.metadata_consumed =>
+          return Err(NativeRead(MetadataShape))
+        Err(issue) => return Err(NativeRead(Runtime(issue)))
       }
     }
-  }
+    Ok(())
+  })()
   query.close() |> ignore
-  @duckdb_host.finish_native_host_receipt(run).map_err(issue => Host(issue))
+  delivered.bind(_ => receiver.finish())
+}
+
+///|
+fn[E] settle_native_source_read(
+  database : @native_duckdb.Database,
+  read : () -> Result[Unit, E],
+  transport_error : (@native_duckdb.NativeDuckDBIssue) -> E,
+) -> Result[Unit, (E, @native_duckdb.NativeDuckDBIssue?)] {
+  let result = read().bind(_ => {
+    database.commit_transaction().map_err(transport_error)
+  })
+  match result {
+    Ok(_) => Ok(())
+    Err(issue) => {
+      let rollback = match database.rollback_transaction() {
+        Ok(_) => None
+        Err(cleanup) => Some(cleanup)
+      }
+      Err((issue, rollback))
+    }
+  }
 }
 
 ///|
@@ -223,40 +163,21 @@ fn execute_native_acquisition(
     Err(issue) => return Err({ primary: Runtime(issue), rollback: None, })
     Ok(_) => ()
   }
-  let result = match execute_native_metadata(run, database, limits) {
-    Err(issue) => Err(issue)
-    Ok(_) => {
-      let query = @duckdb.native_scan_query(@duckdb_host.native_host_scan(run))
-      execute_native_receipt(
-        run,
-        database,
-        limits,
-        @duckdb.native_query_sql(query),
-        [@duckdb.native_query_parameter(query)],
-      )
-    }
-  }
+  let result = settle_native_source_read(
+    database,
+    () => {
+      execute_native_source_statement(run, database, limits, Metadata).bind(_ => {
+        execute_native_source_statement(run, database, limits, Rows)
+      })
+    },
+    issue => Runtime(issue),
+  )
   match result {
-    Err(issue) => {
-      let rollback = match database.rollback_transaction() {
-        Ok(_) => None
-        Err(cleanup) => Some(cleanup)
-      }
+    Err((issue, rollback)) => {
       @duckdb_host.abort_native_host(run)
       Err({ primary: issue, rollback, })
     }
     Ok(_) => {
-      match database.commit_transaction() {
-        Err(issue) => {
-          let rollback = match database.rollback_transaction() {
-            Ok(_) => None
-            Err(cleanup) => Some(cleanup)
-          }
-          @duckdb_host.abort_native_host(run)
-          return Err({ primary: Runtime(issue), rollback, })
-        }
-        Ok(_) => ()
-      }
       confirm_settlement()
       match @duckdb_host.complete_native_host(run, limits.completion) {
         Ok(value) => Ok(value)

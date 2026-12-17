@@ -117,7 +117,7 @@ fn local_client_publication_context(
     contexts : Array[@native_publication.NativeCapturedResultPublicationContext],
   ) => {
     if original_normalization {
-      work.prepare_local_publication(
+      work.prepare_original_local_publication(
         service,
         contexts,
         authoring,
@@ -143,28 +143,47 @@ fn local_client_publication_context(
       )
     }
   }
-  let results = if selected_result_count == 3 {
+  let generations = if selected_result_count == 3 {
     [
-      result,
-      {
-        ..result,
-        material_generation_cid: local_client_publication_cid(
-          "earlier-generation",
-        ),
-      },
-      {
-        ..result,
-        material_generation_cid: local_client_publication_cid(
-          "alias-generation",
-        ),
-      },
+      result.material_generation_cid,
+      local_client_publication_cid("earlier-generation"),
+      local_client_publication_cid("alias-generation"),
     ]
   } else {
-    [result]
+    [result.material_generation_cid]
+  }
+  let results = work
+    .prepare_local_result_contexts(
+      retention,
+      intent,
+      generations[:],
+      result.max_payload_bytes,
+      resident_compute_limits(),
+      1000000,
+      100000,
+      100,
+    )
+    .unwrap()
+  assert_eq(results.length(), generations.length())
+  for index, context in results {
+    assert_eq(context.material_generation_cid, generations[index])
+    assert_eq(context.computation_contract_cid, result.computation_contract_cid)
+    assert_eq(context.input_relation_cids, result.input_relation_cids)
+    assert_eq(context.scope_cid, result.scope_cid)
+    assert_eq(
+      context.effective_data_policy_cid,
+      result.effective_data_policy_cid,
+    )
+    assert_eq(context.store_authority_cid, result.store_authority_cid)
+    assert_eq(context.max_payload_bytes, result.max_payload_bytes)
+    assert_eq(
+      @publication.publication_contract_identity(context.retention),
+      @publication.publication_contract_identity(retention),
+    )
   }
   if !original_normalization {
     assert_true(
-      work.prepare_local_publication(
+      work.prepare_original_local_publication(
         service,
         results,
         authoring,

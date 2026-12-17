@@ -25,14 +25,40 @@ pub fn prepare_native_read_only_source_binding(
   database_path : String,
   memory_bytes : Int64,
 ) -> Result[NativeReadOnlySourceBinding, NativeReadOnlySourceIssue] {
+  prepare_read_only_source_binding(
+    @duckdb_host.configured_native_host_source(trusted_source),
+    database_path,
+    memory_bytes,
+  )
+}
+
+///|
+pub fn prepare_configured_read_only_source_binding(
+  trusted_source : @duckdb_host.CaptureConfiguration,
+  database_path : String,
+  memory_bytes : Int64,
+) -> Result[NativeReadOnlySourceBinding, NativeReadOnlySourceIssue] {
+  prepare_read_only_source_binding(
+    @planning.query_requirement_source(
+      @duckdb_host.configured_capture_requirement(trusted_source),
+    ),
+    database_path,
+    memory_bytes,
+  )
+}
+
+///|
+fn prepare_read_only_source_binding(
+  identity : (String, String),
+  database_path : String,
+  memory_bytes : Int64,
+) -> Result[NativeReadOnlySourceBinding, NativeReadOnlySourceIssue] {
   if database_path.is_empty() ||
     database_path.length() > 4096 ||
     memory_bytes < 1L {
     return Err(InvalidConfiguration)
   }
-  let (source_ref, source_contract_cid) = @duckdb_host.configured_native_host_source(
-    trusted_source,
-  )
+  let (source_ref, source_contract_cid) = identity
   Ok({ source_ref, source_contract_cid, path: database_path, memory_bytes, })
 }
 
@@ -50,18 +76,25 @@ pub fn open_native_read_only_source_acquisition(
   if source.0 != binding.source_ref || source.1 != binding.source_contract_cid {
     return Err(ForeignSource)
   }
-  let database = match
-    library.open_database(
-      {
-        ..@native_duckdb.restricted_open_limits(binding.memory_bytes),
-        read_only: true,
-      },
-      path=binding.path,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Database(issue))
-  }
-  start_native_acquisition_runtime(setup, nonce, database).map_err(issue => {
-    AcquisitionHost(issue)
+  open_source_database(binding, library).bind(database => {
+    start_native_acquisition_runtime(setup, nonce, database).map_err(issue => {
+      AcquisitionHost(issue)
+    })
   })
+}
+
+///|
+fn open_source_database(
+  binding : NativeReadOnlySourceBinding,
+  library : @native_duckdb.Library,
+) -> Result[@native_duckdb.Database, NativeReadOnlySourceIssue] {
+  library
+  .open_database(
+    {
+      ..@native_duckdb.restricted_open_limits(binding.memory_bytes),
+      read_only: true,
+    },
+    path=binding.path,
+  )
+  .map_err(issue => Database(issue))
 }

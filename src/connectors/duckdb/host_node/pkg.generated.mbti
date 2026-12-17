@@ -7,6 +7,7 @@ import {
   "actql/actql/connectors/duckdb/compute",
   "actql/actql/connectors/duckdb/driver",
   "actql/actql/connectors/duckdb/host",
+  "actql/actql/connectors/duckdb/host_native",
   "actql/actql/encode_core",
   "actql/actql/execution_query",
   "actql/actql/execution_relation",
@@ -16,6 +17,7 @@ import {
   "actql/actql/physical_strategy_host",
   "actql/actql/run_publication",
   "actql/actql/run_publication_js",
+  "moonbitlang/core/async/js_async",
 }
 
 // Values
@@ -447,8 +449,6 @@ pub fn native_host_open_dag(NativeNodeRun, @physical_strategy.CheckedDAG, @acqui
 
 pub fn native_host_output(NativeNodeRun, @acquisition.DuckDBNativeObservation) -> @execution_relation.CompletedOutput raise NodeHostFailure
 
-pub fn native_host_parameter(NativeNodeRun, Int32) -> String raise NodeHostFailure
-
 pub fn native_host_physical_charge(NativeNodeRun, Int64) -> Unit raise NodeHostFailure
 
 pub fn native_host_physical_refresh(NativeNodeRun) -> Unit
@@ -456,6 +456,8 @@ pub fn native_host_physical_refresh(NativeNodeRun) -> Unit
 pub fn native_host_physical_settle(NativeNodeRun, Bool) -> Unit raise NodeHostFailure
 
 pub fn native_host_physical_start(NativeNodeRun) -> Unit raise NodeHostFailure
+
+pub fn native_host_read_statement(NativeNodeRun, Bool) -> NativeNodeReadStatement raise NodeHostFailure
 
 pub fn native_host_record_document(@acquisition.DuckDBNativeObservation, Int32) -> String raise NodeHostFailure
 
@@ -468,8 +470,6 @@ pub fn native_host_source_capture_identity_matches(@host.NativeHostSourceCapture
 pub fn native_host_source_capture_source(@host.NativeHostSourceCapture) -> @execution_query.CapturedInputSource raise NodeHostFailure
 
 pub fn native_host_source_capture_source_ref(@host.NativeHostSourceCapture) -> String?
-
-pub fn native_host_sql(NativeNodeRun, Int32) -> String raise NodeHostFailure
 
 pub fn native_host_stream_drain(NativeNodeRun) -> String? raise NodeHostFailure
 
@@ -492,6 +492,14 @@ pub fn native_retained_host_capacity(@host.NativeHostConfiguration, Bool) -> Int
 pub fn native_retained_strategy_host_open(@host.NativeHostConfiguration, @physical_resources.Ledger, String, (@acquisition.DuckDBNativeAttempt) -> Bool, Int64, Int64, Int64, Int32, () -> Bool) -> NativeNodeRun raise NodeHostFailure
 
 pub fn native_strategy_host_open(@host.NativeHostConfiguration, @physical_resources.Ledger, String, (@acquisition.DuckDBNativeAttempt) -> Bool, Int64, Int64) -> NativeNodeRun raise NodeHostFailure
+
+pub fn node_cooperative_compute((Int64, Int32, Int32, (Int64) -> Bool, (() -> @js_async.Promise[Bool], (NativeNodeReadStatement, Bool, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[NodeComputeSettlement]) -> async (Int64, @adapter.TransportColumnLimits, @host_native.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> @host_native.CooperativeComputeObservation noraise
+
+pub fn node_cooperative_source_read((String, Int64, Int32, Int32, ((NativeNodeReadStatement, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[NodeSourceSettlement]) -> async (String, Int64, @adapter.TransportColumnLimits, @host_native.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool) -> @host_native.CooperativeSourceSettlement noraise
+
+pub fn node_installed_cooperative_compute((String) -> (Int64, Int32, Int32, (Int64) -> Bool, (() -> @js_async.Promise[Bool], (NativeNodeReadStatement, Bool, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[NodeComputeSettlement]) -> async (Int64, @adapter.TransportColumnLimits, @host_native.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> @host_native.CooperativeComputeObservation noraise
+
+pub fn node_installed_cooperative_source_read((String) -> (String, Int64, Int32, Int32, ((NativeNodeReadStatement, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[NodeSourceSettlement]) -> async (String, Int64, @adapter.TransportColumnLimits, @host_native.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool) -> @host_native.CooperativeSourceSettlement noraise
 
 pub fn physical_manifest_admit(String, String, String, String, Int32, Array[String], Array[Int64], Array[Int32], Int32, Int32, Int64) -> Array[String]
 
@@ -612,10 +620,23 @@ type ManagedNodeSelection
 
 type NativeFileInputPlan
 
+type NativeNodeReadStatement
+
 type NativeNodeRun
 
 type NativeStreamNodeReceipt
 
+type NodeComputeSettlement
+
+type NodeSourceSettlement
+
 // Type aliases
+pub type NodeCooperativeCompute = (Int64, Int32, Int32, (Int64) -> Bool, (() -> @js_async.Promise[Bool], (NativeNodeReadStatement, Bool, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[NodeComputeSettlement]
+
+pub type NodeCooperativeSourceRead = (String, Int64, Int32, Int32, ((NativeNodeReadStatement, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[NodeSourceSettlement]
+
+pub type NodeInstalledCooperativeCompute = (String) -> (Int64, Int32, Int32, (Int64) -> Bool, (() -> @js_async.Promise[Bool], (NativeNodeReadStatement, Bool, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[NodeComputeSettlement]
+
+pub type NodeInstalledCooperativeSourceRead = (String) -> (String, Int64, Int32, Int32, ((NativeNodeReadStatement, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[NodeSourceSettlement]
 
 // Traits

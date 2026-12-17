@@ -49,7 +49,7 @@ export type NativeHostRuntime = DuckDBCapacityRuntime & Readonly<{
   nativeHostOpen(setup: unknown, nonce: string, verify: (attempt: unknown) => boolean): unknown;
   nativeHostOpenDAG(run: unknown, graph: unknown, observation: unknown): unknown;
   nativeHostOutput(run: unknown, observation: unknown): unknown;
-  nativeHostParameter(run: unknown, index: number): unknown;
+  nativeHostReadStatement(run: unknown, metadata: boolean): unknown;
   nativeHostPhysicalCharge(run: unknown, bytes: bigint): unknown;
   nativeHostPhysicalRefresh(run: unknown): void;
   nativeHostPhysicalSettle(run: unknown, confirmed: boolean): unknown;
@@ -60,7 +60,6 @@ export type NativeHostRuntime = DuckDBCapacityRuntime & Readonly<{
   nativeHostSourceCaptureIdentityMatches(capture: unknown, identity: unknown): boolean;
   nativeHostSourceCaptureSource(capture: unknown): unknown;
   nativeHostSourceCaptureSourceRef(capture: unknown): string | undefined;
-  nativeHostSql(run: unknown, kind: number): unknown;
   nativeHostStreamDrain(run: unknown): unknown;
   nativeHostStreamFinish(run: unknown): unknown;
   nativeHostStreamIdentity(token: unknown): unknown;
@@ -136,9 +135,13 @@ export function createNativeHostQuery(loadRuntime: () => Promise<NativeHostRunti
         if (view === undefined) view = current;
         if (current !== view) throw new DuckDBTransportError('ForeignReadView');
       };
+      const readStatement = (metadata: boolean) => {
+        const statement = checked(moon.nativeHostReadStatement(run, metadata)) as
+          Readonly<{sql: string; parameters: readonly string[]}>;
+        return {sql: statement.sql, parameters: statement.parameters.map(parameter => JSON.parse(parameter))};
+      };
       const port = Object.freeze<NativeAcquisitionPort>({
-        metadataSql: () => checked(moon.nativeHostSql(run, 0)) as string,
-        metadataParameters: () => [0, 1].map(index => JSON.parse(checked(moon.nativeHostParameter(run, index)) as string)),
+        metadataStatement: () => readStatement(true),
         acceptMetadata(chunk, current) {
           owns(current);
           checked(moon.nativeHostMetadata(run, rows(chunk.rowCount), fieldsFrame(chunk.fields), JSON.stringify(chunk.columns)));
@@ -158,8 +161,7 @@ export function createNativeHostQuery(loadRuntime: () => Promise<NativeHostRunti
             signal?.throwIfAborted();
           }
         },
-        nativeSql: () => checked(moon.nativeHostSql(run, 2)) as string,
-        nativeParameters: () => [JSON.parse(checked(moon.nativeHostParameter(run, 2)) as string)],
+        sourceStatement: () => readStatement(false),
         beginReceipt(fields, current) {
           owns(current);
           checked(moon.nativeHostBegin(run, fieldsFrame(fields)));

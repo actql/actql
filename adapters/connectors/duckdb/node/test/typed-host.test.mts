@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { authorizeLocalDatabase } from '../session.mjs';
 import { runNativeHostQuery, runBroadHostQuery } from '../host.mjs';
+import { bindCooperativeDuckDBRead } from '../cooperative-source.mjs';
 import { canonical, hash, typedCatalog } from './typed-catalog.mjs';
 import {pinnedEngineContracts} from './pinned-engine-contracts.mjs';
 import {fixtureSourceAccess} from '../../../../host-node/authorization-fixture.mjs';
@@ -26,6 +27,8 @@ type SourceFixture = Readonly<{
   issuedNativeRequirement(fixture: unknown): string;
   issuedBroadRequirement(fixture: unknown): string;
   issuedNativeConsumeOutput(fixture: unknown, output: unknown, rows: number): string;
+  cooperativeSourceFixtureRows(fixture: unknown, path: string, memory: bigint, nonce: string,
+    physical: ReturnType<typeof bindCooperativeDuckDBRead>, current: () => boolean): Promise<number>;
   issuedBroadConsumer(fixture: unknown): unknown;
   issuedBroadConsumeInput(fixture: unknown, bound: unknown, rows: number): string;
 }>;
@@ -92,6 +95,43 @@ test('standard native and broad Hosts record selected and broad physical receipt
             : moon.issuedBroadCreate(...setupArgs, 100, () => false);
           const configuration = native ? moon.issuedNativeConfiguration(fixture) : moon.issuedBroadConfiguration(fixture);
           if (native) moon.issuedNativeClose(fixture); else moon.issuedBroadClose(fixture);
+          if (native) {
+            const physical = bindCooperativeDuckDBRead(limits);
+            const received = await moon.cooperativeSourceFixtureRows(fixture, path, BigInt(limits.memoryBytes),
+              `cooperative-${name}-${invalid}`, physical, () => true);
+            assert.equal(received, 2, `cooperative read/${name}/${invalid}`);
+            if (name === 'text' && !invalid) {
+              const failed = await moon.cooperativeSourceFixtureRows(fixture, `${path}.missing`,
+                BigInt(limits.memoryBytes), 'cooperative-missing-file', physical, () => true);
+              assert.equal(failed, -1);
+              const cancelled = new AbortController();
+              cancelled.abort();
+              const result = await moon.cooperativeSourceFixtureRows(fixture, path, BigInt(limits.memoryBytes),
+                'cooperative-cancelled', bindCooperativeDuckDBRead(limits, cancelled.signal), () => true);
+              assert.equal(result, -1);
+              let current = true;
+              let statements = 0;
+              const revokeAfterMetadata: typeof physical = (file, memory, maxChunkRows, maxChunkBytes, read) =>
+                physical(file, memory, maxChunkRows, maxChunkBytes, command => read(async (...args) => {
+                  statements++;
+                  const completed = await command(...args);
+                  current = false;
+                  return completed;
+                }));
+              const revoked = await moon.cooperativeSourceFixtureRows(fixture, path, BigInt(limits.memoryBytes),
+                'cooperative-revoked-after-metadata', revokeAfterMetadata, () => current);
+              assert.deepEqual({revoked, statements}, {revoked: -2, statements: 1});
+
+              current = true;
+              const revokeBeforeCapture: typeof physical = async (...args) => {
+                const result = await physical(...args);
+                current = false;
+                return result;
+              };
+              assert.equal(await moon.cooperativeSourceFixtureRows(fixture, path, BigInt(limits.memoryBytes),
+                'cooperative-revoked-before-capture', revokeBeforeCapture, () => current), -2);
+            }
+          }
           const execute = native ? runNativeHostQuery : runBroadHostQuery;
           if (invalid && !native) {
             await assert.rejects(execute(grant, configuration, limits), { code: 'MoonBitHostFailure' }, `${name}/${native}`);

@@ -189,6 +189,46 @@ pub fn issued_native_configuration(
 }
 
 ///|
+#export_name("cooperativeSourceFixtureRows")
+pub fn cooperative_source_fixture_rows(
+  value : IssuedNativeFixture,
+  path : String,
+  memory_bytes : Int64,
+  nonce : String,
+  transport : @node_source.NodeCooperativeSourceRead,
+  current : () -> Bool,
+) -> @js_async.Promise[Int32] {
+  @js_async.Promise::from_async(() => {
+    let setup = value.configuration
+    guard @native_source.prepare_native_read_only_source_binding(
+        setup, path, memory_bytes,
+      )
+      is Ok(binding) else {
+      return -1
+    }
+    let physical = @node_source.node_cooperative_source_read(transport)
+    match
+      @native_source.read_cooperative_source(
+        binding, setup, nonce, physical, current,
+      ) {
+      Err((SourceNotCurrent, close)) => if close() { -2 } else { -3 }
+      Err((_, close)) => {
+        close() |> ignore
+        -1
+      }
+      Ok(value) => {
+        defer (value.close)() |> ignore
+        match
+          @acquisition_host.native_host_source_capture_source(value.capture) {
+          Ok(source) => @query.captured_source_row_count(source).unwrap_or(-1)
+          Err(_) => -1
+        }
+      }
+    }
+  })
+}
+
+///|
 #export_name("issuedNativeConsumeOutput")
 pub fn issued_native_consume_output(
   value : IssuedNativeFixture,

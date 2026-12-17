@@ -3,6 +3,7 @@
 /// The capture owner remains inactive until the original Business transition.
 struct NativeLocalResidentSourceEntry {
   original : NativeLocalValuesOriginalAccess
+  managed : @local.ClientInstalledManagedRun
   sources : Array[String]
   prepared : @host.PreparedClientProgram
   normalization : @host.ClientLocalNormalization
@@ -13,9 +14,57 @@ struct NativeLocalResidentSourceEntry {
 }
 
 ///|
-/// Retain the same checked acquisitions while the existing Local Run Read is
-/// current. This selection does not reserve a dispatch or open the Source.
-pub fn NativeLocalHostConnection::prepare_original_resident_source_work(
+/// One installed Source original and the physical binding made from it. SDK
+/// adoption uses the original; Work selection uses the same installed pair.
+struct NativeLocalCooperativeResidentSourceInstallation {
+  original : NativeLocalRuntimeSourceOriginal
+  source : @resident.ResidentSourceConfiguration
+  planning : @local.InstalledDuckDBPlanning?
+}
+
+///|
+pub fn bind_cooperative_resident_source_installation(
+  original : NativeLocalRuntimeSourceOriginal,
+  source : @resident.ResidentSourceConfiguration,
+  planning? : @local.InstalledDuckDBPlanning,
+) -> Result[
+  NativeLocalCooperativeResidentSourceInstallation,
+  NativeClientSourceWorkIssue,
+] {
+  guard source.physical is @resident.Cooperative(_) &&
+    original.source_ref == source.source_ref &&
+    original.source_contract_cid == source.source_contract_cid else {
+    return Err(Configuration)
+  }
+  Ok({ original, source, planning, })
+}
+
+///|
+pub fn NativeLocalCooperativeResidentSourceInstallation::original(
+  self : NativeLocalCooperativeResidentSourceInstallation,
+) -> NativeLocalRuntimeSourceOriginal {
+  self.original
+}
+
+///|
+pub fn NativeLocalCooperativeResidentSourceInstallation::capture_declaration(
+  self : NativeLocalCooperativeResidentSourceInstallation,
+) -> NativeLocalResidentSourceDeclaration {
+  {
+    source_ref: self.source.source_ref,
+    source_contract_cid: self.source.source_contract_cid,
+    database_schema: self.source.database_schema,
+    table: self.source.table,
+    memory_bytes: self.source.memory_bytes,
+    ledger: self.source.ledger,
+    installed_duckdb_planning: self.planning.map(policy => {
+      (self.source.database_path, policy)
+    }),
+  }
+}
+
+///|
+pub fn NativeLocalHostConnection::prepare_original_cooperative_resident_source_work(
   self : NativeLocalHostConnection,
   operation : NativeLocalStoreOperation,
   principal : String,
@@ -26,16 +75,58 @@ pub fn NativeLocalHostConnection::prepare_original_resident_source_work(
   definition : @publication.PublicationContract,
   managed : @local.ClientInstalledManagedRun,
   configuration : @resident.ResidentSourceComputeConfiguration,
-  sources : Array[@resident.ResidentSourceConfiguration],
+  installations : Array[NativeLocalCooperativeResidentSourceInstallation],
 ) -> Result[NativeLocalResidentSourceEntry, NativeClientSourceWorkIssue] {
+  self.prepare_original_resident_source_work(
+    operation,
+    principal,
+    connection,
+    request,
+    prepared,
+    compiled,
+    definition,
+    managed,
+    () => {
+      Ok(
+        (configuration, installations.map(installation => installation.source)),
+      )
+    },
+    issue => issue,
+  )
+}
+
+///|
+/// Retain the same checked acquisitions while the existing Local Run Read is
+/// current. This selection does not reserve a dispatch or open the Source.
+/// Authorize the checked Source references before resolving the physical
+/// bindings. The caller preserves its own assembly diagnostics.
+pub fn[E] NativeLocalHostConnection::prepare_original_resident_source_work(
+  self : NativeLocalHostConnection,
+  operation : NativeLocalStoreOperation,
+  principal : String,
+  connection : String,
+  request : @host.ClientRequestIdentity,
+  prepared : @host.PreparedClientProgram,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  managed : @local.ClientInstalledManagedRun,
+  configure : () -> Result[
+    (
+      @resident.ResidentSourceComputeConfiguration,
+      Array[@resident.ResidentSourceConfiguration],
+    ),
+    E,
+  ],
+  refuse : (NativeClientSourceWorkIssue) -> E,
+) -> Result[NativeLocalResidentSourceEntry, E] {
   guard self.source_work_original_read_matches(
     operation, request, prepared, compiled, definition,
   ) else {
-    return Err(OriginalRunNotCurrent)
+    return Err(refuse(OriginalRunNotCurrent))
   }
   guard @host.prepared_client_local_normalization_original(prepared)
     is Some(normalization) else {
-    return Err(Configuration)
+    return Err(refuse(Configuration))
   }
   let original : NativeLocalValuesOriginalAccess = {
     operation,
@@ -45,16 +136,18 @@ pub fn NativeLocalHostConnection::prepare_original_resident_source_work(
     request,
     primary: None,
   }
-  guard @local.installed_managed_capture_duckdb_requirements_original(
+  guard @local.installed_managed_capture_duckdb_plan_original(
       managed, prepared, request,
     )
-    is Some(requirements) else {
-    return Err(OriginalRunNotCurrent)
+    is Some(plan) else {
+    return Err(refuse(OriginalRunNotCurrent))
   }
   let selected_sources : Array[String] = []
-  for requirement in requirements {
+  let selected_refs : Set[String] = Set([])
+  for requirement in @local.prepared_installed_capture_query_requirements(plan) {
     let (source, _) = @planning.query_requirement_source(requirement)
-    if !selected_sources.contains(source) {
+    if !selected_refs.contains(source) {
+      selected_refs.insert(source)
       selected_sources.push(source)
     }
   }
@@ -77,21 +170,32 @@ pub fn NativeLocalHostConnection::prepare_original_resident_source_work(
   })
   if selected is Err(issue) {
     return Err(
-      OriginalOperation(OriginalOperation(None, StoreOperationCapture(issue))),
+      refuse(
+        OriginalOperation(OriginalOperation(None, StoreOperationCapture(issue))),
+      ),
     )
+  }
+  let (configuration, sources) = match configure() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let inputs = match
     @resident.prepare_resident_source_inputs(
       prepared,
       configuration,
       sources,
-      requirements~,
+      plan~,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(Work(issue))
+    Err(issue) => return Err(refuse(Work(issue)))
+  }
+  let inputs = match inputs.bind_original_run(managed, request) {
+    Ok(value) => value
+    Err(issue) => return Err(refuse(InstalledRun(issue)))
   }
   Ok({
     original,
+    managed,
     sources: selected_sources,
     prepared,
     normalization,
@@ -103,14 +207,30 @@ pub fn NativeLocalHostConnection::prepare_original_resident_source_work(
 }
 
 ///|
-/// Claim through the original Store operation. The same capture supplies each
-/// Source's current authorization before its physical acquisition.
-pub fn NativeLocalResidentSourceEntry::open(
+priv struct NativeLocalClaimedResidentSource {
+  entry : NativeLocalResidentSourceEntry
+  start : NativeClientWorkFirstStart
+  captured_at : String
+}
+
+///|
+fn NativeLocalResidentSourceEntry::preparation_current(
   self : NativeLocalResidentSourceEntry,
-  occurrence : String,
+) -> Bool {
+  @local.installed_managed_preparation_admission_original(
+    self.managed,
+    self.prepared,
+    self.original.request,
+  )
+  is Some(_)
+}
+
+///|
+/// Leave the claim's Store scope before any provider operation can start.
+fn NativeLocalResidentSourceEntry::claim(
+  self : NativeLocalResidentSourceEntry,
   now : () -> String,
-  decision_store : @publication_store.Store,
-) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue] {
+) -> Result[NativeLocalClaimedResidentSource, NativeClientSourceWorkIssue] {
   match self.original.require_execution_scope() {
     Err(issue) => return Err(OriginalOperation(issue))
     Ok(_) => ()
@@ -125,7 +245,7 @@ pub fn NativeLocalResidentSourceEntry::open(
         claim_native_client_retained_work_first_start_with_operations(
           journal,
           request,
-          current,
+          () => current() && self.preparation_current(),
           operations~,
         ).map_err(issue => Start(issue))
       },
@@ -134,77 +254,320 @@ pub fn NativeLocalResidentSourceEntry::open(
     Ok(value) => value
     Err(issue) => return Err(OriginalOperation(issue))
   }
-  let require_current = fn(
-    source : NativeLocalWorkSourceOriginal,
-  ) -> Result[Unit, NativeClientSourceWorkIssue] {
-    self.original
-    .in_original_read(
-      (operations, current) => {
-        start
-        .require_current(
-          journal,
-          request,
-          current,
-          reads=Some(operations.reads),
-        )
-        .map_err(issue => Start(issue))
-      },
-      source~,
-    )
-    .map_err(issue => OriginalOperation(issue))
+  Ok({ entry: self, start, captured_at, })
+}
+
+///|
+fn NativeLocalClaimedResidentSource::require_current(
+  self : NativeLocalClaimedResidentSource,
+  source : NativeLocalWorkSourceOriginal,
+) -> Result[Unit, NativeClientSourceWorkIssue] {
+  let original = self.entry.original
+  original
+  .in_original_read(
+    (operations, current) => {
+      self.start
+      .require_current(
+        original.host.journal,
+        original.request,
+        () => current() && self.entry.preparation_current(),
+        reads=Some(operations.reads),
+      )
+      .map_err(issue => Start(issue))
+    },
+    source~,
+  )
+  .map_err(issue => OriginalOperation(issue))
+}
+
+///|
+/// Claim through the original Store operation. The same capture supplies each
+/// Source's current authorization before its physical acquisition.
+pub fn NativeLocalResidentSourceEntry::open(
+  self : NativeLocalResidentSourceEntry,
+  occurrence : String,
+  now : () -> String,
+  decision_store : @publication_store.Store,
+) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue] {
+  let claimed = match self.claim(now) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
-  let current = () => require_current(all_sources)
-  let authorize_source = source_ref => {
-    self.sources.contains(source_ref) &&
-    require_current(ResidentSourceRefs([source_ref])) is Ok(_)
-  }
-  let observe = (event : @resident.ResidentSourceComputeEvent) => {
-    match event {
-      @resident.AcquisitionEntered
-      | @resident.CleanupPending
-      | @resident.CleanupCompleted => true
-      _ => current() is Ok(_)
-    }
-  }
+  let current = () => claimed.current()
+  let authorize_source = reference => claimed.authorize_source(reference)
+  let observe = event => claimed.observe(event)
   open_native_client_source_compute_owner(
-    journal,
-    request,
+    self.original.host.journal,
+    self.original.request,
     self.prepared,
     self.compiled,
     self.definition,
     self.configuration,
     occurrence,
-    captured_at,
+    claimed.captured_at,
     now,
     () => current() is Ok(_),
     observe,
     inputs=self.inputs,
     authorize_source~,
     original_current=Some(current),
-  ).bind(work => {
-    let installed = work.owner.install_execution_recorder(run => {
-      self.original.install_execution_decision_recorder(
-        run,
-        self.definition,
-        decision_store,
-        source=all_sources,
-      )
-    })
-    if !installed {
-      return Err(
-        Open(
-          @resident.Unavailable,
-          @remote_output.prepare_native_remote_standard_input_failure(
-            "source-compute-preparation",
-            () => work.close(),
-          ).unwrap(),
-        ),
-      )
-    }
-    Ok({
-      ..work,
-      original_entry: Some(self),
-      local_normalization: Some((self.prepared, self.normalization)),
-    })
+  ).bind(work => self.attach_source_work(work, decision_store))
+}
+
+///|
+/// The original claim is committed before the physical port can wait. Once
+/// the same Sources have been captured, the existing Work owns publication.
+pub async fn NativeLocalResidentSourceEntry::open_cooperative(
+  self : NativeLocalResidentSourceEntry,
+  occurrence : String,
+  now : () -> String,
+  decision_store : @publication_store.Store,
+) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue] noraise {
+  let claimed = match self.claim(now) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let owner = match
+    @resident.open_cooperative_resident_source_compute(
+      self.prepared,
+      self.configuration,
+      occurrence,
+      self.inputs,
+      reference => claimed.authorize_source(reference),
+      observe=event => claimed.observe(event),
+    ) {
+    Ok(value) => value
+    Err((issue, cleanup)) => return Err(Open(issue, cleanup))
+  }
+  let work = new_native_client_source_work(
+    owner,
+    self.original.host.journal,
+    self.original.request,
+    self.compiled,
+    self.definition,
+    claimed.captured_at,
+    now(),
+    () => claimed.current() is Ok(_),
+    Some(() => claimed.current()),
+  )
+  self.attach_source_work(work, decision_store)
+}
+
+///|
+fn NativeLocalClaimedResidentSource::current(
+  self : NativeLocalClaimedResidentSource,
+) -> Result[Unit, NativeClientSourceWorkIssue] {
+  self.require_current(ResidentSourceRefs(self.entry.sources))
+}
+
+///|
+fn NativeLocalClaimedResidentSource::authorize_source(
+  self : NativeLocalClaimedResidentSource,
+  reference : String,
+) -> Bool {
+  self.entry.sources.contains(reference) &&
+  self.require_current(ResidentSourceRefs([reference])) is Ok(_)
+}
+
+///|
+fn NativeLocalClaimedResidentSource::observe(
+  self : NativeLocalClaimedResidentSource,
+  event : @resident.ResidentSourceComputeEvent,
+) -> Bool {
+  match event {
+    @resident.AcquisitionEntered
+    | @resident.CleanupPending
+    | @resident.CleanupCompleted => true
+    _ => self.current() is Ok(_)
+  }
+}
+
+///|
+fn NativeLocalResidentSourceEntry::attach_source_work(
+  self : NativeLocalResidentSourceEntry,
+  work : NativeClientSourceWork,
+  decision_store : @publication_store.Store,
+) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue] {
+  let all_sources = ResidentSourceRefs(self.sources)
+  let installed = work.owner.install_execution_recorder(run => {
+    self.original.install_execution_decision_recorder(
+      run,
+      self.definition,
+      decision_store,
+      source=all_sources,
+    )
   })
+  if !installed {
+    return Err(
+      Open(
+        @resident.Unavailable,
+        @remote_output.prepare_native_remote_standard_input_failure(
+          "source-compute-preparation",
+          () => work.close(),
+        ).unwrap(),
+      ),
+    )
+  }
+  Ok({
+    ..work,
+    original_entry: Some(self),
+    local_normalization: Some((self.prepared, self.normalization)),
+  })
+}
+
+///|
+/// Source declaration data available during preparation, before access to a
+/// physical database or transport is authorized.
+pub(all) struct NativeLocalResidentSourceDeclaration {
+  source_ref : String
+  source_contract_cid : String
+  database_schema : String
+  table : String
+  memory_bytes : Int64
+  ledger : @resources.LedgerLimits
+  installed_duckdb_planning : (String, @local.InstalledDuckDBPlanning)?
+}
+
+///|
+pub(all) enum NativeLocalResidentCaptureSelectionIssue {
+  Installation
+  Requirement
+  Contracts
+  Acquisition
+  Capacity
+  InstallationCapacity(@resources.LedgerIssue)
+}
+
+///|
+/// A checked installation ceiling can refuse this original preparation without
+/// claiming a Run. Invalid or unconfirmed inputs are not durable refusals.
+pub fn native_local_source_installation_problem(
+  issue : @resources.LedgerIssue,
+) -> (String, String)? {
+  match issue {
+    AttemptLimit | HoldingLimit | RetentionLimit | ExecutionLimit =>
+      Some(("ClientProgramUnsupported", "implementation_limit"))
+    _ => None
+  }
+}
+
+///|
+/// Prepare the installed Source captures on the existing Request parent.
+/// The CLI and SDK can use the same preparation with no database open here.
+pub fn[I] prepare_native_local_resident_capture_module(
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  prepared : @host.PreparedClientProgram,
+  request : @host.ClientRequestIdentity,
+  sources : Array[NativeLocalResidentSourceDeclaration],
+  contracts : @local.ClientInstalledSequenceContracts,
+  values_body : String,
+  fragment_body : String,
+  query_body : String,
+  evidence_body : String,
+) -> Result[
+  Unit,
+  (
+    @local.ClientRequestCapturePlanIssue,
+    NativeLocalResidentCaptureSelectionIssue?,
+  ),
+] {
+  let selection : Ref[NativeLocalResidentCaptureSelectionIssue?] = Ref(None)
+  @local.prepare_request_installed_capture_module(
+    parent,
+    input,
+    contracts,
+    _ => {
+      let occurrences = match
+        @resident.prepare_resident_source_occurrences(
+          prepared,
+          sources,
+          source => (source.source_ref, source.source_contract_cid),
+          _ => fragment_body,
+          contracts,
+          values_body,
+        ) {
+        Ok(value) => value
+        Err(Source(ForeignInput)) => {
+          selection.val = Some(Installation)
+          return Err(@local.ForeignOriginal)
+        }
+        Err(Source(Query(_))) => {
+          selection.val = Some(Requirement)
+          return Err(@local.Unsupported)
+        }
+        Err(_) => return Err(@local.Unsupported)
+      }
+      let capacities = []
+      let execution_bytes = []
+      let demands : Array[@resident.ResidentSourceInstallationDemand] = []
+      for (_, source, requirement) in occurrences {
+        let profile : @local.ClientInstalledDuckDBProfile = {
+          database_schema: source.database_schema,
+          table: source.table,
+          query_contract_body: query_body,
+          evidence_contract_body: evidence_body,
+        }
+        let chosen = match
+          @local.prepare_client_resident_duckdb_acquisition(
+            requirement,
+            profile,
+            installed_planning?=source.installed_duckdb_planning,
+          ) {
+          Ok(value) => value
+          Err(issue) => {
+            selection.val = Some(
+              match issue {
+                InvalidContracts => Contracts
+                Preparation | Candidate | Selection => Acquisition
+                _ => Capacity
+              },
+            )
+            return Err(@local.Unsupported)
+          }
+        }
+        guard @local.installed_duckdb_capture_capacity(chosen, profile~)
+          is Some(capacity) else {
+          selection.val = Some(Capacity)
+          return Err(@local.InsufficientCapacity)
+        }
+        let amounts = @local.installed_capture_capacity_values(capacity)
+        demands.push({
+          source_ref: source.source_ref,
+          source_contract_cid: source.source_contract_cid,
+          limits: source.ledger,
+          retained_bytes: amounts[0],
+          execution_bytes: amounts[1],
+          scratch_bytes: source.memory_bytes,
+        })
+        capacities.push(capacity)
+        execution_bytes.push(source.memory_bytes)
+      }
+      if @resident.check_resident_source_installation_limits(demands)
+        is Err(issue) {
+        selection.val = Some(InstallationCapacity(issue))
+        return Err(@local.InsufficientCapacity)
+      }
+      @local.prepare_installed_managed_capture_plan(
+        prepared,
+        request,
+        capacities,
+        Array::make(occurrences.length(), 0L),
+        execution_bytes,
+        contracts,
+        values_body,
+        Some(fragment_body),
+        None,
+        retained_output=false,
+        provider_factory=local_request_provider_factory,
+        runtime_admission=true,
+      )
+    },
+    manifests=local_request_compilation_manifests,
+    retained_output=false,
+    provider_factory=local_request_provider_factory,
+  ) catch {
+    issue => return Err((issue, selection.val))
+  }
+  Ok(())
 }

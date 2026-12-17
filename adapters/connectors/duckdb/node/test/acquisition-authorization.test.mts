@@ -43,8 +43,10 @@ function spies() {
     settled() { counts.settled++; },
   };
   const port = {
-    metadataSql: () => { counts.commands++; return "SELECT table_type FROM information_schema.tables WHERE table_name = 'records'"; },
-    metadataParameters: () => [],
+    metadataStatement: () => {
+      counts.commands++;
+      return {sql: "SELECT table_type FROM information_schema.tables WHERE table_name = 'records'", parameters: []};
+    },
     acceptMetadata() {},
     finishMetadata() {},
     scanSql: () => { counts.commands++; return 'SELECT id FROM records ORDER BY id'; },
@@ -120,8 +122,10 @@ test('acquisition deny and missing configuration open no provider session', asyn
   const grant = await authorizeLocalDatabase(path, { authorization: explicit, ...source });
   await assert.rejects(runNativeAcquisition(grant, {
     ...spy.port,
-    nativeSql: () => { spy.counts.commands++; return 'SELECT 1'; },
-    nativeParameters: () => [],
+    sourceStatement: () => {
+      spy.counts.commands++;
+      return {sql: 'SELECT 1', parameters: []};
+    },
   }, limits, undefined, spy.accounting), { code: 'ExecutionAuthorizationDenied' });
   assert.equal(spy.counts.sessions, 0);
   assert.equal(spy.counts.commands, 0);

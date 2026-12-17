@@ -91,8 +91,10 @@ function realBridge(moon: FixtureRuntime, configuration: readonly string[], opti
     return {
       attempt,
       port: {
-        metadataSql: () => moon.issuedBroadSql(fixture, true),
-        metadataParameters: () => [0, 1].map(index => JSON.parse(moon.issuedBroadParameter(fixture, index))),
+        metadataStatement: () => ({
+          sql: moon.issuedBroadSql(fixture, true),
+          parameters: [0, 1].map(index => JSON.parse(moon.issuedBroadParameter(fixture, index))),
+        }),
         acceptMetadata(chunk, current) {
           owns(current);
           accepted(moon.issuedBroadMetadata(fixture, chunk.rowCount, JSON.stringify(chunk.fields), JSON.stringify(chunk.columns)), 'metadata');

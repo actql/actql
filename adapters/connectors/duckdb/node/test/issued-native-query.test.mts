@@ -95,15 +95,19 @@ function realBridge(moon: FixtureRuntime, configuration: readonly string[], opti
     return {
       attempt,
       port: {
-        metadataSql: () => moon.issuedNativeSql(fixture, 0),
-        metadataParameters: () => [0, 1].map(index => JSON.parse(moon.issuedNativeParameter(fixture, index))),
+        metadataStatement: () => ({
+          sql: moon.issuedNativeSql(fixture, 0),
+          parameters: [0, 1].map(index => JSON.parse(moon.issuedNativeParameter(fixture, index))),
+        }),
         acceptMetadata(chunk, current) {
           owns(current);
           accepted(moon.issuedNativeMetadata(fixture, chunk.rowCount, JSON.stringify(chunk.fields), JSON.stringify(chunk.columns)), 'metadata');
         },
         finishMetadata(_fields, current) { owns(current); },
-        nativeSql: () => { inspect.nativeQueries++; return moon.issuedNativeSql(fixture, 2); },
-        nativeParameters: () => [JSON.parse(moon.issuedNativeParameter(fixture, 2))],
+        sourceStatement: () => {
+          inspect.nativeQueries++;
+          return {sql: moon.issuedNativeSql(fixture, 2), parameters: [JSON.parse(moon.issuedNativeParameter(fixture, 2))]};
+        },
         beginReceipt(fields, current) {
           owns(current); accepted(moon.issuedNativeBegin(fixture, JSON.stringify(fields)), 'begin');
         },

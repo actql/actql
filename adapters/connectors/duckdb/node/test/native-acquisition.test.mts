@@ -34,8 +34,10 @@ function receiver(commands: FixtureCommands, options: {rejectRows?: boolean; abo
   let view: object | undefined;
   const owns = (current: object) => { if (view) assert.equal(current, view); else view = current; };
   const port: NativeAcquisitionPort = {
-    metadataSql: () => commands.metadata,
-    metadataParameters: () => commands.metadataParameters,
+    metadataStatement: () => ({
+      sql: commands.metadata,
+      parameters: commands.metadataParameters,
+    }),
     acceptMetadata(chunk, current) {
       owns(current); events.push('metadata');
       assert.deepEqual(chunk.columns, [['BASE TABLE']]);
@@ -44,8 +46,10 @@ function receiver(commands: FixtureCommands, options: {rejectRows?: boolean; abo
       owns(current); assert.deepEqual(fields.map(f => f.name), ['table_type']);
       events.push('metadata-finished');
     },
-    nativeSql: () => { events.push('native-command'); return commands.native; },
-    nativeParameters: () => commands.nativeParameters,
+    sourceStatement: () => {
+      events.push('native-command');
+      return {sql: commands.native, parameters: commands.nativeParameters};
+    },
     beginReceipt(fields, current) {
       owns(current); events.push('receipt-begin');
       assert.deepEqual(fields.map(f => f.name), options.fields ?? ['id']);

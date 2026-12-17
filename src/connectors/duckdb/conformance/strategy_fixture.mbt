@@ -788,58 +788,63 @@ fn fixture_example_dispatch(
     @connector.capability_registration_at(f.registry, 0).unwrap(),
     @connector.capability_registration_at(f.registry, 1).unwrap(),
     generated,
-    {
-      input_entries: 100,
-      input_name_bytes: 10000,
-      candidate_work: 100,
-      join_validation: { max_rows: 100, max_work: 10000, max_entries: 1000, },
-      capacity: {
-        contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
-        max_rows: 100,
-        max_value_bytes: 1000,
-        common_fragment: None,
-      },
-      local_execution: issued_execution_limits(100),
-      guards: issued_native_measure_limits(),
-      native_query: {
-        max_entries: 100,
-        max_sql_bytes: 10000,
-        expressions: {
-          max_nodes: 1000,
-          max_work: 10000,
-          max_depth: 100,
-          max_literal_nodes: 1000,
-          max_literal_text_bytes: 10000,
-        },
-      },
-      native: {
-        values: issued_native_measure_limits(),
-        demand: issued_native_measure_limits(),
-        physical: {
-          max_rows: 100,
-          max_cells: 1000,
-          max_nodes: 1000,
-          max_text_bytes: 10000,
-        },
-        retention: {
-          max_nodes: 10000,
-          max_text_bytes: 10000,
-          max_depth: 100,
-          max_work: 100000,
-        },
-        metadata_work: 10000,
-        completion_entries: 100,
-        completion_name_bytes: 10000,
-      },
-      transport: {
-        max_bytes: 100000,
-        max_nodes: 10000,
-        max_columns: 10,
-        max_rows: 100,
-        max_text_bytes: 100000,
+    fixture_example_dispatch_limits(),
+  ).unwrap()
+}
+
+///|
+fn fixture_example_dispatch_limits() -> @dbhost.TaskDispatchLimits {
+  {
+    input_entries: 100,
+    input_name_bytes: 10000,
+    candidate_work: 100,
+    join_validation: { max_rows: 100, max_work: 10000, max_entries: 1000, },
+    capacity: {
+      contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
+      max_rows: 100,
+      max_value_bytes: 1000,
+      common_fragment: None,
+    },
+    local_execution: issued_execution_limits(100),
+    guards: issued_native_measure_limits(),
+    native_query: {
+      max_entries: 100,
+      max_sql_bytes: 10000,
+      expressions: {
+        max_nodes: 1000,
+        max_work: 10000,
+        max_depth: 100,
+        max_literal_nodes: 1000,
+        max_literal_text_bytes: 10000,
       },
     },
-  ).unwrap()
+    native: {
+      values: issued_native_measure_limits(),
+      demand: issued_native_measure_limits(),
+      physical: {
+        max_rows: 100,
+        max_cells: 1000,
+        max_nodes: 1000,
+        max_text_bytes: 10000,
+      },
+      retention: {
+        max_nodes: 10000,
+        max_text_bytes: 10000,
+        max_depth: 100,
+        max_work: 100000,
+      },
+      metadata_work: 10000,
+      completion_entries: 100,
+      completion_name_bytes: 10000,
+    },
+    transport: {
+      max_bytes: 100000,
+      max_nodes: 10000,
+      max_columns: 10,
+      max_rows: 100,
+      max_text_bytes: 100000,
+    },
+  }
 }
 
 ///|

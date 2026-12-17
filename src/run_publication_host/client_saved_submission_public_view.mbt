@@ -178,3 +178,40 @@ pub fn client_submission_lookup_problem_code(read_error : String?) -> String? {
     Some(_) => None
   }
 }
+
+///|
+pub(all) enum ClientSubmissionProblemEvidence {
+  NoneRequired
+  InvalidInput
+  AnalysisBudget
+  ImplementationLimit
+}
+
+///|
+pub fn client_submission_problem_evidence(
+  code : String,
+) -> ClientSubmissionProblemEvidence {
+  match code {
+    "ClientProgramInvalidInput"
+    | "ClientProgramParameterUndeclared"
+    | "ClientProgramTimestampPatternInvalid"
+    | "ClientProgramAggregateOrderRequired"
+    | "ClientProgramOrderUnresolved"
+    | "ClientSuppliedParameterUndeclared" => InvalidInput
+    "ClientProgramAnalysisLimit" => AnalysisBudget
+    "ClientProgramImplementationLimit" => ImplementationLimit
+    _ => NoneRequired
+  }
+}
+
+///|
+pub fn client_submission_problem_without_report(
+  code : String,
+  classification : String,
+) -> (String, String) {
+  if client_submission_problem_evidence(code) is NoneRequired {
+    (code, classification)
+  } else {
+    ("ClientProgramRejected", "operation_failed")
+  }
+}

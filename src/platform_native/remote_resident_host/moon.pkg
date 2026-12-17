@@ -22,6 +22,7 @@ import {
   "actql/actql/run_publication_host" @host,
   "actql/actql/run_publication" @publication,
   "actql/actql/client_local_host" @local,
+  "actql/actql/connectors/local" @compute_local,
   "actql/actql/connectors/duckdb/standard_host" @standard,
   "actql/actql/connectors/duckdb/host" @duckdb_host,
   "actql/actql/connectors/duckdb/host_native" @duckdb_native,
@@ -43,6 +44,7 @@ import {
   "actql/actql/platform_native/signature",
   "actql/actql/platform_native/filesystem",
   "moonbitlang/core/json",
+  "moonbitlang/core/async",
   "moonbitlang/core/encoding/utf8",
 }
 

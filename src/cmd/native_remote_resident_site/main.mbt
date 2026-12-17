@@ -104,7 +104,7 @@ fn source_configuration(
     retained_output_root: optional(matches, "retained-input-root"),
     source_ref: required(matches, "source-ref"),
     source_contract_cid: required(matches, "source-contract-cid"),
-    library,
+    physical: @resident_host.native_resident_source_physical(library),
     database_path: required(matches, "source-database"),
     memory_bytes: required_int64(matches, "budget-execution-bytes"),
     database_schema: required(matches, "source-schema"),

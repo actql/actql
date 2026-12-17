@@ -33,30 +33,6 @@ test "Native configured inventory retains all seventeen unique output selections
 }
 
 ///|
-test "Native configured inventory retains seventeen rates with original slot and coefficient rules" {
-  let profile = "{\"work_slots\":[0],\"fixed_ms\":1}"
-  let wire = "[" + Array::make(17, profile).join(",") + "]"
-  let rates = source_rates(local_input_cursor(wire))
-  assert_eq(rates.length(), 17)
-  for rate in rates {
-    assert_eq(rate.work_slots, [0])
-    assert_eq(rate.fixed_ms, Some(1L))
-    assert_eq(rate.per_row_ms, None)
-  }
-  for slots in ["[8]", "[0,0]"] {
-    let refused = try {
-      ignore(
-        source_rates(local_input_cursor("[{\"work_slots\":" + slots + "}]")),
-      )
-      "unexpected acceptance"
-    } catch {
-      ClientStop(issue) => issue
-    }
-    assert_eq(refused, "InvalidLocalSourceInstallation")
-  }
-}
-
-///|
 test "Native configured inventory admits thirty-three selected Source estimates without opening a provider" {
   // This tracked fixture is declaration DATA. No DuckDB library/database is
   // opened during the installation's declaration validation.
@@ -79,15 +55,88 @@ test "Native configured inventory admits thirty-three selected Source estimates 
   source["estimates"] = Json::array(Array::make(33, profile))
   let wire = value.stringify()
   assert_true(wire.length() < 65536)
-  guard local_prepare_source_installation(wire) is Resident(settings) else {
+  guard local_prepare_source_installation("source.json", wire)
+    is Resident(original) else {
     fail("expected the selected Resident Source")
   }
-  assert_eq(settings.source_ref, "connector://crm/main/r#v")
+  let settings = original.settings
+  assert_eq(settings.sources.length(), 1)
+  assert_eq(settings.sources[0].source_ref, "connector://crm/main/r#v")
   assert_eq(settings.estimates.length(), 33)
   assert_eq(
-    settings.source_contract_cid,
+    settings.sources[0].source_contract_cid,
     "sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3",
   )
+}
+
+///|
+test "Native configured Source keeps each distinct retained database binding" {
+  let fixture = text_file(
+    @env.current_dir().unwrap() + "/scripts/fixtures/native-local-cli",
+    "source-installation.json",
+    65536L,
+  )
+  let original = @json.parse(fixture) catch {
+    _ => fail("fixture JSON required")
+  }
+  guard original is Object(root) &&
+    root.get("native") is Some(Object(native)) &&
+    native.get("source") is Some(Object(source)) else {
+    fail("original Source fixture required")
+  }
+  let secondary_ref = "connector://crm/other/r#v"
+  let secondary_cid = "sha256:" + "b".repeat(64)
+  let secondary = {
+    "source_ref": Json::string(secondary_ref),
+    "source_contract_cid": Json::string(secondary_cid),
+    "database_file": Json::string("other-records.duckdb"),
+    "memory_bytes": Json::number(8192),
+    "schema": Json::string("main"),
+    "table": Json::string("other_records"),
+  }
+  source["additional_sources"] = Json::array([Json::object(secondary)])
+  let selected = original.stringify()
+  guard local_prepare_source_installation("source.json", selected)
+    is Resident(adopted) else {
+    fail("expected both selected Sources")
+  }
+  let retained_body = @utf8.encode(selected)
+  guard @local_host.admit_native_local_source_original(
+      "source.json", retained_body,
+    )
+    is Resident(reopened) else {
+    fail("expected the adopted Source to use the same decoder")
+  }
+  assert_eq(adopted.binding.body, retained_body)
+  assert_eq(reopened.binding.body, retained_body)
+  assert_eq(reopened.binding.source_ref, adopted.binding.source_ref)
+  assert_eq(
+    reopened.binding.source_contract_cid,
+    adopted.binding.source_contract_cid,
+  )
+  assert_eq(reopened.additional, [(secondary_ref, secondary_cid)])
+  let settings = reopened.settings
+  assert_eq(settings.sources.length(), 2)
+  assert_eq(settings.sources[0].source_ref, "connector://crm/main/r#v")
+  let additional = settings.sources[1]
+  assert_eq(
+    (additional.source_ref, additional.source_contract_cid),
+    (secondary_ref, secondary_cid),
+  )
+  assert_eq(additional.database_file, "other-records.duckdb")
+  assert_eq(additional.memory_bytes, 8192L)
+  assert_eq(additional.table, "other_records")
+
+  secondary["database_file"] = Json::string("../foreign.duckdb")
+  let refused = try {
+    ignore(
+      local_prepare_source_installation("source.json", original.stringify()),
+    )
+    "unexpected acceptance"
+  } catch {
+    ClientStop(issue) => issue
+  }
+  assert_eq(refused, "InvalidLocalSourceLocation")
 }
 
 ///|
@@ -111,13 +160,9 @@ test "Native adopts protected File declarations without opening the payload" {
   }
   let wire = declared_file_source_fixture(source)
   let body = @utf8.encode(wire)
-  guard local_prepare_source_installation(wire) is DeclaredFile(material) else {
+  guard local_prepare_source_installation("source.json", wire)
+    is DeclaredFile(original) else {
     fail("expected the selected File declaration")
-  }
-  let original : LocalCommandDeclaredFileSourceOriginal = {
-    name: "source.json",
-    body,
-    material,
   }
   let (admitted_connections, admitted_catalog, admitted_path) = original
     .select("source.json", @utf8.encode(wire))
@@ -163,7 +208,10 @@ test "Native adopts protected File declarations without opening the payload" {
     foreign[field] = changed
     let refused = try {
       ignore(
-        local_prepare_source_installation(declared_file_source_fixture(foreign)),
+        local_prepare_source_installation(
+          "source.json",
+          declared_file_source_fixture(foreign),
+        ),
       )
       "unexpected acceptance"
     } catch {

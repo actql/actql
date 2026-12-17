@@ -5,7 +5,10 @@
 struct ResidentPreparedSourceInputs {
   prepared : @host.PreparedClientProgram
   configuration : ResidentSourceComputeConfiguration
-  inputs : Array[ResidentBoundSourceInput]
+  inputs : Array[ResidentPhysicalSourceInput]
+  sequences : Array[@execution.GeneratedSequence]?
+  plan : @local.ClientInstalledManagedCapturePlan?
+  ledger : @resources.Ledger?
 }
 
 ///|
@@ -18,7 +21,7 @@ priv struct ResidentBoundSourceInput {
 ///|
 priv struct ResidentPhysicalSourceInput {
   original : ResidentBoundSourceInput
-  setup : @duckdb_host.NativeHostConfiguration
+  setup : @duckdb_host.CaptureConfiguration
   binding : @duckdb_native.NativeReadOnlySourceBinding
   capacity : @duckdb_host.NativeCapacity
 }
@@ -31,12 +34,27 @@ priv struct ResidentOpenedSourceInput {
 }
 
 ///|
-pub fn prepare_resident_source_inputs(
+priv struct ResidentStartedSourceInput {
+  input : ResidentPhysicalSourceInput
+  ledger : @resources.Ledger
+  reservation : @resources.Reservation
+}
+
+///|
+/// Match the checked acquisitions to installed Sources in captured-task order.
+/// The installation can still be configuration data. This step opens nothing.
+pub fn[T] prepare_resident_source_occurrences(
   prepared : @host.PreparedClientProgram,
-  configuration : ResidentSourceComputeConfiguration,
-  sources : Array[ResidentSourceConfiguration],
+  sources : Array[T],
+  identity_of : (T) -> (String, String),
+  fragment_body_of : (T) -> String,
+  installed_contracts : @local.ClientInstalledSequenceContracts,
+  values_body : String,
   requirements? : Array[@planning.QueryRequirement],
-) -> Result[ResidentPreparedSourceInputs, ResidentSourceComputeIssue] {
+) -> Result[
+  Array[(Int32, T, @planning.QueryRequirement)],
+  ResidentSourceComputeIssue,
+] {
   let graph = @host.prepared_client_graph(prepared)
   let count = @strategy.graph_captured_prefix(graph)
   guard count > 0 &&
@@ -49,9 +67,9 @@ pub fn prepare_resident_source_inputs(
   if requirements is Some(supplied) && supplied.length() != count {
     return Err(Source(ForeignInput))
   }
-  let installed : Map[(String, String), ResidentSourceConfiguration] = Map([])
+  let installed : Map[(String, String), T] = Map([])
   for source in sources {
-    let identity = (source.source_ref, source.source_contract_cid)
+    let identity = identity_of(source)
     if installed.contains(identity) {
       return Err(Source(ForeignInput))
     }
@@ -75,35 +93,31 @@ pub fn prepare_resident_source_inputs(
         @planning.query_requirement_source(requirement)
       }
       None => {
-        guard @host.prepared_client_source_evidence_facts(
-            prepared, stage, source_index,
+        guard @host.client_direct_acquisition_occurrence_subject(
+            occurrences, index,
           )
+          is Some(subject) &&
+          @planning.selected_source_evidence_facts(subject.source)
           is Some(facts) else {
           return Err(UnsupportedGraph)
         }
-        let identity = @planning.query_source_evidence_fact_values(facts)
-        (identity[0], identity[1])
+        (facts.source_ref, facts.source_contract_cid)
       }
     }
     guard installed.get(identity) is Some(source) else {
-      return Err(Source(ForeignInput))
-    }
-    // The installed Run owns one Ledger. Joining configurations cannot
-    // silently replace the budget of another Source with the default one.
-    if source.ledger != configuration.source.ledger {
       return Err(Source(ForeignInput))
     }
     let requirement = match supplied {
       Some(value) => value
       None =>
         match
-          @local.prepare_local_query_requirement(
+          @local.prepare_local_query_occurrence_requirement(
             prepared,
-            stage,
-            source_index,
-            configuration.installed_contracts,
-            configuration.values_body,
-            Some(source.fragment_contract_body),
+            occurrences,
+            index,
+            installed_contracts,
+            values_body,
+            Some(fragment_body_of(source)),
             None,
           ) {
           Ok(value) => value
@@ -111,38 +125,227 @@ pub fn prepare_resident_source_inputs(
         }
     }
     match
-      require_resident_source_identity(
-        requirement,
-        source.source_ref,
-        source.source_contract_cid,
-      ) {
-      Ok(_) => inputs.push({ task, requirement, source, })
+      require_resident_source_identity(requirement, identity.0, identity.1) {
+      Ok(_) => inputs.push((task, source, requirement))
       Err(issue) => return Err(Source(issue))
     }
   }
-  Ok({ prepared, configuration, inputs, })
+  Ok(inputs)
+}
+
+///|
+pub fn prepare_resident_source_inputs(
+  prepared : @host.PreparedClientProgram,
+  configuration : ResidentSourceComputeConfiguration,
+  sources : Array[ResidentSourceConfiguration],
+  requirements? : Array[@planning.QueryRequirement],
+  plan? : @local.ClientInstalledManagedCapturePlan,
+) -> Result[ResidentPreparedSourceInputs, ResidentSourceComputeIssue] {
+  let original = match plan {
+    None => None
+    Some(plan) => {
+      guard requirements is None &&
+        @local.prepared_installed_duckdb_capture_inputs(
+          plan,
+          prepared,
+          configuration.installed_contracts,
+          configuration.values_body,
+          configuration.source.fragment_contract_body,
+        )
+        is Some(value) else {
+        return Err(Source(ForeignInput))
+      }
+      Some(value)
+    }
+  }
+  guard @strategy.graph_ordered_inputs_complete(
+    @host.prepared_client_graph(prepared),
+  ) else {
+    return Err(UnsupportedGraph)
+  }
+  let requirements = match original {
+    Some((items, _)) => Some(items.map(item => item.0))
+    None => requirements
+  }
+  let matched = match
+    prepare_resident_source_occurrences(
+      prepared,
+      sources,
+      source => (source.source_ref, source.source_contract_cid),
+      source => source.fragment_contract_body,
+      configuration.installed_contracts,
+      configuration.values_body,
+      requirements?,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let inputs = []
+  for (task, source, requirement) in matched {
+    if plan is None && source.ledger != configuration.source.ledger {
+      return Err(Source(ForeignInput))
+    }
+    let bound : ResidentBoundSourceInput = { task, requirement, source, }
+    let selected = match original {
+      None => None
+      Some((items, _)) => {
+        let (_, capacity, _) = items[task]
+        match
+          @local.installed_duckdb_capture_selection(capacity, {
+            database_schema: source.database_schema,
+            table: source.table,
+            query_contract_body: source.query_contract_body,
+            evidence_contract_body: source.evidence_contract_body,
+          }) {
+          Ok(value) => value
+          Err(_) => return Err(Source(ForeignInput))
+        }
+      }
+    }
+    let physical = match
+      prepare_resident_physical_source_input(bound, None, selected?) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    if original is Some((items, _)) {
+      let (_, capacity, scratch) = items[task]
+      if !@local.installed_duckdb_capture_capacity_accepts(
+          capacity,
+          physical.setup,
+        ) {
+        return Err(Source(ForeignInput))
+      }
+      if source.memory_bytes > scratch {
+        return Err(Capacity(ExecutionLimit))
+      }
+    }
+    inputs.push(physical)
+  }
+  if plan is Some(_) {
+    let demands = inputs.map(input => {
+      let source = input.original.source
+      {
+        source_ref: source.source_ref,
+        source_contract_cid: source.source_contract_cid,
+        limits: source.ledger,
+        retained_bytes: input.capacity.retained_bytes,
+        execution_bytes: input.capacity.execution_bytes,
+        scratch_bytes: source.memory_bytes,
+      }
+    })
+    match check_resident_source_installation_limits(demands) {
+      Ok(_) => ()
+      Err(issue) => return Err(Capacity(issue))
+    }
+  }
+  Ok({
+    prepared,
+    configuration,
+    inputs,
+    sequences: original.map(value => value.1),
+    plan,
+    ledger: None,
+  })
+}
+
+///|
+pub(all) struct ResidentSourceInstallationDemand {
+  source_ref : String
+  source_contract_cid : String
+  limits : @resources.LedgerLimits
+  retained_bytes : Int64
+  execution_bytes : Int64
+  scratch_bytes : Int64
+}
+
+///|
+/// Check the simultaneous direct-acquisition demands per installed identity.
+/// Each occurrence keeps its reservation and holding until the admitted DAG
+/// can release it. The single Run Ledger owns the actual reservations.
+pub fn check_resident_source_installation_limits(
+  inputs : Array[ResidentSourceInstallationDemand],
+) -> Result[Unit, @resources.LedgerIssue] {
+  let demands : Map[(String, String), (Int32, Int64, Int64)] = Map([])
+  for input in inputs {
+    let limits = input.limits
+    let key = (input.source_ref, input.source_contract_cid)
+    let (count, retained, executing) = demands.get(key).unwrap_or((0, 0L, 0L))
+    if limits.planning_work < 0 ||
+      limits.attempts < 0 ||
+      limits.holdings < 0 ||
+      limits.transfer_bytes < 0L ||
+      limits.retained_bytes < 0L ||
+      limits.execution_bytes < 0L {
+      return Err(InvalidLimits)
+    }
+    if count >= limits.attempts {
+      return Err(AttemptLimit)
+    }
+    if count >= limits.holdings {
+      return Err(HoldingLimit)
+    }
+    if input.retained_bytes > limits.retained_bytes - retained {
+      return Err(RetentionLimit)
+    }
+    if input.scratch_bytes > 9223372036854775807L - input.execution_bytes {
+      return Err(InvalidCharge)
+    }
+    let execution = input.execution_bytes + input.scratch_bytes
+    if execution > limits.execution_bytes - executing {
+      return Err(ExecutionLimit)
+    }
+    demands[key] = (
+      count + 1,
+      retained + input.retained_bytes,
+      executing + execution,
+    )
+  }
+  Ok(())
+}
+
+///|
+/// Attach the same Run's Ledger to its prepared inputs before physical Work.
+pub fn ResidentPreparedSourceInputs::bind_original_run(
+  self : ResidentPreparedSourceInputs,
+  managed : @local.ClientInstalledManagedRun,
+  request : @host.ClientRequestIdentity,
+) -> Result[ResidentPreparedSourceInputs, @local.ClientInstalledManagedRunIssue] {
+  guard self.plan is Some(plan) && self.ledger is None else {
+    return Err(ForeignOriginal)
+  }
+  @local.installed_managed_duckdb_capture_ledger(
+    managed,
+    self.prepared,
+    request,
+    plan,
+  ).map(ledger => { ..self, ledger: Some(ledger), })
 }
 
 ///|
 fn prepare_resident_physical_source_input(
   input : ResidentBoundSourceInput,
   limits : @duckdb_host.NativeHostLimits?,
+  selected? : @duckdb_host.CaptureConfiguration,
 ) -> Result[ResidentPhysicalSourceInput, ResidentSourceComputeIssue] {
   let source = input.source
-  let setup = match
-    @local.prepare_client_duckdb_acquisition(
-      input.requirement,
-      source.database_schema,
-      source.table,
-      source.query_contract_body,
-      source.evidence_contract_body,
-      limits?,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Source(Acquisition(issue)))
+  let setup = match selected {
+    Some(configuration) => configuration
+    None =>
+      match
+        @local.prepare_client_duckdb_acquisition(
+          input.requirement,
+          source.database_schema,
+          source.table,
+          source.query_contract_body,
+          source.evidence_contract_body,
+          limits?,
+        ) {
+        Ok(value) => @duckdb_host.native_capture_configuration(value)
+        Err(issue) => return Err(Source(Acquisition(issue)))
+      }
   }
   let binding = match
-    @duckdb_native.prepare_native_read_only_source_binding(
+    @duckdb_native.prepare_configured_read_only_source_binding(
       setup,
       source.database_path,
       source.memory_bytes,
@@ -150,7 +353,7 @@ fn prepare_resident_physical_source_input(
     Ok(value) => value
     Err(issue) => return Err(Source(Binding(issue)))
   }
-  guard @duckdb_host.configured_native_capacity(setup) is Some(capacity) else {
+  guard @duckdb_host.configured_capture_capacity(setup) is Some(capacity) else {
     return Err(UnsupportedGraph)
   }
   if source.memory_bytes > 9223372036854775807L - capacity.execution_bytes {
@@ -160,12 +363,14 @@ fn prepare_resident_physical_source_input(
 }
 
 ///|
-fn open_resident_physical_source_input(
+fn start_resident_physical_source_input(
   input : ResidentPhysicalSourceInput,
   ledger : @resources.Ledger,
-  occurrence : String,
   may_open : () -> Bool,
-) -> Result[ResidentOpenedSourceInput, (ResidentSourceComputeIssue, () -> Bool)] {
+) -> Result[
+  ResidentStartedSourceInput,
+  (ResidentSourceComputeIssue, () -> Bool),
+] {
   let source = input.original.source
   let capacity = input.capacity
   let reservation = match
@@ -178,47 +383,45 @@ fn open_resident_physical_source_input(
     Ok(value) => value
     Err(issue) => return Err((Capacity(issue), () => true))
   }
-  let settle = () => {
-    !@resources.reservation_open(reservation) ||
-    @resources.settle_reservation(ledger, reservation) is Ok(_)
-  }
+  let started : ResidentStartedSourceInput = { input, ledger, reservation, }
+  let settle = () => started.settle()
   if !may_open() {
     return Err((ObservationUnrecorded(AcquisitionEntered), settle))
   }
   // Retain the attempt charge once Source I/O may have started.
   match @resources.consume_reserved_attempt(ledger, reservation) {
-    Ok(_) => ()
+    Ok(_) => Ok(started)
     Err(issue) => return Err((Capacity(issue), settle))
   }
-  let acquisition = match
-    @duckdb_native.open_native_read_only_source_acquisition(
-      input.binding,
-      input.setup,
-      source.library,
-      occurrence,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err((Acquisition(issue), settle))
+}
+
+///|
+fn ResidentStartedSourceInput::settle(
+  self : ResidentStartedSourceInput,
+) -> Bool {
+  !@resources.reservation_open(self.reservation) ||
+  @resources.settle_reservation(self.ledger, self.reservation) is Ok(_)
+}
+
+///|
+fn ResidentStartedSourceInput::retain_capture(
+  self : ResidentStartedSourceInput,
+  capture : ResidentDuckDBCapture,
+  close : () -> Bool,
+) -> Result[ResidentOpenedSourceInput, (ResidentSourceComputeIssue, () -> Bool)] {
+  let source = match capture {
+    NativeReceipt(value) =>
+      @duckdb_host.native_host_source_capture_source(value)
+    BroadReceipt(value) => @duckdb_host.broad_host_source_capture_source(value)
   }
-  let closed = Ref(false)
-  let close = () => {
-    if !closed.val {
-      @duckdb_native.close_native_acquisition_runtime(acquisition)
-      closed.val = true
-    }
-    settle()
-  }
-  match @duckdb_native.execute_native_acquisition_runtime(acquisition) {
-    Ok(_) => ()
-    Err(issue) => return Err((Execution(issue), close))
-  }
-  guard @duckdb_native.native_acquisition_runtime_source_capture(acquisition)
-    is Ok(capture) &&
-    @duckdb_host.native_host_source_capture_source(capture) is Ok(captured) else {
-    return Err((Capture, close))
-  }
+  guard source is Ok(captured) else { return Err((Capture, close)) }
+  let input = self.input
   let holding = match
-    @resources.retain_allocation(ledger, reservation, capacity.retained_bytes) {
+    @resources.retain_allocation(
+      self.ledger,
+      self.reservation,
+      input.capacity.retained_bytes,
+    ) {
     Ok(value) => value
     Err(issue) => return Err((Capacity(issue), close))
   }
@@ -232,4 +435,129 @@ fn open_resident_physical_source_input(
     holding,
     close,
   })
+}
+
+///|
+fn open_resident_physical_source_input(
+  input : ResidentPhysicalSourceInput,
+  ledger : @resources.Ledger,
+  occurrence : String,
+  may_open : () -> Bool,
+  current : () -> Bool,
+) -> Result[ResidentOpenedSourceInput, (ResidentSourceComputeIssue, () -> Bool)] {
+  guard input.original.source.physical is Native(operations) else {
+    return Err((Unavailable, () => true))
+  }
+  let started = match
+    start_resident_physical_source_input(input, ledger, may_open) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if @duckdb_host.configured_capture_broad(input.setup) is Some(broad) {
+    let scan = match
+      operations.scan_broad(input.binding, broad, occurrence, current) {
+      Ok(value) => value
+      Err(issue) =>
+        return Err((CooperativeAcquisition(issue), () => started.settle()))
+    }
+    let work = match prepare_resident_broad_source(started, scan, broad) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    while true {
+      match work.advance(current) {
+        Ok(Some(opened)) => return Ok(opened)
+        Ok(None) => ()
+        Err(issue) => return Err((issue, () => work.close()))
+      }
+    }
+  }
+  guard @duckdb_host.configured_capture_native(input.setup) is Some(native) else {
+    return Err((UnsupportedGraph, () => started.settle()))
+  }
+  let acquisition = match
+    operations.open_read_only(input.binding, native, occurrence) {
+    Ok(value) => value
+    Err(issue) => return Err((Acquisition(issue), () => started.settle()))
+  }
+  let closed = Ref(false)
+  let close = () => {
+    if !closed.val {
+      @duckdb_native.close_native_acquisition_runtime(acquisition)
+      closed.val = true
+    }
+    started.settle()
+  }
+  match @duckdb_native.execute_native_acquisition_runtime(acquisition) {
+    Ok(_) => ()
+    Err(issue) => return Err((Execution(issue), close))
+  }
+  guard @duckdb_native.native_acquisition_runtime_source_capture(acquisition)
+    is Ok(capture) else {
+    return Err((Capture, close))
+  }
+  started.retain_capture(NativeReceipt(capture), close)
+}
+
+///|
+async fn open_resident_cooperative_source_input(
+  input : ResidentPhysicalSourceInput,
+  ledger : @resources.Ledger,
+  occurrence : String,
+  may_open : () -> Bool,
+  current : () -> Bool,
+) -> Result[ResidentOpenedSourceInput, (ResidentSourceComputeIssue, () -> Bool)] noraise {
+  guard input.original.source.physical is Cooperative(physical) else {
+    return Err((Unavailable, () => true))
+  }
+  let started = match
+    start_resident_physical_source_input(input, ledger, may_open) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if @duckdb_host.configured_capture_broad(input.setup) is Some(broad) {
+    let scan = match
+      @duckdb_native.read_cooperative_broad_source(
+        input.binding,
+        broad,
+        occurrence,
+        physical,
+        current,
+      ) {
+      Ok(value) => value
+      Err((issue, close)) =>
+        return Err(
+          (CooperativeAcquisition(issue), () => close() && started.settle()),
+        )
+    }
+    let work = match prepare_resident_broad_source(started, scan, broad) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    while true {
+      match work.advance(current) {
+        Ok(Some(opened)) => return Ok(opened)
+        Ok(None) => @async.sleep(0)
+        Err(issue) => return Err((issue, () => work.close()))
+      }
+    }
+  }
+  guard @duckdb_host.configured_capture_native(input.setup) is Some(native) else {
+    return Err((UnsupportedGraph, () => started.settle()))
+  }
+  match
+    @duckdb_native.read_cooperative_source(
+      input.binding,
+      native,
+      occurrence,
+      physical,
+      current,
+    ) {
+    Ok(value) =>
+      started.retain_capture(NativeReceipt(value.capture), () => {
+        (value.close)() && started.settle()
+      })
+    Err((issue, close)) =>
+      Err((CooperativeAcquisition(issue), () => close() && started.settle()))
+  }
 }

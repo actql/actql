@@ -32,15 +32,19 @@ type Environment = JsonObject & {evidence_bundle_cid: string; contract_registry:
   schema_snapshots: {source_data_policy_cid: string}[]};
 type Expected = {rows: JsonObject[]; columns: string[]; schema: JsonObject; resultName: string;
   fixtureRows: {id: number; amount: number | null}[]};
-type SourceFixture = {native: {source: {source_ref: string; duckdb_library?: string; contracts: Record<string, string>;
-  ledger: {retained_bytes: number; execution_bytes: number}}}};
+type SourceBinding = {source_ref: string; source_contract_cid: string; database_file: string;
+  memory_bytes: number; schema: string; table: string};
+type SourceFixture = {native: {source: SourceBinding & {duckdb_library?: string; contracts: Record<string, string>;
+  ledger: {attempts: number; retained_bytes: number; execution_bytes: number}; additional_sources?: SourceBinding[]}}};
+type DistinctSources = 'forward' | 'reverse' | 'deny-right' | 'broad-right';
 type RunFixture = {native: {run: {retention_policy_wire: string; result_payload_bytes: number;
   store_name: string; store_authority_cid: string; source_free?: Record<string, string>}}};
 type ReadFixture = {native: {result_read: {data_policy_cids: string[]; result_names: string[];
   formats: string[]; sink: string; max_bytes: number; max_uses: number; expires_at?: string;
   run_policy_profile_cid?: string; run_file?: string; retention_file?: string; store_file?: string}}};
 type ArtifactInputs = {artifactDirectory: string; sourceSha: string; duckdbPackage: string;
-  sqliteLibrary: string; cryptoLibrary: string; duckdbLibrary: string; multipleResults?: boolean};
+  sqliteLibrary: string; cryptoLibrary: string; duckdbLibrary: string; multipleResults?: boolean;
+  distinctSources?: DistinctSources};
 type ExpectedResult = Pick<Expected, 'rows' | 'columns' | 'schema' | 'resultName'> & {unordered?: boolean};
 type Journal = ReturnType<typeof inspectNativeLocalJournal>;
 type Snapshot = Journal;
@@ -63,7 +67,7 @@ type RetainedManifest = {result_manifest_cid: string; results: Record<string, {
 type AcceptanceRecord = {sourceSha: string; artifact: Awaited<ReturnType<typeof admitNativeArtifact>>;
   artifactManifestSha256: string; inputs: Awaited<ReturnType<typeof inspectNativeLocalSourceFixture>>['inputs'];
   commands: Invocation[]; checks: string[]; acceptance: boolean; scope: string;
-  setup?: Omit<ArtifactInputs, 'artifactDirectory' | 'sourceSha' | 'multipleResults'> & {databaseSha256: string};
+  setup?: Omit<ArtifactInputs, 'artifactDirectory' | 'sourceSha' | 'multipleResults' | 'distinctSources'> & {databaseSha256: string};
   terminalCancellation?: Cancellation; afterCancellation?: Snapshot; beforeReads?: Snapshot;
   afterReads?: Snapshot; delivered?: Delivery[]; interrupted?: Delivery};
 
@@ -149,13 +153,90 @@ export async function inspectNativeLocalSourceFixture(multipleResults = false) {
     inputs: names.map((name, index) => ({name, bytes: bytes[index].length, sha256: hash(bytes[index])}))};
 }
 
-const permission = (entry_id: string, resource: string, operation: string | readonly string[]) => ({entry_id, outcome: 'allow',
+export async function installedDistinctSourceFixture(
+  selected: Awaited<ReturnType<typeof inspectNativeLocalSourceFixture>>,
+  order: DistinctSources,
+) {
+  const configured = structuredClone(selected.environment);
+  const original = configured.connector_catalogs.find(item => item.connector_id === 'crm/main');
+  assert(original);
+  const view = configured.source_views[0];
+  const source = selected.sourceOriginal.native.source;
+  const oldPolicy = configured.contract_registry.find(item => item.kind === 'data_policy');
+  assert(oldPolicy);
+  const secondRef = 'connector://crm/other/r#v';
+  const {cid: _, ...policyOriginal} = oldPolicy as PublishedContract & {id: string; version: string};
+  const policyBody = {...policyOriginal, id: 'fixture-other-data-policy',
+    body: {...oldPolicy.body, source_ref: secondRef}};
+  const policy = {...policyBody, cid: nativeFixtureContractCid(policyBody)};
+  const {contract_cid: _viewCid, ...viewOriginal} = view;
+  const output = viewOriginal.output as JsonObject;
+  const secondView = {...viewOriginal, connector_id: 'crm/other', output: {...output,
+    data_policy: {id: policy.id, version: policy.version, cid: policy.cid}}};
+  const viewCid = nativeFixtureContractCid(secondView);
+  const secondViewOriginal = {...secondView, contract_cid: viewCid};
+  const {catalog_cid: _catalogCid, ...catalogOriginal} = original as typeof original & {catalog_cid: string};
+  const secondCatalog = {...catalogOriginal, connector_id: 'crm/other', source_views: [secondViewOriginal],
+    contracts: original.contracts.map(value => value.cid === oldPolicy.cid ? policy : value)
+      .toSorted((left, right) => left.cid.localeCompare(right.cid))};
+  const sealedCatalog = {...secondCatalog, catalog_cid: nativeFixtureContractCid(secondCatalog)};
+  const secondSnapshot = {...configured.schema_snapshots[0], source_ref: secondRef, source_contract_cid: viewCid,
+    source_view_contract_cid: viewCid, source_data_policy_cid: policy.cid};
+  const secondCapability = {...configured.connector_capabilities[0], source_ref: secondRef,
+    source_contract_cid: viewCid, source_view_contract_cid: viewCid};
+  configured.schema_snapshots.push(secondSnapshot);
+  configured.connector_capabilities.push(secondCapability);
+  configured.source_views.push(secondViewOriginal);
+  configured.connector_catalogs.push(sealedCatalog);
+  configured.contract_registry.push(policy);
+  const sourceOriginal = structuredClone(selected.sourceOriginal);
+  sourceOriginal.native.source.additional_sources = [{
+    source_ref: secondRef, source_contract_cid: viewCid, database_file: 'other-records.duckdb',
+    memory_bytes: source.memory_bytes, schema: source.schema, table: source.table,
+  }];
+  const responsePolicy = (ref: string, cid: string, contract: string) =>
+    nativeFixtureContractCid({classification: 'unknown', minimum_classification: null,
+      source_data_policy_cid: cid, source_ref: ref, source_view_contract_cid: contract,
+      version: 'actql-source-response-policy/0.1'});
+  const readPolicyCid = nativeFixtureContractCid({classification: 'unknown',
+    source_data_policy_cids: [oldPolicy.cid, policy.cid].sort(),
+    source_response_policy_cids: [
+      responsePolicy(source.source_ref, oldPolicy.cid, view.contract_cid),
+      responsePolicy(secondRef, policy.cid, viewCid),
+    ].sort(), unknown_provenance: true, version: 'actql-effective-data-policy/0.1'});
+  const databaseRows = {
+    'records.duckdb': [{id: 1, amount: 11}, {id: 2, amount: 22}, {id: 3, amount: 31}],
+    'other-records.duckdb': [{id: 1, amount: 91}, {id: 2, amount: 92}, {id: 3, amount: 93}],
+  };
+  const reversed = order === 'reverse';
+  type Program = {stages: {inputs: {remote?: {connector: string}}; steps: JsonObject[]; results: {rows: {fields: string[]}}}[]};
+  const program = JSON.parse(await readFile(join(fixtures, selected.programName), 'utf8')) as Program;
+  program.stages[reversed ? 0 : 1].inputs.remote!.connector = 'crm/other';
+  for (const stage of program.stages.slice(0, 2)) {
+    stage.steps[1].select = ['id', 'amount'];
+    stage.results.rows.fields = ['id', 'amount'];
+  }
+  const joinStep = program.stages[2].steps[0].join as JsonObject;
+  joinStep.select = {id: 'left.id', left_amount: 'left.amount', right_amount: 'right.amount'};
+  program.stages[2].results.rows.fields = ['id', 'left_amount', 'right_amount'];
+  const amount = {type: 'number', nullable: true};
+  const expectedResults = selected.expectedResults.map(expected => expected.resultName === 'answer'
+    ? {...expected, rows: [{id: 3, left_amount: reversed ? 93 : 31, right_amount: reversed ? 31 : 93}],
+      columns: ['id', 'left_amount', 'right_amount'], schema: {...expected.schema, left_amount: amount, right_amount: amount}}
+    : {...expected, rows: databaseRows[reversed ? 'other-records.duckdb' : 'records.duckdb'],
+      columns: ['id', 'amount'], schema: {...expected.schema, amount}});
+  return {...selected, sourceOriginal, environment: configured, readPolicyCid, expectedResults, databaseRows, program};
+}
+
+export const residentSourceFixturePermission = (entry_id: string, resource: string, operation: string | readonly string[]) => ({entry_id, outcome: 'allow',
   principal: {any_of: ['operator']}, connection: {any_of: ['cli']},
   resource: {any_of: [resource]}, operation: {any_of: typeof operation === 'string' ? [operation] : operation}, exclusions: []});
 
-export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifact, root, managed, run, read, source, configured}: {
+export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifact, root, run, read, source, configured,
+  managed = root, sourceDirectory = root, environmentName = 'source-environment.json'}: {
   artifactDirectory: string; artifact: Awaited<ReturnType<typeof admitNativeArtifact>>;
-  root: string; managed: string; run: RunFixture; read: ReadFixture; source: SourceFixture; configured: Environment;
+  root: string; run: RunFixture; read: ReadFixture; source: SourceFixture; configured: Environment;
+  managed?: string; sourceDirectory?: string; environmentName?: string;
 }) {
   const metadata = artifact.localRuntime;
   assert(metadata, 'Ordinary Native Local run requires the selected runtime originals');
@@ -174,25 +255,27 @@ export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifac
   };
   const installed = verifyNativeLocalCheckEnvironmentOriginal(Buffer.from(asset('environment')));
   const {evidence_bundle_cid: _, ...originalEnvironment} = installed;
-  const catalog = configured.connector_catalogs.find(value => value.connector_id === 'crm/main');
-  assert(catalog, 'Use the checked catalog for the installed Source');
+  const catalogs = configured.connector_catalogs.filter(value =>
+    configured.source_views.some(view => view.connector_id === value.connector_id));
+  assert(catalogs.length > 0, 'Use the checked catalogs for the installed Sources');
   const sourceInstallation = source.native.source;
   const {fragment, registry, values} = sourceInstallation.contracts;
   assert(fragment && registry && values, 'The original Source installation supplies the remaining contract bodies');
   const query = asset('query'), evidence = asset('query-evidence');
   sourceInstallation.contracts = {query, evidence, fragment, registry, values};
   const evidenceCid = nativeFixtureContractCid(JSON.parse(evidence));
-  const capabilities = configured.connector_capabilities.map(capability => capability.source_ref === sourceInstallation.source_ref
-    ? {...capability, capability_contract_cids: [evidenceCid]}
-    : capability);
+  const capabilities = configured.connector_capabilities.map(capability =>
+    ({...capability, capability_contract_cids: [evidenceCid]}));
+  const canonicalOrder = <Value,>(values: readonly Value[]) => values.toSorted((left, right) =>
+    nativeFixtureContractCid(left).localeCompare(nativeFixtureContractCid(right)));
   const environment = {...originalEnvironment,
-    connector_catalogs: [...installed.connector_catalogs, catalog],
-    connector_capabilities: [...installed.connector_capabilities, ...capabilities],
-    contract_registry: [...installed.contract_registry, ...configured.contract_registry],
-    schema_snapshots: [...installed.schema_snapshots, ...configured.schema_snapshots],
-    source_views: configured.source_views};
+    connector_catalogs: canonicalOrder([...installed.connector_catalogs, ...catalogs]),
+    connector_capabilities: canonicalOrder([...installed.connector_capabilities, ...capabilities]),
+    contract_registry: canonicalOrder([...installed.contract_registry, ...configured.contract_registry]),
+    schema_snapshots: canonicalOrder([...installed.schema_snapshots, ...configured.schema_snapshots]),
+    source_views: canonicalOrder(configured.source_views)};
   const environmentCid = nativeFixtureContractCid(environment);
-  await writeFile(join(root, 'source-environment.json'), canonicalText({...environment, evidence_bundle_cid: environmentCid}));
+  await writeFile(join(sourceDirectory, environmentName), canonicalText({...environment, evidence_bundle_cid: environmentCid}));
   const definition = run.native.run;
   const resultPolicy = asset('result-policy');
   const policyCid = nativeFixtureContractCid(JSON.parse(resultPolicy));
@@ -208,8 +291,8 @@ export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifac
   Object.assign(selection, {run_policy_profile_cid: nativeFixtureContractCid(profile), run_file: 'run-installation.json',
     retention_file: 'retention.json', store_file: 'store.json'});
   const files = {'profile.json': canonicalText(profile), 'retention.json': canonicalText(dependencies), 'store.json': store};
-  for (const [name, wire] of Object.entries(files)) await writeFile(join(root, name), wire);
-  await copyFile(join(artifactDirectory, metadata.path), join(root, 'runtime.json'));
+  for (const [name, wire] of Object.entries(files)) await writeFile(join(sourceDirectory, name), wire);
+  await copyFile(join(artifactDirectory, metadata.path), join(sourceDirectory, 'runtime.json'));
   return {files: [...Object.keys(files), 'runtime.json'], environmentCid, sqlite: library('sqlite'), crypto: library('crypto'),
     runtime: JSON.stringify({root: artifactDirectory, sourceSha, platform, manifestSha256: metadata.sha256})};
 }
@@ -228,7 +311,7 @@ function inspectResultMetadata(path: string) {
   } finally { database.close(); }
 }
 
-function inspectNamedResultManifest(path: string, runDefinitionCid: string): RetainedManifest {
+export function inspectNamedResultManifest(path: string, runDefinitionCid: string): RetainedManifest {
   const database = new DatabaseSync(path, {readOnly: true});
   try {
     const manifests = database.prepare(`SELECT record_key, body FROM actql_records
@@ -243,7 +326,7 @@ function inspectNamedResultManifest(path: string, runDefinitionCid: string): Ret
   } finally { database.close(); }
 }
 
-function inspectCommittedSourceRun(path: string) {
+export function inspectCommittedSourceRun(path: string) {
   const database = new DatabaseSync(path, {readOnly: true});
   try {
     const heads = database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get();
@@ -273,7 +356,7 @@ function assertColdResultStagingRetired(before: Snapshot, after: Snapshot,
 }
 
 export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
-  duckdbPackage, sqliteLibrary, cryptoLibrary, duckdbLibrary, multipleResults = false}: ArtifactInputs) {
+  duckdbPackage, sqliteLibrary, cryptoLibrary, duckdbLibrary, multipleResults = false, distinctSources}: ArtifactInputs) {
   assert.equal(process.env.ACTQL_TEST_PRESERVE_SCRATCH, '1',
     'Keep the original Host/Store custody and process receipts for review');
   for (const path of [artifactDirectory, duckdbPackage, sqliteLibrary, cryptoLibrary, duckdbLibrary]) {
@@ -292,7 +375,10 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
   assert.equal(artifact.platform, platformKey({platform: process.platform, arch: process.arch, glibc}));
   assert.equal(artifact.toolchainPinSha256, hash(await readFile(join(repository, 'toolchain.json'))));
   const executable = join(artifactDirectory, 'actql-native-client');
-  const selected = await inspectNativeLocalSourceFixture(multipleResults);
+  const originalFixture = await inspectNativeLocalSourceFixture(multipleResults);
+  const distinct = distinctSources === undefined ? undefined
+    : await installedDistinctSourceFixture(originalFixture, distinctSources);
+  const selected = distinct ?? originalFixture;
   const scratch = await createOwnedScratch({parent: '/private/tmp', prefix: 'actql-native-local-source-result-',
     label: 'Native CLI original Source/Result processes', digests: () => ['acceptance.json']});
   const root = scratch.path;
@@ -338,6 +424,7 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     for (const name of [selected.programName, 'source-environment.json']) {
       await copyFile(join(fixtures, name), join(root, name));
     }
+    if (distinct) await writeFile(join(root, selected.programName), JSON.stringify(distinct.program));
     const runInstallation = structuredClone(selected.runOriginal);
     const readInstallation = structuredClone(selected.readOriginal);
     const installation = structuredClone(selected.sourceOriginal);
@@ -356,10 +443,12 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     await writeFile(join(root, 'read-installation.json'), JSON.stringify(readInstallation));
     installation.native.source.duckdb_library = duckdbLibrary;
     await writeFile(join(root, 'source-installation.json'), JSON.stringify(installation) + '\r\n');
-    const accountEntries = [permission('submit', 'run', finite ? ['publish', 'submit'] : 'submit'),
-      permission('run-read', 'run', 'read'), permission('cancel', 'run', 'cancel'),
-      ...resultNames.map((name, index) => permission(`result-read-${index}`, `result/${name}`, 'read')),
-      permission('source-read', installation.native.source.source_ref, 'read')];
+    const accountEntries = [residentSourceFixturePermission('submit', 'run', finite ? ['publish', 'submit'] : 'submit'),
+      residentSourceFixturePermission('run-read', 'run', 'read'), residentSourceFixturePermission('cancel', 'run', 'cancel'),
+      ...resultNames.map((name, index) => residentSourceFixturePermission(`result-read-${index}`, `result/${name}`, 'read')),
+      residentSourceFixturePermission('source-read', installation.native.source.source_ref, 'read'),
+      ...(distinctSources === 'deny-right' ? [] : (installation.native.source.additional_sources ?? [])
+        .map((member, index) => residentSourceFixturePermission(`additional-source-read-${index}`, member.source_ref, 'read')))];
     await writeFile(join(root, 'account.json'), JSON.stringify({version: 'actql-execution-account-config/0.1',
       account_id: 'operator', entries: finite ? accountEntries.toSorted((left, right) => left.entry_id.localeCompare(right.entry_id)) : accountEntries}));
     const files = ['source-installation.json', 'run-installation.json', 'read-installation.json'];
@@ -376,18 +465,22 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     // Node creates only synthetic fixture data. All Program operations below
     // execute in the selected Native artifact with no command available in PATH.
     const {DuckDBInstance}: {DuckDBInstance: typeof DuckDbConstructor} = createRequire(import.meta.url)(duckdbPackage);
-    const database = await DuckDBInstance.create(join(managed, 'records.duckdb'),
-      multipleResults ? {storage_compatibility_version: 'v1.0.0'} : undefined);
-    try {
-      const connection = await database.connect();
+    const databaseRows = distinct?.databaseRows ?? {'records.duckdb': selected.expected.fixtureRows};
+    const databaseNames = Object.keys(databaseRows);
+    for (const [name, rows] of Object.entries(databaseRows)) {
+      const database = await DuckDBInstance.create(join(managed, name),
+        multipleResults ? {storage_compatibility_version: 'v1.0.0'} : undefined);
       try {
-        await connection.run('CREATE TABLE records(id DOUBLE NOT NULL, amount DOUBLE)');
-        for (const row of selected.expected.fixtureRows) {
-          assert(Number.isFinite(row.id) && (row.amount === null || Number.isFinite(row.amount)));
-          await connection.run(`INSERT INTO records VALUES (${row.id},${row.amount === null ? 'NULL' : row.amount})`);
-        }
-      } finally { connection.closeSync(); }
-    } finally { database.closeSync(); }
+        const connection = await database.connect();
+        try {
+          await connection.run('CREATE TABLE records(id DOUBLE NOT NULL, amount DOUBLE)');
+          for (const row of rows) {
+            assert(Number.isFinite(row.id) && (row.amount === null || Number.isFinite(row.amount)));
+            await connection.run(`INSERT INTO records VALUES (${row.id},${row.amount === null ? 'NULL' : row.amount})`);
+          }
+        } finally { connection.closeSync(); }
+      } finally { database.closeSync(); }
+    }
     record.setup = {duckdbPackage, ...libraries, duckdbLibrary,
       databaseSha256: hash(await readFile(join(managed, 'records.duckdb')))};
     const adoption = success<{adoptionCid: string}>(invoke(['adopt', '--json']));
@@ -398,10 +491,9 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     if (multipleResults) {
       // The configured Source is deliberately absent during the static read.
       // A compiled plan needs its declaration, never a database connection.
-      const databasePath = join(managed, 'records.duckdb');
-      const withheld = join(managed, 'records-unavailable-for-explanation.duckdb');
+      const withheld = databaseNames.map(name => [join(managed, name), join(managed, name + '.withheld')] as const);
       const before = snapshot().records;
-      await rename(databasePath, withheld);
+      for (const [name, backup] of withheld) await rename(name, backup);
       try {
         const explanation = success<{plan: SourcePlanSummary}>(invoke([
           'explain', '--format', 'aql-json', '--program-file', selected.programName, '--explanation-json',
@@ -410,7 +502,7 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
         planBefore = explanation.plan;
         assert.match(planBefore.compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
         assert.equal(planBefore.provider_io, 0);
-      } finally { await rename(withheld, databasePath); }
+      } finally { for (const [name, backup] of withheld) await rename(backup, name); }
       const executionRecords = (rows: Snapshot['records']) => rows.filter(row =>
         ['client_runs', 'client_submitted_intents', 'client_run_execution_decisions', 'public_index'].includes(row.namespace));
       assert.deepEqual(executionRecords(snapshot().records), executionRecords(before));
@@ -421,6 +513,18 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     const command = multipleResults ? ['run', '--format', 'aql-json', '--json'] : ['start'];
     const executionArgs = [...command, '--program-file', selected.programName, '--submission-ref-file',
       'original-submission.json', '--operation-attempt-id', 'first-start'];
+    if (distinctSources === 'deny-right') {
+      const denied = invoke(executionArgs);
+      refused(denied, /LocalSourceWorkEntryUnavailable/u);
+      const records = snapshot().records;
+      assert(!records.some(row => row.namespace === 'publication_contract'));
+      checks.push('The denied Source cannot publish a joined Result');
+      record.acceptance = true;
+      console.log(JSON.stringify({sourceSha, checks, commands: commands.length, acceptance: true,
+        receipt: join(root, 'acceptance.json')}));
+      scratch.passed();
+      return;
+    }
     let committedTerminal: string | undefined;
     let published: {kind: string; ref: JsonObject; resultNames: string[]} | undefined;
     if (multipleResults) {
@@ -440,7 +544,7 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
       assert.deepEqual([...published.resultNames].sort(), [...resultNames].sort());
     }
     // Look up the actual Run with its original Submission reference alone.
-    await rename(join(managed, 'records.duckdb'), join(managed, 'source-retained-for-diagnosis.duckdb'));
+    for (const name of databaseNames) await rename(join(managed, name), join(managed, name + '.retained'));
     await unlink(join(root, selected.programName));
     const original = lookup();
     if (published) assert.deepEqual(original.ref, published.ref);
@@ -644,16 +748,20 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  const multipleResults = args[0] === '--multiple-results';
+  const distinct = /^--distinct-sources=(forward|reverse|deny-right)$/u.exec(args[0] ?? '');
+  const distinctSources = distinct?.[1] as DistinctSources | undefined;
+  const multipleResults = args[0] === '--multiple-results' || distinctSources !== undefined;
   if (multipleResults) args.shift();
   if (args.length === 1 && args[0] === '--preflight') {
-    const fixture = await inspectNativeLocalSourceFixture(multipleResults);
-    console.log(JSON.stringify({inputs: fixture.inputs, fixturePreflight: true,
+    const original = await inspectNativeLocalSourceFixture(multipleResults);
+    const prepared = distinctSources === undefined ? undefined : await installedDistinctSourceFixture(original, distinctSources);
+    console.log(JSON.stringify({inputs: original.inputs, fixturePreflight: true,
+      ...(prepared ? {distinctSources, expectedResults: prepared.expectedResults} : {}),
       nativeCliExecuted: false, publicAcceptance: false}));
   } else {
-    assert.equal(args.length, 6, 'usage: test-native-local-source-result.mjs [--multiple-results] <artifact-dir> <source-sha> <duckdb-node-api-package> <sqlite-library> <crypto-library> <duckdb-library> | --preflight');
+    assert.equal(args.length, 6, 'usage: test-native-local-source-result.mjs [--multiple-results|--distinct-sources=forward|reverse|deny-right] <artifact-dir> <source-sha> <duckdb-node-api-package> <sqlite-library> <crypto-library> <duckdb-library> | --preflight');
     const [artifactDirectory, sourceSha, duckdbPackage, sqliteLibrary, cryptoLibrary, duckdbLibrary] = args;
     await runNativeLocalSourceResult({artifactDirectory, sourceSha, duckdbPackage, sqliteLibrary, cryptoLibrary, duckdbLibrary,
-      multipleResults});
+      multipleResults, distinctSources});
   }
 }

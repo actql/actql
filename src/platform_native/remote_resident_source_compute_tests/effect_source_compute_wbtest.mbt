@@ -364,7 +364,11 @@ fn resident_native_effect_open(
         Source(Binding(_)) => "Source binding"
         Source(_) => "Source identity"
         Acquisition(_) => "physical acquisition open"
-        Execution(_) => "physical acquisition execution"
+        Execution(_)
+        | CooperativeAcquisition(_)
+        | BroadResidualPreparation(_)
+        | BroadResidualExecution(_)
+        | BroadAcquisition(_) => "physical acquisition execution"
         Capture => "physical capture"
         RetainedInput(_) => "retained input"
         EffectRun(_) => "Effect Run binding"

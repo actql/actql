@@ -46,12 +46,16 @@ function factory(events: string[], mode: string, cancellation?: AbortController)
     return {
       attempt,
       port: {
-        metadataSql: () => 'SELECT table_type FROM information_schema.tables WHERE table_schema = ? AND table_name = ?',
-        metadataParameters: () => ['main', 'records'].map(value => ({ type: { id: 'VARCHAR' as const }, value })),
+        metadataStatement: () => ({
+          sql: 'SELECT table_type FROM information_schema.tables WHERE table_schema = ? AND table_name = ?',
+          parameters: ['main', 'records'].map(value => ({ type: { id: 'VARCHAR' as const }, value })),
+        }),
         acceptMetadata(chunk: Parameters<NativeAcquisitionPort['acceptMetadata']>[0], view: unknown) { owns(view); assert.deepEqual(chunk.columns, [['BASE TABLE']]); },
         finishMetadata(_fields: Parameters<NativeAcquisitionPort['finishMetadata']>[0], view: unknown) { owns(view); },
-        nativeSql: () => 'SELECT id FROM main.records WHERE id > 1',
-        nativeParameters: () => [],
+        sourceStatement: () => ({
+          sql: 'SELECT id FROM main.records WHERE id > 1',
+          parameters: [],
+        }),
         beginReceipt(fields: Parameters<NativeAcquisitionPort['beginReceipt']>[0], view: unknown) {
           owns(view); events.push('native_result-begin');
           assert.deepEqual(fields.map(field => field.name), ['id']);

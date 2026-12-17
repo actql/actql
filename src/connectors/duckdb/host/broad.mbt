@@ -58,6 +58,13 @@ pub fn configured_broad_host_limits(
 }
 
 ///|
+pub fn configured_broad_host_source(
+  value : BroadHostConfiguration,
+) -> (String, String) {
+  @planning.query_requirement_source(value.requirement)
+}
+
+///|
 /// Trusted bootstrap only. The standard Node entry owns the verifier installation.
 pub fn start_configured_broad_host(
   configuration : BroadHostConfiguration,
@@ -111,6 +118,36 @@ pub fn broad_host_attempt(
 ///|
 pub fn broad_host_scan(run : BroadHostRun) -> @duckdb.BroadScan {
   run.scan
+}
+
+///|
+pub fn broad_host_source_statement(
+  run : BroadHostRun,
+  kind : NativeSourceStatementKind,
+) -> Result[NativeSourceStatement, BroadHostIssue] {
+  if run.closed {
+    return Err(InvalidState)
+  }
+  let scan = broad_host_scan(run)
+  match kind {
+    Metadata => {
+      guard @duckdb.broad_scan_metadata_parameter(scan, 0) is Some(schema) &&
+        @duckdb.broad_scan_metadata_parameter(scan, 1) is Some(table) else {
+        return Err(InvalidState)
+      }
+      Ok({
+        sql: @duckdb.broad_scan_metadata_sql(scan),
+        parameters: [schema, table],
+        max_rows: 1,
+      })
+    }
+    Rows =>
+      Ok({
+        sql: @duckdb.broad_scan_sql(scan),
+        parameters: [],
+        max_rows: run.configuration.limits.physical.max_rows,
+      })
+  }
 }
 
 ///|

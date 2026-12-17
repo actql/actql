@@ -6,6 +6,7 @@ import {
   "actql/actql/client_local_host",
   "actql/actql/client_source_publication",
   "actql/actql/connector_sdk",
+  "actql/actql/connectors/duckdb/host_node",
   "actql/actql/connectors/local/driver",
   "actql/actql/connectors_builtin",
   "actql/actql/decode_core",
@@ -41,6 +42,8 @@ import {
 }
 
 // Values
+pub fn client_admit_installed_local_options(InstalledLocalOptions) -> Result[InstalledLocalProfileSelection, (String, String)]
+
 pub fn client_bind_result_access_clock() -> (String, String?) -> Bool
 
 pub fn client_close_installed_local_runtime(InstalledLocalRuntime) -> Result[Unit, InstalledLocalRuntimeIssue]
@@ -55,13 +58,15 @@ pub fn client_installed_local_attach(InstalledLocalRuntime, String) -> Result[St
 
 pub fn client_installed_local_connect(InstalledLocalRuntime, String, Double) -> Result[String, InstalledLocalRuntimeIssue]
 
+pub fn client_installed_local_lookup_submission(InstalledLocalRuntime, String, Double) -> Result[String, String]
+
 pub fn client_installed_local_read(InstalledLocalRuntime, String, (Bytes) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool], () -> Double, () -> Bool) -> @js_async.Promise[Result[Unit, InstalledLocalRuntimeIssue]]
 
-pub fn client_installed_local_submit(InstalledLocalRuntime, String, Double) -> Result[String, InstalledLocalRuntimeIssue]
+pub fn client_installed_local_submit(InstalledLocalRuntime, String, Double, (String) -> (String, Int64, Int32, Int32, ((@host_node.NativeNodeReadStatement, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@host_node.NodeSourceSettlement], (String) -> (Int64, Int32, Int32, (Int64) -> Bool, (() -> @js_async.Promise[Bool], (@host_node.NativeNodeReadStatement, Bool, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@host_node.NodeComputeSettlement]) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]]
 
 pub fn client_open_installed_local_runtime(@installed_arena_control.InstalledArenaPinnedLocalReadProfile, InstalledLocalRuntimeSelection, @filesystem.LocalFilesystemPrimitives, @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
-pub fn client_open_installed_local_sdk(String, String, String, @filesystem.LocalFilesystemPrimitives, @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
+pub fn client_open_installed_local_sdk(String, String, String, String, InstalledLocalProfileSelection, @filesystem.LocalFilesystemPrimitives, @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 
@@ -2725,6 +2730,14 @@ pub(all) enum ClientValuesHostTaskResultSchemaIssue {
   Schema(@run_publication_host.ClientTaskOutputSchemaIssue)
 }
 
+#external
+pub type InstalledLocalOptions
+
+pub(all) enum InstalledLocalProfileSelection {
+  AdoptedInstallation
+  AdoptedMockInstallation
+}
+
 type InstalledLocalRuntime
 
 pub(all) enum InstalledLocalRuntimeFailure {
@@ -2749,6 +2762,8 @@ pub(all) struct InstalledLocalRuntimeSelection {
   manifest : String
   diagnostic_ceiling : Int32
   state_parent : String
+  operator_home : String
+  profile_selection : InstalledLocalProfileSelection
 }
 
 pub(all) enum InstalledLocalSavedReadIssue {
@@ -2779,6 +2794,10 @@ pub(all) enum InstalledLocalSubmissionIssue {
   Managed(@client_local_host.ClientInstalledManagedRunIssue)
   Publisher(@client_host.NativeLocalPublisherBindingIssue)
   Work(@client_host.NativeClientValuesWorkIssue)
+  SourceWork(@client_host.NativeClientSourceWorkIssue)
+  SourceSave(@client_host.NativeLocalSourceSavePreparationIssue)
+  SourcePlan(@client_local_host.ClientRequestCapturePlanIssue)
+  SourceInstallationCapacity(@physical_resources.LedgerIssue)
   Publication(@client_host.NativeClientValuesPublicationIssue)
   Commit(@actql/actql/platform_native/run_publication.NativeRunPublicationIssue)
   Observation(@client_host.NativeLocalObservedRunStateIssue)

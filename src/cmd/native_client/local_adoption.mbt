@@ -193,27 +193,15 @@ async fn execute_native_local_adoption(
         stop("LocalSourceOriginalNotSelected")
       }
       let text = text_file(root, file, 65536L)
-      let installation = local_prepare_source_installation(text)
-      // Give the parsed identity the same captured file name and bytes that
-      // adoption reads. The identity alone cannot authorize a Source.
-      let binding = local_host_metadata_price(
-        local_host_metadata_units(4L, 8L, 2L, 0L),
-      )
-      local_host_metadata_prepare(binding, binding)
-      let body = @utf8.encode(text)
-      let selected = Some((file, body))
-      match installation {
-        DeclaredFile(material) =>
-          (selected, Some({ name: file, body, material, }), None)
-        Resident(settings) => {
-          let binding : @local_host.NativeLocalRuntimeSourceOriginal = {
-            name: file,
-            body,
-            source_ref: settings.source_ref,
-            source_contract_cid: settings.source_contract_cid,
-          }
-          (selected, None, Some({ binding, settings, }))
-        }
+      match local_prepare_source_installation(file, text) {
+        DeclaredFile(original) =>
+          (Some((original.name, original.body)), Some(original), None)
+        Resident(original) =>
+          (
+            Some((original.binding.name, original.binding.body)),
+            None,
+            Some(original),
+          )
       }
     }
   }

@@ -899,14 +899,111 @@ pub fn installed_managed_capture_duckdb_requirements_original(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
 ) -> Array[@planning.QueryRequirement]? {
+  installed_managed_capture_duckdb_plan_original(value, prepared, request).map(
+    prepared_installed_capture_query_requirements,
+  )
+}
+
+///|
+/// Borrow the checked Query requirements in capture order. Complete-input
+/// acquisitions have their own inventory and do not appear here.
+pub fn prepared_installed_capture_query_requirements(
+  plan : ClientInstalledManagedCapturePlan,
+) -> Array[@planning.QueryRequirement] {
+  plan.captures.map(capacity => capacity.requirement)
+}
+
+///|
+/// Reuse the same admitted DuckDB envelopes and generated task sequences.
+/// The original Plan owns their query time and checked graph. The caller gets
+/// bounded snapshots of the arrays, with the original handles in task order.
+pub fn prepared_installed_duckdb_capture_inputs(
+  plan : ClientInstalledManagedCapturePlan,
+  prepared : @publication_host.PreparedClientProgram,
+  installed_contracts : ClientInstalledSequenceContracts,
+  values_body : String,
+  fragment_body : String,
+) -> (
+  Array[(@planning.QueryRequirement, ClientInstalledCaptureCapacity, Int64)],
+  Array[@execution.GeneratedSequence],
+)? {
+  guard installed_capture_plan_is_duckdb(plan, prepared) &&
+    physical_equal(plan.installed_contracts, installed_contracts) &&
+    plan.values_body == values_body &&
+    plan.fragment_body == Some(fragment_body) else {
+    return None
+  }
+  Some(
+    (
+      Array::makei(plan.captures.length(), index => {
+        let capacity = plan.captures[index]
+        (capacity.requirement, capacity, plan.transport_execution_bytes[index])
+      }),
+      plan.sequences.copy(),
+    ),
+  )
+}
+
+///|
+/// Borrow the exact checked DuckDB Plan from its retained Request and Run.
+/// This pure projection grants no new Source, resource, or Store authority.
+pub fn installed_managed_capture_duckdb_plan_original(
+  value : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+) -> ClientInstalledManagedCapturePlan? {
   guard installed_managed_capture_publication_geometry_original(
       value, prepared, request,
     )
     is Some(_) &&
     value.captured_preparation is Some(plan) &&
-    !plan.captures.is_empty() &&
-    plan.captures.all(capacity => !capacity.original_input) else {
+    installed_capture_plan_is_duckdb(plan, prepared) else {
     return None
   }
-  Some(plan.captures.map(capacity => capacity.requirement))
+  Some(plan)
+}
+
+///|
+/// Use the retained Plan's exact inventory to borrow its admitted Run Ledger.
+pub fn installed_managed_duckdb_capture_ledger(
+  value : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  plan : ClientInstalledManagedCapturePlan,
+) -> Result[@resources.Ledger, ClientInstalledManagedRunIssue] {
+  guard installed_managed_capture_duckdb_plan_original(value, prepared, request)
+    is Some(original) &&
+    physical_equal(original, plan) else {
+    return Err(ForeignOriginal)
+  }
+  prepare_installed_managed_run_ledger(
+    value,
+    prepared,
+    request,
+    plan.captures,
+    plan.transport_bytes,
+    plan.transport_execution_bytes,
+    plan.installed_contracts,
+    plan.values_body,
+    plan.fragment_body,
+    plan.ordered_body,
+  )
+}
+
+///|
+fn installed_capture_plan_is_duckdb(
+  plan : ClientInstalledManagedCapturePlan,
+  prepared : @publication_host.PreparedClientProgram,
+) -> Bool {
+  let graph = @publication_host.prepared_client_graph(prepared)
+  physical_equal(plan.prepared, prepared) &&
+  physical_equal(plan.graph, graph) &&
+  !plan.captures.is_empty() &&
+  plan.captures.length() == plan.transport_execution_bytes.length() &&
+  plan.sequences.length() == @strategy.graph_task_count(graph) &&
+  plan.captures.all(capacity => {
+    !capacity.original_input &&
+    capacity.acquisition is None &&
+    capacity.provider is None
+  })
 }

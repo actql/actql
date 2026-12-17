@@ -11,10 +11,18 @@ export type SourceFields = Awaited<ReturnType<SourceSession['command']>>;
 export type SourceParameters = Parameters<SourceSession['command']>[1];
 export type SourceChunk = Parameters<Parameters<SourceSession['command']>[2]>[0];
 export type SourceSettlement<Value> = Awaited<ReturnType<typeof withSourceAcquisition<Value>>>;
+export type SourceStatement = Readonly<{sql: string; parameters: SourceParameters}>;
+
+export function sourceFieldsFrame(fields: SourceFields) {
+  return JSON.stringify(fields.map(({name, type}) => [
+    name, type.id, type.precision === undefined ? null : String(type.precision),
+    type.scale === undefined ? null : String(type.scale),
+  ]));
+}
+
 export type SourceReceiptPort = Readonly<{
   abort(cause: unknown, readView: object): unknown;
-  metadataSql(): string;
-  metadataParameters(): SourceParameters;
+  metadataStatement(): SourceStatement;
   acceptMetadata(chunk: SourceChunk, readView: object): unknown;
   finishMetadata(fields: SourceFields, readView: object): unknown;
 }>;
@@ -25,7 +33,8 @@ type RowReceipt = Readonly<{
 }>;
 
 export async function receiveSourceMetadata(session: SourceSession, port: SourceReceiptPort, view: object) {
-  const fields = await session.command(port.metadataSql(), port.metadataParameters(),
+  const {sql, parameters} = port.metadataStatement();
+  const fields = await session.command(sql, parameters,
     chunk => port.acceptMetadata(chunk, view));
   await port.finishMetadata(fields, view);
 }

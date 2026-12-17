@@ -262,14 +262,14 @@ priv struct NativePerformanceSession {
 pub fn native_performance_candidate_snapshot(
   run : NativeStandardStrategyRun,
 ) -> @strategy.PolicyCandidateSet? {
-  run.performance.bind(session => session.candidates)
+  run.performance_observation.bind(session => session.candidates)
 }
 
 ///|
 pub fn native_performance_decisions(
   run : NativeStandardStrategyRun,
 ) -> Array[NativePerformanceDecision] {
-  match run.performance {
+  match run.performance_observation {
     None => []
     Some(session) =>
       session.decisions.map(item => {
@@ -284,7 +284,7 @@ pub fn native_performance_decisions(
 pub fn native_performance_omitted_decisions(
   run : NativeStandardStrategyRun,
 ) -> Int32 {
-  match run.performance {
+  match run.performance_observation {
     Some(session) => session.omitted
     None => 0
   }
@@ -296,7 +296,8 @@ pub fn native_performance_omitted_decisions(
 pub fn native_performance_conditions(
   run : NativeStandardStrategyRun,
 ) -> Result[@strategy.OperationalEstimateConditions?, NativeStandardPolicyIssue] {
-  guard run.performance is Some(session) && session.input is Some(input) else {
+  guard run.performance_observation is Some(session) &&
+    session.input is Some(input) else {
     return Ok(None)
   }
   let dag = @duckdb_standard_host.dispatch_run(run.dispatch)
@@ -389,5 +390,5 @@ pub fn native_performance_conditions(
 pub fn native_performance_unavailable_reason(
   run : NativeStandardStrategyRun,
 ) -> String? {
-  run.performance.bind(session => session.unavailable_reason)
+  run.performance_observation.bind(session => session.unavailable_reason)
 }

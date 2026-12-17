@@ -83,8 +83,25 @@ type Session = Readonly<{
   usage(): Usage;
   lastReadFraming(): Readonly<{headerBytes: number; widestRowBytes: number}>;
 }>;
+type TransactionBoundary = () => Promise<boolean>;
+type CooperativeSessionBody = (begin: TransactionBoundary, session: Session, commit: TransactionBoundary) => Promise<boolean>;
 type SessionBody<Value> = (session: Session) => Value | Promise<Value>;
 type SharedDatabase = Readonly<{instance: DuckDBInstance}>;
+
+export function observePhysicalCleanup(handle: Readonly<{status(): {pending: boolean}; retry(): unknown}> | undefined,
+  closed: () => boolean) {
+  if (!handle) return closed;
+  let retrying = false;
+  return () => {
+    if (!handle.status().pending) return true;
+    if (!retrying) {
+      retrying = true;
+      void Promise.resolve().then(() => handle.retry())
+        .finally(() => { retrying = false; }).catch(() => {});
+    }
+    return false;
+  };
+}
 
 const files = new WeakMap<object, SourceGrant>();
 
@@ -108,8 +125,7 @@ export async function authorizeLocalDatabase(path: unknown, access: SourceAccess
         access.sourceRef.length === 0))) {
     throw new DuckDBTransportError('InvalidSourceAccess');
   }
-  const resolved = await realpath(path);
-  if (!(await stat(resolved)).isFile()) throw new DuckDBTransportError('SourceNotFile');
+  const resolved = await resolveLocalSourceFile(path);
   const grant = Object.freeze({});
   files.set(grant, Object.freeze({
     path: resolved,
@@ -123,6 +139,13 @@ export async function authorizeLocalDatabase(path: unknown, access: SourceAccess
     sourceRef: access.sourceRef,
   }));
   return grant;
+}
+
+export async function resolveLocalSourceFile(path: string) {
+  if (!isAbsolute(path)) throw new DuckDBTransportError('InvalidSourcePath');
+  const resolved = await realpath(path);
+  if (!(await stat(resolved)).isFile()) throw new DuckDBTransportError('SourceNotFile');
+  return resolved;
 }
 
 // Acquisition boundary shared by every source read (native and broad,
@@ -186,8 +209,9 @@ async function cancellationBoundary<Value>(start: (limits: Limits) => Promise<Va
   throw failure;
 }
 
-async function usingSession<Value>(path: string, readonly: boolean, suppliedLimits: Limits, body: SessionBody<Value>,
-  signal?: AbortSignal, accounting?: Accounting, shared?: SharedDatabase, inputFiles: readonly string[] = []) {
+async function usingSession<Value>(path: string, readonly: boolean, suppliedLimits: Limits,
+  body: SessionBody<Value> | {run: CooperativeSessionBody}, signal?: AbortSignal,
+  accounting?: Accounting, shared?: SharedDatabase, inputFiles: readonly string[] = []) {
   const limits = validateLimits(suppliedLimits) as ValidatedLimits;
   // The byte-priced containers here are scoped to SELECT / source receiving.
   if (!readonly && limits.maxContainerBytes !== undefined) {
@@ -646,12 +670,23 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
       await connection.run('SET enable_external_access = false');
       assertLive();
     }
-    await connection.run('BEGIN TRANSACTION');
-    transaction = true;
-    assertLive();
+    const begin = async () => {
+      assertLive();
+      await connection!.run('BEGIN TRANSACTION');
+      transaction = true;
+      assertLive();
+      return true;
+    };
+    const commit = async () => {
+      assertLive();
+      await connection!.run('COMMIT');
+      transaction = false;
+      assertLive();
+      return true;
+    };
     // Callback is trusted Host code. Its chunks are provisional, not a public
     // success channel. Only this function's resolution denotes clean completion.
-    result = await body(Object.freeze({
+    const session: Session = Object.freeze({
       command,
       insert: (sql, parameters, consume) => command(sql, parameters, consume, true),
       openResidentAppender,
@@ -662,7 +697,13 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
       copyParquet,
       usage: () => Object.freeze({ ...budget.usage(), ...usage }),
       lastReadFraming: () => Object.freeze({headerBytes, widestRowBytes}),
-    }));
+    });
+    if (typeof body === 'function') {
+      await begin();
+      result = await body(session);
+    } else if (!await body.run(begin, session, commit)) {
+      throw new DuckDBTransportError('ReceiptRefused');
+    }
     assertLive();
     if (inFlight.size !== 0) throw new DuckDBTransportError('UnawaitedCommand');
     if (commandFailed) throw commandFailure;
@@ -671,9 +712,7 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
     if (shared) {
       // The trusted body must finish provisional-output validation before
       // returning. Only successful transactions may publish resident tables.
-      await connection.run('COMMIT');
-      transaction = false;
-      assertLive();
+      await commit();
     }
   } catch (error) {
     failed = true;
@@ -801,7 +840,15 @@ export async function withSourceDatabase<Value>(grant: object, limits: Limits, b
   const source = files.get(grant);
   if (!source) throw new DuckDBTransportError('UnauthorizedSource');
   await authorizeSourceAccess(source, signal);
-  return cancellationBoundary(fixedLimits => usingSession(source.path, true, fixedLimits, body, signal, accounting), limits, signal, accounting);
+  return withAdmittedSourceDatabase(source.path, limits, body, signal, accounting);
+}
+
+// Physical port for a trusted Host that has already admitted the exact Source
+// and claimed its read. The operation observes settlement on this connection.
+export function withAdmittedSourceDatabase<Value>(databasePath: string, limits: Limits,
+  body: SessionBody<Value>, signal?: AbortSignal, accounting?: Accounting) {
+  return cancellationBoundary(fixedLimits => usingSession(databasePath, true, fixedLimits, body, signal, accounting),
+    limits, signal, accounting);
 }
 
 export async function withComputeDatabase<Value>(limits: Limits, body: SessionBody<Value>, signal?: AbortSignal,
@@ -814,6 +861,12 @@ export async function withComputeDatabase<Value>(limits: Limits, body: SessionBo
   const inputFiles = Object.freeze([...new Set(suppliedFiles)]);
   return cancellationBoundary(fixedLimits => usingSession(':memory:', false, fixedLimits, body, signal, accounting,
     undefined, inputFiles), limits, signal, accounting);
+}
+
+export function withCooperativeComputeDatabase(limits: Limits, body: CooperativeSessionBody, signal: AbortSignal | undefined,
+  accounting: Accounting) {
+  return cancellationBoundary(fixedLimits => usingSession<void>(':memory:', false, fixedLimits, {run: body},
+    signal, accounting), limits, signal, accounting);
 }
 
 // Explicit Host revocation affects both future reads and evidence issuance.

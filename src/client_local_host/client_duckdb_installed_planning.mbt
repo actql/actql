@@ -256,6 +256,85 @@ struct InstalledDuckDBAcquisition {
 }
 
 ///|
+fn select_installed_duckdb_offers(
+  offers : ClientDuckDBAcquisitionOffers,
+  priority : Array[String]?,
+) -> Result[ClientDuckDBAcquisitionSelection, ClientDuckDBAcquisitionIssue] {
+  let (registry, original, candidates, keys) = client_duckdb_acquisition_inventory(
+    offers,
+  )
+  match
+    @planning.plan_named_acquisition(
+      registry,
+      original,
+      candidates,
+      keys,
+      ["nativeQuery", "broadQuery"],
+      priority,
+      100,
+    ) {
+    Ok(outcome) =>
+      bind_client_duckdb_acquisition_choice(
+        offers,
+        outcome,
+        priority is Some(_),
+      )
+    Err(_) => Err(Selection)
+  }
+}
+
+///|
+/// Keep the resident exact-first preference, with the same installed planner
+/// excluding an unsupported candidate before binding a physical choice.
+pub fn prepare_client_resident_duckdb_acquisition(
+  requirement : @planning.QueryRequirement,
+  profile : ClientInstalledDuckDBProfile,
+  installed_planning? : (String, InstalledDuckDBPlanning),
+) -> Result[@duckdb_host.CaptureConfiguration, ClientDuckDBAcquisitionIssue] {
+  if installed_planning is Some((database, planning)) {
+    let (source_ref, _) = @planning.query_requirement_source(requirement)
+    return select_installed_duckdb_acquisition(
+      requirement,
+      database,
+      profile.database_schema,
+      profile.table,
+      source_ref,
+      profile.query_contract_body,
+      profile.evidence_contract_body,
+      Some(planning),
+    ).bind(acquisition => {
+      configured_resident_duckdb_capture(acquisition.selection)
+    })
+  }
+  let unknown = installed_duckdb_unknown_estimate()
+  prepare_client_duckdb_acquisition_offers(
+    requirement,
+    profile.database_schema,
+    profile.table,
+    profile.query_contract_body,
+    profile.evidence_contract_body,
+    unknown,
+    unknown,
+  )
+  .bind(offers => {
+    select_installed_duckdb_offers(offers, Some(["nativeQuery", "broadQuery"]))
+  })
+  .bind(configured_resident_duckdb_capture)
+}
+
+///|
+fn configured_resident_duckdb_capture(
+  selected : ClientDuckDBAcquisitionSelection,
+) -> Result[@duckdb_host.CaptureConfiguration, ClientDuckDBAcquisitionIssue] {
+  match (selected.native, selected.broad) {
+    (Some(native), None) =>
+      Ok(@duckdb_host.native_capture_configuration(native))
+    (None, Some(broad)) => Ok(@duckdb_host.broad_capture_configuration(broad))
+    _ => Err(Selection)
+  }
+}
+
+///|
 /// Resolve the exact Source against its Site-owned planning policy. Missing
 /// evidence remains unknown and cannot make an unsupported acquisition eligible.
 pub fn select_installed_duckdb_acquisition(
@@ -302,41 +381,24 @@ pub fn select_installed_duckdb_acquisition(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let (registry, original, candidates, keys) = client_duckdb_acquisition_inventory(
-    offers,
-  )
-  let outcome = match
-    @planning.plan_named_acquisition(
-      registry,
-      original,
-      candidates,
-      keys,
-      ["nativeQuery", "broadQuery"],
-      priority,
-      100,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(Selection)
-  }
-  bind_client_duckdb_acquisition_choice(offers, outcome, priority is Some(_)).map(selection => {
-      let document = client_duckdb_selection_fields(selection)
-      let fields : Array[String] = selection.missing.copy()
-      for (candidate, field) in missing {
-        if selection.names.contains(candidate) {
-          fields.push(field)
-        }
+  select_installed_duckdb_offers(offers, priority).map(selection => {
+    let document = client_duckdb_selection_fields(selection)
+    let fields : Array[String] = selection.missing.copy()
+    for (candidate, field) in missing {
+      if selection.names.contains(candidate) {
+        fields.push(field)
       }
-      document["missing"] = Json(fields)
-      if priority is Some(order) {
-        document["policy"] = Json::string("priority")
-        document["priority"] = Json(order)
-      } else {
-        document["policy"] = Json::string("estimatedLatency")
-      }
-      document["evidence"] = Json::object(evidence)
-      { selection, document: Json::object(document).stringify(), }
-    },
-  )
+    }
+    document["missing"] = Json(fields)
+    if priority is Some(order) {
+      document["policy"] = Json::string("priority")
+      document["priority"] = Json(order)
+    } else {
+      document["policy"] = Json::string("estimatedLatency")
+    }
+    document["evidence"] = Json::object(evidence)
+    { selection, document: Json::object(document).stringify(), }
+  })
 }
 
 ///|

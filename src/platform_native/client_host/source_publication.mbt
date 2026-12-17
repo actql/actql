@@ -2,6 +2,7 @@
 pub(all) enum NativeClientSourcePublicationIssue {
   Work(NativeClientSourceWorkIssue)
   SourceBindingMismatch
+  Retention(@publication.PublicationContractIssue)
   ModelEvidenceRequired
   Publication(@resident.ResidentSourceResultPublicationIssue)
   Service(@native_publication.NativeRunPublicationIssue)
@@ -11,6 +12,13 @@ pub(all) enum NativeClientSourcePublicationIssue {
     @native_publication.NativeCapturedRunPublicationPreparationIssue,
   )
   Policy(NativeClientRunJournalIssue)
+}
+
+///|
+pub(all) enum NativeLocalSourceSavePreparationIssue {
+  ResultContexts(NativeClientSourcePublicationIssue)
+  PublicationService(NativeClientSourcePublicationIssue)
+  Prepare(NativeClientSourcePublicationIssue)
 }
 
 ///|
@@ -92,11 +100,121 @@ fn NativeClientSourceWork::read_publication_original(
 }
 
 ///|
+/// Derive each Named Result's publication context from this Work's captured
+/// inputs and compiled Run. The caller supplies the original Store allocation
+/// and generation for each result. Commit still rechecks original authority.
+pub fn NativeClientSourceWork::prepare_local_result_contexts(
+  self : NativeClientSourceWork,
+  original_retention : @publication.PublicationContract,
+  intent : @native_publication.NativeRunPublicationIntent,
+  generations : ArrayView[String],
+  max_payload_bytes : Int64,
+  limits : @host.PublicationOutputExportLimits,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  Array[@native_publication.NativeCapturedResultPublicationContext],
+  NativeClientSourcePublicationIssue,
+] {
+  let original = match
+    self.publication_original(limits, max_wire_bytes, max_nodes, max_depth) {
+    Ok(value) => value
+    Err(issue) => return Err(Work(issue))
+  }
+  let policy = original.data_policy_cid
+  let retention = match
+    @publication.issue_result_retention_for_data_policy(
+      original_retention, policy, 8192, 64, 8,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Retention(issue))
+  }
+  let computation = @publication.publication_contract_identity(
+    @host.client_compiled_run_plan(self.compiled),
+  )
+  let scope = @publication.publication_contract_identity(self.definition)
+  let results : Array[
+    @native_publication.NativeCapturedResultPublicationContext,
+  ] = []
+  for generation in generations {
+    results.push({
+      retention,
+      computation_contract_cid: computation,
+      input_relation_cids: original.input_relation_cids,
+      scope_cid: scope,
+      effective_data_policy_cid: policy,
+      store_authority_cid: intent.publication_target_cid,
+      material_generation_cid: generation,
+      max_payload_bytes,
+    })
+  }
+  Ok(results)
+}
+
+///|
+/// Prepare the completed Local Source Work through its original publisher.
+/// Each original is retained before the next step can fail.
+pub fn NativeClientSourceWork::prepare_local_publication(
+  self : NativeClientSourceWork,
+  publisher : NativeLocalPublisherBinding,
+  terminal : NativeAtomicValuesTerminal,
+  original_retention : @publication.PublicationContract,
+  generations : ArrayView[String],
+  max_payload_bytes : Int64,
+  authoring : @publication.RunEvidenceValue,
+  intent : @native_publication.NativeRunPublicationIntent,
+  occurrence : @native_publication.NativeRunPublicationOccurrence,
+  limits : @host.PublicationOutputExportLimits,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
+) -> Result[
+  @native_publication.NativePreparedCapturedRunPublication,
+  NativeLocalSourceSavePreparationIssue,
+] {
+  let results = match
+    self.prepare_local_result_contexts(
+      original_retention, intent, generations, max_payload_bytes, limits, max_wire_bytes,
+      max_nodes, max_depth,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(ResultContexts(issue))
+  }
+  retain(ResultContexts(results))
+  guard self.original_entry is Some(entry) else {
+    return Err(
+      PublicationService(Service(@native_publication.InvalidConfiguration)),
+    )
+  }
+  let service = match
+    entry.install_publication_service(
+      self, publisher, terminal, max_wire_bytes, max_nodes, max_depth,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(PublicationService(issue))
+  }
+  retain(RetainedService(service))
+  match
+    self.prepare_original_local_publication(
+      service, results, authoring, intent, occurrence, limits, max_wire_bytes, max_nodes,
+      max_depth,
+    ) {
+    Ok(value) => {
+      retain(PreparedSave(value))
+      Ok(value)
+    }
+    Err(issue) => Err(Prepare(issue))
+  }
+}
+
+///|
 /// Publish the installed Local profile using its retained original audit.
 /// Neither arbitrary journal bytes nor a journal from another preparation can
 /// enter this boundary. Opening the profile already checked the audit before
 /// Source I/O; publication rechecks its exact owner and current Run authority.
-pub fn NativeClientSourceWork::prepare_local_publication(
+pub fn NativeClientSourceWork::prepare_original_local_publication(
   self : NativeClientSourceWork,
   service : @native_publication.NativeRunPublicationService,
   results : Array[@native_publication.NativeCapturedResultPublicationContext],
@@ -175,7 +293,7 @@ pub fn NativeClientSourceWork::install_publication_service(
 ///|
 /// Install publication for this exact captured Source Work. The original
 /// Journal owns both the current Source checks and the combined Store Write.
-pub fn NativeLocalResidentSourceEntry::install_publication_service(
+fn NativeLocalResidentSourceEntry::install_publication_service(
   self : Self,
   work : NativeClientSourceWork,
   publisher : NativeLocalPublisherBinding,

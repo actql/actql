@@ -15,8 +15,10 @@ struct NativeStandardStrategyRun {
   database_path : String
   retained_profile : NativeStrategyRetainedOutputProfile?
   observe_phase : ((NativeStandardStrategyPhaseEvent) -> Unit)?
-  performance : NativePerformanceSession?
+  performance_observation : NativePerformanceSession?
   resident_environments : Array[NativeResidentEnvironment]
+  cooperative_releases : Array[() -> Bool]
+  mut cooperative_busy : Bool
   mut resident_fault : NativeResidentFault?
   mut resident_task_demand_bytes : Int64
   mut accepting : Bool
@@ -82,6 +84,7 @@ pub(all) enum NativeStandardStrategyRunIssue {
   Closed
   InvalidSelection
   DuckDBUnavailable
+  CooperativeDuckDB
   Dispatch(@duckdb_standard_host.DispatchIssue)
   Database(@native_duckdb.NativeDuckDBIssue)
   DuckDB(NativeStrategyComputeRunIssue)
@@ -182,7 +185,7 @@ pub fn open_native_standard_strategy_run(
   database_path~ : String = "",
   retained_profile? : NativeStrategyRetainedOutputProfile,
   observe_phase? : (NativeStandardStrategyPhaseEvent) -> Unit,
-  performance? : NativePerformanceConfiguration,
+  performance_configuration? : NativePerformanceConfiguration,
   performance_input? : NativePerformanceInput,
 ) -> Result[NativeStandardStrategyRun, NativeStandardStrategyRunIssue] {
   if transfer_bytes < 0 || execution_bytes <= 0 {
@@ -192,7 +195,10 @@ pub fn open_native_standard_strategy_run(
     return Err(InvalidSelection)
   }
   if performance_input is Some(input) &&
-    (performance is None || !physical_equal(input.dispatch, dispatch)) {
+    (
+      performance_configuration is None ||
+      !physical_equal(input.dispatch, dispatch)
+    ) {
     return Err(InvalidSelection)
   }
   // Every realization this Host selects (Local, DuckDB, native) starts only
@@ -212,7 +218,7 @@ pub fn open_native_standard_strategy_run(
     database_path,
     retained_profile,
     observe_phase,
-    performance: performance.map(configuration => {
+    performance_observation: performance_configuration.map(configuration => {
       configuration,
       input: performance_input,
       trajectory: None,
@@ -222,6 +228,8 @@ pub fn open_native_standard_strategy_run(
       unavailable_reason: None,
     }),
     resident_environments: [],
+    cooperative_releases: [],
+    cooperative_busy: false,
     resident_fault: None,
     resident_task_demand_bytes: 0L,
     accepting: true,
@@ -251,8 +259,33 @@ pub fn execute_next_native_standard_strategy_task(
   NativeStandardStrategyTaskCompletion?,
   NativeStandardStrategyRunIssue,
 ] {
+  let (task, selected, task_index) = match
+    select_native_standard_strategy_task(run) {
+    Ok(Some(value)) => value
+    Ok(None) => return Ok(None)
+    Err(issue) => return Err(issue)
+  }
+  let phase = SelectedTaskExecution(task_index)
+  run.observe_phase_event(Begin(phase))
+  let executed = execute_selected_native_standard_strategy_task(
+    run, task, selected, task_index,
+  )
+  run.observe_phase_event(End(phase, executed is Ok(_)))
+  executed
+}
+
+///|
+fn select_native_standard_strategy_task(
+  run : NativeStandardStrategyRun,
+) -> Result[
+  (@duckdb_standard_host.TaskDispatch, @connector.CapabilityRegistration, Int32)?,
+  NativeStandardStrategyRunIssue,
+] {
   if !run.accepting {
     return Err(Closed)
+  }
+  if run.cooperative_busy {
+    return Err(InvalidSelection)
   }
   match prepare_native_standard_strategy_performance_choice(run) {
     Ok(_) => ()
@@ -291,13 +324,7 @@ pub fn execute_next_native_standard_strategy_task(
       return Err(Dispatch(issue))
     }
   }
-  let phase = SelectedTaskExecution(task_index)
-  run.observe_phase_event(Begin(phase))
-  let executed = execute_selected_native_standard_strategy_task(
-    run, task, selected, task_index,
-  )
-  run.observe_phase_event(End(phase, executed is Ok(_)))
-  executed
+  Ok(Some((task, selected, task_index)))
 }
 
 ///|
@@ -310,19 +337,9 @@ fn execute_selected_native_standard_strategy_task(
   NativeStandardStrategyTaskCompletion?,
   NativeStandardStrategyRunIssue,
 ] {
-  // In-process native compute over already captured inputs has no protected
-  // scope: its data was admitted at Acquisition. This is the explicit,
-  // evaluation-free coverage grant; remote dispatch and transfer stay gated at
-  // their own boundaries.
-  if @strategy.authorize_captured_task_activation(
-      @duckdb_standard_host.dispatch_run(run.dispatch),
-      task_index,
-      @strategy.task_activation_covered(),
-    )
-    is Err(_) {
-    run.accepting = false
-    run.stop_dispatch()
-    return Err(InvalidSelection)
+  match activate_selected_standard_strategy_task(run, task_index) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
   }
   if physical_equal(
       selected,
@@ -726,8 +743,20 @@ pub fn close_native_standard_strategy_run(
 ) -> Result[Bool, NativeStrategyComputeCleanupIssue] {
   run.accepting = false
   run.stop_dispatch()
+  if run.cooperative_busy {
+    return Ok(false)
+  }
   let mut pending = false
   let mut first : NativeStrategyComputeCleanupIssue? = None
+  for index = run.cooperative_releases.length() - 1
+      index >= 0
+      index = index - 1 {
+    if run.cooperative_releases[index]() {
+      run.cooperative_releases.remove(index) |> ignore
+    } else {
+      pending = true
+    }
+  }
   // The Run's end is the only point at which a resident database stops.
   // Destroying it first confirms the stop of any task or import whose own
   // transaction end could not be observed.
@@ -816,7 +845,7 @@ pub fn close_native_standard_strategy_run(
   match first {
     Some(issue) => Err(issue)
     None => {
-      if !pending && run.performance is Some(session) {
+      if !pending && run.performance_observation is Some(session) {
         session.input = None
         session.trajectory = None
         session.candidates = None

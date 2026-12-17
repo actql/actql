@@ -1,10 +1,23 @@
 ///|
+fn LocalCommandConfiguration::resident_source_installations(
+  self : Self,
+) -> Array[@local_host.NativeLocalResidentSourceBinding] {
+  match self.resident_source {
+    Some(original) => original.settings.sources
+    None => []
+  }
+}
+
+///|
 fn LocalCommandBusinessPreparation::adopt_resident_request_run(
   self : Self,
   parent : @local_values.ClientRequestPreparation[LocalCommandBusinessInput],
   input : LocalCommandBusinessInput,
   request : @run_host.ClientRequestIdentity,
-) -> @local_values.ClientInstalledManagedRun raise ClientStop {
+) -> Result[
+  @local_values.ClientInstalledManagedRun,
+  @initial_resources.LedgerIssue,
+] raise ClientStop {
   guard self.configuration.resident_source is Some(original) &&
     self.original.business is Some(business) &&
     business.request_body is Some(holder) &&
@@ -13,95 +26,48 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
     stop("LocalBusinessOriginalUnavailable")
   }
   let source = original.settings
-  let source_issue : Ref[String?] = Ref(None)
-  @local_values.prepare_request_installed_capture_module(
-    parent,
-    input,
-    source.installed_contracts,
-    _ => {
-      guard @run_host.select_client_direct_acquisition_occurrences(
-          prepared, 1000000,
-        )
-        is Ok(occurrences) else {
-        return Err(@local_values.Unsupported)
-      }
-      let count = @run_host.client_direct_acquisition_occurrence_count(
-        occurrences,
-      )
-      let capacities = []
-      for occurrence in 0..<count {
-        guard @local_values.prepare_local_query_occurrence_requirement(
-            prepared,
-            occurrences,
-            occurrence,
-            source.installed_contracts,
-            source.values_body,
-            Some(source.fragment_contract_body),
-            None,
-          )
-          is Ok(requirement) else {
-          source_issue.val = Some("LocalSourceQueryRequirementUnavailable")
-          return Err(@local_values.Unsupported)
-        }
-        guard @planning.query_requirement_source(requirement) ==
-          (source.source_ref, source.source_contract_cid) else {
-          source_issue.val = Some("LocalSourceInstallationChanged")
-          return Err(@local_values.ForeignOriginal)
-        }
-        let selected = match
-          @local_values.prepare_client_duckdb_acquisition(
-            requirement,
-            source.database_schema,
-            source.table,
-            source.query_contract_body,
-            source.evidence_contract_body,
-          ) {
-          Ok(value) => value
-          Err(issue) => {
-            source_issue.val = Some(
-              match issue {
-                InvalidContracts => "LocalSourceContractsUnavailable"
-                Preparation | Candidate | Selection =>
-                  "LocalSourceAcquisitionUnavailable"
-                _ => "LocalSourceCaptureCapacityUnavailable"
-              },
-            )
-            return Err(@local_values.Unsupported)
-          }
-        }
-        guard @local_values.installed_duckdb_capture_capacity(
-            @duckdb_host.native_capture_configuration(selected),
-          )
-          is Some(capacity) else {
-          source_issue.val = Some("LocalSourceCaptureCapacityUnavailable")
-          return Err(@local_values.InsufficientCapacity)
-        }
-        capacities.push(capacity)
-      }
-      @local_values.prepare_installed_managed_capture_plan(
-        prepared,
-        request,
-        capacities,
-        Array::make(count, 0L),
-        Array::make(count, source.memory_bytes),
-        source.installed_contracts,
-        source.values_body,
-        Some(source.fragment_contract_body),
-        None,
-        retained_output=false,
-        provider_factory=native_request_provider_factory,
-        runtime_admission=true,
-      )
-    },
-    manifests=native_request_manifests,
-    retained_output=false,
-    provider_factory=native_request_provider_factory,
-  ) catch {
-    @local_values.Plan(issue) => {
+  let sources : Array[@local_host.NativeLocalResidentSourceDeclaration] = self.configuration
+    .resident_source_installations()
+    .map(installed => {
+      source_ref: installed.source_ref,
+      source_contract_cid: installed.source_contract_cid,
+      database_schema: installed.database_schema,
+      table: installed.table,
+      memory_bytes: installed.memory_bytes,
+      ledger: source.ledger,
+      installed_duckdb_planning: None,
+    })
+  match
+    @local_host.prepare_native_local_resident_capture_module(
+      parent,
+      input,
+      prepared,
+      request,
+      sources,
+      source.installed_contracts,
+      source.values_body,
+      source.fragment_contract_body,
+      source.query_contract_body,
+      source.evidence_contract_body,
+    ) {
+    Ok(_) => ()
+    Err((@local_values.Plan(_), Some(InstallationCapacity(issue)))) =>
+      return Err(issue)
+    Err((@local_values.Plan(issue), selection)) => {
       self.original.retain_primary(CommandBusinessQueryCapture(issue))
-      stop(source_issue.val.unwrap_or("LocalSourcePlanUnavailable"))
+      stop(
+        match selection {
+          Some(Installation) => "LocalSourceInstallationChanged"
+          Some(Requirement) => "LocalSourceQueryRequirementUnavailable"
+          Some(Contracts) => "LocalSourceContractsUnavailable"
+          Some(Acquisition) => "LocalSourceAcquisitionUnavailable"
+          Some(Capacity | InstallationCapacity(_)) =>
+            "LocalSourceCaptureCapacityUnavailable"
+          None => "LocalSourcePlanUnavailable"
+        },
+      )
     }
-    @local_values.Limits(issue) | @local_values.Module(issue) => {
+    Err((@local_values.Limits(issue) | @local_values.Module(issue), _)) => {
       self.original.retain_primary(CommandBusinessQueryPlan(issue))
       stop("LocalModulePreparationUnavailable")
     }
@@ -112,45 +78,12 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
   )
   |> ignore
   business.request_body = None
-  @local_values.begin_request_capture_managed_run(parent, request).unwrap_or_else(() => {
-      stop("LocalRequestRunUnavailable")
-    },
+  Ok(
+    @local_values.begin_request_capture_managed_run(parent, request).unwrap_or_else(() => {
+        stop("LocalRequestRunUnavailable")
+      },
+    ),
   )
-}
-
-///|
-fn LocalCommandResidentSourceSettings::physical_configuration(
-  self : Self,
-  store_path : String,
-) -> @source_owner.ResidentSourceComputeConfiguration raise ClientStop {
-  let source : @source_owner.ResidentSourceConfiguration = {
-    source_ref: self.source_ref,
-    source_contract_cid: self.source_contract_cid,
-    library: @duckdb.load_library(self.duckdb_library).unwrap_or_else(() => {
-      stop("LocalSourceLibraryUnavailable")
-    }),
-    retained_output_root: None,
-    database_path: store_path + "/" + self.database_file,
-    memory_bytes: self.memory_bytes,
-    database_schema: self.database_schema,
-    table: self.table,
-    query_contract_body: self.query_contract_body,
-    evidence_contract_body: self.evidence_contract_body,
-    fragment_contract_body: self.fragment_contract_body,
-    ledger: self.ledger,
-  }
-  {
-    source,
-    installed_contracts: self.installed_contracts,
-    values_body: self.values_body,
-    dispatch: self.dispatch,
-    estimates: self.estimates,
-    search: self.search,
-    imports: self.imports,
-    transfer_bytes: self.transfer_bytes,
-    execution_bytes: self.execution_bytes,
-    retained: None,
-  }
 }
 
 ///|
@@ -176,27 +109,11 @@ fn local_execute_original_publish_resident_source(
     store.uses_combined_publication() &&
     business.publication_publisher is None &&
     !business.publication_retired &&
-    selection.current(selection.host, settings, selection.environment) &&
-    selection.capture.authorize_in_original_read({
-      principal: settings.principal,
-      connection: settings.connection,
-      resource: source.settings.source_ref,
-      operation: "read",
-    })
-    is Ok(Allow(_)) else {
+    selection.current(selection.host, settings, selection.environment) else {
     stop("LocalSourceWorkEntryUnavailable")
   }
-  let (graph, _, _, evidence_entries) = @local_values.installed_managed_capture_publication_geometry_original(
-    managed, prepared, request,
-  ).unwrap_or_else(() => stop("LocalSourcePublicationLimit"))
-  let limits = @local_values.installed_managed_publication_limits(
-    managed,
-    prepared,
-    local_values_publication_payload_limit(run),
-  ).unwrap_or_else(() => stop("LocalSourcePublicationLimit"))
-  let configuration = source.settings.physical_configuration(managed_root)
-  let entry = selection.host
-    .prepare_original_resident_source_work(
+  let entry = match
+    selection.host.prepare_original_resident_source_work(
       operation,
       settings.principal,
       settings.connection,
@@ -205,126 +122,120 @@ fn local_execute_original_publish_resident_source(
       compiled,
       definition,
       managed,
-      configuration,
-      [configuration.source],
-    )
-    .unwrap_or_else(() => stop("LocalSourceWorkEntryUnavailable"))
+      () => {
+        guard @duckdb.load_library(source.settings.duckdb_library)
+          is Ok(library) else {
+          return Err("LocalSourceLibraryUnavailable")
+        }
+        let sources = source.settings.sources.map(installed => {
+          installed.physical_source(
+            source.settings,
+            @source_owner.native_resident_source_physical(library),
+            managed_root,
+          )
+        })
+        Ok((source.settings.physical_configuration(sources[0]), sources))
+      },
+      _ => "LocalSourceWorkEntryUnavailable",
+    ) {
+    Ok(value) => value
+    Err(message) => stop(message)
+  }
   let publisher = selection
     .bind_original_publisher(operation, settings, request, definition, store)
     .unwrap_or_else(() => stop("LocalPublisherAuthorityUnavailable"))
   business.publication_publisher = Some(publisher)
-  let terminal = publisher.atomic_values_terminal(reference)
   let authoring = selection.publication_authoring(prepared)
-  let now = local_utc_now()
-  let intent : @local_publication.NativeRunPublicationIntent = {
-    namespace_id: run.namespace_id,
-    authority_scope_cid: @run_host.client_request_authority_scope_cid(request),
-    publication_policy_cid: publisher.publication_policy_cid(),
-    publication_target_cid: run.store_authority_cid,
-    requested_at: now,
-  }
-  let occurrence : @local_publication.NativeRunPublicationOccurrence = {
-    attempt_id: attempt,
-    fence_cid: publisher
-    .sample_original_generation_cid()
-    .unwrap_or_else(() => stop("LocalGenerationUnavailable")),
-    external_idempotency_key: None,
-    started_at: now,
-    committed_at: now,
-  }
-  let generations = []
-  for _ in 0..<@strategy.graph_result_count(graph) {
-    generations.push(
-      publisher
-      .sample_original_generation_cid()
-      .unwrap_or_else(() => stop("LocalGenerationUnavailable")),
-    )
-  }
-  business.active = true
-  operation
-  .enter_business_from_original_read()
-  .unwrap_or_else(() => stop("LocalBusinessScopeUnavailable"))
-  let work = match entry.open(attempt, local_utc_now, store) {
-    Ok(work) => {
-      business.resident_work = Some(work)
-      work
-    }
-    Err(Open(issue, cleanup)) => {
-      business.resident_failure = Some(cleanup)
-      stop(local_resident_source_failure(issue))
-    }
-    Err(issue) => stop(local_file_open_failure_message(issue))
-  }
-  for
-    task in @strategy.graph_captured_prefix(graph)..<@strategy.graph_task_count(
-      graph,
-    ) {
-    match work.execute_task(task) {
-      Ok(_) => ()
-      Err(Work(issue)) => stop(local_resident_source_failure(issue))
-      Err(issue) => stop(local_file_open_failure_message(issue))
-    }
-  }
-  let original = work
-    .publication_original(limits, 65536, 8192, 64)
-    .unwrap_or_else(() => stop("LocalSourcePublicationEvidenceUnavailable"))
-  let policy = original.data_policy_cid
-  let retention = @publication.issue_result_retention_for_data_policy(
-    run.retention,
-    policy,
-    8192,
-    64,
-    8,
-  ).unwrap_or_else(() => stop("LocalSourceResultRetentionUnavailable"))
-  let results : Array[@local_publication.NativeCapturedResultPublicationContext] = generations.map(generation => {
-      retention,
-      computation_contract_cid: @publication.publication_contract_identity(
-        @run_host.client_compiled_run_plan(compiled),
-      ),
-      input_relation_cids: original.input_relation_cids,
-      scope_cid: @publication.publication_contract_identity(definition),
-      effective_data_policy_cid: policy,
-      store_authority_cid: run.store_authority_cid,
-      material_generation_cid: generation,
-      max_payload_bytes: run.result_payload_bytes,
+  let commit_timed = Ref(false)
+  defer (if commit_timed.val { native_timing_end(4) })
+  let saved = selection.capture.publish_original_local_source_sync(
+    entry,
+    { compiled, definition, retention: run.retention, },
+    operation,
+    store,
+    publisher,
+    reference,
+    run.result_payload_bytes,
+    attempt,
+    authoring,
+    local_utc_now,
+    opened => {
+      match opened {
+        Ok(work) => business.resident_work = Some(work)
+        Err(Open(_, cleanup)) => business.resident_failure = Some(cleanup)
+        Err(_) => ()
+      }
+    },
+    stage => {
+      match stage {
+        BoundPublisher(_) => ()
+        BusinessEntered(active) => business.active = active
+        ResultContexts(results) => business.publication_results = Some(results)
+        RetainedService(service) =>
+          business._retained_publication_service = Some(service)
+        PreparedSave(save) => business.publication_pending = Some(save)
+        CommitEntered => {
+          native_timing_begin(4)
+          commit_timed.val = true
+          business.publication_attempted = true
+        }
+        CommitObserved(acknowledgement) =>
+          match acknowledgement {
+            Published(value) => {
+              business.publication_result = Some(value)
+              native_publication_commit_race_barrier()
+            }
+            RecordedIndexOnly(value) =>
+              business.publication_result = Some(value)
+            SaveCancellationConfirmed => {
+              business.publication_attempted = false
+              business.publication_pending = None
+            }
+            SaveCancellationCleanupPending =>
+              business.publication_attempted = false
+            SaveOutcomeUnconfirmed(issue) =>
+              business._retained_publication_commit_failure = Some(issue)
+          }
+        ObservedReceipt(receipt) =>
+          business.run_receipt_original = Some(FreshRunReceipt(receipt))
+      }
     },
   )
-  business.publication_results = Some(results)
-  let service = entry
-    .install_publication_service(work, publisher, terminal, 65536, 8192, 64)
-    .unwrap_or_else(() => stop("LocalPublicationAuthorityUnavailable"))
-  business._retained_publication_service = Some(service)
-  let pending = match
-    work.prepare_local_publication(
-      service, results, authoring, intent, occurrence, limits, 65536, 8192, 64,
-    ) {
-    Ok(value) => value
-    Err(CapturedPublication(Prepare(Output(_, SaveCancelled)))) =>
-      return local_finish_original_cancelled_save(
-        selection, reference, business, operation, publisher, compiled,
-      )
-    Err(issue) => {
+  match saved {
+    Ok(value) => value.wire()
+    Err(SourceGeometry) => stop("LocalSourcePublicationLimit")
+    Err(SourceWork(Open(issue, _) | Work(issue))) =>
+      stop(local_resident_source_failure(issue))
+    Err(SourceWork(issue)) => stop(local_file_open_failure_message(issue))
+    Err(SourceSave(ResultContexts(Retention(_)))) =>
+      stop("LocalSourceResultRetentionUnavailable")
+    Err(SourceSave(ResultContexts(_))) =>
+      stop("LocalSourcePublicationEvidenceUnavailable")
+    Err(SourceSave(PublicationService(_))) =>
+      stop("LocalPublicationAuthorityUnavailable")
+    Err(SourceSave(Prepare(issue))) => {
       business.file_publication_failure = Some(issue)
       if issue is CapturedPublication(primary) {
         local_captured_publication_command_diagnostic(primary)
       }
       stop(local_file_result_publication_failure_message(issue))
     }
+    Err(Generation(_)) => stop("LocalGenerationUnavailable")
+    Err(BusinessEntry(_)) => stop("LocalBusinessScopeUnavailable")
+    Err(BusinessReturn(_)) => stop("LocalBusinessScopeReturnPending")
+    Err(Commit(issue)) => {
+      local_publication_commit_failure_tags(issue, native_timing_amount)
+      stop("LocalPublicationNeedsReconciliation")
+    }
+    Err(ConfirmedIndexOnly) => stop("LocalPublicationNeedsReconciliation")
+    Err(CancelUnconfirmed) => stop("LocalPublicationCleanupPending")
+    Err(CancelledTerminal(_)) => stop("LocalCancellationNeedsReconciliation")
+    Err(TerminalObservation(Journal(@local_host.AuthorizationDenied))) if publisher.current() &&
+      selection.current(selection.host, settings, selection.environment) =>
+      stop("LocalRunStateUnavailable")
+    Err(Preparation(_) | TerminalMissing | TerminalObservation(_)) =>
+      stop("LocalRunStateNeedsReconciliation")
   }
-  business.publication_pending = Some(pending)
-  local_commit_original_publication(
-    selection,
-    settings,
-    request,
-    reference,
-    business,
-    operation,
-    publisher,
-    pending,
-    evidence_entries,
-    compiled,
-    terminal=Some(terminal),
-  )
 }
 
 ///|

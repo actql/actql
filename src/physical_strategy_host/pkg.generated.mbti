@@ -161,6 +161,8 @@ pub fn captured_completed_unit_results_match(CapturedCompletedUnitResults, Captu
 
 pub fn captured_compute_first_task(CapturedDAG) -> Int32
 
+pub fn captured_dag_cleanup_complete(CapturedDAG) -> Bool
+
 pub fn captured_dag_failure(CapturedDAG) -> (Int32, RunIssue)?
 
 pub fn captured_dag_generation(CapturedDAG) -> Int32

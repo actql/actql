@@ -352,7 +352,7 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
   request : @run_host.ClientRequestIdentity,
   compiled : @run_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-) -> Unit raise ClientStop {
+) -> Result[Unit, @initial_resources.LedgerIssue] raise ClientStop {
   guard self.original.business is Some(business) &&
     business.request_parent is Some(parent) &&
     business.request_input is Some(input) &&
@@ -406,7 +406,10 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
       Some(Whole(_, _) | Query(_) | WholeSet(_)) =>
         stop("LocalBusinessOriginalUnavailable")
       None if self.resident_selected =>
-        self.adopt_resident_request_run(parent, input, request)
+        match self.adopt_resident_request_run(parent, input, request) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
       None if @run_host.client_compiled_run_serialization(compiled) is Some(_) => {
         guard business.request_body is Some(holder) else {
           stop("LocalBusinessOriginalUnavailable")
@@ -451,6 +454,7 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
     business.request_initial = None
     business.request_input = None
     business.request_intent = None
+    Ok(())
   })
 }
 

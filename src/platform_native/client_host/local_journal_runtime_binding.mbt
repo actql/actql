@@ -147,11 +147,17 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if self.retained_operator_settings() is Some((settings, environment)) {
     guard settings.run_file is Some(run) &&
-      self.opening is JournalAcquired(host) && physical_equal(host, policy.host) else {
+      self.opening is JournalAcquired(host) &&
+      physical_equal(host, policy.host) else {
       return Err(CustodyLost)
     }
     return self.bind_packaged_runtime_in_original_read(
-      current, settings.principal, settings.connection, environment, run, "runtime.json",
+      current,
+      settings.principal,
+      settings.connection,
+      environment,
+      run,
+      "runtime.json",
     )
   }
   self.with_runtime_binding_access((host, access, _) => {
@@ -243,5 +249,71 @@ pub fn NativeLocalJournalCapture::runtime_submission_assets_in_original_read(
     host.packaged_runtime_assets_for_submission(
       reference, preparation, max_work,
     )
+  })
+}
+
+///|
+/// The currently selected Source installation and Check Environment belong to
+/// the same adopted Local Host. Selection alone neither opens nor grants a Source.
+pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
+  self : Self,
+) -> Result[
+  (NativeLocalResidentSourceSettingsOriginal, @checked.CheckEnvironment)?,
+  NativeLocalAdoptionIssue,
+] {
+  guard self.opening is JournalAcquired(host) &&
+    host.session.retained_product is Some(owner) &&
+    owner.operator_source is Some((source, evidence)) &&
+    owner.operator_settings is Some((_, name)) else {
+    return Ok(None)
+  }
+  self
+  .selected_configuration_in_original_read(source.binding.name)
+  .bind(body => {
+    if body != source.binding.body {
+      return Err(SourceChanged)
+    }
+    self
+    .selected_configuration_in_original_read(name)
+    .bind(body => {
+      let utf16 = body.length().to_int64() * 2L
+      if !self.fund_saved_result_read_metadata(utf16, utf16) {
+        return Err(ConfigurationLimit)
+      }
+      let text = @utf8.decode(body) catch { _ => return Err(Encoding) }
+      guard @host.client_project_model_environment_read_inventory(text).bind(
+          @execution.preparation_representation_cost,
+        )
+        is Some(bytes) &&
+        self.fund_saved_result_read_metadata(bytes, bytes) else {
+        return Err(ConfigurationLimit)
+      }
+      guard @host.admit_client_check_environment_wire(text, evidence)
+        is Some(wire) else {
+        return Err(CustodyLost)
+      }
+      guard @environment.model_tasks_admission_construction_extent(wire).bind(extent => {
+          @execution.preparation_representation_cost(
+            native_model_http_metadata_units(extent),
+          )
+        })
+        is Some(task_bytes) &&
+        @execution.preparation_representation_cost(
+          native_model_http_metadata_units(
+            @host.client_check_environment_wrapper_construction_extent(true),
+          ),
+        )
+        is Some(wrapper_bytes) &&
+        self.fund_saved_result_read_metadata(
+          task_bytes + wrapper_bytes,
+          task_bytes + wrapper_bytes,
+        ) else {
+        return Err(ConfigurationLimit)
+      }
+      match @host.admit_local_relation_check_environment_from_wire(wire) {
+        Some(environment) => Ok(Some((source, environment)))
+        None => Err(CustodyLost)
+      }
+    })
   })
 }

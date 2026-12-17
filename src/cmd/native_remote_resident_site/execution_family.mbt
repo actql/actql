@@ -69,7 +69,11 @@ fn source_compute_issue_code(
     EffectInput(_) => "input-binding"
     ForeignEffectMaterials => "foreign-effect-materials"
     Acquisition(_) => "acquisition-open"
-    Execution(_) => "acquisition-execution"
+    Execution(_)
+    | CooperativeAcquisition(_)
+    | BroadResidualPreparation(_)
+    | BroadResidualExecution(_)
+    | BroadAcquisition(_) => "acquisition-execution"
     Capture => "capture"
     RetainedInput(_) => "retained-input"
     Run(_) => "run"

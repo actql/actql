@@ -1133,6 +1133,21 @@ pub fn captured_task_backing_reclaimable(
 }
 
 ///|
+/// Observe only the stopped graph's original children. Capacity held by
+/// another owner on the same Run Ledger has its own cleanup boundary.
+pub fn captured_dag_cleanup_complete(run : CapturedDAG) -> Bool {
+  run.stopped &&
+  run.running is None &&
+  !captured_task_boundary_cleanup_pending(run) &&
+  run.executions.all(execution => execution is None) &&
+  run.resources.all(resource => resource is None) &&
+  run.sources.all(source => source is None) &&
+  run.outputs.all(output => output is None) &&
+  run.lifetimes.all(lifetime => lifetime.pins == 0) &&
+  run.resident_environments.all(environment => environment.settled)
+}
+
+///|
 fn collect_captured_retention(run : CapturedDAG) -> Unit {
   // Keep reverse dependency order; an independently refused sibling must not
   // prevent other eligible children from releasing their own originals.

@@ -29,7 +29,7 @@ fn performance_validate_current(
 fn prepare_native_performance_selection(
   run : NativeStandardStrategyRun,
 ) -> Result[Unit, NativeStandardPolicyIssue] {
-  guard run.performance is Some(session) else { return Ok(()) }
+  guard run.performance_observation is Some(session) else { return Ok(()) }
   if !@duckdb_standard_host.dispatch_has_estimates(run.dispatch) {
     session.unavailable_reason = Some("candidate-estimates-unavailable")
     return Ok(())

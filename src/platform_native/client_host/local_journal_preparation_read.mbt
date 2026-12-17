@@ -10,6 +10,48 @@ pub fn[T] NativeLocalJournalCapture::with_original_read(
   operation : (NativeLocalHostConnection) -> T,
   resume_result~ : NativeLocalReadPolicyBinding? = None,
 ) -> Result[T, NativeLocalAdoptionIssue] {
+  let (original, host, opened_here) = match
+    self.begin_original_read(resume_result) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let result = original.stage(@arena.HostRead, () => {
+    host.epoch.begin_operation(opened_here)
+    self.original_read_reply(operation(host))
+  })
+  self.finish_original_read(host, result)
+}
+
+///|
+/// Preserve the same Read owner for an asynchronous request. The callback
+/// must exchange that Read for its admitted Business scope before waiting
+/// on physical work and return the Business scope before its final Read.
+pub async fn[T] NativeLocalJournalCapture::with_original_read_async(
+  self : Self,
+  operation : async (NativeLocalHostConnection) -> T noraise,
+) -> Result[T, NativeLocalAdoptionIssue] noraise {
+  let (original, host, opened_here) = match self.begin_original_read(None) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let result = match original.enter_stage(@arena.HostRead, false) {
+    Err(issue) => Err(issue)
+    Ok(_) => {
+      host.epoch.begin_operation(opened_here)
+      original.finish_stage(self.original_read_reply(operation(host)), false)
+    }
+  }
+  self.finish_original_read(host, result)
+}
+
+///|
+fn NativeLocalJournalCapture::begin_original_read(
+  self : Self,
+  resume_result : NativeLocalReadPolicyBinding?,
+) -> Result[
+  (NativeLocalJournalOriginalResources, NativeLocalHostConnection, Bool),
+  NativeLocalAdoptionIssue,
+] {
   if self.closing ||
     self.read_operation.is_entered() ||
     self.read_operation_issue is Some(_) {
@@ -64,14 +106,26 @@ pub fn[T] NativeLocalJournalCapture::with_original_read(
   }
   self.read_operation = entered
   host.journal.operation_active = true
-  let result = original.stage(@arena.HostRead, fn() {
-    host.epoch.begin_operation(opened_here)
-    let value = operation(host)
-    match self.read_operation_issue {
-      Some(issue) => Err(issue)
-      None => Ok(value)
-    }
-  })
+  Ok((original, host, opened_here))
+}
+
+///|
+fn[T] NativeLocalJournalCapture::original_read_reply(
+  self : Self,
+  output : T,
+) -> Result[T, NativeLocalAdoptionIssue] {
+  match self.read_operation_issue {
+    Some(issue) => Err(issue)
+    None => Ok(output)
+  }
+}
+
+///|
+fn[T] NativeLocalJournalCapture::finish_original_read(
+  self : Self,
+  host : NativeLocalHostConnection,
+  result : Result[T, NativeLocalAdoptionIssue],
+) -> Result[T, NativeLocalAdoptionIssue] {
   if result is Err(issue) && self.read_operation_issue is None {
     self.read_operation_issue = Some(issue)
   }

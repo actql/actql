@@ -379,11 +379,29 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
           )
           is Ok(AcceptedCompiledRun(_)),
         )
+        guard preparation.preparation is Computation(prepared) else {
+          abort("Saved SDK test preparation unavailable")
+        }
         assert_true(
-          capture.prepare_local_compiled_run_in_original_read(
-            binding, reference, preparation, request, "unused", 1003.0,
+          capture.prepare_and_accept_original_local_run(
+            binding,
+            prepared,
+            {
+              reference,
+              preparation,
+              request,
+              namespace_id: "local",
+              result_policy: OrdinaryValues("", ""),
+            },
+            {
+              clock: () => 1003.0,
+              issue_time: "unused",
+              compile: _ => abort("Accepted Run must not compile"),
+              adopt: _ => abort("Accepted Run must not acquire a new Request"),
+              refuse: issue => issue,
+            },
           )
-          is Ok(ObserveAcceptedRun),
+          is Ok(None),
         )
         let original = capture
           .lookup_run_policy_in_original_read(
@@ -604,6 +622,74 @@ test "Native canonical Journal reopens preparing intent and refuses a changed co
         }
       }
       witness.close().unwrap()
+    })
+  })
+}
+
+///|
+test "Native preparation refusal settles only the exact original preparing revision" {
+  with_canonical_saved_policy_resources(fixture => {
+    canonical_saved_policy_read(fixture, "preparation-refused", false, capture => {
+      let (principal, connection) = @host.client_local_product_default_control()
+      let scope = capture
+        .authority_scope_cid_in_original_read(principal, connection)
+        .unwrap()
+      let epoch = capture
+        .issue_epoch_in_original_read(principal, connection, scope, 1000.0)
+        .unwrap()
+      let reference = prepare_native_client_submission_reference(
+        epoch, "source-preparation-refused",
+      ).unwrap()
+      let (intent, _, _, _, _) = submitted_run_test_input(
+        reference,
+        "source-preparation-refused",
+        scope~,
+      ) catch {
+        _ => abort("Refusal test preparation unavailable")
+      }
+      let preparing = capture
+        .record_submitted_intent_in_original_read(
+          principal, connection, scope, reference, intent, 1001.0,
+        )
+        .unwrap()
+      let policy = capture
+        .bind_adopted_sdk_run_policy_in_original_read()
+        .unwrap()
+      let problem = ("ClientProgramRejected", "operation_failed")
+      capture
+      .record_local_preparation_refusal_in_original_read(
+        policy,
+        preparing,
+        problem,
+        () => 1002.0,
+      )
+      .unwrap()
+      assert_true(
+        capture.record_local_preparation_refusal_in_original_read(
+          policy,
+          preparing,
+          ("ClientProgramRejected", "invalid_input"),
+          () => 1003.0,
+        )
+        is Err(Journal(CustodyLost)),
+      )
+      guard capture.lookup_submitted_intent_in_original_read(
+          principal, connection, scope, reference, 1004.0,
+        )
+        is Ok(Submitted(saved)) else {
+        abort("Original refusal not retained")
+      }
+      assert_true(
+        native_local_submission_record_phase(saved) is PreparationRefused,
+      )
+      assert_eq(saved.revision, preparing.revision + 1L)
+      assert_eq(saved.reference.wire, preparing.reference.wire)
+      assert_eq(
+        @host.client_submitted_intent_wire(saved.intent),
+        @host.client_submitted_intent_wire(preparing.intent),
+      )
+      assert_eq(saved.preparation_problem, Some(problem))
+      assert_true(saved.run_admission is None)
     })
   })
 }

@@ -1115,6 +1115,17 @@ fn multi_captured_capacity_limits_selected(
 }
 
 ///|
+/// The checked installation inputs that selected one acquisition before a Run
+/// was started. Retaining them lets execution use that exact configuration.
+#derive(Eq)
+pub(all) struct ClientInstalledDuckDBProfile {
+  database_schema : String
+  table : String
+  query_contract_body : String
+  evidence_contract_body : String
+}
+
+///|
 /// An installed capture budget retains the selected acquisition's checked
 /// requirement. The Host cannot supply unbound byte counts for a different
 /// source occurrence.
@@ -1125,6 +1136,7 @@ struct ClientInstalledCaptureCapacity {
   original_input : Bool
   acquisition : @row_source_host.RowAcquisition?
   provider : (@row_source_host.RowAcquisition, @execution.ExecutionCapacity)?
+  duckdb : (ClientInstalledDuckDBProfile, @duckdb_host.CaptureConfiguration)?
 }
 
 ///|
@@ -1157,6 +1169,7 @@ pub fn installed_pending_duckdb_capture_capacity(
     original_input: false,
     acquisition: None,
     provider: None,
+    duckdb: None,
   }
 }
 
@@ -1280,6 +1293,7 @@ fn single_captured_capacity_limits(
 ///|
 pub fn installed_duckdb_capture_capacity(
   selected : @duckdb_host.CaptureConfiguration,
+  profile? : ClientInstalledDuckDBProfile,
 ) -> ClientInstalledCaptureCapacity? {
   guard @duckdb_host.configured_capture_capacity(selected) is Some(capacity) else {
     return None
@@ -1291,7 +1305,26 @@ pub fn installed_duckdb_capture_capacity(
     original_input: false,
     acquisition: None,
     provider: None,
+    duckdb: profile.map(profile => (profile, selected)),
   })
+}
+
+///|
+/// Read the original physical choice only for its exact installed profile.
+/// Pending budgets deliberately have no selected configuration yet.
+pub fn installed_duckdb_capture_selection(
+  capacity : ClientInstalledCaptureCapacity,
+  profile : ClientInstalledDuckDBProfile,
+) -> Result[@duckdb_host.CaptureConfiguration?, ClientInstalledManagedRunIssue] {
+  match capacity.duckdb {
+    None => Ok(None)
+    Some((original, selected)) =>
+      if original == profile {
+        Ok(Some(selected))
+      } else {
+        Err(ForeignOriginal)
+      }
+  }
 }
 
 ///|
@@ -1310,6 +1343,7 @@ pub fn installed_row_capture_capacity(
     original_input: true,
     acquisition: Some(selected),
     provider: None,
+    duckdb: None,
   })
 }
 

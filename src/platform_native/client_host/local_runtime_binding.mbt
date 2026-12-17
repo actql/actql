@@ -589,11 +589,13 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
           is Some(installed) else {
           return Err(RuntimeBinding(EnvironmentMismatch))
         }
-        let source_compatible = local_runtime_source_environment_compatible(
+        let source_compatible = local_runtime_source_installations_environment_compatible(
           authored,
           installed,
-          source.source_ref,
-          source.source_contract_cid,
+          [
+            (source.source_ref, source.source_contract_cid),
+            ..self.session.additional_resident_sources,
+          ],
         ) catch {
           _ => false
         }

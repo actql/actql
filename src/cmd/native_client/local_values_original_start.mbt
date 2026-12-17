@@ -1,4 +1,41 @@
 ///|
+fn local_compiled_run_failure(
+  selection : LocalCommandBusinessPreparation,
+  issue : @local_host.NativeLocalCompiledRunIssue,
+  ordinary_values~ : Bool,
+) -> ClientStop {
+  match issue {
+    ConfigurationPreparation(original) if !ordinary_values =>
+      ClientStop(local_host_issue(original))
+    PolicyPreparation(original)
+    | ConfigurationPreparation(original)
+    | Acceptance(original) => {
+      let message = if issue is Acceptance(_) {
+        "LocalRunAdmissionUnavailable"
+      } else {
+        "LocalRunPolicyPreparationUnavailable"
+      }
+      let failed : Result[Unit, @local_host.NativeLocalAdoptionIssue] = Err(
+        original,
+      )
+      try {
+        local_business_policy_result(selection, failed) |> ignore
+        ClientStop(message)
+      } catch {
+        ClientStop(_) as failure => failure
+      }
+    }
+    RetentionUnavailable => ClientStop("LocalResultRetentionUnavailable")
+    EffectCompilation if !ordinary_values =>
+      ClientStop("LocalBusinessProgramUnavailable")
+    EffectCompilation | CompiledRunUnavailable =>
+      ClientStop("LocalCompiledRunNotReady")
+    ResultPolicyUnavailable => ClientStop("LocalValuesResultPolicyNotAdmitted")
+    DefinitionUnavailable => ClientStop("LocalRunDefinitionNotReady")
+  }
+}
+
+///|
 fn local_run_ordinary_values(
   selection : LocalCommandBusinessPreparation,
   settings : LocalHostSettings,
@@ -52,13 +89,17 @@ fn local_run_ordinary_values(
         }
       },
       adopt: admitted => {
-        Ok(
-          selection.adopt_request_run(
-            request,
-            admitted.compiled,
-            admitted.definition,
-          ),
-        ) catch {
+        try {
+          if selection.adopt_request_run(
+              request,
+              admitted.compiled,
+              admitted.definition,
+            )
+            is Err(_) {
+            stop("LocalSourceCaptureCapacityUnavailable")
+          }
+          Ok(None)
+        } catch {
           ClientStop(_) as issue => Err(issue)
         }
       },
@@ -103,19 +144,6 @@ fn local_run_ordinary_values(
           ClientStop(_) as issue => Err(issue)
         }
       }),
-      open_work: (admitted, _, _) => {
-        Ok(
-          selection.open_values_work(
-            { ..run, retention: admitted.retention, },
-            admitted.compiled,
-            admitted.definition,
-            request,
-            reference,
-          ),
-        ) catch {
-          ClientStop(_) as issue => Err(issue)
-        }
-      },
       authoring: () => {
         Ok(selection.publication_authoring(prepared)) catch {
           ClientStop(_) as issue => Err(issue)
@@ -160,27 +188,12 @@ fn local_run_ordinary_values(
       finish: (_, saved) => Ok(saved.wire()),
       refuse: issue => {
         match issue {
-          PolicyPreparation(original) | Acceptance(original) => {
-            let message = if issue is Acceptance(_) {
-              "LocalRunAdmissionUnavailable"
-            } else {
-              "LocalRunPolicyPreparationUnavailable"
-            }
-            let failed : Result[Unit, @local_host.NativeLocalAdoptionIssue] = Err(
+          CompiledRun(original) =>
+            local_compiled_run_failure(
+              selection,
               original,
+              ordinary_values=true,
             )
-            try {
-              local_business_policy_result(selection, failed) |> ignore
-              ClientStop(message)
-            } catch {
-              ClientStop(_) as failure => failure
-            }
-          }
-          RetentionUnavailable => ClientStop("LocalResultRetentionUnavailable")
-          CompiledRunUnavailable => ClientStop("LocalCompiledRunNotReady")
-          ResultPolicyUnavailable =>
-            ClientStop("LocalValuesResultPolicyNotAdmitted")
-          DefinitionUnavailable => ClientStop("LocalRunDefinitionNotReady")
           Authority => ClientStop("LocalSubmissionAuthorizationDenied")
           RetainPolicy(original) =>
             try {
@@ -243,13 +256,29 @@ fn local_run_ordinary_values(
                   settings,
                   selection.environment,
                 ) => "LocalRunStateUnavailable"
-              TerminalMissing | TerminalObservation(_) =>
-                "LocalRunStateNeedsReconciliation"
+              SourceGeometry
+              | SourceWork(_)
+              | SourceSave(_)
+              | TerminalMissing
+              | TerminalObservation(_) => "LocalRunStateNeedsReconciliation"
             }
             ClientStop(message)
           }
         }
       },
+    },
+    (admitted, _, _) => {
+      Ok(
+        selection.open_values_work(
+          { ..run, retention: admitted.retention, },
+          admitted.compiled,
+          admitted.definition,
+          request,
+          reference,
+        ),
+      ) catch {
+        ClientStop(_) as issue => Err(issue)
+      }
     },
   )
   match saved {

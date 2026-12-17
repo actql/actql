@@ -65,7 +65,7 @@ fn resident_compute_configuration(
     source: {
       source_ref: "connector://crm/main/r#v",
       source_contract_cid: "sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3",
-      library,
+      physical: @resident.native_resident_source_physical(library),
       retained_output_root: None,
       database_path: path,
       memory_bytes: 134217728L,
@@ -209,13 +209,15 @@ fn resident_compute_configuration(
 fn resident_compute_database(
   library : @duckdb.Library,
   path : String,
+  records~ : String = "(3, NULL), (1, 11), (2, 22)",
 ) -> Unit raise {
   let database = library
     .open_database(@duckdb.restricted_open_limits(134217728L), path~)
     .unwrap()
   for
     sql in [
-      "CREATE TABLE records(id DOUBLE, amount DOUBLE)", "INSERT INTO records VALUES (3, NULL), (1, 11), (2, 22)",
+      "CREATE TABLE records(id DOUBLE, amount DOUBLE)",
+      "INSERT INTO records VALUES " + records,
     ] {
     let query = database.stream_query(sql, 1, 1L, 1, 256).unwrap()
     while query.next().unwrap() is Some(_) {
@@ -355,6 +357,81 @@ test "resident joins two checked captures of one installed Source" {
       foreign_limits,
     ])
     is Err(Source(ForeignInput)),
+  )
+  let source = configuration.source
+  let selected = @resident.prepare_resident_source_occurrences(
+    prepared,
+    [source],
+    value => (value.source_ref, value.source_contract_cid),
+    value => value.fragment_contract_body,
+    configuration.installed_contracts,
+    configuration.values_body,
+  ).unwrap()
+  let quotes = selected.map(input => {
+    @local.prepare_client_duckdb_capture_capacity(
+      input.2,
+      source.database_schema,
+      source.table,
+      source.query_contract_body,
+      source.evidence_contract_body,
+    ).unwrap()
+  })
+  let request = @host.prepare_source_free_client_request_identity(
+    prepared,
+    "sha256:" + "a".repeat(64),
+    name,
+  ).unwrap()
+  let plan = @local.prepare_installed_managed_capture_plan(
+    prepared,
+    request,
+    quotes.map(@local.installed_pending_duckdb_capture_capacity),
+    [0L, 0L],
+    [source.memory_bytes, source.memory_bytes],
+    configuration.installed_contracts,
+    configuration.values_body,
+    Some(source.fragment_contract_body),
+    None,
+    retained_output=false,
+    provider_factory=_ => [],
+    runtime_admission=true,
+  ).unwrap()
+  assert_true(
+    @resident.prepare_resident_source_inputs(
+      prepared,
+      configuration,
+      [foreign_limits],
+      plan~,
+    )
+    is Err(Capacity(AttemptLimit)),
+  )
+  let retained_bytes = selected.map(input => {
+    let setup = @local.prepare_client_duckdb_acquisition(
+      input.2,
+      source.database_schema,
+      source.table,
+      source.query_contract_body,
+      source.evidence_contract_body,
+    ).unwrap()
+    @duckdb_host.configured_native_capacity(setup).unwrap().retained_bytes
+  })
+  let left_bytes = retained_bytes[0]
+  let right_bytes = retained_bytes[1]
+  assert_true(left_bytes > 0L && right_bytes > 0L)
+  let retention_limits = {
+    ..source,
+    ledger: {
+      ..source.ledger,
+      retained_bytes: Int64::max(left_bytes, right_bytes),
+    },
+  }
+  assert_true(
+    @resident.prepare_resident_source_inputs(
+      prepared,
+      configuration,
+      [retention_limits],
+      plan~,
+    )
+    is Err(Capacity(RetentionLimit)),
   )
   let inputs = @resident.prepare_resident_source_inputs(
     prepared,
@@ -809,7 +886,11 @@ fn resident_compute_open(
         Source(Binding(_)) => "Source binding"
         Source(_) => "Source identity"
         Acquisition(_) => "physical acquisition open"
-        Execution(_) => "physical acquisition execution"
+        Execution(_)
+        | CooperativeAcquisition(_)
+        | BroadResidualPreparation(_)
+        | BroadResidualExecution(_)
+        | BroadAcquisition(_) => "physical acquisition execution"
         Capture => "capture"
         RetainedInput(_) => "retained input"
         EffectRun(_) => "Effect Run binding"

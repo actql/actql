@@ -1425,6 +1425,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
   ]? = None,
   retained_sdk_read~ : Bool = false,
   resident_source~ : @local_host.NativeLocalRuntimeSourceOriginal? = None,
+  additional_resident_sources~ : Array[(String, String)] = [],
   initialization~ : @local_host.NativeLocalJournalInitialization,
 ) -> Result[
   @local_host.NativeLocalAdoptionSession,
@@ -1481,6 +1482,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         canonical_journal=true,
         journal_open=Some(@local_journal.open_host_journal),
         resident_source~,
+        additional_resident_sources~,
         retained_sdk_read~,
         read_effective_account=@local_filesystem.read_native_effective_account,
         retained_product=self.retained_product,
