@@ -1,5 +1,5 @@
 ///|
-/// Native missing-custody model only: no Root/Lock/SQLite physical execution.
+/// Original missing-custody state without opening a Root, Lock or SQLite.
 test "missing constructor custody is not an empty cleanup acknowledgement" {
   let failure = store_open_failure(
     Filesystem(@filesystem.RootOpen("original refused open")),
