@@ -144,6 +144,15 @@ test "unstarted process channel keeps generic refusal and requires transport res
     )
     is Err(_),
   )
+  let foreign_original = { identity: value.original.identity, }
+  assert_true(
+    original_backed_channel_ledger_frame(
+      value.host,
+      foreign_original,
+      fixture.channel,
+    )
+    is Err(Domain(Bootstrap(ForeignOriginal))),
+  )
   require_backed_channel_ledger_current(
     value.host,
     value.original,
@@ -179,7 +188,15 @@ test "unstarted process channel keeps generic refusal and requires transport res
     !value.scope.owns_channel(fixture.channel.loan_identity),
   )
   assert_true(!value.scope.has_process())
-  value.scope.require_original().unwrap()
+  value.scope.require_original(value.original).unwrap()
+  assert_true(
+    original_backed_channel_ledger_frame(
+      value.host,
+      value.original,
+      fixture.channel,
+    )
+    is Err(Domain(Bootstrap(ForeignOriginal))),
+  )
   assert_true(
     value.host.close_backed_read_context(
       value.original,
@@ -223,7 +240,10 @@ test "same process child and scoped stop precede channel metadata and original r
   retire_stopped_process_region(value.host, value.original, record, stop).unwrap()
   assert_true(record.physical_retired && record.pin_closed && record.retired)
   assert_true(record.channel is None && record.transport is None)
-  assert_true(value.scope.require_original() is Err(Bootstrap(ForeignOriginal)))
+  assert_true(
+    value.scope.require_original(value.original)
+    is Err(Bootstrap(ForeignOriginal)),
+  )
   assert_true(!value.scope.has_process())
   assert_true(
     fixture.channel.retired &&

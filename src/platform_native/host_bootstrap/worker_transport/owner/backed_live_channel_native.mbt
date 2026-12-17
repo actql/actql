@@ -181,10 +181,7 @@ fn[T, C] original_live_channel(
     !record.scope.owns_channel(record.loan_identity) {
     return Err(Bootstrap(ForeignOriginal))
   }
-  match host.original_worker_domain(original, record.domain, record.child) {
-    Err(issue) => Err(issue)
-    Ok(_) => record.scope.require_original()
-  }
+  record.scope.require_original(original)
 }
 
 ///|

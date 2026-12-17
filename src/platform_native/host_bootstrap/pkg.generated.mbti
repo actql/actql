@@ -29,7 +29,7 @@ pub fn[T, C] BackedWorkerDomain::owns_process(Self[T, C], @ref.Ref[Unit]) -> Boo
 pub fn[T, C] BackedWorkerDomain::physical_backing(Self[T, C]) -> (@physical_handles.PhysicalRegionView, @physical_handles.PhysicalExtentDomain)?
 pub fn[T, C] BackedWorkerDomain::require_backing_current(Self[T, C]) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C] BackedWorkerDomain::require_coupled_process(Self[T, C]) -> Result[Unit, NativeBackedExecutionIssue]
-pub fn[T, C] BackedWorkerDomain::require_original(Self[T, C]) -> Result[Unit, NativeBackedExecutionIssue]
+pub fn[T, C] BackedWorkerDomain::require_original(Self[T, C], T) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C] BackedWorkerDomain::require_region(Self[T, C]) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C] BackedWorkerDomain::retain_channel(Self[T, C], () -> @ref.Ref[Unit]) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C] BackedWorkerDomain::retain_process(Self[T, C], () -> @ref.Ref[Unit]) -> Result[Unit, NativeBackedExecutionIssue]
