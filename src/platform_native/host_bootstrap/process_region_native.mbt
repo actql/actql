@@ -6,6 +6,7 @@ struct NativeBackedProcessRegion[T, C] {
   domain : NativeBackedExecutionDomain[T, C]
   child : C
   holder : @executor.NativeScopedExecutorHolder
+  loan_identity : Ref[Unit]
   mut channel : NativeBackedLiveChannel[T, C]?
   mut transport : @executor.NativeScopedDuplexBorrow?
   mut physical : @worker_transport.PhysicalProcessRegion?
@@ -58,7 +59,7 @@ pub fn[T, C] NativeHostBootstrap::bind_prepared_process_region(
   }
   if !domain.transferred ||
     domain.read_use is Some(_) ||
-    domain.worker_transport.unwrap().live_channel is Some(_) {
+    domain.channel_loan.val is Some(Some(_)) {
     return Err(Domain(Bootstrap(ReadersPending)))
   }
   self.capture_original_process_region(
@@ -89,6 +90,7 @@ fn[T, C] NativeHostBootstrap::capture_original_process_region(
     domain,
     child,
     holder,
+    loan_identity: Ref(()),
     channel,
     transport,
     physical: None,
@@ -97,7 +99,10 @@ fn[T, C] NativeHostBootstrap::capture_original_process_region(
     pin_closed: false,
     retired: false,
   }
-  domain.worker_transport.unwrap().process_region = Some(record)
+  domain.process_loan.val = Some(() => record.loan_identity)
+  if channel is Some(original_channel) {
+    original_channel.process_region = Some(record)
+  }
   let physical = @worker_transport.capture_process_region_ffi(
     domain.view.physical.unwrap(),
     domain.physical.unwrap(),
@@ -148,7 +153,7 @@ pub fn[T, C] NativeHostBootstrap::bind_prepared_process_channel_region(
     domain.read_attempted ||
     domain.read_retired ||
     domain.read_use is None ||
-    domain.worker_transport.unwrap().process_region is Some(_) ||
+    domain.process_loan.val is Some(_) ||
     channel.child_binding_attempted ||
     channel.binding_attempted ||
     channel.admitted {
@@ -319,6 +324,7 @@ fn[T, C] NativeHostBootstrap::retire_process_channel_metadata(
         Ok(_) => ()
       }
     }
+    channel.process_region = None
     record.channel = None
     record.transport = None
   }
@@ -338,8 +344,10 @@ fn[T, C] NativeHostBootstrap::original_process_region(
   if record.retired {
     return Ok(())
   }
-  if !(record.domain.worker_transport.unwrap().process_region is Some(selected) &&
-    physical_equal(selected, record)) {
+  if !same_backed_worker_loan(
+      record.domain.process_loan.val,
+      record.loan_identity,
+    ) {
     return Err(Domain(Bootstrap(ForeignOriginal)))
   }
   Ok(())
@@ -435,7 +443,7 @@ pub fn[T, C] NativeHostBootstrap::abandon_prepared_process_region(
     Ok(_) => ()
   }
   record.retired = true
-  record.domain.worker_transport.unwrap().process_region = None
+  record.domain.process_loan.val = None
   Ok(())
 }
 
@@ -507,6 +515,14 @@ pub fn[T, C] NativeHostBootstrap::retire_stopped_process_region(
   record.domain.closed = true
   record.domain.view.closed = true
   record.domain.view.domain = None
-  record.domain.worker_transport.unwrap().process_region = None
+  record.domain.process_loan.val = None
   Ok(())
+}
+
+///|
+fn same_backed_worker_loan(
+  loan : (() -> Ref[Unit])?,
+  identity : Ref[Unit],
+) -> Bool {
+  loan is Some(original) && physical_equal(original(), identity)
 }

@@ -27,7 +27,6 @@ options(
     "domain_placement_js.mbt": [ "js" ],
     "backed_live_channel_native.mbt": [ "native" ],
     "channel_ledger_native.mbt": [ "native" ],
-    "worker_transport_native.mbt": [ "native" ],
     "process_region_native.mbt": [ "native" ],
     "process_channel_wbtest.mbt": [ "native" ],
     "process_region_wbtest.mbt": [ "native" ],

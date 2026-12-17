@@ -192,7 +192,7 @@ test "prepared process binding blocks ordinary retirement until same original ab
   )
   value.host.abandon_prepared_process_region(value.original, record).unwrap()
   value.host.abandon_prepared_process_region(value.original, record).unwrap()
-  assert_true(value.domain.worker_transport.unwrap().process_region is None)
+  assert_true(value.domain.process_loan.val is None)
   assert_true(record.retired)
   process_fixture_finish(value)
 }
@@ -215,8 +215,7 @@ test "known descriptor capture refusal retains same preparation for cleanup" {
     _ => fail("invalid descriptor must return original pending carrier")
   }
   assert_true(
-    value.domain.worker_transport.unwrap().process_region is Some(selected) &&
-    physical_equal(selected, record),
+    same_backed_worker_loan(value.domain.process_loan.val, record.loan_identity),
   )
   assert_false(record.retired)
   value.host.abandon_prepared_process_region(value.original, record).unwrap()
