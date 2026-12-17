@@ -1,8 +1,8 @@
 // Protocol peers for the real JS driver; no Common semantic completion proof.
 import assert from 'node:assert/strict';
-import {createExecutionSiteControlFixture} from '../adapters/host-common/execution-site-control.fixture.mjs';
 import {StrategyHostError} from '../adapters/host-common/strategy.mjs';
 import {loadStrategyPreflightRuntime} from '../adapters/host-common/fixtures/strategy-preflight-runtime.fixture.mjs';
+import {createStrategySiteControlFixture} from '../adapters/host-node/finalizer-fixture.mjs';
 
 type Strategy = Pick<typeof import('../adapters/host-common/strategy.mjs'), 'runInstalledStrategy'>;
 type Run = Strategy['runInstalledStrategy'];
@@ -20,7 +20,7 @@ function fixture() {
   const registration = {name: 'same'}, setup = {}, dispatch = {registration};
   let selected = false, completed = false;
   const core = {
-    siteControl: createExecutionSiteControlFixture(),
+    siteControl: createStrategySiteControlFixture(),
     count: () => 2,
     next() { if (selected) return; selected = true; return dispatch; },
     task: () => 1, registration: (selected: unknown) => {
