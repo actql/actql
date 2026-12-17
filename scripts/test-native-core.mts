@@ -212,6 +212,7 @@ const fixtureEnvironment = {
     `node-bindings-${process.platform}-${process.arch}`,
     process.platform === 'darwin' ? 'libduckdb.dylib' : 'libduckdb.so'),
   ACTQL_TEST_NATIVE_SQLITE_ROOT: namespace,
+  ACTQL_SQLITE_TEST_JOURNAL_PATH: join(namespace, 'journal #?%2F café.sqlite3'),
   ACTQL_TEST_NATIVE_EFFECTIVE_ACTOR: requiresFixture('src/platform_native/client_host')
     ? userInfo().username : undefined,
   ...(requiresFixture('src/platform_native/bounded_files')

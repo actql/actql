@@ -1448,9 +1448,12 @@ test('large CI plans launch both original portable Core step command sequences',
   // runtime is invoked by these executable recording ports.
   const recorder = `#!${process.execPath}\nconst fs = require('node:fs');
     const plan = JSON.parse(fs.readFileSync(process.env.CI_PLAN_PATH, 'utf8'));
+    const journal = process.env.ACTQL_SQLITE_TEST_JOURNAL_PATH;
     fs.appendFileSync(process.env.CALLS, JSON.stringify({
       command: require('node:path').basename(process.argv[1]), args: process.argv.slice(2),
-      revision: plan.sourceRevision, paths: plan.selection.paths.length}) + '\\n');\n`;
+      revision: plan.sourceRevision, paths: plan.selection.paths.length,
+      journal: journal ? {name: require('node:path').basename(journal),
+        missing: !fs.existsSync(journal) && !fs.existsSync(journal + '.missing')} : null}) + '\\n');\n`;
   const recordingPort = recorder + `
     if (process.env.FAIL_CASE && process.argv.at(-1) === process.env.FAIL_CASE) process.exit(23);\n`;
   for (const command of ['moon', 'node']) {
@@ -1458,6 +1461,8 @@ test('large CI plans launch both original portable Core step command sequences',
   }
   writeFileSync(join(root, 'bin/getconf'), '#!/bin/sh\nprintf "2\\n"\n', {mode: 0o755});
   const step = jobs['core-common'].steps.find(step => step.name === 'Test common core');
+  const environment = {...process.env, CI_PLAN: '', CI_PLAN_PATH: join(root, 'plan.json'),
+    ACTQL_SQLITE_TEST_JOURNAL_PATH: '', RUNNER_TEMP: root, PATH: `${join(root, 'bin')}:/usr/bin:/bin`};
   for (const target of ['js', 'wasm']) {
     const script = step!.run!.replaceAll('${{ needs.select-targets.outputs.plan }}', original)
       .replaceAll('${{ matrix.target }}', target)
@@ -1465,20 +1470,19 @@ test('large CI plans launch both original portable Core step command sequences',
     const scriptPath = join(root, `${target}.sh`), calls = join(root, `${target}.jsonl`);
     writeFileSync(scriptPath, script);
     const child = spawnSync('bash', ['-eo', 'pipefail', scriptPath], {encoding: 'utf8',
-      env: {...process.env, CI_PLAN: '', CI_PLAN_PATH: join(root, 'plan.json'),
-        PATH: `${join(root, 'bin')}:/usr/bin:/bin`, CALLS: calls}});
+      env: {...environment, CALLS: calls}});
     assert.equal(child.status, 0, child.stderr);
     const observed = readFileSync(calls, 'utf8').trim().split('\n').map(line => JSON.parse(line));
     const {command, args} = observed[0];
     assert.deepEqual([command, ...args], target === 'wasm'
       ? ['node', 'scripts/ci-moon-tests.mjs', 'wasm', '--all']
       : ['moon', 'test', '--target', 'js', '--deny-warn', '-j', '2']);
+    assert.deepEqual(observed[0].journal, target === 'js'
+      ? {name: 'journal #?%2F café.sqlite3', missing: true} : null);
     assert.equal(observed.length, 1);
     const failedCalls = join(root, `${target}-failed.jsonl`);
     const failed = spawnSync('bash', ['-eo', 'pipefail', scriptPath], {encoding: 'utf8',
-      env: {...process.env, CI_PLAN: '', CI_PLAN_PATH: join(root, 'plan.json'),
-        PATH: `${join(root, 'bin')}:/usr/bin:/bin`, CALLS: failedCalls,
-        FAIL_CASE: args.at(-1)}});
+      env: {...environment, CALLS: failedCalls, FAIL_CASE: args.at(-1)}});
     assert.equal(failed.status, 23, failed.stderr);
     assert.deepEqual(readFileSync(failedCalls, 'utf8').trim().split('\n').map(line => JSON.parse(line)),
       observed);

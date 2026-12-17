@@ -685,6 +685,11 @@ jobs:
             done
             exit "$status"
           else
+            if [ "${{ matrix.target }}" = js ]; then
+              sqlite_journal_dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/actql-core-js-sqlite.XXXXXXXX")"
+              trap 'rm -rf -- "$sqlite_journal_dir"' EXIT
+              export ACTQL_SQLITE_TEST_JOURNAL_PATH="$(cd "$sqlite_journal_dir" && pwd -P)/journal #?%2F café.sqlite3"
+            fi
             if [ "${{ needs.select-targets.outputs.moon_test_selection }}" = true ]; then
               node scripts/ci-moon-tests.mjs "${{ matrix.target }}"
             elif [ "${{ matrix.target }}" = wasm ]; then
