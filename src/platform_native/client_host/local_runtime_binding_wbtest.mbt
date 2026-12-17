@@ -88,12 +88,14 @@ test "Native runtime context rejects noncanonical paths before filesystem open" 
 // The diagnostic adapter supplies private roots and the authored invalid
 // manifests before syscall injection. These are real Reader Owner calls with
 // injected errors, not observed kernel EIO faults.
+#cfg(target="native")
 fn runtime_binding_constructor_fixture(name : String) -> String {
   let parent = @env.get_env_var("ACTQL_TEST_NATIVE_RUNTIME_CUSTODY_ROOT").unwrap()
   parent + "/" + name
 }
 
 ///|
+#cfg(target="native")
 test "Native runtime constructor retains rejected Reader cleanup and the original issue" {
   let path = runtime_binding_constructor_fixture("runtime-constructor-pending")
   let opened = open_native_local_packaged_runtime(
@@ -129,6 +131,7 @@ test "Native runtime constructor retains rejected Reader cleanup and the origina
 }
 
 ///|
+#cfg(target="native")
 test "Native runtime constructor acknowledges successful rejected Reader cleanup" {
   let path = runtime_binding_constructor_fixture("runtime-constructor-acked")
   let opened = open_native_local_packaged_runtime(
