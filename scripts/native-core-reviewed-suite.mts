@@ -74,7 +74,10 @@ export function selectReviewedNativeCoreCases(inventory: {records: readonly Comp
     assert.equal(file, record.source.split('/').at(-1));
     assert.equal(record.directory, directory);
     assert.equal(record.benchmark, false, 'Reviewed Native cases cannot become benchmarks');
-    assert.deepEqual(test.attrs, [], 'Reviewed Native cases cannot be skipped or reclassified');
+    // The Native compiler retains the original target annotation on runnable tests.
+    const attrs = test.attrs;
+    assert(Array.isArray(attrs) && (attrs.length === 0 || (attrs.length === 1 && attrs[0] === '#cfg(target="native")')),
+      'Reviewed Native cases cannot be skipped or reclassified');
     assert(Number.isSafeInteger(test.index) && test.index >= 0 && !indexes.has(indexKey),
       'Duplicate or invalid reviewed Native case index');
     assert(reviewed!.names.includes(test.name as string) && !names.has(nameKey),

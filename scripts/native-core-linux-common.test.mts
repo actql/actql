@@ -150,6 +150,7 @@ const reviewedRecords = (): CompilerRecord[] => reviewedNativeCoreFiles.flatMap(
 
 test('reviewed compiler selection refuses changed cases without adopting physical siblings', () => {
   const records = reviewedRecords();
+  records[0].entry[2].attrs = ['#cfg(target="native")'];
   assert.deepEqual([...new Set(records.map(record => record.entry[1]))].sort(), [
     'capacity_wbtest.mbt', 'file_content_bytes_wbtest.mbt', 'file_listing_page_wbtest.mbt', 'image_native_wbtest.mbt',
     'keyed_read_profile_wbtest.mbt',
@@ -160,6 +161,8 @@ test('reviewed compiler selection refuses changed cases without adopting physica
     values => values.pop(), values => values.push(structuredClone(values[0])),
     values => {values[0].entry[2].name = 'unreviewed replacement';},
     values => {values[0].entry[2].attrs = ['skip'];},
+    values => {values[0].entry[2].attrs = ['#cfg(target="js")'];},
+    values => {values[0].entry[2].attrs = ['#cfg(target="native")', 'skip'];},
     values => {values[0].benchmark = true;},
     values => {values[0].entry[0] = JSON.stringify(['foreign/package', 'whitebox']);},
     values => {values[0].directory = 'src/platform_native/process_image';},
