@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, delimiter} from 'node:path';
@@ -7,10 +8,34 @@ import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {nativeCoreCArguments, nativeCoreCCompiler} from './native-core-c-compiler.mjs';
 import * as compilerModule from './native-core-c-compiler.mjs';
+import {ordinaryPinnedSqliteArguments, pinnedSqliteArchive, pinnedSqliteStub} from './native-core-pinned-sqlite.mjs';
 
 type CompilerObservation = {inputs: string[]; flags: string[]; backend: string};
 type CompilerPlan = NonNullable<ReturnType<typeof compilerModule.nativeCoreCObjectCommands>>;
 import {nativeRuntimeReaderCustodyFixture, nativeRuntimeReaderCustodyCacheInput} from './native-runtime-reader-custody-fixture.mjs';
+
+test('ordinary Moon links the verified static SQLite archive after the external stub and keeps legacy-only links', t => {
+  const root = mkdtempSync(join(tmpdir(), 'actql-ordinary-pinned-sqlite-'));
+  t.after(() => rmSync(root, {recursive: true, force: true}));
+  const original = (name: string) => {
+    const path = join(root, name);
+    writeFileSync(path, name);
+    return {path, bytes: Buffer.byteLength(name), sha256: createHash('sha256').update(name).digest('hex')};
+  };
+  const sqlite = {gitlink: 'a'.repeat(40), library: original('libsqlite3.a'), header: original('sqlite3.h')};
+  const target = join(root, 'custom-target/native/release/test');
+  const output = join(target, 'actql/actql/cmd/native_client/native_client.whitebox_test.exe');
+  const legacy = join(target, 'actql/actql/platform_native/sqlite/libsqlite.a');
+  const pinned = join(target, pinnedSqliteArchive);
+  const link = ['-o', output, legacy, pinned, '-lm'];
+  assert.deepEqual(ordinaryPinnedSqliteArguments(root, link, sqlite), [...link, sqlite.library.path]);
+  assert.deepEqual(ordinaryPinnedSqliteArguments(root, [...link, '-lsqlite3'], sqlite),
+    [...link, sqlite.library.path]);
+  const legacyOnly = ['-o', output, legacy, '-lm'];
+  assert.equal(ordinaryPinnedSqliteArguments(root, legacyOnly, sqlite), legacyOnly);
+  const stub = ['-o', 'stub.o', '-c', './' + pinnedSqliteStub];
+  assert.deepEqual(ordinaryPinnedSqliteArguments(root, stub, sqlite), ['-I' + root, ...stub]);
+});
 
 test('the closed Darwin cache planner leaves the pinned Moon split compile command to its original driver',
   {skip: process.platform !== 'darwin'}, t => {

@@ -12,6 +12,7 @@ import {nativeClientCheckpointFixture} from './native-client-checkpoint-fixture.
 import {nativePrivateHostFixture, nativeOriginalSigningFixture} from './native-private-host-fixture.mjs';
 import {nativeRuntimeReaderCustodyFixture} from './native-runtime-reader-custody-fixture.mjs';
 import {nativeCoreCCompiler} from './native-core-c-compiler.mjs';
+import {ordinaryNativeSqlitePreparation} from './native-core-pinned-sqlite.mjs';
 import {nativeProjectConfigurationFixture, nativeProjectContentCaseFixture} from './native-project-configuration-fixture.mjs';
 import {selectNativeCoreTestProfiles, nativeCoreScopedAllocationProfile, nativeCoreScopedBackingPages,
   nativeCoreFixtureBaseEnvironment, nativeCoreScopedChildEnvironment, nativeCoreScopedSavedPolicyPhases,
@@ -83,9 +84,9 @@ if (partition && !full) throw new Error('Native Core partitions require the comp
 // producer. Changing its executable PATH before the full child invalidates the
 // same release/strip test C cache. Every phase keeps the original backend,
 // environment, Moon IR, runtime allocator, package C++/stub and product flags.
-const testCompiler = full && args.lastIndexOf('--release') >
-    Math.max(args.lastIndexOf('--debug'), args.lastIndexOf('-g'))
-  ? nativeCoreCCompiler(root, namespace) : {};
+const optimizeGeneratedTests = full && args.lastIndexOf('--release') >
+    Math.max(args.lastIndexOf('--debug'), args.lastIndexOf('-g'));
+const testCompiler: NodeJS.ProcessEnv = optimizeGeneratedTests ? nativeCoreCCompiler(root, namespace) : {};
 const compilerEnvironment = {...process.env, ACTQL_TEST_NATIVE_CORE_PARTITION: undefined, ...testCompiler,
   ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE: undefined,
   ACTQL_TEST_NATIVE_FILE_RECEIPT_ROOT: undefined,
@@ -98,6 +99,24 @@ const {selection, partitionInfo} = full ? selectNativeCoreTestProfiles(root, arg
   // all original driver generations. It grants no extra test or C-build time.
   {env: compilerEnvironment, platformScope,
     partition, platformPackages, executionPackages}) : {};
+const needsClientCheckpoint = full ? !partition || nativeCoreCheckpointRequired(selection!.profiles) :
+  args.some(arg => arg.includes('platform_native/client_host'));
+const ordinaryProfiles = selection
+  ? [selection.profiles.ordinary, selection.profiles.http, selection.profiles.source]
+    .flatMap(profile => profile.args ?? [])
+  : [];
+// Checkpoint reference producers are the first ordinary children that may
+// link the fixed Journal, including in an otherwise scoped partition.
+const sqlitePlan = needsClientCheckpoint ? ['src/platform_native/client_host'] :
+  full ? (ordinaryProfiles.length ? ordinaryProfiles : undefined) : args;
+if (classification !== 'reporting' && sqlitePlan) {
+  const pinnedSqlite = ordinaryNativeSqlitePreparation(root, namespace, sqlitePlan, process.env);
+  if (pinnedSqlite) {
+    if (!optimizeGeneratedTests) Object.assign(testCompiler, nativeCoreCCompiler(root, namespace, process.env, false));
+    testCompiler.ACTQL_TEST_NATIVE_CORE_PINNED_SQLITE = pinnedSqlite;
+    Object.assign(compilerEnvironment, testCompiler);
+  }
+}
 if (platformPackages) console.log('Native Core platform scope: ' + JSON.stringify({
   mode: platformScope, graphSha256: platformPackages.graphSha256,
   commonPackages: platformPackages.common.length, importerPackages: platformPackages.importers.length,
@@ -130,8 +149,7 @@ const originalSigning = requiresFixture('src/platform_native/signature')
   ? nativeOriginalSigningFixture(namespace) : {};
 const processRegion = requiresFixture('src/platform_native/host_bootstrap')
   ? nativeProcessRegionFixture(namespace) : {};
-const clientCheckpoint = (full ? !partition || nativeCoreCheckpointRequired(selection!.profiles) :
-  args.some(arg => arg.includes('platform_native/client_host')))
+const clientCheckpoint = needsClientCheckpoint
   // Match optimization, debug and warning modes before the original producers
   // populate the cache. Changing the mode afterwards invalidates their Core
   // dependencies even when the physical test source has not changed.
