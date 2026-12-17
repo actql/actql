@@ -18,6 +18,7 @@ import {buildConnectorAuthoring} from './build-connector-authoring.mjs';
 import {authoringBinPath, authoringToolkitPath} from './connector-authoring-toolkit.mjs';
 import {inventory, unpack} from './package-release.mjs';
 import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
+import {stagePreparedMoonDependencies} from './fixtures/prepared-moon-dependencies.mjs';
 
 import type {ExternalLocalNodePackageInputs} from './local-node-package-inputs.mjs';
 
@@ -50,12 +51,14 @@ export async function verifyExternalAuthoringPayload(packageRoot: string, expect
 }
 
 // Called by the composed Host package's ordinary npm prepack lifecycle.
-export async function buildExternalInstalledFixture({coreRoot, hostRoot, providers}: {
+export async function buildExternalInstalledFixture({coreRoot, hostRoot, providers, dependencies}: {
   coreRoot: string; hostRoot: string; providers: readonly BuiltProvider[];
+  dependencies: ReturnType<typeof stagePreparedMoonDependencies>;
 }) {
   const inputs = resolveConnectorBuildInputs({target: 'js',
     modules: [{namespace: 'actql/actql', version: '0.0.1', root: coreRoot},
       {namespace: 'fixture/installed_host', version: '0.0.1', root: hostRoot},
+      ...dependencies,
       ...providers.map(({name, root}) => ({namespace: `fixture/${name}`, version: '0.0.1', root}))],
     host: 'fixture/installed_host',
     connectors: providers.map(({name}) => ({name, module: `fixture/${name}`,
@@ -138,8 +141,9 @@ async function acceptance() {
   await writeFile(join(hostRoot, 'moon.mod'),
     'name = "fixture/installed_host"\nversion = "0.0.1"\nsource = "src"\nsupported_targets = "js"\n' +
     'import {\n  "actql/actql@0.0.1",\n' + providers.map(entry => `  "fixture/${entry.name}@0.0.1",\n`).join('') + '}\n');
+  const dependencies = stagePreparedMoonDependencies(repository, scratch.path);
   await writeFile(join(scratch.path, 'moon.work'), 'members = [\n' +
-    [coreRoot, hostRoot, ...providers.map(entry => entry.root!)]
+    [coreRoot, hostRoot, ...providers.map(entry => entry.root!), ...dependencies.map(({root}) => root)]
       .map(path => `  ${JSON.stringify(relative(scratch.path, path))},\n`).join('') + ']\n');
   run(process.execPath, [join(coreRoot, 'scripts/build-sdk-package.mjs'), '--prepare'], coreRoot, environment);
   const destination = join(hostRoot, 'distribution'); await mkdir(destination);
@@ -151,7 +155,7 @@ async function acceptance() {
   }
   manifest.scripts = {prepack: 'node build.mjs'};
   await writeFile(join(destination, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
-  const options = {coreRoot, hostRoot, providers: providers.map(({name, root}) => ({name, root}))};
+  const options = {coreRoot, hostRoot, dependencies, providers: providers.map(({name, root}) => ({name, root}))};
   await writeFile(join(destination, 'build.mjs'),
     `import {buildExternalInstalledFixture} from ${JSON.stringify(pathToFileURL(join(coreRoot, 'scripts/test-packed-external-installed.mjs')).href)};\n` +
     `await buildExternalInstalledFixture(${JSON.stringify(options)});\n`);

@@ -16,6 +16,7 @@ import {createHash} from 'node:crypto';
 import './local-node-declared-exports.test.mjs';
 import './external-installed-helper-types.test.mjs';
 import {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
+import {stagePreparedMoonDependencies} from './fixtures/prepared-moon-dependencies.mjs';
 import {checkNodeAssembly} from './connector-node-bundles.mjs';
 import {localNodePackageInputs,
   type ExternalLocalNodePackageInputs} from './local-node-package-inputs.mjs';
@@ -83,6 +84,7 @@ function fixture(t: TestContext, {collision = false, adapterImport, deferAdapter
   const inputs = resolveConnectorBuildInputs({target: 'js',
     modules: [{namespace: 'actql/actql', version: '0.0.1', root: repository},
       {namespace: 'fixture/installed_host', version: '0.0.1', root: host},
+      ...stagePreparedMoonDependencies(repository, root),
       ...providers.map(entry => ({namespace: `fixture/external_${entry.role}`, version: '0.0.1', root: entry.root}))],
     host: 'fixture/installed_host', connectors: providers.map(entry => ({name: entry.name,
       module: `fixture/external_${entry.role}`, directory: `src/connectors/${entry.name}`}))});
