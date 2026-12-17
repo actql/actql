@@ -62,6 +62,7 @@ test "existing-only adoption rejects invalid input before acquiring an Adoption 
 }
 
 ///|
+#cfg(target="native")
 test "existing-only adoption retains the actual rejected private Root without admitting it" {
   let broad = @env.get_env_var("ACTQL_TEST_NATIVE_BROAD_ROOT").unwrap()
   let failed = adoption_open_refusal(

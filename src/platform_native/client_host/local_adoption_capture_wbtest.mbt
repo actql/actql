@@ -55,8 +55,29 @@ fn adoption_capture_test_seed(
 }
 
 ///|
+#cfg(target="native")
+fn assert_adoption_capture_journal_not_opened(
+  capture : NativeLocalAdoptionCapture,
+) -> Unit raise {
+  assert_true(
+    capture.capture_journal(local_journal_test_library(), 100.0, 8, 8388608L)
+    is Err(AdoptionNotOpened),
+  )
+}
+
+///|
+// The Native entry evaluates a legacy Library before reaching this shared gate.
+#cfg(target="js")
+fn assert_adoption_capture_journal_not_opened(
+  capture : NativeLocalAdoptionCapture,
+) -> Unit raise {
+  assert_true(capture.journal_capture_session() is Err(AdoptionNotOpened))
+}
+
+///|
 test "adoption capture snapshots bounded input before I/O and abandonment never opens a Host" {
-  let input = adoption_capture_test_input("adoption-capture-not-opened")
+  let path = private_host_test_directory()
+  let input = adoption_capture_test_input("adoption-capture-not-opened", path~)
   let capture = adoption_capture_test_retain(
     prepare_native_local_existing_adoption_capture(input, epoch_test_crypto()).unwrap(),
   )
@@ -69,13 +90,10 @@ test "adoption capture snapshots bounded input before I/O and abandonment never 
     capture.original.source_root is None && capture.original.lock is None,
   )
   assert_true(capture.check_current().issue() is Some(AdoptionNotOpened))
-  assert_true(
-    capture.capture_journal(local_journal_test_library(), 100.0, 8, 8388608L)
-    is Err(AdoptionNotOpened),
-  )
+  assert_adoption_capture_journal_not_opened(capture)
   adoption_capture_test_close(capture)
   assert_true(capture.open().issue() is Some(AdoptionCaptureClosed))
-  let root = @filesystem.open_private_root(input.parent_path).unwrap()
+  let root = open_private_host_test_root(path~)
   assert_true(root.inspect_directory(input.state_name).unwrap() is None)
   root.close().unwrap()
   let excessive = {
