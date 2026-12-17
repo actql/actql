@@ -101,14 +101,14 @@ const {selection, partitionInfo} = full ? selectNativeCoreTestProfiles(root, arg
     partition, platformPackages, executionPackages}) : {};
 const needsClientCheckpoint = full ? !partition || nativeCoreCheckpointRequired(selection!.profiles) :
   args.some(arg => arg.includes('platform_native/client_host'));
-const ordinaryProfiles = selection
+const ordinaryPaths = selection
   ? [selection.profiles.ordinary, selection.profiles.http, selection.profiles.source]
-    .flatMap(profile => profile.args ?? [])
+    .flatMap(profile => profile.args?.slice(args.length) ?? [])
   : [];
 // Checkpoint reference producers are the first ordinary children that may
 // link the fixed Journal, including in an otherwise scoped partition.
-const sqlitePlan = needsClientCheckpoint ? ['src/platform_native/client_host'] :
-  full ? (ordinaryProfiles.length ? ordinaryProfiles : undefined) : args;
+const sqlitePlan = needsClientCheckpoint ? (full ? [...args, 'src/platform_native/client_host'] : args) :
+  full ? (ordinaryPaths.length ? [...args, ...ordinaryPaths] : undefined) : args;
 if (classification !== 'reporting' && sqlitePlan) {
   const pinnedSqlite = ordinaryNativeSqlitePreparation(root, namespace, sqlitePlan, process.env);
   if (pinnedSqlite) {
