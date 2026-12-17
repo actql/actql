@@ -205,16 +205,22 @@ test "Effect original Plan projection holds its variant through every admitted c
   let mut calls = 0
   let mut valid = true
   let held = native_effect_plan_projection_hold_bytes
+  let managed_placement = @resources.has_managed_allocator_placement()
   let funded = capture_native_effect_run_plan_original(
     prepared,
     allowed,
     definition,
     observation,
     before_construction=Some((r, e, raw) => {
+      let raw_matches_target = if managed_placement {
+        raw > 0L
+      } else {
+        raw == 0L
+      }
       valid = valid &&
         r >= held &&
         e >= r &&
-        raw > 0L &&
+        raw_matches_target &&
         (calls != 0 || (r == held && e == held))
       calls += 1
       Ok(())

@@ -82,6 +82,10 @@ test "Native Run Definition raw backing follows the admitted inner shape" {
   ).unwrap()
   assert_eq(shaped.0, scan.0)
   assert_true(shaped.1 > scan.1)
-  assert_true(shaped.2 > scan.2)
-  assert_true(more_key_text.2 > shaped.2)
+  if @resources.has_managed_allocator_placement() {
+    assert_true(shaped.2 > scan.2)
+    assert_true(more_key_text.2 > shaped.2)
+  } else {
+    assert_eq((scan.2, shaped.2, more_key_text.2), (0L, 0L, 0L))
+  }
 }
