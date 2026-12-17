@@ -76,20 +76,29 @@ import {
 import {
   "actql/actql/publication_payload" @payload,
   "actql/actql/platform_local/journal_sqlite" @local_journal,
-  "moonbitlang/core/async",
   "moonbitlang/core/json",
+} for "wbtest"
+
+#cfg(target="native")
+import {
+  "moonbitlang/core/async",
 } for "wbtest"
 
 options(
   "native-stub": [ "local_journal_shim.c" ],
   targets: {
+    "journal_metadata_original_read_physical_scoped_wbtest.mbt": [ "native" ],
+    "local_account_construction_original_read_wbtest.mbt": [ "native" ],
     "local_adoption_binding_native.mbt": [ "native" ],
     "local_adoption_binding_roots_native.mbt": [ "native" ],
+    "local_effect_run_policy_wbtest.mbt": [ "native" ],
     "local_journal_capture_roots_native.mbt": [ "native" ],
     "local_packaged_component_native.mbt": [ "native" ],
     "local_packaged_component_js.mbt": [ "js" ],
     "local_journal_legacy_receiver_native.mbt": [ "native" ],
     "local_journal_legacy_receiver_js.mbt": [ "js" ],
+    "local_run_policy_operation_wbtest.mbt": [ "native" ],
+    "local_saved_policy_canonical_wbtest.mbt": [ "native" ],
     "local_store_operation_bridge_native.mbt": [ "native" ],
     "local_store_operation_bridge_js.mbt": [ "js" ],
     "submission_name_inventory_native.mbt": [ "native" ],
