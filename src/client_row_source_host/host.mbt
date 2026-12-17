@@ -1308,21 +1308,64 @@ pub fn retain_row_capture_task(
   dag : @strategy.CapturedDAG,
   task : Int32,
 ) -> Result[Unit, RowHostIssue] {
+  transfer_row_capture_task(capture, dag, task, pending=false)
+}
+
+///|
+/// Complete the checked pending acquisition with the original RowRun's
+/// holding. On refusal the allocation stays with the RowRun for cleanup.
+pub fn complete_row_capture_task(
+  capture : RowSourceCapture,
+  dag : @strategy.CapturedDAG,
+  task : Int32,
+) -> Result[Unit, RowHostIssue] {
+  transfer_row_capture_task(capture, dag, task, pending=true)
+}
+
+///|
+fn transfer_row_capture_task(
+  capture : RowSourceCapture,
+  dag : @strategy.CapturedDAG,
+  task : Int32,
+  pending~ : Bool,
+) -> Result[Unit, RowHostIssue] {
   let run = capture.run
   guard !run.closed &&
     run.physical is Some(physical) &&
     physical.holding is Some(holding) &&
     physical.dag is None &&
-    physical_equal(physical.ledger, @strategy.captured_dag_ledger(dag)) &&
-    @strategy.captured_task_source_matches(dag, task, capture.source) else {
+    physical_equal(physical.ledger, @strategy.captured_dag_ledger(dag)) else {
     return Err(Physical(ForeignOwner))
   }
-  match
-    @strategy.retain_captured_task_allocation(dag, task, holding, release_confirmed=fn() {
-      run.closed
-    }) {
-    Ok(_) => ()
-    Err(issue) => return Err(Physical(issue))
+  let release_confirmed = () => run.closed
+  if pending {
+    match
+      @strategy.complete_captured_acquisition(
+        dag,
+        task,
+        capture.source,
+        holding,
+        release_confirmed~,
+      ) {
+      Ok(_) => ()
+      Err(Physical(issue)) => return Err(Physical(issue))
+      Err(ForeignCapture) => return Err(Physical(ForeignOwner))
+      Err(_) => return Err(InvalidState)
+    }
+  } else {
+    if !@strategy.captured_task_source_matches(dag, task, capture.source) {
+      return Err(Physical(ForeignOwner))
+    }
+    match
+      @strategy.retain_captured_task_allocation(
+        dag,
+        task,
+        holding,
+        release_confirmed~,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(Physical(issue))
+    }
   }
   physical.dag = Some((dag, task))
   physical.holding = None
