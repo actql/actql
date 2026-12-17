@@ -234,7 +234,9 @@ fn native_cold_plan_view_input(
   let working = (retained, execution, raw) => {
     // Preserve the original Owner's malformed-quote refusal, including its
     // original cause/current/cleanup observation, rather than normalizing it.
-    if retained < 0L || execution < 0L || raw <= 0L {
+    if retained < 0L ||
+      execution < 0L ||
+      !@resources.valid_working_placement(raw) {
       return reserve(retained, execution, raw)
     }
     let peak = Int64::max(retained, execution)
