@@ -51,7 +51,7 @@ test "saved target binds delegated Effect to the original reviewer claims and ex
     )
     is Err(@authorization.UnresolvedDelegation),
   )
-  let bound = bind_saved_effect_target_authorization(
+  let bound = @host.bind_client_saved_effect_target_authorization(
     account,
     tuple,
     preview,
@@ -101,7 +101,7 @@ test "saved target binds delegated Effect to the original reviewer claims and ex
     ),
   )
   assert_true(
-    bind_saved_effect_target_authorization(
+    @host.bind_client_saved_effect_target_authorization(
       account,
       tuple,
       preview,
@@ -113,7 +113,7 @@ test "saved target binds delegated Effect to the original reviewer claims and ex
     is Err(@authorization.ForeignDecision),
   )
   assert_true(
-    bind_saved_effect_target_authorization(
+    @host.bind_client_saved_effect_target_authorization(
       account,
       tuple,
       preview,
@@ -129,7 +129,7 @@ test "saved target binds delegated Effect to the original reviewer claims and ex
     native_checkpoint_limits(),
   ).unwrap()
   assert_true(
-    bind_saved_effect_target_authorization(
+    @host.bind_client_saved_effect_target_authorization(
       account,
       tuple,
       preview,
@@ -141,7 +141,7 @@ test "saved target binds delegated Effect to the original reviewer claims and ex
     is Err(@authorization.ForeignDecision),
   )
   assert_true(
-    bind_saved_effect_target_authorization(
+    @host.bind_client_saved_effect_target_authorization(
       saved_effect_target_account_fixture(target=None),
       tuple,
       preview,

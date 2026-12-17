@@ -87,6 +87,22 @@ test "initial Reviewer joins actual machine actor and initialized public key wit
   let current = installed.current()
   let identity = installed.reviewer
   let public_cid = original.public_key().unwrap().cid()
+  let selected : NativeLocalCheckpointReviewerSelection = {
+    principal: "machine-user",
+    connection: "cli",
+    reviewer_id: Some("machine-user"),
+    key_id: Some(public_cid),
+  }
+  assert_true(installed.matches_registration(selected))
+  for
+    other in [
+      { ..selected, principal: "other-user", },
+      { ..selected, connection: "other-cli", },
+      { ..selected, reviewer_id: Some("other-reviewer"), },
+      { ..selected, key_id: Some("other-key"), },
+    ] {
+    assert_false(installed.matches_registration(other))
+  }
   let read_denied = host.authorize({
       principal: "machine-user",
       connection: "cli",
