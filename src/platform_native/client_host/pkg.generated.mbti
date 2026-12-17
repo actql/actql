@@ -208,15 +208,17 @@ pub fn native_client_submitted_run_request(NativeClientSubmittedRunAdmission) ->
 
 pub fn native_client_values_work_failure_issue(NativeClientValuesWorkFailure) -> NativeClientValuesWorkIssue
 
-pub fn native_local_check_environment_selection(String) -> (String, String) raise NativeLocalOperatorSettingsIssue
+pub fn native_local_adoption_roots_registrar() -> (() -> Unit)?
 
-pub fn native_local_control_roots_registrar() -> NativeLocalControlRootsRegistrar?
+pub fn native_local_check_environment_selection(String) -> (String, String) raise NativeLocalOperatorSettingsIssue
 
 pub fn native_local_effect_file_create_preview_row(@json.Json, @json.Json, (String, String, String, String), String, @checkpoint_runtime.WireLimits) -> Result[(@json.Json, String), Unit]
 
 pub fn native_local_effect_file_insert_request_wire(String, String, String, @canonical_json.CanonicalValue, Int32, Int32, Int32, ordered_target~ : @canonical_json.CanonicalValue?) -> Result[String, Unit]
 
 pub fn native_local_effect_file_request_wire(String, String, @canonical_json.CanonicalValue, @canonical_json.CanonicalValue?, @canonical_json.CanonicalValue, String, Int32, Int32, Int32) -> Result[String, Unit]
+
+pub fn native_local_journal_roots_registrar() -> (() -> Unit)?
 
 pub fn native_local_operator_settings_cursor(((Int64, Int64) -> Bool)?, String, max_input_bytes? : Int32, max_nodes? : Int32) -> @decode_core.Cursor raise NativeLocalOperatorSettingsIssue
 
@@ -1215,11 +1217,6 @@ pub(all) struct NativeLocalCompiledRunSelection {
   request : @run_publication_host.ClientRequestIdentity
   namespace_id : String
   result_policy : NativeLocalCompiledRunPolicy
-}
-
-pub(all) struct NativeLocalControlRootsRegistrar {
-  journal_capture : () -> Unit
-  adoption_binding : () -> Unit
 }
 
 type NativeLocalCooperativeResidentSourceInstallation
