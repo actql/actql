@@ -16,7 +16,7 @@ import {
 }
 
 // Values
-pub fn native_ordered_target_capture_initial_capacity(NativeRelationFilePreparedProvider, Int) -> @execution_relation.ExecutionCapacity?
+pub fn native_ordered_target_capture_initial_capacity(NativeRelationFilePreparedProvider, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn native_ordered_target_capture_selector_valid(NativeRelationFilePreparedProvider, String) -> Bool
 
@@ -28,11 +28,11 @@ pub fn native_relation_file_caller_preparation_inventory(NativeRelationFileSelec
 
 pub fn native_relation_file_capture_limits(@client_row_source_host.RowDeclaration, @query_planning.QueryRequirement, @client_row_source_host.RowAcquisition, NativeRelationFileSelection, NativeRelationFileLimits) -> Result[@physical_resources.LedgerLimits, NativeRelationFileIssue]
 
-pub fn native_relation_file_content_construction_inventory(NativeRelationFilePreparedProvider, Int) -> @execution_relation.PreparationRepresentationUnits?
+pub fn native_relation_file_content_construction_inventory(NativeRelationFilePreparedProvider, Int32) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn native_relation_file_delete_target_io_capacity(NativeRelationFilePreparedProvider) -> @execution_relation.ExecutionCapacity?
 
-pub fn native_relation_file_delete_target_read_io_capacity(NativeRelationFilePreparedProvider, response_bytes? : Int?, ordered_wire_utf16? : Int?) -> @execution_relation.ExecutionCapacity?
+pub fn native_relation_file_delete_target_read_io_capacity(NativeRelationFilePreparedProvider, response_bytes? : Int32?, ordered_wire_utf16? : Int32?) -> @execution_relation.ExecutionCapacity?
 
 pub fn native_relation_file_input_capture_limits(@client_row_source_host.RowDeclaration, @client_row_source_host.RowInputAcquisition, NativeRelationFileSelection, NativeRelationFileLimits) -> Result[@physical_resources.LedgerLimits, NativeRelationFileIssue]
 
@@ -40,19 +40,19 @@ pub fn native_relation_file_input_valid(NativeRelationFileSelection, NativeRelat
 
 pub fn native_relation_file_listing_construction_inventory(NativeRelationFilePreparedProvider) -> @execution_relation.PreparationRepresentationUnits?
 
-pub fn native_relation_file_ordered_target_construction(NativeRelationFilePreparedProvider, Int, String, NativeRelationFileTargetMutation, Int?) -> (@execution_relation.ExecutionCapacity, Int64)?
+pub fn native_relation_file_ordered_target_construction(NativeRelationFilePreparedProvider, Int32, String, NativeRelationFileTargetMutation, Int32?) -> (@execution_relation.ExecutionCapacity, Int64)?
 
 pub fn native_relation_file_provider_capacity(@client_row_source_host.RowDeclaration, NativeRelationFileSelection, NativeRelationFileLimits) -> Result[@execution_relation.ExecutionCapacity, NativeRelationFileIssue]
 
-pub fn native_relation_file_target_delete_construction(NativeRelationFilePreparedProvider, Int) -> (@execution_relation.ExecutionCapacity, Int64)?
+pub fn native_relation_file_target_delete_construction(NativeRelationFilePreparedProvider, Int32) -> (@execution_relation.ExecutionCapacity, Int64)?
 
-pub fn native_relation_file_target_insert_construction(NativeRelationFilePreparedProvider, Int?, String?) -> (@execution_relation.ExecutionCapacity, Int64)?
+pub fn native_relation_file_target_insert_construction(NativeRelationFilePreparedProvider, Int32?, String?) -> (@execution_relation.ExecutionCapacity, Int64)?
 
-pub fn native_relation_file_target_io_capacity(NativeRelationFilePreparedProvider, Int) -> @execution_relation.ExecutionCapacity?
+pub fn native_relation_file_target_io_capacity(NativeRelationFilePreparedProvider, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn native_relation_file_target_read_io_capacity(NativeRelationFilePreparedProvider, Int, response_bytes? : Int?, ordered_wire_utf16? : Int?) -> @execution_relation.ExecutionCapacity?
+pub fn native_relation_file_target_read_io_capacity(NativeRelationFilePreparedProvider, Int32, response_bytes? : Int32?, ordered_wire_utf16? : Int32?) -> @execution_relation.ExecutionCapacity?
 
-pub fn native_relation_file_target_update_construction(NativeRelationFilePreparedProvider, Int, Int, String) -> (@execution_relation.ExecutionCapacity, Int64)?
+pub fn native_relation_file_target_update_construction(NativeRelationFilePreparedProvider, Int32, Int32, String) -> (@execution_relation.ExecutionCapacity, Int64)?
 
 pub fn prepare_native_managed_relation_file_input_capture(@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaRetainedExecution, @client_row_source_host.RowDeclaration, @client_local_host.ClientInstalledSourceRead, @client_local_host.ClientInstalledWholeSourceCapacity, @execution_relation.ExecutionCapacity, String, NativeRelationFileSelection, NativeRelationFileLimits, prepared_provider? : NativeRelationFilePreparedProvider?) -> Result[NativeRelationFileCapture, NativeRelationFileFailure]
 
@@ -66,9 +66,9 @@ pub fn prepare_native_managed_relation_file_query_listing_capture(@installed_are
 
 pub fn prepare_native_relation_file_capture(@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaRetainedExecution, @client_row_source_host.RowDeclaration, @query_planning.QueryRequirement, @client_row_source_host.RowAcquisition, String, NativeRelationFileSelection, NativeRelationFileLimits) -> Result[NativeRelationFileCapture, NativeRelationFileFailure]
 
-pub fn prepare_native_relation_file_content_input(@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientKeyedAcquisition, @run_publication_host.ClientKeyedRequest, @publication_store.Store, NativeRelationFileListingFields, String, String, @value_admission.ReferenceLimits, Int, () -> Int64, () -> String, (@value_admission.ReferenceValue) -> String?, read_profile? : NativeRelationFileKeyedReadProfile?) -> Result[NativeRelationFileContentInput, NativeRelationFileIssue]
+pub fn prepare_native_relation_file_content_input(@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientKeyedAcquisition, @run_publication_host.ClientKeyedRequest, @publication_store.Store, NativeRelationFileListingFields, String, String, @value_admission.ReferenceLimits, Int32, () -> Int64, () -> String, (@value_admission.ReferenceValue) -> String?, read_profile? : NativeRelationFileKeyedReadProfile?) -> Result[NativeRelationFileContentInput, NativeRelationFileIssue]
 
-pub fn prepare_native_relation_file_delete_target_observation(NativeRelationFilePreparedProvider, String, (Int) -> Bool) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
+pub fn prepare_native_relation_file_delete_target_observation(NativeRelationFilePreparedProvider, String, (Int32) -> Bool) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
 
 pub fn prepare_native_relation_file_input_capture(@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaRetainedExecution, @client_row_source_host.RowDeclaration, @client_row_source_host.RowInputAcquisition, String, NativeRelationFileSelection, NativeRelationFileLimits) -> Result[NativeRelationFileCapture, NativeRelationFileFailure]
 
@@ -76,19 +76,19 @@ pub fn prepare_native_relation_file_keyed_read_profile(@client_row_source_host.R
 
 pub fn prepare_native_relation_file_listing_provider(@client_row_source_host.RowDeclaration, String, NativeRelationFilePreparedProvider, NativeRelationFileListingFields, @value_admission.ReferenceIssuer, (String) -> Result[@value_admission.CheckedValue, NativeRelationFileIssue], now_ms? : (() -> Int64)?) -> Result[NativeRelationFileListingProvider, NativeRelationFileIssue]
 
-pub fn prepare_native_relation_file_ordered_target_io(NativeRelationFilePreparedProvider, Array[String], String, NativeRelationFileTargetMutation, (Int) -> Bool, predecessor? : NativeRelationFileReplacementAck?) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
+pub fn prepare_native_relation_file_ordered_target_io(NativeRelationFilePreparedProvider, Array[String], String, NativeRelationFileTargetMutation, (Int32) -> Bool, predecessor? : NativeRelationFileReplacementAck?) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
 
 pub fn prepare_native_relation_file_provider(@client_row_source_host.RowDeclaration, NativeRelationFileSelection, NativeRelationFileLimits, response_measured? : Bool, ordered_fields? : Array[String]?) -> Result[NativeRelationFilePreparedProvider, NativeRelationFileIssue]
 
-pub fn prepare_native_relation_file_target_delete_io(NativeRelationFilePreparedProvider, String, String, String, (Int) -> Bool, predecessor? : NativeRelationFileReplacementAck?) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
+pub fn prepare_native_relation_file_target_delete_io(NativeRelationFilePreparedProvider, String, String, String, (Int32) -> Bool, predecessor? : NativeRelationFileReplacementAck?) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
 
-pub fn prepare_native_relation_file_target_insert_io(NativeRelationFilePreparedProvider, String, String, String, (Int) -> Bool, predecessor? : NativeRelationFileReplacementAck?) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
+pub fn prepare_native_relation_file_target_insert_io(NativeRelationFilePreparedProvider, String, String, String, (Int32) -> Bool, predecessor? : NativeRelationFileReplacementAck?) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
 
-pub fn prepare_native_relation_file_target_io(NativeRelationFilePreparedProvider, Array[String], String, update? : (String, String, String)?, predecessor? : NativeRelationFileReplacementAck?, before_response? : ((Int) -> Bool)?) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
+pub fn prepare_native_relation_file_target_io(NativeRelationFilePreparedProvider, Array[String], String, update? : (String, String, String)?, predecessor? : NativeRelationFileReplacementAck?, before_response? : ((Int32) -> Bool)?) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
 
-pub fn prepare_native_relation_file_target_update_io(NativeRelationFilePreparedProvider, Array[String], String, (String, String, String), (Int) -> Bool, predecessor? : NativeRelationFileReplacementAck?) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
+pub fn prepare_native_relation_file_target_update_io(NativeRelationFilePreparedProvider, Array[String], String, (String, String, String), (Int32) -> Bool, predecessor? : NativeRelationFileReplacementAck?) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
 
-pub fn project_native_relation_file_content_bytes(NativeRelationFilePreparedProvider, @client_row_source_host.RelationDocument, NativeRelationFileListingFields, String, String, String, Int) -> Result[(String, Bytes), NativeRelationFileIssue]
+pub fn project_native_relation_file_content_bytes(NativeRelationFilePreparedProvider, @client_row_source_host.RelationDocument, NativeRelationFileListingFields, String, String, String, Int32) -> Result[(String, Bytes), NativeRelationFileIssue]
 
 pub fn project_native_relation_file_listing_page(NativeRelationFilePreparedProvider, @client_row_source_host.RelationDocument, NativeRelationFileListingFields, (String) -> Result[@value_admission.CheckedValue, NativeRelationFileIssue]) -> Result[Bytes, NativeRelationFileIssue]
 
@@ -96,19 +96,19 @@ pub fn project_native_relation_file_listing_page(NativeRelationFilePreparedProvi
 
 // Types and methods
 type NativeRelationFileCapture
-pub fn NativeRelationFileCapture::advance(Self, Int) -> Result[Bool, NativeRelationFileFailure]
-pub fn NativeRelationFileCapture::advance_listing(Self, Int, Int64) -> Result[Bool, NativeRelationFileFailure]
+pub fn NativeRelationFileCapture::advance(Self, Int32) -> Result[Bool, NativeRelationFileFailure]
+pub fn NativeRelationFileCapture::advance_listing(Self, Int32, Int64) -> Result[Bool, NativeRelationFileFailure]
 pub fn NativeRelationFileCapture::bind_lookup_raw_retention(Self, @run_publication.PublicationContract) -> Result[Unit, NativeRelationFileIssue]
 pub fn NativeRelationFileCapture::capture(Self) -> Result[@client_row_source_host.RowSourceCapture, NativeRelationFileIssue]
 pub fn NativeRelationFileCapture::close(Self) -> Result[Bool, NativeRelationFileIssue]
-pub fn NativeRelationFileCapture::close_with_input_cleanup(Self, Int) -> Result[Bool, NativeRelationFileIssue]
+pub fn NativeRelationFileCapture::close_with_input_cleanup(Self, Int32) -> Result[Bool, NativeRelationFileIssue]
 pub fn NativeRelationFileCapture::complete_keyed_content_page(Self, @client_row_source_host.RelationDocument, Bytes) -> Result[Unit, NativeRelationFileFailure]
 pub fn NativeRelationFileCapture::keyed_capture(Self) -> Result[@client_row_source_host.RowKeyedSourceCapture, NativeRelationFileIssue]
 pub fn NativeRelationFileCapture::keyed_captured_page_matches(Self, @run_publication_host.ClientKeyedNativeCapturedPage, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph) -> Bool
 pub fn NativeRelationFileCapture::keyed_content_document(Self) -> Result[@client_row_source_host.RelationDocument, NativeRelationFileIssue]
 pub fn NativeRelationFileCapture::keyed_raw_response(Self) -> Result[@run_publication_host.ClientKeyedNativeRawResponse, NativeRelationFileIssue]
-pub fn NativeRelationFileCapture::keyed_raw_snapshot_identity(Self) -> Result[(String, Int), NativeRelationFileIssue]
-pub fn NativeRelationFileCapture::prepare_keyed_page_original(Self, Int, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int, Int, Int, Int, Int) -> Result[@run_publication_host.ClientKeyedNativeCapturedPage, NativeRelationFileFailure]
+pub fn NativeRelationFileCapture::keyed_raw_snapshot_identity(Self) -> Result[(String, Int32), NativeRelationFileIssue]
+pub fn NativeRelationFileCapture::prepare_keyed_page_original(Self, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32, Int32, Int32, Int32) -> Result[@run_publication_host.ClientKeyedNativeCapturedPage, NativeRelationFileFailure]
 pub fn NativeRelationFileCapture::transport_finished(Self) -> Bool
 
 type NativeRelationFileContentInput
@@ -141,9 +141,9 @@ pub fn NativeRelationFileKeyedReadProfile::physical_source_body(Self) -> (String
 
 pub(all) struct NativeRelationFileLimits {
   page : @client_row_source_host.RowPageLimits
-  max_work : Int
-  chunk_bytes : Int
-  diagnostic_ceiling : Int
+  max_work : Int32
+  chunk_bytes : Int32
+  diagnostic_ceiling : Int32
 }
 
 pub(all) struct NativeRelationFileListingFields {
