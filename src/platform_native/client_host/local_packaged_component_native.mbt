@@ -17,8 +17,6 @@ extern "C" fn local_runtime_bind_command_member(
 ) -> Bool = "actql_native_client_bind_component_runtime"
 
 ///|
-let local_runtime_command_members : LocalRuntimeCommandMembers? = Some({
-  available: native_runtime_command_original_available,
-  read_current: local_runtime_member_read_current,
-  bind: local_runtime_bind_command_member,
-})
+fn local_runtime_has_command_members() -> Bool {
+  true
+}

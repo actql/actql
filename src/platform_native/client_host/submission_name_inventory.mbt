@@ -1,17 +1,7 @@
 ///|
-priv struct LegacySubmittedNameCatalog {
-  install : (@sqlite.Database) -> Bool
-  schema : (@sqlite.Database) -> Int32
-  census : (@sqlite.Database) -> Int64
-}
-
-///|
 fn submission_name_install_ffi(database : @sqlite.Database) -> Bool {
-  guard !database.uses_pinned_local_journal() &&
-    legacy_submitted_name_catalog is Some(catalog) else {
-    return false
-  }
-  (catalog.install)(database)
+  !database.uses_pinned_local_journal() &&
+  install_legacy_submission_names(database)
 }
 
 ///|
@@ -19,8 +9,7 @@ fn submission_name_schema_ffi(database : @sqlite.Database) -> Int32 {
   if database.pinned_submitted_name_schema() is Some(observed) {
     return observed.unwrap_or(-1)
   }
-  guard legacy_submitted_name_catalog is Some(catalog) else { return -1 }
-  (catalog.schema)(database)
+  observe_legacy_submission_name_schema(database)
 }
 
 ///|
@@ -28,8 +17,7 @@ fn submission_name_census_ffi(database : @sqlite.Database) -> Int64 {
   if database.pinned_submitted_name_census() is Some(observed) {
     return observed.unwrap_or(-1L)
   }
-  guard legacy_submitted_name_catalog is Some(catalog) else { return -1L }
-  (catalog.census)(database)
+  observe_legacy_submission_name_census(database)
 }
 
 ///|

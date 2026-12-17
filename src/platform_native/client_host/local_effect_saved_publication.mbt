@@ -242,10 +242,7 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
             output.val = Some(value)
             Ok(())
           }
-          Err(issue) => {
-            self.issue = Some(issue)
-            Err(Journal(issue))
-          }
+          Err(issue) => Err(Journal(issue))
         }
       })
       match captured {

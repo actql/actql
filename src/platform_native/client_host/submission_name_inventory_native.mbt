@@ -19,14 +19,16 @@ extern "C" fn legacy_submission_name_census_ffi(
 ) -> Int64 = "actql_native_client_submission_name_census"
 
 ///|
-let legacy_submitted_name_catalog : LegacySubmittedNameCatalog? = Some({
-  install: database => {
-    legacy_submission_name_install_ffi(database.legacy_fixture_database())
-  },
-  schema: database => {
-    legacy_submission_name_schema_ffi(database.legacy_fixture_database())
-  },
-  census: database => {
-    legacy_submission_name_census_ffi(database.legacy_fixture_database())
-  },
-})
+fn install_legacy_submission_names(database : @sqlite.Database) -> Bool {
+  legacy_submission_name_install_ffi(database.legacy_fixture_database())
+}
+
+///|
+fn observe_legacy_submission_name_schema(database : @sqlite.Database) -> Int32 {
+  legacy_submission_name_schema_ffi(database.legacy_fixture_database())
+}
+
+///|
+fn observe_legacy_submission_name_census(database : @sqlite.Database) -> Int64 {
+  legacy_submission_name_census_ffi(database.legacy_fixture_database())
+}
