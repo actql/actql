@@ -123,7 +123,9 @@ const workflow = parse(readFileSync(new URL('../.github/workflows/ci.yml',
   import.meta.url), 'utf8')) as {jobs: Record<string, WorkflowJob>};
 const coreStep = workflow.jobs['core-darwin'].steps.find(step => step.name === 'Test common core')!;
 
-const preparationProfiles = (ordinary: string[] = [], scoped: {source: string; index: number}[] = []) => ({
+const preparationProfiles = (
+  ordinary: string[] = [], scoped: {source: string; index: number}[] = [],
+): Pick<CompilerSelection['profiles'], 'ordinary' | 'http' | 'source' | 'scoped'> => ({
   ordinary: {args: ordinary.length ? ['--release', ...ordinary] : null, cases: ordinary.length},
   http: {args: null, cases: 0}, source: {args: null, cases: 0},
   scoped: {args: scoped.length ? scoped.map(test => test.source) : null, cases: scoped.length, tests: scoped},
