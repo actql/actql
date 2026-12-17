@@ -46,6 +46,7 @@ fn reviewer_signing_scope_installation_count(
 // Real private Root, authenticated installation journal and public PEM original;
 // the descriptor contains no private key. This fixture covers the key side
 // only, not a fabricated paired capture or a successful signing operation.
+#cfg(target="native")
 fn reviewer_signing_scope_key_fixture(
   name : String,
 ) -> (NativeLocalHostConnection, NativeLocalSigningKeyOriginal) raise {

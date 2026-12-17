@@ -14,6 +14,7 @@ fn[T, E] signing_grant_fixture_require(
 ///|
 // These are real private SQLite/Host metadata custody fixtures, never private
 // keys, an operational signing grant, paired capture or signature acceptance.
+#cfg(target="native")
 fn signing_grant_original_fixture(
   name : String,
 ) -> (
@@ -196,6 +197,7 @@ fn signing_grant_original_fixture(
 }
 
 ///|
+#cfg(target="native")
 fn signing_grant_original_roundtrip(
   original : NativeLocalGrantOriginal,
 ) -> Result[NativeLocalGrantOriginal, NativeClientRunJournalIssue] {
