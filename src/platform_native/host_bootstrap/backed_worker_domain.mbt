@@ -145,7 +145,7 @@ pub fn[T, C] BackedWorkerDomain::retain_process(
   if self.has_process() {
     return Err(Bootstrap(ReadersPending))
   }
-  self.domain.worker_custody.process = Some(active)
+  self.domain.worker_custody.process_active = Some(active)
   Ok(self.physical_backing())
 }
 
