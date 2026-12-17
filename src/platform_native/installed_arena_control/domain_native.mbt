@@ -25,7 +25,8 @@ struct InstalledArenaDomain {
   mut sqlite_library : InstalledArenaSqliteLibrary?
   mut original_read : InstalledArenaOriginalRead?
   mut retained_execution : InstalledArenaRetainedExecution?
-  mut worker_process : InstalledArenaWorkerLoan?
+  // Retain the actual Native carrier and observe its existing close result.
+  mut worker_process : (() -> Bool)?
   mut closed : Bool
 }
 
@@ -361,7 +362,7 @@ pub fn InstalledArenaHost::close_domain_after_owner_ack(
     ) {
     return Err(@bootstrap.Bootstrap(@bootstrap.ReadersPending))
   }
-  if record.has_unreturned_worker_process() {
+  if record.worker_process is Some(process_closed) && !process_closed() {
     return Err(@bootstrap.Bootstrap(@bootstrap.ReadersPending))
   }
   if record.crypto_component is Some(component) && !component.closed {
@@ -420,10 +421,6 @@ pub fn InstalledArenaHost::close_domain_after_owner_ack(
   record.sqlite_library = None
   record.original_read = None
   record.retained_execution = None
-  if record.worker_process is Some(loan) {
-    // The loan keeps the physical carrier through the final domain ACK.
-    loan.owner = None
-  }
   record.worker_process = None
   record.closed = true
   Ok(())

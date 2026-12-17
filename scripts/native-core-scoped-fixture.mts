@@ -21,7 +21,7 @@ const namedBackingFiles = Object.freeze([
 
 const ordinaryBackingFiles = Object.freeze([
   'initial-domain.backing', 'installed-process-prepared.backing',
-  'installed-process-closing.backing', 'installed-process-foreign.backing',
+  'installed-process-closing.backing', 'installed-process-foreign.backing', 'installed-process-foreign-peer.backing',
   'installed-process-small-envelope.backing', 'installed-process-capture-refusal.backing',
   'installed-process-known-spawn-refusal.backing', 'installed-process-captured-descriptor.backing',
   'installed-process-stopped-child.backing',

@@ -23,7 +23,7 @@ struct InstalledArenaProcess {
   mut stop : @executor.NativeScopedExecutorStop?
   mut slot_close_unknown : Bool
   mut closing : Bool
-  loan : @arena.InstalledArenaWorkerLoan
+  mut closed : Bool
 }
 
 ///|
@@ -62,11 +62,6 @@ pub fn prepare_process(
   InstalledArenaProcessAcquisition,
   @bootstrap_worker.NativeBackedProcessRegionIssue,
 ] {
-  let (loan, backing, native_domain) = match
-    host.reserve_worker_process(domain, nonce, retained, execution) {
-    Err(issue) => return Err(@bootstrap_worker.Domain(issue))
-    Ok(original) => original
-  }
   let process : InstalledArenaProcess = {
     domain,
     slot: None,
@@ -81,11 +76,14 @@ pub fn prepare_process(
     stop: None,
     slot_close_unknown: false,
     closing: false,
-    loan,
+    closed: false,
   }
-  match loan.retain_owner(() => process.loan) {
+  let (backing, native_domain) = match
+    host.reserve_worker_process(domain, nonce, retained, execution, () => {
+      process.closed
+    }) {
     Err(issue) => return Err(@bootstrap_worker.Domain(issue))
-    Ok(_) => ()
+    Ok(original) => original
   }
   match
     process.prepare_original(
@@ -212,7 +210,8 @@ fn original_process(
   @bootstrap.NativeHostBootstrap[@arena.InstalledArenaHost],
   @bootstrap_worker.NativeBackedProcessRegionIssue,
 ] {
-  if !domain.owns_worker_process(process.loan) {
+  // A caller can supply another live Arena Domain along with this process.
+  if !physical_equal(process.domain, domain) {
     return Err(
       @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal)),
     )
@@ -236,10 +235,7 @@ pub fn require_process_current(
     Err(issue) => return Err(issue)
     Ok(backing) => backing
   }
-  if host.worker_host_closing() ||
-    process.closing ||
-    process.loan.is_returned() ||
-    process.region is None {
+  if host.worker_host_closing() || process.closing || process.region is None {
     return Err(
       @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.Closing)),
     )
@@ -331,6 +327,15 @@ pub fn return_process_transport(
     Err(issue) => return Err(issue)
     Ok(backing) => backing
   }
+  return_original_process_transport(backing, host, process)
+}
+
+///|
+fn return_original_process_transport(
+  backing : @bootstrap.NativeHostBootstrap[@arena.InstalledArenaHost],
+  host : @arena.InstalledArenaHost,
+  process : InstalledArenaProcess,
+) -> Result[Unit, @bootstrap_worker.NativeBackedProcessRegionIssue] {
   if process.region is Some(region) {
     return @bootstrap_worker.return_process_channel_transport(
       backing, host, region,
@@ -338,7 +343,7 @@ pub fn return_process_transport(
   }
   // No process was admitted by an incomplete preparation. Its retained
   // endpoint view can be withdrawn for the same never-started Holder only.
-  if process.loan.is_returned() {
+  if process.closed {
     return Err(
       @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.AlreadyConsumed)),
     )
@@ -378,7 +383,7 @@ pub fn close_prepared_process(
     Err(issue) => return Err(issue)
     Ok(backing) => backing
   }
-  if process.loan.is_returned() {
+  if process.closed {
     return Ok(())
   }
   process.closing = true
@@ -401,7 +406,7 @@ pub fn close_prepared_process(
   } else {
     if !process.holder_closed {
       if process.transport is Some(_) {
-        match return_process_transport(host, domain, process) {
+        match return_original_process_transport(backing, host, process) {
           Err(issue) => return Err(issue)
           Ok(_) => ()
         }
@@ -447,7 +452,7 @@ pub fn close_prepared_process(
     }
     process.slot_close_unknown = false
   }
-  process.loan.return_after_owner_ack()
+  process.closed = true
   Ok(())
 }
 
@@ -463,7 +468,7 @@ pub fn poll_process_stop(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  if process.loan.is_returned() || process.region is None {
+  if process.closed || process.region is None {
     return Err(
       @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.AlreadyConsumed)),
     )
@@ -495,7 +500,7 @@ pub fn retire_stopped_process(
     Err(issue) => return Err(issue)
     Ok(backing) => backing
   }
-  if process.loan.is_returned() {
+  if process.closed {
     return if process.stop is Some(_) {
       Ok(())
     } else {
@@ -520,6 +525,6 @@ pub fn retire_stopped_process(
   process.envelope_retired = true
   process.channel_retired = true
   process.holder_closed = true
-  process.loan.return_after_owner_ack()
+  process.closed = true
   Ok(())
 }

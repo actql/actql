@@ -272,7 +272,8 @@ test('ordinary installed process inputs retain exact authored backings without s
   assert.deepEqual(env,{ACTQL_TEST_INSTALLED_PROCESS_ROOT:join(root,'installed-process')});
   const path=env.ACTQL_TEST_INSTALLED_PROCESS_ROOT;
   const names=['initial-domain','installed-process-prepared','installed-process-closing',
-    'installed-process-foreign','installed-process-small-envelope','installed-process-capture-refusal',
+    'installed-process-foreign','installed-process-foreign-peer',
+    'installed-process-small-envelope','installed-process-capture-refusal',
     'installed-process-known-spawn-refusal','installed-process-captured-descriptor',
     'installed-process-stopped-child','installed-child-byte-transport','installed-child-stop-request','installed-child-stop-preflight','installed-child-fd4','installed-child-known-failure','installed-child-preflight'];
   assert.equal(statSync(path).mode & 0o777,0o700);

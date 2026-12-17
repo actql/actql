@@ -1,13 +1,4 @@
 ///|
-/// Same Arena process registration through partial capture and acknowledged
-/// cleanup. It records no Native handles and can outlive a returned holder.
-struct InstalledArenaWorkerLoan {
-  domain : InstalledArenaDomain
-  mut owner : (() -> InstalledArenaWorkerLoan)?
-  mut returned : Bool
-}
-
-///|
 /// The backing domain already retains the exact original channel.
 pub fn InstalledArenaDomain::has_worker_channel(
   self : InstalledArenaDomain,
@@ -20,13 +11,6 @@ pub fn InstalledArenaDomain::has_worker_process(
   self : InstalledArenaDomain,
 ) -> Bool {
   self.worker_process is Some(_)
-}
-
-///|
-fn InstalledArenaDomain::has_unreturned_worker_process(
-  self : InstalledArenaDomain,
-) -> Bool {
-  self.worker_process is Some(loan) && !loan.returned
 }
 
 ///|
@@ -73,16 +57,18 @@ pub fn InstalledArenaHost::require_worker_channel_domain(
 }
 
 ///|
-/// Keep the original Arena reservation before the first fallible Native call.
+/// Retain the actual process before the first fallible Native call. An ACK
+/// can fail after physical acquisition, so the Domain keeps the carrier
+/// and observes its close result until the Domain itself retires.
 pub fn InstalledArenaHost::reserve_worker_process(
   self : InstalledArenaHost,
   record : InstalledArenaDomain,
   nonce : Int64,
   retained : Int64,
   execution : Int64,
+  process_closed : () -> Bool,
 ) -> Result[
   (
-    InstalledArenaWorkerLoan,
     @bootstrap.NativeHostBootstrap[InstalledArenaHost],
     @bootstrap.NativeBackedExecutionDomain[
       InstalledArenaHost,
@@ -104,58 +90,8 @@ pub fn InstalledArenaHost::reserve_worker_process(
     nonce <= 0L {
     return Err(@bootstrap.Bootstrap(@bootstrap.Unavailable))
   }
-  let loan : InstalledArenaWorkerLoan = {
-    domain: record,
-    owner: None,
-    returned: false,
-  }
-  record.worker_process = Some(loan)
-  Ok((loan, record.backing, record.domain.unwrap()))
-}
-
-///|
-pub fn InstalledArenaDomain::owns_worker_process(
-  self : InstalledArenaDomain,
-  loan : InstalledArenaWorkerLoan,
-) -> Bool {
-  physical_equal(loan.domain, self) &&
-  self.worker_process is Some(original) &&
-  physical_equal(original, loan) &&
-  loan.owner is Some(owner) &&
-  physical_equal(owner(), loan)
-}
-
-///|
-/// The existing Native carrier remains reachable from the original Arena
-/// until the domain's full retirement. Partial capture never drops it.
-pub fn InstalledArenaWorkerLoan::retain_owner(
-  self : InstalledArenaWorkerLoan,
-  owner : () -> InstalledArenaWorkerLoan,
-) -> Result[Unit, @bootstrap.NativeBackedExecutionIssue] {
-  if self.owner is Some(_) {
-    return Err(@bootstrap.Bootstrap(@bootstrap.AlreadyConsumed))
-  }
-  if !physical_equal(owner(), self) {
-    return Err(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal))
-  }
-  self.owner = Some(owner)
-  Ok(())
-}
-
-///|
-pub fn InstalledArenaWorkerLoan::is_returned(
-  self : InstalledArenaWorkerLoan,
-) -> Bool {
-  self.returned
-}
-
-///|
-/// Only the installed physical owner can report successful retirement here.
-/// Keep the registration until the original Arena domain itself retires.
-pub fn InstalledArenaWorkerLoan::return_after_owner_ack(
-  self : InstalledArenaWorkerLoan,
-) -> Unit {
-  self.returned = true
+  record.worker_process = Some(process_closed)
+  Ok((record.backing, record.domain.unwrap()))
 }
 
 ///|

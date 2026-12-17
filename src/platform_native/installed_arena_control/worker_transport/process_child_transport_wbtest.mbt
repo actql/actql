@@ -14,9 +14,7 @@ fn installed_child_stop_and_finish(
   assert_true(process.stop is Some(_))
   process.stop.unwrap().require_current(process.holder.unwrap()).unwrap()
   retire_stopped_process(fixture.host, fixture.domain, process).unwrap()
-  assert_true(
-    process.loan.is_returned() && fixture.domain.has_worker_backing_loan(),
-  )
+  assert_true(process.closed && fixture.domain.has_worker_backing_loan())
   installed_process_finish(fixture)
 }
 
@@ -55,9 +53,7 @@ test "installed child stop request retains the original region until separate ty
   assert_true(physical_equal(frame, process.frame.unwrap()))
   assert_true(process.stop is None && process.region is Some(_))
   assert_false(
-    process.loan.is_returned() ||
-    process.holder_closed ||
-    process.channel_retired,
+    process.closed || process.holder_closed || process.channel_retired,
   )
   assert_true(fixture.domain.has_worker_backing_loan())
   restrict_process_transport(fixture.host, fixture.domain, process).unwrap()
@@ -78,11 +74,9 @@ test "installed child stop request retains the original region until separate ty
   assert_eq(stopped_request.issue_family(), 0)
   assert_eq(stopped_request.stop_request_observation(), 0)
   assert_eq(stopped_request.stop_observation(), 0)
-  assert_true(process.region is Some(_) && !process.loan.is_returned())
+  assert_true(process.region is Some(_) && !process.closed)
   retire_stopped_process(fixture.host, fixture.domain, process).unwrap()
-  assert_true(
-    process.loan.is_returned() && fixture.domain.has_worker_backing_loan(),
-  )
+  assert_true(process.closed && fixture.domain.has_worker_backing_loan())
   installed_process_finish(fixture)
   assert_true(
     request_process_child_stop(fixture.host, fixture.domain, process) is Err(_),
@@ -111,7 +105,7 @@ test "installed child stop request refuses unstarted and foreign originals witho
     is Err(@bootstrap_worker.Process(@executor.InvalidConfiguration)),
   )
   assert_true(process.stop is None && process.region is Some(_))
-  assert_false(process.closing || process.loan.is_returned())
+  assert_false(process.closing || process.closed)
   restrict_process_transport(fixture.host, fixture.domain, process).unwrap()
   return_process_transport(fixture.host, fixture.domain, process).unwrap()
   close_prepared_process(fixture.host, fixture.domain, process).unwrap()
@@ -186,7 +180,7 @@ test "installed child known failed spawn keeps its original descriptor snapshot 
   restrict_process_transport(fixture.host, fixture.domain, process).unwrap()
   return_process_transport(fixture.host, fixture.domain, process).unwrap()
   close_prepared_process(fixture.host, fixture.domain, process).unwrap()
-  assert_true(process.loan.is_returned() && process.stop is None)
+  assert_true(process.closed && process.stop is None)
   assert_true(
     spawn_prepared_process_child(fixture.host, fixture.domain, process)
     is Err(_),
@@ -227,7 +221,7 @@ test "installed child foreign and duplicate environment refusals preserve the sa
     )
     is Err(@bootstrap_worker.Process(@executor.InvalidConfiguration)),
   )
-  assert_false(process.closing || process.loan.is_returned())
+  assert_false(process.closing || process.closed)
   assert_eq(
     process_backing_descriptor(fixture.host, fixture.domain, process),
     Ok(descriptor),
