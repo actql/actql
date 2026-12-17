@@ -1,12 +1,4 @@
 ///|
-/// Synchronous physical capabilities supplied by the installed JS environment.
-/// No platform import or new key is made when the Host module is loaded.
-pub(all) struct LocalCryptoPrimitives {
-  random : (Int32) -> Result[Bytes, NativeSignatureIssue]
-  equal_tag : (Bytes, Bytes) -> Result[Bool, NativeSignatureIssue]
-}
-
-///|
 struct Library {
   primitives : LocalCryptoPrimitives
   mut closing : Bool
@@ -23,8 +15,10 @@ struct Sha256Hasher {
 ///|
 /// Bind the caller's installed environment to the same Host crypto interface.
 /// This issues neither entropy nor any authorization fact.
-pub fn bind_local_crypto(primitives : LocalCryptoPrimitives) -> Library {
-  { primitives, closing: false, active_hashes: 0, }
+fn bind_local_crypto_backend(
+  primitives : LocalCryptoPrimitives,
+) -> Result[Library, NativeSignatureIssue] {
+  Ok({ primitives, closing: false, active_hashes: 0, })
 }
 
 ///|

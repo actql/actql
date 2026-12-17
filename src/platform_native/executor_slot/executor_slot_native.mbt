@@ -394,7 +394,7 @@ pub fn native_termination_requested() -> Bool {
 ///|
 /// Wait, returning early when termination is requested.
 pub fn native_wait_milliseconds(milliseconds : Int32) -> Unit {
-  ignore(@clock.pause(milliseconds, native_termination_requested))
+  ignore(@blocking_clock.pause(milliseconds, native_termination_requested))
 }
 
 ///|

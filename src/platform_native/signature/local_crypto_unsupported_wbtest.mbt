@@ -1,0 +1,16 @@
+///|
+test "unavailable injected crypto does not borrow either physical capability" {
+  let mut calls = 0
+  let result = bind_local_crypto({
+    random: _ => {
+      calls += 1
+      Ok(b"")
+    },
+    equal_tag: (_, _) => {
+      calls += 1
+      Ok(true)
+    },
+  })
+  assert_true(result is Err(UnsupportedTarget))
+  assert_eq(calls, 0)
+}

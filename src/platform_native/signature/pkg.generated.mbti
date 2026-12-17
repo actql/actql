@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn bind_local_crypto(LocalCryptoPrimitives) -> Library
+pub fn bind_local_crypto(LocalCryptoPrimitives) -> Result[Library, NativeSignatureIssue]
 
 pub fn load_current_crypto_component(String, Int64, Int32, command_member? : @filesystem.NativeObservedComponentMember?) -> Result[NativeCryptoComponentAcquisition, NativeSignatureIssue]
 
