@@ -1,9 +1,28 @@
 ///|
-// The actual legacy SystemSQLite/Host fixture checks snapshot invalidation.
-// The controlled cheap predicate is not a physical Read supplier or ACK.
 #cfg(target="native")
+fn current_material_snapshot_test_journal(
+  name : String,
+) -> (NativeLocalHostConnection, () -> Unit) {
+  let host = policy_host_fixture(name)
+  (host, () => host.close().unwrap())
+}
+
+///|
+#cfg(target="js")
+fn current_material_snapshot_test_journal(
+  name : String,
+) -> (NativeLocalHostConnection, () -> Unit) {
+  local_source_authority_fixture(name, true, true)
+}
+
+///|
+// Both Journals exercise snapshot invalidation with adopted originals. The
+// controlled cheap predicate only observes the test's Read lifetime.
 test "adoption observation is reused only in one current Journal snapshot" {
-  let host = policy_host_fixture("adoption-snapshot-facts")
+  let (host, release) = current_material_snapshot_test_journal(
+    "adoption-snapshot-facts",
+  )
+  defer release()
   let full = Ref(0)
   let cheap = Ref(0)
   let retired = Ref(false)
@@ -63,13 +82,14 @@ test "adoption observation is reused only in one current Journal snapshot" {
   assert_true(stopped is Ok(_))
   assert_eq(full.val, 3)
   assert_true(host.journal.admitted_adoption is None)
-  host.close().unwrap()
 }
 
 ///|
-#cfg(target="native")
 test "explicit full current and a changed adoption row cannot borrow snapshot validity" {
-  let host = policy_host_fixture("adoption-snapshot-tamper")
+  let (host, release) = current_material_snapshot_test_journal(
+    "adoption-snapshot-tamper",
+  )
+  defer release()
   let before = host.database.read("client_local_adoption", "adoption").unwrap()
   let calls = Ref(0)
   let result = host.journal.transaction(() => {
@@ -113,5 +133,4 @@ test "explicit full current and a changed adoption row cannot borrow snapshot va
   let after = host.database.read("client_local_adoption", "adoption").unwrap()
   assert_eq(after.body, before.body)
   assert_eq(after.revision, before.revision)
-  host.close().unwrap()
 }
