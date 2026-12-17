@@ -17,7 +17,8 @@ fn initialize_native_client_run_journal(
     }
   }
   let schema = if database.uses_pinned_local_journal() {
-    initialize_pinned_run_journal_fixture(database)
+    // A fixed test Journal gets its catalog when the database is created.
+    Ok(())
   } else {
     database.install_client_run_definition_schema(1024L)
   }
@@ -51,25 +52,10 @@ fn initialize_native_client_run_journal(
 }
 
 ///|
-#cfg(target="native")
-fn initialize_pinned_run_journal_fixture(
-  database : @sqlite.Database,
-) -> Result[Unit, @sqlite.NativeSqliteIssue] {
-  database.initialize_local_journal_catalog()
-}
-
-///|
-#cfg(target="js")
-fn initialize_pinned_run_journal_fixture(
-  database : @sqlite.Database,
-) -> Result[Unit, @sqlite.NativeSqliteIssue] {
-  if database.client_run_definition_schema() is Ok(1) {
-    // The epoch fixture installs the complete Combined catalog before it seeds
-    // any rows. Journal initialization only has to seed the Run counters.
-    Ok(())
-  } else {
-    database.initialize_local_journal_catalog()
-  }
+fn initialize_test_pinned_journal_catalog(database : @sqlite.Database) -> Unit {
+  database.begin_immediate().unwrap()
+  database.initialize_local_journal_catalog().unwrap()
+  database.commit().unwrap()
 }
 
 ///|
@@ -154,7 +140,8 @@ fn prepare_test_pinned_journal_path() -> (String, () -> Unit) {
 fn open_test_backend_journal(_name : String) -> (@sqlite.Database, () -> Unit) {
   let (path, cleanup) = prepare_test_pinned_journal_path()
   match @local_journal.open_host_journal(path, true, 65536L) {
-    Ok(database) =>
+    Ok(database) => {
+      initialize_test_pinned_journal_catalog(database)
       (
         database,
         () => {
@@ -162,6 +149,7 @@ fn open_test_backend_journal(_name : String) -> (@sqlite.Database, () -> Unit) {
           cleanup()
         },
       )
+    }
     Err(_) => {
       cleanup()
       abort("open test pinned Journal")

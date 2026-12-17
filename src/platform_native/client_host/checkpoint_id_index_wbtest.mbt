@@ -386,6 +386,7 @@ test "fixed Journal preserves the original checkpoint locator across reopen with
   let (path, cleanup) = prepare_test_pinned_journal_path()
   defer cleanup()
   let database = @local_journal.open_host_journal(path, true, 65536L).unwrap()
+  initialize_test_pinned_journal_catalog(database)
   let (_, request, waiting) = checkpoint_test_waiting(database, [])
   let scope = @host.client_request_authority_scope_cid(request)
   let id = "client-original-checkpoint"
