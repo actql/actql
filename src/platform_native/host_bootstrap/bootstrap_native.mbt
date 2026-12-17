@@ -409,12 +409,7 @@ fn[T] NativeHostBootstrap::allocate_original(
   if self.children.length() >= self.supplier.limits.attempts {
     return Err(Unavailable)
   }
-  let rounded = if (native_backing_operations, self.backing)
-    is (Some(operations), Some(backing)) {
-    operations.round_bytes(backing, bytes)
-  } else {
-    bytes
-  }
+  let rounded = self.original_allocation_charge_bytes(bytes)
   if rounded <= 0L {
     return Err(Unavailable)
   }

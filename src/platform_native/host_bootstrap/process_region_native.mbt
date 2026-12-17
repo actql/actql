@@ -34,45 +34,6 @@ pub(all) enum NativeBackedProcessRegionAcquisition[T, C] {
 }
 
 ///|
-/// Trusted physical assembly after separate process/control/FD funding. The
-/// duplicated descriptor belongs to that original finite control envelope.
-/// The same prepared holder is retained before fallible physical capture; no
-/// arbitrary PID, scalar capacity or caller Boolean can construct a stop proof.
-pub fn[T, C] NativeHostBootstrap::bind_prepared_process_region(
-  self : NativeHostBootstrap[T],
-  original : T,
-  domain : NativeBackedExecutionDomain[T, C],
-  child : C,
-  holder : @executor.NativeScopedExecutorHolder,
-  descriptor : Int32,
-) -> Result[
-  NativeBackedProcessRegionAcquisition[T, C],
-  NativeBackedProcessRegionIssue,
-] {
-  match self.require_domain_current(original, domain, child) {
-    Err(issue) => return Err(Domain(issue))
-    Ok(_) => ()
-  }
-  match holder.require_prepared() {
-    Err(issue) => return Err(Process(issue))
-    Ok(_) => ()
-  }
-  if !domain.transferred ||
-    domain.read_use is Some(_) ||
-    domain.channel_loan.val is Some(Some(_)) {
-    return Err(Domain(Bootstrap(ReadersPending)))
-  }
-  self.capture_original_process_region(
-    domain,
-    child,
-    holder,
-    descriptor,
-    None,
-    None,
-  )
-}
-
-///|
 fn[T, C] NativeHostBootstrap::capture_original_process_region(
   self : NativeHostBootstrap[T],
   domain : NativeBackedExecutionDomain[T, C],

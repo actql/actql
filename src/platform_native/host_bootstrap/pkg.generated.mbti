@@ -173,7 +173,6 @@ pub fn[T, C, R] NativeHostBootstrap::backed_live_child_state(Self[T], T, NativeB
 pub fn[T, C] NativeHostBootstrap::bind_backed_live_channel_child(Self[T], T, NativeBackedLiveChannel[T, C], Int32) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C] NativeHostBootstrap::bind_backed_live_channel_vm(Self[T], T, NativeBackedLiveChannel[T, C], Int64, Int64, Int64) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C] NativeHostBootstrap::bind_prepared_process_channel_region(Self[T], T, NativeBackedLiveChannel[T, C], @executor_slot.NativeScopedExecutorHolder, @executor_slot.NativeScopedDuplexBorrow, Int32) -> Result[NativeBackedProcessRegionAcquisition[T, C], NativeBackedProcessRegionIssue]
-pub fn[T, C] NativeHostBootstrap::bind_prepared_process_region(Self[T], T, NativeBackedExecutionDomain[T, C], C, @executor_slot.NativeScopedExecutorHolder, Int32) -> Result[NativeBackedProcessRegionAcquisition[T, C], NativeBackedProcessRegionIssue]
 pub fn[T, C] NativeHostBootstrap::bind_process_channel_child(Self[T], T, NativeBackedProcessRegion[T, C]) -> Result[Unit, NativeBackedProcessRegionIssue]
 pub fn[T] NativeHostBootstrap::borrow(Self[T], T, NativeBootstrapAllocation[T]) -> Result[NativeBootstrapBorrow[T], NativeBootstrapIssue]
 pub fn[T, C, I] NativeHostBootstrap::borrow_backed_request_read_frame(Self[T], T, NativeBackedLiveChild[T, C, I], I) -> Result[@physical_resources.ImportedChildLedger, NativeBackedRequestPreparationIssue]
