@@ -280,6 +280,7 @@ test "Native Host commits original Effect packet and Submission Run together the
 }
 
 ///|
+#cfg(target="native")
 test "Native original packet commit loss never creates a partial Run packet or new submission" {
   for reply_lost in [false, true] {
     let name = "local-effect-original-commit-" + reply_lost.to_string()

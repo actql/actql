@@ -2,6 +2,7 @@
 let local_selected_account : Bytes = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"operator\",\"entries\":[]}\r\n"
 
 ///|
+#cfg(target="native")
 test "Native Saved checks the effective actor and the same live Account through close" {
   let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let outer = @filesystem.open_private_root(path).unwrap()

@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 test "recorded live worker current requires the retained attempt and committed resource without writing" {
   let (host, attempt, arena, _, scope, domain, fd) = worker_resource_fixture(
     "worker-live-retained",
@@ -34,6 +35,7 @@ test "recorded live worker current requires the retained attempt and committed r
 }
 
 ///|
+#cfg(target="native")
 test "recorded live worker current rejects foreign domain and current Account denial without releasing the original" {
   let (host, attempt, arena, _, scope, domain, fd) = worker_resource_fixture(
     "worker-live-current",
@@ -76,6 +78,7 @@ test "recorded live worker current rejects foreign domain and current Account de
 }
 
 ///|
+#cfg(target="native")
 test "recorded live worker current rejects changed and oversized saved resource rows with typed physical failure" {
   let (host, attempt, arena, _, scope, domain, fd) = worker_resource_fixture(
     "worker-live-row",
@@ -115,6 +118,7 @@ test "recorded live worker current rejects changed and oversized saved resource 
 }
 
 ///|
+#cfg(target="native")
 test "recorded live worker current rechecks the original epoch rather than accepting equal saved resource DATA" {
   let (host, attempt, arena, _, scope, domain, fd) = worker_resource_fixture(
     "worker-live-epoch",
@@ -140,6 +144,7 @@ test "recorded live worker current rechecks the original epoch rather than accep
 }
 
 ///|
+#cfg(target="native")
 test "recorded live worker current preserves unknown resource COMMIT and cold lookup cannot adopt live custody" {
   let label = "worker-live-lost"
   let (host, attempt, arena, selection, scope, domain, fd) = worker_resource_fixture(
@@ -169,6 +174,7 @@ test "recorded live worker current preserves unknown resource COMMIT and cold lo
 }
 
 ///|
+#cfg(target="native")
 test "recorded live worker current read transaction failure fences the same attempt and retains the physical domain" {
   let (host, attempt, arena, _, scope, domain, fd) = worker_resource_fixture(
     "worker-live-observation-unknown",

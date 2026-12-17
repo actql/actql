@@ -176,6 +176,7 @@ test "publication epoch refuses an unbound publisher and keeps the original fenc
 }
 
 ///|
+#cfg(target="native")
 test "epoch receipt lost outer commit leaves no reusable watermark observation" {
   let (database, journal, authority, reference) = submitted_test_setup(
     "epoch-original-receipt-commit-unknown",
@@ -477,6 +478,7 @@ test "epoch failed observation cannot revive cached authentication after key mut
 }
 
 ///|
+#cfg(target="native")
 test "epoch command retains its actual opening observation and never caches a lost watermark commit" {
   let database = epoch_test_database("epoch-command-opening-unknown")
   let crypto = epoch_test_crypto()

@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 #borrow(root)
 extern "C" fn adoption_open_fail_census_close(
   root : @filesystem.Root,
@@ -253,6 +254,7 @@ test "existing-only managed Root cleanup preserves equal-path distinct originals
 }
 
 ///|
+#cfg(target="native")
 test "existing-only original Root Unknown keeps the same source refusal and original exclusive lock" {
   let (path, name, borrowed, _) = local_selected_source("open-custody-unknown")
   let failed = adoption_open_refusal(

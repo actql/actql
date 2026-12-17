@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_client_test_fail_commit(
   database : @sqlite.LegacyDatabase,
@@ -6,6 +7,7 @@ extern "C" fn legacy_client_test_fail_commit(
 ) -> Unit = "actql_native_sqlite_test_fail_commit"
 
 ///|
+#cfg(target="native")
 fn client_test_fail_commit(
   database : @sqlite.Database,
   failures : Int32,
@@ -14,6 +16,7 @@ fn client_test_fail_commit(
 }
 
 ///|
+#cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_client_test_fail_commit_reply(
   database : @sqlite.LegacyDatabase,
@@ -21,6 +24,7 @@ extern "C" fn legacy_client_test_fail_commit_reply(
 ) -> Unit = "actql_native_sqlite_test_fail_commit_reply"
 
 ///|
+#cfg(target="native")
 fn client_test_fail_commit_reply(
   database : @sqlite.Database,
   failures : Int32,
@@ -32,6 +36,7 @@ fn client_test_fail_commit_reply(
 }
 
 ///|
+#cfg(target="native")
 test "Native epoch commit uncertainty fences the existing Run adapter and rewrapping" {
   for reply_lost in [false, true] {
     let name = "client-shared-epoch-fence-" + reply_lost.to_string()
@@ -93,6 +98,7 @@ test "Native epoch commit uncertainty fences the existing Run adapter and rewrap
 }
 
 ///|
+#cfg(target="native")
 test "Native Run commit uncertainty fences epoch operations without erasing the durable start record" {
   for reply_lost in [false, true] {
     let name = "client-shared-run-fence-" + reply_lost.to_string()

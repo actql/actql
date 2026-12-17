@@ -167,6 +167,7 @@ test "initial signature storage rolls back a foreign use and rejects a changed a
 }
 
 ///|
+#cfg(target="native")
 test "lost signature commit return retains original signature and outcome on same-process Host reopen" {
   let name = "initial-signature-commit-return"
   let (key, original, signing_use, physical, signature) = initial_resolution_physical_fixture(
@@ -300,6 +301,7 @@ test "Initial signature storage and original read retain the same routed Run dec
 }
 
 ///|
+#cfg(target="native")
 test "Initial routed signature lost commit retains Unknown and cannot enter another signer" {
   let (key, original, signing_use, physical, signature) = initial_resolution_physical_fixture(
     "initial-signature-routed-unknown",

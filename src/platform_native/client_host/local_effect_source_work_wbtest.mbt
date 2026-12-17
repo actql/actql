@@ -100,6 +100,7 @@ test "Native Local Effect Source preflight requires independent submit and Sourc
 }
 
 ///|
+#cfg(target="native")
 test "Native Local Effect Source preflight refuses foreign caller Source and lost adoption custody" {
   let (host, request, allowed, definition, revision) = local_effect_source_authority_fixture(
     "local-effect-source-foreign", true, true,

@@ -462,6 +462,7 @@ test "Native row claim checks current resume fence Preview and original logical 
 }
 
 ///|
+#cfg(target="native")
 test "Native row dispatch distinguishes precommit failure from lost committed reply" {
   for reply_lost in [false, true] {
     let name = "client-row-commit-loss-" + reply_lost.to_string()

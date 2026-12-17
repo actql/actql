@@ -195,6 +195,7 @@ test "Native read originals are durable idempotent per attempt and preserve Run 
 }
 
 ///|
+#cfg(target="native")
 test "Native read originals refuse missing rewritten custody or lost reservation without repair" {
   for
     failure in [

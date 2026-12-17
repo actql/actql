@@ -52,6 +52,7 @@ test "adoption reads exact bounded bytes and the original generation" {
 }
 
 ///|
+#cfg(target="native")
 #borrow(reader)
 extern "C" fn adoption_reader_consumed_unknown(
   reader : @filesystem.Reader,
@@ -60,6 +61,7 @@ extern "C" fn adoption_reader_consumed_unknown(
 ///|
 // Keep the deliberately unacknowledged fixture original through process exit.
 // Process disappearance is not a successful Reader/Session cleanup receipt.
+#cfg(target="native")
 let adoption_reader_pending_originals : Array[NativeLocalAdoptionSession] = []
 
 ///|
@@ -98,6 +100,7 @@ test "current refusal retains the same acquisition carrier until session cleanup
 }
 
 ///|
+#cfg(target="native")
 test "unknown Reader retirement keeps the original session lock and never retries the descriptor" {
   // This original deliberately stays pending through process exit. Its lock
   // belongs to this Session, not the namespace used by later independent tests.

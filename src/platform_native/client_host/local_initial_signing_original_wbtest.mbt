@@ -259,6 +259,7 @@ test "initial Signing foreign material refuses before journal creation and authe
 }
 
 ///|
+#cfg(target="native")
 test "initial Signing commit response loss preserves same original or missing refusal without recapture" {
   for lost in [false, true] {
     let (path, source, session, crypto) = initial_signing_fixture(

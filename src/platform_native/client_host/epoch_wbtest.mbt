@@ -326,6 +326,7 @@ test "epoch verification consumes one custody read and preserves a no-op durable
 }
 
 ///|
+#cfg(target="native")
 test "no-op watermark commit loss remains Unknown and fences its original handle" {
   let database = epoch_test_database("epoch-noop-commit-unknown")
   let crypto = epoch_test_crypto()

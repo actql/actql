@@ -286,6 +286,7 @@ test "Native original Run acceptance refuses changed intent foreign owners and r
 }
 
 ///|
+#cfg(target="native")
 test "Native original Run acceptance separates commit loss and reply loss without partial binding" {
   for reply_lost in [false, true] {
     let name = "client-submitted-run-unknown-" + reply_lost.to_string()

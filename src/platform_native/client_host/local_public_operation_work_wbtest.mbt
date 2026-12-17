@@ -337,6 +337,7 @@ test "failed operation lifetime retires the cached adoption before cheap current
 }
 
 ///|
+#cfg(target="native")
 test "operation retention refuses changed target bytes and preserves rollback and Unknown" {
   let host = policy_host_fixture("public-operation-target-change")
   let scope = host

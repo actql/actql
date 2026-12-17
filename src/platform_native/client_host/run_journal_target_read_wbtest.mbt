@@ -411,6 +411,7 @@ test "failed control transaction retires the emitted original before rollback re
 }
 
 ///|
+#cfg(target="native")
 test "lost control COMMIT retires emitted facts and cannot issue another start" {
   let (database, journal, request) = journal_start_operation_fixture(
     "control-commit-lost",

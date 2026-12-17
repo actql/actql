@@ -95,6 +95,7 @@ test "Work original routing rolls back an observed start CAS when its original o
 }
 
 ///|
+#cfg(target="native")
 test "Work original routing retains a committed lost start reply as Unknown without a replacement claim" {
   let (database, journal, request) = journal_start_operation_fixture(
     "work-original-unknown",

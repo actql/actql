@@ -2,6 +2,7 @@
 // Real original file/Journal component, with explicit fixture declarations,
 // Account/current ports and Arena backing. Not the normal installed caller,
 // full constructor geometry or README/Result/Saved/cleanup acceptance.
+#cfg(target="native")
 let file_receipt_original_version = "sha256:7ffebacc55e69ab6c975ab6c3808f478035ef93db564a0f66a80c2e643496773"
 
 ///|
@@ -16,13 +17,16 @@ test "export original Native file receipt Checkpoint signing references" {
 }
 
 ///|
+#cfg(target="native")
 #borrow(path)
 extern "C" fn file_receipt_fixture_open(path : Bytes, flags : Int32) -> Int32 = "open"
 
 ///|
+#cfg(target="native")
 extern "C" fn file_receipt_fixture_close(fd : Int32) -> Int32 = "close"
 
 ///|
+#cfg(target="native")
 fn file_receipt_fixture_work(
   directory : String,
   binding_case : Int32,
@@ -460,6 +464,7 @@ fn file_receipt_fixture_work(
 }
 
 ///|
+#cfg(target="native")
 fn file_receipt_fixture_physical(binding_case : Int32) -> Unit raise {
   let directory = @env.get_env_var("ACTQL_TEST_NATIVE_FILE_RECEIPT_ROOT").unwrap()
   let path = @utf8.encode(directory + "/backing\u{0000}")
@@ -517,21 +522,25 @@ fn file_receipt_fixture_physical(binding_case : Int32) -> Unit raise {
 }
 
 ///|
+#cfg(target="native")
 test "Native file ACK and exact bytes settle the same dispatch without HTTP or resend" {
   file_receipt_fixture_physical(0)
 }
 
 ///|
+#cfg(target="native")
 test "Native file response refuses foreign Run before retaining either row" {
   file_receipt_fixture_physical(1)
 }
 
 ///|
+#cfg(target="native")
 test "Native file response refuses foreign row locator and key before retaining either row" {
   file_receipt_fixture_physical(2)
 }
 
 ///|
+#cfg(target="native")
 test "Native original operations carry claim dispatch actual file ACK and receipt through one SQLite" {
   file_receipt_fixture_physical(3)
 }

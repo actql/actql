@@ -158,6 +158,7 @@ test "authorized bounded evidence migration preserves prior originals and permit
 }
 
 ///|
+#cfg(target="native")
 test "evidence migration install refusal and lost commit never publish a format ACK" {
   for lost_commit in [false, true] {
     let (host, _, _, _, _) = read_evidence_fixture(

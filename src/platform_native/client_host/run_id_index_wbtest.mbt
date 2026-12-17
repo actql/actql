@@ -137,6 +137,7 @@ test "Run ID locator collision rolls back the original new admission" {
 }
 
 ///|
+#cfg(target="native")
 test "a missing Run ID locator cannot read or alter the admitted original" {
   let (database, journal, authority, reference) = submitted_test_setup(
     "run-id-selected-missing",

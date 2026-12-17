@@ -65,6 +65,7 @@ test "captured journal retains the exact opening refusal after cleanup and canno
 }
 
 ///|
+#cfg(target="native")
 test "captured failed open keeps primary cause and pending database until its original close ACK" {
   let capture = prepare_native_local_journal_capture(
     journal_open_lost_adoption("capture-db-pending"),

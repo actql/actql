@@ -193,6 +193,7 @@ test "Native Local Reviewer exact-key bytes cannot borrow a replacement file gen
 }
 
 ///|
+#cfg(target="native")
 test "Native Local Reviewer original Account replacement or lost retained installation refuses current authority" {
   for account_changed in [false, true] {
     let name = "reviewer-custody-" + account_changed.to_string()

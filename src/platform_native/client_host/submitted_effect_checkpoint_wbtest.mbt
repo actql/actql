@@ -301,6 +301,7 @@ test "Native checked Effect waiting cannot overwrite a concurrent cancellation r
 }
 
 ///|
+#cfg(target="native")
 test "Native checked Effect waiting and its independent witness commit together across reply loss" {
   for reply_lost in [false, true] {
     let name = "client-checked-effect-wait-loss-" + reply_lost.to_string()

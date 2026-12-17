@@ -519,6 +519,7 @@ test "Signing history Host key replacement and closed original cannot disclose s
 }
 
 ///|
+#cfg(target="native")
 test "Signing history Host lost read transaction ACK stays typed Unknown without another use" {
   let (host, key, original) = signing_history_host_fixture(
     "history-host-unknown",

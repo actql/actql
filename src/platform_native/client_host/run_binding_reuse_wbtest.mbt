@@ -73,6 +73,7 @@ test "unchanged prepared Run binding survives own row revision but not failure o
 }
 
 ///|
+#cfg(target="native")
 test "rollback retires prepared correspondence and lost commit cannot revive it" {
   let (database, journal, _, _) = submitted_test_setup("prepared-run-return")
   let (request, prepared, compiled, definition) = journal_test_run(

@@ -213,6 +213,7 @@ test "original named startup routes its transaction census and HMAC through the 
 }
 
 ///|
+#cfg(target="native")
 test "phased inspection refusal retains its same pending copy and lock through cleanup" {
   let session = journal_open_original("journal-phased-copy-cleanup")
   let library = local_journal_test_library()
@@ -306,6 +307,7 @@ test "original journal open observes the same routed physical fence before custo
 }
 
 ///|
+#cfg(target="native")
 test "routed transaction uncertainty fences the same physical DB without resetting it" {
   for reply_lost in [false, true] {
     let database = epoch_test_database(
@@ -374,6 +376,7 @@ fn read_client_submission_name_census(
 }
 
 ///|
+#cfg(target="native")
 fn journal_test_original_commit_failure(
   failure : NativeClientJournalStepFailure,
   reply_lost : Bool,

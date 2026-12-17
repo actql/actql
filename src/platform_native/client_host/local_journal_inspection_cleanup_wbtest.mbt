@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 test "Journal refusal keeps its original inspection DB and lock until cleanup acknowledges" {
   let session = journal_open_original("journal-inspection-cleanup")
   let borrowed = @filesystem.open_private_root(

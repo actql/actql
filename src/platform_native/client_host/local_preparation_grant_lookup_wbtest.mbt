@@ -216,6 +216,7 @@ test "Native preparation lookup requires independent current Run read and issuer
 }
 
 ///|
+#cfg(target="native")
 test "Native preparation lookup refuses foreign references and lost original custody without repair" {
   let name = "preparation-lookup-custody"
   let (host, _, mutation) = local_grant_storage_fixture(

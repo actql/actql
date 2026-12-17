@@ -242,6 +242,7 @@ test "finishing a captured scope fences new work without acknowledging original 
 ///|
 // Actual inactive routing metadata can precede open. A legacy Library still
 // cannot acquire the paired Read or initialize a Journal through this entrance.
+#cfg(target="native")
 test "prepared read refuses a missing pair and retires inactive routing without opening" {
   let capture = journal_capture_fixture("read-unopened-routing")
   let session = capture.original_session()

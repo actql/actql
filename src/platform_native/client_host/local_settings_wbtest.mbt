@@ -206,6 +206,7 @@ test "Native Local settings replacement cannot reuse the original installation i
 }
 
 ///|
+#cfg(target="native")
 test "Native Local lost selected-original custody is never recopied from source" {
   let session = local_settings_fixture("local-settings-lost")
   let host = session
@@ -382,6 +383,7 @@ test "Native Local selection rejects duplicate escape and over-budget originals 
 }
 
 ///|
+#cfg(target="native")
 test "Native Local selected originals commit atomically with original epoch custody" {
   for reply_lost in [false, true] {
     let name = "local-settings-commit-" + reply_lost.to_string()

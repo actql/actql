@@ -188,6 +188,7 @@ test "Run original routing rolls back count Run insert and actual final intent C
 }
 
 ///|
+#cfg(target="native")
 test "Run original routing retains an actual committed admission after a lost reply and fences retry" {
   let (
     database,

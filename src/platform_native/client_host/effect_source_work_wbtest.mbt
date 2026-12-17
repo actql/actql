@@ -250,6 +250,7 @@ test "Native Effect claim cannot construct a missing original accepted Run" {
 }
 
 ///|
+#cfg(target="native")
 test "Native original Effect physical claim distinguishes precommit and lost committed reply" {
   for reply_lost in [false, true] {
     let name = "original-effect-claim-reply-" + reply_lost.to_string()

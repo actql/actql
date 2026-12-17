@@ -136,6 +136,7 @@ test "adoption capture retains one legacy Session and observes its actual curren
 }
 
 ///|
+#cfg(target="native")
 test "adoption capture retains the inner journal before return and closes its database before roots" {
   let capture = adoption_capture_test_seed("adoption-capture-journal")
   assert_true(capture.open().issue() is None)
@@ -247,9 +248,11 @@ test "unconfirmed adoption retains its partial carrier without retry or cleanup 
 ///|
 // Expected sticky Unknowns remain reachable through the test executable's
 // lifetime; explicit fixture descriptor retirement below is not their ACK.
+#cfg(target="native")
 let adoption_capture_test_unknowns : Array[NativeLocalAdoptionCapture] = []
 
 ///|
+#cfg(target="native")
 test "adoption capture preserves a real Root close Unknown and never releases its original lock" {
   let name = "adoption-capture-root-unknown"
   let (_, source, borrowed, _) = local_selected_source(name)
