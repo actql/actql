@@ -34,15 +34,12 @@ fn installed_local_adopted_run(
   .bind_adopted_sdk_run_policy_in_original_read()
   .map_err(issue => Adoption(issue))
   .bind(policy => {
-    guard policy.sdk_publication_store() is Some(installation) &&
-      installation.namespace_id == reference.namespace_id else {
+    guard policy.sdk_publication_store() is Some(installation) else {
       return Err(Adoption(CustodyLost))
     }
-    let (principal, connection) = policy.subjects()
     journal
     .lookup_retained_sdk_run_in_original_read(
-      principal,
-      connection,
+      policy,
       reference.namespace_id,
       reference.scope,
       reference.definition_cid,

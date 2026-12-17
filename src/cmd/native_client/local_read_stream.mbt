@@ -107,13 +107,13 @@ async fn LocalCommandPreparationOriginal::execute_adopted_reference_read(
       stop("LocalOriginalRunReferenceMismatch")
     }
     let adopted = self.adopted_result_settings(capture, roles, runtime)
-    guard adopted.run.namespace_id == namespace_id else {
-      stop("LocalOriginalRunReferenceMismatch")
-    }
-    let (principal, connection) = adopted.policy.subjects()
+    let (principal, _) = adopted.policy.subjects()
     let (original, _) = local_result_host_value(
       capture.lookup_retained_sdk_run_in_original_read(
-        principal, connection, namespace_id, scope, definition_cid,
+        adopted.policy,
+        namespace_id,
+        scope,
+        definition_cid,
       ),
       "saved Run",
     )
