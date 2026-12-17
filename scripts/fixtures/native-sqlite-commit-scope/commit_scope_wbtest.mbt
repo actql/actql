@@ -111,7 +111,7 @@ test "stock SQLite confirms COMMIT when the original SQL scope return fails" {
   assert_true(refused.state is None)
   assert_eq(control.sql_entries, before)
   assert_true(original.close_checked() is Err(_))
-  original.enter_cleanup().unwrap()
+  original.enter_cleanup_work().unwrap()
   assert_false(control.return_pending)
   database.close_checked().unwrap()
   original.leave_store().unwrap()

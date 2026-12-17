@@ -1,6 +1,7 @@
 // Same original C adapter and platform SQLite; selected-module provenance,
 // managed Store scope and normal Host consumers require separate evidence.
 import assert from 'node:assert/strict';
+import {cpSync, writeFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -117,12 +118,17 @@ test('stock SQLite confirms COMMIT when the original SQL scope return fails', as
   const {sqliteLibrary} = prepareNativeRuntimeBundleLibraries(root, join(scratch.path, 'unused-producer'),
     {moonHome: moon, preparation});
   const fixture = join(root, 'scripts/fixtures/native-sqlite-commit-scope');
+  const workspace = join(scratch.path, 'moon.work');
+  const members = [fixture, root, join(root, 'packages/sqlite-binding')];
+  writeFileSync(workspace, `members = ${JSON.stringify(members)}\n`);
+  // A detached test workspace must use the same prepared dependency sources as CI.
+  cpSync(join(root, '.mooncakes'), join(scratch.path, '.mooncakes'), {recursive: true});
   const clang = execFileSync('xcrun', ['--find', 'clang'], {encoding: 'utf8'}).trim();
   const sdk = execFileSync('xcrun', ['--show-sdk-path'], {encoding: 'utf8'}).trim();
   const output = execFileSync(join(moon, 'bin/moon'), ['test', '--frozen', '--target', 'native',
     '--deny-warn', '--target-dir', join(scratch.path, 'target'), 'commit_scope_wbtest.mbt'], {
     cwd: fixture, encoding: 'utf8', timeout: 120000, maxBuffer: 2 * 1024 * 1024,
-    env: {...process.env, MOONBIT_NEW_NATIVE: '0', SDKROOT: sdk,
+    env: {...process.env, MOON_WORK: workspace, MOONBIT_NEW_NATIVE: '0', SDKROOT: sdk,
       MOON_CC: join(fixture, 'stock-sqlite-cc.py'), ACTQL_TEST_STOCK_SQLITE_CC: clang,
       ACTQL_TEST_STOCK_SQLITE_COMPONENT: sqliteLibrary,
       ACTQL_TEST_STOCK_SQLITE_DATABASE: join(scratch.path, 'committed.sqlite3')},
