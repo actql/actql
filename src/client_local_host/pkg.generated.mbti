@@ -249,10 +249,6 @@ pub fn[I] begin_request_result_read_wire(ClientRequestPreparation[I], I, Int64, 
 
 pub fn[I] begin_restored_request_preparation(@physical_resources.NodePreparationAdmission[I], I, ClientLocalResourcePolicy, @physical_resources.LedgerContinuationState) -> Result[ClientRequestPreparation[I], ClientRequestPreparationIssue]
 
-pub fn begin_stepped_effect_local_tasks(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG) -> Result[LocalEffectTaskExecution, LocalValuesExecutionIssue]
-
-pub fn begin_stepped_whole_source_local_tasks(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Result[LocalEffectTaskExecution, LocalValuesExecutionIssue]
-
 pub fn bind_client_duckdb_acquisition_choice(ClientDuckDBAcquisitionOffers, @query_planning.AcquisitionSelection[@query_planning.QueryRequirement], Bool) -> Result[ClientDuckDBAcquisitionSelection, ClientDuckDBAcquisitionIssue]
 
 pub fn bind_installed_effect_managed_keyed_host(ClientInstalledManagedRun, @physical_strategy_host.CapturedEffectRunDAG, @run_publication_host.ClientKeyedLookupInput) -> Result[Unit, ClientInstalledManagedRunIssue]
@@ -2095,10 +2091,6 @@ pub fn start_program_capture(ClientProgramCapture) -> Result[ClientProgramCaptur
 
 pub fn start_program_validation(ClientProgramValidation, max_workspace? : Int32?) -> Result[ClientProgramValidation, ClientProgramValidationIssue]
 
-pub fn stepped_effect_local_tasks_control_capacity(@physical_strategy.CheckedDAG) -> @execution_relation.ExecutionCapacity?
-
-pub fn stepped_whole_source_local_tasks_control_capacity(@physical_strategy.CheckedDAG) -> @execution_relation.ExecutionCapacity?
-
 pub fn stop_unstarted_local_compute(@physical_strategy_host.CapturedDAG) -> Unit
 
 pub fn[I] supplement_request_computation_policies(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, Array[@program_check.HostRequestValuePolicyEvidence]) -> @program_check.CheckEnvironment raise ClientRequestTerminalIssue
@@ -3160,11 +3152,6 @@ pub(all) enum LocalComputePreparationIssue {
 }
 
 type LocalComputeRates
-
-type LocalEffectTaskExecution
-pub fn LocalEffectTaskExecution::advance(Self, Int32, () -> Bool) -> Result[Bool, LocalValuesExecutionIssue]
-pub fn LocalEffectTaskExecution::close(Self) -> Bool
-pub fn LocalEffectTaskExecution::result(Self) -> LocalValuesExecution?
 
 pub(all) enum LocalScheduledModelStep {
   ModelYield
