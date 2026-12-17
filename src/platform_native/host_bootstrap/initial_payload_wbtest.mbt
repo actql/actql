@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 test "initial payload candidate observes charged control and cannot be reused after allocation retirement" {
   let original = { identity: 81, }
   let host = test_host(original)
@@ -33,6 +34,7 @@ test "initial payload candidate keeps original and closing fences" {
 }
 
 ///|
+#cfg(target="native")
 test "accounting remainder does not promise absence of other physical allocations" {
   let original = { identity: 83, }
   let host = test_host(original)

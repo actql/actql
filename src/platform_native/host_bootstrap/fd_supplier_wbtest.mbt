@@ -1,7 +1,10 @@
 ///|
 test "negative FD is refused without consuming the installed original" {
   let original = { identity: 10, }
-  let supplier = test_supplier(original, 64L * test_page_bytes_ffi())
+  let supplier = test_supplier(
+    original,
+    64L * test_bootstrap_fixture_unit_bytes(),
+  )
   assert_true(supplier.acquire_fd(original, -1) is Err(Unavailable))
   assert_false(supplier.consumed)
   let host = match supplier.acquire(original).unwrap() {
@@ -12,6 +15,7 @@ test "negative FD is refused without consuming the installed original" {
 }
 
 ///|
+#cfg(target="native")
 test "foreign original FD acquisition cannot consume another supplier" {
   let original = { identity: 11, }
   let foreign = { identity: 11, }
@@ -26,6 +30,7 @@ test "foreign original FD acquisition cannot consume another supplier" {
 }
 
 ///|
+#cfg(target="native")
 test "failed borrowed FD keeps the original reserved partial carrier" {
   let original = { identity: 12, }
   let bytes = 64L * test_page_bytes_ffi()

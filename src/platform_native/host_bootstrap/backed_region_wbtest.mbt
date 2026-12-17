@@ -11,10 +11,10 @@ fn backed_test_limits(page : Int64) -> @resources.LedgerLimits {
 }
 
 ///|
-test "backed region retains the original rounded allocation without another byte reserve" {
+test "backed region retains the original allocation charge without another byte reserve" {
   let original = { identity: 20, }
   let host = test_host(original)
-  let page = test_page_bytes_ffi()
+  let charge = backed_region_one_byte_charge()
   let control = host.capacity_usage().allocated
   let allocation = host.allocate(original, 1L).unwrap()
   let before = host.usage().reserved_execution_bytes
@@ -31,13 +31,14 @@ test "backed region retains the original rounded allocation without another byte
     host.borrow(original, allocation) is Err(Resource(@resources.ClosedHolding)),
   )
   assert_true(host.retire(original, allocation) is Err(ReadersPending))
-  assert_eq(host.capacity_usage().allocated, control + page)
+  assert_eq(host.capacity_usage().allocated, control + charge)
   assert_true(host.close_backed_region(original, region).unwrap())
   assert_true(host.close_backed_region(original, region).unwrap())
   host.try_close(original).unwrap()
 }
 
 ///|
+#cfg(target="native")
 test "backed region denies unentered scope and independently unfunded overhead before physical lending" {
   let original = { identity: 21, }
   let host = test_host(original)
@@ -93,6 +94,7 @@ test "backed region denies unentered scope and independently unfunded overhead b
 }
 
 ///|
+#cfg(target="native")
 test "failed physical region lend retains the same logical quota and original borrow for cleanup" {
   let original = { identity: 23, }
   let host = test_host(original)
@@ -173,6 +175,7 @@ test "failed physical region lend retains the same logical quota and original bo
 }
 
 ///|
+#cfg(target="native")
 test "foreign child cannot return the physical original or settle its same logical reservation" {
   let original = { identity: 25, }
   let host = test_host(original)
@@ -225,4 +228,16 @@ test "foreign child cannot return the physical original or settle its same logic
   host.leave_borrow_scope(original, scope).unwrap()
   host.return_borrow(original, scope).unwrap()
   host.try_close(original).unwrap()
+}
+
+///|
+#cfg(target="native")
+fn backed_region_one_byte_charge() -> Int64 {
+  test_page_bytes_ffi()
+}
+
+///|
+#cfg(target="js")
+fn backed_region_one_byte_charge() -> Int64 {
+  1L
 }

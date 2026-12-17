@@ -6,7 +6,7 @@ test "Request live access refusal preserves cleanup after its original read retu
   let child = { identity: 112, }
   let input = Ref(113)
   let host = test_host(original)
-  let page = test_page_bytes_ffi()
+  let page = test_bootstrap_fixture_unit_bytes()
   let allocation = host.allocate(original, 24L * page).unwrap()
   let region : NativeBackedExecutionRegion[
     BootstrapTestOriginal,
@@ -88,6 +88,7 @@ test "Request live access refusal preserves cleanup after its original read retu
 // arena is diagnostic storage, NOT a NativeWorking constructor certificate.
 // In particular, equal logical totals still replace LedgerUsage and can grow
 // the three original scalar buffers while their previous storage is live.
+#cfg(target="native")
 test "actual anonymous Request census grows at equal totals and retains old usage aliases" {
   let original = { identity: 121, }
   let child = { identity: 122, }
