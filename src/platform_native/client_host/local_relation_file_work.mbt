@@ -40,12 +40,12 @@ struct NativeClientRelationFileWork {
   definition : @publication.PublicationContract
   source : NativeRelationFileSources
   run : @strategy.CapturedDAG
-  source_usage : @resources.LedgerUsage
+  mut source_usage : @resources.LedgerUsage
   mut execution : @local.LocalValuesExecution?
   plan : NativeRelationFileExecutionPlan
   entry : NativeClientRelationFileWorkEntry
   mut output_bridges : Array[@local.LocalValuesResultExport]?
-  capture_times : (String, String)?
+  mut capture_times : (String, String)?
   mut whole_evidence : NativeRelationFileWholeEvidence?
   mut publication_original : (
     Array[@publication.RunEvidenceValue],
@@ -819,6 +819,11 @@ fn NativeClientRelationFileWork::close_children(self : Self) -> Bool {
   (match self.source {
     Single(source) => source.close() is Ok(true)
     Managed(sources, reads) =>
-      close_managed_relation_file_sources(sources, reads)
+      close_managed_relation_file_sources(sources, reads) &&
+      (match self.access.source {
+        ManagedRelationFiles(_, _) =>
+          retire_managed_relation_file_ports(self.access, self.prepared)
+        _ => true
+      })
   })
 }

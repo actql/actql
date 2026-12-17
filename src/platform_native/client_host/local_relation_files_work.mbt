@@ -22,6 +22,28 @@ fn close_managed_relation_file_sources(
 }
 
 ///|
+fn retire_managed_relation_file_ports(
+  access : NativeLocalRelationOriginalAccess,
+  prepared : @host.PreparedClientProgram,
+) -> Bool {
+  match access.source {
+    ManagedRelationFiles(managed, _) =>
+      @local.retire_installed_query_capture_ports(
+        managed,
+        prepared,
+        access.base.request,
+      )
+    ManagedWholeRelationFiles(managed, _) =>
+      @local.retire_installed_whole_source_ports(
+        managed,
+        prepared,
+        access.base.request,
+      )
+    _ => false
+  }
+}
+
+///|
 /// Execute the complete original finite Query prefix with one Work/claim and
 /// one Common DAG. Each actual pending physical child remains cleanup-owned.
 pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_work(
@@ -68,25 +90,7 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
   let reads : Array[@local.ClientInstalledSourceRead] = []
   let sources : Array[@row_file.NativeRelationFileCapture] = []
   let pending : Ref[@row_file.NativeRelationFileFailure?] = Ref(None)
-  let cleanup = () => {
-    let ports_closed = match access.source {
-      ManagedRelationFiles(_, _) =>
-        @local.retire_installed_query_capture_ports(
-          managed,
-          prepared,
-          access.base.request,
-        )
-      ManagedWholeRelationFiles(_, _) =>
-        @local.retire_installed_whole_source_ports(
-          managed,
-          prepared,
-          access.base.request,
-        )
-      _ => false
-    }
-    if !ports_closed {
-      return false
-    }
+  let close_sources = () => {
     if pending.val is Some(failure) {
       if !(failure.retry_cleanup() is Ok(true)) {
         return false
@@ -94,6 +98,9 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
       pending.val = None
     }
     close_managed_relation_file_sources(sources, reads)
+  }
+  let cleanup = () => {
+    retire_managed_relation_file_ports(access, prepared) && close_sources()
   }
   let refuse = issue => {
     Err(
@@ -237,13 +244,12 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
     Err(issue) => return refuse(OriginalOperation(issue))
     Ok(_) => ()
   }
-  let captures : Array[@rows.RowSourceCapture] = []
-  let captured_inputs : Array[@execution_query.CapturedInputSource] = []
-  for index in 0..<count {
+  let acquire = (index : Int32) -> Result[@rows.RowSourceCapture, NativeClientSourceWorkIssue] {
     match access.require_start_current(start) {
-      Err(issue) => return refuse(OriginalOperation(issue))
+      Err(issue) => return Err(OriginalOperation(issue))
       Ok(_) => ()
     }
+    guard reads.get(index) is Some(read) else { return Err(Configuration) }
     let outcome = match access.source {
       ManagedRelationFiles(_, inputs) => {
         let input = inputs[index]
@@ -251,7 +257,7 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
           entry.original.host,
           execution,
           input.declaration,
-          reads[index],
+          read,
           input.acquisition,
           input.provider.capacity(),
           occurrence,
@@ -267,7 +273,7 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
             @row_file.prepare_native_managed_relation_file_listing_capture(
               entry.original.host,
               execution,
-              reads[index],
+              read,
               input.capacity,
               listing,
               occurrence,
@@ -277,7 +283,7 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
               entry.original.host,
               execution,
               input.declaration,
-              reads[index],
+              read,
               input.capacity,
               input.provider.capacity(),
               occurrence,
@@ -287,45 +293,47 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
             )
         }
       }
-      _ => return refuse(Configuration)
+      _ => return Err(Configuration)
     }
     let source = match outcome {
       Err(failure) => {
         pending.val = Some(failure)
-        return refuse(RelationFile(failure.issue()))
+        return Err(RelationFile(failure.issue()))
       }
       Ok(value) => value
     }
     sources.push(source)
-    match access.advance_file_acquisition(start, source, quantum, max_rounds) {
-      Err(issue) => return refuse(issue)
-      Ok(_) => ()
-    }
-    let capture = match source.capture() {
-      Err(issue) => return refuse(RelationFile(issue))
-      Ok(value) => value
-    }
-    captures.push(capture)
-    let original = match @rows.row_capture_source(capture) {
-      Err(issue) => return refuse(CaptureIdentity(issue))
-      Ok(value) => value
-    }
-    captured_inputs.push(original)
+    access.advance_file_acquisition(start, source, quantum, max_rounds).bind(_ => {
+      source.capture().map_err(issue => RelationFile(issue))
+    })
   }
-  let source_usage = @resources.ledger_usage(ledger)
-  native_file_capacity_observation(
-    ledger,
-    2,
-    0,
-    0L,
-    0L,
-    0L,
-    source_usage.reserved_execution_bytes,
-  )
-  let completed = current_time()
-  match access.require_start_current(start, observe_fresh_run=true) {
-    Err(issue) => return refuse(OriginalOperation(issue))
-    Ok(_) => ()
+  let capture_finished = () -> Result[(@resources.LedgerUsage, String), NativeClientSourceWorkIssue] {
+    let usage = @resources.ledger_usage(ledger)
+    native_file_capacity_observation(
+      ledger, 2, 0, 0L, 0L, 0L, usage.reserved_execution_bytes,
+    )
+    let completed = current_time()
+    access.require_start_current(start, observe_fresh_run=true)
+    .map(_ => (usage, completed))
+    .map_err(issue => OriginalOperation(issue))
+  }
+  let captured_inputs : Array[@execution_query.CapturedInputSource] = []
+  let pre_captured = if model_graphs is Some(_) {
+    for index in 0..<count {
+      let original = match acquire(index).bind(capture => {
+        @rows.row_capture_source(capture).map_err(issue => CaptureIdentity(issue))
+      }) {
+        Err(issue) => return refuse(issue)
+        Ok(value) => value
+      }
+      captured_inputs.push(original)
+    }
+    match capture_finished() {
+      Err(issue) => return refuse(issue)
+      Ok(value) => Some(value)
+    }
+  } else {
+    None
   }
   // Resolve the immutable geometry before opening any dependent DAG port.
   guard @local.installed_managed_capture_publication_geometry_original(
@@ -334,12 +342,15 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
     is Some((_, rows, entries, evidence_entries)) else {
     return refuse(Configuration)
   }
-  let (setup, _, _) = @local.open_installed_managed_capture_host(
-    managed, prepared, request, captured_inputs,
-  ) catch {
+  let (setup, run, _) = (if pre_captured is Some(_) {
+    @local.open_installed_managed_capture_host(
+      managed, prepared, request, captured_inputs,
+    )
+  } else {
+    @local.open_installed_managed_pending_capture_host(managed, prepared, request)
+  }) catch {
     issue => return refuse(InstalledCapture(issue))
   }
-  let run = @driver.dispatch_driver_run(@builtin.configured_host_driver(setup))
   let owner : NativeClientRelationFileWork = {
     access,
     start,
@@ -348,12 +359,12 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
     definition,
     source: Managed(sources, reads),
     run,
-    source_usage,
+    source_usage: pre_captured.map(value => value.0).unwrap_or(diagnostic_usage),
     execution: None,
     plan: ManagedSourceFileExecution(rows, entries, evidence_entries),
     entry,
     output_bridges: None,
-    capture_times: Some((started, completed)),
+    capture_times: pre_captured.map(value => (started, value.1)),
     whole_evidence: None,
     publication_original: None,
     publication: None,
@@ -481,50 +492,67 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
     access.base.cleanup_entered() &&
     retire.map(close => close()).unwrap_or(true)
   })
+  let mut acquisition_failure : NativeClientSourceWorkIssue? = None
+  let acquire_task = (task, index) => {
+    let received = acquire(index).bind(capture => {
+      match access.source {
+        ManagedRelationFiles(_, _) =>
+          @rows.complete_row_capture_task(capture, run, task)
+          .map_err(issue => SourceEvidence(issue))
+        ManagedWholeRelationFiles(_, _) =>
+          @rows.row_capture_source(capture)
+          .map_err(issue => CaptureIdentity(issue))
+          .bind(input => {
+            @local.complete_installed_whole_source_input(
+              managed, run, task, index, input,
+            )
+            .map_err(issue => InstalledCapture(issue))
+          })
+        _ => Err(Configuration)
+      }
+    })
+    received.bind(_ => {
+      if sources.length() == count {
+        capture_finished().map(value => {
+          owner.source_usage = value.0
+          owner.capture_times = Some((started, value.1))
+        })
+      } else {
+        Ok(())
+      }
+    }).map_err(issue => {
+      acquisition_failure = Some(issue)
+      @local.Fenced
+    })
+  }
+  let on_first_compute_yield = if access.source is ManagedWholeRelationFiles(_, _) &&
+    native_file_compute_observation_enabled() {
+    Some(observe_whole_set_compute)
+  } else {
+    None
+  }
   let computed = match
-    (match access.source {
-      ManagedRelationFiles(_, _) =>
-        @local.execute_installed_captured_local_tasks_guarded(
-          managed,
-          prepared,
-          request,
-          setup,
-          captures,
-          quantum,
-          max_rounds,
-          () => access.require_execution_current(start) is Ok(_),
-          scheduled_model~,
-          cleanup_ready~,
-        )
-      ManagedWholeRelationFiles(_, _) =>
-        @local.execute_installed_whole_source_values_guarded(
-          managed,
-          prepared,
-          request,
-          setup,
-          quantum,
-          max_rounds,
-          () => access.require_execution_current(start) is Ok(_),
-          scheduled_model~,
-          on_first_compute_yield=if native_file_compute_observation_enabled() {
-            Some(observe_whole_set_compute)
-          } else {
-            None
-          },
-          cleanup_ready~,
-          prepare_task~,
-        )
-      _ => return refuse(Configuration)
+    (if pre_captured is Some(_) {
+      @local.execute_installed_whole_source_values_guarded(
+        managed, prepared, request, setup, quantum, max_rounds,
+        () => access.require_execution_current(start) is Ok(_),
+        scheduled_model~, on_first_compute_yield~, cleanup_ready~, prepare_task~,
+      )
+    } else {
+      @local.execute_installed_pending_source_tasks_guarded(
+        managed, prepared, request, setup, quantum, max_rounds,
+        () => access.require_execution_current(start) is Ok(_), acquire_task,
+        cleanup_ready~, on_first_compute_yield~,
+      )
     }) {
     Err(failure) =>
       return Err(
         relation_file_work_failure(
-          match access.base.primary {
-            Some(issue) => OriginalOperation(issue)
-            None =>
-              model_failure_holder
-              .bind(value => value.val)
-              .unwrap_or(
+          match (access.base.primary, acquisition_failure) {
+            (Some(issue), _) => OriginalOperation(issue)
+            (None, Some(issue)) => issue
+            (None, None) =>
+              model_failure_holder.bind(value => value.val).unwrap_or(
                 LocalExecution(
                   @local.local_values_execution_failure_issue(failure),
                 ),
@@ -534,7 +562,11 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
           entry=Some(entry),
           cleanup=Some(() => {
             @local.retry_local_values_execution_failure_cleanup(failure) &&
-            owner.close_children()
+            (if pre_captured is Some(_) {
+              owner.close_children()
+            } else {
+              close_sources() && retire_managed_relation_file_ports(access, prepared)
+            })
           }),
         ),
       )
