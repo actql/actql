@@ -7,8 +7,35 @@ fn product_test_parent(name : String) -> String {
 }
 
 ///|
+#cfg(target="native")
+fn product_staging_test_roots() -> (
+  String,
+  NativeLocalAdoptionRootOpening,
+  NativeLocalAdoptionOpenFailure?,
+) {
+  (product_test_parent("product-sdk-source"), LegacyPrivateRoots, None)
+}
+
+///|
+#cfg(target="js")
+fn product_staging_test_roots() -> (
+  String,
+  NativeLocalAdoptionRootOpening,
+  NativeLocalAdoptionOpenFailure?,
+) {
+  let opener = @filesystem.managed_local_root_opener(
+    @node_filesystem.node_local_filesystem(),
+  )
+  (
+    create_epoch_test_directory(),
+    CurrentOriginalReadRoots(128, Some(opener)),
+    Some(new_local_adoption_open_failure()),
+  )
+}
+
+///|
 test "SDK Product staging writes the selected originals into source once" {
-  let path = product_test_parent("product-sdk-source")
+  let (path, root_opening, selection_custody) = product_staging_test_roots()
   let name = "install"
   let originals = @host.client_local_product_sdk_bootstrap_originals(
     path + "/" + name + "/source",
@@ -18,7 +45,7 @@ test "SDK Product staging writes the selected originals into source once" {
     let prepared = prepare_native_local_product_configuration_capture_in_current_read_context(
       path, name, 128,
     ).unwrap()
-    { ..prepared, root_opening: LegacyPrivateRoots, }
+    { ..prepared, root_opening, }
   }
   let capture = new_capture()
   let files = originals.source_files()
@@ -50,6 +77,8 @@ test "SDK Product staging writes the selected originals into source once" {
     roles.file_names(),
     Some(path + "/" + name + "/results"),
     epoch_test_crypto(),
+    custody=selection_custody,
+    root_opening~,
   ).unwrap()
   let (account_body, generation) = local_adoption_read(
     source,
