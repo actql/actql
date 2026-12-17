@@ -774,7 +774,15 @@ async fn InstalledLocalSubmission::run_pure(
     ] = {
       issue_time: observed_at,
       clock: () => @env.now().to_double(),
-      publication_time: () => observed_at,
+      publication_time: () => {
+        if source_capture is Some(_) {
+          @values.epoch_milliseconds_timestamp(
+            @env.now().reinterpret_as_int64(),
+          ).unwrap_or(observed_at)
+        } else {
+          observed_at
+        }
+      },
       compile: _ => self.compile(input, journal, contracts),
       adopt: _ => {
         self
@@ -859,15 +867,12 @@ async fn InstalledLocalSubmission::run_pure(
         }
       },
     }
-    let result = match (selected, source_capture) {
+    let inputs : @installed_host.NativeLocalPureRunInputs[
+      InstalledLocalSubmissionIssue,
+    ] = match (selected, source_capture) {
       (Resident(_), Some((_, configuration, installations))) =>
-        journal.run_original_local_source(
-          host,
-          policy,
-          prepared,
-          selection,
-          ports,
-          (run, operation, _) => {
+        Source(
+          (run, operation) => {
             guard self.managed is Some(managed) else {
               return Err(Configuration)
             }
@@ -886,70 +891,40 @@ async fn InstalledLocalSubmission::run_pure(
             )
             .map_err(issue => SourceWork(issue))
           },
-          (run, operation, store, publisher, entry) => {
-            let authoring = match (ports.authoring)() {
-              Ok(value) => value
-              Err(issue) => return Err(issue)
+          @duckdb_node.node_installed_cooperative_compute(physical.compute),
+          opened => {
+            match opened {
+              Ok(work) => self.source_work = Some(work)
+              Err(Open(_, failure)) => self.source_failure = Some(failure)
+              Err(_) => ()
             }
-            journal
-            .publish_original_local_source(
-              entry,
-              run,
-              operation,
-              store,
-              publisher,
-              reference,
-              installation.result_payload_bytes,
-              submitted.attempt,
-              authoring,
-              () => {
-                @values.epoch_milliseconds_timestamp(
-                  @env.now().reinterpret_as_int64(),
-                ).unwrap_or(observed_at)
-              },
-              @duckdb_node.node_installed_cooperative_compute(physical.compute),
-              opened => {
-                match opened {
-                  Ok(work) => self.source_work = Some(work)
-                  Err(Open(_, failure)) => self.source_failure = Some(failure)
-                  Err(_) => ()
-                }
-              },
-              ports.retain,
-            )
-            .map_err(issue => self.publication_issue(issue))
           },
         )
       (Values(requirements), None) =>
-        journal.run_original_local_values(
-          host,
-          policy,
-          prepared,
-          selection,
-          ports,
-          (run, operation, store) => {
+        Values({
+          installed_contracts: contracts,
+          values_body: assets.values,
+          fragment_body: Some(assets.fragment),
+          ordered_body: assets.ordered,
+          requirements: Some(requirements),
+          borrow_managed: () => {
             guard self.managed is Some(managed) else {
               return Err(Configuration)
             }
-            self.open_values_work(
-              host,
-              operation,
-              principal,
-              connection,
-              request,
-              prepared,
-              run.compiled,
-              run.definition,
-              contracts,
-              assets,
-              requirements,
-              managed,
-              store,
-            )
+            Ok(Some(managed))
           },
-        )
-      _ => Err(Configuration)
+          retain_work: opened => {
+            match opened {
+              Ok(work) => self.work = Some(work)
+              Err(issue) => self.work_failure = Some(issue)
+            }
+          },
+        })
+      _ => return Err(Configuration)
     }
+    let result = journal.run_original_local_work(
+      host, policy, prepared, selection, ports, inputs,
+    )
     match result {
       Err(SourceInstallationCapacity(issue)) => {
         guard @installed_host.native_local_source_installation_problem(issue)
@@ -1007,6 +982,8 @@ fn InstalledLocalSubmission::publication_issue(
     Commit(original) => Commit(original)
     CancelledTerminal(original) => Journal(original)
     TerminalObservation(original) => Observation(original)
+    ValuesWork(Some(original)) => Work(original)
+    ValuesWork(None) => PublicationUnavailable
     SourceWork(original) => SourceWork(original)
     SourceSave(original) => {
       if original is Prepare(CapturedPublication(captured)) {
@@ -1019,57 +996,6 @@ fn InstalledLocalSubmission::publication_issue(
     | SourceGeometry
     | ConfirmedIndexOnly
     | TerminalMissing => PublicationUnavailable
-  }
-}
-
-///|
-fn InstalledLocalSubmission::open_values_work(
-  self : Self,
-  host : @installed_host.NativeLocalHostConnection,
-  operation : @installed_host.NativeLocalStoreOperation,
-  principal : String,
-  connection : String,
-  request : @host.ClientRequestIdentity,
-  prepared : @host.PreparedClientProgram,
-  compiled : @host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  contracts : @client.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
-  requirements : @client.ClientLocalRequirements,
-  managed : @client.ClientInstalledManagedRun,
-  store : @local_store.Store,
-) -> Result[
-  @installed_host.NativeClientValuesWork,
-  InstalledLocalSubmissionIssue,
-] {
-  match
-    host.open_original_values_work(
-      operation,
-      principal,
-      connection,
-      request,
-      prepared,
-      compiled,
-      definition,
-      contracts,
-      assets.values,
-      Some(assets.fragment),
-      assets.ordered,
-      requirements,
-      managed=Some(managed),
-      decision_store=Some(store),
-    ) {
-    Some(Ok(work)) => {
-      self.work = Some(work)
-      Ok(work)
-    }
-    None => Err(PublicationUnavailable)
-    Some(Err(failure)) => {
-      self.work_failure = Some(failure)
-      Err(
-        Work(@installed_host.native_client_values_work_failure_issue(failure)),
-      )
-    }
   }
 }
 

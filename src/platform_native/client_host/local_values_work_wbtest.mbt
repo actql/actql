@@ -1,4 +1,49 @@
 ///|
+fn open_native_client_local_values_work(
+  journal : NativeClientRunJournal,
+  request : @host.ClientRequestIdentity,
+  prepared : @host.PreparedClientProgram,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  installed_contracts : @local.ClientInstalledSequenceContracts,
+  values_body : String,
+  fragment_body : String?,
+  ordered_body : String?,
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
+  current : () -> Bool,
+  ledger~ : @resources.Ledger? = None,
+  original_access~ : NativeLocalValuesOriginalAccess? = None,
+  requirements~ : @local.ClientLocalRequirements? = None,
+  managed~ : @local.ClientInstalledManagedRun? = None,
+  decision_store~ : @publication_store.Store? = None,
+  scheduled_model~ : @local.LocalScheduledModelDriver? = None,
+) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure] {
+  prepare_native_client_local_values_work(
+    journal,
+    request,
+    prepared,
+    compiled,
+    definition,
+    installed_contracts,
+    values_body,
+    fragment_body,
+    ordered_body,
+    finalization_quantum,
+    max_finalization_rounds,
+    current,
+    ledger~,
+    original_access~,
+    requirements~,
+    managed~,
+    decision_store~,
+    scheduled_model~,
+  ).bind(prepared => {
+    prepared.finish(@local.drive_local_task_execution_scope(prepared.tasks))
+  })
+}
+
+///|
 // The typed input must come from the real bundled contract admission. Early
 // refusal cases retain invalid values below so reaching configuration still
 // cannot turn their denial/foreign/unresolved/claimed-start oracles into a pass.

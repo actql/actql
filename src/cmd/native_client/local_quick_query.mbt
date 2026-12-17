@@ -275,7 +275,7 @@ fn local_quick_query_result(
 // Use the same admitted business selection and its actual publication Store.
 // Run acceptance does not itself grant Result access: the existing captured
 // Result Owner independently restores/current-checks that exact returned Run.
-fn LocalCommandPreparationOriginal::execute_original_quick_query(
+async fn LocalCommandPreparationOriginal::execute_original_quick_query(
   self : LocalCommandPreparationOriginal,
   host : @local_host.NativeLocalHostConnection,
   capture : @local_host.NativeLocalJournalCapture,

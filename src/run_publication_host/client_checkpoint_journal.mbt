@@ -19,6 +19,27 @@ pub(all) struct ClientCheckpointJournalRecord {
 }
 
 ///|
+/// The Checkpoint CID, Checkpoint ID, and original admitted Run state.
+pub type ClientCheckpointWaitingProjection = (
+  String,
+  String,
+  @checkpoint.RunStateView,
+)
+
+///|
+/// Borrow the existing waiting state without retaining a Journal Read.
+/// A caller must confirm the Write before reporting this projection.
+pub fn client_checkpoint_waiting_projection(
+  record : ClientCheckpointJournalRecord,
+) -> ClientCheckpointWaitingProjection {
+  (
+    record.artifact.checkpoint_cid,
+    record.artifact.checkpoint.checkpoint_id,
+    record.state,
+  )
+}
+
+///|
 /// The installed gate's approval inputs for the original Effect decision.
 /// The Checkpoint and the decision's original authority are stored together.
 #derive(Eq, Debug)
