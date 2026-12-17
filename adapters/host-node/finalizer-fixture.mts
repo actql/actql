@@ -15,7 +15,11 @@ type FailureView = Readonly<{
 }>;
 
 const moon = instantiate({hashSeed: 0}) as unknown as {strategyHostOpenCleanup(): ExecutionSiteHostCleanup};
-const siteControl = {...createExecutionSiteControlFixture(), openHostCleanup: moon.strategyHostOpenCleanup};
+export function createStrategySiteControlFixture() {
+  return {...createExecutionSiteControlFixture(), openHostCleanup: moon.strategyHostOpenCleanup};
+}
+
+const siteControl = createStrategySiteControlFixture();
 export async function finalizerCase(kind: string, scoped = false) {
   const first = kind === 'undefined' ? undefined : kind === 'null' ? null : new Error('first');
   const registration = {}, setup = {};
