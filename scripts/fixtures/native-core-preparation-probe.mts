@@ -38,7 +38,11 @@ export function selectNativeCoreTestProfiles() {
 ports.set('./native-core-platform-packages.mjs',
   'export function readNativeCorePlatformPackages() { return {common: [], importers: [], darwin: []}; }');
 ports.set('./native-core-c-compiler.mjs', 'export function nativeCoreCCompiler() { return {}; }');
-ports.set('./native-core-pinned-sqlite.mjs', 'export function ordinaryNativeSqlitePreparation() {}');
+ports.set('./native-core-pinned-sqlite.mjs', `
+export function ordinaryNativeSqlitePreparation(root, scratch, args) {
+  console.log('NATIVE_SQLITE_PLAN ' + JSON.stringify(args));
+}
+`);
 ports.set('./native-core-scoped-profile.mjs', `
 export function prepareNativeCoreScopedProfile(root, targetDirectory, args, {env}) {
   return {targetDirectory, environment: env};

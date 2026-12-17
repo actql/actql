@@ -130,7 +130,9 @@ const preparationProfiles = (ordinary: string[] = [], scoped: {source: string; i
 });
 
 function observedPreparation(t: TestContext, profiles: ReturnType<typeof preparationProfiles>,
-  {platform = 'linux', full = true, args = ['--release']} = {}) {
+  {platform = 'linux', full = true, args = ['--release'], expectedRuns = 1,
+    expectedSqlitePlan}: {platform?: string; full?: boolean; args?: string[]; expectedRuns?: number;
+      expectedSqlitePlan?: string[]} = {}) {
   const root = mkdtempSync(join(tmpdir(), 'actql-native-preparation-probe-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   const output = execFileSync(process.execPath, [
@@ -141,13 +143,27 @@ function observedPreparation(t: TestContext, profiles: ReturnType<typeof prepara
     ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE: full && platform === 'linux' ? 'linux-common-importers' : undefined,
     ACTQL_TEST_NATIVE_CORE_PARTITION: full ? (platform === 'linux' ? '1/8' : 'ordinary') : undefined,
   }});
-  assert.equal([...output.matchAll(/^NATIVE_PREPARATION_COMPLETE$/gmu)].length, 1, output);
+  assert.equal([...output.matchAll(/^NATIVE_PREPARATION_COMPLETE$/gmu)].length, expectedRuns, output);
+  if (expectedSqlitePlan) {
+    const plans = [...output.matchAll(/^NATIVE_SQLITE_PLAN (.+)$/gmu)].map(([, plan]) => JSON.parse(plan));
+    assert.deepEqual(plans, [expectedSqlitePlan]);
+  }
   return [...output.matchAll(/^NATIVE_PREPARATION (\S+)$/gmu)].map(([, tag]) => tag);
 }
 
 test('Linux ordinary preparation does not acquire unrelated Darwin fixtures after actual profile selection', t => {
   assert.deepEqual(observedPreparation(t,
     preparationProfiles(['src/stage_results', 'src/run_publication_host/original_wbtest.mbt'])), []);
+});
+
+test('Linux common Native SQLite preparation passes the original flags once for three selected profiles', t => {
+  const args = ['--release', '--strip', '--deny-warn', '-j', '2'];
+  const paths = ['src/cmd/native_client/local_journal_transport_wbtest.mbt', 'src/platform_native/http_client',
+    'src/platform_native/remote_resident_source_compute_tests'];
+  const profile = (path: string) => ({args: [...args, path], cases: 1});
+  observedPreparation(t, {...preparationProfiles(), ordinary: profile(paths[0]),
+    http: profile(paths[1]), source: profile(paths[2])},
+  {args, expectedRuns: 3, expectedSqlitePlan: [...args, ...paths]});
 });
 
 test('selected Native fixture owners keep their original package file and scoped preparations', t => {
