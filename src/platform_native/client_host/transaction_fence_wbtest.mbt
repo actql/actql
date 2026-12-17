@@ -2,7 +2,7 @@
 #cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_client_test_fail_commit(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit"
 
@@ -19,7 +19,7 @@ fn client_test_fail_commit(
 #cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_client_test_fail_commit_reply(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_reply"
 

@@ -13,7 +13,7 @@ fn transfer_journal_custody_library() -> (@sqlite.Library, String) {
 ///|
 #borrow(database)
 extern "C" fn legacy_transfer_journal_fail_close(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_close"
 

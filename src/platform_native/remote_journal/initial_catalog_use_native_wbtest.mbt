@@ -537,7 +537,7 @@ test "initial stamp cleanup waits for exact consumer release and returns its ori
 ///|
 #borrow(database)
 extern "C" fn legacy_initial_catalog_lookup_fault(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   kind : Int32,
 ) -> Unit = "actql_native_sqlite_test_lookup_fault"
 

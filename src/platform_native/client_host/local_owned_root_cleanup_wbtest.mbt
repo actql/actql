@@ -2,7 +2,7 @@
 #cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_local_owned_roots_checked_close_count(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
 ) -> Int32 = "actql_native_sqlite_test_checked_close_count"
 
 ///|

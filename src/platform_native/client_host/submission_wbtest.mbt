@@ -2,7 +2,7 @@
 #cfg(target="native")
 #borrow(database, namespace_bytes, key)
 extern "C" fn legacy_submitted_test_remove_record(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   namespace_bytes : Bytes,
   namespace_length : Int32,
   key : Bytes,
@@ -62,7 +62,7 @@ fn submitted_test_setup(
 #cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_submitted_test_fail_commit_after(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   skip : Int32,
   reply_lost : Bool,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_after"

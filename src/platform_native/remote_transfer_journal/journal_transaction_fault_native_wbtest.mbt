@@ -1,7 +1,7 @@
 ///|
 #borrow(database)
 extern "C" fn legacy_fail_original_transfer_commit(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit"
 
@@ -19,7 +19,7 @@ fn fail_original_transfer_commit(
 ///|
 #borrow(database)
 extern "C" fn legacy_fail_original_transfer_rollback(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_rollback"
 
@@ -79,7 +79,7 @@ test "Native transfer normal lookup and duplicate acceptance refuse a private un
 ///|
 #borrow(database)
 extern "C" fn legacy_lose_original_transfer_commit_reply(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_reply"
 

@@ -430,7 +430,7 @@ test "native publication capacity rejects before payload allocation" {
 ///|
 #borrow(database)
 extern "C" fn legacy_test_payload_admission_lose_commit_reply(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_reply"
 
@@ -520,7 +520,7 @@ test "native publication keeps original quota and rows after an initial COMMIT r
 ///|
 #borrow(database)
 extern "C" fn legacy_terminal_test_fail_commit(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   skip : Int32,
   reply_lost : Bool,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_after"
@@ -541,7 +541,7 @@ fn terminal_test_fail_commit(
 ///|
 #borrow(database)
 extern "C" fn legacy_terminal_test_lookup_fault(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   kind : Int32,
 ) -> Unit = "actql_native_sqlite_test_lookup_fault"
 
@@ -556,7 +556,7 @@ fn terminal_test_lookup_fault(
 ///|
 #borrow(database)
 extern "C" fn legacy_terminal_test_lookup_count(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   kind : Int32,
 ) -> Int32 = "actql_native_sqlite_test_lookup_count"
 
@@ -1561,7 +1561,7 @@ fn commit_native_fixture(
 ///|
 #borrow(database)
 extern "C" fn legacy_lose_index_insert_reply(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   after : Int32,
 ) -> Unit = "actql_native_sqlite_test_lose_index_insert_reply"
 

@@ -1,7 +1,7 @@
 ///|
 #borrow(database)
 extern "C" fn legacy_catalog_readback_empty(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
 ) -> Bool = "actql_native_sqlite_test_result_storage_empty"
 
 ///|

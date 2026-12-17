@@ -37,13 +37,13 @@ fn prepare_original_store_operation_bridge(
     original.store_operation is Some(operation) &&
     physical_equal(operation, receiver)
   }
-  let bridge = @sqlite.managed_pinned_store_operation(
-    tag => receiver.route(None, tag),
+  let bridge = @sqlite.managed_pinned_store_operation({
+    route: tag => receiver.route(None, tag),
     read_current,
     pending,
-    () => receiver.closing || receiver.primary is Some(_),
-    () => !pending(),
-    (retained, execution, contiguous, output) => {
+    cleanup_only: () => receiver.closing || receiver.primary is Some(_),
+    close_original: () => !pending(),
+    prepare_publication: (retained, execution, contiguous, output) => {
       receiver.prepare_publication_construction(
         None,
         retained,
@@ -56,10 +56,10 @@ fn prepare_original_store_operation_bridge(
         },
       )
     },
-    target => receiver.prepare_delivery_window(None, target),
-    (row, frame, schema_units, nodes) => {
+    prepare_delivery: target => receiver.prepare_delivery_window(None, target),
+    prepare_workspace: (row, frame, schema_units, nodes) => {
       receiver.prepare_delivery_workspace(None, row, frame, schema_units, nodes)
     },
-  )
+  })
   Ok({ receiver, bridge: Some(bridge), })
 }

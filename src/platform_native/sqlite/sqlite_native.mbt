@@ -2,7 +2,7 @@
 type Library
 
 ///|
-type LegacyDatabase
+type LegacyDatabase = @legacy_handle.LegacyDatabase
 
 ///|
 fn Database::legacy_handle(self : Database) -> LegacyDatabase {

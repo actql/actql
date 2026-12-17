@@ -1,7 +1,7 @@
 ///|
 #borrow(database)
 extern "C" fn legacy_extent_result_storage_empty(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
 ) -> Bool = "actql_native_sqlite_test_result_storage_empty"
 
 ///|
@@ -12,7 +12,7 @@ fn extent_result_storage_empty(database : @sqlite.Database) -> Bool {
 ///|
 #borrow(database)
 extern "C" fn legacy_extent_fail_close(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_close"
 

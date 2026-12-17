@@ -32,7 +32,7 @@ extern "C" fn store_wal_prepare_original(
 ///|
 #borrow(database, receiver)
 extern "C" fn legacy_store_wal_matches_original_receiver(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   receiver : StoreWalReceiver,
 ) -> Bool = "actql_native_sqlite_database_matches_store_receiver"
 

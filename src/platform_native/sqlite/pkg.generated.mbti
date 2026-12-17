@@ -3,6 +3,7 @@ package "actql/actql/platform_native/sqlite"
 
 import {
   "actql/actql/platform_native/filesystem",
+  "actql/actql/platform_native/sqlite/managed_ports",
   "actql/actql/run_publication_host",
   "actql/actql/sqlite_journal_batch",
 }
@@ -16,7 +17,7 @@ pub fn load_current_component_with_custody(String, Int64, Int32, command_member?
 
 pub fn load_library(String, diagnostic_ceiling? : Int32?) -> Result[Library, NativeSqliteIssue]
 
-pub fn managed_pinned_store_operation((Int32) -> Int32, () -> Bool, () -> Bool, () -> Bool, () -> Bool, (Int64, Int64, Int64, Bool) -> Int32, (Int32) -> Int32, (Int32, Int32, Int32, Int32) -> Int32) -> NativeStoreOperationOriginal
+pub fn managed_pinned_store_operation(@managed_ports.ManagedStorePorts) -> NativeStoreOperationOriginal
 
 pub fn publication_construction_block_bound(Int32, Int32, Int32) -> Int64
 
