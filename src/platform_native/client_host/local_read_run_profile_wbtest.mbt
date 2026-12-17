@@ -205,7 +205,11 @@ test "adopted SDK read construction quotes bounded scratch and raw allocation" {
   let (large, large_raw) = saved_sdk_read_construction_working(8192, 8192).unwrap()
   assert_eq(large - small, 6L * 8191L)
   assert_eq(large_raw, small_raw)
-  assert_true(large_raw > 2L * 8192L)
+  if @resources.has_managed_allocator_placement() {
+    assert_true(large_raw > 2L * 8192L)
+  } else {
+    assert_eq(large_raw, 0L)
+  }
   assert_true(saved_sdk_read_construction_working(0, 1) is None)
   assert_true(saved_sdk_read_construction_working(8193, 1) is None)
   assert_true(saved_sdk_read_construction_working(1, 8193) is None)
