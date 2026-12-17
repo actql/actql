@@ -498,3 +498,80 @@ test "Signing history original absence is unresolved and lost reservation is nev
   )
   host.close().unwrap()
 }
+
+///|
+test "Signing original packet keeps its purpose and refuses mixed continuation metadata" {
+  let (journal, request, checkpoint) = checkpoint_lookup_test_journal(
+    "signing-grant-packet-data",
+  )
+  let run = journal.retained(request).unwrap().unwrap()
+  let fixed_cid = "sha256:" + "b".repeat(64)
+  let grant = @credential.prepare_local_signing_credential_grant(
+    "fixture-issuer",
+    {
+      account_configuration_cid: fixed_cid,
+      account_id: "fixture-account",
+      attempt_id: "original-signing-attempt",
+      authority_scope_cid: fixed_cid,
+      checkpoint_cid: checkpoint.checkpoint_cid,
+      checkpoint_id: checkpoint.checkpoint.checkpoint_id,
+      checkpoint_kind: @checkpoint.EffectSet,
+      host_adoption_cid: fixed_cid,
+      key_configuration_cid: fixed_cid,
+      key_generation_cid: fixed_cid,
+      key_id: "fixture-attestation-key",
+      key_public_key_cid: fixed_cid,
+      preimage: fixed_cid,
+      principal: "fixture-host-signer",
+      request_cid: @host.client_request_intent_cid(request),
+      request_scope_cid: @host.client_request_scope_cid(request),
+      run_definition_cid: @publication.publication_contract_identity(
+        run.definition,
+      ),
+      run_invocation_cid: fixed_cid,
+      submission_scope_cid: @host.client_request_caller_id(request),
+      unit_definition_cid: fixed_cid,
+      purpose: @credential.HostAttestation,
+    },
+    4070908800000L,
+    2,
+  ).unwrap()
+  let crypto = epoch_test_crypto()
+  let operation = "original-signing-operation"
+  let original = local_owned_grant_original(
+    crypto,
+    operation,
+    request,
+    fixed_cid,
+    SigningGrant(grant),
+  ).unwrap()
+  let key = local_grant_original_key(crypto, request, operation).unwrap()
+  let packet = local_grant_original_packet(original).unwrap()
+  let restored = read_local_grant_original(crypto, {
+    key,
+    body: packet,
+    revision: 0L,
+  }).unwrap()
+  assert_true(restored.grant is SigningGrant(_))
+  assert_eq(local_grant_original_packet(restored).unwrap(), packet)
+  let wire = @utf8.decode(packet)
+  let field = "\"signing_purpose\":\"host_attestation\""
+  for
+    altered in [
+      wire.replace_all(old="," + field, new=""),
+      wire.replace_all(old=field, new="\"signing_purpose\":\"reviewer_proof\""),
+      wire.replace_all(old=field, new="\"signing_purpose\":null"),
+      wire.replace_all(old=field, new="\"preparation_fence\":\"{}\"," + field),
+    ] {
+    assert_true(
+      read_local_grant_original(crypto, {
+        key,
+        body: @utf8.encode(altered),
+        revision: 0L,
+      })
+      is Err(CustodyLost),
+    )
+  }
+  journal.database.close_checked().unwrap()
+  crypto.close_checked().unwrap()
+}
