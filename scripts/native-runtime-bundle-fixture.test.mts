@@ -841,7 +841,8 @@ test('bundle libraries use the original component producers and verify their ori
       {execute,platform:'darwin',arch:'arm64',opensslPrefix:f.tool,darwinCryptoProfile:'homebrew26',preparation:null,scopedDiagnostic});
     if(fault)assert.throws(prepare,/Expected values to be strictly equal/u);
     else assert.deepEqual(prepare(),{sqliteLibrary:join(destination,'sqlite/original.dylib'),
-      cryptoLibrary:join(destination,'crypto/original.dylib')});
+      cryptoLibrary:join(destination,'crypto/original.dylib'),
+      ...(scopedDiagnostic ? {sqliteArchive: join(destination, 'sqlite-original.zip')} : {})});
   }
 });
 
