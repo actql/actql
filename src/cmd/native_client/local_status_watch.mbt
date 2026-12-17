@@ -312,7 +312,7 @@ fn local_status_watch_now() -> Int64 {
 ///|
 fn local_status_watch_pause(milliseconds : Int32) -> Bool {
   milliseconds <= 100 &&
-  @clock.pause(milliseconds, local_status_watch_interrupted_ffi)
+  @blocking_clock.pause(milliseconds, local_status_watch_interrupted_ffi)
 }
 
 ///|
