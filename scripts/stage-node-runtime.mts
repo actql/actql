@@ -5,10 +5,10 @@ import {fileURLToPath} from 'node:url';
 import {linkedMoonJsSource} from './build-sdk-package.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-export function stageNodeRuntime(owner: string, linked: string) {
-  const source = resolve(root, linked);
+export function stageNodeRuntime(owner: string, linked: string, checkout = root) {
+  const source = resolve(checkout, linked);
   // Source adapter tests use the same relative layout as the Node package.
-  const destination = join(root, '_build/js/release/build', owner, basename(source));
+  const destination = join(checkout, '_build/js/release/build', owner, basename(source));
   if (source === destination) return;
   const directory = dirname(destination);
   mkdirSync(directory, {recursive: true});

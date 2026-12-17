@@ -10,9 +10,11 @@ import type {BinaryLike} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {assertTestExecution, nodeTestArguments} from './test-execution.mjs';
 import {buildNodeDirectoryNative} from './build-node-directory-native.mjs';
+import {linkedMoonJsSource} from './build-sdk-package.mjs';
 import {checkComputeAssembly} from './connector-compute-bundles.mjs';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {checkNodeAssembly} from './connector-node-bundles.mjs';
+import {stageNodeRuntime} from './stage-node-runtime.mjs';
 import {assertClientWireDependency} from
   './connector-addition-wire-dependency.mjs';
 import {
@@ -161,7 +163,7 @@ function run(label: string, args: readonly string[], executable = 'moon') {
   if (testKind) assertTestExecution(testKind, executable, args, result);
   const totals = result.stdout.match(/Total tests: [^\n]+/g) ?? [];
   console.log(JSON.stringify({phase: label, success: true, totals}));
-  return totals;
+  return {stdout: result.stdout, totals};
 }
 
 function assembleCompute() {
@@ -210,7 +212,7 @@ if (!changed.some(path => path.startsWith('src/connectors/reference_compute/')))
 run('extended-check', ['check', '--target', 'all', '--deny-warn']);
 const tests: Partial<Record<'js' | 'wasm' | 'native' | 'node', string[]>> = {};
 for (const target of ['js', 'wasm', 'native'] as const) {
-  const totals = run('third-' + target, ['test', '--target', target,
+  const {totals} = run('third-' + target, ['test', '--target', target,
     'src/query_integration/standard_subset_wbtest.mbt']);
   tests[target] = totals;
   // The selected file includes both the reference/both-implementation case
@@ -220,12 +222,14 @@ for (const target of ['js', 'wasm', 'native'] as const) {
   }
 }
 // The DuckDB operation bridge is imported before the Node test body runs.
-run('standard-node-runtime', ['build', '--target', 'js', '--release', '--frozen',
-  'src/connectors/duckdb/host_node']);
+const duckdbBridge = 'connectors/duckdb/host_node';
+const {stdout} = run('standard-node-runtime',
+  ['build', '--target', 'js', '--release', '--frozen', '--output-json', 'src/' + duckdbBridge]);
+stageNodeRuntime(duckdbBridge, linkedMoonJsSource(stdout, duckdbBridge), isolated);
 // Use the Local Node package output path. MoonBit owns the isolated root's _build/native.
 buildNodeDirectoryNative({root: isolated});
 tests.node = run('standard-node', ['--test', '--test-name-pattern=standard native and broad Node Hosts',
-  'adapters/connectors/duckdb/node/test/standard-host.test.mjs'], process.execPath);
+  'adapters/connectors/duckdb/node/test/standard-host.test.mjs'], process.execPath).totals;
 assertConnectorAdditionHostSource(isolated, commonHostInputs);
 const final = snapshot();
 writeFileSync(join(isolated,'common-after.json'),JSON.stringify(
