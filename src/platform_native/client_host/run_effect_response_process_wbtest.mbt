@@ -2,6 +2,7 @@
 /// The external Native harness runs this case in separate, exited processes.
 /// This is original-journal custody acceptance, not public CLI execution or
 /// Provider success. The receiver uses only the saved original reference.
+#cfg(target="native")
 test "Native saved Effect response handoff reads original custody without preparation or dispatch" {
   let phase = @env.get_env_var("ACTQL_TEST_NATIVE_EFFECT_RESPONSE_PHASE")
   assert_true(phase is None || phase == Some("write") || phase == Some("read"))
