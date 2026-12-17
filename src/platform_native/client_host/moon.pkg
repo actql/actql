@@ -104,6 +104,8 @@ options(
     "local_store_operation_bridge_js.mbt": [ "js" ],
     "submission_name_inventory_native.mbt": [ "native" ],
     "submission_name_inventory_js.mbt": [ "js" ],
+    "submitted_request_preparation_native_wbtest.mbt": [ "native" ],
+    "submitted_request_source_native_wbtest.mbt": [ "native" ],
     "native_timings_native.mbt": [ "native" ],
     "native_timings_js.mbt": [ "js" ],
   },
