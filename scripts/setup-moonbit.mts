@@ -76,7 +76,8 @@ if (existsSync(destination)) {
   renameSync(install, destination);
 }
 verifyInstallation(destination, marker);
-verifyTools(destination);
+const env = verifyTools(destination);
+run('python3', ['-B', join(root, 'scripts/pinned_sqlite_dependency.py')], { env });
 console.log(`Toolchain ready: ${destination}`);
 console.log(`export MOON_HOME="${destination}"`);
 console.log('export PATH="$MOON_HOME/bin:$PATH"');
