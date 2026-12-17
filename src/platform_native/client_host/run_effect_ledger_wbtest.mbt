@@ -45,6 +45,7 @@ fn effect_row_test_binding(
 }
 
 ///|
+#cfg(target="native")
 fn effect_row_test_claim(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
@@ -68,6 +69,7 @@ fn effect_row_test_claim(
 }
 
 ///|
+#cfg(target="native")
 test "Native row dispatch custody is atomic and repeated claims never dispatch again" {
   let database = epoch_test_database("client-row-dispatch")
   let (journal, request, _) = resume_test_approved(database)
@@ -119,6 +121,7 @@ test "Native row dispatch custody is atomic and repeated claims never dispatch a
 }
 
 ///|
+#cfg(target="native")
 test "Native lease takeover restores original possibly-sent row rather than issuing another attempt" {
   let database = epoch_test_database("client-row-takeover")
   let (journal, request, _) = resume_test_approved(database)
@@ -216,6 +219,7 @@ test "Native lease takeover restores original possibly-sent row rather than issu
 }
 
 ///|
+#cfg(target="native")
 test "Native unknown observation remains durable and idempotent after cancellation and lease expiry" {
   let database = epoch_test_database("client-row-unknown")
   let (journal, request, _) = resume_test_approved(database)
@@ -307,6 +311,7 @@ test "Native unknown observation remains durable and idempotent after cancellati
 }
 
 ///|
+#cfg(target="native")
 test "Native reopened original dispatch restores observation without approval or a new send" {
   let database = epoch_test_database("client-row-observation-reopen")
   let (journal, request, _) = resume_test_approved(database)
@@ -369,6 +374,7 @@ test "Native reopened original dispatch restores observation without approval or
 }
 
 ///|
+#cfg(target="native")
 test "Native row claim checks current resume fence Preview and original logical request" {
   let database = epoch_test_database("client-row-refusals")
   let (journal, request, _) = resume_test_approved(database)
@@ -577,6 +583,7 @@ test "Native row dispatch distinguishes precommit failure from lost committed re
 }
 
 ///|
+#cfg(target="native")
 test "Native ledger custody refuses missing chain duplicate entry and changed immutable basis" {
   let database = epoch_test_database("client-row-custody")
   let (journal, request, _) = resume_test_approved(database)
@@ -642,6 +649,7 @@ test "Native ledger custody refuses missing chain duplicate entry and changed im
 }
 
 ///|
+#cfg(target="native")
 test "Native missing or rewritten row history is refused against independent original custody" {
   for mutation in ["erase-history", "rewrite-witness", "repeat-witness"] {
     let name = "client-row-anchor-" + mutation
@@ -733,6 +741,7 @@ test "Native missing or rewritten row history is refused against independent ori
 }
 
 ///|
+#cfg(target="native")
 test "Native retained Checkpoint without its original custody witness is not repaired" {
   let source = epoch_test_database("client-row-witness-source")
   let (_, _, approved) = resume_test_approved(source)
@@ -787,6 +796,7 @@ test "Native retained Checkpoint without its original custody witness is not rep
 }
 
 ///|
+#cfg(target="native")
 test "Native row storage capacity refusal leaves both original history and custody unchanged" {
   let database = epoch_test_database("client-row-bounded-storage")
   let (journal, request, _) = resume_test_approved(database)

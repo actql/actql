@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 fn resume_test_binding() -> @checkpoint.ResumeBinding {
   {
     authorization_context_cid: "sha256:" + "a".repeat(64),
@@ -7,6 +8,7 @@ fn resume_test_binding() -> @checkpoint.ResumeBinding {
 }
 
 ///|
+#cfg(target="native")
 fn resume_test_claim(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
@@ -63,6 +65,7 @@ fn resume_test_claim(
 }
 
 ///|
+#cfg(target="native")
 fn resume_test_approved(
   database : @sqlite.Database,
 ) -> (

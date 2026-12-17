@@ -111,6 +111,7 @@ fn checkpoint_test_waiting(
 }
 
 ///|
+#cfg(target="native")
 fn checkpoint_test_resolve(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
