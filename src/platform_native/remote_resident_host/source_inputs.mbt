@@ -27,10 +27,46 @@ priv struct ResidentPhysicalSourceInput {
 }
 
 ///|
-priv struct ResidentOpenedSourceInput {
+struct ResidentOpenedSourceInput {
   evidence : ResidentAcquiredSourceCapture
   holding : @resources.Holding
   close : () -> Bool
+}
+
+///|
+/// Physical acquisition for one preselected original Source slot. The
+/// original Work owns task selection, admission and the lifetime of the result.
+struct ResidentSourceAcquisitionTask {
+  input : ResidentPhysicalSourceInput
+  ledger : @resources.Ledger
+  nonce : String
+  may_open : () -> Bool
+  current : () -> Bool
+}
+
+///|
+/// Lend the exact acquired input and holding to its original ledger. The
+/// graph accepts these only against its checked slot and source identity.
+pub fn ResidentOpenedSourceInput::original_capture(
+  self : Self,
+  ledger : @resources.Ledger,
+) -> Result[
+  (Int32, @query.CapturedInputSource, @resources.Holding),
+  ResidentSourceComputeIssue,
+] {
+  let evidence = self.evidence
+  guard @resources.holding_available(ledger, self.holding) &&
+    @query.captured_source_available(evidence.source) else {
+    return Err(Unavailable)
+  }
+  Ok((evidence.task, evidence.source, self.holding))
+}
+
+///|
+/// Stop and settle the exact acquisition. The receiving DAG releases its
+/// holding only after this operation confirms the original port has stopped.
+pub fn ResidentOpenedSourceInput::close_acquisition(self : Self) -> Bool {
+  (self.close)()
 }
 
 ///|
@@ -435,6 +471,36 @@ fn ResidentStartedSourceInput::retain_capture(
     holding,
     close,
   })
+}
+
+///|
+pub fn ResidentSourceAcquisitionTask::acquire(
+  self : Self,
+) -> Result[ResidentOpenedSourceInput, (ResidentSourceComputeIssue, () -> Bool)] {
+  open_resident_physical_source_input(
+    self.input,
+    self.ledger,
+    self.nonce,
+    self.may_open,
+    self.current,
+  )
+}
+
+///|
+pub async fn ResidentSourceAcquisitionTask::acquire_cooperative(
+  self : Self,
+) -> Result[ResidentOpenedSourceInput, (ResidentSourceComputeIssue, () -> Bool)] noraise {
+  match self.input.original.source.physical {
+    Native(_) => self.acquire()
+    Cooperative(_) =>
+      open_resident_cooperative_source_input(
+        self.input,
+        self.ledger,
+        self.nonce,
+        self.may_open,
+        self.current,
+      )
+  }
 }
 
 ///|
