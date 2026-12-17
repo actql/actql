@@ -107,7 +107,7 @@ fn LocalCommandResultOriginal::file_presentation(
 ///|
 async fn LocalCommandPreparationOriginal::present_command(
   self : Self,
-  prepare : (
+  prepare : async (
     @local_host.NativeLocalHostConnection,
     @local_host.NativeLocalJournalCapture,
   ) -> LocalCommandPresentation raise ClientStop,
@@ -148,7 +148,7 @@ async fn LocalCommandPreparationOriginal::present_command(
 ///|
 // Submit once, then use the actual same publication and independent current
 // RunRead/Result File admissions. An export failure never replays the Program.
-fn LocalCommandPreparationOriginal::execute_original_run_presentation(
+async fn LocalCommandPreparationOriginal::execute_original_run_presentation(
   self : LocalCommandPreparationOriginal,
   host : @local_host.NativeLocalHostConnection,
   capture : @local_host.NativeLocalJournalCapture,
@@ -323,7 +323,7 @@ fn LocalCommandPreparationOriginal::present_retained_run(
 
 ///|
 // Both installation profiles submit and observe through the same Run caller.
-fn LocalCommandPreparationOriginal::execute_selected_run(
+async fn LocalCommandPreparationOriginal::execute_selected_run(
   self : LocalCommandPreparationOriginal,
   host : @local_host.NativeLocalHostConnection,
   capture : @local_host.NativeLocalJournalCapture,

@@ -135,7 +135,7 @@ fn LocalCommandBusinessPreparation::prepare_resident_source_entry(
 }
 
 ///|
-fn local_execute_original_publish_resident_source(
+async fn local_execute_original_publish_resident_source(
   selection : LocalCommandBusinessPreparation,
   settings : LocalHostSettings,
   business : LocalCommandBusinessOriginal,
@@ -152,7 +152,7 @@ fn local_execute_original_publish_resident_source(
   let authoring = selection.publication_authoring(prepared)
   let commit_timed = Ref(false)
   defer (if commit_timed.val { native_timing_end(4) })
-  let saved = selection.capture.publish_original_local_source_sync(
+  let saved = selection.capture.publish_original_local_source(
     entry,
     accepted,
     operation,
@@ -163,6 +163,7 @@ fn local_execute_original_publish_resident_source(
     attempt,
     authoring,
     local_utc_now,
+    None,
     opened => {
       match opened {
         Ok(work) => business.resident_work = Some(work)
@@ -237,7 +238,7 @@ fn local_execute_original_publish_resident_source(
     Err(TerminalObservation(Journal(@local_host.AuthorizationDenied))) if publisher.current() &&
       selection.current(selection.host, settings, selection.environment) =>
       stop("LocalRunStateUnavailable")
-    Err(Preparation(_) | TerminalMissing | TerminalObservation(_)) =>
+    Err(Preparation(_) | ValuesWork(_) | TerminalMissing | TerminalObservation(_)) =>
       stop("LocalRunStateNeedsReconciliation")
   }
 }

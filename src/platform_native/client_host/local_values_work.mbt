@@ -117,7 +117,44 @@ fn stop_unstarted_values_setup(run : @strategy.CapturedDAG) -> Unit {
 }
 
 ///|
-fn open_native_client_local_values_work(
+priv struct NativeLocalPreparedValuesTasks {
+  work : NativeClientValuesWork
+  tasks : @local.LocalValuesTaskExecutionScope[@local.LocalValuesExecution]
+}
+
+///|
+fn NativeLocalPreparedValuesTasks::finish(
+  self : Self,
+  execution : Result[
+    @local.LocalValuesExecution,
+    @local.LocalValuesExecutionFailure,
+  ],
+) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure] {
+  let access = self.work.original_access
+  match execution {
+    Ok(value) => {
+      self.work.execution = Some(value)
+      Ok(self.work)
+    }
+    Err(failure) =>
+      Err(
+        local_values_work_failure(
+          values_original_issue(
+            access,
+            Execution(@local.local_values_execution_failure_issue(failure)),
+          ),
+          cleanup=() => {
+            @local.retry_local_values_execution_failure_cleanup(failure)
+          },
+          original_access=access,
+          requires_execution_scope=access is Some(_),
+        ),
+      )
+  }
+}
+
+///|
+fn prepare_native_client_local_values_work(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
   prepared : @host.PreparedClientProgram,
@@ -136,7 +173,7 @@ fn open_native_client_local_values_work(
   managed~ : @local.ClientInstalledManagedRun? = None,
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
-) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure] {
+) -> Result[NativeLocalPreparedValuesTasks, NativeClientValuesWorkFailure] {
   if !current() {
     return Err(
       local_values_work_failure(
@@ -289,28 +326,41 @@ fn open_native_client_local_values_work(
     !access.install_execution_decision_recorder(run, definition, store) {
     return Err(values_unstarted_failure(run, original_access, Configuration))
   }
-  let execution = match
-    @local.execute_source_free_local_tasks_guarded(
-      setup,
-      finalization_quantum,
-      max_finalization_rounds,
-      () => {
-        let entered = match original_access {
-          Some(access) => access.require_execution_scope() is Ok(_)
-          None => true
-        }
-        entered &&
-        values_original_current(
-          original_access, start, journal, request, current,
-        )
-        is Ok(_)
-      },
-      scheduled_model~,
-      cleanup_ready=original_access.map(access => () => access.cleanup_entered()),
-    ) {
-    Ok(value) => value
+  let tasks = @local.open_source_free_local_tasks_guarded(
+    setup,
+    finalization_quantum,
+    max_finalization_rounds,
+    () => {
+      let entered = match original_access {
+        Some(access) => access.require_execution_scope() is Ok(_)
+        None => true
+      }
+      entered &&
+      values_original_current(original_access, start, journal, request, current)
+      is Ok(_)
+    },
+    scheduled_model~,
+    cleanup_ready=original_access.map(access => () => access.cleanup_entered()),
+  )
+  let work : NativeClientValuesWork = {
+    start,
+    prepared,
+    compiled,
+    definition,
+    normalization,
+    run,
+    execution: None,
+    requirements: Some(requirements),
+    current,
+    original_access,
+    managed,
+    publication_invocation: None,
+    publication: None,
+  }
+  match tasks {
+    Ok(tasks) => Ok({ work, tasks, })
     Err(failure) =>
-      return Err(
+      Err(
         local_values_work_failure(
           values_original_issue(
             original_access,
@@ -324,73 +374,6 @@ fn open_native_client_local_values_work(
         ),
       )
   }
-  Ok({
-    start,
-    prepared,
-    compiled,
-    definition,
-    normalization,
-    run,
-    execution: Some(execution),
-    requirements: Some(requirements),
-    current,
-    original_access,
-    managed,
-    publication_invocation: None,
-    publication: None,
-  })
-}
-
-///|
-/// Submit scope comes from the currently adopted Host/Account, not the Program
-/// or a caller allow flag. A source-free Run needs no installed Source or Source
-/// read permission. Result publication and delivery still have their own gates.
-/// Trusted installed callers may supply their already-funded original Ledger;
-/// this entry neither issues its backing nor transfers a preparation budget.
-pub fn NativeLocalHostConnection::open_values_work(
-  self : NativeLocalHostConnection,
-  crypto : @crypto.Library,
-  principal : String,
-  connection : String,
-  request : @host.ClientRequestIdentity,
-  prepared : @host.PreparedClientProgram,
-  compiled : @host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  installed_contracts : @local.ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-  finalization_quantum : Int32,
-  max_finalization_rounds : Int32,
-  ledger~ : @resources.Ledger? = None,
-) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure] {
-  let authority = match
-    native_local_policy_authority(
-      self,
-      crypto,
-      principal,
-      connection,
-      request,
-      None,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(local_values_work_failure(Journal(issue)))
-  }
-  open_native_client_local_values_work(
-    self.journal,
-    request,
-    prepared,
-    compiled,
-    definition,
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-    finalization_quantum,
-    max_finalization_rounds,
-    () => authority.current_for(self.journal, request),
-    ledger~,
-  )
 }
 
 ///|

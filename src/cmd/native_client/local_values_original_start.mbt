@@ -36,7 +36,7 @@ fn local_compiled_run_failure(
 }
 
 ///|
-fn local_run_ordinary_values(
+async fn local_run_ordinary_values(
   selection : LocalCommandBusinessPreparation,
   settings : LocalHostSettings,
   sqlite : @local_sqlite.Library,
@@ -61,7 +61,7 @@ fn local_run_ordinary_values(
   defer (if publication_timed.val { native_timing_end(3) })
   let commit_timed = Ref(false)
   defer (if commit_timed.val { native_timing_end(4) })
-  let saved = selection.capture.run_original_local_values(
+  let saved = selection.capture.run_original_local_work(
     selection.host,
     policy,
     prepared,
@@ -225,6 +225,14 @@ fn local_run_ordinary_values(
               BusinessEntry(_) => "LocalBusinessScopeUnavailable"
               BusinessReturn(_) => "LocalBusinessScopeReturnPending"
               Preparation(Limits) => "LocalValuesPublicationLimit"
+              ValuesWork(None) => "LocalValuesExecutionProfileNotSupported"
+              ValuesWork(Some(original)) => {
+                local_values_command_diagnostic(original)
+                local_values_failure_tags(original, native_timing_amount)
+                local_values_capacity_message(
+                  "LocalOriginalValuesWorkUnavailable", original,
+                )
+              }
               Preparation(Invocation(_)) =>
                 "LocalValuesPublicationEvidenceUnavailable"
               Preparation(Service(original)) => {
@@ -267,19 +275,29 @@ fn local_run_ordinary_values(
         }
       },
     },
-    (admitted, _, _) => {
-      Ok(
-        selection.open_values_work(
-          { ..run, retention: admitted.retention, },
-          admitted.compiled,
-          admitted.definition,
-          request,
-          reference,
-        ),
-      ) catch {
-        ClientStop(_) as issue => Err(issue)
-      }
-    },
+    Values({
+      installed_contracts: selection.installed_contracts,
+      values_body: installed.values_body,
+      fragment_body: installed.fragment_body,
+      ordered_body: installed.ordered_body,
+      requirements: selection.requirements,
+      borrow_managed: () => {
+        if business.values_work is Some(_) ||
+          business.values_failure is Some(_) ||
+          selection.original.closing ||
+          selection.original.closed {
+          Err(ClientStop("LocalBusinessOriginalUnavailable"))
+        } else {
+          Ok(business.request_run)
+        }
+      },
+      retain_work: result => {
+        match result {
+          Ok(work) => business.values_work = Some(work)
+          Err(failure) => business.values_failure = Some(failure)
+        }
+      },
+    }),
   )
   match saved {
     Ok(value) => value
@@ -291,7 +309,7 @@ fn local_run_ordinary_values(
 // The selected caller retains every original child before a fallible call.
 // The outer command closes them after its borrowed callback returns; an
 // application exception must not run Store/Compute cleanup in the wrong scope.
-fn local_execute_original_publish_model_values(
+async fn local_execute_original_publish_model_values(
   selection : LocalCommandBusinessPreparation,
   settings : LocalHostSettings,
   run : LocalRunInstallation,

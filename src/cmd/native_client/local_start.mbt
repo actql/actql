@@ -192,7 +192,7 @@ priv enum LocalCommandAcceptedPublication {
 }
 
 ///|
-fn local_submission_start(
+async fn local_submission_start(
   host : @local_host.NativeLocalHostConnection,
   settings : LocalHostSettings,
   crypto : @local_crypto.Library,

@@ -604,30 +604,15 @@ fn NativeClientSourceWork::compute_task_scope(
 }
 
 ///|
-/// The blocking physical port services turns of the original DAG immediately.
-fn NativeClientSourceWork::execute_compute(
-  self : Self,
-) -> Result[Unit, NativeClientSourceWorkIssue] {
-  let failure : Ref[NativeClientSourceWorkIssue?] = Ref(None)
-  @local.drive_local_task_execution_scope(
-    self.compute_task_scope(None, failure),
-  ).map_err(issue => {
-    failure.val.unwrap_or(
-      LocalExecution(@local.local_values_execution_failure_issue(issue)),
-    )
-  })
-}
-
-///|
 /// Only a physical wait differs from the same installed Local DAG.
 async fn NativeClientSourceWork::execute_compute_cooperative(
   self : Self,
-  physical : @resident.ResidentCooperativeCompute,
+  physical : @resident.ResidentCooperativeCompute?,
 ) -> Result[Unit, NativeClientSourceWorkIssue] noraise {
   let failure : Ref[NativeClientSourceWorkIssue?] = Ref(None)
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
   @local.drive_scheduled_local_task_execution(
-    self.compute_task_scope(Some(physical), failure),
+    self.compute_task_scope(physical, failure),
     1024,
     authorize,
     () => @env.now().to_double(),

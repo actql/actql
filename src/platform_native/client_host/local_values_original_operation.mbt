@@ -409,7 +409,7 @@ fn values_original_current(
 /// The trusted coordinator has admitted the same business installation before
 /// durable Submission/Run work. Borrow its actual entered execution Ledger;
 /// neither a caller Ledger nor a static preparation allowance selects this path.
-pub fn NativeLocalHostConnection::open_original_values_work(
+pub async fn NativeLocalHostConnection::open_original_values_work(
   self : NativeLocalHostConnection,
   operation : NativeLocalStoreOperation,
   principal : String,
@@ -426,10 +426,11 @@ pub fn NativeLocalHostConnection::open_original_values_work(
   managed~ : @local.ClientInstalledManagedRun? = None,
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
-) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure]? {
-  requirements
-  .finalization_round_limit(prepared)
-  .map(rounds => {
+) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure]? noraise {
+  guard requirements.finalization_round_limit(prepared) is Some(rounds) else {
+    return None
+  }
+  Some(
     self.open_original_values_work_with_rounds(
       operation,
       principal,
@@ -447,12 +448,12 @@ pub fn NativeLocalHostConnection::open_original_values_work(
       managed~,
       decision_store~,
       scheduled_model~,
-    )
-  })
+    ),
+  )
 }
 
 ///|
-fn NativeLocalHostConnection::open_original_values_work_with_rounds(
+async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
   self : NativeLocalHostConnection,
   operation : NativeLocalStoreOperation,
   principal : String,
@@ -470,7 +471,7 @@ fn NativeLocalHostConnection::open_original_values_work_with_rounds(
   managed~ : @local.ClientInstalledManagedRun? = None,
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
-) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure] {
+) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure] noraise {
   let receiver = operation.receiver
   guard receiver.domain is StoreBusinessDomain(execution) else {
     return Err(
@@ -518,7 +519,7 @@ fn NativeLocalHostConnection::open_original_values_work_with_rounds(
     request,
     primary: None,
   }
-  let result = open_native_client_local_values_work(
+  let prepared = prepare_native_client_local_values_work(
     self.journal,
     request,
     prepared,
@@ -538,8 +539,22 @@ fn NativeLocalHostConnection::open_original_values_work_with_rounds(
     decision_store~,
     scheduled_model~,
   )
-  match result {
-    Ok(work) => Ok(work)
+  match prepared {
+    Ok(original_tasks) => {
+      let progress : Result[
+        (@local.LocalValuesExecution, Array[(Int32, Double)]),
+        (@local.LocalValuesExecutionFailure, Unit?),
+      ] = @local.drive_scheduled_local_task_execution(
+        original_tasks.tasks,
+        1024,
+        _ => Ok(()),
+        () => 0.0,
+        () => true,
+      )
+      original_tasks.finish(
+        progress.map(value => value.0).map_err(issue => issue.0),
+      )
+    }
     Err(failure) => {
       // Keep the same routing receiver even when no Compute owner was opened.
       // Work cleanup never acknowledges the separate operation/Store/Host ACKs.

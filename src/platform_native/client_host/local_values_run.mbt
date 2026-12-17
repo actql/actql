@@ -412,84 +412,100 @@ pub fn[Context, Work, Failure] NativeLocalJournalCapture::prepare_accepted_local
 }
 
 ///|
-/// The installed ordinary Values run follows one order on both targets.
-/// Only the original accepted request can be observed on a repeated attempt.
-pub fn[Output, Failure] NativeLocalJournalCapture::run_original_local_values(
-  self : Self,
-  host : NativeLocalHostConnection,
-  policy : NativeLocalRunPolicyBinding,
-  prepared : @host.PreparedClientProgram,
-  selection : NativeLocalValuesRunSelection,
-  ports : NativeLocalValuesRunPorts[Output, Failure],
-  open_work : (
-    NativeLocalValuesRunDefinition,
-    NativeLocalStoreOperation,
-    @publication_store.Store,
-  ) -> Result[NativeClientValuesWork, Failure],
-) -> Result[Output, Failure] {
-  self
-  .prepare_original_local_pure_run(host, policy, prepared, selection, ports, (
-    _,
-    _,
-    _,
-  ) => Ok(()))
-  .bind(value => {
-    match value {
-      Observed(output) => Ok(output)
-      Runnable(run, accepted, operation, store, publisher, _) =>
-        self
-        .publish_original_local_values(
-          operation,
-          publisher,
-          selection.reference,
-          run.compiled,
-          run.retention,
-          selection.result_policy_cid,
-          selection.result_payload_bytes,
-          selection.attempt,
-          ports.authoring,
-          ports.publication_time,
-          () => open_work(run, operation, store),
-          ports.retain,
-          issue => (ports.refuse)(Publication(issue)),
-        )
-        .bind(saved => (ports.finish)(accepted, saved))
-    }
-  })
+/// Adopted inputs and the original Work cleanup receiver for a Values Run.
+pub(all) struct NativeLocalValuesWorkInputs[Failure] {
+  installed_contracts : @local.ClientInstalledSequenceContracts
+  values_body : String
+  fragment_body : String?
+  ordered_body : String?
+  requirements : @local.ClientLocalRequirements?
+  borrow_managed : () -> Result[@local.ClientInstalledManagedRun?, Failure]
+  retain_work : (Result[NativeClientValuesWork, NativeClientValuesWorkFailure]) -> Unit
 }
 
 ///|
-/// Resume the same original submission and publisher for cooperative Source
-/// work. Only the execution callback can wait on physical operations.
-pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_source(
+/// The existing request admits the prepared inputs and lends physical
+/// operations. Only the Host opens, advances and publishes the original Work.
+pub(all) enum NativeLocalPureRunInputs[Failure] {
+  Values(NativeLocalValuesWorkInputs[Failure])
+  Source(
+    (NativeLocalValuesRunDefinition, NativeLocalStoreOperation) -> Result[
+      NativeLocalResidentSourceEntry,
+      Failure,
+    ],
+    @resident.ResidentCooperativeCompute,
+    (Result[NativeClientSourceWork, NativeClientSourceWorkIssue]) -> Unit,
+  )
+}
+
+///|
+pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work(
   self : Self,
   host : NativeLocalHostConnection,
   policy : NativeLocalRunPolicyBinding,
   prepared : @host.PreparedClientProgram,
   selection : NativeLocalValuesRunSelection,
   ports : NativeLocalValuesRunPorts[Output, Failure],
-  prepare : (
-    NativeLocalValuesRunDefinition,
-    NativeLocalStoreOperation,
-    @publication_store.Store,
-  ) -> Result[NativeLocalResidentSourceEntry, Failure],
-  execute : async (
-    NativeLocalValuesRunDefinition,
-    NativeLocalStoreOperation,
-    @publication_store.Store,
-    NativeLocalPublisherBinding,
-    NativeLocalResidentSourceEntry,
-  ) -> Result[NativeClientSavedRunState, Failure] noraise,
+  inputs : NativeLocalPureRunInputs[Failure],
 ) -> Result[Output, Failure] noraise {
-  match
+  let prepare = (run, operation, _) => {
+    match inputs {
+      Values(_) => Ok(None)
+      Source(prepare, _, _) => prepare(run, operation).map(entry => Some(entry))
+    }
+  }
+  let (run, accepted, operation, store, publisher, entry) = match
     self.prepare_original_local_pure_run(
       host, policy, prepared, selection, ports, prepare,
     ) {
-    Ok(Observed(output)) => Ok(output)
+    Ok(Observed(output)) => return Ok(output)
     Ok(Runnable(run, accepted, operation, store, publisher, entry)) =>
-      execute(run, operation, store, publisher, entry).bind(saved => {
-        (ports.finish)(accepted, saved)
-      })
-    Err(issue) => Err(issue)
+      (run, accepted, operation, store, publisher, entry)
+    Err(issue) => return Err(issue)
   }
+  let saved = match inputs {
+    Values(physical) =>
+      self.publish_original_local_values(
+        host,
+        policy,
+        prepared,
+        run,
+        selection,
+        operation,
+        store,
+        publisher,
+        physical,
+        ports.authoring,
+        ports.publication_time,
+        ports.retain,
+        issue => (ports.refuse)(Publication(issue)),
+      )
+    Source(_, compute, retain_work) => {
+      guard entry is Some(entry) else {
+        return Err((ports.refuse)(Publication(SourceGeometry)))
+      }
+      let authoring = match (ports.authoring)() {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      self
+      .publish_original_local_source(
+        entry,
+        run,
+        operation,
+        store,
+        publisher,
+        selection.reference,
+        selection.result_payload_bytes,
+        selection.attempt,
+        authoring,
+        ports.publication_time,
+        Some(compute),
+        retain_work,
+        ports.retain,
+      )
+      .map_err(issue => (ports.refuse)(Publication(issue)))
+    }
+  }
+  saved.bind(value => (ports.finish)(accepted, value))
 }

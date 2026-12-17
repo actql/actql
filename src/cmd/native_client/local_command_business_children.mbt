@@ -47,7 +47,7 @@ fn LocalCommandBusinessOriginal::enter_children_cleanup(
 // Retain the exact constructor outcome before reporting an application error.
 // Scope return or presentation failure cannot discard an acquired Work or a
 // partially initialized occurrence. The parent retires these before Store.
-fn LocalCommandBusinessPreparation::open_values_work(
+async fn LocalCommandBusinessPreparation::open_values_work(
   self : LocalCommandBusinessPreparation,
   run : LocalRunInstallation,
   compiled : @run_host.ClientCompiledRun,

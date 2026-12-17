@@ -33,49 +33,54 @@ async fn LocalCommandPreparationOriginal::read_saved_stdout(
     @local_host.NativeLocalJournalCapture,
   ) -> LocalSavedResultRead raise ClientStop,
 ) -> String raise ClientStop {
-  self.with_saved_result_preparation(prepare, (capture, selected) => {
-    let sink : @run_host.ClientSavedResultSink[LocalSavedResultCause] = {
-      write: bytes => {
-        match write_native_result_stdout(bytes) {
-          SinkChunkConfirmed => Ok(())
-          SinkChunkFailed(prefix, tail) =>
-            Err(
-              (
-                SavedResultStdout,
-                @publication.InvokedOfferFailed(prefix, Some(tail)),
-              ),
-            )
-        }
-      },
-      finish: () => {
-        if flush_stdout_ffi() {
-          Ok(())
-        } else {
-          Err(SavedResultStdout)
-        }
-      },
-    }
-    let (completion, _) = self.deliver_saved_result(capture, selected, sink)
-    let reply = match completion {
-      Ok(reply) => reply
-      Err(issue) =>
-        stop(local_saved_result_diagnostic(issue, selected.request.attempt_id))
-    }
-    if reply.origin is ConfirmedDelivery {
-      stop(
-        "LocalReadAttemptAlreadyStarted attempt-id=" +
-        selected.request.attempt_id +
-        " lookup=delivery-attempt",
-      )
-    }
-    ""
-  })
+  self.with_saved_result_preparation(
+    (host, capture) => prepare(host, capture),
+    (capture, selected) => {
+      let sink : @run_host.ClientSavedResultSink[LocalSavedResultCause] = {
+        write: bytes => {
+          match write_native_result_stdout(bytes) {
+            SinkChunkConfirmed => Ok(())
+            SinkChunkFailed(prefix, tail) =>
+              Err(
+                (
+                  SavedResultStdout,
+                  @publication.InvokedOfferFailed(prefix, Some(tail)),
+                ),
+              )
+          }
+        },
+        finish: () => {
+          if flush_stdout_ffi() {
+            Ok(())
+          } else {
+            Err(SavedResultStdout)
+          }
+        },
+      }
+      let (completion, _) = self.deliver_saved_result(capture, selected, sink)
+      let reply = match completion {
+        Ok(reply) => reply
+        Err(issue) =>
+          stop(
+            local_saved_result_diagnostic(issue, selected.request.attempt_id),
+          )
+      }
+      if reply.origin is ConfirmedDelivery {
+        stop(
+          "LocalReadAttemptAlreadyStarted attempt-id=" +
+          selected.request.attempt_id +
+          " lookup=delivery-attempt",
+        )
+      }
+      ""
+    },
+  )
 }
 
 ///|
 async fn[T] LocalCommandPreparationOriginal::with_saved_result_preparation(
   self : Self,
-  prepare : (
+  prepare : async (
     @local_host.NativeLocalHostConnection,
     @local_host.NativeLocalJournalCapture,
   ) -> T raise ClientStop,
@@ -85,7 +90,9 @@ async fn[T] LocalCommandPreparationOriginal::with_saved_result_preparation(
     guard self.command_journal() is Some(capture) else {
       stop("LocalReadOriginalCustodyUnavailable")
     }
-    let selected = self.with_command_journal_read(capture, (host, capture) => {
+    let selected = capture.with_original_read_async(host => {
+      self.journal_read_open = true
+      defer self.finish_command_journal_read_frame()
       Ok(prepare(host, capture)) catch {
         ClientStop(message) => {
           self.reply_outcome = Some(Err(message))

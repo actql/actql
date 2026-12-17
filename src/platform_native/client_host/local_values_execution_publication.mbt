@@ -19,6 +19,7 @@ pub(all) enum NativeLocalValuesExecutionPublicationIssue {
   BusinessEntry(NativeLocalStoreOperationIssue)
   BusinessReturn(NativeLocalStoreOperationIssue)
   Preparation(NativeOriginalValuesPublicationPreparationIssue)
+  ValuesWork(NativeClientValuesWorkIssue?)
   ConfirmedIndexOnly
   CancelUnconfirmed
   Commit(@native_publication.NativeRunPublicationIssue)
@@ -34,22 +35,31 @@ pub(all) enum NativeLocalValuesExecutionPublicationIssue {
 /// Compute, prepare and finish the ordinary Values publication under the
 /// original Store, Work and Journal. The callers retain those same handles
 /// for cleanup and project the single saved terminal into their public shapes.
-fn[E] NativeLocalJournalCapture::publish_original_local_values(
+async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   self : Self,
+  host : NativeLocalHostConnection,
+  policy : NativeLocalRunPolicyBinding,
+  prepared : @host.PreparedClientProgram,
+  run : NativeLocalValuesRunDefinition,
+  selection : NativeLocalValuesRunSelection,
   operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
   publisher : NativeLocalPublisherBinding,
-  reference : NativeClientSubmissionReference,
-  compiled : @host.ClientCompiledRun,
-  retention : @publication.PublicationContract,
-  policy_cid : String,
-  result_payload_bytes : Int64,
-  attempt : String,
+  input : NativeLocalValuesWorkInputs[E],
   authoring : () -> Result[@publication.RunEvidenceValue, E],
   now : () -> String,
-  open_work : () -> Result[NativeClientValuesWork, E],
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
-) -> Result[NativeClientSavedRunState, E] {
+) -> Result[NativeClientSavedRunState, E] noraise {
+  let { compiled, definition, retention, } = run
+  let {
+    reference,
+    result_policy_cid: policy_cid,
+    result_payload_bytes,
+    attempt,
+    request,
+    ..
+  } = selection
   let contexts = match
     publisher.original_values_result_contexts(
       compiled,
@@ -81,9 +91,38 @@ fn[E] NativeLocalJournalCapture::publish_original_local_values(
   if operation.enter_business_from_original_read() is Err(issue) {
     return Err(refuse(BusinessEntry(issue)))
   }
-  let work = match open_work() {
+  let managed = match (input.borrow_managed)() {
     Ok(value) => value
     Err(issue) => return Err(issue)
+  }
+  guard input.requirements is Some(requirements) else {
+    return Err(refuse(ValuesWork(None)))
+  }
+  let (principal, connection) = policy.subjects()
+  let opened = host.open_original_values_work(
+    operation,
+    principal,
+    connection,
+    request,
+    prepared,
+    compiled,
+    definition,
+    input.installed_contracts,
+    input.values_body,
+    input.fragment_body,
+    input.ordered_body,
+    requirements,
+    managed~,
+    decision_store=Some(store),
+  )
+  guard opened is Some(opened) else { return Err(refuse(ValuesWork(None))) }
+  (input.retain_work)(opened)
+  let work = match opened {
+    Ok(value) => value
+    Err(issue) =>
+      return Err(
+        refuse(ValuesWork(Some(native_client_values_work_failure_issue(issue)))),
+      )
   }
   let (pending, terminal, evidence_entries) = match
     work.prepare_original_values_publication(
@@ -338,49 +377,6 @@ fn NativeLocalJournalCapture::finish_original_local_source(
 }
 
 ///|
-/// Synchronous physical execution for the same installed Local Source Run.
-pub fn NativeLocalJournalCapture::publish_original_local_source_sync(
-  self : Self,
-  entry : NativeLocalResidentSourceEntry,
-  run : NativeLocalValuesRunDefinition,
-  operation : NativeLocalStoreOperation,
-  store : @publication_store.Store,
-  publisher : NativeLocalPublisherBinding,
-  reference : NativeClientSubmissionReference,
-  result_payload_bytes : Int64,
-  attempt : String,
-  authoring : @publication.RunEvidenceValue,
-  now : () -> String,
-  retain_work : (Result[NativeClientSourceWork, NativeClientSourceWorkIssue]) -> Unit,
-  retain : (NativeLocalValuesPublicationStage) -> Unit,
-) -> Result[
-  NativeClientSavedRunState,
-  NativeLocalValuesExecutionPublicationIssue,
-] {
-  let staged = match
-    begin_original_local_source_publication(
-      entry, operation, publisher, reference, result_payload_bytes, attempt, now,
-      retain,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let opened = entry.open(attempt, now, store)
-  retain_work(opened)
-  let saved = opened
-    .bind(work => work.execute_compute().map(_ => work))
-    .map_err(issue => SourceWork(issue))
-    .bind(work => {
-      staged.prepare(
-        work, publisher, run, result_payload_bytes, authoring, retain,
-      )
-    })
-  self.finish_original_local_source(
-    staged, saved, run, operation, publisher, reference, retain,
-  )
-}
-
-///|
 /// The Store releases its original Read before any DuckDB callback waits.
 /// Preparation, close duties and terminal publication retain that same Run.
 pub async fn NativeLocalJournalCapture::publish_original_local_source(
@@ -395,7 +391,7 @@ pub async fn NativeLocalJournalCapture::publish_original_local_source(
   attempt : String,
   authoring : @publication.RunEvidenceValue,
   now : () -> String,
-  compute : @resident.ResidentCooperativeCompute,
+  compute : @resident.ResidentCooperativeCompute?,
   retain_work : (Result[NativeClientSourceWork, NativeClientSourceWorkIssue]) -> Unit,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
 ) -> Result[
@@ -410,7 +406,10 @@ pub async fn NativeLocalJournalCapture::publish_original_local_source(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let opened = entry.open_cooperative(attempt, now, store)
+  let opened = match compute {
+    Some(_) => entry.open_cooperative(attempt, now, store)
+    None => entry.open(attempt, now, store)
+  }
   retain_work(opened)
   let saved = match opened {
     Err(issue) => Err(SourceWork(issue))
