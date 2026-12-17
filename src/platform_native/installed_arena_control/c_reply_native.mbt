@@ -110,7 +110,7 @@ pub fn InstalledArenaReply::issue_family(self : InstalledArenaReply) -> Int32 {
 }
 
 ///|
-fn installed_arena_issue_family(
+pub fn installed_arena_issue_family(
   issue : @bootstrap.NativeBootstrapIssue?,
 ) -> Int32 {
   match issue {

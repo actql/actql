@@ -83,7 +83,7 @@ fn InstalledArenaHost::prepare_domain_retained_execution_record(
     domain.original_read is Some(_) ||
     domain.crypto_component is Some(_) ||
     domain.sqlite_library is Some(_) ||
-    domain.worker_transport.has_live_channel() {
+    domain.has_worker_channel() {
     return Err(Domain(@bootstrap.Bootstrap(@bootstrap.AlreadyConsumed)))
   }
   let record : InstalledArenaRetainedExecution = {

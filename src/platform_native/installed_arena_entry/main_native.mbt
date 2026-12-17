@@ -481,7 +481,7 @@ extern "C" fn register_original_live_channel_roots(
       Int32,
       Int32,
       Int64,
-    ) -> @control.InstalledArenaLiveChannelReply,
+    ) -> @arena_worker.InstalledArenaLiveChannelReply,
   ],
   bind_vm : FuncRef[
     (
@@ -494,7 +494,7 @@ extern "C" fn register_original_live_channel_roots(
       Int64,
       Int64,
       Int64,
-    ) -> @control.InstalledArenaLiveChannelReply,
+    ) -> @arena_worker.InstalledArenaLiveChannelReply,
   ],
   operate : FuncRef[
     (
@@ -505,7 +505,7 @@ extern "C" fn register_original_live_channel_roots(
         @control.InstalledArenaDomain,
       ],
       Int32,
-    ) -> @control.InstalledArenaLiveChannelReply,
+    ) -> @arena_worker.InstalledArenaLiveChannelReply,
   ],
   report : FuncRef[
     (
@@ -528,25 +528,29 @@ extern "C" fn register_original_live_channel_roots(
       Int32,
       Int32,
       Int32,
-    ) -> @control.InstalledArenaLiveChannelReply,
+    ) -> @arena_worker.InstalledArenaLiveChannelReply,
   ],
   original_host : FuncRef[
-    (@control.InstalledArenaLiveChannelReply) -> @control.InstalledArenaHost,
+    (@arena_worker.InstalledArenaLiveChannelReply) -> @control.InstalledArenaHost,
   ],
   original_domain : FuncRef[
-    (@control.InstalledArenaLiveChannelReply) -> @control.InstalledArenaDomain,
+    (@arena_worker.InstalledArenaLiveChannelReply) -> @control.InstalledArenaDomain,
   ],
   original_channel : FuncRef[
-    (@control.InstalledArenaLiveChannelReply) -> @bootstrap_worker.NativeBackedLiveChannel[
+    (@arena_worker.InstalledArenaLiveChannelReply) -> @bootstrap_worker.NativeBackedLiveChannel[
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
     ]?,
   ],
-  operation : FuncRef[(@control.InstalledArenaLiveChannelReply) -> Int32],
-  issue : FuncRef[(@control.InstalledArenaLiveChannelReply) -> Int32],
-  state : FuncRef[(@control.InstalledArenaLiveChannelReply) -> Int32],
-  limit : FuncRef[(@control.InstalledArenaLiveChannelReply, Int32) -> Int64],
-  description : FuncRef[(@control.InstalledArenaLiveChannelReply) -> String],
+  operation : FuncRef[(@arena_worker.InstalledArenaLiveChannelReply) -> Int32],
+  issue : FuncRef[(@arena_worker.InstalledArenaLiveChannelReply) -> Int32],
+  state : FuncRef[(@arena_worker.InstalledArenaLiveChannelReply) -> Int32],
+  limit : FuncRef[
+    (@arena_worker.InstalledArenaLiveChannelReply, Int32) -> Int64,
+  ],
+  description : FuncRef[
+    (@arena_worker.InstalledArenaLiveChannelReply) -> String,
+  ],
 ) -> Unit = "actql_native_control_register_live_channel_roots"
 
 ///|
@@ -560,7 +564,7 @@ extern "C" fn register_original_live_preparation_roots(
       Int32,
       Int32,
       Int64,
-    ) -> @control.InstalledArenaLiveChannelReply,
+    ) -> @arena_worker.InstalledArenaLiveChannelReply,
   ],
   bind_child : FuncRef[
     (
@@ -571,7 +575,7 @@ extern "C" fn register_original_live_preparation_roots(
         @control.InstalledArenaDomain,
       ],
       Int32,
-    ) -> @control.InstalledArenaLiveChannelReply,
+    ) -> @arena_worker.InstalledArenaLiveChannelReply,
   ],
   prepare_ledger : FuncRef[
     (
@@ -581,7 +585,7 @@ extern "C" fn register_original_live_preparation_roots(
         @control.InstalledArenaHost,
         @control.InstalledArenaDomain,
       ],
-    ) -> @control.InstalledArenaChannelLedgerReply,
+    ) -> @arena_worker.InstalledArenaChannelLedgerReply,
   ],
   operate_ledger : FuncRef[
     (
@@ -595,27 +599,31 @@ extern "C" fn register_original_live_preparation_roots(
       Int32,
       Int64,
       Int64,
-    ) -> @control.InstalledArenaChannelLedgerReply,
+    ) -> @arena_worker.InstalledArenaChannelLedgerReply,
   ],
   original_host : FuncRef[
-    (@control.InstalledArenaChannelLedgerReply) -> @control.InstalledArenaHost,
+    (@arena_worker.InstalledArenaChannelLedgerReply) -> @control.InstalledArenaHost,
   ],
   original_domain : FuncRef[
-    (@control.InstalledArenaChannelLedgerReply) -> @control.InstalledArenaDomain,
+    (@arena_worker.InstalledArenaChannelLedgerReply) -> @control.InstalledArenaDomain,
   ],
   original_channel : FuncRef[
-    (@control.InstalledArenaChannelLedgerReply) -> @bootstrap_worker.NativeBackedLiveChannel[
+    (@arena_worker.InstalledArenaChannelLedgerReply) -> @bootstrap_worker.NativeBackedLiveChannel[
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
     ],
   ],
   original_frame : FuncRef[
-    (@control.InstalledArenaChannelLedgerReply) -> @resources.ImportedChildLedger?,
+    (@arena_worker.InstalledArenaChannelLedgerReply) -> @resources.ImportedChildLedger?,
   ],
-  operation : FuncRef[(@control.InstalledArenaChannelLedgerReply) -> Int32],
-  issue : FuncRef[(@control.InstalledArenaChannelLedgerReply) -> Int32],
-  limit : FuncRef[(@control.InstalledArenaChannelLedgerReply, Int32) -> Int64],
-  description : FuncRef[(@control.InstalledArenaChannelLedgerReply) -> String],
+  operation : FuncRef[(@arena_worker.InstalledArenaChannelLedgerReply) -> Int32],
+  issue : FuncRef[(@arena_worker.InstalledArenaChannelLedgerReply) -> Int32],
+  limit : FuncRef[
+    (@arena_worker.InstalledArenaChannelLedgerReply, Int32) -> Int64,
+  ],
+  description : FuncRef[
+    (@arena_worker.InstalledArenaChannelLedgerReply) -> String,
+  ],
 ) -> Unit = "actql_native_control_register_live_preparation_roots"
 
 ///|
@@ -758,50 +766,54 @@ extern "C" fn register_original_process_roots(
       Int64,
       Int64,
       Int64,
-    ) -> @control.InstalledArenaProcessReply,
+    ) -> @arena_worker.InstalledArenaProcessReply,
   ],
   operate : FuncRef[
     (
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
-      @control.InstalledArenaProcess,
+      @arena_worker.InstalledArenaProcess,
       Int32,
-    ) -> @control.InstalledArenaProcessReply,
+    ) -> @arena_worker.InstalledArenaProcessReply,
   ],
   prepare_child : FuncRef[
     (
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
-      @control.InstalledArenaProcess,
+      @arena_worker.InstalledArenaProcess,
       String,
       Bytes,
       Bytes,
-    ) -> @control.InstalledArenaProcessReply,
+    ) -> @arena_worker.InstalledArenaProcessReply,
   ],
   host : FuncRef[
-    (@control.InstalledArenaProcessReply) -> @control.InstalledArenaHost,
+    (@arena_worker.InstalledArenaProcessReply) -> @control.InstalledArenaHost,
   ],
   domain : FuncRef[
-    (@control.InstalledArenaProcessReply) -> @control.InstalledArenaDomain,
+    (@arena_worker.InstalledArenaProcessReply) -> @control.InstalledArenaDomain,
   ],
   process : FuncRef[
-    (@control.InstalledArenaProcessReply) -> @control.InstalledArenaProcess?,
+    (@arena_worker.InstalledArenaProcessReply) -> @arena_worker.InstalledArenaProcess?,
   ],
   channel : FuncRef[
-    (@control.InstalledArenaProcessReply) -> @bootstrap_worker.NativeBackedLiveChannel[
+    (@arena_worker.InstalledArenaProcessReply) -> @bootstrap_worker.NativeBackedLiveChannel[
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
     ]?,
   ],
   frame : FuncRef[
-    (@control.InstalledArenaProcessReply) -> @resources.ImportedChildLedger?,
+    (@arena_worker.InstalledArenaProcessReply) -> @resources.ImportedChildLedger?,
   ],
-  operation : FuncRef[(@control.InstalledArenaProcessReply) -> Int32],
-  issue : FuncRef[(@control.InstalledArenaProcessReply) -> Int32],
-  descriptor : FuncRef[(@control.InstalledArenaProcessReply, Int32) -> Int32],
-  backing_descriptor : FuncRef[(@control.InstalledArenaProcessReply) -> Int32],
-  stop : FuncRef[(@control.InstalledArenaProcessReply) -> Int32],
-  description : FuncRef[(@control.InstalledArenaProcessReply) -> String],
+  operation : FuncRef[(@arena_worker.InstalledArenaProcessReply) -> Int32],
+  issue : FuncRef[(@arena_worker.InstalledArenaProcessReply) -> Int32],
+  descriptor : FuncRef[
+    (@arena_worker.InstalledArenaProcessReply, Int32) -> Int32,
+  ],
+  backing_descriptor : FuncRef[
+    (@arena_worker.InstalledArenaProcessReply) -> Int32,
+  ],
+  stop : FuncRef[(@arena_worker.InstalledArenaProcessReply) -> Int32],
+  description : FuncRef[(@arena_worker.InstalledArenaProcessReply) -> String],
 ) -> Unit = "actql_native_control_register_process_roots"
 
 ///|
@@ -990,17 +1002,17 @@ fn main {
   )
   register_original_live_channel_roots(
     fn(host, domain, pid, read_fd, write_fd, nonce) {
-      @control.prepare_installed_arena_live_channel_reply(
+      @arena_worker.prepare_installed_arena_live_channel_reply(
         host, domain, pid, read_fd, write_fd, nonce,
       )
     },
     fn(host, domain, channel, nonce, offset, bytes) {
-      @control.bind_installed_arena_live_channel_reply(
+      @arena_worker.bind_installed_arena_live_channel_reply(
         host, domain, channel, nonce, offset, bytes,
       )
     },
     fn(host, domain, channel, operation) {
-      @control.operate_installed_arena_live_channel_reply(
+      @arena_worker.operate_installed_arena_live_channel_reply(
         host, domain, channel, operation,
       )
     },
@@ -1022,7 +1034,7 @@ fn main {
       live_reservations,
       live_delegations,
     ) {
-      @control.report_installed_arena_live_channel_reply(
+      @arena_worker.report_installed_arena_live_channel_reply(
         host, domain, channel, planning, attempts, holdings, transferred, uncertain,
         reserved_transfer, held, reserved_retention, reserved_execution, peak_retention,
         reserved_attempts, live_reservations, live_delegations,
@@ -1039,22 +1051,22 @@ fn main {
   )
   register_original_live_preparation_roots(
     fn(host, domain, read_fd, write_fd, nonce) {
-      @control.prepare_installed_arena_live_channel_before_spawn_reply(
+      @arena_worker.prepare_installed_arena_live_channel_before_spawn_reply(
         host, domain, read_fd, write_fd, nonce,
       )
     },
     fn(host, domain, channel, child_pid) {
-      @control.bind_installed_arena_live_channel_child_reply(
+      @arena_worker.bind_installed_arena_live_channel_child_reply(
         host, domain, channel, child_pid,
       )
     },
     fn(host, domain, channel) {
-      @control.prepare_installed_arena_channel_ledger_reply(
+      @arena_worker.prepare_installed_arena_channel_ledger_reply(
         host, domain, channel,
       )
     },
     fn(host, domain, channel, frame, operation, retained, execution) {
-      @control.operate_installed_arena_channel_ledger_reply(
+      @arena_worker.operate_installed_arena_channel_ledger_reply(
         host, domain, channel, frame, operation, retained, execution,
       )
     },
@@ -1069,17 +1081,17 @@ fn main {
   )
   register_original_process_roots(
     fn(host, domain, path, descriptor, nonce, retained, execution) {
-      @control.prepare_installed_arena_process_reply(
+      @arena_worker.prepare_installed_arena_process_reply(
         host, domain, path, descriptor, nonce, retained, execution,
       )
     },
     fn(host, domain, process, operation) {
-      @control.operate_installed_arena_process_reply(
+      @arena_worker.operate_installed_arena_process_reply(
         host, domain, process, operation,
       )
     },
     fn(host, domain, process, executable, arguments, environment) {
-      @control.prepare_installed_arena_process_child_bytes_reply(
+      @arena_worker.prepare_installed_arena_process_child_bytes_reply(
         host, domain, process, executable, arguments, environment,
       )
     },

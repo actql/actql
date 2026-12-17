@@ -13,12 +13,6 @@ import {
 
 #cfg(target="native")
 import {
-  "actql/actql/platform_native/executor_slot" @executor,
-  "actql/actql/platform_native/host_bootstrap/worker_transport/owner" @bootstrap_worker,
-}
-
-#cfg(target="native")
-import {
   "moonbitlang/core/env",
   "moonbitlang/core/buffer" @byte_buffer,
   "actql/actql/run_publication_host" @host,
@@ -37,11 +31,6 @@ import {
 
 options(
   targets: {
-    "worker_transport_js.mbt": [ "js" ],
-    "worker_transport_native.mbt": [ "native" ],
-    "live_channel_native.mbt": [ "native" ],
-    "live_channel_reply_native.mbt": [ "native" ],
-    "channel_ledger_reply_native.mbt": [ "native" ],
     "retained_execution_physical_scoped_wbtest.mbt": [ "native" ],
     "backing_borrow_wbtest.mbt": [ "native" ],
     "backing_scope_wbtest.mbt": [ "native" ],
@@ -83,11 +72,5 @@ options(
     "store_operation_reentry_physical_scoped_wbtest.mbt": [ "native" ],
     "store_result_return_physical_scoped_wbtest.mbt": [ "native" ],
     "store_wal_original_physical_scoped_wbtest.mbt": [ "native" ],
-    "process_native.mbt": [ "native" ],
-    "process_child_native.mbt": [ "native" ],
-    "process_reply_native.mbt": [ "native" ],
-    "process_child_transport_wbtest.mbt": [ "native" ],
-    "process_fields_wbtest.mbt": [ "native" ],
-    "process_transport_wbtest.mbt": [ "native" ],
   },
 )

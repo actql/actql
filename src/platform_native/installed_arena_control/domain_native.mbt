@@ -25,7 +25,7 @@ struct InstalledArenaDomain {
   mut sqlite_library : InstalledArenaSqliteLibrary?
   mut original_read : InstalledArenaOriginalRead?
   mut retained_execution : InstalledArenaRetainedExecution?
-  mut worker_transport : InstalledArenaWorkerTransport
+  mut worker_process : InstalledArenaWorkerLoan?
   mut closed : Bool
 }
 
@@ -104,7 +104,7 @@ fn InstalledArenaHost::prepare_domain_original(
     sqlite_library: None,
     original_read: None,
     retained_execution: None,
-    worker_transport: new_installed_worker_transport(),
+    worker_process: None,
     closed: false,
   }
   self.domains.push(record)
@@ -259,7 +259,7 @@ pub fn InstalledArenaHost::require_domain_current(
 ) -> Result[Unit, @bootstrap.NativeBackedExecutionIssue] {
   if !physical_equal(record.host, self) ||
     record.closed ||
-    record.worker_transport.has_process() ||
+    record.has_worker_process() ||
     !self.domains.any(original => physical_equal(original, record)) {
     return Err(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal))
   }
@@ -361,7 +361,7 @@ pub fn InstalledArenaHost::close_domain_after_owner_ack(
     ) {
     return Err(@bootstrap.Bootstrap(@bootstrap.ReadersPending))
   }
-  if record.worker_transport.has_unclosed_process() {
+  if record.has_unreturned_worker_process() {
     return Err(@bootstrap.Bootstrap(@bootstrap.ReadersPending))
   }
   if record.crypto_component is Some(component) && !component.closed {
@@ -420,7 +420,11 @@ pub fn InstalledArenaHost::close_domain_after_owner_ack(
   record.sqlite_library = None
   record.original_read = None
   record.retained_execution = None
-  record.worker_transport = new_installed_worker_transport()
+  if record.worker_process is Some(loan) {
+    // The loan keeps the physical carrier through the final domain ACK.
+    loan.owner = None
+  }
+  record.worker_process = None
   record.closed = true
   Ok(())
 }

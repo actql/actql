@@ -624,3 +624,13 @@ pub fn[T, C] retire_backed_live_channel_after_owner_ack(
   record.retired = true
   Ok(())
 }
+
+///|
+/// Match the original child and the loan still retained by its domain.
+pub fn[T, C] NativeBackedLiveChannel::owns_child(
+  self : NativeBackedLiveChannel[T, C],
+  child : C,
+) -> Bool {
+  physical_equal(self.child, child) &&
+  self.scope.owns_channel(self.loan_identity)
+}

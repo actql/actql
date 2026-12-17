@@ -4,6 +4,7 @@ pkgtype(kind: "executable")
 
 import {
   "actql/actql/platform_native/installed_arena_control" @control,
+  "actql/actql/platform_native/installed_arena_control/worker_transport" @arena_worker,
   "actql/actql/platform_native/host_bootstrap/worker_transport/owner" @bootstrap_worker,
   "actql/actql/physical_resources" @resources,
   "actql/actql/platform_native/client_host" @runtime,

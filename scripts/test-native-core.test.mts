@@ -196,7 +196,7 @@ test('full Darwin and focused Native preparations retain their original fixture 
 test('Linux selected ordinary backing and bounded files do not activate for unrelated inputs', t => {
   for (const [path, expected] of [
     ['src/stage_results', []],
-    ['src/platform_native/installed_arena_control/process_transport_wbtest.mbt', ['ordinary']],
+    ['src/platform_native/installed_arena_control/worker_transport/process_transport_wbtest.mbt', ['ordinary']],
     ['src/platform_native/row_source/capacity_wbtest.mbt', ['ordinary']],
     ['src/platform_native/bounded_files/owned_close_custody_wbtest.mbt', ['bounded']],
   ] as const) {
@@ -1752,7 +1752,7 @@ test('selected Native signing receives its fresh original key without adopting c
 
 test('focused ordinary Arena inputs do not select components or reach unrelated Native callers', t => {
   const f=fixture(t),commands=join(f.root,'native-commands.jsonl');
-  for(const file of ['src/platform_native/installed_arena_control/process_transport_wbtest.mbt',
+  for(const file of ['src/platform_native/installed_arena_control/worker_transport/process_transport_wbtest.mbt',
     'src/platform_native/trusted_clock/clock_wbtest.mbt']) {
     const result=spawnSync(process.execPath,['scripts/test-native-core.mjs','--deny-warn',file],
       {cwd:f.checkout,encoding:'utf8',timeout:10000,

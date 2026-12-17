@@ -4,18 +4,18 @@
 /// backing Owner retains its region. This wrapper issues no funding or launch
 /// permission and cannot supply the missing ordinary worker profile.
 struct InstalledArenaProcess {
-  domain : InstalledArenaDomain
+  domain : @arena.InstalledArenaDomain
   mut slot : @executor.NativeExecutorSlot?
   mut holder : @executor.NativeScopedExecutorHolder?
   mut transport : @executor.NativeScopedDuplexBorrow?
   mut channel : @bootstrap_worker.NativeBackedLiveChannel[
-    InstalledArenaHost,
-    InstalledArenaDomain,
+    @arena.InstalledArenaHost,
+    @arena.InstalledArenaDomain,
   ]?
   mut frame : @resources.ImportedChildLedger?
   mut region : @bootstrap_worker.NativeBackedProcessRegion[
-    InstalledArenaHost,
-    InstalledArenaDomain,
+    @arena.InstalledArenaHost,
+    @arena.InstalledArenaDomain,
   ]?
   mut envelope_retired : Bool
   mut channel_retired : Bool
@@ -23,7 +23,7 @@ struct InstalledArenaProcess {
   mut stop : @executor.NativeScopedExecutorStop?
   mut slot_close_unknown : Bool
   mut closing : Bool
-  mut closed : Bool
+  loan : @arena.InstalledArenaWorkerLoan
 }
 
 ///|
@@ -50,9 +50,9 @@ fn process_frame_issue(
 /// control envelope is funded. The same domain's Common capacity covers only
 /// that domain, not these independent costs. Registration precedes open/pipe/
 /// capture operations; every partial original remains in the same carrier.
-pub fn InstalledArenaHost::prepare_process(
-  self : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+pub fn prepare_process(
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   slot_path : String,
   descriptor : Int32,
   nonce : Int64,
@@ -62,20 +62,10 @@ pub fn InstalledArenaHost::prepare_process(
   InstalledArenaProcessAcquisition,
   @bootstrap_worker.NativeBackedProcessRegionIssue,
 ] {
-  match self.require_domain_current(domain) {
+  let (loan, backing, native_domain) = match
+    host.reserve_worker_process(domain, nonce, retained, execution) {
     Err(issue) => return Err(@bootstrap_worker.Domain(issue))
-    Ok(_) => ()
-  }
-  if domain.worker_transport.live_channel is Some(_) ||
-    domain.sqlite_library is Some(_) ||
-    domain.original_read is Some(_) ||
-    domain.retained_execution is Some(_) ||
-    retained < 0L ||
-    execution <= 0L ||
-    nonce <= 0L {
-    return Err(
-      @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.Unavailable)),
-    )
+    Ok(original) => original
   }
   let process : InstalledArenaProcess = {
     domain,
@@ -91,11 +81,16 @@ pub fn InstalledArenaHost::prepare_process(
     stop: None,
     slot_close_unknown: false,
     closing: false,
-    closed: false,
+    loan,
   }
-  domain.worker_transport.process = Some(process)
+  match loan.retain_owner(() => process.loan) {
+    Err(issue) => return Err(@bootstrap_worker.Domain(issue))
+    Ok(_) => ()
+  }
   match
-    process.prepare_original(slot_path, descriptor, nonce, retained, execution) {
+    process.prepare_original(
+      host, backing, native_domain, slot_path, descriptor, nonce, retained, execution,
+    ) {
     Err(issue) => Ok(PendingProcess(process, issue))
     Ok(_) => Ok(PreparedProcess(process))
   }
@@ -104,16 +99,19 @@ pub fn InstalledArenaHost::prepare_process(
 ///|
 fn InstalledArenaProcess::prepare_original(
   self : InstalledArenaProcess,
+  host : @arena.InstalledArenaHost,
+  backing : @bootstrap.NativeHostBootstrap[@arena.InstalledArenaHost],
+  native_domain : @bootstrap.NativeBackedExecutionDomain[
+    @arena.InstalledArenaHost,
+    @arena.InstalledArenaDomain,
+  ],
   slot_path : String,
   descriptor : Int32,
   nonce : Int64,
   retained : Int64,
   execution : Int64,
 ) -> Result[Unit, @bootstrap_worker.NativeBackedProcessRegionIssue] {
-  let host = self.domain.host
   let domain = self.domain
-  let backing = domain.backing
-  let native_domain = domain.domain.unwrap()
   let slot = match @executor.open_native_executor_slot(slot_path) {
     Err(issue) => return Err(@bootstrap_worker.Process(issue))
     Ok(slot) => slot
@@ -151,14 +149,12 @@ fn InstalledArenaProcess::prepare_original(
     ) {
     Err(issue) => return Err(@bootstrap_worker.Domain(issue))
     Ok(@bootstrap_worker.PendingLiveChannel(channel, issue)) => {
-      domain.worker_transport.live_channel = Some(channel)
       self.channel = Some(channel)
       return Err(@bootstrap_worker.Domain(issue))
     }
     Ok(@bootstrap_worker.PreparedLiveChannel(channel)) => channel
   }
   self.channel = Some(channel)
-  domain.worker_transport.live_channel = Some(channel)
   let frame = match
     @bootstrap_worker.prepare_backed_original_channel_ledger(
       backing, host, channel,
@@ -208,35 +204,42 @@ fn InstalledArenaProcess::prepare_original(
 }
 
 ///|
-fn InstalledArenaHost::original_process(
-  self : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+fn original_process(
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   process : InstalledArenaProcess,
-) -> Result[Unit, @bootstrap_worker.NativeBackedProcessRegionIssue] {
-  if !physical_equal(process.domain, domain) ||
-    !(domain.worker_transport.process is Some(original) &&
-    physical_equal(original, process)) {
+) -> Result[
+  @bootstrap.NativeHostBootstrap[@arena.InstalledArenaHost],
+  @bootstrap_worker.NativeBackedProcessRegionIssue,
+] {
+  if !domain.owns_worker_process(process.loan) {
     return Err(
       @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal)),
     )
   }
-  self
-  .original_read_domain(domain)
-  .map(_ => ())
+  host
+  .original_worker_backing(domain)
+  .map(original => original.0)
   .map_err(issue => @bootstrap_worker.Domain(issue))
 }
 
 ///|
-pub fn InstalledArenaHost::require_process_current(
-  self : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+pub fn require_process_current(
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   process : InstalledArenaProcess,
-) -> Result[Unit, @bootstrap_worker.NativeBackedProcessRegionIssue] {
-  match self.original_process(domain, process) {
+) -> Result[
+  @bootstrap.NativeHostBootstrap[@arena.InstalledArenaHost],
+  @bootstrap_worker.NativeBackedProcessRegionIssue,
+] {
+  let backing = match original_process(host, domain, process) {
     Err(issue) => return Err(issue)
-    Ok(_) => ()
+    Ok(backing) => backing
   }
-  if self.closing || process.closing || process.closed || process.region is None {
+  if host.worker_host_closing() ||
+    process.closing ||
+    process.loan.is_returned() ||
+    process.region is None {
     return Err(
       @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.Closing)),
     )
@@ -247,21 +250,20 @@ pub fn InstalledArenaHost::require_process_current(
     )
   }
   @bootstrap_worker.require_backed_channel_bootstrap_current(
-    domain.backing,
-    self,
-    channel,
-    frame,
-  ).map_err(issue => process_frame_issue(issue))
+    backing, host, channel, frame,
+  )
+  .map(_ => backing)
+  .map_err(issue => process_frame_issue(issue))
 }
 
 ///|
 /// Borrowed endpoint facts, never a descriptor close/child/launch/Run grant.
-pub fn InstalledArenaHost::process_descriptors(
-  self : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+pub fn process_descriptors(
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   process : InstalledArenaProcess,
 ) -> Result[(Int32, Int32), @bootstrap_worker.NativeBackedProcessRegionIssue] {
-  match self.require_process_current(domain, process) {
+  match require_process_current(host, domain, process) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -278,38 +280,34 @@ pub fn InstalledArenaHost::process_descriptors(
 ///|
 /// Borrowed original backing, before the same process Owner prepares spawn.
 /// The recipient must retain its own duplicate; this is not a close or grant.
-pub fn InstalledArenaHost::process_backing_descriptor(
-  self : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+pub fn process_backing_descriptor(
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   process : InstalledArenaProcess,
 ) -> Result[Int32, @bootstrap_worker.NativeBackedProcessRegionIssue] {
-  match self.require_process_current(domain, process) {
+  let backing = match require_process_current(host, domain, process) {
     Err(issue) => return Err(issue)
-    Ok(_) => ()
+    Ok(backing) => backing
   }
   guard process.region is Some(region) else {
     return Err(
       @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.Unavailable)),
     )
   }
-  @bootstrap_worker.prepared_process_region_descriptor(
-    domain.backing,
-    self,
-    region,
-  )
+  @bootstrap_worker.prepared_process_region_descriptor(backing, host, region)
 }
 
 ///|
 /// Logical restriction precedes return of the exact original endpoint borrow.
 /// An imported-child Unknown stays distinct from physical stop/cleanup.
-pub fn InstalledArenaHost::restrict_process_transport(
-  self : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+pub fn restrict_process_transport(
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   process : InstalledArenaProcess,
 ) -> Result[Unit, @bootstrap_worker.NativeBackedProcessRegionIssue] {
-  match self.original_process(domain, process) {
+  let backing = match original_process(host, domain, process) {
     Err(issue) => return Err(issue)
-    Ok(_) => ()
+    Ok(backing) => backing
   }
   guard process.channel is Some(channel) else {
     return Err(
@@ -317,34 +315,30 @@ pub fn InstalledArenaHost::restrict_process_transport(
     )
   }
   @bootstrap_worker.stop_backed_live_channel_transport_use(
-    domain.backing,
-    self,
-    channel,
+    backing, host, channel,
   ).map_err(issue => process_frame_issue(issue))
 }
 
 ///|
 /// Trusted serialized physical caller only, after actual in-flight I/O ends.
 /// The original channel Owner checks its restriction; no Boolean replaces it.
-pub fn InstalledArenaHost::return_process_transport(
-  self : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+pub fn return_process_transport(
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   process : InstalledArenaProcess,
 ) -> Result[Unit, @bootstrap_worker.NativeBackedProcessRegionIssue] {
-  match self.original_process(domain, process) {
+  let backing = match original_process(host, domain, process) {
     Err(issue) => return Err(issue)
-    Ok(_) => ()
+    Ok(backing) => backing
   }
   if process.region is Some(region) {
     return @bootstrap_worker.return_process_channel_transport(
-      domain.backing,
-      self,
-      region,
+      backing, host, region,
     )
   }
   // No process was admitted by an incomplete preparation. Its retained
   // endpoint view can be withdrawn for the same never-started Holder only.
-  if process.closed {
+  if process.loan.is_returned() {
     return Err(
       @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.AlreadyConsumed)),
     )
@@ -361,9 +355,7 @@ pub fn InstalledArenaHost::return_process_transport(
   if process.channel is Some(channel) {
     match
       @bootstrap_worker.stop_backed_live_channel_transport_use(
-        domain.backing,
-        self,
-        channel,
+        backing, host, channel,
       ) {
       Err(issue) => return Err(process_frame_issue(issue))
       Ok(_) => ()
@@ -377,16 +369,16 @@ pub fn InstalledArenaHost::return_process_transport(
 ///|
 /// Never-started preparation only. Successful physical phases remain with the
 /// same Owner; a failed/unknown descriptor close is not repeated or ignored.
-pub fn InstalledArenaHost::close_prepared_process(
-  self : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+pub fn close_prepared_process(
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   process : InstalledArenaProcess,
 ) -> Result[Unit, @bootstrap_worker.NativeBackedProcessRegionIssue] {
-  match self.original_process(domain, process) {
+  let backing = match original_process(host, domain, process) {
     Err(issue) => return Err(issue)
-    Ok(_) => ()
+    Ok(backing) => backing
   }
-  if process.closed {
+  if process.loan.is_returned() {
     return Ok(())
   }
   process.closing = true
@@ -400,21 +392,16 @@ pub fn InstalledArenaHost::close_prepared_process(
   }
   if process.region is Some(region) {
     match
-      @bootstrap_worker.abandon_prepared_process_region(
-        domain.backing,
-        self,
-        region,
-      ) {
+      @bootstrap_worker.abandon_prepared_process_region(backing, host, region) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
     process.envelope_retired = true
     process.channel_retired = true
-    domain.worker_transport.live_channel = None
   } else {
     if !process.holder_closed {
       if process.transport is Some(_) {
-        match self.return_process_transport(domain, process) {
+        match return_process_transport(host, domain, process) {
           Err(issue) => return Err(issue)
           Ok(_) => ()
         }
@@ -433,10 +420,7 @@ pub fn InstalledArenaHost::close_prepared_process(
         if !process.envelope_retired {
           match
             @bootstrap_worker.retire_backed_channel_bootstrap_after_owner_ack(
-              domain.backing,
-              self,
-              channel,
-              frame,
+              backing, host, channel, frame,
             ) {
             Err(issue) => return Err(process_frame_issue(issue))
             Ok(_) => process.envelope_retired = true
@@ -444,16 +428,13 @@ pub fn InstalledArenaHost::close_prepared_process(
         }
         match
           @bootstrap_worker.report_backed_channel_ledger(
-            domain.backing,
-            self,
-            channel,
-            frame,
+            backing, host, channel, frame,
           ) {
           Err(issue) => return Err(process_frame_issue(issue))
           Ok(_) => ()
         }
       }
-      match self.retire_live_channel_after_owner_ack(domain, channel) {
+      match retire_live_channel_after_owner_ack(host, domain, channel) {
         Err(issue) => return Err(@bootstrap_worker.Domain(issue))
         Ok(_) => process.channel_retired = true
       }
@@ -466,23 +447,23 @@ pub fn InstalledArenaHost::close_prepared_process(
     }
     process.slot_close_unknown = false
   }
-  process.closed = true
+  process.loan.return_after_owner_ack()
   Ok(())
 }
 
 ///|
 /// Observe only the same Holder's typed stop. A pending observation, an error,
 /// EOF or an absent PID never creates a stop or releases the region.
-pub fn InstalledArenaHost::poll_process_stop(
-  self : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+pub fn poll_process_stop(
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   process : InstalledArenaProcess,
 ) -> Result[Bool, @bootstrap_worker.NativeBackedProcessRegionIssue] {
-  match self.original_process(domain, process) {
+  match original_process(host, domain, process) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  if process.closed || process.region is None {
+  if process.loan.is_returned() || process.region is None {
     return Err(
       @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.AlreadyConsumed)),
     )
@@ -505,16 +486,16 @@ pub fn InstalledArenaHost::poll_process_stop(
 ///|
 /// Separate original process/IPC stop and real region/FD retirement. This is
 /// not final quota reconciliation, a never-sent proof or a Run/Store outcome.
-pub fn InstalledArenaHost::retire_stopped_process(
-  self : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+pub fn retire_stopped_process(
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   process : InstalledArenaProcess,
 ) -> Result[Unit, @bootstrap_worker.NativeBackedProcessRegionIssue] {
-  match self.original_process(domain, process) {
+  let backing = match original_process(host, domain, process) {
     Err(issue) => return Err(issue)
-    Ok(_) => ()
+    Ok(backing) => backing
   }
-  if process.closed {
+  if process.loan.is_returned() {
     return if process.stop is Some(_) {
       Ok(())
     } else {
@@ -532,19 +513,13 @@ pub fn InstalledArenaHost::retire_stopped_process(
     )
   }
   match
-    @bootstrap_worker.retire_stopped_process_region(
-      domain.backing,
-      self,
-      region,
-      stop,
-    ) {
+    @bootstrap_worker.retire_stopped_process_region(backing, host, region, stop) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
   process.envelope_retired = true
   process.channel_retired = true
   process.holder_closed = true
-  domain.worker_transport.live_channel = None
-  process.closed = true
+  process.loan.return_after_owner_ack()
   Ok(())
 }

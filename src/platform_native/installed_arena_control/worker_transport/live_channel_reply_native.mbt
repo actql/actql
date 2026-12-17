@@ -18,11 +18,11 @@ priv enum LiveChannelOperation {
 /// Immutable private operation observation. Success never means FD/Store/Run
 /// completion or whole funding. The original handles outlive failed replies.
 struct InstalledArenaLiveChannelReply {
-  host : InstalledArenaHost
-  domain : InstalledArenaDomain
+  host : @arena.InstalledArenaHost
+  domain : @arena.InstalledArenaDomain
   channel : @bootstrap_worker.NativeBackedLiveChannel[
-    InstalledArenaHost,
-    InstalledArenaDomain,
+    @arena.InstalledArenaHost,
+    @arena.InstalledArenaDomain,
   ]?
   operation : LiveChannelOperation
   issue : @bootstrap.NativeBackedExecutionIssue?
@@ -34,15 +34,15 @@ struct InstalledArenaLiveChannelReply {
 ///|
 fn live_channel_unit_reply(
   operation : LiveChannelOperation,
-  domain : InstalledArenaDomain,
+  domain : @arena.InstalledArenaDomain,
   channel : @bootstrap_worker.NativeBackedLiveChannel[
-    InstalledArenaHost,
-    InstalledArenaDomain,
+    @arena.InstalledArenaHost,
+    @arena.InstalledArenaDomain,
   ],
   result : Result[Unit, @bootstrap.NativeBackedExecutionIssue],
 ) -> InstalledArenaLiveChannelReply {
   {
-    host: domain.host,
+    host: domain.worker_original_host(),
     domain,
     channel: Some(channel),
     operation,
@@ -58,22 +58,22 @@ fn live_channel_unit_reply(
 
 ///|
 pub fn prepare_installed_arena_live_channel_reply(
-  host : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   child_pid : Int32,
   read_fd : Int32,
   write_fd : Int32,
   nonce : Int64,
 ) -> InstalledArenaLiveChannelReply {
   let (channel, issue) = match
-    host.prepare_live_channel(domain, child_pid, read_fd, write_fd, nonce) {
+    prepare_live_channel(host, domain, child_pid, read_fd, write_fd, nonce) {
     Err(issue) => (None, Some(issue))
     Ok(@bootstrap_worker.PreparedLiveChannel(value)) => (Some(value), None)
     Ok(@bootstrap_worker.PendingLiveChannel(value, issue)) =>
       (Some(value), Some(issue))
   }
   {
-    host: domain.host,
+    host: domain.worker_original_host(),
     domain,
     channel,
     issue,
@@ -86,21 +86,21 @@ pub fn prepare_installed_arena_live_channel_reply(
 
 ///|
 pub fn prepare_installed_arena_live_channel_before_spawn_reply(
-  host : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   read_fd : Int32,
   write_fd : Int32,
   nonce : Int64,
 ) -> InstalledArenaLiveChannelReply {
   let (channel, issue) = match
-    host.prepare_live_channel_before_spawn(domain, read_fd, write_fd, nonce) {
+    prepare_live_channel_before_spawn(host, domain, read_fd, write_fd, nonce) {
     Err(issue) => (None, Some(issue))
     Ok(@bootstrap_worker.PreparedLiveChannel(value)) => (Some(value), None)
     Ok(@bootstrap_worker.PendingLiveChannel(value, issue)) =>
       (Some(value), Some(issue))
   }
   {
-    host: domain.host,
+    host: domain.worker_original_host(),
     domain,
     channel,
     issue,
@@ -113,11 +113,11 @@ pub fn prepare_installed_arena_live_channel_before_spawn_reply(
 
 ///|
 pub fn bind_installed_arena_live_channel_child_reply(
-  host : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   channel : @bootstrap_worker.NativeBackedLiveChannel[
-    InstalledArenaHost,
-    InstalledArenaDomain,
+    @arena.InstalledArenaHost,
+    @arena.InstalledArenaDomain,
   ],
   child_pid : Int32,
 ) -> InstalledArenaLiveChannelReply {
@@ -125,17 +125,17 @@ pub fn bind_installed_arena_live_channel_child_reply(
     BindChild,
     domain,
     channel,
-    host.bind_live_channel_child(domain, channel, child_pid),
+    bind_live_channel_child(host, domain, channel, child_pid),
   )
 }
 
 ///|
 pub fn bind_installed_arena_live_channel_reply(
-  host : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   channel : @bootstrap_worker.NativeBackedLiveChannel[
-    InstalledArenaHost,
-    InstalledArenaDomain,
+    @arena.InstalledArenaHost,
+    @arena.InstalledArenaDomain,
   ],
   nonce : Int64,
   offset : Int64,
@@ -145,7 +145,7 @@ pub fn bind_installed_arena_live_channel_reply(
     BindVM,
     domain,
     channel,
-    host.bind_live_channel_vm(domain, channel, nonce, offset, bytes),
+    bind_live_channel_vm(host, domain, channel, nonce, offset, bytes),
   )
 }
 
@@ -153,11 +153,11 @@ pub fn bind_installed_arena_live_channel_reply(
 /// Exact closed transport tags only. Invalid input returns a retained refusal,
 /// never a fallback command, empty success or another operation's evidence.
 pub fn operate_installed_arena_live_channel_reply(
-  host : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   channel : @bootstrap_worker.NativeBackedLiveChannel[
-    InstalledArenaHost,
-    InstalledArenaDomain,
+    @arena.InstalledArenaHost,
+    @arena.InstalledArenaDomain,
   ],
   operation : Int32,
 ) -> InstalledArenaLiveChannelReply {
@@ -167,15 +167,15 @@ pub fn operate_installed_arena_live_channel_reply(
         AdmitLive,
         domain,
         channel,
-        host.admit_live_channel(domain, channel),
+        admit_live_channel(host, domain, channel),
       )
     4 => {
-      let (state, issue) = match host.live_channel_state(domain, channel) {
+      let (state, issue) = match live_channel_state(host, domain, channel) {
         Ok(value) => (Some(value), None)
         Err(issue) => (None, Some(issue))
       }
       {
-        host: domain.host,
+        host: domain.worker_original_host(),
         domain,
         channel: Some(channel),
         operation: ObserveLive,
@@ -186,12 +186,12 @@ pub fn operate_installed_arena_live_channel_reply(
       }
     }
     5 => {
-      let (limits, issue) = match host.live_channel_limits(domain, channel) {
+      let (limits, issue) = match live_channel_limits(host, domain, channel) {
         Ok(value) => (Some(value), None)
         Err(issue) => (None, Some(issue))
       }
       {
-        host: domain.host,
+        host: domain.worker_original_host(),
         domain,
         channel: Some(channel),
         operation: LimitsLive,
@@ -203,12 +203,12 @@ pub fn operate_installed_arena_live_channel_reply(
     }
     9 => {
       let (capacities, issue) = match
-        host.live_channel_capacities(domain, channel) {
+        live_channel_capacities(host, domain, channel) {
         Ok(value) => (Some(value), None)
         Err(issue) => (None, Some(issue))
       }
       {
-        host: domain.host,
+        host: domain.worker_original_host(),
         domain,
         channel: Some(channel),
         operation: CapacitiesLive,
@@ -223,14 +223,14 @@ pub fn operate_installed_arena_live_channel_reply(
         StopLive,
         domain,
         channel,
-        host.stop_live_channel(domain, channel),
+        stop_live_channel(host, domain, channel),
       )
     8 =>
       live_channel_unit_reply(
         RetireLive,
         domain,
         channel,
-        host.retire_live_channel_after_owner_ack(domain, channel),
+        retire_live_channel_after_owner_ack(host, domain, channel),
       )
     _ =>
       live_channel_unit_reply(
@@ -244,11 +244,11 @@ pub fn operate_installed_arena_live_channel_reply(
 
 ///|
 pub fn report_installed_arena_live_channel_reply(
-  host : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   channel : @bootstrap_worker.NativeBackedLiveChannel[
-    InstalledArenaHost,
-    InstalledArenaDomain,
+    @arena.InstalledArenaHost,
+    @arena.InstalledArenaDomain,
   ],
   planning : Int32,
   attempts : Int32,
@@ -268,7 +268,7 @@ pub fn report_installed_arena_live_channel_reply(
     ReportLive,
     domain,
     channel,
-    host.report_live_channel(domain, channel, {
+    report_live_channel(host, domain, channel, {
       planning_work: planning,
       attempts,
       holdings,
@@ -289,14 +289,14 @@ pub fn report_installed_arena_live_channel_reply(
 ///|
 pub fn InstalledArenaLiveChannelReply::original_host(
   self : InstalledArenaLiveChannelReply,
-) -> InstalledArenaHost {
+) -> @arena.InstalledArenaHost {
   self.host
 }
 
 ///|
 pub fn InstalledArenaLiveChannelReply::original_domain(
   self : InstalledArenaLiveChannelReply,
-) -> InstalledArenaDomain {
+) -> @arena.InstalledArenaDomain {
   self.domain
 }
 
@@ -304,8 +304,8 @@ pub fn InstalledArenaLiveChannelReply::original_domain(
 pub fn InstalledArenaLiveChannelReply::original_channel(
   self : InstalledArenaLiveChannelReply,
 ) -> @bootstrap_worker.NativeBackedLiveChannel[
-  InstalledArenaHost,
-  InstalledArenaDomain,
+  @arena.InstalledArenaHost,
+  @arena.InstalledArenaDomain,
 ]? {
   self.channel
 }
@@ -338,7 +338,7 @@ pub fn InstalledArenaLiveChannelReply::issue_family(
     None => 0
     Some(@bootstrap.Accounting(_)) => 8
     Some(@bootstrap.Bootstrap(issue)) =>
-      installed_arena_issue_family(Some(issue))
+      @arena.installed_arena_issue_family(Some(issue))
   }
 }
 

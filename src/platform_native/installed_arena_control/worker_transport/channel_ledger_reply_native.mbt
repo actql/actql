@@ -1,10 +1,10 @@
 ///|
 struct InstalledArenaChannelLedgerReply {
-  host : InstalledArenaHost
-  domain : InstalledArenaDomain
+  host : @arena.InstalledArenaHost
+  domain : @arena.InstalledArenaDomain
   channel : @bootstrap_worker.NativeBackedLiveChannel[
-    InstalledArenaHost,
-    InstalledArenaDomain,
+    @arena.InstalledArenaHost,
+    @arena.InstalledArenaDomain,
   ]
   frame : @resources.ImportedChildLedger?
   operation : Int32
@@ -14,47 +14,51 @@ struct InstalledArenaChannelLedgerReply {
 
 ///|
 fn original_channel_ledger_frame(
-  host : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   channel : @bootstrap_worker.NativeBackedLiveChannel[
-    InstalledArenaHost,
-    InstalledArenaDomain,
+    @arena.InstalledArenaHost,
+    @arena.InstalledArenaDomain,
   ],
 ) -> Result[
-  @resources.ImportedChildLedger?,
+  (
+    @bootstrap.NativeHostBootstrap[@arena.InstalledArenaHost],
+    @resources.ImportedChildLedger?,
+  ),
   @bootstrap.NativeBackedOriginalReadIssue,
 ] {
-  match host.original_live_channel(domain, channel) {
+  let backing = match original_live_channel(host, domain, channel) {
     Err(issue) => return Err(@bootstrap.Domain(issue))
-    Ok(_) => ()
+    Ok(backing) => backing
   }
-  @bootstrap_worker.original_backed_channel_ledger_frame(
-    domain.backing,
-    host,
-    channel,
+  @bootstrap_worker.original_backed_channel_ledger_frame(backing, host, channel).map(frame => {
+      (backing, frame)
+    },
   )
 }
 
 ///|
 pub fn prepare_installed_arena_channel_ledger_reply(
-  host : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   channel : @bootstrap_worker.NativeBackedLiveChannel[
-    InstalledArenaHost,
-    InstalledArenaDomain,
+    @arena.InstalledArenaHost,
+    @arena.InstalledArenaDomain,
   ],
 ) -> InstalledArenaChannelLedgerReply {
-  let result = host.prepare_live_channel_original_ledger(domain, channel)
+  let result = prepare_live_channel_original_ledger(host, domain, channel)
   let (frame, issue) = match result {
     Ok(frame) => (Some(frame), None)
     Err(issue) =>
       (
-        original_channel_ledger_frame(host, domain, channel).unwrap_or(None),
+        original_channel_ledger_frame(host, domain, channel)
+        .map(original => original.1)
+        .unwrap_or(None),
         Some(issue),
       )
   }
   {
-    host: domain.host,
+    host: domain.worker_original_host(),
     domain,
     channel,
     frame,
@@ -66,11 +70,11 @@ pub fn prepare_installed_arena_channel_ledger_reply(
 
 ///|
 pub fn operate_installed_arena_channel_ledger_reply(
-  host : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   channel : @bootstrap_worker.NativeBackedLiveChannel[
-    InstalledArenaHost,
-    InstalledArenaDomain,
+    @arena.InstalledArenaHost,
+    @arena.InstalledArenaDomain,
   ],
   frame : @resources.ImportedChildLedger,
   operation : Int32,
@@ -85,8 +89,7 @@ pub fn operate_installed_arena_channel_ledger_reply(
   } else {
     match original_channel_ledger_frame(host, domain, channel) {
       Err(issue) => Err(issue)
-      Ok(Some(original)) if physical_equal(original, frame) => {
-        let backing = domain.backing
+      Ok((backing, Some(original))) if physical_equal(original, frame) =>
         match operation {
           2 =>
             @bootstrap_worker.start_backed_channel_ledger(
@@ -134,13 +137,12 @@ pub fn operate_installed_arena_channel_ledger_reply(
           _ =>
             Err(@bootstrap.Domain(@bootstrap.Bootstrap(@bootstrap.Unavailable)))
         }
-      }
       Ok(_) =>
         Err(@bootstrap.Domain(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal)))
     }
   }
   {
-    host: domain.host,
+    host: domain.worker_original_host(),
     domain,
     channel,
     frame: Some(frame),
@@ -156,14 +158,14 @@ pub fn operate_installed_arena_channel_ledger_reply(
 ///|
 pub fn InstalledArenaChannelLedgerReply::original_host(
   self : InstalledArenaChannelLedgerReply,
-) -> InstalledArenaHost {
+) -> @arena.InstalledArenaHost {
   self.host
 }
 
 ///|
 pub fn InstalledArenaChannelLedgerReply::original_domain(
   self : InstalledArenaChannelLedgerReply,
-) -> InstalledArenaDomain {
+) -> @arena.InstalledArenaDomain {
   self.domain
 }
 
@@ -171,8 +173,8 @@ pub fn InstalledArenaChannelLedgerReply::original_domain(
 pub fn InstalledArenaChannelLedgerReply::original_channel(
   self : InstalledArenaChannelLedgerReply,
 ) -> @bootstrap_worker.NativeBackedLiveChannel[
-  InstalledArenaHost,
-  InstalledArenaDomain,
+  @arena.InstalledArenaHost,
+  @arena.InstalledArenaDomain,
 ] {
   self.channel
 }
@@ -199,7 +201,7 @@ pub fn InstalledArenaChannelLedgerReply::issue_family(
     None => 0
     Some(@bootstrap.Domain(@bootstrap.Accounting(_))) => 8
     Some(@bootstrap.Domain(@bootstrap.Bootstrap(issue))) =>
-      installed_arena_issue_family(Some(issue))
+      @arena.installed_arena_issue_family(Some(issue))
     Some(@bootstrap.Child(@resources.Unknown)) => 10
     Some(@bootstrap.Child(_)) => 9
   }

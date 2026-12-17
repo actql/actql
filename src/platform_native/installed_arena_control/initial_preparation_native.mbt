@@ -20,7 +20,7 @@ pub fn[I] InstalledArenaHost::prepare_domain_initialization_child(
   }
   if domain.crypto_component is Some(_) ||
     domain.sqlite_library is Some(_) ||
-    domain.worker_transport.has_live_channel() ||
+    domain.has_worker_channel() ||
     domain.original_read is Some(_) ||
     domain.retained_execution is Some(_) {
     return Err(@bootstrap.Bootstrap(@bootstrap.AlreadyConsumed))
