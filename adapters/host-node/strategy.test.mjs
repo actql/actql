@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {runInstalledStrategy, StrategyHostError} from '../host-common/strategy.mjs';
 import {loadStrategyPreflightRuntime} from '../host-common/fixtures/strategy-preflight-runtime.fixture.mjs';
 import {dispatchFailureSnapshot as snapshot} from './client-dispatch-diagnostic.mjs';
-import {finalizerCase, asynchronousCloseCase} from './finalizer-fixture.mjs';
+import {createStrategySiteControlFixture, finalizerCase, asynchronousCloseCase} from './finalizer-fixture.mjs';
 import {installCompletionObserver, completionObserver, taskStartObserver} from '../host-common/completion-observer.mjs';
 import {beginExecutionSiteTeardown, createInProcessExecutionSite,
   executionSiteStatus, prepareExecutionSitePolicy,
@@ -11,11 +11,9 @@ import {beginExecutionSiteTeardown, createInProcessExecutionSite,
   '../host-common/execution-sites.mjs';
 import {managedMemoryTransferContract} from
   '../store-local/managed-memory-transfer.mjs';
-import {createExecutionSiteControlFixture} from
-  '../host-common/execution-site-control.fixture.mjs';
 import {accountEntry, fixtureAuthorization} from './authorization-fixture.mjs';
 
-const siteControl = createExecutionSiteControlFixture();
+const siteControl = createStrategySiteControlFixture();
 
 test('completed strategy scratch uses its original result receiver without releasing the live output', async () => {
   const setup = {}, registration = {}, output = {}, material = {};
@@ -563,13 +561,20 @@ test('cancellation after preparation or task selection stops normal work but fin
     const abort = new AbortController();
     let resumes, preparations = 0, executions = 0, finishes = 0;
     const wait = new Promise(resolve => { resumes = resolve; });
+    const preparation = Promise.withResolvers();
     if (phase === 'dispatch') {
       const next = f.core.next;
       f.core.next = () => { abort.abort(); return next(); };
     }
     const entries = [registration,{}].map((registration,index) => ({
       registration,
-      async beforeNext() { preparations++; if (phase === 'preparation' && index === 0) await wait; },
+      async beforeNext() {
+        preparations++;
+        if (phase === 'preparation' && index === 0) {
+          preparation.resolve();
+          await wait;
+        }
+      },
       run() { executions++; }, finish() { finishes++; },
     }));
     const pending = runInstalledStrategy({
@@ -582,7 +587,11 @@ test('cancellation after preparation or task selection stops normal work but fin
         signal: abort.signal,
       },
     });
-    if (phase === 'preparation') { abort.abort(); resumes(); }
+    if (phase === 'preparation') {
+      await preparation.promise;
+      abort.abort();
+      resumes();
+    }
     const result = await pending;
     assert.equal(result.status,'host-tasks-failed');
     assert.equal(executions,0);
