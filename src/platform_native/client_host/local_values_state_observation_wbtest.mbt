@@ -13,11 +13,13 @@ fn test_restore_native_saved_run_state(
 }
 
 ///|
+#cfg(target="native")
 let observed_state_account_original : Bytes = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"operator\",\"entries\":[{\"entry_id\":\"explicit-state-purposes\",\"outcome\":\"allow\",\"principal\":{\"any_of\":[\"operator\"]},\"connection\":{\"any_of\":[\"cli\"]},\"resource\":{\"any_of\":[\"run\"]},\"operation\":{\"any_of\":[\"publish\",\"read\",\"submit\"]},\"exclusions\":[]}]}"
 
 ///|
 // Fresh explicit file selection through the original installation Owner, not
 // an automatic grant or a product-default permission change.
+#cfg(target="native")
 fn observed_state_host_fixture(
   name : String,
   read : Bool,
@@ -54,6 +56,7 @@ fn observed_state_host_fixture(
 ///|
 // A Store belongs to this case's existing owned namespace. A global Store
 // fixture would also enable unrelated optional cases in the full Core child.
+#cfg(target="native")
 fn observed_state_store_fixture(name : String) -> String {
   let base = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let parent = @filesystem.open_private_root(base).unwrap()
@@ -64,11 +67,13 @@ fn observed_state_store_fixture(name : String) -> String {
 
 ///|
 // Original real Values/SQLite/Store fixture. No old Run, fake Store or Provider.
+#cfg(target="native")
 test "typed Local Host terminal fence accepts actual state and refuses purpose or original loss" {
   observed_state_publication_case("values-state-observation", false)
 }
 
 ///|
+#cfg(target="native")
 test "Native Values commits a separate Store independently even when its Journal lends a Write" {
   observed_state_publication_case(
     "values-publication-separate-store-loan", true,
@@ -76,6 +81,7 @@ test "Native Values commits a separate Store independently even when its Journal
 }
 
 ///|
+#cfg(target="native")
 priv enum ObservedValuesRetirement {
   CancelAfterSeal
   LoseCommitReply
@@ -83,6 +89,7 @@ priv enum ObservedValuesRetirement {
 }
 
 ///|
+#cfg(target="native")
 test "terminal Native Values cancellation after output retirement reclaims its invisible payload" {
   observed_state_publication_case(
     "values-retirement-cancel",
@@ -92,6 +99,7 @@ test "terminal Native Values cancellation after output retirement reclaims its i
 }
 
 ///|
+#cfg(target="native")
 test "terminal Native Values reconciles a lost commit response after output retirement" {
   observed_state_publication_case(
     "values-retirement-lost-reply",
@@ -101,6 +109,7 @@ test "terminal Native Values reconciles a lost commit response after output reti
 }
 
 ///|
+#cfg(target="native")
 test "Native Values publication retains the original output when its caller can resume" {
   observed_state_publication_case(
     "values-retirement-resume",
@@ -110,6 +119,7 @@ test "Native Values publication retains the original output when its caller can 
 }
 
 ///|
+#cfg(target="native")
 test "Native Values observes the admitted Account once at the publication write" {
   observed_state_publication_case(
     "values-publication-current-account",
@@ -119,6 +129,7 @@ test "Native Values observes the admitted Account once at the publication write"
 }
 
 ///|
+#cfg(target="native")
 test "Native Values refuses the publication write after the admitted Account changes" {
   observed_state_publication_case(
     "values-publication-withdrawn-account",
@@ -128,6 +139,7 @@ test "Native Values refuses the publication write after the admitted Account cha
 }
 
 ///|
+#cfg(target="native")
 fn observed_state_publication_case(
   host_name : String,
   lend_write : Bool,
@@ -1454,6 +1466,7 @@ fn observed_state_publication_case(
 }
 
 ///|
+#cfg(target="native")
 test "typed Local Host requires independent RunRead even with current Publisher" {
   let name = "state-publish-without-read"
   let host = observed_state_host_fixture(name, false)
