@@ -78,7 +78,7 @@ fn managed_lock_open_failure(
   issue : NativeFilesystemIssue,
   lock : Lock?,
 ) -> NativeLockOpenFailure {
-  let failure = { original_issue: issue, lock, }
+  let failure = { original_issue: issue, lock, advisory_port_absent: false, }
   ignore(failure.retry_cleanup())
   failure
 }
@@ -93,7 +93,11 @@ pub fn Root::acquire_lock_with_custody(
     Err(issue) => return Err(managed_lock_open_failure(issue, None))
   }
   guard self.primitives.open_advisory_lock is Some(open_lock) else {
-    return Err(managed_lock_open_failure(UnsupportedTarget, None))
+    return Err({
+      original_issue: UnsupportedTarget,
+      lock: None,
+      advisory_port_absent: true,
+    })
   }
   match open_lock(path, false, false) {
     Err(issue) => Err(managed_lock_open_failure(issue, None))
@@ -117,22 +121,6 @@ pub fn Root::acquire_lock_with_custody(
         Err(issue) => Err(managed_lock_open_failure(issue, Some(lock)))
       }
     }
-  }
-}
-
-///|
-fn Root::advisory_lock_name_check_without_port(
-  self : Root,
-) -> ((String) -> Result[Unit, NativeLockOpenFailure])? {
-  match self.primitives.open_advisory_lock {
-    Some(_) => None
-    None =>
-      Some(name => {
-        self
-        .child_path(name)
-        .map(_ => ())
-        .map_err(issue => managed_lock_open_failure(issue, None))
-      })
   }
 }
 
