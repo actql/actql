@@ -354,21 +354,48 @@ test "dependent Model success Journal points select the exact originating slot a
   assert_true(quote.val is None)
   assert_true(fund_bundle(bundle_wire.length() - 1) is Err(CustodyLost))
   assert_true(quote.val is None)
+  assert_true(
+    fund_native_saved_model_construction(funded, 1L, 1L, -1L)
+    is Err(CapacityExceeded),
+  )
+  assert_true(quote.val is None)
   fund_bundle(limits.max_bytes).unwrap()
   let (retained, execution, block) = quote.val.unwrap()
-  assert_true(retained > 0L && execution > retained && block > 0L)
+  assert_true(retained > 0L && execution > retained)
+  if @resources.has_managed_allocator_placement() {
+    assert_true(block > 0L)
+  } else {
+    assert_eq(block, 0L)
+  }
   execution_limit.val = execution - 1L
   assert_true(fund_bundle(limits.max_bytes) is Err(CapacityExceeded))
   execution_limit.val = execution
   fund_bundle(limits.max_bytes).unwrap()
   assert_eq(quote.val, Some((retained, execution, block)))
-  assert_eq(calls, [
+  let original_reads = [
     "fenced",
     "begin",
     "read-bounded:client_model_call_originals:" + first.0,
     "read-bounded:client_model_call_settlements:" + first.0,
     "commit",
-  ])
+  ]
+  assert_eq(calls, original_reads)
+  calls.clear()
+  quote.val = None
+  execution_limit.val = 9223372036854775807L
+  let funded_selection = journal
+    .transaction_with_reads(
+      () => {
+        journal.read_saved_model_settlement_locked(
+          run, binding, store, requested, first_cap, funded,
+        )
+      },
+      reads=Some(funded),
+    )
+    .unwrap()
+  assert_eq(funded_selection.raw_cid, selected.raw_cid)
+  assert_true(quote.val is Some(_))
+  assert_eq(calls, original_reads)
   assert_true(select(store, requested, first_cap - 1L) is Err(CapacityExceeded))
   assert_eq(
     select(
