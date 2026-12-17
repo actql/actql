@@ -1,6 +1,9 @@
 ///|
 test "checkpoint ID lookup uses one exact same-transaction original Run locator" {
-  let database = epoch_test_database("checkpoint-id-original")
+  let (database, clean_journal) = open_test_checkpoint_locator_journal(
+    "checkpoint-id-original",
+  )
+  defer clean_journal()
   let (journal, request, waiting) = checkpoint_test_waiting(database, [])
   let scope = @host.client_request_authority_scope_cid(request)
   let id = "client-original-checkpoint"
@@ -48,6 +51,7 @@ test "checkpoint ID lookup uses one exact same-transaction original Run locator"
 }
 
 ///|
+#cfg(target="native")
 test "checkpoint locator survives reopen and missing legacy index never backfills" {
   let database = epoch_test_database("checkpoint-id-legacy-missing")
   let (_, request, _) = checkpoint_test_waiting(database, [])
@@ -92,7 +96,10 @@ test "checkpoint locator survives reopen and missing legacy index never backfill
 
 ///|
 test "checkpoint locator copied to another exact ID cannot select that Run" {
-  let database = epoch_test_database("checkpoint-id-forged")
+  let (database, clean_journal) = open_test_checkpoint_locator_journal(
+    "checkpoint-id-forged",
+  )
+  defer clean_journal()
   let (journal, request, _) = checkpoint_test_waiting(database, [])
   let scope = @host.client_request_authority_scope_cid(request)
   let row = database
@@ -128,7 +135,10 @@ test "checkpoint locator copied to another exact ID cannot select that Run" {
 
 ///|
 test "checkpoint locator collision refuses without replacing the original binding" {
-  let database = epoch_test_database("checkpoint-id-collision")
+  let (database, clean_journal) = open_test_checkpoint_locator_journal(
+    "checkpoint-id-collision",
+  )
+  defer clean_journal()
   let (journal, request, waiting) = checkpoint_test_waiting(database, [])
   let (other, _, _, _) = journal_test_run(
     "different-checkpoint-request", "different-checkpoint-run",
@@ -155,7 +165,10 @@ test "checkpoint locator collision refuses without replacing the original bindin
 
 ///|
 test "Journal rolls back the Run CAS and prior locator after checkpoint index collision" {
-  let database = epoch_test_database("checkpoint-id-cas-rollback")
+  let (database, clean_journal) = open_test_checkpoint_locator_journal(
+    "checkpoint-id-cas-rollback",
+  )
+  defer clean_journal()
   let (journal, request, waiting) = checkpoint_test_waiting(database, [])
   let scope = @host.client_request_authority_scope_cid(request)
   let run_key = @host.client_request_scope_cid(request)
@@ -301,7 +314,10 @@ test "Journal rolls back the Run CAS and prior locator after checkpoint index co
 
 ///|
 test "checkpoint locator exact reads use the same routed Database without index scan" {
-  let database = epoch_test_database("checkpoint-id-routed-read")
+  let (database, clean_journal) = open_test_checkpoint_locator_journal(
+    "checkpoint-id-routed-read",
+  )
+  defer clean_journal()
   let (journal, request, _) = checkpoint_test_waiting(database, [])
   let scope = @host.client_request_authority_scope_cid(request)
   let calls : Array[String] = []
@@ -339,8 +355,14 @@ test "checkpoint locator exact reads use the same routed Database without index 
 
 ///|
 test "checkpoint locator removal refuses foreign routing before invoking a callback" {
-  let database = epoch_test_database("checkpoint-id-routed-foreign")
-  let foreign = epoch_test_database("checkpoint-id-routed-foreign-other")
+  let (database, clean_journal) = open_test_checkpoint_locator_journal(
+    "checkpoint-id-routed-foreign",
+  )
+  defer clean_journal()
+  let (foreign, clean_foreign) = open_test_checkpoint_locator_journal(
+    "checkpoint-id-routed-foreign-other",
+  )
+  defer clean_foreign()
   let (journal, _, waiting) = checkpoint_test_waiting(database, [])
   let calls : Array[String] = []
   let access = journal_test_operation_access(foreign, calls)
@@ -356,5 +378,59 @@ test "checkpoint locator removal refuses foreign routing before invoking a callb
   )
   assert_true(calls.is_empty())
   foreign.close_checked().unwrap()
+  database.close_checked().unwrap()
+}
+
+///|
+test "fixed Journal preserves the original checkpoint locator across reopen without backfill" {
+  let (path, cleanup) = prepare_test_pinned_journal_path()
+  defer cleanup()
+  let database = @local_journal.open_host_journal(path, true, 65536L).unwrap()
+  let (_, request, waiting) = checkpoint_test_waiting(database, [])
+  let scope = @host.client_request_authority_scope_cid(request)
+  let id = "client-original-checkpoint"
+  let key = checkpoint_id_index_key(scope, id)
+  let original = database.read("client_checkpoint_id_index", key).unwrap()
+  let original_checkpoint = waiting.checkpoint.unwrap().artifact.checkpoint_cid
+  database.close_checked().unwrap()
+
+  let database = @local_journal.open_host_journal(path, false, 65536L).unwrap()
+  let journal = open_native_client_run_journal(database, 8).unwrap()
+  let row = database.read("client_checkpoint_id_index", key).unwrap()
+  let located = journal
+    .transaction(() => journal.checkpoint_request_by_id_locked(scope, id))
+    .unwrap()
+    .unwrap()
+  assert_eq(
+    @host.client_request_identity_relation(located, request),
+    @host.SameRequest,
+  )
+  assert_eq(row.revision, original.revision)
+  assert_eq(row.body, original.body)
+  let (_, _, checkpoint) = read_checkpoint_id_index(row.body).unwrap()
+  assert_eq(checkpoint, original_checkpoint)
+  journal
+  .transaction(() => {
+    database
+    .remove_exact("client_checkpoint_id_index", key, row.revision, row.body)
+    .map_err(issue => Physical(issue))
+  })
+  .unwrap()
+  database.close_checked().unwrap()
+
+  let database = @local_journal.open_host_journal(path, false, 65536L).unwrap()
+  let journal = open_native_client_run_journal(database, 8).unwrap()
+  journal
+  .transaction(() => {
+    assert_true(journal.checkpoint_request_by_id_locked(scope, id) is Ok(None)) catch {
+      _ => return Err(CustodyLost)
+    }
+    let record = journal.retained(request).unwrap().unwrap()
+    journal.save(record).map(_ => ())
+  })
+  .unwrap()
+  assert_true(
+    database.read("client_checkpoint_id_index", key) is Err(@sqlite.NotFound),
+  )
   database.close_checked().unwrap()
 }

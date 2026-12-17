@@ -16,8 +16,12 @@ fn initialize_native_client_run_journal(
       Err(failure) => return Err(JournalStepFailed(failure, None))
     }
   }
-  let result : Result[Unit, NativeClientRunJournalIssue] = match
-    database.install_client_run_definition_schema(1024L) {
+  let schema = if database.uses_pinned_local_journal() {
+    database.initialize_local_journal_catalog()
+  } else {
+    database.install_client_run_definition_schema(1024L)
+  }
+  let result : Result[Unit, NativeClientRunJournalIssue] = match schema {
     Err(issue) => Err(Physical(issue))
     Ok(_) => seed_test_journal_counters(database, Run)
   }
@@ -74,5 +78,75 @@ fn reject_nonempty_test_journal(
     Err(CustodyLost) => Err(CustodyLost)
     Err(Physical(issue)) => Err(Physical(issue))
     _ => Ok(())
+  }
+}
+
+///|
+#cfg(target="native")
+fn open_test_checkpoint_locator_journal(
+  name : String,
+) -> (@sqlite.Database, () -> Unit) {
+  (epoch_test_database(name), () => ())
+}
+
+///|
+#cfg(target="js")
+extern "js" fn create_test_pinned_journal_directory() -> String =
+  #| () => {
+  #|   const fs = process.getBuiltinModule('node:fs');
+  #|   const path = process.getBuiltinModule('node:path');
+  #|   const os = process.getBuiltinModule('node:os');
+  #|   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'actql-checkpoint-locator-'));
+  #|   fs.writeFileSync(path.join(dir, 'journal.sqlite3'), '', { flag: 'wx', mode: 0o600 });
+  #|   return dir;
+  #| }
+
+///|
+#cfg(target="js")
+extern "js" fn remove_test_pinned_journal_directory(path : String) -> Unit =
+  #| path => process.getBuiltinModule('node:fs').rmSync(path, { recursive: true })
+
+///|
+#cfg(target="native")
+fn prepare_test_pinned_journal_path() -> (String, () -> Unit) {
+  let top = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  let root = @filesystem.open_root(top).unwrap()
+  let name = "fixed-checkpoint-locator.sqlite3"
+  root
+  .create_writer("fixed-checkpoint-locator-stage", 0L)
+  .unwrap()
+  .seal(name)
+  .unwrap()
+  |> ignore
+  root.close().unwrap()
+  (top + "/" + name, () => ())
+}
+
+///|
+#cfg(target="js")
+fn prepare_test_pinned_journal_path() -> (String, () -> Unit) {
+  let dir = create_test_pinned_journal_directory()
+  (dir + "/journal.sqlite3", () => remove_test_pinned_journal_directory(dir))
+}
+
+///|
+#cfg(target="js")
+fn open_test_checkpoint_locator_journal(
+  _name : String,
+) -> (@sqlite.Database, () -> Unit) {
+  let (path, cleanup) = prepare_test_pinned_journal_path()
+  match @local_journal.open_host_journal(path, true, 65536L) {
+    Ok(database) =>
+      (
+        database,
+        () => {
+          database.close_checked() |> ignore
+          cleanup()
+        },
+      )
+    Err(_) => {
+      cleanup()
+      abort("open test pinned Journal")
+    }
   }
 }
