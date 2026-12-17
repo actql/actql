@@ -3911,6 +3911,40 @@ test "observation Store close retains the staged Result and reservation for a wr
   let reserved = database.read_capacity("publication_payload", key).unwrap()
   assert_eq(reserved.reserved_bytes, 7L)
   let output_root = store.root.private_ownership().unwrap()
+  let original_directory = store.root.inspect_directory(directory).unwrap()
+  assert_true(original_directory is Some(_))
+  let (live_observation, live_database) = reopen_native_result_staging_test_store(
+    library,
+    root,
+    state,
+    output_root,
+    authority,
+    capacity,
+    preserve_abandoned_results=true,
+  )
+  assert_true(live_observation.close().unwrap())
+  live_database.close_checked().unwrap()
+  assert_eq(
+    store.root.inspect_directory(directory).unwrap(),
+    original_directory,
+  )
+  assert_eq(
+    database.read(RESULT_STAGING_NAMESPACE, generation).unwrap().body,
+    original.body,
+  )
+  assert_eq(
+    database.read_capacity("publication_payload", key).unwrap().reserved_bytes,
+    reserved.reserved_bytes,
+  )
+  guard store.root.acquire_available_lock_with_custody(
+      publication_store_lock_name,
+    )
+    is Err(failure) else {
+    fail("The live writer should still own the Store lock")
+    return
+  }
+  assert_true(failure.issue() is @filesystem.Lock(_))
+  failure.retry_cleanup().unwrap()
   private_result_test_crash(store)
 
   let (observation, database) = reopen_native_result_staging_test_store(

@@ -659,7 +659,8 @@ pub fn Store::retry_pending_result_delivery_cleanup(
 /// Open the selected Local Store. The combined case borrows the already
 /// admitted Journal; a Native construction scope may accompany that Journal.
 /// Observation opens preserve abandoned payloads for the next writer's
-/// recovery. The observing Store still owns the handles it opens.
+/// recovery. An observation of an existing combined Store can proceed without
+/// reserving its writer entrance and still owns the handles it opens.
 pub fn open_original_local_store_with_custody(
   journal : NativePublicationStoreJournal,
   original : @sqlite.NativeStoreOperationOriginal?,
@@ -1433,6 +1434,9 @@ fn open_store_owned_with_custody(
             CleanupRequired(store_open_failure(issue, root=Some(root))),
           )
       }
+    // Delivery still uses the original Journal and its deletion fence. This
+    // scope leaves the writer's unpublished files and reservations to its owner.
+    None if combined && existing_only && preserve_abandoned_results => None
     None => {
       let acquired = if combined {
         root.acquire_available_lock_with_custody(publication_store_lock_name)
