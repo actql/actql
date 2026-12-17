@@ -12,8 +12,8 @@ pub fn execution_domain_necessary_bytes(
   guard port is Some(port) && native_backing_operations is Some(operations) else {
     return -1L
   }
-  let page = (operations.page_bytes)(port)
-  let context = (operations.read_context_bytes)(port)
+  let page = operations.page_bytes(port)
+  let context = operations.read_context_bytes(port)
   guard page > 0L &&
     context > 0L &&
     payload_bytes > 0L &&

@@ -4,16 +4,16 @@ priv type PhysicalExtentDomain
 ///|
 // Only selected platform-owned extent operations belong here. The region
 // and its reservation still belong to the same MoonBit loan.
-priv struct NativeDomainOperations {
-  acquire : (PhysicalRegionView) -> PhysicalExtentDomain
-  status : (PhysicalExtentDomain) -> Int32
-  transfer : (PhysicalExtentDomain) -> Int32
-  enter : (PhysicalExtentDomain) -> Int32
-  leave : (PhysicalExtentDomain) -> Int32
-  close : (PhysicalRegionView, PhysicalExtentDomain) -> Int32
-  inventory : (PhysicalExtentDomain, FixedArray[Int64], Int32) -> Int32
-  cleanup_thread : (PhysicalExtentDomain) -> Int32
-  cleanup_snapshot : (PhysicalExtentDomain, FixedArray[Int64], Int32) -> Int32
+priv trait NativeDomainOperations {
+  fn acquire(Self, PhysicalRegionView) -> PhysicalExtentDomain
+  fn status(Self, PhysicalExtentDomain) -> Int32
+  fn transfer(Self, PhysicalExtentDomain) -> Int32
+  fn enter(Self, PhysicalExtentDomain) -> Int32
+  fn leave(Self, PhysicalExtentDomain) -> Int32
+  fn close(Self, PhysicalRegionView, PhysicalExtentDomain) -> Int32
+  fn inventory(Self, PhysicalExtentDomain, FixedArray[Int64], Int32) -> Int32
+  fn cleanup_thread(Self, PhysicalExtentDomain) -> Int32
+  fn cleanup_snapshot(Self, PhysicalExtentDomain, FixedArray[Int64], Int32) -> Int32
 }
 
 ///|
@@ -102,7 +102,7 @@ pub fn[T, C] NativeHostBootstrap::acquire_backed_domain(
   }
   view.domain_attempted = true
   let physical = match (native_domain_operations, view.physical) {
-    (Some(operations), Some(view)) => Some((operations.acquire)(view))
+    (Some(operations), Some(view)) => Some(operations.acquire(view))
     _ => None
   }
   let domain : NativeBackedExecutionDomain[T, C] = {
@@ -120,7 +120,7 @@ pub fn[T, C] NativeHostBootstrap::acquire_backed_domain(
   }
   view.domain = Some(domain)
   if (native_domain_operations, physical) is (Some(operations), Some(value)) {
-    let status = (operations.status)(value)
+    let status = operations.status(value)
     if status != 0 {
       return Ok(DomainPending(domain, Bootstrap(Physical(status))))
     }
@@ -147,7 +147,7 @@ fn[T, C] NativeHostBootstrap::require_domain_current(
   }
   if (native_domain_operations, domain.physical)
     is (Some(operations), Some(physical)) {
-    let status = (operations.status)(physical)
+    let status = operations.status(physical)
     if status != 0 {
       return Err(Bootstrap(Physical(status)))
     }
@@ -194,7 +194,7 @@ pub fn[T, C] NativeHostBootstrap::transfer_backed_domain(
   domain.transfer_attempted = true
   if (native_domain_operations, domain.physical)
     is (Some(operations), Some(physical)) {
-    let status = (operations.transfer)(physical)
+    let status = operations.transfer(physical)
     if status != 0 {
       return Err(Bootstrap(Physical(status)))
     }
@@ -219,7 +219,7 @@ pub fn[T, C] NativeHostBootstrap::enter_backed_domain(
   }
   if (native_domain_operations, domain.physical)
     is (Some(operations), Some(physical)) {
-    let status = (operations.enter)(physical)
+    let status = operations.enter(physical)
     if status != 0 {
       return Err(Bootstrap(Physical(status)))
     }
@@ -244,7 +244,7 @@ pub fn[T, C] NativeHostBootstrap::leave_backed_domain(
   }
   if (native_domain_operations, domain.physical)
     is (Some(operations), Some(physical)) {
-    let status = (operations.leave)(physical)
+    let status = operations.leave(physical)
     if status != 0 {
       return Err(Bootstrap(Physical(status)))
     }
@@ -290,7 +290,7 @@ pub fn[T, C] NativeHostBootstrap::close_backed_domain(
   }
   if (native_domain_operations, domain.physical)
     is (Some(operations), Some(physical)) {
-    let status = (operations.close)(domain.view.physical.unwrap(), physical)
+    let status = operations.close(domain.view.physical.unwrap(), physical)
     if status != 0 {
       return Err(Bootstrap(Physical(status)))
     }

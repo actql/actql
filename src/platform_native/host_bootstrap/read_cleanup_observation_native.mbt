@@ -43,12 +43,12 @@ pub fn[T, C] NativeHostBootstrap::observe_backed_read_cleanup(
   if !self.physical_control_scope_clear() {
     return Err(Bootstrap(ReadersPending))
   }
-  let thread = (operations.cleanup_thread)(physical)
+  let thread = operations.cleanup_thread(physical)
   if thread != 0 {
     return Err(Bootstrap(Physical(thread)))
   }
   let values = FixedArray::make(16, 0L)
-  let code = (operations.cleanup_snapshot)(physical, values, 16)
+  let code = operations.cleanup_snapshot(physical, values, 16)
   if code != 0 {
     return Err(Bootstrap(Physical(code)))
   }

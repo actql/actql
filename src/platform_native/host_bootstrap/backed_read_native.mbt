@@ -1,20 +1,20 @@
 ///|
 // Selected only when the runtime actually owns an allocator Read context.
-priv struct NativeReadOperations {
-  supported : (CommandBackingPort) -> Int32
-  prepare : (PhysicalExtentDomain) -> Int32
-  prepare_bounded : (PhysicalExtentDomain, Int64) -> Int32
-  status : (PhysicalExtentDomain) -> Int32
-  entered : (PhysicalExtentDomain) -> Int32
-  unentered : (PhysicalExtentDomain) -> Int32
-  enter : (PhysicalExtentDomain) -> Int32
-  leave : (PhysicalExtentDomain) -> Int32
-  close : (PhysicalExtentDomain) -> Int32
-  cleanup_failed_entry : (PhysicalExtentDomain) -> Int32
-  scope : (PhysicalExtentDomain) -> Int32
-  cleanup_scope : (PhysicalExtentDomain) -> Int32
-  working_status : (Backing, PhysicalExtentDomain, Int64) -> Int32
-  request_control_scope : (Backing, PhysicalExtentDomain) -> Int32
+priv trait NativeReadOperations {
+  fn supported(Self, CommandBackingPort) -> Int32
+  fn prepare(Self, PhysicalExtentDomain) -> Int32
+  fn prepare_bounded(Self, PhysicalExtentDomain, Int64) -> Int32
+  fn status(Self, PhysicalExtentDomain) -> Int32
+  fn entered(Self, PhysicalExtentDomain) -> Int32
+  fn unentered(Self, PhysicalExtentDomain) -> Int32
+  fn enter(Self, PhysicalExtentDomain) -> Int32
+  fn leave(Self, PhysicalExtentDomain) -> Int32
+  fn close(Self, PhysicalExtentDomain) -> Int32
+  fn cleanup_failed_entry(Self, PhysicalExtentDomain) -> Int32
+  fn scope(Self, PhysicalExtentDomain) -> Int32
+  fn cleanup_scope(Self, PhysicalExtentDomain) -> Int32
+  fn working_status(Self, Backing, PhysicalExtentDomain, Int64) -> Int32
+  fn request_control_scope(Self, Backing, PhysicalExtentDomain) -> Int32
 }
 
 ///|
@@ -48,7 +48,7 @@ pub fn[T, C] NativeHostBootstrap::prepare_backed_read_context(
     }
     if (native_read_operations, self.supplier.physical_port)
       is (Some(operations), Some(port)) &&
-      (operations.supported)(port) != 1 {
+      operations.supported(port) != 1 {
       return Err(Bootstrap(Unavailable))
     }
     if domain.read_attempted {
@@ -68,8 +68,8 @@ pub fn[T, C] NativeHostBootstrap::prepare_backed_read_context(
   if (native_read_operations, domain.physical)
     is (Some(operations), Some(physical)) {
     let status = match execution_ceiling {
-      None => (operations.prepare)(physical)
-      Some(bytes) => (operations.prepare_bounded)(physical, bytes)
+      None => operations.prepare(physical)
+      Some(bytes) => operations.prepare_bounded(physical, bytes)
     }
     if native_read_outcome(status) is Err(issue) {
       return Err(issue)
@@ -145,7 +145,7 @@ pub fn[T, C] NativeHostBootstrap::require_backed_read_context_current(
   }
   if (native_read_operations, domain.physical)
     is (Some(operations), Some(physical)) {
-    return native_read_outcome((operations.status)(physical))
+    return native_read_outcome(operations.status(physical))
   }
   Ok(())
 }
@@ -185,7 +185,7 @@ pub fn[T, C] NativeHostBootstrap::require_backed_read_cleanup_entered(
   }
   if (native_read_operations, domain.physical)
     is (Some(operations), Some(physical)) {
-    if native_read_outcome((operations.status)(physical)) is Err(issue) {
+    if native_read_outcome(operations.status(physical)) is Err(issue) {
       return Err(issue)
     }
   }
@@ -220,7 +220,7 @@ pub fn[T, C] NativeHostBootstrap::require_backed_read_context_unentered(
   }
   if (native_read_operations, domain.physical)
     is (Some(operations), Some(physical)) {
-    return native_read_outcome((operations.unentered)(physical))
+    return native_read_outcome(operations.unentered(physical))
   }
   if domain.managed_read_entered {
     return Err(Bootstrap(ReadersPending))
@@ -327,7 +327,7 @@ pub fn[T, C] NativeHostBootstrap::leave_backed_read_context(
   }
   if (native_read_operations, domain.physical)
     is (Some(operations), Some(physical)) {
-    return native_read_outcome((operations.leave)(physical))
+    return native_read_outcome(operations.leave(physical))
   }
   if domain.require_original_read_entered() is Err(issue) {
     return Err(issue)
@@ -355,7 +355,7 @@ pub fn[T, C] NativeHostBootstrap::finish_backed_failed_read_entry_cleanup(
   }
   if (native_read_operations, domain.physical)
     is (Some(operations), Some(physical)) {
-    return native_read_outcome((operations.cleanup_failed_entry)(physical))
+    return native_read_outcome(operations.cleanup_failed_entry(physical))
   }
   if domain.managed_read_entered {
     return Err(Bootstrap(ReadersPending))
@@ -405,7 +405,7 @@ pub fn[T, C] NativeHostBootstrap::close_backed_read_context(
     if domain.read_attempted {
       if (native_read_operations, domain.physical)
         is (Some(operations), Some(physical)) {
-        if native_read_outcome((operations.close)(physical)) is Err(issue) {
+        if native_read_outcome(operations.close(physical)) is Err(issue) {
           return Err(issue)
         }
       } else if domain.managed_read_entered {
@@ -523,7 +523,7 @@ fn[T, C] NativeHostBootstrap::prepare_backed_read_working(
     if contiguous_bytes == 0L && !@resources.has_managed_allocator_placement() {
       return Ok(())
     }
-    if (operations.working_status)(backing, physical, contiguous_bytes) != 0 {
+    if operations.working_status(backing, physical, contiguous_bytes) != 0 {
       return Err(Bootstrap(Unavailable))
     }
   } else if contiguous_bytes != 0L {
@@ -540,7 +540,7 @@ fn[T, C] NativeBackedExecutionDomain::enter_original_read_placement(
 ) -> Result[Unit, NativeBackedExecutionIssue] {
   if (native_read_operations, domain.physical)
     is (Some(operations), Some(physical)) {
-    return native_read_outcome((operations.enter)(physical))
+    return native_read_outcome(operations.enter(physical))
   }
   if domain.managed_read_entered {
     return Err(Bootstrap(ReadersPending))
@@ -555,7 +555,7 @@ fn[T, C] NativeBackedExecutionDomain::require_original_read_entered(
 ) -> Result[Unit, NativeBackedExecutionIssue] {
   if (native_read_operations, domain.physical)
     is (Some(operations), Some(physical)) {
-    return native_read_outcome((operations.entered)(physical))
+    return native_read_outcome(operations.entered(physical))
   }
   if domain.managed_read_entered {
     Ok(())
@@ -572,9 +572,9 @@ fn[T, C] NativeBackedExecutionDomain::observe_original_read_placement(
   if (native_read_operations, domain.physical)
     is (Some(operations), Some(physical)) {
     let observed = if cleanup {
-      (operations.cleanup_scope)(physical)
+      operations.cleanup_scope(physical)
     } else {
-      (operations.scope)(physical)
+      operations.scope(physical)
     }
     return match observed {
       0 => Ok(@resources.RetainedReadUnentered)

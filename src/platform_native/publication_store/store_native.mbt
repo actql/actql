@@ -20,7 +20,7 @@ struct Store {
   journal_identity : @filesystem.NativeFileOwnership
   borrowed_journal_root : @filesystem.Root?
   canonical_publication : Bool
-  mut publication_stamp_owner : NativePublicationStampOwner?
+  publication_stamp : PublicationStamp
   capacity_bytes : Int64
   max_objects : Int64
   max_record_bytes : Int32
@@ -1582,7 +1582,7 @@ fn open_store_owned_with_custody(
     journal_identity,
     borrowed_journal_root,
     canonical_publication: combined,
-    publication_stamp_owner: None,
+    publication_stamp: new_publication_stamp(),
     capacity_bytes,
     max_objects,
     max_record_bytes: max_record_bytes.to_int(),
