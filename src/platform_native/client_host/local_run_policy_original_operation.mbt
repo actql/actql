@@ -135,6 +135,41 @@ pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(
 pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
   self : NativeLocalJournalCapture,
 ) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
+  if self.retained_operator_settings() is Some((settings, _)) {
+    guard settings.run_policy_profile_file is Some(profile) &&
+      settings.read_file is Some(read) &&
+      settings.run_file is Some(run) else {
+      return Err(CustodyLost)
+    }
+    return self
+      .bind_run_policy_profile_in_original_read(
+        settings.principal,
+        settings.connection,
+        profile,
+        read,
+        run,
+      )
+      .bind(policy => {
+        let body = policy.run_file.body
+        let wire = @utf8.decode(body) catch { _ => return Err(Encoding) }
+        try {
+          let cursor = native_local_operator_settings_cursor(
+            Some((retained, execution) => {
+              self.fund_saved_result_read_metadata(retained, execution)
+            }),
+            wire,
+            max_input_bytes=65536,
+            max_nodes=8192,
+          )
+          match @local.admit_client_local_run_installation_data(cursor) {
+            Ok(store) => Ok({ ..policy, sdk_store: Some(store), })
+            Err(_) => Err(CustodyLost)
+          }
+        } catch {
+          NativeLocalOperatorSettingsIssue(_) => Err(ConfigurationLimit)
+        }
+      })
+  }
   self.with_current_adoption_material_in_original_read((
     host,
     _material,
@@ -144,6 +179,17 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
     .bind_adopted_sdk_run_policy(self, operations.reads)
     .map_err(issue => Journal(issue))
   })
+}
+
+///|
+fn NativeLocalJournalCapture::retained_operator_settings(
+  self : Self,
+) -> (LocalHostSettings, String)? {
+  match self.opening {
+    JournalAcquired(host) =>
+      host.session.retained_product.bind(original => original.operator_settings)
+    _ => None
+  }
 }
 
 ///|

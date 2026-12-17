@@ -6,6 +6,8 @@ pub(all) struct InstalledLocalRuntimeSelection {
   manifest : String
   diagnostic_ceiling : Int32
   state_parent : String
+  operator_home : String
+  profile_selection : InstalledLocalProfileSelection
 }
 
 ///|
@@ -136,9 +138,12 @@ fn InstalledLocalRuntime::open(
     Ok(_) => ()
   }
   match
-    retained.open_sdk_journal(self.read_effective_account, adoption => {
-      self.adoption = Some(adoption)
-    }) {
+    retained.open_sdk_journal(
+      self.read_effective_account,
+      adoption => self.adoption = Some(adoption),
+      operator_home=selection.operator_home,
+      require_mock=selection.profile_selection is AdoptedMockInstallation,
+    ) {
     Err(issue) => Err(Journal(issue))
     Ok(journal) => {
       self.journal = Some(journal)
@@ -191,6 +196,8 @@ pub fn client_open_installed_local_sdk(
   root : String,
   artifact : String,
   state_parent : String,
+  operator_home : String,
+  profile_selection : InstalledLocalProfileSelection,
   filesystem : @local_filesystem.LocalFilesystemPrimitives,
   crypto : @local_crypto.LocalCryptoPrimitives,
   journal_open : @installed_host.NativeLocalJournalOpen,
@@ -241,6 +248,8 @@ pub fn client_open_installed_local_sdk(
       platform,
       manifest,
       state_parent,
+      operator_home,
+      profile_selection,
       diagnostic_ceiling: 4096,
     },
     filesystem,

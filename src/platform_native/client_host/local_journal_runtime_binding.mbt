@@ -145,6 +145,15 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
   current : NativeLocalPackagedRuntime,
   policy : NativeLocalRunPolicyBinding,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
+  if self.retained_operator_settings() is Some((settings, environment)) {
+    guard settings.run_file is Some(run) &&
+      self.opening is JournalAcquired(host) && physical_equal(host, policy.host) else {
+      return Err(CustodyLost)
+    }
+    return self.bind_packaged_runtime_in_original_read(
+      current, settings.principal, settings.connection, environment, run, "runtime.json",
+    )
+  }
   self.with_runtime_binding_access((host, access, _) => {
     guard physical_equal(host, policy.host) &&
       policy.sdk_read is Some(_) &&

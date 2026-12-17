@@ -26,6 +26,13 @@ pub fn NativeLocalRunPolicyBinding::subjects(self : Self) -> (String, String) {
 }
 
 ///|
+/// The portable installation and an operator configuration have different
+/// selected inputs. The portable driver consumes only its installed policy.
+pub fn NativeLocalRunPolicyBinding::is_sdk_product(self : Self) -> Bool {
+  self.sdk_read is Some(_)
+}
+
+///|
 /// The Store DATA from this binding's exact adopted SDK originals.
 pub fn NativeLocalRunPolicyBinding::sdk_publication_store(
   self : Self,

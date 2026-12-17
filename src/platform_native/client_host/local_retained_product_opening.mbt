@@ -28,6 +28,8 @@ struct NativeLocalRetainedProductOpening {
   mut db : @sqlite.Database?
   mut db_failure : @sqlite.NativeSqliteOpenFailure?
   mut settings : (Bytes, @host.ClientLocalRetainedProductSettings)?
+  mut operator_host : NativeLocalOperatorHostCapture?
+  mut operator_settings : (LocalHostSettings, String)?
   mut sdk_adoption_started : Bool
 }
 
@@ -60,6 +62,8 @@ pub fn prepare_native_local_retained_product_opening(
     db: None,
     db_failure: None,
     settings: None,
+    operator_host: None,
+    operator_settings: None,
     sdk_adoption_started: false,
   }
 }
@@ -345,15 +349,79 @@ pub fn NativeLocalRetainedProductOpening::metadata_retained(
 }
 
 ///|
+fn NativeLocalRetainedProductOpening::select_operator_adoption(
+  self : Self,
+  name : String,
+  operator_home : String,
+) -> Result[
+  (NativeLocalExistingAdoptionInput, LocalHostSettings, String, Bytes, NativeLocalOperatorHostOriginal?),
+  NativeLocalAdoptionIssue,
+] {
+  guard self.acquisition.source_root is Some(root) else { return Err(CustodyLost) }
+  let resources = self.resources
+  let funding = Some((retained, execution) => {
+    resources.prepare_account_construction({
+      retained: { ..local_account_construction_zero, owned_wire_bytes: retained, },
+      execution: { ..local_account_construction_zero, owned_wire_bytes: execution, },
+    })
+  })
+  let prepare = Some(bytes => {
+    resources.prepare_account_construction(
+      local_account_file_read_construction(bytes, true),
+    )
+  })
+  try {
+    let (body, _) = retained_product_value(local_adoption_read(root, name, 65536L, prepare~))
+    let wire = @utf8.decode(body)
+    let cursor = native_local_operator_settings_cursor(
+      funding, wire, max_input_bytes=65536, max_nodes=8192,
+    )
+    let settings = admit_native_local_operator_settings(cursor, funding~)
+    guard settings.model_http_installations is None else {
+      return Err(Journal(UnsupportedPreparation))
+    }
+    let (environment, _) = native_local_check_environment_selection(wire)
+    let files = settings.selected_configuration_names(name, environment)
+    let input = retained_product_value(
+      settings.retained_adoption_input(self.parent_path, self.parent_path + "/source", files),
+    )
+    let operator_host = if settings.initial_host_signing is Some(_) {
+      let capture = retained_product_value(
+        prepare_native_local_operator_host_capture_in_current_read_context(
+          operator_home, [".config", "actql"], "host.json", false,
+          self.diagnostic_ceiling, root_opener?=self.root_opener,
+        ),
+      )
+      self.operator_host = Some(capture)
+      Some(retained_product_value(capture.open()))
+    } else {
+      None
+    }
+    Ok((input, settings, environment, body, operator_host))
+  } catch {
+    RetainedProductOpeningStop(issue) => Err(issue)
+    NativeLocalOperatorSettingsIssue(_) => Err(CustodyLost)
+    _ => Err(Encoding)
+  }
+}
+
+///|
 /// Transfer the already opened Journal and verified Root to the ordinary SDK
 /// adoption. This remains under the existing crossed Read/SQL owner.
 pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
   self : Self,
   read_effective_account : (Bytes) -> Int32,
   retain : (NativeLocalAdoptionCapture) -> Unit,
+  operator_home~ : String = "",
+  require_mock~ : Bool = false,
 ) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
   guard !self.sdk_adoption_started &&
-    self.settings is Some((_, @host.SdkProduct | @host.SdkEffectProduct(_))) else {
+    self.settings is Some((_, role)) else {
+    return Err(AdoptionOriginal(UninstalledBootstrapProfile))
+  }
+  if require_mock &&
+    !(self.physical is Some(original) &&
+      original.account.bootstrap_profile() == Some(@authorization.local_mock_profile_identity())) {
     return Err(AdoptionOriginal(UninstalledBootstrapProfile))
   }
   self.sdk_adoption_started = true
@@ -364,9 +432,25 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
     let construction = Some(value => {
       resources.prepare_account_construction(value)
     })
+    let operator = match role {
+      @host.OperatorProduct(name) =>
+        match self.select_operator_adoption(name, operator_home) {
+          Ok(value) => Some(value)
+          Err(issue) => return Err(issue)
+        }
+      _ => None
+    }
+    let (input, operator_host, initialization) = match operator {
+      Some((input, _, _, _, host)) => (input, host, WithOperationCustody)
+      None => (
+        native_local_sdk_adoption_input(parent, parent + "/source", roles),
+        None,
+        SharedGenesis,
+      )
+    }
     let adoption = match
       prepare_native_local_existing_adoption_capture_in_current_read_context(
-        native_local_sdk_adoption_input(parent, parent + "/source", roles),
+        input,
         self.crypto,
         self.diagnostic_ceiling,
         root_opener?=self.root_opener,
@@ -379,12 +463,13 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
     if adoption
       .open(
         construction~,
+        operator_host~,
         canonical_journal=true,
         journal_open=Some(self.journal_open),
-        retained_sdk_read=true,
+        retained_sdk_read=operator is None,
         read_effective_account~,
         retained_product=Some(self),
-        initialization=SharedGenesis,
+        initialization~,
       )
       .issue()
       is Some(issue) {
@@ -393,14 +478,27 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
         _ => Ok(Err(issue))
       }
     }
+    let (ttl, records, bytes) = match (role, operator) {
+      (@host.OperatorProduct(name), Some((_, settings, environment, body, _))) => {
+        guard adoption.original_session() is Some(session) else { return Err(CustodyLost) }
+        match session.selected_configuration(name) {
+          Ok(original) if original == body => ()
+          Ok(_) => return Err(SourceChanged)
+          Err(issue) => return Err(issue)
+        }
+        self.operator_settings = Some((settings, environment))
+        (settings.ttl_ms, settings.record_limit, settings.snapshot_bytes)
+      }
+      _ => (roles.journal_ttl_ms, roles.journal_record_limit, roles.journal_snapshot_bytes)
+    }
     Ok(
       adoption.capture_journal_with_original_resources(
         resources.host,
         resources.pair,
         resources.read,
-        roles.journal_ttl_ms,
-        roles.journal_record_limit,
-        roles.journal_snapshot_bytes,
+        ttl,
+        records,
+        bytes,
         metadata_retained=resources.metadata_retained,
       ),
     )
@@ -457,7 +555,7 @@ pub fn NativeLocalRetainedProductOpening::close(
     )
   })
   .bind(_ => {
-    if self.acquisition.root is None &&
+    if self.operator_host is None && self.acquisition.root is None &&
       self.acquisition.parent is None &&
       self.acquisition.source_root is None &&
       self.acquisition.root_acquisition is None {
@@ -465,7 +563,15 @@ pub fn NativeLocalRetainedProductOpening::close(
     }
     self.resources.stage(
       @arena.HostRead,
-      () => self.acquisition.retry_cleanup(),
+      () => {
+        if self.operator_host is Some(operator) {
+          match operator.close() {
+            Ok(_) => self.operator_host = None
+            Err(issue) => return Err(issue)
+          }
+        }
+        self.acquisition.retry_cleanup()
+      },
       cleanup=true,
     )
   })

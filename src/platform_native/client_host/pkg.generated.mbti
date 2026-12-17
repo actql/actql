@@ -60,6 +60,8 @@ pub fn admit_native_local_credential_issuer_selection(String) -> Result[NativeLo
 
 pub fn admit_native_local_effect_reviewer_selection(String) -> Result[NativeLocalEffectReviewerSelection, NativeLocalEffectReviewerIssue]
 
+pub fn admit_native_local_operator_settings(@decode_core.Cursor, funding? : ((Int64, Int64) -> Bool)?) -> LocalHostSettings raise NativeLocalOperatorSettingsIssue
+
 pub fn admit_native_local_preparation_grant_reference(@signature.Library, String, Bytes) -> Result[NativeLocalPreparationGrantReference, NativeClientRunJournalIssue]
 
 pub fn admit_native_local_read_purpose(String) -> Result[NativeLocalReadPurpose, NativeLocalReadPolicyIssue]
@@ -196,11 +198,19 @@ pub fn native_client_submitted_run_request(NativeClientSubmittedRunAdmission) ->
 
 pub fn native_client_values_work_failure_issue(NativeClientValuesWorkFailure) -> NativeClientValuesWorkIssue
 
+pub fn native_local_check_environment_selection(String) -> (String, String) raise NativeLocalOperatorSettingsIssue
+
 pub fn native_local_effect_file_create_preview_row(@json.Json, @json.Json, (String, String, String, String), String, @checkpoint_runtime.WireLimits) -> Result[(@json.Json, String), Unit]
 
 pub fn native_local_effect_file_insert_request_wire(String, String, String, @canonical_json.CanonicalValue, Int32, Int32, Int32, ordered_target~ : @canonical_json.CanonicalValue?) -> Result[String, Unit]
 
 pub fn native_local_effect_file_request_wire(String, String, @canonical_json.CanonicalValue, @canonical_json.CanonicalValue?, @canonical_json.CanonicalValue, String, Int32, Int32, Int32) -> Result[String, Unit]
+
+pub fn native_local_operator_settings_cursor(((Int64, Int64) -> Bool)?, String, max_input_bytes? : Int32, max_nodes? : Int32) -> @decode_core.Cursor raise NativeLocalOperatorSettingsIssue
+
+pub let native_local_operator_settings_entry_bytes : Int64
+
+pub fn native_local_operator_settings_object(((Int64, Int64) -> Bool)?, @decode_core.Cursor, Array[String], Int32, String) -> @decode_core.ObjectView raise NativeLocalOperatorSettingsIssue
 
 pub fn native_local_request_compilation_manifests() -> @run_publication_host.ClientCompilationManifests
 
@@ -324,7 +334,45 @@ pub(all) suberror NativeFileEffectCompletionIssue {
   FileEffectNeedsReconciliation
 }
 
+pub(all) suberror NativeLocalOperatorSettingsIssue {
+  NativeLocalOperatorSettingsIssue(String)
+}
+
 // Types and methods
+pub(all) struct LocalHostSettings {
+  account_file : String
+  account_id : String
+  principal : String
+  connection : String
+  state_parent : String
+  state_name : String
+  managed_root : String
+  sqlite_library : String
+  signature_library : String
+  ttl_ms : Double
+  record_limit : Int32
+  snapshot_bytes : Int64
+  installation_files : Array[String]
+  source_file : String?
+  run_file : String?
+  read_file : String?
+  run_policy_profile_file : String?
+  reviewer_file : String?
+  initial_host_signing : (String, String, String)?
+  model_http_installations : Array[LocalModelHttpInstallationSettings]?
+}
+pub fn LocalHostSettings::retained_adoption_input(Self, String, String, Array[String]) -> Result[NativeLocalExistingAdoptionInput, NativeLocalAdoptionIssue]
+pub fn LocalHostSettings::selected_configuration_names(Self, String, String) -> Array[String] raise NativeLocalOperatorSettingsIssue
+
+pub(all) struct LocalModelHttpInstallationSettings {
+  task_id : String
+  files : NativeModelHttpConfigurationFiles
+  provider_id : String
+  response_profile_cid : String
+  execution_file : String?
+  policy_file : String?
+}
+
 type NativeAtomicValuesTerminal
 pub fn NativeAtomicValuesTerminal::committed(Self) -> (NativeClientSavedRunState, String)?
 pub fn NativeAtomicValuesTerminal::observe_publication(Self, @actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, Int32) -> Result[(NativeClientSavedRunState, NativeLocalObservedRunState), NativeLocalObservedRunStateIssue]?
@@ -1687,7 +1735,7 @@ type NativeLocalRetainedProductOpening
 pub fn NativeLocalRetainedProductOpening::close(Self, sdk_adoption? : NativeLocalAdoptionCapture) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalRetainedProductOpening::metadata_retained(Self) -> Int64
 pub fn NativeLocalRetainedProductOpening::observe(Self) -> Result[@run_publication_host.ClientLocalRetainedProductSettings, NativeLocalAdoptionIssue]
-pub fn NativeLocalRetainedProductOpening::open_sdk_journal(Self, (Bytes) -> Int32, (NativeLocalAdoptionCapture) -> Unit) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue]
+pub fn NativeLocalRetainedProductOpening::open_sdk_journal(Self, (Bytes) -> Int32, (NativeLocalAdoptionCapture) -> Unit, operator_home? : String, require_mock? : Bool) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue]
 
 type NativeLocalRetainedRunReceipt
 pub fn NativeLocalRetainedRunReceipt::check_current_export(Self) -> Result[Unit, NativeLocalObservedRunStateIssue]
@@ -1730,6 +1778,7 @@ type NativeLocalRunPolicyBinding
 pub fn NativeLocalRunPolicyBinding::accept_issued_submitted_run_policy(Self, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, String, Double) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue]
 pub fn NativeLocalRunPolicyBinding::accept_submitted_effect_values_run_policy(Self, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectIssuedNormalizationMaterials, String, Double) -> Result[NativeClientSubmittedIntentRecord, NativeClientSubmittedEffectMaterialsIssue]
 pub fn NativeLocalRunPolicyBinding::accept_submitted_run(Self, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientLocalRunPolicyOriginal, Double) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue]
+pub fn NativeLocalRunPolicyBinding::is_sdk_product(Self) -> Bool
 pub fn NativeLocalRunPolicyBinding::lookup_submitted_run_policy(Self, NativeClientSubmissionReference, @run_publication_host.ClientRequestIdentity, Double) -> Result[@run_publication_host.ClientLocalRunPolicyOriginal, NativeClientRunJournalIssue]
 pub fn NativeLocalRunPolicyBinding::original_run_requires_finite_policy(Self, @run_publication_host.ClientRequestIdentity) -> Result[Bool, NativeClientRunJournalIssue]
 pub fn NativeLocalRunPolicyBinding::prepare_submission_policy(Self, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, String, Double) -> Result[NativeLocalRunPolicyPreparation, NativeClientRunJournalIssue]

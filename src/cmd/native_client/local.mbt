@@ -1,63 +1,8 @@
 ///|
-/// Explicit operator configuration is read only from the selected root. No
-/// document, URI or failed Remote negotiation can select an embedded engine.
 fn local_configuration(text : String) -> (String, String) raise ClientStop {
-  let source = match
-    @source.parse_json_bytes_preserving(@utf8.encode(text), {
-      max_input_bytes: 65536,
-      max_nodes: 4096,
-      max_depth: 16,
-    }) {
-    Ok(value) => value
-    Err(_) => stop("InvalidLocalConfiguration")
+  @local_host.native_local_check_environment_selection(text) catch {
+    @local_host.NativeLocalOperatorSettingsIssue(issue) => stop(issue)
   }
-  let root = match
-    @decode.admit(source, {
-      max_nodes: 4096,
-      max_depth: 16,
-      max_string_bytes: 65536,
-      max_total_string_bytes: 65536,
-    }) {
-    Ok(value) => value
-    Err(_) => stop("InvalidLocalConfiguration")
-  }
-  let object = match
-    @decode.closed_object(root, [
-      "version", "native", "state_dir", "account_config",
-    ]) {
-    Ok(value) => value
-    Err(_) => stop("InvalidLocalConfiguration")
-  }
-  let text_field = fn(object, key) {
-    @decode.lookup(object, key).bind(value => @decode.text(value).to_option())
-  }
-  guard text_field(object, "version") == Some("actql-config/0.1") &&
-    @decode.lookup(object, "native") is Some(native) else {
-    stop("InvalidLocalConfiguration")
-  }
-  if @decode.lookup(object, "state_dir") is Some(value) &&
-    @decode.text(value) is Err(_) {
-    stop("InvalidLocalConfiguration")
-  }
-  let native = match
-    @decode.closed_object(native, ["check_environment", "local"]) {
-    Ok(value) => value
-    Err(_) => stop("InvalidLocalConfiguration")
-  }
-  guard @decode.lookup(native, "check_environment") is Some(environment) else {
-    stop("InvalidLocalConfiguration")
-  }
-  let environment = match
-    @decode.closed_object(environment, ["file", "evidence_bundle_cid"]) {
-    Ok(value) => value
-    Err(_) => stop("InvalidLocalConfiguration")
-  }
-  guard text_field(environment, "file") is Some(file) &&
-    !file.is_empty() &&
-    text_field(environment, "evidence_bundle_cid") is Some(cid) else {
-    stop("InvalidLocalConfiguration")
-  }
-  (file, cid)
 }
 
 ///|

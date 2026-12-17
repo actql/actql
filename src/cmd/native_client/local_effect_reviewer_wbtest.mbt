@@ -146,7 +146,10 @@ test "CLI initial Host signing selection refuses null incomplete unknown and unb
 ///|
 test "CLI Journal record policy preserves checked Int boundaries above 1024" {
   for records in [1L, 1023L, 1024L, 1025L, 2147483647L] {
-    assert_eq(local_host_journal_record_limit(records), Some(records.to_int()))
+    assert_eq(
+      @local_values.client_local_operator_journal_record_limit(records),
+      Some(records.to_int()),
+    )
     let selected = local_reviewer_cli_configuration.replace_all(
       old="\"journal_record_limit\":8",
       new="\"journal_record_limit\":" + records.to_string(),
@@ -170,7 +173,10 @@ test "CLI Journal record policy preserves checked Int boundaries above 1024" {
       (-9007199254740992L, "InvalidLocalHostConfiguration"),
       (9223372036854775807L, "InvalidLocalHostConfiguration"),
     ] {
-    assert_eq(local_host_journal_record_limit(records), None)
+    assert_eq(
+      @local_values.client_local_operator_journal_record_limit(records),
+      None,
+    )
     let selected = local_reviewer_cli_configuration.replace_all(
       old="\"journal_record_limit\":8",
       new="\"journal_record_limit\":" + records.to_string(),

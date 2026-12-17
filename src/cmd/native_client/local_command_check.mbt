@@ -745,9 +745,10 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
   preparation_runtime~ : LocalPackagedRuntime? = None,
 ) -> String raise ClientStop {
   let settings = configuration.settings
-  guard settings.state_name == @run_host.client_local_journal_state_directory() &&
-    settings.managed_root == settings.state_parent else {
-    stop("LocalPublicationOriginalLocationChanged")
+  let input = match
+    settings.retained_adoption_input(settings.state_parent, root, selected_files) {
+    Ok(input) => input
+    Err(_) => stop("LocalPublicationOriginalLocationChanged")
   }
   let name = configuration.configuration_name
   let environment_name = configuration.environment_name
@@ -758,19 +759,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
   }
   let session = command_preparation_result(
     self.prepare_adoption(
-      {
-        parent_path: settings.state_parent,
-        state_name: settings.state_name,
-        source_path: root,
-        source_name: settings.account_file,
-        account_id: settings.account_id,
-        configuration_files: selected_files,
-        managed_root_path: Some(
-          settings.state_parent +
-          "/" +
-          @run_host.client_local_publication_results_directory(),
-        ),
-      },
+      input,
       operation == "adopt" || self.initial_product_selected,
       resident_source=configuration.resident_source.map(original => {
         original.binding

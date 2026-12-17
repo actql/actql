@@ -817,6 +817,7 @@ pub fn client_installed_local_submit(
       if existing is Some(reply) {
         return Ok(reply)
       }
+      guard policy.is_sdk_product() else { return Err(UnsupportedProfile) }
       guard runtime.installed_assets() is Ok((assets, contracts)) else {
         return Err(Environment)
       }

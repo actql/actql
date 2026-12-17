@@ -7,10 +7,11 @@ import {ClientError} from '@actql/sdk';
 import {connectInProcess} from '@actql/sdk/host-port';
 
 type Options = Parameters<typeof import('./index.d.ts').connect>[0];
-type MoonResult<T> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: unknown}>;
+type MoonResult<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
 type HostPort = {
-  clientOpenInstalledLocalSdk(root: string, artifact: string, state: string,
-    filesystem: unknown, crypto: unknown, openJournal: unknown): MoonResult<unknown>;
+  clientAdmitInstalledLocalOptions(options: unknown): MoonResult<unknown, Readonly<{_0: string; _1: string}>>;
+  clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
+    profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown): MoonResult<unknown>;
   clientCloseInstalledLocalRuntime(host: unknown): MoonResult<unknown>;
   clientInstalledLocalConnect(host: unknown, workspace: string, now: number): MoonResult<string>;
   clientInstalledLocalSubmit(host: unknown, request: string, now: number): MoonResult<string>;
@@ -45,10 +46,15 @@ export async function connectSharedLocal(options: Options) {
     import(frames.href),
   ]);
   const host = instantiate({hashSeed: randomBytes(4).readInt32LE()});
+  const selected = host.clientAdmitInstalledLocalOptions(options);
+  if (selected.$tag === 0) {
+    const {_0: code, _1: field} = selected._0;
+    throw new ClientError(code, {cause: field});
+  }
   const directory = resolve(options.installation?.directory ?? process.env.ACTQL_LOCAL_STATE_DIR ??
     resolve(homedir(), '.actql-node'));
   const original = requireHostReply(host.clientOpenInstalledLocalSdk(fileURLToPath(runtime).replace(/\/$/u, ''),
-    artifact, directory, io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeLocalJournal),
+    artifact, directory, homedir(), selected._0, io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeLocalJournal),
     'LocalHostOpeningUnavailable');
   try {
     const {mode, runtime, durability, consentRefs} = options;
