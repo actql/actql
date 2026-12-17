@@ -298,7 +298,7 @@ test "known descriptor capture refusal retains same preparation for cleanup" {
     ProcessRegionPending(record, Domain(Bootstrap(Physical(-1)))) => record
     _ => fail("invalid descriptor must return original pending carrier")
   }
-  assert_true(value.scope.owns_process(record.loan_identity))
+  assert_true(value.scope.has_process())
   assert_false(record.retired)
   abandon_prepared_process_region(value.host, value.original, record).unwrap()
   process_fixture_finish(value)

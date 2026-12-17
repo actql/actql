@@ -11,11 +11,6 @@ priv trait NativeDomainOperations {
   fn enter(Self, PhysicalExtentDomain) -> Int32
   fn leave(Self, PhysicalExtentDomain) -> Int32
   fn close(Self, PhysicalRegionView, PhysicalExtentDomain) -> Int32
-  fn process_returned(
-    Self,
-    @physical_handles.PhysicalProcessRegion,
-    PhysicalExtentDomain,
-  ) -> Int32
   fn inventory(Self, PhysicalExtentDomain, FixedArray[Int64], Int32) -> Int32
   fn cleanup_thread(Self, PhysicalExtentDomain) -> Int32
   fn cleanup_snapshot(Self, PhysicalExtentDomain, FixedArray[Int64], Int32) -> Int32
@@ -144,10 +139,7 @@ fn[T, C] NativeHostBootstrap::require_domain_current(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  if domain.closed ||
-    domain.worker_custody.has_process() ||
-    domain.view.closed ||
-    !(domain.view.domain is Some(selected) && physical_equal(selected, domain)) {
+  if domain.worker_custody.has_process() || !domain.has_original_view() {
     return Err(Bootstrap(ForeignOriginal))
   }
   if (native_domain_operations, domain.physical)
@@ -175,6 +167,16 @@ fn[T, C] NativeHostBootstrap::owns_original_domain_child(
 }
 
 ///|
+fn[T, C] NativeBackedExecutionDomain::has_original_view(
+  self : NativeBackedExecutionDomain[T, C],
+) -> Bool {
+  !self.closed &&
+  !self.view.closed &&
+  self.view.domain is Some(selected) &&
+  physical_equal(selected, self)
+}
+
+///|
 /// Identity-only original carrier, also valid during its existing cleanup.
 /// This observes no physical retirement, fresh permission or returned loan.
 fn[T, C] NativeHostBootstrap::original_domain_carrier(
@@ -184,9 +186,7 @@ fn[T, C] NativeHostBootstrap::original_domain_carrier(
   child : C,
 ) -> Result[Unit, NativeBackedExecutionIssue] {
   if !self.owns_original_domain_child(original, domain, child) ||
-    domain.closed ||
-    domain.view.closed ||
-    !(domain.view.domain is Some(selected) && physical_equal(selected, domain)) {
+    !domain.has_original_view() {
     Err(Bootstrap(ForeignOriginal))
   } else {
     Ok(())
@@ -312,6 +312,7 @@ pub fn[T, C] NativeHostBootstrap::close_backed_domain(
   }
   domain.closed = true
   domain.view.domain = None
+  domain.worker_custody.clear()
   Ok(())
 }
 

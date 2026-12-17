@@ -5,7 +5,6 @@ import {
   "actql/actql/physical_resources",
   "actql/actql/platform_native/host_bootstrap/physical_handles",
   "moonbitlang/core/debug",
-  "moonbitlang/core/ref",
 }
 
 // Values
@@ -21,21 +20,17 @@ pub fn[T] prepare_installed_arena_supplier(T, String, Bytes, Int64, Int64, @phys
 
 // Types and methods
 type BackedWorkerDomain[T, C]
-pub fn[T, C] BackedWorkerDomain::backed_capacity(Self[T, C], process_identity? : @ref.Ref[Unit]) -> Result[(Int64, Int64), NativeBackedExecutionIssue]
+pub fn[T, C] BackedWorkerDomain::backed_capacity(Self[T, C]) -> Result[(Int64, Int64), NativeBackedExecutionIssue]
 pub fn[T, C] BackedWorkerDomain::close_child_read(Self[T, C]) -> Result[Unit, NativeBackedExecutionIssue]
+pub fn[T, C] BackedWorkerDomain::detach_stopped_process_view(Self[T, C]) -> Unit
 pub fn[T, C] BackedWorkerDomain::has_process(Self[T, C]) -> Bool
-pub fn[T, C] BackedWorkerDomain::owns_channel(Self[T, C], @ref.Ref[Unit]) -> Bool
-pub fn[T, C] BackedWorkerDomain::owns_process(Self[T, C], @ref.Ref[Unit]) -> Bool
-pub fn[T, C] BackedWorkerDomain::physical_backing(Self[T, C]) -> (@physical_handles.PhysicalRegionView, @physical_handles.PhysicalExtentDomain)?
+pub fn[T, C] BackedWorkerDomain::matches_original(Self[T, C], T) -> Bool
 pub fn[T, C] BackedWorkerDomain::require_backing_current(Self[T, C]) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C] BackedWorkerDomain::require_coupled_process(Self[T, C]) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C] BackedWorkerDomain::require_original(Self[T, C], T) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C] BackedWorkerDomain::require_region(Self[T, C]) -> Result[Unit, NativeBackedExecutionIssue]
-pub fn[T, C] BackedWorkerDomain::retain_channel(Self[T, C], () -> @ref.Ref[Unit]) -> Result[Unit, NativeBackedExecutionIssue]
-pub fn[T, C] BackedWorkerDomain::retain_process(Self[T, C], () -> @ref.Ref[Unit]) -> Result[Unit, NativeBackedExecutionIssue]
-pub fn[T, C] BackedWorkerDomain::return_channel(Self[T, C], @ref.Ref[Unit]) -> Result[Unit, NativeBackedExecutionIssue]
-pub fn[T, C] BackedWorkerDomain::return_process(Self[T, C], @ref.Ref[Unit]) -> Result[Unit, NativeBackedExecutionIssue]
-pub fn[T, C] BackedWorkerDomain::return_stopped_process(Self[T, C], @ref.Ref[Unit], @physical_handles.PhysicalProcessRegion) -> Result[Unit, NativeBackedExecutionIssue]
+pub fn[T, C] BackedWorkerDomain::retain_channel(Self[T, C], () -> Bool) -> Result[(@physical_handles.PhysicalRegionView, @physical_handles.PhysicalExtentDomain)?, NativeBackedExecutionIssue]
+pub fn[T, C] BackedWorkerDomain::retain_process(Self[T, C], () -> Bool) -> Result[(@physical_handles.PhysicalRegionView, @physical_handles.PhysicalExtentDomain)?, NativeBackedExecutionIssue]
 
 type CommandBackingPort
 

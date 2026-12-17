@@ -244,12 +244,7 @@ pub fn[T, C] require_backed_channel_bootstrap_current(
     record.envelope is Some(envelope) else {
     return Err(Child(@resources.Unavailable))
   }
-  let (payload, _) = match
-    record.scope.backed_capacity(
-      process_identity?=record.process_region.map(process => {
-        process.loan_identity
-      }),
-    ) {
+  let (payload, _) = match record.scope.backed_capacity() {
     Err(issue) => return Err(Domain(issue))
     Ok(value) => value
   }

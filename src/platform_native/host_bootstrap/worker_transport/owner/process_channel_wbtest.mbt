@@ -183,10 +183,7 @@ test "unstarted process channel keeps generic refusal and requires transport res
   abandon_prepared_process_region(value.host, value.original, record).unwrap()
   assert_true(record.retired && record.pin_closed)
   assert_true(record.channel is None && record.transport is None)
-  assert_true(
-    fixture.channel.retired &&
-    !value.scope.owns_channel(fixture.channel.loan_identity),
-  )
+  assert_true(fixture.channel.retired && !value.domain.has_worker_channel())
   assert_true(!value.scope.has_process())
   value.scope.require_original(value.original).unwrap()
   assert_true(
@@ -206,7 +203,7 @@ test "unstarted process channel keeps generic refusal and requires transport res
     is Err(Bootstrap(Unavailable)),
   )
   assert_true(
-    value.scope.retain_channel(() => Ref(())) is Err(Bootstrap(AlreadyConsumed)),
+    value.scope.retain_channel(() => true) is Err(Bootstrap(AlreadyConsumed)),
   )
   process_fixture_finish(value)
 }
@@ -236,6 +233,10 @@ test "same process child and scoped stop precede channel metadata and original r
   return_process_channel_transport(value.host, value.original, record).unwrap()
   let stop = process_fixture_stop(fixture.holder)
   value.scope.require_region().unwrap()
+  assert_true(
+    value.host.close_backed_domain(value.original, value.domain, value.child)
+    is Err(Bootstrap(ReadersPending)),
+  )
   retire_stopped_process_region(value.host, value.original, record, stop).unwrap()
   retire_stopped_process_region(value.host, value.original, record, stop).unwrap()
   assert_true(record.physical_retired && record.pin_closed && record.retired)
@@ -245,10 +246,7 @@ test "same process child and scoped stop precede channel metadata and original r
     is Err(Bootstrap(ForeignOriginal)),
   )
   assert_true(!value.scope.has_process())
-  assert_true(
-    fixture.channel.retired &&
-    !value.scope.owns_channel(fixture.channel.loan_identity),
-  )
+  assert_true(fixture.channel.retired && !value.domain.has_worker_channel())
 
   value.scope.require_region().unwrap()
   process_fixture_finish(value)
@@ -270,24 +268,27 @@ test "failed same-channel descriptor capture retains original unstarted carrier 
     ProcessRegionPending(record, Domain(Bootstrap(Physical(-1)))) => record
     _ => fail("bad original capture did not retain its partial carrier")
   }
-  assert_true(value.scope.owns_process(record.loan_identity))
+  assert_true(value.scope.has_process())
   assert_false(record.retired || record.pin_closed)
   assert_true(
-    value.scope.return_stopped_process(
-      record.loan_identity,
-      record.physical.unwrap(),
+    value.host.close_backed_domain(value.original, value.domain, value.child)
+    is Err(Bootstrap(ReadersPending)),
+  )
+  let foreign = { identity: value.original.identity, }
+  assert_true(
+    abandon_prepared_process_region(value.host, foreign, record)
+    is Err(Domain(Bootstrap(ForeignOriginal))),
+  )
+  assert_true(
+    retire_backed_live_channel_after_owner_ack(
+      value.host,
+      foreign,
+      fixture.channel,
     )
-    is Err(Bootstrap(Physical(_))),
+    is Err(Bootstrap(ForeignOriginal)),
   )
-  let foreign = Ref(())
-  assert_true(
-    value.scope.return_process(foreign) is Err(Bootstrap(ForeignOriginal)),
-  )
-  assert_true(
-    value.scope.return_channel(foreign) is Err(Bootstrap(ForeignOriginal)),
-  )
-  assert_true(value.scope.owns_process(record.loan_identity))
-  assert_true(value.scope.owns_channel(fixture.channel.loan_identity))
+  assert_true(value.scope.has_process())
+  assert_true(value.domain.has_worker_channel())
   stop_backed_live_channel_transport_use(
     value.host,
     value.original,
@@ -317,7 +318,7 @@ test "process channel keeps its original process and frame on a second preparati
     )
     is Err(Domain(Bootstrap(ReadersPending))),
   )
-  assert_true(value.scope.owns_process(record.loan_identity))
+  assert_true(value.scope.has_process())
   assert_true(
     fixture.channel.ledger_frame is Some(original) &&
     physical_equal(original, fixture.frame),

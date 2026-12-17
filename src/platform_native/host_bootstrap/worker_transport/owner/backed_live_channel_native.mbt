@@ -7,7 +7,6 @@ struct NativeBackedLiveChannel[T, C] {
   child : C
   scope : BackedWorkerDomain[T, C]
   nonce : Int64
-  loan_identity : Ref[Unit]
   mut process_region : NativeBackedProcessRegion[T, C]?
   mut physical : @worker_transport.PhysicalLiveChannel?
   mut live : NativeBackedLiveChild[T, C, NativeBackedLiveChannel[T, C]]?
@@ -117,7 +116,6 @@ fn[T, C] capture_backed_live_channel(
     child,
     scope,
     nonce,
-    loan_identity: Ref(()),
     process_region: None,
     physical: None,
     live: None,
@@ -135,12 +133,10 @@ fn[T, C] capture_backed_live_channel(
     retired: false,
   }
   // Existing domain custody precedes any fallible physical or access capture.
-  match scope.retain_channel(() => record.loan_identity) {
+  let physical_domain = match scope.retain_channel(() => !record.retired) {
     Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  guard scope.physical_backing() is Some((_, physical_domain)) else {
-    return Ok(PendingLiveChannel(record, Bootstrap(Unavailable)))
+    Ok(None) => return Ok(PendingLiveChannel(record, Bootstrap(Unavailable)))
+    Ok(Some((_, physical))) => physical
   }
   let physical = match child_pid {
     Some(pid) =>
@@ -176,9 +172,7 @@ fn[T, C] original_live_channel(
   original : T,
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[Unit, NativeBackedExecutionIssue] {
-  if !physical_equal(record.owner, host) ||
-    record.retired ||
-    !record.scope.owns_channel(record.loan_identity) {
+  if !physical_equal(record.owner, host) || record.retired {
     return Err(Bootstrap(ForeignOriginal))
   }
   record.scope.require_original(original)
@@ -614,10 +608,6 @@ pub fn[T, C] retire_backed_live_channel_after_owner_ack(
   // and breaks their callbacks. Dropping this reference alone is never an ACK.
   record.ledger_frame = None
   record.original_ledger = None
-  match record.scope.return_channel(record.loan_identity) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
   record.retired = true
   Ok(())
 }
@@ -628,6 +618,5 @@ pub fn[T, C] NativeBackedLiveChannel::owns_child(
   self : NativeBackedLiveChannel[T, C],
   child : C,
 ) -> Bool {
-  physical_equal(self.child, child) &&
-  self.scope.owns_channel(self.loan_identity)
+  !self.retired && physical_equal(self.child, child)
 }

@@ -494,22 +494,6 @@ impl NativeDomainOperations for NativeBootstrapFfi with fn close(
 }
 
 ///|
-#borrow(process, domain)
-extern "C" fn process_region_returned_ffi(
-  process : @physical_handles.PhysicalProcessRegion,
-  domain : PhysicalExtentDomain,
-) -> Int32 = "actql_bootstrap_process_region_returned"
-
-///|
-impl NativeDomainOperations for NativeBootstrapFfi with fn process_returned(
-  _self,
-  process,
-  domain,
-) {
-  process_region_returned_ffi(process, domain)
-}
-
-///|
 let native_domain_operations : &NativeDomainOperations? = Some(
   NativeBootstrapFfi as &NativeDomainOperations,
 )

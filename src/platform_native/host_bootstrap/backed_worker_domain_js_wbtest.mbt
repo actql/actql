@@ -37,18 +37,22 @@ test "managed original domain retains and returns the same worker loan without p
   host.transfer_backed_domain(original, domain, child).unwrap()
   host.leave_borrow_scope(original, parent).unwrap()
   let worker = host.original_worker_domain(original, domain, child).unwrap()
-  assert_true(worker.physical_backing() is None)
-  let channel = Ref(())
-  worker.retain_channel(() => channel).unwrap()
+  let carrier_retired = Ref(false)
+  assert_true(
+    worker.retain_channel(() => !carrier_retired.val).unwrap() is None,
+  )
   assert_true(
     host.close_backed_domain(original, domain, child)
     is Err(Accounting(@resources.CleanupPending)),
   )
-  assert_true(worker.return_channel(Ref(())) is Err(Bootstrap(ForeignOriginal)))
-  assert_true(worker.owns_channel(channel))
-  worker.return_channel(channel).unwrap()
+  assert_true(domain.has_worker_channel())
   assert_true(
-    worker.retain_channel(() => Ref(())) is Err(Bootstrap(AlreadyConsumed)),
+    worker.retain_channel(() => false) is Err(Bootstrap(AlreadyConsumed)),
+  )
+  carrier_retired.val = true
+  assert_false(domain.has_worker_channel())
+  assert_true(
+    worker.retain_channel(() => true) is Err(Bootstrap(AlreadyConsumed)),
   )
   host.close_backed_domain(original, domain, child).unwrap()
   host.close_backed_view(original, view, child).unwrap()

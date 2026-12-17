@@ -7,7 +7,6 @@ struct NativeBackedProcessRegion[T, C] {
   child : C
   scope : BackedWorkerDomain[T, C]
   holder : @executor.NativeScopedExecutorHolder
-  loan_identity : Ref[Unit]
   mut channel : NativeBackedLiveChannel[T, C]?
   mut transport : @executor.NativeScopedDuplexBorrow?
   mut physical : @worker_transport.PhysicalProcessRegion?
@@ -54,7 +53,6 @@ fn[T, C] capture_original_process_region(
     child,
     scope,
     holder,
-    loan_identity: Ref(()),
     channel,
     transport,
     physical: None,
@@ -63,14 +61,14 @@ fn[T, C] capture_original_process_region(
     pin_closed: false,
     retired: false,
   }
-  match scope.retain_process(() => record.loan_identity) {
+  let backing = match scope.retain_process(() => !record.retired) {
     Err(issue) => return Err(Domain(issue))
-    Ok(_) => ()
+    Ok(backing) => backing
   }
   if channel is Some(original_channel) {
     original_channel.process_region = Some(record)
   }
-  guard scope.physical_backing() is Some((view, domain)) else {
+  guard backing is Some((view, domain)) else {
     return Ok(ProcessRegionPending(record, Domain(Bootstrap(Unavailable))))
   }
   let physical = @worker_transport.capture_process_region_ffi(
@@ -299,16 +297,11 @@ fn[T, C] original_process_region(
   record : NativeBackedProcessRegion[T, C],
 ) -> Result[Unit, NativeBackedProcessRegionIssue] {
   if !physical_equal(record.owner, host) ||
-    host.original_worker_domain(original, record.domain, record.child) is Err(_) {
-    return Err(Domain(Bootstrap(ForeignOriginal)))
+    !record.scope.matches_original(original) {
+    Err(Domain(Bootstrap(ForeignOriginal)))
+  } else {
+    Ok(())
   }
-  if record.retired {
-    return Ok(())
-  }
-  if !record.scope.owns_process(record.loan_identity) {
-    return Err(Domain(Bootstrap(ForeignOriginal)))
-  }
-  Ok(())
 }
 
 ///|
@@ -399,10 +392,6 @@ pub fn[T, C] abandon_prepared_process_region(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  match record.scope.return_process(record.loan_identity) {
-    Err(issue) => return Err(Domain(issue))
-    Ok(_) => ()
-  }
   record.retired = true
   Ok(())
 }
@@ -471,13 +460,7 @@ pub fn[T, C] retire_stopped_process_region(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  guard record.physical is Some(physical) else {
-    return Err(Domain(Bootstrap(ReadersPending)))
-  }
-  match record.scope.return_stopped_process(record.loan_identity, physical) {
-    Err(issue) => return Err(Domain(issue))
-    Ok(_) => ()
-  }
+  record.scope.detach_stopped_process_view()
   record.retired = true
   Ok(())
 }
