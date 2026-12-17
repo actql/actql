@@ -9,21 +9,18 @@ fn product_test_parent(name : String) -> String {
 
 ///|
 #cfg(target="native")
-fn product_staging_test_roots() -> (
-  String,
-  NativeLocalAdoptionRootOpening,
-  NativeLocalAdoptionOpenFailure?,
-) {
-  (product_test_parent("product-sdk-source"), LegacyPrivateRoots, None)
+fn product_staging_test_roots(
+  name~ : String = "product-sdk-source",
+) -> (String, NativeLocalAdoptionRootOpening, NativeLocalAdoptionOpenFailure?) {
+  (product_test_parent(name), LegacyPrivateRoots, None)
 }
 
 ///|
 #cfg(target="js")
-fn product_staging_test_roots() -> (
-  String,
-  NativeLocalAdoptionRootOpening,
-  NativeLocalAdoptionOpenFailure?,
-) {
+fn product_staging_test_roots(
+  name~ : String = "product-sdk-source",
+) -> (String, NativeLocalAdoptionRootOpening, NativeLocalAdoptionOpenFailure?) {
+  ignore(name)
   let filesystem = @node_filesystem.node_local_filesystem()
   (
     create_epoch_test_directory(),

@@ -1,13 +1,42 @@
 ///|
+#cfg(target="native")
+fn replace_operator_host_test_file(
+  root : @filesystem.Root,
+  replacement : @filesystem.Writer,
+  original : NativeLocalOperatorHostOriginal,
+) -> () -> Unit {
+  let lock = root
+    .acquire_exclusive_lock_with_custody("host.json.actql-write.lock")
+    .unwrap()
+  replacement.replace_observed_file(original.observation, lock).unwrap()
+  |> ignore
+  () => lock.close_checked().unwrap()
+}
+
+///|
+#cfg(target="js")
+fn replace_operator_host_test_file(
+  root : @filesystem.Root,
+  replacement : @filesystem.Writer,
+  original : NativeLocalOperatorHostOriginal,
+) -> () -> Unit {
+  root.reclaim_generation("host.json", original.generation).unwrap()
+  replacement.seal("host.json").unwrap() |> ignore
+  () => ()
+}
+
+///|
 test "operator Host original follows its physical file not the Product copy" {
-  let path = product_test_parent("operator-host-original")
+  let (path, root_opening, custody) = product_staging_test_roots(
+    name="operator-host-original",
+  )
   let crypto = epoch_test_crypto()
   let capture = prepare_local_operator_host_capture(
       path,
       [".config", "actql"],
       "host.json",
       true,
-      LegacyPrivateRoots,
+      root_opening,
     )
     |> material_choice_ok("operator capture")
   let original = capture.open() |> material_choice_ok("operator open")
@@ -15,7 +44,7 @@ test "operator Host original follows its physical file not the Product copy" {
     original.original_wire() |> material_choice_ok("operator wire"),
     "{\"version\":\"actql-host/0.1\"}\n",
   )
-  let source = @filesystem.open_private_root(path).unwrap()
+  let source = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
   // There is deliberately no Product-side host.json at this root.
   assert_eq(source.inspect_generation("host.json").unwrap(), None)
   let selected = select_native_local_configuration(
@@ -30,16 +59,14 @@ test "operator Host original follows its physical file not the Product copy" {
   assert_eq(selected.files[0].generation, original.generation)
   selected.check_source(source) |> material_choice_ok("operator current")
   let operator_root = capture.roots[2]
-  let lock = operator_root
-    .acquire_exclusive_lock_with_custody("host.json.actql-write.lock")
-    .unwrap()
   let replacement = operator_root
     .create_writer("replacement.stage", 65536L)
     .unwrap()
   // Equal bytes do not replace the original physical generation/current.
   replacement.append(original.body).unwrap()
-  replacement.replace_observed_file(original.observation, lock).unwrap()
-  |> ignore
+  let release_replacement = replace_operator_host_test_file(
+    operator_root, replacement, original,
+  )
   replacement.close_retaining_files().unwrap()
   assert_true(original.original_wire() is Err(_))
   assert_true(selected.check_source(source) is Err(_))
@@ -48,7 +75,7 @@ test "operator Host original follows its physical file not the Product copy" {
       [".config", "actql"],
       "host.json",
       false,
-      LegacyPrivateRoots,
+      root_opening,
     )
     |> material_choice_ok("operator restore capture")
   let changed = restored.open() |> material_choice_ok("operator changed open")
@@ -62,7 +89,7 @@ test "operator Host original follows its physical file not the Product copy" {
     )
     |> material_choice_ok("operator changed selection")
   assert_true(selected.manifest != changed_selection.manifest)
-  lock.close_checked().unwrap()
+  release_replacement()
   restored.close() |> material_choice_ok("operator restored close")
   capture.close() |> material_choice_ok("operator close")
   assert_true(changed.original_wire() is Err(Closed))
@@ -73,18 +100,20 @@ test "operator Host original follows its physical file not the Product copy" {
 
 ///|
 test "operator Host restore never creates a missing file or rewrites explicit signers" {
-  let path = product_test_parent("operator-host-no-fallback")
+  let (path, root_opening, custody) = product_staging_test_roots(
+    name="operator-host-no-fallback",
+  )
   let missing = prepare_local_operator_host_capture(
       path,
       [],
       "host.json",
       false,
-      LegacyPrivateRoots,
+      root_opening,
     )
     |> material_choice_ok("missing operator capture")
   assert_true(missing.open() is Err(CustodyLost))
   missing.close() |> material_choice_ok("missing operator close")
-  let root = @filesystem.open_private_root(path).unwrap()
+  let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
   assert_eq(root.inspect_generation("host.json").unwrap(), None)
   let body = b"{\"version\":\"actql-host/0.1\",\"signers\":{}}"
   let generation = local_adoption_write(root, "host.json", body)
@@ -94,7 +123,7 @@ test "operator Host restore never creates a missing file or rewrites explicit si
       [],
       "host.json",
       true,
-      LegacyPrivateRoots,
+      root_opening,
     )
     |> material_choice_ok("explicit operator capture")
   let original = capture.open() |> material_choice_ok("explicit operator open")
@@ -107,6 +136,7 @@ test "operator Host restore never creates a missing file or rewrites explicit si
 }
 
 ///|
+#cfg(target="native")
 test "operator Host scoped entrance refuses a missing original Read before opening files" {
   let path = product_test_parent("operator-host-missing-scope")
   let capture = prepare_native_local_operator_host_capture_in_current_read_context(
@@ -127,6 +157,7 @@ test "operator Host scoped entrance refuses a missing original Read before openi
 }
 
 ///|
+#cfg(target="native")
 test "operator Host joins the actual adoption capture without a private-file fallback" {
   let path = product_test_parent("operator-host-adoption-join")
   let crypto = epoch_test_crypto()
@@ -179,7 +210,9 @@ test "operator Host joins the actual adoption capture without a private-file fal
 
 ///|
 test "missing explicit operator Host refuses without creating authority or staging files" {
-  let path = product_test_parent("explicit-operator-host-missing")
+  let (path, root_opening, custody) = product_staging_test_roots(
+    name="explicit-operator-host-missing",
+  )
   // The command's exact explicit-path selection supplies create_default=false
   // even for init. The filename itself, including host.json, grants nothing.
   let capture = prepare_local_operator_host_capture(
@@ -187,14 +220,14 @@ test "missing explicit operator Host refuses without creating authority or stagi
       [],
       "host.json",
       false,
-      LegacyPrivateRoots,
+      root_opening,
     )
     |> material_choice_ok("explicit missing capture")
   assert_true(capture.open() is Err(CustodyLost))
   assert_true(capture.original is None)
   assert_true(capture.writer is None)
   capture.close() |> material_choice_ok("explicit missing close")
-  let root = @filesystem.open_private_root(path).unwrap()
+  let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
   assert_eq(root.inspect_generation("host.json").unwrap(), None)
   assert_eq(root.inspect_generation("host.json.stage").unwrap(), None)
   root.close().unwrap()
