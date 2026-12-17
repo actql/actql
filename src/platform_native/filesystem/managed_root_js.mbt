@@ -102,7 +102,7 @@ fn valid_local_root_path(path : String) -> Bool {
 /// Keep the canonical directory identity. Node does not need to keep a
 /// directory descriptor after selecting it; an operation such as fsync
 /// acquires and closes its own short-lived descriptor.
-pub fn open_managed_local_root(
+fn open_managed_local_root(
   primitives : LocalFilesystemPrimitives,
   path : String,
   private~ : Bool,

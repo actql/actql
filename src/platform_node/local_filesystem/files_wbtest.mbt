@@ -14,13 +14,8 @@ extern "js" fn remove_root(path : String) -> Unit =
 test "Local filesystem preserves owner identity, seal and cold read through Node primitives" {
   let path = new_root()
   defer remove_root(path)
-  let primitives = node_local_filesystem()
-  let root = @filesystem.open_managed_local_root(
-    primitives,
-    path,
-    private=true,
-    diagnostic_ceiling=128,
-  ).unwrap()
+  let open_root = @filesystem.managed_local_root_opener(node_local_filesystem())
+  let root = open_root(path, true, 128).unwrap()
   let directory = root.create_directory("results").unwrap()
   let results = root.open_child("results").unwrap()
   let writer = results.create_writer_with_custody("result-stage", 6L).unwrap()
@@ -34,12 +29,7 @@ test "Local filesystem preserves owner identity, seal and cold read through Node
   results.close().unwrap()
   root.close().unwrap()
 
-  let root = @filesystem.open_managed_local_root(
-    primitives,
-    path,
-    private=true,
-    diagnostic_ceiling=128,
-  ).unwrap()
+  let root = open_root(path, true, 128).unwrap()
   let results = root.open_child("results").unwrap()
   assert_eq(results.private_ownership().unwrap(), directory)
   let reader = results.open_reader("payload", generation).unwrap()
