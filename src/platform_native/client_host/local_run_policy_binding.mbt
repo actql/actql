@@ -1074,6 +1074,7 @@ fn NativeLocalRunPolicyBinding::lookup_submitted_run_policy_with_operations(
   current : () -> Bool,
   operations~ : NativeClientJournalOperationAccess,
   stdout_restore~ : NativeLocalJournalCapture? = None,
+  require_published_result~ : Bool = false,
 ) -> Result[@host.ClientLocalRunPolicyOriginal, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   let submission = match
@@ -1117,6 +1118,15 @@ fn NativeLocalRunPolicyBinding::lookup_submitted_run_policy_with_operations(
     }
     if !current() {
       return Err(AuthorizationDenied)
+    }
+    // Every captured Result delivery requires the terminal in the same
+    // Submission snapshot, regardless of the destination.
+    if require_published_result {
+      match restore_native_saved_run_state(submission, record) {
+        Ok((Some(saved), _)) if saved.has_published_manifest() => ()
+        Ok(_) => return Err(PublicationObservation(RecoveryRequired))
+        Err(issue) => return Err(issue)
+      }
     }
     Ok(original)
   }

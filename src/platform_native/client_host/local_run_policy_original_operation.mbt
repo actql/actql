@@ -430,6 +430,7 @@ fn NativeLocalJournalCapture::lookup_run_policy_in_original_read_for_sink(
       () => binding.current_in_original_read(self, Some(request), false),
       operations~,
       stdout_restore=if sink is Some(Stdout) { Some(self) } else { None },
+      require_published_result=sink is Some(_),
     )
     .map_err(issue => Journal(issue))
   })

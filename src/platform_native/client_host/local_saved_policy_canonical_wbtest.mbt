@@ -322,6 +322,16 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
           )
           .unwrap()
         let record = finite_policy_saved_row(capture, request).unwrap()
+        assert_true(
+          capture.lookup_run_policy_in_original_read_for_sink(
+            binding,
+            reference,
+            request,
+            1004.0,
+            Some(Stdout),
+          )
+          is Err(Journal(PublicationObservation(RecoveryRequired))),
+        )
         compare_canonical_saved_policy_witness(
           true,
           selected,
@@ -459,6 +469,18 @@ test "Native canonical Saved preserves authorised Effect compiler evidence and f
             )
             .unwrap()
           let record = finite_policy_saved_row(capture, request).unwrap()
+          for sink in [Stdout, File, Material] {
+            assert_true(
+              capture.lookup_run_policy_in_original_read_for_sink(
+                binding,
+                reference,
+                request,
+                1004.0,
+                Some(sink),
+              )
+              is Err(Journal(PublicationObservation(RecoveryRequired))),
+            )
+          }
           compare_canonical_saved_policy_witness(
             true,
             selected,
