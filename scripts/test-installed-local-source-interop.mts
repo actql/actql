@@ -91,6 +91,17 @@ async function fixture(name: string, repeatedSourceAttempts?: number) {
     const [left, right] = selected.program.stages;
     assert(left?.inputs.remote && right?.inputs.remote);
     right.inputs = left.inputs;
+  } else {
+    // A second consumer of the left capture can run independently of the
+    // two-input JOIN and SORT. Retain both so neither task can be skipped.
+    const branch = {
+      id: 'filter_left',
+      inputs: {input: {result: {stage: 'left', result: 'rows'}}},
+      steps: [{filter: 'id > 0', as: 'kept'}, {select: ['id', 'amount'], as: 'projected'}],
+      results: {rows: {from: 'projected', fields: ['id', 'amount']}},
+    };
+    selected.program.stages.push(branch);
+    selected.program.results.earlier_alias = {from: {stage: branch.id, result: 'rows'}};
   }
   const run = selected.runOriginal;
   const read = selected.readOriginal;
@@ -175,6 +186,24 @@ async function cross(producer: 'sdk' | 'cli') {
   const manifest = inspectNamedResultManifest(journal, ref.runDefinitionCid);
   for (const path of [program, ...Object.keys(selected.databaseRows).map(file => join(root, file))])
     await rename(path, path + '.withheld');
+  const {run_id: runId} = JSON.parse(JSON.parse(committed).state);
+  const explained = cliCall('cold-explain', ['explain', '--run', runId, '--json']);
+  assert.notEqual(explained.pid, submitPid);
+  const explanation = JSON.parse(explained.stdout) as {
+    plan_view: {logical_map: {steps: {step_id: string; key: {stage_ordinal: number}}[]}};
+    execution_attempts: {task: number; attempt: number; logical_step_ids: string[];
+      candidates: {registration: string; state: string}[]}[];
+  };
+  const stages = new Map(explanation.plan_view.logical_map.steps.map(step => [step.step_id, step.key.stage_ordinal]));
+  const progress = explanation.execution_attempts.map(({task, attempt, logical_step_ids, candidates}) => {
+    assert.equal(attempt, 1, `Task ${task} runs once`);
+    const selectedSites = candidates.filter(candidate => candidate.state === 'selected');
+    assert.equal(selectedSites.length, 1, `Task ${task} has one selected execution site`);
+    assert(logical_step_ids.length > 0 && logical_step_ids.every(step => stages.has(step)));
+    return {task, stages: [...new Set(logical_step_ids.map(step => stages.get(step)))],
+      site: selectedSites[0].registration};
+  });
+  assert.deepEqual(progress.map(task => task.task), [2, 3]);
   const sdkRead = producer === 'cli' ? sdkCall('read') : undefined;
   if (sdkRead) assert.notEqual(sdkRead.pid, submitPid);
   const rows = sdkRead ? JSON.parse(sdkRead.stdout).rows : Object.fromEntries(names.map(name => {
@@ -194,7 +223,7 @@ async function cross(producer: 'sdk' | 'cli') {
   assert.equal(logical.earlier, logical.earlier_alias);
   assert.equal(inspectCommittedSourceRun(journal), committed);
   assert.deepEqual(inspectNamedResultManifest(journal, ref.runDefinitionCid), manifest);
-  return {ref, logical, rows, manifestCid: manifest.result_manifest_cid};
+  return {ref, logical, rows, progress, manifestCid: manifest.result_manifest_cid};
 }
 
 async function checkRepeatedAcquisitions(producer: 'sdk' | 'cli', attempts: 1 | 2) {
@@ -245,6 +274,7 @@ try {
   const native = await cross('cli');
   const sdk = await cross('sdk');
   assert.deepEqual(sdk.logical, native.logical);
+  assert.deepEqual(sdk.progress, native.progress);
   for (const producer of ['cli', 'sdk'] as const) {
     await checkRepeatedAcquisitions(producer, 2);
     await checkRepeatedAcquisitions(producer, 1);
