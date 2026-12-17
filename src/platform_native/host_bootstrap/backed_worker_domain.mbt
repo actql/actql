@@ -24,8 +24,9 @@ pub fn[T, C] NativeHostBootstrap::original_worker_domain(
 ///|
 pub fn[T, C] BackedWorkerDomain::require_original(
   self : BackedWorkerDomain[T, C],
+  original : T,
 ) -> Result[Unit, NativeBackedExecutionIssue] {
-  self.host.original_domain_carrier(self.original, self.domain, self.child)
+  self.host.original_domain_carrier(original, self.domain, self.child)
 }
 
 ///|
@@ -48,7 +49,7 @@ pub fn[T, C] BackedWorkerDomain::physical_backing(
   @physical_handles.PhysicalRegionView,
   @physical_handles.PhysicalExtentDomain,
 )? {
-  if self.require_original() is Err(_) {
+  if self.require_original(self.original) is Err(_) {
     return None
   }
   match (self.domain.view.physical, self.domain.physical) {
@@ -139,7 +140,7 @@ pub fn[T, C] BackedWorkerDomain::retain_process(
   self : BackedWorkerDomain[T, C],
   original : () -> Ref[Unit],
 ) -> Result[Unit, NativeBackedExecutionIssue] {
-  match self.require_original() {
+  match self.require_original(self.original) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
