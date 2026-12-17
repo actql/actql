@@ -28,7 +28,6 @@ import {
 import {
   "moonbitlang/core/env",
   "moonbitlang/core/debug",
-  "moonbitlang/core/json",
   "actql/actql/execution_query" @query,
   "actql/actql/program_check" @checked,
   "actql/actql/check_environment" @environment,
@@ -37,9 +36,12 @@ import {
   "actql/actql/decode_core" @decode,
 } for "wbtest"
 
+import {
+  "moonbitlang/core/json",
+} for "wbtest"
+
 options(
   targets: {
-    "capacity_wbtest.mbt": [ "native" ],
     "capture_physical_scoped_wbtest.mbt": [ "native" ],
     "file_content_bytes_wbtest.mbt": [ "native" ],
     "file_listing_page_wbtest.mbt": [ "native" ],

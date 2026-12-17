@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 test "Native transport quote rejects each invalid layout fact and overflow" {
   let selected : NativeRelationFileSelection = {
     directory: "/tmp",
@@ -100,6 +101,7 @@ test "Native transport quote rejects each invalid layout fact and overflow" {
 }
 
 ///|
+#cfg(target="native")
 test "relation file preflight quotes the same complete constructor overlap without acquisition" {
   let (declaration, requirement, acquisition) = capture_fixture_logical()
   let limits = capture_fixture_limits()
@@ -126,6 +128,7 @@ test "relation file preflight quotes the same complete constructor overlap witho
 }
 
 ///|
+#cfg(target="native")
 test "Native prepared File provider quotes its exact ordered projection" {
   let declaration = @rows.restore_relation_row_declaration(
     "ordered",
@@ -240,6 +243,7 @@ test "Native prepared File provider quotes its exact ordered projection" {
 }
 
 ///|
+#cfg(target="native")
 test "completed Native Query keeps its full original typed projection and initial peak" {
   let declaration = capture_fixture_declaration()
   let limits = capture_fixture_limits()
@@ -377,6 +381,7 @@ test "relation file preflight rejects equivalent declaration foreign requirement
 }
 
 ///|
+#cfg(target="native")
 test "relation file resource-only preflight preserves mapping and selection refusals" {
   let (declaration, requirement, acquisition) = capture_fixture_logical()
   let selection : NativeRelationFileSelection = {
@@ -587,6 +592,7 @@ test "Source caller preparation inventory matches independent constructor vector
 
 ///|
 // Pure original-provider quote; no file, physical Account or Run admission.
+#cfg(target="native")
 test "Native target Text response backing keeps original guards and maximum" {
   let declaration = @rows.generate_row_declaration(
     "native-text-target",

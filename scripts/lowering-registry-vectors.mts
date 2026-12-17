@@ -182,7 +182,7 @@ fn ${name}() -> @${alias}.ClientInstalledSequenceContracts raise {
 }
 `;
 }
-const nativeRowCapture = 'src/platform_native/row_source/capture_physical_scoped_wbtest.mbt';
+const nativeRowCapture = 'src/platform_native/row_source/capture_fixture_wbtest.mbt';
 for (const [path, body] of [
   [nativeRowCapture, nativeRowCaptureContracts(nativeRowCapture)],
   ['src/client_local_host/resident_source_query_regression_wbtest.mbt',
