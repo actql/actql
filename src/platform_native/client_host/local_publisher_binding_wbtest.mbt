@@ -1,6 +1,7 @@
 ///|
 // Physical Native definitions only until a separately selected execution lane.
 // Only a fixture-owned Store custody binding is installed; no Result is committed.
+#cfg(target="native")
 fn local_publisher_fixture(
   name : String,
   publish : Bool,
@@ -108,6 +109,7 @@ fn local_publisher_fixture(
 }
 
 ///|
+#cfg(target="native")
 fn local_publisher_context(
   binding : NativeLocalPublisherBinding,
 ) -> @publication.PublicationRequestContext {
@@ -133,6 +135,7 @@ fn local_publisher_context(
 }
 
 ///|
+#cfg(target="native")
 fn local_publisher_facts(
   context : @publication.PublicationRequestContext,
 ) -> @native_publication.NativeRunPublicationAuthorization {
@@ -147,6 +150,7 @@ fn local_publisher_facts(
 }
 
 ///|
+#cfg(target="native")
 test "Native Local publisher rejects submit-only Account without publication" {
   let (host, request, definition, store) = local_publisher_fixture(
     "publisher-submit-only", false,
@@ -169,6 +173,7 @@ test "Native Local publisher rejects submit-only Account without publication" {
 }
 
 ///|
+#cfg(target="native")
 test "Native Local publisher binds original Account selected Store and Run without revision changes" {
   let (host, request, definition, store) = local_publisher_fixture(
     "publisher-originals", true,
@@ -224,6 +229,7 @@ test "Native Local publisher binds original Account selected Store and Run witho
 }
 
 ///|
+#cfg(target="native")
 test "Native Local publisher refuses foreign caller missing selection and foreign Run" {
   let (host, request, definition, store) = local_publisher_fixture(
     "publisher-foreign", true,
@@ -315,6 +321,7 @@ test "Native Local publisher keeps lost configuration custody unavailable instea
 }
 
 ///|
+#cfg(target="native")
 test "Native Local publisher rejects a foreign Store even with the same authority CID" {
   let (host, request, definition, store) = local_publisher_fixture(
     "publisher-store", true,

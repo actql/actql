@@ -13,6 +13,7 @@ fn effect_original_restore_limits() -> @host.ClientValuesRunMaterialsLimits {
 }
 
 ///|
+#cfg(target="native")
 fn effect_original_restore_manifests() -> @host.ClientCompilationManifests {
   @host.admit_client_compilation_manifests(
     @environment.compiler_grammar_manifest_wire(),

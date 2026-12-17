@@ -1,7 +1,31 @@
 ///|
+#cfg(target="native")
+fn borrowed_publication_test_root() -> (
+  String,
+  @filesystem.Root,
+  @filesystem.LocalRootOpener?,
+) {
+  let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  (path, @filesystem.open_root(path).unwrap(), None)
+}
+
+///|
+#cfg(target="js")
+fn borrowed_publication_test_root() -> (
+  String,
+  @filesystem.Root,
+  @filesystem.LocalRootOpener?,
+) {
+  let path = create_epoch_test_directory()
+  let open = @filesystem.managed_local_root_opener(
+    @node_filesystem.node_local_filesystem(),
+  )
+  (path, open(path, false, 128).unwrap(), Some(open))
+}
+
+///|
 test "combined publication borrows the fixed Journal without a native Store route" {
-  let top = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
-  let parent = @filesystem.open_root(top).unwrap()
+  let (top, parent, root_opener) = borrowed_publication_test_root()
   let name = "borrowed-publication-" + @env.now().to_string()
   parent.create_directory(name).unwrap() |> ignore
   let root = parent.open_child(name).unwrap()
@@ -35,6 +59,7 @@ test "combined publication borrows the fixed Journal without a native Store rout
     8L,
     65536L,
     root_ownership=Some(store_identity),
+    root_opener?,
   ).unwrap()
   let borrowed = database.enter_store_operation(None).unwrap()
   let callbacks = Ref(0)

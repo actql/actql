@@ -1,5 +1,6 @@
 ///|
 // Static phases only. Never render an issue payload, original wire or key.
+#cfg(target="native")
 fn[T, E] effect_values_policy_test_ok(
   value : Result[T, E],
   phase : String,
@@ -11,12 +12,14 @@ fn[T, E] effect_values_policy_test_ok(
 }
 
 ///|
+#cfg(target="native")
 let effect_values_policy_test_account : Bytes = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"operator\",\"entries\":[{\"entry_id\":\"effect-values-test\",\"outcome\":\"allow\",\"principal\":{\"any_of\":[\"operator\"]},\"connection\":{\"any_of\":[\"cli\"]},\"resource\":{\"any_of\":[\"run\"]},\"operation\":{\"any_of\":[\"read\",\"submit\"]},\"exclusions\":[]}]}"
 
 ///|
 // Each Host has its own private parent/lock. The ordinary product assembler
 // supplies the selected 45KB-class Run original; library paths are the actual
 // pinned diagnostic inputs, never invented installation paths. No Run starts.
+#cfg(target="native")
 fn effect_values_policy_test_host(
   name : String,
   existing~ : Bool = false,
@@ -96,6 +99,7 @@ fn effect_values_policy_test_host(
 }
 
 ///|
+#cfg(target="native")
 fn effect_values_policy_test_prepared(
   host : NativeLocalHostConnection,
   nonce : String,
@@ -151,6 +155,7 @@ fn effect_values_policy_test_prepared(
 }
 
 ///|
+#cfg(target="native")
 fn effect_values_policy_original_test_input(
   reference : NativeClientSubmissionReference,
   scope : String,
@@ -233,6 +238,7 @@ fn effect_values_policy_original_test_input(
 }
 
 ///|
+#cfg(target="native")
 fn effect_values_policy_test_accept(
   host : NativeLocalHostConnection,
   reference : NativeClientSubmissionReference,
@@ -262,6 +268,7 @@ fn effect_values_policy_test_accept(
 }
 
 ///|
+#cfg(target="native")
 fn effect_values_policy_test_lookup(
   host : NativeLocalHostConnection,
   reference : NativeClientSubmissionReference,
@@ -281,6 +288,7 @@ fn effect_values_policy_test_lookup(
 }
 
 ///|
+#cfg(target="native")
 test "Effect Values policy commits with its original packet once and reopens under current read" {
   let name = "values-policy-atomic-original"
   let host = effect_values_policy_test_host(name)
@@ -363,6 +371,7 @@ test "Effect Values policy commits with its original packet once and reopens und
 }
 
 ///|
+#cfg(target="native")
 test "Effect Values accepted missing policy stays missing without installation backfill" {
   let host = effect_values_policy_test_host("values-policy-missing")
   defer host.close() |> ignore
@@ -398,6 +407,7 @@ test "Effect Values accepted missing policy stays missing without installation b
 }
 
 ///|
+#cfg(target="native")
 test "Effect Values policy refuses unselected files and invalid selected CID before first admission" {
   for wrong_cid in [false, true] {
     let host = effect_values_policy_test_host(
@@ -434,6 +444,7 @@ test "Effect Values policy refuses unselected files and invalid selected CID bef
 }
 
 ///|
+#cfg(target="native")
 test "Effect Values original read is independent of submit and observes closed current Host" {
   let account = @utf8.encode(
     (@utf8.decode(effect_values_policy_test_account) catch {
@@ -466,6 +477,7 @@ test "Effect Values original read is independent of submit and observes closed c
 }
 
 ///|
+#cfg(target="native")
 test "Effect Values original policy cannot join another retained request or foreign Host" {
   let host = effect_values_policy_test_host("values-policy-foreign-request")
   defer host.close() |> ignore
@@ -507,6 +519,7 @@ test "Effect Values original policy cannot join another retained request or fore
 }
 
 ///|
+#cfg(target="native")
 test "Effect Values selected file replacement of identical bytes never becomes a new original" {
   let host = effect_values_policy_test_host("values-policy-replacement")
   defer host.close() |> ignore
@@ -529,6 +542,7 @@ test "Effect Values selected file replacement of identical bytes never becomes a
 }
 
 ///|
+#cfg(target="native")
 test "Effect Values original policy and packet roll back together at terminal current denial" {
   let host = effect_values_policy_test_host("values-policy-tx-deny")
   defer host.close() |> ignore

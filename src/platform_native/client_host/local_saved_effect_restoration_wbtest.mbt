@@ -41,6 +41,7 @@ test "Native saved restoration separates outer JSON text from compiler fallback"
 }
 
 ///|
+#cfg(target="native")
 test "Native saved constructor placement uses pinned text and reference extents" {
   let (header, width, _, array_header, pointer) = @resources.managed_allocator_geometry().unwrap()
   assert_eq(

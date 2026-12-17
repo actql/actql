@@ -366,6 +366,7 @@ test "Native Effect Values rechecks cancellation admitted by its clock callback 
 }
 
 ///|
+#cfg(target="native")
 test "Native Effect Values uses adopted current Submit independently of Source read and refuses denial" {
   for submit in [false, true] {
     let (host, request, allowed, definition, _) = local_effect_source_authority_fixture(

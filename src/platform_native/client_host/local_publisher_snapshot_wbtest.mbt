@@ -1,6 +1,7 @@
 ///|
 // Actual SystemSQLite and retained Host/Store originals. This diagnoses the
 // Journal callback boundary; it is not a selected business supplier fixture.
+#cfg(target="native")
 test "publisher current joins only the original publication transaction" {
   let (host, request, definition, store) = local_publisher_fixture(
     "publisher-current-snapshot", true,
@@ -63,6 +64,7 @@ test "publisher current joins only the original publication transaction" {
 ///|
 // The operation flag supplies no permission or resource ACK. Current Host,
 // Store location and target Run still come from the actual legacy fixture.
+#cfg(target="native")
 test "publisher pure command predicates reuse the operation without replacing CAS transaction custody" {
   let (host, request, definition, store) = local_publisher_fixture(
     "publisher-operation-snapshot", true,

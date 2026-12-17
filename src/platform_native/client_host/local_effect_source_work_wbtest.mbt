@@ -2,6 +2,7 @@
 // An original accepted Source-free Effect is intentional here. The real Host
 // must refuse unsupported acquisition without claiming a start. These cases
 // do not establish Source execution, approved Effect dispatch or CLI acceptance.
+#cfg(target="native")
 fn local_effect_source_authority_fixture(
   name : String,
   submit : Bool,
@@ -58,6 +59,7 @@ fn local_effect_source_authority_fixture(
 }
 
 ///|
+#cfg(target="native")
 test "Native Local Effect Source preflight requires independent submit and Source read before claiming work" {
   for
     (submit, read, denied) in [

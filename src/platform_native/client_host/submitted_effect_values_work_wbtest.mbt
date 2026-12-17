@@ -24,6 +24,7 @@ fn submitted_effect_values_fixture(
 }
 
 ///|
+#cfg(target="native")
 fn submitted_effect_values_fixture_capture(
   materials : @host.ClientEffectRunMaterials,
 ) -> (@host.PreparedClientEffectRun, @strategy.CapturedEffectRunDAG) raise {
@@ -89,6 +90,7 @@ fn submitted_effect_values_fixture_open(
 }
 
 ///|
+#cfg(target="native")
 fn submitted_effect_values_fixture_opened(
   result : Result[
     NativeClientSubmittedEffectValuesWork,

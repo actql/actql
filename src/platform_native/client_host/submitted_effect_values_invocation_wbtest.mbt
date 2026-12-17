@@ -1,6 +1,7 @@
 ///|
 // Real adopted Host, accepted packet and original first-bound captured Run.
 // The existing Core test Ledger is explicit, not normal installed funding.
+#cfg(target="native")
 fn submitted_values_invocation_fixture(
   name : String,
   policy~ : Bool = true,
@@ -59,6 +60,7 @@ fn submitted_values_invocation_fixture(
 }
 
 ///|
+#cfg(target="native")
 test "Native submitted Values Invocation uses the saved Policy and original compilation without changing the Run" {
   let (host, work) = submitted_values_invocation_fixture(
     "values-invocation-original",
@@ -131,6 +133,7 @@ test "Native submitted Values Invocation uses the saved Policy and original comp
 }
 
 ///|
+#cfg(target="native")
 test "Native submitted Values Invocation refuses a missing accepted Policy without backfill or another claim" {
   let (host, work) = submitted_values_invocation_fixture(
     "values-invocation-legacy",
@@ -152,6 +155,7 @@ test "Native submitted Values Invocation refuses a missing accepted Policy witho
 }
 
 ///|
+#cfg(target="native")
 test "Native submitted Values Invocation rechecks saved Policy after the final UTC callback" {
   let armed = Ref(false)
   let calls = Ref(0)
@@ -200,6 +204,7 @@ test "Native submitted Values Invocation rechecks saved Policy after the final U
 }
 
 ///|
+#cfg(target="native")
 test "Native submitted Values Invocation retains terminal cleanup lifetime and original expiry" {
   for retire in [false, true] {
     let armed = Ref(false)
@@ -248,6 +253,7 @@ test "Native submitted Values Invocation retains terminal cleanup lifetime and o
 }
 
 ///|
+#cfg(target="native")
 test "Native submitted Values Invocation preserves encoder refusal and refuses closed Work before callbacks" {
   let calls = Ref(0)
   let (host, work) = submitted_values_invocation_fixture(

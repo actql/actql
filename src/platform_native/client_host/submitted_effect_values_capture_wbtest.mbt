@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 fn submitted_values_capture_limits() -> (
   @execution.RetainedRowDecodeLimits,
   @host.PublicationOutputExportLimits,
@@ -38,6 +39,7 @@ fn submitted_values_capture_limits() -> (
 }
 
 ///|
+#cfg(target="native")
 fn submitted_values_capture_result(
   inputs : @strategy.CapturedEffectInputs,
 ) -> Int32 raise {
@@ -54,6 +56,7 @@ fn submitted_values_capture_result(
 }
 
 ///|
+#cfg(target="native")
 fn submitted_values_capture_finish(
   exported : @strategy.CapturedEffectLocalResultExport,
 ) -> (@execution.CompletedRelationExportReceipt, Array[String]) raise {
@@ -87,6 +90,7 @@ fn submitted_values_capture_finish(
 // Work clock. Count a successful control on this same immutable Work instead
 // of assuming that its second UTC callback is the terminal callback. No result
 // bytes or refusal expectation are derived from this scheduling observation.
+#cfg(target="native")
 fn submitted_values_capture_pin_callbacks(
   work : NativeClientSubmittedEffectValuesWork,
   calls : Ref[Int32],
@@ -104,6 +108,7 @@ fn submitted_values_capture_pin_callbacks(
 }
 
 ///|
+#cfg(target="native")
 fn submitted_values_capture_export_callbacks(
   work : NativeClientSubmittedEffectValuesWork,
   inputs : @strategy.CapturedEffectInputs,
@@ -127,6 +132,7 @@ fn submitted_values_capture_export_callbacks(
 }
 
 ///|
+#cfg(target="native")
 test "Native submitted Values capture exports the original local Result without another claim" {
   let (host, work) = submitted_values_invocation_fixture(
     "values-capture-original",
@@ -175,6 +181,7 @@ test "Native submitted Values capture exports the original local Result without 
 }
 
 ///|
+#cfg(target="native")
 test "Native submitted Values capture refuses same-byte foreign pins and nonlocal Result indexes" {
   let (host, work) = submitted_values_invocation_fixture("values-capture-local")
   defer host.close() |> ignore
@@ -204,6 +211,7 @@ test "Native submitted Values capture refuses same-byte foreign pins and nonloca
 }
 
 ///|
+#cfg(target="native")
 test "Native submitted Values capture retains pin row and field bounds and caller cleanup" {
   let (host, work) = submitted_values_invocation_fixture(
     "values-capture-bounds",
@@ -246,6 +254,7 @@ test "Native submitted Values capture retains pin row and field bounds and calle
 }
 
 ///|
+#cfg(target="native")
 test "Native submitted Values capture releases only new pins after terminal Work retirement" {
   let armed = Ref(false)
   let calls = Ref(0)
@@ -279,6 +288,7 @@ test "Native submitted Values capture releases only new pins after terminal Work
 }
 
 ///|
+#cfg(target="native")
 test "Native submitted Values capture observes input retirement after the final current callback" {
   let armed = Ref(false)
   let calls = Ref(0)
@@ -321,6 +331,7 @@ test "Native submitted Values capture observes input retirement after the final 
 }
 
 ///|
+#cfg(target="native")
 test "Native submitted Values capture refuses expiry and cancellation after export preparation" {
   for cancel in [false, true] {
     let armed = Ref(false)

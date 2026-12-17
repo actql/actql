@@ -1,6 +1,7 @@
 ///|
 // The observer wraps the real Host's current port; no fake adoption, Account,
 // Store or retained Run can make material current. Names identify fresh roots.
+#cfg(target="native")
 test "Publisher predicate material preserves each scope and Account current fence" {
   let (host, request, definition, store) = local_publisher_fixture(
     "publisher-material-fences", true,

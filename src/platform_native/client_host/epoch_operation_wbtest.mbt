@@ -119,6 +119,7 @@ test "epoch receipt verification shares the original Journal transaction and nev
 ///|
 // A real legacy publisher is not the captured Journal's routing original.
 // Its public Account permission cannot authorize joining another transaction.
+#cfg(target="native")
 test "publication epoch refuses an unbound publisher and keeps the original fence" {
   let (host, request, definition, store) = local_publisher_fixture(
     "epoch-unbound-publication-publisher", true,
