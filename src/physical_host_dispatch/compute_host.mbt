@@ -100,14 +100,14 @@ pub fn[C, E] configure_compute_host_estimates(
       @connector.install_capability_implementations(
         host.registry,
         [(registration, contribution.propose)],
-        limits.max_offers,
+        limits.max_work,
       )
     }
     None =>
       @connector.project_capability_implementations(
         host.contributions,
         entry => entry.propose,
-        limits.max_offers,
+        limits.max_work,
       )
   }
   guard projected is Ok(proposals) else { return Err(InvalidConfiguration) }

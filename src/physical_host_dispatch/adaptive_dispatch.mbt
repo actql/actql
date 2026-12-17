@@ -4,8 +4,6 @@
 struct AdaptiveDispatch[E] {
   driver : DispatchDriver
   registry : @connector.CapabilityRegistry
-  root_rows : Int64?
-  root_bytes : Int64?
   output_rows_per_mille : Array[Int32?]
   limits : @strategy.SearchLimits
   estimate_work : Int32
@@ -96,24 +94,14 @@ pub fn[E] open_adaptive_dispatch(
     @strategy.graph_task_count(@strategy.captured_dag_graph(run)) - first {
     return Err(InvalidConfiguration)
   }
-  // Source-free and multi-capture Runs have no single acquired root statistic.
-  // Keep unknown quantities until exact ready inputs can refine the offer.
-  let root = if first != 1 {
-    None
-  } else {
-    guard @strategy.captured_execution_root_statistics(run) is Some(root) else {
-      return Err(InvalidConfiguration)
-    }
-    Some(root)
+  let compute_count = output_rows_per_mille.length()
+  if first > limits.max_work - compute_count {
+    return Err(InvalidConfiguration)
   }
-  let registration_limit = if limits.max_offers <
-    limits.max_work - output_rows_per_mille.length() {
-    limits.max_offers
-  } else {
-    limits.max_work - output_rows_per_mille.length()
-  }
+  let task_count = first + compute_count
   guard @connector.capability_implementation_registrations(
-      implementations, registration_limit,
+      implementations,
+      limits.max_work - task_count,
     )
     is Some(registrations) else {
     return Err(InvalidConfiguration)
@@ -121,7 +109,7 @@ pub fn[E] open_adaptive_dispatch(
   match
     @resources.charge_planning(
       @strategy.captured_dag_ledger(run),
-      output_rows_per_mille.length() + registrations.length(),
+      task_count + registrations.length(),
     ) {
     Err(issue) => return Err(Resources(issue))
     Ok(_) => ()
@@ -145,8 +133,6 @@ pub fn[E] open_adaptive_dispatch(
     driver,
     registry,
     implementations,
-    root_rows: root.map(value => value.rows.to_int64()),
-    root_bytes: root.map(value => value.canonical_wire_bytes.to_int64()),
     output_rows_per_mille: output_rows_per_mille.copy(),
     limits,
     estimate_work,
@@ -442,50 +428,43 @@ fn[E] rebuild_adaptive_dispatch(
     let edge = @strategy.graph_data_at(graph, i).unwrap()
     parents[edge.consumer].push(edge.producer)
   }
+  let captured_inputs = Array::makei(first, task => {
+    @strategy.captured_execution_input_statistics(run, task).map(input => {
+      (input.rows.to_int64(), input.canonical_wire_bytes.to_int64())
+    })
+  })
   let rows : Array[Int64?] = Array::make(count, None)
-  if first == 1 {
-    rows[0] = policy.root_rows
+  for task, input in captured_inputs {
+    rows[task] = input.map(value => value.0)
   }
   let offers = []
   for task in first..<count {
     let output_fraction = policy.output_rows_per_mille[task - first]
-    let input_rows = match
-      sum_dispatch_quantities(parents[task].map(parent => rows[parent])) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    // Only the root's retained wire count is observed. Future output sizes are
-    // deliberately unknown; no fresh scan or invented compression ratio.
-    let input_bytes = match
-      sum_dispatch_quantities(
-        parents[task].map(parent => {
-          if first == 1 && parent == 0 {
-            policy.root_bytes
-          } else {
-            None
-          }
-        }),
+    let joins = @strategy.captured_task_join_output_count(run, task).unwrap()
+    let quantities = match
+      adaptive_task_input_quantities(
+        parents[task],
+        rows,
+        captured_inputs,
+        joins,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    let join = @strategy.captured_task_join_output_count(run, task).unwrap() > 0
-    let pairs = if join {
-      let left = rows[parents[task][0]]
-      let right = rows[parents[task][parents[task].length() - 1]]
-      match dispatch_pair_quantity(left, right) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-    } else {
-      Some(0L)
-    }
-    rows[task] = if first == 0 && parents[task].is_empty() {
+    rows[task] = if parents[task].is_empty() {
       // Zero input rows do not prove zero output from an intrinsic Values
       // task. Only its actual completion supplies that row count.
       None
     } else {
-      match (if join { pairs } else { input_rows }, output_fraction) {
+      match
+        (
+          if joins > 0 {
+            quantities.pairs
+          } else {
+            quantities.rows
+          },
+          output_fraction,
+        ) {
         (Some(value), Some(fraction)) => {
           let f = fraction.to_int64()
           Some(value / 1000L * f + (value % 1000L * f + 999L) / 1000L)
@@ -506,8 +485,8 @@ fn[E] rebuild_adaptive_dispatch(
         policy.implementations,
         (),
         task,
-        { rows: input_rows, wire_bytes: input_bytes, pairs, },
-        policy.limits.max_offers,
+        quantities,
+        policy.limits.max_work,
         policy.limits.max_offers - offers.length(),
       ) {
       Ok(proposed) =>
@@ -525,6 +504,42 @@ fn[E] rebuild_adaptive_dispatch(
     Ok(choices) => Ok(choices)
     Err(issue) => Err(Search(issue))
   }
+}
+
+///|
+fn[E] adaptive_task_input_quantities(
+  producers : Array[Int32],
+  rows : Array[Int64?],
+  captured : Array[(Int64, Int64)?],
+  joins : Int32,
+) -> Result[TaskEstimateQuantities, AdaptiveEstimateIssue[E]] {
+  let input_rows = match
+    sum_dispatch_quantities(producers.map(task => rows[task])) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  // Downstream output wire sizes stay unknown without an observed producer.
+  let input_bytes = match
+    sum_dispatch_quantities(
+      producers.map(task => {
+        captured.get(task).bind(input => input).map(value => value.1)
+      }),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let pairs = if joins == 0 {
+    Ok(Some(0L))
+  } else if joins == 1 && producers.length() == 2 {
+    dispatch_pair_quantity(rows[producers[0]], rows[producers[1]])
+  } else {
+    Ok(None)
+  }
+  pairs.map(value => {
+    rows: input_rows,
+    wire_bytes: input_bytes,
+    pairs: value,
+  })
 }
 
 ///|

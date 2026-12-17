@@ -405,7 +405,7 @@ test "native standard Host consults mTLS policy and retains a failed choice" {
 }
 
 ///|
-test "a selected dispatch registration remains fixed without a duration estimate" {
+test "a fixed dispatch registration fits one actual offer per task without a duration estimate" {
   let (run, issuer) = captured_graph_fixture()
   let registry = search_registry()
   let host = adaptive_host(run, registry)
@@ -417,7 +417,12 @@ test "a selected dispatch registration remains fixed without a duration estimate
   @dbhost.configure_dispatch_estimates(
     host,
     profiles,
-    { max_offers: 6, max_strategies: 8, max_work: 1000, max_revisions: 3, },
+    {
+      max_offers: profiles.length(),
+      max_strategies: 8,
+      max_work: 1000,
+      max_revisions: 3,
+    },
     selected_registration=Some(
       @connector.capability_registration_selection_key(local_registration),
     ),

@@ -361,6 +361,8 @@ pub fn captured_effect_table_input_task(CapturedEffectTableInput) -> Int32
 
 pub fn captured_effect_task_control_started(CapturedEffectRunDAG, CapturedTaskBoundaryHooks, Int32) -> Bool
 
+pub fn captured_execution_input_statistics(CapturedDAG, Int32) -> CapturedExecutionRootStatistics?
+
 pub fn captured_execution_root_statistics(CapturedDAG) -> CapturedExecutionRootStatistics?
 
 pub fn captured_logical_observation_construction_bytes() -> Int64

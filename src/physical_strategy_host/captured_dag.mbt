@@ -1463,23 +1463,32 @@ pub struct CapturedExecutionRootStatistics {
 pub fn captured_execution_root_statistics(
   run : CapturedDAG,
 ) -> CapturedExecutionRootStatistics? {
-  if run.stopped {
+  captured_execution_input_statistics(run, 0)
+}
+
+///|
+/// Measured statistics for one admitted input task. A deferred or retired
+/// input has no observed quantity. Imported roots retain their own evidence.
+pub fn captured_execution_input_statistics(
+  run : CapturedDAG,
+  task : Int32,
+) -> CapturedExecutionRootStatistics? {
+  if run.stopped || task < 0 || task >= captured_compute_first_task(run) {
     return None
   }
-  match run.imported_root_statistics {
-    Some(statistics) => {
-      guard materialized_task_output(run, 0) is Some(output) &&
-        @execution.completed_output_available(output) else {
-        return None
-      }
-      Some(statistics)
+  if task == 0 && run.imported_root_statistics is Some(statistics) {
+    guard materialized_task_output(run, task) is Some(output) &&
+      @execution.completed_output_available(output) else {
+      return None
     }
-    None =>
-      captured_root_statistics(run).map(statistics => {
-        rows: statistics.rows,
-        canonical_wire_bytes: statistics.canonical_wire_bytes,
-      })
+    return Some(statistics)
   }
+  run.sources[task]
+  .bind(@query.captured_source_statistics)
+  .map(statistics => {
+    rows: statistics.rows,
+    canonical_wire_bytes: statistics.canonical_wire_bytes,
+  })
 }
 
 ///|

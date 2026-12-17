@@ -23,7 +23,6 @@ pub fn configure_dispatch_estimates(
     @strategy.captured_compute_first_task(host.run) ||
     (!local_eligible.is_empty() && local_eligible.length() != profiles.length()) ||
     limits.max_work < 0 ||
-    profiles.length() > limits.max_offers / 2 ||
     limits.max_offers < 0 ||
     limits.max_strategies < 1 ||
     limits.max_revisions < 1 {
