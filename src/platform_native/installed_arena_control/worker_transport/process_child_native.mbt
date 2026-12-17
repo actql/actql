@@ -67,7 +67,7 @@ pub fn request_process_child_stop(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  if process.loan.is_returned() {
+  if process.closed {
     return Err(
       @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.Closing)),
     )
