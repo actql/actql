@@ -101,7 +101,6 @@ test "SDK Product staging writes the selected originals into source once" {
       selected,
     ),
   )
-  selected.managed.unwrap().root.close().unwrap()
   let conflict = new_capture()
   assert_true(
     conflict.stage_installation_configuration(originals.source_files())
@@ -111,6 +110,31 @@ test "SDK Product staging writes the selected originals into source once" {
   for (filename, body) in files {
     assert_eq(local_adoption_read(source, filename, 65536L).unwrap().0, body)
   }
+  let replacement = source
+    .create_writer("account-replacement.stage", 65536L)
+    .unwrap()
+  replacement.append(account_body).unwrap()
+  source.reclaim_generation(roles.account, generation).unwrap()
+  let replacement_generation = replacement.seal(roles.account).unwrap()
+  assert_true(replacement_generation != generation)
+  let (replacement_body, observed_generation) = local_adoption_read(
+    source,
+    roles.account,
+    65536L,
+  ).unwrap()
+  assert_eq(replacement_body, account_body)
+  assert_eq(observed_generation, replacement_generation)
+  assert_false(
+    staged.matches_selection(
+      root,
+      root_identity,
+      source_identity,
+      (roles.account, replacement_body, observed_generation),
+      selected,
+    ),
+  )
+  assert_eq(root.inspect_directory("state").unwrap(), None)
+  selected.managed.unwrap().root.close().unwrap()
   capture.close().unwrap()
   assert_true(capture.descriptor_cleanup_acknowledged())
 }
