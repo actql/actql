@@ -10,7 +10,9 @@ pub fn[Output] open_local_cooperative_task_scope(
   cleanup : () -> Bool,
   execute_immediate? : (Int32) -> Result[Unit, LocalValuesExecutionIssue],
 ) -> LocalValuesTaskExecutionScope[Output] {
-  let first = @strategy.captured_compute_first_task(run)
+  // Bound the traversal by all original slots. The DAG alone determines
+  // readiness, including which inputs have already been captured.
+  let first = 0
   let count = @strategy.graph_task_count(@strategy.captured_dag_graph(run))
   let refuse = issue => LocalValuesExecutionFailure::{
     issue,
@@ -26,7 +28,9 @@ pub fn[Output] open_local_cooperative_task_scope(
         return Err(refuse(Fenced))
       }
       guard expected is Some(index) else { return Ok(None) }
-      if index < first || index >= count {
+      if index < first ||
+        index >= count ||
+        @strategy.captured_task_completed(run, index) {
         return Err(refuse(UnsupportedGraph))
       }
       Ok(

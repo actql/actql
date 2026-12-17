@@ -946,3 +946,34 @@ test "installed JOIN SQL read keeps the complete checked direct acquisition pref
     assert_eq(task, index)
   }
 }
+
+///|
+test "the shared scope covers all slots but does not redispatch captured inputs" {
+  let value = installed_query_tasks_fixture()
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(value.setup),
+  )
+  let calls : Array[Int32] = []
+  let scope = open_local_cooperative_task_scope(
+    run,
+    () => true,
+    _ => abort("the blocking port was supplied"),
+    () => (),
+    () => true,
+    execute_immediate=index => {
+      calls.push(index)
+      Err(MissingOutput)
+    },
+  )
+  assert_eq(scope.first, 0)
+  assert_true(@strategy.captured_task_completed(run, 0))
+  assert_true(@strategy.captured_task_completed(run, 1))
+  guard drive_local_task_execution_scope(scope) is Err(failure) else {
+    fail("a refused task cannot finish the scope")
+  }
+  assert_true(local_values_execution_failure_issue(failure) is MissingOutput)
+  assert_true(retry_local_values_execution_failure_cleanup(failure))
+  assert_eq(calls, [2])
+  assert_eq(@strategy.next_captured_task(run), Some(2))
+  close_installed_query_tasks_fixture(value)
+}
