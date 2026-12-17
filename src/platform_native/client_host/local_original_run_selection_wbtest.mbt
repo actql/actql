@@ -1,6 +1,7 @@
 ///|
 // Test-only API phase/kind. On setup refusal, retire the same physical Host
 // before reporting; no raw issue payload, original body or key is disclosed.
+#cfg(target="native")
 fn[T, E] original_selection_checked(
   host : NativeLocalHostConnection,
   value : Result[T, E],
@@ -25,6 +26,7 @@ fn[T, E] original_selection_checked(
 }
 
 ///|
+#cfg(target="native")
 fn original_selection_journal_kind(
   issue : NativeClientRunJournalIssue,
 ) -> String {
@@ -42,6 +44,7 @@ fn original_selection_journal_kind(
 }
 
 ///|
+#cfg(target="native")
 fn original_selection_epoch_kind(issue : NativeClientEpochIssue) -> String {
   match issue {
     InvalidInput => "InvalidInput"
@@ -62,6 +65,7 @@ fn original_selection_epoch_kind(issue : NativeClientEpochIssue) -> String {
 ///|
 // Real adopted Account/Epoch/SQLite originals. These fixtures stop at durable
 // admission, before execution/publication/state observation; no Provider is used.
+#cfg(target="native")
 fn original_selection_fixture(
   host : NativeLocalHostConnection,
   nonce : String,
