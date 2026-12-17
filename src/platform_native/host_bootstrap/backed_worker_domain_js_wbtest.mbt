@@ -2,6 +2,7 @@
 test "managed original domain retains and returns the same worker loan without physical handles" {
   let original = { identity: 304, }
   let child = { identity: 305, }
+  let foreign_child = { identity: 305, }
   let host = test_host(original)
   let allocation = host.allocate(original, 24576L).unwrap()
   let region = host.issue_backed_region(original, allocation).unwrap()
@@ -26,15 +27,29 @@ test "managed original domain retains and returns the same worker loan without p
     is Ok(Lent(loan)) else {
     fail("managed backing loan unavailable")
   }
+  assert_true(host.project_backed_extent(original, loan, child) is Err(_))
+  assert_true(
+    host.view_backed_region_in_process(original, loan, foreign_child) is Err(_),
+  )
   guard host.view_backed_region_in_process(original, loan, child)
     is Ok(Mapped(view)) else {
     fail("managed backing view unavailable")
   }
+  assert_true(
+    host.view_backed_region_in_process(original, loan, child) is Err(_),
+  )
   guard host.acquire_backed_domain(original, view, child)
     is Ok(DomainReady(domain)) else {
     fail("managed backing domain unavailable")
   }
+  assert_true(host.close_backed_view(original, view, child) is Err(_))
+  assert_true(
+    host.settle_backed_region_after_owner_ack(original, loan, child, None)
+    is Err(_),
+  )
+  assert_false(loan.physical_returned)
   host.transfer_backed_domain(original, domain, child).unwrap()
+  assert_true(host.project_prepared_domain(original, domain, child) is Err(_))
   host.leave_borrow_scope(original, parent).unwrap()
   let worker = host.original_worker_domain(original, domain, child).unwrap()
   let carrier_retired = Ref(false)

@@ -130,3 +130,73 @@ test "publisher pure command predicates reuse the operation without replacing CA
   host.close().unwrap()
   assert_true(store.close().unwrap())
 }
+
+///|
+test "fixed Journal publisher snapshot joins only the original publication fence" {
+  let name = "publisher-snapshot-fixed"
+  let (database, cleanup) = open_test_pinned_journal(name)
+  defer cleanup()
+  let (journal, request, _) = checkpoint_lookup_test_journal(
+    name,
+    waiting=false,
+    database~,
+  )
+  let before = journal.retained(request).unwrap().unwrap()
+  let key = @host.client_request_scope_cid(request)
+  let original = database.read("client_runs", key).unwrap()
+  let calls : Array[String] = []
+  let reads = journal_test_read_access(database, calls)
+  let predicates = Ref(0)
+  let current = () => {
+    predicates.val += 1
+    journal.retained(request, reads=Some(reads)) is Ok(Some(run)) &&
+    run.revision == before.revision
+  }
+  let observe = () => {
+    journal.publisher_current_snapshot(current, reads=Some(reads))
+  }
+  let transactions = () => {
+    calls.filter(call => {
+      call == "begin" || call == "commit" || call == "rollback"
+    })
+  }
+
+  assert_true(observe())
+  assert_eq(transactions(), ["begin", "commit"])
+  calls.clear()
+  journal.operation_active = true
+  assert_true(observe())
+  assert_eq(transactions(), [])
+  journal.operation_active = false
+  journal.invalidate_operation_record()
+
+  let (unrelated, joined) = journal
+    .transaction_with_reads(
+      () => {
+        let unrelated = observe()
+        journal.publication_read_locked = true
+        let joined = observe()
+        journal.publication_read_locked = false
+        Ok((unrelated, joined))
+      },
+      reads=Some(reads),
+    )
+    .unwrap()
+  assert_false(unrelated)
+  assert_true(joined)
+  assert_eq(transactions(), ["begin", "commit"])
+  calls.clear()
+
+  journal.publication_read_locked = true
+  assert_false(observe())
+  journal.publication_read_locked = false
+  journal.operation_active = true
+  journal.fenced = true
+  assert_false(observe())
+  assert_eq(transactions(), [])
+  assert_eq(predicates.val, 3)
+  let after = database.read("client_runs", key).unwrap()
+  assert_eq(after.revision, original.revision)
+  assert_eq(after.body, original.body)
+  database.close_checked().unwrap()
+}
