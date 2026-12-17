@@ -23,6 +23,10 @@ import {originalInitialControlClose, retainInstalledHostInitializationFailure} f
 export const installedHostRuntimeUrl = new URL('../../_build/js/release/build/' +
   'connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
 
+export function loadInstalledHostRuntime() {
+  return import(installedHostRuntimeUrl.href);
+}
+
 export function localStateRoot() {
   const supplied = process.env.ACTQL_LOCAL_STATE_DIR;
   const root = nodeStartupStateRoot(supplied !== undefined, supplied ?? '',
@@ -44,7 +48,7 @@ export async function prepareConnectorPublicationRoot(root: string, profilePath:
     }
     journal.assertInitializationCurrent();
     await closeJournal();
-    return await import(installedHostRuntimeUrl.href);
+    return await loadInstalledHostRuntime();
   } catch (cause) {
     throw await retainInstalledHostInitializationFailure(cause, {journal, closeJournal});
   }

@@ -1042,8 +1042,8 @@ import {installHostObservation, observationTraceParent,
 import {effectApplyPreflightFailureObservation, prepareAuthorizedDirectEffectSet} from './effect-run-apply.mjs';
 import {installLocalHostStore, installNodeValuesClientDispatchOwner, type PrepareDispatchAcquisition,
   installNodeRelationSampleStart, installNodeRelationSampleDebugEntry} from './client-dispatch-owner.mjs';
-import {installedHostRuntimeUrl as runtimeUrl, localStateRoot, prepareConnectorPublicationRoot,
-  prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
+import {installedHostRuntimeUrl as runtimeUrl, loadInstalledHostRuntime, localStateRoot,
+  prepareConnectorPublicationRoot, prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {hasCanonicalHostDatabase, rejectCanonicalHostState} from './canonical-host-root.mjs';
 import {originalInitialControlClose, retainInstalledHostInitializationFailure, retainInstalledHostRuntimeFailure} from
   './installed-host-cleanup.mjs';
@@ -2431,7 +2431,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const runtime: Readonly<{
       clientNodeAccountlessHttpsMetadata(database: boolean, hasHostSigning: () => boolean,
         settings: () => string, hasOldMarker: () => boolean): 'none' | 'empty' | 'retained';
-    }> = await import(runtimeUrl.href);
+    }> = await loadInstalledHostRuntime();
     function checkpointSettings() {
       if (authorization === undefined) return 'none';
       if (authorization === null || typeof authorization !== 'object' || Array.isArray(authorization)) return 'invalid';
@@ -2522,7 +2522,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     modelRuntimeStartupView = associateInferTrustedStartupView(modelRuntimeView, runtimeOriginals());
     assertNewModelRuntime();
   }
-  const moon = await import(runtimeUrl.href);
+  const moon = await loadInstalledHostRuntime();
   const projectOriginal = project === undefined ? undefined :
     installedProjectOriginalsForRuntime(project, moon);
   if (projectProfile !== undefined && (projectRuntime !== moon ||
@@ -9029,7 +9029,7 @@ export async function publishInstalledEffect({effectProfilePath, directory,
   const journal = prepareOrdinaryHostJournal({host, installation: {root}, generation: host});
   const closeJournal = originalInitialControlClose(journal);
   try {
-    const moon = await import(runtimeUrl.href);
+    const moon = await loadInstalledHostRuntime();
     await journal.openRetainedPublicationJournal(moon, principalId);
     const published = await publish(moon);
     journal.assertInitializationCurrent();
@@ -10774,7 +10774,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       hostCapacityPolicy, hostLookupExecutionPolicy, verifyRequestValuePolicy, valuesMaxRows, sourceFreeMaxWork,
       requestMemory: snapshotRequestMemory(requestMemory), observation});
     record.installation = originalInstallation;
-    const remoteRuntime: BootstrapRuntime & RemoteHostRequestRuntime = await import(runtimeUrl.href);
+    const remoteRuntime: BootstrapRuntime & RemoteHostRequestRuntime = await loadInstalledHostRuntime();
     moon = record.runtime = originalInstallation.projectRuntime = remoteRuntime;
     assertInitialControlInstallationCurrent(control, originals);
     // No cwd, Project read, Local profile selection or in-process SDK Client.
@@ -10890,7 +10890,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
   // admits and later consumes these originals; Remote clients do no such I/O.
   const projectDirectory = record.openWorkingDirectory ?? process.cwd();
   enableNodeCompileCache();
-  const localRuntime: BootstrapRuntime & LocalHostStartupRuntime = await import(runtimeUrl.href);
+  const localRuntime: BootstrapRuntime & LocalHostStartupRuntime = await loadInstalledHostRuntime();
   moon = localRuntime;
   assertInitialControlInstallationCurrent(control, originals);
   record.runtime = moon;
