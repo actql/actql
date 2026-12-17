@@ -101,7 +101,8 @@ fn fund_native_saved_model_construction(
   // Whitebox SQL-only fixtures have no installed Domain reservation. The
   // consuming Native status reader supplies the original funded Read.
   match reads.before_metadata_construction {
-    Some(prepare) if raw > 0L => prepare(retained, execution, raw)
+    Some(prepare) if @resources.valid_working_placement(raw) =>
+      prepare(retained, execution, raw)
     Some(_) => Err(CapacityExceeded)
     None => Ok(())
   }
