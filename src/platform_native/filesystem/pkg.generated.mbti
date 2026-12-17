@@ -2,12 +2,12 @@
 package "actql/actql/platform_native/filesystem"
 
 import {
-  "actql/actql/physical_operations",
+  "actql/actql/platform_node/local_filesystem/primitives",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub fn managed_local_root_opener(LocalFilesystemPrimitives) -> (String, Bool, Int32) -> Result[Root, NativeRootOpenFailure]
+pub fn managed_local_root_opener(@primitives.LocalFilesystemPrimitives[NativeFilesystemIssue]) -> (String, Bool, Int32) -> Result[Root, NativeRootOpenFailure]
 
 pub fn native_filesystem_read_layout() -> NativeFilesystemReadLayout?
 
@@ -30,26 +30,6 @@ pub fn read_effective_account_name(Int32, (Bytes) -> Int32) -> String?
 // Errors
 
 // Types and methods
-pub(all) struct LocalFilesystemPrimitives {
-  real_path : (String) -> Result[String, NativeFilesystemIssue]
-  open_read : (String) -> Result[Int32, NativeFilesystemIssue]
-  open_advisory_lock : ((String, Bool, Bool) -> Result[Int32, NativeFilesystemIssue])?
-  descriptor_info : (Int32) -> Result[@physical_operations.FileInformation, NativeFilesystemIssue]
-  name_info : (String) -> Result[@physical_operations.FileInformation?, NativeFilesystemIssue]
-  sync : (Int32) -> Result[Unit, NativeFilesystemIssue]
-  sync_directory : (String) -> Result[Unit, NativeFilesystemIssue]
-  read_at : (Int32, Int64, Int32) -> Result[Bytes, NativeFilesystemIssue]
-  close : (Int32) -> Result[Unit, NativeFilesystemIssue]
-  create_exclusive : (String, UInt32) -> Result[Int32, NativeFilesystemIssue]
-  write_at : (Int32, Int64, Bytes, Int32, Int32) -> Result[Int32, NativeFilesystemIssue]
-  link_exclusive : (String, String) -> Result[Unit, NativeFilesystemIssue]
-  unlink : (String) -> Result[Unit, NativeFilesystemIssue]
-  mkdir : (String, UInt32) -> Result[Unit, NativeFilesystemIssue]
-  rmdir : (String) -> Result[Bool, NativeFilesystemIssue]
-  effective_user : UInt32
-  read_effective_account : (Bytes) -> Int32
-}
-
 type Lock
 pub fn Lock::close(Self) -> Bool
 pub fn Lock::close_checked(Self) -> Result[Unit, NativeFilesystemIssue]

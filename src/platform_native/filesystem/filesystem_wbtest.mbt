@@ -20,12 +20,18 @@ test "native filesystem grants one process owner per Store lock" {
   }
   let first_root = open_root(path).unwrap()
   let second_root = open_root(path).unwrap()
-  let owner = first_root.acquire_lock("runtime-bundle-test.lock").unwrap()
+  let owner = first_root
+    .acquire_available_lock_with_custody("runtime-bundle-test.lock")
+    .unwrap()
+    .unwrap()
   assert_true(
     second_root.acquire_lock("runtime-bundle-test.lock") is Err(Lock(_)),
   )
   assert_true(owner.close())
-  let successor = second_root.acquire_lock("runtime-bundle-test.lock").unwrap()
+  let successor = second_root
+    .acquire_available_lock_with_custody("runtime-bundle-test.lock")
+    .unwrap()
+    .unwrap()
   assert_true(successor.close())
 }
 

@@ -121,17 +121,19 @@ pub fn Root::acquire_lock_with_custody(
 }
 
 ///|
-pub fn Root::acquire_available_lock_with_custody(
+fn Root::advisory_lock_name_check_without_port(
   self : Root,
-  name : String,
-) -> Result[Lock?, NativeLockOpenFailure] {
-  if self.primitives.open_advisory_lock is None {
-    return self
-      .child_path(name)
-      .map(_ => None)
-      .map_err(issue => managed_lock_open_failure(issue, None))
+) -> ((String) -> Result[Unit, NativeLockOpenFailure])? {
+  match self.primitives.open_advisory_lock {
+    Some(_) => None
+    None =>
+      Some(name => {
+        self
+        .child_path(name)
+        .map(_ => ())
+        .map_err(issue => managed_lock_open_failure(issue, None))
+      })
   }
-  self.acquire_lock_with_custody(name).map(lock => Some(lock))
 }
 
 ///|

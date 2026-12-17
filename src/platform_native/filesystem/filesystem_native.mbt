@@ -494,11 +494,10 @@ pub fn Root::acquire_lock_with_custody(
 }
 
 ///|
-pub fn Root::acquire_available_lock_with_custody(
-  self : Root,
-  name : String,
-) -> Result[Lock?, NativeLockOpenFailure] {
-  self.acquire_lock_with_custody(name).map(lock => Some(lock))
+fn Root::advisory_lock_name_check_without_port(
+  _self : Root,
+) -> ((String) -> Result[Unit, NativeLockOpenFailure])? {
+  None
 }
 
 ///|

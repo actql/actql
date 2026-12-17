@@ -9,6 +9,11 @@ import {
   "moonbitlang/core/encoding/utf8",
 }
 
+#cfg(target="js")
+import {
+  "actql/actql/platform_node/local_filesystem/primitives" @local_primitives,
+}
+
 #cfg(any(target="native", target="js"))
 import {
   "actql/actql/physical_operations",
@@ -45,6 +50,7 @@ options(
     "filesystem_native.mbt": [ "native" ],
     "managed_root_js.mbt": [ "js" ],
     "managed_advisory_lock_js.mbt": [ "js" ],
+    "advisory_lock.mbt": [ "native", "js" ],
     "managed_observation_js.mbt": [ "js" ],
     "managed_writer_js.mbt": [ "js" ],
     "object_name.mbt": [ "native", "js" ],
