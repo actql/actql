@@ -35,7 +35,10 @@ import {captureSourceAliasConstruction,
 // - optionally `discovery` ({resources, inspectResource, peekResource}) and
 //   `close()`.
 import {createHash, randomUUID} from 'node:crypto';
-import {isAbsolute} from 'node:path';
+import {isAbsolute, resolve} from 'node:path';
+import {userInfo} from 'node:os';
+import {installedHostRuntimeUrl as runtimeUrl, localStateRoot, prepareConnectorPublicationRoot}
+  from './ordinary-host-journal.mjs';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
 import {retainInstalledHostInitializationFailure, retainInstalledHostRuntimeFailure}
   from './installed-host-cleanup.mjs';
@@ -47,13 +50,14 @@ import {createInstalledSourcePublicationRequests} from './installed-source-publi
 import {createInstalledSourceInventoryLoader} from './installed-source-inventory.mjs';
 
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
-import {bindInstalledAcquisitionSelector, installedConnectorForTable,
+import {assertInstalledConnectorTable, bindInstalledAcquisitionSelector, installedConnectorForTable,
   installedSourceEffectAcquisition, loadInstalledConnectorModule, providerBundleUrl, selectInstalledAcquisition,
   verifyInstalledConnectorRegistration} from './installed-connectors.mjs';
 
 import type {ConfigurationReader} from './source-alias-construction.mjs';
 import type {InventoryMember, LoadOptions} from './installed-source-inventory.mjs';
 
+type PublishSourceOptions = Parameters<typeof import('../../packages/local-node/index.d.ts').publishSource>[0];
 type Installation = ReturnType<typeof installedConnectorForTable>;
 type Constructor = ReturnType<typeof captureSourceAliasConstruction>;
 type AliasProfile = ReturnType<typeof splitSourceAliasProfile>;
@@ -214,6 +218,23 @@ async function readProfile<Profile = unknown>(path: unknown,
     }
     throw failure;
   }
+}
+
+// Publish the installed source's declaration for a Host state directory
+// (the embedded Local Host's by default) from its source profile
+// (`ACTQL_LOCAL_SOURCE_PROFILE` by default). This is the explicit step a Host
+// start restores without provider I/O.
+export async function publishInstalledSource({sourceProfilePath, directory,
+  resolveSourceSecret, signal, connectorTable}: PublishSourceOptions = {}) {
+  if (connectorTable !== undefined) assertInstalledConnectorTable(connectorTable);
+  const root = directory === undefined ? localStateRoot() : resolve(directory);
+  const principalId = userInfo().username;
+  const profilePath = sourceProfilePath ?? process.env.ACTQL_LOCAL_SOURCE_PROFILE;
+  const moon = await prepareConnectorPublicationRoot(root, profilePath);
+  return publishInstalledSourceProfile(
+    profilePath, {root,
+      principalId, moon, runtimeUrl,
+      resolveSecret: resolveSourceSecret, signal, connectorTable});
 }
 
 // The explicit publication step of an installed source whose connector has

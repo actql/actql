@@ -1,7 +1,8 @@
 import {connect} from '../../../../packages/sdk/index.mjs';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost,
-  publishInstalledSource, publishInstalledEffect} from '../../../../adapters/host-node/embedded-local.mjs';
+  publishInstalledEffect} from '../../../../adapters/host-node/embedded-local.mjs';
+import {publishInstalledSource} from '../../../../adapters/host-node/installed-source.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {registerSheetsAcceptance} from './sheets-public-acceptance.fixture.mjs';
 import {fileURLToPath} from 'node:url';

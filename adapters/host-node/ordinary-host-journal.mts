@@ -1,5 +1,5 @@
-import {join} from 'node:path';
-import {tmpdir} from 'node:os';
+import {join, resolve} from 'node:path';
+import {homedir, tmpdir} from 'node:os';
 import {lstatSync, opendirSync} from 'node:fs';
 import {prepareCanonicalLocalPublicationOwnership,
   closePreparedLocalPublicationStoreOwnership, assertOriginalPreparedLocalPublicationStoreOwnership}
@@ -16,6 +16,39 @@ import {admitFreshCanonicalHostRoot, inspectFreshCanonicalHostRoot, loadCanonica
   type CanonicalRootRoster} from './canonical-host-root.mjs';
 import {selectNodeRetainedHttpsCheckpointSubject, selectNodeValuesAccountSubject,
   type NodeValuesInstalledPolicy} from './client-values-journal-adoption.mjs';
+
+import {nodeStartupStateRoot} from '../../packages/client-wire/index.mjs';
+import {originalInitialControlClose, retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
+
+export const installedHostRuntimeUrl = new URL('../../_build/js/release/build/' +
+  'connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
+
+export function localStateRoot() {
+  const supplied = process.env.ACTQL_LOCAL_STATE_DIR;
+  const root = nodeStartupStateRoot(supplied !== undefined, supplied ?? '',
+    path => resolve(path), relative => resolve(join(homedir(), relative)));
+  if (root === null) throw new TypeError('InvalidLocalStateDirectory');
+  return root;
+}
+
+// Connector publication prepares the canonical root. Host startup adopts the
+// Account and private evidence key when it opens the Run Journal.
+export async function prepareConnectorPublicationRoot(root: string, profilePath: unknown) {
+  const host = {};
+  const journal = prepareOrdinaryHostJournal({host, installation: {root}, generation: host});
+  const closeJournal = originalInitialControlClose(journal);
+  try {
+    const files = typeof profilePath === 'string' ? [profilePath] : [];
+    if (await journal.prepareCanonicalRoot({kind: 'configured', files}) !== 'fresh') {
+      throw Object.assign(new Error('UnknownHostRootFormat'), {code: 'UnknownHostRootFormat'});
+    }
+    journal.assertInitializationCurrent();
+    await closeJournal();
+    return await import(installedHostRuntimeUrl.href);
+  } catch (cause) {
+    throw await retainInstalledHostInitializationFailure(cause, {journal, closeJournal});
+  }
+}
 
 export type HostJournalOriginals = Readonly<{
   host: object;

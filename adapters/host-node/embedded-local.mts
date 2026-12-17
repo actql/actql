@@ -38,12 +38,12 @@ import type {CapturedTaskJournalVisit, prepareOrdinarySourceManagedInstallation}
 import type {ClientHostOperation, WireClientBodyByOperation, WireConnection, WireResolveItem, WireResolveResult, WireRunRef, WireRunState} from '../../packages/client-wire/index.d.ts';
 import {hostResultReadPolicy, hostResultStorePolicy} from './host-result-service-recipe.cjs';
 import {mkdir, readFile} from 'node:fs/promises';
-import {homedir, userInfo} from 'node:os';
+import {userInfo} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {existsSync} from 'node:fs';
-import {isClientSubmitRejection, nodeStartupStateRoot, validClientConnection} from '../../packages/client-wire/index.mjs';
+import {isClientSubmitRejection, validClientConnection} from '../../packages/client-wire/index.mjs';
 import {createEmbeddedHostRegistry, installedEffectSettlements, installedHostShutdown, managedPreparationRetirementContinuation,
   bindManagedComputeRunObservation, managedComputeUsageReader} from './embedded-local-lifecycle.mjs';
 import {installHttpRequestPreparation} from './http-request-preparation.mjs';
@@ -511,7 +511,6 @@ type HostEntry = 'connect' | 'open' | 'remote';
 type EmbeddedClient = import('@actql/sdk').Client;
 type OpenedEmbeddedClient = EmbeddedClient & Readonly<{info: Readonly<{stateDir: string}>}>;
 type InstalledRemoteHost = ReturnType<typeof installedRemoteHttpTransport>;
-type PublishSourceOptions = NonNullable<Parameters<typeof import('../../packages/local-node/index.d.ts').publishSource>[0]>;
 type PublishEffectOptions = NonNullable<Parameters<typeof import('../../packages/local-node/index.d.ts').publishEffect>[0]>;
 type ProjectOriginal = Awaited<ReturnType<typeof loadInstalledProjectConfiguration>>;
 type ProjectSourceOriginal = Awaited<ReturnType<typeof prepareInstalledProjectLocalFiles>>;
@@ -1030,7 +1029,7 @@ import {installedTableCatalogObservation} from './installed-table-effect.mjs';
 import {checkpointView} from './checkpoint-runtime.mjs';
 import {installedSourceIdentity, installedSourcePaths, loadInstalledSources,
   installedSourceFor, installedSourceReadAccesses, installedSourceReadBindings,
-  prepareInstalledSourceCheckpointInventory, publishInstalledSourceProfile} from
+  prepareInstalledSourceCheckpointInventory} from
   './installed-source.mjs';
 import {installedEffectCapturePorts, type SourceEffectInstallation, type SourceEffectRuntime} from './installed-source-inventory.mjs';
 import {createDiagnosticObserver} from
@@ -1043,7 +1042,8 @@ import {installHostObservation, observationTraceParent,
 import {effectApplyPreflightFailureObservation, prepareAuthorizedDirectEffectSet} from './effect-run-apply.mjs';
 import {installLocalHostStore, installNodeValuesClientDispatchOwner, type PrepareDispatchAcquisition,
   installNodeRelationSampleStart, installNodeRelationSampleDebugEntry} from './client-dispatch-owner.mjs';
-import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
+import {installedHostRuntimeUrl as runtimeUrl, localStateRoot, prepareConnectorPublicationRoot,
+  prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {hasCanonicalHostDatabase, rejectCanonicalHostState} from './canonical-host-root.mjs';
 import {originalInitialControlClose, retainInstalledHostInitializationFailure, retainInstalledHostRuntimeFailure} from
   './installed-host-cleanup.mjs';
@@ -1103,8 +1103,6 @@ import {installNodeContentRun} from './installed-content-run.mjs';
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url);
 
-const runtimeUrl = new URL('../../_build/js/release/build/' +
-  'connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
 const now = () => new Date().toISOString();
 const cid = (value: unknown) => `sha256:${createHash('sha256')
   .update(JSON.stringify(value)).digest('hex')}`;
@@ -2111,14 +2109,6 @@ function sameEmbeddedInstallation(left: unknown, right: unknown) {
     Object.keys((left as EmbeddedInstallationIdentity).callbacks).every(key =>
       (left as EmbeddedInstallationIdentity).callbacks[key as keyof EmbeddedInstallationIdentity['callbacks']] ===
         (right as EmbeddedInstallationIdentity).callbacks[key as keyof EmbeddedInstallationIdentity['callbacks']]);
-}
-
-function localStateRoot() {
-  const supplied = process.env.ACTQL_LOCAL_STATE_DIR;
-  const root = nodeStartupStateRoot(supplied !== undefined, supplied ?? '',
-    path => resolve(path), relative => resolve(join(homedir(), relative)));
-  if (root === null) throw new TypeError('InvalidLocalStateDirectory');
-  return root;
 }
 
 // The realization this installed Host runs: source-free values Programs on
@@ -9011,42 +9001,6 @@ function localPublicationStoreAuthorityCid(root: string, principalId: string) {
   return cid({version: 'actql-local-store-owner/0.1', root, principalId});
 }
 
-// Connector publication prepares the canonical root. Host startup adopts the
-// Account and private evidence key when it opens the Run Journal.
-async function preparePublicationRoot(root: string, profilePath: unknown) {
-  const host = {};
-  const journal = prepareOrdinaryHostJournal({host, installation: {root}, generation: host});
-  const closeJournal = originalInitialControlClose(journal);
-  try {
-    const files = typeof profilePath === 'string' ? [profilePath] : [];
-    if (await journal.prepareCanonicalRoot({kind: 'configured', files}) !== 'fresh') {
-      throw clientOperationError('UnknownHostRootFormat');
-    }
-    journal.assertInitializationCurrent();
-    await closeJournal();
-    return await import(runtimeUrl.href);
-  } catch (cause) {
-    throw await retainInstalledHostInitializationFailure(cause, {journal, closeJournal});
-  }
-}
-
-// Publish the installed source's declaration for a Host state directory
-// (the embedded Local Host's by default) from its source profile
-// (`ACTQL_LOCAL_SOURCE_PROFILE` by default). This is the explicit step a Host
-// start restores without provider I/O.
-export async function publishInstalledSource({sourceProfilePath, directory,
-  resolveSourceSecret, signal, connectorTable}: PublishSourceOptions = {}) {
-  if (connectorTable !== undefined) assertInstalledConnectorTable(connectorTable);
-  const root = directory === undefined ? localStateRoot() : resolve(directory);
-  const principalId = userInfo().username;
-  const profilePath = sourceProfilePath ?? process.env.ACTQL_LOCAL_SOURCE_PROFILE;
-  const moon = await preparePublicationRoot(root, profilePath);
-  return publishInstalledSourceProfile(
-    profilePath, {root,
-      principalId, moon, runtimeUrl,
-      resolveSecret: resolveSourceSecret, signal, connectorTable});
-}
-
 // Publish the installed Effect's generation (its declaration, execution
 // Mappings and Check Environment) for a Host state directory (the embedded
 // Local Host's by default) from its Effect profile
@@ -9060,7 +9014,7 @@ export async function publishInstalledEffect({effectProfilePath, directory,
   const root = directory === undefined ? localStateRoot() : resolve(directory);
   const principalId = userInfo().username;
   const profilePath = effectProfilePath ?? process.env.ACTQL_LOCAL_EFFECT_PROFILE;
-  async function publish(moon: Awaited<ReturnType<typeof preparePublicationRoot>>) {
+  async function publish(moon: Awaited<ReturnType<typeof prepareConnectorPublicationRoot>>) {
     const baseEnvironmentWire = selectInstalledHostEnvironment(moon, (await readFile(join(packageRoot,
       'spec/local-check-environment.json'), 'utf8')).trimEnd(), hostCapacityPolicy,
       hostLookupExecutionPolicy);
@@ -9069,7 +9023,7 @@ export async function publishInstalledEffect({effectProfilePath, directory,
         principalId, moon, runtimeUrl,
         baseEnvironmentWire, resolveSecret: resolveEffectSecret, signal, connectorTable});
   }
-  if (!hasCanonicalHostDatabase(root)) return publish(await preparePublicationRoot(root, profilePath));
+  if (!hasCanonicalHostDatabase(root)) return publish(await prepareConnectorPublicationRoot(root, profilePath));
 
   const host = {};
   const journal = prepareOrdinaryHostJournal({host, installation: {root}, generation: host});

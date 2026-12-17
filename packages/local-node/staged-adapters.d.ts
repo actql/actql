@@ -9,6 +9,10 @@ declare module '*/adapters/host-node/installed-connectors.mjs' {
   export const createInstalledConnectorTable: typeof import('../../adapters/host-node/installed-connectors.mjs').createInstalledConnectorTable;
 }
 
+declare module '*/adapters/host-node/installed-source.mjs' {
+  export const publishInstalledSource: typeof import('../../adapters/host-node/installed-source.mjs').publishInstalledSource;
+}
+
 declare module '*/adapters/host-node/installed-row-source.mjs' {
   export const createInstalledRowSource: typeof import('../../adapters/host-node/installed-row-source.mjs').createInstalledRowSource;
   export const rowSourceCheckEnvironment: typeof import('../../adapters/host-node/installed-row-source.mjs').rowSourceCheckEnvironment;
@@ -59,7 +63,6 @@ declare module '*/adapters/host-common/compiler-binding.generated.mjs' {
 // producer's types during compile, before the copied runtime graph exists.
 declare module '*/adapters/host-node/embedded-local.mjs' {
   export const connectEmbeddedLocal: typeof import('../../adapters/host-node/embedded-local.mjs').connectEmbeddedLocal;
-  export const publishInstalledSource: typeof import('../../adapters/host-node/embedded-local.mjs').publishInstalledSource;
   export const publishInstalledEffect: typeof import('../../adapters/host-node/embedded-local.mjs').publishInstalledEffect;
   export const openInstalledRemoteHttpHost: typeof import('../../adapters/host-node/embedded-local.mjs').openInstalledRemoteHttpHost;
 }

@@ -26,7 +26,7 @@ export const createHttpChatProvider: HttpChatFactory = options => {
 // Publish the installed source's declaration (for example a Salesforce
 // source's targeted Catalog) before the embedded Host uses it.
 export async function publishSource(options?: PublishSourceOptions) {
-  const {publishInstalledSource} = await import('./adapters/host-node/embedded-local.mjs');
+  const {publishInstalledSource} = await import('./adapters/host-node/installed-source.mjs');
   return publishInstalledSource(options);
 }
 
