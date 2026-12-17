@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { promisify } from 'node:util';
-import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, rm, readFile } from 'node:fs/promises';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import {duckDBDebugConformanceUrl} from './moonbit-fixtures.mjs';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { authorizeLocalDatabase } from '../session.mjs';
 import { runNativeAcquisition, type NativeAcquisitionPort } from '../native-acquisition.mjs';
@@ -118,8 +117,7 @@ function broadPortFor(moon: ConformanceRuntime, nodes = 9): {state: unknown; por
 }
 
 test('real Node callbacks admit every received value and preserve the selected row identity', async () => {
-  await promisify(execFile)('moon', ['build', '--target', 'js', 'src/connectors/duckdb/conformance'], { cwd: root });
-  const moon: ConformanceRuntime = await import(pathToFileURL(join(root, '_build/js/debug/build/connectors/duckdb/conformance/conformance.js')).href);
+  const moon: ConformanceRuntime = await import(await duckDBDebugConformanceUrl());
   // Reuse the engine's adopted fixed contract fixture, not an unadmitted newer
   // registry or expected values derived from execution output.
   const residualContracts = await pinnedEngineContracts(root);
