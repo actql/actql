@@ -269,6 +269,44 @@ pub fn open_source_inputs_dag(
 }
 
 ///|
+/// Whole Source read ports are bound by the selected task before Compute.
+pub fn open_pending_source_inputs_dag(
+  graph : CheckedDAG,
+  ledger : @resources.Ledger,
+) -> Result[CapturedDAG, RunIssue] {
+  if graph.captured_prefix_value() != 0 ||
+    graph.source_free_root_value() ||
+    graph.supplied_slots_count() == 0 ||
+    graph_program_has_effects(graph) {
+    return Err(UnsupportedGraph)
+  }
+  open_checked_dag(graph, [], ledger, [], pending_source_inputs=true)
+}
+
+///|
+/// Bind a whole Source while its receiving task owns the acquisition phase.
+pub fn complete_captured_source_input(
+  run : CapturedDAG,
+  task : Int32,
+  source : @query.CapturedInputSource,
+) -> Result[Unit, RunIssue] {
+  guard next_captured_task(run) == Some(task) &&
+    run.managed_selections[task] is None &&
+    @query.captured_source_ordered_result(source) is None &&
+    source_input_original_read(run.graph, source) is Some((slot, read)) &&
+    slot.consumer == task &&
+    run.supplied_reads[task][slot.input] is None &&
+    run.supplied[task][slot.input] is None &&
+    next_captured_task(run) == Some(task) &&
+    run.managed_selections[task] is None else {
+    return Err(ForeignCapture)
+  }
+  retain_captured_original_supplied_read(run, task, slot.input, read)
+  run.generation += 1
+  Ok(())
+}
+
+///|
 /// The live root has the same original supplied input, not an equal row wire.
 pub fn source_input_dag_matches_read(
   run : CapturedDAG,
@@ -733,6 +771,7 @@ fn open_checked_dag(
   retained_source_tasks~ : Array[(Int32, @execution.CompletedOutput)] = [],
   deferred_keyed~ : (Int32, Int32)? = None,
   pending_acquisitions~ : Bool = false,
+  pending_source_inputs~ : Bool = false,
 ) -> Result[CapturedDAG, RunIssue] {
   let count = graph.owners_count()
   if count == 0 {
@@ -877,7 +916,8 @@ fn open_checked_dag(
     .unwrap_or(false) {
     return Err(UnsupportedGraph)
   }
-  if supplied.length() + supplied_reads.length() != graph.supplied_slots_count() {
+  if !pending_source_inputs &&
+    supplied.length() + supplied_reads.length() != graph.supplied_slots_count() {
     return Err(UnsupportedGraph)
   }
   let supplied_inputs : Array[Array[@execution.CapturedRows?]] = Array::makei(
@@ -2845,35 +2885,44 @@ fn source_inputs_original_reads(
   let reads = []
   let seen : Array[(Int32, Int32)] = []
   for source in sources {
-    guard @query.captured_source_original_input_read(source) is Some(read) else {
-      return Err(ForeignCapture)
-    }
-    let mut selected = None
-    for slot in graph.supplied_slots_iter() {
-      let owner = graph.owners_at(slot.consumer).unwrap()
-      if @query.captured_source_matches(
-          source,
-          @checked.source_identity(graph.program_value()),
-          owner,
-        ) &&
-        @execution.supplied_relation_read_matches_input(
-          read,
-          owner,
-          slot.source_input,
-        ) {
-        if selected is Some(_) {
-          return Err(ForeignCapture)
-        }
-        selected = Some(slot)
-      }
-    }
-    guard selected is Some(slot) && !seen.contains((slot.consumer, slot.input)) else {
+    guard source_input_original_read(graph, source) is Some((slot, read)) &&
+      !seen.contains((slot.consumer, slot.input)) else {
       return Err(ForeignCapture)
     }
     seen.push((slot.consumer, slot.input))
     reads.push((slot.consumer, slot.input, read))
   }
   Ok((reads, seen))
+}
+
+///|
+fn source_input_original_read(
+  graph : CheckedDAG,
+  source : @query.CapturedInputSource,
+) -> (LocalInputSlot, @execution.SuppliedRelationRead)? {
+  guard @query.captured_source_original_input_read(source) is Some(read) else {
+    return None
+  }
+  let mut selected = None
+  for slot in graph.supplied_slots_iter() {
+    let owner = graph.owners_at(slot.consumer).unwrap()
+    if @query.captured_source_matches(
+        source,
+        @checked.source_identity(graph.program_value()),
+        owner,
+      ) &&
+      @execution.supplied_relation_read_matches_input(
+        read,
+        owner,
+        slot.source_input,
+      ) {
+      if selected is Some(_) {
+        return None
+      }
+      selected = Some((slot, read))
+    }
+  }
+  selected
 }
 
 ///|

@@ -37,29 +37,15 @@ pub fn[Output] open_local_cooperative_task_scope(
         Some({
           index,
           start_original: () => {
-            let issued = Ref(false)
             Ok(
-              Some({
-                advance_compute_original: _ => {
-                  if issued.val {
-                    return Ok(ComputeFinished)
-                  }
-                  issued.val = true
+              Some(
+                local_cooperative_task(run, index, current, refuse, () => {
                   match execute_immediate {
-                    Some(run) => Ok(ComputePhysical(() => run(index)))
-                    None => Ok(ComputeWaitIo(() => execute(index)))
+                    Some(call) => ComputePhysical(() => call(index))
+                    None => ComputeWaitIo(() => execute(index))
                   }
-                },
-                finalization: None,
-                complete_original: () => {
-                  if !@strategy.captured_task_completed(run, index) {
-                    return Err(refuse(UnsupportedGraph))
-                  }
-                  Ok(())
-                },
-                current,
-                refuse,
-              }),
+                }),
+              ),
             )
           },
         }),
@@ -75,5 +61,34 @@ pub fn[Output] open_local_cooperative_task_scope(
     },
     finish_original: () => Ok(finish()),
     refuse_original: refuse,
+  }
+}
+
+///|
+fn local_cooperative_task(
+  run : @strategy.CapturedDAG,
+  index : Int32,
+  current : () -> Bool,
+  refuse : (LocalValuesExecutionIssue) -> LocalValuesExecutionFailure,
+  physical : () -> LocalValuesComputeTurn,
+) -> LocalValuesPreparedTask {
+  let issued = Ref(false)
+  {
+    advance_compute_original: _ => {
+      if issued.val {
+        return Ok(ComputeFinished)
+      }
+      issued.val = true
+      Ok(physical())
+    },
+    finalization: None,
+    complete_original: () => {
+      if !@strategy.captured_task_completed(run, index) {
+        return Err(refuse(UnsupportedGraph))
+      }
+      Ok(())
+    },
+    current,
+    refuse,
   }
 }

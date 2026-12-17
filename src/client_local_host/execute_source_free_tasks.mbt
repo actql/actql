@@ -445,6 +445,70 @@ fn execute_local_tasks_guarded(
 }
 
 ///|
+/// The common task scope selects both the acquisition and the Compute that
+/// can consume it. The installed physical port receives only that occurrence.
+pub fn execute_installed_pending_source_tasks_guarded(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
+  require_current : () -> Bool,
+  acquire : (Int32, Int32) -> Result[Unit, LocalValuesExecutionIssue],
+  cleanup_ready~ : (() -> Bool)? = None,
+  on_first_compute_yield~ : (() -> Unit)? = None,
+) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(setup),
+  )
+  guard owner.captured_preparation is Some(plan) &&
+    physical_equal(plan.prepared, prepared) &&
+    physical_equal(plan.request, request) &&
+    owner.source_free_captured is Some(original) &&
+    physical_equal(original, run) &&
+    physical_equal(plan.graph, @strategy.captured_dag_graph(run)) else {
+    return Err(failed_local_values_execution(UnsupportedGraph))
+  }
+  let whole = !plan.whole_sources.is_empty()
+  let prepare_whole_task = if whole {
+    guard plan.direct_occurrences is Some(direct) else {
+      return Err(failed_local_values_execution(UnsupportedGraph))
+    }
+    Some(fn(task, _) {
+      for occurrence in 0..<plan.whole_sources.length() {
+        if @publication_host.client_direct_acquisition_occurrence_at(
+            direct, occurrence,
+          )
+          is Some((_, _, receiving_task)) &&
+          receiving_task == task {
+          match acquire(task, occurrence) {
+            Ok(_) => ()
+            Err(issue) => return Err(issue)
+          }
+        }
+      }
+      Ok(())
+    })
+  } else {
+    None
+  }
+  prepare_local_tasks_guarded(
+    setup,
+    finalization_quantum,
+    max_finalization_rounds,
+    require_current,
+    first=@strategy.graph_captured_prefix(plan.graph),
+    whole_source=if whole { Some(plan) } else { None },
+    captured_source=if whole { None } else { Some(plan) },
+    acquire_prefix=if whole { None } else { Some(task => acquire(task, task)) },
+    cleanup_ready~,
+    on_first_compute_yield~,
+    prepare_whole_task~,
+  ).bind(drive_local_task_execution_scope)
+}
+
+///|
 /// The original task table stays live across advances and Result selection.
 struct LocalValuesTaskExecutionScope[Output] {
   run : @strategy.CapturedDAG
@@ -575,6 +639,7 @@ fn prepare_local_tasks_guarded(
   whole_source~ : ClientInstalledManagedCapturePlan? = None,
   on_first_compute_yield~ : (() -> Unit)? = None,
   captured_source~ : ClientInstalledManagedCapturePlan? = None,
+  acquire_prefix~ : ((Int32) -> Result[Unit, LocalValuesExecutionIssue])? = None,
   prepare_whole_task~ : ((Int32, LocalWholeTaskPreparation) -> Result[
     Unit,
     LocalValuesExecutionIssue,
@@ -631,6 +696,7 @@ fn prepare_local_tasks_guarded(
   // Only the original Whole Plan entrance above supplies this private binding.
   // The public Source-free entry still has no such input or purpose switch.
   let supplied_whole = whole_source is Some(_)
+  let first_pending = if acquire_prefix is Some(_) { 0 } else { first }
   if @strategy.graph_captured_prefix(graph) != first ||
     (
       !continuation &&
@@ -641,7 +707,7 @@ fn prepare_local_tasks_guarded(
           !@strategy.graph_source_free_inputs_complete(graph)
         ) ||
         @strategy.graph_program_has_effects(graph) ||
-        @strategy.next_captured_task(run) != Some(first)
+        @strategy.next_captured_task(run) != Some(first_pending)
       )
     ) {
     return Err(reject(UnsupportedGraph))
@@ -994,13 +1060,28 @@ fn prepare_local_tasks_guarded(
   }
   Ok({
     run,
-    first,
+    first: first_pending,
     count,
     prepare_original: expected => {
       if !current() {
         return Err(reject(Fenced))
       }
       match expected {
+        Some(index) if index < first && acquire_prefix is Some(acquire) =>
+          Ok(
+            Some({
+              index,
+              start_original: () => {
+                Ok(
+                  Some(
+                    local_cooperative_task(run, index, current, reject, () => {
+                      ComputePhysical(() => acquire(index))
+                    }),
+                  ),
+                )
+              },
+            }),
+          )
         Some(index) =>
           Ok(Some({ index, start_original: () => start_original(expected), }))
         None if continuation => Ok(None)

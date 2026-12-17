@@ -660,8 +660,29 @@ pub fn open_installed_managed_capture_host(
     value,
     prepared,
     request,
-    sources.copy(),
+    Some(sources.copy()),
   )
+}
+
+///|
+/// Bind the original plan before the physical providers start its Source tasks.
+pub fn open_installed_managed_pending_capture_host(
+  value : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+) -> (
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @strategy.CapturedDAG,
+  Array[@execution.GeneratedSequence],
+) raise ClientInstalledCaptureHostIssue {
+  if value.source_free_opening || value.source_free_captured is Some(_) {
+    raise Managed(AlreadyBound)
+  }
+  value.source_free_opening = true
+  defer {
+    value.source_free_opening = false
+  }
+  open_installed_managed_capture_host_owned(value, prepared, request, None)
 }
 
 ///|
@@ -669,13 +690,14 @@ fn open_installed_managed_capture_host_owned(
   value : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
-  sources : Array[@query.CapturedInputSource],
+  sources : Array[@query.CapturedInputSource]?,
 ) -> (
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @strategy.CapturedDAG,
   Array[@execution.GeneratedSequence],
 ) raise ClientInstalledCaptureHostIssue {
   guard value.captured_preparation is Some(plan) &&
+    plan.configuration is Some(_) &&
     physical_equal(plan.prepared, prepared) &&
     physical_equal(plan.request, request) else {
     raise Managed(ForeignOriginal)
@@ -687,7 +709,7 @@ fn open_installed_managed_capture_host_owned(
     @strategy.graph_captured_prefix(graph)
   }
   if first < 1 ||
-    sources.length() != first ||
+    (sources is Some(captured) && captured.length() != first) ||
     !client_local_capacity_plan_matches(
       plan.capacity_plan,
       plan.compute_sequences,
@@ -699,30 +721,59 @@ fn open_installed_managed_capture_host_owned(
     Err(issue) => raise Managed(issue)
     Ok(ledger) => ledger
   }
-  let opened = if !plan.whole_sources.is_empty() {
-    for index, source in plan.whole_sources {
-      if !@query.captured_source_matches_input_acquisition(
-          sources[index],
-          source.original,
-        ) {
-        raise Managed(ForeignOriginal)
+  let opened = match sources {
+    None if !plan.whole_sources.is_empty() =>
+      @strategy.open_pending_source_inputs_dag(graph, ledger)
+    None =>
+      @strategy.open_multi_captured_dag(
+        graph,
+        [],
+        ledger,
+        pending_acquisitions=true,
+      )
+    Some(captured) if !plan.whole_sources.is_empty() => {
+      for index, source in plan.whole_sources {
+        if !@query.captured_source_matches_input_acquisition(
+            captured[index],
+            source.original,
+          ) {
+          raise Managed(ForeignOriginal)
+        }
       }
+      @strategy.open_source_inputs_dag(graph, captured, ledger)
     }
-    @strategy.open_source_inputs_dag(graph, sources, ledger)
-  } else if first == 1 {
-    @strategy.open_captured_dag(graph, sources[0], ledger)
-  } else {
-    @strategy.open_multi_captured_dag(
-      graph,
-      Array::makei(first, index => (index, sources[index])),
-      ledger,
-    )
+    Some([capture]) => @strategy.open_captured_dag(graph, capture, ledger)
+    Some(captured) =>
+      @strategy.open_multi_captured_dag(
+        graph,
+        Array::makei(first, index => (index, captured[index])),
+        ledger,
+      )
   }
   let run = match opened {
     Err(issue) => raise Run(issue)
     Ok(run) => run
   }
   bind_retained_installed_capture_host(value, plan, ledger, run)
+}
+
+///|
+/// Attach only the acquisition belonging to this retained Whole Plan and task.
+pub fn complete_installed_whole_source_input(
+  owner : ClientInstalledManagedRun,
+  run : @strategy.CapturedDAG,
+  task : Int32,
+  occurrence : Int32,
+  source : @query.CapturedInputSource,
+) -> Result[Unit, @strategy.RunIssue] {
+  guard owner.captured_preparation is Some(plan) &&
+    owner.source_free_captured is Some(original) &&
+    physical_equal(original, run) &&
+    plan.whole_sources.get(occurrence) is Some(input) &&
+    @query.captured_source_matches_input_acquisition(source, input.original) else {
+    return Err(ForeignCapture)
+  }
+  @strategy.complete_captured_source_input(run, task, source)
 }
 
 ///|
