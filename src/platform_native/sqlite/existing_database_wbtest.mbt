@@ -13,6 +13,39 @@ fn existing_database_fixture() -> (Library, @filesystem.Root, String) {
 extern "C" fn test_drop_capacity(database : LegacyDatabase) -> Bool = "actql_native_sqlite_test_drop_capacity"
 
 ///|
+test "Native legacy name inventory installs the original triggers in one Write" {
+  let (library, _, root) = existing_database_fixture()
+  let database = library
+    .open_database(root + "/name-inventory.sqlite3", 1024L)
+    .unwrap()
+  defer database.close_checked().unwrap()
+  database.begin_immediate().unwrap()
+  database.insert("client_submission_name_custody", "issued", b"0").unwrap()
+  |> ignore
+  database.insert("client_submission_name_custody", "retained", b"0").unwrap()
+  |> ignore
+  assert_true(database.install_legacy_submitted_name_schema())
+  assert_eq(database.submitted_name_schema(), 1)
+  let revision = database
+    .insert("client_submission_names", "named", b"original")
+    .unwrap()
+  assert_eq(database.submitted_name_census(), 1L)
+  assert_eq(
+    database.read("client_submission_name_custody", "retained").unwrap().body,
+    b"1",
+  )
+  database
+  .remove_exact("client_submission_names", "named", revision, b"original")
+  .unwrap()
+  assert_eq(database.submitted_name_census(), 0L)
+  assert_eq(
+    database.read("client_submission_name_custody", "retained").unwrap().body,
+    b"0",
+  )
+  database.commit().unwrap()
+}
+
+///|
 test "Native existing journal open refuses lost schema without repair" {
   let (library, _, path) = existing_database_fixture()
   let selected = path + "/existing-schema-lost.sqlite3"

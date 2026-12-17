@@ -105,8 +105,7 @@ int32_t actql_native_client_submission_name_install(
   int finalized = database->library->finalize(statement);
   if (!original || code != SQLITE_DONE || finalized != SQLITE_OK) return 0;
   return actql_exec(database, ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_INSERT_TRIGGER_DDL) == SQLITE_OK &&
-    actql_exec(database, ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_DELETE_TRIGGER_DDL) == SQLITE_OK &&
-    actql_native_client_submission_name_schema(database) == 1;
+    actql_exec(database, ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_DELETE_TRIGGER_DDL) == SQLITE_OK;
 }
 
 /* Faults apply only to the exact caller-owned diagnostic Database. */

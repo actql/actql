@@ -83,7 +83,7 @@ fn install_bootstrap_submission_name_schema(
   access : NativeClientJournalBootstrapAccess?,
 ) -> Bool {
   match access {
-    None => submission_name_install_ffi(database)
+    None => database.install_legacy_submitted_name_schema()
     Some(original) =>
       physical_equal(database, original.reads.database) &&
       (original.install_names)()

@@ -15,7 +15,7 @@ fn named_test_setup(
     guard setup.0.legacy_sqlite_original() is None else {
       abort("a fixed Journal exposed a legacy SQLite handle")
     }
-    setup.0.pinned_submitted_name_schema() is Some(Ok(1))
+    setup.0.submitted_name_schema() == 1
   } else {
     install_bootstrap_submission_name_schema(setup.0, None)
   }
@@ -794,7 +794,7 @@ test "Native legacy issued-only name extension cannot initialize or replace miss
     database.read("client_submission_name_custody", "retained")
     is Err(@sqlite.NotFound),
   )
-  assert_eq(submission_name_schema_ffi(database), 0)
+  assert_eq(database.submitted_name_schema(), 0)
   database.close_checked().unwrap()
 }
 

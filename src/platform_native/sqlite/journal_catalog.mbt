@@ -1,17 +1,38 @@
 ///|
-pub fn Database::pinned_submitted_name_schema(
-  self : Database,
-) -> Result[Int32, NativeSqliteIssue]? {
-  guard self is Pinned(journal) else { return None }
-  Some((journal.connection.observe_schema)(@host.SubmittedNameSchema))
+/// Only the legacy provider installs its extension in the existing bootstrap
+/// Write. The fixed Journal installs its names with the combined catalog.
+pub fn Database::install_legacy_submitted_name_schema(self : Database) -> Bool {
+  match self {
+    Legacy(database) if legacy_submission_name_install is Some(install) =>
+      install(database)
+    _ => false
+  }
 }
 
 ///|
-pub fn Database::pinned_submitted_name_census(
-  self : Database,
-) -> Result[Int64, NativeSqliteIssue]? {
-  guard self is Pinned(journal) else { return None }
-  Some((journal.connection.submitted_name_census)())
+/// Observe the original catalog's exact trigger definitions.
+pub fn Database::submitted_name_schema(self : Database) -> Int32 {
+  match self {
+    Pinned(journal) =>
+      (journal.connection.observe_schema)(@host.SubmittedNameSchema).unwrap_or(
+        -1,
+      )
+    Legacy(database) if legacy_submission_name_schema is Some(observe) =>
+      observe(database)
+    _ => -1
+  }
+}
+
+///|
+/// Observe the actual original index count in the caller's bounded audit.
+pub fn Database::submitted_name_census(self : Database) -> Int64 {
+  match self {
+    Pinned(journal) =>
+      (journal.connection.submitted_name_census)().unwrap_or(-1L)
+    Legacy(database) if legacy_submission_name_census is Some(observe) =>
+      observe(database)
+    _ => -1L
+  }
 }
 
 ///|

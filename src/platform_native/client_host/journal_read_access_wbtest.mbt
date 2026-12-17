@@ -48,11 +48,11 @@ fn journal_test_read_access(
     },
     schema: () => {
       calls.push("schema")
-      submission_name_schema_ffi(database)
+      database.submitted_name_schema()
     },
     _observed_census: () => {
       calls.push("census")
-      submission_name_census_ffi(database)
+      database.submitted_name_census()
     },
     transaction: operation => {
       calls.push(
@@ -375,7 +375,7 @@ fn read_client_submission_name_census(
   reads : NativeClientJournalReadAccess?,
 ) -> Int64 {
   match reads {
-    None => submission_name_census_ffi(database)
+    None => database.submitted_name_census()
     Some(original) =>
       if physical_equal(database, original.database) {
         (original._observed_census)()

@@ -422,7 +422,7 @@ fn NativeLocalJournalReadQueries::access(
       ).unwrap_or(-1)
     },
     _observed_census: () => {
-      self.query(() => submission_name_census_ffi(self.database)).unwrap_or(-1L)
+      self.query(() => self.database.submitted_name_census()).unwrap_or(-1L)
     },
     transaction: operation => self.transaction_with_stamped_write(operation),
   }
