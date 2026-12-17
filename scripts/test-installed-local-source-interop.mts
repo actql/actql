@@ -94,7 +94,7 @@ async function fixture(name: string, repeatedSourceAttempts?: number) {
   } else {
     // A second consumer of the left capture can run independently of the
     // two-input JOIN and SORT. Retain both so neither task can be skipped.
-    const branch = {
+    const branch: (typeof selected.program.stages)[number] = {
       id: 'filter_left',
       inputs: {input: {result: {stage: 'left', result: 'rows'}}},
       steps: [{filter: 'id > 0', as: 'kept'}, {select: ['id', 'amount'], as: 'projected'}],
