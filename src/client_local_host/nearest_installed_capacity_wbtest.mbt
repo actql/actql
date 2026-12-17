@@ -237,15 +237,38 @@ fn nearest_failed_capture_fixture(
     )
     assert_eq(@resources.ledger_usage(ledger), usage)
     assert_eq(@strategy.captured_dag_generation(dag), 0)
-    for task in 0..<2 {
-      assert_eq(@strategy.next_captured_task(dag), Some(task))
+    // Exercise the product scheduler. Refuse the first consumer so this
+    // test cannot turn a captured input into an implicit Compute success.
+    let calls : Array[Int32] = []
+    let issue_task : (Int32) -> Result[Unit, LocalValuesExecutionIssue] = task => {
+      calls.push(task)
+      if task == 2 {
+        return Err(MissingOutput)
+      }
+      guard task >= 0 && task < 2 else { return Err(UnsupportedGraph) }
       @strategy.complete_captured_acquisition(
         dag,
         task,
         sources[task].1,
         holdings[task],
         release_confirmed=confirmed,
-      ).unwrap()
+      ).map_err(_ => UnsupportedGraph)
+    }
+    let scope = open_local_cooperative_task_scope(
+      dag,
+      () => true,
+      _ => abort("unexpected second dispatch"),
+      () => (),
+      () => true,
+      execute_immediate=issue_task,
+    )
+    guard drive_local_task_execution_scope(scope) is Err(failure) else {
+      fail("the first consumer did not refuse")
+    }
+    assert_true(local_values_execution_failure_issue(failure) is MissingOutput)
+    assert_true(retry_local_values_execution_failure_cleanup(failure))
+    assert_eq(calls, [0, 1, 2])
+    for task in 0..<2 {
       assert_true(@strategy.captured_task_completed(dag, task))
       assert_true(
         @strategy.captured_task_source_original_matches(

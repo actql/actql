@@ -174,20 +174,47 @@ test "actual metadata growth exhaustion preserves the same Run attempt and clean
   let graph = @strategy.captured_dag_graph(run)
   let last = @strategy.graph_result_task(graph, 0).unwrap()
   let blocker : Ref[@resources.CapacityReservation?] = Ref(None)
-  let result = execute_source_free_local_tasks_guarded(setup, 64, 100000, fn() {
-    let usage = @resources.ledger_usage(ledger)
-    if blocker.val is None && usage.attempts == last + 1 {
-      // Leave the selected provider's already-reserved workspace untouched,
-      // but exhaust the SAME Ledger before Result metadata growth starts.
-      blocker.val = Some(
-        @resources.reserve_capacity(
-          ledger,
-          0L,
-          limits.execution_bytes - usage.reserved_execution_bytes,
-        ).unwrap(),
+  // A currentness observation can occur between Compute slices. Inject
+  // exhaustion only at the boundary this test exercises, after Compute.
+  let scope = open_source_free_local_tasks_guarded(setup, 64, 100000, () => true).unwrap()
+  let result = drive_local_task_execution_scope({
+    ..scope,
+    prepare_original: index => {
+      let prepared_task = (scope.prepare_original)(index)
+      guard prepared_task is Ok(Some(plan)) && plan.index == last else {
+        return prepared_task
+      }
+      Ok(
+        Some({
+          ..plan,
+          start_original: () => {
+            let started = (plan.start_original)()
+            guard started is Ok(Some(task)) && task.finalization is Some(work) else {
+              return started
+            }
+            Ok(
+              Some({
+                ..task,
+                finalization: Some({
+                  ..work,
+                  prepare: () => {
+                    let usage = @resources.ledger_usage(ledger)
+                    blocker.val = Some(
+                      @resources.reserve_capacity(
+                        ledger,
+                        0L,
+                        limits.execution_bytes - usage.reserved_execution_bytes,
+                      ).unwrap(),
+                    )
+                    (work.prepare)()
+                  },
+                }),
+              }),
+            )
+          },
+        }),
       )
-    }
-    true
+    },
   })
   assert_true(blocker.val is Some(_))
   guard result is Err(failure) else { fail("exhausted metadata completed") }
@@ -462,5 +489,54 @@ test "metadata quote distinguishes required failure absent role and genuine zero
       [],
       100,
     ),
+  )
+}
+
+///|
+test "exhaustion during a compute slice preserves the original capacity diagnosis" {
+  let prepared = metadata_capacity_array_prepared(10000000)
+  let (setup, ledger, limits) = metadata_capacity_host(prepared)
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(setup),
+  )
+  let graph = @strategy.captured_dag_graph(run)
+  let last = @strategy.graph_result_task(graph, 0).unwrap()
+  let blocker : Ref[@resources.CapacityReservation?] = Ref(None)
+  let result = execute_source_free_local_tasks_guarded(setup, 64, 100000, fn() {
+    let usage = @resources.ledger_usage(ledger)
+    if blocker.val is None && usage.attempts == last + 1 {
+      // With a cooperative driver this observation can precede the end
+      // of Compute, before the Result metadata preparation boundary.
+      blocker.val = Some(
+        @resources.reserve_capacity(
+          ledger,
+          0L,
+          limits.execution_bytes - usage.reserved_execution_bytes,
+        ).unwrap(),
+      )
+    }
+    true
+  })
+  assert_true(blocker.val is Some(_))
+  guard result is Err(failure) else { fail("exhausted metadata completed") }
+  guard failure.issue
+    is Driver(ExecutionCapacityRefusal(resource, needed, available, policy)) else {
+    fail("missing compute capacity diagnosis")
+  }
+  assert_true(resource is @resources.ExecutionLimit)
+  assert_true(needed > available)
+  assert_eq(available, 0L)
+  assert_eq(policy, limits.execution_bytes)
+  assert_true(retry_local_values_execution_failure_cleanup(failure))
+  @resources.settle_capacity(ledger, blocker.val.unwrap()).unwrap()
+  let usage = @resources.ledger_usage(ledger)
+  assert_eq(usage.attempts, last + 1)
+  assert_eq(
+    (
+      usage.held_bytes,
+      usage.reserved_retention_bytes,
+      usage.reserved_execution_bytes,
+    ),
+    (0L, 0L, 0L),
   )
 }
