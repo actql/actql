@@ -7,7 +7,8 @@ fn local_host_crypto_unacquired_pair(
   {
     host,
     read,
-    sqlite,
+    sqlite: Some(sqlite),
+    sqlite_domain: sqlite.domain,
     active: None,
     sqlite_context_retired: false,
     closing: false,

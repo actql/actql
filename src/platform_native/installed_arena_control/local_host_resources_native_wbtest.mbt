@@ -72,7 +72,8 @@ test "unregistered resource pair cannot enter borrow leave or retire original cu
   let copy : InstalledArenaLocalHostResources = {
     host,
     read,
-    sqlite,
+    sqlite: Some(sqlite),
+    sqlite_domain: sqlite.domain,
     active: None,
     sqlite_context_retired: false,
     closing: false,
@@ -99,7 +100,8 @@ test "active Host phase refuses parent retirement without leaving or closing eit
   let record : InstalledArenaLocalHostResources = {
     host,
     read,
-    sqlite,
+    sqlite: Some(sqlite),
+    sqlite_domain: sqlite.domain,
     active: Some(HostRead),
     sqlite_context_retired: false,
     closing: false,
@@ -136,7 +138,8 @@ test "failed SQLite context retirement retains both originals and never closes t
   let record : InstalledArenaLocalHostResources = {
     host,
     read,
-    sqlite,
+    sqlite: Some(sqlite),
+    sqlite_domain: sqlite.domain,
     active: None,
     sqlite_context_retired: false,
     closing: false,
@@ -175,7 +178,8 @@ test "unregistered Host pair cannot claim a read through explicit or ordinary op
   let copy : InstalledArenaLocalHostResources = {
     host,
     read,
-    sqlite,
+    sqlite: Some(sqlite),
+    sqlite_domain: sqlite.domain,
     active: None,
     sqlite_context_retired: false,
     closing: false,

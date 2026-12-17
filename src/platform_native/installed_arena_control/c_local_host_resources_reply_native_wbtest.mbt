@@ -67,7 +67,8 @@ test "unknown Host resources operation tags perform no action on their original 
   let record : InstalledArenaLocalHostResources = {
     host,
     read,
-    sqlite,
+    sqlite: Some(sqlite),
+    sqlite_domain: sqlite.domain,
     active: Some(HostRead),
     sqlite_context_retired: false,
     closing: false,
@@ -128,7 +129,8 @@ test "a success-shaped nonclose reply or absent original is never a cleanup ACK"
   let record : InstalledArenaLocalHostResources = {
     host,
     read,
-    sqlite,
+    sqlite: Some(sqlite),
+    sqlite_domain: sqlite.domain,
     active: None,
     sqlite_context_retired: false,
     closing: false,
@@ -157,7 +159,8 @@ test "foreign cleanup reply preserves its exact unregistered pair without touchi
   let record : InstalledArenaLocalHostResources = {
     host,
     read,
-    sqlite,
+    sqlite: Some(sqlite),
+    sqlite_domain: sqlite.domain,
     active: None,
     sqlite_context_retired: false,
     closing: false,

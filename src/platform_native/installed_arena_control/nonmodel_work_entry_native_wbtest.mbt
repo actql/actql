@@ -37,7 +37,8 @@ fn nonmodel_entry_negative_carrier(
   let pair : InstalledArenaLocalHostResources = {
     host,
     read,
-    sqlite,
+    sqlite: Some(sqlite),
+    sqlite_domain: sqlite.domain,
     active: None,
     sqlite_context_retired: false,
     closing: false,
@@ -76,7 +77,8 @@ fn close_nonmodel_entry_negative_carrier(
   @resources.settle_capacity(entry.ledger, control).unwrap()
   entry.host.close_domain_retained_execution(entry.execution).unwrap()
   entry.host.close_domain_after_owner_ack(entry.execution.domain).unwrap()
-  local_host_resources_finish_pending(entry.host, entry.read, entry.pair.sqlite)
+  let sqlite = entry.pair.sqlite.unwrap()
+  local_host_resources_finish_pending(entry.host, entry.read, sqlite)
 }
 
 ///|
