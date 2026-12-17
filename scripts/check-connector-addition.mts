@@ -64,9 +64,9 @@ cpSync(join(root, 'scripts/templates'), join(isolated, 'scripts/templates'), {re
 for (const tool of ['native-cxx-link-driver.sh', 'native-sqlite-link-driver.sh', 'ar']) {
   cpSync(join(root, 'scripts', tool), join(isolated, 'scripts', tool));
 }
-// The standard Host's independent Graph oracle and its canonical JSON helper.
+// The standard Host's Graph oracle and the original runtime preparation it uses.
 const nodeFixturePaths = ['scripts/fixtures/graph-delta-application.mjs',
-  'scripts/check-canonical-json.mjs'];
+  'scripts/check-canonical-json.mjs', 'scripts/build-sdk-package.mjs', 'scripts/stage-node-runtime.mjs'];
 for (const path of nodeFixturePaths) {
   mkdirSync(dirname(join(isolated, path)), {recursive: true});
   cpSync(join(root, path), join(isolated, path));
