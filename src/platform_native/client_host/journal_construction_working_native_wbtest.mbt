@@ -2,17 +2,29 @@
 // ABI/constructor geometry only. No Library, Read, Journal or physical backing
 // is acquired by this test; the ordinary callback/custody route is separate.
 test "Native journal writer raw request follows the pinned builder capacity" {
-  let (header, unit, _, _, _) = @resources.managed_allocator_geometry().unwrap()
   let (retained, execution, raw) = journal_row_construction_working(257, 16, 2).unwrap()
   assert_eq(retained, 273L)
   assert_true(execution > retained)
-  assert_eq(raw, header + 513L * unit)
+  assert_journal_writer_raw_quote(raw, 513L)
   assert_eq(journal_row_construction_working(-1, 16, 2), None)
   assert_eq(journal_row_construction_working(257, 0, 2), None)
   // Native Int overflow falls back to the actual required capacity rather
   // than quoting a capacity that the pinned StringBuilder never constructs.
   let (_, _, large) = journal_row_construction_working(1073741825, 16, 2).unwrap()
-  assert_eq(large, header + 1073741826L * unit)
+  assert_journal_writer_raw_quote(large, 1073741826L)
+}
+
+///|
+fn assert_journal_writer_raw_quote(
+  raw : Int64,
+  utf16_slots : Int64,
+) -> Unit raise {
+  if @resources.has_managed_allocator_placement() {
+    let (header, unit, _, _, _) = @resources.managed_allocator_geometry().unwrap()
+    assert_eq(raw, header + utf16_slots * unit)
+  } else {
+    assert_eq(raw, 0L)
+  }
 }
 
 ///|
@@ -26,8 +38,7 @@ test "Native journal construction separates returned wire from simultaneous scra
   // Those complete buffers/finish String still belong to execution pricing.
   assert_true(retained < 3L * 1048576L)
   assert_true(execution > 6L * bytes.to_int64())
-  let (header, unit, _, _, _) = @resources.managed_allocator_geometry().unwrap()
-  assert_eq(raw, header + (bytes.to_int64() + 1L) * unit)
+  assert_journal_writer_raw_quote(raw, bytes.to_int64() + 1L)
 }
 
 ///|
