@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {basename, dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -9,6 +10,7 @@ import {buildSync} from 'esbuild';
 import {parse} from 'yaml';
 import {readHostBundles, generateInstallations} from './connector-node-bundles.mjs';
 import {localModuleGraphInputs} from './adapter-module-graph.mjs';
+import {stageCoreJsFixtures} from './build-sdk-package.mjs';
 import {finiteRuntimeModules} from '../adapters/workers/artifact.mjs';
 // Keep the deferred-initialization regressions in the ordinary cold-pack gate.
 import './deferred-function-runtime.test.mjs';
@@ -29,6 +31,32 @@ type RunOptions = {fail?: string; stalePayload?: string; wrapper?: string; versi
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const workspaceSdkSource = '_build/linked-workspace/js/release/build/actql/actql/client_sdk/export/export.js';
+
+test('Core JS fixtures resolve from the generated test directory to the current checkout', t => {
+  const checkout = realpathSync(mkdtempSync(join(tmpdir(), 'core-js-fixtures-')));
+  t.after(() => rmSync(checkout, {recursive: true, force: true}));
+  const backend = join(checkout, '_build', 'linked-workspace', 'js');
+  const sdk = join(checkout, workspaceSdkSource);
+  mkdirSync(dirname(sdk), {recursive: true});
+  writeFileSync(sdk, '');
+  const ordinary = 'adapters/host-node/ordinary-node-resource-runtime.cjs';
+  for (const directory of ['adapters/host-node', 'scripts', 'spec']) {
+    mkdirSync(join(checkout, directory), {recursive: true});
+  }
+  assert.throws(() => stageCoreJsFixtures(checkout, sdk), /requires the checkout TypeScript emit/u);
+  writeFileSync(join(checkout, ordinary), 'module.exports = {};');
+  stageCoreJsFixtures(checkout, sdk);
+  stageCoreJsFixtures(checkout, sdk);
+  const require = createRequire(join(backend, 'debug/test/actql/actql/client_local_host/test.js'));
+  assert.equal(require.resolve('../../../../../' + ordinary), join(checkout, ordinary));
+  for (const name of ['scripts', 'spec']) assert.equal(realpathSync(join(backend, name)), join(checkout, name));
+
+  const adapters = join(backend, 'adapters');
+  unlinkSync(adapters);
+  symlinkSync(join(checkout, 'spec'), adapters, 'dir');
+  assert.throws(() => stageCoreJsFixtures(checkout, sdk), /Foreign Core JS fixture location/u);
+  assert.equal(realpathSync(adapters), join(checkout, 'spec'));
+});
 
 test('metadata child regressions use the existing prepared Site gate with a bounded nonzero named selection', () => {
   const pkg = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as PackageManifest);

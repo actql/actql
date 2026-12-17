@@ -601,7 +601,7 @@ jobs:
           scripts/test-native-core.test.mjs
       - name: Prepare SDK runtime for Core JS host fixtures
         if: ${{ matrix.target == 'js' }}
-        run: node scripts/build-sdk-package.mjs --prepare
+        run: node scripts/build-sdk-package.mjs --prepare-core-js
       # Portable tests use the runner CPU count. Native serializes the large
       # generated C compilations to limit concurrent compiler memory pressure.
       - name: Test common core
