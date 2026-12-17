@@ -173,12 +173,13 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
     const statements = new Map<string, string[]>();
     const {host} = await loadDuckDBNativeRuntime();
     const physicalRead = host.bindCooperativeDuckDBRead(limits);
-    const readSource = (expected: string): typeof physicalRead =>
-      (path, memory, maxRows, maxBytes, read, current) => {
+    const readSource = (expected: string, beforeRead?: () => Promise<void>): typeof physicalRead =>
+      async (path, memory, maxRows, maxBytes, read, current) => {
         assert.equal(path, expected);
         readPaths.push(path);
         const issued: string[] = [];
         statements.set(path, issued);
+        if (beforeRead) await beforeRead();
         return physicalRead(path, memory, maxRows, maxBytes, command => read((statement, fields, chunk) => {
           issued.push(statement.sql);
           return command(statement, fields, chunk);
@@ -186,13 +187,33 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
       };
     const physicalCompute = host.bindCooperativeDuckDBCompute(limits);
     const run = (allowRight: boolean, nativeMilliseconds: bigint, current: () => boolean,
-      compute: typeof physicalCompute, document = program, leftPlanning = '', observeRelease?: () => Promise<boolean>) => moon.cooperativeJoinSourcesFixture(
+      compute: typeof physicalCompute, document = program, leftPlanning = '', observeRelease?: () => Promise<boolean>,
+      sourceCurrent?: () => boolean, beforeRightRead?: () => Promise<void>) => moon.cooperativeJoinSourcesFixture(
       environment, environmentCid, document, ...(contracts as unknown as ContractWires), query, evidence, left, right,
-      allowRight, nativeMilliseconds, current, readSource(left), readSource(right), compute, leftPlanning, observeRelease);
+      allowRight, nativeMilliseconds, current, readSource(left), readSource(right, beforeRightRead),
+      compute, leftPlanning, observeRelease, sourceCurrent);
     const noDuckDB = () => { throw new Error('Unexpected DuckDB compute'); };
     const denied = await run(false, 1n, () => true, noDuckDB);
     assert.equal(JSON.parse(denied), null);
     assert.deepEqual(readPaths.splice(0), [left]);
+    await t.test('authorization loss while awaiting a Source leaves its attempt unused', async () => {
+      let allowed = true;
+      const opened: unknown[] = [];
+      const create = DuckDBInstance.create;
+      const observer = t.mock.method(DuckDBInstance, 'create', function (...args: Parameters<typeof create>) {
+        opened.push(args[0]);
+        return create.call(DuckDBInstance, ...args);
+      });
+      try {
+        const refused = await run(true, 1n, () => true, noDuckDB, program, '', undefined, () => allowed, async () => {
+          await Promise.resolve();
+          allowed = false;
+        });
+        assert.deepEqual(JSON.parse(refused), {closed: true, attempts: 1, settled: true});
+        assert.deepEqual(opened, [left]);
+        assert.deepEqual(readPaths.splice(0), [left, right]);
+      } finally { observer.mock.restore(); }
+    });
     const duckdbResultQueries: string[] = [];
     let physicalCalls = 0;
     const result = await run(true, 1n, () => true, (memory, rows, bytes, charge, execute, current) => {

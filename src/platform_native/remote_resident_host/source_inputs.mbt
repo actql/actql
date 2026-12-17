@@ -399,7 +399,7 @@ fn prepare_resident_physical_source_input(
 }
 
 ///|
-fn start_resident_physical_source_input(
+fn reserve_resident_physical_source_input(
   input : ResidentPhysicalSourceInput,
   ledger : @resources.Ledger,
   may_open : () -> Bool,
@@ -424,11 +424,15 @@ fn start_resident_physical_source_input(
   if !may_open() {
     return Err((ObservationUnrecorded(AcquisitionEntered), settle))
   }
-  // Retain the attempt charge once Source I/O may have started.
-  match @resources.consume_reserved_attempt(ledger, reservation) {
-    Ok(_) => Ok(started)
-    Err(issue) => return Err((Capacity(issue), settle))
-  }
+  Ok(started)
+}
+
+///|
+// Retain the attempt charge once the authorized physical open can start.
+fn ResidentStartedSourceInput::begin(self : Self) -> Result[Unit, ResidentSourceComputeIssue] {
+  @resources.consume_reserved_attempt(self.ledger, self.reservation).map_err(
+    issue => Capacity(issue),
+  )
 }
 
 ///|
@@ -515,9 +519,12 @@ fn open_resident_physical_source_input(
     return Err((Unavailable, () => true))
   }
   let started = match
-    start_resident_physical_source_input(input, ledger, may_open) {
+    reserve_resident_physical_source_input(input, ledger, may_open) {
     Ok(value) => value
     Err(issue) => return Err(issue)
+  }
+  if started.begin() is Err(issue) {
+    return Err((issue, () => started.settle()))
   }
   if @duckdb_host.configured_capture_broad(input.setup) is Some(broad) {
     let scan = match
@@ -577,9 +584,27 @@ async fn open_resident_cooperative_source_input(
     return Err((Unavailable, () => true))
   }
   let started = match
-    start_resident_physical_source_input(input, ledger, may_open) {
+    reserve_resident_physical_source_input(input, ledger, may_open) {
     Ok(value) => value
     Err(issue) => return Err(issue)
+  }
+  let mut beginning : Result[Unit, ResidentSourceComputeIssue]? = None
+  let before_io = () => {
+    if !current() {
+      return false
+    }
+    // The port can yield while resolving the path. Its next current check
+    // runs immediately before physical open and consumes the reserved attempt.
+    if beginning is None {
+      beginning = Some(started.begin())
+    }
+    beginning is Some(Ok(_))
+  }
+  let capture_issue = (issue : @duckdb_native.CooperativeSourceFailure) => {
+    match beginning {
+      Some(Err(refusal)) => refusal
+      _ => CooperativeAcquisition(issue)
+    }
   }
   if @duckdb_host.configured_capture_broad(input.setup) is Some(broad) {
     let scan = match
@@ -588,12 +613,12 @@ async fn open_resident_cooperative_source_input(
         broad,
         occurrence,
         physical,
-        current,
+        before_io,
       ) {
       Ok(value) => value
       Err((issue, close)) =>
         return Err(
-          (CooperativeAcquisition(issue), () => close() && started.settle()),
+          (capture_issue(issue), () => close() && started.settle()),
         )
     }
     let work = match prepare_resident_broad_source(started, scan, broad) {
@@ -617,13 +642,13 @@ async fn open_resident_cooperative_source_input(
       native,
       occurrence,
       physical,
-      current,
+      before_io,
     ) {
     Ok(value) =>
       started.retain_capture(NativeReceipt(value.capture), () => {
         (value.close)() && started.settle()
       })
     Err((issue, close)) =>
-      Err((CooperativeAcquisition(issue), () => close() && started.settle()))
+      Err((capture_issue(issue), () => close() && started.settle()))
   }
 }

@@ -19,6 +19,7 @@ pub fn cooperative_join_sources_fixture(
   compute : @node_source.NodeCooperativeCompute,
   left_planning_wire : String,
   observe_release : (() -> @js_async.Promise[Bool])?,
+  source_current : (() -> Bool)?,
 ) -> @js_async.Promise[String] {
   @js_async.Promise::from_async(() => {
     let environment = @publication_host.admit_client_check_environment(
@@ -160,12 +161,16 @@ pub fn cooperative_join_sources_fixture(
       [right, source],
       plan~,
     ).unwrap()
+    let source_authorized = source_current.unwrap_or(() => true)
     let owner = @resident_host.open_resident_source_compute(
       prepared,
       installation,
       "two-local-duckdb-sources",
       inputs~,
-      authorize_source=reference => allow_right || reference != right.source_ref,
+      authorize_source=reference => {
+        (allow_right || reference != right.source_ref) &&
+        source_authorized()
+      },
       pending_acquisitions=true,
     ).unwrap()
     let run = owner.execution_graph()
@@ -215,6 +220,20 @@ pub fn cooperative_join_sources_fixture(
             abort("Source authorization refusal left unsettled physical work")
           }
           return "null"
+        }
+        Some((_, CooperativeAcquisition(SourceNotCurrent))) => {
+          let closed = owner.close()
+          let usage = owner.usage()
+          let result : Json = {
+            "closed": Json::boolean(closed),
+            "attempts": Json::number(usage.attempts.to_double()),
+            "settled": Json::boolean(
+              usage.held_bytes == 0L &&
+              usage.reserved_execution_bytes == 0L &&
+              usage.reserved_attempts == 0,
+            ),
+          }
+          return result.stringify()
         }
         Some((_, Compute(InvalidSelection))) => {
           guard owner.close() && owner.usage().held_bytes == 0L else {

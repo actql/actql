@@ -21,7 +21,7 @@ export type JoinFixtureRuntime = Readonly<{
     leftRead: ReturnType<typeof import('../cooperative-source.mjs').bindCooperativeDuckDBRead>,
     rightRead: ReturnType<typeof import('../cooperative-source.mjs').bindCooperativeDuckDBRead>,
     compute: ReturnType<typeof import('../host.mjs').bindCooperativeDuckDBCompute>, leftPlanning: string,
-    observeRelease?: () => Promise<boolean>): Promise<string>;
+    observeRelease?: () => Promise<boolean>, sourceCurrent?: () => boolean): Promise<string>;
 }>;
 export type CapturedUsage = Readonly<{
   heldBytes: bigint;
