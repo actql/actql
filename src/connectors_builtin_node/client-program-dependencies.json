@@ -101,16 +101,8 @@
       "alias": "schema"
     },
     {
-      "path": "actql/actql/pipeline_typing",
-      "alias": "pipeline"
-    },
-    {
       "path": "actql/actql/connectors/duckdb/adapter",
       "alias": "duckdb_input"
-    },
-    {
-      "path": "actql/actql/connectors/duckdb/acquisition",
-      "alias": "duckdb_query"
     }
   ]
 }

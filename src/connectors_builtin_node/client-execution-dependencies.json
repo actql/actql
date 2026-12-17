@@ -27,6 +27,10 @@
     {
       "path": "actql/actql/connectors/mock/effect",
       "alias": "mock_effect"
+    },
+    {
+      "path": "actql/actql/connectors/duckdb/acquisition",
+      "alias": "duckdb_query"
     }
   ]
 }
