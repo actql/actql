@@ -381,7 +381,8 @@ fn NativeLocalSavedEffectReview::saved_effect_store_lifetime(
     !host.journal.fenced &&
     self.capture.original_resources is Some(resources) &&
     resources.bound_journal_route(host.database) is Some(route) &&
-    resources.has_combined_journal_read(host.database, route) {
+    resources.is_active_combined_read(route) &&
+    route.native_journal_read_flight_current(host.database) {
     return self.store.journal_publication_current(host.database)
   }
   self.store.retained_data_current()

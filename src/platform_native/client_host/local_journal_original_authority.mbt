@@ -312,22 +312,41 @@ fn NativeLocalJournalOriginalResources::bound_journal_route(
 }
 
 ///|
-fn NativeLocalJournalOriginalResources::has_combined_journal_read(
+fn NativeLocalJournalOriginalResources::is_active_combined_read(
   self : Self,
-  database : @sqlite.Database,
   route : NativeLocalStoreOperation,
 ) -> Bool {
   self.store_operation is Some(active) &&
   physical_equal(active, route.receiver) &&
   active.phase == StoreRouteRead &&
   !active.cleanup &&
-  active.ready &&
+  active.ready
+}
+
+///|
+fn NativeLocalJournalOriginalResources::has_combined_journal_read(
+  self : Self,
+  database : @sqlite.Database,
+  route : NativeLocalStoreOperation,
+) -> Bool {
+  self.is_active_combined_read(route) &&
   (if database.uses_pinned_local_journal() {
     route.bridge is Some(bridge) &&
     database.matches_original_store_operation(bridge)
   } else {
-    journal_database_matches_store_receiver_ffi(database, active)
+    journal_database_matches_store_receiver_ffi(database, route.receiver)
   })
+}
+
+///|
+// Pinned operations use the shared Read phase. The Native provider also owns
+// a C flight that can be returned or reentered while the bridge stays bound.
+fn NativeLocalStoreOperation::native_journal_read_flight_current(
+  self : Self,
+  database : @sqlite.Database,
+) -> Bool {
+  database.uses_pinned_local_journal() ||
+  journal_database_matches_store_receiver_ffi(database, self.receiver)
 }
 
 ///|
@@ -343,7 +362,8 @@ fn NativeLocalJournalOriginalResources::borrow_combined_journal_queries(
     return standalone()
   }
   if self.store_operation is Some(_) {
-    guard self.has_combined_journal_read(database, route) else {
+    guard self.is_active_combined_read(route) &&
+      route.native_journal_read_flight_current(database) else {
       return Err(OriginalResourceScopePending)
     }
     return standalone()

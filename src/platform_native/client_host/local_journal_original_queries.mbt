@@ -78,7 +78,7 @@ fn[T] NativeLocalJournalReadQueries::query(
   }
   if self.database.uses_pinned_local_journal() &&
     self.original.bound_journal_route(self.database) is Some(route) &&
-    self.original.has_combined_journal_read(self.database, route) {
+    self.original.is_active_combined_read(route) {
     return Ok(query())
   }
   if !self.database.uses_pinned_local_journal() &&
