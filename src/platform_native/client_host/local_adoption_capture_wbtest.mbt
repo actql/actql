@@ -4,8 +4,8 @@ let adoption_capture_test_pending : Ref[NativeLocalAdoptionCapture?] = Ref(None)
 ///|
 fn adoption_capture_test_input(
   name : String,
+  path~ : String = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap(),
 ) -> NativeLocalExistingAdoptionInput {
-  let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   {
     parent_path: path,
     state_name: name + ".host",
@@ -220,17 +220,40 @@ test "scoped adoption capture refuses missing actual read scope without a legacy
 }
 
 ///|
+#cfg(target="native")
+fn unconfirmed_adoption_test_fixture() -> (
+  NativeLocalExistingAdoptionInput,
+  @filesystem.Root,
+) {
+  let input = adoption_capture_test_input("adoption-capture-unconfirmed")
+  (input, @filesystem.open_private_root(input.source_path).unwrap())
+}
+
+///|
+#cfg(target="js")
+fn unconfirmed_adoption_test_fixture() -> (
+  NativeLocalExistingAdoptionInput,
+  @filesystem.Root,
+) {
+  let path = create_epoch_test_directory()
+  let opener = @filesystem.managed_local_root_opener(
+    @node_filesystem.node_local_filesystem(),
+  )
+  (
+    adoption_capture_test_input("adoption-capture-unconfirmed", path~),
+    opener(path, true, 128).unwrap(),
+  )
+}
+
+///|
 // This is a synthetic missing return, with no in-flight physical call. Retain
 // the known test-owned Root until explicit test cleanup; that close is never an
 // acknowledgement of the interrupted operation represented by this capture.
 test "unconfirmed adoption retains its partial carrier without retry or cleanup acknowledgement" {
+  let (input, root) = unconfirmed_adoption_test_fixture()
   let capture = adoption_capture_test_retain(
-    prepare_native_local_existing_adoption_capture(
-      adoption_capture_test_input("adoption-capture-unconfirmed"),
-      epoch_test_crypto(),
-    ).unwrap(),
+    prepare_native_local_existing_adoption_capture(input, epoch_test_crypto()).unwrap(),
   )
-  let root = @filesystem.open_private_root(capture.input.source_path).unwrap()
   capture.original.source_root = Some(root)
   capture.opening = AdoptionOpenUnconfirmed
   assert_true(capture.open().issue() is Some(AdoptionOpeningUnconfirmed))
