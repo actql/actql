@@ -20,7 +20,7 @@ priv enum LiveChannelOperation {
 struct InstalledArenaLiveChannelReply {
   host : InstalledArenaHost
   domain : InstalledArenaDomain
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ]?
@@ -35,7 +35,7 @@ struct InstalledArenaLiveChannelReply {
 fn live_channel_unit_reply(
   operation : LiveChannelOperation,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -68,8 +68,8 @@ pub fn prepare_installed_arena_live_channel_reply(
   let (channel, issue) = match
     host.prepare_live_channel(domain, child_pid, read_fd, write_fd, nonce) {
     Err(issue) => (None, Some(issue))
-    Ok(@bootstrap.PreparedLiveChannel(value)) => (Some(value), None)
-    Ok(@bootstrap.PendingLiveChannel(value, issue)) =>
+    Ok(@bootstrap_worker.PreparedLiveChannel(value)) => (Some(value), None)
+    Ok(@bootstrap_worker.PendingLiveChannel(value, issue)) =>
       (Some(value), Some(issue))
   }
   {
@@ -95,8 +95,8 @@ pub fn prepare_installed_arena_live_channel_before_spawn_reply(
   let (channel, issue) = match
     host.prepare_live_channel_before_spawn(domain, read_fd, write_fd, nonce) {
     Err(issue) => (None, Some(issue))
-    Ok(@bootstrap.PreparedLiveChannel(value)) => (Some(value), None)
-    Ok(@bootstrap.PendingLiveChannel(value, issue)) =>
+    Ok(@bootstrap_worker.PreparedLiveChannel(value)) => (Some(value), None)
+    Ok(@bootstrap_worker.PendingLiveChannel(value, issue)) =>
       (Some(value), Some(issue))
   }
   {
@@ -115,7 +115,7 @@ pub fn prepare_installed_arena_live_channel_before_spawn_reply(
 pub fn bind_installed_arena_live_channel_child_reply(
   host : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -133,7 +133,7 @@ pub fn bind_installed_arena_live_channel_child_reply(
 pub fn bind_installed_arena_live_channel_reply(
   host : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -155,7 +155,7 @@ pub fn bind_installed_arena_live_channel_reply(
 pub fn operate_installed_arena_live_channel_reply(
   host : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -246,7 +246,7 @@ pub fn operate_installed_arena_live_channel_reply(
 pub fn report_installed_arena_live_channel_reply(
   host : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -303,7 +303,7 @@ pub fn InstalledArenaLiveChannelReply::original_domain(
 ///|
 pub fn InstalledArenaLiveChannelReply::original_channel(
   self : InstalledArenaLiveChannelReply,
-) -> @bootstrap.NativeBackedLiveChannel[
+) -> @bootstrap_worker.NativeBackedLiveChannel[
   InstalledArenaHost,
   InstalledArenaDomain,
 ]? {

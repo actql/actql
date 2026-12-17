@@ -8,6 +8,8 @@ package "actql/actql/platform_native/host_bootstrap/physical_handles"
 // Types and methods
 pub type PhysicalExtentDomain
 
+pub type PhysicalProcessRegion
+
 pub type PhysicalRegionView
 
 // Type aliases

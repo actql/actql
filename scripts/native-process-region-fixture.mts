@@ -6,7 +6,7 @@ import {join} from 'node:path';
 
 const labels = ['prepared', 'capture-refusal', 'process-channel-foreign',
   'process-channel-unstarted', 'process-channel-started', 'process-channel-pending',
-  'process-channel-read-context'];
+  'process-channel-held-owner'];
 
 type ProcessRegionOptions = {
   execute?: (command: string, args: readonly string[], options: ExecFileSyncOptionsWithStringEncoding) => string;

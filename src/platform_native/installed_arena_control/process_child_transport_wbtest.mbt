@@ -97,11 +97,13 @@ test "installed child stop request refuses unstarted and foreign originals witho
   let other = prepared_host(64L * page_bytes_ffi())
   assert_true(
     other.request_process_child_stop(fixture.domain, process)
-    is Err(@bootstrap.Domain(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal))),
+    is Err(
+      @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal)),
+    ),
   )
   assert_true(
     fixture.host.request_process_child_stop(fixture.domain, process)
-    is Err(@bootstrap.Process(@executor.InvalidConfiguration)),
+    is Err(@bootstrap_worker.Process(@executor.InvalidConfiguration)),
   )
   assert_true(process.stop is None && process.region is Some(_))
   assert_false(process.closing || process.closed)
@@ -171,7 +173,7 @@ test "installed child known failed spawn keeps its original descriptor snapshot 
   .unwrap()
   assert_true(
     fixture.host.spawn_prepared_process_child(fixture.domain, process)
-    is Err(@bootstrap.Process(@executor.SpawnFailed)),
+    is Err(@bootstrap_worker.Process(@executor.SpawnFailed)),
   )
   assert_true(
     process.holder.unwrap().child() is Err(@executor.InvalidConfiguration),
@@ -203,14 +205,16 @@ test "installed child foreign and duplicate environment refusals preserve the sa
   let other = prepared_host(64L * page_bytes_ffi())
   assert_true(
     other.prepare_process_child(fixture.domain, process, "/bin/sh", [], [])
-    is Err(@bootstrap.Domain(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal))),
+    is Err(
+      @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal)),
+    ),
   )
   assert_true(
     fixture.host.prepare_process_child(fixture.domain, process, "/bin/sh", [], [
       ("LANG", "C"),
       ("LANG", "other"),
     ])
-    is Err(@bootstrap.Process(@executor.InvalidConfiguration)),
+    is Err(@bootstrap_worker.Process(@executor.InvalidConfiguration)),
   )
   assert_false(process.closing || process.closed)
   assert_eq(

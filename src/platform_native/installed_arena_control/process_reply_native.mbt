@@ -6,7 +6,7 @@ struct InstalledArenaProcessReply {
   domain : InstalledArenaDomain
   process : InstalledArenaProcess?
   operation : Int32
-  issue : @bootstrap.NativeBackedProcessRegionIssue?
+  issue : @bootstrap_worker.NativeBackedProcessRegionIssue?
   descriptors : (Int32, Int32)?
   backing_descriptor : Int32
   stop_observation : Int32
@@ -92,7 +92,10 @@ pub fn operate_installed_arena_process_reply(
           Ok(())
         }
       }
-    _ => Err(@bootstrap.Domain(@bootstrap.Bootstrap(@bootstrap.Unavailable)))
+    _ =>
+      Err(
+        @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.Unavailable)),
+      )
   }
   {
     host: process.domain.host,
@@ -134,7 +137,7 @@ pub fn InstalledArenaProcessReply::original_process(
 ///|
 pub fn InstalledArenaProcessReply::original_channel(
   self : InstalledArenaProcessReply,
-) -> @bootstrap.NativeBackedLiveChannel[
+) -> @bootstrap_worker.NativeBackedLiveChannel[
   InstalledArenaHost,
   InstalledArenaDomain,
 ]? {
@@ -167,12 +170,12 @@ pub fn InstalledArenaProcessReply::issue_family(
 ) -> Int32 {
   match self.issue {
     None => 0
-    Some(@bootstrap.Domain(@bootstrap.Bootstrap(issue))) =>
+    Some(@bootstrap_worker.Domain(@bootstrap.Bootstrap(issue))) =>
       installed_arena_issue_family(Some(issue))
-    Some(@bootstrap.Domain(@bootstrap.Accounting(_))) => 8
-    Some(@bootstrap.Process(_)) => 9
-    Some(@bootstrap.OriginalChild(@resources.Unknown)) => 10
-    Some(@bootstrap.OriginalChild(_)) => 11
+    Some(@bootstrap_worker.Domain(@bootstrap.Accounting(_))) => 8
+    Some(@bootstrap_worker.Process(_)) => 9
+    Some(@bootstrap_worker.OriginalChild(@resources.Unknown)) => 10
+    Some(@bootstrap_worker.OriginalChild(_)) => 11
   }
 }
 
@@ -319,7 +322,7 @@ pub fn prepare_installed_arena_process_child_bytes_reply(
             domain, process, executable, arguments, environment,
           )
         }
-        _ => Err(@bootstrap.Process(@executor.InvalidConfiguration))
+        _ => Err(@bootstrap_worker.Process(@executor.InvalidConfiguration))
       }
   }
   {

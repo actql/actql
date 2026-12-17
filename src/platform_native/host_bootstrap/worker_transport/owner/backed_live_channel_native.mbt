@@ -5,6 +5,7 @@ struct NativeBackedLiveChannel[T, C] {
   owner : NativeHostBootstrap[T]
   domain : NativeBackedExecutionDomain[T, C]
   child : C
+  scope : BackedWorkerDomain[T, C]
   nonce : Int64
   loan_identity : Ref[Unit]
   mut process_region : NativeBackedProcessRegion[T, C]?
@@ -38,8 +39,8 @@ pub(all) enum NativeBackedLiveChannelAcquisition[T, C] {
 /// The caller supplies its actual already-spawned child and borrowed pipe pair;
 /// PID/FD/nonce DATA alone cannot construct the original Host/domain/ticket.
 /// Capture creates no descriptors and supplies neither launch nor VM permission.
-pub fn[T, C] NativeHostBootstrap::prepare_backed_live_channel(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] prepare_backed_live_channel(
+  host : NativeHostBootstrap[T],
   original : T,
   domain : NativeBackedExecutionDomain[T, C],
   child : C,
@@ -51,7 +52,8 @@ pub fn[T, C] NativeHostBootstrap::prepare_backed_live_channel(
   NativeBackedLiveChannelAcquisition[T, C],
   NativeBackedExecutionIssue,
 ] {
-  self.capture_backed_live_channel(
+  capture_backed_live_channel(
+    host,
     original,
     domain,
     child,
@@ -67,8 +69,8 @@ pub fn[T, C] NativeHostBootstrap::prepare_backed_live_channel(
 /// spawn. Complete process/FD/control funding remains a separate requirement.
 /// Preparation issues no child/VM/launch/Source/Model authority. Missing pipes
 /// refuse with the same pending carrier; no descriptor is opened or duplicated.
-pub fn[T, C] NativeHostBootstrap::prepare_backed_live_channel_before_spawn(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] prepare_backed_live_channel_before_spawn(
+  host : NativeHostBootstrap[T],
   original : T,
   domain : NativeBackedExecutionDomain[T, C],
   child : C,
@@ -79,7 +81,8 @@ pub fn[T, C] NativeHostBootstrap::prepare_backed_live_channel_before_spawn(
   NativeBackedLiveChannelAcquisition[T, C],
   NativeBackedExecutionIssue,
 ] {
-  self.capture_backed_live_channel(
+  capture_backed_live_channel(
+    host,
     original,
     domain,
     child,
@@ -91,8 +94,8 @@ pub fn[T, C] NativeHostBootstrap::prepare_backed_live_channel_before_spawn(
 }
 
 ///|
-fn[T, C] NativeHostBootstrap::capture_backed_live_channel(
-  self : NativeHostBootstrap[T],
+fn[T, C] capture_backed_live_channel(
+  host : NativeHostBootstrap[T],
   original : T,
   domain : NativeBackedExecutionDomain[T, C],
   child : C,
@@ -104,20 +107,15 @@ fn[T, C] NativeHostBootstrap::capture_backed_live_channel(
   NativeBackedLiveChannelAcquisition[T, C],
   NativeBackedExecutionIssue,
 ] {
-  match self.require_domain_current(original, domain, child) {
+  let scope = match host.original_worker_domain(original, domain, child) {
     Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  if !domain.transferred {
-    return Err(Bootstrap(Unavailable))
-  }
-  if domain.channel_loan.val is Some(_) || domain.read_use is Some(_) {
-    return Err(Bootstrap(AlreadyConsumed))
+    Ok(scope) => scope
   }
   let record : NativeBackedLiveChannel[T, C] = {
-    owner: self,
+    owner: host,
     domain,
     child,
+    scope,
     nonce,
     loan_identity: Ref(()),
     process_region: None,
@@ -137,22 +135,21 @@ fn[T, C] NativeHostBootstrap::capture_backed_live_channel(
     retired: false,
   }
   // Existing domain custody precedes any fallible physical or access capture.
-  domain.channel_loan.val = Some(Some(() => record.loan_identity))
+  match scope.retain_channel(() => record.loan_identity) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  guard scope.physical_backing() is Some((_, physical_domain)) else {
+    return Ok(PendingLiveChannel(record, Bootstrap(Unavailable)))
+  }
   let physical = match child_pid {
     Some(pid) =>
       @worker_transport.capture_live_channel_ffi(
-        domain.physical.unwrap(),
-        pid,
-        read_fd,
-        write_fd,
-        nonce,
+        physical_domain, pid, read_fd, write_fd, nonce,
       )
     None =>
       @worker_transport.prepare_live_channel_ffi(
-        domain.physical.unwrap(),
-        read_fd,
-        write_fd,
-        nonce,
+        physical_domain, read_fd, write_fd, nonce,
       )
   }
   record.physical = Some(physical)
@@ -160,7 +157,7 @@ fn[T, C] NativeHostBootstrap::capture_backed_live_channel(
   if status != 0 {
     return Ok(PendingLiveChannel(record, Bootstrap(Physical(status))))
   }
-  match self.prepare_backed_live_child(original, domain, child, record) {
+  match host.prepare_backed_live_child(original, domain, child, record) {
     Err(issue) => Ok(PendingLiveChannel(record, issue))
     Ok(LiveChildPending(live, issue)) => {
       record.live = Some(live)
@@ -174,29 +171,29 @@ fn[T, C] NativeHostBootstrap::capture_backed_live_channel(
 }
 
 ///|
-fn[T, C] NativeHostBootstrap::original_live_channel(
-  self : NativeHostBootstrap[T],
+fn[T, C] original_live_channel(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[Unit, NativeBackedExecutionIssue] {
-  if !physical_equal(record.owner, self) ||
+  if !physical_equal(record.owner, host) ||
     record.retired ||
-    !same_backed_worker_loan(
-      record.domain.channel_loan.val.bind(loan => loan),
-      record.loan_identity,
-    ) {
+    !record.scope.owns_channel(record.loan_identity) {
     return Err(Bootstrap(ForeignOriginal))
   }
-  self.original_domain_carrier(original, record.domain, record.child)
+  match host.original_worker_domain(original, record.domain, record.child) {
+    Err(issue) => Err(issue)
+    Ok(_) => record.scope.require_original()
+  }
 }
 
 ///|
-fn[T, C] NativeHostBootstrap::require_live_channel_open(
-  self : NativeHostBootstrap[T],
+fn[T, C] require_live_channel_open(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[Unit, NativeBackedExecutionIssue] {
-  match self.original_live_channel(original, record) {
+  match original_live_channel(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -205,33 +202,32 @@ fn[T, C] NativeHostBootstrap::require_live_channel_open(
   }
   match record.process_region {
     Some(process) =>
-      self.require_process_channel_current(original, record, process)
-    None => self.require_domain_current(original, record.domain, record.child)
+      require_process_channel_current(host, original, record, process)
+    None =>
+      host.require_backed_domain_current(original, record.domain, record.child)
   }
 }
 
 ///|
 // Reuse the same Common projection under the exact associated process check.
 // Independent live-child/domain callers keep their original generic refusal.
-fn[T, C] NativeHostBootstrap::live_channel_accounting_state(
-  self : NativeHostBootstrap[T],
+fn[T, C] live_channel_accounting_state(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[@resources.BackedExecutionLiveState, NativeBackedExecutionIssue] {
   guard record.live is Some(live) else { return Err(Bootstrap(Unavailable)) }
-  if record.domain.process_loan.val is None {
-    return self.backed_live_child_state(original, live, record)
+  if !record.scope.has_process() {
+    return host.backed_live_child_state(original, live, record)
   }
-  match self.require_live_channel_open(original, record) {
+  match require_live_channel_open(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  match self.original_live_child(original, live, record) {
+  let projection = match
+    host.original_backed_live_projection(original, live, record) {
     Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  guard live.projection is Some(projection) else {
-    return Err(Bootstrap(Unavailable))
+    Ok(value) => value
   }
   @resources.backed_execution_live_state(projection, record).map_err(issue => {
     Accounting(issue)
@@ -244,12 +240,12 @@ fn[T, C] NativeHostBootstrap::live_channel_accounting_state(
 /// in-flight I/O and return its original endpoint borrow. This does not close
 /// any FD, prove child stop, retire metadata, return backing or settle quota.
 /// Failed logical stop keeps this same restriction and original frame outcome.
-pub fn[T, C] NativeHostBootstrap::stop_backed_live_channel_transport_use(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] stop_backed_live_channel_transport_use(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[Unit, NativeBackedOriginalReadIssue] {
-  match self.original_live_channel(original, record) {
+  match original_live_channel(host, original, record) {
     Err(issue) => return Err(Domain(issue))
     Ok(_) => ()
   }
@@ -261,9 +257,9 @@ pub fn[T, C] NativeHostBootstrap::stop_backed_live_channel_transport_use(
       match record.live {
         None => Ok(())
         Some(_) =>
-          self
-          .stop_backed_live_channel(original, record)
-          .map_err(issue => Domain(issue))
+          stop_backed_live_channel(host, original, record).map_err(issue => {
+            Domain(issue)
+          })
       }
   }
 }
@@ -272,17 +268,17 @@ pub fn[T, C] NativeHostBootstrap::stop_backed_live_channel_transport_use(
 /// The same process Owner binds its actual spawned child once. PID DATA does
 /// not prove inherited memory, VM admission, stop or descriptor retirement.
 /// Retain the original channel on response loss; never retry with another PID.
-pub fn[T, C] NativeHostBootstrap::bind_backed_live_channel_child(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] bind_backed_live_channel_child(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
   child_pid : Int32,
 ) -> Result[Unit, NativeBackedExecutionIssue] {
-  match self.original_live_channel(original, record) {
+  match original_live_channel(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  match self.require_live_channel_open(original, record) {
+  match require_live_channel_open(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -297,7 +293,7 @@ pub fn[T, C] NativeHostBootstrap::bind_backed_live_channel_child(
   if status != 0 {
     return Err(Bootstrap(Physical(status)))
   }
-  self.require_live_channel_open(original, record)
+  require_live_channel_open(host, original, record)
 }
 
 ///|
@@ -305,16 +301,16 @@ pub fn[T, C] NativeHostBootstrap::bind_backed_live_channel_child(
 /// transferred domain/ticket and actual prepared pipes. No scalar limits,
 /// callbacks, VM/Host baseline or launch permission enter this issuer. The
 /// same channel retains a partial frame on lost reply/current postcheck.
-pub fn[T, C] NativeHostBootstrap::prepare_backed_original_channel_ledger(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] prepare_backed_original_channel_ledger(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[@resources.ImportedChildLedger, NativeBackedOriginalReadIssue] {
-  match self.original_live_channel(original, record) {
+  match original_live_channel(host, original, record) {
     Err(issue) => return Err(Domain(issue))
     Ok(_) => ()
   }
-  match self.require_live_channel_open(original, record) {
+  match require_live_channel_open(host, original, record) {
     Err(issue) => return Err(Domain(issue))
     Ok(_) => ()
   }
@@ -330,13 +326,13 @@ pub fn[T, C] NativeHostBootstrap::prepare_backed_original_channel_ledger(
   }
   record.ledger_attempted = true
   let frame = match
-    self.prepare_backed_original_live_ledger(original, live, record) {
+    host.prepare_backed_original_live_ledger(original, live, record) {
     Err(issue) => return Err(issue)
     Ok(frame) => frame
   }
   // Original custody precedes postchecks and the foreign reply boundary.
   record.ledger_frame = Some(frame)
-  match self.require_live_channel_open(original, record) {
+  match require_live_channel_open(host, original, record) {
     Err(issue) => return Err(Domain(issue))
     Ok(_) => ()
   }
@@ -352,22 +348,22 @@ pub fn[T, C] NativeHostBootstrap::prepare_backed_original_channel_ledger(
 /// Same private channel only, after validating the original child's Memory
 /// observation. Relative DATA is not a public VM/admission constructor. The
 /// same caller must check its original channel and physical custody again.
-pub fn[T, C] NativeHostBootstrap::bind_backed_live_channel_vm(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] bind_backed_live_channel_vm(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
   nonce : Int64,
   offset : Int64,
   bytes : Int64,
 ) -> Result[Unit, NativeBackedExecutionIssue] {
-  match self.original_live_channel(original, record) {
+  match original_live_channel(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
   if record.binding_attempted {
     return Err(Bootstrap(AlreadyConsumed))
   }
-  match self.require_live_channel_open(original, record) {
+  match require_live_channel_open(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -385,20 +381,20 @@ pub fn[T, C] NativeHostBootstrap::bind_backed_live_channel_vm(
     return Err(Bootstrap(Physical(status)))
   }
   record.bound = true
-  self.require_live_channel_open(original, record)
+  require_live_channel_open(host, original, record)
 }
 
 ///|
-pub fn[T, C] NativeHostBootstrap::admit_backed_live_channel(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] admit_backed_live_channel(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[Unit, NativeBackedExecutionIssue] {
-  match self.original_live_channel(original, record) {
+  match original_live_channel(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  match self.require_live_channel_open(original, record) {
+  match require_live_channel_open(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -417,19 +413,19 @@ pub fn[T, C] NativeHostBootstrap::admit_backed_live_channel(
   if record.ledger_frame is Some(_) {
     // Its resource projection already exists; this step still requires the
     // actual original child/VM observation above and cannot readmit Common.
-    match self.live_channel_accounting_state(original, record) {
+    match live_channel_accounting_state(host, original, record) {
       Err(issue) => return Err(issue)
       Ok(@resources.LiveClosing) => return Err(Bootstrap(Closing))
       Ok(@resources.LiveOpen) => ()
     }
   } else {
-    match self.admit_backed_live_child(original, live, record) {
+    match host.admit_backed_live_child(original, live, record) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
   }
   record.admitted = true
-  match self.require_live_channel_open(original, record) {
+  match require_live_channel_open(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -442,16 +438,16 @@ pub fn[T, C] NativeHostBootstrap::admit_backed_live_channel(
 }
 
 ///|
-pub fn[T, C] NativeHostBootstrap::backed_live_channel_state(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] backed_live_channel_state(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[@resources.BackedExecutionLiveState, NativeBackedExecutionIssue] {
-  match self.original_live_channel(original, record) {
+  match original_live_channel(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  match self.require_live_channel_open(original, record) {
+  match require_live_channel_open(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -465,11 +461,11 @@ pub fn[T, C] NativeHostBootstrap::backed_live_channel_state(
   if !record.admitted {
     return Err(Bootstrap(Unavailable))
   }
-  let state = match self.live_channel_accounting_state(original, record) {
+  let state = match live_channel_accounting_state(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  match self.require_live_channel_open(original, record) {
+  match require_live_channel_open(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -482,21 +478,24 @@ pub fn[T, C] NativeHostBootstrap::backed_live_channel_state(
 }
 
 ///|
-pub fn[T, C] NativeHostBootstrap::backed_live_channel_limits(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] backed_live_channel_limits(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[@resources.LedgerLimits, NativeBackedExecutionIssue] {
-  match self.backed_live_channel_state(original, record) {
+  match backed_live_channel_state(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(@resources.LiveClosing) => return Err(Bootstrap(Closing))
     Ok(@resources.LiveOpen) => ()
   }
-  if record.domain.process_loan.val is None {
-    return self.backed_live_child_limits(original, record.live.unwrap(), record)
+  if !record.scope.has_process() {
+    return host.backed_live_child_limits(original, record.live.unwrap(), record)
   }
-  guard record.live is Some(live) && live.projection is Some(projection) else {
-    return Err(Bootstrap(Unavailable))
+  guard record.live is Some(live) else { return Err(Bootstrap(Unavailable)) }
+  let projection = match
+    host.original_backed_live_projection(original, live, record) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
   }
   @resources.backed_execution_live_limits(projection, record).map_err(issue => {
     Accounting(issue)
@@ -508,12 +507,12 @@ pub fn[T, C] NativeHostBootstrap::backed_live_channel_limits(
 /// existing Native baseline (including its control prefix), not unused arena
 /// space or an allowance for unrelated Python/process/FD/Store domains. These
 /// fixed capacities stay retained until the original parent physical ACKs.
-pub fn[T, C] NativeHostBootstrap::backed_live_channel_capacities(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] backed_live_channel_capacities(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[(Int64, Int64), NativeBackedExecutionIssue] {
-  let limits = match self.backed_live_channel_limits(original, record) {
+  let limits = match backed_live_channel_limits(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
@@ -521,18 +520,18 @@ pub fn[T, C] NativeHostBootstrap::backed_live_channel_capacities(
     return Err(Bootstrap(Unavailable))
   }
   let vm = @worker_transport.live_baseline_bytes_ffi(physical, 0)
-  let host = @worker_transport.live_baseline_bytes_ffi(physical, 1)
+  let host_bytes = @worker_transport.live_baseline_bytes_ffi(physical, 1)
   if vm != 16777216L ||
-    host <= 0L ||
+    host_bytes <= 0L ||
     vm > limits.execution_bytes ||
-    host > limits.execution_bytes - vm {
+    host_bytes > limits.execution_bytes - vm {
     return Err(Bootstrap(Unavailable))
   }
-  match self.backed_live_channel_limits(original, record) {
+  match backed_live_channel_limits(host, original, record) {
     Err(issue) => Err(issue)
     Ok(current) =>
       if current == limits {
-        Ok((vm, host))
+        Ok((vm, host_bytes))
       } else {
         Err(Bootstrap(Unavailable))
       }
@@ -542,13 +541,13 @@ pub fn[T, C] NativeHostBootstrap::backed_live_channel_capacities(
 ///|
 /// Original cleanup reporting checks the retained channel lifetime, not new
 /// VM admission. Unknown snapshots and all cumulative laws stay in Common.
-pub fn[T, C] NativeHostBootstrap::report_backed_live_channel(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] report_backed_live_channel(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
   usage : @resources.LedgerUsage,
 ) -> Result[Unit, NativeBackedExecutionIssue] {
-  match self.original_live_channel(original, record) {
+  match original_live_channel(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -559,7 +558,7 @@ pub fn[T, C] NativeHostBootstrap::report_backed_live_channel(
   if status != 0 {
     return Err(Bootstrap(Physical(status)))
   }
-  match self.report_backed_live_child(original, live, record, usage) {
+  match host.report_backed_live_child(original, live, record, usage) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -572,28 +571,28 @@ pub fn[T, C] NativeHostBootstrap::report_backed_live_channel(
 }
 
 ///|
-pub fn[T, C] NativeHostBootstrap::stop_backed_live_channel(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] stop_backed_live_channel(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[Unit, NativeBackedExecutionIssue] {
-  match self.original_live_channel(original, record) {
+  match original_live_channel(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
   guard record.live is Some(live) else { return Err(Bootstrap(Unavailable)) }
-  self.stop_backed_live_child(original, live, record)
+  host.stop_backed_live_child(original, live, record)
 }
 
 ///|
 /// Existing trusted physical Owner only after same runtime/channel/Store/FD
 /// custody retires. This retires references, never returns the original loan.
-pub fn[T, C] NativeHostBootstrap::retire_backed_live_channel_after_owner_ack(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] retire_backed_live_channel_after_owner_ack(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[Unit, NativeBackedExecutionIssue] {
-  match self.original_live_channel(original, record) {
+  match original_live_channel(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -602,7 +601,7 @@ pub fn[T, C] NativeHostBootstrap::retire_backed_live_channel_after_owner_ack(
   }
   if record.live is Some(live) {
     match
-      self.retire_backed_live_child_after_owner_ack(original, live, record) {
+      host.retire_backed_live_child_after_owner_ack(original, live, record) {
       Err(issue) => return Err(issue)
       Ok(_) => record.live = None
     }
@@ -618,7 +617,10 @@ pub fn[T, C] NativeHostBootstrap::retire_backed_live_channel_after_owner_ack(
   // and breaks their callbacks. Dropping this reference alone is never an ACK.
   record.ledger_frame = None
   record.original_ledger = None
+  match record.scope.return_channel(record.loan_identity) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
   record.retired = true
-  record.domain.channel_loan.val = Some(None)
   Ok(())
 }

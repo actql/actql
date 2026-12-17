@@ -1,50 +1,13 @@
 ///|
-// Same private physical Owner's pre-bootstrap resource projection. It supplies
-// no VM/launch admission or fixed VM/Host capacities. The channel retains the
-// returned frame before any reply/current postcheck can leave Native custody.
-fn[T, C, R] NativeHostBootstrap::prepare_backed_original_live_ledger(
-  self : NativeHostBootstrap[T],
-  original : T,
-  record : NativeBackedLiveChild[T, C, R],
-  runtime : R,
-) -> Result[@resources.ImportedChildLedger, NativeBackedOriginalReadIssue] {
-  match self.original_live_child(original, record, runtime) {
-    Err(issue) => return Err(Domain(issue))
-    Ok(_) => ()
-  }
-  if record.purpose != Worker {
-    return Err(Domain(Bootstrap(ForeignOriginal)))
-  }
-  match self.require_domain_current(original, record.domain, record.child) {
-    Err(issue) => return Err(Domain(issue))
-    Ok(_) => ()
-  }
-  guard record.access is Some(access) else {
-    return Err(Domain(Bootstrap(Unavailable)))
-  }
-  let projection = match
-    @resources.admit_backed_execution_live_child(access, runtime) {
-    Err(issue) => return Err(Domain(Accounting(issue)))
-    Ok(projection) => {
-      record.projection = Some(projection)
-      projection
-    }
-  }
-  @resources.prepare_backed_original_child_ledger(projection, runtime).map_err(issue => {
-    Child(issue)
-  })
-}
-
-///|
 // Identity-only access for original cleanup and immutable reply custody. A
 // frame is never looked up by limits, descriptor numbers or a matching CID.
-fn[T, C] NativeHostBootstrap::original_channel_ledger(
-  self : NativeHostBootstrap[T],
+fn[T, C] original_channel_ledger(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
   frame : @resources.ImportedChildLedger,
 ) -> Result[Unit, NativeBackedOriginalReadIssue] {
-  match self.original_live_channel(original, record) {
+  match original_live_channel(host, original, record) {
     Err(issue) => return Err(Domain(issue))
     Ok(_) => ()
   }
@@ -58,29 +21,29 @@ fn[T, C] NativeHostBootstrap::original_channel_ledger(
 ///|
 /// Same original partial frame, including after a lost prepare postcheck.
 /// This observes custody only and grants no start, limits or VM authority.
-pub fn[T, C] NativeHostBootstrap::original_backed_channel_ledger_frame(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] original_backed_channel_ledger_frame(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[@resources.ImportedChildLedger?, NativeBackedOriginalReadIssue] {
-  match self.original_live_channel(original, record) {
+  match original_live_channel(host, original, record) {
     Err(issue) => Err(Domain(issue))
     Ok(_) => Ok(record.ledger_frame)
   }
 }
 
 ///|
-fn[T, C] NativeHostBootstrap::require_original_channel_ledger_current(
-  self : NativeHostBootstrap[T],
+fn[T, C] require_original_channel_ledger_current(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
   frame : @resources.ImportedChildLedger,
 ) -> Result[Unit, NativeBackedOriginalReadIssue] {
-  match self.original_channel_ledger(original, record, frame) {
+  match original_channel_ledger(host, original, record, frame) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  match self.require_live_channel_open(original, record) {
+  match require_live_channel_open(host, original, record) {
     Err(issue) => return Err(Domain(issue))
     Ok(_) => ()
   }
@@ -98,13 +61,13 @@ fn[T, C] NativeHostBootstrap::require_original_channel_ledger_current(
 ///|
 /// Existing imported-child start/take, not a scalar root or physical grant.
 /// The Native record retains the taken original before its current postcheck.
-pub fn[T, C] NativeHostBootstrap::start_backed_channel_ledger(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] start_backed_channel_ledger(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
   frame : @resources.ImportedChildLedger,
 ) -> Result[Unit, NativeBackedOriginalReadIssue] {
-  match self.require_original_channel_ledger_current(original, record, frame) {
+  match require_original_channel_ledger_current(host, original, record, frame) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -117,26 +80,26 @@ pub fn[T, C] NativeHostBootstrap::start_backed_channel_ledger(
     Ok(ledger) => ledger
   }
   record.original_ledger = Some(ledger)
-  self.require_backed_channel_ledger_current(original, record, frame)
+  require_backed_channel_ledger_current(host, original, record, frame)
 }
 
 ///|
 /// Native physical/current checks and the same Common original resource fence.
 /// This is not Account, launch, Source, Model, VM or publication permission.
-pub fn[T, C] NativeHostBootstrap::require_backed_channel_ledger_current(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] require_backed_channel_ledger_current(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
   frame : @resources.ImportedChildLedger,
 ) -> Result[Unit, NativeBackedOriginalReadIssue] {
-  match self.require_original_channel_ledger_current(original, record, frame) {
+  match require_original_channel_ledger_current(host, original, record, frame) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
   guard record.live is Some(_) else {
     return Err(Domain(Bootstrap(Unavailable)))
   }
-  match self.live_channel_accounting_state(original, record) {
+  match live_channel_accounting_state(host, original, record) {
     Err(issue) => return Err(Domain(issue))
     Ok(@resources.LiveClosing) =>
       return Err(Child(@resources.Resource(@resources.ClosedReservation)))
@@ -152,13 +115,13 @@ pub fn[T, C] NativeHostBootstrap::require_backed_channel_ledger_current(
 
 ///|
 /// Immutable allowance DATA, not another resource issuer or numerical profile.
-pub fn[T, C] NativeHostBootstrap::backed_channel_ledger_limits(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] backed_channel_ledger_limits(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
   frame : @resources.ImportedChildLedger,
 ) -> Result[@resources.LedgerLimits, NativeBackedOriginalReadIssue] {
-  match self.require_backed_channel_ledger_current(original, record, frame) {
+  match require_backed_channel_ledger_current(host, original, record, frame) {
     Err(issue) => Err(issue)
     Ok(_) => Ok(@resources.ledger_limits(record.original_ledger.unwrap()))
   }
@@ -168,15 +131,15 @@ pub fn[T, C] NativeHostBootstrap::backed_channel_ledger_limits(
 /// One selected bootstrap reservation inside the inherited original allowance.
 /// Scalar amounts cannot issue the channel, frame, backing or parent Ledger.
 /// The same original carrier retains the reservation before any postcheck.
-pub fn[T, C] NativeHostBootstrap::reserve_backed_channel_bootstrap(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] reserve_backed_channel_bootstrap(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
   frame : @resources.ImportedChildLedger,
   retained : Int64,
   execution : Int64,
 ) -> Result[Unit, NativeBackedOriginalReadIssue] {
-  match self.require_backed_channel_ledger_current(original, record, frame) {
+  match require_backed_channel_ledger_current(host, original, record, frame) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -197,19 +160,19 @@ pub fn[T, C] NativeHostBootstrap::reserve_backed_channel_bootstrap(
     Ok(value) => value
   }
   record.envelope = Some(envelope)
-  self.require_backed_channel_ledger_current(original, record, frame)
+  require_backed_channel_ledger_current(host, original, record, frame)
 }
 
 ///|
 /// Snapshot is produced by the same Common Ledger; no caller-supplied counters.
 /// Cleanup retains its original pending-report/Unknown and no-resend rules.
-pub fn[T, C] NativeHostBootstrap::report_backed_channel_ledger(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] report_backed_channel_ledger(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
   frame : @resources.ImportedChildLedger,
 ) -> Result[Unit, NativeBackedOriginalReadIssue] {
-  match self.original_channel_ledger(original, record, frame) {
+  match original_channel_ledger(host, original, record, frame) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -219,13 +182,13 @@ pub fn[T, C] NativeHostBootstrap::report_backed_channel_ledger(
 ///|
 /// Logical restriction only. It neither retires an allocation nor stops a
 /// process or acknowledges FD, Store, VM, Mach/Rust lifetime or Run cleanup.
-pub fn[T, C] NativeHostBootstrap::stop_backed_channel_ledger(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] stop_backed_channel_ledger(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
   frame : @resources.ImportedChildLedger,
 ) -> Result[Unit, NativeBackedOriginalReadIssue] {
-  match self.original_channel_ledger(original, record, frame) {
+  match original_channel_ledger(host, original, record, frame) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -236,13 +199,13 @@ pub fn[T, C] NativeHostBootstrap::stop_backed_channel_ledger(
 /// Trusted existing physical Owner only AFTER its separate original scoped
 /// stop/alias/descriptor ACK. Engine close or PID/EOF observations alone cannot
 /// call this boundary. Final channel/loan/parent retirement remains separate.
-pub fn[T, C] NativeHostBootstrap::retire_backed_channel_bootstrap_after_owner_ack(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] retire_backed_channel_bootstrap_after_owner_ack(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
   frame : @resources.ImportedChildLedger,
 ) -> Result[Unit, NativeBackedOriginalReadIssue] {
-  match self.original_channel_ledger(original, record, frame) {
+  match original_channel_ledger(host, original, record, frame) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -267,13 +230,13 @@ pub fn[T, C] NativeHostBootstrap::retire_backed_channel_bootstrap_after_owner_ac
 ///|
 /// Coverage only for the SAME selected physical domain. This cannot fund a
 /// separate process, FD, Python heap, copy, Store or VM/Account authority.
-pub fn[T, C] NativeHostBootstrap::require_backed_channel_bootstrap_current(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] require_backed_channel_bootstrap_current(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
   frame : @resources.ImportedChildLedger,
 ) -> Result[Unit, NativeBackedOriginalReadIssue] {
-  match self.require_backed_channel_ledger_current(original, record, frame) {
+  match require_backed_channel_ledger_current(host, original, record, frame) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -281,16 +244,14 @@ pub fn[T, C] NativeHostBootstrap::require_backed_channel_bootstrap_current(
     record.envelope is Some(envelope) else {
     return Err(Child(@resources.Unavailable))
   }
-  let payload = if record.domain.process_loan.val is None {
-    match self.backed_domain_capacity(original, record.domain, record.child) {
-      Err(issue) => return Err(Domain(issue))
-      Ok((payload, _)) => payload
-    }
-  } else {
-    match self.original_domain_capacity(record.domain, record.child) {
-      Err(issue) => return Err(Domain(issue))
-      Ok((payload, _)) => payload
-    }
+  let (payload, _) = match
+    record.scope.backed_capacity(
+      process_identity?=record.process_region.map(process => {
+        process.loan_identity
+      }),
+    ) {
+    Err(issue) => return Err(Domain(issue))
+    Ok(value) => value
   }
   if @resources.capacity_reservation_covers(ledger, envelope, 0L, payload) {
     Ok(())

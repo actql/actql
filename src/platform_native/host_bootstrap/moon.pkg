@@ -5,31 +5,15 @@ import {
   "actql/actql/platform_native/host_bootstrap/physical_handles",
 }
 
-#cfg(target="native")
-import {
-  "actql/actql/platform_native/executor_slot" @executor,
-  "actql/actql/platform_native/host_bootstrap/worker_transport",
-}
-
-#cfg(target="native")
-import {
-  "moonbitlang/core/env",
-  "moonbitlang/core/encoding/utf8",
-} for "wbtest"
-
 options(
   targets: {
     "command_backing_ffi_native.mbt": [ "native" ],
     "allocation_charge_wbtest.mbt": [ "native" ],
     "allocation_charge_js_wbtest.mbt": [ "js" ],
+    "backed_worker_domain_js_wbtest.mbt": [ "js" ],
     "in_process_domain_wbtest.mbt": [ "native" ],
     "root_control_physical_scoped_wbtest.mbt": [ "native" ],
     "domain_placement_js.mbt": [ "js" ],
-    "backed_live_channel_native.mbt": [ "native" ],
-    "channel_ledger_native.mbt": [ "native" ],
-    "process_region_native.mbt": [ "native" ],
-    "process_channel_wbtest.mbt": [ "native" ],
-    "process_region_wbtest.mbt": [ "native" ],
   },
   link: {
     "native": { "stub-cc-flags": "-D_GNU_SOURCE", "cc-link-flags": "-pthread" },
