@@ -1,6 +1,7 @@
 ///|
 // New controlled prior-format records assembled from the actual epoch and
 // existing checked codecs. No old installation, Run or dispatch is replayed.
+#cfg(target="native")
 fn journal_append_legacy_fixture(
   name : String,
 ) -> (
@@ -87,6 +88,7 @@ fn journal_append_legacy_fixture(
 }
 
 ///|
+#cfg(target="native")
 test "explicit legacy migration preserves arbitrary Run and permits the next new submission" {
   let (database, journal, authority, reference) = journal_append_legacy_fixture(
     "append-legacy-normal-route",
@@ -202,7 +204,12 @@ test "explicit legacy migration preserves arbitrary Run and permits the next new
 }
 
 ///|
-test "indexed format never recreates deleted usage metadata" {
+#cfg(target="native")
+fn journal_append_indexed_fixture() -> (
+  @sqlite.Database,
+  NativeClientRunJournal,
+  NativeClientEpochAuthority,
+) raise {
   let (database, journal, authority, _) = journal_append_legacy_fixture(
     "append-deleted-usage",
   )
@@ -217,6 +224,40 @@ test "indexed format never recreates deleted usage metadata" {
   })
   .unwrap()
   let journal = open_native_client_run_journal(database, 8).unwrap()
+  (database, journal, authority)
+}
+
+///|
+#cfg(target="js")
+fn journal_append_indexed_fixture() -> (
+  @sqlite.Database,
+  NativeClientRunJournal,
+  NativeClientEpochAuthority,
+) raise {
+  let (database, journal, authority, reference) = submitted_test_setup(
+    "append-deleted-usage",
+  )
+  let scope = "sha256:" + "a".repeat(64)
+  let (intent, preparation, request, compiled, definition) = submitted_run_test_input(
+    reference, "legacy-arbitrary-run",
+  )
+  journal
+  .record_submitted_intent(authority, reference, intent, scope, true, 1001.0)
+  .unwrap()
+  |> ignore
+  journal
+  .accept_submitted_run(
+    authority, reference, preparation, request, compiled, definition, scope, true,
+    1002.0,
+  )
+  .unwrap()
+  |> ignore
+  (database, journal, authority)
+}
+
+///|
+test "indexed format never recreates deleted usage metadata" {
+  let (database, journal, authority) = journal_append_indexed_fixture()
   let row = database.read("client_submitted_intent_usage", "retained").unwrap()
   database.begin_immediate().unwrap()
   database
@@ -249,6 +290,7 @@ test "indexed format never recreates deleted usage metadata" {
 }
 
 ///|
+#cfg(target="native")
 test "legacy migration index refusal rolls back all new metadata" {
   let (database, journal, authority, _) = journal_append_legacy_fixture(
     "append-migration-rollback",

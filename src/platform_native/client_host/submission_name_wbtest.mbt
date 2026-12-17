@@ -759,6 +759,7 @@ test "Native named retained trigger update rolls back with the exact original ro
 }
 
 ///|
+#cfg(target="native")
 test "Native legacy issued-only name extension cannot initialize or replace missing trigger originals" {
   let (database, journal, authority, reference) = submitted_test_setup(
     "named-issued-only",
