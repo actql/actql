@@ -168,8 +168,7 @@ pub fn cooperative_join_sources_fixture(
       "two-local-duckdb-sources",
       inputs~,
       authorize_source=reference => {
-        (allow_right || reference != right.source_ref) &&
-        source_authorized()
+        (allow_right || reference != right.source_ref) && source_authorized()
       },
       pending_acquisitions=true,
     ).unwrap()

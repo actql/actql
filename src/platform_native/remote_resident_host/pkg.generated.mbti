@@ -672,7 +672,6 @@ pub(all) enum ResidentOutputIssue {
 }
 
 type ResidentPreparedSourceInputs
-pub fn ResidentPreparedSourceInputs::acquisition_task(Self, Int32, Int32, String, (String) -> Bool, observe? : (ResidentSourceComputeEvent) -> Bool) -> Result[ResidentSourceAcquisitionTask, ResidentSourceComputeIssue]
 pub fn ResidentPreparedSourceInputs::bind_original_run(Self, @client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity) -> Result[Self, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub struct ResidentRetainedConsumer {

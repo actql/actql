@@ -429,10 +429,12 @@ fn reserve_resident_physical_source_input(
 
 ///|
 // Retain the attempt charge once the authorized physical open can start.
-fn ResidentStartedSourceInput::begin(self : Self) -> Result[Unit, ResidentSourceComputeIssue] {
-  @resources.consume_reserved_attempt(self.ledger, self.reservation).map_err(
-    issue => Capacity(issue),
-  )
+fn ResidentStartedSourceInput::begin(
+  self : Self,
+) -> Result[Unit, ResidentSourceComputeIssue] {
+  @resources.consume_reserved_attempt(self.ledger, self.reservation).map_err(issue => {
+    Capacity(issue)
+  })
 }
 
 ///|
@@ -617,9 +619,7 @@ async fn open_resident_cooperative_source_input(
       ) {
       Ok(value) => value
       Err((issue, close)) =>
-        return Err(
-          (capture_issue(issue), () => close() && started.settle()),
-        )
+        return Err((capture_issue(issue), () => close() && started.settle()))
     }
     let work = match prepare_resident_broad_source(started, scan, broad) {
       Ok(value) => value

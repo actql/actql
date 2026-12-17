@@ -11,6 +11,7 @@ fn local_client_source_publication_case(
   source_completion~ : Bool = false,
   multiple_results~ : Bool = false,
   multiple_sources~ : Bool = false,
+  equal_sources~ : Bool = false,
 ) -> Unit raise {
   guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
     abort("Native Client Source acceptance requires its actual DuckDB fixture")
@@ -68,7 +69,15 @@ fn local_client_source_publication_case(
   let selected_result_count = if multiple_results { 3 } else { 1 }
   let acquisition_count = if multiple_sources { 2 } else { 1 }
   let document = if multiple_sources {
-    resident_source_join_document
+    let sources = if equal_sources {
+      resident_source_join_document.replace(
+        old="\"filter\":\"id > 0\"",
+        new="\"filter\":\"id > 2\"",
+      )
+    } else {
+      resident_source_join_document
+    }
+    sources
     .replace(
       old="\"before_join\":{\"from\":{\"stage\":\"left\",\"result\":\"rows\"}}",
       new="\"earlier\":{\"from\":{\"stage\":\"left\",\"result\":\"rows\"}},\"earlier_alias\":{\"from\":{\"stage\":\"left\",\"result\":\"rows\"}}",
@@ -427,7 +436,14 @@ fn local_client_source_publication_case(
     .publication_original(resident_compute_limits(), 1000000, 100000, 100)
     .unwrap()
   assert_eq(original.source_evidence.length(), acquisition_count)
-  assert_eq(original.input_relation_cids.length(), acquisition_count)
+  assert_eq(
+    original.input_relation_cids.length(),
+    if equal_sources {
+      1
+    } else {
+      acquisition_count
+    },
+  )
   let store = local_client_publication_context(
     work,
     compiled,
@@ -506,13 +522,18 @@ fn local_client_source_publication_case(
       store, definition, request, "new-read-after-reopen",
     )
     if multiple_results {
+      let earlier_rows = if equal_sources {
+        "{\"id\":3}\n"
+      } else {
+        "{\"id\":1}\n{\"id\":2}\n{\"id\":3}\n"
+      }
       local_client_read_committed_result(
         store,
         definition,
         request,
         "earlier-after-reopen",
         name="earlier",
-        expected="{\"id\":1}\n{\"id\":2}\n{\"id\":3}\n",
+        expected=earlier_rows,
       )
       local_client_read_committed_result(
         store,
@@ -520,7 +541,7 @@ fn local_client_source_publication_case(
         request,
         "earlier-alias-after-reopen",
         name="earlier_alias",
-        expected="{\"id\":1}\n{\"id\":2}\n{\"id\":3}\n",
+        expected=earlier_rows,
       )
     }
   }
@@ -769,5 +790,15 @@ test "Native Local Source Work commits a join and its original input Results tog
     false,
     multiple_results=true,
     multiple_sources=true,
+  )
+}
+
+///|
+test "identical relation contents keep two acquisition receipts and publish one derivation input" {
+  local_client_source_publication_case(
+    false,
+    multiple_results=true,
+    multiple_sources=true,
+    equal_sources=true,
   )
 }

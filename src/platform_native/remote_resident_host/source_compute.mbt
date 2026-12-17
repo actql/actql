@@ -495,37 +495,6 @@ fn resident_source_acquisition_task(
 }
 
 ///|
-/// Prepare the existing operation for the original task selected by the DAG.
-/// The attempt belongs to the managed Run Ledger already bound to these inputs.
-pub fn ResidentPreparedSourceInputs::acquisition_task(
-  self : Self,
-  checked_slot : Int32,
-  original_task : Int32,
-  occurrence : String,
-  authorize_source : (String) -> Bool,
-  observe? : (ResidentSourceComputeEvent) -> Bool,
-) -> Result[ResidentSourceAcquisitionTask, ResidentSourceComputeIssue] {
-  guard self.ledger is Some(ledger) else { return Err(Unavailable) }
-  let graph = @host.prepared_client_graph(self.prepared)
-  guard @strategy.graph_task_original_index(graph, checked_slot) ==
-    Some(original_task) &&
-    self.inputs.get(checked_slot) is Some(input) &&
-    input.original.task == checked_slot else {
-    return Err(UnsupportedGraph)
-  }
-  Ok(
-    resident_source_acquisition_task(
-      input,
-      ledger,
-      self.inputs.length(),
-      occurrence,
-      observe,
-      Some(authorize_source),
-    ),
-  )
-}
-
-///|
 fn ResidentSourceAcquisition::retain_opened_source(
   self : Self,
   opened : Array[ResidentOpenedSourceInput],
