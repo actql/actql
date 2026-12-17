@@ -1,5 +1,5 @@
 ///|
-priv type PhysicalExtentDomain
+type PhysicalExtentDomain = @physical_handles.PhysicalExtentDomain
 
 ///|
 // Only selected platform-owned extent operations belong here. The region
@@ -156,6 +156,20 @@ fn[T, C] NativeHostBootstrap::require_domain_current(
 }
 
 ///|
+// The original association survives closing so only its owner can complete
+// or re-observe cleanup. Current access is checked separately.
+fn[T, C] NativeHostBootstrap::owns_original_domain_child(
+  self : NativeHostBootstrap[T],
+  original : T,
+  domain : NativeBackedExecutionDomain[T, C],
+  child : C,
+) -> Bool {
+  physical_equal(self.supplier.original, original) &&
+  physical_equal(domain.view.loan.region.owner, self) &&
+  physical_equal(domain.view.loan.child, child)
+}
+
+///|
 /// Identity-only original carrier, also valid during its existing cleanup.
 /// This observes no physical retirement, fresh permission or returned loan.
 fn[T, C] NativeHostBootstrap::original_domain_carrier(
@@ -164,9 +178,7 @@ fn[T, C] NativeHostBootstrap::original_domain_carrier(
   domain : NativeBackedExecutionDomain[T, C],
   child : C,
 ) -> Result[Unit, NativeBackedExecutionIssue] {
-  if !physical_equal(self.supplier.original, original) ||
-    !physical_equal(domain.view.loan.region.owner, self) ||
-    !physical_equal(domain.view.loan.child, child) ||
+  if !self.owns_original_domain_child(original, domain, child) ||
     domain.closed ||
     domain.view.closed ||
     !(domain.view.domain is Some(selected) && physical_equal(selected, domain)) {
@@ -261,9 +273,7 @@ pub fn[T, C] NativeHostBootstrap::close_backed_domain(
   domain : NativeBackedExecutionDomain[T, C],
   child : C,
 ) -> Result[Unit, NativeBackedExecutionIssue] {
-  if !physical_equal(self.supplier.original, original) ||
-    !physical_equal(domain.view.loan.region.owner, self) ||
-    !physical_equal(domain.view.loan.child, child) {
+  if !self.owns_original_domain_child(original, domain, child) {
     return Err(Bootstrap(ForeignOriginal))
   }
   if worker_transport_has_process_region(domain.worker_transport) {

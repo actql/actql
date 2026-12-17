@@ -87,7 +87,7 @@ fn[T, C] NativeHostBootstrap::require_original_channel_ledger_current(
   guard record.physical is Some(physical) else {
     return Err(Domain(Bootstrap(Unavailable)))
   }
-  let status = live_channel_status_ffi(physical)
+  let status = @worker_transport.live_channel_status_ffi(physical)
   if status != 0 {
     Err(Domain(Bootstrap(Physical(status))))
   } else {
@@ -288,15 +288,9 @@ pub fn[T, C] NativeHostBootstrap::require_backed_channel_bootstrap_current(
       Ok((payload, _)) => payload
     }
   } else {
-    match
-      @resources.backed_execution_delegation_description(
-        record.domain.view.loan.region.accounting,
-        self,
-        record.child,
-        record.domain.view.loan.accounting,
-      ) {
-      Err(issue) => return Err(Domain(Accounting(issue)))
-      Ok((extent, _, _)) => extent.payload_length
+    match self.original_domain_capacity(record.domain, record.child) {
+      Err(issue) => return Err(Domain(issue))
+      Ok((payload, _)) => payload
     }
   }
   if @resources.capacity_reservation_covers(ledger, envelope, 0L, payload) {

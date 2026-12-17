@@ -1,48 +1,4 @@
 ///|
-priv type PhysicalProcessRegion
-
-///|
-#borrow(view, domain)
-extern "C" fn capture_process_region_ffi(
-  view : PhysicalRegionView,
-  domain : PhysicalExtentDomain,
-  descriptor : Int32,
-) -> PhysicalProcessRegion = "actql_bootstrap_capture_process_region"
-
-///|
-#borrow(record)
-extern "C" fn process_region_status_ffi(
-  record : PhysicalProcessRegion,
-) -> Int32 = "actql_bootstrap_process_region_status"
-
-///|
-#borrow(record)
-extern "C" fn prepared_process_region_descriptor_ffi(
-  record : PhysicalProcessRegion,
-) -> Int32 = "actql_bootstrap_prepared_process_region_descriptor"
-
-///|
-#borrow(record)
-extern "C" fn abandon_process_region_ffi(
-  record : PhysicalProcessRegion,
-) -> Int32 = "actql_bootstrap_abandon_prepared_process_region"
-
-///|
-#borrow(record)
-extern "C" fn retire_process_region_ffi(
-  record : PhysicalProcessRegion,
-  child : Int32,
-) -> Int32 = "actql_bootstrap_retire_stopped_process_region"
-
-///|
-#borrow(channel)
-extern "C" fn match_live_channel_descriptors_ffi(
-  channel : PhysicalLiveChannel,
-  read_fd : Int32,
-  write_fd : Int32,
-) -> Int32 = "actql_bootstrap_match_live_channel_descriptors"
-
-///|
 /// Same Host/domain/child, bound to the original process holder before spawn.
 /// This is cleanup custody, not process/VM funding or permission to launch.
 struct NativeBackedProcessRegion[T, C] {
@@ -52,7 +8,7 @@ struct NativeBackedProcessRegion[T, C] {
   holder : @executor.NativeScopedExecutorHolder
   mut channel : NativeBackedLiveChannel[T, C]?
   mut transport : @executor.NativeScopedDuplexBorrow?
-  mut physical : PhysicalProcessRegion?
+  mut physical : @worker_transport.PhysicalProcessRegion?
   mut stop : @executor.NativeScopedExecutorStop?
   mut physical_retired : Bool
   mut pin_closed : Bool
@@ -142,13 +98,13 @@ fn[T, C] NativeHostBootstrap::capture_original_process_region(
     retired: false,
   }
   domain.worker_transport.unwrap().process_region = Some(record)
-  let physical = capture_process_region_ffi(
+  let physical = @worker_transport.capture_process_region_ffi(
     domain.view.physical.unwrap(),
     domain.physical.unwrap(),
     descriptor,
   )
   record.physical = Some(physical)
-  let status = process_region_status_ffi(physical)
+  let status = @worker_transport.process_region_status_ffi(physical)
   if status == 0 {
     Ok(ProcessRegionReady(record))
   } else {
@@ -209,7 +165,9 @@ pub fn[T, C] NativeHostBootstrap::bind_prepared_process_channel_region(
   guard channel.physical is Some(physical) else {
     return Err(Domain(Bootstrap(Unavailable)))
   }
-  let status = match_live_channel_descriptors_ffi(physical, reader, writer)
+  let status = @worker_transport.match_live_channel_descriptors_ffi(
+    physical, reader, writer,
+  )
   if status != 0 {
     return Err(Domain(Bootstrap(Physical(status))))
   }
@@ -260,7 +218,7 @@ fn[T, C] NativeHostBootstrap::require_process_channel_current(
     // actual current/close Unknown; this is not a physical cleanup result.
     return Err(Bootstrap(ReadersPending))
   }
-  let status = process_region_status_ffi(physical)
+  let status = @worker_transport.process_region_status_ffi(physical)
   if status != 0 {
     return Err(Bootstrap(Physical(status)))
   }
@@ -373,10 +331,8 @@ fn[T, C] NativeHostBootstrap::original_process_region(
   original : T,
   record : NativeBackedProcessRegion[T, C],
 ) -> Result[Unit, NativeBackedProcessRegionIssue] {
-  if !physical_equal(self.supplier.original, original) ||
-    !physical_equal(record.owner, self) ||
-    !physical_equal(record.domain.view.loan.region.owner, self) ||
-    !physical_equal(record.domain.view.loan.child, record.child) {
+  if !physical_equal(record.owner, self) ||
+    !self.owns_original_domain_child(original, record.domain, record.child) {
     return Err(Domain(Bootstrap(ForeignOriginal)))
   }
   if record.retired {
@@ -425,7 +381,9 @@ pub fn[T, C] NativeHostBootstrap::prepared_process_region_descriptor(
   guard record.physical is Some(physical) else {
     return Err(Domain(Bootstrap(Unavailable)))
   }
-  let descriptor = prepared_process_region_descriptor_ffi(physical)
+  let descriptor = @worker_transport.prepared_process_region_descriptor_ffi(
+    physical,
+  )
   if descriptor < 0 {
     Err(Domain(Bootstrap(Physical(descriptor))))
   } else {
@@ -463,7 +421,7 @@ pub fn[T, C] NativeHostBootstrap::abandon_prepared_process_region(
     guard record.physical is Some(physical) else {
       return Err(Domain(Bootstrap(ReadersPending)))
     }
-    let status = abandon_process_region_ffi(physical)
+    let status = @worker_transport.abandon_process_region_ffi(physical)
     if status != 0 {
       return Err(Domain(Bootstrap(Physical(status))))
     }
@@ -525,7 +483,10 @@ pub fn[T, C] NativeHostBootstrap::retire_stopped_process_region(
       return Err(Domain(Bootstrap(ReadersPending)))
     }
     if !record.physical_retired {
-      let status = retire_process_region_ffi(physical, process.pid())
+      let status = @worker_transport.retire_process_region_ffi(
+        physical,
+        process.pid(),
+      )
       if status != 0 {
         return Err(Domain(Bootstrap(Physical(status))))
       }

@@ -2,11 +2,13 @@ supported_targets = "native+js"
 
 import {
   "actql/actql/physical_resources" @resources,
+  "actql/actql/platform_native/host_bootstrap/physical_handles",
 }
 
 #cfg(target="native")
 import {
   "actql/actql/platform_native/executor_slot" @executor,
+  "actql/actql/platform_native/host_bootstrap/worker_transport",
 }
 
 #cfg(target="native")

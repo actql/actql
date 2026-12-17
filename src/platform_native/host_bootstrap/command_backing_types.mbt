@@ -2,7 +2,7 @@
 priv type Backing
 
 ///|
-priv type PhysicalRegionView
+type PhysicalRegionView = @physical_handles.PhysicalRegionView
 
 ///|
 priv type Extent
