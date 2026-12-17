@@ -65,6 +65,7 @@ test "Native material destination admission keeps closed spelling and missing nu
 }
 
 ///|
+#cfg(target="native")
 test "Native stdout binding cannot allocate material admission from destination DATA" {
   let name = "material-choice-no-receiver"
   let root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()

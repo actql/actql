@@ -34,6 +34,7 @@ test "Native finite read selection preserves exact values and refuses malformed 
 }
 
 ///|
+#cfg(target="native")
 test "Native read binding rechecks original selected file current scope and independent permissions" {
   let name = "local-read-policy-binding"
   let root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
@@ -125,6 +126,7 @@ test "Native read binding rechecks original selected file current scope and inde
 }
 
 ///|
+#cfg(target="native")
 test "Native read binding never substitutes submit or Result read for both current permissions" {
   let root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let parent = @filesystem.open_private_root(root).unwrap()
