@@ -2,7 +2,6 @@
 
 import hashlib
 import io
-import json
 import os
 from pathlib import Path
 import re
@@ -13,7 +12,6 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 VENDOR = Path("packages/sqlite-binding/vendor/sqlite")
 DEPENDENCY = Path(".mooncakes/mizchi/sqlite")
-MODULE = "mizchi/sqlite"
 
 
 def git(cwd, *args):
@@ -27,6 +25,11 @@ def binding_archive(root):
         raise ValueError("SQLite dependency requires its pinned Git link")
     pin = link[1].decode()
     vendor = root / VENDOR
+    if not (vendor / ".git").exists():
+        subprocess.run(
+            ["git", "submodule", "update", "--init", "--depth", "1", "--", str(VENDOR)],
+            cwd=root, check=True,
+        )
     if git(vendor, "rev-parse", "HEAD").decode().strip() != pin or git(vendor, "status", "--porcelain"):
         raise ValueError("Initialize the clean, pinned SQLite submodule before preparing the dependency")
     return pin, git(vendor, "archive", "--format=tar", pin)
@@ -51,7 +54,6 @@ def prepare_pinned_sqlite_dependency(root, moon_home):
         staged.mkdir()
         with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as source:
             source.extractall(staged, filter="data")
-        manifest = (staged / "moon.mod").read_text()
         expected = file_inventory(staged)
         if not dependency.exists():
             try:
@@ -59,29 +61,24 @@ def prepare_pinned_sqlite_dependency(root, moon_home):
             except OSError:
                 if not dependency.exists():
                     raise
-        if dependency.is_symlink() or file_inventory(dependency) != expected:
-            raise ValueError("The local Moon SQLite dependency does not match the pinned Git tree")
-    name = re.search(r'^name = "([^"]+)"$', manifest, re.MULTILINE)
-    version = re.search(r'^version = "([^"]+)"$', manifest, re.MULTILINE)
-    if name is None or name[1] != MODULE or version is None:
-        raise ValueError("Unexpected pinned SQLite module identity")
-    imports = dict(re.findall(r'^\s*"([^"@]+)@([^"]+)"\s*,?$', manifest, re.MULTILINE))
-    entry = {
-        "name": MODULE,
-        "version": version[1],
-        "deps": imports,
-        "checksum": hashlib.sha256(archive).hexdigest(),
-        "created_at": git(root / VENDOR, "show", "-s", "--format=%cI", pin).decode().strip(),
-    }
-    index = moon_home / "registry/index/user/mizchi/sqlite.index"
-    index.parent.mkdir(parents=True, exist_ok=True)
-    rows = index.read_text().splitlines() if index.exists() else []
-    selected = [row for row in rows if row.strip() and json.loads(row)["version"] != version[1]]
-    selected.append(json.dumps(entry))
-    with tempfile.NamedTemporaryFile(mode="w", dir=index.parent, delete=False) as output:
-        output.write("\n".join(selected) + "\n")
-    os.replace(output.name, index)
+    verify_dependency(dependency, expected)
+    moon = moon_home / "bin/moon"
+    env = {**os.environ, "MOON_HOME": str(moon_home)}
+    if not (moon_home / "registry/index/.git").exists():
+        subprocess.run([moon, "update"], cwd=root, env=env, check=True)
+    # Resolve the binding's dependencies before callers use --frozen. Moon
+    # keeps the exact-version source already present in the workspace cache.
+    subprocess.run(
+        [moon, "check", "--target", "js", "--dry-run", "packages/sqlite-binding/src"],
+        cwd=root, env=env, stdout=subprocess.DEVNULL, check=True,
+    )
+    verify_dependency(dependency, expected)
     return pin
+
+
+def verify_dependency(dependency, expected):
+    if dependency.is_symlink() or file_inventory(dependency) != expected:
+        raise ValueError("The local Moon SQLite dependency does not match the pinned Git tree")
 
 
 if __name__ == "__main__":
