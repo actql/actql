@@ -18,7 +18,7 @@ pub fn command_backing_control_scope_clear(
     None => true
     Some(port) => {
       guard native_backing_operations is Some(operations) else { return false }
-      (operations.control_clear)(port) == 1
+      operations.control_clear(port) == 1
     }
   }
 }
@@ -33,7 +33,7 @@ pub fn command_backing_control_necessary_bytes(
   guard port is Some(port) && native_backing_operations is Some(operations) else {
     return None
   }
-  let control = (operations.control_necessary_bytes)(port, bytes)
+  let control = operations.control_necessary_bytes(port, bytes)
   if control > 0L {
     Some(control)
   } else {
@@ -236,9 +236,9 @@ fn[T] NativeInstalledArenaSupplier::acquire_original(
       native_backing_operations.map(operations => {
         match fd {
           None =>
-            (operations.acquire)(port, self.bytes, self.generation, self.recipe)
+            operations.acquire(port, self.bytes, self.generation, self.recipe)
           Some(fd) =>
-            (operations.acquire_fd)(
+            operations.acquire_fd(
               port,
               fd,
               self.bytes,
@@ -266,11 +266,11 @@ fn[T] NativeInstalledArenaSupplier::acquire_original(
   }
   let control_bytes = if (native_backing_operations, backing)
     is (Some(operations), Some(backing)) {
-    let status = (operations.status)(backing)
+    let status = operations.status(backing)
     if status != 0 {
       return Ok(Pending(host, Physical(status)))
     }
-    (operations.control_bytes)(backing)
+    operations.control_bytes(backing)
   } else {
     // A parent borrow still pins the logical capacity in managed memory.
     // It has no additional native allocator control bytes.
@@ -346,10 +346,10 @@ pub fn[T] NativeHostBootstrap::claim(
   }
   if (native_backing_operations, self.backing)
     is (Some(operations), Some(backing)) {
-    if (operations.status)(backing) != 0 {
+    if operations.status(backing) != 0 {
       return Err(Unavailable)
     }
-    let status = (operations.claim)(backing, generation, recipe)
+    let status = operations.claim(backing, generation, recipe)
     if status != 0 {
       return Err(Physical(status))
     }
@@ -411,7 +411,7 @@ fn[T] NativeHostBootstrap::allocate_original(
   }
   let rounded = if (native_backing_operations, self.backing)
     is (Some(operations), Some(backing)) {
-    (operations.round_bytes)(backing, bytes)
+    operations.round_bytes(backing, bytes)
   } else {
     bytes
   }
@@ -427,9 +427,9 @@ fn[T] NativeHostBootstrap::allocate_original(
     is (Some(operations), Some(backing)) {
     Some(
       if domain_storage {
-        (operations.allocate_domain)(backing, rounded)
+        operations.allocate_domain(backing, rounded)
       } else {
-        (operations.allocate)(backing, rounded)
+        operations.allocate(backing, rounded)
       },
     )
   } else {
@@ -444,7 +444,7 @@ fn[T] NativeHostBootstrap::allocate_original(
   }
   self.children.push(child)
   if (native_backing_operations, extent) is (Some(operations), Some(extent)) {
-    let status = (operations.extent_status)(extent)
+    let status = operations.extent_status(extent)
     if status != 0 {
       return Err(Physical(status))
     }
@@ -484,7 +484,7 @@ pub fn[T] NativeHostBootstrap::retire(
   if !child.physical_retired {
     if (native_backing_operations, self.backing, child.extent)
       is (Some(operations), Some(backing), Some(extent)) {
-      let status = (operations.retire)(backing, extent)
+      let status = operations.retire(backing, extent)
       if status != 0 {
         return Err(Physical(status))
       }
@@ -558,7 +558,7 @@ pub fn[T] NativeHostBootstrap::enter_borrow_scope(
   }
   if (native_backing_operations, self.backing)
     is (Some(operations), Some(backing)) {
-    let status = (operations.enter)(backing)
+    let status = operations.enter(backing)
     if status != 0 {
       return Err(Physical(status))
     }
@@ -584,7 +584,7 @@ pub fn[T] NativeHostBootstrap::leave_borrow_scope(
   }
   if (native_backing_operations, self.backing)
     is (Some(operations), Some(backing)) {
-    let status = (operations.leave)(backing)
+    let status = operations.leave(backing)
     if status != 0 {
       return Err(Physical(status))
     }
@@ -741,7 +741,7 @@ pub fn[T] NativeHostBootstrap::try_close(
   if !self.physical_closed {
     if (native_backing_operations, self.backing)
       is (Some(operations), Some(backing)) {
-      let status = (operations.close)(backing)
+      let status = operations.close(backing)
       if status != 0 {
         return Err(Physical(status))
       }
@@ -843,7 +843,7 @@ pub fn[T] NativeHostBootstrap::initial_payload_capacity(
   guard self.control is Some(control) else { return Err(Unavailable) }
   let actual = if (native_backing_operations, self.backing)
     is (Some(operations), Some(backing)) {
-    (operations.control_bytes)(backing)
+    operations.control_bytes(backing)
   } else {
     0L
   }
@@ -873,8 +873,8 @@ pub fn[T] NativeHostBootstrap::initial_payload_capacity(
       is (Some(operations), Some(backing)) else {
       return Err(Unavailable)
     }
-    let maximum = (operations.basis_maximum)(backing)
-    let bytes = (operations.quote)(backing, maximum, 64L, 0)
+    let maximum = operations.basis_maximum(backing)
+    let bytes = operations.quote(backing, maximum, 64L, 0)
     if bytes <= 0L {
       return Err(Unavailable)
     }

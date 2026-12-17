@@ -29,7 +29,7 @@ pub fn[T] NativeHostBootstrap::observe_extent_work(
     return Err(Unavailable)
   }
   let values = FixedArray::make(5, 0L)
-  let code = (operations.extent_work)(backing, values, 5)
+  let code = operations.extent_work(backing, values, 5)
   if code != 0 {
     return Err(Physical(code))
   }

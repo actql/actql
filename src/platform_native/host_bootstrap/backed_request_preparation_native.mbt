@@ -424,7 +424,7 @@ fn[T, C] NativeHostBootstrap::request_control_scope_clear(
 ) -> Bool {
   if (native_read_operations, self.backing, domain.physical)
     is (Some(operations), Some(backing), Some(physical)) {
-    return (operations.request_control_scope)(backing, physical) == 1
+    return operations.request_control_scope(backing, physical) == 1
   }
   physical_equal(domain.view.loan.region.owner, self)
 }

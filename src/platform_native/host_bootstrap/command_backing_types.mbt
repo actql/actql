@@ -8,25 +8,25 @@ priv type PhysicalRegionView
 priv type Extent
 
 ///|
-priv struct NativeBackingOperations {
-  acquire : (CommandBackingPort, Int64, Int64, Bytes) -> Backing
-  acquire_fd : (CommandBackingPort, Int32, Int64, Int64, Bytes) -> Backing
-  status : (Backing) -> Int32
-  control_bytes : (Backing) -> Int64
-  claim : (Backing, Int64, Bytes) -> Int32
-  round_bytes : (Backing, Int64) -> Int64
-  allocate : (Backing, Int64) -> Extent
-  allocate_domain : (Backing, Int64) -> Extent
-  extent_status : (Extent) -> Int32
-  retire : (Backing, Extent) -> Int32
-  close : (Backing) -> Int32
-  enter : (Backing) -> Int32
-  leave : (Backing) -> Int32
-  control_clear : (CommandBackingPort) -> Int32
-  control_necessary_bytes : (CommandBackingPort, Int64) -> Int64
-  page_bytes : (CommandBackingPort) -> Int64
-  read_context_bytes : (CommandBackingPort) -> Int64
-  extent_work : (Backing, FixedArray[Int64], Int32) -> Int32
+priv trait NativeBackingOperations {
+  fn acquire(Self, CommandBackingPort, Int64, Int64, Bytes) -> Backing
+  fn acquire_fd(Self, CommandBackingPort, Int32, Int64, Int64, Bytes) -> Backing
+  fn status(Self, Backing) -> Int32
+  fn control_bytes(Self, Backing) -> Int64
+  fn claim(Self, Backing, Int64, Bytes) -> Int32
+  fn round_bytes(Self, Backing, Int64) -> Int64
+  fn allocate(Self, Backing, Int64) -> Extent
+  fn allocate_domain(Self, Backing, Int64) -> Extent
+  fn extent_status(Self, Extent) -> Int32
+  fn retire(Self, Backing, Extent) -> Int32
+  fn close(Self, Backing) -> Int32
+  fn enter(Self, Backing) -> Int32
+  fn leave(Self, Backing) -> Int32
+  fn control_clear(Self, CommandBackingPort) -> Int32
+  fn control_necessary_bytes(Self, CommandBackingPort, Int64) -> Int64
+  fn page_bytes(Self, CommandBackingPort) -> Int64
+  fn read_context_bytes(Self, CommandBackingPort) -> Int64
+  fn extent_work(Self, Backing, FixedArray[Int64], Int32) -> Int32
 }
 
 ///|
@@ -36,17 +36,17 @@ priv type PhysicalRegionLoan
 priv type PhysicalRegionProjection
 
 ///|
-priv struct NativeRegionOperations {
-  lend : (Backing, Extent, Int64, Int64, Bool) -> PhysicalRegionLoan
-  lend_in_process : (Backing, Extent, Int64, Int64, Bool) -> PhysicalRegionLoan
-  status : (PhysicalRegionLoan) -> Int32
-  release : (Backing, Extent, PhysicalRegionLoan) -> Int32
-  view_in_process : (Backing, Extent, PhysicalRegionLoan, Int64, Int64) -> PhysicalRegionView
-  map : (Backing, Extent, PhysicalRegionLoan, Int32, Int64, Int64) -> PhysicalRegionView
-  view_status : (PhysicalRegionView) -> Int32
-  close_view : (Backing, Extent, PhysicalRegionLoan, PhysicalRegionView) -> Int32
-  project : (Backing, Extent, PhysicalRegionLoan) -> PhysicalRegionProjection
-  projection_status : (PhysicalRegionProjection) -> Int32
-  projection_recipe : (PhysicalRegionProjection) -> Bytes
-  projection_scalar : (PhysicalRegionProjection, Int32) -> Int64
+priv trait NativeRegionOperations {
+  fn lend(Self, Backing, Extent, Int64, Int64, Bool) -> PhysicalRegionLoan
+  fn lend_in_process(Self, Backing, Extent, Int64, Int64, Bool) -> PhysicalRegionLoan
+  fn status(Self, PhysicalRegionLoan) -> Int32
+  fn release(Self, Backing, Extent, PhysicalRegionLoan) -> Int32
+  fn view_in_process(Self, Backing, Extent, PhysicalRegionLoan, Int64, Int64) -> PhysicalRegionView
+  fn map(Self, Backing, Extent, PhysicalRegionLoan, Int32, Int64, Int64) -> PhysicalRegionView
+  fn view_status(Self, PhysicalRegionView) -> Int32
+  fn close_view(Self, Backing, Extent, PhysicalRegionLoan, PhysicalRegionView) -> Int32
+  fn project(Self, Backing, Extent, PhysicalRegionLoan) -> PhysicalRegionProjection
+  fn projection_status(Self, PhysicalRegionProjection) -> Int32
+  fn projection_recipe(Self, PhysicalRegionProjection) -> Bytes
+  fn projection_scalar(Self, PhysicalRegionProjection, Int32) -> Int64
 }

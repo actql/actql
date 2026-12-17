@@ -1,8 +1,33 @@
 ///|
+#cfg(target="native")
 priv struct NativePublicationStampOwner {
   connection : @run_host.ClientJournalPhysicalConnection
   generation : @run_host.ClientJournalFactGeneration
   mut write_attempt : Int64
+}
+
+///|
+#cfg(target="native")
+priv struct PublicationStamp {
+  mut owner : NativePublicationStampOwner?
+}
+
+///|
+#cfg(target="js")
+priv enum PublicationStamp {
+  NoNativePublicationStamp
+}
+
+///|
+#cfg(target="native")
+fn new_publication_stamp() -> PublicationStamp {
+  { owner: None, }
+}
+
+///|
+#cfg(target="js")
+fn new_publication_stamp() -> PublicationStamp {
+  NoNativePublicationStamp
 }
 
 ///|
@@ -35,12 +60,24 @@ pub fn Store::uses_combined_publication(self : Store) -> Bool {
 
 ///|
 fn Store::invalidate_publication_read_generation(self : Store) -> Unit {
-  if self.publication_stamp_owner is Some(owner) {
+  self.publication_stamp.invalidate()
+}
+
+///|
+#cfg(target="native")
+fn PublicationStamp::invalidate(self : PublicationStamp) -> Unit {
+  if self.owner is Some(owner) {
     owner.generation.invalidate()
   }
 }
 
 ///|
+/// JS has no Native capture stamp to invalidate.
+#cfg(target="js")
+fn PublicationStamp::invalidate(_self : PublicationStamp) -> Unit {}
+
+///|
+#cfg(target="native")
 fn Store::observe_publication_read_stamp(
   self : Store,
   store_read : @sqlite.NativeStoreRead,
@@ -73,7 +110,7 @@ fn Store::observe_publication_read_stamp(
     device: self.journal_identity.device,
     inode: self.journal_identity.inode,
   }
-  let owner = match self.publication_stamp_owner {
+  let owner = match self.publication_stamp.owner {
     Some(owner) => {
       if owner.write_attempt != attempt {
         owner.generation.invalidate()
@@ -90,7 +127,7 @@ fn Store::observe_publication_read_stamp(
         generation: @run_host.bind_client_journal_fact_generation(connection),
         write_attempt: attempt,
       }
-      self.publication_stamp_owner = Some(owner)
+      self.publication_stamp.owner = Some(owner)
       owner
     }
   }

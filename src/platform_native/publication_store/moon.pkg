@@ -26,6 +26,7 @@ import {
   "moonbitlang/core/encoding/utf8",
 }
 
+#cfg(not(target="js"))
 import {
   "actql/actql/canonical_json" @json,
   "actql/actql/relation_schema" @schema,
@@ -58,6 +59,7 @@ options(
     "captured_content_custody_native.mbt": [ "native", "js" ],
     "captured_content_capacity_native.mbt": [ "native", "js" ],
     "captured_content_custody_native_wbtest.mbt": [ "native" ],
+    "generated_content_fixture_wbtest.mbt": [ "not", "js" ],
     "captured_content_custody_unsupported.mbt": [ "wasm" ],
     "publication_observation_native.mbt": [ "native", "js" ],
     "result_staging.mbt": [ "native", "js" ],
