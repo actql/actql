@@ -95,8 +95,10 @@ fn compare_canonical_saved_policy_witness(
     revision.to_string(),
   )
   let top = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
-  guard @filesystem.open_private_root_in_current_read_context_with_custody(
-      top, 256,
+  guard @filesystem.open_root_in_current_read_context_with_custody(
+      top,
+      256,
+      private_root=true,
     )
     is Ok(root) else {
     fail("Unable to open the Saved Policy test witness root")
@@ -559,8 +561,10 @@ test "Native canonical Journal reopens preparing intent and refuses a changed co
         65536, 8192, 64,
       ).unwrap()
       let top = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
-      let witness = @filesystem.open_private_root_in_current_read_context_with_custody(
-        top, 256,
+      let witness = @filesystem.open_root_in_current_read_context_with_custody(
+        top,
+        256,
+        private_root=true,
       ).unwrap()
       let epoch = if retained {
         None

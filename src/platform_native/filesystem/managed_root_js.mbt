@@ -1,8 +1,6 @@
 ///|
 struct Root {
-  primitives : @local_primitives.LocalFilesystemPrimitives[
-    NativeFilesystemIssue,
-  ]
+  primitives : LocalRootPrimitives
   path : String
   private : Bool
   diagnostic_ceiling : Int32
@@ -68,26 +66,21 @@ fn valid_local_root_path(path : String) -> Bool {
 /// Keep the canonical directory identity. Node does not need to keep a
 /// directory descriptor after selecting it; an operation such as fsync
 /// acquires and closes its own short-lived descriptor.
-fn open_managed_local_root(
-  primitives : @local_primitives.LocalFilesystemPrimitives[
-    NativeFilesystemIssue,
-  ],
+fn open_installed_root(
   path : String,
-  private~ : Bool,
-  diagnostic_ceiling~ : Int32,
+  diagnostic_ceiling : Int32,
+  private_root : Bool,
+  primitives : LocalRootPrimitives,
 ) -> Result[Root, NativeRootOpenFailure] {
-  guard diagnostic_ceiling > 0 else {
-    return Err({ original_issue: InvalidLimit, root: None, })
-  }
   guard valid_local_root_path(path) else {
     return Err({ original_issue: InvalidName, root: None, })
   }
   (primitives.real_path)(path)
   .bind(canonical => {
-    observe_local_directory(primitives, canonical, private).map(original => {
+    observe_local_directory(primitives, canonical, private_root).map(original => {
       primitives,
       path: canonical,
-      private,
+      private: private_root,
       diagnostic_ceiling,
       original,
       directory_lock_attempted: false,
@@ -100,9 +93,7 @@ fn open_managed_local_root(
 
 ///|
 fn observe_local_directory(
-  primitives : @local_primitives.LocalFilesystemPrimitives[
-    NativeFilesystemIssue,
-  ],
+  primitives : LocalRootPrimitives,
   path : String,
   require_private : Bool,
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
@@ -441,17 +432,5 @@ pub fn Reader::close(self : Reader) -> Result[Unit, NativeFilesystemIssue] {
       self.close_failure = Some(issue)
       Err(issue)
     }
-  }
-}
-
-///|
-/// Bind one installed Local filesystem to the existing Host Root entrance.
-pub fn managed_local_root_opener(
-  primitives : @local_primitives.LocalFilesystemPrimitives[
-    NativeFilesystemIssue,
-  ],
-) -> LocalRootOpener {
-  (path, private, diagnostic_ceiling) => {
-    open_managed_local_root(primitives, path, private~, diagnostic_ceiling~)
   }
 }

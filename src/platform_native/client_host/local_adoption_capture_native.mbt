@@ -162,14 +162,14 @@ pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(
   input : NativeLocalExistingAdoptionInput,
   crypto : @crypto.Library,
   diagnostic_ceiling : Int32,
-  root_opener? : @filesystem.LocalRootOpener,
+  root_primitives? : @filesystem.LocalRootPrimitives,
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
   prepare_local_existing_adoption_capture(
     input,
     crypto,
-    CurrentOriginalReadRoots(diagnostic_ceiling, root_opener),
+    CurrentOriginalReadRoots(diagnostic_ceiling, root_primitives),
     model_configurations~,
     construction~,
   )
@@ -183,14 +183,14 @@ pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(
   input : NativeLocalExistingAdoptionInput,
   crypto : @crypto.Library,
   diagnostic_ceiling : Int32,
-  root_opener? : @filesystem.LocalRootOpener,
+  root_primitives? : @filesystem.LocalRootPrimitives,
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
   prepare_local_existing_adoption_capture(
     input,
     crypto,
-    CurrentOriginalReadRoots(diagnostic_ceiling, root_opener),
+    CurrentOriginalReadRoots(diagnostic_ceiling, root_primitives),
     model_configurations~,
     construction~,
     existing_only=false,

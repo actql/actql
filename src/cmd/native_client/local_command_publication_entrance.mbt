@@ -59,9 +59,10 @@ fn LocalCommandPreparationOriginal::reserve_publication_entrance_in_read(
     stop("LocalPublicationOriginalLocationChanged")
   }
   let parent = match
-    @local_filesystem.open_private_root_in_current_read_context_with_custody(
+    @local_filesystem.open_root_in_current_read_context_with_custody(
       managed,
       self.profile.diagnostic_ceiling,
+      private_root=true,
     ) {
     Ok(parent) => parent
     Err(failure) => {

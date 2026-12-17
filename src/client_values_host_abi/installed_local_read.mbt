@@ -138,7 +138,7 @@ fn InstalledLocalRuntime::prepare_saved_read(
       let (policy, installation, original, _) = selected
       let (principal, _) = policy.subjects()
       read.publication_store
-      .open(runtime, journal, installation, self.root_opener)
+      .open(runtime, journal, installation, self.root_primitives)
       .map_err(issue => Submission(issue))
       .bind(store => {
         journal

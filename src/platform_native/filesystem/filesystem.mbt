@@ -154,8 +154,26 @@ pub fn NativeLockOpenFailure::retry_cleanup(
 }
 
 ///|
-/// Physical Root constructor selected by the installed environment.
-pub type LocalRootOpener = (String, Bool, Int32) -> Result[
-  Root,
-  NativeRootOpenFailure,
+/// The installed environment retains this same filesystem operation table.
+pub type LocalRootPrimitives = @local_primitives.LocalFilesystemPrimitives[
+  NativeFilesystemIssue,
 ]
+
+///|
+/// Open a Root from the caller's entered Native Read or the operation table
+/// supplied by the installed environment. Neither provides Host authority.
+pub fn open_root_in_current_read_context_with_custody(
+  path : String,
+  diagnostic_ceiling : Int32,
+  private_root~ : Bool = false,
+  primitives? : LocalRootPrimitives,
+) -> Result[Root, NativeRootOpenFailure] {
+  guard diagnostic_ceiling > 0 else {
+    return Err({ original_issue: InvalidLimit, root: None, })
+  }
+  match primitives {
+    None => open_entered_read_root(path, diagnostic_ceiling, private_root)
+    Some(port) =>
+      open_installed_root(path, diagnostic_ceiling, private_root, port)
+  }
+}

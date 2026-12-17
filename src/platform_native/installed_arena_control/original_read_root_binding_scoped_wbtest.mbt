@@ -17,8 +17,10 @@ test "Root binding follows only its same current original consumer through physi
   first.host.enter_domain_original_read_consumer(first_consumer).unwrap()
   assert_true(legacy.require_current_original_read() is Err(_))
   held.val = Some(
-    @filesystem.open_private_root_in_current_read_context_with_custody(
-      root_path, 128,
+    @filesystem.open_root_in_current_read_context_with_custody(
+      root_path,
+      128,
+      private_root=true,
     ).unwrap(),
   )
   held.val.unwrap().require_current_original_read().unwrap()

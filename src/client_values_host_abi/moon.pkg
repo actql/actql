@@ -3,7 +3,6 @@ supported_targets = "js"
 pkgtype(kind: "foreign_library")
 
 import {
-  "actql/actql/platform_node/local_filesystem/primitives" @local_primitives,
   "actql/actql/client_local_preparation" @local,
   "actql/actql/client_local_host" @client,
   "actql/actql/connectors/duckdb/host_node" @duckdb_node,

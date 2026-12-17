@@ -2,26 +2,22 @@
 package "actql/actql/platform_native/filesystem"
 
 import {
-  "actql/actql/platform_node/local_filesystem/primitives",
+  "actql/actql/platform_native/filesystem/physical_ports",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub fn managed_local_root_opener(@primitives.LocalFilesystemPrimitives[NativeFilesystemIssue]) -> (String, Bool, Int32) -> Result[Root, NativeRootOpenFailure]
-
 pub fn native_filesystem_read_layout() -> NativeFilesystemReadLayout?
 
 pub fn native_filesystem_write_layout() -> NativeFilesystemWriteLayout?
 
 pub fn open_private_root(String, diagnostic_ceiling? : Int32?) -> Result[Root, NativeFilesystemIssue]
 
-pub fn open_private_root_in_current_read_context_with_custody(String, Int32) -> Result[Root, NativeRootOpenFailure]
-
 pub fn open_private_root_with_custody(String, diagnostic_ceiling? : Int32?) -> Result[Root, NativeRootOpenFailure]
 
 pub fn open_root(String, diagnostic_ceiling? : Int32?) -> Result[Root, NativeFilesystemIssue]
 
-pub fn open_root_in_current_read_context_with_custody(String, Int32) -> Result[Root, NativeRootOpenFailure]
+pub fn open_root_in_current_read_context_with_custody(String, Int32, private_root? : Bool, primitives? : @physical_ports.LocalFilesystemPrimitives[NativeFilesystemIssue]) -> Result[Root, NativeRootOpenFailure]
 
 pub fn open_root_with_custody(String, diagnostic_ceiling? : Int32?) -> Result[Root, NativeRootOpenFailure]
 
@@ -183,6 +179,6 @@ pub fn Writer::seal_file(Self, String) -> Result[NativeFileGeneration, NativeFil
 pub fn Writer::written(Self) -> Int64
 
 // Type aliases
-pub type LocalRootOpener = (String, Bool, Int32) -> Result[Root, NativeRootOpenFailure]
+pub type LocalRootPrimitives = @physical_ports.LocalFilesystemPrimitives[NativeFilesystemIssue]
 
 // Traits

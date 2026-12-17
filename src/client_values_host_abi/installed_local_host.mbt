@@ -14,8 +14,7 @@ pub(all) struct InstalledLocalRuntimeSelection {
 struct InstalledLocalRuntime {
   read : @installed_arena.InstalledArenaPinnedLocalRead
   connections : @host.ClientLocalConnectionOwner
-  root_opener : @local_filesystem.LocalRootOpener
-  read_effective_account : (Bytes) -> Int32
+  root_primitives : @local_filesystem.LocalRootPrimitives
   crypto : @local_crypto.Library
   mut runtime : @installed_host.NativeLocalPackagedRuntime?
   mut retained : @installed_host.NativeLocalRetainedProductOpening?
@@ -54,9 +53,7 @@ pub(all) enum InstalledLocalRuntimeFailure {
 pub fn client_open_installed_local_runtime(
   profile : @installed_arena.InstalledArenaPinnedLocalReadProfile,
   selection : InstalledLocalRuntimeSelection,
-  filesystem : @local_primitives.LocalFilesystemPrimitives[
-    @local_filesystem.NativeFilesystemIssue,
-  ],
+  filesystem : @local_filesystem.LocalRootPrimitives,
   crypto : @local_crypto.LocalCryptoPrimitives,
   journal_open : @installed_host.NativeLocalJournalOpen,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
@@ -70,8 +67,7 @@ pub fn client_open_installed_local_runtime(
     {
       read,
       connections: @host.ClientLocalConnectionOwner::new(),
-      root_opener: @local_filesystem.managed_local_root_opener(filesystem),
-      read_effective_account: filesystem.read_effective_account,
+      root_primitives: filesystem,
       crypto,
       runtime: None,
       retained: None,
@@ -119,7 +115,7 @@ fn InstalledLocalRuntime::open(
     selection.platform,
     selection.manifest,
     selection.diagnostic_ceiling,
-    root_opener=self.root_opener,
+    root_primitives=self.root_primitives,
   )
   match opened {
     Ok(runtime) => self.runtime = Some(runtime)
@@ -138,7 +134,7 @@ fn InstalledLocalRuntime::open(
     self.crypto,
     0L,
     journal_open~,
-    root_opener=self.root_opener,
+    root_primitives=self.root_primitives,
     shared=true,
   )
   self.retained = Some(retained)
@@ -148,7 +144,7 @@ fn InstalledLocalRuntime::open(
   }
   match
     retained.open_sdk_journal(
-      self.read_effective_account,
+      self.root_primitives.read_effective_account,
       adoption => self.adoption = Some(adoption),
       operator_home=selection.operator_home,
       require_mock=selection.profile_selection is AdoptedMockInstallation,
@@ -236,9 +232,7 @@ pub fn client_open_installed_local_sdk(
   state_parent : String,
   operator_home : String,
   profile_selection : InstalledLocalProfileSelection,
-  filesystem : @local_primitives.LocalFilesystemPrimitives[
-    @local_filesystem.NativeFilesystemIssue,
-  ],
+  filesystem : @local_filesystem.LocalRootPrimitives,
   crypto : @local_crypto.LocalCryptoPrimitives,
   journal_open : @installed_host.NativeLocalJournalOpen,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {

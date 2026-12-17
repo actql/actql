@@ -17,7 +17,11 @@ test "portable target cannot acquire a scoped physical Root" {
 ///|
 test "portable target cannot acquire a scoped private Root" {
   let failure = match
-    open_private_root_in_current_read_context_with_custody("/not-acquired", 16) {
+    open_root_in_current_read_context_with_custody(
+      "/not-acquired",
+      16,
+      private_root=true,
+    ) {
     Err(original) => original
     Ok(_) => {
       fail("unsupported target acquired a private Root")

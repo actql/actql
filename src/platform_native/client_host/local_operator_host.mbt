@@ -74,14 +74,14 @@ pub fn prepare_native_local_operator_host_capture_in_current_read_context(
   name : String,
   create_default : Bool,
   diagnostic_ceiling : Int32,
-  root_opener? : @filesystem.LocalRootOpener,
+  root_primitives? : @filesystem.LocalRootPrimitives,
 ) -> Result[NativeLocalOperatorHostCapture, NativeLocalAdoptionIssue] {
   prepare_local_operator_host_capture(
     base_path,
     directories,
     name,
     create_default,
-    CurrentOriginalReadRoots(diagnostic_ceiling, root_opener),
+    CurrentOriginalReadRoots(diagnostic_ceiling, root_primitives),
   )
 }
 
@@ -91,8 +91,12 @@ fn NativeLocalOperatorHostCapture::open_original(
 ) -> Result[NativeLocalOperatorHostOriginal, NativeLocalAdoptionIssue] {
   let root = match self.root_opening {
     LegacyPrivateRoots => @filesystem.open_root_with_custody(self.base_path)
-    CurrentOriginalReadRoots(ceiling, opener) =>
-      open_local_current_read_root(self.base_path, ceiling, false, opener)
+    CurrentOriginalReadRoots(ceiling, primitives) =>
+      @filesystem.open_root_in_current_read_context_with_custody(
+        self.base_path,
+        ceiling,
+        primitives?,
+      )
   }
   let mut root = match root {
     Ok(root) => root

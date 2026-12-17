@@ -32,6 +32,7 @@ import {
   "actql/actql/pipeline_check_context",
   "actql/actql/platform_native/credential_resource",
   "actql/actql/platform_native/filesystem",
+  "actql/actql/platform_native/filesystem/physical_ports",
   "actql/actql/platform_native/host_bootstrap",
   "actql/actql/platform_native/http_client",
   "actql/actql/platform_native/installed_arena_control",
@@ -78,7 +79,7 @@ pub fn admit_native_local_source_original(String, Bytes, funding? : (Int64, Int6
 
 pub fn[I] adopt_original_local_values_request(@client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientRequestIdentity) -> Result[@client_local_host.ClientInstalledManagedRun, NativeLocalValuesRequestIssue]
 
-pub fn begin_existing_native_local_host_adoption_in_current_read_context_with_custody(String, String, String, String, String, @signature.Library, Int32, root_opener? : (String, Bool, Int32) -> Result[@filesystem.Root, @filesystem.NativeRootOpenFailure], configuration_files? : Array[String], managed_root_path? : String?) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionOpenFailure]
+pub fn begin_existing_native_local_host_adoption_in_current_read_context_with_custody(String, String, String, String, String, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], configuration_files? : Array[String], managed_root_path? : String?) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionOpenFailure]
 
 pub fn begin_existing_native_local_host_adoption_with_custody(String, String, String, String, String, @signature.Library, configuration_files? : Array[String], managed_root_path? : String?) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionOpenFailure]
 
@@ -88,7 +89,7 @@ pub fn[I] begin_native_host_initialization_preparation(@installed_arena_control.
 
 pub fn begin_native_local_host_adoption(String, String, String, String, String, @signature.Library, configuration_files? : Array[String], managed_root_path? : String?, existing_only? : Bool) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionIssue]
 
-pub fn begin_native_local_host_adoption_in_current_read_context_with_custody(String, String, String, String, String, @signature.Library, Int32, root_opener? : (String, Bool, Int32) -> Result[@filesystem.Root, @filesystem.NativeRootOpenFailure], configuration_files? : Array[String], managed_root_path? : String?, existing_only? : Bool) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionOpenFailure]
+pub fn begin_native_local_host_adoption_in_current_read_context_with_custody(String, String, String, String, String, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], configuration_files? : Array[String], managed_root_path? : String?, existing_only? : Bool) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionOpenFailure]
 
 pub fn bind_cooperative_resident_source_installation(NativeLocalRuntimeSourceOriginal, @remote_resident_host.ResidentSourceConfiguration, planning? : @client_local_host.InstalledDuckDBPlanning) -> Result[NativeLocalCooperativeResidentSourceInstallation, NativeClientSourceWorkIssue]
 
@@ -288,9 +289,9 @@ pub fn open_native_local_packaged_read_with_pinned_journal(String, String, @inst
 
 pub fn open_native_local_packaged_runtime(String, String, String, String) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue]
 
-pub fn open_native_local_packaged_runtime_in_original_host_resources((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead, @installed_arena_control.InstalledArenaLocalHostResources)?, String, String, String, String, Int32, root_opener? : (String, Bool, Int32) -> Result[@filesystem.Root, @filesystem.NativeRootOpenFailure]) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue]
+pub fn open_native_local_packaged_runtime_in_original_host_resources((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead, @installed_arena_control.InstalledArenaLocalHostResources)?, String, String, String, String, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue]
 
-pub fn open_native_local_packaged_runtime_in_original_read((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead)?, String, String, String, String, Int32, command_preparation? : Bool, root_opener? : (String, Bool, Int32) -> Result[@filesystem.Root, @filesystem.NativeRootOpenFailure]) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue]
+pub fn open_native_local_packaged_runtime_in_original_read((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead)?, String, String, String, String, Int32, command_preparation? : Bool, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue]
 
 pub fn prepare_native_client_mock_model_work(NativeLocalJournalCapture, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @check_environment.ModelMockProfile, @model_execution.ModelProvider, @client_infer_host.Limits, String, String, () -> String) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue]
 
@@ -308,9 +309,9 @@ pub fn[I] prepare_native_client_submitted_request_input(@client_local_host.Clien
 
 pub fn prepare_native_local_existing_adoption_capture(NativeLocalExistingAdoptionInput, @signature.Library) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
-pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_opener? : (String, Bool, Int32) -> Result[@filesystem.Root, @filesystem.NativeRootOpenFailure], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
+pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
-pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_opener? : (String, Bool, Int32) -> Result[@filesystem.Root, @filesystem.NativeRootOpenFailure], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
+pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
 pub fn prepare_native_local_initial_journal_capture_with_original_resources(NativeLocalAdoptionSession, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaLocalHostResources, @installed_arena_control.InstalledArenaOriginalRead, @signature.Library, NativeLocalInitialSigningMaterial, @run_publication_host.ClientLocalSigningBootstrapPolicy, Double, Int32, Int64, max_retained_intent_bytes? : Int64, metadata_retained? : Int64) -> NativeLocalJournalCapture
 
@@ -318,17 +319,17 @@ pub fn prepare_native_local_journal_capture(NativeLocalAdoptionSession, @sqlite.
 
 pub fn prepare_native_local_journal_capture_with_original_resources(NativeLocalAdoptionSession, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaLocalHostResources, @installed_arena_control.InstalledArenaOriginalRead, @signature.Library, Double, Int32, Int64, max_retained_intent_bytes? : Int64, metadata_retained? : Int64) -> NativeLocalJournalCapture
 
-pub fn prepare_native_local_operator_host_capture_in_current_read_context(String, Array[String], String, Bool, Int32, root_opener? : (String, Bool, Int32) -> Result[@filesystem.Root, @filesystem.NativeRootOpenFailure]) -> Result[NativeLocalOperatorHostCapture, NativeLocalAdoptionIssue]
+pub fn prepare_native_local_operator_host_capture_in_current_read_context(String, Array[String], String, Bool, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeLocalOperatorHostCapture, NativeLocalAdoptionIssue]
 
 pub fn prepare_native_local_original_store_operation(NativeLocalJournalCapture, NativeLocalPackagedRuntime, NativeLocalStoreOperationBacking, execution? : @installed_arena_control.InstalledArenaRetainedExecution) -> Result[NativeLocalStoreOperation, NativeLocalStoreOperationIssue]
 
-pub fn prepare_native_local_product_configuration_capture_in_current_read_context(String, String, Int32, root_opener? : (String, Bool, Int32) -> Result[@filesystem.Root, @filesystem.NativeRootOpenFailure]) -> Result[NativeLocalProductConfigurationCapture, NativeLocalAdoptionIssue]
+pub fn prepare_native_local_product_configuration_capture_in_current_read_context(String, String, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeLocalProductConfigurationCapture, NativeLocalAdoptionIssue]
 
 pub fn[I] prepare_native_local_request_authoring(@client_local_host.ClientRequestPreparation[I], I) -> Result[(@run_publication_host.ClientLocalNormalization, @run_publication_host.ClientAuthoringContextPreparation), NativeClientSubmittedPreparationIssue]
 
 pub fn[I] prepare_native_local_resident_capture_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Array[NativeLocalResidentSourceDeclaration], @client_local_host.ClientInstalledSequenceContracts, String, String, String, String) -> Result[Unit, (@client_local_host.ClientRequestCapturePlanIssue, NativeLocalResidentCaptureSelectionIssue?)]
 
-pub fn prepare_native_local_retained_product_opening(String, Int32, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaLocalHostResources, @installed_arena_control.InstalledArenaOriginalRead, @signature.Library, Int64, journal_open~ : (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], root_opener? : (String, Bool, Int32) -> Result[@filesystem.Root, @filesystem.NativeRootOpenFailure], shared? : Bool) -> NativeLocalRetainedProductOpening
+pub fn prepare_native_local_retained_product_opening(String, Int32, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaLocalHostResources, @installed_arena_control.InstalledArenaOriginalRead, @signature.Library, Int64, journal_open~ : (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], shared? : Bool) -> NativeLocalRetainedProductOpening
 
 pub fn prepare_native_local_values_submission_identity(@run_publication_host.PreparedClientProgram, String, NativeClientSubmissionReference) -> Result[@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentityIssue]
 

@@ -55,9 +55,10 @@ fn LocalCommandPreparationOriginal::prepare_business_store_path(
   })
   let expected_parent = self.canonical_publication_parent(name)
   let parent = match
-    @local_filesystem.open_private_root_in_current_read_context_with_custody(
+    @local_filesystem.open_root_in_current_read_context_with_custody(
       managed,
       self.profile.diagnostic_ceiling,
+      private_root=true,
     ) {
     Ok(root) => {
       business.store_parent = Some(root)

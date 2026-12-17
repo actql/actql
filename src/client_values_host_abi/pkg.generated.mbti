@@ -24,11 +24,11 @@ import {
   "actql/actql/pipeline_check_context",
   "actql/actql/platform_native/client_host",
   "actql/actql/platform_native/filesystem",
+  "actql/actql/platform_native/filesystem/physical_ports",
   "actql/actql/platform_native/installed_arena_control",
   "actql/actql/platform_native/publication_store",
   "actql/actql/platform_native/signature",
   "actql/actql/platform_native/sqlite",
-  "actql/actql/platform_node/local_filesystem/primitives",
   "actql/actql/program_check",
   "actql/actql/publication_payload",
   "actql/actql/remote_bundle",
@@ -75,9 +75,9 @@ pub fn client_installed_local_submit(InstalledLocalSdkLease, String, Double, (St
 
 pub fn client_installed_local_wait(InstalledLocalSdkLease, String, () -> Double, () -> String, (Int32) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, String]]
 
-pub fn client_open_installed_local_runtime(@installed_arena_control.InstalledArenaPinnedLocalReadProfile, InstalledLocalRuntimeSelection, @primitives.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
+pub fn client_open_installed_local_runtime(@installed_arena_control.InstalledArenaPinnedLocalReadProfile, InstalledLocalRuntimeSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
-pub fn client_open_installed_local_sdk(String, String, String, String, InstalledLocalProfileSelection, @primitives.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
+pub fn client_open_installed_local_sdk(String, String, String, String, InstalledLocalProfileSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 

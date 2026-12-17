@@ -3,15 +3,15 @@ package "actql/actql/platform_node/local_filesystem"
 
 import {
   "actql/actql/platform_native/filesystem",
+  "actql/actql/platform_native/filesystem/physical_ports",
   "actql/actql/platform_native/signature",
   "actql/actql/platform_native/sqlite",
-  "actql/actql/platform_node/local_filesystem/primitives",
 }
 
 // Values
 pub fn node_local_crypto() -> @signature.LocalCryptoPrimitives
 
-pub fn node_local_filesystem() -> @primitives.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]
+pub fn node_local_filesystem() -> @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]
 
 pub fn open_node_local_journal(String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
 

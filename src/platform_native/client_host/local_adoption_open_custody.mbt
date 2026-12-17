@@ -154,13 +154,17 @@ fn local_adoption_open_private_root(
   custody : NativeLocalAdoptionOpenFailure?,
   root_opening~ : NativeLocalAdoptionRootOpening = LegacyPrivateRoots,
 ) -> Result[@filesystem.Root, NativeLocalAdoptionIssue] {
-  if root_opening is CurrentOriginalReadRoots(diagnostic_ceiling, opener) {
+  if root_opening is CurrentOriginalReadRoots(diagnostic_ceiling, primitives) {
     guard custody is Some(original) else { return Err(InvalidInput) }
-    return open_local_current_read_root(path, diagnostic_ceiling, true, opener).map_err(failure => {
-        original.root_acquisition = Some(failure)
-        Filesystem(failure.issue())
-      },
-    )
+    return @filesystem.open_root_in_current_read_context_with_custody(
+      path,
+      diagnostic_ceiling,
+      private_root=true,
+      primitives?,
+    ).map_err(failure => {
+      original.root_acquisition = Some(failure)
+      Filesystem(failure.issue())
+    })
   }
   match custody {
     None =>

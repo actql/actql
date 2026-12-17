@@ -1,31 +1,10 @@
 ///|
-pub fn open_root_in_current_read_context_with_custody(
+fn open_entered_read_root(
   _path : String,
-  diagnostic_ceiling : Int32,
+  _diagnostic_ceiling : Int32,
+  _private_root : Bool,
 ) -> Result[Root, NativeRootOpenFailure] {
-  Err({
-    original_issue: if diagnostic_ceiling <= 0 {
-      InvalidLimit
-    } else {
-      UnsupportedTarget
-    },
-    root: None,
-  })
-}
-
-///|
-pub fn open_private_root_in_current_read_context_with_custody(
-  _path : String,
-  diagnostic_ceiling : Int32,
-) -> Result[Root, NativeRootOpenFailure] {
-  Err({
-    original_issue: if diagnostic_ceiling <= 0 {
-      InvalidLimit
-    } else {
-      UnsupportedTarget
-    },
-    root: None,
-  })
+  Err({ original_issue: UnsupportedTarget, root: None, })
 }
 
 ///|

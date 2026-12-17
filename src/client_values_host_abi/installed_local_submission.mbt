@@ -644,7 +644,7 @@ async fn InstalledLocalSubmission::run_pure(
   host : @installed_host.NativeLocalHostConnection,
   journal : @installed_host.NativeLocalJournalCapture,
   runtime : @installed_host.NativeLocalPackagedRuntime,
-  root_opener : @local_filesystem.LocalRootOpener,
+  root_primitives : @local_filesystem.LocalRootPrimitives,
   policy : @installed_host.NativeLocalRunPolicyBinding,
   installation : @client.ClientLocalRunInstallationData,
   input : InstalledLocalSubmissionInput,
@@ -803,7 +803,7 @@ async fn InstalledLocalSubmission::run_pure(
           runtime,
           journal,
           installation,
-          root_opener,
+          root_primitives,
           execution?=self.scope.retained_execution(),
         )
         .bind(store => {
@@ -1128,7 +1128,7 @@ async fn submit_installed_local(
         host,
         journal,
         runtime,
-        original.root_opener,
+        original.root_primitives,
         policy,
         installation,
         input,

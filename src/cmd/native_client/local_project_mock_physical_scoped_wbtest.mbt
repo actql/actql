@@ -1642,9 +1642,10 @@ fn native_mock_original_journal_body(
   arena
   .enter_local_host_phase(pair, @initial_arena.HostRead)
   .native_mock_journal_required("enter Source mutation Read")
-  let changed_root = @local_filesystem.open_private_root_in_current_read_context_with_custody(
+  let changed_root = @local_filesystem.open_root_in_current_read_context_with_custody(
     path + "/product/source",
     profile.diagnostic_ceiling,
+    private_root=true,
   ).native_mock_journal_required("open actual Source mutation Root")
   let observed_account = changed_root
     .observe_file("account.json")

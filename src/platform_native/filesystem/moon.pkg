@@ -9,9 +9,8 @@ import {
   "moonbitlang/core/encoding/utf8",
 }
 
-#cfg(target="js")
 import {
-  "actql/actql/platform_node/local_filesystem/primitives" @local_primitives,
+  "actql/actql/platform_native/filesystem/physical_ports" @local_primitives,
 }
 
 #cfg(any(target="native", target="js"))
@@ -49,6 +48,7 @@ options(
     "writer_adopt_name_native.mbt": [ "native" ],
     "filesystem_native.mbt": [ "native" ],
     "managed_root_js.mbt": [ "js" ],
+    "managed_root_unsupported.mbt": [ "not", "js" ],
     "managed_advisory_lock_js.mbt": [ "js" ],
     "managed_observation_js.mbt": [ "js" ],
     "managed_writer_js.mbt": [ "js" ],

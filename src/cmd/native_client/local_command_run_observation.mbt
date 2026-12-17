@@ -82,9 +82,10 @@ fn LocalCommandPreparationOriginal::open_run_observation_root(
   expected_parent : @local_filesystem.NativeFileOwnership?,
 ) -> @local_filesystem.Root raise ClientStop {
   let parent = match
-    @local_filesystem.open_private_root_in_current_read_context_with_custody(
+    @local_filesystem.open_root_in_current_read_context_with_custody(
       managed,
       self.profile.diagnostic_ceiling,
+      private_root=true,
     ) {
     Ok(value) => {
       original.parent = Some(value)

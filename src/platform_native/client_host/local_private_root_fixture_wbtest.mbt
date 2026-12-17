@@ -9,8 +9,10 @@ fn open_private_host_test_root() -> @filesystem.Root {
 #cfg(target="js")
 fn open_private_host_test_root() -> @filesystem.Root {
   let path = create_epoch_test_directory()
-  let opener = @filesystem.managed_local_root_opener(
-    @node_filesystem.node_local_filesystem(),
-  )
-  opener(path, true, 128).unwrap()
+  @filesystem.open_root_in_current_read_context_with_custody(
+    path,
+    128,
+    private_root=true,
+    primitives=@node_filesystem.node_local_filesystem(),
+  ).unwrap()
 }

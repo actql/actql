@@ -98,37 +98,12 @@ pub fn Root::require_current_original_read(
 }
 
 ///|
-/// The caller must enter its original Native Domain before this whole managed
-/// call, and revalidate Core/current permission independently. This entrance
-/// never creates a read context or adopts a profile. Stock/missing scope refuses
-/// before encoding or Root acquisition; a rejected Root retains original custody.
-pub fn open_root_in_current_read_context_with_custody(
+/// The entered C Read owns the acquired descriptor even if opening fails.
+fn open_entered_read_root(
   path : String,
   diagnostic_ceiling : Int32,
+  private_root : Bool,
 ) -> Result[Root, NativeRootOpenFailure] {
-  open_current_root_with_custody(path, diagnostic_ceiling, private_root=false)
-}
-
-///|
-/// Requires the same original current read as the generic Root entrance and
-/// preserves every existing private namespace/owner/mode/ACL check. It issues
-/// no context, capacity, filesystem permission or installation authority.
-pub fn open_private_root_in_current_read_context_with_custody(
-  path : String,
-  diagnostic_ceiling : Int32,
-) -> Result[Root, NativeRootOpenFailure] {
-  open_current_root_with_custody(path, diagnostic_ceiling, private_root=true)
-}
-
-///|
-fn open_current_root_with_custody(
-  path : String,
-  diagnostic_ceiling : Int32,
-  private_root~ : Bool,
-) -> Result[Root, NativeRootOpenFailure] {
-  if diagnostic_ceiling <= 0 {
-    return Err({ original_issue: InvalidLimit, root: None, })
-  }
   if !current_read_available_ffi() {
     return Err({ original_issue: scoped_read_refusal(-1), root: None, })
   }

@@ -1,4 +1,4 @@
-supported_targets = "js"
+supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/physical_operations",

@@ -64,9 +64,13 @@ fn local_product_open_parent(
   match opening {
     LegacyPrivateRoots =>
       @filesystem.open_root(path).map_err(issue => Filesystem(issue))
-    CurrentOriginalReadRoots(ceiling, opener) => {
+    CurrentOriginalReadRoots(ceiling, primitives) => {
       guard custody is Some(original) else { return Err(InvalidInput) }
-      open_local_current_read_root(path, ceiling, false, opener).map_err(failure => {
+      @filesystem.open_root_in_current_read_context_with_custody(
+        path,
+        ceiling,
+        primitives?,
+      ).map_err(failure => {
         original.root_acquisition = Some(failure)
         Filesystem(failure.issue())
       })
@@ -81,7 +85,7 @@ pub fn prepare_native_local_product_configuration_capture_in_current_read_contex
   parent_path : String,
   directory_name : String,
   diagnostic_ceiling : Int32,
-  root_opener? : @filesystem.LocalRootOpener,
+  root_primitives? : @filesystem.LocalRootPrimitives,
 ) -> Result[NativeLocalProductConfigurationCapture, NativeLocalAdoptionIssue] {
   if !local_adoption_name(directory_name) ||
     parent_path.length() > 4096 ||
@@ -91,7 +95,7 @@ pub fn prepare_native_local_product_configuration_capture_in_current_read_contex
   Ok({
     parent_path,
     directory_name,
-    root_opening: CurrentOriginalReadRoots(diagnostic_ceiling, root_opener),
+    root_opening: CurrentOriginalReadRoots(diagnostic_ceiling, root_primitives),
     original: new_local_adoption_open_failure(),
     opening: ProductNotAttempted,
     closing: false,

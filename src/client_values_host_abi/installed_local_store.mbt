@@ -16,7 +16,7 @@ fn InstalledLocalStoreAccess::open(
   runtime : @installed_host.NativeLocalPackagedRuntime,
   journal : @installed_host.NativeLocalJournalCapture,
   installation : @client.ClientLocalRunInstallationData,
-  root_opener : @local_filesystem.LocalRootOpener,
+  root_primitives : @local_filesystem.LocalRootPrimitives,
   execution? : @installed_arena.InstalledArenaRetainedExecution,
 ) -> Result[@local_store.Store, InstalledLocalSubmissionIssue] {
   try {
@@ -70,7 +70,7 @@ fn InstalledLocalStoreAccess::open(
         existing=true,
         preserve_abandoned_results=execution is None,
         root_ownership=Some({ device: root.device, inode: root.inode, }),
-        root_opener~,
+        root_primitives~,
       ) {
       Ok(store) => {
         self.store = Some(store)

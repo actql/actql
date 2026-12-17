@@ -19,7 +19,7 @@ struct NativeLocalRetainedProductOpening {
   diagnostic_ceiling : Int32
   resources : NativeLocalJournalOriginalResources
   journal_open : NativeLocalJournalOpen
-  root_opener : @filesystem.LocalRootOpener?
+  root_primitives : @filesystem.LocalRootPrimitives?
   acquisition : NativeLocalAdoptionOpenFailure
   crypto : @crypto.Library
   shared : Bool
@@ -44,7 +44,7 @@ pub fn prepare_native_local_retained_product_opening(
   crypto : @crypto.Library,
   metadata_retained : Int64,
   journal_open~ : NativeLocalJournalOpen,
-  root_opener? : @filesystem.LocalRootOpener,
+  root_primitives? : @filesystem.LocalRootPrimitives,
   shared~ : Bool = false,
 ) -> NativeLocalRetainedProductOpening {
   {
@@ -54,7 +54,7 @@ pub fn prepare_native_local_retained_product_opening(
       host, pair, read, metadata_retained,
     ),
     journal_open,
-    root_opener,
+    root_primitives,
     acquisition: new_local_adoption_open_failure(),
     crypto,
     shared,
@@ -92,7 +92,7 @@ fn NativeLocalRetainedProductOpening::observe_physical(
   let custody = Some(self.acquisition)
   let opening = CurrentOriginalReadRoots(
     self.diagnostic_ceiling,
-    self.root_opener,
+    self.root_primitives,
   )
   let state_name = @host.client_local_journal_state_directory()
   let state_path = self.parent_path + "/" + state_name
@@ -432,7 +432,7 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
           "host.json",
           false,
           self.diagnostic_ceiling,
-          root_opener?=self.root_opener,
+          root_primitives?=self.root_primitives,
         ),
       )
       self.operator_host = Some(capture)
@@ -497,7 +497,7 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
         input,
         self.crypto,
         self.diagnostic_ceiling,
-        root_opener?=self.root_opener,
+        root_primitives?=self.root_primitives,
         construction~,
       ) {
       Ok(adoption) => adoption

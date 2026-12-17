@@ -674,7 +674,7 @@ pub fn open_original_local_store_with_custody(
   diagnostic_ceiling~ : Int32? = None,
   root_ownership~ : @filesystem.NativeFileOwnership? = None,
   entrance~ : NativePublicationStoreEntrance? = None,
-  root_opener? : @filesystem.LocalRootOpener,
+  root_primitives? : @filesystem.LocalRootPrimitives,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
     max_objects < 1L ||
@@ -714,7 +714,7 @@ pub fn open_original_local_store_with_custody(
     preserve_abandoned_results~,
     root_ownership~,
     entrance~,
-    root_opener?,
+    root_primitives?,
   )
   guard original is Some(original) else { return result }
   // Every failed constructor is retained before attempting the return scope.
@@ -1375,7 +1375,7 @@ fn open_store_owned_with_custody(
   operation_original~ : @sqlite.NativeStoreOperationOriginal? = None,
   root_ownership~ : @filesystem.NativeFileOwnership? = None,
   entrance~ : NativePublicationStoreEntrance? = None,
-  root_opener? : @filesystem.LocalRootOpener,
+  root_primitives? : @filesystem.LocalRootPrimitives,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
     max_objects < 1L ||
@@ -1387,12 +1387,13 @@ fn open_store_owned_with_custody(
     return Err(RefusedBeforeAcquisition(Filesystem(@filesystem.InvalidLimit)))
   }
   let combined = journal is CombinedJournal(_)
-  let opened_root = match root_opener {
-    Some(open) =>
-      open(
+  let opened_root = match root_primitives {
+    Some(primitives) =>
+      @filesystem.open_root_in_current_read_context_with_custody(
         root_path,
-        root_ownership is Some(_),
         diagnostic_ceiling.unwrap_or(4096),
+        private_root=root_ownership is Some(_),
+        primitives~,
       )
     None => @filesystem.open_root_with_custody(root_path, diagnostic_ceiling~)
   }

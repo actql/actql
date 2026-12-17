@@ -14,8 +14,16 @@ extern "js" fn remove_root(path : String) -> Unit =
 test "Local filesystem preserves owner identity, seal and cold read through Node primitives" {
   let path = new_root()
   defer remove_root(path)
-  let open_root = @filesystem.managed_local_root_opener(node_local_filesystem())
-  let root = open_root(path, true, 128).unwrap()
+  let primitives = node_local_filesystem()
+  let open_root = () => {
+    @filesystem.open_root_in_current_read_context_with_custody(
+      path,
+      128,
+      private_root=true,
+      primitives~,
+    )
+  }
+  let root = open_root().unwrap()
   let directory = root.create_directory("results").unwrap()
   let results = root.open_child("results").unwrap()
   let writer = results.create_writer_with_custody("result-stage", 6L).unwrap()
@@ -29,7 +37,7 @@ test "Local filesystem preserves owner identity, seal and cold read through Node
   results.close().unwrap()
   root.close().unwrap()
 
-  let root = open_root(path, true, 128).unwrap()
+  let root = open_root().unwrap()
   let results = root.open_child("results").unwrap()
   assert_eq(results.private_ownership().unwrap(), directory)
   let reader = results.open_reader("payload", generation).unwrap()
@@ -48,8 +56,12 @@ test "Local advisory lock returns the original when the physical port is install
   let path = new_root()
   defer remove_root(path)
   let primitives = node_local_filesystem()
-  let opener = @filesystem.managed_local_root_opener(primitives)
-  let root = opener(path, true, 128).unwrap()
+  let root = @filesystem.open_root_in_current_read_context_with_custody(
+    path,
+    128,
+    private_root=true,
+    primitives~,
+  ).unwrap()
   defer root.close().unwrap()
   if lock_platform() == "darwin" {
     let first = root
@@ -66,10 +78,12 @@ test "Local advisory lock returns the original when the physical port is install
       .unwrap()
     successor.close_checked().unwrap()
   }
-  let without_port = @filesystem.managed_local_root_opener({
-    ..primitives,
-    open_advisory_lock: None,
-  })(path, true, 128).unwrap()
+  let without_port = @filesystem.open_root_in_current_read_context_with_custody(
+    path,
+    128,
+    private_root=true,
+    primitives={ ..primitives, open_advisory_lock: None, },
+  ).unwrap()
   defer without_port.close().unwrap()
   assert_true(
     without_port.acquire_available_lock_with_custody("store.lock") is Ok(None),
@@ -79,13 +93,18 @@ test "Local advisory lock returns the original when the physical port is install
     Ok(_) => fail("Invalid advisory lock name was accepted")
   }
   let refused_calls = Ref(0)
-  let refused_port = @filesystem.managed_local_root_opener({
-    ..primitives,
-    open_advisory_lock: Some((_, _, _) => {
-      refused_calls.val += 1
-      Err(UnsupportedTarget)
-    }),
-  })(path, true, 128).unwrap()
+  let refused_port = @filesystem.open_root_in_current_read_context_with_custody(
+    path,
+    128,
+    private_root=true,
+    primitives={
+      ..primitives,
+      open_advisory_lock: Some((_, _, _) => {
+        refused_calls.val += 1
+        Err(UnsupportedTarget)
+      }),
+    },
+  ).unwrap()
   defer refused_port.close().unwrap()
   match refused_port.acquire_available_lock_with_custody("refused.lock") {
     Err(failure) => assert_true(failure.issue() is UnsupportedTarget)
