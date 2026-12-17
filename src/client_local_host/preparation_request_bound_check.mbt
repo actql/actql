@@ -1,0 +1,230 @@
+///|
+pub(all) struct LocalBoundCheckObservation {
+  publication_wire : String
+  reference : String
+  revision : String
+  declarations_revision : String?
+  parameters_revision : String?
+  correlation : String
+}
+
+///|
+pub(all) enum LocalBoundCheckIssue {
+  Capacity(ClientRequestPreparationIssue)
+  Observation(ClientRequestPreparationIssue)
+  Unavailable
+}
+
+///|
+/// Project the same bounded Request's static observation without running the
+/// checker, creating a Plan or admitting a Run.
+pub fn[I] project_local_bound_check(
+  owner : ClientRequestPreparation[I],
+  original : I,
+  checked : Result[Unit, ClientRequestTerminalIssue],
+  document : String,
+  format : @frontend.Format,
+  parameters : String?,
+  declarations : String?,
+  observation : LocalBoundCheckObservation,
+) -> Result[String, LocalBoundCheckIssue] {
+  let { publication_wire, reference, revision, declarations_revision,
+    parameters_revision, correlation } = observation
+  let kind = if format == @frontend.Json || format == @frontend.Yaml { "program" } else { "text" }
+  let (bytes, declaration_bytes, parameter_bytes) = (
+    @utf8.encode(document).length(),
+    declarations.map(body => @utf8.encode(body).length()).unwrap_or(0),
+    parameters.map(body => @utf8.encode(body).length()).unwrap_or(0),
+  )
+  match checked {
+    Ok(_) =>
+      project_request_completed_check_outcome(
+        owner,
+        original,
+        publication_wire,
+        reference,
+        kind,
+        revision,
+        bytes,
+        declarations_revision,
+        declaration_bytes,
+        parameters_revision,
+        parameter_bytes,
+        correlation,
+        None,
+        original_parameters=parameters,
+        original_document=if kind == "program" {
+          Some(document)
+        } else {
+          None
+        },
+        document_format=if format == @frontend.Yaml {
+          @syntax.Yaml
+        } else {
+          @syntax.Json
+        },
+      )
+      .map_err(issue => LocalBoundCheckIssue::Observation(issue))
+      .bind(value => {
+        match value {
+          Some(wire) => Ok(wire)
+          None => Err(Unavailable)
+        }
+      })
+    Err(issue) => {
+      let input_issue = match issue {
+        Preparation(ParameterDeclarations(value)) =>
+          Some(@local_preparation.OriginalParameterDeclarationInput(value))
+        Preparation(ParameterSource(value)) =>
+          Some(@local_preparation.OriginalDeclarationInput(value))
+        Preparation(Parameters(value)) =>
+          Some(@local_preparation.OriginalParametersIssue(value))
+        Preparation(
+          ProgramJson(Syntax(value)),
+        ) => Some(@local_preparation.OriginalProgramIssue(value))
+        Publication(
+          @source_publication.Publication(@source_publication.Declarations),
+        ) => Some(@local_preparation.OriginalDeclarationsIssue)
+        _ => None
+      }
+      match input_issue {
+        Some(value) => {
+          match reserve_request_native_static_observation(
+            owner,
+            original,
+            publication_wire,
+            document.length().to_int64() +
+            parameters
+            .map(body => body.length().to_int64())
+            .unwrap_or(0L) +
+            declarations
+            .map(body => body.length().to_int64())
+            .unwrap_or(0L),
+          ) {
+            Err(issue) => return Err(Capacity(issue))
+            Ok(_) => ()
+          }
+          Ok(@local_preparation.client_program_project_original_input_issue(
+            value,
+            document,
+            if format == @frontend.Yaml {
+              @syntax.Yaml
+            } else {
+              @syntax.Json
+            },
+            reference,
+            revision,
+            bytes,
+            declarations_revision,
+            declaration_bytes,
+            parameters_revision,
+            parameter_bytes,
+            correlation,
+            structured_program=kind == "program",
+          ))
+        }
+        None =>
+          project_request_check_outcome(
+            owner,
+            original,
+            issue,
+            publication_wire,
+            reference,
+            kind,
+            revision,
+            bytes,
+            declarations_revision,
+            declaration_bytes,
+            parameters_revision,
+            parameter_bytes,
+            correlation,
+            None,
+            original_parameters=parameters,
+            original_document=if kind == "program" {
+              Some(document)
+            } else {
+              None
+            },
+            document_format=if format == @frontend.Yaml {
+              @syntax.Yaml
+            } else {
+              @syntax.Json
+            },
+          )
+          .map_err(issue => LocalBoundCheckIssue::Observation(issue))
+          .bind(value => {
+            match value {
+              Some(wire) => Ok(wire)
+              None => Err(Unavailable)
+            }
+          })
+      }
+    }
+  }
+}
+
+///|
+/// The SDK's nonexecuting template operation keeps the portable checker's
+/// unbound-parameter conditions. The original Request owns the text, intake
+/// and reporting lifetimes and supplies no executable Program.
+pub fn[I] project_local_template_check(
+  owner : ClientRequestPreparation[I],
+  original : I,
+  document : String,
+  format : @frontend.Format,
+  declarations : String?,
+  environment : @checked.CheckEnvironment,
+  observation : LocalBoundCheckObservation,
+) -> Result[String, ClientRequestPreparationIssue] {
+  let limits = @publication_host.client_standard_program_preparation_limits().checking.input
+  let entered = reserve_request_native_document_read(owner, original, document, limits)
+  if entered is Err(issue) { return Err(issue) }
+  owner.phase = Open
+  if declarations is Some(body) {
+    let (source, tree) = @source_publication.source_publication_input_limits()
+    let admitted = reserve_request_native_document_read(owner, original, body, {
+      source, tree, max_stages: 0,
+    })
+    if admitted is Err(issue) { return Err(issue) }
+    owner.phase = Open
+  }
+  let observed = reserve_request_native_static_observation(
+    owner,
+    original,
+    observation.publication_wire,
+    document.length().to_int64() +
+      declarations.map(body => body.length().to_int64()).unwrap_or(0L),
+  )
+  observed.map(_ => {
+    if format == @frontend.Json {
+      @local_preparation.client_program_check_program(
+        document,
+        environment,
+        observation.publication_wire,
+        None,
+        observation.reference,
+        observation.revision,
+        None,
+        observation.correlation,
+        "template_only",
+        None,
+      )
+    } else {
+      @local_preparation.client_program_check_source(
+        document,
+        if format == @frontend.Sql { "sql" } else { "aql-text" },
+        environment,
+        observation.publication_wire,
+        declarations,
+        None,
+        observation.reference,
+        observation.revision,
+        observation.declarations_revision,
+        None,
+        observation.correlation,
+        "template_only",
+        None,
+      )
+    }
+  })
+}

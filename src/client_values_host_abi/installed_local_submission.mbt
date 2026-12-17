@@ -1145,6 +1145,7 @@ async fn submit_installed_local(
   guard lease.connection.is_open() &&
     original.journal is Some(journal) &&
     original.runtime is Some(runtime) &&
+    original.static_check is None &&
     original.submission is None else {
     return Err(Adoption(Closed))
   }

@@ -1,0 +1,363 @@
+///|
+#external
+pub type InstalledLocalCheckRequest
+
+///|
+extern "js" fn installed_check_field(
+  value : InstalledLocalCheckRequest,
+  key : String,
+) -> InstalledLocalCheckRequest = " (value, key) => value == null ? undefined : Object.getOwnPropertyDescriptor(value, key)?.value"
+
+///|
+extern "js" fn installed_check_text(
+  value : InstalledLocalCheckRequest,
+) -> String? = "value => typeof value === 'string' ? value : undefined"
+
+///|
+extern "js" fn installed_check_document(
+  value : InstalledLocalCheckRequest,
+) -> String? = "value => value == null ? undefined : JSON.stringify(value)"
+
+///|
+priv struct InstalledLocalCheckInput {
+  document : String
+  format : @frontend.Format
+  scope : String
+  declarations : String?
+  parameters : String?
+}
+
+///|
+priv struct InstalledLocalCheckWork {
+  connection : @host.ClientLocalConnectionLease
+  scope : @installed_arena.InstalledLocalRequestScope[InstalledLocalCheckInput]
+  mut parent : @client.ClientRequestPreparation[InstalledLocalCheckInput]?
+  mut entered : Bool
+}
+
+///|
+fn installed_local_check_input(
+  request : InstalledLocalCheckRequest,
+) -> InstalledLocalCheckInput? {
+  guard installed_check_text(installed_check_field(request, "scope"))
+    is Some("bound_input" | "template_only" as scope) else {
+    return None
+  }
+  let parameters = installed_check_document(
+    installed_check_field(request, "parameters"),
+  )
+  guard scope != "template_only" || parameters is None else { return None }
+  let input = installed_check_field(request, "input")
+  match installed_check_text(installed_check_field(request, "kind")) {
+    Some("program") =>
+      installed_check_document(input).map(document => {
+        document,
+        format: @frontend.Json,
+        scope,
+        declarations: None,
+        parameters,
+      })
+    Some("text") => {
+      guard installed_check_text(installed_check_field(input, "text"))
+        is Some(document) &&
+        installed_check_text(installed_check_field(input, "format"))
+        is Some(format) &&
+        @frontend.select_format(format)
+        is Ok(@frontend.Sql | @frontend.Text as format) else {
+        return None
+      }
+      Some({
+        document,
+        format,
+        scope,
+        declarations: installed_check_document(
+          installed_check_field(input, "parameterDeclarations"),
+        ),
+        parameters,
+      })
+    }
+    _ => None
+  }
+}
+
+///|
+fn InstalledLocalCheckWork::close(self : Self) -> Result[Unit, String] {
+  if self.parent is Some(parent) {
+    if !self.entered {
+      guard self.scope.enter() is Ok(_) else {
+        return Err("ClientDispatchCleanupPending")
+      }
+      self.entered = true
+    }
+    guard @client.retire_backed_request_preparation_payload(parent) is Ok(_) else {
+      return Err("ClientDispatchCleanupPending")
+    }
+    self.parent = None
+  }
+  if self.entered {
+    guard self.scope.leave() is Ok(_) else {
+      return Err("ClientDispatchCleanupPending")
+    }
+    self.entered = false
+  }
+  self.scope.close().map_err(_ => "ClientDispatchCleanupPending")
+}
+
+///|
+fn installed_check_revision(
+  crypto : @local_crypto.Library,
+  key : Bytes,
+  role : String,
+  document : String,
+) -> String? {
+  let digest = @sha.text_hex(document).to_option()
+  digest.bind(value => {
+    let message = @utf8.encode(
+      "actql-check-input/0.1\u{0000}" + role + "\u{0000}" + value,
+    )
+    crypto
+    .hmac_sha256(key, message)
+    .to_option()
+    .map(tag => "rev:" + @sha.hex_bytes(tag))
+  })
+}
+
+///|
+fn InstalledLocalRuntime::check_observation(
+  self : Self,
+  input : InstalledLocalCheckInput,
+  scope : String,
+  environment : @checked.CheckEnvironment,
+  publication_wire : String,
+) -> @client.LocalBoundCheckObservation? {
+  if self.check_context_key is None {
+    self.check_context_key = self.crypto.random_bytes(32).to_option()
+  }
+  guard self.check_context_key is Some(key) &&
+    self.crypto.random_bytes(16) is Ok(correlation) else {
+    return None
+  }
+  let kind = if input.format == @frontend.Json { "program" } else { "source" }
+  guard installed_check_revision(self.crypto, key, kind, input.document)
+    is Some(revision) else {
+    return None
+  }
+  let declarations_revision = input.declarations.bind(body => {
+    installed_check_revision(self.crypto, key, "parameter_declarations", body)
+  })
+  let parameters_revision = input.parameters.bind(body => {
+    installed_check_revision(self.crypto, key, "parameters", body)
+  })
+  guard (input.declarations is None || declarations_revision is Some(_)) &&
+    (input.parameters is None || parameters_revision is Some(_)) else {
+    return None
+  }
+  let (reason_schema_cid, outcome_schema_cid) = @local.client_program_check_reporting_schema_cids()
+  // Opaque comparison data covers only the original caller and the visible
+  // checking context. Document digests never leave this keyed preimage.
+  let identity : Json = {
+    "version": "actql-check-context/0.1",
+    "scope": input.scope,
+    "authority_scope": scope,
+    "compiler": @local.client_program_check_compiler_identity(),
+    "reason_schema_cid": reason_schema_cid,
+    "outcome_schema_cid": outcome_schema_cid,
+    "checking_context": @local.client_program_check_context_identity(
+      environment,
+    ),
+    "publication": publication_wire,
+    "format": match input.format {
+      Json => "json"
+      Sql => "sql"
+      _ => "aql-text"
+    },
+    "document": revision,
+    "parameter_declarations": declarations_revision
+    .map(Json::string)
+    .unwrap_or(Json::null()),
+    "parameters": parameters_revision.map(Json::string).unwrap_or(Json::null()),
+  }
+  self.crypto
+  .hmac_sha256(key, @utf8.encode(identity.stringify()))
+  .to_option()
+  .map(tag => {
+    publication_wire,
+    reference: "ctx:" + @sha.hex_bytes(tag),
+    revision,
+    declarations_revision: if kind == "program" {
+      Some(revision)
+    } else {
+      declarations_revision
+    },
+    parameters_revision,
+    correlation: "corr:" + @sha.hex_bytes(correlation),
+  })
+}
+
+///|
+fn InstalledLocalCheckWork::run(
+  self : Self,
+  original : InstalledLocalRuntime,
+  input : InstalledLocalCheckInput,
+  scope : String,
+  environment : @checked.CheckEnvironment,
+  publication : @source_publication.PreparedPublishedQueryEnvironment,
+  publication_wire : String,
+) -> Result[String, String] {
+  let policy = @client.client_local_resource_policy()
+  guard @client.client_local_preparation_initial_limits(policy) is Some(limits) &&
+    self.scope.acquire(limits.retained_bytes + limits.execution_bytes, limits, {
+      bootstrap_retained: 1048576L,
+      bootstrap_execution: 1048576L,
+    })
+    is Ok((_, initial)) &&
+    @client.begin_backed_request_preparation(initial, input, policy)
+    is Ok(parent) else {
+    return Err("ClientHostFailure")
+  }
+  self.parent = Some(parent)
+  guard self.scope.enter() is Ok(_) else {
+    return Err("ClientDispatchCleanupPending")
+  }
+  self.entered = true
+  // The SDK captured these immutable strings before entering the Host. Bind
+  // their actual wire footprint to this Request before parsing or checking.
+  let wire_bytes = @utf8.encode(input.document).length().to_int64() +
+    input.declarations
+    .map(body => @utf8.encode(body).length().to_int64())
+    .unwrap_or(0L) +
+    input.parameters
+    .map(body => @utf8.encode(body).length().to_int64())
+    .unwrap_or(0L)
+  guard wire_bytes < 2147483519L &&
+    @client.reserve_request_native_intake_wire(
+      parent,
+      input,
+      Int64::max(1L, wire_bytes).to_int(),
+    )
+    is Ok(_) else {
+    return Err("ClientHostFailure")
+  }
+  guard original.check_observation(input, scope, environment, publication_wire)
+    is Some(observation) else {
+    return Err("ClientHostFailure")
+  }
+  if input.scope == "template_only" {
+    // The existing template checker retains conditions on missing inputs.
+    // Those conditions cannot be inferred from a bound diagnostic.
+    return @client.project_local_template_check(
+      parent,
+      input,
+      input.document,
+      input.format,
+      input.declarations,
+      environment,
+      observation,
+    ).map_err(_ => "ClientHostFailure")
+  }
+  let checked = Ok(
+    @client.prepare_request_native_document_check(
+      parent,
+      input,
+      input.document,
+      input.format,
+      input.parameters,
+      input.declarations,
+      environment,
+      publication,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  @client.project_local_bound_check(
+    parent,
+    input,
+    checked,
+    input.document,
+    input.format,
+    input.parameters,
+    input.declarations,
+    observation,
+  ).map_err(_ => "ClientHostFailure")
+}
+
+///|
+#export_name("clientInstalledLocalCheck")
+pub fn client_installed_local_check(
+  lease : InstalledLocalSdkLease,
+  request : InstalledLocalCheckRequest,
+) -> Result[String, String] {
+  let original = lease.original
+  guard lease.connection.is_open() &&
+    original.journal is Some(journal) &&
+    original.runtime is Some(runtime) else {
+    return Err("ClientConnectionDenied")
+  }
+  guard original.static_check is None && original.submission is None else {
+    return Err("ClientDispatchCleanupPending")
+  }
+  guard installed_local_check_input(request) is Some(input) else {
+    return Err("InvalidCheckRequest")
+  }
+  let result = journal.with_original_read(_ => {
+    guard journal.bind_adopted_sdk_run_policy_in_original_read() is Ok(policy) &&
+      journal.bind_adopted_sdk_runtime_in_original_read(runtime, policy)
+      is Ok(_) else {
+      return Err("ClientConnectionDenied")
+    }
+    let (principal, connection) = policy.subjects()
+    guard journal.authority_scope_cid_in_original_read(principal, connection)
+      is Ok(scope) else {
+      return Err("ClientConnectionDenied")
+    }
+    guard runtime.installed_assets() is Ok((assets, _)) else {
+      return Err("ClientHostFailure")
+    }
+    let descriptor = @json.parse(assets.environment) catch {
+      _ => return Err("ClientHostFailure")
+    }
+    guard descriptor is Object(fields) &&
+      fields.get("evidence_bundle_cid") is Some(String(evidence)) &&
+      @host.admit_local_relation_check_environment(assets.environment, evidence)
+      is Some(environment) else {
+      return Err("ClientHostFailure")
+    }
+    let publication_wire = "{\"environmentCid\":\"" +
+      @checked.checking_environment_cid(environment) +
+      "\",\"aliases\":[]}"
+    guard @source_publication.prepare_published_query_environment(
+        environment, publication_wire,
+      )
+      is Ok(publication) &&
+      original.read.prepare_local_request_scope(input) is Some(scope_owner) &&
+      journal.suspend_original_read_for_preparation() is Ok(_) else {
+      return Err("ClientHostFailure")
+    }
+    let check : InstalledLocalCheckWork = {
+      connection: lease.connection,
+      scope: scope_owner,
+      parent: None,
+      entered: false,
+    }
+    original.static_check = Some(check)
+    let report = check.run(
+      original, input, scope, environment, publication, publication_wire,
+    )
+    let cleanup = check.close()
+    if cleanup is Ok(_) {
+      original.static_check = None
+    }
+    let returned = journal.resume_original_read_after_preparation()
+    guard cleanup is Ok(_) && returned is Ok(_) else {
+      return Err("ClientDispatchCleanupPending")
+    }
+    guard lease.connection.is_open() &&
+      journal.authority_scope_cid_in_original_read(principal, connection)
+      is Ok(current) &&
+      current == scope else {
+      return Err("ClientConnectionDenied")
+    }
+    report
+  })
+  result.map_err(_ => "ClientConnectionDenied").bind(value => value)
+}

@@ -22,6 +22,8 @@ struct InstalledLocalRuntime {
   mut journal : @installed_host.NativeLocalJournalCapture?
   mut submission : InstalledLocalSubmission?
   mut saved_read : InstalledLocalSavedRead?
+  mut static_check : InstalledLocalCheckWork?
+  mut check_context_key : Bytes?
 }
 
 ///|
@@ -75,6 +77,8 @@ pub fn client_open_installed_local_runtime(
       journal: None,
       submission: None,
       saved_read: None,
+      static_check: None,
+      check_context_key: None,
     }
   }
   let read = match
@@ -167,6 +171,9 @@ pub fn client_close_installed_local_runtime(
   }
   if original.saved_read is Some(_) {
     return Err(SavedRead(ReadPending))
+  }
+  if original.static_check is Some(_) {
+    return Err(Adoption(OriginalResourceScopePending))
   }
   if original.submission is Some(submission) {
     match submission.close() {

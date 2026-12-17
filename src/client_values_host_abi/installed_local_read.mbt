@@ -323,6 +323,13 @@ pub fn client_close_installed_local_sdk(
   @js_async.Promise::from_async(() => {
     let original = lease.original
     lease.connection.seal()
+    if original.static_check is Some(check) &&
+      physical_equal(check.connection, lease.connection) {
+      if check.close() is Err(_) {
+        return Err(Adoption(OriginalResourceScopePending))
+      }
+      original.static_check = None
+    }
     if original.saved_read is Some(read) &&
       physical_equal(read.connection, lease.connection) {
       if read.running {

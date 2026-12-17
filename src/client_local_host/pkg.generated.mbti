@@ -1637,6 +1637,10 @@ pub fn program_check_preparation_initial_inventory() -> @execution_relation.Prep
 
 pub fn program_json_preparation_initial_inventory() -> @execution_relation.PreparationRepresentationUnits
 
+pub fn[I] project_local_bound_check(ClientRequestPreparation[I], I, Result[Unit, ClientRequestTerminalIssue], String, @source_frontend.Format, String?, String?, LocalBoundCheckObservation) -> Result[String, LocalBoundCheckIssue]
+
+pub fn[I] project_local_template_check(ClientRequestPreparation[I], I, String, @source_frontend.Format, String?, @program_check.CheckEnvironment, LocalBoundCheckObservation) -> Result[String, ClientRequestPreparationIssue]
+
 pub fn[I] project_request_check_outcome(ClientRequestPreparation[I], I, ClientRequestTerminalIssue, String, String, String, String, Int32, String?, Int32, String?, Int32, String, @client_local_preparation.ClientCheckSourceSelectorNamespace?, source_namespace? : @client_local_preparation.ClientCheckSourceNamespace?, original_parameters? : String?, original_document? : String?, document_format? : @stage_syntax.Format) -> Result[String?, ClientRequestPreparationIssue]
 
 pub fn[I] project_request_completed_check_outcome(ClientRequestPreparation[I], I, String, String, String, String, Int32, String?, Int32, String?, Int32, String, @client_local_preparation.ClientCheckSourceSelectorNamespace?, original_parameters? : String?, original_document? : String?, document_format? : @stage_syntax.Format) -> Result[String?, ClientRequestPreparationIssue]
@@ -3142,6 +3146,21 @@ pub(all) struct InstalledUpdateTextWireExtents {
   request : InstalledUpdateTextWireExtent
   request_cid_preimage : InstalledUpdateTextWireExtent
   recovery : InstalledUpdateTextWireExtent
+}
+
+pub(all) enum LocalBoundCheckIssue {
+  Capacity(ClientRequestPreparationIssue)
+  Observation(ClientRequestPreparationIssue)
+  Unavailable
+}
+
+pub(all) struct LocalBoundCheckObservation {
+  publication_wire : String
+  reference : String
+  revision : String
+  declarations_revision : String?
+  parameters_revision : String?
+  correlation : String
 }
 
 pub(all) enum LocalComputeHostIssue {

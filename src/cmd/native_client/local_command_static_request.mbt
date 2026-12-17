@@ -206,13 +206,6 @@ fn LocalCheckContext::project_request(
   let parameters_revision = input.parameters.map(body => {
     self.revision("parameters", body)
   })
-  let bytes = @utf8.encode(input.document).length()
-  let declaration_bytes = input.declarations
-    .map(body => @utf8.encode(body).length())
-    .unwrap_or(0)
-  let parameter_bytes = input.parameters
-    .map(body => @utf8.encode(body).length())
-    .unwrap_or(0)
   let report = original.with_business_request(capture, () => {
     let checked = Ok(
       @local_values.prepare_request_native_document_check(
@@ -449,119 +442,28 @@ fn LocalCheckContext::project_request(
         verbose=producer.arguments.flags.get("verbose").unwrap_or(false),
       )
     }
-    let wire = match checked {
-      Ok(_) =>
-        @local_values.project_request_completed_check_outcome(
-          parent,
-          producer,
+    match
+      @local_values.project_local_bound_check(
+        parent,
+        producer,
+        checked,
+        input.document,
+        input.format,
+        input.parameters,
+        input.declarations,
+        {
           publication_wire,
           reference,
-          kind,
           revision,
-          bytes,
           declarations_revision,
-          declaration_bytes,
           parameters_revision,
-          parameter_bytes,
           correlation,
-          None,
-          original_parameters=input.parameters,
-          original_document=if kind == "program" {
-            Some(input.document)
-          } else {
-            None
-          },
-          document_format=if input.format == Yaml {
-            @syntax.Yaml
-          } else {
-            @syntax.Json
-          },
-        )
-        .unwrap_or_else(() => stop("LocalCheckReportUnavailable"))
-        .unwrap_or_else(() => stop("LocalCheckReportUnavailable"))
-      Err(issue) => {
-        let input_issue = match issue {
-          @local_values.Preparation(@local_values.ParameterDeclarations(value)) =>
-            Some(@preparation.OriginalParameterDeclarationInput(value))
-          @local_values.Preparation(@local_values.ParameterSource(value)) =>
-            Some(@preparation.OriginalDeclarationInput(value))
-          @local_values.Preparation(@local_values.Parameters(value)) =>
-            Some(@preparation.OriginalParametersIssue(value))
-          @local_values.Preparation(
-            @local_values.ProgramJson(@local_values.Syntax(value)),
-          ) => Some(@preparation.OriginalProgramIssue(value))
-          @local_values.Publication(
-            @source_publication.Publication(@source_publication.Declarations),
-          ) => Some(@preparation.OriginalDeclarationsIssue)
-          _ => None
-        }
-        match input_issue {
-          Some(value) => {
-            @local_values.reserve_request_native_static_observation(
-              parent,
-              producer,
-              publication_wire,
-              input.document.length().to_int64() +
-              input.parameters
-              .map(body => body.length().to_int64())
-              .unwrap_or(0L) +
-              input.declarations
-              .map(body => body.length().to_int64())
-              .unwrap_or(0L),
-            ).unwrap_or_else(() => stop("LocalCheckReportCapacityUnavailable"))
-            @preparation.client_program_project_original_input_issue(
-              value,
-              input.document,
-              if input.format == Yaml {
-                @syntax.Yaml
-              } else {
-                @syntax.Json
-              },
-              reference,
-              revision,
-              bytes,
-              declarations_revision,
-              declaration_bytes,
-              parameters_revision,
-              parameter_bytes,
-              correlation,
-              structured_program=kind == "program",
-            )
-          }
-          None =>
-            @local_values.project_request_check_outcome(
-              parent,
-              producer,
-              issue,
-              publication_wire,
-              reference,
-              kind,
-              revision,
-              bytes,
-              declarations_revision,
-              declaration_bytes,
-              parameters_revision,
-              parameter_bytes,
-              correlation,
-              None,
-              original_parameters=input.parameters,
-              original_document=if kind == "program" {
-                Some(input.document)
-              } else {
-                None
-              },
-              document_format=if input.format == Yaml {
-                @syntax.Yaml
-              } else {
-                @syntax.Json
-              },
-            )
-            .unwrap_or_else(() => stop("LocalCheckReportUnavailable"))
-            .unwrap_or_else(() => stop("LocalCheckReportUnavailable"))
-        }
-      }
+        },
+      ) {
+      Ok(wire) => wire
+      Err(Capacity(_)) => stop("LocalCheckReportCapacityUnavailable")
+      Err(Observation(_) | Unavailable) => stop("LocalCheckReportUnavailable")
     }
-    wire
   })
   if !self.current() {
     stop("LocalCheckContextUnavailable")

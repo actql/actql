@@ -59,6 +59,8 @@ pub fn client_drive_result_delivery(@run_publication_js.JsResultDeliveryIO) -> @
 
 pub fn client_installed_local_attach(InstalledLocalSdkLease, String) -> Result[String, InstalledLocalRuntimeIssue]
 
+pub fn client_installed_local_check(InstalledLocalSdkLease, InstalledLocalCheckRequest) -> Result[String, String]
+
 pub fn client_installed_local_connect(InstalledLocalSdkLease, String, Double) -> Result[String, InstalledLocalRuntimeIssue]
 
 pub fn client_installed_local_inspect(InstalledLocalSdkLease, String) -> Result[String, String]
@@ -2742,6 +2744,9 @@ pub(all) enum ClientValuesHostTaskResultSchemaIssue {
   Root(@run_publication_host.ClientDirectResultRootIssue)
   Schema(@run_publication_host.ClientTaskOutputSchemaIssue)
 }
+
+#external
+pub type InstalledLocalCheckRequest
 
 #external
 pub type InstalledLocalOptions
