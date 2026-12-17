@@ -1494,6 +1494,7 @@ pub fn NativeLocalJournalCapture::original_failure(Self) -> NativeLocalJournalOp
 pub fn NativeLocalJournalCapture::original_host(Self) -> NativeLocalHostConnection?
 pub fn NativeLocalJournalCapture::original_issue_family(Self) -> Int32
 pub fn NativeLocalJournalCapture::original_session(Self) -> NativeLocalAdoptionSession
+pub fn[Context, Work, Failure] NativeLocalJournalCapture::prepare_accepted_local_run_publication(Self, NativeLocalHostConnection, NativeLocalRunPolicyBinding, @run_publication_host.PreparedClientProgram, NativeLocalValuesRunDefinition, NativeClientSubmittedIntentRecord, NativeLocalRunPublicationSelection, (() -> Bool)?, () -> Result[(NativeLocalStoreOperation, @publication_store.Store, Context), Failure], (NativeLocalStoreOperation, @publication_store.Store, Context) -> Result[Work, Failure], (NativeLocalValuesRunIssue) -> Failure) -> Result[(NativeLocalStoreOperation, @publication_store.Store, NativeLocalPublisherBinding, Work), Failure]
 pub fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(Self, NativeLocalRunPolicyBinding, @run_publication_host.PreparedClientProgram, NativeLocalCompiledRunSelection, NativeLocalCompiledRunPorts[Failure]) -> Result[(NativeLocalValuesRunDefinition, NativeClientSubmittedIntentRecord)?, Failure]
 pub fn NativeLocalJournalCapture::prepare_local_compiled_run_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, String, Double) -> Result[NativeLocalCompiledRunPreparation, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(Self, String, Int32, Int32, NativeClientModelHttpPlan, @run_publication_host.ClientModelRawCaptureRegistration, Int64) -> Result[NativeClientModelHttpCall, NativeClientModelHttpIssue]
@@ -1523,7 +1524,7 @@ pub fn NativeLocalJournalCapture::retain_observed_run_state_in_original_read(Sel
 pub fn NativeLocalJournalCapture::retain_publication_policy_in_original_read(Self, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract) -> Result[NativeClientRunRecord, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::retain_recovered_cancelled_effect_save_in_original_read(Self, NativeLocalPublisherBinding, NativeClientOriginalRunSelection, Array[String], String) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::retain_recovered_cancelled_save_in_original_read(Self, NativeLocalPublisherBinding, NativeClientSubmissionReference, @run_publication_host.PreparedClientProgram, String) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue]
-pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_source(Self, NativeLocalHostConnection, NativeLocalRunPolicyBinding, @run_publication_host.PreparedClientProgram, NativeLocalValuesRunSelection, NativeLocalValuesRunPorts[Output, Failure], async (NativeLocalValuesRunDefinition, NativeLocalStoreOperation, @publication_store.Store, NativeLocalPublisherBinding) -> Result[NativeClientSavedRunState, Failure] noraise) -> Result[Output, Failure] noraise
+pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_source(Self, NativeLocalHostConnection, NativeLocalRunPolicyBinding, @run_publication_host.PreparedClientProgram, NativeLocalValuesRunSelection, NativeLocalValuesRunPorts[Output, Failure], (NativeLocalValuesRunDefinition, NativeLocalStoreOperation, @publication_store.Store) -> Result[NativeLocalResidentSourceEntry, Failure], async (NativeLocalValuesRunDefinition, NativeLocalStoreOperation, @publication_store.Store, NativeLocalPublisherBinding, NativeLocalResidentSourceEntry) -> Result[NativeClientSavedRunState, Failure] noraise) -> Result[Output, Failure] noraise
 pub fn[Output, Failure] NativeLocalJournalCapture::run_original_local_values(Self, NativeLocalHostConnection, NativeLocalRunPolicyBinding, @run_publication_host.PreparedClientProgram, NativeLocalValuesRunSelection, NativeLocalValuesRunPorts[Output, Failure], (NativeLocalValuesRunDefinition, NativeLocalStoreOperation, @publication_store.Store) -> Result[NativeClientValuesWork, Failure]) -> Result[Output, Failure]
 pub fn NativeLocalJournalCapture::runtime_submission_assets_in_original_read(Self, NativeClientSubmissionReference, NativeClientSubmittedPreparation, Int32) -> Result[NativeLocalRuntimeSubmission, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(Self, NativeClientWorkFirstStart, String, String, () -> String, () -> Bool, (NativeMockEffectReview) -> Unit, @publication_store.Store, @run_publication_host.ClientEffectRunMaterials, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[String], Array[String], @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.EffectPreviewIdentity, String, String, String, String, Int32, Int32, Int32, snapshots? : Array[@actql/actql/run_publication.CapturedResultSnapshot]) -> Result[Unit, NativeClientMockModelIssue]
@@ -1918,6 +1919,13 @@ pub fn NativeLocalRunPolicyBinding::subjects(Self) -> (String, String)
 pub(all) enum NativeLocalRunPolicyPreparation {
   Accepted(@run_publication_host.ClientLocalRunPolicyOriginal)
   Pending(@actql/actql/run_publication.PublicationContract, String)
+}
+
+pub(all) struct NativeLocalRunPublicationSelection {
+  request : @run_publication_host.ClientRequestIdentity
+  namespace_id : String
+  installation_name : String
+  sdk_policy : NativeLocalRunPolicyBinding?
 }
 
 pub(all) enum NativeLocalRunReadAdmissionIssue {

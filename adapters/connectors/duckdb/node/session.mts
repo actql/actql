@@ -48,6 +48,7 @@ type CleanupFailure = Readonly<{code?: string; cleanupErrors?: readonly unknown[
   cleanupPending?: boolean; cleanupHandle?: CleanupHandle}>;
 type TransportFailure = DuckDBTransportError & {
   primaryFailure: unknown;
+  rollbackFailure?: unknown;
   cleanupErrors: readonly unknown[];
   cleanupPending: boolean;
   cleanupHandle?: CleanupHandle;
@@ -614,6 +615,7 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
   let failure: unknown;
   let failed = false;
   let cleaning = false;
+  let rollbackFailure: unknown;
   const cleanupStatus = () => Object.freeze({
     pending: activeAppender !== undefined || cachedInsert !== undefined ||
       connection !== undefined || instance !== undefined,
@@ -631,7 +633,10 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
       try {
         if (transaction && connection) await connection.run('ROLLBACK');
         transaction = false;
-      } catch (error) { cleanupErrors.push(error); }
+      } catch (error) {
+        rollbackFailure ??= error;
+        cleanupErrors.push(error);
+      }
       try {
         if (!activeAppender && !cachedInsert) {
           connection?.closeSync();
@@ -733,6 +738,7 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
       cause: failed ? failure : cleanupErrors[0],
     }) as TransportFailure;
     combined.primaryFailure = failure;
+    combined.rollbackFailure = rollbackFailure;
     combined.cleanupErrors = Object.freeze([...cleanupErrors]);
     combined.cleanupPending = cleanupStatus().pending;
     if (combined.cleanupPending) combined.cleanupHandle = Object.freeze({

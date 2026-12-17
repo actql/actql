@@ -9,7 +9,9 @@ struct NativeStrategyComputeRun {
 
 ///|
 priv struct NativeStrategyComputeRunEntry {
-  runtime : NativeStrategyComputeRuntime
+  task_index : Int32
+  runtime : NativeStrategyComputeRuntime?
+  release : () -> Result[Bool, NativeStrategyComputeCleanupIssue]
   mut released : Bool
 }
 
@@ -32,8 +34,9 @@ fn native_strategy_retained_input(
   input : @execution.ProducerRead,
 ) -> NativeComputeRetainedInput? {
   for entry in run.entries {
-    guard entry.runtime.retained_output is Some(handle) &&
-      entry.runtime.retained_profile is Some(profile) else {
+    guard entry.runtime is Some(runtime) &&
+      runtime.retained_output is Some(handle) &&
+      runtime.retained_profile is Some(profile) else {
       continue
     }
     if @execution.retained_producer_payload(handle, input) is Some(file) {
@@ -55,8 +58,9 @@ fn native_strategy_retained_result(
   output : @execution.CompletedOutput,
 ) -> NativeComputeRetainedInput? {
   for entry in run.entries {
-    guard entry.runtime.retained_output is Some(handle) &&
-      entry.runtime.retained_profile is Some(profile) else {
+    guard entry.runtime is Some(runtime) &&
+      runtime.retained_output is Some(handle) &&
+      runtime.retained_profile is Some(profile) else {
       continue
     }
     if @execution.retained_completed_payload(handle, output) is Some(file) {
@@ -131,7 +135,12 @@ fn execute_native_strategy_task(
     Ok(value) => value
     Err(issue) => return Err(Start(issue))
   }
-  run.entries.push({ runtime, released: false, })
+  run.entries.push({
+    task_index: runtime.task_index,
+    runtime: Some(runtime),
+    release: () => close_native_strategy_compute_runtime(runtime),
+    released: false,
+  })
   execute_native_strategy_compute_runtime(runtime, retained_source=input => {
     match native_strategy_retained_input(run, input) {
       Some(source) => Some(source)
@@ -160,31 +169,84 @@ fn native_strategy_compute_task_usage(
   task : Int32,
 ) -> (Int32, Int32, Int32, Int32, Int32, Int32)? {
   for entry in run.entries {
-    if entry.runtime.task_index != task || entry.runtime.output is None {
+    guard entry.task_index == task &&
+      entry.runtime is Some(runtime) &&
+      runtime.output is Some(_) else {
       continue
     }
-    let attempt = @duckdb_driver.captured_duckdb_attempt(entry.runtime.task)
-    guard @duckdb_compute.duckdb_compute_measurement_usage(attempt)
-      is Some((work, bytes, nodes)) &&
-      @duckdb_compute.duckdb_compute_demand_usage(attempt) is Some(demand) else {
-      return None
-    }
-    match demand {
-      @duckdb.Comparison(usage) =>
-        return Some(
-          (
-            work,
-            bytes,
-            nodes,
-            usage.physical_work,
-            usage.physical_bytes,
-            usage.physical_nodes,
-          ),
-        )
-      _ => return Some((work, bytes, nodes, 0, 0, 0))
-    }
+    return native_strategy_attempt_usage(runtime.task)
   }
   None
+}
+
+///|
+fn native_strategy_attempt_usage(
+  task : @duckdb_driver.CapturedDuckDBTask,
+) -> (Int32, Int32, Int32, Int32, Int32, Int32)? {
+  let attempt = @duckdb_driver.captured_duckdb_attempt(task)
+  guard @duckdb_compute.duckdb_compute_measurement_usage(attempt)
+    is Some((work, bytes, nodes)) &&
+    @duckdb_compute.duckdb_compute_demand_usage(attempt) is Some(demand) else {
+    return None
+  }
+  match demand {
+    @duckdb.Comparison(usage) =>
+      Some(
+        (
+          work,
+          bytes,
+          nodes,
+          usage.physical_work,
+          usage.physical_bytes,
+          usage.physical_nodes,
+        ),
+      )
+    _ => Some((work, bytes, nodes, 0, 0, 0))
+  }
+}
+
+///|
+fn retain_cooperative_strategy_task(
+  run : NativeStrategyComputeRun,
+  task_index : Int32,
+  graph : @strategy.CapturedDAG,
+  execution : @strategy.TaskExecution,
+  authority : NativeComputeRuntimeAuthority,
+  observed : CooperativeComputeObservation,
+) -> Unit {
+  let released = Ref(false)
+  let disposed = Ref(false)
+  run.entries.push({
+    task_index,
+    runtime: None,
+    released: false,
+    release: () => {
+      authority.live = false
+      if !released.val {
+        released.val = (observed.release)()
+      }
+      if observed.stopped && !released.val {
+        return Ok(false)
+      }
+      let (closed, settlement) = settle_native_strategy_task_cleanup(
+        graph,
+        execution,
+        released.val,
+        disposed.val,
+      )
+      disposed.val = closed
+      if settlement is Some(issue) {
+        return Err(Ledger(issue))
+      }
+      if !released.val {
+        return Ok(false)
+      }
+      refresh_native_strategy_task_cleanup(graph, execution, authority).map_err(issue => {
+          Ledger(issue)
+        },
+      )
+    },
+  })
 }
 
 ///|
@@ -195,17 +257,29 @@ pub fn close_native_strategy_compute_run(
   run : NativeStrategyComputeRun,
   observe_phase? : (NativeStandardStrategyPhaseEvent) -> Unit,
 ) -> Result[Bool, NativeStrategyComputeCleanupIssue] {
+  close_native_strategy_compute_entries(run, None, observe_phase?)
+}
+
+///|
+fn close_native_strategy_compute_entries(
+  run : NativeStrategyComputeRun,
+  cooperative : Bool?,
+  observe_phase? : (NativeStandardStrategyPhaseEvent) -> Unit,
+) -> Result[Bool, NativeStrategyComputeCleanupIssue] {
   run.accepting = false
   let mut pending = false
   let mut first_failure : NativeStrategyComputeCleanupIssue? = None
   for offset in 0..<run.entries.length() {
     let entry = run.entries[run.entries.length() - offset - 1]
+    if cooperative is Some(selected) && selected != (entry.runtime is None) {
+      continue
+    }
     if !entry.released {
-      let phase = TaskRelease(entry.runtime.task_index)
+      let phase = TaskRelease(entry.task_index)
       if observe_phase is Some(observe) {
         observe(Begin(phase))
       }
-      let closed = close_native_strategy_compute_runtime(entry.runtime)
+      let closed = (entry.release)()
       if observe_phase is Some(observe) {
         observe(End(phase, closed is Ok(true)))
       }

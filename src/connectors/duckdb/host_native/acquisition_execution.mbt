@@ -76,21 +76,27 @@ fn prepare_native_query(
 }
 
 ///|
-fn execute_native_source_statement(
-  run : @duckdb_host.NativeHostRun,
+fn[E] execute_native_source_receipts(
   database : @native_duckdb.Database,
-  limits : @duckdb_host.NativeHostLimits,
-  kind : @duckdb_host.NativeSourceStatementKind,
-) -> Result[Unit, NativeAcquisitionExecutionIssue] {
-  let statement = match
-    @duckdb_host.native_host_source_statement(run, kind, limits) {
-    Ok(value) => value
-    Err(issue) => return Err(Host(issue))
+  owner : SourceReceiptOwner,
+  authorize : () -> Result[Unit, E],
+  refusal : (SourceReceiptIssue) -> E,
+) -> Result[Unit, E] {
+  for kind in source_receipt_order {
+    match authorize() {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+    let (statement, receiver) = match owner.prepare(kind) {
+      Ok(value) => value
+      Err(issue) => return Err(refusal(issue))
+    }
+    match execute_native_source_receipt(database, statement, receiver) {
+      Ok(_) => ()
+      Err(issue) => return Err(refusal(issue))
+    }
   }
-  let receiver = prepare_source_receiver(Native(run), kind, limits.transport)
-  execute_native_source_receipt(database, statement, receiver).map_err(
-    source_receipt_native_failure,
-  )
+  Ok(())
 }
 
 ///|
@@ -166,9 +172,12 @@ fn execute_native_acquisition(
   let result = settle_native_source_read(
     database,
     () => {
-      execute_native_source_statement(run, database, limits, Metadata).bind(_ => {
-        execute_native_source_statement(run, database, limits, Rows)
-      })
+      execute_native_source_receipts(
+        database,
+        Native(run, limits),
+        () => Ok(()),
+        source_receipt_native_failure,
+      )
     },
     issue => Runtime(issue),
   )

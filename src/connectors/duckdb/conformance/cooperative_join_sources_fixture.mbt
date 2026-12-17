@@ -189,7 +189,7 @@ pub fn cooperative_join_sources_fixture(
           }
           return "null"
         }
-        Err(Compute(CooperativeDuckDB)) if observe_release is Some(observe) => {
+        Err(Compute(DuckDB(Execution(_)))) if observe_release is Some(observe) => {
           let first = owner.close()
           let pending = owner.usage().reserved_execution_bytes > 0L
           guard !first && pending && observe().wait() else {

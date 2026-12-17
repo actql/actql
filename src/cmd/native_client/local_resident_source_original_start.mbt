@@ -87,45 +87,36 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
 }
 
 ///|
-fn local_execute_original_publish_resident_source(
-  selection : LocalCommandBusinessPreparation,
+fn LocalCommandBusinessPreparation::prepare_resident_source_entry(
+  self : LocalCommandBusinessPreparation,
+  owner : LocalCommandBusinessOriginal,
   settings : LocalHostSettings,
-  run : LocalRunInstallation,
-  compiled : @run_host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  prepared : @run_host.PreparedClientProgram,
   request : @run_host.ClientRequestIdentity,
-  reference : @local_host.NativeClientSubmissionReference,
-  attempt : String,
+  prepared : @run_host.PreparedClientProgram,
+  accepted : @local_host.NativeLocalValuesRunDefinition,
+  operation : @local_host.NativeLocalStoreOperation,
   store : @local_store.Store,
   managed_root : String,
-) -> String raise ClientStop {
-  guard selection.configuration.resident_source is Some(source) &&
-    selection.original.business is Some(business) &&
-    business.request_run is Some(managed) &&
-    business.operation is Some(operation) &&
-    business.store is Some(original_store) &&
-    physical_equal(store, original_store) &&
-    store.uses_combined_publication() &&
-    business.publication_publisher is None &&
-    !business.publication_retired &&
-    selection.current(selection.host, settings, selection.environment) else {
+) -> @local_host.NativeLocalResidentSourceEntry raise ClientStop {
+  guard self.configuration.resident_source is Some(source) &&
+    owner.request_run is Some(managed) &&
+    store.uses_combined_publication() else {
     stop("LocalSourceWorkEntryUnavailable")
   }
-  let entry = match
-    selection.host.prepare_original_resident_source_work(
+  match
+    self.host.prepare_original_resident_source_work(
       operation,
       settings.principal,
       settings.connection,
       request,
       prepared,
-      compiled,
-      definition,
+      accepted.compiled,
+      accepted.definition,
       managed,
       () => {
         guard @duckdb.load_library(source.settings.duckdb_library)
           is Ok(library) else {
-          return Err("LocalSourceLibraryUnavailable")
+          return Err(ClientStop("LocalSourceLibraryUnavailable"))
         }
         let sources = source.settings.sources.map(installed => {
           installed.physical_source(
@@ -136,21 +127,34 @@ fn local_execute_original_publish_resident_source(
         })
         Ok((source.settings.physical_configuration(sources[0]), sources))
       },
-      _ => "LocalSourceWorkEntryUnavailable",
+      _ => ClientStop("LocalSourceWorkEntryUnavailable"),
     ) {
-    Ok(value) => value
-    Err(message) => stop(message)
+    Ok(entry) => entry
+    Err(issue) => raise issue
   }
-  let publisher = selection
-    .bind_original_publisher(operation, settings, request, definition, store)
-    .unwrap_or_else(() => stop("LocalPublisherAuthorityUnavailable"))
-  business.publication_publisher = Some(publisher)
+}
+
+///|
+fn local_execute_original_publish_resident_source(
+  selection : LocalCommandBusinessPreparation,
+  settings : LocalHostSettings,
+  business : LocalCommandBusinessOriginal,
+  run : LocalRunInstallation,
+  accepted : @local_host.NativeLocalValuesRunDefinition,
+  prepared : @run_host.PreparedClientProgram,
+  reference : @local_host.NativeClientSubmissionReference,
+  attempt : String,
+  operation : @local_host.NativeLocalStoreOperation,
+  store : @local_store.Store,
+  publisher : @local_host.NativeLocalPublisherBinding,
+  entry : @local_host.NativeLocalResidentSourceEntry,
+) -> String raise ClientStop {
   let authoring = selection.publication_authoring(prepared)
   let commit_timed = Ref(false)
   defer (if commit_timed.val { native_timing_end(4) })
   let saved = selection.capture.publish_original_local_source_sync(
     entry,
-    { compiled, definition, retention: run.retention, },
+    accepted,
     operation,
     store,
     publisher,

@@ -84,12 +84,7 @@ pub async fn read_cooperative_source(
       transfer_bytes: limits.completion.max_received_bytes.to_int64(),
     },
     physical,
-    Native(run),
-    kind => {
-      @duckdb_host.native_host_source_statement(run, kind, limits).map_err(issue => {
-        Read(Host(issue))
-      })
-    },
+    Native(run, limits),
     current,
   )
   let close_run = () => {
@@ -181,12 +176,7 @@ pub async fn read_cooperative_broad_source(
       transfer_bytes: limits.completion.retention.received_wire_bytes.to_int64(),
     },
     physical,
-    Broad(run),
-    kind => {
-      @duckdb_host.broad_host_source_statement(run, kind).map_err(issue => {
-        CooperativeSourceFailure::BroadRead(issue)
-      })
-    },
+    Broad(run, limits.transport),
     current,
   )
   let close_physical = match transport {
@@ -220,10 +210,6 @@ async fn read_cooperative_source_receipts(
   bounds : CooperativePhysicalBounds,
   physical : CooperativeSourceRead,
   owner : SourceReceiptOwner,
-  statement_for : (@duckdb_host.NativeSourceStatementKind) -> Result[
-    @duckdb_host.NativeSourceStatement,
-    CooperativeSourceFailure,
-  ],
   current : () -> Bool,
 ) -> Result[() -> Bool, (CooperativeSourceFailure, () -> Bool)] noraise {
   let failure : Ref[CooperativeSourceFailure?] = Ref(None)
@@ -240,15 +226,14 @@ async fn read_cooperative_source_receipts(
     limits,
     bounds,
     command => {
-      for kind in [@duckdb_host.Metadata, @duckdb_host.Rows] {
+      for kind in source_receipt_order {
         if !require_current() {
           return false
         }
-        let statement = match statement_for(kind) {
+        let (statement, receiver) = match owner.prepare(kind) {
           Ok(value) => value
-          Err(issue) => return report(issue)
+          Err(issue) => return report(issue.source_failure())
         }
-        let receiver = prepare_source_receiver(owner, kind, limits)
         let receive = (result : Result[Unit, SourceReceiptIssue]) => {
           match result {
             Ok(_) => true

@@ -3,6 +3,9 @@ pub(all) struct CooperativeComputeObservation {
   completed : Bool
   stopped : Bool
   release : () -> Bool
+  primary : String?
+  rollback : String?
+  cleanup : String?
 }
 
 ///|
@@ -126,15 +129,12 @@ async fn execute_cooperative_duckdb_task(
     Ok(value) => value
     Err(issue) => return Err(Dispatch(issue))
   }
-  let configuration = @duckdb_driver.configured_strategy_compute_configuration(
-    setup,
-  )
-  let transport = @duckdb_driver.configured_compute_transport(configuration)
-  guard @duckdb_driver.configured_compute_plan(configuration) is Some(plan) &&
-    native_compute_import_plans(plan, transport, run.import_limits)
-    is Ok(imports) else {
-    return Err(CooperativeDuckDB)
+  let plan = match
+    prepare_native_strategy_task_plan(setup, run.import_limits, false) {
+    Ok(value) => value
+    Err(issue) => return Err(DuckDB(Start(Physical(issue))))
   }
+  let transport = plan.transport
   let capacity = @duckdb_host.duckdb_node_capacity_quote(
     run.database_memory_bytes,
     run.transfer_bytes,
@@ -147,34 +147,27 @@ async fn execute_cooperative_duckdb_task(
     0L,
     0L,
   )
-  guard capacity is [_, execution_bytes] else { return Err(CooperativeDuckDB) }
-  let authority : NativeComputeRuntimeAuthority = { settled: None, live: true, }
-  let captured = match
-    @duckdb_driver.start_configured_strategy_compute_host(
-      setup,
-      attempt => {
-        authority.live &&
-        authority.settled is Some(verified) &&
-        physical_equal(verified, attempt)
-      },
-      run.transfer_bytes,
-      execution_bytes,
-    ) {
+  guard capacity is [_, execution_bytes] else {
+    return Err(DuckDB(Start(Physical(InvalidLimits))))
+  }
+  let (captured, authority) = match
+    admit_native_strategy_task(setup, run.transfer_bytes, execution_bytes) {
     Ok(value) => value
-    Err(_) => return Err(CooperativeDuckDB)
+    Err(issue) => return Err(DuckDB(Start(issue)))
   }
   let graph = @duckdb_standard_host.dispatch_run(run.dispatch)
   let execution = @duckdb_driver.captured_duckdb_execution(captured)
   let attempt = @duckdb_driver.captured_duckdb_attempt(captured)
   let require_current = () => run.accepting && current()
   run.cooperative_busy = true
-  let observed = if @strategy.begin_task_execution_use(graph, execution)
-    is Ok(_) {
+  let beginning = begin_native_strategy_task(graph, captured)
+  let task_failure : Ref[NativeStrategyComputeIssue?] = Ref(None)
+  let observed = if beginning is Ok(_) {
     physical(
       run.database_memory_bytes,
       transport,
       {
-        result: @duckdb_driver.configured_compute_limits(configuration).physical,
+        result: plan.compute_limits.physical,
         max_parameters: run.import_limits.max_parameters,
         max_sql_bytes: run.import_limits.max_sql_bytes,
         transfer_bytes: run.transfer_bytes,
@@ -184,50 +177,77 @@ async fn execute_cooperative_duckdb_task(
         is Ok(_)
       },
       (begin, command, commit) => {
-        require_current() &&
-        begin() &&
-        execute_cooperative_compute_commands(
-          imports, attempt, transport, command, require_current,
-        ) &&
-        require_current() &&
-        commit()
+        for step in native_strategy_transaction_steps(plan.imports) {
+          if !require_current() {
+            task_failure.val = Some(Physical(RuntimeState))
+            return false
+          }
+          let succeeded = match step {
+            BeginTransaction => begin()
+            ImportInput(input) =>
+              execute_cooperative_compute_import(
+                input, command, require_current, task_failure,
+              )
+            ReadResult =>
+              execute_cooperative_compute_query(
+                attempt, transport, command, require_current, task_failure,
+              )
+            CommitTransaction => commit()
+          }
+          if !succeeded {
+            return false
+          }
+        }
+        true
       },
       require_current,
     )
   } else {
-    { completed: false, stopped: true, release: () => true, }
+    {
+      completed: false,
+      stopped: true,
+      release: () => true,
+      primary: None,
+      rollback: None,
+      cleanup: None,
+    }
   }
   run.cooperative_busy = false
-  let released = Ref(false)
-  let disposed = Ref(false)
-  run.cooperative_releases.push(() => {
-    authority.live = false
-    if !released.val {
-      released.val = (observed.release)()
-    }
-    if observed.stopped && !released.val {
-      return false
-    }
-    if close_native_strategy_task_execution(
-        graph,
-        execution,
-        released.val,
-        disposed.val,
-      )
-      is Err(_) {
-      return false
-    }
-    disposed.val = true
-    if released.val &&
-      @strategy.refresh_task_execution_cleanup(graph, execution) is Ok(true) {
-      authority.settled = None
-      true
-    } else {
-      false
-    }
-  })
+  retain_cooperative_strategy_task(
+    run.runtimes,
+    task_index,
+    graph,
+    execution,
+    authority,
+    observed,
+  )
+  if beginning is Err(primary) {
+    return Err(
+      DuckDB(
+        Execution({ primary, rollback: None, settlement: None, cleanup: None, }),
+      ),
+    )
+  }
   guard require_current() && observed.completed && observed.stopped else {
-    return Err(CooperativeDuckDB)
+    let primary = match task_failure.val {
+      Some(issue) => issue
+      None =>
+        Physical(
+          CooperativeTransport(
+            observed.primary.unwrap_or("Task did not complete"),
+          ),
+        )
+    }
+    return Err(
+      DuckDB(
+        Execution({
+          primary,
+          rollback: observed.rollback.map(issue => @native_duckdb.Query(issue)),
+          settlement: None,
+          cleanup: observed.cleanup,
+        }),
+      ),
+    )
   }
   match finish_native_strategy_task(graph, task_index, captured, authority) {
     Ok(output) =>
@@ -235,45 +255,80 @@ async fn execute_cooperative_duckdb_task(
         Some({
           task: task_index,
           output,
-          usage: None,
+          usage: native_strategy_attempt_usage(captured).map(
+            native_standard_task_usage,
+          ),
           holding: native_standard_task_holding(run, output),
         }),
       )
-    Err(_) => Err(CooperativeDuckDB)
+    Err(primary) =>
+      Err(
+        DuckDB(
+          Execution({
+            primary,
+            rollback: None,
+            settlement: None,
+            cleanup: None,
+          }),
+        ),
+      )
   }
 }
 
 ///|
-async fn execute_cooperative_compute_commands(
-  imports : Array[NativeComputeImportPlan],
+fn cooperative_strategy_task_failed(
+  primary : Ref[NativeStrategyComputeIssue?],
+  issue : NativeComputeExecutionIssue,
+) -> Bool {
+  if primary.val is None {
+    primary.val = Some(Physical(issue))
+  }
+  false
+}
+
+///|
+async fn execute_cooperative_compute_import(
+  plan : NativeComputeImportPlan,
+  command : CooperativeComputeCommand,
+  current : () -> Bool,
+  primary : Ref[NativeStrategyComputeIssue?],
+) -> Bool noraise {
+  let ignore_fields = _ => true
+  let ignore_chunk = (_, _) => true
+  if !command(
+      @duckdb.fixed_import_create_sql(plan.imported),
+      [],
+      false,
+      ignore_fields,
+      ignore_chunk,
+    ) {
+    return false
+  }
+  for (row, count, sql, _) in plan.batches() {
+    if !current() {
+      return cooperative_strategy_task_failed(primary, RuntimeState)
+    }
+    let parameters = match plan.parameters(row, count) {
+      Ok(value) => value
+      Err(issue) => return cooperative_strategy_task_failed(primary, issue)
+    }
+    if !command(sql, parameters, true, ignore_fields, ignore_chunk) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+async fn execute_cooperative_compute_query(
   attempt : @duckdb_compute.DuckDBComputeAttempt,
   transport : @duckdb.TransportColumnLimits,
   command : CooperativeComputeCommand,
   current : () -> Bool,
+  primary : Ref[NativeStrategyComputeIssue?],
 ) -> Bool noraise {
-  let ignore_fields = _ => true
-  let ignore_chunk = (_, _) => true
-  for plan in imports {
-    if !current() ||
-      !command(
-        @duckdb.fixed_import_create_sql(plan.imported),
-        [],
-        false,
-        ignore_fields,
-        ignore_chunk,
-      ) {
-      return false
-    }
-    for (row, count, sql, _) in plan.batches() {
-      guard current() &&
-        plan.parameters(row, count) is Ok(parameters) &&
-        command(sql, parameters, true, ignore_fields, ignore_chunk) else {
-        return false
-      }
-    }
-  }
   guard current() && @duckdb_compute.duckdb_compute_inputs_ready(attempt) else {
-    return false
+    return cooperative_strategy_task_failed(primary, RuntimeState)
   }
   let query = @duckdb.fixed_compute_query(
     @duckdb_compute.duckdb_compute_attempt_plan(attempt),
@@ -281,25 +336,50 @@ async fn execute_cooperative_compute_commands(
   let parameters = []
   for index in 0..<@duckdb.fixed_query_parameter_count(query) {
     guard @duckdb.fixed_query_parameter(query, index) is Some(parameter) else {
-      return false
+      return cooperative_strategy_task_failed(primary, ParameterCount)
     }
     parameters.push(parameter)
   }
-  command(
-    @duckdb.fixed_query_sql(query),
-    parameters,
-    false,
-    fields => {
-      current() &&
-      @duckdb.decode_physical_fields(fields, transport) is Ok(value) &&
-      @duckdb_compute.begin_duckdb_compute_result(attempt, value) is Ok(_)
-    },
-    (rows, chunk) => {
-      current() &&
-      @duckdb.decode_transport_columns(chunk, transport) is Ok(columns) &&
-      @duckdb_compute.receive_duckdb_compute_chunk(attempt, rows, columns)
-      is Ok(_)
-    },
-  ) &&
-  @duckdb_compute.finish_duckdb_compute_result(attempt) is Ok(_)
+  if !command(
+      @duckdb.fixed_query_sql(query),
+      parameters,
+      false,
+      fields => {
+        if !current() {
+          return cooperative_strategy_task_failed(primary, RuntimeState)
+        }
+        let value = match @duckdb.decode_physical_fields(fields, transport) {
+          Ok(value) => value
+          Err(issue) =>
+            return cooperative_strategy_task_failed(primary, Fields(issue))
+        }
+        match @duckdb_compute.begin_duckdb_compute_result(attempt, value) {
+          Ok(_) => true
+          Err(issue) =>
+            cooperative_strategy_task_failed(primary, Compute(issue))
+        }
+      },
+      (rows, chunk) => {
+        if !current() {
+          return cooperative_strategy_task_failed(primary, RuntimeState)
+        }
+        let columns = match @duckdb.decode_transport_columns(chunk, transport) {
+          Ok(value) => value
+          Err(issue) =>
+            return cooperative_strategy_task_failed(primary, Columns(issue))
+        }
+        match
+          @duckdb_compute.receive_duckdb_compute_chunk(attempt, rows, columns) {
+          Ok(_) => true
+          Err(issue) =>
+            cooperative_strategy_task_failed(primary, Compute(issue))
+        }
+      },
+    ) {
+    return false
+  }
+  match @duckdb_compute.finish_duckdb_compute_result(attempt) {
+    Ok(_) => true
+    Err(issue) => cooperative_strategy_task_failed(primary, Compute(issue))
+  }
 }

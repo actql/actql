@@ -15,6 +15,33 @@ extern "js" fn node_compute_released(value : NodeComputeSettlement) -> Bool =
   #|value => value.release()
 
 ///|
+extern "js" fn node_compute_diagnostic(
+  value : NodeComputeSettlement,
+  field : String,
+) -> String =
+  #| (value, field) => value[field] ?? ""
+
+///|
+extern "js" fn node_compute_failure_message(
+  cause : @publication_js.JsDeliveryValue,
+) -> String =
+  #| cause => typeof cause === 'string' ? cause
+  #|   : cause instanceof Error ? cause.message : ""
+
+///|
+fn cooperative_compute_diagnostic(
+  value : NodeComputeSettlement,
+  field : String,
+) -> String? {
+  let text = node_compute_diagnostic(value, field)
+  if text == "" {
+    None
+  } else {
+    Some(text)
+  }
+}
+
+///|
 type NodeComputePhysicalCommand = (
   NativeNodeReadStatement,
   Bool,
@@ -67,6 +94,20 @@ fn node_cooperative_compute_with_limits(
   ) -> NodeCooperativeCompute,
 ) -> @native_source.CooperativeCompute {
   (memory, limits, bounds, charge, execute, current) => {
+    let physical_failure : Ref[@publication_js.JsDeliveryValue?] = Ref(None)
+    let physical_call = async fn(
+      action : () -> @js_async.Promise[Bool],
+    ) noraise {
+      match @publication_js.observe_js_operation(action) {
+        Ok(value) => value
+        Err(issue) => {
+          if physical_failure.val is None {
+            physical_failure.val = Some(issue)
+          }
+          false
+        }
+      }
+    }
     let io = () => {
       port(memory, limits, bounds)(
         memory,
@@ -76,7 +117,7 @@ fn node_cooperative_compute_with_limits(
         (begin, command, commit) => {
           @js_async.Promise::from_async(() => {
             execute(
-              () => @publication_js.observe_js_operation(begin).unwrap_or(false),
+              () => physical_call(begin),
               (sql, parameters, insert, fields, chunk) => {
                 let statement = encode_node_read_statement(
                   {
@@ -88,13 +129,9 @@ fn node_cooperative_compute_with_limits(
                 ) catch {
                   _ => return false
                 }
-                @publication_js.observe_js_operation(() => {
-                  command(statement, insert, fields, chunk)
-                }).unwrap_or(false)
+                physical_call(() => command(statement, insert, fields, chunk))
               },
-              () => {
-                @publication_js.observe_js_operation(commit).unwrap_or(false)
-              },
+              () => physical_call(commit),
             )
           })
         },
@@ -104,11 +141,26 @@ fn node_cooperative_compute_with_limits(
     match @publication_js.observe_js_operation(io) {
       Ok(value) =>
         {
-          completed: node_compute_completed(value),
+          completed: node_compute_completed(value) &&
+          physical_failure.val is None,
           stopped: node_compute_stopped(value),
           release: () => node_compute_released(value),
+          primary: match physical_failure.val {
+            Some(issue) => Some(node_compute_failure_message(issue))
+            None => cooperative_compute_diagnostic(value, "primary")
+          },
+          rollback: cooperative_compute_diagnostic(value, "rollback"),
+          cleanup: cooperative_compute_diagnostic(value, "cleanup"),
         }
-      Err(_) => { completed: false, stopped: false, release: () => false, }
+      Err(issue) =>
+        {
+          completed: false,
+          stopped: false,
+          release: () => false,
+          primary: Some(node_compute_failure_message(issue)),
+          rollback: None,
+          cleanup: None,
+        }
     }
   }
 }

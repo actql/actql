@@ -534,7 +534,7 @@ pub fn NativeClientSourceWork::execute_task(
 }
 
 ///|
-pub async fn NativeClientSourceWork::execute_task_cooperative(
+async fn NativeClientSourceWork::execute_task_cooperative(
   self : NativeClientSourceWork,
   task : Int32,
   physical : @resident.ResidentCooperativeCompute,
@@ -552,55 +552,93 @@ pub async fn NativeClientSourceWork::execute_task_cooperative(
 }
 
 ///|
-/// Ask the admitted graph for another task only after the preceding task
-/// completed. Both physical drivers stop at the same failure or graph end.
-fn resident_source_compute_tasks(
-  next : () -> Result[Int32?, @resident.ResidentSourceComputeIssue],
-  outcome : Ref[Result[Unit, NativeClientSourceWorkIssue]],
-) -> Iter[Int32] {
-  Iter(() => {
-    guard outcome.val is Ok(_) else { return None }
-    match next() {
-      Ok(task) => task
+fn NativeClientSourceWork::compute_task_scope(
+  self : Self,
+  physical : @resident.ResidentCooperativeCompute?,
+  failure : Ref[NativeClientSourceWorkIssue?],
+) -> @local.LocalValuesTaskExecutionScope[Unit] {
+  let run = self.owner.execution_graph()
+  let graph = @strategy.captured_dag_graph(run)
+  let current = () => {
+    match self.require_current() {
+      Ok(_) => true
       Err(issue) => {
-        outcome.val = Err(Work(issue))
-        None
+        if failure.val is None {
+          failure.val = Some(issue)
+        }
+        false
       }
     }
+  }
+  let settle = (outcome : Result[Unit, NativeClientSourceWorkIssue]) => {
+    outcome.map_err(issue => {
+      if failure.val is None {
+        failure.val = Some(issue)
+      }
+      @local.Fenced
+    })
+  }
+  let original : (Int32) -> Result[Int32, NativeClientSourceWorkIssue] = index => {
+    match @strategy.graph_task_original_index(graph, index) {
+      Some(task) => Ok(task)
+      None => Err(Work(Unavailable))
+    }
+  }
+  let immediate = index => {
+    settle(original(index).bind(task => self.execute_task(task)))
+  }
+  @local.open_local_cooperative_task_scope(
+    run,
+    current,
+    index => {
+      guard physical is Some(port) else { return immediate(index) }
+      match original(index) {
+        Ok(task) => settle(self.execute_task_cooperative(task, port))
+        Err(issue) => settle(Err(issue))
+      }
+    },
+    () => (),
+    () => self.close(),
+    execute_immediate?=if physical is None { Some(immediate) } else { None },
+  )
+}
+
+///|
+/// The blocking physical port services turns of the original DAG immediately.
+fn NativeClientSourceWork::execute_compute(
+  self : Self,
+) -> Result[Unit, NativeClientSourceWorkIssue] {
+  let failure : Ref[NativeClientSourceWorkIssue?] = Ref(None)
+  @local.drive_local_task_execution_scope(
+    self.compute_task_scope(None, failure),
+  ).map_err(issue => {
+    failure.val.unwrap_or(
+      LocalExecution(@local.local_values_execution_failure_issue(issue)),
+    )
   })
 }
 
 ///|
-/// Execute the admitted Local graph with the synchronous physical driver.
-pub fn NativeClientSourceWork::execute_compute(
-  self : NativeClientSourceWork,
-) -> Result[Unit, NativeClientSourceWorkIssue] {
-  let outcome = Ref(Ok(()))
-  for
-    task in resident_source_compute_tasks(
-      () => self.owner.next_compute_task(),
-      outcome,
-    ) {
-    outcome.val = self.execute_task(task)
-  }
-  outcome.val
-}
-
-///|
-/// Execute the same admitted tasks with a cooperative physical DuckDB driver.
-pub async fn NativeClientSourceWork::execute_compute_cooperative(
-  self : NativeClientSourceWork,
+/// Only a physical wait differs from the same installed Local DAG.
+async fn NativeClientSourceWork::execute_compute_cooperative(
+  self : Self,
   physical : @resident.ResidentCooperativeCompute,
 ) -> Result[Unit, NativeClientSourceWorkIssue] noraise {
-  let outcome = Ref(Ok(()))
-  for
-    task in resident_source_compute_tasks(
-      () => self.owner.next_compute_task(),
-      outcome,
-    ) {
-    outcome.val = self.execute_task_cooperative(task, physical)
-  }
-  outcome.val
+  let failure : Ref[NativeClientSourceWorkIssue?] = Ref(None)
+  let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
+  @local.drive_scheduled_local_task_execution(
+    self.compute_task_scope(Some(physical), failure),
+    1024,
+    authorize,
+    () => @env.now().to_double(),
+    () => true,
+  )
+  .map(_ => ())
+  .map_err(pair => {
+    failure.val.unwrap_or(
+      LocalExecution(@local.local_values_execution_failure_issue(pair.0)),
+    )
+  })
 }
 
 ///|

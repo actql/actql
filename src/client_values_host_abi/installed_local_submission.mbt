@@ -867,26 +867,26 @@ async fn InstalledLocalSubmission::run_pure(
           prepared,
           selection,
           ports,
-          (run, operation, store, publisher) => {
+          (run, operation, _) => {
             guard self.managed is Some(managed) else {
               return Err(Configuration)
             }
-            let entry = match
-              host.prepare_original_cooperative_resident_source_work(
-                operation,
-                principal,
-                connection,
-                request,
-                prepared,
-                run.compiled,
-                run.definition,
-                managed,
-                configuration,
-                installations,
-              ) {
-              Ok(value) => value
-              Err(issue) => return Err(SourceWork(issue))
-            }
+            host
+            .prepare_original_cooperative_resident_source_work(
+              operation,
+              principal,
+              connection,
+              request,
+              prepared,
+              run.compiled,
+              run.definition,
+              managed,
+              configuration,
+              installations,
+            )
+            .map_err(issue => SourceWork(issue))
+          },
+          (run, operation, store, publisher, entry) => {
             let authoring = match (ports.authoring)() {
               Ok(value) => value
               Err(issue) => return Err(issue)

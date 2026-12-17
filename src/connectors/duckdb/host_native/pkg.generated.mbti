@@ -139,6 +139,9 @@ pub(all) struct CooperativeComputeObservation {
   completed : Bool
   stopped : Bool
   release : () -> Bool
+  primary : String?
+  rollback : String?
+  cleanup : String?
 }
 
 pub(all) struct CooperativePhysicalBounds {
@@ -195,6 +198,7 @@ pub(all) enum NativeComputeExecutionIssue {
   ImportCells
   ParameterCount
   Runtime(@native.NativeDuckDBIssue)
+  CooperativeTransport(String)
   Parameter(NativeParameterBindingIssue)
   Query(@adapter.NativeQueryIssue)
   Fields(@adapter.PhysicalFieldsIssue)
@@ -392,7 +396,6 @@ pub(all) enum NativeStandardStrategyRunIssue {
   Closed
   InvalidSelection
   DuckDBUnavailable
-  CooperativeDuckDB
   Dispatch(@standard_host.DispatchIssue)
   Database(@native.NativeDuckDBIssue)
   DuckDB(NativeStrategyComputeRunIssue)
@@ -433,6 +436,7 @@ pub(all) struct NativeStrategyComputeFailure {
   primary : NativeStrategyComputeIssue
   rollback : @native.NativeDuckDBIssue?
   settlement : @physical_resources.LedgerIssue?
+  cleanup : String?
 }
 
 pub(all) enum NativeStrategyComputeIssue {

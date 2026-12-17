@@ -34,6 +34,130 @@ pub(all) struct NativeStrategyComputeFailure {
   primary : NativeStrategyComputeIssue
   rollback : @native_duckdb.NativeDuckDBIssue?
   settlement : @resources.LedgerIssue?
+  cleanup : String?
+}
+
+///|
+priv struct NativeStrategyTaskPlan {
+  transport : @duckdb.TransportColumnLimits
+  compute_limits : @duckdb_compute.DuckDBComputeLimits
+  imports : Array[NativeComputeImportPlan]
+}
+
+///|
+/// Both transports use the selected attempt's checked plan. Resident inputs
+/// are already committed tables, so their physical port has no task imports.
+fn prepare_native_strategy_task_plan(
+  setup : @duckdb_driver.StrategyComputeHostConfiguration,
+  limits : NativeComputeImportLimits,
+  resident : Bool,
+) -> Result[NativeStrategyTaskPlan, NativeComputeExecutionIssue] {
+  let compute = @duckdb_driver.configured_strategy_compute_configuration(setup)
+  let transport = @duckdb_driver.configured_compute_transport(compute)
+  let compute_limits = @duckdb_driver.configured_compute_limits(compute)
+  guard @duckdb_driver.configured_compute_plan(compute) is Some(plan) else {
+    return Err(RuntimeState)
+  }
+  if resident {
+    Ok({ transport, compute_limits, imports: [], })
+  } else {
+    native_compute_import_plans(plan, transport, limits).map(imports => {
+      transport,
+      compute_limits,
+      imports,
+    })
+  }
+}
+
+///|
+fn admit_native_strategy_task(
+  setup : @duckdb_driver.StrategyComputeHostConfiguration,
+  transfer_bytes : Int64,
+  execution_bytes : Int64,
+  resident? : @duckdb_driver.DuckDBResidentInputs,
+  retained_storage? : (Int64, () -> Bool),
+) -> Result[
+  (@duckdb_driver.CapturedDuckDBTask, NativeComputeRuntimeAuthority),
+  NativeStrategyComputeIssue,
+] {
+  let authority : NativeComputeRuntimeAuthority = { settled: None, live: true, }
+  match
+    @duckdb_driver.start_configured_strategy_compute_host(
+      setup,
+      current => {
+        authority.live &&
+        authority.settled is Some(settled) &&
+        physical_equal(settled, current)
+      },
+      transfer_bytes,
+      execution_bytes,
+      resident?,
+      retained_storage?,
+    ) {
+    Ok(task) => Ok((task, authority))
+    Err(issue) => {
+      authority.live = false
+      Err(Strategy(issue))
+    }
+  }
+}
+
+///|
+/// Sequence for a task-owned connection. Only the physical operations differ
+/// between the direct driver and the cooperative driver.
+priv enum NativeStrategyTransactionStep {
+  BeginTransaction
+  ImportInput(NativeComputeImportPlan)
+  ReadResult
+  CommitTransaction
+}
+
+///|
+fn native_strategy_transaction_steps(
+  imports : Array[NativeComputeImportPlan],
+) -> Iter[NativeStrategyTransactionStep] {
+  let mut index = -1
+  Iter(() => {
+    let current = index
+    index += 1
+    if current < 0 {
+      Some(BeginTransaction)
+    } else if current < imports.length() {
+      Some(ImportInput(imports[current]))
+    } else if current == imports.length() {
+      Some(ReadResult)
+    } else if current == imports.length() + 1 {
+      Some(CommitTransaction)
+    } else {
+      None
+    }
+  })
+}
+
+///|
+fn begin_native_strategy_task(
+  graph : @strategy.CapturedDAG,
+  task : @duckdb_driver.CapturedDuckDBTask,
+) -> Result[Unit, NativeStrategyComputeIssue] {
+  @strategy.begin_task_execution_use(
+    graph,
+    @duckdb_driver.captured_duckdb_execution(task),
+  ).map_err(issue => Settlement(issue))
+}
+
+///|
+fn refresh_native_strategy_task_cleanup(
+  graph : @strategy.CapturedDAG,
+  execution : @strategy.TaskExecution,
+  authority : NativeComputeRuntimeAuthority,
+  physical_cleanup_confirmed~ : Bool = true,
+) -> Result[Bool, @resources.LedgerIssue] {
+  @strategy.refresh_task_execution_cleanup(graph, execution).map(released => {
+    if released && physical_cleanup_confirmed {
+      authority.settled = None
+    }
+    released
+  })
 }
 
 ///|
@@ -69,6 +193,7 @@ fn finish_native_strategy_task(
   task_index : Int32,
   task : @duckdb_driver.CapturedDuckDBTask,
   authority : NativeComputeRuntimeAuthority,
+  resident_output~ : Bool = false,
 ) -> Result[@execution.CompletedOutput, NativeStrategyComputeIssue] {
   let attempt = @duckdb_driver.captured_duckdb_attempt(task)
   authority.settled = Some(attempt)
@@ -80,6 +205,13 @@ fn finish_native_strategy_task(
     ) {
     Ok(_) => ()
     Err(issue) => return Err(Settlement(issue))
+  }
+  if resident_output {
+    let execution = @duckdb_driver.captured_duckdb_execution(task)
+    match @strategy.confirm_captured_resident_output(graph, execution) {
+      Ok(_) => ()
+      Err(issue) => return Err(Strategy(issue))
+    }
   }
   match @duckdb_driver.complete_captured_duckdb_task(graph, task) {
     Ok(_) => ()
@@ -125,37 +257,40 @@ fn dispose_native_strategy_task(
   runtime : NativeStrategyComputeRuntime,
 ) -> @resources.LedgerIssue? {
   let execution = @duckdb_driver.captured_duckdb_execution(runtime.task)
-  let settlement = match
-    @strategy.settle_task_execution(
-      runtime.graph,
-      execution,
-      !runtime.physical_active,
-    ) {
-    Ok(_) => None
-    Err(issue) => Some(issue)
-  }
-  if !runtime.task_disposed {
-    @strategy.close_task_execution(runtime.graph, execution)
-    runtime.task_disposed = true
-  }
+  let (disposed, settlement) = settle_native_strategy_task_cleanup(
+    runtime.graph,
+    execution,
+    !runtime.physical_active,
+    runtime.task_disposed,
+    dispose_when_unsettled=true,
+  )
+  runtime.task_disposed = disposed
   settlement
 }
 
 ///|
-fn close_native_strategy_task_execution(
+/// Closing a logical owner and proving that its physical use stopped are
+/// independent. A failed native execution may close its consumer immediately;
+/// the same ledger reservation still needs a confirmed settlement on retry.
+fn settle_native_strategy_task_cleanup(
   graph : @strategy.CapturedDAG,
   execution : @strategy.TaskExecution,
   stopped : Bool,
   disposed : Bool,
-) -> Result[Unit, NativeStrategyComputeCleanupIssue] {
-  match @strategy.settle_task_execution(graph, execution, stopped) {
-    Err(issue) => Err(Ledger(issue))
-    Ok(_) => {
-      if !disposed {
-        @strategy.close_task_execution(graph, execution)
-      }
-      Ok(())
-    }
+  dispose_when_unsettled~ : Bool = false,
+) -> (Bool, @resources.LedgerIssue?) {
+  let failure = match
+    @strategy.settle_task_execution(graph, execution, stopped) {
+    Ok(_) => None
+    Err(issue) => Some(issue)
+  }
+  if disposed {
+    (true, failure)
+  } else if failure is None || dispose_when_unsettled {
+    @strategy.close_task_execution(graph, execution)
+    (true, failure)
+  } else {
+    (false, failure)
   }
 }
 
@@ -200,27 +335,12 @@ fn start_native_strategy_runtime(
       None => database.close()
     }
   }
-  let compute = @duckdb_driver.configured_strategy_compute_configuration(setup)
-  let transport = @duckdb_driver.configured_compute_transport(compute)
-  let compute_limits = @duckdb_driver.configured_compute_limits(compute)
-  let plan = match @duckdb_driver.configured_compute_plan(compute) {
-    Some(value) => value
-    None => {
+  let plan = match
+    prepare_native_strategy_task_plan(setup, import_limits, resident is Some(_)) {
+    Ok(value) => value
+    Err(issue) => {
       abandon()
-      return Err(Physical(RuntimeState))
-    }
-  }
-  // Resident inputs are committed tables of the environment; no per-task
-  // import is compiled or executed for them.
-  let imports = if resident is Some(_) {
-    []
-  } else {
-    match native_compute_import_plans(plan, transport, import_limits) {
-      Ok(value) => value
-      Err(issue) => {
-        abandon()
-        return Err(Physical(issue))
-      }
+      return Err(Physical(issue))
     }
   }
   let retained_bytes = @duckdb_driver.configured_strategy_output_file_bytes(
@@ -232,9 +352,9 @@ fn start_native_strategy_runtime(
       profile.root_path != "" &&
       profile.run_occurrence != "" &&
       profile.max_batch_bytes > 0 &&
-      profile.max_batch_bytes <= transport.max_bytes &&
+      profile.max_batch_bytes <= plan.transport.max_bytes &&
       profile.max_chunk_rows > 0 &&
-      profile.max_chunk_rows <= transport.max_rows => ()
+      profile.max_chunk_rows <= plan.transport.max_rows => ()
     (None, None) | (Some(0L), None) => ()
     _ => {
       abandon()
@@ -257,15 +377,9 @@ fn start_native_strategy_runtime(
       )
     _ => None
   }
-  let authority : NativeComputeRuntimeAuthority = { settled: None, live: true, }
-  let task = match
-    @duckdb_driver.start_configured_strategy_compute_host(
+  let (task, authority) = match
+    admit_native_strategy_task(
       setup,
-      current => {
-        authority.live &&
-        authority.settled is Some(settled) &&
-        physical_equal(settled, current)
-      },
       transfer_bytes,
       execution_bytes,
       resident?=resident.map(binding => binding.inputs),
@@ -273,9 +387,8 @@ fn start_native_strategy_runtime(
     ) {
     Ok(value) => value
     Err(issue) => {
-      authority.live = false
       abandon()
-      return Err(Strategy(issue))
+      return Err(issue)
     }
   }
   let (graph, task_index) = @duckdb_driver.configured_strategy_compute_graph(
@@ -286,9 +399,9 @@ fn start_native_strategy_runtime(
     task_index,
     task,
     database,
-    transport,
-    compute_limits,
-    imports,
+    transport: plan.transport,
+    compute_limits: plan.compute_limits,
+    imports: plan.imports,
     authority,
     retained_profile,
     retained_bytes,
@@ -315,21 +428,18 @@ pub fn execute_native_strategy_compute_runtime(
       primary: Physical(RuntimeState),
       rollback: None,
       settlement: None,
+      cleanup: None,
     })
   }
   runtime.started = true
   // The registered task is now entering the actual Native driver. Consume
   // its original attempt before file/transaction work, never at preparation.
-  match
-    @strategy.begin_task_execution_use(
-      runtime.graph,
-      @duckdb_driver.captured_duckdb_execution(runtime.task),
-    ) {
+  match begin_native_strategy_task(runtime.graph, runtime.task) {
     Ok(_) => ()
-    Err(issue) => {
+    Err(primary) => {
       close_native_strategy_database(runtime)
       let settlement = dispose_native_strategy_task(runtime)
-      return Err({ primary: Settlement(issue), rollback: None, settlement, })
+      return Err({ primary, rollback: None, settlement, cleanup: None, })
     }
   }
   let retained : NativeComputeRetainedOutput? = match
@@ -349,6 +459,7 @@ pub fn execute_native_strategy_compute_runtime(
             primary: Physical(RetainedFile(issue)),
             rollback: None,
             settlement,
+            cleanup: None,
           })
         }
       }
@@ -367,69 +478,50 @@ pub fn execute_native_strategy_compute_runtime(
       runtime, binding, retained, retained_source,
     )
   }
-  runtime.physical_active = true
-  match runtime.database.begin_transaction() {
-    Err(issue) => {
-      close_native_strategy_database(runtime)
-      let settlement = dispose_native_strategy_task(runtime)
-      return Err({
-        primary: Physical(Runtime(issue)),
-        rollback: None,
-        settlement,
-      })
-    }
-    Ok(_) => ()
-  }
-  let mut failure : NativeComputeExecutionIssue? = None
   let attempt = @duckdb_driver.captured_duckdb_attempt(runtime.task)
-  for plan in runtime.imports {
-    if failure is None {
-      match
+  for step in native_strategy_transaction_steps(runtime.imports) {
+    let observed : Result[Unit, NativeComputeExecutionIssue] = match step {
+      BeginTransaction => {
+        runtime.physical_active = true
+        runtime.database.begin_transaction().map_err(issue => Runtime(issue))
+      }
+      ImportInput(plan) =>
         execute_native_compute_import(
           runtime.database,
           plan,
           runtime.transport.max_bytes,
           attempt~,
           retained_source?,
-        ) {
-        Ok(_) => ()
-        Err(issue) => failure = Some(issue)
-      }
+        )
+      ReadResult =>
+        execute_native_compute_query(
+          attempt,
+          runtime.database,
+          runtime.transport,
+          runtime.compute_limits,
+          retained?,
+        ).map(output => runtime.retained_output = output)
+      CommitTransaction =>
+        runtime.database.commit_transaction().map_err(issue => Runtime(issue))
     }
-  }
-  if failure is None {
-    match
-      execute_native_compute_query(
-        attempt,
-        runtime.database,
-        runtime.transport,
-        runtime.compute_limits,
-        retained?,
-      ) {
-      Ok(output) => runtime.retained_output = output
-      Err(issue) => failure = Some(issue)
-    }
-  }
-  if failure is Some(primary) {
-    let rollback = match runtime.database.rollback_transaction() {
-      Ok(_) => None
-      Err(issue) => Some(issue)
-    }
-    close_native_strategy_database(runtime)
-    let settlement = dispose_native_strategy_task(runtime)
-    return Err({ primary: Physical(primary), rollback, settlement, })
-  }
-  match runtime.database.commit_transaction() {
-    Err(issue) => {
-      let rollback = match runtime.database.rollback_transaction() {
-        Ok(_) => None
-        Err(cleanup) => Some(cleanup)
+    if observed is Err(primary) {
+      let rollback = match step {
+        BeginTransaction => None
+        _ =>
+          match runtime.database.rollback_transaction() {
+            Ok(_) => None
+            Err(issue) => Some(issue)
+          }
       }
       close_native_strategy_database(runtime)
       let settlement = dispose_native_strategy_task(runtime)
-      return Err({ primary: Physical(Runtime(issue)), rollback, settlement, })
+      return Err({
+        primary: Physical(primary),
+        rollback,
+        settlement,
+        cleanup: None,
+      })
     }
-    Ok(_) => ()
   }
   close_native_strategy_database(runtime)
   match
@@ -445,7 +537,7 @@ pub fn execute_native_strategy_compute_runtime(
     }
     Err(primary) => {
       let settlement = dispose_native_strategy_task(runtime)
-      Err({ primary, rollback: None, settlement, })
+      Err({ primary, rollback: None, settlement, cleanup: None, })
     }
   }
 }
@@ -475,15 +567,15 @@ pub fn close_native_strategy_compute_runtime(
   }
   close_native_strategy_database(runtime)
   let execution = @duckdb_driver.captured_duckdb_execution(runtime.task)
-  match
-    close_native_strategy_task_execution(
-      runtime.graph,
-      execution,
-      !runtime.physical_active,
-      runtime.task_disposed,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => runtime.task_disposed = true
+  let (disposed, settlement) = settle_native_strategy_task_cleanup(
+    runtime.graph,
+    execution,
+    !runtime.physical_active,
+    runtime.task_disposed,
+  )
+  runtime.task_disposed = disposed
+  if settlement is Some(issue) {
+    return Err(Ledger(issue))
   }
   if runtime.physical_active {
     // A resident transaction whose end was not confirmed keeps its common
@@ -502,22 +594,17 @@ pub fn close_native_strategy_compute_runtime(
       }
     None => None
   }
-  let common = @strategy.refresh_task_execution_cleanup(
+  let common = refresh_native_strategy_task_cleanup(
     runtime.graph,
     execution,
+    runtime.authority,
+    physical_cleanup_confirmed=file_failure is None,
   )
   if file_failure is Some(issue) {
     return Err(FileRelease(issue))
   }
   match common {
-    Ok(true) => {
-      // The attempt retains its transport verifier, which captures this same
-      // authority. Retire that managed cycle only after every original
-      // physical/file/Common cleanup above has acknowledged completion.
-      runtime.authority.settled = None
-      Ok(true)
-    }
-    Ok(false) => Ok(false)
+    Ok(released) => Ok(released)
     Err(issue) => Err(Ledger(issue))
   }
 }

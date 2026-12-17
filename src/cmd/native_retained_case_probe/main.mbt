@@ -510,7 +510,8 @@ fn native_strategy_issue_name(
             @host.ImportColumns => "physical-import-columns"
             @host.ImportCells => "physical-import-cells"
             @host.ParameterCount => "physical-parameters"
-            @host.Runtime(_) => "physical-duckdb"
+            @host.Runtime(_) | @host.CooperativeTransport(_) =>
+              "physical-duckdb"
             @host.Parameter(_) => "physical-parameter-binding"
             @host.Query(_) => "physical-query"
             @host.Fields(_) => "physical-fields"
@@ -1576,8 +1577,7 @@ fn main {
     Ok(_) => ()
     Err(@host.Closed) => abort("native strategy run closed")
     Err(@host.InvalidSelection) => abort("native strategy selection invalid")
-    Err(@host.DuckDBUnavailable | @host.CooperativeDuckDB) =>
-      abort("native strategy DuckDB unavailable")
+    Err(@host.DuckDBUnavailable) => abort("native strategy DuckDB unavailable")
     Err(@host.Dispatch(issue)) =>
       match issue {
         @standard_host.InvalidConfiguration =>

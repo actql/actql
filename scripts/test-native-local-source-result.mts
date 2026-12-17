@@ -209,7 +209,11 @@ export async function installedDistinctSourceFixture(
     'other-records.duckdb': [{id: 1, amount: 91}, {id: 2, amount: 92}, {id: 3, amount: 93}],
   };
   const reversed = order === 'reverse';
-  type Program = {stages: {inputs: {remote?: {connector: string}}; steps: JsonObject[]; results: {rows: {fields: string[]}}}[]};
+  type Program = {
+    stages: {id: string; inputs: {remote?: {connector: string}} & JsonObject; steps: JsonObject[];
+      results: {rows: {from: string; fields: string[]}}}[];
+    results: Record<string, {from: {stage: string; result: string}}>;
+  };
   const program = JSON.parse(await readFile(join(fixtures, selected.programName), 'utf8')) as Program;
   program.stages[reversed ? 0 : 1].inputs.remote!.connector = 'crm/other';
   for (const stage of program.stages.slice(0, 2)) {

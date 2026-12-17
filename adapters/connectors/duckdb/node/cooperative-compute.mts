@@ -8,6 +8,11 @@ type PhysicalCommand = (statement: PhysicalStatement, insert: boolean, fields: (
   chunk: (rows: number, wire: string) => boolean) => Promise<boolean>;
 type PhysicalBoundary = () => Promise<boolean>;
 
+function diagnostic(cause: unknown): string | undefined {
+  if (cause instanceof Error) return cause.message;
+  return typeof cause === 'string' ? cause : undefined;
+}
+
 export function bindCooperativeDuckDBCompute(limits: SourceLimits, signal?: AbortSignal) {
   return async (memoryBytes: bigint, maxChunkRows: number, maxChunkBytes: number, charge: (bytes: bigint) => boolean,
     execute: (begin: PhysicalBoundary, command: PhysicalCommand, commit: PhysicalBoundary) => Promise<boolean>,
@@ -36,8 +41,16 @@ export function bindCooperativeDuckDBCompute(limits: SourceLimits, signal?: Abor
         }, commit), signal, accounting);
       return {completed: true, stopped: closed(), release: closed};
     } catch (cause) {
-      const handle = (cause as {cleanupHandle?: Parameters<typeof observePhysicalCleanup>[0]} | null)?.cleanupHandle;
-      return {completed: false, stopped: closed(), release: observePhysicalCleanup(handle, closed)};
+      const failure = cause as Readonly<{
+        primaryFailure?: unknown;
+        rollbackFailure?: unknown;
+        cleanupErrors?: readonly unknown[];
+        cleanupHandle?: Parameters<typeof observePhysicalCleanup>[0];
+      }> | null;
+      return {completed: false, stopped: closed(), release: observePhysicalCleanup(failure?.cleanupHandle, closed),
+        primary: diagnostic(failure?.primaryFailure ?? cause),
+        rollback: diagnostic(failure?.rollbackFailure),
+        cleanup: failure?.cleanupErrors?.map(diagnostic).filter(Boolean).join('; ')};
     }
   };
 }
