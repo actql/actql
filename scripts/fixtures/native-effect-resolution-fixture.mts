@@ -118,3 +118,17 @@ export function nativeResolutionFixture(checkpointWire?: string | null, {
     ACTQL_TEST_EFFECT_HOST_PUBLIC_KEY: host.publicKey.export({type: 'spki', format: 'pem'}) as string,
   };
 }
+
+// Shared test inputs for saved-target admission. The caller may supply the
+// same signers used by its original Native checkpoint references.
+export function savedEffectApprovalFixture(signers: {
+  reviewer: KeyPairKeyObjectResult;
+  host: KeyPairKeyObjectResult;
+} = {reviewer: generateKeyPairSync('ed25519'), host: generateKeyPairSync('ed25519')}) {
+  return {
+    ACTQL_TEST_SAVED_EFFECT_APPROVAL_SINGLE_WIRE:
+      nativeResolutionFixture(undefined, {...signers, singleClaim: true}).ACTQL_TEST_EFFECT_VERIFIED_WIRE,
+    ACTQL_TEST_SAVED_EFFECT_APPROVAL_PARTIAL_WIRE:
+      nativeResolutionFixture(undefined, signers).ACTQL_TEST_EFFECT_VERIFIED_WIRE,
+  };
+}

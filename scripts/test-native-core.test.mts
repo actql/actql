@@ -3,7 +3,7 @@ import './native-http-library-lifetime.test.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync, spawn, spawnSync, type SpawnSyncReturns} from 'node:child_process';
 import {createHash, createPublicKey, generateKeyPairSync, verify} from 'node:crypto';
-import {nativeResolutionFixture} from './fixtures/native-effect-resolution-fixture.mjs';
+import {nativeResolutionFixture, savedEffectApprovalFixture} from './fixtures/native-effect-resolution-fixture.mjs';
 import {canonicalText, verifyIdentity} from './check-canonical-json.mjs';
 import {chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
   readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
@@ -2041,7 +2041,7 @@ test('Native saved target approval fixture supplies both closed claim families w
   const keys = [signers.reviewer, signers.host];
   const fixture = runInNewContext('(' + source.slice(start).replace('export ', '').trim() + ')', {
     generateKeyPairSync: (kind: string) => { assert.equal(kind, 'ed25519'); return keys[keyIndex++]; },
-    nativeResolutionFixture,
+    nativeResolutionFixture, savedEffectApprovalFixture,
     originalReference(root: string, env: NodeJS.ProcessEnv, file: string, ...mode: boolean[]) {
       assert.equal(root, '/original/root'); assert.equal(env.selected, 'original');
       calls.push([file, ...mode]); return reference;
@@ -2055,6 +2055,11 @@ test('Native saved target approval fixture supplies both closed claim families w
   ]);
   assert.equal(keyIndex, 2);
   assert.equal(env.ACTQL_TEST_SAVED_EFFECT_APPROVAL_SINGLE_WIRE, 'foreign');
+  const common = savedEffectApprovalFixture(signers);
+  assert.equal(actual.ACTQL_TEST_SAVED_EFFECT_APPROVAL_SINGLE_WIRE,
+    common.ACTQL_TEST_SAVED_EFFECT_APPROVAL_SINGLE_WIRE);
+  assert.equal(actual.ACTQL_TEST_SAVED_EFFECT_APPROVAL_PARTIAL_WIRE,
+    common.ACTQL_TEST_SAVED_EFFECT_APPROVAL_PARTIAL_WIRE);
   for (const singleClaim of ['true', 1, null] as unknown as boolean[]) {
     assert.throws(() => nativeResolutionFixture(undefined, {...signers, singleClaim}),
       /Invalid self-contained fixture claim selection/u);

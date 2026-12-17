@@ -602,6 +602,16 @@ jobs:
       - name: Prepare SDK runtime for Core JS host fixtures
         if: ${{ matrix.target == 'js' }}
         run: node scripts/build-sdk-package.mjs --prepare-core-js
+      - name: Supply saved Effect approval fixtures to Core JS
+        if: ${{ matrix.target == 'js' }}
+        run: |
+          node --input-type=module <<'NODE'
+          import {appendFileSync} from 'node:fs';
+          import {savedEffectApprovalFixture} from './scripts/fixtures/native-effect-resolution-fixture.mjs';
+          for (const [name, wire] of Object.entries(savedEffectApprovalFixture())) {
+            appendFileSync(process.env.GITHUB_ENV, `${name}=${wire}\n`);
+          }
+          NODE
       # Portable tests use the runner CPU count. Native serializes the large
       # generated C compilations to limit concurrent compiler memory pressure.
       - name: Test common core
