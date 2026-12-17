@@ -23,13 +23,11 @@ import {
   "actql/actql/query_planning" @planning,
   "actql/actql/physical_resources" @resources,
   "actql/actql/physical_strategy_host" @strategy,
-  "actql/actql/platform_native/run_publication" @native_publication,
   "actql/actql/platform_native/http_client" @http,
   "actql/actql/platform_native/retained_task_file" @retained_file,
   "actql/actql/platform_native/trusted_clock" @clock,
   "actql/actql/run_publication" @publication,
   "moonbitlang/core/encoding/utf8",
-  "actql/actql/run_publication_host" @publication_host,
 }
 
 import {
