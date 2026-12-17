@@ -156,7 +156,7 @@ fn[T, C] NativeHostBootstrap::bind_prepared_process_region(
   }
   if !domain.transferred ||
     domain.read_use is Some(_) ||
-    domain.channel_loan.val is Some(Some(_)) {
+    domain.worker_custody.has_channel() {
     return Err(Domain(Bootstrap(ReadersPending)))
   }
   self.capture_original_process_region(
@@ -231,7 +231,7 @@ test "prepared process binding blocks ordinary retirement until same original ab
   )
   value.host.abandon_prepared_process_region(value.original, record).unwrap()
   value.host.abandon_prepared_process_region(value.original, record).unwrap()
-  assert_true(value.domain.process_loan.val is None)
+  assert_true(!value.domain.worker_custody.has_process())
   assert_true(record.retired)
   process_fixture_finish(value)
 }
@@ -253,9 +253,7 @@ test "known descriptor capture refusal retains same preparation for cleanup" {
     ProcessRegionPending(record, Domain(Bootstrap(Physical(-1)))) => record
     _ => fail("invalid descriptor must return original pending carrier")
   }
-  assert_true(
-    same_backed_worker_loan(value.domain.process_loan.val, record.loan_identity),
-  )
+  assert_true(value.domain.worker_custody.owns_process(record.loan_identity))
   assert_false(record.retired)
   value.host.abandon_prepared_process_region(value.original, record).unwrap()
   process_fixture_finish(value)
