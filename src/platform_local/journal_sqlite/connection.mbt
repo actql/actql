@@ -96,6 +96,16 @@ fn LocalJournalSqlite::changed_rows(
 }
 
 ///|
+#cfg(target="native")
+extern "C" fn local_journal_timing_count(tag : Int32) -> Unit = "actql_native_timing_count"
+
+///|
+#cfg(target="js")
+fn local_journal_timing_count(_tag : Int32) -> Unit {
+  ()
+}
+
+///|
 fn[T] LocalJournalSqlite::with_statement(
   self : LocalJournalSqlite,
   sql : String,
@@ -103,6 +113,7 @@ fn[T] LocalJournalSqlite::with_statement(
   execute : (@sqlite.Statement) -> Result[T, LocalJournalSqliteIssue],
 ) -> Result[T, LocalJournalSqliteIssue] {
   guard !self.closed else { return Err(ConnectionUnavailable) }
+  local_journal_timing_count(1) // sqlite_prepare_calls
   guard self.database.prepare(sql) is Some(statement) else {
     return Err(self.statement_issue())
   }
