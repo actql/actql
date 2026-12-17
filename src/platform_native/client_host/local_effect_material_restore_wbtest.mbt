@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 fn effect_original_restore_limits() -> @host.ClientValuesRunMaterialsLimits {
   {
     preparation: @host.client_standard_program_preparation_limits(),
@@ -25,6 +26,7 @@ fn effect_original_restore_manifests() -> @host.ClientCompilationManifests {
 ///|
 // Issue the genuine normalization before the first compilation. Replacing an
 // already accepted legacy Template with a newly normalized one is not recovery.
+#cfg(target="native")
 fn effect_original_restorable_host_fixture(
   name : String,
 ) -> (
@@ -114,6 +116,7 @@ fn effect_original_restorable_host_fixture(
 }
 
 ///|
+#cfg(target="native")
 fn effect_original_restore_fixture_call(
   host : NativeLocalHostConnection,
   reference : NativeClientSubmissionReference,
@@ -139,6 +142,7 @@ fn effect_original_restore_fixture_call(
 }
 
 ///|
+#cfg(target="native")
 test "Native readonly restoration binds saved packet to original Run request and does not claim work after reopen" {
   let name = "local-effect-original-restore"
   let (host, reference, request, wire) = effect_original_restorable_host_fixture(
@@ -177,6 +181,7 @@ test "Native readonly restoration binds saved packet to original Run request and
 }
 
 ///|
+#cfg(target="native")
 test "Native readonly restoration does not upgrade a legacy unbound normalization profile" {
   let (host, reference, preparation, request, allowed, definition, issued) = effect_material_original_host_fixture(
     "local-effect-original-restore-legacy",
@@ -224,6 +229,7 @@ test "Native readonly restoration does not upgrade a legacy unbound normalizatio
 }
 
 ///|
+#cfg(target="native")
 test "Native readonly restoration preserves missing custody and capacity refusal without a new Run" {
   let (host, reference, _, request, _, _, _) = local_original_effect_material_fixture(
     "local-effect-original-restore-missing", true, true,
@@ -262,6 +268,7 @@ test "Native readonly restoration preserves missing custody and capacity refusal
 }
 
 ///|
+#cfg(target="native")
 test "Native original material bytes previously read do not retain authority after adopted Account revocation" {
   let name = "local-effect-original-restore-revoked"
   let (host, reference, request, wire) = effect_original_restorable_host_fixture(

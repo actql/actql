@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 test "Native original Effect admission forwards the same epoch and acceptance operations" {
   let (host, reference, preparation, request, allowed, definition, issued) = effect_material_original_host_fixture(
     "effect-original-operation-route",
@@ -48,6 +49,7 @@ test "Native original Effect admission forwards the same epoch and acceptance op
 }
 
 ///|
+#cfg(target="native")
 test "Native original Effect admission preserves routed write failure without accepting a Run" {
   let (host, reference, preparation, request, allowed, definition, issued) = effect_material_original_host_fixture(
     "effect-original-operation-refusal",
@@ -97,6 +99,7 @@ test "Native original Effect admission preserves routed write failure without ac
 // Exact original setup remains preparing until the new Host entry atomically
 // accepts its Run and packet. No Source, Provider or physical work is installed.
 // These Native test definitions do not establish execution by compilation.
+#cfg(target="native")
 fn effect_material_original_host_fixture(
   name : String,
   document~ : String = native_client_effect_fixture_document,
@@ -146,6 +149,7 @@ fn effect_material_original_host_fixture(
 }
 
 ///|
+#cfg(target="native")
 test "Native Host commits original Effect packet and Submission Run together then reads exact bytes after reopen" {
   let name = "local-effect-original-reopen"
   let (host, reference, preparation, request, allowed, definition, issued) = effect_material_original_host_fixture(
@@ -357,6 +361,7 @@ test "Native original packet commit loss never creates a partial Run packet or n
 }
 
 ///|
+#cfg(target="native")
 test "Native original material admission refuses missing accepted custody even before physical start" {
   let (host, reference, preparation, request, allowed, definition, issued) = local_original_effect_material_fixture(
     "local-effect-original-no-backfill", true, true,
@@ -401,6 +406,7 @@ test "Native original material admission refuses missing accepted custody even b
 }
 
 ///|
+#cfg(target="native")
 test "Native packet admission refuses changed intent or physical preparation without accepting a Run" {
   let (host, reference, preparation, request, allowed, definition, issued) = effect_material_original_host_fixture(
     "local-effect-original-foreign",
@@ -448,6 +454,7 @@ test "Native packet admission refuses changed intent or physical preparation wit
 }
 
 ///|
+#cfg(target="native")
 test "Native original packet lookup refuses tampering foreign context and replaced adopted authority" {
   for mutation in ["wire", "cid", "intent", "request", "run", "reference"] {
     let name = "local-effect-original-tamper-" + mutation
@@ -579,6 +586,7 @@ test "Native original packet lookup refuses tampering foreign context and replac
 }
 
 ///|
+#cfg(target="native")
 test "Native oversized Run row rolls back its material packet and submission" {
   let (host, reference, preparation, request, allowed, definition, issued) = effect_material_original_host_fixture(
     "local-effect-original-record-cap",
@@ -645,6 +653,7 @@ test "Native oversized Run row rolls back its material packet and submission" {
 }
 
 ///|
+#cfg(target="native")
 test "Native first original packet acceptance rechecks current authority before both durable writes" {
   for deny_at in 1..<4 {
     let name = "local-effect-original-fence-" + deny_at.to_string()

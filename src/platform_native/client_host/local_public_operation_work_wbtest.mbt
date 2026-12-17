@@ -61,6 +61,7 @@ test "operation retirement releases native binding cache references" {
 // Actual legacy SystemSQLite/explicit Crypto Journal operations. The private
 // operation flag selects only typed-fact retention; it issues no permission,
 // installed supplier, native Read claim or resource acknowledgement.
+#cfg(target="native")
 test "one selected Run revision and Policy original survive trusted read-only transactions" {
   let host = policy_host_fixture("public-operation-fact-reuse")
   let crypto = epoch_test_crypto()
@@ -181,6 +182,7 @@ test "one selected Run revision and Policy original survive trusted read-only tr
 // predicate. The capture deliberately has no Native OriginalRead: its real
 // lifetime check must fail. This tests invalidation, never a Native supplier,
 // physical recovery, or a fabricated successful Read/cleanup acknowledgement.
+#cfg(target="native")
 test "failed operation lifetime retires the cached adoption before cheap current can recover" {
   for mode in ["scope", "account", "phase-return"] {
     let name = "operation-lifetime-invalidation-" + mode

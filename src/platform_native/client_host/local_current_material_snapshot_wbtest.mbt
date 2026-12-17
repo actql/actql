@@ -1,6 +1,7 @@
 ///|
 // The actual legacy SystemSQLite/Host fixture checks snapshot invalidation.
 // The controlled cheap predicate is not a physical Read supplier or ACK.
+#cfg(target="native")
 test "adoption observation is reused only in one current Journal snapshot" {
   let host = policy_host_fixture("adoption-snapshot-facts")
   let full = Ref(0)
@@ -66,6 +67,7 @@ test "adoption observation is reused only in one current Journal snapshot" {
 }
 
 ///|
+#cfg(target="native")
 test "explicit full current and a changed adoption row cannot borrow snapshot validity" {
   let host = policy_host_fixture("adoption-snapshot-tamper")
   let before = host.database.read("client_local_adoption", "adoption").unwrap()

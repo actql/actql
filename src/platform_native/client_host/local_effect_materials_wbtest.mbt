@@ -2,6 +2,7 @@
 // Trusted fixture setup represents an earlier admitted Run. Its historical
 // acceptance is not current permission; the public material lookup reads the
 // real adopted Account. These Native definitions are compile-only until run.
+#cfg(target="native")
 fn local_original_effect_material_fixture(
   name : String,
   read_run : Bool,
@@ -87,6 +88,7 @@ fn local_original_effect_material_fixture(
 }
 
 ///|
+#cfg(target="native")
 test "Native Host original materials require Run read independently of submit Source and Result permissions" {
   for
     (read_run, other, permitted) in [
@@ -145,6 +147,7 @@ test "Native Host original materials require Run read independently of submit So
 }
 
 ///|
+#cfg(target="native")
 test "Native Host original material read refuses foreign Host principal connection and closed custody" {
   let (host, reference, preparation, request, allowed, definition, issued) = local_original_effect_material_fixture(
     "local-material-authority", true, true,
@@ -216,6 +219,7 @@ test "Native Host original material read refuses foreign Host principal connecti
 }
 
 ///|
+#cfg(target="native")
 test "Native Host material authority rechecks adopted Account generation at every journal fence" {
   for loss_at in 1..<4 {
     let name = "local-material-current-" + loss_at.to_string()
@@ -288,6 +292,7 @@ test "Native Host material authority rechecks adopted Account generation at ever
 }
 
 ///|
+#cfg(target="native")
 test "Native Run material read does not substitute for existing submit or named Result Policy authorization" {
   let (host, _, _, request, _, _, _) = local_original_effect_material_fixture(
     "local-material-read-only", true, false,
@@ -362,6 +367,7 @@ test "Native Run material read does not substitute for existing submit or named 
 }
 
 ///|
+#cfg(target="native")
 test "Native Host material authority cannot authorize changed intent or a copied physical preparation" {
   let (host, reference, preparation, request, allowed, definition, issued) = local_original_effect_material_fixture(
     "local-material-original-only", true, true,

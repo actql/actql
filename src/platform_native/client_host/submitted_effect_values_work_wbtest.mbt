@@ -1,6 +1,7 @@
 ///|
 // Same accepted original packet/material Owner as ordinary readonly restore.
 // The fresh Core test Ledger is explicit; no normal Host funding is supplied.
+#cfg(target="native")
 fn submitted_effect_values_fixture(
   name : String,
 ) -> (
@@ -53,6 +54,7 @@ fn submitted_effect_values_fixture_capture(
 }
 
 ///|
+#cfg(target="native")
 fn submitted_effect_values_fixture_open(
   host : NativeLocalHostConnection,
   reference : NativeClientSubmissionReference,
@@ -107,6 +109,7 @@ fn submitted_effect_values_fixture_opened(
 }
 
 ///|
+#cfg(target="native")
 test "Native submitted Effect Values joins the saved original packet before the original first start" {
   let (host, reference, request, materials, bound, captured) = submitted_effect_values_fixture(
     "submitted-effect-values-original",
@@ -144,6 +147,7 @@ test "Native submitted Effect Values joins the saved original packet before the 
 }
 
 ///|
+#cfg(target="native")
 test "Native submitted Effect Values refuses missing accepted packet and independent read or submit denial without backfill" {
   for (read, submit) in [(true, true), (false, true), (true, false)] {
     let (host, reference, _, request, allowed, definition, issued) = local_original_effect_material_fixture(
@@ -201,6 +205,7 @@ test "Native submitted Effect Values refuses missing accepted packet and indepen
 }
 
 ///|
+#cfg(target="native")
 test "Native submitted Effect Values rejects another nonce and foreign original selection without changing the accepted Run" {
   let (host, reference, request, materials, bound, captured) = submitted_effect_values_fixture(
     "submitted-effect-values-foreign-reference",
@@ -238,6 +243,7 @@ test "Native submitted Effect Values rejects another nonce and foreign original 
 }
 
 ///|
+#cfg(target="native")
 test "Native submitted Effect Values observes original packet loss after Compute and never fills it or repeats the claim" {
   let (host, reference, request, materials, bound, captured) = submitted_effect_values_fixture(
     "submitted-effect-values-lost-packet",
@@ -282,6 +288,7 @@ test "Native submitted Effect Values observes original packet loss after Compute
 }
 
 ///|
+#cfg(target="native")
 test "Native submitted Effect Values capture checks the original cleanup lifetime after its final clock callback" {
   let (host, reference, request, materials, bound, captured) = submitted_effect_values_fixture(
     "submitted-effect-values-clock-retirement",

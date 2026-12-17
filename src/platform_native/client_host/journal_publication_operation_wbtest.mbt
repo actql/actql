@@ -1,6 +1,7 @@
 ///|
 // Real Journal/SQLite and existing Account diagnostics. These callbacks trace
 // the deep operations; they are not an installed business/Read supplier.
+#cfg(target="native")
 test "Publication original routing preserves one policy packet and named read authority" {
   let host = policy_host_fixture("publication-original-route")
   let crypto = epoch_test_crypto()

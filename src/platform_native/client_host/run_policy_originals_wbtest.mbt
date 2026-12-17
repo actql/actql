@@ -114,6 +114,7 @@ fn policy_test_result_original(
 }
 
 ///|
+#cfg(target="native")
 test "Native original publication Policy packet survives journal reopen without work" {
   let name = "run-policy-original-reopen"
   let host = policy_host_fixture(name)
@@ -200,6 +201,7 @@ test "Native original publication Policy packet survives journal reopen without 
 }
 
 ///|
+#cfg(target="native")
 test "Native Policy original custody refuses foreign Host scope and current generation replacement" {
   let name = "run-policy-authority"
   let host = policy_host_fixture(name)
@@ -282,6 +284,7 @@ test "Native Policy original custody refuses foreign Host scope and current gene
 }
 
 ///|
+#cfg(target="native")
 test "Native Policy original custody never repairs a started Run and refuses malformed originals" {
   let host = policy_host_fixture("run-policy-started")
   let crypto = epoch_test_crypto()

@@ -76,6 +76,7 @@ fn local_preparation_account(submit : Bool, target_read : Bool) -> Bytes {
 }
 
 ///|
+#cfg(target="native")
 test "Native preparation target read requires both current Run and checked target authority" {
   let crypto = epoch_test_crypto()
   for

@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 test "Native HTTP Work attachment observes the accepted original Store before first start" {
   let name = "model-http-work-attachment"
   let host = policy_host_fixture(name)
@@ -87,6 +88,7 @@ test "Native HTTP Work attachment observes the accepted original Store before fi
 ///|
 // Actual Native Journal rows and retained reads. Synthetic publication
 // location facts exercise the comparison without opening a provider or Store.
+#cfg(target="native")
 test "Native Raw save requires the claimed uncancelled Run and its original Store binding" {
   let host = policy_host_fixture("raw-save-original-run")
   let crypto = epoch_test_crypto()

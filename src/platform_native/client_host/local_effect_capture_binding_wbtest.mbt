@@ -1,6 +1,7 @@
 ///|
 // Original journal/material checks only. These definitions do not execute
 // Source acquisition, capture pins, Provider I/O or the public CLI.
+#cfg(target="native")
 fn local_capture_binding_fixture_call(
   host : NativeLocalHostConnection,
   reference : NativeClientSubmissionReference,
@@ -25,6 +26,7 @@ fn local_capture_binding_fixture_call(
 }
 
 ///|
+#cfg(target="native")
 test "Native Local capture binding reuses the original packet without changing Run control or starting work" {
   let (host, reference, request, _) = effect_original_restorable_host_fixture(
     "local-capture-binding-original",
@@ -49,6 +51,7 @@ test "Native Local capture binding reuses the original packet without changing R
 }
 
 ///|
+#cfg(target="native")
 test "Native Local capture binding refuses foreign journal request Run and missing normalization custody" {
   let (host, reference, request, _) = effect_original_restorable_host_fixture(
     "local-capture-binding-foreign",
@@ -130,6 +133,7 @@ test "Native Local capture binding refuses foreign journal request Run and missi
 }
 
 ///|
+#cfg(target="native")
 test "Native Local capture preflight preserves accepted cancellation and original physical start responsibility" {
   let (host, reference, request, _) = effect_original_restorable_host_fixture(
     "local-capture-binding-cancel",
@@ -176,6 +180,7 @@ test "Native Local capture preflight preserves accepted cancellation and origina
 }
 
 ///|
+#cfg(target="native")
 test "Native Local capture binding requires current Run read even for a binding mismatch" {
   let (host, reference, request, _) = effect_original_restorable_host_fixture(
     "local-capture-binding-denied",
@@ -213,6 +218,7 @@ test "Native Local capture binding requires current Run read even for a binding 
 }
 
 ///|
+#cfg(target="native")
 test "Native Local capture binding does not fill a missing accepted packet from live materials" {
   let (host, reference, request, _) = effect_original_restorable_host_fixture(
     "local-capture-binding-missing",

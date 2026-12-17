@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 test "Native evidence reopens with the independent key of its adopted Store" {
   let host = policy_host_fixture("independent-content-key")
   let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
@@ -108,6 +109,7 @@ test "Native interrupted key setup refuses reopening without replacing its bindi
 }
 
 ///|
+#cfg(target="native")
 test "Native independent evidence key still refuses absent original epoch custody" {
   let host = policy_host_fixture("independent-evidence-missing-epoch")
   let calls : Array[String] = []

@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 test "saved Run plan reads first-admission bytes across reopen without starting or changing the Run" {
   let name = "saved-plan-reopen"
   let host = policy_host_fixture(name)
@@ -46,6 +47,7 @@ test "saved Run plan reads first-admission bytes across reopen without starting 
 }
 
 ///|
+#cfg(target="native")
 test "saved Run plan missing legacy evidence stays unavailable without repair or dispatch" {
   let host = policy_host_fixture("saved-plan-legacy")
   let crypto = epoch_test_crypto()
@@ -79,6 +81,7 @@ test "saved Run plan missing legacy evidence stays unavailable without repair or
 }
 
 ///|
+#cfg(target="native")
 test "saved Run plan requires actual current RunRead and refuses a retired Host" {
   let body = @utf8.decode(policy_account_original).replace(
     old="[\"read\",\"submit\"]",

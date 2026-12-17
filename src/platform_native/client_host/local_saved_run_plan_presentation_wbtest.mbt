@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 test "saved plan presentation is byte identical and refuses foreign scope before funding" {
   let host = policy_host_fixture("saved-plan-presentation")
   let crypto = epoch_test_crypto()
@@ -56,6 +57,7 @@ test "saved plan presentation is byte identical and refuses foreign scope before
 }
 
 ///|
+#cfg(target="native")
 test "saved plan presentation reserves before emitting oversized private views and preserves refusal" {
   let host = policy_host_fixture("saved-plan-presentation-large")
   let crypto = epoch_test_crypto()
@@ -94,6 +96,7 @@ test "saved plan presentation reserves before emitting oversized private views a
 }
 
 ///|
+#cfg(target="native")
 test "saved plan reference preserves canonical escaped Unicode run_namespace" {
   let host = policy_host_fixture("saved-plan-presentation-unicode")
   let crypto = epoch_test_crypto()

@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 fn read_preimage_test_fields(
   policies : Array[String],
   quantity~ : @host.ClientLocalReadEvidenceValue = @host.Quantity(1),
@@ -17,6 +18,7 @@ fn read_preimage_test_fields(
 // Actual legacy Crypto hashes and Host cleanup, with controlled operation
 // flags selecting only pure DATA retention. No Native Read/pair, Account
 // permission, File Writer, material receiver or cleanup ACK is supplied.
+#cfg(target="native")
 test "unchanged read preimages encode once and retire with their command" {
   let host = policy_host_fixture("read-preimage-retention")
   let crypto = epoch_test_crypto()

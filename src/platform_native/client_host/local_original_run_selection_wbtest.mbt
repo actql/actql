@@ -186,6 +186,7 @@ fn original_selection_fixture(
 }
 
 ///|
+#cfg(target="native")
 test "original Run ID reads exact retained identity without manufacturing absent state" {
   let name = "original-id-no-state"
   let host = policy_host_fixture(name)
@@ -257,6 +258,7 @@ test "original Run ID reads exact retained identity without manufacturing absent
 }
 
 ///|
+#cfg(target="native")
 test "original Run ID never interprets unknown ID or nonce as permission for new intake" {
   let host = policy_host_fixture("original-id-missing")
   let crypto = epoch_test_crypto()
@@ -290,6 +292,7 @@ test "original Run ID never interprets unknown ID or nonce as permission for new
 }
 
 ///|
+#cfg(target="native")
 test "original Run ID requires actual current RunRead independently of submit and supplied identity" {
   let body = @utf8.decode(policy_account_original).replace(
     old="[\"read\",\"submit\"]",
@@ -342,6 +345,7 @@ test "original Run ID requires actual current RunRead independently of submit an
 }
 
 ///|
+#cfg(target="native")
 test "original Run ID locator refuses ambiguous same-ID admissions" {
   let host = policy_host_fixture("original-id-ambiguous")
   let crypto = epoch_test_crypto()
@@ -365,6 +369,7 @@ test "original Run ID locator refuses ambiguous same-ID admissions" {
 }
 
 ///|
+#cfg(target="native")
 test "original Run ID selects its target without auditing malformed unrelated history" {
   let host = policy_host_fixture("original-id-malformed")
   let crypto = epoch_test_crypto()

@@ -1,6 +1,7 @@
 ///|
 // Physical Native cases are compiled here but require an explicitly selected
 // Native execution fixture. Missing fixture environment is never a skip/pass.
+#cfg(target="native")
 test "Native Result Policy selection refuses foreign Store and facts without grant or revision mutation" {
   let host = policy_host_fixture("local-result-policy-binding")
   let crypto = epoch_test_crypto()
