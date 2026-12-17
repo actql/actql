@@ -1,0 +1,75 @@
+///|
+/// Use the original DAG for a task whose selected physical owner completes the
+/// task itself. The same prepared task waits for the physical result and then
+/// confirms completion before the driver may select another task.
+pub fn[Output] open_local_cooperative_task_scope(
+  run : @strategy.CapturedDAG,
+  current : () -> Bool,
+  execute : async (Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise,
+  finish : () -> Output,
+  cleanup : () -> Bool,
+  execute_immediate? : (Int32) -> Result[Unit, LocalValuesExecutionIssue],
+) -> LocalValuesTaskExecutionScope[Output] {
+  let first = @strategy.captured_compute_first_task(run)
+  let count = @strategy.graph_task_count(@strategy.captured_dag_graph(run))
+  let refuse = issue => LocalValuesExecutionFailure::{
+    issue,
+    cleanup,
+    cleaned: false,
+  }
+  {
+    run,
+    first,
+    count,
+    prepare_original: expected => {
+      if !current() {
+        return Err(refuse(Fenced))
+      }
+      guard expected is Some(index) else { return Ok(None) }
+      if index < first || index >= count {
+        return Err(refuse(UnsupportedGraph))
+      }
+      Ok(
+        Some({
+          index,
+          start_original: () => {
+            let issued = Ref(false)
+            Ok(
+              Some({
+                advance_compute_original: _ => {
+                  if issued.val {
+                    return Ok(ComputeFinished)
+                  }
+                  issued.val = true
+                  match execute_immediate {
+                    Some(run) => Ok(ComputePhysical(() => run(index)))
+                    None => Ok(ComputeWaitIo(() => execute(index)))
+                  }
+                },
+                finalization: None,
+                complete_original: () => {
+                  if !@strategy.captured_task_completed(run, index) {
+                    return Err(refuse(UnsupportedGraph))
+                  }
+                  Ok(())
+                },
+                current,
+                refuse,
+              }),
+            )
+          },
+        }),
+      )
+    },
+    completion_confirmed: () => {
+      for index in @strategy.host_task_steps(first, count) {
+        if !@strategy.captured_task_completed(run, index) {
+          return false
+        }
+      }
+      true
+    },
+    finish_original: () => Ok(finish()),
+    refuse_original: refuse,
+  }
+}
