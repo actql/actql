@@ -18,7 +18,7 @@ test "Native existing journal open refuses lost schema without repair" {
   let selected = path + "/existing-schema-lost.sqlite3"
   let original = library.open_database(selected, 1024L).unwrap()
   original.insert("original", "input", b"unchanged").unwrap() |> ignore
-  assert_true(test_drop_capacity(original.legacy_handle()))
+  assert_true(test_drop_capacity(original.legacy_fixture_database()))
   original.close_checked().unwrap()
   assert_true(
     library.open_existing_database(selected, 1024L) is Err(DatabaseOpen(_)),

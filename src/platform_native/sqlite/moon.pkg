@@ -38,6 +38,7 @@ options(
     "journal_body_batch_unsupported.mbt": [ "not", "native" ],
     "store_operation_native.mbt": [ "native" ],
     "store_operation_js.mbt": [ "js" ],
+    "store_operation_js_wbtest.mbt": [ "js" ],
     "store_operation_native_wbtest.mbt": [ "native" ],
     "store_operation_unsupported.mbt": [ "not", "native" ],
     "lookup_snapshot_native.mbt": [ "native" ],
