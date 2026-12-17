@@ -390,3 +390,97 @@ test "Native terminal Content policy preimages preserve the installed Run and sc
     ),
   )
 }
+
+///|
+#cfg(target="js")
+fn open_node_publisher_test_store(
+  host : NativeLocalHostConnection,
+  authority : String,
+) -> @publication_store.Store {
+  let parent = host.session.parent
+  let name = @host.client_local_publication_results_directory()
+  let owner = match parent.inspect_directory(name).unwrap() {
+    Some(owner) => owner
+    None => parent.create_directory(name).unwrap()
+  }
+  let selection = @publication_store.CombinedJournal(
+    (host.database, host.session.root, host.ownership),
+  )
+  @publication_store.open_original_local_store_with_custody(
+    selection,
+    None,
+    host.session.parent_path + "/" + name,
+    authority,
+    4096L,
+    8L,
+    65536L,
+    root_ownership=Some(owner),
+    root_primitives=@node_filesystem.node_local_filesystem(),
+  ).unwrap()
+}
+
+///|
+#cfg(target="js")
+test "Node Run keeps its selected publication Journal when another Store has the same authority" {
+  let crypto = epoch_test_crypto()
+  defer crypto.close_checked().unwrap()
+  let (host, release_host) = open_publisher_test_account(
+    "publisher-node-store-original", true, crypto,
+  )
+  defer release_host()
+  let (other, release_other) = open_publisher_test_account(
+    "publisher-node-store-foreign", true, crypto,
+  )
+  defer release_other()
+  let store_authority = "sha256:" + "b".repeat(64)
+  let store = open_node_publisher_test_store(host, store_authority)
+  let foreign = open_node_publisher_test_store(other, store_authority)
+  let original_custody = store.custody_location().unwrap()
+  let foreign_custody = foreign.custody_location().unwrap()
+  assert_eq(original_custody.0, store_authority)
+  assert_eq(foreign_custody.0, store_authority)
+  assert_not_eq(original_custody, foreign_custody)
+  let scope = host.authority_scope_cid("operator", "cli", crypto).unwrap()
+  let (request, prepared, compiled, definition) = journal_test_run(
+    "publication-journal-node",
+    "original-run",
+    scope~,
+  )
+  let authority = native_local_policy_authority_for(
+    host,
+    crypto,
+    "operator",
+    "cli",
+    request,
+    SubmitOriginals,
+  ).unwrap()
+  let current = () => authority.current_for(host.journal, request)
+  let journal = host.journal
+  journal.bind_run(request, prepared, compiled, definition, current()).unwrap()
+  |> ignore
+  let install = (candidate : @publication_store.Store) => {
+    install_native_client_cancellation_publication(
+      candidate, "local", 65536, 8192, 64,
+    ).unwrap()
+  }
+  let original = install(store)
+  journal.bind_installed_publication(request, original, current).unwrap()
+  let key = @host.client_request_scope_cid(request)
+  let saved = host.database.read("client_runs", key).unwrap()
+  assert_eq(
+    journal.retained(request).unwrap().unwrap().publication_binding,
+    original.binding,
+  )
+  journal.bind_installed_publication(request, original, current).unwrap()
+  assert_true(
+    journal.bind_installed_publication(request, install(foreign), current)
+    is Err(ChangedIntent),
+  )
+  let after = host.database.read("client_runs", key).unwrap()
+  assert_eq(after.body, saved.body)
+  assert_eq(after.revision, saved.revision)
+  assert_true(foreign.close(recover_private_results=false).unwrap())
+  assert_true(store.close(recover_private_results=false).unwrap())
+  other.close().unwrap()
+  host.close().unwrap()
+}
