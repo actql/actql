@@ -26,10 +26,6 @@ import {
 
 #cfg(target="native")
 import {
-  "actql/actql/platform_native/host_bootstrap" @bootstrap,
-} for "wbtest"
-
-import {
   "moonbitlang/core/env",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
@@ -37,5 +33,20 @@ import {
   "actql/actql/program_check" @checked,
   "actql/actql/check_environment" @environment,
   "actql/actql/physical_strategy_host" @strategy,
+  "actql/actql/platform_native/host_bootstrap" @bootstrap,
   "actql/actql/decode_core" @decode,
 } for "wbtest"
+
+options(
+  targets: {
+    "capacity_wbtest.mbt": [ "native" ],
+    "capture_physical_scoped_wbtest.mbt": [ "native" ],
+    "file_content_bytes_wbtest.mbt": [ "native" ],
+    "file_listing_page_wbtest.mbt": [ "native" ],
+    "keyed_read_profile_wbtest.mbt": [ "native" ],
+    "listing_capture_physical_scoped_wbtest.mbt": [ "native" ],
+    "target_io_lineage_physical_scoped_wbtest.mbt": [ "native" ],
+    "target_io_physical_scoped_wbtest.mbt": [ "native" ],
+    "target_update_construction_wbtest.mbt": [ "native" ],
+  },
+)
