@@ -38,7 +38,6 @@ struct NativeLocalEffectResumeOriginal {
   mut prepared : Bool
   mut retired : Bool
   mut action : NativeClientEffectResumeAction?
-  mut issue : NativeClientRunJournalIssue?
 }
 
 ///|
@@ -130,7 +129,6 @@ pub fn NativeLocalInitialHostAttestationSigning::prepare_effect_resume_original(
     prepared: false,
     retired: false,
     action: None,
-    issue: None,
   }
   self.resume_original = Some(original)
   if !original.authority_current() {
@@ -319,7 +317,6 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
     prepared: false,
     retired: false,
     action: None,
-    issue: None,
   }
   // The existing Journal claim re-admits this same Host attestation and
   // Reviewer-signed Resolution before recording a new generation.
@@ -734,10 +731,7 @@ fn NativeLocalEffectResumeOriginal::claim_in_original_journal(
       self.action = Some(action)
       Ok(action)
     }
-    Err(issue) => {
-      self.issue = Some(issue)
-      Err(issue)
-    }
+    Err(issue) => Err(issue)
   }
 }
 

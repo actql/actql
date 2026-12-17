@@ -83,6 +83,7 @@ import {
 options(
   "native-stub": [ "local_journal_shim.c" ],
   targets: {
+    "local_adoption_binding_native.mbt": [ "native" ],
     "local_adoption_binding_roots_native.mbt": [ "native" ],
     "local_journal_capture_roots_native.mbt": [ "native" ],
     "local_packaged_component_native.mbt": [ "native" ],
