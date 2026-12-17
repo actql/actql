@@ -23,9 +23,10 @@ fn product_staging_test_roots() -> (
   NativeLocalAdoptionRootOpening,
   NativeLocalAdoptionOpenFailure?,
 ) {
+  let filesystem = @node_filesystem.node_local_filesystem()
   (
     create_epoch_test_directory(),
-    CurrentOriginalReadRoots(128, Some(@node_filesystem.node_local_filesystem())),
+    CurrentOriginalReadRoots(128, Some(filesystem)),
     Some(new_local_adoption_open_failure()),
   )
 }
