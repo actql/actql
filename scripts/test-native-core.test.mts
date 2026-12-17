@@ -155,7 +155,7 @@ test('selected Native fixture owners keep their original package file and scoped
     ['src/cmd/native_client/original_wbtest.mbt', ['project', 'reader', 'files', 'ordinary']],
     ['src/platform_native/filesystem', ['private']],
     ['src/platform_native/signature/original_wbtest.mbt', ['signing']],
-    ['src/platform_native/host_bootstrap/process_region_wbtest.mbt', ['process']],
+    ['src/platform_native/host_bootstrap/worker_transport/owner/process_region_wbtest.mbt', ['process']],
     ['src/platform_native/remote_journal', ['wal']],
     ['src/cmd/native_remote_resident_site', ['http']],
     ['src/platform_native/client_host/original_wbtest.mbt', ['private', 'checkpoint', 'reader']],

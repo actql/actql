@@ -2,7 +2,7 @@
 struct InstalledArenaChannelLedgerReply {
   host : InstalledArenaHost
   domain : InstalledArenaDomain
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ]
@@ -16,7 +16,7 @@ struct InstalledArenaChannelLedgerReply {
 fn original_channel_ledger_frame(
   host : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -28,14 +28,18 @@ fn original_channel_ledger_frame(
     Err(issue) => return Err(@bootstrap.Domain(issue))
     Ok(_) => ()
   }
-  domain.backing.original_backed_channel_ledger_frame(host, channel)
+  @bootstrap_worker.original_backed_channel_ledger_frame(
+    domain.backing,
+    host,
+    channel,
+  )
 }
 
 ///|
 pub fn prepare_installed_arena_channel_ledger_reply(
   host : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -64,7 +68,7 @@ pub fn prepare_installed_arena_channel_ledger_reply(
 pub fn operate_installed_arena_channel_ledger_reply(
   host : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -84,31 +88,48 @@ pub fn operate_installed_arena_channel_ledger_reply(
       Ok(Some(original)) if physical_equal(original, frame) => {
         let backing = domain.backing
         match operation {
-          2 => backing.start_backed_channel_ledger(host, channel, frame)
+          2 =>
+            @bootstrap_worker.start_backed_channel_ledger(
+              backing, host, channel, frame,
+            )
           3 =>
-            backing.reserve_backed_channel_bootstrap(
-              host, channel, frame, retained, execution,
+            @bootstrap_worker.reserve_backed_channel_bootstrap(
+              backing, host, channel, frame, retained, execution,
             )
           4 =>
-            backing.require_backed_channel_ledger_current(host, channel, frame)
+            @bootstrap_worker.require_backed_channel_ledger_current(
+              backing, host, channel, frame,
+            )
           5 =>
-            match backing.backed_channel_ledger_limits(host, channel, frame) {
+            match
+              @bootstrap_worker.backed_channel_ledger_limits(
+                backing, host, channel, frame,
+              ) {
               Ok(value) => {
                 limits = Some(value)
                 Ok(())
               }
               Err(issue) => Err(issue)
             }
-          6 => backing.report_backed_channel_ledger(host, channel, frame)
-          7 => backing.stop_backed_channel_ledger(host, channel, frame)
-          9 =>
-            backing.require_backed_channel_bootstrap_current(
-              host, channel, frame,
+          6 =>
+            @bootstrap_worker.report_backed_channel_ledger(
+              backing, host, channel, frame,
             )
-          10 => backing.stop_backed_live_channel_transport_use(host, channel)
+          7 =>
+            @bootstrap_worker.stop_backed_channel_ledger(
+              backing, host, channel, frame,
+            )
+          9 =>
+            @bootstrap_worker.require_backed_channel_bootstrap_current(
+              backing, host, channel, frame,
+            )
+          10 =>
+            @bootstrap_worker.stop_backed_live_channel_transport_use(
+              backing, host, channel,
+            )
           8 =>
-            backing.retire_backed_channel_bootstrap_after_owner_ack(
-              host, channel, frame,
+            @bootstrap_worker.retire_backed_channel_bootstrap_after_owner_ack(
+              backing, host, channel, frame,
             )
           _ =>
             Err(@bootstrap.Domain(@bootstrap.Bootstrap(@bootstrap.Unavailable)))
@@ -149,7 +170,7 @@ pub fn InstalledArenaChannelLedgerReply::original_domain(
 ///|
 pub fn InstalledArenaChannelLedgerReply::original_channel(
   self : InstalledArenaChannelLedgerReply,
-) -> @bootstrap.NativeBackedLiveChannel[
+) -> @bootstrap_worker.NativeBackedLiveChannel[
   InstalledArenaHost,
   InstalledArenaDomain,
 ] {

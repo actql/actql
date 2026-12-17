@@ -200,3 +200,12 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_retire_stopped_process_region(
     return status;
 #endif
 }
+
+/* Observe the same physical record's completed unmap and descriptor close.
+ * The caller still owns the typed process-stop and holder-close checks. */
+MOONBIT_FFI_EXPORT int32_t actql_bootstrap_process_region_returned(
+    actql_bootstrap_process_region *record, actql_bootstrap_domain *domain) {
+    return process_region_original(record) && record->domain == domain &&
+        record->unmapped && record->closed && !record->close_unknown &&
+        record->descriptor < 0 ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
+}
