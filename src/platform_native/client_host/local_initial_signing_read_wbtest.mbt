@@ -194,6 +194,7 @@ test "initial signing public projection refuses missing and foreign original Hos
 }
 
 ///|
+#cfg(target="native")
 test "initial signing cannot turn copied callback metadata into an original Read or cached Allow" {
   let (host, _) = initial_reviewer_fixture("signing-read-no-fabricated-scope")
   let original = host.restore_initial_signing_original().unwrap()
@@ -236,6 +237,7 @@ test "initial signing cannot turn copied callback metadata into an original Read
 }
 
 ///|
+#cfg(target="native")
 test "initial signing retains the first invalidation and rejects a different equal material identity" {
   let (host, _) = initial_reviewer_fixture("signing-read-retired-material")
   let original = host.restore_initial_signing_original().unwrap()

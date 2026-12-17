@@ -2,6 +2,7 @@
 // Real initialized Host/Store/key/SQLite and original retained Submission/Run.
 // The subject metadata is synthetic: these are private storage-phase probes,
 // not paired-capture, current RunRead, public approval or signing acceptance.
+#cfg(target="native")
 fn initial_issue_storage_fixture(
   name : String,
 ) -> (
@@ -78,6 +79,7 @@ fn initial_issue_storage_fixture(
 ///|
 // Preserve the exact credential error while the existing Journal owns rollback
 // and COMMITUnknown. A storage result is not exposed as a physical-sign permit.
+#cfg(target="native")
 fn initial_issue_storage_transaction(
   key : NativeLocalInitialReviewerSigningKey,
   request : @host.ClientRequestIdentity,
@@ -120,6 +122,7 @@ fn initial_issue_storage_transaction(
 }
 
 ///|
+#cfg(target="native")
 fn initial_issue_storage_original(
   result : NativeLocalInitialSigningStorageResult,
 ) -> NativeLocalGrantOriginal {
@@ -130,6 +133,7 @@ fn initial_issue_storage_original(
 }
 
 ///|
+#cfg(target="native")
 test "initial issue storage commits original expiry and exact first use then reads history without sampling" {
   let (key, request, scope) = initial_issue_storage_fixture(
     "initial-issue-atomic",
@@ -202,6 +206,7 @@ test "initial issue storage commits original expiry and exact first use then rea
 }
 
 ///|
+#cfg(target="native")
 test "initial issue current refusal after claim rolls back grant use count and clock together" {
   let (key, request, scope) = initial_issue_storage_fixture(
     "initial-issue-rollback",
@@ -232,6 +237,7 @@ test "initial issue current refusal after claim rolls back grant use count and c
 }
 
 ///|
+#cfg(target="native")
 test "initial issue existing operation with missing use refuses without resampling or replacing" {
   let (key, request, scope) = initial_issue_storage_fixture(
     "initial-issue-missing-use",
@@ -271,6 +277,7 @@ test "initial issue existing operation with missing use refuses without resampli
 }
 
 ///|
+#cfg(target="native")
 test "initial issue authenticated metadata rejects changed sample and copied operation packet" {
   let (key, request, scope) = initial_issue_storage_fixture(
     "initial-issue-tamper",
@@ -316,6 +323,7 @@ test "initial issue authenticated metadata rejects changed sample and copied ope
 }
 
 ///|
+#cfg(target="native")
 test "initial issue refuses expired overflow foreign purpose and foreign scope before writes" {
   let (key, request, scope) = initial_issue_storage_fixture(
     "initial-issue-invalid",
@@ -356,6 +364,7 @@ test "initial issue refuses expired overflow foreign purpose and foreign scope b
 }
 
 ///|
+#cfg(target="native")
 test "initial issue another operation or changed attempt cannot replace original Unknown" {
   let (key, request, scope) = initial_issue_storage_fixture(
     "initial-issue-unknown",
@@ -403,6 +412,7 @@ test "initial issue another operation or changed attempt cannot replace original
 }
 
 ///|
+#cfg(target="native")
 test "initial issue closure refuses autocommit and preserves old configured packet bytes" {
   let (key, request, scope) = initial_issue_storage_fixture(
     "initial-issue-no-tx",
@@ -463,6 +473,7 @@ test "initial issue lost COMMIT ACK fences original grant and claim without anot
 }
 
 ///|
+#cfg(target="native")
 test "initial issue changed preimage and operation cannot bypass original claimed or Unknown custody" {
   for unknown in [false, true] {
     let (key, request, scope) = initial_issue_storage_fixture(
@@ -533,6 +544,7 @@ test "initial issue changed preimage and operation cannot bypass original claime
 ///|
 // Explicit real-SQLite operation ports; not an installed capture, Account or
 // public approval. The higher captured caller must supply its original bundle.
+#cfg(target="native")
 test "Signing grant custody routes older Run construction through the same database access" {
   let (key, request, scope) = initial_issue_storage_fixture("grant-routed-run")
   let host = key.original.host
@@ -585,6 +597,7 @@ test "Signing grant custody routes older Run construction through the same datab
 }
 
 ///|
+#cfg(target="native")
 test "Signing grant custody retains a routed constructor refusal without rewriting custody" {
   let (key, request, scope) = initial_issue_storage_fixture(
     "grant-routed-refusal",
@@ -625,6 +638,7 @@ test "Signing grant custody retains a routed constructor refusal without rewriti
 }
 
 ///|
+#cfg(target="native")
 test "Signing grant custody refuses foreign database access before its callbacks" {
   let (key, request, scope) = initial_issue_storage_fixture(
     "grant-routed-foreign",

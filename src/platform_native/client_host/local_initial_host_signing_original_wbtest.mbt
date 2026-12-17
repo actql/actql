@@ -262,6 +262,7 @@ test "same-call Host control admission reads each authenticated role packet once
 }
 
 ///|
+#cfg(target="native")
 test "same-call Host subject admission retains the third authenticated packet" {
   let subject = ("host-machine", "host-cli", "key/initial-host-attestation")
   let (host, _) = initial_reviewer_fixture(

@@ -1,6 +1,7 @@
 ///|
 // Key-side candidate metadata only: this cannot construct a paired approval
 // scope, an original Submission/Checkpoint, a proof material or a signing use.
+#cfg(target="native")
 fn initial_proof_key_candidate(
   key : NativeLocalInitialReviewerSigningKey,
 ) -> @credential.LocalSigningCredentialScope {
@@ -31,6 +32,7 @@ fn initial_proof_key_candidate(
 }
 
 ///|
+#cfg(target="native")
 test "initial proof key retains authenticated Store generation and independent Reviewer without reading a secret or issuing" {
   let (host, file) = initial_reviewer_fixture("initial-proof-key-original")
   let original = host.restore_initial_signing_original().unwrap()
@@ -82,6 +84,7 @@ test "initial proof key retains authenticated Store generation and independent R
 }
 
 ///|
+#cfg(target="native")
 test "initial proof key refuses every changed original key role and actor field" {
   let (host, file) = initial_reviewer_fixture("initial-proof-key-fields")
   let original = host.restore_initial_signing_original().unwrap()
@@ -116,6 +119,7 @@ test "initial proof key refuses every changed original key role and actor field"
 }
 
 ///|
+#cfg(target="native")
 test "initial proof key refuses another physical Host and a configured source-root Reviewer registration" {
   let (host, file) = initial_reviewer_fixture("initial-proof-key-own")
   let original = host.restore_initial_signing_original().unwrap()
@@ -154,6 +158,7 @@ test "initial proof key refuses another physical Host and a configured source-ro
 }
 
 ///|
+#cfg(target="native")
 test "initial proof key detects adopted Host configuration and physical Store key replacement" {
   let (host, file) = initial_reviewer_fixture("initial-proof-key-host-change")
   let original = host.restore_initial_signing_original().unwrap()

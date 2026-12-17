@@ -49,6 +49,7 @@ test "terminal saved registration keeps full configured and cold initial Host fe
 }
 
 ///|
+#cfg(target="native")
 test "terminal saved registration refuses foreign and expired Read metadata without legacy fallback" {
   let (host, file) = initial_reviewer_fixture("reviewer-terminal-copied")
   let original = host.restore_initial_signing_original().unwrap()

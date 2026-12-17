@@ -2,6 +2,7 @@
 // Private physical/storage connection only. The original Subject metadata is
 // the existing explicit storage fixture, not a paired approval scope or proof
 // of public current authorization. The public Materials factory remains opaque.
+#cfg(target="native")
 fn initial_resolution_physical_fixture(
   name : String,
 ) -> (
@@ -32,6 +33,7 @@ fn initial_resolution_physical_fixture(
 }
 
 ///|
+#cfg(target="native")
 test "initial original signature and exact terminal outcome share one confirmed Host transaction" {
   let (key, original, signing_use, physical, signature) = initial_resolution_physical_fixture(
     "initial-signature-confirmed",
@@ -72,6 +74,7 @@ test "initial original signature and exact terminal outcome share one confirmed 
 }
 
 ///|
+#cfg(target="native")
 test "initial signature storage rolls back a foreign use and rejects a changed authenticated packet" {
   let (key, original, signing_use, physical, signature) = initial_resolution_physical_fixture(
     "initial-signature-foreign",
@@ -233,6 +236,7 @@ test "lost signature commit return retains original signature and outcome on sam
 ///|
 // Real SQLite/signature ports. The same operation bundle below is explicit
 // diagnostic input, not a captured Account or public approval qualification.
+#cfg(target="native")
 test "Initial signature storage and original read retain the same routed Run decoder and writes" {
   let (key, original, signing_use, physical, signature) = initial_resolution_physical_fixture(
     "initial-signature-routed",

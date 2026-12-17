@@ -50,6 +50,7 @@ fn initial_reviewer_fixture(
 }
 
 ///|
+#cfg(target="native")
 test "initial Reviewer configuration projection never supplies the independent resolve outcome" {
   let (host, file) = initial_reviewer_fixture("initial-reviewer-data-not-allow")
   let original = host.restore_initial_signing_original().unwrap()
@@ -78,6 +79,7 @@ test "initial Reviewer configuration projection never supplies the independent r
 }
 
 ///|
+#cfg(target="native")
 test "initial Reviewer joins actual machine actor and initialized public key without granting Client read or issue" {
   let (host, file) = initial_reviewer_fixture("initial-reviewer-actor")
   let original = host.restore_initial_signing_original().unwrap()
@@ -127,6 +129,7 @@ test "initial Reviewer joins actual machine actor and initialized public key wit
 }
 
 ///|
+#cfg(target="native")
 test "initial Reviewer rejects wrong actor connection named fallback and unadopted Host configuration" {
   let (host, file) = initial_reviewer_fixture("initial-reviewer-refusal")
   let original = host.restore_initial_signing_original().unwrap()
@@ -155,6 +158,7 @@ test "initial Reviewer rejects wrong actor connection named fallback and unadopt
 }
 
 ///|
+#cfg(target="native")
 test "initial Reviewer does not override an explicit signer map or independent Account denial" {
   let (host, file) = initial_reviewer_fixture(
     "initial-reviewer-explicit",
@@ -184,6 +188,7 @@ test "initial Reviewer does not override an explicit signer map or independent A
 }
 
 ///|
+#cfg(target="native")
 test "initial Reviewer rejects another physical Host original and detects key generation replacement" {
   let (host, file) = initial_reviewer_fixture("initial-reviewer-own")
   let original = host.restore_initial_signing_original().unwrap()

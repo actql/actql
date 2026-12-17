@@ -1,8 +1,10 @@
 ///|
+#cfg(target="native")
 let installed_host_subject_account : String =
   #|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[{"entry_id":"current-machine-resolve","outcome":"allow","principal":{"any_of":["machine-user"]},"connection":{"any_of":["cli"]},"resource":{"any_of":["run"]},"operation":{"any_of":["resolve"]},"exclusions":[]},{"entry_id":"host-sign","outcome":"allow","principal":{"any_of":["host-machine"]},"connection":{"any_of":["host-cli"]},"resource":{"any_of":["key/initial-host-attestation"]},"operation":{"any_of":["sign"]},"exclusions":[]}]}
 
 ///|
+#cfg(target="native")
 fn installed_subject_reviewer(
   host : NativeLocalHostConnection,
   file : String,
@@ -18,6 +20,7 @@ fn installed_subject_reviewer(
 }
 
 ///|
+#cfg(target="native")
 test "installed Host signing subject restores exact actor and still requires actual Sign" {
   let (host, file) = initial_reviewer_fixture(
     "installed-host-subject",
@@ -65,6 +68,7 @@ test "installed Host signing subject restores exact actor and still requires act
 }
 
 ///|
+#cfg(target="native")
 test "installed Host subject cannot supply missing Sign and legacy control cannot discover a role" {
   let subject = Some(
     ("host-machine", "host-cli", "key/initial-host-attestation"),
@@ -117,6 +121,7 @@ test "installed Host subject cannot supply missing Sign and legacy control canno
 }
 
 ///|
+#cfg(target="native")
 test "installed Host subject cold restore preserves original role key epoch and authenticated context" {
   let name = "installed-host-subject-cold"
   let subject = ("host-machine", "host-cli", "key/initial-host-attestation")

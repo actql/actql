@@ -2,6 +2,7 @@
 // Real initialized key/SQLite/physical signature and the existing explicit
 // storage fixture. Its Checkpoint/subject is test DATA, not a genuine paired
 // Source capture, public Reviewer current gate, Host attestation or CLI approval.
+#cfg(target="native")
 fn initial_candidate_fixture(
   name : String,
   tight~ : Bool = false,
@@ -75,6 +76,7 @@ fn initial_candidate_fixture(
 }
 
 ///|
+#cfg(target="native")
 test "restored original body keeps Core subject self identity and distinct cancellation decisions" {
   let (key, original, _, physical, signature, proof, wire) = initial_candidate_fixture(
     "candidate-body-current",
@@ -180,6 +182,7 @@ test "restored original body keeps Core subject self identity and distinct cance
 }
 
 ///|
+#cfg(target="native")
 test "complete original Resolution shares signature outcome TX and existing grant capacity" {
   let (key, original, signing_use, physical, signature, proof, wire) = initial_candidate_fixture(
     "candidate-confirmed",
@@ -270,6 +273,7 @@ test "complete original Resolution shares signature outcome TX and existing gran
 }
 
 ///|
+#cfg(target="native")
 test "candidate exact bytes missing rows and tighter original limits cannot be repaired" {
   let (key, original, signing_use, physical, signature, proof, _) = initial_candidate_fixture(
     "candidate-tamper",
