@@ -714,34 +714,3 @@ fn client_waiting_checkpoint_write_plan(
     mutations: FixedArray::from_array(mutations),
   }
 }
-
-///|
-/// The actual original successor Read must confirm all three keys, revisions
-/// and complete bodies. A failed read retains its own error; equality is not
-/// physical cleanup, permission to apply, or permission to repeat the CAS.
-pub fn[E] confirm_client_effect_waiting_step(
-  step : ClientEffectWaitingStep,
-  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  custody_lost : E,
-) -> Result[Unit, E] {
-  let run : ClientJournalPhysicalRow = {
-    key: step.before.key,
-    revision: step.before.revision + 1L,
-    body: step.body,
-  }
-  for
-    (table, expected) in [
-      ("client_runs", run),
-      ("client_effect_custody", step.witness),
-      ("client_checkpoint_id_index", step.locator),
-    ] {
-    match read(table, expected.key) {
-      Err(issue) => return Err(issue)
-      Ok(Some(actual)) if actual.key == expected.key &&
-        actual.revision == expected.revision &&
-        actual.body == expected.body => ()
-      Ok(_) => return Err(custody_lost)
-    }
-  }
-  Ok(())
-}

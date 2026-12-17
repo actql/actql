@@ -27,6 +27,7 @@ struct NativeMockEffectReview {
 /// waiting to this SAME accepted/started Request. No ResidentSourceCompute is
 /// manufactured for the Native multi-Source/Model path. A failed/unknown
 /// persistence or Journal return retains the original child and prohibits retry.
+/// The caller can use the waiting projection after this Journal loan returns.
 fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
   self : Self,
   first : NativeClientWorkFirstStart,
@@ -57,7 +58,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
       String,
     ),
   ],
-) -> Result[Unit, NativeClientMockModelIssue] {
+) -> Result[@host.ClientCheckpointWaitingProjection, NativeClientMockModelIssue] {
   try {
     let saved : NativeMockEffectReview = {
       _retained_store: store,
@@ -184,7 +185,10 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
-        let persist = fn() -> Result[Unit, NativeClientMockModelIssue] raise NativeMockModelStop {
+        let persist = fn() -> Result[
+          NativeClientCheckpointRecord,
+          NativeClientMockModelIssue,
+        ] raise NativeMockModelStop {
           mock_model_require(
             store
             .require_borrowed_journal_write(write)
@@ -275,13 +279,16 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
             }
           }
           saved.waiting = Some(waiting)
-          Ok(())
+          guard waiting.checkpoint is Some(original) else {
+            return Err(ForeignOriginal)
+          }
+          Ok(original)
         }
         Ok(persist() catch { NativeMockModelStop(issue) => Err(issue) })
       },
     )
     match result {
-      Ok(value) => value
+      Ok(value) => value.map(@host.client_checkpoint_waiting_projection)
       Err(issue) => Err(Original(issue))
     }
   } catch {
