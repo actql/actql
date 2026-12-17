@@ -15,15 +15,20 @@ export function linkedSdkSource(output: string): string {
 }
 
 export function linkedMoonJsSource(output: string, owner: string): string {
+  return linkedMoonArtifact(output, owner, 'js');
+}
+
+export function linkedMoonArtifact(output: string, owner: string, target: 'js' | 'native'): string {
   for (const line of output.trim().split('\n')) {
     if (!line) continue;
     const artifact = JSON.parse(line) as {
       $message_type?: string; package?: string; target_backend?: string; path?: string;
     };
     if (artifact.$message_type === 'artifact' && artifact.package === `actql/actql/${owner}` &&
-        artifact.target_backend === 'js' && artifact.path) return artifact.path;
+        artifact.target_backend === target && artifact.path) return artifact.path;
   }
-  throw new Error(owner === sourcePackage ? 'MissingClientSdkLinkArtifact' : `Missing MoonBit JS artifact for ${owner}`);
+  throw new Error(target === 'js' && owner === sourcePackage ? 'MissingClientSdkLinkArtifact'
+    : `Missing MoonBit ${target === 'js' ? 'JS' : 'Native'} artifact for ${owner}`);
 }
 
 export function stageCoreJsFixtures(root: string, linked: string) {

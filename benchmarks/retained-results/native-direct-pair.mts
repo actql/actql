@@ -5,7 +5,7 @@ import {mkdir, readFile, rm} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {performance} from 'node:perf_hooks';
 import {isDeepStrictEqual, promisify} from 'node:util';
-import {releaseArtifactDigest, sha256File} from './release-artifacts.mjs';
+import {nativeRetainedProbeArtifact, releaseArtifactDigest, sha256File} from './release-artifacts.mjs';
 import {retainedCase} from './fixtures.mjs';
 import {admitNativeEstimateProfile} from './native-estimate-profile.mjs';
 import {admitNativeResidentEstimateProfile, assertNativeMeasuredOffers} from './native-resident-estimate-profile.mjs';
@@ -68,8 +68,7 @@ export async function runNativeDirectPair({checkout, fixture, database,
   if (nativeResidentEstimateProfile) admittedProfile = admitNativeResidentEstimateProfile({
     profile: nativeResidentEstimateProfile, trainingFixture: retainedCase(fixture.workload, fixture.layout, 1000),
     targetFixture: fixture, revision: initial.revision,
-    binaryDigest: `sha256:${await fileHash(join(root,
-      '_build/native/release/build/cmd/native_retained_case_probe/native_retained_case_probe.exe'))}`});
+    binaryDigest: `sha256:${await fileHash(nativeRetainedProbeArtifact(root))}`});
   const residentProfileAdmissionMs = nativeResidentEstimateProfile
     ? performance.now() - profileAdmissionStart : 0;
   await mkdir(nativeRoot);

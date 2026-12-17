@@ -21,17 +21,19 @@ export function workflowCommands(t: TestContext, programs: readonly string[]) {
       'const [file, ...argv] = process.argv.slice(2), command = basename(file);\n' +
       'appendFileSync(process.env.ACTQL_FIXTURE_CALLS, JSON.stringify({command, argv, env: Object.fromEntries(' +
       'process.env.ACTQL_FIXTURE_KEYS.split(" ").filter(key => key in process.env).map(key=>[key, process.env[key]]))}) + "\\n");\n' +
+      'process.stdout.write(JSON.parse(process.env.ACTQL_FIXTURE_STDOUT)[command] ?? "");\n' +
       'if (process.env.ACTQL_FIXTURE_FAIL === [command, ...argv].join(" ")) process.exitCode = 7;\nNODE\n');
   }
-  const run = (script: string, {env = {}, keys = [], refuse = ''}: {
-    env?: NodeJS.ProcessEnv; keys?: string[]; refuse?: string;
+  const run = (script: string, {env = {}, keys = [], refuse = '', stdout = {}}: {
+    env?: NodeJS.ProcessEnv; keys?: string[]; refuse?: string; stdout?: Record<string, string>;
   } = {}) => {
     writeFileSync(log, '');
     const result = spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
       cwd: root, encoding: 'utf8', timeout: 10000,
       env: {...environment, PATH: bin + ':' + environment.PATH, RUNNER_TEMP: root, ...env,
         ACTQL_FIXTURE_NODE: process.execPath, ACTQL_FIXTURE_CALLS: log,
-        ACTQL_FIXTURE_KEYS: keys.join(' '), ACTQL_FIXTURE_FAIL: refuse},
+        ACTQL_FIXTURE_KEYS: keys.join(' '), ACTQL_FIXTURE_FAIL: refuse,
+        ACTQL_FIXTURE_STDOUT: JSON.stringify(stdout)},
     });
     assert.ifError(result.error);
     assert.equal(result.signal, null);

@@ -12,7 +12,7 @@ import {registeredLocalEligibility} from './candidate-eligibility.mjs';
 import {loadLocalOperationalProfile, localOperationalTemplate} from './operational-estimates.mjs';
 import {prepareNativeDirectProduct, executeNativeDirectProduct, admitNativeDirectProduct} from './native-direct-product.mjs';
 import {nativeCostObservation} from './native-cost-observation.mjs';
-import {sha256File} from './release-artifacts.mjs';
+import {nativeRetainedProbeArtifact, sha256File} from './release-artifacts.mjs';
 import {captureLocalExecution, captureLimitBytes} from './local-profile-capture.mjs';
 import {nativeProfileSchedule, nativeOperationalSchedule, nativeEmpiricalSchedule, localProcessFailureOutcome, profileDigest, validateLocalObservation,
   aggregateLocalProfiles, describeObservationOverhead} from './local-performance-profile.mjs';
@@ -63,7 +63,7 @@ assert.equal(await git(['status', '--porcelain']), '', 'ProfileRequiresCleanSour
 const fixture = retainedCase(workloads[2], 'text-1024', 1000);
 const eligibility = registeredLocalEligibility(fixture);
 assert.equal(eligibility.eligible, false, 'TextFixtureEligibilityChanged');
-const binary = join(root, '_build/native/release/build/cmd/native_retained_case_probe/native_retained_case_probe.exe');
+const binary = nativeRetainedProbeArtifact(root);
 const binaryDigest = 'sha256:' + await sha256File(binary);
 const buildWitness = JSON.parse(await readFile(join(root, '_build/local-native-profile-build.json'), 'utf8'));
 assert.equal(buildWitness.sourceRevision, revision, 'ProfileBuildSourceMismatch');

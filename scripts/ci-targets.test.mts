@@ -1,4 +1,5 @@
 import {workflowCommands} from './fixtures/workflow-commands.fixture.mjs';
+import {linkedMoonArtifact, linkedMoonJsSource} from './build-sdk-package.mjs';
 import {releaseArtifactDigest} from '../benchmarks/retained-results/release-artifacts.mjs';
 import {validateNativeCliArtifactInputs} from './native-cli-ci-artifact.mjs';
 import {assertAllTestsPassed, nodeTestArguments, registeredNodeTestNames} from './test-execution.mjs';
@@ -541,16 +542,30 @@ test('Native retained verification builds exactly its checked release module inv
   const step = nativeCases('native').find(step => step.name === 'Verify registered Native retained product path');
   assert(step?.run);
   const fixture = workflowCommands(t, ['node', 'moon']);
-  const run = fixture.run(step.run, {keys: ['ACTQL_NATIVE_CALIBRATION_PROFILE']});
+  const owner = 'cmd/native_retained_case_probe';
+  const binary = join(fixture.root, 'compiler-output', 'native_retained_case_probe.exe');
+  const artifact = (name: string, backend: string, path: string) => JSON.stringify({
+    $message_type: 'artifact', package: `actql/actql/${name}`, target_backend: backend, path,
+  });
+  const js = artifact(owner, 'js', 'wrong-backend.js');
+  const otherNative = artifact('cmd/native_client', 'native', 'wrong-package.exe');
+  const output = [js, otherNative, artifact(owner, 'native', binary)].join('\n');
+  assert.equal(linkedMoonArtifact(output, owner, 'native'), binary);
+  assert.equal(linkedMoonJsSource(output, owner), 'wrong-backend.js');
+  assert.throws(() => linkedMoonArtifact([js, otherNative].join('\n'), owner, 'native'),
+    /Missing MoonBit Native artifact/u);
+  const run = fixture.run(step.run, {
+    keys: ['ACTQL_NATIVE_CALIBRATION_PROFILE', 'ACTQL_NATIVE_RETAINED_PROBE'],
+    stdout: {moon: output + '\n', node: binary + '\n'},
+  });
   assert.equal(run.status, 0, run.stderr);
   const [build, native, ...checks] = run.calls;
-  assert.equal(build.command, 'moon');
-  assert.equal(build.argv[0], 'build');
-  assert(build.argv.includes('--release') && build.argv[build.argv.indexOf('--target') + 1] === 'js');
-  const targets = build.argv.filter(arg => arg.startsWith('src/'));
+  assert.equal(build.command, 'node');
+  assert.equal(build.argv[0], 'scripts/stage-node-runtime.mjs');
+  const targets = build.argv.slice(1);
   assert.equal(new Set(targets).size, targets.length);
   const files = targets.map(target => join(fixture.root, '_build/js/release/build',
-    target.slice('src/'.length), target.split('/').at(-1)! + '.js'));
+    target, target.split('/').at(-1)! + '.js'));
   for (const path of files) {
     mkdirSync(dirname(path), {recursive: true});
     writeFileSync(path, path);
@@ -564,7 +579,15 @@ test('Native retained verification builds exactly its checked release module inv
   assert.equal(native.command, 'moon');
   assert(native.argv.includes('src/cmd/native_retained_case_probe'));
   assert.equal(native.argv[native.argv.indexOf('--target') + 1], 'native');
+  assert(native.argv.includes('--release') && native.argv.includes('--output-json'));
+  assert.equal(run.calls.filter(call => call.command === 'moon').length, 1);
+  assert.equal(step.shell, 'bash');
+  const failed = fixture.run(step.run, {refuse: ['moon', ...native.argv].join(' ')});
+  assert.equal(failed.status, 7, failed.stderr);
+  assert.deepEqual(failed.calls.map(call => call.argv), [build.argv, native.argv]);
+  assert.equal(checks.filter(call => call.argv[0] === '--input-type=module').length, 1);
   const cases = checks.filter(call => call.argv.includes('benchmarks/retained-results/native-case-probe.mjs'));
+  assert.equal(cases.length, 2);
   assert.deepEqual(new Set(cases.flatMap(call => call.argv.slice(1))), new Set([
     'native-acquisition-full-validation-low-selectivity/narrow/100', 'fixed-join-count-shrinking-intermediate/narrow/1000',
   ]));
@@ -576,6 +599,9 @@ test('Native retained verification builds exactly its checked release module inv
     'native-acquisition-full-validation-low-selectivity/narrow/100',
   ]));
   assert.equal(checks[calibration].argv.at(-1), checks[consumer].env.ACTQL_NATIVE_CALIBRATION_PROFILE);
+  for (const call of [...cases, checks[calibration], checks[consumer]]) {
+    assert.equal(call.env.ACTQL_NATIVE_RETAINED_PROBE, binary);
+  }
   assert.equal(nativeCaseCondition('native', step),
     "${{ !cancelled() && steps.native-preparation.outcome == 'success' && steps.native-background.outcome == 'success' }}");
 });

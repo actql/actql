@@ -9,6 +9,7 @@ import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import {retainedCase, retainedMatrix, workloads} from './fixtures.mjs';
 import {registeredLocalEligibility} from './candidate-eligibility.mjs';
+import {nativeRetainedProbeArtifact} from './release-artifacts.mjs';
 import {admitNativeEstimateProfile, type NativeFreshCalibrationObservation} from './native-estimate-profile.mjs';
 
 type Fixture = ReturnType<typeof retainedCase>;
@@ -57,8 +58,7 @@ const unchanged = async () => {
   assert.equal(await git(['status', '--porcelain']), '',
     'NativeCalibrationSourcesChanged');
 };
-const binary = join(root,
-  '_build/native/release/build/cmd/native_retained_case_probe/native_retained_case_probe.exe');
+const binary = nativeRetainedProbeArtifact(root);
 const binaryDigest = sha256(await readFile(binary));
 const probeScript = join(root, 'benchmarks/retained-results/native-case-probe.mjs');
 const observations: Awaited<ReturnType<typeof runProbe>>[] = [];

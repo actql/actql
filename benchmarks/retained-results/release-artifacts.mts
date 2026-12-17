@@ -16,6 +16,12 @@ const modules = Object.freeze([
   'retained_host_bridge/retained_host_bridge.js',
 ]);
 
+export function nativeRetainedProbeArtifact(checkout: string) {
+  const profile = process.env.ACTQL_NATIVE_PROBE_PROFILE === 'debug' ? 'debug' : 'release';
+  return process.env.ACTQL_NATIVE_RETAINED_PROBE ?? join(checkout, '_build/native', profile,
+    'build/actql/actql/cmd/native_retained_case_probe/native_retained_case_probe.exe');
+}
+
 // Read every byte on every invocation. A bounded 1 MiB stream reduces the
 // per-chunk asynchronous overhead for the Native binary without caching an
 // earlier identity or loading the entire binary into the parent heap.

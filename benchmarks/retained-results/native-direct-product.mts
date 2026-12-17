@@ -12,6 +12,7 @@ import type {NativeUsage} from './native-owner-observations.mjs';
 import {admitNativePhysicalPhases, nativePreparationObservations} from './native-physical-phases.mjs';
 import {nativeResidentEstimateArguments} from './native-resident-estimates.mjs';
 import {registeredLocalEligibility} from './candidate-eligibility.mjs';
+import {nativeRetainedProbeArtifact} from './release-artifacts.mjs';
 import {workloads} from './fixtures.mjs';
 import type {retainedCase} from './fixtures.mjs';
 import {admitNativeDiagnosticLedgerUsage} from './native-ledger-usage.mjs';
@@ -84,10 +85,7 @@ export async function prepareNativeDirectProduct({root, fixture, database,
     `node-bindings-${process.platform}-${process.arch}`,
     process.platform === 'darwin' ? 'libduckdb.dylib' : 'libduckdb.so');
   assert(existsSync(library), `NativeProductDuckDBUnavailable:${library}`);
-  const buildProfile = process.env.ACTQL_NATIVE_PROBE_PROFILE === 'debug'
-    ? 'debug' : 'release';
-  const binary = join(root, `_build/native/${buildProfile}/build/cmd/native_retained_case_probe`,
-    'native_retained_case_probe.exe');
+  const binary = nativeRetainedProbeArtifact(root);
   assert(existsSync(binary), 'NativeProductReleaseArtifactUnavailable');
   const data = input.dataProfile;
   const localEligible = registeredLocalEligibility(fixture).eligible;
