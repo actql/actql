@@ -100,6 +100,7 @@ test "Publisher shared material refuses original custody lost in final Account c
 }
 
 ///|
+#cfg(target="native")
 test "Publisher shared material cannot use another Host or foreign request scope" {
   let original = policy_reuse_host_fixture("publisher-material-original")
   let other = policy_reuse_host_fixture("publisher-material-foreign")

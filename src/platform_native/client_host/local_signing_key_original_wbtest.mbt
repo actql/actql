@@ -5,6 +5,7 @@ let signing_original_public_a_body : String =
   #|{"algorithm":"ed25519","public_key":"A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=","version":"actql-local-signing-public-key/0.1"}
 
 ///|
+#cfg(target="native")
 let signing_original_public_a_cid : String = "sha256:e749b44f58f00aea7462fff44345be1406f64320d52984005ad478213afa4b74"
 
 ///|
@@ -26,6 +27,7 @@ let signing_original_public_b : String =
   #|-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----\n
 
 ///|
+#cfg(target="native")
 fn signing_original_configuration(
   private_file : String,
   public_key : String,
@@ -46,6 +48,7 @@ fn signing_original_configuration(
 }
 
 ///|
+#cfg(target="native")
 fn signing_original_write(file : String, body : Bytes) -> Unit {
   let root = @filesystem.open_private_root(
     @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap(),

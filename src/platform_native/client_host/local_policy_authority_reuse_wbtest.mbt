@@ -4,11 +4,13 @@
 let policy_reuse_account_original : Bytes = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"operator\",\"entries\":[{\"entry_id\":\"explicit-policy-operations\",\"outcome\":\"allow\",\"principal\":{\"any_of\":[\"operator\"]},\"connection\":{\"any_of\":[\"cli\"]},\"resource\":{\"any_of\":[\"result/answer\",\"run\"]},\"operation\":{\"any_of\":[\"read\",\"submit\"]},\"exclusions\":[]}]}"
 
 ///|
+#cfg(target="native")
 let policy_reuse_unsorted_account_original : Bytes = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"operator\",\"entries\":[{\"entry_id\":\"explicit-policy-operations\",\"outcome\":\"allow\",\"principal\":{\"any_of\":[\"operator\"]},\"connection\":{\"any_of\":[\"cli\"]},\"resource\":{\"any_of\":[\"run\",\"result/answer\"]},\"operation\":{\"any_of\":[\"read\",\"submit\"]},\"exclusions\":[]}]}"
 
 ///|
 // Concurrent Hosts retain independent adoption locks in separate private parents.
 // The original shared fixture remains unchanged, including its typed refusal.
+#cfg(target="native")
 fn policy_reuse_host_fixture(name : String) -> NativeLocalHostConnection {
   let base = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let parent = @filesystem.open_private_root(base).unwrap()
@@ -39,6 +41,7 @@ fn policy_reuse_host_fixture(name : String) -> NativeLocalHostConnection {
 
 ///|
 // Definitions only until a matching Native fixture is allocated and executed.
+#cfg(target="native")
 test "Native policy material is fresh per predicate and unavailable after original Host close" {
   // Keep the explicit unsorted-selector refusal independent of other fixture
   // repairs; this does not weaken admission to reach the actual current path.
@@ -66,6 +69,7 @@ test "Native policy material is fresh per predicate and unavailable after origin
 }
 
 ///|
+#cfg(target="native")
 test "Native policy material cannot share another journal or authorize a different Result" {
   let host = policy_reuse_host_fixture("local-policy-reuse-original")
   let other = policy_reuse_host_fixture("local-policy-reuse-foreign")
@@ -101,6 +105,7 @@ test "Native policy material cannot share another journal or authorize a differe
 }
 
 ///|
+#cfg(target="native")
 test "Native signing RunRead stays fresh and cannot substitute a named Result role" {
   let host = policy_reuse_host_fixture("local-policy-signing-read")
   let crypto = epoch_test_crypto()
