@@ -16,7 +16,7 @@ priv struct PublicationReadReceiver {
 
 ///|
 #borrow(library, receiver)
-extern "C" fn publication_read_prepare_original(
+extern "C" fn raw_publication_read_prepare_original(
   library : @sqlite.Library,
   receiver : PublicationReadReceiver,
   route : FuncRef[(PublicationReadReceiver, @sqlite.Library, Int32) -> Int32],
@@ -27,7 +27,28 @@ extern "C" fn publication_read_prepare_original(
   publication : FuncRef[
     (PublicationReadReceiver, @sqlite.Library, Int64, Int64, Int64, Int32) -> Int32,
   ],
-) -> @sqlite.NativeStoreOperationOriginal = "actql_native_sqlite_prepare_store_operation_with_publication_construction"
+) -> @operation_ports.ScopedStoreOperation = "actql_native_sqlite_prepare_store_operation_with_publication_construction"
+
+///|
+fn publication_read_prepare_original(
+  library : @sqlite.Library,
+  receiver : PublicationReadReceiver,
+  route : FuncRef[(PublicationReadReceiver, @sqlite.Library, Int32) -> Int32],
+  delivery : FuncRef[(PublicationReadReceiver, @sqlite.Library, Int32) -> Int32],
+  preparation : FuncRef[
+    (PublicationReadReceiver, @sqlite.Library, Int32, Int32, Int32, Int32) -> Int32,
+  ],
+  publication : FuncRef[
+    (PublicationReadReceiver, @sqlite.Library, Int64, Int64, Int64, Int32) -> Int32,
+  ],
+) -> @sqlite.NativeStoreOperationOriginal {
+  @sqlite.scoped_store_operation(
+    raw_publication_read_prepare_original(
+      library, receiver, route, delivery, preparation, publication,
+    ),
+    @scoped_operation.ports,
+  )
+}
 
 ///|
 fn publication_read_route(

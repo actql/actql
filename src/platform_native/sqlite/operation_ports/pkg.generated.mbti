@@ -1,0 +1,39 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/platform_native/sqlite/operation_ports"
+
+// Values
+
+// Errors
+
+// Types and methods
+pub(all) struct ManagedStorePorts {
+  route : (Int32) -> Int32
+  read_current : () -> Bool
+  pending : () -> Bool
+  cleanup_only : () -> Bool
+  prepare_publication : (Int64, Int64, Int64, Bool) -> Int32
+  prepare_delivery : (Int32) -> Int32
+  prepare_workspace : (Int32, Int32, Int32, Int32) -> Int32
+}
+
+pub type ScopedStoreOperation
+
+pub(all) struct ScopedStorePorts {
+  activate : (ScopedStoreOperation) -> Int32
+  enter : (ScopedStoreOperation, Int32) -> Int32
+  enter_recovery : (ScopedStoreOperation) -> Int32
+  leave : (ScopedStoreOperation) -> Int32
+  close : (ScopedStoreOperation) -> Int32
+  pending : (ScopedStoreOperation) -> Int32
+  primary : (ScopedStoreOperation) -> Int32
+  cleanup : (ScopedStoreOperation) -> Int32
+  publication_constructor : (ScopedStoreOperation) -> Int32
+  prepare_publication : (ScopedStoreOperation, Int64, Int64, Int64, Int32) -> Int32
+  delivery_constructor : (ScopedStoreOperation) -> Int32
+  prepare_delivery : (ScopedStoreOperation, Int32) -> Int32
+  prepare_workspace : (ScopedStoreOperation, Int32, Int32, Int32, Int32) -> Int32
+}
+
+// Type aliases
+
+// Traits

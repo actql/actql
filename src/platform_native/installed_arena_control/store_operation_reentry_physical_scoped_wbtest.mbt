@@ -12,11 +12,23 @@ struct StoreReentryReceiver {
 
 ///|
 #borrow(library, receiver)
-extern "C" fn reentry_prepare_store_operation(
+extern "C" fn raw_reentry_prepare_store_operation(
   library : @sqlite.Library,
   receiver : StoreReentryReceiver,
   route : FuncRef[(StoreReentryReceiver, @sqlite.Library, Int32) -> Int32],
-) -> @sqlite.NativeStoreOperationOriginal = "actql_native_sqlite_prepare_store_operation"
+) -> @operation_ports.ScopedStoreOperation = "actql_native_sqlite_prepare_store_operation"
+
+///|
+fn reentry_prepare_store_operation(
+  library : @sqlite.Library,
+  receiver : StoreReentryReceiver,
+  route : FuncRef[(StoreReentryReceiver, @sqlite.Library, Int32) -> Int32],
+) -> @sqlite.NativeStoreOperationOriginal {
+  @sqlite.scoped_store_operation(
+    raw_reentry_prepare_store_operation(library, receiver, route),
+    @scoped_operation.ports,
+  )
+}
 
 ///|
 fn store_reentry_route(

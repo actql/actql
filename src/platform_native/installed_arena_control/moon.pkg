@@ -34,6 +34,12 @@ import {
   "actql/actql/platform_native/sqlite/legacy_handle",
 } for "wbtest"
 
+#cfg(target="native")
+import {
+  "actql/actql/platform_native/sqlite/scoped_operation",
+  "actql/actql/platform_native/sqlite/operation_ports",
+} for "wbtest"
+
 options(
   targets: {
     "retained_execution_physical_scoped_wbtest.mbt": [ "native" ],

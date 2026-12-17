@@ -95,6 +95,12 @@ import {
   "actql/actql/platform_native/sqlite/legacy_handle",
 }
 
+#cfg(target="native")
+import {
+  "actql/actql/platform_native/sqlite/operation_ports",
+  "actql/actql/platform_native/sqlite/scoped_operation",
+}
+
 options(
   "native-stub": [ "local_journal_shim.c" ],
   targets: {

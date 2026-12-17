@@ -4,7 +4,7 @@ package "actql/actql/platform_native/sqlite"
 import {
   "actql/actql/platform_native/filesystem",
   "actql/actql/platform_native/sqlite/legacy_handle",
-  "actql/actql/platform_native/sqlite/managed_ports",
+  "actql/actql/platform_native/sqlite/operation_ports",
   "actql/actql/run_publication_host",
   "actql/actql/sqlite_journal_batch",
 }
@@ -18,9 +18,9 @@ pub fn load_current_component_with_custody(String, Int64, Int32, command_member?
 
 pub fn load_library(String, diagnostic_ceiling? : Int32?) -> Result[Library, NativeSqliteIssue]
 
-pub fn managed_pinned_store_operation(@managed_ports.ManagedStorePorts) -> NativeStoreOperationOriginal
-
 pub fn publication_construction_block_bound(Int32, Int32, Int32) -> Int64
+
+pub fn scoped_store_operation(@operation_ports.ScopedStoreOperation, @operation_ports.ScopedStorePorts) -> NativeStoreOperationOriginal
 
 pub fn use_pinned_local_journal(NativeLocalJournalConnection, Int64) -> Database
 
@@ -65,6 +65,7 @@ pub fn Database::install_client_run_definition_schema(Self, Int64) -> Result[Uni
 pub fn Database::install_legacy_submitted_name_schema(Self) -> Bool
 pub fn Database::legacy_sqlite_original(Self) -> @legacy_handle.LegacyDatabase?
 pub fn Database::lookup_claim_ordinal(Self, String, String) -> Result[Int64?, NativeSqliteIssue]
+pub fn Database::managed_store_operation(Self, @operation_ports.ManagedStorePorts) -> Result[NativeStoreOperationOriginal, NativeSqliteIssue]
 pub fn Database::match_local_journal_singleton(Self, String, String, Int64, Bytes) -> Result[Bool, NativeSqliteIssue]
 pub fn Database::matches_original_store_operation(Self, NativeStoreOperationOriginal) -> Bool
 pub fn Database::observe_body_extent(Self, String, String) -> Result[NativeJournalHeader, NativeSqliteIssue]

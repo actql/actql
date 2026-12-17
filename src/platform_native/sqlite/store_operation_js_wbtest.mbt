@@ -5,7 +5,7 @@ test "managed Store ports preserve current Read and the original cleanup route" 
   let cleanup = Ref(false)
   let pending = Ref(true)
   let publication_attempts = Ref(0)
-  let original = managed_pinned_store_operation({
+  let original = Managed({
     route: tag => {
       routes.push(tag)
       0
@@ -13,7 +13,6 @@ test "managed Store ports preserve current Read and the original cleanup route" 
     read_current: () => current.val,
     pending: () => pending.val,
     cleanup_only: () => cleanup.val,
-    close_original: () => !pending.val,
     prepare_publication: (_, _, _, _) => {
       publication_attempts.val += 1
       0

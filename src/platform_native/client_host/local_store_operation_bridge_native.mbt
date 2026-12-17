@@ -1,6 +1,6 @@
 ///|
 #borrow(library, receiver)
-extern "C" fn prepare_store_operation_ffi(
+extern "C" fn raw_prepare_store_operation_ffi(
   library : @sqlite.Library,
   receiver : NativeLocalStoreOperationReceiver,
   route : FuncRef[
@@ -29,7 +29,46 @@ extern "C" fn prepare_store_operation_ffi(
       Int32,
     ) -> Int32,
   ],
-) -> @sqlite.NativeStoreOperationOriginal = "actql_native_sqlite_prepare_store_operation_with_publication_construction"
+) -> @operation_ports.ScopedStoreOperation = "actql_native_sqlite_prepare_store_operation_with_publication_construction"
+
+///|
+fn prepare_store_operation_ffi(
+  library : @sqlite.Library,
+  receiver : NativeLocalStoreOperationReceiver,
+  route : FuncRef[
+    (NativeLocalStoreOperationReceiver, @sqlite.Library, Int32) -> Int32,
+  ],
+  construction : FuncRef[
+    (NativeLocalStoreOperationReceiver, @sqlite.Library, Int32) -> Int32,
+  ],
+  preparation : FuncRef[
+    (
+      NativeLocalStoreOperationReceiver,
+      @sqlite.Library,
+      Int32,
+      Int32,
+      Int32,
+      Int32,
+    ) -> Int32,
+  ],
+  publication : FuncRef[
+    (
+      NativeLocalStoreOperationReceiver,
+      @sqlite.Library,
+      Int64,
+      Int64,
+      Int64,
+      Int32,
+    ) -> Int32,
+  ],
+) -> @sqlite.NativeStoreOperationOriginal {
+  @sqlite.scoped_store_operation(
+    raw_prepare_store_operation_ffi(
+      library, receiver, route, construction, preparation, publication,
+    ),
+    @scoped_operation.ports,
+  )
+}
 
 ///|
 fn prepare_original_store_operation_bridge(

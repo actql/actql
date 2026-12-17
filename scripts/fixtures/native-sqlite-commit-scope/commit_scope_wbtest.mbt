@@ -26,11 +26,23 @@ struct ScopeReturnControl {
 
 ///|
 #borrow(library, control)
-extern "C" fn prepare_store_operation(
+extern "C" fn raw_prepare_store_operation(
   library : @sqlite.Library,
   control : ScopeReturnControl,
   route : FuncRef[(ScopeReturnControl, @sqlite.Library, Int32) -> Int32],
-) -> @sqlite.NativeStoreOperationOriginal = "actql_native_sqlite_prepare_store_operation"
+) -> @operation_ports.ScopedStoreOperation = "actql_native_sqlite_prepare_store_operation"
+
+///|
+fn prepare_store_operation(
+  library : @sqlite.Library,
+  control : ScopeReturnControl,
+  route : FuncRef[(ScopeReturnControl, @sqlite.Library, Int32) -> Int32],
+) -> @sqlite.NativeStoreOperationOriginal {
+  @sqlite.scoped_store_operation(
+    raw_prepare_store_operation(library, control, route),
+    @scoped_operation.ports,
+  )
+}
 
 ///|
 test "stock SQLite confirms COMMIT when the original SQL scope return fails" {

@@ -1,10 +1,22 @@
 ///|
 #borrow(library, receiver)
-extern "C" fn store_test_prepare_operation(
+extern "C" fn raw_store_test_prepare_operation(
   library : Library,
   receiver : Ref[Int32],
   route : FuncRef[(Ref[Int32], Library, Int32) -> Int32],
-) -> NativeStoreOperationOriginal = "actql_native_sqlite_prepare_store_operation"
+) -> @operation_ports.ScopedStoreOperation = "actql_native_sqlite_prepare_store_operation"
+
+///|
+fn store_test_prepare_operation(
+  library : Library,
+  receiver : Ref[Int32],
+  route : FuncRef[(Ref[Int32], Library, Int32) -> Int32],
+) -> NativeStoreOperationOriginal {
+  scoped_store_operation(
+    raw_store_test_prepare_operation(library, receiver, route),
+    @scoped_operation.ports,
+  )
+}
 
 ///|
 test "Store operation original refuses a legacy Library before invoking its receiver" {

@@ -94,6 +94,51 @@ struct NativeLocalStoreOperation {
 }
 
 ///|
+fn NativeLocalStoreOperationReceiver::store_read_is_active(
+  self : NativeLocalStoreOperationReceiver,
+  original : NativeLocalJournalOriginalResources,
+) -> Bool {
+  self.ready &&
+  !self.cleanup &&
+  self.primary is None &&
+  self.phase == StoreRouteRead &&
+  original.active_phase is Some(@arena.HostRead) &&
+  original.store_operation is Some(operation) &&
+  physical_equal(operation, self)
+}
+
+///|
+#cfg(target="js")
+fn NativeLocalStoreOperationReceiver::store_read_current(
+  self : NativeLocalStoreOperationReceiver,
+  original : NativeLocalJournalOriginalResources,
+) -> Bool {
+  !self.closed && !self.closing && self.store_read_is_active(original)
+}
+
+///|
+fn NativeLocalStoreOperationReceiver::store_scope_pending(
+  self : NativeLocalStoreOperationReceiver,
+  original : NativeLocalJournalOriginalResources?,
+) -> Bool {
+  self.origin is Some(_) ||
+  self.phase != StoreRouteIdle ||
+  (
+    original is Some(resources) &&
+    resources.store_operation is Some(operation) &&
+    physical_equal(operation, self)
+  )
+}
+
+///|
+#cfg(target="js")
+fn NativeLocalStoreOperationReceiver::store_needs_cleanup(
+  self : NativeLocalStoreOperationReceiver,
+) -> Bool {
+  self.closing || self.primary is Some(_)
+}
+
+///|
 fn native_local_store_operation_receiver(
   capture : NativeLocalJournalCapture,
   domain : LocalStoreOperationDomain,
@@ -141,15 +186,8 @@ fn NativeLocalStoreOperationReceiver::prepare_publication_construction(
     Ok(value) => value
     Err(issue) => return self.refuse(issue)
   }
-  guard self.ready &&
-    !self.cleanup &&
-    !self.closing &&
-    self.primary is None &&
-    self.phase == StoreRouteRead &&
+  guard self.store_read_is_active(original) &&
     self.origin is Some(_) &&
-    original.active_phase is Some(@arena.HostRead) &&
-    original.store_operation is Some(active) &&
-    physical_equal(active, self) &&
     retained >= 0L &&
     execution >= 0L &&
     @resources.valid_working_placement(contiguous) &&
@@ -302,14 +340,8 @@ fn NativeLocalStoreOperationReceiver::prepare_delivery_workspace(
     Ok(value) => value
     Err(issue) => return self.refuse(issue)
   }
-  guard self.ready &&
-    !self.cleanup &&
-    self.primary is None &&
-    self.phase == StoreRouteRead &&
+  guard self.store_read_is_active(original) &&
     self.origin is Some(_) &&
-    original.active_phase is Some(@arena.HostRead) &&
-    original.store_operation is Some(active) &&
-    physical_equal(active, self) &&
     native_local_result_delivery_preparation_capacity(
       row, frame, schema_units, nodes,
     )
@@ -358,14 +390,8 @@ fn NativeLocalStoreOperationReceiver::prepare_delivery_window(
     Ok(value) => value
     Err(issue) => return self.refuse(issue)
   }
-  guard self.ready &&
-    !self.cleanup &&
-    self.primary is None &&
-    self.phase == StoreRouteRead &&
+  guard self.store_read_is_active(original) &&
     self.origin is Some(_) &&
-    original.active_phase is Some(@arena.HostRead) &&
-    original.store_operation is Some(active) &&
-    physical_equal(active, self) &&
     native_local_result_delivery_window_construction(target)
     is Some((retained, execution, contiguous)) else {
     return self.refuse(StoreOperationUnavailable)
@@ -980,19 +1006,11 @@ pub fn NativeLocalStoreOperation::pending_scope(
     Err(issue) => return Err(StoreOperationSqlite(issue))
   }
   let receiver = self.receiver
-  let retained = match receiver.original {
-    Some(original) =>
-      original.store_operation is Some(active) &&
-      physical_equal(active, receiver)
-    None => false
-  }
   Ok(
     pending ||
-    retained ||
     receiver.borrowed_read ||
     receiver.business_pending ||
-    receiver.origin is Some(_) ||
-    receiver.phase != StoreRouteIdle,
+    receiver.store_scope_pending(receiver.original),
   )
 }
 

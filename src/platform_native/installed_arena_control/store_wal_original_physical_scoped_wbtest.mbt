@@ -23,11 +23,23 @@ extern "C" fn store_wal_library_children(library : @sqlite.Library) -> Int32 = "
 
 ///|
 #borrow(library, receiver)
-extern "C" fn store_wal_prepare_original(
+extern "C" fn raw_store_wal_prepare_original(
   library : @sqlite.Library,
   receiver : StoreWalReceiver,
   route : FuncRef[(StoreWalReceiver, @sqlite.Library, Int32) -> Int32],
-) -> @sqlite.NativeStoreOperationOriginal = "actql_native_sqlite_test_prepare_store_wal_operation"
+) -> @operation_ports.ScopedStoreOperation = "actql_native_sqlite_test_prepare_store_wal_operation"
+
+///|
+fn store_wal_prepare_original(
+  library : @sqlite.Library,
+  receiver : StoreWalReceiver,
+  route : FuncRef[(StoreWalReceiver, @sqlite.Library, Int32) -> Int32],
+) -> @sqlite.NativeStoreOperationOriginal {
+  @sqlite.scoped_store_operation(
+    raw_store_wal_prepare_original(library, receiver, route),
+    @scoped_operation.ports,
+  )
+}
 
 ///|
 #borrow(database, receiver)

@@ -1,257 +1,4 @@
 ///|
-/// Minted only by the fixed private Native coordinator bridge. No public
-/// constructor, callback factory, pointer or serialized identity admits it.
-type NativeStoreOperationOriginal
-
-///|
-#borrow(original)
-extern "C" fn store_operation_activate_ffi(
-  original : NativeStoreOperationOriginal,
-) -> Int32 = "actql_native_sqlite_store_operation_activate"
-
-///|
-#borrow(original)
-extern "C" fn store_operation_enter_ffi(
-  original : NativeStoreOperationOriginal,
-  cleanup : Int32,
-) -> Int32 = "actql_native_sqlite_store_operation_enter"
-
-///|
-#borrow(original)
-extern "C" fn store_operation_leave_ffi(
-  original : NativeStoreOperationOriginal,
-) -> Int32 = "actql_native_sqlite_store_operation_leave"
-
-///|
-#borrow(original)
-extern "C" fn store_operation_close_ffi(
-  original : NativeStoreOperationOriginal,
-) -> Int32 = "actql_native_sqlite_store_operation_close"
-
-///|
-#borrow(original)
-extern "C" fn store_operation_primary_ffi(
-  original : NativeStoreOperationOriginal,
-) -> Int32 = "actql_native_sqlite_store_operation_primary"
-
-///|
-#borrow(original)
-extern "C" fn store_operation_cleanup_ffi(
-  original : NativeStoreOperationOriginal,
-) -> Int32 = "actql_native_sqlite_store_operation_cleanup"
-
-///|
-fn store_operation_result(code : Int32) -> Result[Unit, NativeSqliteIssue] {
-  if code == 0 {
-    Ok(())
-  } else {
-    Err(Physical("original Store operation routing unavailable (\{code})"))
-  }
-}
-
-///|
-/// The same receiver has already been registered before activation can fail.
-pub fn NativeStoreOperationOriginal::activate(
-  self : NativeStoreOperationOriginal,
-) -> Result[Unit, NativeSqliteIssue] {
-  store_operation_result(store_operation_activate_ffi(self))
-}
-
-///|
-pub fn NativeStoreOperationOriginal::enter_store(
-  self : NativeStoreOperationOriginal,
-) -> Result[Unit, NativeSqliteIssue] {
-  store_operation_result(store_operation_enter_ffi(self, 0))
-}
-
-///|
-#borrow(original)
-extern "C" fn store_operation_publication_constructor_ffi(
-  original : NativeStoreOperationOriginal,
-) -> Int32 = "actql_native_sqlite_store_operation_publication_constructor"
-
-///|
-/// Classify only this live original's immutable constructor duty. False is
-/// the old constructor; an invalid/current failure remains Err, never fallback.
-pub fn NativeStoreOperationOriginal::has_publication_constructor(
-  self : NativeStoreOperationOriginal,
-) -> Result[Bool, NativeSqliteIssue] {
-  match store_operation_publication_constructor_ffi(self) {
-    0 => Ok(false)
-    1 => Ok(true)
-    code =>
-      Err(Physical("original publication constructor unavailable (\{code})"))
-  }
-}
-
-///|
-#borrow(original)
-extern "C" fn store_operation_publication_construction_ffi(
-  original : NativeStoreOperationOriginal,
-  retained : Int64,
-  execution : Int64,
-  contiguous : Int64,
-  retained_output : Int32,
-) -> Int32 = "actql_native_sqlite_store_operation_prepare_publication_construction"
-
-///|
-/// The SAME entered Read owns metadata construction and any live index output.
-/// These extents carry no Account permission, commit authority or physical ACK.
-pub fn NativeStoreOperationOriginal::prepare_publication_construction(
-  self : NativeStoreOperationOriginal,
-  retained : Int64,
-  execution : Int64,
-  contiguous : Int64,
-  retained_output : Bool,
-) -> Result[Unit, NativeSqliteIssue] {
-  store_operation_result(
-    store_operation_publication_construction_ffi(
-      self,
-      retained,
-      execution,
-      contiguous,
-      if retained_output {
-        1
-      } else {
-        0
-      },
-    ),
-  )
-}
-
-///|
-/// Actual ABI largest-block bound for metadata copies and closed index codec.
-/// Geometry only; no original, scope, reservation or authority is issued.
-pub extern "C" fn publication_construction_block_bound(
-  slots : Int32,
-  nodes : Int32,
-  bytes : Int32,
-) -> Int64 = "actql_native_sqlite_publication_construction_block"
-
-///|
-#borrow(original)
-extern "C" fn store_operation_delivery_constructor_ffi(
-  original : NativeStoreOperationOriginal,
-) -> Int32 = "actql_native_sqlite_store_operation_delivery_constructor"
-
-///|
-/// Observe constructor custody on this same active Store Read.
-pub fn NativeStoreOperationOriginal::has_delivery_constructor(
-  self : NativeStoreOperationOriginal,
-) -> Result[Bool, NativeSqliteIssue] {
-  match store_operation_delivery_constructor_ffi(self) {
-    0 => Ok(false)
-    1 => Ok(true)
-    _ => Err(Physical("original Store delivery unavailable"))
-  }
-}
-
-///|
-#borrow(original)
-extern "C" fn store_operation_delivery_window_ffi(
-  original : NativeStoreOperationOriginal,
-  target : Int32,
-) -> Int32 = "actql_native_sqlite_store_operation_prepare_delivery_window"
-
-///|
-/// Fund the bounded delivery accumulator/copy on this SAME active Read before
-/// allocation. Missing constructor custody refuses; this neither starts a
-/// Store flight nor issues a Ledger, permission or cleanup acknowledgement.
-pub fn NativeStoreOperationOriginal::prepare_delivery_window(
-  self : NativeStoreOperationOriginal,
-  target : Int32,
-) -> Result[Unit, NativeSqliteIssue] {
-  store_operation_result(store_operation_delivery_window_ffi(self, target))
-}
-
-///|
-#borrow(original)
-extern "C" fn store_operation_delivery_workspace_ffi(
-  original : NativeStoreOperationOriginal,
-  row : Int32,
-  frame : Int32,
-  schema_units : Int32,
-  nodes : Int32,
-) -> Int32 = "actql_native_sqlite_store_operation_prepare_delivery_workspace"
-
-///|
-/// Complete original READ workspace BEFORE framer/serializer construction.
-/// The private coordinator computes and backs the shared quote; these DATA
-/// extents issue no resource, grant, replacement Read or cleanup owner.
-pub fn NativeStoreOperationOriginal::prepare_delivery_workspace(
-  self : NativeStoreOperationOriginal,
-  row : Int32,
-  frame : Int32,
-  schema_units : Int32,
-  nodes : Int32,
-) -> Result[Unit, NativeSqliteIssue] {
-  store_operation_result(
-    store_operation_delivery_workspace_ffi(
-      self, row, frame, schema_units, nodes,
-    ),
-  )
-}
-
-///|
-/// Existing cleanup only. This cannot clear the original routing failure or
-/// restore normal dispatch; its coordinator never resumes business on leave.
-pub fn NativeStoreOperationOriginal::enter_cleanup(
-  self : NativeStoreOperationOriginal,
-) -> Result[Unit, NativeSqliteIssue] {
-  store_operation_result(store_operation_enter_ffi(self, 1))
-}
-
-///|
-pub fn NativeStoreOperationOriginal::leave_store(
-  self : NativeStoreOperationOriginal,
-) -> Result[Unit, NativeSqliteIssue] {
-  store_operation_result(store_operation_leave_ffi(self))
-}
-
-///|
-/// Detach only routing metadata after the actual Database and scope ACKs.
-pub fn NativeStoreOperationOriginal::close_checked(
-  self : NativeStoreOperationOriginal,
-) -> Result[Unit, NativeSqliteIssue] {
-  store_operation_result(store_operation_close_ffi(self))
-}
-
-///|
-/// Closed diagnostic observations, never current/permission or cleanup ACKs.
-pub fn NativeStoreOperationOriginal::primary_code(
-  self : NativeStoreOperationOriginal,
-) -> Int32 {
-  store_operation_primary_ffi(self)
-}
-
-///|
-pub fn NativeStoreOperationOriginal::cleanup_code(
-  self : NativeStoreOperationOriginal,
-) -> Int32 {
-  store_operation_cleanup_ffi(self)
-}
-
-///|
-#borrow(original)
-extern "C" fn store_operation_pending_scope_ffi(
-  original : NativeStoreOperationOriginal,
-) -> Int32 = "actql_native_sqlite_store_operation_pending_scope"
-
-///|
-/// True or Err retains the original parent duty. False acknowledges no
-/// Database/Library/domain close and cannot revive normal use after failure.
-pub fn NativeStoreOperationOriginal::pending_scope(
-  self : NativeStoreOperationOriginal,
-) -> Result[Bool, NativeSqliteIssue] {
-  match store_operation_pending_scope_ffi(self) {
-    0 => Ok(false)
-    1 => Ok(true)
-    code =>
-      Err(Physical("original Store scope observation unavailable (\{code})"))
-  }
-}
-
-///|
 #borrow(database)
 extern "C" fn database_enter_store_sql_ffi(
   database : LegacyDatabase,
@@ -299,7 +46,7 @@ fn[T] Database::with_legacy_store_sql(
 #borrow(library, original, path)
 extern "C" fn open_original_store_database_ffi(
   library : Library,
-  original : NativeStoreOperationOriginal,
+  original : @operation_ports.ScopedStoreOperation,
   path : Bytes,
   length : Int32,
   max_body_bytes : Int64,
@@ -310,13 +57,13 @@ extern "C" fn open_original_store_database_ffi(
 ///|
 #borrow(original)
 extern "C" fn store_operation_finish_open_ffi(
-  original : NativeStoreOperationOriginal,
+  original : @operation_ports.ScopedStoreOperation,
 ) -> Int32 = "actql_native_sqlite_store_operation_finish_open"
 
 ///|
 #borrow(original, library)
 extern "C" fn store_operation_enter_inspection_ffi(
-  original : NativeStoreOperationOriginal,
+  original : @operation_ports.ScopedStoreOperation,
   library : Library,
   cleanup : Int32,
 ) -> Int32 = "actql_native_sqlite_store_operation_enter_inspection"
@@ -324,7 +71,7 @@ extern "C" fn store_operation_enter_inspection_ffi(
 ///|
 #borrow(original, library)
 extern "C" fn store_operation_inspection_read_current_ffi(
-  original : NativeStoreOperationOriginal,
+  original : @operation_ports.ScopedStoreOperation,
   library : Library,
   cleanup : Int32,
 ) -> Int32 = "actql_native_sqlite_store_operation_inspection_read_current"
@@ -332,7 +79,7 @@ extern "C" fn store_operation_inspection_read_current_ffi(
 ///|
 #borrow(original)
 extern "C" fn store_operation_leave_inspection_ffi(
-  original : NativeStoreOperationOriginal,
+  original : @operation_ports.ScopedStoreOperation,
 ) -> Int32 = "actql_native_sqlite_store_operation_leave_inspection"
 
 ///|
@@ -343,9 +90,10 @@ pub fn NativeStoreOperationOriginal::enter_inspection_sql(
   library : Library,
   cleanup~ : Bool,
 ) -> Result[Unit, NativeSqliteIssue] {
+  guard self is Scoped(original, _) else { return Err(UnsupportedTarget) }
   match
     store_operation_enter_inspection_ffi(
-      self,
+      original,
       library,
       if cleanup {
         1
@@ -365,9 +113,10 @@ pub fn NativeStoreOperationOriginal::inspection_read_current(
   library : Library,
   cleanup~ : Bool,
 ) -> Result[Unit, NativeSqliteIssue] {
+  guard self is Scoped(original, _) else { return Err(UnsupportedTarget) }
   match
     store_operation_inspection_read_current_ffi(
-      self,
+      original,
       library,
       if cleanup {
         1
@@ -384,7 +133,8 @@ pub fn NativeStoreOperationOriginal::inspection_read_current(
 pub fn NativeStoreOperationOriginal::leave_inspection_sql(
   self : NativeStoreOperationOriginal,
 ) -> Result[Unit, NativeSqliteIssue] {
-  match store_operation_leave_inspection_ffi(self) {
+  guard self is Scoped(original, _) else { return Err(UnsupportedTarget) }
+  match store_operation_leave_inspection_ffi(original) {
     0 => Ok(())
     code => Err(OperationRoutingAfter(None, code))
   }
@@ -415,6 +165,9 @@ pub fn Library::open_original_local_store_database_with_custody(
   if max_body_bytes < 0L {
     return Err({ original_issue: InvalidLimit, database: None, })
   }
+  guard original is Scoped(original, _) else {
+    return Err({ original_issue: UnsupportedTarget, database: None, })
+  }
   let encoded = @utf8.encode(path)
   let database = Legacy(
     open_original_store_database_ffi(
@@ -440,7 +193,7 @@ extern "C" fn original_database_acquired_ffi(database : LegacyDatabase) -> Bool 
 
 ///|
 fn capture_original_database_open(
-  original : NativeStoreOperationOriginal,
+  original : @operation_ports.ScopedStoreOperation,
   database : Database,
 ) -> Result[Database, NativeSqliteOpenFailure] {
   let result = if original_database_acquired_ffi(database.legacy_handle()) {
@@ -470,7 +223,7 @@ fn capture_original_database_open(
 #borrow(library, original, path)
 extern "C" fn open_original_remote_database_ffi(
   library : Library,
-  original : NativeStoreOperationOriginal,
+  original : @operation_ports.ScopedStoreOperation,
   path : Bytes,
   length : Int32,
   max_body_bytes : Int64,
@@ -491,6 +244,9 @@ pub fn Library::open_original_remote_database_with_custody(
 ) -> Result[Database, NativeSqliteOpenFailure] {
   if max_body_bytes < 0L {
     return Err({ original_issue: InvalidLimit, database: None, })
+  }
+  guard original is Scoped(original, _) else {
+    return Err({ original_issue: UnsupportedTarget, database: None, })
   }
   let encoded = @utf8.encode(path)
   capture_original_database_open(
@@ -516,7 +272,7 @@ pub fn Library::open_original_remote_database_with_custody(
 ///|
 #borrow(original)
 extern "C" fn original_has_no_database_ffi(
-  original : NativeStoreOperationOriginal,
+  original : @operation_ports.ScopedStoreOperation,
 ) -> Bool = "actql_native_sqlite_store_operation_has_no_database"
 
 ///|
@@ -527,6 +283,7 @@ pub fn NativeSqliteOpenFailure::borrow_original_database_cleanup(
   self : NativeSqliteOpenFailure,
   original : NativeStoreOperationOriginal,
 ) -> Result[Database?, NativeSqliteIssue] {
+  guard original is Scoped(original, _) else { return Err(UnsupportedTarget) }
   match self.database {
     Some(database) =>
       if database_matches_store_operation_ffi(
@@ -547,25 +304,10 @@ pub fn NativeSqliteOpenFailure::borrow_original_database_cleanup(
 }
 
 ///|
-#borrow(original)
-extern "C" fn store_operation_enter_recovery_ffi(
-  original : NativeStoreOperationOriginal,
-) -> Int32 = "actql_native_sqlite_store_operation_enter_recovery"
-
-///|
-/// Healthy cleanup work retains normal currentness. A previous routing failure
-/// can only recover its own pending cleanup scope; it never restores normal use.
-pub fn NativeStoreOperationOriginal::enter_cleanup_work(
-  self : NativeStoreOperationOriginal,
-) -> Result[Unit, NativeSqliteIssue] {
-  store_operation_result(store_operation_enter_recovery_ffi(self))
-}
-
-///|
 #borrow(database, original)
 extern "C" fn database_matches_store_operation_ffi(
   database : LegacyDatabase,
-  original : NativeStoreOperationOriginal,
+  original : @operation_ports.ScopedStoreOperation,
 ) -> Bool = "actql_native_sqlite_database_matches_store_operation"
 
 ///|
@@ -573,6 +315,7 @@ fn Database::legacy_matches_original_store_operation(
   self : Database,
   original : NativeStoreOperationOriginal,
 ) -> Bool {
+  guard original is Scoped(original, _) else { return false }
   database_matches_store_operation_ffi(self.legacy_handle(), original)
 }
 
@@ -580,7 +323,7 @@ fn Database::legacy_matches_original_store_operation(
 #borrow(database, original)
 extern "C" fn bind_database_store_operation_ffi(
   database : LegacyDatabase,
-  original : NativeStoreOperationOriginal,
+  original : @operation_ports.ScopedStoreOperation,
 ) -> Int32 = "actql_native_sqlite_bind_database_store_operation"
 
 ///|
@@ -588,7 +331,17 @@ fn Database::legacy_bind_original_store_operation(
   self : Database,
   original : NativeStoreOperationOriginal,
 ) -> Result[Unit, NativeSqliteIssue] {
-  store_operation_result(
+  guard original is Scoped(original, _) else { return Err(UnsupportedTarget) }
+  scoped_store_reply(
     bind_database_store_operation_ffi(self.legacy_handle(), original),
   )
+}
+
+///|
+pub fn publication_construction_block_bound(
+  slots : Int32,
+  nodes : Int32,
+  bytes : Int32,
+) -> Int64 {
+  @scoped_operation.publication_construction_block_bound(slots, nodes, bytes)
 }

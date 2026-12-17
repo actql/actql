@@ -4,3 +4,8 @@ import {
   "actql/actql/platform_native/sqlite",
   "moonbitlang/core/env",
 } for "wbtest"
+
+import {
+  "actql/actql/platform_native/sqlite/scoped_operation",
+  "actql/actql/platform_native/sqlite/operation_ports",
+} for "wbtest"

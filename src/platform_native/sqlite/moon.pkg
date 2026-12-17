@@ -1,12 +1,8 @@
 supported_targets = "+js+wasm+native"
 
-#cfg(target="js")
-import {
-  "actql/actql/platform_native/sqlite/managed_ports",
-}
-
 import {
   "actql/actql/platform_native/sqlite/legacy_handle",
+  "actql/actql/platform_native/sqlite/operation_ports",
   "actql/actql/capacity_arithmetic" @arithmetic,
   "actql/actql/execution_relation" @execution,
   "actql/actql/sqlite_journal_batch" @batch,
@@ -18,6 +14,11 @@ import {
 import {
   "moonbitlang/core/env",
 } for "wbtest"
+
+#cfg(target="native")
+import {
+  "actql/actql/platform_native/sqlite/scoped_operation",
+}
 
 options(
   "native-stub": [ "sqlite_stub.c" ],
