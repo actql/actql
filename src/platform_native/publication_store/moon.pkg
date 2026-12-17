@@ -2,7 +2,6 @@ supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/client_local_host" @local,
-  "actql/actql/physical_resources" @resources,
   "actql/actql/checkpoint_runtime" @checkpoint,
   "actql/actql/remote_credential" @credential,
   "actql/actql/platform_native/http_client" @http,
@@ -44,6 +43,7 @@ import {
 #cfg(any(target="native", target="js"))
 import {
   "actql/actql/map_capacity",
+  "actql/actql/physical_resources" @resources,
 }
 
 options(
