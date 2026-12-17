@@ -21,6 +21,23 @@ pub(all) struct ClientWaitPorts[State, Cause] {
 }
 
 ///|
+/// Fallback observation interval when neither process owns a notification for
+/// the Run. The caller supplies the physical timer and releases its Read first.
+pub const CLIENT_WAIT_OBSERVATION_INTERVAL_MS : Int32 = 100
+
+///|
+/// Classify the physical interruption without changing the Run.
+pub fn[Cause] client_wait_interruption(
+  reason : String,
+) -> ClientWaitIssue[Cause] {
+  if reason == "TimeoutError" {
+    WaitTimeout
+  } else {
+    WaitAborted
+  }
+}
+
+///|
 /// Await the Host's publication hint, then use its normal status observation.
 /// Publication settlement alone does not authorize a returned state.
 pub async fn[State, Cause] client_wait_run(

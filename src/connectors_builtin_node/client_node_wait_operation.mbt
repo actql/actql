@@ -116,7 +116,7 @@ async fn[Value] wait_for_node_action(
         let interrupted = () => {
           node_wait_interruption(
             request,
-            name => Some(node_wait_stopped(name)),
+            name => Some(@publication_host.client_wait_interruption(name)),
             () => None,
           )
         }
@@ -172,27 +172,12 @@ async fn[Value] wait_for_node_action(
 }
 
 ///|
-// Existing Local wait's fallback interval for work in another process.
-const NODE_WAIT_OBSERVATION_INTERVAL_MS : Int32 = 100
-
-///|
 extern "js" fn node_wait_state_wire(state : NodeWaitState) -> String = "(state) => JSON.stringify(state)"
 
 ///|
 extern "js" fn node_wait_success(
   state : NodeWaitState,
 ) -> @node_journal.HostOperationOutcome = "(state) => ({state})"
-
-///|
-fn node_wait_stopped(
-  name : String,
-) -> @publication_host.ClientWaitIssue[@node_journal.HostError] {
-  if name == "TimeoutError" {
-    WaitTimeout
-  } else {
-    WaitAborted
-  }
-}
 
 ///|
 extern "js" fn node_wait_status(state : NodeWaitState) -> String = "(state) => state.status"
@@ -213,9 +198,11 @@ pub fn client_node_wait_run(
       @node_journal.HostError,
     ] = {
       interrupted: () => {
-        node_wait_interruption(request, name => Some(node_wait_stopped(name)), () => {
-          None
-        })
+        node_wait_interruption(
+          request,
+          name => Some(@publication_host.client_wait_interruption(name)),
+          () => None,
+        )
       },
       authorize: () => {
         wait_for_node_action(request, (done, refused) => {
@@ -239,9 +226,10 @@ pub fn client_node_wait_run(
       },
       await_change: () => {
         wait_for_node_action(request, (done, _) => {
-          let timer = wait_register_timer(NODE_WAIT_OBSERVATION_INTERVAL_MS, () => {
-            done(())
-          })
+          let timer = wait_register_timer(
+            @publication_host.CLIENT_WAIT_OBSERVATION_INTERVAL_MS,
+            () => done(()),
+          )
           Some(() => wait_cancel_timer(timer))
         })
       },

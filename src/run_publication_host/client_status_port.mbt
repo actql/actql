@@ -1,4 +1,38 @@
 ///|
+/// Present a retained Run state without treating a historical observation as
+/// current Result availability. Both CLI and SDK readers use this projection.
+pub fn client_status_journal_only_wire(wire : String) -> String? {
+  let state = @json.parse(wire) catch { _ => return None }
+  guard state is Object(fields) &&
+    fields.get("result_availability") is Some(Object(availability)) else {
+    return None
+  }
+  if availability.is_empty() {
+    return Some(wire)
+  }
+  let names : Array[String] = []
+  for name, observation in availability {
+    guard observation is Object(facts) else { return None }
+    facts["state"] = Json::string("unknown")
+    facts["reason"] = Json::string("verification_pending")
+    names.push(name)
+  }
+  names.sort_by(@canonical_value.compare_utf16)
+  fields["result_available"] = Json::boolean(false)
+  fields["next_action"] = {
+    "kind": "refresh_availability",
+    "results": Json::array(names.map(Json::string)),
+  }
+  try {
+    let writer = @encode.writer(65536, 8192, 32)
+    @encode.emit_json(state, writer)
+    Some(@encode.finish(writer))
+  } catch {
+    _ => None
+  }
+}
+
+///|
 /// Refusals and retained causes for the current status operation.
 pub(all) enum ClientStatusIssue[Cause] {
   StatusAccessDenied

@@ -34,6 +34,7 @@ pub(all) enum InstalledLocalRuntimeIssue {
   Journal(@installed_host.NativeLocalAdoptionCaptureIssue)
   Submission(InstalledLocalSubmissionIssue)
   SavedRead(InstalledLocalSavedReadIssue)
+  SavedState(@installed_host.NativeClientSavedRunStateIssue)
 }
 
 ///|

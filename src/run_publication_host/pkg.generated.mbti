@@ -102,6 +102,8 @@ pub const CLIENT_SOURCE_CAPTURE_RESERVATION_KEY_BYTES : Int32 = 36
 
 pub const CLIENT_SOURCE_CAPTURE_RESERVATION_NAMESPACE : String = "client_source_capture_reservations"
 
+pub const CLIENT_WAIT_OBSERVATION_INTERVAL_MS : Int32 = 100
+
 pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?
 
 pub fn admit_client_check_environment_from_wire(@check_environment.WireEnvironment, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile? : @numeric_reduction.Profile?, graph? : Bool) -> @program_check.CheckEnvironment?
@@ -2322,6 +2324,8 @@ pub fn client_static_source_pushdown(Int32, ArrayView[@check_environment.SourceP
 
 pub fn client_static_source_pushdown_wire(ClientStaticPureExplanationOriginal, ClientStaticSourcePushdown, Int32, Int32, Int32, Int32) -> Result[String, ClientStaticExplanationSourceIssue]
 
+pub fn client_status_journal_only_wire(String) -> String?
+
 pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(ClientOperationJournal[ClientStatusReadPurpose[Mark], ClientSavedStatusOriginal, Mark, Evidence, Attempt, Cause, ClientStatusIssue[Cause]], ClientStatusObservationPort[ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, (Mark, Mark) -> Bool, access? : ClientSavedStatusAccess) -> Result[String, ClientStatusIssue[Cause]] noraise
 
 pub fn client_structural_explanation_map_matches(ClientStructuralExplanationOriginal, ClientCompiledRun, PreparedClientProgram, @run_publication.RunEvidenceValue) -> Bool
@@ -2563,6 +2567,8 @@ pub fn client_values_submit_needs_first_preparation(Bool, Bool) -> Bool
 pub fn client_values_submit_observed(ClientValuesSubmitObservationPoint, String) -> ClientValuesSubmitObservationDisposition
 
 pub fn client_values_submit_original_disposition(String?, String?, Bool, String) -> ClientValuesSubmitOriginalDisposition
+
+pub fn[Cause] client_wait_interruption(String) -> ClientWaitIssue[Cause]
 
 pub async fn[State, Cause] client_wait_run(Result[String?, Unit], () -> Result[Int64?, Unit], ClientWaitPorts[State, Cause]) -> Result[State, ClientWaitIssue[Cause]]
 

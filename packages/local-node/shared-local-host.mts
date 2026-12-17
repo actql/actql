@@ -3,6 +3,7 @@ import {randomBytes} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {homedir} from 'node:os';
 import {resolve} from 'node:path';
+import {setTimeout as sleep} from 'node:timers/promises';
 import {ClientError} from '@actql/sdk';
 import {connectInProcess} from '@actql/sdk/host-port';
 
@@ -24,6 +25,9 @@ type HostPort = {
     compute: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBCompute']>): Promise<MoonResult<string>>;
   clientInstalledLocalLookupSubmission(lease: unknown, request: string, now: number): MoonResult<string, string>;
   clientInstalledLocalAttach(lease: unknown, request: string): MoonResult<string>;
+  clientInstalledLocalStatus(lease: unknown, request: string, now: number): MoonResult<string>;
+  clientInstalledLocalWait(lease: unknown, request: string, now: () => number, stopped: () => string,
+    delay: (milliseconds: number) => Promise<boolean>): Promise<MoonResult<string, string>>;
   clientInstalledLocalRead(lease: unknown, request: string,
     write: (bytes: Uint8Array) => Promise<boolean>, finish: () => Promise<boolean>,
     now: () => number, cancelled: () => boolean): Promise<MoonResult<void>>;
@@ -105,6 +109,19 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         if (operation === 'attach') {
           const reply = host.clientInstalledLocalAttach(lease, JSON.stringify(request));
           return JSON.parse(requireHostReply(reply, 'RunAccessDenied'));
+        }
+        if (operation === 'status') {
+          signal?.throwIfAborted();
+          const reply = host.clientInstalledLocalStatus(lease, JSON.stringify(request), Date.now());
+          return JSON.parse(requireHostReply(reply, 'RunStateObservationUnavailable'));
+        }
+        if (operation === 'wait') {
+          const pending = signal === undefined ? lifetime.signal : AbortSignal.any([signal, lifetime.signal]);
+          const reply = await host.clientInstalledLocalWait(lease, JSON.stringify(request), Date.now,
+            () => pending.aborted ? pending.reason?.name ?? 'AbortError' : '',
+            milliseconds => sleep(milliseconds, true, {signal: pending}).catch(() => false));
+          if (reply.$tag === 0) throw new ClientError(reply._0);
+          return JSON.parse(reply._0);
         }
         if (operation === 'read') {
           return authorizedLocalResultFrames(async (input, sink, deliverySignal) => {

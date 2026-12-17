@@ -44,34 +44,9 @@ fn local_command_status_selected(
 // A retained confirmation describes an earlier observation. Present the same
 // Journal Run and revision using the existing unverified availability reason.
 fn local_status_unverified_results(wire : String) -> String raise ClientStop {
-  let state = @json.parse(wire) catch {
-    _ => stop("LocalOriginalRunStateUnavailable")
-  }
-  guard state is Object(fields) &&
-    fields.get("result_availability") is Some(Object(availability)) else {
+  @run_host.client_status_journal_only_wire(wire).unwrap_or_else(() => {
     stop("LocalOriginalRunStateUnavailable")
-  }
-  let names : Array[String] = []
-  for name, observation in availability {
-    guard observation is Object(facts) else {
-      stop("LocalOriginalRunStateUnavailable")
-    }
-    facts["state"] = Json::string("unknown")
-    facts["reason"] = Json::string("verification_pending")
-    names.push(name)
-  }
-  if names.is_empty() {
-    return wire
-  }
-  names.sort_by(@canonical_value.compare_utf16)
-  fields["result_available"] = Json::boolean(false)
-  fields["next_action"] = Json::object(
-    Map([
-      ("kind", Json::string("refresh_availability")),
-      ("results", Json::array(names.map(Json::string))),
-    ]),
-  )
-  encode_request_json(state, 65536)
+  })
 }
 
 ///|
