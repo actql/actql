@@ -2598,8 +2598,6 @@ pub fn complete_original_whole_model_outcome(ClientWholeModelOutcomeRecorder, @e
 
 pub fn confirm_client_effect_first_start_step(ClientEffectFirstStartStep, ClientJournalPhysicalRow) -> Bool
 
-pub fn[E] confirm_client_effect_waiting_step(ClientEffectWaitingStep, (String, String) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Unit, E]
-
 pub fn confirm_client_local_journal_adoption(ClientLocalJournalAdoptionSelection, ClientJournalPhysicalRow?) -> Bool
 
 pub fn[E] confirm_client_local_node_values_first_write(ClientLocalNodeValuesFirstWrite, ClientSubmissionReferenceRecord, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Unit, E]

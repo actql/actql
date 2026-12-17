@@ -35,6 +35,26 @@ struct NativeLocalInstalledEffectReviewer {
 }
 
 ///|
+priv struct NativeLocalCheckpointReviewerSelection {
+  principal : String
+  connection : String
+  reviewer_id : String?
+  key_id : String?
+}
+
+///|
+fn NativeLocalInstalledEffectReviewer::matches_registration(
+  self : Self,
+  subject : NativeLocalCheckpointReviewerSelection,
+) -> Bool {
+  let reviewer = self.reviewer
+  reviewer.principal == subject.principal &&
+  reviewer.connection == subject.connection &&
+  !(subject.reviewer_id is Some(id) && id != reviewer.reviewer_id) &&
+  !(subject.key_id is Some(key) && key != reviewer.key_id)
+}
+
+///|
 /// Explicitly select one already-adopted original. No file means no Reviewer;
 /// issuer installation and submit permission never enable this registration.
 pub fn NativeLocalHostConnection::install_effect_reviewer(
@@ -321,8 +341,13 @@ fn NativeLocalEffectReviewerBinding::read_current(
   selected : @effect_resolution.NativeEffectReviewerSelection,
   key_id : String,
 ) -> @effect_resolution.NativeEffectReviewerRegistration? {
-  if selected != self.selected() ||
-    key_id != self.installed.reviewer.key_id ||
+  if selected.checkpoint_cid != self.original.checkpoint_cid ||
+    !self.installed.matches_registration({
+      principal: selected.principal_id,
+      connection: self.installed.reviewer.connection,
+      reviewer_id: None,
+      key_id: Some(key_id),
+    }) ||
     !self.installed.current() ||
     !self.original_current() {
     return None

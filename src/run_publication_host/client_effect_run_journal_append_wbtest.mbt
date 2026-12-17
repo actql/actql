@@ -940,6 +940,33 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     ("client_effect_custody", witness),
     ("client_checkpoint_id_index", cp_location),
   ]
+  let waiting_write = waiting_step.write_plan()
+  fn confirms_waiting(
+    rows : Array[(String, ClientJournalPhysicalRow)],
+  ) -> Bool {
+    waiting_write.matches_successor((table, key, revision, body) => {
+      inventory_read(rows, table, key) is Ok(Some(actual)) &&
+      actual.key == key &&
+      actual.revision == revision &&
+      actual.body == body
+    })
+  }
+  // A lost commit reply is unconfirmed when only the Run, witness and
+  // locator match. The pending-order row is part of the same original Write.
+  assert_false(confirms_waiting(actual_rows))
+  let pending = waiting_step.pending
+  let pending_row = inventory_row(pending.target.key, pending.body, revision=0L)
+  assert_true(
+    confirms_waiting(
+      actual_rows + [(pending.target.namespace_name, pending_row)],
+    ),
+  )
+  assert_false(
+    confirms_waiting(
+      actual_rows +
+      [(pending.target.namespace_name, { ..pending_row, revision: 1L, })],
+    ),
+  )
   for entry in successor {
     if entry.0 == CLIENT_TASK_MATERIAL_NAMESPACE {
       actual_rows.push(entry)

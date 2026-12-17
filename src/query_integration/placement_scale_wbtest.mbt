@@ -78,7 +78,7 @@ test "standard Host prepares bounded placement for twenty real module tasks" {
 test "default standard Host search executes a four-task chain and six-task fork and refuses excess offers" {
   let limits = @client_local_host.client_local_adaptive_search_limits()
   let profile = adaptive_profiles()[0]
-  for count in [4, 6, limits.max_offers / 2 + 1] {
+  for (count, limit_offers) in [(4, false), (6, false), (8, true)] {
     let linear = linear_compute_program(count)
     let text = if count == 6 {
       linear
@@ -115,35 +115,24 @@ test "default standard Host search executes a four-task chain and six-task fork 
       assert_eq(@strategy.graph_result_count(graph), 2)
     }
     let host = adaptive_host(run, search_registry())
-    if count <= 6 {
-      let previous = {
-        ..limits,
-        max_offers: 6,
-        max_strategies: 8,
-        max_revisions: 4,
-      }
-      assert_true(
-        @dbhost.configure_dispatch_estimates(
-          host,
-          Array::make(count, profile),
-          previous,
-        )
-        is Err(InvalidConfiguration),
-      )
-    }
-    let configured = @dbhost.configure_dispatch_estimates(
+    @dbhost.configure_dispatch_estimates(
       host,
       Array::make(count, profile),
-      limits,
-    )
-    if count > limits.max_offers / 2 {
-      assert_true(configured is Err(InvalidConfiguration))
+      if limit_offers {
+        { ..limits, max_offers: count - 1, }
+      } else {
+        limits
+      },
+    ).unwrap()
+    if limit_offers {
+      assert_true(
+        @dbhost.prepare_next_dispatch(host) is Err(Search(OfferLimit)),
+      )
       assert_eq(
         @resources.ledger_usage(@strategy.captured_dag_ledger(run)).attempts,
         0,
       )
     } else {
-      configured.unwrap()
       for expected in 1..<=count {
         let task = @dbhost.prepare_next_dispatch(host).unwrap().unwrap()
         assert_eq(@dbhost.dispatch_task(task), expected)

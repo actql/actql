@@ -1,65 +1,4 @@
 ///|
-// Existing Account/decision Owners only. The caller has already admitted the
-// original signed approval and owns its current claim; DATA supplied directly
-// to this private helper is not evidence of either fact.
-fn bind_saved_effect_target_authorization(
-  configuration : @authorization.AdmittedAccountConfiguration,
-  tuple : @authorization.AccessTuple,
-  preview_cid : String,
-  context_cid : String,
-  approval : @checkpoint.ResumedApproval,
-  reviewer_id : String,
-  required : Array[@checkpoint.CheckpointRequirement],
-) -> Result[
-  @authorization.DispatchAuthorization,
-  @authorization.DispatchBindingIssue,
-] {
-  if tuple.operation != "effect" ||
-    approval.reviewer_id != reviewer_id ||
-    !@checkpoint.checkpoint_requirements_valid(@checkpoint.EffectSet, required) {
-    return Err(@authorization.ForeignDecision)
-  }
-  let delegated_action = match
-    @authorization.evaluate_account(configuration, tuple) {
-    @authorization.Delegate(matched) => {
-      let request = match
-        @authorization.prepare_decision_request(
-          matched,
-          configuration_cid=configuration.configuration_cid(),
-          boundary=@authorization.EffectCommit,
-          subject_cid=preview_cid,
-          context_cid~,
-          answering_authorities=[reviewer_id],
-          required_claims=required.map(@checkpoint.checkpoint_requirement_token),
-        ) {
-        Ok(value) => value
-        Err(_) => return Err(@authorization.ForeignDecision)
-      }
-      match
-        @authorization.admit_host_answer(
-          request,
-          @authorization.Permit(
-            { subject: request.subject(), authority: approval.reviewer_id, },
-            approval.claims,
-          ),
-        ) {
-        Ok(value) => Some(value)
-        Err(_) => return Err(@authorization.ForeignDecision)
-      }
-    }
-    _ => None
-  }
-  @authorization.bind_dispatch_authorization(
-    configuration,
-    tuple,
-    @authorization.EffectCommit,
-    preview_cid,
-    context_cid,
-    delegated_action~,
-  )
-}
-
-///|
 /// Re-evaluate the actual target's Effect tuple and bind only this claim's
 /// original authenticated approval to its sealed Set/member. This is not a
 /// Provider capability: the caller still checks the SAME live row/claim fence
@@ -183,7 +122,7 @@ pub fn NativeLocalEffectResumeOriginal::authorize_saved_file_effect_in_original_
       resource: mapping.resource,
       operation: "effect",
     }
-    let bound = bind_saved_effect_target_authorization(
+    let bound = @host.bind_client_saved_effect_target_authorization(
       configuration,
       tuple,
       checkpoint.artifact.checkpoint.required_artifact_cid,

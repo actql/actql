@@ -632,6 +632,10 @@ pub(all) enum ResidentLocalEffectCaptureIssue {
   Result(ResidentEffectResultCaptureIssue)
 }
 
+type ResidentOpenedSourceInput
+pub fn ResidentOpenedSourceInput::close_acquisition(Self) -> Bool
+pub fn ResidentOpenedSourceInput::original_capture(Self, @physical_resources.Ledger) -> Result[(Int32, @execution_query.CapturedInputSource, @physical_resources.Holding), ResidentSourceComputeIssue]
+
 type ResidentOriginalEffectApprovalScope
 pub fn ResidentOriginalEffectApprovalScope::current_for(Self, @run_publication_host.ClientRequestIdentity, String, String) -> String?
 pub fn ResidentOriginalEffectApprovalScope::original_signing_subject_for(Self, @run_publication_host.ClientRequestIdentity, String, String) -> Result[(String, String), ResidentEffectReviewRetentionIssue]
@@ -670,6 +674,7 @@ pub(all) enum ResidentOutputIssue {
 }
 
 type ResidentPreparedSourceInputs
+pub fn ResidentPreparedSourceInputs::acquisition_task(Self, Int32, Int32, String, (String) -> Bool, observe? : (ResidentSourceComputeEvent) -> Bool) -> Result[ResidentSourceAcquisitionTask, ResidentSourceComputeIssue]
 pub fn ResidentPreparedSourceInputs::bind_original_run(Self, @client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity) -> Result[Self, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub struct ResidentRetainedConsumer {
@@ -786,6 +791,10 @@ pub struct ResidentSavedOutput {
 pub fn ResidentSavedOutput::is_current(Self) -> Bool
 pub fn ResidentSavedOutput::recover(Self, @publication_store.Store, @remote_transfer_journal.Journal, @http_client.Client, String, Int32) -> ResidentDelivery
 
+type ResidentSourceAcquisitionTask
+pub fn ResidentSourceAcquisitionTask::acquire(Self) -> Result[ResidentOpenedSourceInput, (ResidentSourceComputeIssue, () -> Bool)]
+pub async fn ResidentSourceAcquisitionTask::acquire_cooperative(Self) -> Result[ResidentOpenedSourceInput, (ResidentSourceComputeIssue, () -> Bool)] noraise
+
 type ResidentSourceCompute
 pub fn ResidentSourceCompute::bind_effect_preview_inputs(Self, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, @actql/actql/run_publication.PublicationContract, Int32, String, String, Array[@run_publication_host.ClientEffectLocalIdentity], @run_publication_host.ClientCapturedEffectPreviewLimits) -> Result[@physical_strategy_host.CapturedEffectPreviewInputs, @run_publication_host.ClientCapturedEffectPreviewIssue]
 pub fn ResidentSourceCompute::bind_effect_producer_artifact(Self, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody]) -> Result[@run_publication_host.ClientEffectProducerArtifact, @run_publication_host.ClientEffectTransferredArtifactIssue]
@@ -800,6 +809,7 @@ pub fn ResidentSourceCompute::effect_run(Self) -> @physical_strategy_host.Captur
 pub fn ResidentSourceCompute::effect_source_publication_invocation(Self, @run_publication_host.ClientEffectRunMaterials, @run_publication_host.ClientRequestIdentity, String, String, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32) -> Result[(ResidentSourcePublicationObservation, @actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract), ResidentEffectSourceInvocationIssue]
 pub fn ResidentSourceCompute::execute_task(Self, Int32) -> Result[@host_native.NativeStandardStrategyTaskCompletion, ResidentSourceComputeIssue]
 pub async fn ResidentSourceCompute::execute_task_cooperative(Self, Int32, async (Int64, @adapter.TransportColumnLimits, @host_native.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> @host_native.CooperativeComputeObservation noraise, () -> Bool) -> Result[@host_native.NativeStandardStrategyTaskCompletion, ResidentSourceComputeIssue] noraise
+pub fn ResidentSourceCompute::execution_graph(Self) -> @physical_strategy_host.CapturedDAG
 pub fn ResidentSourceCompute::install_execution_recorder(Self, (@physical_strategy_host.CapturedDAG) -> Bool) -> Bool
 pub fn ResidentSourceCompute::issue_effect_source_artifact(Self, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, String, String, Int32, Int32, Int32) -> Result[@actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectSourceArtifactIssue]
 pub fn ResidentSourceCompute::next_compute_task(Self) -> Result[Int32?, ResidentSourceComputeIssue]

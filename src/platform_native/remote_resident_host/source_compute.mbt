@@ -416,16 +416,15 @@ fn open_resident_source_compute_owned(
   }
   let opened : Array[ResidentOpenedSourceInput] = []
   for input in prepared_inputs.physical {
-    let (nonce, allowed, current) = prepared_inputs.acquisition_entry(
-      input, occurrence, observe, authorize_source,
-    )
-    let result = open_resident_physical_source_input(
+    let task = resident_source_acquisition_task(
       input,
       prepared_inputs.ledger,
-      nonce,
-      allowed,
-      current,
+      prepared_inputs.physical.length(),
+      occurrence,
+      observe,
+      authorize_source,
     )
+    let result = task.acquire()
     if prepared_inputs.retain_opened_source(opened, result) is Err(issue) {
       return Err(issue)
     }
@@ -437,14 +436,15 @@ fn open_resident_source_compute_owned(
 }
 
 ///|
-fn ResidentSourceAcquisition::acquisition_entry(
-  self : Self,
+fn resident_source_acquisition_task(
   input : ResidentPhysicalSourceInput,
+  ledger : @resources.Ledger,
+  source_count : Int32,
   occurrence : String,
   observe : ((ResidentSourceComputeEvent) -> Bool)?,
   authorize_source : ((String) -> Bool)?,
-) -> (String, () -> Bool, () -> Bool) {
-  let nonce = if self.physical.length() == 1 {
+) -> ResidentSourceAcquisitionTask {
+  let nonce = if source_count == 1 {
     occurrence
   } else {
     @sha.hex(@utf8.encode(occurrence + ":" + input.original.task.to_string()))
@@ -455,13 +455,44 @@ fn ResidentSourceAcquisition::acquisition_entry(
       None => true
     }
   }
-  let allowed = () => {
+  let may_open = () => {
     if observe is Some(record) && !record(AcquisitionEntered) {
       return false
     }
     current()
   }
-  (nonce, allowed, current)
+  { input, ledger, nonce, may_open, current, }
+}
+
+///|
+/// Prepare the existing operation for the original task selected by the DAG.
+/// The attempt belongs to the managed Run Ledger already bound to these inputs.
+pub fn ResidentPreparedSourceInputs::acquisition_task(
+  self : Self,
+  checked_slot : Int32,
+  original_task : Int32,
+  occurrence : String,
+  authorize_source : (String) -> Bool,
+  observe? : (ResidentSourceComputeEvent) -> Bool,
+) -> Result[ResidentSourceAcquisitionTask, ResidentSourceComputeIssue] {
+  guard self.ledger is Some(ledger) else { return Err(Unavailable) }
+  let graph = @host.prepared_client_graph(self.prepared)
+  guard @strategy.graph_task_original_index(graph, checked_slot) ==
+    Some(original_task) &&
+    self.inputs.get(checked_slot) is Some(input) &&
+    input.original.task == checked_slot else {
+    return Err(UnsupportedGraph)
+  }
+  Ok(
+    resident_source_acquisition_task(
+      input,
+      ledger,
+      self.inputs.length(),
+      occurrence,
+      observe,
+      Some(authorize_source),
+    ),
+  )
 }
 
 ///|
@@ -522,19 +553,15 @@ pub async fn open_cooperative_resident_source_compute(
   }
   let opened : Array[ResidentOpenedSourceInput] = []
   for input in acquisition.physical {
-    let (nonce, allowed, current) = acquisition.acquisition_entry(
+    let task = resident_source_acquisition_task(
       input,
+      acquisition.ledger,
+      acquisition.physical.length(),
       occurrence,
       observe,
       Some(authorize_source),
     )
-    let result = open_resident_cooperative_source_input(
-      input,
-      acquisition.ledger,
-      nonce,
-      allowed,
-      current,
-    )
+    let result = task.acquire_cooperative()
     if acquisition.retain_opened_source(opened, result) is Err(issue) {
       return Err(issue)
     }
@@ -558,7 +585,7 @@ fn close_resident_source_inputs(
   let mut closed = true
   for index = opened.length() - 1; index >= 0; index = index - 1 {
     let value = opened[index]
-    if !(value.close)() ||
+    if !value.close_acquisition() ||
       (
         release_from is Some(ledger) &&
         @resources.holding_available(ledger, value.holding) &&
@@ -603,13 +630,27 @@ fn finish_resident_source_acquisition(
       })
     }
   }
+  let captures = []
+  let holdings = []
+  for value in opened {
+    match value.original_capture(ledger) {
+      Ok((task, capture, holding)) => {
+        captures.push((task, capture))
+        holdings.push((task, holding))
+      }
+      Err(issue) =>
+        return reject_resident_source_compute(issue, () => {
+          close_resident_source_inputs(opened, release_from=Some(ledger))
+        })
+    }
+  }
   let owner = match
     open_resident_captured_compute(
       prepared,
       configuration,
-      opened.map(value => (value.evidence.task, value.evidence.source)),
+      captures,
       ledger,
-      opened.map(value => (value.evidence.task, value.holding)),
+      holdings,
       dispatch_preparation,
       estimates,
       close_sources,

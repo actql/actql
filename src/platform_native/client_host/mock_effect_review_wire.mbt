@@ -27,7 +27,7 @@ pub fn NativeClientMockModelWork::save_effect_review_in_original_read(
   max_nodes : Int32,
   max_depth : Int32,
   snapshots~ : Array[@publication.CapturedResultSnapshot] = [],
-) -> Result[Unit, NativeClientMockModelIssue] {
+) -> Result[@host.ClientCheckpointWaitingProjection, NativeClientMockModelIssue] {
   guard !self.closing &&
     !self.closed &&
     !self.advancing &&
@@ -107,7 +107,7 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
   max_nodes : Int32,
   max_depth : Int32,
   snapshots~ : Array[@publication.CapturedResultSnapshot] = [],
-) -> Result[Unit, NativeClientMockModelIssue] {
+) -> Result[@host.ClientCheckpointWaitingProjection, NativeClientMockModelIssue] {
   try {
     let definition = materials.run_definition
     if materials.request != Some(first.request) ||

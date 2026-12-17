@@ -49,26 +49,6 @@ priv enum ClientLocalSequenceOwner {
 ///|
 /// The same admitted invocation and request bind immutable sequence copies;
 /// no clock is read and no selected provider or physical capacity is issued.
-pub fn prepare_client_local_sequences_at_query_time(
-  prepared : @publication_host.PreparedClientProgram,
-  original : @publication_host.ClientQueryTimePreparation,
-  request : @publication_host.ClientRequestIdentity,
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-) -> Array[@execution.GeneratedSequence]? {
-  prepare_client_local_sequences_owned(
-    Pure(prepared),
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-    query_time=Some((original, request)),
-  ).to_option()
-}
-
-///|
 pub fn prepare_client_effect_local_sequences_at_query_time(
   prepared : @publication_host.PreparedClientEffectComputation,
   original : @publication_host.ClientQueryTimePreparation,

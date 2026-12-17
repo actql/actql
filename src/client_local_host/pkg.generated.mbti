@@ -1223,8 +1223,6 @@ pub fn prepare_client_keyed_local_join(@run_publication_host.PreparedClientProgr
 
 pub fn prepare_client_local_sequences(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?, task_count? : Int32?) -> Array[@execution_relation.GeneratedSequence]?
 
-pub fn prepare_client_local_sequences_at_query_time(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, ClientInstalledSequenceContracts, String, String?, String?) -> Array[@execution_relation.GeneratedSequence]?
-
 pub fn prepare_client_query_residual(@execution_query.QuerySequence, @execution_query.QueryReceipt, () -> Bool, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, Int32, Int32, max_name_bytes~ : Int32) -> Result[ClientQueryResidual, ClientQueryResidualIssue]
 
 pub fn prepare_client_resident_duckdb_acquisition(@query_planning.QueryRequirement, ClientInstalledDuckDBProfile, installed_planning? : (String, InstalledDuckDBPlanning)) -> Result[@host.CaptureConfiguration, ClientDuckDBAcquisitionIssue]
