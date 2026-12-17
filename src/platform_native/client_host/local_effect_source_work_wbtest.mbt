@@ -2,7 +2,6 @@
 // An original accepted Source-free Effect is intentional here. The real Host
 // must refuse unsupported acquisition without claiming a start. These cases
 // do not establish Source execution, approved Effect dispatch or CLI acceptance.
-#cfg(target="native")
 fn local_effect_source_authority_fixture(
   name : String,
   submit : Bool,
@@ -13,8 +12,9 @@ fn local_effect_source_authority_fixture(
   @host.ClientEffectAllowedRun,
   @publication.PublicationContract,
   Int64,
+  () -> Unit,
 ) raise {
-  let host = local_source_authority_fixture(name, submit, read)
+  let (host, release) = local_source_authority_fixture(name, submit, read)
   let scope = host
     .authority_scope_cid("operator", "cli", epoch_test_crypto())
     .unwrap()
@@ -55,11 +55,10 @@ fn local_effect_source_authority_fixture(
   guard journal.lookup(request, true) is Ok(Retained(record)) else {
     fail("original Effect Run missing")
   }
-  (host, request, allowed, definition, record.revision)
+  (host, request, allowed, definition, record.revision, release)
 }
 
 ///|
-#cfg(target="native")
 test "Native Local Effect Source preflight requires independent submit and Source read before claiming work" {
   for
     (submit, read, denied) in [
@@ -68,7 +67,7 @@ test "Native Local Effect Source preflight requires independent submit and Sourc
       (false, true, true),
       (true, true, false),
     ] {
-    let (host, request, allowed, definition, revision) = local_effect_source_authority_fixture(
+    let (host, request, allowed, definition, revision, release) = local_effect_source_authority_fixture(
       "local-effect-source-authority-" +
       submit.to_string() +
       "-" +
@@ -76,6 +75,7 @@ test "Native Local Effect Source preflight requires independent submit and Sourc
       submit,
       read,
     )
+    defer release()
     let result = host.check_effect_source_work(
       epoch_test_crypto(),
       "operator",
@@ -104,9 +104,10 @@ test "Native Local Effect Source preflight requires independent submit and Sourc
 ///|
 #cfg(target="native")
 test "Native Local Effect Source preflight refuses foreign caller Source and lost adoption custody" {
-  let (host, request, allowed, definition, revision) = local_effect_source_authority_fixture(
+  let (host, request, allowed, definition, revision, release) = local_effect_source_authority_fixture(
     "local-effect-source-foreign", true, true,
   )
+  defer release()
   for
     (principal, connection, source) in [
       ("other", "cli", "connector://crm/main/r#v"),

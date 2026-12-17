@@ -211,11 +211,12 @@ test "Native Local Values work never repeats a previously claimed physical start
 ///|
 test "Native Local Values uses current submit authority without borrowing Source read" {
   for (submit, expected) in [(true, true), (false, false)] {
-    let host = local_source_authority_fixture(
+    let (host, release) = local_source_authority_fixture(
       "values-authority-" + submit.to_string(),
       submit,
       false,
     )
+    defer release()
     let crypto = epoch_test_crypto()
     let scope = host.authority_scope_cid("operator", "cli", crypto).unwrap()
     let (request, _, _, _) = journal_test_run(

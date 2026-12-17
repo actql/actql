@@ -1,6 +1,6 @@
 ///|
-// Matching Native storage definitions, compile-only until a selected physical
-// run executes them. These never construct a started Work or authorize HTTP.
+// These cases use the Native private file projection and its stored generation.
+#cfg(target="native")
 fn local_installation_fixture(
   name : String,
   existing~ : Bool = false,
@@ -60,6 +60,7 @@ fn local_installation_fixture(
 ///|
 // Only the storage layer is exercised here. The public entry additionally
 // requires its real opaque original Work/target and current checked binding.
+#cfg(target="native")
 fn local_installation_test_original(
   host : NativeLocalHostConnection,
   file : NativeLocalSelectedFile,
@@ -125,6 +126,7 @@ test "Native installation setting is finite and cannot introduce grants or inven
 }
 
 ///|
+#cfg(target="native")
 test "Native installation append replay and reopen retain one exact original and reservation" {
   let name = "local-installation-reopen"
   let (host, file, provider, selection) = local_installation_fixture(name)
@@ -295,6 +297,7 @@ test "Native installation restore never bootstraps a missing original or reserva
 }
 
 ///|
+#cfg(target="native")
 test "Native installation original rejects altered bytes foreign Host and foreign selection" {
   let (host, file, provider, selection) = local_installation_fixture(
     "local-installation-auth",
@@ -369,6 +372,7 @@ test "Native installation original rejects altered bytes foreign Host and foreig
 }
 
 ///|
+#cfg(target="native")
 test "Native installation byte identical replacement refuses without replacing saved custody" {
   let (host, file, provider, selection) = local_installation_fixture(
     "local-installation-generation",
@@ -410,6 +414,7 @@ test "Native installation byte identical replacement refuses without replacing s
 }
 
 ///|
+#cfg(target="native")
 test "Native installation current denial at each append boundary rolls back original and capacity" {
   for deny_at in [0, 1, 2] {
     let (host, file, provider, selection) = local_installation_fixture(

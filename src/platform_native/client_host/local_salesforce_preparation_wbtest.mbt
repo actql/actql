@@ -52,6 +52,7 @@ test "Native preparation Provider selection preserves values without granting I/
 }
 
 ///|
+#cfg(target="native")
 fn local_preparation_account(submit : Bool, target_read : Bool) -> Bytes {
   let entries : Array[String] = []
   if submit {

@@ -1,11 +1,143 @@
 ///|
+#cfg(target="native")
+fn local_source_authority_test_roots() -> (
+  String,
+  NativeLocalAdoptionRootOpening,
+  NativeLocalAdoptionOpenFailure?,
+) {
+  (
+    @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap(),
+    LegacyPrivateRoots,
+    None,
+  )
+}
+
+///|
+#cfg(target="js")
+fn local_source_authority_test_roots() -> (
+  String,
+  NativeLocalAdoptionRootOpening,
+  NativeLocalAdoptionOpenFailure?,
+) {
+  product_staging_test_roots()
+}
+
+///|
+#cfg(target="native")
+fn open_local_source_authority_test_journal(
+  path : String,
+  name : String,
+  account : String,
+  crypto : @crypto.Library,
+  _root_opening : NativeLocalAdoptionRootOpening,
+) -> (NativeLocalHostConnection, () -> Unit) {
+  let host = begin_native_local_host_adoption(
+      path,
+      name + ".host",
+      path,
+      account,
+      "operator",
+      crypto,
+    )
+    .unwrap()
+    .open_journal(local_journal_test_library(), crypto, 100.0, 8, 8388608L)
+    .unwrap()
+  (host, () => ())
+}
+
+///|
+#cfg(target="js")
+fn open_local_source_authority_test_journal(
+  path : String,
+  _name : String,
+  account : String,
+  crypto : @crypto.Library,
+  root_opening : NativeLocalAdoptionRootOpening,
+) -> (NativeLocalHostConnection, () -> Unit) {
+  let mib = 1048576L
+  let limits = @local.client_local_preparation_initial_limits(
+    @local.client_local_resource_policy(),
+  ).unwrap()
+  let read_extent = 8L * mib
+  let (read_budget, read_limits) = @arena.installed_local_read_budget(
+    limits, read_extent,
+  )
+  let read_bytes = read_limits.retained_bytes + read_limits.execution_bytes
+  let journal_bytes = @arena.installed_local_journal_capacity()
+  let host_bytes = read_bytes + journal_bytes
+  let (host_limits, journal_limits) = @arena.installed_local_host_journal_limits(
+    host_bytes, journal_bytes,
+  )
+  let scoped = @arena.open_installed_arena_pinned_local_read(
+    "a".repeat(40),
+    Bytes::make(32, 1),
+    {
+      host_bytes,
+      host_limits,
+      host_control_bytes: mib,
+      journal_wal_bytes: 0L,
+      read_bytes,
+      read_limits,
+      read_budget,
+      journal_bytes,
+      journal_limits,
+      consumer_retained: mib,
+      consumer_execution: read_extent,
+    },
+  ).unwrap()
+  let (arena_host, read, resources) = scoped.originals().unwrap()
+  let adoption = prepare_local_existing_adoption_capture(
+    {
+      parent_path: path,
+      state_name: @host.client_local_journal_state_directory(),
+      source_path: path,
+      source_name: account,
+      account_id: "operator",
+      configuration_files: [],
+      managed_root_path: Some(
+        path + "/" + @host.client_local_publication_results_directory(),
+      ),
+    },
+    crypto,
+    root_opening,
+    existing_only=false,
+  ).unwrap()
+  guard adoption
+    .open(
+      canonical_journal=true,
+      journal_open=Some(@local_journal.open_host_journal),
+    )
+    .issue()
+    is None else {
+    abort("Source authority fixture could not adopt its Account")
+  }
+  let journal = adoption
+    .capture_journal_with_original_resources(
+      arena_host, resources, read, 100.0, 8, 8388608L,
+    )
+    .unwrap()
+  guard journal.open().issue() is None else {
+    abort("Source authority fixture could not open its fixed Journal")
+  }
+  (
+    journal.original_host().unwrap(),
+    () => {
+      guard adoption.close().issue() is None else {
+        abort("Source authority fixture could not release its Journal")
+      }
+      scoped.close().unwrap()
+    },
+  )
+}
+
+///|
 fn local_source_authority_fixture(
   name : String,
   submit : Bool,
   read : Bool,
-) -> NativeLocalHostConnection {
-  let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
-  let root = @filesystem.open_private_root(path).unwrap()
+) -> (NativeLocalHostConnection, () -> Unit) {
+  let (path, root_opening, custody) = local_source_authority_test_roots()
+  let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
   let entries : Array[String] = []
   // Account wire entries must ascend by entry_id: source-read before submit.
   if read {
@@ -31,23 +163,14 @@ fn local_source_authority_fixture(
   let writer = root.create_writer(name + ".stage", 4096L).unwrap()
   writer.append(body).unwrap()
   writer.seal(account).unwrap() |> ignore
-  begin_native_local_host_adoption(
+  root.close().unwrap()
+  open_local_source_authority_test_journal(
     path,
-    name + ".host",
-    path,
+    name,
     account,
-    "operator",
     epoch_test_crypto(),
+    root_opening,
   )
-  .unwrap()
-  .open_journal(
-    local_journal_test_library(),
-    epoch_test_crypto(),
-    100.0,
-    8,
-    8388608L,
-  )
-  .unwrap()
 }
 
 ///|
@@ -61,11 +184,12 @@ test "Native Local Source work requires independent submit and Source read permi
       (false, true, false),
       (true, true, true),
     ] {
-    let host = local_source_authority_fixture(
+    let (host, release) = local_source_authority_fixture(
       "local-source-authority-" + submit.to_string() + "-" + read.to_string(),
       submit,
       read,
     )
+    defer release()
     let scope = host.authority_scope_cid("operator", "cli", crypto).unwrap()
     assert_eq(
       native_local_source_authorized(
@@ -79,7 +203,10 @@ test "Native Local Source work requires independent submit and Source read permi
 
 ///|
 test "Native Local Source work refuses foreign caller scope Source and closed Host" {
-  let host = local_source_authority_fixture("local-source-foreign", true, true)
+  let (host, release) = local_source_authority_fixture(
+    "local-source-foreign", true, true,
+  )
+  defer release()
   let crypto = epoch_test_crypto()
   let scope = host.authority_scope_cid("operator", "cli", crypto).unwrap()
   assert_true(
@@ -123,9 +250,10 @@ test "Native Local Source work refuses foreign caller scope Source and closed Ho
 ///|
 #cfg(target="native")
 test "Native Local Source work rechecks original adoption custody after an earlier allow" {
-  let host = local_source_authority_fixture(
+  let (host, release) = local_source_authority_fixture(
     "local-source-lost-custody", true, true,
   )
+  defer release()
   let crypto = epoch_test_crypto()
   let scope = host.authority_scope_cid("operator", "cli", crypto).unwrap()
   assert_true(
