@@ -477,7 +477,12 @@ fn execute_native_resident_transaction(
   let attempt = @duckdb_driver.captured_duckdb_attempt(runtime.task)
   if binding.environment.database_closed {
     let settlement = dispose_native_strategy_task(runtime)
-    return Err({ primary: Physical(RuntimeState), rollback: None, settlement, })
+    return Err({
+      primary: Physical(RuntimeState),
+      rollback: None,
+      settlement,
+      cleanup: None,
+    })
   }
   runtime.physical_active = true
   match database.begin_transaction() {
@@ -489,6 +494,7 @@ fn execute_native_resident_transaction(
         primary: Physical(Runtime(issue)),
         rollback: None,
         settlement,
+        cleanup: None,
       })
     }
     Ok(_) => ()
@@ -632,7 +638,7 @@ fn execute_native_resident_transaction(
       binding.environment.unconfirmed = true
     }
     let settlement = dispose_native_strategy_task(runtime)
-    Err({ primary, rollback, settlement, })
+    Err({ primary, rollback, settlement, cleanup: None, })
   }
   if failure is Some(primary) {
     return end_failed(Physical(primary), rollback_task())
@@ -649,42 +655,23 @@ fn execute_native_resident_transaction(
   // Task completion is separate from the database lifetime: the committed
   // transaction ended this task's native work while the environment stays open.
   runtime.physical_active = false
-  runtime.authority.settled = Some(attempt)
-  let execution = @duckdb_driver.captured_duckdb_execution(runtime.task)
-  match @strategy.settle_task_execution(runtime.graph, execution, true) {
-    Err(issue) => {
-      let settlement = dispose_native_strategy_task(runtime)
-      return Err({ primary: Settlement(issue), rollback: None, settlement, })
-    }
-    Ok(_) => ()
-  }
-  match @strategy.confirm_captured_resident_output(runtime.graph, execution) {
-    Err(issue) => {
-      let settlement = dispose_native_strategy_task(runtime)
-      return Err({ primary: Strategy(issue), rollback: None, settlement, })
-    }
-    Ok(_) => ()
-  }
   match
-    @duckdb_driver.complete_captured_duckdb_task(runtime.graph, runtime.task) {
-    Err(issue) => {
-      let settlement = dispose_native_strategy_task(runtime)
-      return Err({ primary: Strategy(issue), rollback: None, settlement, })
-    }
-    Ok(_) => ()
-  }
-  let target = @duckdb.fixed_query_target(@duckdb.fixed_compute_query(plan))
-  guard @strategy.captured_task_output(
+    finish_native_strategy_task(
       runtime.graph,
       runtime.task_index,
-      target,
-    )
-    is Some(output) else {
-    let settlement = dispose_native_strategy_task(runtime)
-    return Err({ primary: MissingOutput, rollback: None, settlement, })
+      runtime.task,
+      runtime.authority,
+      resident_output=true,
+    ) {
+    Ok(output) => {
+      runtime.output = Some(output)
+      Ok(output)
+    }
+    Err(primary) => {
+      let settlement = dispose_native_strategy_task(runtime)
+      Err({ primary, rollback: None, settlement, cleanup: None, })
+    }
   }
-  runtime.output = Some(output)
-  Ok(output)
 }
 
 ///|
@@ -792,7 +779,14 @@ fn import_native_resident_table(
     if !confirmed || settlement is Some(_) {
       env.unsettled_transfers.push(transfer)
     }
-    Err(Execution({ primary: Physical(primary), rollback, settlement, }))
+    Err(
+      Execution({
+        primary: Physical(primary),
+        rollback,
+        settlement,
+        cleanup: None,
+      }),
+    )
   }
   // Statements are compiled only under the admitted reservation.
   let (batch_rows, batch_sql) = if rows == 0 {
@@ -993,6 +987,7 @@ fn import_native_resident_table(
           primary: Settlement(issue),
           rollback: None,
           settlement: Some(issue),
+          cleanup: None,
         }),
       )
     }

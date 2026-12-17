@@ -20,6 +20,7 @@ pub(all) enum NativeComputeExecutionIssue {
   ImportCells
   ParameterCount
   Runtime(@native_duckdb.NativeDuckDBIssue)
+  CooperativeTransport(String)
   Parameter(NativeParameterBindingIssue)
   Query(@duckdb.NativeQueryIssue)
   Fields(@duckdb.PhysicalFieldsIssue)

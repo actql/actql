@@ -17,7 +17,6 @@ struct NativeStandardStrategyRun {
   observe_phase : ((NativeStandardStrategyPhaseEvent) -> Unit)?
   performance_observation : NativePerformanceSession?
   resident_environments : Array[NativeResidentEnvironment]
-  cooperative_releases : Array[() -> Bool]
   mut cooperative_busy : Bool
   mut resident_fault : NativeResidentFault?
   mut resident_task_demand_bytes : Int64
@@ -84,7 +83,6 @@ pub(all) enum NativeStandardStrategyRunIssue {
   Closed
   InvalidSelection
   DuckDBUnavailable
-  CooperativeDuckDB
   Dispatch(@duckdb_standard_host.DispatchIssue)
   Database(@native_duckdb.NativeDuckDBIssue)
   DuckDB(NativeStrategyComputeRunIssue)
@@ -228,7 +226,6 @@ pub fn open_native_standard_strategy_run(
       unavailable_reason: None,
     }),
     resident_environments: [],
-    cooperative_releases: [],
     cooperative_busy: false,
     resident_fault: None,
     resident_task_demand_bytes: 0L,
@@ -748,13 +745,14 @@ pub fn close_native_standard_strategy_run(
   }
   let mut pending = false
   let mut first : NativeStrategyComputeCleanupIssue? = None
-  for index = run.cooperative_releases.length() - 1
-      index >= 0
-      index = index - 1 {
-    if run.cooperative_releases[index]() {
-      run.cooperative_releases.remove(index) |> ignore
-    } else {
+  // Cooperative connections are task-owned. Release them before closing
+  // the resident environments and task owners with native borrowers.
+  match close_native_strategy_compute_entries(run.runtimes, Some(true)) {
+    Ok(true) => ()
+    Ok(false) => pending = true
+    Err(issue) => {
       pending = true
+      first = Some(issue)
     }
   }
   // The Run's end is the only point at which a resident database stops.
@@ -805,8 +803,9 @@ pub fn close_native_standard_strategy_run(
     }
   }
   match
-    close_native_strategy_compute_run(
+    close_native_strategy_compute_entries(
       run.runtimes,
+      Some(false),
       observe_phase?=run.observe_phase,
     ) {
     Ok(true) => ()

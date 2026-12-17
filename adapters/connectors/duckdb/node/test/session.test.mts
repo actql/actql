@@ -5,8 +5,9 @@ import {tmpdir} from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { fork, type ChildProcess } from 'node:child_process';
-import { DuckDBInstance, DuckDBPreparedStatement, type DuckDBConnection } from '@duckdb/node-api';
+import { DuckDBInstance, DuckDBPreparedStatement, DuckDBConnection } from '@duckdb/node-api';
 import { authorizeLocalDatabase, withSourceDatabase, withComputeDatabase, DuckDBTransportError } from '../session.mjs';
+import {bindCooperativeDuckDBCompute} from '../cooperative-compute.mjs';
 import {type DuckDBCapacityRuntime, computePhysicalCapacity} from '../physical-capacity.mjs';
 import {physicalJsonScalarBytes} from '../physical-values.mjs';
 import {fixtureSourceAccess} from '../../../../host-node/authorization-fixture.mjs';
@@ -193,6 +194,31 @@ test('a receiver failure releases its unfinished streaming result before rollbac
     else assert(delivered > 0 && delivered < 5000);
   }
   assert.deepEqual(settled, [true, true]);
+});
+
+test('cooperative Compute retains the receiver and rollback failures through physical close', async t => {
+  const run = DuckDBConnection.prototype.run;
+  let rollbacks = 0;
+  t.mock.method(DuckDBConnection.prototype, 'run', function (this: DuckDBConnection,
+    ...args: Parameters<DuckDBConnection['run']>) {
+    if (args[0] === 'ROLLBACK') {
+      rollbacks++;
+      return Promise.reject(new Error('rollback failed'));
+    }
+    return Reflect.apply(run, this, args);
+  });
+  const bound = bindCooperativeDuckDBCompute(limits);
+  const observation = await bound(BigInt(limits.memoryBytes), 128, 4096, () => true, async begin => {
+    assert.equal(await begin(), true);
+    throw new Error('receiver refused the result');
+  }, () => true);
+  assert.equal(observation.completed, false);
+  assert.equal(observation.stopped, true);
+  assert.equal(observation.primary, 'receiver refused the result');
+  assert.equal(observation.rollback, 'rollback failed');
+  assert.match(observation.cleanup ?? '', /rollback failed/);
+  assert.equal(observation.release(), true);
+  assert.equal(rollbacks, 1);
 });
 
 test('reused INSERT keeps exact payloads and transfer charges without repeated preparation', async () => {
