@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 fn response_test_dispatch(
   name : String,
 ) -> (
@@ -40,6 +41,7 @@ fn response_test_value() -> @journal.NativeEffectSavedResponse {
 }
 
 ///|
+#cfg(target="native")
 test "Native original Effect response preserves exact bytes and original attempt across reopen" {
   let name = "client-effect-response-reopen"
   let (database, journal, request, locator, dispatch) = response_test_dispatch(
@@ -114,6 +116,7 @@ test "Native original Effect response preserves exact bytes and original attempt
 }
 
 ///|
+#cfg(target="native")
 test "Native saved response does not settle unknown or bypass cancellation and current disclosure" {
   let (database, journal, request, locator, dispatch) = response_test_dispatch(
     "client-effect-response-unknown",
@@ -224,6 +227,7 @@ test "Native response commit loss retains original dispatch and is resolved with
 }
 
 ///|
+#cfg(target="native")
 test "Native response refuses changed values foreign handles and bounded storage before committing" {
   let (database, journal, request, _, dispatch) = response_test_dispatch(
     "client-effect-response-refusals",
