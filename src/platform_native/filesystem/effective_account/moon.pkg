@@ -5,4 +5,6 @@ import {
   "moonbitlang/core/encoding/utf8",
 } for "test"
 
-options("native-stub": [ "effective_account_stub.c" ])
+options(
+  "native-stub": [ "effective_account_stub.c" ],
+)
