@@ -43,7 +43,8 @@ RUNTIME_ORIGINALS = {Path(path).name: identity for path, identity in STOCK_RUNTI
                      if path.startswith('lib/runtime/')}
 RUNTIME_NAMES = frozenset(Path(name).stem for name in RUNTIME_ORIGINALS)
 SQLITE_BINDING_ROOT = ROOT / 'packages/sqlite-binding'
-PINNED_SQLITE_STUB = Path('packages/sqlite-binding/vendor/sqlite/stub.c')
+PINNED_SQLITE_STUB = Path('.mooncakes/mizchi/sqlite/stub.c')
+PINNED_SQLITE_DEPENDENCY_PREPARATION = ROOT / 'scripts/pinned_sqlite_dependency.py'
 SQLITE_COMPONENT_ROOT = ROOT / 'packages/python-local-runtime/native/sqlite-component'
 PINNED_SQLITE_PACKAGES = frozenset(('actql/sqlite_binding', 'mizchi/sqlite',
                                     'moonbitlang/x/encoding', 'moonbitlang/x/unicode'))
@@ -756,6 +757,8 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
     for path, identity in stock_inputs.items():
         if original(moon_home / path) != {'path': str(moon_home / path), **identity}:
             raise ValueError('Selected stock runtime input changed: ' + path)
+    sqlite_head = runpy.run_path(str(PINNED_SQLITE_DEPENDENCY_PREPARATION))[
+        'prepare_pinned_sqlite_dependency'](ROOT, moon_home)
     destination.mkdir(parents=True, exist_ok=False)
     command_include = destination / 'component-include'
     command_include.mkdir()
@@ -811,11 +814,7 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
     if 'mizchi/sqlite' in built_packages:
         sqlite_gitlink = run(
             ['git', 'rev-parse', f'{source}:packages/sqlite-binding/vendor/sqlite'], capture=True).strip()
-        sqlite_head = run(
-            ['git', '-C', str(SQLITE_BINDING_ROOT / 'vendor/sqlite'), 'rev-parse', 'HEAD'], capture=True).strip()
-        sqlite_status = run(
-            ['git', '-C', str(SQLITE_BINDING_ROOT / 'vendor/sqlite'), 'status', '--porcelain'], capture=True)
-        if sqlite_head != sqlite_gitlink or sqlite_status.strip():
+        if sqlite_head != sqlite_gitlink:
             raise ValueError('Pinned Local Journal requires the selected clean SQLite fork')
         source_archive = os.environ.get('ACTQL_NATIVE_CLI_SQLITE_ARCHIVE')
         if not source_archive:
@@ -885,9 +884,11 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
         paths.update((
             SQLITE_BINDING_ROOT / 'moon.mod',
             SQLITE_BINDING_ROOT / 'vendor/sqlite/moon.mod',
+            PINNED_SQLITE_DEPENDENCY_PREPARATION,
+            ROOT / PINNED_SQLITE_STUB.parent / 'moon.mod',
         ))
     sqlite_modules = {
-        'mizchi/sqlite': SQLITE_BINDING_ROOT / 'vendor/sqlite',
+        'mizchi/sqlite': ROOT / PINNED_SQLITE_STUB.parent,
         'actql/sqlite_binding': SQLITE_BINDING_ROOT / 'src',
         'moonbitlang/x/encoding': ROOT / '.mooncakes/moonbitlang/x/encoding',
         'moonbitlang/x/unicode': ROOT / '.mooncakes/moonbitlang/x/unicode',
