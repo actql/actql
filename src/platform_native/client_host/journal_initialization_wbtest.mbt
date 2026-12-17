@@ -83,9 +83,7 @@ fn reject_nonempty_test_journal(
 
 ///|
 #cfg(target="native")
-fn open_test_checkpoint_locator_journal(
-  name : String,
-) -> (@sqlite.Database, () -> Unit) {
+fn open_test_backend_journal(name : String) -> (@sqlite.Database, () -> Unit) {
   (epoch_test_database(name), () => ())
 }
 
@@ -96,7 +94,7 @@ extern "js" fn create_test_pinned_journal_directory() -> String =
   #|   const fs = process.getBuiltinModule('node:fs');
   #|   const path = process.getBuiltinModule('node:path');
   #|   const os = process.getBuiltinModule('node:os');
-  #|   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'actql-checkpoint-locator-'));
+  #|   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'actql-client-journal-'));
   #|   fs.writeFileSync(path.join(dir, 'journal.sqlite3'), '', { flag: 'wx', mode: 0o600 });
   #|   return dir;
   #| }
@@ -131,9 +129,7 @@ fn prepare_test_pinned_journal_path() -> (String, () -> Unit) {
 
 ///|
 #cfg(target="js")
-fn open_test_checkpoint_locator_journal(
-  _name : String,
-) -> (@sqlite.Database, () -> Unit) {
+fn open_test_backend_journal(_name : String) -> (@sqlite.Database, () -> Unit) {
   let (path, cleanup) = prepare_test_pinned_journal_path()
   match @local_journal.open_host_journal(path, true, 65536L) {
     Ok(database) =>

@@ -147,8 +147,12 @@ test "original routed custody retains the same accepted Run and intent and rejec
 
 ///|
 test "original query routing refuses a different physical DB before invoking callbacks" {
-  let first = epoch_test_database("journal-query-owner")
-  let foreign = epoch_test_database("journal-query-foreign")
+  let (first, clean_first) = open_test_backend_journal("journal-query-owner")
+  defer clean_first()
+  let (foreign, clean_foreign) = open_test_backend_journal(
+    "journal-query-foreign",
+  )
+  defer clean_foreign()
   let calls : Array[String] = []
   let reads = journal_test_read_access(first, calls)
   assert_true(
@@ -346,8 +350,14 @@ test "routed transaction uncertainty fences the same physical DB without resetti
 
 ///|
 test "routed fence rejects foreign physical DB before either scalar callback" {
-  let database = epoch_test_database("journal-routed-fence-owner")
-  let foreign = epoch_test_database("journal-routed-fence-foreign")
+  let (database, clean_database) = open_test_backend_journal(
+    "journal-routed-fence-owner",
+  )
+  defer clean_database()
+  let (foreign, clean_foreign) = open_test_backend_journal(
+    "journal-routed-fence-foreign",
+  )
+  defer clean_foreign()
   let calls : Array[String] = []
   let reads = journal_test_read_access(database, calls)
   assert_true(client_journal_transaction_fenced(foreign, Some(reads)))

@@ -103,25 +103,34 @@ fn journal_test_operation_access(
 
 ///|
 test "Model journal cumulative reservation keeps entries settlements and rollback on one original" {
-  let host = policy_host_fixture("model-cumulative-census")
-  let foreign = epoch_test_database("model-cumulative-census-foreign")
+  let (database, clean_database) = open_test_backend_journal(
+    "model-cumulative-census",
+  )
+  defer clean_database()
+  let (foreign, clean_foreign) = open_test_backend_journal(
+    "model-cumulative-census-foreign",
+  )
+  defer clean_foreign()
+  initialize_native_client_run_journal(database).unwrap()
+  initialize_native_client_run_journal(foreign).unwrap()
+  let journal = open_native_client_run_journal(database, 8).unwrap()
   let calls : Array[String] = []
-  let access = journal_test_operation_access(host.database, calls)
+  let access = journal_test_operation_access(database, calls)
   let table = "client_model_call_originals"
   let key = "original-scope"
-  host.journal
+  journal
   .transaction_with_reads(
     () => {
       for bytes in [10L, 20L, 3L, 4L] {
         let previous = match
-          read_client_journal_capacity(host.database, table, key, access) {
+          read_client_journal_capacity(database, table, key, access) {
           Ok(value) => value
           Err(@sqlite.NotFound) => { reserved_bytes: 0L, reserved_objects: 0L, }
           Err(issue) => return Err(Physical(issue))
         }
         match
           grow_client_journal_capacity(
-            host.database,
+            database,
             table,
             key,
             previous,
@@ -136,14 +145,7 @@ test "Model journal cumulative reservation keeps entries settlements and rollbac
         }
       }
       reserve_client_journal_capacity(
-        host.database,
-        table,
-        "other-scope",
-        7L,
-        1L,
-        47L,
-        6L,
-        access,
+        database, table, "other-scope", 7L, 1L, 47L, 6L, access,
       )
       .map(_ => ())
       .map_err(issue => Physical(issue))
@@ -151,16 +153,16 @@ test "Model journal cumulative reservation keeps entries settlements and rollbac
     reads=Some(access.reads),
   )
   .unwrap()
-  let previous = read_client_journal_capacity(host.database, table, key, access).unwrap()
+  let previous = read_client_journal_capacity(database, table, key, access).unwrap()
   assert_eq(previous.reserved_bytes, 37L)
   assert_eq(previous.reserved_objects, 4L)
   // The new cumulative row fits individually, but not beside the other
   // original reservation. Failure AFTER exact replacement must roll back.
   assert_true(
-    host.journal.transaction_with_reads(
+    journal.transaction_with_reads(
       () => {
         grow_client_journal_capacity(
-          host.database,
+          database,
           table,
           key,
           previous,
@@ -175,16 +177,16 @@ test "Model journal cumulative reservation keeps entries settlements and rollbac
     )
     is Err(Physical(@sqlite.CapacityExceeded)),
   )
-  let retained = read_client_journal_capacity(host.database, table, key, access).unwrap()
+  let retained = read_client_journal_capacity(database, table, key, access).unwrap()
   assert_eq(retained.reserved_bytes, 37L)
   assert_eq(retained.reserved_objects, 4L)
-  assert_eq(host.database.capacity_usage(table).unwrap().reserved_bytes, 44L)
+  assert_eq(database.capacity_usage(table).unwrap().reserved_bytes, 44L)
   for selected in [key, "missing-scope"] {
     assert_true(
-      host.journal.transaction_with_reads(
+      journal.transaction_with_reads(
         () => {
           grow_client_journal_capacity(
-            host.database,
+            database,
             table,
             selected,
             { reserved_bytes: 36L, reserved_objects: 4L, },
@@ -216,10 +218,10 @@ test "Model journal cumulative reservation keeps entries settlements and rollbac
     is Err(@sqlite.Collision),
   )
   assert_eq(calls, [])
-  assert_eq(host.database.capacity_usage(table).unwrap().reserved_bytes, 44L)
+  assert_eq(database.capacity_usage(table).unwrap().reserved_bytes, 44L)
   assert_eq(foreign.capacity_usage(table).unwrap().reserved_bytes, 0L)
   foreign.close_checked().unwrap()
-  host.close().unwrap()
+  database.close_checked().unwrap()
 }
 
 ///|
@@ -281,8 +283,16 @@ test "Model journal cumulative reservation keeps lost commit acknowledgement Unk
 
 ///|
 test "Original Journal capacity routing keeps the transaction and refuses foreign databases" {
-  let database = epoch_test_database("journal-capacity-route")
-  let foreign = epoch_test_database("journal-capacity-route-foreign")
+  let (database, clean_database) = open_test_backend_journal(
+    "journal-capacity-route",
+  )
+  defer clean_database()
+  let (foreign, clean_foreign) = open_test_backend_journal(
+    "journal-capacity-route-foreign",
+  )
+  defer clean_foreign()
+  initialize_native_client_run_journal(database).unwrap()
+  initialize_native_client_run_journal(foreign).unwrap()
   let calls : Array[String] = []
   let access = journal_test_operation_access(database, calls)
   (access.reads.transaction)(JournalBegin).unwrap()

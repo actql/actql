@@ -1,6 +1,6 @@
 ///|
 test "checkpoint ID lookup uses one exact same-transaction original Run locator" {
-  let (database, clean_journal) = open_test_checkpoint_locator_journal(
+  let (database, clean_journal) = open_test_backend_journal(
     "checkpoint-id-original",
   )
   defer clean_journal()
@@ -96,7 +96,7 @@ test "checkpoint locator survives reopen and missing legacy index never backfill
 
 ///|
 test "checkpoint locator copied to another exact ID cannot select that Run" {
-  let (database, clean_journal) = open_test_checkpoint_locator_journal(
+  let (database, clean_journal) = open_test_backend_journal(
     "checkpoint-id-forged",
   )
   defer clean_journal()
@@ -135,7 +135,7 @@ test "checkpoint locator copied to another exact ID cannot select that Run" {
 
 ///|
 test "checkpoint locator collision refuses without replacing the original binding" {
-  let (database, clean_journal) = open_test_checkpoint_locator_journal(
+  let (database, clean_journal) = open_test_backend_journal(
     "checkpoint-id-collision",
   )
   defer clean_journal()
@@ -165,7 +165,7 @@ test "checkpoint locator collision refuses without replacing the original bindin
 
 ///|
 test "Journal rolls back the Run CAS and prior locator after checkpoint index collision" {
-  let (database, clean_journal) = open_test_checkpoint_locator_journal(
+  let (database, clean_journal) = open_test_backend_journal(
     "checkpoint-id-cas-rollback",
   )
   defer clean_journal()
@@ -314,7 +314,7 @@ test "Journal rolls back the Run CAS and prior locator after checkpoint index co
 
 ///|
 test "checkpoint locator exact reads use the same routed Database without index scan" {
-  let (database, clean_journal) = open_test_checkpoint_locator_journal(
+  let (database, clean_journal) = open_test_backend_journal(
     "checkpoint-id-routed-read",
   )
   defer clean_journal()
@@ -355,11 +355,11 @@ test "checkpoint locator exact reads use the same routed Database without index 
 
 ///|
 test "checkpoint locator removal refuses foreign routing before invoking a callback" {
-  let (database, clean_journal) = open_test_checkpoint_locator_journal(
+  let (database, clean_journal) = open_test_backend_journal(
     "checkpoint-id-routed-foreign",
   )
   defer clean_journal()
-  let (foreign, clean_foreign) = open_test_checkpoint_locator_journal(
+  let (foreign, clean_foreign) = open_test_backend_journal(
     "checkpoint-id-routed-foreign-other",
   )
   defer clean_foreign()
