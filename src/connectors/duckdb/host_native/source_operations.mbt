@@ -58,22 +58,12 @@ pub fn NativeSourceOperations::scan_broad(
   let result = settle_native_source_read(
     database,
     () => {
-      for kind in [@duckdb_host.Metadata, @duckdb_host.Rows] {
-        if !current() {
-          return Err(SourceNotCurrent)
-        }
-        let statement = match
-          @duckdb_host.broad_host_source_statement(run, kind) {
-          Ok(value) => value
-          Err(issue) => return Err(BroadRead(issue))
-        }
-        let receiver = prepare_source_receiver(Broad(run), kind, limits)
-        match execute_native_source_receipt(database, statement, receiver) {
-          Ok(_) => ()
-          Err(issue) => return Err(issue.source_failure())
-        }
-      }
-      Ok(())
+      execute_native_source_receipts(
+        database,
+        Broad(run, limits),
+        () => if current() { Ok(()) } else { Err(SourceNotCurrent) },
+        issue => issue.source_failure(),
+      )
     },
     issue => Read(Runtime(issue)),
   )
