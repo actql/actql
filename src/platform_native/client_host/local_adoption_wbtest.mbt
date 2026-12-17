@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 let local_selected_account : Bytes = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"operator\",\"entries\":[]}\r\n"
 
 ///|

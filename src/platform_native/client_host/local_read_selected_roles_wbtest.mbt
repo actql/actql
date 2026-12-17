@@ -1,6 +1,7 @@
 ///|
 // Physical definitions use the existing selected-file and journal Owners.
 // Compiler-only validation does not establish Native execution or public read.
+#cfg(target="native")
 fn selected_read_roles_fixture(
   name : String,
   existing~ : Bool = false,
