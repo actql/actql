@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {cp, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
-import {existsSync, lstatSync, readFileSync, realpathSync} from 'node:fs';
+import {copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync} from 'node:fs';
 import {isBuiltin} from 'node:module';
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -72,14 +72,35 @@ async function filesBelow(root: string) {
   return result.sort();
 }
 
+export function stageExternalComputeModuleOwners(repository: string, scratch: string) {
+  // Prepare places the pinned fork and its locked dependency in .mooncakes.
+  // Give each module its own root without changing its original metadata.
+  const binding = join(repository, 'packages/sqlite-binding');
+  const bindingRoot = join(scratch, 'sqlite-binding');
+  const sqliteRoot = join(scratch, 'pinned-sqlite');
+  const xRoot = join(scratch, 'moonbitlang-x');
+  mkdirSync(bindingRoot);
+  copyFileSync(join(binding, 'moon.mod'), join(bindingRoot, 'moon.mod'));
+  cpSync(join(binding, 'src'), join(bindingRoot, 'src'), {recursive: true});
+  cpSync(join(repository, '.mooncakes/mizchi/sqlite'), sqliteRoot, {recursive: true});
+  cpSync(join(repository, '.mooncakes/moonbitlang/x'), xRoot, {recursive: true});
+  return [
+    {namespace: 'actql/sqlite_binding', version: '0.0.1', root: bindingRoot},
+    {namespace: 'mizchi/sqlite', version: '0.3.2', root: sqliteRoot},
+    {namespace: 'moonbitlang/x', version: '0.5.10', root: xRoot},
+  ];
+}
+
 // Invoked by the Host fixture's normal npm prepack lifecycle.
-export async function buildExternalComputeFixture({coreRoot, connectorRoot, hostRoot, outputRoot}: {
+export async function buildExternalComputeFixture({coreRoot, connectorRoot, hostRoot, outputRoot, dependencies}: {
   coreRoot: string; connectorRoot: string; hostRoot: string; outputRoot: string;
+  dependencies: ReturnType<typeof stageExternalComputeModuleOwners>;
 }) {
   assert.equal(existsSync(outputRoot), false, 'compiler output starts empty');
   const inputs = resolveConnectorBuildInputs({target: 'js',
     modules: [
       {namespace: 'actql/actql', version: '0.0.1', root: coreRoot},
+      ...dependencies,
       {namespace: 'fixture/external_numeric', version: '0.0.1', root: connectorRoot},
       {namespace: 'fixture/compute_host', version: '0.0.1', root: hostRoot},
     ], host: 'fixture/compute_host',
@@ -203,9 +224,11 @@ async function acceptance() {
     connectorPack.path], buildDeps, environment);
   const connectorRoot = realpathSync(join(buildDeps, 'node_modules/@fixture/external-numeric'));
   assert.ok(inside(buildDeps, connectorRoot));
+  const dependencies = stageExternalComputeModuleOwners(repository, scratch.path);
   await writeFile(join(scratch.path, 'moon.work'), 'members = [\n' +
-    [coreRoot, connectorRoot, hostRoot].map(path => `  ${JSON.stringify(relative(scratch.path, path))},\n`).join('') + ']\n');
-  const options = {coreRoot, connectorRoot, hostRoot, outputRoot: join(scratch.path, 'compiled')};
+    [coreRoot, connectorRoot, hostRoot, ...dependencies.map(({root}) => root)]
+      .map(path => `  ${JSON.stringify(relative(scratch.path, path))},\n`).join('') + ']\n');
+  const options = {coreRoot, connectorRoot, hostRoot, outputRoot: join(scratch.path, 'compiled'), dependencies};
   await writeFile(join(hostRoot, 'build.mjs'),
     `import {buildExternalComputeFixture} from ${quote(join(coreRoot, 'scripts/test-packed-external-connector.mjs'))};\n` +
     `await buildExternalComputeFixture(${JSON.stringify(options)});\n`);

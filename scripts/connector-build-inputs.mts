@@ -85,9 +85,9 @@ function ownedPath(root: string, path: string, kind: 'file' | 'directory', optio
 
 function supportsJS(value: string | undefined, label: string) {
   if (value === undefined) return;
-  const targets = /^(?:js|wasm|wasm-gc|native)$/.test(value) ? [value]
-    : /^(?:\+(?:js|wasm|wasm-gc|native))+$/.test(value) ? value.slice(1).split('+') : [];
-  if (!targets.length || new Set(targets).size !== targets.length) {
+  const targets = (value.startsWith('+') ? value.slice(1) : value).split('+');
+  if (targets.some(target => !/^(?:js|wasm|wasm-gc|native)$/u.test(target)) ||
+      new Set(targets).size !== targets.length) {
     throw new Error(`Unsupported target metadata: ${label}`);
   }
   if (!targets.includes('js')) throw new Error(`Incompatible JS target: ${label}`);
@@ -122,7 +122,7 @@ function moduleMetadata(root: string) {
   const result: ModuleMetadata = {dependencies: {}};
   const fields = new Set(['name', 'version', 'source', 'supported_targets',
     'preferred_target', 'license', 'readme', 'repository', 'description']);
-  let reviewedEsm = false;
+  let reviewedEsm = false, seenKeywords = false;
   while (!input.done()) {
     if (input.peek('options')) {
       if (reviewedEsm || !input.takeReviewedModuleOption()) {
@@ -144,6 +144,15 @@ function moduleMetadata(root: string) {
         if (!input.peek('}')) input.take('symbol', ',');
       }
       input.take('symbol', '}');
+    } else if (key === 'keywords' && !seenKeywords) {
+      seenKeywords = true;
+      input.take('symbol', '=');
+      input.take('symbol', '[');
+      while (!input.peek(']')) {
+        input.take('string');
+        if (!input.peek(']')) input.take('symbol', ',');
+      }
+      input.take('symbol', ']');
     } else if (fields.has(key) && !Object.hasOwn(result, key)) {
       input.take('symbol', '=');
       result[key] = input.take('string');

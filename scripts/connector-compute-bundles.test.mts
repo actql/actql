@@ -7,6 +7,7 @@ import test from 'node:test';
 import {generateComputeAssembly, checkComputeAssembly} from './connector-compute-bundles.mjs';
 import type {UncheckedComputeManifest} from './connector-compute-bundles.mjs';
 import {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
+import {stageExternalComputeModuleOwners} from './test-packed-external-connector.mjs';
 
 const entry = (name: string) => ({name, manifest: JSON.parse(readFileSync(`src/connectors/${name}/connector-bundle.json`, 'utf8')).compute.moonbit as UncheckedComputeManifest});
 
@@ -19,6 +20,7 @@ test('the packed external Compute declaration supplies its original binding vali
   const buildInputs = resolveConnectorBuildInputs({target: 'js',
     modules: [
       {namespace: 'actql/actql', version: '0.0.1', root},
+      ...stageExternalComputeModuleOwners(root, external),
       {namespace: 'fixture/external_numeric', version: '0.0.1', root: join(external, 'external-numeric')},
       {namespace: 'fixture/compute_host', version: '0.0.1', root: join(external, 'compute-host')},
     ], host: 'fixture/compute_host',
