@@ -81,7 +81,29 @@ fn local_checkpoint_lookup_fixture(
   let host = checkpoint_lookup_host_fixture(name)
   let crypto = epoch_test_crypto()
   let scope = host.authority_scope_cid("operator", "cli", crypto).unwrap()
-  let epoch = host.epoch.issue_epoch(scope, true, 1000.0).unwrap()
+  let (reference, request, artifact) = seed_checkpoint_lookup_original(
+    host.journal,
+    host.epoch,
+    scope,
+    waiting~,
+    admitted~,
+  )
+  (host, reference, request, artifact)
+}
+
+///|
+fn seed_checkpoint_lookup_original(
+  journal : NativeClientRunJournal,
+  authority : NativeClientEpochAuthority,
+  scope : String,
+  waiting~ : Bool = true,
+  admitted~ : Bool = true,
+) -> (
+  NativeClientSubmissionReference,
+  @host.ClientRequestIdentity,
+  @checkpoint.SealedCheckpoint,
+) raise {
+  let epoch = authority.issue_epoch(scope, true, 1000.0).unwrap()
   let reference = prepare_native_client_submission_reference(
     epoch, "checkpoint-original-submit",
   ).unwrap()
@@ -103,21 +125,14 @@ fn local_checkpoint_lookup_fixture(
     "checkpoint-run",
     scope~,
   )
-  host.journal
-  .record_submitted_intent(host.epoch, reference, intent, scope, true, 1001.0)
+  journal
+  .record_submitted_intent(authority, reference, intent, scope, true, 1001.0)
   .unwrap()
   |> ignore
   if admitted {
-    host.journal
+    journal
     .accept_submitted_run(
-      host.epoch,
-      reference,
-      preparation,
-      request,
-      compiled,
-      definition,
-      scope,
-      true,
+      authority, reference, preparation, request, compiled, definition, scope, true,
       1002.0,
     )
     .unwrap()
@@ -125,17 +140,17 @@ fn local_checkpoint_lookup_fixture(
   }
   let artifact = checkpoint_test_artifact(definition)
   if waiting {
-    host.journal
+    journal
     .reserve_dispatch_with_operations(
       request,
       true,
-      operations=standalone_journal_access(host.journal.database),
+      operations=standalone_journal_access(journal.database),
     )
     .unwrap()
     |> ignore
-    assert_true(host.journal.claim_physical_start(request, true).unwrap())
-    let before = host.journal.retained(request).unwrap().unwrap()
-    host.journal.database
+    assert_true(journal.claim_physical_start(request, true).unwrap())
+    let before = journal.retained(request).unwrap().unwrap()
+    journal.database
     .insert(
       "test_checkpoint_artifacts",
       artifact.checkpoint_cid,
@@ -144,12 +159,12 @@ fn local_checkpoint_lookup_fixture(
     .unwrap()
     |> ignore
     let retained = @utf8.decode(
-      host.journal.database
+      journal.database
       .read("test_checkpoint_artifacts", artifact.checkpoint_cid)
       .unwrap().body,
     )
     let persisted = @checkpoint.confirm_checkpoint_persisted(artifact, retained).unwrap()
-    host.journal
+    journal
     .wait_checkpoint(
       request,
       compiled,
@@ -166,7 +181,36 @@ fn local_checkpoint_lookup_fixture(
     .unwrap()
     |> ignore
   }
-  (host, reference, request, artifact)
+  (reference, request, artifact)
+}
+
+///|
+// Shared SQLite fixture for tests that need the accepted Run without Host
+// authorization. It seeds the same acceptance and optional waiting writes.
+fn checkpoint_lookup_test_journal(
+  name : String,
+  waiting~ : Bool = true,
+  scope~ : String = "sha256:" + "a".repeat(64),
+) -> (
+  NativeClientRunJournal,
+  @host.ClientRequestIdentity,
+  @checkpoint.SealedCheckpoint,
+) raise {
+  let database = epoch_test_database(name)
+  let crypto = epoch_test_crypto()
+  initialize_native_client_epoch_authority(database, crypto).unwrap()
+  initialize_native_client_run_journal(database).unwrap()
+  seed_test_journal_counters(database, SubmittedIntent).unwrap()
+  let journal = open_native_client_run_journal(database, 8).unwrap()
+  let authority = open_native_client_epoch_authority(database, crypto, 100.0).unwrap()
+  let (_, request, artifact) = seed_checkpoint_lookup_original(
+    journal,
+    authority,
+    scope,
+    waiting~,
+  )
+  crypto.close_checked().unwrap()
+  (journal, request, artifact)
 }
 
 ///|

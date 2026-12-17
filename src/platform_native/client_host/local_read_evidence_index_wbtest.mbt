@@ -1,26 +1,25 @@
 ///|
-// Actual legacy SystemSQLite/explicit Crypto diagnostics. These do not supply
-// an operational Read/SQL pair, selected component or ordinary CLI artifact.
+// The schema observation needs the accepted Run and its Journal.
 test "read evidence schema is observed once in the original Journal snapshot" {
-  let (host, _, original, _, _) = read_evidence_fixture(
+  let (journal, original, _) = checkpoint_lookup_test_journal(
     "evidence-index-snapshot",
+    waiting=false,
   )
-  assert_eq(host.database.client_read_evidence_schema().unwrap(), 1)
+  assert_eq(journal.database.client_read_evidence_schema().unwrap(), 1)
   let calls : Array[String] = []
-  let access = journal_test_operation_access(host.database, calls)
+  let access = journal_test_operation_access(journal.database, calls)
   let wire = @host.client_request_identity_record_wire(original).unwrap()
-  let usage = host.journal
+  let usage = journal
     .transaction_with_reads(
       () => {
         for _ in 0..<2 {
-          match
-            host.journal.require_read_evidence_schema(reads=Some(access.reads)) {
+          match journal.require_read_evidence_schema(reads=Some(access.reads)) {
             Ok(_) => ()
             Err(issue) => return Err(issue)
           }
         }
         read_client_journal_evidence_usage(
-          host.database,
+          journal.database,
           wire,
           64L,
           65536L,
@@ -38,7 +37,7 @@ test "read evidence schema is observed once in the original Journal snapshot" {
       value.has_prefix("scan:") || value == "install read evidence schema"
     }),
   )
-  assert_eq(host.journal.observed_evidence_schema, None)
+  assert_eq(journal.observed_evidence_schema, None)
   let foreign = epoch_test_database("evidence-index-foreign")
   calls.clear()
   assert_true(
@@ -51,7 +50,7 @@ test "read evidence schema is observed once in the original Journal snapshot" {
   )
   assert_eq(calls, [])
   foreign.close_checked().unwrap()
-  host.close().unwrap()
+  journal.database.close_checked().unwrap()
 }
 
 ///|

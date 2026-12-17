@@ -8,18 +8,16 @@ fn reviewer_proof_same_row(
 }
 
 ///|
-// Matching Native definitions only until allocated. The real journal fixture
-// authenticates its rows; its explicit setup authority is transaction-test
-// scaffolding, not a test of Reviewer authorization or public Effect Approval.
+// The explicit setup authority seeds Journal rows for proof projection.
 test "Reviewer proof snapshot reads the exact original journal without changing its Run" {
-  let (host, _, request, artifact) = local_checkpoint_lookup_fixture(
+  let (journal, request, artifact) = checkpoint_lookup_test_journal(
     "reviewer-proof-snapshot-original",
   )
-  let before = host.database
+  let before = journal.database
     .read("client_runs", @host.client_request_scope_cid(request))
     .unwrap()
   let original = local_reviewer_proof_snapshot(
-    host.journal,
+    journal,
     request,
     artifact.checkpoint.run_definition_cid().unwrap(),
     artifact.checkpoint_cid,
@@ -29,24 +27,24 @@ test "Reviewer proof snapshot reads the exact original journal without changing 
   assert_false(original.cancellation_requested)
   assert_eq(original.reported_unknown_effect_count, 0)
   reviewer_proof_same_row(
-    host.database
+    journal.database
     .read("client_runs", @host.client_request_scope_cid(request))
     .unwrap(),
     before,
   )
   let repeated = local_reviewer_proof_snapshot(
-    host.journal,
+    journal,
     request,
     artifact.checkpoint.run_definition_cid().unwrap(),
     artifact.checkpoint_cid,
   ).unwrap()
   assert_true(repeated == original)
-  host.close().unwrap()
+  journal.database.close_checked().unwrap()
 }
 
 ///|
 test "Reviewer proof snapshot rejects foreign original Run Checkpoint and unknown request without repair" {
-  let (host, _, request, artifact) = local_checkpoint_lookup_fixture(
+  let (journal, request, artifact) = checkpoint_lookup_test_journal(
     "reviewer-proof-snapshot-foreign",
   )
   for
@@ -58,39 +56,40 @@ test "Reviewer proof snapshot rejects foreign original Run Checkpoint and unknow
       ),
     ] {
     assert_true(
-      local_reviewer_proof_snapshot(host.journal, request, run, checkpoint)
+      local_reviewer_proof_snapshot(journal, request, run, checkpoint)
       is Err(ForeignRun),
     )
   }
-  let (other, _, other_request, _) = local_checkpoint_lookup_fixture(
+  let (other, other_request, _) = checkpoint_lookup_test_journal(
     "reviewer-proof-snapshot-other",
+    scope="sha256:" + "b".repeat(64),
   )
-  // The foreign Host's authenticated row is not sought or copied here.
+  // The foreign Journal's authenticated row is not sought or copied here.
   assert_true(
     local_reviewer_proof_snapshot(
-      host.journal,
+      journal,
       other_request,
       artifact.checkpoint.run_definition_cid().unwrap(),
       artifact.checkpoint_cid,
     )
     is Err(CustodyLost),
   )
-  other.close().unwrap()
-  host.close().unwrap()
+  other.database.close_checked().unwrap()
+  journal.database.close_checked().unwrap()
 }
 
 ///|
 test "Reviewer proof snapshot missing waiting material does not create a Checkpoint" {
-  let (host, _, request, artifact) = local_checkpoint_lookup_fixture(
+  let (journal, request, artifact) = checkpoint_lookup_test_journal(
     "reviewer-proof-snapshot-missing",
     waiting=false,
   )
-  let before = host.database
+  let before = journal.database
     .read("client_runs", @host.client_request_scope_cid(request))
     .unwrap()
   assert_true(
     local_reviewer_proof_snapshot(
-      host.journal,
+      journal,
       request,
       artifact.checkpoint.run_definition_cid().unwrap(),
       artifact.checkpoint_cid,
@@ -98,35 +97,33 @@ test "Reviewer proof snapshot missing waiting material does not create a Checkpo
     is Err(Checkpoint(NeedsOriginalContinuation)),
   )
   reviewer_proof_same_row(
-    host.database
+    journal.database
     .read("client_runs", @host.client_request_scope_cid(request))
     .unwrap(),
     before,
   )
-  assert_true(
-    host.journal.retained(request).unwrap().unwrap().checkpoint is None,
-  )
-  host.close().unwrap()
+  assert_true(journal.retained(request).unwrap().unwrap().checkpoint is None)
+  journal.database.close_checked().unwrap()
 }
 
 ///|
 test "Reviewer proof snapshot preserves cancellation revision and uncertain Effect facts" {
-  let (host, _, request, artifact) = local_checkpoint_lookup_fixture(
+  let (journal, request, artifact) = checkpoint_lookup_test_journal(
     "reviewer-proof-snapshot-cancel",
   )
   let original = local_reviewer_proof_snapshot(
-    host.journal,
+    journal,
     request,
     artifact.checkpoint.run_definition_cid().unwrap(),
     artifact.checkpoint_cid,
   ).unwrap()
-  let before_cancel = host.journal.retained(request).unwrap().unwrap()
-  host.journal.accept_fixture_cancellation(before_cancel)
+  let before_cancel = journal.retained(request).unwrap().unwrap()
+  journal.accept_fixture_cancellation(before_cancel)
   // Independently stage the uncertain Effect metadata on the same Run.
   // The accepted cancellation is already retained with its original receipt.
-  host.journal
+  journal
   .transaction(() => {
-    let record = host.journal.retained(request).unwrap().unwrap()
+    let record = journal.retained(request).unwrap().unwrap()
     let checkpoint = record.checkpoint.unwrap()
     let changed : NativeClientRunRecord = {
       ..record,
@@ -137,7 +134,7 @@ test "Reviewer proof snapshot preserves cancellation revision and uncertain Effe
         settlement_only: false,
       }),
     }
-    guard host.journal.database
+    guard journal.database
       .compare_exchange(
         "client_runs",
         @host.client_request_scope_cid(request),
@@ -153,7 +150,7 @@ test "Reviewer proof snapshot preserves cancellation revision and uncertain Effe
   })
   .unwrap()
   let changed = local_reviewer_proof_snapshot(
-    host.journal,
+    journal,
     request,
     artifact.checkpoint.run_definition_cid().unwrap(),
     artifact.checkpoint_cid,
@@ -164,35 +161,30 @@ test "Reviewer proof snapshot preserves cancellation revision and uncertain Effe
   assert_eq(changed.reported_unknown_effect_count, 1)
   assert_false(changed.settlement_only)
   assert_true(changed != original)
-  host.close().unwrap()
+  journal.database.close_checked().unwrap()
 }
 
 ///|
-// Same real nominal journal originals. The operation slot is the existing
-// closed-command mechanism, not a Reviewer grant or normal funding fixture.
-fn reviewer_snapshot_closed_record_fixture(
-  name : String,
-) -> (
-  NativeLocalHostConnection,
-  @host.ClientRequestIdentity,
-  @checkpoint.SealedCheckpoint,
-) raise {
-  let (host, _, request, artifact) = local_checkpoint_lookup_fixture(name)
-  let original = host.journal
-    .transaction(() => host.journal.retained(request))
+// Retain the same original Run in the existing closed-command slot.
+fn retain_closed_reviewer_snapshot_original(
+  journal : NativeClientRunJournal,
+  request : @host.ClientRequestIdentity,
+) -> Unit {
+  let original = journal
+    .transaction(() => journal.retained(request))
     .unwrap()
     .unwrap()
-  host.journal.operation_active = true
-  host.journal.operation_record = Some(original)
-  (host, request, artifact)
+  journal.operation_active = true
+  journal.operation_record = Some(original)
 }
 
 ///|
 #cfg(target="native")
 test "closed Reviewer snapshot does not consume the next actual COMMIT failure" {
-  let (host, request, artifact) = reviewer_snapshot_closed_record_fixture(
+  let (host, _, request, artifact) = local_checkpoint_lookup_fixture(
     "reviewer-snapshot-closed-original",
   )
+  retain_closed_reviewer_snapshot_original(host.journal, request)
   client_test_fail_commit(host.database, 1)
   let snapshot = local_reviewer_proof_snapshot(
     host.journal,
@@ -216,9 +208,10 @@ test "closed Reviewer snapshot does not consume the next actual COMMIT failure" 
 ///|
 #cfg(target="native")
 test "invalidated closed Reviewer record still requires the original transaction ACK" {
-  let (host, request, artifact) = reviewer_snapshot_closed_record_fixture(
+  let (host, _, request, artifact) = local_checkpoint_lookup_fixture(
     "reviewer-snapshot-invalidated-original",
   )
+  retain_closed_reviewer_snapshot_original(host.journal, request)
   host.journal.invalidate_operation_record()
   client_test_fail_commit(host.database, 1)
   assert_true(
@@ -240,40 +233,41 @@ test "invalidated closed Reviewer record still requires the original transaction
 
 ///|
 test "closed Reviewer snapshot keeps foreign identity nested transaction and fence refusals" {
-  let (host, request, artifact) = reviewer_snapshot_closed_record_fixture(
+  let (journal, request, artifact) = checkpoint_lookup_test_journal(
     "reviewer-snapshot-closed-refusals",
   )
+  retain_closed_reviewer_snapshot_original(journal, request)
   assert_true(
     local_reviewer_proof_snapshot(
-      host.journal,
+      journal,
       request,
       "sha256:" + "f".repeat(64),
       artifact.checkpoint_cid,
     )
     is Err(ForeignRun),
   )
-  host.journal.transaction_active = true
+  journal.transaction_active = true
   assert_true(
     local_reviewer_proof_snapshot(
-      host.journal,
+      journal,
       request,
       artifact.checkpoint.run_definition_cid().unwrap(),
       artifact.checkpoint_cid,
     )
     is Err(Physical(@sqlite.Busy)),
   )
-  host.journal.transaction_active = false
-  host.journal.fenced = true
+  journal.transaction_active = false
+  journal.fenced = true
   assert_true(
     local_reviewer_proof_snapshot(
-      host.journal,
+      journal,
       request,
       artifact.checkpoint.run_definition_cid().unwrap(),
       artifact.checkpoint_cid,
     )
     is Err(Fenced),
   )
-  host.journal.operation_active = false
-  host.journal.invalidate_operation_record()
-  host.close().unwrap()
+  journal.operation_active = false
+  journal.invalidate_operation_record()
+  journal.database.close_checked().unwrap()
 }
