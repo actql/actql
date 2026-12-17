@@ -235,11 +235,14 @@ for (const target of ['js', 'wasm', 'native'] as const) {
     throw new Error(`Both independent connector cases were not executed on ${target}`);
   }
 }
-// The DuckDB operation bridge is imported before the Node test body runs.
-const duckdbBridge = 'connectors/duckdb/host_node';
+// The operation and authorization runtimes are imported before the test body.
+const nodeRuntimeOwners = ['connectors/duckdb/host_node', 'connectors_builtin_node'];
 const {stdout} = run('standard-node-runtime',
-  ['build', '--target', 'js', '--release', '--frozen', '--output-json', 'src/' + duckdbBridge]);
-stageNodeRuntime(duckdbBridge, linkedMoonJsSource(stdout, duckdbBridge), isolated);
+  ['build', '--target', 'js', '--release', '--frozen', '--output-json',
+    ...nodeRuntimeOwners.map(owner => 'src/' + owner)]);
+for (const owner of nodeRuntimeOwners) {
+  stageNodeRuntime(owner, linkedMoonJsSource(stdout, owner), isolated);
+}
 // Use the Local Node package output path. MoonBit owns the isolated root's _build/native.
 buildNodeDirectoryNative({root: isolated});
 tests.node = run('standard-node', ['--test', '--test-name-pattern=standard native and broad Node Hosts',
