@@ -1,15 +1,37 @@
 ///|
-#cfg(target="native")
-test "saved plan presentation is byte identical and refuses foreign scope before funding" {
-  let host = policy_host_fixture("saved-plan-presentation")
-  let crypto = epoch_test_crypto()
-  original_selection_fixture(host, "presentation-nonce", "presentation-run")
+fn saved_plan_presentation_fixture(
+  name : String,
+) -> NativeClientSavedRunPlan raise {
+  let (database, journal, authority, reference) = submitted_test_setup(name)
+  defer database.close_checked().unwrap()
+  let (intent, preparation, request, compiled, definition) = submitted_run_test_input(
+    reference, name,
+  )
+  let scope = @host.client_request_authority_scope_cid(request)
+  journal
+  .record_submitted_intent(authority, reference, intent, scope, true, 1001.0)
+  .unwrap()
   |> ignore
-  let saved = host
-    .lookup_submitted_run_plan_by_id(
-      crypto, "operator", "cli", "presentation-run",
-    )
-    .unwrap()
+  journal
+  .accept_submitted_run(
+    authority, reference, preparation, request, compiled, definition, scope, true,
+    1002.0,
+  )
+  .unwrap()
+  |> ignore
+  let retained = journal.retained(request).unwrap().unwrap()
+  let observed = retained.observation_original.unwrap()
+  let view = observed.observation.plan().unwrap().view
+  {
+    original: { reference, request, definition: retained.definition, scope, },
+    view,
+    execution_attempts: None,
+  }
+}
+
+///|
+test "saved plan presentation is byte identical and refuses foreign scope before funding" {
+  let saved = saved_plan_presentation_fixture("saved-plan-presentation")
   let scope = saved.original.scope
   let mut calls = 0
   let mut quoted = (0L, 0L, 0L)
@@ -36,7 +58,8 @@ test "saved plan presentation is byte identical and refuses foreign scope before
   let expected = @canonical.from_json(expected, 8192, 64, 65536, data_keys=true)
   assert_eq(actual, @canonical.stringify_value(expected, 65536, 8192, 64))
   assert_eq(calls, 1)
-  assert_true(quoted.0 > 0L && quoted.1 >= quoted.0 && quoted.2 > 0L)
+  assert_true(quoted.0 > 0L && quoted.1 >= quoted.0)
+  assert_true(test_matches_target_raw_placement(quoted.2))
   assert_true(
     native_saved_plan_reply(saved, "sha256:" + "f".repeat(64), reserve)
     is Err(ForeignRun),
@@ -53,23 +76,11 @@ test "saved plan presentation is byte identical and refuses foreign scope before
     actual,
   )
   assert_eq(calls, 2)
-  host.close().unwrap()
 }
 
 ///|
-#cfg(target="native")
 test "saved plan presentation reserves before emitting oversized private views and preserves refusal" {
-  let host = policy_host_fixture("saved-plan-presentation-large")
-  let crypto = epoch_test_crypto()
-  original_selection_fixture(
-    host, "presentation-large-nonce", "presentation-large-run",
-  )
-  |> ignore
-  let saved = host
-    .lookup_submitted_run_plan_by_id(
-      crypto, "operator", "cli", "presentation-large-run",
-    )
-    .unwrap()
+  let saved = saved_plan_presentation_fixture("saved-plan-presentation-large")
   // Whitebox geometry fixture only: production has no raw-wire holder factory.
   // This does not establish full large-plan provenance or cold admission.
   let saved = {
@@ -88,27 +99,20 @@ test "saved plan presentation reserves before emitting oversized private views a
     quoted = (r, e, raw)
     Ok(())
   }).unwrap()
-  assert_true(quoted.0 > 65536L && quoted.1 >= quoted.0 && quoted.2 > 65536L)
+  assert_true(quoted.0 > 65536L && quoted.1 >= quoted.0)
+  if @resources.has_managed_allocator_placement() {
+    assert_true(quoted.2 > 65536L)
+  } else {
+    assert_eq(quoted.2, 0L)
+  }
   assert_true(wire.has_prefix("{\"plan_view\":" + saved.view + ",\"run_ref\":"))
   guard @json.parse(wire) is Object(fields) else { fail("expected envelope") }
   assert_eq(fields.get("plan_view"), Some(@json.parse(saved.view)))
-  host.close().unwrap()
 }
 
 ///|
-#cfg(target="native")
 test "saved plan reference preserves canonical escaped Unicode run_namespace" {
-  let host = policy_host_fixture("saved-plan-presentation-unicode")
-  let crypto = epoch_test_crypto()
-  original_selection_fixture(
-    host, "presentation-unicode-nonce", "presentation-unicode-run",
-  )
-  |> ignore
-  let saved = host
-    .lookup_submitted_run_plan_by_id(
-      crypto, "operator", "cli", "presentation-unicode-run",
-    )
-    .unwrap()
+  let saved = saved_plan_presentation_fixture("saved-plan-presentation-unicode")
   guard @json.parse(
       @publication.publication_contract_json(saved.original.definition),
     )
@@ -144,5 +148,4 @@ test "saved plan reference preserves canonical escaped Unicode run_namespace" {
     data_keys=true,
   )
   assert_eq(wire, @canonical.stringify_value(expected, 65536, 8192, 64))
-  host.close().unwrap()
 }
