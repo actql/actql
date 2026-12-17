@@ -1,6 +1,7 @@
 ///|
 // Selected configuration bytes are captured DATA. Their selection cannot
 // initialize a Journal or turn changed current state into permission.
+#cfg(target="native")
 test "selected configuration data does not repeat current admission or authorize changed originals" {
   let name = "local-settings-data-original"
   let session = local_settings_fixture(name)
@@ -42,6 +43,7 @@ test "selected configuration data does not repeat current admission or authorize
 }
 
 ///|
+#cfg(target="native")
 test "selected configuration data preserves the original Reader refusal and cleanup" {
   let name = "local-settings-data-refused"
   let session = local_settings_fixture(name)
@@ -78,6 +80,7 @@ test "selected configuration data preserves the original Reader refusal and clea
 ///|
 // Run this case alone with existing Native diagnostics enabled. Slot 37 counts
 // actual source-validation attempts; captured DATA selections require zero.
+#cfg(target="native")
 test "configuration staging validates the unchanged original once" {
   let name = "local-settings-stage-once"
   let session = local_settings_fixture(name)
@@ -108,6 +111,7 @@ test "configuration staging validates the unchanged original once" {
 ///|
 // Existing legacy Library diagnostic. Slot 37 must remain one across the
 // trusted staging, SQLite bootstrap and retained-original opening steps.
+#cfg(target="native")
 test "journal opening validates the unchanged source once" {
   let name = "local-settings-open-once"
   let session = local_settings_fixture(name)
@@ -134,6 +138,7 @@ test "journal opening validates the unchanged source once" {
 ///|
 // A new public Host observation is a real entry, not a pure internal getter.
 // Slot 37 counts one opening admission and one fresh, refusing next entry.
+#cfg(target="native")
 test "next Host operation refuses a changed original after opening" {
   let name = "local-settings-next-operation"
   let session = local_settings_fixture(name)

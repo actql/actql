@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 test "initial issue metadata reuses the selected raw-file CID without digesting it again" {
   let name = "initial-metadata-cid"
   let session = local_settings_fixture(name)

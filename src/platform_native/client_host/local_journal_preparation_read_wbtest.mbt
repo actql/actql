@@ -1,6 +1,7 @@
 ///|
 // An ordinary legacy Library fixture cannot acquire the original Read route.
 // These are actual Journal/descriptor refusal tests, not a funded pair positive.
+#cfg(target="native")
 fn preparation_read_refusal_without_pair() -> (@sqlite.Library, @crypto.Library) raise {
   let capture = journal_capture_fixture("preparation-without-original-read")
   assert_eq(capture.open().issue_family(), 0)
@@ -165,6 +166,7 @@ fn preparation_read_refusal_without_pair() -> (@sqlite.Library, @crypto.Library)
 }
 
 ///|
+#cfg(target="native")
 fn preparation_read_scope_stop() -> (@sqlite.Library, @crypto.Library) raise {
   let capture = journal_capture_fixture("preparation-scope-stop")
   assert_eq(capture.open().issue_family(), 0)
@@ -224,6 +226,7 @@ fn preparation_read_scope_stop() -> (@sqlite.Library, @crypto.Library) raise {
 }
 
 ///|
+#cfg(target="native")
 test "preparation read refuses an ordinary Host before the callback or selected getters" {
   let (library, crypto) = preparation_read_refusal_without_pair()
   // Returning the helper's aliases cannot turn this legacy fixture into an
@@ -233,6 +236,7 @@ test "preparation read refuses an ordinary Host before the callback or selected 
 }
 
 ///|
+#cfg(target="native")
 test "finishing a captured scope fences new work without acknowledging original DB or lock retirement" {
   let (library, crypto) = preparation_read_scope_stop()
   assert_true(library.close_checked() is Err(Physical(_)))

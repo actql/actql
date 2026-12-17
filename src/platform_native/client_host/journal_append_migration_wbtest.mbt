@@ -324,6 +324,7 @@ test "legacy migration commit loss retains Unknown without publishing a format f
 }
 
 ///|
+#cfg(target="native")
 test "ordinary migration entry requires the actual current RunRead decision" {
   let host = local_journal_test_connection("append-migration-denied")
   assert_true(

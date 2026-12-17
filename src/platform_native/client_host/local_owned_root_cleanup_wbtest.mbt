@@ -41,6 +41,7 @@ test "installed owned Root descriptor cleanup extends the existing Host close wi
 }
 
 ///|
+#cfg(target="native")
 test "installed owned Root cleanup closes equal path distinct originals without closing a borrowed Root" {
   let (path, name, borrowed, _) = local_selected_source(
     "local-owned-root-managed",
@@ -125,6 +126,7 @@ test "installed owned Root cleanup preserves the same sticky Unknown and does no
 }
 
 ///|
+#cfg(target="native")
 test "installed owned Root descriptor ACK does not retire an already borrowed Reader" {
   let host = local_journal_test_connection("local-owned-root-reader")
   let reader = host.session.source_root

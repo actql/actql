@@ -20,6 +20,7 @@ fn adoption_open_refusal(
 }
 
 ///|
+#cfg(target="native")
 fn adoption_open_require_locked(parent : @filesystem.Root) -> Unit raise {
   match parent.acquire_lock_with_custody("local-adoption.lock") {
     Err(original) => {
@@ -85,6 +86,7 @@ test "existing-only adoption retains the actual rejected private Root without ad
 }
 
 ///|
+#cfg(target="native")
 test "existing-only adoption preserves foreign account refusal and the same opened source" {
   let (path, name, borrowed, _) = local_selected_source("open-custody-foreign")
   let failed = adoption_open_refusal(
@@ -114,6 +116,7 @@ test "existing-only adoption preserves foreign account refusal and the same open
 }
 
 ///|
+#cfg(target="native")
 test "existing-only missing Host retains source parent and exclusive lock without initialization" {
   let (path, name, borrowed, _) = local_selected_source("open-custody-missing")
   let failed = adoption_open_refusal(
@@ -152,6 +155,7 @@ test "existing-only missing Host retains source parent and exclusive lock withou
 }
 
 ///|
+#cfg(target="native")
 test "existing-only missing intent retains its opened child and never repairs original bytes" {
   let (path, name, borrowed, _) = local_selected_source("open-custody-empty")
   borrowed.create_directory("open-custody-empty.host").unwrap() |> ignore
@@ -184,6 +188,7 @@ test "existing-only missing intent retains its opened child and never repairs or
 }
 
 ///|
+#cfg(target="native")
 test "existing-only competing acquisition cleanup never releases the original session lock" {
   let (path, name, borrowed, _) = local_selected_source(
     "open-custody-contended",
@@ -221,6 +226,7 @@ test "existing-only competing acquisition cleanup never releases the original se
 }
 
 ///|
+#cfg(target="native")
 test "existing-only managed Root cleanup preserves equal-path distinct originals and borrowed Root" {
   let (path, name, borrowed, _) = local_selected_source("open-custody-managed")
   borrowed.create_directory("open-custody-managed.host").unwrap() |> ignore

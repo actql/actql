@@ -51,6 +51,7 @@ fn journal_test_bootstrap_access(
 }
 
 ///|
+#cfg(target="native")
 test "bootstrap routing retains one original epoch and transaction order" {
   let crypto = epoch_test_crypto()
   let session = local_journal_test_session("bootstrap-routed-original", crypto)
@@ -97,6 +98,7 @@ test "bootstrap routing retains one original epoch and transaction order" {
 }
 
 ///|
+#cfg(target="native")
 test "bootstrap routed late failure rolls back the same generated originals" {
   let crypto = epoch_test_crypto()
   let session = local_journal_test_session("bootstrap-routed-rollback", crypto)
@@ -132,6 +134,7 @@ test "bootstrap routed late failure rolls back the same generated originals" {
 }
 
 ///|
+#cfg(target="native")
 test "bootstrap name schema refusal rolls back its original genesis and catalogue" {
   let crypto = epoch_test_crypto()
   let session = local_journal_test_session(
