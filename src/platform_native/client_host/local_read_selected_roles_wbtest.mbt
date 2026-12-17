@@ -93,6 +93,7 @@ fn selected_read_roles_fixture(
 }
 
 ///|
+#cfg(target="native")
 fn check_selected_read_roles(
   name : String,
   accepted_policy : Bool,
@@ -307,6 +308,7 @@ fn check_selected_read_roles(
 }
 
 ///|
+#cfg(target="native")
 test "Native custom role groups restore each original read independently after reopen" {
   check_selected_read_roles("local-read-custom-roles", false)
 }
@@ -315,6 +317,7 @@ test "Native custom role groups restore each original read independently after r
 // This exercises actual accepted packets, selected-file generations, signed
 // Journal evidence and reopening at the private post-resolution boundary. The
 // authored Result metadata supplies no physical Store or delivery acceptance.
+#cfg(target="native")
 test "accepted Run role groups restore exact archived roots and reject foreign roles" {
   check_selected_read_roles("local-read-accepted-roles", true)
 }

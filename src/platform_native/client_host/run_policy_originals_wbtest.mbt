@@ -99,6 +99,7 @@ fn policy_host_fixture(
 // These source-free Programs have no contributing Source policy. Admit the
 // independently authored Result policy through the same checked Host entrance
 // as the publication-routing fixture, before binding the original Run.
+#cfg(target="native")
 fn policy_test_result_original(
   unselected : @host.ClientCompiledRun,
 ) -> (@host.ClientCompiledRun, String) {

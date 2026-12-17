@@ -5,10 +5,12 @@ let local_signing_account_key_wire : String =
   #|{"version":"actql-config/0.1","native":{"signing_key":{"enabled":true,"purpose":"host_attestation","principal":"host-signer","connection":"host-cli","resource":"key/host-attestation-2026","key_id":"host-attestation-2026","private_key_file":"host-attestation.pem","public_key_pem":"dummy-host-public-key","checkpoint_kinds":["effect_set"]}}}
 
 ///|
+#cfg(target="native")
 let local_signing_account_wire : String =
   #|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[{"entry_id":"original-host-key-sign","outcome":"allow","principal":{"any_of":["host-signer"]},"connection":{"any_of":["host-cli"]},"resource":{"any_of":["key/host-attestation-2026"]},"operation":{"any_of":["sign"]},"exclusions":[]}]}
 
 ///|
+#cfg(target="native")
 fn local_signing_account_fixture(
   name : String,
   key_wire~ : String = local_signing_account_key_wire,
@@ -28,6 +30,7 @@ fn local_signing_account_fixture(
 }
 
 ///|
+#cfg(target="native")
 test "Local Host key Account uses exact adopted resource sign and no read issue or submit substitute" {
   for operation in ["sign", "read", "write", "issue", "submit"] {
     let (host, file) = local_signing_account_fixture(
@@ -89,6 +92,7 @@ test "Local Host key Account uses exact adopted resource sign and no read issue 
 }
 
 ///|
+#cfg(target="native")
 test "Local signing Account has no automatic Reviewer registration or disabled activation" {
   for
     (name, wire) in [
@@ -124,6 +128,7 @@ test "Local signing Account has no automatic Reviewer registration or disabled a
 }
 
 ///|
+#cfg(target="native")
 test "Local Reviewer key Account retains independent registration resolve and original key selection" {
   let name = "signing-account-reviewer"
   let root = @filesystem.open_private_root(

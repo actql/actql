@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 fn product_test_parent(name : String) -> String {
   let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let root = @filesystem.open_private_root(path).unwrap()
@@ -118,6 +119,7 @@ test "SDK Product staging writes the selected originals into source once" {
 }
 
 ///|
+#cfg(target="native")
 test "product capture retains missing current Read refusal without legacy fallback" {
   let path = product_test_parent("product-scoped-refused-parent")
   let capture = prepare_native_local_product_configuration_capture_in_current_read_context(
@@ -149,6 +151,7 @@ test "product capture retains missing current Read refusal without legacy fallba
 }
 
 ///|
+#cfg(target="native")
 test "explicit initial adoption capture keeps missing scope failure in its original holder" {
   let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let capture = prepare_native_local_initial_adoption_capture_in_current_read_context(
