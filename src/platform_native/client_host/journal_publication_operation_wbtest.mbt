@@ -1,10 +1,38 @@
 ///|
-// Real Journal/SQLite and existing Account diagnostics. These callbacks trace
-// the deep operations; they are not an installed business/Read supplier.
 #cfg(target="native")
-test "Publication original routing preserves one policy packet and named read authority" {
+fn publication_policy_route_fixture(
+  _crypto : @crypto.Library,
+) -> (NativeLocalHostConnection, () -> Unit) {
   let host = policy_host_fixture("publication-original-route")
+  (host, () => host.close().unwrap())
+}
+
+///|
+#cfg(target="js")
+fn publication_policy_route_fixture(
+  crypto : @crypto.Library,
+) -> (NativeLocalHostConnection, () -> Unit) {
+  let name = "publication-original-route"
+  let (path, root_opening, custody) = local_source_authority_test_roots()
+  let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
+  let account = name + ".account.json"
+  let writer = root.create_writer(name + ".stage", 4096L).unwrap()
+  writer.append(policy_account_original).unwrap()
+  writer.seal(account).unwrap() |> ignore
+  root.close().unwrap()
+  open_local_source_authority_test_journal(
+    path, name, account, crypto, root_opening,
+  )
+}
+
+///|
+// Real Journal/SQLite and adopted Account. These callbacks capture the
+// operations performed by the shared writer and reader.
+test "Publication original routing preserves one policy packet and named read authority" {
   let crypto = epoch_test_crypto()
+  defer crypto.close_checked().unwrap()
+  let (host, release) = publication_policy_route_fixture(crypto)
+  defer release()
   let scope = host.authority_scope_cid("operator", "cli", crypto).unwrap()
   let (request, prepared, unselected_compiled, definition) = journal_test_run(
     "publication-original-request",
@@ -117,6 +145,4 @@ test "Publication original routing preserves one policy packet and named read au
     )
     is Err(AuthorizationDenied),
   )
-  host.close().unwrap()
-  crypto.close_checked().unwrap()
 }
