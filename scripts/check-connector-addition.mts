@@ -199,6 +199,7 @@ const snapshot = () => new Map<string, string>([...inventory(join(isolated, 'src
     'scripts/ar', ...nodeFixturePaths].map(path =>
     [path, hash(readFileSync(join(isolated, path)))] as const),
 ]);
+run('prepare-core-js', ['scripts/build-sdk-package.mjs', '--prepare-core-js'], process.execPath);
 const before = snapshot();
 writeFileSync(join(isolated,'common-before.json'),JSON.stringify(
   Object.fromEntries([...before].filter(([path]) => !allowed(path))),null,2)+'\n');

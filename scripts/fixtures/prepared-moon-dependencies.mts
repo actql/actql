@@ -8,11 +8,12 @@ export function stagePreparedMoonDependencies(repository: string, scratch: strin
   const bindingRoot = join(scratch, 'sqlite-binding');
   const sqliteRoot = cacheRoot ? join(cacheRoot, 'mizchi/sqlite') : join(scratch, 'pinned-sqlite');
   const xRoot = cacheRoot ? join(cacheRoot, 'moonbitlang/x') : join(scratch, 'moonbitlang-x');
+  const copyModule = {recursive: true, verbatimSymlinks: true};
   mkdirSync(bindingRoot);
   copyFileSync(join(binding, 'moon.mod'), join(bindingRoot, 'moon.mod'));
-  cpSync(join(binding, 'src'), join(bindingRoot, 'src'), {recursive: true});
-  cpSync(join(repository, '.mooncakes/mizchi/sqlite'), sqliteRoot, {recursive: true});
-  cpSync(join(repository, '.mooncakes/moonbitlang/x'), xRoot, {recursive: true});
+  cpSync(join(binding, 'src'), join(bindingRoot, 'src'), copyModule);
+  cpSync(join(repository, '.mooncakes/mizchi/sqlite'), sqliteRoot, copyModule);
+  cpSync(join(repository, '.mooncakes/moonbitlang/x'), xRoot, copyModule);
   return [
     {namespace: 'actql/sqlite_binding', version: '0.0.1', root: bindingRoot},
     {namespace: 'mizchi/sqlite', version: '0.3.2', root: sqliteRoot},
