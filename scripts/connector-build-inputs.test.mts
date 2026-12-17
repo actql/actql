@@ -778,6 +778,8 @@ test('duplicate installed source and Effect profiles are refused by the shared s
 test('selected packages preserve compiler-owned literal targets and refuse structural options', t => {
   const f = fixture(t);
   f.put(join(f.connector, 'src/driver/capacity_observation_stub.c'), '/* owned literal Native input; not compiled by this metadata control */\n');
+  f.put(join(f.connector, 'src/driver/managed_placement_stub.c'),
+    readFileSync(new URL('../src/physical_resources/managed_placement_stub.c', import.meta.url)));
   const path = join(f.connector, 'src/driver/moon.pkg');
   const original = readFileSync(path, 'utf8');
   for (const source of [
