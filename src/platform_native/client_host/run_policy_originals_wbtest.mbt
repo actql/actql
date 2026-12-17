@@ -1,7 +1,6 @@
 ///|
 // Native physical cases are defined independently of CLI output. These use
 // the installed declarative Account Owner, never a caller-supplied callback.
-#cfg(target="native")
 let policy_account_original : Bytes = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"operator\",\"entries\":[{\"entry_id\":\"explicit-policy-operations\",\"outcome\":\"allow\",\"principal\":{\"any_of\":[\"operator\"]},\"connection\":{\"any_of\":[\"cli\"]},\"resource\":{\"any_of\":[\"result/answer\",\"run\"]},\"operation\":{\"any_of\":[\"read\",\"submit\"]},\"exclusions\":[]}]}"
 
 ///|

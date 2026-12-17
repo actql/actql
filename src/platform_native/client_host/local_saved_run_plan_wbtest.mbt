@@ -48,8 +48,38 @@ test "saved Run plan reads first-admission bytes across reopen without starting 
 
 ///|
 #cfg(target="native")
+fn saved_plan_test_host(
+  name : String,
+  account_body : Bytes,
+) -> (NativeLocalHostConnection, () -> Unit) {
+  (policy_host_fixture(name, account_body~), () => ())
+}
+
+///|
+#cfg(target="js")
+fn saved_plan_test_host(
+  name : String,
+  account_body : Bytes,
+) -> (NativeLocalHostConnection, () -> Unit) {
+  let (path, root_opening, custody) = product_staging_test_roots(name~)
+  let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
+  local_adoption_write(root, "account.json", account_body).unwrap() |> ignore
+  root.close().unwrap()
+  open_local_source_authority_test_journal(
+    path,
+    name,
+    "account.json",
+    epoch_test_crypto(),
+    root_opening,
+  )
+}
+
+///|
 test "saved Run plan missing legacy evidence stays unavailable without repair or dispatch" {
-  let host = policy_host_fixture("saved-plan-legacy")
+  let (host, release) = saved_plan_test_host(
+    "saved-plan-legacy", policy_account_original,
+  )
+  defer release()
   let crypto = epoch_test_crypto()
   let (_, request, _) = original_selection_fixture(
     host,
@@ -81,16 +111,16 @@ test "saved Run plan missing legacy evidence stays unavailable without repair or
 }
 
 ///|
-#cfg(target="native")
 test "saved Run plan requires actual current RunRead and refuses a retired Host" {
   let body = @utf8.decode(policy_account_original).replace(
     old="[\"read\",\"submit\"]",
     new="[\"submit\"]",
   )
-  let host = policy_host_fixture(
+  let (host, release) = saved_plan_test_host(
     "saved-plan-denied",
-    account_body=@utf8.encode(body),
+    @utf8.encode(body),
   )
+  defer release()
   let crypto = epoch_test_crypto()
   original_selection_fixture(host, "denied-plan-nonce", "denied-plan-run")
   |> ignore
