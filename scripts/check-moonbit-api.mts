@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import type { SpawnSyncReturns } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertMoonJsArrayBoundaries, worktreeMoonJsArrayBoundaries } from './moon-js-array-boundaries.mjs';
 
@@ -19,38 +19,78 @@ export function normalizeOpaqueTypeBinders(text: string) {
     });
 }
 
-function withoutTargetOnlyPackages(root: string, report: string) {
-  const moduleText = readFileSync(join(root, 'moon.mod'), 'utf8');
-  const moduleName = /^name\s*=\s*"([^"]+)"/m.exec(moduleText)?.[1];
-  const sourceRoot = /^source\s*=\s*"([^"]+)"/m.exec(moduleText)?.[1] ?? 'src';
-  if (moduleName === undefined) return report;
+const backends = ['js', 'wasm', 'native'] as const;
+type Backend = typeof backends[number];
+
+function workspaceModuleManifests(root: string) {
+  const modules = [root];
+  const workspace = join(root, 'moon.work');
+  if (existsSync(workspace)) {
+    const members = /^members\s*=\s*\[([^\]]*)\]/m.exec(readFileSync(workspace, 'utf8'))?.[1] ?? '';
+    for (const entry of members.matchAll(/^\s*"([^"]+)"\s*,?\s*$/gm)) {
+      const member = resolve(root, entry[1]);
+      if (member !== root) modules.push(member);
+    }
+  }
+  return modules.flatMap(directory => {
+    const file = join(directory, 'moon.mod');
+    if (!existsSync(file)) return [];
+    const content = readFileSync(file, 'utf8');
+    const name = /^name\s*=\s*"([^"]+)"/m.exec(content)?.[1];
+    const source = /^source\s*=\s*"([^"]+)"/m.exec(content)?.[1] ?? 'src';
+    return name ? [{name, source: join(directory, source), content}] : [];
+  }).sort((left, right) => right.name.length - left.name.length);
+}
+
+function declaredTargets(manifest: string) {
+  const value = /^[ \t]*supported_targets[ \t]*=[ \t]*"([^"]+)"[ \t]*(?:\/\/[^\r\n]*)?$/m.exec(manifest)?.[1];
+  if (value === undefined) return undefined;
+  const targets = value.replace(/^\+/, '').split('+');
+  return targets.every(target => backends.includes(target as Backend)) ? targets as Backend[] : backends;
+}
+
+function withoutEquivalentInterfaces(root: string, report: string) {
+  const modules = workspaceModuleManifests(root);
   return report.replace(divergence, (block, packageName: string) => {
-    const prefix = `${moduleName}/`;
-    if (!packageName.startsWith(prefix)) return block;
-    const manifestPath = join(
-      root,
-      sourceRoot,
-      packageName.slice(prefix.length),
-      'moon.pkg',
-    );
+    const buildRoot = realpathSync(join(root, '_build'));
+    const module = modules.find(({name}) => packageName === name || packageName.startsWith(name + '/'));
+    if (!module) return block;
+    const manifestPath = join(module.source, packageName.slice(module.name.length), 'moon.pkg');
     if (!existsSync(manifestPath)) return block;
     const manifest = readFileSync(manifestPath, 'utf8');
-    // A package explicitly supporting just Native or Wasm has no canonical
-    // JS interface to compare. Keep every multi-target divergence required.
-    const targetOnly = /^[ \t]*supported_targets[ \t]*=[ \t]*"(?:native|wasm)"[ \t]*(?:\/\/[^\r\n]*)?$/m.test(manifest);
-    if (targetOnly) return '';
-    // Compare actual compiler projections, not diff text. No package/target
-    // allowlist: only provable opaque binder alpha-renaming can erase a report.
-    const relativePackage = packageName.slice(prefix.length);
-    const leaf = relativePackage.split('/').at(-1);
-    const projections = ['js', 'wasm', 'native'].map(target => join(
-      root, '_build', target, 'debug', 'check', relativePackage, `${leaf}.mbti`,
-    ));
-    if (projections.every(path => existsSync(path))) {
-      const normalized = projections.map(path => normalizeOpaqueTypeBinders(readFileSync(path, 'utf8')));
-      if (normalized.every(value => value === normalized[0])) return '';
+    const expected = declaredTargets(manifest) ?? declaredTargets(module.content) ?? backends;
+    const projections = new Map<Backend, string>();
+    let projectionSuffix: string[] = [];
+    for (const line of block.matchAll(/^(?:---|\+\+\+) (\S+) (Js|Wasm|Native) \((.+)\)$/gm)) {
+      if (line[1] !== packageName) return block;
+      const target = line[2].toLowerCase() as Backend;
+      if (line[3] === 'no generated interface') {
+        if (expected.includes(target)) return block;
+        continue;
+      }
+      const path = resolve(root, line[3]);
+      if (!expected.includes(target) || !existsSync(path)) return block;
+      const fromBuild = relative(buildRoot, realpathSync(path));
+      if (isAbsolute(fromBuild) || fromBuild.startsWith('..')) return block;
+      const [reportedTarget, ...suffix] = fromBuild.split(sep);
+      if (reportedTarget !== target || suffix.length === 0) return block;
+      if (projectionSuffix.length && projectionSuffix.join(sep) !== suffix.join(sep)) return block;
+      projectionSuffix = suffix;
+      const projection = normalizeOpaqueTypeBinders(readFileSync(path, 'utf8'));
+      if (projections.has(target) && projections.get(target) !== projection) return block;
+      projections.set(target, projection);
     }
-    return block;
+    if (projectionSuffix.length === 0) return block;
+    for (const target of expected) {
+      if (projections.has(target)) continue;
+      // The diff omits backends whose interface matches the canonical one.
+      const path = join(buildRoot, target, ...projectionSuffix);
+      if (!existsSync(path)) return block;
+      projections.set(target, normalizeOpaqueTypeBinders(readFileSync(path, 'utf8')));
+    }
+    // The compiler may choose a canonical target the package does not
+    // support. Compare the actual projections for every supported backend.
+    return new Set(projections.values()).size === 1 ? '' : block;
   });
 }
 
@@ -58,7 +98,7 @@ export function checkInterfaces(root: string) {
   const report = execFileSync('moon', ['info', '--target', 'js,wasm,native'], {
     cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
   });
-  const relevantReport = withoutTargetOnlyPackages(root, report);
+  const relevantReport = withoutEquivalentInterfaces(root, report);
   // Moon can report interface divergence with exit code zero.
   // The live-tool regression test must accompany toolchain upgrades.
   if (/^# Package .* (?:has diverging interfaces across backends:|has requested interfaces different from canonical backend)/m.test(relevantReport)) {

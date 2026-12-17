@@ -63,3 +63,22 @@ options(targets: { "owner_js.mbt": ["js"], "owner_other.mbt": ["not", "js"] })
     assert.throws(() => checkInterfaces(root), /Common-core interfaces differ across targets/);
   }
 });
+
+test('live compiler checks both supported interfaces of a workspace member', {timeout: 120_000}, t => {
+  const root = mkdtempSync(join(tmpdir(), 'actql-api-workspace-'));
+  t.after(() => rmSync(root, {recursive: true, force: true}));
+  const binding = join(root, 'binding');
+  mkdirSync(binding);
+  writeFileSync(join(root, 'moon.mod'), 'name = "actql/workspace-api-fixture"\nsupported_targets = "+js+wasm+native"\n');
+  writeFileSync(join(root, 'moon.work'), 'members = [\n  ".",\n  "./binding",\n]\n');
+  writeFileSync(join(root, '.gitignore'), '_build/\n');
+  writeFileSync(join(binding, 'moon.mod'), 'name = "actql/workspace-binding-fixture"\nsource = "src"\nsupported_targets = "native+js"\n');
+  const pkg = join(binding, 'src');
+  mkdirSync(pkg);
+  writeFileSync(join(pkg, 'moon.pkg'), 'supported_targets = "native+js"\n');
+  writeFileSync(join(pkg, 'api.mbt'), 'pub fn value() -> Int { 1 }\n');
+  execFileSync('git', ['init', '-q'], {cwd: root});
+  assert.doesNotThrow(() => checkInterfaces(root));
+  writeFileSync(join(pkg, 'native.mbt'), '#cfg(target="native")\npub fn changed() -> Int { 2 }\n');
+  assert.throws(() => checkInterfaces(root), /Common-core interfaces differ across targets/);
+});
