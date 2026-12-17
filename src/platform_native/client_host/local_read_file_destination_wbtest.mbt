@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 fn file_destination_fixture(
   name : String,
   maximum~ : Int32 = 64,
@@ -19,6 +20,7 @@ fn file_destination_fixture(
 }
 
 ///|
+#cfg(target="native")
 test "File destination acknowledges actual Writer and rechecks completed original bytes" {
   let destination = file_destination_fixture("complete")
   destination.open_parent().unwrap()
@@ -45,6 +47,7 @@ test "File destination acknowledges actual Writer and rechecks completed origina
 }
 
 ///|
+#cfg(target="native")
 test "File destination uses actual ordinary names without truncation or normalization" {
   let base = file_destination_fixture("ordinary")
   let name = "result " + "e\u{0301}é-data-".repeat(15) + ".json"
@@ -72,6 +75,7 @@ test "File destination uses actual ordinary names without truncation or normaliz
 }
 
 ///|
+#cfg(target="native")
 test "File destination never overwrites an existing final name" {
   let destination = file_destination_fixture("existing")
   destination.open_parent().unwrap()
@@ -86,6 +90,7 @@ test "File destination never overwrites an existing final name" {
 }
 
 ///|
+#cfg(target="native")
 test "File destination cancels only its unattempted staging original" {
   let destination = file_destination_fixture("cancel")
   destination.open_parent().unwrap()
@@ -98,6 +103,7 @@ test "File destination cancels only its unattempted staging original" {
 }
 
 ///|
+#cfg(target="native")
 test "File destination retains failed attempted output and refuses a replacement inode" {
   let partial = file_destination_fixture("partial", maximum=2)
   partial.open_parent().unwrap()
