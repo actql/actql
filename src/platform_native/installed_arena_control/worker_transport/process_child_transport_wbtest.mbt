@@ -3,18 +3,20 @@ fn installed_child_stop_and_finish(
   fixture : InstalledProcessFixture,
   process : InstalledArenaProcess,
 ) -> Unit raise {
-  fixture.host.restrict_process_transport(fixture.domain, process).unwrap()
-  fixture.host.return_process_transport(fixture.domain, process).unwrap()
+  restrict_process_transport(fixture.host, fixture.domain, process).unwrap()
+  return_process_transport(fixture.host, fixture.domain, process).unwrap()
   for index = 0; index < 200 && process.stop is None; index = index + 1 {
-    fixture.host.poll_process_stop(fixture.domain, process).unwrap() |> ignore
+    poll_process_stop(fixture.host, fixture.domain, process).unwrap() |> ignore
     if process.stop is None {
       assert_eq(process_test_sleep(1000), 0)
     }
   }
   assert_true(process.stop is Some(_))
   process.stop.unwrap().require_current(process.holder.unwrap()).unwrap()
-  fixture.host.retire_stopped_process(fixture.domain, process).unwrap()
-  assert_true(process.closed && fixture.domain.loan is Some(_))
+  retire_stopped_process(fixture.host, fixture.domain, process).unwrap()
+  assert_true(
+    process.loan.is_returned() && fixture.domain.has_worker_backing_loan(),
+  )
   installed_process_finish(fixture)
 }
 
@@ -28,16 +30,15 @@ test "installed child stop request retains the original region until separate ty
     )
     .original_process()
     .unwrap()
-  fixture.host
-  .prepare_process_child(
+  prepare_process_child(
+    fixture.host,
     fixture.domain,
     process,
     "/bin/sh",
     ["-c", "read command"],
     [],
-  )
-  .unwrap()
-  fixture.host.spawn_prepared_process_child(fixture.domain, process).unwrap()
+  ).unwrap()
+  spawn_prepared_process_child(fixture.host, fixture.domain, process).unwrap()
   let frame = process.frame.unwrap()
   let reply = operate_installed_arena_process_reply(
     fixture.host,
@@ -54,13 +55,15 @@ test "installed child stop request retains the original region until separate ty
   assert_true(physical_equal(frame, process.frame.unwrap()))
   assert_true(process.stop is None && process.region is Some(_))
   assert_false(
-    process.closed || process.holder_closed || process.channel_retired,
+    process.loan.is_returned() ||
+    process.holder_closed ||
+    process.channel_retired,
   )
-  assert_true(fixture.domain.loan is Some(_))
-  fixture.host.restrict_process_transport(fixture.domain, process).unwrap()
-  fixture.host.return_process_transport(fixture.domain, process).unwrap()
+  assert_true(fixture.domain.has_worker_backing_loan())
+  restrict_process_transport(fixture.host, fixture.domain, process).unwrap()
+  return_process_transport(fixture.host, fixture.domain, process).unwrap()
   for index = 0; index < 200 && process.stop is None; index = index + 1 {
-    fixture.host.poll_process_stop(fixture.domain, process).unwrap() |> ignore
+    poll_process_stop(fixture.host, fixture.domain, process).unwrap() |> ignore
     if process.stop is None {
       assert_eq(process_test_sleep(1000), 0)
     }
@@ -75,12 +78,14 @@ test "installed child stop request retains the original region until separate ty
   assert_eq(stopped_request.issue_family(), 0)
   assert_eq(stopped_request.stop_request_observation(), 0)
   assert_eq(stopped_request.stop_observation(), 0)
-  assert_true(process.region is Some(_) && !process.closed)
-  fixture.host.retire_stopped_process(fixture.domain, process).unwrap()
-  assert_true(process.closed && fixture.domain.loan is Some(_))
+  assert_true(process.region is Some(_) && !process.loan.is_returned())
+  retire_stopped_process(fixture.host, fixture.domain, process).unwrap()
+  assert_true(
+    process.loan.is_returned() && fixture.domain.has_worker_backing_loan(),
+  )
   installed_process_finish(fixture)
   assert_true(
-    fixture.host.request_process_child_stop(fixture.domain, process) is Err(_),
+    request_process_child_stop(fixture.host, fixture.domain, process) is Err(_),
   )
 }
 
@@ -96,20 +101,20 @@ test "installed child stop request refuses unstarted and foreign originals witho
     .unwrap()
   let other = prepared_host(64L * page_bytes_ffi())
   assert_true(
-    other.request_process_child_stop(fixture.domain, process)
+    request_process_child_stop(other, fixture.domain, process)
     is Err(
       @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal)),
     ),
   )
   assert_true(
-    fixture.host.request_process_child_stop(fixture.domain, process)
+    request_process_child_stop(fixture.host, fixture.domain, process)
     is Err(@bootstrap_worker.Process(@executor.InvalidConfiguration)),
   )
   assert_true(process.stop is None && process.region is Some(_))
-  assert_false(process.closing || process.closed)
-  fixture.host.restrict_process_transport(fixture.domain, process).unwrap()
-  fixture.host.return_process_transport(fixture.domain, process).unwrap()
-  fixture.host.close_prepared_process(fixture.domain, process).unwrap()
+  assert_false(process.closing || process.loan.is_returned())
+  restrict_process_transport(fixture.host, fixture.domain, process).unwrap()
+  return_process_transport(fixture.host, fixture.domain, process).unwrap()
+  close_prepared_process(fixture.host, fixture.domain, process).unwrap()
   installed_process_finish(fixture)
   other.try_close().unwrap()
 }
@@ -129,25 +134,25 @@ test "installed child uses the original captured backing on FD4 and the original
     "-c", "test -f /dev/fd/4 && test -r /dev/fd/4 && test -w /dev/fd/4 && test \"$LANG\" = C",
   ]
   let environment = [("LANG", "C")]
-  fixture.host
-  .prepare_process_child(
+  prepare_process_child(
+    fixture.host,
     fixture.domain,
     process,
     "/bin/sh",
     arguments,
     environment,
-  )
-  .unwrap()
+  ).unwrap()
   arguments[1] = "exit 9"
   environment[0] = ("LANG", "changed")
-  fixture.host.spawn_prepared_process_child(fixture.domain, process).unwrap()
+  spawn_prepared_process_child(fixture.host, fixture.domain, process).unwrap()
   assert_true(physical_equal(frame, process.frame.unwrap()))
   assert_eq(
     process.holder.unwrap().child().unwrap().wait(true).unwrap(),
     Some(@executor.Exited(0)),
   )
   assert_true(
-    fixture.host.spawn_prepared_process_child(fixture.domain, process) is Err(_),
+    spawn_prepared_process_child(fixture.host, fixture.domain, process)
+    is Err(_),
   )
   installed_child_stop_and_finish(fixture, process)
 }
@@ -162,29 +167,29 @@ test "installed child known failed spawn keeps its original descriptor snapshot 
     )
     .original_process()
     .unwrap()
-  fixture.host
-  .prepare_process_child(
+  prepare_process_child(
+    fixture.host,
     fixture.domain,
     process,
     fixture.path + "/absent",
     [],
     [],
-  )
-  .unwrap()
+  ).unwrap()
   assert_true(
-    fixture.host.spawn_prepared_process_child(fixture.domain, process)
+    spawn_prepared_process_child(fixture.host, fixture.domain, process)
     is Err(@bootstrap_worker.Process(@executor.SpawnFailed)),
   )
   assert_true(
     process.holder.unwrap().child() is Err(@executor.InvalidConfiguration),
   )
-  assert_true(process.stop is None && fixture.domain.loan is Some(_))
-  fixture.host.restrict_process_transport(fixture.domain, process).unwrap()
-  fixture.host.return_process_transport(fixture.domain, process).unwrap()
-  fixture.host.close_prepared_process(fixture.domain, process).unwrap()
-  assert_true(process.closed && process.stop is None)
+  assert_true(process.stop is None && fixture.domain.has_worker_backing_loan())
+  restrict_process_transport(fixture.host, fixture.domain, process).unwrap()
+  return_process_transport(fixture.host, fixture.domain, process).unwrap()
+  close_prepared_process(fixture.host, fixture.domain, process).unwrap()
+  assert_true(process.loan.is_returned() && process.stop is None)
   assert_true(
-    fixture.host.spawn_prepared_process_child(fixture.domain, process) is Err(_),
+    spawn_prepared_process_child(fixture.host, fixture.domain, process)
+    is Err(_),
   )
   installed_process_finish(fixture)
 }
@@ -199,32 +204,38 @@ test "installed child foreign and duplicate environment refusals preserve the sa
     )
     .original_process()
     .unwrap()
-  let descriptor = fixture.host
-    .process_backing_descriptor(fixture.domain, process)
-    .unwrap()
+  let descriptor = process_backing_descriptor(
+    fixture.host,
+    fixture.domain,
+    process,
+  ).unwrap()
   let other = prepared_host(64L * page_bytes_ffi())
   assert_true(
-    other.prepare_process_child(fixture.domain, process, "/bin/sh", [], [])
+    prepare_process_child(other, fixture.domain, process, "/bin/sh", [], [])
     is Err(
       @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal)),
     ),
   )
   assert_true(
-    fixture.host.prepare_process_child(fixture.domain, process, "/bin/sh", [], [
-      ("LANG", "C"),
-      ("LANG", "other"),
-    ])
+    prepare_process_child(
+      fixture.host,
+      fixture.domain,
+      process,
+      "/bin/sh",
+      [],
+      [("LANG", "C"), ("LANG", "other")],
+    )
     is Err(@bootstrap_worker.Process(@executor.InvalidConfiguration)),
   )
-  assert_false(process.closing || process.closed)
+  assert_false(process.closing || process.loan.is_returned())
   assert_eq(
-    fixture.host.process_backing_descriptor(fixture.domain, process),
+    process_backing_descriptor(fixture.host, fixture.domain, process),
     Ok(descriptor),
   )
   process.holder.unwrap().require_prepared().unwrap()
-  fixture.host.restrict_process_transport(fixture.domain, process).unwrap()
-  fixture.host.return_process_transport(fixture.domain, process).unwrap()
-  fixture.host.close_prepared_process(fixture.domain, process).unwrap()
+  restrict_process_transport(fixture.host, fixture.domain, process).unwrap()
+  return_process_transport(fixture.host, fixture.domain, process).unwrap()
+  close_prepared_process(fixture.host, fixture.domain, process).unwrap()
   installed_process_finish(fixture)
   other.try_close().unwrap()
 }

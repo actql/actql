@@ -1,0 +1,15 @@
+supported_targets = "native"
+
+import {
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/debug",
+  "actql/actql/platform_native/installed_arena_control" @arena,
+  "actql/actql/platform_native/host_bootstrap" @bootstrap,
+  "actql/actql/platform_native/host_bootstrap/worker_transport/owner" @bootstrap_worker,
+  "actql/actql/platform_native/executor_slot" @executor,
+  "actql/actql/physical_resources" @resources,
+}
+
+import {
+  "moonbitlang/core/env",
+} for "wbtest"

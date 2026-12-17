@@ -1,4 +1,26 @@
 ///|
+extern "C" fn page_bytes_ffi() -> Int64 = "actql_bootstrap_page_bytes"
+
+///|
+fn prepared_host(bytes : Int64) -> @arena.InstalledArenaHost {
+  @arena.prepare_installed_arena_host(
+    "0123456789012345678901234567890123456789",
+    Bytes::make(32, 17),
+    1L,
+    bytes,
+    {
+      planning_work: 20,
+      attempts: 8,
+      holdings: 4,
+      transfer_bytes: 30L,
+      retained_bytes: 0L,
+      execution_bytes: bytes,
+    },
+    65536L,
+  ).unwrap()
+}
+
+///|
 #borrow(path)
 extern "C" fn process_test_open(path : Bytes, flags : Int32) -> Int32 = "open"
 
@@ -13,8 +35,8 @@ extern "C" fn process_test_sleep(microseconds : Int32) -> Int32 = "usleep"
 
 ///|
 struct InstalledProcessFixture {
-  host : InstalledArenaHost
-  domain : InstalledArenaDomain
+  host : @arena.InstalledArenaHost
+  domain : @arena.InstalledArenaDomain
   descriptor : Int32
   path : String
 }
@@ -42,8 +64,8 @@ fn installed_process_fixture(label : String) -> InstalledProcessFixture raise {
       execution_bytes: 32L * page_bytes_ffi(),
     })
     .unwrap() {
-    PreparedDomain(domain) => domain
-    PendingDomain(_, _) =>
+    @arena.PreparedDomain(domain) => domain
+    @arena.PendingDomain(_, _) =>
       fail("fresh installed process domain preparation failed")
   }
   host.transfer_domain(domain).unwrap()
@@ -72,9 +94,9 @@ fn installed_process_prepare(
 ///|
 fn installed_process_finish(fixture : InstalledProcessFixture) -> Unit raise {
   fixture.host.close_domain_after_owner_ack(fixture.domain).unwrap()
-  assert_true(fixture.domain.worker_transport.process is None)
+  assert_true(!fixture.domain.has_worker_process())
   fixture.host.try_close().unwrap()
-  assert_true(fixture.host.closed)
+  assert_true(fixture.host.require_current() is Err(@bootstrap.Closing))
   assert_eq(process_test_close(fixture.descriptor), 0)
 }
 
@@ -96,7 +118,7 @@ test "installed process registers same holder frame and retains generic-domain r
     physical_equal(channel, process.channel.unwrap()),
   )
   let copied = process
-  fixture.host.require_process_current(fixture.domain, copied).unwrap()
+  ignore(require_process_current(fixture.host, fixture.domain, copied).unwrap())
   assert_true(fixture.host.require_domain_current(fixture.domain) is Err(_))
   let descriptors = operate_installed_arena_process_reply(
     fixture.host,
@@ -112,7 +134,8 @@ test "installed process registers same holder frame and retains generic-domain r
     fixture.host.close_domain_after_owner_ack(fixture.domain) is Err(_),
   )
   assert_true(
-    fixture.host.prepare_process(
+    prepare_process(
+      fixture.host,
       fixture.domain,
       fixture.path,
       fixture.descriptor,
@@ -122,20 +145,20 @@ test "installed process registers same holder frame and retains generic-domain r
     )
     is Err(_),
   )
-  fixture.host.restrict_process_transport(fixture.domain, process).unwrap()
-  fixture.host.return_process_transport(fixture.domain, process).unwrap()
-  fixture.host.close_prepared_process(fixture.domain, process).unwrap()
-  fixture.host.close_prepared_process(fixture.domain, process).unwrap()
+  restrict_process_transport(fixture.host, fixture.domain, process).unwrap()
+  return_process_transport(fixture.host, fixture.domain, process).unwrap()
+  close_prepared_process(fixture.host, fixture.domain, process).unwrap()
+  close_prepared_process(fixture.host, fixture.domain, process).unwrap()
   assert_true(
-    process.closed && fixture.domain.worker_transport.live_channel is None,
+    process.loan.is_returned() && !fixture.domain.has_worker_channel(),
   )
   assert_true(
-    fixture.domain.worker_transport.process is Some(_) &&
-    fixture.domain.loan is Some(_),
+    fixture.domain.has_worker_process() &&
+    fixture.domain.has_worker_backing_loan(),
   )
   installed_process_finish(fixture)
   assert_true(
-    fixture.host.require_process_current(fixture.domain, process) is Err(_),
+    require_process_current(fixture.host, fixture.domain, process) is Err(_),
   )
 }
 
@@ -150,21 +173,23 @@ test "installed process failed cleanup fences fresh work without inventing a sto
     .original_process()
     .unwrap()
   assert_true(
-    fixture.host.close_prepared_process(fixture.domain, process) is Err(_),
+    close_prepared_process(fixture.host, fixture.domain, process) is Err(_),
   )
-  assert_true(process.closing && !process.closed && process.stop is None)
   assert_true(
-    fixture.host.process_descriptors(fixture.domain, process) is Err(_),
+    process.closing && !process.loan.is_returned() && process.stop is None,
   )
-  assert_true(fixture.domain.loan is Some(_))
   assert_true(
-    fixture.host.retire_stopped_process(fixture.domain, process) is Err(_),
+    process_descriptors(fixture.host, fixture.domain, process) is Err(_),
+  )
+  assert_true(fixture.domain.has_worker_backing_loan())
+  assert_true(
+    retire_stopped_process(fixture.host, fixture.domain, process) is Err(_),
   )
   assert_true(process.stop is None)
-  fixture.host.restrict_process_transport(fixture.domain, process).unwrap()
-  fixture.host.return_process_transport(fixture.domain, process).unwrap()
-  fixture.host.close_prepared_process(fixture.domain, process).unwrap()
-  assert_true(process.closed)
+  restrict_process_transport(fixture.host, fixture.domain, process).unwrap()
+  return_process_transport(fixture.host, fixture.domain, process).unwrap()
+  close_prepared_process(fixture.host, fixture.domain, process).unwrap()
+  assert_true(process.loan.is_returned())
   installed_process_finish(fixture)
 }
 
@@ -183,8 +208,7 @@ test "installed process foreign target preserves immutable original custody and 
   )
   assert_eq(refused.issue_family(), 2)
   assert_true(
-    refused.original_process() is None &&
-    fixture.domain.worker_transport.process is None,
+    refused.original_process() is None && !fixture.domain.has_worker_process(),
   )
   assert_true(physical_equal(refused.original_host(), fixture.host))
   let process = installed_process_prepare(
@@ -202,10 +226,10 @@ test "installed process foreign target preserves immutable original custody and 
   )
   assert_eq(copied.issue_family(), 2)
   assert_true(physical_equal(copied.original_process().unwrap(), process))
-  assert_false(process.closing || process.closed)
-  fixture.host.restrict_process_transport(fixture.domain, process).unwrap()
-  fixture.host.return_process_transport(fixture.domain, process).unwrap()
-  fixture.host.close_prepared_process(fixture.domain, process).unwrap()
+  assert_false(process.closing || process.loan.is_returned())
+  restrict_process_transport(fixture.host, fixture.domain, process).unwrap()
+  return_process_transport(fixture.host, fixture.domain, process).unwrap()
+  close_prepared_process(fixture.host, fixture.domain, process).unwrap()
   installed_process_finish(fixture)
   other.try_close().unwrap()
 }
@@ -225,12 +249,14 @@ test "installed process insufficient original envelope keeps frame and unstarted
   assert_true(
     fixture.host.close_domain_after_owner_ack(fixture.domain) is Err(_),
   )
-  fixture.host.close_prepared_process(fixture.domain, process).unwrap()
+  close_prepared_process(fixture.host, fixture.domain, process).unwrap()
   assert_true(
-    process.closed && process.holder_closed && process.channel_retired,
+    process.loan.is_returned() &&
+    process.holder_closed &&
+    process.channel_retired,
   )
   assert_eq(reply.issue_family(), 11)
-  assert_true(fixture.domain.loan is Some(_))
+  assert_true(fixture.domain.has_worker_backing_loan())
   installed_process_finish(fixture)
 }
 
@@ -241,14 +267,11 @@ test "installed process bad region descriptor preserves original pending capture
   assert_eq(reply.issue_family(), 6)
   let process = reply.original_process().unwrap()
   assert_true(process.region is Some(_))
-  fixture.host.restrict_process_transport(fixture.domain, process).unwrap()
-  fixture.host.return_process_transport(fixture.domain, process).unwrap()
-  fixture.host.close_prepared_process(fixture.domain, process).unwrap()
+  restrict_process_transport(fixture.host, fixture.domain, process).unwrap()
+  return_process_transport(fixture.host, fixture.domain, process).unwrap()
+  close_prepared_process(fixture.host, fixture.domain, process).unwrap()
   assert_eq(reply.issue_family(), 6)
-  assert_true(
-    fixture.domain.worker_transport.process is Some(original) &&
-    physical_equal(original, process),
-  )
+  assert_true(fixture.domain.owns_worker_process(process.loan))
   installed_process_finish(fixture)
 }
 
@@ -271,14 +294,14 @@ test "installed process known synchronous spawn refusal uses original unstarted 
   assert_true(
     process.holder.unwrap().child() is Err(@executor.InvalidConfiguration),
   )
-  fixture.host.restrict_process_transport(fixture.domain, process).unwrap()
-  fixture.host.return_process_transport(fixture.domain, process).unwrap()
+  restrict_process_transport(fixture.host, fixture.domain, process).unwrap()
+  return_process_transport(fixture.host, fixture.domain, process).unwrap()
   assert_eq(
-    fixture.host.close_prepared_process(fixture.domain, process),
+    close_prepared_process(fixture.host, fixture.domain, process),
     Ok(()),
   )
-  assert_true(process.closed && process.stop is None)
-  assert_true(fixture.domain.loan is Some(_))
+  assert_true(process.loan.is_returned() && process.stop is None)
+  assert_true(fixture.domain.has_worker_backing_loan())
   assert_true(
     process.holder.unwrap().spawn_duplex("/usr/bin/true", []) is Err(_),
   )
@@ -312,19 +335,19 @@ test "installed process borrows its captured descriptor after the input alias cl
     descriptor >= 10 && descriptor != fixture.descriptor && descriptor != input,
   )
   assert_eq(
-    fixture.host.process_backing_descriptor(fixture.domain, process),
+    process_backing_descriptor(fixture.host, fixture.domain, process),
     Ok(descriptor),
   )
   let other = prepared_host(64L * page_bytes_ffi())
   assert_true(
-    other.process_backing_descriptor(fixture.domain, process) is Err(_),
+    process_backing_descriptor(other, fixture.domain, process) is Err(_),
   )
   assert_false(process.closing)
-  fixture.host.restrict_process_transport(fixture.domain, process).unwrap()
-  fixture.host.return_process_transport(fixture.domain, process).unwrap()
-  fixture.host.close_prepared_process(fixture.domain, process).unwrap()
+  restrict_process_transport(fixture.host, fixture.domain, process).unwrap()
+  return_process_transport(fixture.host, fixture.domain, process).unwrap()
+  close_prepared_process(fixture.host, fixture.domain, process).unwrap()
   assert_true(
-    fixture.host.process_backing_descriptor(fixture.domain, process) is Err(_),
+    process_backing_descriptor(fixture.host, fixture.domain, process) is Err(_),
   )
   assert_eq(reply.backing_descriptor(), descriptor)
   installed_process_finish(fixture)
@@ -343,14 +366,14 @@ test "installed process retains the original slot until typed child stop and phy
     .unwrap()
   process.holder.unwrap().spawn_duplex("/usr/bin/true", []).unwrap()
   @bootstrap_worker.bind_process_channel_child(
-    fixture.domain.backing,
+    fixture.host.original_worker_backing(fixture.domain).unwrap().0,
     fixture.host,
     process.region.unwrap(),
   ).unwrap()
-  fixture.host.restrict_process_transport(fixture.domain, process).unwrap()
-  fixture.host.return_process_transport(fixture.domain, process).unwrap()
+  restrict_process_transport(fixture.host, fixture.domain, process).unwrap()
+  return_process_transport(fixture.host, fixture.domain, process).unwrap()
   for index = 0; index < 200 && process.stop is None; index = index + 1 {
-    fixture.host.poll_process_stop(fixture.domain, process).unwrap() |> ignore
+    poll_process_stop(fixture.host, fixture.domain, process).unwrap() |> ignore
     if process.stop is None {
       assert_eq(process_test_sleep(1000), 0)
     }
@@ -360,12 +383,16 @@ test "installed process retains the original slot until typed child stop and phy
   // typed stop, not Slot.is_open(), proves that the original pin is current.
   assert_false(process.slot.unwrap().is_open())
   process.stop.unwrap().require_current(process.holder.unwrap()).unwrap()
-  fixture.host.retire_stopped_process(fixture.domain, process).unwrap()
+  retire_stopped_process(fixture.host, fixture.domain, process).unwrap()
   assert_true(
-    process.closed && process.holder_closed && process.channel_retired,
+    process.loan.is_returned() &&
+    process.holder_closed &&
+    process.channel_retired,
   )
   assert_false(process.slot.unwrap().is_open())
-  fixture.host.retire_stopped_process(fixture.domain, process).unwrap()
-  assert_true(process.stop is Some(_) && fixture.domain.loan is Some(_))
+  retire_stopped_process(fixture.host, fixture.domain, process).unwrap()
+  assert_true(
+    process.stop is Some(_) && fixture.domain.has_worker_backing_loan(),
+  )
   installed_process_finish(fixture)
 }

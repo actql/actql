@@ -50,6 +50,7 @@ pub(all) enum NativeBackedExecutionAcquisition[T, C] {
 }
 
 type NativeBackedExecutionDomain[T, C]
+pub fn[T, C] NativeBackedExecutionDomain::has_worker_channel(Self[T, C]) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum NativeBackedExecutionIssue {

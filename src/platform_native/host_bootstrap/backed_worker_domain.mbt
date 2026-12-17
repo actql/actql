@@ -223,3 +223,11 @@ pub fn[T, C] BackedWorkerDomain::backed_capacity(
       self.host.backed_domain_capacity(self.original, self.domain, self.child)
   }
 }
+
+///|
+/// Whether the original worker channel still has its backing loan.
+pub fn[T, C] NativeBackedExecutionDomain::has_worker_channel(
+  self : NativeBackedExecutionDomain[T, C],
+) -> Bool {
+  self.worker_custody.has_channel()
+}

@@ -99,3 +99,10 @@ test "installed arena does not manufacture an unrelated worker byte delegation" 
   )
   host.try_close().unwrap()
 }
+
+///|
+#borrow(path)
+extern "C" fn process_test_open(path : Bytes, flags : Int32) -> Int32 = "open"
+
+///|
+extern "C" fn process_test_close(descriptor : Int32) -> Int32 = "close"

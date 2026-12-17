@@ -169,8 +169,8 @@ fn retained_execution_physical_case(failed_entry~ : Bool = false) -> Unit raise 
     return
   }
   assert_true(
-    domain.worker_transport.live_channel is None &&
-    domain.worker_transport.process is None &&
+    !domain.has_worker_channel() &&
+    !domain.has_worker_process() &&
     domain.original_read is None,
   )
   assert_true(host.prepare_domain_retained_execution(domain) is Err(_))

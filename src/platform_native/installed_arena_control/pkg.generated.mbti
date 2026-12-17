@@ -93,6 +93,8 @@ pub fn insert_installed_sqlite_database_reply(InstalledArenaHost, InstalledArena
 
 pub fn installed_arena_capacity_scalar(InstalledArenaHost, Int32) -> Int64
 
+pub fn installed_arena_issue_family(@host_bootstrap.NativeBootstrapIssue?) -> Int32
+
 pub fn installed_arena_worker_selection_reply(InstalledArenaHost) -> InstalledArenaWorkerSelectionReply
 
 pub fn installed_local_host_journal_limits(Int64, Int64, request_preparation? : @physical_resources.LedgerLimits?) -> (@physical_resources.LedgerLimits, @physical_resources.LedgerLimits)
@@ -223,6 +225,11 @@ pub(all) enum InstalledArenaCryptoIssue {
 type InstalledArenaDelegation
 
 type InstalledArenaDomain
+pub fn InstalledArenaDomain::has_worker_backing_loan(Self) -> Bool
+pub fn InstalledArenaDomain::has_worker_channel(Self) -> Bool
+pub fn InstalledArenaDomain::has_worker_process(Self) -> Bool
+pub fn InstalledArenaDomain::owns_worker_process(Self, InstalledArenaWorkerLoan) -> Bool
+pub fn InstalledArenaDomain::worker_original_host(Self) -> InstalledArenaHost
 
 pub(all) enum InstalledArenaDomainAcquisition {
   PreparedDomain(InstalledArenaDomain)
@@ -320,6 +327,7 @@ pub fn InstalledArenaHost::observe_domain_retained_execution_cleanup_scope(Self,
 pub fn InstalledArenaHost::observe_domain_retained_execution_scope(Self, InstalledArenaRetainedExecution) -> Result[@physical_resources.RetainedReadScope, InstalledArenaRetainedExecutionIssue]
 pub fn InstalledArenaHost::observe_local_host_consuming_read_scope(Self, InstalledArenaLocalHostResources, InstalledArenaOriginalRead) -> Result[InstalledArenaLocalHostReadScope, InstalledArenaLocalHostResourcesIssue]
 pub fn[I] InstalledArenaHost::observe_request_read_cleanup_scope(Self, @host_bootstrap.NativeBackedLiveChild[Self, InstalledArenaDomain, I], I) -> Result[@physical_resources.RetainedReadScope, @host_bootstrap.NativeBackedRequestPreparationIssue]
+pub fn InstalledArenaHost::original_worker_backing(Self, InstalledArenaDomain) -> Result[(@host_bootstrap.NativeHostBootstrap[Self], @host_bootstrap.NativeBackedExecutionDomain[Self, InstalledArenaDomain]), @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::prepare_crypto_component(Self, InstalledArenaDomain, String, Int64, Int32) -> Result[InstalledArenaCryptoAcquisition, InstalledArenaCryptoIssue]
 pub fn InstalledArenaHost::prepare_domain(Self, InstalledArenaBackingBorrow, Int32, Int64, @physical_resources.LedgerLimits) -> Result[InstalledArenaDomainAcquisition, @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::prepare_domain_in_process(Self, InstalledArenaBackingBorrow, Int64, @physical_resources.LedgerLimits) -> Result[InstalledArenaDomainAcquisition, @host_bootstrap.NativeBackedExecutionIssue]
@@ -355,6 +363,8 @@ pub fn InstalledArenaHost::require_domain_read_current(Self, InstalledArenaDomai
 pub fn InstalledArenaHost::require_domain_retained_execution_current(Self, InstalledArenaRetainedExecution) -> Result[Unit, InstalledArenaRetainedExecutionIssue]
 pub fn InstalledArenaHost::require_local_host_consuming_read_current(Self, InstalledArenaLocalHostResources, InstalledArenaOriginalRead) -> Result[Unit, InstalledArenaLocalHostResourcesIssue]
 pub fn InstalledArenaHost::require_local_host_resources_current(Self, InstalledArenaLocalHostResources) -> Result[Unit, InstalledArenaLocalHostResourcesIssue]
+pub fn InstalledArenaHost::require_worker_channel_domain(Self, InstalledArenaDomain) -> Result[(@host_bootstrap.NativeHostBootstrap[Self], @host_bootstrap.NativeBackedExecutionDomain[Self, InstalledArenaDomain]), @host_bootstrap.NativeBackedExecutionIssue]
+pub fn InstalledArenaHost::reserve_worker_process(Self, InstalledArenaDomain, Int64, Int64, Int64) -> Result[(InstalledArenaWorkerLoan, @host_bootstrap.NativeHostBootstrap[Self], @host_bootstrap.NativeBackedExecutionDomain[Self, InstalledArenaDomain]), @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::resume_domain_original_read_consumer_scope(Self, InstalledArenaOriginalReadConsumer) -> Result[Unit, InstalledArenaOriginalReadIssue]
 pub fn InstalledArenaHost::retire(Self, InstalledArenaAllocation) -> Result[Unit, @host_bootstrap.NativeBootstrapIssue]
 pub fn InstalledArenaHost::return_backing_borrow(Self, InstalledArenaBackingBorrow) -> Result[Unit, @host_bootstrap.NativeBootstrapIssue]
@@ -362,6 +372,7 @@ pub fn InstalledArenaHost::return_borrow(Self, InstalledArenaBorrow) -> Result[U
 pub fn InstalledArenaHost::select_local_host_journal_shared_wal(Self, InstalledArenaLocalHostResources) -> Result[Int64, InstalledArenaLocalHostResourcesIssue]
 pub fn InstalledArenaHost::transfer_domain(Self, InstalledArenaDomain) -> Result[Unit, @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::try_close(Self) -> Result[Unit, @host_bootstrap.NativeBootstrapIssue]
+pub fn InstalledArenaHost::worker_host_closing(Self) -> Bool
 pub fn InstalledArenaHost::worker_provisioning_selection(Self) -> Result[InstalledArenaWorkerSelection, @host_bootstrap.NativeBootstrapIssue]
 
 pub(all) enum InstalledArenaLocalHostCryptoIssue {
@@ -620,6 +631,11 @@ pub fn InstalledArenaSqliteReply::operation_tag(Self) -> Int32
 pub fn InstalledArenaSqliteReply::original_domain(Self) -> InstalledArenaDomain
 pub fn InstalledArenaSqliteReply::original_host(Self) -> InstalledArenaHost
 pub fn InstalledArenaSqliteReply::original_library(Self) -> InstalledArenaSqliteLibrary?
+
+type InstalledArenaWorkerLoan
+pub fn InstalledArenaWorkerLoan::is_returned(Self) -> Bool
+pub fn InstalledArenaWorkerLoan::retain_owner(Self, () -> Self) -> Result[Unit, @host_bootstrap.NativeBackedExecutionIssue]
+pub fn InstalledArenaWorkerLoan::return_after_owner_ack(Self) -> Unit
 
 type InstalledArenaWorkerSelection
 pub fn InstalledArenaWorkerSelection::original_host(Self) -> InstalledArenaHost

@@ -2,8 +2,8 @@
 /// Immutable private transport of the same original process/domain. Tags and
 /// observations are DATA, never a substitute for its retained typed custody.
 struct InstalledArenaProcessReply {
-  host : InstalledArenaHost
-  domain : InstalledArenaDomain
+  host : @arena.InstalledArenaHost
+  domain : @arena.InstalledArenaDomain
   process : InstalledArenaProcess?
   operation : Int32
   issue : @bootstrap_worker.NativeBackedProcessRegionIssue?
@@ -15,8 +15,8 @@ struct InstalledArenaProcessReply {
 
 ///|
 pub fn prepare_installed_arena_process_reply(
-  host : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   path : String,
   descriptor : Int32,
   nonce : Int64,
@@ -24,13 +24,13 @@ pub fn prepare_installed_arena_process_reply(
   execution : Int64,
 ) -> InstalledArenaProcessReply {
   let (process, issue) = match
-    host.prepare_process(domain, path, descriptor, nonce, retained, execution) {
+    prepare_process(host, domain, path, descriptor, nonce, retained, execution) {
     Err(issue) => (None, Some(issue))
     Ok(PreparedProcess(process)) => (Some(process), None)
     Ok(PendingProcess(process, issue)) => (Some(process), Some(issue))
   }
   {
-    host: domain.host,
+    host: domain.worker_original_host(),
     domain,
     process,
     operation: 1,
@@ -44,8 +44,8 @@ pub fn prepare_installed_arena_process_reply(
 
 ///|
 pub fn operate_installed_arena_process_reply(
-  host : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   process : InstalledArenaProcess,
   operation : Int32,
 ) -> InstalledArenaProcessReply {
@@ -54,30 +54,30 @@ pub fn operate_installed_arena_process_reply(
   let mut stop_observation = 0
   let mut stop_request_observation = 0
   let result = match operation {
-    2 => host.require_process_current(domain, process)
+    2 => require_process_current(host, domain, process).map(_ => ())
     3 =>
-      match host.process_descriptors(domain, process) {
+      match process_descriptors(host, domain, process) {
         Err(issue) => Err(issue)
         Ok(value) => {
           descriptors = Some(value)
           Ok(())
         }
       }
-    4 => host.restrict_process_transport(domain, process)
-    5 => host.return_process_transport(domain, process)
+    4 => restrict_process_transport(host, domain, process)
+    5 => return_process_transport(host, domain, process)
     6 =>
-      match host.poll_process_stop(domain, process) {
+      match poll_process_stop(host, domain, process) {
         Err(issue) => Err(issue)
         Ok(stopped) => {
           stop_observation = if stopped { 2 } else { 1 }
           Ok(())
         }
       }
-    7 => host.close_prepared_process(domain, process)
-    8 => host.retire_stopped_process(domain, process)
-    11 => host.spawn_prepared_process_child(domain, process)
+    7 => close_prepared_process(host, domain, process)
+    8 => retire_stopped_process(host, domain, process)
+    11 => spawn_prepared_process_child(host, domain, process)
     12 =>
-      match host.request_process_child_stop(domain, process) {
+      match request_process_child_stop(host, domain, process) {
         Err(issue) => Err(issue)
         Ok(relayed) => {
           stop_request_observation = if relayed { 1 } else { 0 }
@@ -85,7 +85,7 @@ pub fn operate_installed_arena_process_reply(
         }
       }
     9 =>
-      match host.process_backing_descriptor(domain, process) {
+      match process_backing_descriptor(host, domain, process) {
         Err(issue) => Err(issue)
         Ok(value) => {
           backing_descriptor = value
@@ -98,7 +98,7 @@ pub fn operate_installed_arena_process_reply(
       )
   }
   {
-    host: process.domain.host,
+    host: process.domain.worker_original_host(),
     domain: process.domain,
     process: Some(process),
     operation,
@@ -116,14 +116,14 @@ pub fn operate_installed_arena_process_reply(
 ///|
 pub fn InstalledArenaProcessReply::original_host(
   self : InstalledArenaProcessReply,
-) -> InstalledArenaHost {
+) -> @arena.InstalledArenaHost {
   self.host
 }
 
 ///|
 pub fn InstalledArenaProcessReply::original_domain(
   self : InstalledArenaProcessReply,
-) -> InstalledArenaDomain {
+) -> @arena.InstalledArenaDomain {
   self.domain
 }
 
@@ -138,8 +138,8 @@ pub fn InstalledArenaProcessReply::original_process(
 pub fn InstalledArenaProcessReply::original_channel(
   self : InstalledArenaProcessReply,
 ) -> @bootstrap_worker.NativeBackedLiveChannel[
-  InstalledArenaHost,
-  InstalledArenaDomain,
+  @arena.InstalledArenaHost,
+  @arena.InstalledArenaDomain,
 ]? {
   match self.process {
     None => None
@@ -171,7 +171,7 @@ pub fn InstalledArenaProcessReply::issue_family(
   match self.issue {
     None => 0
     Some(@bootstrap_worker.Domain(@bootstrap.Bootstrap(issue))) =>
-      installed_arena_issue_family(Some(issue))
+      @arena.installed_arena_issue_family(Some(issue))
     Some(@bootstrap_worker.Domain(@bootstrap.Accounting(_))) => 8
     Some(@bootstrap_worker.Process(_)) => 9
     Some(@bootstrap_worker.OriginalChild(@resources.Unknown)) => 10
@@ -242,22 +242,22 @@ pub fn InstalledArenaProcessReply::issue_description(
 /// Retain original custody and the typed preparation result before projecting
 /// DATA. A false or lost reply never supplies a new process or permission.
 pub fn prepare_installed_arena_process_child_reply(
-  host : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   process : InstalledArenaProcess,
   executable : String,
   arguments : Array[String],
   environment : Array[(String, String)],
 ) -> InstalledArenaProcessReply {
   let issue = match
-    host.prepare_process_child(
-      domain, process, executable, arguments, environment,
+    prepare_process_child(
+      host, domain, process, executable, arguments, environment,
     ) {
     Ok(_) => None
     Err(issue) => Some(issue)
   }
   {
-    host: process.domain.host,
+    host: process.domain.worker_original_host(),
     domain: process.domain,
     process: Some(process),
     operation: 10,
@@ -298,14 +298,14 @@ fn decode_process_fields(block : Bytes, maximum : Int32) -> Array[String]? {
 /// original Holder. Invalid transport is a known pre-operation refusal, not
 /// Unknown and not authority. Environment fields alternate name then value.
 pub fn prepare_installed_arena_process_child_bytes_reply(
-  host : InstalledArenaHost,
-  domain : InstalledArenaDomain,
+  host : @arena.InstalledArenaHost,
+  domain : @arena.InstalledArenaDomain,
   process : InstalledArenaProcess,
   executable : String,
   arguments : Bytes,
   environment : Bytes,
 ) -> InstalledArenaProcessReply {
-  let result = match host.require_process_current(domain, process) {
+  let result = match require_process_current(host, domain, process) {
     Err(issue) => Err(issue)
     Ok(_) =>
       match
@@ -318,15 +318,15 @@ pub fn prepare_installed_arena_process_child_bytes_reply(
           for index = 0; index < fields.length(); index = index + 2 {
             environment.push((fields[index], fields[index + 1]))
           }
-          host.prepare_process_child(
-            domain, process, executable, arguments, environment,
+          prepare_process_child(
+            host, domain, process, executable, arguments, environment,
           )
         }
         _ => Err(@bootstrap_worker.Process(@executor.InvalidConfiguration))
       }
   }
   {
-    host: process.domain.host,
+    host: process.domain.worker_original_host(),
     domain: process.domain,
     process: Some(process),
     operation: 10,
