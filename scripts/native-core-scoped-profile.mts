@@ -8,13 +8,14 @@ import {accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, r
 import {basename, delimiter, dirname, join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {nativeCoreCArguments, nativeCoreCObjectCommands, runNativeCoreCCommands} from './native-core-c-compiler.mjs';
+import {pinnedSqliteStub, pinnedSqliteMember, preparePinnedSqlite, withoutSystemSqlite,
+  withPinnedSqliteLibrary, type PinnedSqlite} from './native-core-pinned-sqlite.mjs';
 import {parseCommands} from './verification-actions.mjs';
 
 type ScopedCInput = ({source: string; output: string; mode: 'compile' | 'link'}
   | {source: string; output: string; mode: 'object-link'; args: readonly string[]; linksProvider: boolean})
   & {linksPinnedSqlite?: true};
 type ControlMember = {path: string; bytes: number; sha256: string};
-type PinnedSqlite = {gitlink: string; library: ControlMember; header: ControlMember};
 type StockFileControl = {slots: number; stockFileControlBytes?: number; recipe: ControlMember; header: ControlMember};
 export type ScopedCPlan = {
   repository: string; moonHome: string; sourceDirectory: string; profile: string | undefined;
@@ -64,7 +65,6 @@ const identity = (bytes: Uint8Array) => ({bytes: bytes.length,
   sha256: createHash('sha256').update(bytes).digest('hex')});
 const canonicalSource = (root: string, value: string) => resolve(root, value);
 const providerOwner = new URL('./produce-native-remote-scoped-runtime.py', import.meta.url);
-const pinnedSqliteStub = '.mooncakes/mizchi/sqlite/stub.c';
 
 // The existing producer owns this closed import surface. Read only its literal
 // tuple, never evaluate Python or maintain a second driftable list of ports.
@@ -227,19 +227,8 @@ export function nativeCoreScopedInputs(root: string, plan: string, moonHome: str
   return inputs;
 }
 
-function pinnedSqliteMember(config: ScopedCPlan, name: 'library' | 'header') {
-  const member = config.pinnedSqlite?.[name];
-  assert(member, 'Scoped pinned SQLite requires the original static archive preparation');
-  assert.deepEqual(identity(readFileSync(member.path)), {bytes: member.bytes, sha256: member.sha256},
-    'Original scoped SQLite input changed');
-  return member.path;
-}
-
-const withoutSystemSqlite = (args: readonly string[]) => args.filter(value => value !== '-lsqlite3');
-
 function selectPinnedSqliteLink(config: ScopedCPlan, input: ScopedCInput, args: readonly string[]) {
-  return input.linksPinnedSqlite
-    ? [...withoutSystemSqlite(args), pinnedSqliteMember(config, 'library')] : args;
+  return input.linksPinnedSqlite ? withPinnedSqliteLibrary(config.pinnedSqlite, args) : args;
 }
 
 export function nativeCoreScopedCArguments(config: ScopedCPlan, args: readonly string[]) {
@@ -285,7 +274,7 @@ export function nativeCoreScopedCArguments(config: ScopedCPlan, args: readonly s
   const prefix = ['-I' + config.sourceDirectory, '-DACTQL_SCOPED_READ_ALLOCATOR',
     ...(config.profile === 'runtime-values' ? ['-DACTQL_RUNTIME_MANAGED_VALUES=1'] : [])];
   if (source === join(config.repository, pinnedSqliteStub)) {
-    prefix.push('-I' + dirname(pinnedSqliteMember(config, 'header')));
+    prefix.push('-I' + dirname(pinnedSqliteMember(config.pinnedSqlite, 'header')));
   }
   if (config.target !== 'aarch64-apple-darwin') {
     assert([...targets.values()].includes(config.target!), 'Unknown original scoped target');
@@ -464,18 +453,8 @@ export function prepareNativeCoreScopedProfile(repository: string, scratch: stri
   let pinnedSqlite: PinnedSqlite | undefined;
   if (inputs.some(input => input.source === join(repository, pinnedSqliteStub))) {
     assert(sqliteArchive, 'The original SQLite source archive is required by the Scoped Moon plan');
-    const sdk = platform === 'darwin' ? realpathSync(execute('xcrun', ['--sdk', 'macosx', '--show-sdk-path'],
-      {cwd: repository, env, encoding: 'utf8', timeout: 5000}).trim()) : undefined;
-    const prepared = execute('python3', [join(repository, 'scripts/pinned_sqlite_dependency.py'),
-      'native-archive', '--archive', realpathSync(sqliteArchive), '--destination', directory,
-      '--clang', realpathSync(cc), '--archiver', realpathSync(companion),
-      ...(sdk ? ['--sdk', sdk] : [])],
-    {cwd: repository, env: selectedEnv, encoding: 'utf8', timeout: 120000});
-    pinnedSqlite = JSON.parse(prepared) as PinnedSqlite;
-    const expectedGitlink = execute('git',
-      ['rev-parse', 'HEAD:packages/sqlite-binding/vendor/sqlite'],
-      {cwd: repository, env, encoding: 'utf8', timeout: 5000}).trim();
-    assert.equal(pinnedSqlite.gitlink, expectedGitlink, 'Scoped binding requires the original Git link');
+    pinnedSqlite = preparePinnedSqlite(repository, directory, cc, companion, sqliteArchive,
+      {env: selectedEnv, platform, execute});
   }
   const configPath = join(directory, 'compiler-inputs.json');
   const componentProviderOwner = nativeCoreComponentProviderOwner();

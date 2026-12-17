@@ -76,9 +76,9 @@ test('the original transitive SQLite stub selects the pinned archive only for co
   assert(nativeCoreScopedCArguments(selected, ['-o', stubObject, '-c', stubSource])
     .includes('-I' + f.scratch));
   assert.throws(() => nativeCoreScopedCArguments({...selected, pinnedSqlite: undefined}, link),
-    /original static archive preparation/u);
+    /original pinned SQLite static build/u);
   writeFileSync(pinnedSqlite.library.path, 'changed');
-  assert.throws(() => nativeCoreScopedCArguments(selected, link), /Original scoped SQLite input changed/u);
+  assert.throws(() => nativeCoreScopedCArguments(selected, link), /Original native SQLite input changed/u);
 });
 
 test('closed selected C profile preserves original FFI/link flags and changes only recognized test optimization', () => {

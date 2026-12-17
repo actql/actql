@@ -7,6 +7,7 @@ import {accessSync, appendFileSync, constants, lstatSync, mkdirSync, mkdtempSync
 import {version as kernelVersion} from 'node:os';
 import {basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {nativeRuntimeReaderCustodyCacheInput} from './native-runtime-reader-custody-fixture.mjs';
+import {ordinaryPinnedSqliteArguments, type PinnedSqlite} from './native-core-pinned-sqlite.mjs';
 
 import type {SpawnSyncReturns} from 'node:child_process';
 
@@ -115,16 +116,16 @@ function ordinaryObjectCache(repository: string, compiler: string) {
   return {tool, environment, log: join(cache, 'compiler.log')};
 }
 
-function compilerLauncher(repository: string, original: string) {
+function compilerLauncher(repository: string, original: string, optimize: boolean) {
   return '#!' + process.execPath + '\nimport(' + JSON.stringify(import.meta.url) +
     ').then(m => m.runNativeCoreCCompiler(' + JSON.stringify(repository) + ',' +
-    JSON.stringify(original) + ',process.argv.slice(2)));\n';
+    JSON.stringify(original) + ',process.argv.slice(2),' + String(optimize) + '));\n';
 }
 
 // Reuse only this same generated software profile, never the enclosing prior
 // fixture namespace. Its original compiler/companion and current launcher bytes
 // must still match. A changed or foreign caller shim follows normal selection.
-function retainedCompilerProfile(repository: string, selected: string, env: NodeJS.ProcessEnv) {
+function retainedCompilerProfile(repository: string, selected: string, env: NodeJS.ProcessEnv, optimize: boolean) {
   try {
     const directory = realpathSync(dirname(selected));
     if (basename(directory) !== 'test-c-compiler' || selected !== join(directory, 'cc')) return false;
@@ -140,7 +141,7 @@ function retainedCompilerProfile(repository: string, selected: string, env: Node
     const matches = (name: string, compiler: string) => {
       const path = join(directory, name), stat = lstatSync(path);
       return stat.isFile() && stat.uid === process.getuid!() && (stat.mode & 0o777) === 0o700 &&
-        readFileSync(path, 'utf8') === compilerLauncher(repository, compiler);
+        readFileSync(path, 'utf8') === compilerLauncher(repository, compiler, optimize);
     };
     const compiler = original('cc'), companion = join(dirname(compiler), 'ar');
     accessSync(companion, constants.X_OK);
@@ -154,7 +155,8 @@ function retainedCompilerProfile(repository: string, selected: string, env: Node
   }
 }
 
-export function nativeCoreCCompiler(repository: string, scratch: string, env: NodeJS.ProcessEnv = process.env) {
+export function nativeCoreCCompiler(repository: string, scratch: string, env: NodeJS.ProcessEnv = process.env,
+  optimize = true) {
   if (env.MOON_CC !== undefined) {
     // An explicitly selected driver remains authoritative, including its
     // allocator and package override behaviour. Do not replace that profile.
@@ -163,7 +165,7 @@ export function nativeCoreCCompiler(repository: string, scratch: string, env: No
   repository = realpathSync(repository);
   const selected = execFileSync('/bin/sh', ['-c', 'command -v cc'],
     {env, encoding: 'utf8', timeout: 5000}).trim();
-  if (retainedCompilerProfile(repository, selected, env)) return {};
+  if (retainedCompilerProfile(repository, selected, env, optimize)) return {};
   // Moon selects ar beside the PATH-selected cc before resolving symlinks.
   // Keep that original companion, never a realpath or unrelated PATH archiver.
   const companion = join(dirname(selected), 'ar');
@@ -175,7 +177,7 @@ export function nativeCoreCCompiler(repository: string, scratch: string, env: No
   // Launch Node directly, without another system shell stripping the original
   // Reader injection environment before it reaches the selected compiler.
   const launcher = (name: string, original: string) => writeFileSync(join(directory, name),
-    compilerLauncher(repository, original), {mode: 0o700, flag: 'wx'});
+    compilerLauncher(repository, original, optimize), {mode: 0o700, flag: 'wx'});
   launcher('cc', compiler);
   // The package C++ link driver compiles its generated test C through c++,
   // so shadowing cc alone leaves those large inputs at O2. Keep that actual
@@ -195,14 +197,21 @@ export function nativeCoreCCompiler(repository: string, scratch: string, env: No
   return {PATH: directory + delimiter + env.PATH};
 }
 
-export function runNativeCoreCCompiler(repository: string, compiler: string, args: readonly string[]) {
+export function runNativeCoreCCompiler(repository: string, compiler: string, args: readonly string[], optimize = true) {
   const finish = (result: CompileResult) => {
     if (result.error) throw result.error;
     if (result.signal) process.kill(process.pid, result.signal);
     process.exitCode = result.status ?? 1;
   };
-  finish(runNativeCoreCCommands(repository, compiler, nativeCoreCArguments(repository, args),
-    object => nativeCoreCObjectCommands(repository, compiler, args, object)));
+  const receipt = process.env.ACTQL_TEST_NATIVE_CORE_PINNED_SQLITE;
+  const sqlite = receipt ? JSON.parse(readFileSync(receipt, 'utf8')) as PinnedSqlite : undefined;
+  const pinnedArguments = (values: readonly string[]) =>
+    sqlite ? ordinaryPinnedSqliteArguments(repository, values, sqlite) : values;
+  const selected = pinnedArguments(optimize ? nativeCoreCArguments(repository, args) : args);
+  finish(runNativeCoreCCommands(repository, compiler, selected, object => {
+    const plan = optimize ? nativeCoreCObjectCommands(repository, compiler, args, object) : undefined;
+    return plan ? {...plan, link: pinnedArguments(plan.link)} : undefined;
+  }));
 }
 
 // Both original compiler owners admit their own command before selecting this
