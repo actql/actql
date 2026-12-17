@@ -1,8 +1,10 @@
 ///|
+#cfg(target="native")
 let initial_reviewer_account : String =
   #|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[{"entry_id":"current-machine-resolve","outcome":"allow","principal":{"any_of":["machine-user"]},"connection":{"any_of":["cli"]},"resource":{"any_of":["run"]},"operation":{"any_of":["resolve"]},"exclusions":[]}]}
 
 ///|
+#cfg(target="native")
 fn initial_reviewer_fixture(
   name : String,
   host_wire~ : String = "{\"version\":\"actql-host/0.1\"}",

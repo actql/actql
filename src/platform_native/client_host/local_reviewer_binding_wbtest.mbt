@@ -5,6 +5,7 @@ let local_reviewer_account : String =
   #|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[{"entry_id":"independent-reviewer-resolve","outcome":"allow","principal":{"any_of":["reviewer"]},"connection":{"any_of":["review-cli"]},"resource":{"any_of":["run"]},"operation":{"any_of":["resolve"]},"exclusions":[]},{"entry_id":"original-client-read","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["cli"]},"resource":{"any_of":["run"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
 
 ///|
+#cfg(target="native")
 fn local_reviewer_installation_fixture(
   name : String,
   wire~ : String = local_reviewer_selection_wire,
@@ -38,6 +39,7 @@ fn local_reviewer_installation_fixture(
 }
 
 ///|
+#cfg(target="native")
 test "Native Local Reviewer preserves existing seven and eight selected Host files" {
   for count in [7, 8] {
     let (host, file) = local_reviewer_installation_fixture(
@@ -53,6 +55,7 @@ test "Native Local Reviewer preserves existing seven and eight selected Host fil
 }
 
 ///|
+#cfg(target="native")
 test "Native Local Reviewer installation separates original Client read from Reviewer resolve" {
   let (host, file) = local_reviewer_installation_fixture(
     "reviewer-distinct-roles",
@@ -103,6 +106,7 @@ test "Native Local Reviewer installation separates original Client read from Rev
 }
 
 ///|
+#cfg(target="native")
 test "Native Local Reviewer missing disabled or unselected registration cannot auto-enable" {
   for disabled in [false, true] {
     let (host, file) = local_reviewer_installation_fixture(
@@ -132,6 +136,7 @@ test "Native Local Reviewer missing disabled or unselected registration cannot a
 }
 
 ///|
+#cfg(target="native")
 test "Native Local Reviewer read-only or denied resolve cannot borrow original Client permission" {
   for
     (suffix, account) in [
@@ -169,6 +174,7 @@ test "Native Local Reviewer read-only or denied resolve cannot borrow original C
 }
 
 ///|
+#cfg(target="native")
 test "Native Local Reviewer exact-key bytes cannot borrow a replacement file generation" {
   let (host, file) = local_reviewer_installation_fixture(
     "reviewer-file-replaced",

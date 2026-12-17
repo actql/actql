@@ -2,6 +2,7 @@
 // Physical key/custody components only. The diagnostic sign proves the fresh
 // private/public pair, not Host Account authority, a credential claim, actual
 // attestation preimage, Checkpoint approval, CLI or normal installed funding.
+#cfg(target="native")
 test "fresh original initialization retains distinct real Reviewer and Host keys in one control" {
   let host = initial_signing_original_fixture("initial-host-distinct")
   let reviewer = host.restore_initial_signing_original().unwrap()
@@ -56,6 +57,7 @@ test "fresh original initialization retains distinct real Reviewer and Host keys
 }
 
 ///|
+#cfg(target="native")
 test "same-process Host key restore preserves exact control and refuses a replaced original generation" {
   let name = "initial-host-reopen"
   let host = initial_signing_original_fixture(name)
@@ -124,6 +126,7 @@ test "same-process Host key restore preserves exact control and refuses a replac
 }
 
 ///|
+#cfg(target="native")
 test "Reviewer-only legacy and altered Host role cannot reconstruct an initial Host original" {
   let host = initial_signing_original_fixture("initial-host-legacy")
   let control = host.database
@@ -192,6 +195,7 @@ test "Reviewer-only legacy and altered Host role cannot reconstruct an initial H
 }
 
 ///|
+#cfg(target="native")
 test "preexisting partial initial key blocks both role generations and cold repair" {
   let (path, account, session, crypto) = initial_signing_fixture(
     "initial-host-partial",
@@ -232,6 +236,7 @@ test "preexisting partial initial key blocks both role generations and cold repa
 }
 
 ///|
+#cfg(target="native")
 fn assert_initial_host_role_packet_reads(
   before : Int64,
   packets : Int64,
@@ -243,6 +248,7 @@ fn assert_initial_host_role_packet_reads(
 }
 
 ///|
+#cfg(target="native")
 test "same-call Host control admission reads each authenticated role packet once" {
   let host = initial_signing_original_fixture("initial-host-control-reads")
   let original = host.restore_initial_host_signing_original().unwrap()

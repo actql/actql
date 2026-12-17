@@ -1,6 +1,7 @@
 ///|
 // Physical Host/Source and negative copied-metadata controls only. This does
 // not manufacture a saved approval scope, paired Read or successful Allow.
+#cfg(target="native")
 test "terminal saved registration keeps full configured and cold initial Host fences" {
   for initial in [false, true] {
     let name = "reviewer-terminal-legacy-" + initial.to_string()

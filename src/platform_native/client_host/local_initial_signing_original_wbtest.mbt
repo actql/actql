@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 fn initial_signing_original_fixture(
   name : String,
 ) -> NativeLocalHostConnection raise {
@@ -18,6 +19,7 @@ fn initial_signing_original_fixture(
 }
 
 ///|
+#cfg(target="native")
 test "initial Signing original commits same Store key policy and intent without an extra row or use" {
   let host = initial_signing_original_fixture("initial-original-first")
   let original = host.restore_initial_signing_original().unwrap()
@@ -61,6 +63,7 @@ test "initial Signing original commits same Store key policy and intent without 
 }
 
 ///|
+#cfg(target="native")
 test "initial Signing original cold restore keeps exact epoch key control and physical generation" {
   let host = initial_signing_original_fixture("initial-original-reopen")
   let original = host.restore_initial_signing_original().unwrap()
@@ -120,6 +123,7 @@ test "initial Signing original cold restore keeps exact epoch key control and ph
 }
 
 ///|
+#cfg(target="native")
 test "initial Signing legacy host custody never backfills a current key or policy" {
   let (_, _, session, crypto) = initial_signing_fixture(
     "initial-original-legacy",
@@ -160,6 +164,7 @@ test "initial Signing legacy host custody never backfills a current key or polic
 }
 
 ///|
+#cfg(target="native")
 test "initial Signing foreign material refuses before journal creation and authenticated fields remain closed" {
   let (_, _, owner, crypto) = initial_signing_fixture("initial-original-owner")
   let material = owner.create_initial_signing_material(crypto).unwrap()
@@ -361,6 +366,7 @@ test "initial Signing commit response loss preserves same original or missing re
 }
 
 ///|
+#cfg(target="native")
 test "initial Signing packet keeps exact existing payload bound and changed control never stays current" {
   let host = initial_signing_original_fixture("initial-original-bounds")
   let original = host.restore_initial_signing_original().unwrap()
@@ -395,6 +401,7 @@ test "initial Signing packet keeps exact existing payload bound and changed cont
 }
 
 ///|
+#cfg(target="native")
 test "initial Signing original rejects identical replacement file and foreign epoch without rewriting custody" {
   let host = initial_signing_original_fixture("initial-original-replaced")
   let original = host.restore_initial_signing_original().unwrap()

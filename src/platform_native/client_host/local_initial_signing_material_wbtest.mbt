@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 fn initial_signing_fixture(
   name : String,
 ) -> (String, String, NativeLocalAdoptionSession, @crypto.Library) raise {
@@ -34,6 +35,7 @@ fn initial_signing_fixture(
 }
 
 ///|
+#cfg(target="native")
 fn initial_signing_private_present(
   session : NativeLocalAdoptionSession,
 ) -> Bool {
@@ -43,6 +45,7 @@ fn initial_signing_private_present(
 }
 
 ///|
+#cfg(target="native")
 test "initial Signing material uses exclusive Store generation and real matching key pair" {
   let (_, _, session, crypto) = initial_signing_fixture("initial-signing-real")
   let material = session.create_initial_signing_material(crypto).unwrap()
@@ -71,6 +74,7 @@ test "initial Signing material uses exclusive Store generation and real matching
 }
 
 ///|
+#cfg(target="native")
 test "initial Signing material aliases cannot generate twice or substitute another Store" {
   let (_, _, session, crypto) = initial_signing_fixture("initial-signing-alias")
   let copied_session = { ..session, }
@@ -93,6 +97,7 @@ test "initial Signing material aliases cannot generate twice or substitute anoth
 }
 
 ///|
+#cfg(target="native")
 test "reopened Signing initialization restores no key by generation even when keys are missing" {
   let (path, account, session, crypto) = initial_signing_fixture(
     "initial-signing-missing",
@@ -120,6 +125,7 @@ test "reopened Signing initialization restores no key by generation even when ke
 }
 
 ///|
+#cfg(target="native")
 test "reopened generated Signing file keeps its original generation without recapture" {
   let (path, account, session, crypto) = initial_signing_fixture(
     "initial-signing-reopen",
@@ -140,6 +146,7 @@ test "reopened generated Signing file keeps its original generation without reca
 }
 
 ///|
+#cfg(target="native")
 test "initial Signing crypto failure preserves its original issue and no second attempt" {
   let (_, _, session, crypto) = initial_signing_fixture(
     "initial-signing-crypto-failure",
@@ -199,6 +206,7 @@ test "initial Signing seal failure retains partial key and primary failure after
 }
 
 ///|
+#cfg(target="native")
 test "initial Signing target conflict is preserved without reading or replacing it" {
   let (_, _, session, crypto) = initial_signing_fixture(
     "initial-signing-conflict",

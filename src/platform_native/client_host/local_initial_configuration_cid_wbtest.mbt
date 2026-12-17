@@ -43,6 +43,7 @@ test "initial issue metadata reuses the selected raw-file CID without digesting 
 }
 
 ///|
+#cfg(target="native")
 test "initial issue CID keeps cold hashing and refuses a selected unentered Read" {
   let host = initial_signing_original_fixture("metadata-cid-no-read")
   let original = host.restore_initial_signing_original().unwrap()

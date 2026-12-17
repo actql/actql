@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 test "retained initial packet DATA reauthenticates the current epoch key and preserves its primary fence" {
   let host = initial_signing_original_fixture("control-data-current-mac")
   let original = host.restore_initial_signing_original().unwrap()
@@ -52,6 +53,7 @@ test "retained initial packet DATA reauthenticates the current epoch key and pre
 }
 
 ///|
+#cfg(target="native")
 test "retained control DATA keeps private public-key copies and full foreign and role admission" {
   let host = initial_signing_original_fixture("control-data-role-owner")
   let foreign = initial_signing_original_fixture("control-data-role-foreign")
@@ -105,6 +107,7 @@ test "retained control DATA keeps private public-key copies and full foreign and
 }
 
 ///|
+#cfg(target="native")
 test "initial signing public projection keeps exact role PEM and original public32 correspondence" {
   let host = initial_signing_original_fixture("signing-projection-original")
   let original = host.restore_initial_signing_original().unwrap()
@@ -164,6 +167,7 @@ test "initial signing public projection keeps exact role PEM and original public
 }
 
 ///|
+#cfg(target="native")
 test "initial signing public projection refuses missing and foreign original Host key pairs" {
   let host = initial_signing_original_fixture("signing-projection-owner")
   let foreign = initial_signing_original_fixture("signing-projection-foreign")
