@@ -47,6 +47,11 @@ import {
   "actql/actql/physical_resources" @resources,
 }
 
+#cfg(target="native")
+import {
+  "actql/actql/platform_native/sqlite/legacy_handle",
+} for "wbtest"
+
 options(
   targets: {
     "store_native.mbt": [ "native", "js" ],

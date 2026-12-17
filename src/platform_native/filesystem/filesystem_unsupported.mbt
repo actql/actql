@@ -316,7 +316,11 @@ pub fn Root::acquire_lock_with_custody(
   _self : Root,
   _name : String,
 ) -> Result[Lock, NativeLockOpenFailure] {
-  Err({ original_issue: UnsupportedTarget, lock: None, })
+  Err({
+    original_issue: UnsupportedTarget,
+    lock: None,
+    advisory_port_absent: false,
+  })
 }
 
 ///|
@@ -324,7 +328,11 @@ pub fn Root::acquire_exclusive_lock_with_custody(
   _self : Root,
   _name : String,
 ) -> Result[Lock, NativeLockOpenFailure] {
-  Err({ original_issue: UnsupportedTarget, lock: None, })
+  Err({
+    original_issue: UnsupportedTarget,
+    lock: None,
+    advisory_port_absent: false,
+  })
 }
 
 ///|

@@ -95,6 +95,7 @@ test "consumed Lock close Unknown never reuses its raw descriptor" {
   let failure : NativeLockOpenFailure = {
     original_issue: Lock("original rejected acquisition"),
     lock: Some(lock),
+    advisory_port_absent: false,
   }
   let writer = root.create_writer("lock-reuse-" + token, 3L).unwrap()
   assert_true(failure.retry_cleanup() is Err(Cleanup(_)))

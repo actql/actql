@@ -85,6 +85,11 @@ import {
   "moonbitlang/core/async",
 } for "wbtest"
 
+#cfg(target="native")
+import {
+  "actql/actql/platform_native/sqlite/legacy_handle",
+}
+
 options(
   "native-stub": [ "local_journal_shim.c" ],
   targets: {

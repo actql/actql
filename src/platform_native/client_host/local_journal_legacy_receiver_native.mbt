@@ -1,7 +1,7 @@
 ///|
 #borrow(database, receiver)
 extern "C" fn legacy_journal_database_matches_store_receiver_ffi(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   receiver : NativeLocalStoreOperationReceiver,
 ) -> Bool = "actql_native_sqlite_database_matches_store_receiver"
 

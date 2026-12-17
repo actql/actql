@@ -1,7 +1,7 @@
 ///|
 #borrow(database)
 extern "C" fn legacy_bundle_close_fail_database(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_close"
 
@@ -19,7 +19,7 @@ fn bundle_close_fail_database(
 ///|
 #borrow(database)
 extern "C" fn legacy_bundle_close_database_attempts(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
 ) -> Int32 = "actql_native_sqlite_test_checked_close_count"
 
 ///|

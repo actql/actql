@@ -54,7 +54,9 @@ pub(all) enum InstalledLocalRuntimeFailure {
 pub fn client_open_installed_local_runtime(
   profile : @installed_arena.InstalledArenaPinnedLocalReadProfile,
   selection : InstalledLocalRuntimeSelection,
-  filesystem : @local_filesystem.LocalFilesystemPrimitives,
+  filesystem : @local_primitives.LocalFilesystemPrimitives[
+    @local_filesystem.NativeFilesystemIssue,
+  ],
   crypto : @local_crypto.LocalCryptoPrimitives,
   journal_open : @installed_host.NativeLocalJournalOpen,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
@@ -234,7 +236,9 @@ pub fn client_open_installed_local_sdk(
   state_parent : String,
   operator_home : String,
   profile_selection : InstalledLocalProfileSelection,
-  filesystem : @local_filesystem.LocalFilesystemPrimitives,
+  filesystem : @local_primitives.LocalFilesystemPrimitives[
+    @local_filesystem.NativeFilesystemIssue,
+  ],
   crypto : @local_crypto.LocalCryptoPrimitives,
   journal_open : @installed_host.NativeLocalJournalOpen,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {

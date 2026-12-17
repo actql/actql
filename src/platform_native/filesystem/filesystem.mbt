@@ -129,6 +129,7 @@ pub fn NativeRootOpenFailure::retry_cleanup(
 struct NativeLockOpenFailure {
   original_issue : NativeFilesystemIssue
   mut lock : Lock?
+  advisory_port_absent : Bool
 }
 
 ///|

@@ -184,7 +184,9 @@ fn physical_create_failure(
 /// The Node Local adapter supplies physical operations. Loading the common
 /// Host and using it in a Worker does not import this package.
 #export_name("nodeLocalFilesystem")
-pub fn node_local_filesystem() -> @filesystem.LocalFilesystemPrimitives {
+pub fn node_local_filesystem() -> @local_primitives.LocalFilesystemPrimitives[
+  @filesystem.NativeFilesystemIssue,
+] {
   {
     real_path: path => {
       observe_local_io(() => realpath(path)).map_err(error => {

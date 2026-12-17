@@ -512,7 +512,7 @@ test "Native named current deny and foreign physical authority leave original ro
 #cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_named_test_scan_refusal(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   refuse : Bool,
 ) -> Unit = "actql_native_client_test_submission_name_scan_refusal"
 
@@ -526,7 +526,7 @@ fn named_test_scan_refusal(database : @sqlite.Database, refuse : Bool) -> Unit {
 #cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_named_test_drop_trigger(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
 ) -> Bool = "actql_native_client_test_submission_name_drop_trigger"
 
 ///|
@@ -539,7 +539,7 @@ fn named_test_drop_trigger(database : @sqlite.Database) -> Bool {
 #cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_named_test_replace_trigger(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
 ) -> Bool = "actql_native_client_test_submission_name_replace_trigger"
 
 ///|

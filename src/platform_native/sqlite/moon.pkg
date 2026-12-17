@@ -1,5 +1,15 @@
 supported_targets = "+js+wasm+native"
 
+#cfg(target="js")
+import {
+  "actql/actql/platform_native/sqlite/managed_ports",
+}
+
+#cfg(target="native")
+import {
+  "actql/actql/platform_native/sqlite/legacy_handle",
+}
+
 import {
   "actql/actql/capacity_arithmetic" @arithmetic,
   "actql/actql/execution_relation" @execution,
@@ -28,6 +38,7 @@ options(
     "journal_body_batch_unsupported.mbt": [ "not", "native" ],
     "store_operation_native.mbt": [ "native" ],
     "store_operation_js.mbt": [ "js" ],
+    "store_operation_js_wbtest.mbt": [ "js" ],
     "store_operation_native_wbtest.mbt": [ "native" ],
     "store_operation_unsupported.mbt": [ "not", "native" ],
     "lookup_snapshot_native.mbt": [ "native" ],

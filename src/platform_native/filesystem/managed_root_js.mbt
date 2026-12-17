@@ -1,42 +1,8 @@
 ///|
-/// Synchronous file operations lent by one installed Local environment.
-/// The Host owns the descriptor lifetime, names and generation matching.
-/// Environments without Local directories do not supply this capability.
-pub(all) struct LocalFilesystemPrimitives {
-  real_path : (String) -> Result[String, NativeFilesystemIssue]
-  open_read : (String) -> Result[Int32, NativeFilesystemIssue]
-  open_advisory_lock : ((String, Bool, Bool) -> Result[
-    Int32,
-    NativeFilesystemIssue,
-  ])?
-  descriptor_info : (Int32) -> Result[
-    @physical_operations.FileInformation,
-    NativeFilesystemIssue,
-  ]
-  name_info : (String) -> Result[
-    @physical_operations.FileInformation?,
-    NativeFilesystemIssue,
-  ]
-  sync : (Int32) -> Result[Unit, NativeFilesystemIssue]
-  sync_directory : (String) -> Result[Unit, NativeFilesystemIssue]
-  read_at : (Int32, Int64, Int32) -> Result[Bytes, NativeFilesystemIssue]
-  close : (Int32) -> Result[Unit, NativeFilesystemIssue]
-  create_exclusive : (String, UInt32) -> Result[Int32, NativeFilesystemIssue]
-  write_at : (Int32, Int64, Bytes, Int32, Int32) -> Result[
-    Int32,
-    NativeFilesystemIssue,
-  ]
-  link_exclusive : (String, String) -> Result[Unit, NativeFilesystemIssue]
-  unlink : (String) -> Result[Unit, NativeFilesystemIssue]
-  mkdir : (String, UInt32) -> Result[Unit, NativeFilesystemIssue]
-  rmdir : (String) -> Result[Bool, NativeFilesystemIssue]
-  effective_user : UInt32
-  read_effective_account : (Bytes) -> Int32
-}
-
-///|
 struct Root {
-  primitives : LocalFilesystemPrimitives
+  primitives : @local_primitives.LocalFilesystemPrimitives[
+    NativeFilesystemIssue,
+  ]
   path : String
   private : Bool
   diagnostic_ceiling : Int32
@@ -103,7 +69,9 @@ fn valid_local_root_path(path : String) -> Bool {
 /// directory descriptor after selecting it; an operation such as fsync
 /// acquires and closes its own short-lived descriptor.
 fn open_managed_local_root(
-  primitives : LocalFilesystemPrimitives,
+  primitives : @local_primitives.LocalFilesystemPrimitives[
+    NativeFilesystemIssue,
+  ],
   path : String,
   private~ : Bool,
   diagnostic_ceiling~ : Int32,
@@ -132,7 +100,9 @@ fn open_managed_local_root(
 
 ///|
 fn observe_local_directory(
-  primitives : LocalFilesystemPrimitives,
+  primitives : @local_primitives.LocalFilesystemPrimitives[
+    NativeFilesystemIssue,
+  ],
   path : String,
   require_private : Bool,
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
@@ -477,7 +447,9 @@ pub fn Reader::close(self : Reader) -> Result[Unit, NativeFilesystemIssue] {
 ///|
 /// Bind one installed Local filesystem to the existing Host Root entrance.
 pub fn managed_local_root_opener(
-  primitives : LocalFilesystemPrimitives,
+  primitives : @local_primitives.LocalFilesystemPrimitives[
+    NativeFilesystemIssue,
+  ],
 ) -> LocalRootOpener {
   (path, private, diagnostic_ceiling) => {
     open_managed_local_root(primitives, path, private~, diagnostic_ceiling~)

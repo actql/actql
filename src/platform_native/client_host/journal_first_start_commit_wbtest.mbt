@@ -105,7 +105,7 @@ test "Journal first-start lost COMMIT reply retains the durable claim without a 
 #cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_journal_test_refuse_rollback(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   count : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_rollback"
 
@@ -122,7 +122,7 @@ fn journal_test_refuse_rollback(
 #cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_journal_test_refuse_transaction_state(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   count : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_transaction_state"
 

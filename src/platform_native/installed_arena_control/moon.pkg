@@ -35,6 +35,11 @@ import {
   "actql/actql/canonical_json" @json,
 } for "wbtest"
 
+#cfg(target="native")
+import {
+  "actql/actql/platform_native/sqlite/legacy_handle",
+} for "wbtest"
+
 options(
   targets: {
     "worker_transport_js.mbt": [ "js" ],

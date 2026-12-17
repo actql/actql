@@ -9,6 +9,11 @@ import {
   "moonbitlang/core/encoding/utf8",
 }
 
+#cfg(target="js")
+import {
+  "actql/actql/platform_node/local_filesystem/primitives" @local_primitives,
+}
+
 #cfg(any(target="native", target="js"))
 import {
   "actql/actql/physical_operations",

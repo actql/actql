@@ -479,7 +479,11 @@ pub fn Root::acquire_lock_with_custody(
   name : String,
 ) -> Result[Lock, NativeLockOpenFailure] {
   if !valid_object_name(name) {
-    return Err({ original_issue: InvalidName, lock: None, })
+    return Err({
+      original_issue: InvalidName,
+      lock: None,
+      advisory_port_absent: false,
+    })
   }
   let encoded = @utf8.encode(name)
   let lock = acquire_lock_ffi(self, encoded, encoded.length())
@@ -489,16 +493,9 @@ pub fn Root::acquire_lock_with_custody(
     Err({
       original_issue: Lock(decode_diagnostic_message(lock_error_ffi(lock))),
       lock: Some(lock),
+      advisory_port_absent: false,
     })
   }
-}
-
-///|
-pub fn Root::acquire_available_lock_with_custody(
-  self : Root,
-  name : String,
-) -> Result[Lock?, NativeLockOpenFailure] {
-  self.acquire_lock_with_custody(name).map(lock => Some(lock))
 }
 
 ///|
@@ -511,7 +508,11 @@ pub fn Root::acquire_exclusive_lock_with_custody(
   name : String,
 ) -> Result[Lock, NativeLockOpenFailure] {
   if !valid_object_name(name) {
-    return Err({ original_issue: InvalidName, lock: None, })
+    return Err({
+      original_issue: InvalidName,
+      lock: None,
+      advisory_port_absent: false,
+    })
   }
   let encoded = @utf8.encode(name)
   let lock = acquire_exclusive_lock_ffi(self, encoded, encoded.length())
@@ -521,6 +522,7 @@ pub fn Root::acquire_exclusive_lock_with_custody(
     Err({
       original_issue: Lock(decode_diagnostic_message(lock_error_ffi(lock))),
       lock: Some(lock),
+      advisory_port_absent: false,
     })
   }
 }

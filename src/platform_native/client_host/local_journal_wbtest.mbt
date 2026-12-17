@@ -316,7 +316,7 @@ test "Native Local configuration loss after journal adoption never restores remo
 #cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_local_test_fail_close(
-  database : @sqlite.LegacyDatabase,
+  database : @legacy_handle.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_close"
 
