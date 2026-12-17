@@ -178,11 +178,19 @@ fn[T, C] NativeHostBootstrap::lend_region_original(
     let exclusive = access == @resources.ExclusiveWrite
     if in_process {
       operations.lend_in_process(
-        backing, allocated, extent.offset, extent.length, exclusive,
+        backing,
+        allocated,
+        extent.offset,
+        extent.length,
+        exclusive,
       )
     } else {
       operations.lend(
-        backing, allocated, extent.offset, extent.length, exclusive,
+        backing,
+        allocated,
+        extent.offset,
+        extent.length,
+        exclusive,
       )
     }
   })

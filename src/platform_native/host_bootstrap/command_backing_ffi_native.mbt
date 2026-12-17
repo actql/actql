@@ -429,17 +429,30 @@ priv enum NativeBootstrapFfi {
 }
 
 ///|
-impl NativeDomainOperations for NativeBootstrapFfi with fn inventory(_self, domain, output, count) {
+impl NativeDomainOperations for NativeBootstrapFfi with fn inventory(
+  _self,
+  domain,
+  output,
+  count,
+) {
   domain_inventory_ffi(domain, output, count)
 }
 
 ///|
-impl NativeDomainOperations for NativeBootstrapFfi with fn cleanup_thread(_self, domain) {
+impl NativeDomainOperations for NativeBootstrapFfi with fn cleanup_thread(
+  _self,
+  domain,
+) {
   cleanup_observation_thread_ffi(domain)
 }
 
 ///|
-impl NativeDomainOperations for NativeBootstrapFfi with fn cleanup_snapshot(_self, domain, output, count) {
+impl NativeDomainOperations for NativeBootstrapFfi with fn cleanup_snapshot(
+  _self,
+  domain,
+  output,
+  count,
+) {
   read_cleanup_snapshot_ffi(domain, output, count)
 }
 
@@ -454,7 +467,10 @@ impl NativeDomainOperations for NativeBootstrapFfi with fn status(_self, domain)
 }
 
 ///|
-impl NativeDomainOperations for NativeBootstrapFfi with fn transfer(_self, domain) {
+impl NativeDomainOperations for NativeBootstrapFfi with fn transfer(
+  _self,
+  domain,
+) {
   transfer_domain_ffi(domain)
 }
 
@@ -469,12 +485,18 @@ impl NativeDomainOperations for NativeBootstrapFfi with fn leave(_self, domain) 
 }
 
 ///|
-impl NativeDomainOperations for NativeBootstrapFfi with fn close(_self, view, domain) {
+impl NativeDomainOperations for NativeBootstrapFfi with fn close(
+  _self,
+  view,
+  domain,
+) {
   close_domain_ffi(view, domain)
 }
 
 ///|
-let native_domain_operations : (&NativeDomainOperations)? = Some(NativeBootstrapFfi as &NativeDomainOperations)
+let native_domain_operations : &NativeDomainOperations? = Some(
+  NativeBootstrapFfi as &NativeDomainOperations,
+)
 
 ///|
 impl NativeReadOperations for NativeBootstrapFfi with fn supported(_self, port) {
@@ -487,7 +509,11 @@ impl NativeReadOperations for NativeBootstrapFfi with fn prepare(_self, domain) 
 }
 
 ///|
-impl NativeReadOperations for NativeBootstrapFfi with fn prepare_bounded(_self, domain, bytes) {
+impl NativeReadOperations for NativeBootstrapFfi with fn prepare_bounded(
+  _self,
+  domain,
+  bytes,
+) {
   prepare_bounded_read_context_ffi(domain, bytes)
 }
 
@@ -502,7 +528,10 @@ impl NativeReadOperations for NativeBootstrapFfi with fn entered(_self, domain) 
 }
 
 ///|
-impl NativeReadOperations for NativeBootstrapFfi with fn unentered(_self, domain) {
+impl NativeReadOperations for NativeBootstrapFfi with fn unentered(
+  _self,
+  domain,
+) {
   read_context_unentered_ffi(domain)
 }
 
@@ -522,7 +551,10 @@ impl NativeReadOperations for NativeBootstrapFfi with fn close(_self, domain) {
 }
 
 ///|
-impl NativeReadOperations for NativeBootstrapFfi with fn cleanup_failed_entry(_self, domain) {
+impl NativeReadOperations for NativeBootstrapFfi with fn cleanup_failed_entry(
+  _self,
+  domain,
+) {
   finish_failed_read_entry_cleanup_ffi(domain)
 }
 
@@ -532,176 +564,317 @@ impl NativeReadOperations for NativeBootstrapFfi with fn scope(_self, domain) {
 }
 
 ///|
-impl NativeReadOperations for NativeBootstrapFfi with fn cleanup_scope(_self, domain) {
+impl NativeReadOperations for NativeBootstrapFfi with fn cleanup_scope(
+  _self,
+  domain,
+) {
   read_context_cleanup_scope_ffi(domain)
 }
 
 ///|
-impl NativeReadOperations for NativeBootstrapFfi with fn working_status(_self, backing, domain, bytes) {
+impl NativeReadOperations for NativeBootstrapFfi with fn working_status(
+  _self,
+  backing,
+  domain,
+  bytes,
+) {
   checked_read_working_status_ffi(backing, domain, bytes)
 }
 
 ///|
-impl NativeReadOperations for NativeBootstrapFfi with fn request_control_scope(_self, backing, domain) {
+impl NativeReadOperations for NativeBootstrapFfi with fn request_control_scope(
+  _self,
+  backing,
+  domain,
+) {
   request_control_scope_ffi(backing, domain)
 }
 
 ///|
-let native_read_operations : (&NativeReadOperations)? = Some(NativeBootstrapFfi as &NativeReadOperations)
+let native_read_operations : &NativeReadOperations? = Some(
+  NativeBootstrapFfi as &NativeReadOperations,
+)
 
 ///|
-impl NativeRootControlOperations for NativeBootstrapFfi with fn basis_maximum(_self, backing) {
+impl NativeRootControlOperations for NativeBootstrapFfi with fn basis_maximum(
+  _self,
+  backing,
+) {
   root_control_basis_maximum_ffi(backing)
 }
 
 ///|
-impl NativeRootControlOperations for NativeBootstrapFfi with fn quote(_self, backing, maximum_request, objects, include_context) {
+impl NativeRootControlOperations for NativeBootstrapFfi with fn quote(
+  _self,
+  backing,
+  maximum_request,
+  objects,
+  include_context,
+) {
   root_control_quote_ffi(backing, maximum_request, objects, include_context)
 }
 
 ///|
-impl NativeRootControlOperations for NativeBootstrapFfi with fn available(_self, backing, bytes) {
+impl NativeRootControlOperations for NativeBootstrapFfi with fn available(
+  _self,
+  backing,
+  bytes,
+) {
   root_control_available_ffi(backing, bytes)
 }
 
 ///|
-impl NativeRootControlOperations for NativeBootstrapFfi with fn prepare(_self, backing, maximum_request, requests) {
+impl NativeRootControlOperations for NativeBootstrapFfi with fn prepare(
+  _self,
+  backing,
+  maximum_request,
+  requests,
+) {
   prepare_root_control_ffi(backing, maximum_request, requests)
 }
 
 ///|
-impl NativeRootControlOperations for NativeBootstrapFfi with fn grow(_self, backing, maximum_request, requests) {
+impl NativeRootControlOperations for NativeBootstrapFfi with fn grow(
+  _self,
+  backing,
+  maximum_request,
+  requests,
+) {
   extend_root_control_ffi(backing, maximum_request, requests)
 }
 
 ///|
-impl NativeRootControlOperations for NativeBootstrapFfi with fn enter(_self, backing) {
+impl NativeRootControlOperations for NativeBootstrapFfi with fn enter(
+  _self,
+  backing,
+) {
   enter_root_control_ffi(backing)
 }
 
 ///|
-impl NativeRootControlOperations for NativeBootstrapFfi with fn leave(_self, backing) {
+impl NativeRootControlOperations for NativeBootstrapFfi with fn leave(
+  _self,
+  backing,
+) {
   leave_root_control_ffi(backing)
 }
 
 ///|
-impl NativeRootControlOperations for NativeBootstrapFfi with fn close(_self, backing) {
+impl NativeRootControlOperations for NativeBootstrapFfi with fn close(
+  _self,
+  backing,
+) {
   close_root_control_ffi(backing)
 }
 
 ///|
-impl NativeRootControlOperations for NativeBootstrapFfi with fn generation(_self, backing) {
+impl NativeRootControlOperations for NativeBootstrapFfi with fn generation(
+  _self,
+  backing,
+) {
   root_control_generation_ffi(backing)
 }
 
 ///|
-impl NativeRootControlOperations for NativeBootstrapFfi with fn finish_cohort(_self, backing, generation) {
+impl NativeRootControlOperations for NativeBootstrapFfi with fn finish_cohort(
+  _self,
+  backing,
+  generation,
+) {
   finish_root_control_cohort_ffi(backing, generation)
 }
 
 ///|
-let native_root_control_operations : (&NativeRootControlOperations)? = Some(NativeBootstrapFfi as &NativeRootControlOperations)
+let native_root_control_operations : &NativeRootControlOperations? = Some(
+  NativeBootstrapFfi as &NativeRootControlOperations,
+)
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn acquire(_self, port, bytes, generation, recipe) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn acquire(
+  _self,
+  port,
+  bytes,
+  generation,
+  recipe,
+) {
   acquire_ffi(port, bytes, generation, recipe)
 }
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn acquire_fd(_self, port, fd, bytes, generation, recipe) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn acquire_fd(
+  _self,
+  port,
+  fd,
+  bytes,
+  generation,
+  recipe,
+) {
   acquire_fd_ffi(port, fd, bytes, generation, recipe)
 }
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn status(_self, backing) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn status(
+  _self,
+  backing,
+) {
   status_ffi(backing)
 }
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn control_bytes(_self, backing) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn control_bytes(
+  _self,
+  backing,
+) {
   control_bytes_ffi(backing)
 }
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn claim(_self, backing, generation, recipe) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn claim(
+  _self,
+  backing,
+  generation,
+  recipe,
+) {
   claim_ffi(backing, generation, recipe)
 }
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn round_bytes(_self, backing, bytes) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn round_bytes(
+  _self,
+  backing,
+  bytes,
+) {
   rounded_bytes_ffi(backing, bytes)
 }
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn allocate(_self, backing, bytes) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn allocate(
+  _self,
+  backing,
+  bytes,
+) {
   allocate_ffi(backing, bytes)
 }
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn allocate_domain(_self, backing, bytes) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn allocate_domain(
+  _self,
+  backing,
+  bytes,
+) {
   allocate_in_process_domain_ffi(backing, bytes)
 }
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn extent_status(_self, extent) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn extent_status(
+  _self,
+  extent,
+) {
   extent_status_ffi(extent)
 }
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn retire(_self, backing, extent) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn retire(
+  _self,
+  backing,
+  extent,
+) {
   retire_ffi(backing, extent)
 }
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn close(_self, backing) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn close(
+  _self,
+  backing,
+) {
   close_ffi(backing)
 }
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn enter(_self, backing) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn enter(
+  _self,
+  backing,
+) {
   enter_scope_ffi(backing)
 }
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn leave(_self, backing) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn leave(
+  _self,
+  backing,
+) {
   leave_scope_ffi(backing)
 }
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn control_clear(_self, port) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn control_clear(
+  _self,
+  port,
+) {
   command_backing_control_scope_clear_ffi(port)
 }
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn control_necessary_bytes(_self, port, bytes) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn control_necessary_bytes(
+  _self,
+  port,
+  bytes,
+) {
   command_backing_control_necessary_bytes_ffi(port, bytes)
 }
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn page_bytes(_self, port) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn page_bytes(
+  _self,
+  port,
+) {
   execution_domain_page_bytes_ffi(port)
 }
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn read_context_bytes(_self, port) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn read_context_bytes(
+  _self,
+  port,
+) {
   read_context_layout_bytes_ffi(port)
 }
 
 ///|
-impl NativeBackingOperations for NativeBootstrapFfi with fn extent_work(_self, backing, output, count) {
+impl NativeBackingOperations for NativeBootstrapFfi with fn extent_work(
+  _self,
+  backing,
+  output,
+  count,
+) {
   extent_work_ffi(backing, output, count)
 }
 
 ///|
-let native_backing_operations : (&NativeBackingOperations)? = Some(NativeBootstrapFfi as &NativeBackingOperations)
+let native_backing_operations : &NativeBackingOperations? = Some(
+  NativeBootstrapFfi as &NativeBackingOperations,
+)
 
 ///|
-impl NativeRegionOperations for NativeBootstrapFfi with fn lend(_self, backing, extent, offset, length, writable) {
+impl NativeRegionOperations for NativeBootstrapFfi with fn lend(
+  _self,
+  backing,
+  extent,
+  offset,
+  length,
+  writable,
+) {
   lend_region_ffi(backing, extent, offset, length, writable)
 }
 
 ///|
-impl NativeRegionOperations for NativeBootstrapFfi with fn lend_in_process(_self, backing, extent, offset, length, writable) {
+impl NativeRegionOperations for NativeBootstrapFfi with fn lend_in_process(
+  _self,
+  backing,
+  extent,
+  offset,
+  length,
+  writable,
+) {
   lend_region_in_process_ffi(backing, extent, offset, length, writable)
 }
 
@@ -711,49 +884,97 @@ impl NativeRegionOperations for NativeBootstrapFfi with fn status(_self, loan) {
 }
 
 ///|
-impl NativeRegionOperations for NativeBootstrapFfi with fn release(_self, backing, extent, loan) {
+impl NativeRegionOperations for NativeBootstrapFfi with fn release(
+  _self,
+  backing,
+  extent,
+  loan,
+) {
   return_region_ffi(backing, extent, loan)
 }
 
 ///|
-impl NativeRegionOperations for NativeBootstrapFfi with fn view_in_process(_self, backing, extent, loan, payload_offset, payload_length) {
-  view_region_in_process_ffi(backing, extent, loan, payload_offset, payload_length)
+impl NativeRegionOperations for NativeBootstrapFfi with fn view_in_process(
+  _self,
+  backing,
+  extent,
+  loan,
+  payload_offset,
+  payload_length,
+) {
+  view_region_in_process_ffi(
+    backing, extent, loan, payload_offset, payload_length,
+  )
 }
 
 ///|
-impl NativeRegionOperations for NativeBootstrapFfi with fn map(_self, backing, extent, loan, fd, payload_offset, payload_length) {
+impl NativeRegionOperations for NativeBootstrapFfi with fn map(
+  _self,
+  backing,
+  extent,
+  loan,
+  fd,
+  payload_offset,
+  payload_length,
+) {
   map_region_ffi(backing, extent, loan, fd, payload_offset, payload_length)
 }
 
 ///|
-impl NativeRegionOperations for NativeBootstrapFfi with fn view_status(_self, view) {
+impl NativeRegionOperations for NativeBootstrapFfi with fn view_status(
+  _self,
+  view,
+) {
   view_status_ffi(view)
 }
 
 ///|
-impl NativeRegionOperations for NativeBootstrapFfi with fn close_view(_self, backing, extent, loan, view) {
+impl NativeRegionOperations for NativeBootstrapFfi with fn close_view(
+  _self,
+  backing,
+  extent,
+  loan,
+  view,
+) {
   close_region_view_ffi(backing, extent, loan, view)
 }
 
 ///|
-impl NativeRegionOperations for NativeBootstrapFfi with fn project(_self, backing, extent, loan) {
+impl NativeRegionOperations for NativeBootstrapFfi with fn project(
+  _self,
+  backing,
+  extent,
+  loan,
+) {
   project_region_ffi(backing, extent, loan)
 }
 
 ///|
-impl NativeRegionOperations for NativeBootstrapFfi with fn projection_status(_self, projection) {
+impl NativeRegionOperations for NativeBootstrapFfi with fn projection_status(
+  _self,
+  projection,
+) {
   projection_status_ffi(projection)
 }
 
 ///|
-impl NativeRegionOperations for NativeBootstrapFfi with fn projection_recipe(_self, projection) {
+impl NativeRegionOperations for NativeBootstrapFfi with fn projection_recipe(
+  _self,
+  projection,
+) {
   projection_recipe_ffi(projection)
 }
 
 ///|
-impl NativeRegionOperations for NativeBootstrapFfi with fn projection_scalar(_self, projection, ordinal) {
+impl NativeRegionOperations for NativeBootstrapFfi with fn projection_scalar(
+  _self,
+  projection,
+  ordinal,
+) {
   projection_scalar_ffi(projection, ordinal)
 }
 
 ///|
-let native_region_operations : (&NativeRegionOperations)? = Some(NativeBootstrapFfi as &NativeRegionOperations)
+let native_region_operations : &NativeRegionOperations? = Some(
+  NativeBootstrapFfi as &NativeRegionOperations,
+)
