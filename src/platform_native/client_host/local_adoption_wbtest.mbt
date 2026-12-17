@@ -50,6 +50,7 @@ fn local_selected_source(
 }
 
 ///|
+#cfg(target="native")
 test "Native Local adoption retains the original intent and exact selected account after reopen" {
   let (path, source_name, parent, _) = local_selected_source(
     "local-adoption-reopen",
@@ -91,6 +92,7 @@ test "Native Local adoption retains the original intent and exact selected accou
 }
 
 ///|
+#cfg(target="native")
 test "Native Local adoption resumes a recorded intent before configuration creation" {
   let (path, source_name, parent, _) = local_selected_source(
     "local-adoption-intent",
@@ -116,6 +118,7 @@ test "Native Local adoption resumes a recorded intent before configuration creat
 }
 
 ///|
+#cfg(target="native")
 test "Native Local adoption refuses existing private state with missing intent without repair" {
   let (path, source_name, parent, _) = local_selected_source(
     "local-adoption-missing",
@@ -138,6 +141,7 @@ test "Native Local adoption refuses existing private state with missing intent w
 }
 
 ///|
+#cfg(target="native")
 test "Native Local adoption rejects foreign account and containment escape before state creation" {
   let (path, source_name, parent, _) = local_selected_source(
     "local-adoption-foreign",
@@ -161,6 +165,7 @@ test "Native Local adoption rejects foreign account and containment escape befor
 }
 
 ///|
+#cfg(target="native")
 test "Native Local adoption fences concurrent initialization under the existing filesystem lock" {
   let (path, source_name, parent, _) = local_selected_source(
     "local-adoption-concurrent",
@@ -188,6 +193,7 @@ test "Native Local adoption fences concurrent initialization under the existing 
 }
 
 ///|
+#cfg(target="native")
 test "Native Local adoption rejects source replacement even when its bytes are identical" {
   let (path, source_name, parent, generation) = local_selected_source(
     "local-adoption-replaced",
@@ -221,6 +227,7 @@ test "Native Local adoption rejects source replacement even when its bytes are i
 }
 
 ///|
+#cfg(target="native")
 test "Native Local adoption never repairs a lost configuration creation witness" {
   let (path, source_name, parent, _) = local_selected_source(
     "local-adoption-custody",
