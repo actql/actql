@@ -1,7 +1,4 @@
 ///|
-priv type PhysicalLiveChannel
-
-///|
 #borrow(domain)
 extern "C" fn capture_live_channel_ffi(
   domain : PhysicalExtentDomain,
@@ -9,7 +6,7 @@ extern "C" fn capture_live_channel_ffi(
   read_fd : Int32,
   write_fd : Int32,
   nonce : Int64,
-) -> PhysicalLiveChannel = "actql_bootstrap_capture_live_channel"
+) -> @worker_transport.PhysicalLiveChannel = "actql_bootstrap_capture_live_channel"
 
 ///|
 #borrow(domain)
@@ -18,44 +15,7 @@ extern "C" fn prepare_live_channel_ffi(
   read_fd : Int32,
   write_fd : Int32,
   nonce : Int64,
-) -> PhysicalLiveChannel = "actql_bootstrap_prepare_live_channel"
-
-///|
-#borrow(channel)
-extern "C" fn bind_live_child_ffi(
-  channel : PhysicalLiveChannel,
-  child : Int32,
-) -> Int32 = "actql_bootstrap_bind_live_child"
-
-///|
-#borrow(channel)
-extern "C" fn live_channel_status_ffi(channel : PhysicalLiveChannel) -> Int32 = "actql_bootstrap_live_channel_status"
-
-///|
-#borrow(channel)
-extern "C" fn bind_live_span_ffi(
-  channel : PhysicalLiveChannel,
-  nonce : Int64,
-  offset : Int64,
-  bytes : Int64,
-) -> Int32 = "actql_bootstrap_bind_live_span"
-
-///|
-#borrow(channel)
-extern "C" fn live_vm_current_ffi(channel : PhysicalLiveChannel) -> Int32 = "actql_bootstrap_live_vm_current"
-
-///|
-#borrow(channel)
-extern "C" fn live_baseline_bytes_ffi(
-  channel : PhysicalLiveChannel,
-  ordinal : Int32,
-) -> Int64 = "actql_bootstrap_live_baseline_bytes"
-
-///|
-#borrow(channel)
-extern "C" fn retire_live_channel_metadata_ffi(
-  channel : PhysicalLiveChannel,
-) -> Int32 = "actql_bootstrap_retire_live_channel_metadata"
+) -> @worker_transport.PhysicalLiveChannel = "actql_bootstrap_prepare_live_channel"
 
 ///|
 /// The original physical caller retains its process/descriptor/frame custody.
@@ -65,7 +25,7 @@ struct NativeBackedLiveChannel[T, C] {
   domain : NativeBackedExecutionDomain[T, C]
   child : C
   nonce : Int64
-  mut physical : PhysicalLiveChannel?
+  mut physical : @worker_transport.PhysicalLiveChannel?
   mut live : NativeBackedLiveChild[T, C, NativeBackedLiveChannel[T, C]]?
   mut child_binding_attempted : Bool
   mut binding_attempted : Bool
@@ -214,7 +174,7 @@ fn[T, C] NativeHostBootstrap::capture_backed_live_channel(
       )
   }
   record.physical = Some(physical)
-  let status = live_channel_status_ffi(physical)
+  let status = @worker_transport.live_channel_status_ffi(physical)
   if status != 0 {
     return Ok(PendingLiveChannel(record, Bootstrap(Physical(status))))
   }
@@ -349,7 +309,7 @@ pub fn[T, C] NativeHostBootstrap::bind_backed_live_channel_child(
   guard record.physical is Some(physical) else {
     return Err(Bootstrap(Unavailable))
   }
-  let status = bind_live_child_ffi(physical, child_pid)
+  let status = @worker_transport.bind_live_child_ffi(physical, child_pid)
   if status != 0 {
     return Err(Bootstrap(Physical(status)))
   }
@@ -380,7 +340,7 @@ pub fn[T, C] NativeHostBootstrap::prepare_backed_original_channel_ledger(
   guard record.physical is Some(physical) && record.live is Some(live) else {
     return Err(Domain(Bootstrap(Unavailable)))
   }
-  let status = live_channel_status_ffi(physical)
+  let status = @worker_transport.live_channel_status_ffi(physical)
   if status != 0 {
     return Err(Domain(Bootstrap(Physical(status))))
   }
@@ -396,7 +356,7 @@ pub fn[T, C] NativeHostBootstrap::prepare_backed_original_channel_ledger(
     Err(issue) => return Err(Domain(issue))
     Ok(_) => ()
   }
-  let status = live_channel_status_ffi(physical)
+  let status = @worker_transport.live_channel_status_ffi(physical)
   if status != 0 {
     Err(Domain(Bootstrap(Physical(status))))
   } else {
@@ -434,7 +394,9 @@ pub fn[T, C] NativeHostBootstrap::bind_backed_live_channel_vm(
   if nonce != record.nonce || bytes != 16777216L {
     return Err(Bootstrap(Unavailable))
   }
-  let status = bind_live_span_ffi(physical, nonce, offset, bytes)
+  let status = @worker_transport.bind_live_span_ffi(
+    physical, nonce, offset, bytes,
+  )
   if status != 0 {
     return Err(Bootstrap(Physical(status)))
   }
@@ -461,7 +423,7 @@ pub fn[T, C] NativeHostBootstrap::admit_backed_live_channel(
     record.live is Some(live) else {
     return Err(Bootstrap(Unavailable))
   }
-  let status = live_vm_current_ffi(physical)
+  let status = @worker_transport.live_vm_current_ffi(physical)
   if status != 0 {
     return Err(Bootstrap(Physical(status)))
   }
@@ -487,7 +449,7 @@ pub fn[T, C] NativeHostBootstrap::admit_backed_live_channel(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let status = live_vm_current_ffi(physical)
+  let status = @worker_transport.live_vm_current_ffi(physical)
   if status != 0 {
     Err(Bootstrap(Physical(status)))
   } else {
@@ -512,7 +474,7 @@ pub fn[T, C] NativeHostBootstrap::backed_live_channel_state(
   guard record.physical is Some(physical) && record.live is Some(_) else {
     return Err(Bootstrap(Unavailable))
   }
-  let status = live_vm_current_ffi(physical)
+  let status = @worker_transport.live_vm_current_ffi(physical)
   if status != 0 {
     return Err(Bootstrap(Physical(status)))
   }
@@ -527,7 +489,7 @@ pub fn[T, C] NativeHostBootstrap::backed_live_channel_state(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let status = live_vm_current_ffi(physical)
+  let status = @worker_transport.live_vm_current_ffi(physical)
   if status != 0 {
     Err(Bootstrap(Physical(status)))
   } else {
@@ -574,8 +536,8 @@ pub fn[T, C] NativeHostBootstrap::backed_live_channel_capacities(
   guard record.physical is Some(physical) else {
     return Err(Bootstrap(Unavailable))
   }
-  let vm = live_baseline_bytes_ffi(physical, 0)
-  let host = live_baseline_bytes_ffi(physical, 1)
+  let vm = @worker_transport.live_baseline_bytes_ffi(physical, 0)
+  let host = @worker_transport.live_baseline_bytes_ffi(physical, 1)
   if vm != 16777216L ||
     host <= 0L ||
     vm > limits.execution_bytes ||
@@ -609,7 +571,7 @@ pub fn[T, C] NativeHostBootstrap::report_backed_live_channel(
   guard record.physical is Some(physical) && record.live is Some(live) else {
     return Err(Bootstrap(Unavailable))
   }
-  let status = live_channel_status_ffi(physical)
+  let status = @worker_transport.live_channel_status_ffi(physical)
   if status != 0 {
     return Err(Bootstrap(Physical(status)))
   }
@@ -617,7 +579,7 @@ pub fn[T, C] NativeHostBootstrap::report_backed_live_channel(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let status = live_channel_status_ffi(physical)
+  let status = @worker_transport.live_channel_status_ffi(physical)
   if status != 0 {
     Err(Bootstrap(Physical(status)))
   } else {
@@ -662,7 +624,7 @@ pub fn[T, C] NativeHostBootstrap::retire_backed_live_channel_after_owner_ack(
     }
   }
   if record.physical is Some(physical) {
-    let status = retire_live_channel_metadata_ffi(physical)
+    let status = @worker_transport.retire_live_channel_metadata_ffi(physical)
     if status != 0 {
       return Err(Bootstrap(Physical(status)))
     }

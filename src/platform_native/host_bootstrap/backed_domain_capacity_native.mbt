@@ -17,6 +17,17 @@ pub fn[T, C] NativeHostBootstrap::backed_domain_capacity(
   if !domain.transferred {
     return Err(Bootstrap(Unavailable))
   }
+  self.original_domain_capacity(domain, child)
+}
+
+///|
+// Read the original amount after the caller's currentness check. A physically
+// bound worker uses its process/channel check instead of ordinary Domain use.
+fn[T, C] NativeHostBootstrap::original_domain_capacity(
+  self : NativeHostBootstrap[T],
+  domain : NativeBackedExecutionDomain[T, C],
+  child : C,
+) -> Result[(Int64, Int64), NativeBackedExecutionIssue] {
   let loan = domain.view.loan
   match
     @resources.backed_execution_delegation_description(

@@ -7,6 +7,7 @@ import {
 #cfg(target="native")
 import {
   "actql/actql/platform_native/executor_slot" @executor,
+  "actql/actql/platform_native/host_bootstrap/worker_transport",
 }
 
 #cfg(target="native")
