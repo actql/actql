@@ -102,7 +102,6 @@ test "Native Local Effect Source preflight requires independent submit and Sourc
 }
 
 ///|
-#cfg(target="native")
 test "Native Local Effect Source preflight refuses foreign caller Source and lost adoption custody" {
   let (host, request, allowed, definition, revision, release) = local_effect_source_authority_fixture(
     "local-effect-source-foreign", true, true,
@@ -133,17 +132,7 @@ test "Native Local Effect Source preflight refuses foreign caller Source and los
   assert_eq(record.revision, revision)
   assert_false(record.dispatch_reserved)
   assert_false(record.physical_start_claimed)
-  let table = @utf8.encode("client_local_adoption")
-  let key = @utf8.encode("adoption")
-  assert_true(
-    submitted_test_remove_record(
-      host.database,
-      table,
-      table.length(),
-      key,
-      key.length(),
-    ),
-  )
+  remove_local_source_authority_test_adoption(host)
   assert_true(
     host.check_effect_source_work(
       epoch_test_crypto(),

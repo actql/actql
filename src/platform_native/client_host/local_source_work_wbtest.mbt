@@ -248,7 +248,22 @@ test "Native Local Source work refuses foreign caller scope Source and closed Ho
 }
 
 ///|
-#cfg(target="native")
+fn remove_local_source_authority_test_adoption(
+  host : NativeLocalHostConnection,
+) -> Unit {
+  let table = "client_local_adoption"
+  let key = "adoption"
+  host.journal
+  .transaction(() => {
+    host.database
+    .read(table, key)
+    .bind(row => host.database.remove_exact(table, key, row.revision, row.body))
+    .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
+  })
+  .unwrap()
+}
+
+///|
 test "Native Local Source work rechecks original adoption custody after an earlier allow" {
   let (host, release) = local_source_authority_fixture(
     "local-source-lost-custody", true, true,
@@ -261,17 +276,7 @@ test "Native Local Source work rechecks original adoption custody after an earli
       host, crypto, "operator", "cli", scope, "connector://crm/main/r#v",
     ),
   )
-  let table = @utf8.encode("client_local_adoption")
-  let key = @utf8.encode("adoption")
-  assert_true(
-    submitted_test_remove_record(
-      host.database,
-      table,
-      table.length(),
-      key,
-      key.length(),
-    ),
-  )
+  remove_local_source_authority_test_adoption(host)
   assert_false(
     native_local_source_authorized(
       host, crypto, "operator", "cli", scope, "connector://crm/main/r#v",
