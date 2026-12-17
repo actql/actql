@@ -79,6 +79,11 @@ import {
   "moonbitlang/core/json",
 } for "wbtest"
 
+#cfg(target="js")
+import {
+  "actql/actql/platform_node/local_filesystem" @node_filesystem,
+} for "wbtest"
+
 #cfg(target="native")
 import {
   "actql/actql/platform_native/filesystem/effective_account",
