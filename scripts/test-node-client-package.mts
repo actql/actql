@@ -13,6 +13,8 @@ import {canonicalText} from './check-canonical-json.mjs';
 import {packedClientPackage, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {assertRemoteBrowserDependencyBoundary} from './installed-interface-correspondence.mjs';
+import {linkedMoonJsSource} from './build-sdk-package.mjs';
+import {stageNodeRuntime} from './stage-node-runtime.mjs';
 import {groupedQueryCases, quotedLeadQuery} from './fixtures/grouped-query-programs.mjs';
 
 import type {ChildProcessWithoutNullStreams} from 'node:child_process';
@@ -85,11 +87,13 @@ function runAsync(command: string, args: readonly string[], cwd: string, extraEn
 
 // Historical parser tests remain internal fixture checks. Installed Programs
 // use independent JSON machine input; no compatibility text entry is exposed.
-run('moon', ['build', '--target', 'js', 'src/aql_text_test_bridge'], repository);
-run('node', ['--test', 'scripts/aql-text.test.mjs'], repository);
-run('moon', ['build', '--target', 'js', 'src/query_program_test_bridge'],
-  repository);
-run('node', ['--test', 'scripts/query-program.test.mjs'], repository);
+const parserBridges = ['aql_text_test_bridge', 'query_program_test_bridge'];
+const parserArtifacts = run('moon', ['build', '--target', 'js', '--debug', '--frozen',
+  '--output-json', ...parserBridges.map(owner => 'src/' + owner)], repository);
+for (const owner of parserBridges) {
+  stageNodeRuntime(owner, linkedMoonJsSource(parserArtifacts, owner), repository, 'debug');
+}
+run('node', ['--test', 'scripts/aql-text.test.mjs', 'scripts/query-program.test.mjs'], repository);
 const machineValues = await readFile(join(repository,
   'packages/sdk/fixtures/values.json'), 'utf8');
 
