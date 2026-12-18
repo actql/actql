@@ -1286,6 +1286,12 @@ pub(all) enum NativeHostInitializationIssue {
   Host(@client_local_host.ClientHostInitializationIssue)
 }
 
+pub(all) enum NativeInstalledWholeModelResumeIssue {
+  WholeModelAdoption(NativeLocalAdoptionIssue)
+  WholeModelStore(NativeLocalStoreOperationIssue)
+  WholeModelFile(NativeRecoveredWholeModelFileIssue)
+}
+
 type NativeJournalCommitReceipt
 
 type NativeLocalAdoptionCapture
@@ -1596,6 +1602,7 @@ pub struct NativeLocalFileRun {
   mut failure : NativeClientRelationFileWorkFailure?
   mut model_recovery : NativeRecoveredWholeModelFiles?
 }
+pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(Self, NativeLocalJournalCapture, NativeOriginalModelResumeRequest[Input], NativeOriginalModelHttpRecovery, NativeClaimedModelResume, (@execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun) -> Unit) -> Result[@client_local_host.ClientInstalledManagedRun, NativeInstalledWholeModelResumeIssue]
 pub fn[Input, Providers] NativeLocalFileRun::admit_recovered_whole_model(Self, @client_local_host.ClientRequestPreparation[Input], Input, @run_publication_host.ClientRequestIdentity, @actql/actql/run_publication.PublicationContract, NativeSavedModelWorkPreparation[Providers], @client_local_host.ClientInstalledSequenceContracts, NativeClaimedModelResume, (@execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit) -> Result[@client_local_host.ClientInstalledManagedRun, NativeRecoveredWholeModelFileIssue]
 pub fn NativeLocalFileRun::cancel_unclaimed_entry(Self) -> Unit
 pub fn NativeLocalFileRun::close_after_execution(Self, @client_local_host.ClientInstalledManagedRun?, () -> Unit, before_entry? : () -> Bool) -> Bool

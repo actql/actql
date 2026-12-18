@@ -15,6 +15,73 @@ pub(all) enum NativeRecoveredWholeModelFileIssue {
 }
 
 ///|
+pub(all) enum NativeInstalledWholeModelResumeIssue {
+  WholeModelAdoption(NativeLocalAdoptionIssue)
+  WholeModelStore(NativeLocalStoreOperationIssue)
+  WholeModelFile(NativeRecoveredWholeModelFileIssue)
+}
+
+///|
+/// Restore the held Whole File inputs under the selected Model claim. Keep the
+/// managed owner before returning the Business scope even if that return fails.
+pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  request : NativeOriginalModelResumeRequest[Input],
+  recovery : NativeOriginalModelHttpRecovery,
+  claim : NativeClaimedModelResume,
+  provider : (@execution.GeneratedSequence, @execution.GeneratedSequence?) -> @compute_local.ManagedProvider,
+  retain_reads : (NativeLocalModelReadOwnership) -> Unit,
+  retain_managed : (@local.ClientInstalledManagedRun) -> Unit,
+) -> Result[
+  @local.ClientInstalledManagedRun,
+  NativeInstalledWholeModelResumeIssue,
+] {
+  let (principal, _) = request.subjects
+  let operation = request.operation
+  journal
+  .adopted_sdk_source_in_original_read()
+  .map_err(issue => WholeModelAdoption(issue))
+  .bind(installation => {
+    guard installation is Some((DeclaredFile(source), _)) else {
+      return Err(WholeModelFile(RecoveredFileSelection))
+    }
+    self
+    .prepare_declarations(journal, source, principal, (retained, working) => {
+      journal.fund_saved_result_read_metadata(retained, working)
+    })
+    .map_err(issue => WholeModelFile(RecoveredFilePreparation(issue)))
+  })
+  .bind(_ => {
+    operation
+    .enter_business_from_original_read()
+    .map_err(issue => WholeModelStore(issue))
+    .bind(_ => {
+      let admitted = self
+        .admit_recovered_whole_model(
+          request.parent,
+          request.input,
+          claim.original.request,
+          recovery.original.definition,
+          recovery.plan,
+          request.contracts,
+          claim,
+          provider,
+          retain_reads,
+        )
+        .map_err(issue => WholeModelFile(issue))
+        .map(managed => {
+          retain_managed(managed)
+          managed
+        })
+      operation.finish_original_business(admitted, issue => {
+        WholeModelStore(issue)
+      })
+    })
+  })
+}
+
+///|
 /// Admit the existing File capacities and Model scopes on the same recovery
 /// Request, using the authenticated captures from the acknowledged claim.
 pub fn[Input, Providers] NativeLocalFileRun::admit_recovered_whole_model(

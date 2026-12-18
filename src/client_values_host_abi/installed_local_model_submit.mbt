@@ -137,7 +137,7 @@ fn InstalledLocalSubmission::adopt_original_model_request(
     is Some(quantities) else {
     return Err(Configuration)
   }
-  let { graph, bounds, .. } = original
+  let { graph, .. } = original
   self.with_request_preparation(journal, () => {
     try {
       let plan = self.prepare_original_model_run_plan(
@@ -306,7 +306,7 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
     issue => retain_issue(ModelWork(issue)),
     issue => retain_issue(StoreOperation(issue)),
     issue => retain_issue(Journal(issue)),
-    file_work=() => self.model.reads.bind(reads => reads.original.file_work()),
+    file_work=() => self.model.reads.bind(reads => reads.file_work()),
   )
   operation.with_original_business_async(
     async fn() noraise {
@@ -320,7 +320,7 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
           attempt,
           clock,
           model,
-          reads.original,
+          reads,
           work,
           run.retention,
           () => failure,
