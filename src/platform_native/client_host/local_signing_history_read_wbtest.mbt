@@ -193,9 +193,11 @@ fn signing_history_host_fixture(
     request_cid: @host.client_request_intent_cid(request),
     request_scope_cid: @host.client_request_scope_cid(request),
     run_definition_cid: @publication.publication_contract_identity(definition),
-    run_invocation_cid: "sha256:" + "3".repeat(64),
     submission_scope_cid: reference.request_id,
-    unit_definition_cid: "sha256:" + "4".repeat(64),
+    subject: @credential.RunInvocationSigningSubject(
+      run_invocation_cid="sha256:" + "3".repeat(64),
+      unit_definition_cid="sha256:" + "4".repeat(64),
+    ),
     purpose: @credential.ReviewerProof,
   }
   let grant = signing_grant_fixture_require(

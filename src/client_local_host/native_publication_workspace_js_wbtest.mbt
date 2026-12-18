@@ -257,6 +257,7 @@ fn native_publication_workspace_component(
       let detail = match issue {
         InvalidLimits => "InvalidLimits"
         Fenced => "Fenced"
+        ModelApprovalPending(_) => "Model approval pending"
         UnsupportedGraph => "UnsupportedGraph"
         MissingLocalModule => "MissingLocalModule"
         FinalizationLimit => "FinalizationLimit"

@@ -166,9 +166,11 @@ fn signing_grant_original_fixture(
     request_cid: @host.client_request_intent_cid(request),
     request_scope_cid: @host.client_request_scope_cid(request),
     run_definition_cid: @publication.publication_contract_identity(definition),
-    run_invocation_cid: "sha256:" + "3".repeat(64),
     submission_scope_cid: reference.request_id,
-    unit_definition_cid: "sha256:" + "4".repeat(64),
+    subject: @credential.RunInvocationSigningSubject(
+      run_invocation_cid="sha256:" + "3".repeat(64),
+      unit_definition_cid="sha256:" + "4".repeat(64),
+    ),
     purpose: @credential.HostAttestation,
   }
   let grant = signing_grant_fixture_require(
@@ -528,9 +530,11 @@ test "Signing original packet keeps its purpose and refuses mixed continuation m
       run_definition_cid: @publication.publication_contract_identity(
         run.definition,
       ),
-      run_invocation_cid: fixed_cid,
       submission_scope_cid: @host.client_request_caller_id(request),
-      unit_definition_cid: fixed_cid,
+      subject: @credential.RunInvocationSigningSubject(
+        run_invocation_cid=fixed_cid,
+        unit_definition_cid=fixed_cid,
+      ),
       purpose: @credential.HostAttestation,
     },
     4070908800000L,

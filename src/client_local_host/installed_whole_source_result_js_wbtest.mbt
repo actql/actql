@@ -849,6 +849,7 @@ fn whole_source_result_publication_fixture(
       let label = match local_values_execution_failure_issue(original) {
         InvalidLimits => "InvalidLimits"
         Fenced => "Fenced"
+        ModelApprovalPending(_) => "Model approval pending"
         UnsupportedGraph => "UnsupportedGraph"
         MissingLocalModule => "MissingLocalModule"
         Driver(Configuration(InputUnavailable)) =>
