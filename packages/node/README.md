@@ -24,43 +24,20 @@ the installed Host's graceful physical shutdown. Reconnect to the same directory
 to look up or attach retained Runs. Close never cancels a Run. A failed close
 reports `ClientCleanupPending`; retry close on that same Client.
 
-The current embedded Local profile supports checked, source-free Effect-free
-Values Programs through named Result retrieval, request lookup and attach.
-An explicitly installed DuckDB or Salesforce source profile also supports acquired input,
-read approval and restart through Checkpoints. The default Values profile
-does not install an external source. Embedded Local-owned Hybrid remains
-unavailable. See the [current implementation status](https://github.com/actql/actql/blob/main/docs/reviews/current-product-status.md).
-The standard installation also includes an explicitly configured Sheets
-profile for finite typed grid reads and approved dedicated-tab appends.
+Embedded Local runs checked Values Programs and Programs that read an adopted
+DuckDB or File Source. The CLI and SDK share the Local Run and its Named
+Results. Connect to the same installation to look up a submitted request,
+attach its original Run, or read its retained Results after the input is gone.
+See the [Local Host profile](https://github.com/actql/actql/blob/main/packages/local-node/README.md) for installation and HTTP options.
+
+The HTTP Host can use an explicitly configured Sheets profile for finite typed
+grid reads and approved dedicated-tab appends.
 See the [Sheets guide](https://github.com/actql/actql/blob/main/docs/connectors/sheets.md)
 for declarations, credentials, supported Program shapes and unknown outcomes.
 Fixture acceptance does not establish real Google service acceptance.
-An explicit Local endpoint can use the connected Host path. The Remote SDK
-does not depend on the Local package or DuckDB.
-
-For the source-free, single-task Values profile, explicitly set
-`installation: {valuesMaxRows: 121}` to select a finite positive signed 32-bit row
-budget instead of deriving demand from the checked authored input and closed
-outputs. The integer representation is not a product row ceiling or a guarantee
-that the selected workload fits. Other work, cell, value, wire and the 512 MiB
-capacity limits still apply. The installed Host saves the selected profile's
-original with request acceptance and binds it to the Run; attaching to an
-already successful Run does not re-execute it under current configuration.
-For source-free ordinary Local Compute, `installation: {sourceFreeMaxWork: 30000000}`
-explicitly selects a positive signed 32-bit work limit. Core keeps its existing
-20,000,000 default when omitted. This is a cumulative limit for each applicable
-fragment/sequence counter, not a global Run/Host quota or a memory grant.
-Compiler/check work, acquired Source, Model and Effect policies are separate.
-The same checked Plan binds the selected limit before execution; an installed
-budget does not guarantee that the workload fits the independent 512 MiB limits.
-See the [Local Host profile](https://github.com/actql/actql/blob/main/packages/local-node/README.md) for scope and HTTP options.
-
-Embedded Local and Remote HTTP expose the same public submit, lookup, Run
-status, Checkpoint, Named Result and cancellation operations. Transport does
-not make a held or unknown request safe to resubmit under another connection.
-The [packed acceptance record](https://github.com/actql/actql/blob/main/docs/reviews/2026-09-29-local-remote-client-parity.md)
-uses one Values document in both modes and distinguishes these local Host
-tests from live Cloud verification.
+The SDK reads the Account and capacity policy from the adopted Local
+installation. Reopen that installation to observe an existing Run under its
+current authorization.
 
 ## Query text and machine input
 
@@ -73,18 +50,13 @@ a language. Removal of the old surface does not claim that every adopted
 Graph, VecA/TEA or Effect surface is implemented.
 
 
-Embedded Host operators can pass a complete `HostCapacityPolicy` as
-`installation.hostCapacityPolicy`. The existing capacity contract is
-snapshotted before lazy Local-provider loading and checked by the installed
-Host. Explicit policy selections participate in installation and request
-scope identity; omitting the option preserves historical defaults. See the
-[installed Host policy contract](https://github.com/actql/actql/blob/main/packages/local-node/README.md#explicit-host-capacity-policy).
-This option is not a connected Remote Client request or authorization grant.
-
 ## Short Local queries
 
+Adopt the Local installation with the CLI before opening it with the SDK.
+Use the installation's state parent as `stateDir`. See the [CLI reference](https://github.com/actql/actql/blob/main/docs/cli.md) for setup.
+
 ```js
-// Run after npm install @actql/node. No endpoint, token or Cloud login is needed.
+// This example uses an installation whose state parent is .actql.
 import {open} from '@actql/node';
 const db = await open({stateDir: '.actql'});
 try {
@@ -104,9 +76,8 @@ its hostname is `localhost`; it does not select this embedded Local entry.
 connection lease. Its default is CWD/.actql, and `db.info.stateDir` reports the
 absolute selected directory. Keep this durable state out of version control.
 The existing `connect()` environment/home-directory defaults are unchanged.
-`open({installation})` accepts the existing installation options except its
-`directory`; choose that location only with `stateDir`. Closing or asynchronous
-disposal uses the same awaited Client cleanup and never cancels a Run.
+For `connect({mode: 'local'})`, use `installation.directory` to select the same
+location. Closing or asynchronous disposal uses the same awaited Client cleanup.
 
 Short `sql`/`aql` calls return a native ResultPromise and preserve one request ID
 across all awaits. For immediate low-level source admission use `startSource`;
