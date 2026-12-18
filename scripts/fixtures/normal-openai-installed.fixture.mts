@@ -402,7 +402,7 @@ async function awaitPeer(pending: Promise<unknown>, issue: string) {
 }
 let resourceCutBeforeSend: ReturnType<typeof readConfirmedModelResourceCut> | undefined;
 const schemas: unknown[] = [], dispatchedProviders = new Set(), connectedHosts = new Set();
-const receivedBodies: string[] = [];
+const receivedBodies = new Map<string, string>();
 const server = createServer({cert: certificate, key: await readFile('provider.key')}, async (request, response) => {
   calls++;
   if (directHttp) resourceCutBeforeSend = readConfirmedModelResourceCut();
@@ -577,7 +577,9 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
     ...(usageMode === 'absent' ? {} : {usage: usageMode === 'zero'
       ? {prompt_tokens: 0, completion_tokens: 0, total_tokens: 0}
       : {prompt_tokens: 2, completion_tokens: 3, total_tokens: 5}})});
-  if (adoptedRegistered) receivedBodies.push('sha256:' + createHash('sha256').update(responseWire).digest('hex'));
+  if (adoptedRegistered) {
+    receivedBodies.set(original.providerId, 'sha256:' + createHash('sha256').update(responseWire).digest('hex'));
+  }
   if (directHttp) originalDirectResponseCid = 'sha256:' + createHash('sha256').update(responseWire).digest('hex');
   response.end(responseWire);
 });
@@ -1328,7 +1330,7 @@ const registeredEvidence = adoptedRegistered
 if (registeredEvidence !== undefined) {
   assert.equal(registeredEvidence.length, routes.length);
   if (fresh) {
-    assert.deepEqual(registeredEvidence.map(value => value.contentCid).sort(), receivedBodies.sort());
+    assert.deepEqual(new Map(registeredEvidence.map(value => [value.providerId, value.contentCid])), receivedBodies);
     await writeFile('registered-evidence.json', JSON.stringify(registeredEvidence), {flag: 'wx', mode: 0o600});
   } else {
     assert.deepEqual(registeredEvidence, JSON.parse(await readFile('registered-evidence.json', 'utf8')));

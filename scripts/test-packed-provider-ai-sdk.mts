@@ -548,9 +548,12 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert(Array.isArray(value.registeredEvidence));
     assert.equal(value.registeredEvidence.length, calls);
     assert.equal(new Set(value.registeredEvidence.map(attempt => attempt.attemptCid)).size, calls);
+    assert.equal(new Set(value.registeredEvidence.map(attempt => attempt.modelTaskCid)).size, calls);
+    assert.deepEqual(value.registeredEvidence.map(attempt => attempt.providerId).sort(),
+      mixed ? ['models/http', 'models/messages'] : ['models/http']);
     for (const attempt of value.registeredEvidence) {
       assert.deepEqual(attempt.tokens, [2, 3]);
-      for (const field of ['attemptCid', 'rawCid', 'contentCid']) assert.match(attempt[field], /^sha256:[0-9a-f]{64}$/u);
+      for (const field of ['attemptCid', 'modelTaskCid', 'rawCid', 'contentCid']) assert.match(attempt[field], /^sha256:[0-9a-f]{64}$/u);
     }
     if (mixed) assert.deepEqual(value.mixedProviders, ['models/http', 'models/messages']);
     else assert.equal(value.maxCalls, 1);

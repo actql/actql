@@ -6,7 +6,8 @@ import {DatabaseSync} from 'node:sqlite';
 
 const cid = /^sha256:[0-9a-f]{64}$/u;
 type Leaf = {role: string; cid: string; holding_cid: string};
-type Observation = {attemptCid: string; rawCid: string; contentCid: string; tokens: number[]};
+type Observation = {attemptCid: string; modelTaskCid: string; providerId: string;
+  rawCid: string; contentCid: string; tokens: number[]};
 const json = (body: unknown) => {
   assert(body instanceof Uint8Array);
   return JSON.parse(Buffer.from(body).toString('utf8'));
@@ -37,6 +38,7 @@ export function adoptedRegisteredEvidence(project: string, definition: string) {
     return attempts.map((attempt): Observation => {
       assert(typeof attempt.record_key === 'string');
       const entry = json(attempt.body);
+      const original = JSON.parse(entry.attempt);
       const settled = record.get('client_model_call_settlements', attempt.record_key);
       assert.equal(settled?.revision, 0);
       const settlement = json(settled!.body);
@@ -51,7 +53,7 @@ export function adoptedRegisteredEvidence(project: string, definition: string) {
       assert.deepEqual([accounting.attempt_cid, accounting.slot_cid, invocation.model_call_slot_cid,
         invocation.response_complete, accounting.input_tokens, accounting.output_tokens,
         invocation.input_tokens, invocation.output_tokens],
-      [attempt.record_key, JSON.parse(entry.attempt).slot_cid, accounting.slot_cid, true, 2, 3, 2, 3]);
+      [attempt.record_key, original.slot_cid, accounting.slot_cid, true, 2, 3, 2, 3]);
       const rawCid = invocation.raw_response_artifact_cid as string;
       assert.match(rawCid, cid);
       const holdingCid = 'sha256:' + createHash('sha256').update(JSON.stringify({
@@ -67,7 +69,9 @@ export function adoptedRegisteredEvidence(project: string, definition: string) {
       assert.deepEqual([facts.self_cid, facts.attempt_cid, facts.content_cid, facts.byte_count,
         facts.http_status, facts.transport_eof],
       [rawCid, attempt.record_key, contentCid, bytes.length, 200, true]);
-      return {attemptCid: attempt.record_key, rawCid, contentCid, tokens: [accounting.input_tokens, accounting.output_tokens]};
+      assert.match(original.model_task_cid, cid);
+      return {attemptCid: attempt.record_key, modelTaskCid: original.model_task_cid,
+        providerId: original.provider_id, rawCid, contentCid, tokens: [accounting.input_tokens, accounting.output_tokens]};
     });
   } finally {key.fill(0); journal.close();}
 }

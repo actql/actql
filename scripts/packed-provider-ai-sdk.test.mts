@@ -906,7 +906,8 @@ test('adopted registered providers require the saved original accounting and a s
     const mixed = caseId === 'registered-mixed', count = mixed ? 2 : 1;
     const providers = ['models/http', 'models/messages'];
     const evidence = Array.from({length: count}, (_, index) =>
-      ({attemptCid: cid(String(index + 1)), rawCid: cid('3'), contentCid: cid('4'), tokens: [2, 3]}));
+      ({attemptCid: cid(String(index + 1)), modelTaskCid: cid(String(index + 6)), providerId: providers[index],
+        rawCid: cid('3'), contentCid: cid('4'), tokens: [2, 3]}));
     const shared = {registeredSdk: true, projectCredential: true, registeredEvidence: evidence,
       firstCloseReturned: true, aliveScopedFD0: true, originalRunDefinitionCid: cid('5'),
       ...(mixed ? {mixedProviders: providers} : {maxCalls: 1, usageMode: 'reported'})};
@@ -919,6 +920,8 @@ test('adopted registered providers require the saved original accounting and a s
       checkPackedProviderObservation({caseId, phase: 'cold', originalPid: 11, pid, observation});
     observeCold(cold);
     assert.throws(() => observeCold(cold, 11));
+    assert.throws(() => observeCold({...cold, registeredEvidence: evidence.map(held =>
+      ({...held, providerId: mixed ? 'models/http' : 'models/messages'}))}));
     assert.throws(() => observeCold({...cold, calls: 1}));
     assert.throws(() => observeCold({...cold, registeredEvidence: []}));
     assert.throws(() => observeCold({...cold, registeredEvidence: evidence.map(held => ({...held, tokens: [2, 0]}))}));
