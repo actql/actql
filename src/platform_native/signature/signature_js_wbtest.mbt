@@ -11,8 +11,20 @@ test "managed Host crypto uses the original primitives and authenticates exact b
   let library = bind_local_crypto({
     random: count => Ok(test_random_bytes(count)),
     equal_tag: (left, right) => Ok(test_timing_safe_equal(left, right)),
+    verify_ed25519: None,
+    ed25519_public_key_raw32: None,
+    private_cipher: None,
   }).unwrap()
   assert_eq(library.random_bytes(32).unwrap().length(), 32)
+  assert_true(
+    library.seal_private_evidence(
+      Bytes::make(32, 0),
+      "continuation_record",
+      "sha256:" + "0".repeat(64),
+      b"unavailable without the installed cipher",
+    )
+    is Err(UnsupportedTarget),
+  )
 
   let key = Bytes::make(20, b'\x0b')
   let tag = library.hmac_sha256(key, b"Hi There").unwrap()
@@ -29,4 +41,76 @@ test "managed Host crypto uses the original primitives and authenticates exact b
   assert_eq(hash.finish_hex().unwrap(), @sha.hex(b"abc"))
   library.close_checked().unwrap()
   assert_true(library.random_bytes(32) is Err(InvalidInput))
+}
+
+///|
+extern "js" fn test_verify_ed25519(
+  pem : String,
+  message : Bytes,
+  signature : Bytes,
+) -> Bool =
+  #| (pem, message, signature) =>
+  #|   process.getBuiltinModule('node:crypto').verify(null, message, pem, signature)
+
+///|
+test "managed Ed25519 verifies only the exact canonical signature and original public key" {
+  // RFC 8032 section 7.1 test 1, also used by the Native verification test.
+  let pem = "-----BEGIN PUBLIC KEY-----\n" +
+    "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n" +
+    "-----END PUBLIC KEY-----\n"
+  let signature = "5VZDAMNgrHKQhuLMgG6CioSHfx645dl02HPgZSJJAVVfuIIVkKM7rMYeOXAc-" +
+    "bRr0lv18FlbviRlUUFDjnoQCw"
+  let raw = @base64.decode("11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=")
+  let verified = Ref(0)
+  let projected = Ref(0)
+  let library = bind_local_crypto({
+    random: _ => Err(UnsupportedTarget),
+    equal_tag: (_, _) => Err(UnsupportedTarget),
+    verify_ed25519: Some((key, message, bytes) => {
+      verified.val += 1
+      if key != pem {
+        Err(InvalidPublicKey("public key decode failed"))
+      } else {
+        Ok(test_verify_ed25519(key, message, bytes))
+      }
+    }),
+    ed25519_public_key_raw32: Some(key => {
+      projected.val += 1
+      if key != pem {
+        Err(InvalidPublicKey("public key decode failed"))
+      } else {
+        Ok(raw)
+      }
+    }),
+    private_cipher: None,
+  }).unwrap()
+  assert_eq(library.verify_ed25519(pem, b"", signature), Ok(true))
+  assert_eq(library.verify_ed25519(pem, b"changed", signature), Ok(false))
+  assert_true(
+    library.verify_ed25519("wrong key", b"", signature)
+    is Err(InvalidPublicKey(_)),
+  )
+  let noncanonical = signature[:85].to_owned() + "x"
+  for invalid in [signature + "=", noncanonical, "+" + signature[1:].to_owned()] {
+    assert_true(library.verify_ed25519(pem, b"", invalid) is Err(InvalidInput))
+  }
+  assert_true(
+    library.verify_ed25519(pem, Bytes::make(1048577, b'0'), signature)
+    is Err(InvalidInput),
+  )
+  assert_eq(verified.val, 3)
+
+  assert_eq(library.ed25519_public_key_raw32(pem), Ok(raw))
+  assert_true(
+    library.ed25519_public_key_raw32("wrong key") is Err(InvalidPublicKey(_)),
+  )
+  assert_true(
+    library.ed25519_public_key_raw32(pem + "\u{0}") is Err(InvalidInput),
+  )
+  assert_eq(projected.val, 2)
+  library.close_checked().unwrap()
+  assert_true(library.verify_ed25519(pem, b"", signature) is Err(InvalidInput))
+  assert_true(library.ed25519_public_key_raw32(pem) is Err(InvalidInput))
+  assert_eq(verified.val, 3)
+  assert_eq(projected.val, 2)
 }

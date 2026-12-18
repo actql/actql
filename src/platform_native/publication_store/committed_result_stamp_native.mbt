@@ -141,6 +141,20 @@ fn Store::observe_publication_read_stamp(
 }
 
 ///|
+// Without a physical generation stamp, the original Read verifies the full
+// saved evidence before reusing it.
+#cfg(target="js")
+fn Store::observe_publication_read_stamp(
+  _self : Store,
+  _store_read : @sqlite.NativeStoreRead,
+) -> Result[
+  @run_host.ClientJournalOriginalDataStamp?,
+  NativePublicationStoreIssue,
+] {
+  Ok(None)
+}
+
+///|
 /// Select one Result through the original combined Store snapshot.
 pub fn[Run, T] Store::read_saved_result_original(
   self : Store,

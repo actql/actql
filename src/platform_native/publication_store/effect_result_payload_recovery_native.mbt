@@ -15,7 +15,6 @@ priv struct EffectResultPayloadOwner {
 ///|
 // Persist before the allocator can create a file. The Store lock serializes
 // recovery with the whole original waiting transition, including its return.
-#cfg(target="native")
 fn register_private_result_intent(
   write : @sqlite.NativeStoreWrite,
   request : @payload.PublicationPayloadRequest,

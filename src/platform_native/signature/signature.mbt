@@ -14,11 +14,17 @@ pub(all) enum NativeSignatureIssue {
 }
 
 ///|
-/// The installed environment supplies synchronous entropy and tag comparison.
+/// The installed environment supplies its synchronous cryptographic operations.
 /// Admitting these capabilities never generates a key or grants signing access.
 pub(all) struct LocalCryptoPrimitives {
   random : (Int32) -> Result[Bytes, NativeSignatureIssue]
   equal_tag : (Bytes, Bytes) -> Result[Bool, NativeSignatureIssue]
+  verify_ed25519 : ((String, Bytes, Bytes) -> Result[Bool, NativeSignatureIssue])?
+  ed25519_public_key_raw32 : ((String) -> Result[Bytes, NativeSignatureIssue])?
+  private_cipher : ((Bytes, Bytes, Bytes, Bool) -> Result[
+    Bytes,
+    NativePrivateEvidenceIssue,
+  ])?
 }
 
 ///|

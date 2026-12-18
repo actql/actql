@@ -10,6 +10,9 @@ test "unavailable injected crypto does not borrow either physical capability" {
       calls += 1
       Ok(true)
     },
+    verify_ed25519: None,
+    ed25519_public_key_raw32: None,
+    private_cipher: None,
   })
   assert_true(result is Err(UnsupportedTarget))
   assert_eq(calls, 0)

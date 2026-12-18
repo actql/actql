@@ -35,6 +35,9 @@ pub fn Library::verify_hmac_sha256(Self, Bytes, Bytes, Bytes) -> Result[Bool, Na
 pub(all) struct LocalCryptoPrimitives {
   random : (Int32) -> Result[Bytes, NativeSignatureIssue]
   equal_tag : (Bytes, Bytes) -> Result[Bool, NativeSignatureIssue]
+  verify_ed25519 : ((String, Bytes, Bytes) -> Result[Bool, NativeSignatureIssue])?
+  ed25519_public_key_raw32 : ((String) -> Result[Bytes, NativeSignatureIssue])?
+  private_cipher : ((Bytes, Bytes, Bytes, Bool) -> Result[Bytes, NativePrivateEvidenceIssue])?
 }
 
 pub(all) enum NativeCryptoComponentAcquisition {

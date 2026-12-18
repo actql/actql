@@ -154,18 +154,39 @@ pub fn load_library(
   if diagnostic_ceiling is Some(value) && value <= 0 {
     return Err(InvalidInput)
   }
-  ignore(@utf8.encode(""))
   Err(UnsupportedTarget)
 }
 
 ///|
 pub fn Library::verify_ed25519(
-  _self : Library,
-  _public_key_pem : String,
-  _message : Bytes,
-  _signature_base64url : String,
+  self : Library,
+  public_key_pem : String,
+  message : Bytes,
+  signature_base64url : String,
 ) -> Result[Bool, NativeSignatureIssue] {
-  Err(UnsupportedTarget)
+  let public_key_length = @utf8.encode(public_key_pem).length()
+  guard public_key_length > 0 &&
+    public_key_length <= 16384 &&
+    message.length() <= 1048576 &&
+    signature_base64url.length() == 86 else {
+    return Err(InvalidInput)
+  }
+  let signature = @base64.decode(signature_base64url, url_safe=true) catch {
+    _ => return Err(InvalidInput)
+  }
+  guard signature.length() == 64 &&
+    @base64.encode(signature, padding=false, url_safe=true) ==
+    signature_base64url else {
+    return Err(InvalidInput)
+  }
+  self
+  .require_current()
+  .bind(_ => {
+    match self.primitives.verify_ed25519 {
+      Some(verify) => verify(public_key_pem, message, signature)
+      None => Err(UnsupportedTarget)
+    }
+  })
 }
 
 ///|
@@ -179,19 +200,50 @@ pub fn Library::sign_ed25519(
 
 ///|
 pub fn Library::ed25519_public_key_raw32(
-  _self : Library,
-  _public_key_pem : String,
+  self : Library,
+  public_key_pem : String,
 ) -> Result[Bytes, NativeSignatureIssue] {
-  Err(UnsupportedTarget)
+  let public_key_length = @utf8.encode(public_key_pem).length()
+  guard public_key_length > 0 &&
+    public_key_length <= 16384 &&
+    !public_key_pem.contains("\u{0}") else {
+    return Err(InvalidInput)
+  }
+  self
+  .require_current()
+  .bind(_ => {
+    match self.primitives.ed25519_public_key_raw32 {
+      Some(project) =>
+        project(public_key_pem).bind(raw => {
+          if raw.length() == 32 {
+            Ok(raw)
+          } else {
+            Err(Verification("public key projection failed"))
+          }
+        })
+      None => Err(UnsupportedTarget)
+    }
+  })
 }
 
 ///|
 fn Library::private_cipher(
-  _self : Library,
-  _key : Bytes,
-  _aad : Bytes,
-  _input : Bytes,
-  _encrypt : Bool,
+  self : Library,
+  key : Bytes,
+  aad : Bytes,
+  input : Bytes,
+  encrypt : Bool,
 ) -> Result[Bytes, NativePrivateEvidenceIssue] {
-  Err(UnsupportedTarget)
+  guard !self.closing else { return Err(CipherRejected) }
+  guard self.primitives.private_cipher is Some(perform) else {
+    return Err(UnsupportedTarget)
+  }
+  let expected = if encrypt { input.length() + 28 } else { input.length() - 28 }
+  perform(key, aad, input, encrypt).bind(output => {
+    if output.length() == expected {
+      Ok(output)
+    } else {
+      Err(CipherRejected)
+    }
+  })
 }

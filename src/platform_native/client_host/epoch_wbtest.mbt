@@ -107,6 +107,9 @@ fn epoch_test_crypto() -> @crypto.Library {
         epoch_test_timing_safe_equal(left, right),
       )
     },
+    verify_ed25519: None,
+    ed25519_public_key_raw32: None,
+    private_cipher: None,
   }).unwrap()
 }
 

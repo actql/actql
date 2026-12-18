@@ -6,6 +6,9 @@ extern "js" fn timing_safe_equal(left : Bytes, right : Bytes) -> Bool = "timingS
 #export_name("nodeLocalCrypto")
 pub fn node_local_crypto() -> @signature.LocalCryptoPrimitives {
   {
+    verify_ed25519: Some(verify_node_ed25519),
+    ed25519_public_key_raw32: Some(project_node_ed25519_public_key),
+    private_cipher: Some(node_private_cipher),
     random: count => {
       observe_local_io(() => @crypto.random_bytes(count)).map_err(_ => {
         Verification("secure random generation failed")
