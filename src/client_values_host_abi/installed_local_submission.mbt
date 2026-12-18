@@ -255,10 +255,11 @@ fn installed_local_request_input(
       envelope[field] = value
     }
   }
+  // Use the Local SDK's existing intent extent before funded preparation.
   guard @host.prepare_client_submitted_intent(
       Json::object(envelope).stringify(),
+      1048576,
       65536,
-      8192,
       64,
     )
     is Ok(intent) &&
