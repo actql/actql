@@ -4,6 +4,9 @@
 
 Open a Host with `openLocalHost(options)` and call `host.connect()` for each
 consumer. Every Client uses the installation selected when the Host opened.
+Embedded Local accepts `installation.directory`. The Host adopts its Account,
+Source configuration and capacity policy from the installed originals.
+With `@actql/node`, `open({stateDir})` selects that directory.
 Close each Client separately, then close the Host. A close while Clients are
 still open reports `ClientCleanupPending` and can be retried.
 
@@ -52,9 +55,8 @@ these public import changes do not replace current authorization or cleanup.
 compiler and runtime, and the built-in Local Host adapters.
 Connected Remote mode imports only the lightweight SDK path.
 
-Trusted Local deployment code can pass `createHttpChatProvider(options)` from
-`@actql/local-node` as `installation.llm.transport` for direct Chat
-Completions over HTTPS. The options select one original Project Provider and
+An HTTP Host can use `createHttpChatProvider(options)` from
+`@actql/local-node` as `llm.transport` for direct Chat Completions over HTTPS. The options select one original Project Provider and
 model, the HTTPS endpoint, a credential environment variable name, canonical
 policy bodies, and bounded generation, duration, and quantity settings. Use a
 fresh callback for each Host installation. The Host reads the selected
@@ -71,8 +73,8 @@ Local SQLite dependency.
 
 Trusted Host bootstrap code can create a complete, process-local installation
 table with `createInstalledConnectorTable(entries)` from `@actql/local-node`.
-Pass its opaque handle as `installation.connectorTable` to an embedded Client,
-or as `connectorTable` to the HTTP Host and `publishSource`/`publishEffect`.
+Pass its opaque handle as `connectorTable` to the HTTP Host and
+`publishSource`/`publishEffect`.
 Use the same handle for publication and Host startup. Entries retain the existing
 Source/Effect profile schema, registration, revision, provider bundle and lazy
 module-loader declarations. Construction snapshots these declarations without
@@ -81,8 +83,7 @@ loading modules, resolving secrets or contacting providers.
 An explicit table has no implicit built-in fallback; an empty table supports
 source-free Values. Duplicate profile versions within one role are rejected.
 Different tables may select different implementations of the same profile
-schema. Clients sharing an open embedded root must supply the identical table
-handle; another handle refuses with `InstalledHostConfigurationMismatch`.
+schema. HTTP Hosts sharing the same open root must use the same table handle.
 Separate roots can use different tables. Omitting the option preserves the
 generated default installation and lazy optional DuckDB behavior.
 
@@ -122,13 +123,11 @@ initial empty captured Artifact set through the shared MoonBit Run owner, durabl
 records the request, executes the real Local Site, commits formal publication,
 and serves Result rows in process. A repeated request ID with the same intent
 attaches to the retained Run; changed intent is rejected. A reserved dispatch
-is reconciled and never automatically recomputed. The default profile has no
-external connector registrations yet, so Programs requiring acquired input
-return `ClientProgramNeedsInputs`. An explicit DuckDB or Salesforce source profile selected
-with `ACTQL_LOCAL_SOURCE_PROFILE` enables the acquired-input path, including
-read approval and restart. Multiple published Sources can instead be selected
-with `installation.sourceProfilePaths` (or `sourceProfilePaths` on the HTTP
-Host). This plural option accepts 2–128 absolute, distinct profile paths and
+is reconciled and never automatically recomputed. For a Local Run with DuckDB inputs, select the DuckDB installation through the
+adopted operator configuration. All input reads require current authority.
+
+The HTTP Host can select independently published Sources with
+`sourceProfilePath` or `sourceProfilePaths`. This plural option accepts 2–128 absolute, distinct profile paths and
 cannot be combined with the singular option or environment fallback. The
 combined inventory remains bounded to 128 read bindings, 64 per member,
 1024 exact query aliases and the existing 16 MiB environment limit. Every
@@ -147,8 +146,8 @@ See the [Sheets guide](https://github.com/actql/actql/blob/main/docs/connectors/
 for the supported two-stage read Program, typed cell contract, approval and
 unknown non-resend rules. Real Google service acceptance remains separate.
 
-Multiple independently published Effects use `installation.effectProfilePaths`
-(or `effectProfilePaths` on the HTTP Host). Publish each profile with the
+The HTTP Host selects multiple independently published Effects with
+`effectProfilePaths`. Publish each profile with the
 existing `publishEffect` operation first. The plural option takes two or more
 distinct absolute paths and cannot be combined with the singular option,
 `ACTQL_LOCAL_EFFECT_PROFILE`, or the HTTP Host's injected Effect installation. Every
@@ -170,14 +169,11 @@ outcomes and cleanup.
 
 An installed Effect uses `publishEffect({effectProfilePath, directory,
 resolveEffectSecret})` to publish its declaration, execution Mappings and
-Check Environment before Host start. The public embedded connection supplies
-`installation: {directory, effectProfilePath, authorization,
-resolveEffectSecret}`; the Remote HTTP Host accepts the same installation
-fields in its options object. The profile contains credential references, not
-access tokens. Reconnecting an embedded Host root with an equivalent profile,
-generation and account configuration reuses its owner; a changed installation
-is refused instead of silently attaching to the old Host. The installed
-Source and Effect profiles can be selected together after both publications
+Check Environment before Host start. Pass `directory`, `effectProfilePath`,
+`authorization` and `resolveEffectSecret` to the HTTP Host. The profile retains
+credential references. Reconnecting with an equivalent profile, generation and
+Account configuration reuses its owner. A changed installation is refused.
+The installed Source and Effect profiles can be selected together after both publications
 are installed in the same Host root; shared connector bindings must match and
 read/commit authorization remains separate. The bounded acquired
 Read→Compute→Effect profile also supports approval and restart, with an
@@ -194,8 +190,8 @@ runtime or recompile the Program to compare CIDs. The separately distributed
 `@actql/run-host-core` keeps its standalone API and private handle custody.
 
 Ordinary materializing Local uses finite initial Request/Run memory ceilings
-of 512 MiB retained and 512 MiB execution by default. Select both together with
-`installation: {requestMemory: {retainedBytes: 1073741824, executionBytes: 1073741824}}`.
+of 512 MiB retained and 512 MiB execution by default. The HTTP Host can select
+both with `requestMemory`.
 Common validates the pair and derives checking and collection row ceilings from
 the same effective selection. These ceilings are not prepaid memory: the same
 original owner reserves and grows only actual constructor/live-output demand.
@@ -213,9 +209,7 @@ backing; a large allowed row does not preallocate the whole Result. Explicit
 caller limits can narrow reads or collection. Depth and integer representation
 checks and bounded frame/batch windows remain independent.
 
-For source-free ordinary Local Compute, select
-`installation: {sourceFreeMaxWork: 30000000}` (or `sourceFreeMaxWork` on the HTTP
-Host). The positive signed 32-bit value is captured as Host installation DATA
+For source-free Compute on the HTTP Host, use `sourceFreeMaxWork`. The positive signed 32-bit value is captured as Host installation DATA
 and bound to the same Request before its original Plan and fragment requests
 are constructed. Omission keeps the Core default of 20,000,000. Each applicable
 fragment/sequence has its own cumulative counter; this is not a global Run or
@@ -230,13 +224,13 @@ When an accepted Compute exceeds a managed memory or runtime-work quota,
 Inspect `error.observation.terminal_error.message` for the failed phase,
 dimension, requested additional amount, remaining allowance, selected policy,
 units, and installation setting. `retained_bytes` maps to
-`installation.requestMemory.retainedBytes`; `execution_bytes` maps to
-`installation.requestMemory.executionBytes`. These are logical byte quotas,
+the retained byte ceiling and `execution_bytes` maps to the execution byte
+ceiling. These are logical byte quotas,
 not process RSS. `value_capture_work` and `control_work` map to
-`installation.sourceFreeMaxWork`, which does not change Program parsing or
+`sourceFreeMaxWork`, which does not change Program parsing or
 checking limits. A Fragment's cumulative `logical_work` failure reports the
 actual limit retained by that same original sequence. Its setting is
-`installation.sourceFreeMaxWork` only when the fixed source-free Core
+`sourceFreeMaxWork` only when the fixed source-free Core
 constructor retained that origin; other or legacy paths report `unavailable`,
 even if their numeric limit equals the source-free default. Requested and
 remaining work are unavailable when the original failure did not retain them. The original bounded UTF8 probe can prove only a lower bound
@@ -249,9 +243,8 @@ A request-snapshot refusal before submission remains a separate preparation
 failure, rather than an accepted Compute failure.
 
 The source-free Values profile derives its row demand from the checked authored
-input and closed outputs. For a single-task Values Program a Host may explicitly
-select `installation: {valuesMaxRows: 121}` (or `valuesMaxRows` in the HTTP Host
-options), with a positive signed 32-bit integer budget. This representation bound is not
+input and closed outputs. The HTTP Host can select a positive signed 32-bit
+`valuesMaxRows` ceiling for a single-task Values Program. This representation bound is not
 a workload admission guarantee; there is no separate 10,000-row product cap. The
 already checked Program uses that selected ceiling in compilation,
 compute/import/export capacity and Named Result row-index workspace; cells,
@@ -389,8 +382,7 @@ embedded Hybrid is not yet installed and reports `LocalHybridUnavailable`.
 
 ## Explicit Host capacity and lookup policies
 
-Embedded Local accepts `installation.hostCapacityPolicy`; the Remote Host
-factory accepts `hostCapacityPolicy`. Supply the complete existing
+The HTTP Host accepts `hostCapacityPolicy`. Supply the complete existing
 `actql-capacity-host-policy/0.1` object, including its required fields. This
 Host-owned option is detached before asynchronous installation and admitted
 by the existing checker. Adapter publications must carry the same selected
@@ -406,8 +398,7 @@ policy CID covers the effective checker-consumed capacity body, including
 built-in defaults for omitted optional graph limits.
 
 Keyed SourceView JOIN also requires explicit finite lookup ceilings. Supply
-`installation.hostLookupExecutionPolicy` for Embedded Local, or
-`hostLookupExecutionPolicy` for the Remote Host factory and `publishEffect`.
+`hostLookupExecutionPolicy` to the HTTP Host or `publishEffect`.
 This is the complete registered `actql-lookup-execution-policy/0.1` component:
 network attempts per request, request bytes per attempt, total request bytes,
 total response bytes, total decoded response bytes and total duration. Omission
@@ -425,7 +416,6 @@ exact scope and must not be silently translated during recovery.
 Equivalent explicit policy values retain identity across restarts; a different
 selection is a different request/authority scope, including for the same caller
 request ID. Existing references are not translated into that scope: use the
-original configuration to access its Runs. Embedded Local refuses changing the
-policy of an already open installation. Selection does not grant Source,
+original configuration to access its Runs. Selection does not grant Source,
 Effect or Model authorization. Declared graph-construction limits are retained;
 omitted graph limits keep the existing built-in defaults.

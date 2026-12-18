@@ -9,6 +9,7 @@ const artifact: CalendarArtifactInstallation = {
     max_zones: 1, max_transitions: 0}, maxSelectionWork: 10000,
 };
 const local: HostInstallation = {calendarArtifact: artifact};
+// @ts-expect-error The Local Host does not select inline calendar artifacts.
 const embedded: EmbeddedHostInstallation = {calendarArtifact: artifact};
 const remote: InstalledRemoteHostOptions = {directory: 'private-custody',
   authenticate: () => undefined, calendarArtifact: artifact};

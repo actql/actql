@@ -1,6 +1,6 @@
 import {createInstalledConnectorTable, publishSource, publishEffect,
   type InstalledConnectorEntry, type InstalledConnectorTable,
-  type HostInstallation} from '@actql/local-node';
+  type LocalHostInstallation} from '@actql/local-node';
 import {open, connect} from '@actql/node';
 import type {InstalledRemoteHostOptions} from '@actql/local-node/http-host';
 
@@ -9,9 +9,12 @@ const entries: readonly InstalledConnectorEntry[] = [{name: 'example',
   source: {profileVersion: 'actql-installed-example-source/0.1',
     load: async () => ({check() {}, identityParts() {}, load() {}})}}];
 const connectorTable = createInstalledConnectorTable(entries);
-const installation: HostInstallation = {connectorTable};
-void open({installation});
+const installation: LocalHostInstallation = {directory: '/host'};
 void connect({mode: 'local', owner: 'local', installation});
+// @ts-expect-error Local uses the installed registrations at its directory.
+void open({installation: {connectorTable}});
+// @ts-expect-error Local uses the installed registrations at its directory.
+void connect({mode: 'local', owner: 'local', installation: {connectorTable}});
 const http: InstalledRemoteHostOptions = {directory: '/host', connectorTable,
   authenticate: () => 'owner'};
 void publishSource({sourceProfilePath: '/source.json', connectorTable});

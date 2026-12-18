@@ -1,5 +1,4 @@
-import type {HostCapacityPolicy, HostLookupExecutionPolicy, SourceProfilePaths, EffectProfilePaths,
-  InstalledConnectorTable, HostInstallation} from '@actql/local-node';
+import type {LocalHostInstallation} from '@actql/local-node';
 export type {HostCapacityPolicy, HostLookupExecutionPolicy, SourceProfilePaths, EffectProfilePaths,
   InstalledConnectorTable, CalendarArtifactInstallation, InferEvidenceCaptureScope} from '@actql/local-node';
 import type {Client, ConnectionOptions, ConnectionStringOptions, Durability} from '@actql/sdk';
@@ -43,44 +42,9 @@ export type InstalledModelSdkRegistration = Readonly<{
   routes: readonly InstalledModelSdkRoute[];
 }>;
 
-export type EmbeddedHostInstallation = Readonly<{
-  directory?: string;
-  connectorTable?: InstalledConnectorTable;
-  /** Explicit row bound for the installed source-free, single-task Values profile.
-   * Positive signed 32-bit integer; the upper bound is the Core integer representation,
-   * not an admitted workload size. Work, value, byte and resource admission still apply. */
-  valuesMaxRows?: number;
-  /** Explicit positive signed-32-bit work limit for each source-free Local
-   * Compute fragment/sequence counter. Core supplies the default when omitted.
-   * The same selection also bounds preparation of those runtime Fragments.
-   * It does not limit original Program parsing/checking and is not a global
-   * Run/Host quota or memory grant. */
-  sourceFreeMaxWork?: number;
-  /** Finite initial Request/Run Ledger memory limits, selected before admission.
-   * Both safe-integer byte quantities are required; Core checks the installed
-   * envelope. Omission preserves the Core default. Not reserved RAM or RSS.
-   * Reopen with the same installation selection for original Saved reads. */
-  requestMemory?: Readonly<{retainedBytes: number; executionBytes: number}>;
-  hostCapacityPolicy?: HostCapacityPolicy;
-  hostLookupExecutionPolicy?: HostLookupExecutionPolicy;
-  sourceProfilePath?: string;
-  sourceProfilePaths?: SourceProfilePaths;
-  sourceNamespace?: HostInstallation['sourceNamespace'];
-  sourceSelectorNamespace?: HostInstallation['sourceSelectorNamespace'];
-  resolveSourceSecret?: (...args: any[]) => any;
-  effectProfilePath?: string;
-  effectProfilePaths?: EffectProfilePaths;
-  resolveEffectSecret?: (...args: any[]) => any;
-  authorization?: Readonly<Record<string, unknown>>;
-  modelInstallation?: HostInstallation['modelInstallation'];
-  calendarArtifact?: HostInstallation['calendarArtifact'];
-  llm?: HostInstallation['llm'];
-  /** Trusted registrations selected before Node imports the Local Host. Supply a frozen array of frozen records. */
+export type EmbeddedHostInstallation = LocalHostInstallation & Readonly<{
+  /** Original provider registrations for the explicitly selected INFER startup. */
   modelSdkRegistrations?: readonly InstalledModelSdkRegistration[];
-  verifyRequestValuePolicy?: HostInstallation['verifyRequestValuePolicy'];
-  resultDataPolicy?: HostInstallation['resultDataPolicy'];
-  inferEvidence?: HostInstallation['inferEvidence'];
-  observation?: HostInstallation['observation'];
 }>;
 
 export type EmbeddedLocalOptions = Readonly<{

@@ -76,6 +76,7 @@ export type InferEvidenceCaptureScope = Readonly<{
   maxBytes: number;
 }>;
 
+/** Options of the HTTP Host and explicit Source or Effect installation operations. */
 export type HostInstallation = Readonly<{
   directory?: string;
   connectorTable?: InstalledConnectorTable;
@@ -127,9 +128,11 @@ export type HostInstallation = Readonly<{
   retainedRelationOutput?: boolean;
   observation?: HostObservationConnection;
 }>;
+/** The embedded Host adopts configuration and authority from this directory. */
+export type LocalHostInstallation = Readonly<{directory?: string}>;
 type LocalConnectionOptions = Readonly<{
   mode: 'local'; owner?: 'local'; runtime?: 'embedded'; durability?: 'volatile' | 'durable';
-  consentRefs?: readonly string[]; profile?: string; installation?: HostInstallation;
+  consentRefs?: readonly string[]; profile?: string; installation?: LocalHostInstallation;
 }>;
 export declare function connect(options: LocalConnectionOptions): Promise<Client>;
 
@@ -142,7 +145,7 @@ export interface LocalHost {
 /** Open one process-local Host and explicitly share it with multiple Clients. */
 export declare function openLocalHost(options: LocalConnectionOptions): Promise<LocalHost>;
 /** Configure SDK-free generation for one protected Local Host deployment. Supply the
- * returned callback as installation.llm.transport. */
+ * returned callback as llm.transport on the HTTP Host. */
 export declare function createHttpChatProvider(options: HttpChatProviderOptions):
   NonNullable<HostInstallation['llm']>['transport'];
 export type HttpChatProviderOptions = Readonly<{
