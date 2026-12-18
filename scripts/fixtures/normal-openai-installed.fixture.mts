@@ -546,8 +546,7 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
       candidates: [{index: 0, finishReason: 'STOP',
       content: {role: 'model', parts: [{text: JSON.stringify(value)}]}}],
     usageMetadata: {promptTokenCount: 2, candidatesTokenCount: 2, thoughtsTokenCount: 1, totalTokenCount: 5}});
-    if (adoptedRegistered) receivedBodies.push('sha256:' + createHash('sha256').update(responseWire).digest('hex'));
-  if (directHttp) originalDirectResponseCid = 'sha256:' + createHash('sha256').update(responseWire).digest('hex');
+    if (directHttp) originalDirectResponseCid = 'sha256:' + createHash('sha256').update(responseWire).digest('hex');
     response.end(responseWire);
     return;
   }
@@ -578,6 +577,7 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
     ...(usageMode === 'absent' ? {} : {usage: usageMode === 'zero'
       ? {prompt_tokens: 0, completion_tokens: 0, total_tokens: 0}
       : {prompt_tokens: 2, completion_tokens: 3, total_tokens: 5}})});
+  if (adoptedRegistered) receivedBodies.push('sha256:' + createHash('sha256').update(responseWire).digest('hex'));
   if (directHttp) originalDirectResponseCid = 'sha256:' + createHash('sha256').update(responseWire).digest('hex');
   response.end(responseWire);
 });
