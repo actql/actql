@@ -976,31 +976,8 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
       try {
         require_configuration(capture)
         let body = if operation == "check" {
-          // Bind only the original declaration/Runtime metadata. This does not
-          // read Source payloads, invoke a Model or prepare/apply an Effect.
-          // Its existing file implementation also supplies the lookup profile
-          // that drive.contents needs during ordinary static checking.
-          self.bind_project_mock_runtime(
-            self.runtime.unwrap_or_else(() => {
-              stop("LocalBusinessOriginalUnavailable")
-            }),
-            capture,
-            settings.principal,
-          )
-          let context = local_check_context(
-            host,
-            crypto,
-            name,
-            capture=Some(capture),
-            configuration=Some(configuration),
-          )
-          let input = self.prepare_static_request(capture, input_root, child)
-          let wire = context.project_request(self, capture, input, false)
-          command_check_invalid_exit.val = local_check_invalid_exit(wire)
-          local_check_reply(
-            wire,
-            child.flags.get("json").unwrap_or(false),
-            input.document,
+          self.check_original_request(
+            host, capture, crypto, configuration, input_root, child,
           )
         } else if operation == "new-submission" {
           local_new_submission_reference(settings, capture, child)
@@ -1146,56 +1123,14 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
               capture=Some(capture),
             )
           } else {
-            // The structural read uses the same captured Account and Run-read
-            // tuple as saved Explain. Check before opening authoring metadata.
-            let explanation_current = if native_static_explanation_selected(
-                child,
-              ) {
-              let scope = local_host_result(
-                capture.authority_scope_cid_in_original_read(
-                  settings.principal,
-                  settings.connection,
-                ),
-              )
-              let current = () => {
-                local_captured_run_operation_allowed(
-                  capture, settings, scope, "read",
-                )
-              }
-              if !current() {
-                stop("LocalRunStateReadAuthorizationDenied")
-              }
-              Some(current)
-            } else {
-              None
-            }
-            // Bind the same installation/lookup metadata before the checking
-            // Environment is cached. This reads no Source payload and invokes
-            // no Model.
-            self.bind_project_mock_runtime(
-              self.runtime.unwrap_or_else(() => {
-                stop("LocalBusinessOriginalUnavailable")
-              }),
-              capture,
-              settings.principal,
-            )
-            let context = local_check_context(
+            self.explain_original_request(
               host,
-              crypto,
-              name,
-              capture=Some(capture),
-              configuration=Some(configuration),
-            )
-            let input = self.prepare_static_request(capture, input_root, child)
-            context.project_request(
-              self,
               capture,
-              input,
-              true,
-              installed_contracts=preparation_runtime.map(runtime => {
-                runtime.installed_contracts
-              }),
-              explanation_current~,
+              crypto,
+              configuration,
+              input_root,
+              child,
+              preparation_runtime.map(runtime => runtime.installed_contracts),
             )
           }
         } else if operation == "approve" || operation == "reject" {

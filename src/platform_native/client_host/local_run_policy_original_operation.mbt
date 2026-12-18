@@ -161,6 +161,7 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
             max_input_bytes=65536,
             max_nodes=8192,
           )
+          native_timing_count(31)
           match @local.admit_client_local_run_installation_data(cursor) {
             Ok(store) => Ok({ ..policy, sdk_store: Some(store), })
             Err(_) => Err(CustodyLost)

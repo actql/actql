@@ -15,6 +15,92 @@ fn native_static_explanation_value(
 }
 
 ///|
+fn LocalCommandPreparationOriginal::check_original_request(
+  self : Self,
+  host : @local_host.NativeLocalHostConnection,
+  capture : @local_host.NativeLocalJournalCapture,
+  crypto : @local_crypto.Library,
+  configuration : LocalCommandConfiguration,
+  root : String,
+  child : @argparse.Matches,
+) -> String raise ClientStop {
+  // Bind the installed metadata before checking. Provider payloads still
+  // belong to the execution path.
+  self.bind_project_mock_runtime(
+    self.runtime.unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable")),
+    capture,
+    configuration.settings.principal,
+  )
+  let context = local_check_context(
+    host,
+    crypto,
+    configuration.configuration_name,
+    capture=Some(capture),
+    configuration=Some(configuration),
+  )
+  let input = self.prepare_static_request(capture, root, child)
+  let wire = context.project_request(self, capture, input, false)
+  command_check_invalid_exit.val = local_check_invalid_exit(wire)
+  local_check_reply(
+    wire,
+    child.flags.get("json").unwrap_or(false),
+    input.document,
+  )
+}
+
+///|
+fn LocalCommandPreparationOriginal::explain_original_request(
+  self : Self,
+  host : @local_host.NativeLocalHostConnection,
+  capture : @local_host.NativeLocalJournalCapture,
+  crypto : @local_crypto.Library,
+  configuration : LocalCommandConfiguration,
+  root : String,
+  child : @argparse.Matches,
+  installed_contracts : @local_values.ClientInstalledSequenceContracts?,
+) -> String raise ClientStop {
+  let settings = configuration.settings
+  let explanation_current = if native_static_explanation_selected(child) {
+    let scope = local_host_result(
+      capture.authority_scope_cid_in_original_read(
+        settings.principal,
+        settings.connection,
+      ),
+    )
+    let current = () => {
+      local_captured_run_operation_allowed(capture, settings, scope, "read")
+    }
+    if !current() {
+      stop("LocalRunStateReadAuthorizationDenied")
+    }
+    Some(current)
+  } else {
+    None
+  }
+  self.bind_project_mock_runtime(
+    self.runtime.unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable")),
+    capture,
+    settings.principal,
+  )
+  let context = local_check_context(
+    host,
+    crypto,
+    configuration.configuration_name,
+    capture=Some(capture),
+    configuration=Some(configuration),
+  )
+  let input = self.prepare_static_request(capture, root, child)
+  context.project_request(
+    self,
+    capture,
+    input,
+    true,
+    installed_contracts~,
+    explanation_current~,
+  )
+}
+
+///|
 // A static command uses the SAME existing Request facility as its compiler,
 // without admitting an intent/Run or constructing a module/provider/Engine.
 fn LocalCommandPreparationOriginal::prepare_static_request(

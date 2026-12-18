@@ -347,6 +347,7 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     Err(_) => return Err(CustodyLost)
   }
   let sdk_store = if sdk_roles is Some(_) {
+    native_timing_count(31)
     match
       @local.admit_client_local_standard_saved_store(
         self.session.source_path,

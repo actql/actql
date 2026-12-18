@@ -90,9 +90,18 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
   first : Bool,
 ) -> String raise ClientStop {
   let quick_query = local_quick_query_requested(operation, child)
+  let checking = operation == "check"
   let status = operation == "status"
-  let saved_explain = operation == "explain"
-  let observe_only = status || saved_explain
+  let explain = operation == "explain"
+  let saved_explain = explain && optional(child, "run") is Some(_)
+  let simple_command = checking ||
+    (explain && !saved_explain) ||
+    operation == "new-submission" ||
+    operation == "lookup-submission"
+  let observe_only = status ||
+    explain ||
+    checking ||
+    operation == "lookup-submission"
   if status {
     command_preparation_diagnostic.val = RunObservationFailed
   }
@@ -117,7 +126,12 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
     self.prepare_publication_entrance(parent)
   }
   if status ||
-    (!observe_only && !quick_query && !child.flags.get("json").unwrap_or(false)) {
+    (
+      !observe_only &&
+      !simple_command &&
+      !quick_query &&
+      !child.flags.get("json").unwrap_or(false)
+    ) {
     command_preparation_result(self.prepare_run_observation_operation())
   }
   let sdk_settings = fn(
@@ -177,6 +191,54 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
       declared_file_source: None,
       resident_source: None,
     }
+  }
+  if simple_command {
+    return command_preparation_result(
+      self.read_command((host, capture) => {
+        try {
+          guard self.inner_library is Some(crypto) else {
+            stop("LocalBusinessOriginalUnavailable")
+          }
+          let (adopted, settings) = sdk_settings(capture)
+          Ok(
+            match operation {
+              "new-submission" =>
+                local_new_submission_reference(settings, capture, child)
+              "lookup-submission" =>
+                local_submission_lookup(
+                  host,
+                  settings,
+                  crypto,
+                  input_root,
+                  child,
+                  capture=Some(capture),
+                )
+              "explain" =>
+                self.explain_original_request(
+                  host,
+                  capture,
+                  crypto,
+                  sdk_configuration(capture, adopted, settings),
+                  input_root,
+                  child,
+                  Some(runtime.installed_contracts),
+                )
+              _ =>
+                self.check_original_request(
+                  host,
+                  capture,
+                  crypto,
+                  sdk_configuration(capture, adopted, settings),
+                  input_root,
+                  child,
+                )
+            },
+          )
+        } catch {
+          ClientStop(issue) => Err(issue)
+        }
+      }),
+    )
   }
   if status {
     let primary : Ref[String?] = Ref(None)
