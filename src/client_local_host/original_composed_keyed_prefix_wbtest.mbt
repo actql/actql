@@ -1029,27 +1029,46 @@ fn original_composed_keyed_consumer(
       ).unwrap()
       whole_observations.push((logical, observation))
       if restored {
-        let (saved_identity, schema, rows_cid, rows) = export_client_whole_source_capture(
-          source, capacity, "same-composed-input",
+        let binding = "same-composed-input/" + task.to_string()
+        let wire = capture_client_whole_source_snapshot(
+          source,
+          capacity,
+          binding,
+          observation,
+          logical,
+          "2026-11-05T00:00:00.000Z",
+          "2026-11-05T00:00:01.000Z",
+          _ => true,
         ).unwrap()
         @row_source_host.close_accounted_row_run(run).unwrap()
-        let saved = restore_accounted_client_whole_source_capture(
+        let snapshot = read_client_whole_source_snapshot(
+          wire,
           capacity,
-          "same-composed-input",
-          "same-composed-input",
-          saved_identity,
-          schema,
-          rows_cid,
-          rows,
-          ledger,
-          () => {
-            if activation_source_live.val is Some(reenter) {
-              reenter()
-            }
-            true
-          },
-          reference_issuer=issuer,
+          binding,
+          (_, _, _) => true,
         ).unwrap()
+        assert_eq(
+          snapshot.source_evidence,
+          @publication.run_evidence_value_json(observation),
+        )
+        assert_eq(
+          snapshot.input_logical,
+          @publication.run_evidence_value_json(logical),
+        )
+        let saved = snapshot
+          .restore(
+            capacity,
+            binding,
+            ledger,
+            () => {
+              if activation_source_live.val is Some(reenter) {
+                reenter()
+              }
+              true
+            },
+            reference_issuer=issuer,
+          )
+          .unwrap()
         closed_inputs.push(
           accounted_client_source_capture_input(saved).unwrap(),
         )

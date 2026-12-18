@@ -6,11 +6,12 @@ pub struct NativeLocalFileRun {
   mut entry : NativeClientRelationFileWorkEntry?
   mut work : NativeClientRelationFileWork?
   mut failure : NativeClientRelationFileWorkFailure?
+  mut model_recovery : NativeRecoveredWholeModelFiles?
 }
 
 ///|
 pub fn NativeLocalFileRun::new() -> Self {
-  { declarations: None, sources: None, entry: None, work: None, failure: None, }
+  { declarations: None, sources: None, entry: None, work: None, failure: None, model_recovery: None, }
 }
 
 ///|
@@ -68,6 +69,26 @@ pub fn[I] NativeLocalFileRun::prepare_request(
   guard self.declarations is Some(declarations) else {
     return Err(InputOriginalUnavailable)
   }
+  self.prepare_request_with_declarations(
+    parent, input, prepared, request, declarations, contracts, assets, query_contracts,
+  )
+}
+
+///|
+pub fn[I] NativeLocalFileRun::prepare_request_with_declarations(
+  self : Self,
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  prepared : @host.PreparedClientProgram,
+  request : @host.ClientRequestIdentity,
+  declarations : NativeLocalDeclaredFileSources,
+  contracts : @local.ClientInstalledSequenceContracts,
+  assets : @host.ClientLocalProductAssets,
+  query_contracts : (String, String)?,
+) -> Result[Unit, NativeLocalFilePreparationIssue] {
+  if self.sources is Some(_) {
+    return Err(InputOriginalUnavailable)
+  }
   prepare_native_local_file_request_module(
     parent, input, prepared, request, declarations, contracts, assets, query_contracts,
   ).map(sources => self.sources = Some(sources))
@@ -78,6 +99,11 @@ pub fn NativeLocalFileRun::prepared_sources(
   self : Self,
 ) -> NativeLocalManagedFileSources? {
   self.sources
+}
+
+///|
+pub fn NativeLocalFileRun::model_recovery(self : Self) -> NativeRecoveredWholeModelFiles? {
+  self.model_recovery
 }
 
 ///|
@@ -146,6 +172,7 @@ pub fn NativeLocalFileRun::close_work(self : Self) -> Bool {
     self.failure = None
   }
   self.sources = None
+  self.model_recovery = None
   true
 }
 

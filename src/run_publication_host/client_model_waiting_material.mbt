@@ -20,6 +20,7 @@ pub fn prepare_client_model_waiting_material(
   expires_at : String,
   max_evidence_bytes : Int32,
   fund : (Int32, Int32, Int32) -> Bool,
+  source_captures~ : ArrayView[String] = [],
 ) -> Result[
   ClientPreparedModelWaitingMaterial,
   ClientModelWaitingCheckpointIssue,
@@ -27,6 +28,7 @@ pub fn prepare_client_model_waiting_material(
   guard !continuation_wire.is_empty() &&
     max_evidence_bytes > 0 &&
     max_evidence_bytes <= 1048576 &&
+    source_captures.all(valid_client_request_cid) &&
     @publication.check_model_invocation_review(scope, review) is Ok(_) else {
     return Err(ForeignOriginal)
   }
@@ -51,22 +53,35 @@ pub fn prepare_client_model_waiting_material(
         ("review_projection_cid", review_cid),
         ("review_storage_cid", review_storage_cid),
         ("run_definition_cid", definition_cid),
-        ("version", "actql-installed-model-checkpoint-storage/0.1"),
       ] {
       @encode.key(writer, key)
       @encode.string_value(writer, value)
     }
+    if !source_captures.is_empty() {
+      @encode.key(writer, "source_captures")
+      @encode.begin_array(writer)
+      for cid in source_captures {
+        @encode.string_value(writer, cid)
+      }
+      @encode.end_array(writer)
+    }
+    @encode.key(writer, "version")
+    @encode.string_value(writer, "actql-installed-model-checkpoint-storage/0.1")
     @encode.end_object(writer)
   }
   let wire = try {
     // Measure the escaped continuation before allocating and hashing the wire.
-    let meter = @encode.measuring_writer(max_evidence_bytes, 16, 2)
+    let nodes = if source_captures.is_empty() { 16 } else { 4096 }
+    let depth = if source_captures.is_empty() { 2 } else { 3 }
+    let meter = @encode.measuring_writer(max_evidence_bytes, nodes, depth)
     emit(meter)
-    let (bytes, nodes, depth) = @encode.observed_writer_usage(meter)
-    if !fund(bytes, nodes, depth) {
+    let (bytes, observed_nodes, observed_depth) = @encode.observed_writer_usage(
+      meter,
+    )
+    if !fund(bytes, observed_nodes, observed_depth) {
       return Err(Encoding(CapacityExceeded))
     }
-    let writer = @encode.writer(max_evidence_bytes, 16, 2)
+    let writer = @encode.writer(max_evidence_bytes, nodes, depth)
     emit(writer)
     @utf8.encode(@encode.finish(writer))
   } catch {

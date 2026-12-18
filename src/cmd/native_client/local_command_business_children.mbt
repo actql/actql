@@ -688,14 +688,11 @@ fn LocalCommandBusinessPreparation::prepare_file_work_entry(
   guard self.original.business is Some(business) &&
     business.operation is Some(operation) &&
     business.request_run is Some(managed) &&
-    self.file_source is Some(selected_sources) else {
+    self.file_source is Some(_) else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  let sources : @local_host.NativeLocalManagedFileSources = match
-    selected_sources {
-    Query(sources) => Query(sources)
-    WholeSet(sources) => WholeSet(sources)
-    Original(_) => stop("LocalSourceReadCapacityUnavailable")
+  guard business.file.prepared_sources() is Some(sources) else {
+    stop("LocalSourceReadCapacityUnavailable")
   }
   let result = self.host.prepare_managed_file_work_entry(
     operation,
@@ -769,55 +766,50 @@ async fn LocalCommandBusinessPreparation::open_file_work(
     !self.original.closed else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  let opened = match self.file_source {
-    Some(Query(_) | WholeSet(_)) => {
-      let scheduled_model = business.model_run.map(model => {
-        self.configured_model_task_driver(business, model, run, reference)
-      })
-      let current = model => {
-        business.model_run is Some(original) &&
-        physical_equal(original, model) &&
-        !self.original.closing &&
-        !self.original.closed
-      }
-      let retain_model_sources = business.model_run.map(model => {
-        sources => current(model) && model.owner.retain_whole_sources(sources)
-      })
-      let model_results = business.model_run.map(model => @local_host.NativeWholeModelResults::{
-        scope: index => model.owner.scope(index),
-        completed: index => {
-          if current(model) {
-            model.owner.completions().get(index).bind(value => value)
-          } else {
-            None
-          }
-        },
-        retention: run.retention,
-        retain: (task, results, fund) => {
-          current(model) &&
-          model.owner.retain_whole_result_inputs(task, results, () => {
-            self.retain_model_output_dependencies(
-              business, model, task, results, fund,
-            ) &&
-            current(model)
-          })
-        },
-      })
-      self.host.open_original_managed_relation_files_source_work(
-        operation,
-        entry,
-        occurrence,
-        16,
-        100000,
-        local_utc_now,
-        decision_store=business.store,
-        scheduled_model~,
-        retain_model_sources~,
-        model_results~,
-      )
-    }
-    _ => stop("LocalBusinessOriginalUnavailable")
+  let scheduled_model = business.model_run.map(model => {
+    self.configured_model_task_driver(business, model, run, reference)
+  })
+  let current = model => {
+    business.model_run is Some(original) &&
+    physical_equal(original, model) &&
+    !self.original.closing &&
+    !self.original.closed
   }
+  let retain_model_sources = business.model_run.map(model => {
+    (sources, work) => current(model) && model.owner.retain_whole_sources(sources, work)
+  })
+  let model_results = business.model_run.map(model => @local_host.NativeWholeModelResults::{
+    scope: index => model.owner.scope(index),
+    completed: index => {
+      if current(model) {
+        model.owner.completions().get(index).bind(value => value)
+      } else {
+        None
+      }
+    },
+    retention: run.retention,
+    retain: (task, results, fund) => {
+      current(model) &&
+      model.owner.retain_whole_result_inputs(task, results, () => {
+        self.retain_model_output_dependencies(
+          business, model, task, results, fund,
+        ) &&
+        current(model)
+      })
+    },
+  })
+  let opened = self.host.open_original_managed_relation_files_source_work(
+    operation,
+    entry,
+    occurrence,
+    16,
+    100000,
+    local_utc_now,
+    decision_store=business.store,
+    scheduled_model~,
+    retain_model_sources~,
+    model_results~,
+  )
   business.file.retain_work(opened)
   match opened {
     Ok(work) => work

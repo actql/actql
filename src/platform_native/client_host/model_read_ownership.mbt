@@ -15,6 +15,7 @@ pub struct NativeLocalModelReadOwnership {
 ///|
 priv struct NativeLocalWholeModelInputs {
   sources : Array[@host.ClientInferComposedSources]
+  file_work : NativeClientRelationFileWork
   mut pending : (Int32, NativeWholeModelResultInputs)?
 }
 
@@ -78,6 +79,7 @@ pub fn NativeLocalModelReadOwnership::completions(
 pub fn NativeLocalModelReadOwnership::retain_whole_sources(
   self : Self,
   sources : Array[@host.ClientInferComposedSources],
+  file_work : NativeClientRelationFileWork,
 ) -> Bool {
   guard self.whole_inputs is None && sources.length() == self.graphs.length() else {
     return false
@@ -90,8 +92,15 @@ pub fn NativeLocalModelReadOwnership::retain_whole_sources(
       return false
     }
   }
-  self.whole_inputs = Some({ sources, pending: None, })
+  self.whole_inputs = Some({ sources, file_work, pending: None, })
   true
+}
+
+///|
+pub fn NativeLocalModelReadOwnership::file_work(
+  self : Self,
+) -> NativeClientRelationFileWork? {
+  self.whole_inputs.map(input => input.file_work)
 }
 
 ///|

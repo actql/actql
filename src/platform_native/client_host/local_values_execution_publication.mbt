@@ -709,6 +709,7 @@ fn NativeClientRelationFileWork::prepare_original_local_file_publication(
   occurrence : @native_publication.NativeRunPublicationOccurrence,
   limits : @host.PublicationOutputExportLimits,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
+  model~ : NativeClientMockModelWork? = None,
 ) -> Result[
   @native_publication.NativePreparedCapturedRunPublication,
   NativeLocalValuesExecutionPublicationIssue,
@@ -752,8 +753,17 @@ fn NativeClientRelationFileWork::prepare_original_local_file_publication(
   retain(RetainedService(service))
   match
     self.prepare_local_publication(
-      service, results, normalization, authoring, intent, occurrence, limits, 65536,
-      8192, 64,
+      service,
+      results,
+      normalization,
+      authoring,
+      intent,
+      occurrence,
+      limits,
+      65536,
+      8192,
+      64,
+      model_leader=model,
     ) {
     Ok(value) => {
       retain(PreparedSave(value))

@@ -171,3 +171,27 @@ pub(all) enum NativePublicationStoreJournal {
     (@sqlite.Database, @filesystem.Root, @filesystem.NativeFileOwnership),
   )
 }
+
+///|
+/// An already funded capture body and its address in the signed continuation.
+pub struct NativeModelWaitingSourceCapture {
+  cid : String
+  body : Bytes
+  aad : Bytes
+  extent : Int32
+}
+
+///|
+pub fn prepare_native_model_waiting_source_capture(
+  body : Bytes,
+) -> Result[NativeModelWaitingSourceCapture, NativePublicationStoreIssue] {
+  guard @publication.private_evidence_record_bytes(body.length(), extent=@publication.SourceCapture)
+    is Some(extent) else {
+    return Err(InvalidConfiguration)
+  }
+  let cid = "sha256:" + @sha.hex(body)
+  guard @publication.source_capture_evidence_aad(cid) is Some(aad) else {
+    return Err(InvalidConfiguration)
+  }
+  Ok({ cid, body, aad, extent, })
+}

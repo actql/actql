@@ -61,7 +61,7 @@ fn begin_program_publication_invocation(
 /// Captured Whole File evidence from the same adopted Run. The caller must
 /// retain the original publication issuer for the duration of this binding.
 pub(all) struct ClientWholeModelPublicationSources {
-  captures : Array[@row_source_host.RowSourceCapture]
+  captures : Array[@row_source_host.RowCapturedInput]
   evidence : Array[@publication.RunEvidenceValue]
   started_at : String
   completed_at : String
@@ -111,13 +111,19 @@ pub fn bind_program_model_publication_invocation(
         sources.evidence.length() == sources.captures.length() else {
         return Err(ForeignOriginal)
       }
+      guard plan.direct_occurrences is Some(direct) else {
+        return Err(ForeignOriginal)
+      }
       for index, capture in sources.captures {
-        if !whole_source_publication_capture_matches(
-            owner,
-            plan,
-            capture,
-            index~,
-          ) {
+        guard @row_source_host.row_captured_input_source(capture) is Some(source) &&
+          @query.captured_source_matches_input_acquisition(source, plan.whole_sources[index].original) &&
+          @query.captured_source_original_input_read(source) is Some(read) &&
+          @publication_host.client_direct_acquisition_occurrence_at(direct, index)
+          is Some((_, _, task)) &&
+          (
+            @strategy.source_input_dag_matches_read_at(captured, read, task) ||
+            @strategy.source_input_dag_retains_completed_read_at(captured, read, task)
+          ) else {
           return Err(ForeignOriginal)
         }
       }

@@ -567,6 +567,66 @@ fn whole_source_result_publication_fixture(
       facts.source_data_policy_cid,
       "2026-10-30T00:00:01.000Z",
     ).unwrap()
+    let binding = "same-Run/file-input/0"
+    let started = "2026-10-30T00:00:00.000Z"
+    let completed = "2026-10-30T00:00:01.000Z"
+    assert_true(
+      capture_client_whole_source_snapshot(
+        captured,
+        source,
+        binding,
+        evidence,
+        logical,
+        started,
+        completed,
+        _ => false,
+      )
+      is Err(_),
+    )
+    let saved_source = capture_client_whole_source_snapshot(
+      captured,
+      source,
+      binding,
+      evidence,
+      logical,
+      started,
+      completed,
+      _ => true,
+    ).unwrap()
+    let restored_source = read_client_whole_source_snapshot(
+      saved_source,
+      source,
+      binding,
+      (_, _, _) => true,
+    ).unwrap()
+    assert_true(
+      read_client_whole_source_snapshot(
+        saved_source,
+        source,
+        "same-Run/file-input/1",
+        (_, _, _) => true,
+      )
+      is Err(BindingMismatch),
+    )
+    let (source_identity, schema_cid, rows_cid, rows) = export_client_whole_source_capture(
+      captured, source, binding,
+    ).unwrap()
+    assert_eq(restored_source.identity, source_identity)
+    assert_eq(restored_source.schema_cid, schema_cid)
+    assert_eq(restored_source.rows_cid, rows_cid)
+    assert_eq(restored_source.rows, rows)
+    assert_eq(
+      restored_source.input_logical,
+      @publication.run_evidence_value_json(logical),
+    )
+    assert_eq(
+      restored_source.source_evidence,
+      @publication.run_evidence_value_json(evidence),
+    )
+    assert_eq(
+      (restored_source.started, restored_source.completed),
+      (started, completed),
+    )
     let tight = @utf8.encode(@publication.run_evidence_value_json(evidence)).length() -
       1
     assert_true(

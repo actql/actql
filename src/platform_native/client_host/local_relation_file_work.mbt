@@ -1,6 +1,7 @@
 ///|
 priv enum NativeRelationFileSources {
   Single(@row_file.NativeRelationFileCapture)
+  RestoredWhole(Array[@local.ClientAccountedSourceCapture], Array[@local.ClientWholeSourceSnapshot])
   Managed(
     Array[@row_file.NativeRelationFileCapture],
     Array[@local.ClientInstalledSourceRead],
@@ -16,7 +17,7 @@ priv enum NativeRelationFileExecutionPlan {
 ///|
 struct NativeClientRelationFileWork {
   access : NativeLocalRelationOriginalAccess
-  start : NativeClientWorkFirstStart
+  start : NativeValuesWorkStart
   prepared : @host.PreparedClientProgram
   compiled : @host.ClientCompiledRun
   definition : @publication.PublicationContract
@@ -415,7 +416,7 @@ pub fn NativeLocalHostConnection::open_original_relation_file_source_work(
   }
   let owner : NativeClientRelationFileWork = {
     access,
-    start,
+    start: FirstValuesStart(start),
     prepared,
     compiled,
     definition,
@@ -482,8 +483,8 @@ fn NativeClientRelationFileWork::require_bound_source_current(
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   if self.stopping ||
     !relation_file_prepared_binding_current(
-      self.start.journal,
-      self.start.request,
+      self.start.journal(),
+      self.start.request(),
       self.prepared,
       self.compiled,
       self.definition,
@@ -494,8 +495,8 @@ fn NativeClientRelationFileWork::require_bound_source_current(
     return Err(OriginalOperation(issue))
   }
   match
-    self.start.journal.validate_prepared_run_binding(
-      self.start.request,
+    self.start.journal().validate_prepared_run_binding(
+      self.start.request(),
       self.prepared,
       self.compiled,
       self.definition,
@@ -503,8 +504,8 @@ fn NativeClientRelationFileWork::require_bound_source_current(
     Err(issue) => return Err(Journal(issue))
     Ok(_) => ()
   }
-  self.access
-  .require_start_current(self.start, observe_fresh_run~)
+  self.access.base
+  .require_work_current(self.start, source=self.access.source, observe_fresh_run~)
   .map_err(issue => OriginalOperation(issue))
 }
 
@@ -544,13 +545,13 @@ fn NativeClientRelationFileWork::close_children(self : Self) -> Bool {
           @local.retire_installed_query_capture_ports(
             owner,
             self.prepared,
-            self.start.request,
+            self.start.request(),
           )
         ManagedWholeRelationFiles(owner, _) =>
           @local.retire_installed_whole_source_ports(
             owner,
             self.prepared,
-            self.start.request,
+            self.start.request(),
           )
         _ => false
       }
@@ -558,6 +559,7 @@ fn NativeClientRelationFileWork::close_children(self : Self) -> Bool {
   ports_closed &&
   (match self.source {
     Single(source) => source.close() is Ok(true)
+    RestoredWhole(sources, _) => close_recovered_whole_file_captures(sources)
     Managed(sources, reads) =>
       close_managed_relation_file_sources(sources, reads) &&
       (match self.access.source {

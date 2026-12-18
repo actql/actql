@@ -366,6 +366,8 @@ fn NativeLocalValuesOriginalAccess::claim(
 fn NativeLocalValuesOriginalAccess::require_start_current(
   self : NativeLocalValuesOriginalAccess,
   start : NativeClientWorkFirstStart,
+  source~ : NativeLocalWorkSourceOriginal = SourceFree,
+  observe_fresh_run~ : Bool = false,
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
   self.in_original_read((operations, current) => {
     start
@@ -374,9 +376,10 @@ fn NativeLocalValuesOriginalAccess::require_start_current(
       self.request,
       current,
       reads=Some(operations.reads),
+      observe_fresh_run~,
     )
     .map_err(issue => Start(issue))
-  })
+  }, source~)
 }
 
 ///|
@@ -388,6 +391,7 @@ fn NativeLocalValuesOriginalAccess::admit_resumed_model_values_start(
   store : @publication_store.Store,
   namespace_id : String,
   clock : () -> String,
+  source~ : NativeLocalWorkSourceOriginal = SourceFree,
 ) -> Result[NativeResumedValuesStart, NativeClientValuesWorkIssue] {
   guard claim.permits_entry &&
     @host.client_request_identity_relation(self.request, claim.original.request) ==
@@ -424,13 +428,14 @@ fn NativeLocalValuesOriginalAccess::admit_resumed_model_values_start(
       .map_err(issue => NativeClientValuesWorkIssue::Journal(issue))
       .map(_ => { journal: self.host.journal, claim, binding, clock, })
     })
-  })
+  }, source~)
 }
 
 ///|
 fn NativeLocalValuesOriginalAccess::require_resumed_values_current(
   self : Self,
   start : NativeResumedValuesStart,
+  source~ : NativeLocalWorkSourceOriginal = SourceFree,
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
   self.in_original_read((operations, current) => {
     let at = (start.clock)()
@@ -443,7 +448,20 @@ fn NativeLocalValuesOriginalAccess::require_resumed_values_current(
       at,
     )
     .map_err(issue => NativeClientValuesWorkIssue::Journal(issue))
-  })
+  }, source~)
+}
+
+///|
+fn NativeLocalValuesOriginalAccess::require_work_current(
+  self : Self,
+  start : NativeValuesWorkStart,
+  source~ : NativeLocalWorkSourceOriginal = SourceFree,
+  observe_fresh_run~ : Bool = false,
+) -> Result[Unit, NativeClientValuesWorkIssue] {
+  match start {
+    FirstValuesStart(start) => self.require_start_current(start, source~, observe_fresh_run~)
+    ResumedModelValuesStart(start) => self.require_resumed_values_current(start, source~)
+  }
 }
 
 ///|
@@ -453,10 +471,7 @@ fn values_original_current(
   current : () -> Bool,
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
   match (access, start) {
-    (Some(original), FirstValuesStart(start)) =>
-      original.require_start_current(start)
-    (Some(original), ResumedModelValuesStart(start)) =>
-      original.require_resumed_values_current(start)
+    (Some(original), start) => original.require_work_current(start)
     (None, ResumedModelValuesStart(_)) => Err(Configuration)
     (None, FirstValuesStart(start)) =>
       start

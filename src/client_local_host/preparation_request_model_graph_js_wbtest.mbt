@@ -3293,6 +3293,7 @@ fn request_captured_models_original_case(
   whole~ : Bool = false,
   swapped~ : Bool = false,
   duplicate~ : Bool = false,
+  recovered~ : Bool = false,
   read_headroom~ : (Bool, Int64)? = None,
 ) -> Unit raise {
   let row_document =
@@ -3454,7 +3455,9 @@ fn request_captured_models_original_case(
   } else {
     [4096L, 4096L]
   }
-  let transport_execution = if native {
+  let transport_execution = if recovered {
+    [4096L, 4096L]
+  } else if native {
     [2048L]
   } else if whole {
     [2048L, 2112L]
@@ -3694,6 +3697,7 @@ fn request_captured_models_original_case(
     scopes=Some(scopes),
   ).unwrap()
   assert_true(physical_equal(run.ledger.unwrap(), parent.ledger))
+  let snapshots : Array[ClientWholeSourceSnapshot] = []
   if whole {
     let (first, _, _, first_capacity) = begin_installed_managed_whole_source_read_at(
       run, prepared, request, declaration, 0,
@@ -3733,6 +3737,85 @@ fn request_captured_models_original_case(
       )
       is Err(AlreadyBound),
     )
+    if recovered {
+      for index, read in [first, second] {
+        let selected = whole_sources[index]
+        let acquisition = selected.acquisition
+        let physical = match
+          start_installed_whole_source_read_rows(
+            read,
+            acquisition,
+            "file-recovery-" + index.to_string(),
+            _ => true,
+            transport[index],
+            transport_execution[index],
+          ) {
+          Ok(value) => value
+          Err(Acquisition(Physical(issue))) => fail(@debug.to_string(issue))
+          Err(_) => fail("could not acquire the original Whole Read")
+        }
+        @row_source_host.begin_row_run_with_page_limits(
+          physical,
+          @row_source_host.row_input_acquisition_limits(acquisition).page,
+          1,
+        ).unwrap()
+        let body = @utf8.encode("[{\"id\":1,\"amount\":3}]")
+        @row_source_host.accept_row_run_page(physical, body).unwrap() |> ignore
+        @row_source_host.finish_row_run(physical).unwrap()
+        @row_source_host.begin_row_capture(physical).unwrap()
+        for _ in 0..<10000 {
+          if @row_source_host.advance_row_capture(physical, 32).unwrap().0 {
+            break
+          }
+        }
+        let row = @row_source_host.capture_row_run(physical).unwrap()
+        let source = @row_source_host.row_capture_source(row).unwrap()
+        let limits = original_keyed_content_workspace().export_limits
+        let identity = @query.identify_captured_source_relation(
+          source,
+          4,
+          limits.values,
+          limits.payload_wire,
+          limits.logical_wire,
+          limits.schema,
+          limits.max_batch_bytes,
+        ).unwrap()
+        let logical = @publication_host.issue_captured_whole_source_input_logical(
+          plan.captured.unwrap().graph,
+          source,
+          identity,
+          selected.original,
+          task=0,
+        ).unwrap()
+        let started = "2026-11-04T00:00:00.000Z"
+        let completed = "2026-11-04T00:00:01.000Z"
+        let evidence = @row_source_host.issue_row_input_source_evidence(
+          acquisition,
+          row,
+          identity,
+          logical,
+          @publication_host.client_request_authority_scope_cid(request),
+          @row_source_host.row_input_acquisition_facts(acquisition).source_data_policy_cid,
+          completed,
+        ).unwrap()
+        let binding = "whole-file/" + index.to_string()
+        let bytes = capture_client_whole_source_snapshot(
+          source,
+          selected,
+          binding,
+          evidence,
+          logical,
+          started,
+          completed,
+          _ => true,
+        ).unwrap()
+        snapshots.push(
+          read_client_whole_source_snapshot(bytes, selected, binding, (_, _, _) => {
+            true
+          }).unwrap(),
+        )
+      }
+    }
     retire_installed_source_read(second).unwrap()
     retire_installed_source_read(first).unwrap()
   }
@@ -3759,6 +3842,165 @@ fn request_captured_models_original_case(
   }
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+  if recovered {
+    let (environment, _) = effect_model_plan_source(
+      declaration=Some(declaration),
+    )
+    @publication_host.issue_prepared_client_local_normalization(prepared).unwrap()
+    |> ignore
+    let codec = client_installed_model_recovery_materials_limits()
+    let wire = @publication_host.issue_prepared_client_infer_run_materials(
+      compiled,
+      definition,
+      environment,
+      None,
+      codec,
+    ).unwrap()
+    let input = [193]
+    let owner = begin_request_preparation(
+      request_parent_fixture(input),
+      input,
+      client_local_resource_policy(),
+    ).unwrap()
+    reserve_request_model_recovery_materials(
+      owner,
+      input,
+      request,
+      definition,
+      1,
+      _ => wire,
+      4,
+    ).unwrap()
+    let (materials, _) = admit_request_model_recovery_materials(
+      owner,
+      input,
+      request,
+      definition,
+      wire,
+      { text_time: false, veca: false, },
+      { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+      manifests,
+      codec,
+    )
+    let compiled = @publication_host.client_task_run_materials_compiled_original(
+      materials,
+    ).unwrap()
+    let graph_set = materials.compilation.infers
+    let scopes = prepare_request_model_recovery_read_scopes(
+      owner,
+      input,
+      request,
+      definition,
+      materials.prepared,
+      compiled,
+      graph_set,
+      effect_model_plan_limits,
+      [7L, 9L],
+      [5L, 6L],
+      40,
+      40,
+      40,
+    ).unwrap()
+    let occurrences = request_model_recovery_direct_occurrences(
+      owner,
+      input,
+      request,
+      definition,
+      materials.prepared,
+    ).unwrap()
+    let sources = []
+    for index in 0..<snapshots.length() {
+      let (stage, source, _) = @publication_host.client_direct_acquisition_occurrence_at(
+        occurrences, index,
+      ).unwrap()
+      guard select_installed_source_input(
+          materials.prepared,
+          request,
+          stage,
+          source,
+        )
+        is Ok(@sourceviews.WholeInputRoute(original)) else {
+        fail("saved Source must keep the original Whole input route")
+      }
+      sources.push(
+        prepare_installed_whole_source_capacity(
+          materials.prepared,
+          original,
+          declaration,
+          contracts,
+          installed_row_input_policy(4, 4096, 1000, 20, 4),
+          None,
+        ).unwrap(),
+      )
+    }
+    let adopted = prepare_request_recovered_whole_model_managed_run(
+      owner,
+      input,
+      request,
+      definition,
+      materials,
+      compiled,
+      contracts,
+      scopes,
+      0,
+      _ => [],
+      (_, extent, _, _) => {
+        @local.managed_provider(_ => false, _ => Some(extent), (_, _, _, _, _) => {
+          Err(@connector.ComputeUnsupported)
+        })
+      },
+      { occurrences, sources, snapshots, },
+    ) catch {
+      Preparation(issue) => fail("saved File plan: " + @debug.to_string(issue))
+      Installed(ForeignOriginal) =>
+        fail("saved File module returned ForeignOriginal")
+      Installed(InsufficientCapacity) =>
+        fail("saved File module returned InsufficientCapacity")
+      Installed(_) => fail("saved File module refused the original inputs")
+      _ => fail("saved File plan refused in another phase")
+    }
+    let ledger = adopted.ledger.unwrap()
+    assert_true(physical_equal(owner.ledger, ledger))
+    let restored = Array::makei(snapshots.length(), index => {
+      snapshots[index]
+      .restore(sources[index], "whole-file/" + index.to_string(), ledger, () => {
+        true
+      })
+      .unwrap()
+    })
+    let (_, captured, _) = open_installed_managed_capture_host(
+      adopted,
+      materials.prepared,
+      request,
+      restored.map(value => {
+        accounted_client_source_capture_source(value).unwrap()
+      }),
+    )
+    assert_eq(@strategy.next_captured_task(captured), Some(0))
+    for value in restored {
+      retain_accounted_client_source_capture_input(value, captured, 0).unwrap()
+    }
+    assert_true(
+      retire_installed_whole_source_ports(adopted, materials.prepared, request),
+    )
+    for value in restored {
+      assert_true(close_accounted_client_source_capture(value, quantum=4096))
+    }
+    for index, scope in scopes {
+      let returned = @publication_host.finish_client_model_read_scope(
+        scope,
+        compiled,
+        definition,
+        graph_set[index],
+        true,
+      ).unwrap()
+      if index == scopes.length() - 1 {
+        assert_true(returned)
+      }
+    }
+    retire_installed_managed_run(adopted).unwrap()
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  }
   if native {
     assert_eq(
       @resources.ledger_usage(parent.ledger).planning_work,
@@ -3780,6 +4022,11 @@ test "native captured Model Request keeps one original Query and both ordered sc
 ///|
 test "native joined Whole inputs bind the two Model scopes on the same Request" {
   request_captured_models_original_case(false, whole=true)
+}
+
+///|
+test "saved Whole Model inputs reopen on the original File task plan and return their ledger" {
+  request_captured_models_original_case(false, whole=true, recovered=true)
 }
 
 ///|

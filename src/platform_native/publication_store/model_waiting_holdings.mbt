@@ -48,6 +48,7 @@ pub fn Store::stage_model_waiting_holdings_in_journal_write(
   crypto : @signature.Library,
   key : Bytes,
   fund : (Int64) -> Bool,
+  sources~ : ArrayView[NativeModelWaitingSourceCapture] = [],
 ) -> Result[
   Array[@run_host.ClientJournalPhysicalMutation],
   NativePublicationStoreIssue,
@@ -55,6 +56,14 @@ pub fn Store::stage_model_waiting_holdings_in_journal_write(
   match self.require_borrowed_journal_write(write) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
+  }
+  let mut source_work = 0L
+  for source in sources {
+    if source.extent > self.max_record_bytes {
+      return Err(InvalidConfiguration)
+    }
+    source_work += 4L * source.body.length().to_int64() +
+      3L * source.extent.to_int64() + 512L
   }
   let maximum = @publication.private_evidence_plaintext_limit(
     self.max_record_bytes,
@@ -73,7 +82,7 @@ pub fn Store::stage_model_waiting_holdings_in_journal_write(
       fund(
         4L * (continuation.length().to_int64() + bytes.to_int64()) +
         3L * (continuation_extent.to_int64() + review_extent.to_int64()) +
-        512L,
+        512L + source_work,
       )
     })
     is Ok(review_body) else {
@@ -93,45 +102,66 @@ pub fn Store::stage_model_waiting_holdings_in_journal_write(
     guard @publication.private_evidence_aad(role, cid) is Some(aad) else {
       return Err(InvalidConfiguration)
     }
-    let envelope = match
-      seal_original_private_evidence(
-        crypto,
-        key,
-        aad,
-        body,
-        @publication.EvidenceLeaf,
+    match
+      self.stage_model_waiting_envelope(
+        write, target, reservation, crypto, key, aad, body, @publication.EvidenceLeaf,
       ) {
-      Ok(value) => value
+      Ok(mutation) => mutations.push(mutation)
       Err(issue) => return Err(issue)
     }
-    let amount = envelope.length().to_int64()
+  }
+  for index, source in sources {
+    let (target, reservation) = model_waiting_source_target(artifact.checkpoint_cid, index)
     match
-      write.reserve_capacity_in_transaction(
-        "publication_payload",
-        reservation,
-        amount,
-        1L,
-        self.capacity_bytes,
-        self.max_objects,
+      self.stage_model_waiting_envelope(
+        write, target, reservation, crypto, key, source.aad, source.body,
+        @publication.SourceCapture,
       ) {
-      Ok(true) => ()
-      Ok(false) => return Err(StateCollision)
-      Err(issue) => return Err(Database(issue))
+      Ok(mutation) => mutations.push(mutation)
+      Err(issue) => return Err(issue)
     }
-    match
-      write.insert_with_body_extent(
-        target.namespace_name,
-        target.key,
-        envelope,
-        amount,
-      ) {
-      Ok(0L) => ()
-      Ok(_) => return Err(StateCollision)
-      Err(issue) => return Err(Database(issue))
-    }
-    mutations.push({ target, expected_revision: None, body: envelope, })
   }
   Ok(mutations)
+}
+
+///|
+fn Store::stage_model_waiting_envelope(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  target : @run_host.ClientJournalPhysicalKey,
+  reservation : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  aad : Bytes,
+  body : Bytes,
+  extent : @publication.PrivateEvidenceExtent,
+) -> Result[@run_host.ClientJournalPhysicalMutation, NativePublicationStoreIssue] {
+  let envelope = match seal_original_private_evidence(crypto, key, aad, body, extent) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let amount = envelope.length().to_int64()
+  match write.reserve_capacity_in_transaction(
+    "publication_payload", reservation, amount, 1L, self.capacity_bytes, self.max_objects,
+  ) {
+    Ok(true) => ()
+    Ok(false) => return Err(StateCollision)
+    Err(issue) => return Err(Database(issue))
+  }
+  match write.insert_with_body_extent(target.namespace_name, target.key, envelope, amount) {
+    Ok(0L) => Ok({ target, expected_revision: None, body: envelope, })
+    Ok(_) => Err(StateCollision)
+    Err(issue) => Err(Database(issue))
+  }
+}
+
+///|
+fn model_waiting_source_target(
+  checkpoint_cid : String,
+  occurrence : Int32,
+) -> (@run_host.ClientJournalPhysicalKey, String) {
+  let address = checkpoint_cid + "/source/" + occurrence.to_string()
+  ({ namespace_name: "model_evidence_custody", key: address, }, "model-checkpoint:" + address)
 }
 
 ///|
@@ -147,6 +177,23 @@ fn read_model_waiting_holding(
   guard @publication.private_evidence_aad(role, cid) is Some(aad) else {
     return Err(InvalidConfiguration)
   }
+  read_model_waiting_envelope(
+    rows, target, reservation, crypto, key, aad, @publication.EvidenceLeaf, maximum, fund,
+  )
+}
+
+///|
+fn read_model_waiting_envelope(
+  rows : @sqlite.NativeStoreRead,
+  target : @run_host.ClientJournalPhysicalKey,
+  reservation : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  aad : Bytes,
+  extent : @publication.PrivateEvidenceExtent,
+  maximum : Int64,
+  fund : (Int64) -> Bool,
+) -> Result[(@sqlite.NativeJournalValue, Bytes), NativePublicationStoreIssue] {
   let header = match
     rows.observe_body_extent(target.namespace_name, target.key) {
     Ok(value) => value
@@ -174,9 +221,49 @@ fn read_model_waiting_holding(
       key,
       aad,
       row.body,
-      @publication.EvidenceLeaf,
+      extent,
     ).map(plain => (row, plain))
   })
+}
+
+///|
+/// Borrow one capture selected by the authenticated Model continuation.
+pub fn NativePublicationRead::read_model_waiting_source_capture(
+  self : Self,
+  original : @run_host.ClientModelSavedReviewReference,
+  occurrence : Int32,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (Int64) -> Bool,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  guard self.live else { return Err(InvalidConfiguration) }
+  self.store.read_model_waiting_source_original(
+    self.rows, original, occurrence, crypto, key, fund,
+  ).map(value => value.1)
+}
+
+///|
+fn Store::read_model_waiting_source_original(
+  self : Self,
+  rows : @sqlite.NativeStoreRead,
+  original : @run_host.ClientModelSavedReviewReference,
+  occurrence : Int32,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (Int64) -> Bool,
+) -> Result[(@sqlite.NativeJournalValue, Bytes), NativePublicationStoreIssue] {
+  let captures = original.source_captures()
+  guard occurrence >= 0 && occurrence < captures.length() &&
+    @publication.source_capture_evidence_aad(captures[occurrence]) is Some(aad) else {
+    return Err(InvalidConfiguration)
+  }
+  let (target, reservation) = model_waiting_source_target(original.artifact.checkpoint_cid, occurrence)
+  let extent = @publication.SourceCapture
+  let maximum = @publication.private_evidence_record_bytes(extent.limit(), extent~)
+    .unwrap().min(self.max_record_bytes).to_int64()
+  read_model_waiting_envelope(
+    rows, target, reservation, crypto, key, aad, extent, maximum, fund,
+  )
 }
 
 ///|
@@ -303,7 +390,7 @@ pub fn Store::retire_expired_model_review_in_journal_write(
   crypto : @signature.Library,
   key : Bytes,
   fund : (Int64) -> Bool,
-  confirm : (Bytes, Bytes) -> Bool,
+  confirm : (Bytes, Bytes) -> @run_host.ClientModelSavedReviewReference?,
 ) -> Result[
   @run_host.ClientJournalPhysicalMutation,
   NativePublicationStoreIssue,
@@ -322,8 +409,23 @@ pub fn Store::retire_expired_model_review_in_journal_write(
   )
   .bind(originals => {
     let (row, continuation, review) = originals
-    if !confirm(continuation, review) {
+    guard confirm(continuation, review) is Some(original) else {
       return Err(StateCollision)
+    }
+    for index in 0..<original.source_captures().length() {
+      let (target, reservation) = model_waiting_source_target(artifact.checkpoint_cid, index)
+      let (row, _) = match self.read_model_waiting_source_original(
+        write.read_access(), original, index, crypto, key, fund,
+      ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      match remove_expired_review_original(
+        write, target.namespace_name, target.key, reservation, row,
+      ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
     }
     let (target, reservation, _, _) = WaitingReview.original(artifact)
     remove_expired_review_original(

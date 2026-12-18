@@ -52,9 +52,13 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
   result_controls : Int64,
   model_source_bindings~ : Int32,
 ) -> Result[NativeRelationFileWholeEvidence, NativeClientSourceWorkIssue] {
-  guard self.source is Managed(physical, _) &&
-    sources.length() > 0 &&
-    physical.length() == sources.length() &&
+  let count = match self.source {
+    Managed(physical, _) => physical.length()
+    RestoredWhole(captures, _) => captures.length()
+    Single(_) => 0
+  }
+  guard sources.length() > 0 &&
+    count == sources.length() &&
     sources.length() <= 1073741822 &&
     model_source_bindings >= 0 &&
     self.capture_times is Some((started, completed)) &&
@@ -62,7 +66,7 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
     managed_whole_relation_file_sources_match(
       owner,
       self.prepared,
-      self.start.request,
+      self.start.request(),
       sources,
     ) else {
     return Err(Configuration)
@@ -161,13 +165,9 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
   }
   // No new arrays/identity serialization before the selected original body
   // grows through its actual native backing/current boundary.
-  let first_capture = match physical[0].capture() {
-    Err(issue) => return Err(RelationFile(issue))
-    Ok(value) => value
-  }
-  let first_input = match @rows.row_capture_source(first_capture) {
-    Err(issue) => return Err(CaptureIdentity(issue))
-    Ok(value) => value
+  let first_input = match self.whole_file_evidence_input(0) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value.0
   }
   guard @execution_query.captured_source_cell_identity_start_capacity(
       first_input,
@@ -189,12 +189,12 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
       self.prepared,
       self.compiled,
       lookup,
-      self.start.journal,
+      self.start.journal(),
     ) {
     Err(issue) => return Err(Journal(issue))
     Ok(value) => value
   }
-  let scope = @host.client_request_authority_scope_cid(self.start.request)
+  let scope = @host.client_request_authority_scope_cid(self.start.request())
   let captures = []
   let identities = []
   let evidences = []
@@ -205,12 +205,8 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
-    let captured = match physical[index].capture() {
-      Err(issue) => return Err(RelationFile(issue))
-      Ok(value) => value
-    }
-    let input = match @rows.row_capture_source(captured) {
-      Err(issue) => return Err(CaptureIdentity(issue))
+    let (input, captured) = match self.whole_file_evidence_input(index) {
+      Err(issue) => return Err(issue)
       Ok(value) => value
     }
     let acquisition = @local.installed_whole_source_acquisition(
@@ -293,21 +289,33 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
       Err(issue) => return Err(InputLogical(issue))
       Ok(value) => value
     }
-    let facts = @rows.row_input_acquisition_facts(acquisition)
-    let evidence = match
-      @rows.issue_row_input_source_evidence(
-        acquisition,
-        captured,
-        identity,
-        logical,
-        scope,
-        facts.source_data_policy_cid,
-        completed,
-      ) {
-      Err(issue) => return Err(SourceEvidence(issue))
-      Ok(value) => value
+    let evidence = match (captured, self.source) {
+      (Some(captured), _) => {
+        let facts = @rows.row_input_acquisition_facts(acquisition)
+        let original = match @rows.issue_row_input_source_evidence(
+          acquisition, captured, identity, logical, scope,
+          facts.source_data_policy_cid, completed,
+        ) {
+          Err(issue) => return Err(SourceEvidence(issue))
+          Ok(value) => value
+        }
+        captures.push(captured)
+        original
+      }
+      (None, RestoredWhole(_, snapshots)) => {
+        let snapshot = snapshots[index]
+        // The approved original already attests this physical receipt. A
+        // recomputed logical binds the restored rows to that same receipt.
+        guard @publication.run_evidence_value_json(logical) == snapshot.input_logical &&
+          @publication.admit_run_evidence_value(
+            "source_evidence", snapshot.source_evidence, max_wire_bytes, max_nodes, 64,
+          ) is Ok(evidence) else {
+          return Err(FileWorkSourceBinding)
+        }
+        evidence
+      }
+      _ => return Err(FileWorkSourceBinding)
     }
-    captures.push(captured)
     identities.push(identity)
     evidences.push(evidence)
     logicals.push(logical)
@@ -397,7 +405,7 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
     self.access.source is ManagedWholeRelationFiles(owner, _) &&
     leader.publication_inputs is None &&
     leader.provider_role is PortableHttp(_) &&
-    physical_equal(leader.request, self.start.request) &&
+    physical_equal(leader.request, self.start.request()) &&
     physical_equal(leader.compiled, self.compiled) &&
     physical_equal(leader.definition, self.definition) &&
     leader.observation is Some(issued) else {
@@ -423,6 +431,28 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
       return Err(SourceBindingMismatch)
     }
   }
+  let captures = match self.source {
+    RestoredWhole(restored, _) => {
+      let inputs = Array(capacity=restored.length())
+      for capture in restored {
+        guard @local.accounted_client_source_capture_input(capture) is Some(input) else {
+          return Err(SourceBindingMismatch)
+        }
+        inputs.push(input)
+      }
+      inputs
+    }
+    _ => {
+      let inputs = Array(capacity=original.captures.length())
+      for capture in original.captures {
+        guard @rows.row_capture_input(capture) is Some(input) else {
+          return Err(SourceBindingMismatch)
+        }
+        inputs.push(input)
+      }
+      inputs
+    }
+  }
   @local.bind_program_model_publication_invocation(
     owner,
     self.prepared,
@@ -434,7 +464,7 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
     inputs,
     original.policy,
     whole_sources=Some({
-      captures: original.captures,
+      captures,
       evidence: sources,
       started_at: original.started,
       completed_at: original.completed,

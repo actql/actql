@@ -55,7 +55,7 @@ fn NativeClientRelationFileWork::grow_publication_identity(
     @local.installed_managed_preparation_admission_original(
       owner,
       self.prepared,
-      self.start.request,
+      self.start.request(),
     )
     is Some(admission) else {
     return Err(OriginalRunNotCurrent)
@@ -222,8 +222,8 @@ pub fn NativeClientRelationFileWork::install_publication_service(
   NativeClientSourcePublicationIssue,
 ] {
   install_native_client_work_publication_service(
-    self.start.journal,
-    self.start.request,
+    self.start.journal(),
+    self.start.request(),
     self.definition,
     () => self.access.current(),
     () => self.require_publication_current(),
@@ -287,7 +287,7 @@ pub fn NativeClientRelationFileWork::prepare_local_publication(
     (@host.client_compiled_run_has_infers(self.compiled), model_leader) {
     (false, None) => []
     (true, Some(leader)) => {
-      guard physical_equal(leader.request, self.start.request) &&
+      guard physical_equal(leader.request, self.start.request()) &&
         physical_equal(leader.compiled, self.compiled) &&
         physical_equal(leader.definition, self.definition) &&
         leader.observation_original()
@@ -311,7 +311,7 @@ pub fn NativeClientRelationFileWork::prepare_local_publication(
     local_values_publication_context_matches(
       self.compiled,
       self.definition,
-      self.start.request,
+      self.start.request(),
       policy,
       Some(input_cid),
       results,

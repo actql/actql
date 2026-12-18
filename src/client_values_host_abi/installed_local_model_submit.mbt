@@ -9,7 +9,7 @@ priv struct InstalledLocalModelRequest {
 }
 
 ///|
-/// Prepare the admitted Source-free occurrence on the installed submission's
+/// Prepare the admitted Model occurrence on the installed submission's
 /// original Request. Retain each borrow immediately for normal cleanup.
 fn InstalledLocalSubmission::prepare_original_model_request(
   self : Self,
@@ -21,25 +21,18 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   prepared : @host.PreparedClientProgram,
   contracts : @client.ClientInstalledSequenceContracts,
 ) -> Result[InstalledLocalModelRequest, InstalledLocalSubmissionIssue] {
+  let has_file_sources = @host.prepared_client_has_checked_sources(prepared)
   guard self.parent is Some(parent) &&
     self.body is Some(body) &&
-    !@host.prepared_client_has_checked_sources(prepared) &&
+    (!has_file_sources || self.file.declared_sources() is Some(_)) &&
     @host.prepared_client_composed_infer_count(prepared) is Some(1) else {
     return Err(UnsupportedProfile)
   }
   let approval = journal
-    .adopted_sdk_model_authorization_in_original_read()
-    .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-    .bind(original => {
-      guard original is Some((settings, original)) else {
-        return Err(InstalledLocalSubmissionIssue::UnsupportedProfile)
-      }
-      journal
-      .source_free_model_approval_in_original_read(
-        settings, original, environment,
-      )
-      .map_err(issue => ModelApproval(issue))
-    })
+    .adopted_sdk_model_submission_approval_in_original_read(
+      environment, has_file_sources,
+    )
+    .map_err(issue => ModelApproval(issue))
   approval.bind(approval => {
     let selected = self.with_request_preparation(journal, () => {
       @installed_host.borrow_original_local_model_plan(
@@ -76,7 +69,7 @@ fn InstalledLocalSubmission::prepare_original_model_request(
         let (execution, installation) = selected
         let checked = self.with_request_preparation(journal, () => {
           @installed_host.prepare_native_model_request_graph(
-            parent, input, occurrence, execution, contracts, 1, false,
+            parent, input, occurrence, execution, contracts, 1, has_file_sources,
           ).map_err(issue => {
             match issue {
               @installed_host.GraphPlan(issue) => Compilation(issue)
@@ -132,7 +125,7 @@ fn InstalledLocalSubmission::adopt_original_model_request(
   contracts : @client.ClientInstalledSequenceContracts,
 ) -> Result[
   (
-    @client.ClientLocalRequirements,
+    @client.ClientLocalRequirements?,
     @host.ClientLocalNodeInferFirstWriteMaterials,
   ),
   InstalledLocalSubmissionIssue,
@@ -144,48 +137,13 @@ fn InstalledLocalSubmission::adopt_original_model_request(
     is Some(quantities) else {
     return Err(Configuration)
   }
-  let { occurrence, graph, bounds, compilation, .. } = original
+  let { graph, bounds, .. } = original
   self.with_request_preparation(journal, () => {
     try {
-      let model_module = @client.prepare_request_model_source_free_module(
-        parent,
-        input,
-        request,
-        run.compiled,
-        run.definition,
-        compilation,
-        contracts,
-        true,
-        1,
-        @installed_host.native_local_request_provider_factory(),
-        component_factory=Some((_, prefix, suffix) => {
-          self.original_model_provider(graph, bounds, prefix, suffix)
-        }),
-      ) catch {
-        issue => raise InstalledLocalSubmissionStop(Compilation(issue))
-      }
-      guard model_module.model_local_requirements(prepared)
-        is Some(requirements) else {
-        return Err(PublicationUnavailable)
-      }
-      let plan = require_installed_local_submission(
-        @client.prepare_request_model_source_free_plan(
-          parent,
-          input,
-          model_module,
-          request,
-          run.compiled,
-          run.definition,
-          occurrence,
-          graph,
-          bounds.model.ledger,
-          bounds.mapping.logical.max_live_value_bytes,
-          bounds.identity.wire.max_bytes.to_int64(),
-          bounds.input.rows.operation_entries,
-          bounds.input.rows.retained_entries,
-          bounds.input.rows.metadata_entries,
-        ).map_err(issue => Managed(issue)),
+      let plan = self.prepare_original_model_run_plan(
+        parent, input, original, prepared, request, run, contracts,
       )
+      let (plan, requirements) = require_installed_local_submission(plan)
       let owner = require_installed_local_submission(
         @installed_host.prepare_original_model_read_ownership(
           parent,
@@ -294,8 +252,10 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
   prepared : @host.PreparedClientProgram,
   run : @installed_host.NativeLocalValuesRunDefinition,
   accepted : @installed_host.NativeClientSubmittedIntentRecord,
+  attempt : String,
   original : InstalledLocalModelRequest,
-  requirements : @client.ClientLocalRequirements,
+  requirements : @client.ClientLocalRequirements?,
+  file_entry : @installed_host.NativeClientRelationFileWorkEntry?,
   namespace_id : String,
   contracts : @client.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
@@ -346,9 +306,29 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
     issue => retain_issue(ModelWork(issue)),
     issue => retain_issue(StoreOperation(issue)),
     issue => retain_issue(Journal(issue)),
+    file_work=() => self.model.reads.bind(reads => reads.original.file_work()),
   )
   operation.with_original_business_async(
     async fn() noraise {
+      if file_entry is Some(entry) {
+        guard self.model.reads is Some(reads) else { return Err(Configuration) }
+        return self.run_original_file_model_to_checkpoint(
+          host,
+          operation,
+          store,
+          entry,
+          attempt,
+          clock,
+          model,
+          reads.original,
+          work,
+          run.retention,
+          () => failure,
+        )
+      }
+      guard requirements is Some(requirements) else {
+        return Err(Configuration)
+      }
       match
         host.open_original_values_work(
           operation,
@@ -415,6 +395,7 @@ async fn InstalledLocalSubmission::run_original_model_submit(
   let request = selection.request
   let result_policy = "sha256:" + @sha.hex(@utf8.encode(assets.result_policy))
   let mut adopted = None
+  let has_file_sources = @host.prepared_client_has_checked_sources(prepared)
   let (run, accepted) = match
     journal.prepare_and_accept_original_local_run(
       policy,
@@ -424,7 +405,11 @@ async fn InstalledLocalSubmission::run_original_model_submit(
         preparation: selection.preparation,
         request,
         namespace_id: selection.namespace_id,
-        result_policy: SourceFree(result_policy, assets.result_policy),
+        result_policy: if has_file_sources {
+          Source
+        } else {
+          SourceFree(result_policy, assets.result_policy)
+        },
       },
       {
         clock: ports.clock,
@@ -438,7 +423,11 @@ async fn InstalledLocalSubmission::run_original_model_submit(
           .map_err(issue => @installed_host.CallbackFailed(issue))
           .map(value => {
             adopted = Some(value)
-            None
+            if has_file_sources {
+              self.managed
+            } else {
+              None
+            }
           })
         },
         selection_current: ports.selection_current,
@@ -451,7 +440,7 @@ async fn InstalledLocalSubmission::run_original_model_submit(
     Err(issue) => return Err(issue)
   }
   guard adopted is Some((requirements, _)) else { return Err(Configuration) }
-  let (operation, store, _, _) = match
+  let (operation, store, publisher, _) = match
     journal.prepare_accepted_local_run_publication(
       host,
       policy,
@@ -472,6 +461,19 @@ async fn InstalledLocalSubmission::run_original_model_submit(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let file_entry = if has_file_sources {
+    let (principal, connection) = policy.subjects()
+    match
+      self.prepare_original_model_file_entry(
+        host, journal, operation, publisher, principal, connection, request, prepared,
+        run,
+      ) {
+      Ok(entry) => Some(entry)
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    None
+  }
   guard @installed_host.native_client_submitted_run_admission(accepted)
     is Some(admitted) else {
     return Err(PublicationUnavailable)
@@ -486,8 +488,10 @@ async fn InstalledLocalSubmission::run_original_model_submit(
     prepared,
     run,
     accepted,
+    selection.attempt,
     original,
     requirements,
+    file_entry,
     selection.namespace_id,
     contracts,
     assets,

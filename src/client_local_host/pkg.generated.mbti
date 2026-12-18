@@ -299,6 +299,8 @@ pub fn cancel_program_snapshot(ClientProgramSnapshot) -> Unit
 
 pub fn cancel_program_validation(ClientProgramValidation) -> Unit
 
+pub fn capture_client_whole_source_snapshot(@execution_query.CapturedInputSource, ClientInstalledWholeSourceCapacity, String, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, (Int64) -> Bool) -> Result[Bytes, ClientSourceCaptureIssue]
+
 pub fn capture_installed_logical_observation_record(ClientLogicalObservationRecord) -> Result[Unit, ClientLogicalObservationIssue]
 
 pub fn capture_installed_managed_run_explanation(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[ClientOriginalExplanationCapture, ClientOriginalExplanationCaptureIssue]
@@ -629,7 +631,7 @@ pub fn export_client_infer_retained_input(@execution_relation.CompletedOutput, S
 
 pub fn export_client_source_capture(@execution_query.CapturedInputSource, @query_planning.QueryRequirement, String) -> Result[ClientSourceCaptureExport, ClientSourceCaptureIssue]
 
-pub fn export_client_whole_source_capture(@execution_query.CapturedInputSource, ClientInstalledWholeSourceCapacity, String) -> Result[(Array[String], String, String, Array[String]), ClientSourceCaptureIssue]
+pub fn export_client_whole_source_capture(@execution_query.CapturedInputSource, ClientInstalledWholeSourceCapacity, String, fund_rows? : ((Int32, Int32) -> Bool)?) -> Result[(Array[String], String, String, Array[String]), ClientSourceCaptureIssue]
 
 pub fn export_original_client_infer_retained_input(@execution_relation.CompletedOutput, String, ClientInferInputMaterialization) -> Result[ClientInferRetainedInputExport, ClientInferRetainedInputIssue]
 
@@ -1555,6 +1557,8 @@ pub fn[I] prepare_request_program_normalization(ClientRequestPreparation[I], I) 
 
 pub fn[I] prepare_request_recovered_model_managed_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientCompiledRun, ClientInstalledSequenceContracts, Array[@run_publication_host.ClientModelReadScope], Int32, (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], (Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider) -> (ClientInstalledManagedRun, ClientLocalRequirements) raise ClientRequestProgramPlanIssue
 
+pub fn[I] prepare_request_recovered_whole_model_managed_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientCompiledRun, ClientInstalledSequenceContracts, Array[@run_publication_host.ClientModelReadScope], Int32, (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], (Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, ClientRecoveredWholeModelInputs) -> ClientInstalledManagedRun raise ClientRequestProgramPlanIssue
+
 pub fn[I] prepare_request_serialization_compilation(ClientRequestPreparation[I], I, @run_publication_host.ClientSerializationPlanGraph, ClientInstalledSequenceContracts, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits) -> @run_publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue
 
 pub fn[I] prepare_request_serialization_graph(ClientRequestPreparation[I], I, Int32, Int32, String, String, Int32, Int32, Bool, ClientInstalledSequenceContracts, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits, model_occurrence? : @run_publication_host.ClientInferOccurrence?) -> @run_publication_host.ClientSerializationPlanGraph raise ClientRequestProgramPlanIssue
@@ -1658,6 +1662,8 @@ pub fn quiesce_installed_managed_run(ClientInstalledManagedRun) -> Result[Unit, 
 pub fn read_client_infer_retained_input_descriptor(String) -> Result[@execution_relation.RetainedCompletionDescriptor, ClientInferRetainedInputIssue]
 
 pub fn read_client_source_capture_descriptor(String) -> Result[@execution_relation.RetainedCompletionDescriptor, ClientSourceCaptureIssue]
+
+pub fn read_client_whole_source_snapshot(Bytes, ClientInstalledWholeSourceCapacity, String, (Int32, Int32, Int32) -> Bool) -> Result[ClientWholeSourceSnapshot, ClientSourceCaptureIssue]
 
 pub fn read_installed_logical_observation(ClientLogicalObservation, @physical_strategy_host.CapturedTaskBoundaryPhase) -> Result[ClientLogicalObservationRecord, ClientLogicalObservationIssue]
 
@@ -1864,6 +1870,8 @@ pub fn[I] reserve_request_journal_row_construction(ClientRequestPreparation[I], 
 pub fn[I] reserve_request_model_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition]) raise ClientRequestProgramPlanIssue
 
 pub fn[I] reserve_request_model_recovery_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, (Int32) -> String, Int32) -> Result[Unit, ClientRequestPreparationIssue]
+
+pub fn[I] reserve_request_model_recovery_snapshot(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_models_plan_projection(ClientRequestPreparation[I], I, Int32, node_physical? : Bool) -> Result[Unit, ClientInstalledManagedRunIssue]
 
@@ -2753,6 +2761,12 @@ pub(all) enum ClientQueryResidualIssue {
   Acquisition(@host.BroadHostIssue)
 }
 
+pub(all) struct ClientRecoveredWholeModelInputs {
+  occurrences : @run_publication_host.ClientDirectAcquisitionOccurrences
+  sources : Array[ClientInstalledWholeSourceCapacity]
+  snapshots : Array[ClientWholeSourceSnapshot]
+}
+
 type ClientRequestCaptureTransfer[I]
 
 #derive(Eq, @debug.Debug)
@@ -2960,11 +2974,25 @@ pub(all) struct ClientStaticPlanProjectionLayout {
 }
 
 pub(all) struct ClientWholeModelPublicationSources {
-  captures : Array[@client_row_source_host.RowSourceCapture]
+  captures : Array[@client_row_source_host.RowCapturedInput]
   evidence : Array[@run_publication.RunEvidenceValue]
   started_at : String
   completed_at : String
 }
+
+pub struct ClientWholeSourceSnapshot {
+  binding : String
+  identity : Array[String]
+  schema_cid : String
+  rows_cid : String
+  rows : Array[String]
+  source_evidence : String
+  input_logical : String
+  started : String
+  completed : String
+}
+pub fn ClientWholeSourceSnapshot::restoration_capacity(Self, ClientInstalledWholeSourceCapacity) -> @execution_relation.ExecutionCapacity?
+pub fn ClientWholeSourceSnapshot::restore(Self, ClientInstalledWholeSourceCapacity, String, @physical_resources.Ledger, () -> Bool, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[ClientAccountedSourceCapture, ClientSourceCaptureIssue]
 
 #derive(Eq, @debug.Debug)
 type ClosedValuesLexicalFacts

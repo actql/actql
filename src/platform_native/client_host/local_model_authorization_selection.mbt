@@ -200,6 +200,54 @@ pub fn NativeLocalJournalCapture::source_free_model_approval_in_original_read(
   original : NativeLocalModelAuthorizationOriginal,
   environment : @checked.CheckEnvironment,
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
+  self.model_approval_on_selected_configuration(
+    settings,
+    original,
+    environment,
+    None,
+  )
+}
+
+///|
+/// Use the already checked SDK environment and the installed Model authority.
+/// A Whole Run binds the current declared File configuration under this Read.
+pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_original_read(
+  self : Self,
+  environment : @checked.CheckEnvironment,
+  has_file_sources : Bool,
+) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
+  self
+  .adopted_sdk_model_authorization_in_original_read()
+  .map_err(issue => ModelAuthorizationAdoption(issue))
+  .bind(original => {
+    guard original is Some((settings, authorization)) else {
+      return Err(ModelAuthorizationOriginalChanged)
+    }
+    match (has_file_sources, settings.source_file) {
+      (false, None) =>
+        self.source_free_model_approval_in_original_read(settings, authorization, environment)
+      (true, Some(name)) =>
+        self
+        .selected_configuration_in_original_read(name)
+        .map_err(issue => ModelAuthorizationAdoption(issue))
+        .bind(body => {
+          self.model_approval_on_selected_configuration(
+            settings, authorization, environment, Some(body),
+          )
+        })
+      _ => Err(ModelAuthorizationSourceBindingRequired)
+    }
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::model_approval_on_selected_configuration(
+  self : Self,
+  settings : LocalHostSettings,
+  original : NativeLocalModelAuthorizationOriginal,
+  environment : @checked.CheckEnvironment,
+  source_body : Bytes?,
+) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   guard settings.model_authorization_file == Some(original.name) else {
     return Err(ModelAuthorizationOriginalChanged)
   }
@@ -208,7 +256,7 @@ pub fn NativeLocalJournalCapture::source_free_model_approval_in_original_read(
     Ok(_) => return Err(ModelAuthorizationOriginalChanged)
     Err(issue) => return Err(ModelAuthorizationAdoption(issue))
   }
-  guard settings.source_file is None else {
+  guard (settings.source_file is None) == (source_body is None) else {
     return Err(ModelAuthorizationSourceBindingRequired)
   }
   let account = match self.configuration_in_original_read() {
@@ -223,16 +271,23 @@ pub fn NativeLocalJournalCapture::source_free_model_approval_in_original_read(
     Ok(scope) => scope
     Err(issue) => return Err(ModelAuthorizationAdoption(issue))
   }
+  let source_configuration_cid = source_body.map(body => {
+    "sha256:" + @sha.hex(body)
+  })
   guard @host.client_checkpoint_installation_resume_binding({
       owner_principal: settings.principal,
       account_id: Some(account.account_id()),
       configuration_cid: Some(account.configuration_cid()),
-      source_configuration_cid: None,
+      source_configuration_cid,
       effect_target: None,
       effect_targets: None,
       sources: None,
       site_key: "actql-remote-host",
-      realization_key: "source-free-values",
+      realization_key: if source_configuration_cid is Some(_) {
+        "declared-file-values"
+      } else {
+        "source-free-values"
+      },
       environment_cid: @checked.checking_environment_cid(environment),
       authority_scope_cid: scope,
     })

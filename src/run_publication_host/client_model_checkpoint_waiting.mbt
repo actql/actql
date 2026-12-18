@@ -818,6 +818,7 @@ pub struct ClientModelSavedReviewReference {
   artifact : @checkpoint.SealedCheckpoint
   review_storage_cid : String
   continuation_wire : String
+  priv source_captures : Array[String]
 }
 
 ///|
@@ -874,7 +875,7 @@ fn read_client_model_review_continuation_original(
     is Ok(cursor) &&
     @decode.closed_object(cursor, [
       "version", "run_definition_cid", "model_invocation_scope_cid", "review_projection_cid",
-      "review_storage_cid", "continuation_wire",
+      "review_storage_cid", "continuation_wire", "source_captures",
     ])
     is Ok(fields) &&
     client_checkpoint_text(fields, "version") ==
@@ -894,7 +895,23 @@ fn read_client_model_review_continuation_original(
     current() else {
     return Err(InvalidMaterial)
   }
-  Ok({ artifact, review_storage_cid, continuation_wire: wire, })
+  let source_captures = match @decode.lookup(fields, "source_captures") {
+    None => []
+    Some(captures) => {
+      guard @decode.elements(captures) is Ok(elements) else {
+        return Err(InvalidMaterial)
+      }
+      let cids = Array(capacity=elements.length())
+      for entry in elements {
+        guard @decode.text(entry) is Ok(cid) && valid_client_request_cid(cid) else {
+          return Err(InvalidMaterial)
+        }
+        cids.push(cid)
+      }
+      cids
+    }
+  }
+  Ok({ artifact, review_storage_cid, continuation_wire: wire, source_captures, })
 }
 
 ///|
@@ -902,6 +919,15 @@ pub fn ClientModelSavedReviewReference::storage_cid(
   self : ClientModelSavedReviewReference,
 ) -> String {
   self.review_storage_cid
+}
+
+///|
+/// The Source snapshot addresses are authenticated by the same continuation
+/// CID as the fixed Model input, in the original File Work's occurrence order.
+pub fn ClientModelSavedReviewReference::source_captures(
+  self : Self,
+) -> ArrayView[String] {
+  self.source_captures[:]
 }
 
 ///|
@@ -1066,7 +1092,7 @@ pub fn confirm_expired_client_model_review_original(
   at : String,
   fund : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
-) -> Result[Unit, ClientCheckpointJournalIssue] {
+) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue] {
   let artifact = checkpoint.artifact
   guard current() &&
     artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
@@ -1087,6 +1113,6 @@ pub fn confirm_expired_client_model_review_original(
   ).bind(original => {
     original
     .admit_saved_review_original(review, limits.max_wire_bytes, fund, current)
-    .map(_ => ())
+    .map(_ => original)
   })
 }

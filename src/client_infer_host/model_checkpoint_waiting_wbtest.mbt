@@ -72,6 +72,39 @@ test "Model waiting requires the exact original Run and commits the scoped index
       }),
     }),
   )
+  let source_captures = ["sha256:" + "c".repeat(64), "sha256:" + "b".repeat(64)]
+  let with_file = @publication_host.prepare_client_model_waiting_material(
+    scope,
+    review,
+    continuation_wire,
+    at,
+    "2026-10-03T00:00:00.000Z",
+    65536,
+    (_, _, _) => true,
+    source_captures=source_captures[:],
+  ).unwrap()
+  let restored_file = @publication_host.admit_client_model_review_continuation(
+    with_file.artifact,
+    with_file.continuation,
+    65536,
+    (_, _, _) => true,
+    at,
+    () => true,
+  ).unwrap()
+  assert_eq(restored_file.source_captures().to_owned(), source_captures)
+  let changed_file = @utf8.decode(with_file.continuation)
+    .replace(old=source_captures[0], new=field_cid)
+  assert_true(
+    @publication_host.admit_client_model_review_continuation(
+      with_file.artifact,
+      @utf8.encode(changed_file),
+      65536,
+      (_, _, _) => true,
+      at,
+      () => true,
+    )
+    is Err(_),
+  )
   let continuation = @utf8.encode(
     fixture_canonical(
       Json::object({
@@ -675,6 +708,7 @@ test "Model waiting requires the exact original Run and commits the scoped index
   assert_eq(named_input.cid, original_input.cid)
   assert_eq(Some(aad), original_input.aad())
   assert_eq(selected.storage_cid(), review_storage_cid)
+  assert_true(selected.source_captures().is_empty())
   assert_eq(funded.val, continuation.length())
   assert_true(
     @publication_host.admit_client_model_review_continuation(
