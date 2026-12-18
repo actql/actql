@@ -1,31 +1,4 @@
 ///|
-// Original declared write DATA and Common's Mapping, not an installed grant.
-// Observe and write permissions retain their separate authored meanings.
-priv struct LocalProjectMockWriteDeclaration {
-  mapping : @row_host.RowMapping
-  operation : String
-  writable_fields : Array[String]
-  aliases : Array[String]
-  _retained_observe_permission : String
-}
-
-///|
-fn local_project_mock_write_names(value : Json?) -> Array[String]? {
-  guard value is Some(Array(values)) else { return None }
-  let names : Array[String] = []
-  for value in values {
-    guard value is String(name) &&
-      !name.is_empty() &&
-      !name.contains("\u{0000}") &&
-      !names.contains(name) else {
-      return None
-    }
-    names.push(name)
-  }
-  Some(names)
-}
-
-///|
 fn local_project_mock_write_null_fields_valid(
   value : Json?,
   writable : Array[String],
@@ -95,16 +68,22 @@ fn local_project_mock_write_declarations(
       Some(String("upsert")) => "upsert"
       _ => return Err(InvalidSpecification)
     }
-    guard local_project_mock_file_text(write, "resource") is Some(resource) &&
+    guard @local_host.local_project_mock_file_text(write, "resource")
+      is Some(resource) &&
       body.get("primary_identity") is Some(identity) &&
       (
         identity is Object(_) ||
-        local_project_mock_file_text(write, "primary_identity") is Some(_)
+        @local_host.local_project_mock_file_text(write, "primary_identity")
+        is Some(_)
       ) &&
-      local_project_mock_file_text(write, "permission") is Some(permission) &&
-      local_project_mock_file_text(write, "observe_permission") is Some(observe) &&
-      local_project_mock_file_text(write, "approval") == Some("required") &&
-      local_project_mock_write_names(body.get("aliases")) is Some(aliases) &&
+      @local_host.local_project_mock_file_text(write, "permission")
+      is Some(permission) &&
+      @local_host.local_project_mock_file_text(write, "observe_permission")
+      is Some(observe) &&
+      @local_host.local_project_mock_file_text(write, "approval") ==
+      Some("required") &&
+      @local_host.local_project_mock_write_names(body.get("aliases"))
+      is Some(aliases) &&
       !aliases.is_empty() else {
       return Err(InvalidSpecification)
     }
@@ -122,7 +101,7 @@ fn local_project_mock_write_declarations(
         (if body.get("update_fields") is Some(_) { 1 } else { 0 }) +
         (if body.get("operation") is Some(_) { 1 } else { 0 })
       guard body.length() == 7 + optional_count &&
-        local_project_mock_write_names(body.get("writable_fields"))
+        @local_host.local_project_mock_write_names(body.get("writable_fields"))
         is Some(names) &&
         !names.is_empty() &&
         local_project_mock_write_null_fields_valid(
@@ -135,7 +114,8 @@ fn local_project_mock_write_declarations(
         None => names
         Some(value) => {
           guard operation == "update" &&
-            local_project_mock_write_names(Some(value)) is Some(fields) &&
+            @local_host.local_project_mock_write_names(Some(value))
+            is Some(fields) &&
             !fields.is_empty() &&
             fields.all(name => names.contains(name)) else {
             return Err(InvalidSpecification)
@@ -148,7 +128,8 @@ fn local_project_mock_write_declarations(
     guard data
       .iter()
       .find_first(candidate => {
-        local_project_mock_file_text(candidate, "resource") == Some(resource)
+        @local_host.local_project_mock_file_text(candidate, "resource") ==
+        Some(resource)
       })
       is Some(Object(physical)) &&
       physical.get("primary_identity") == Some(identity) else {
@@ -167,7 +148,8 @@ fn local_project_mock_write_declarations(
       adapted
       .iter()
       .find_first(candidate => {
-        local_project_mock_file_text(candidate, "resource") == Some(resource)
+        @local_host.local_project_mock_file_text(candidate, "resource") ==
+        Some(resource)
       }) {
       Some(value) => value
       None => {
@@ -186,7 +168,9 @@ fn local_project_mock_write_declarations(
     originals.push((resource, operation, names, selected, aliases, observe))
   }
   let wire = match
-    local_project_mock_relation_wire({ "writes": Json::array(adapted) }) {
+    @local_host.local_project_mock_relation_wire({
+      "writes": Json::array(adapted),
+    }) {
     Ok(value) => value
     Err(_) => return Err(InvalidSpecification)
   }
@@ -324,7 +308,7 @@ fn local_project_mock_write_installations(
 ] {
   let result : Array[LocalProjectMockWriteInstallation] = []
   let binding = match
-    local_project_mock_file_cid({
+    @local_host.local_project_mock_file_cid({
       "source_scope_cid": Json::string(source._retained_scope_cid),
       "authority_scope_cid": Json::string(scope),
       "mapping_cids": Json::array(
@@ -357,7 +341,7 @@ fn local_project_mock_write_installations(
       "unit": "actql-installed-row-effect-unit/0.1",
     },
   }
-  let wire = match local_project_mock_relation_wire(facts) {
+  let wire = match @local_host.local_project_mock_relation_wire(facts) {
     Ok(value) => value
     Err(issue) => return Err(Source(issue))
   }
@@ -456,7 +440,8 @@ fn LocalProjectMockDeclarations::bind_runtime(
       return refuse(ForeignOriginal)
     }
     if source_files {
-      let files = match local_project_mock_file_source(source, scope) {
+      let files = match
+        @local_host.local_project_mock_file_source(source, scope) {
         Ok(value) => value
         Err(issue) => return refuse(Source(issue))
       }

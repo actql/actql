@@ -107,10 +107,7 @@ priv struct LocalCommandPreparationOriginal {
   mut business_inventory_recorded : Bool
   mut run_observation : LocalCommandRunObservationOriginal?
   mut project : LocalProjectConfiguration?
-  mut declared_file_sources : (
-    Array[LocalProjectMockSourceDeclaration],
-    Array[LocalProjectMockFileSource],
-  )?
+  mut declared_file_sources : @local_host.NativeLocalDeclaredFileSources?
   cancellation_recovery : Ref[String?]
   mut host : @initial_arena.InstalledArenaHost?
   mut backing_scope : @initial_arena.InstalledArenaBackingBorrow?
@@ -1053,10 +1050,8 @@ fn LocalCommandPreparationOriginal::close_checked(
           self.outer_library = None
         }
         self.cleanup_stage = "project-originals"
-        if self.declared_file_sources is Some((_, listings)) {
-          for listing in listings {
-            listing.retire()
-          }
+        if self.declared_file_sources is Some(sources) {
+          sources.retire()
           self.declared_file_sources = None
         }
         if self.project is Some(project) &&

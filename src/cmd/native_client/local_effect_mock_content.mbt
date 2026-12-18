@@ -95,7 +95,7 @@ fn native_mock_content_binding(
       stop("LocalOriginalContentBindingUnavailable")
     },
   )
-  let availability = local_project_mock_relation_wire({
+  let availability = @local_host.local_project_mock_relation_wire({
     "version": "actql-installed-local-policy/0.1",
     "name": "content-availability",
     "storeAuthorityCid": Json::string(installation.store_authority_cid),
@@ -104,13 +104,13 @@ fn native_mock_content_binding(
     ),
     "expiresAt": Json::string(until),
   }).unwrap_or_else(() => stop("LocalOriginalContentBindingUnavailable"))
-  let issuer = local_project_mock_relation_wire({
+  let issuer = @local_host.local_project_mock_relation_wire({
     "version": "actql-installed-local-policy/0.1",
     "name": "content-issuer",
     "storeAuthorityCid": Json::string(installation.store_authority_cid),
     "authorityScopeCid": Json::string(scope),
   }).unwrap_or_else(() => stop("LocalOriginalContentBindingUnavailable"))
-  local_project_mock_relation_wire({
+  @local_host.local_project_mock_relation_wire({
     "content_store_id": Json::string(installation.namespace_id),
     "content_store_cid": Json::string(installation.store_authority_cid),
     "workspace_scope_cid": Json::string(scope),
@@ -462,7 +462,7 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_content(
         let physical_provider = binding._retained_provider
         // Keyed limits reuse the admitted file policy. The full typed catalogue
         // still owns the exact request keys, cardinality and response schema.
-        let file_limits = local_project_mock_file_limits()
+        let file_limits = @local_host.local_project_mock_file_limits()
         let read = @local_values.begin_installed_managed_model_keyed_source_read(
           run,
           keyed,

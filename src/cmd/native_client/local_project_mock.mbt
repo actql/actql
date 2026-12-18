@@ -615,16 +615,14 @@ fn local_command_project_environment(
   }
   let base = match original.declared_file_sources {
     None => base
-    Some((sources, listings)) =>
+    Some(sources) =>
       match
-        local_project_file_check_environment(
-          base,
-          sources,
-          local_file_source_lookup_policy(listings),
-        ) {
+        sources.prepare_check_environment(base, before_admit=() => {
+          native_timing_count(21)
+        }) {
         Ok(environment) => environment
-        Err(issue) => {
-          original.retain_primary(CommandProjectMock(issue))
+        Err(_) => {
+          original.retain_primary(CommandProjectMock(Environment))
           stop("InvalidLocalDeclaredFileSourceInstallation")
         }
       }

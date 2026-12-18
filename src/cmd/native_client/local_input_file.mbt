@@ -14,7 +14,7 @@ fn local_input_file_location(
   if selected.is_empty() || selected.has_suffix("/") {
     stop("InvalidLocalInputPath")
   }
-  let absolute = try {
+  let directory = try {
     let base = if root.has_prefix("/") {
       "/"
     } else {
@@ -23,23 +23,20 @@ fn local_input_file_location(
       })
       current
     }
-    let directory = local_project_absolute_path(
+    local_project_absolute_path(
       base,
       root,
       ordinary_file=true,
       ordinary_directory=true,
     )
-    local_project_absolute_path(directory, selected, ordinary_file=true)
   } catch {
     ClientStop(_) => stop("InvalidLocalInputPath")
   }
-  if @utf8.encode(absolute).length() > 4096 {
+  guard @local_host.native_local_input_file_location(directory, selected)
+    is Some((root, name)) else {
     stop("InvalidLocalInputPath")
   }
-  let parts = absolute.split("/").to_array()
-  let name = parts[parts.length() - 1].to_owned()
-  let parent = absolute[:absolute.length() - name.length() - 1].to_owned()
-  { root: if parent.is_empty() { "/" } else { parent }, name, }
+  { root, name, }
 }
 
 ///|

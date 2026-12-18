@@ -178,10 +178,8 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
         environment,
         publication,
         verify_request_value_policy=match self.declared_file_sources {
-          Some((sources, _)) =>
-            Some(subject => {
-              local_verify_file_source_request_policy(sources, subject)
-            })
+          Some(sources) =>
+            Some(subject => sources.verify_request_value_policy(subject))
           None =>
             self.project
             .bind(project => project.mock_declarations)
@@ -370,24 +368,29 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
   }
   self.original.with_business_request(self.capture, () => {
     let run = match self.file_source {
-      Some(Original(declarations, listings)) => {
+      Some(Original(sources)) => {
         guard @local_host.native_client_submitted_preparation(self.preparation)
           is Computation(prepared) else {
           stop("LocalBusinessOriginalUnavailable")
         }
-        let sources = prepare_local_native_file_request_module(
-          self.original,
-          parent,
-          input,
-          prepared,
-          request,
-          declarations,
-          listings,
-          self.installed_contracts,
-          self.assets,
-          query_contracts,
+        self.file_source = Some(
+          match
+            @local_host.prepare_native_local_file_request_module(
+              parent,
+              input,
+              prepared,
+              request,
+              sources,
+              self.installed_contracts,
+              self.assets,
+              query_contracts,
+            ) {
+            Ok(Query(sources)) => Query(sources)
+            Ok(WholeSet(sources)) => WholeSet(sources)
+            Err(issue) =>
+              local_command_file_preparation_failure(self.original, issue)
+          },
         )
-        self.file_source = Some(sources)
         if business.request_body is Some(holder) {
           @local_host.return_native_client_submitted_request_body(holder).unwrap_or_else(() => {
               stop("LocalRequestBodyReturnPending")

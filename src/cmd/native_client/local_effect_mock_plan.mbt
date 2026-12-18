@@ -576,14 +576,14 @@ fn native_mock_effect_source_plan(
         match value._retained_reader {
           Rows(row) => row.limits.page.max_bytes.to_int64()
           Files(_, _) =>
-            local_project_mock_file_limits().page.max_bytes.to_int64()
+            @local_host.local_project_mock_file_limits().page.max_bytes.to_int64()
         }
       }),
       sources.map(value => {
         match value._retained_reader {
           Rows(row) => row.limits.page.max_bytes.to_int64()
           Files(_, _) =>
-            local_project_mock_file_limits().page.max_bytes.to_int64()
+            @local_host.local_project_mock_file_limits().page.max_bytes.to_int64()
         }
       }),
       contracts,
@@ -684,7 +684,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
   self.original.with_business_request(self.capture, () => {
     let capture_recipes = []
     let plan = if first._retained_models.is_empty() {
-      let file_limits = local_project_mock_file_limits()
+      let file_limits = @local_host.local_project_mock_file_limits()
       native_mock_effect_source_plan(
         prepared,
         first,

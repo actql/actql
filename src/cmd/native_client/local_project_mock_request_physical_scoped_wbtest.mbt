@@ -433,7 +433,7 @@ fn native_mock_readme_request_payload(
     "input": { "text": Json::string(document), "format": "aql-text" },
     "parameters": null,
   }
-  let wire = local_project_mock_relation_wire(wire).unwrap()
+  let wire = @local_host.local_project_mock_relation_wire(wire).unwrap()
   let intent = @run_host.prepare_client_submitted_intent(wire, 65536, 8192, 64).unwrap()
   let verified = Ref(0)
   let declined = Ref(0)
@@ -475,7 +475,7 @@ fn native_mock_readme_request_payload(
           assert_true(
             original.verify_static_request_policy(
               environment,
-              local_project_mock_relation_wire(copied).unwrap(),
+              @local_host.local_project_mock_relation_wire(copied).unwrap(),
             )
             is None,
           ) catch {
@@ -487,7 +487,7 @@ fn native_mock_readme_request_payload(
           assert_true(
             original.verify_static_request_policy(
               environment,
-              local_project_mock_relation_wire(copied).unwrap(),
+              @local_host.local_project_mock_relation_wire(copied).unwrap(),
             )
             is None,
           ) catch {
@@ -799,7 +799,9 @@ fn native_mock_readme_request_payload(
                 malformed["infer_native_read_profile_json"] = Json::number(1)
                 assert_true(
                   read(
-                    local_project_mock_relation_wire(Json::object(malformed)).unwrap(),
+                    @local_host.local_project_mock_relation_wire(
+                      Json::object(malformed),
+                    ).unwrap(),
                   )
                   is Err(Input(MaterialsMalformed)),
                 )
@@ -813,7 +815,9 @@ fn native_mock_readme_request_payload(
                 )
                 let changed = @publication.seal_publication_contract(
                   "native_file_content_read",
-                  local_project_mock_relation_wire(Json::object(profile_fields)).unwrap(),
+                  @local_host.local_project_mock_relation_wire(
+                    Json::object(profile_fields),
+                  ).unwrap(),
                   65536,
                   8192,
                   64,
@@ -823,7 +827,9 @@ fn native_mock_readme_request_payload(
                 )
                 assert_true(
                   read(
-                    local_project_mock_relation_wire(Json::object(foreign)).unwrap(),
+                    @local_host.local_project_mock_relation_wire(
+                      Json::object(foreign),
+                    ).unwrap(),
                   )
                   is Err(Input(MaterialsEvidence("infer_execution_contract"))),
                 )
@@ -831,7 +837,9 @@ fn native_mock_readme_request_payload(
                 missing.remove("infer_native_read_profile_json")
                 assert_true(
                   read(
-                    local_project_mock_relation_wire(Json::object(missing)).unwrap(),
+                    @local_host.local_project_mock_relation_wire(
+                      Json::object(missing),
+                    ).unwrap(),
                   )
                   is Err(Normalization(UnverifiedOriginalMaterials)),
                 )
@@ -1024,7 +1032,7 @@ fn native_mock_readme_request_in_metadata_read(
   // authority metadata port already disclosed for this source component.
   if static_lookup_metadata {
     original.file_sources = Some([
-      local_project_mock_file_source(
+      @local_host.local_project_mock_file_source(
         original.sources[1],
         "sha256:" + "8".repeat(64),
       ).unwrap(),
@@ -1161,7 +1169,7 @@ fn native_mock_lookup_policy_in_original_read() -> Unit raise {
   original.prepare_source_declarations().unwrap()
   assert_true(original.file_lookup_policy() is None)
   original.file_sources = Some([
-    local_project_mock_file_source(
+    @local_host.local_project_mock_file_source(
       original.sources[1],
       "sha256:" + "8".repeat(64),
     ).unwrap(),
@@ -1184,12 +1192,18 @@ fn native_mock_lookup_policy_in_original_read() -> Unit raise {
   assert_eq(
     fields.get("max_request_bytes_per_attempt"),
     Some(
-      Json::number(local_project_mock_file_limits().page.max_bytes.to_double()),
+      Json::number(
+        @local_host.local_project_mock_file_limits().page.max_bytes.to_double(),
+      ),
     ),
   )
   assert_eq(
     fields.get("max_total_duration_ms"),
-    Some(Json::number(local_project_mock_file_duration_ms().to_double())),
+    Some(
+      Json::number(
+        @local_host.local_project_mock_file_duration_ms().to_double(),
+      ),
+    ),
   )
   // An already selected Host policy remains exact, even if tighter. The
   // Source does not replace it with its implementation's default envelope.
@@ -1203,11 +1217,13 @@ fn native_mock_lookup_policy_in_original_read() -> Unit raise {
   }
   policy["lookup_execution"] = selected
   ignore(body.remove("evidence_bundle_cid"))
-  let preimage = local_project_mock_relation_wire(Json::object(body)).unwrap()
+  let preimage = @local_host.local_project_mock_relation_wire(
+    Json::object(body),
+  ).unwrap()
   let cid = "sha256:" + @sha.hex(@utf8.encode(preimage))
   body["evidence_bundle_cid"] = Json::string(cid)
   let supplied = local_admitted_check_environment(
-    local_project_mock_relation_wire(Json::object(body)).unwrap(),
+    @local_host.local_project_mock_relation_wire(Json::object(body)).unwrap(),
     cid,
   ).unwrap()
   let prepared = original.prepare_source_environment(supplied).unwrap()
@@ -1606,7 +1622,7 @@ fn native_pure_file_request_payload(
     )
   }
   let intent = @run_host.prepare_client_submitted_intent(
-    local_project_mock_relation_wire({
+    @local_host.local_project_mock_relation_wire({
       "kind": "aql",
       "input": {
         "text": Json::string(document),
@@ -2085,24 +2101,22 @@ fn native_pure_file_capture_plan(
     "compile original Source Program once",
   )
   let transport = row.limits.page.max_bytes.to_int64()
-  // Exercise the actual CLI module constructor, preserving its SAME original
-  // parent/input/assets and the already compiled artifact above. This remains
-  // a physical Request component, not Journal/Source IO/normal acceptance.
+  // Exercise the same Whole module constructor as the CLI before any physical
+  // Source or Journal work. The caller already reserved the Plan inputs.
   let direct = @run_host.select_client_direct_acquisition_occurrences(
     prepared, 100000,
   ).native_file_route_value("select the original checked Source occurrence")
-  let prepared_module = prepare_local_native_whole_files_request_module(
+  let prepared_module = @local_host.prepare_native_local_whole_files_request_module(
     facility.parent,
     facility.input,
     prepared,
     request,
-    original.sources,
-    None,
+    @local_host.native_local_project_file_sources(original.sources, None),
     contracts,
     assets,
     direct,
     [source],
-  )
+  ).native_file_route_value("prepare the original Whole plan")
   guard prepared_module is WholeSet([binding]) else {
     fail("the installed Whole plan must retain the selected File Source")
   }
@@ -2147,7 +2161,7 @@ fn command_request_query_diagnostic_fixture(
     "input": { "text": Json::string(text), "format": "sql" },
     "parameters": null,
   }
-  let wire = local_project_mock_relation_wire(wire).unwrap()
+  let wire = @local_host.local_project_mock_relation_wire(wire).unwrap()
   let intent = @run_host.prepare_client_submitted_intent(wire, 65536, 8192, 64).unwrap()
   guard @local_host.prepare_native_client_submitted_request_input(
       facility.parent,
@@ -2319,7 +2333,7 @@ fn native_shared_file_effect_observes_and_previews(
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  let file_limits = local_project_mock_file_limits()
+  let file_limits = @local_host.local_project_mock_file_limits()
   let capture_recipes = []
   let plan = native_mock_effect_source_plan(
     prepared,
@@ -3152,7 +3166,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     "stopBefore": "commit",
   }
   let intent = @run_host.prepare_client_submitted_intent(
-    local_project_mock_relation_wire(input).unwrap(),
+    @local_host.local_project_mock_relation_wire(input).unwrap(),
     65536,
     8192,
     64,
@@ -3203,7 +3217,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  let limits = local_project_mock_file_limits()
+  let limits = @local_host.local_project_mock_file_limits()
   let capture_recipes = []
   let plan = native_mock_effect_source_plan(
     prepared,
@@ -3668,7 +3682,7 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  let file_limits = local_project_mock_file_limits()
+  let file_limits = @local_host.local_project_mock_file_limits()
   let recipes = []
   let plan = native_mock_effect_source_plan(
     prepared,
@@ -4135,7 +4149,7 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
     "stopBefore": "commit",
   }
   let intent = @run_host.prepare_client_submitted_intent(
-    local_project_mock_relation_wire(input).unwrap(),
+    @local_host.local_project_mock_relation_wire(input).unwrap(),
     65536,
     8192,
     64,

@@ -42,9 +42,9 @@ fn native_mock_effect_file_request_wire(
   // Preserve the combined admission limits and normalization.
   let root = @canonical.from_json(
     request,
-    local_project_mock_relation_wire_nodes,
-    local_project_mock_relation_wire_depth,
-    local_project_mock_relation_wire_bytes,
+    @local_host.local_project_mock_relation_wire_nodes,
+    @local_host.local_project_mock_relation_wire_depth,
+    @local_host.local_project_mock_relation_wire_bytes,
     data_keys=true,
   ) catch {
     _ => return Err(@row_host.RowHostIssue::InvalidSpecification)
@@ -66,9 +66,9 @@ fn native_mock_effect_file_request_wire(
       original_mapping,
       "",
       value,
-      local_project_mock_relation_wire_bytes,
-      local_project_mock_relation_wire_nodes,
-      local_project_mock_relation_wire_depth,
+      @local_host.local_project_mock_relation_wire_bytes,
+      @local_host.local_project_mock_relation_wire_nodes,
+      @local_host.local_project_mock_relation_wire_depth,
       ordered_target=Some(original_target),
     ).map_err(_ => @row_host.RowHostIssue::InvalidSpecification)
   }
@@ -82,8 +82,8 @@ fn native_mock_effect_file_request_wire(
   }
   @local_host.native_local_effect_file_request_wire(
     original_binding, original_mapping, original_target, original_value, original_before,
-    original_version, local_project_mock_relation_wire_bytes, local_project_mock_relation_wire_nodes,
-    local_project_mock_relation_wire_depth,
+    original_version, @local_host.local_project_mock_relation_wire_bytes, @local_host.local_project_mock_relation_wire_nodes,
+    @local_host.local_project_mock_relation_wire_depth,
   ).map_err(_ => @row_host.RowHostIssue::InvalidSpecification)
 }
 

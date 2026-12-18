@@ -16,82 +16,28 @@ fn LocalCommandPreparationOriginal::prepare_declared_file_sources(
     physical_equal(journal, capture) &&
     self.journal_read_open &&
     !(self.project is Some(project) && project.mock_declarations is Some(_)) &&
-    configuration.declared_file_source_current(capture) else {
+    configuration.settings.source_file == Some(original.name) else {
     stop("LocalDeclaredFileSourceOriginalUnavailable")
   }
-  let (connections, catalog, data_file) = original.material
-  if catalog.count() == 0 || catalog.count() != connections.count() {
-    stop("InvalidLocalDeclaredFileSourceInstallation")
-  }
-  let declarations = []
-  let listings = []
-  self.declared_file_sources = Some((declarations, listings))
-  for index in 0..<catalog.count() {
-    let (connection, wire) = catalog.at(index).unwrap()
-    let mut selected = None
-    for position in 0..<connections.count() {
-      let (id, provider, _) = connections.at(position).unwrap()
-      if id == connection {
-        selected = Some(provider)
-        break
+  let mut funding_failure = None
+  let prepared = capture.prepare_declared_file_sources(
+    original,
+    configuration.settings.principal,
+    (retained, working) => {
+      try {
+        local_host_metadata_prepare(retained, working)
+        true
+      } catch {
+        ClientStop(_) as issue => {
+          funding_failure = Some(issue)
+          false
+        }
       }
-    }
-    guard selected is Some(provider) else {
-      stop("LocalDeclaredFileSourceOriginalUnavailable")
-    }
-    let projection = @row_host.relation_public_projection_construction_inventory(
-      wire,
-    ).unwrap_or_else(() => stop("LocalCommandPreparationLayoutUnavailable"))
-    let bytes = local_host_metadata_price(projection)
-    local_host_metadata_prepare(bytes, bytes)
-    let (entry, declaration, files, scope) = local_command_query_preparation_result(
-      self,
-      local_native_file_source_declaration(
-        connection,
-        provider,
-        catalog.original_wire(),
-        wire,
-        data_file,
-      ).map_err(issue => CommandBusinessQueryRow(issue)),
-      "InvalidLocalDeclaredFileSourceInstallation",
-    )
-    let rows = local_command_query_preparation_result(
-      self,
-      local_project_mock_row_bindings(entry, declaration, files, data_file).map_err(issue => {
-          CommandBusinessQueryRow(issue)
-        },
-      ),
-      "InvalidLocalDeclaredFileSourceInstallation",
-    )
-    let source : LocalProjectMockSourceDeclaration = {
-      _retained_provider_namespace: provider,
-      _retained_connection: connection,
-      _retained_entry: entry,
-      _retained_scope_cid: scope,
-      _retained_declaration: declaration,
-      _retained_files: files,
-      _retained_rows: rows,
-      _retained_writes: [],
-    }
-    declarations.push(source)
-    if !files.is_empty() {
-      let authority = local_host_result(
-        capture.authority_scope_cid_in_original_read(
-          configuration.settings.principal,
-          connection,
-        ),
-      )
-      let listing = local_command_query_preparation_result(
-        self,
-        local_project_mock_file_source(source, authority).map_err(issue => {
-          CommandBusinessQueryRow(issue)
-        }),
-        "InvalidLocalDeclaredFileSourceInstallation",
-      )
-      listings.push(listing)
-    }
-  }
-  if !configuration.declared_file_source_current(capture) {
-    stop("LocalDeclaredFileSourceOriginalUnavailable")
+    },
+  )
+  match prepared {
+    Ok(sources) => self.declared_file_sources = Some(sources)
+    Err(Funding) if funding_failure is Some(issue) => raise issue
+    Err(issue) => local_command_file_preparation_failure(self, issue)
   }
 }

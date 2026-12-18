@@ -706,154 +706,80 @@ fn LocalCommandBusinessPreparation::prepare_file_work_entry(
 ) -> (@local_host.NativeClientRelationFileWorkEntry, Array[String]) raise ClientStop {
   guard self.original.business is Some(business) &&
     business.operation is Some(operation) &&
-    business.execution is Some(execution) &&
     business.request_run is Some(managed) &&
     self.file_source is Some(selected_sources) &&
     business.file_entry is None &&
     business.file_failure is None else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  guard self.original.host is Some(physical) &&
-    self.original.read is Some(read) &&
-    @local_values.installed_managed_capture_publication_geometry_original(
-      managed, prepared, request,
-    )
-    is Some((graph, _, _, _)) else {
-    stop("LocalBusinessOriginalUnavailable")
+  let sources : @local_host.NativeLocalManagedFileSources = match
+    selected_sources {
+    Query(sources) => Query(sources)
+    WholeSet(sources) => WholeSet(sources)
+    Original(_) => stop("LocalSourceReadCapacityUnavailable")
   }
-  let read_capacity = (match selected_sources {
-    Query(sources) =>
-      @local_host.native_relation_files_entry_read_capacity(sources, graph)
-    WholeSet(sources) =>
-      @local_host.native_relation_whole_files_entry_read_capacity(
-        sources,
-        graph,
-        model=@run_host.client_compiled_run_has_infers(compiled),
-      )
-    Original(_, _) => None
-  }).unwrap_or_else(() => stop("LocalSourceReadCapacityUnavailable"))
-  let result_count = @strategy.graph_result_count(graph)
-  let generation_capacity = local_file_generation_capacity(result_count).unwrap_or_else(() => {
-      stop("LocalSourceReadCapacityUnavailable")
+  let result = self.host.prepare_managed_file_work_entry(
+    operation,
+    self.principal,
+    self.connection,
+    request,
+    prepared,
+    compiled,
+    definition,
+    managed,
+    publisher,
+    sources,
+    prepare_work => {
+      try {
+        let backed = self.original.with_business_request(self.capture, () => {
+          let backed = prepare_work()
+          if backed is Err(primary) {
+            self.original.retain_primary(CommandRetainedExecution(primary))
+          }
+          backed
+        })
+        Ok(
+          command_preparation_result(
+            backed.map_err(issue => CommandRetainedExecution(issue)),
+            stage=Some("file-work-backing"),
+          ),
+        )
+      } catch {
+        ClientStop(_) as issue => Err(issue)
+      }
+    },
+    issue => {
+      match issue {
+        Unavailable => ClientStop("LocalBusinessOriginalUnavailable")
+        ReadCapacity => ClientStop("LocalSourceReadCapacityUnavailable")
+        ReadPlacement => ClientStop("LocalSourceReadPlacementUnavailable")
+        Read(issue) =>
+          command_preparation_result(
+            Err(CommandRead(issue)),
+            stage=Some("file-entry-read"),
+          ) catch {
+            ClientStop(_) as stop => stop
+          }
+        WorkCapacity => ClientStop("LocalSourceWorkCapacityUnavailable")
+        Generation => ClientStop("LocalGenerationUnavailable")
+        EntryUnavailable => ClientStop("LocalSourceWorkEntryUnavailable")
+        Entry(failure) => {
+          let primary = failure.issue()
+          business.file_failure = Some(failure)
+          if failure.close() {
+            business.file_failure = None
+          }
+          ClientStop(local_file_work_preparation_message(primary))
+        }
+      }
     },
   )
-  let r = @execution.checked_preparation_add_product(
-    @execution.execution_capacity_retained_bytes(read_capacity),
-    generation_capacity,
-    1L,
-  ).unwrap_or_else(() => stop("LocalSourceReadCapacityUnavailable"))
-  let e = @execution.checked_preparation_add_product(
-    @execution.execution_capacity_execution_bytes(read_capacity),
-    generation_capacity,
-    1L,
-  ).unwrap_or_else(() => stop("LocalSourceReadCapacityUnavailable"))
-  let source_count = match selected_sources {
-    Query(sources) => sources.length()
-    WholeSet(sources) => sources.length()
-    Original(_, _) => 0
-  }
-  let raw = @local_host.native_relation_file_entries_read_raw_bytes(
-    Int32::max(source_count, result_count),
-  ).unwrap_or_else(() => stop("LocalSourceReadPlacementUnavailable"))
-  // The original consumer retains its finite base. Acquire actual backing on
-  // that SAME Read before entry/provider/selection constructors; this neither
-  // borrows the business debit nor increases either installed facility cap.
-  command_preparation_result(
-    physical
-    .prepare_domain_original_read_construction(read, r, e, raw)
-    .map_err(issue => CommandRead(issue)),
-    stage=Some("file-entry-read"),
-  )
-  // Cover this exact Work on the same business child BEFORE the first
-  // Journal-side canonical resize can request physical growth. The quote
-  // and callback end before entry construction; no logical debit or Work
-  // permission is issued by backing alone.
-  {
-    let work_capacity = (match selected_sources {
-      Query(sources) =>
-        @local_host.native_relation_files_work_control_capacity(sources, graph)
-      WholeSet(sources) =>
-        @local_host.native_relation_whole_files_work_control_capacity(
-          sources,
-          graph,
-          model=@run_host.client_compiled_run_has_infers(compiled),
-        )
-      Original(_, _) => None
-    }).unwrap_or_else(() => stop("LocalSourceWorkCapacityUnavailable"))
-    let admission = @local_values.installed_managed_preparation_admission_original(
-      managed, prepared, request,
-    ).unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
-    let retained = @execution.execution_capacity_retained_bytes(work_capacity)
-    let working = @execution.execution_capacity_execution_bytes(work_capacity)
-    let backed = self.original.with_business_request(self.capture, () => {
-      let result = physical.prepare_domain_nonmodel_prepared_work_backing(
-        execution, admission, prepared, retained, working,
-      )
-      if result is Err(primary) {
-        // Retain the actual refusal before either original scope return can
-        // fail. Cleanup may retain a secondary issue, never replace this one.
-        self.original.retain_primary(CommandRetainedExecution(primary))
-      }
-      result
-    })
-    command_preparation_result(
-      backed.map_err(issue => CommandRetainedExecution(issue)),
-      stage=Some("file-work-backing"),
-    )
-  }
-  // The same publisher samples once per checked Result while the Read is
-  // still entered. The vector outlives this phase and remains charged above.
-  let generations : Array[String] = []
-  for _ in 0..<result_count {
-    generations.push(
-      publisher
-      .sample_original_generation_cid()
-      .unwrap_or_else(() => stop("LocalGenerationUnavailable")),
-    )
-  }
-  let outcome = (match selected_sources {
-    Query(sources) =>
-      self.host.prepare_original_managed_relation_files_work_entry(
-        operation,
-        self.principal,
-        self.connection,
-        request,
-        prepared,
-        compiled,
-        definition,
-        managed,
-        sources,
-      )
-    WholeSet(sources) =>
-      self.host.prepare_original_managed_whole_relation_files_work_entry(
-        operation,
-        self.principal,
-        self.connection,
-        request,
-        prepared,
-        compiled,
-        definition,
-        managed,
-        sources,
-      )
-    Original(_, _) => None
-  }).unwrap_or_else(() => stop("LocalSourceWorkEntryUnavailable"))
-  match outcome {
-    Ok(entry) => {
+  match result {
+    Ok((entry, generations)) => {
       business.file_entry = Some(entry)
       (entry, generations)
     }
-    Err(failure) => {
-      // Retain the actual typed primary before cleanup can clear its entry.
-      let primary = failure.issue()
-      business.file_failure = Some(failure)
-      // A never-entered partial entry owns only Read-side construction.
-      // Failure is retained if its original cancellation cannot finish here.
-      if failure.close() {
-        business.file_failure = None
-      }
-      stop(local_file_work_preparation_message(primary))
-    }
+    Err(issue) => raise issue
   }
 }
 

@@ -1,43 +1,4 @@
 ///|
-// Locate an exact checked target in the caller's current declarations. The
-// caller retains the original installation and the backed Query scope.
-fn local_command_file_row(
-  declarations : Array[LocalProjectMockSourceDeclaration],
-  connector : String,
-  resource : String,
-) -> (LocalProjectMockSourceDeclaration, LocalProjectMockRowBinding) raise ClientStop {
-  for declaration in declarations {
-    if declaration._retained_connection == connector {
-      for row in declaration._retained_rows {
-        if row.view.resource == resource {
-          return (declaration, row)
-        }
-      }
-    }
-  }
-  stop("LocalSourceInputSelectionUnavailable")
-}
-
-///|
-// Query locators keep captured-task order. The declared provider is only
-// borrowed from the checked source target; the later Read owns access.
-fn local_native_query_file_row(
-  declarations : Array[LocalProjectMockSourceDeclaration],
-  direct : @run_host.ClientDirectAcquisitionOccurrences,
-  index : Int32,
-) -> (LocalProjectMockSourceDeclaration, LocalProjectMockRowBinding) raise ClientStop {
-  guard @run_host.client_direct_acquisition_occurrence_at(direct, index)
-    is Some((_, _, task)) &&
-    task == index &&
-    @run_host.client_direct_acquisition_occurrence_subject(direct, index)
-    is Some(subject) else {
-    stop("LocalSourceInputSelectionUnavailable")
-  }
-  let target = @sourceviews.declaration(subject.source)
-  local_command_file_row(declarations, target.connector, target.resource)
-}
-
-///|
 // The File Model path uses the original admitted Whole inputs and exact
 // Project locators. Reject an unsupported Query before installing a module.
 fn[I] prepare_local_native_model_file_request_module(
@@ -49,8 +10,7 @@ fn[I] prepare_local_native_model_file_request_module(
   compiled : @run_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   compilation : @run_host.ClientTaskCompilation,
-  declarations : Array[LocalProjectMockSourceDeclaration],
-  listings : Array[LocalProjectMockFileSource]?,
+  sources : @local_host.NativeLocalDeclaredFileSources,
   contracts : @local_values.ClientInstalledSequenceContracts,
   providers : Int32,
   component_factory : ((
@@ -78,15 +38,13 @@ fn[I] prepare_local_native_model_file_request_module(
   if originals.is_empty() {
     stop("LocalModelHttpSourcePlanUnavailable")
   }
-  let (sources, capacities, transport, executing) = local_native_whole_file_inputs(
-    Some(control),
-    prepared,
-    declarations,
-    listings,
-    contracts,
-    direct,
-    originals,
-  )
+  let (sources, capacities, transport, executing) = match
+    @local_host.collect_native_local_whole_file_inputs(
+      prepared, sources, contracts, direct, originals,
+    ) {
+    Ok(value) => value
+    Err(issue) => local_command_file_preparation_failure(control, issue)
+  }
   let module_result = Ok(
     @local_values.prepare_request_model_capture_module(
       parent,
@@ -135,24 +93,43 @@ fn[T] local_command_query_preparation_result(
 }
 
 ///|
-fn[I] prepare_local_native_file_request_module(
+// Project common preparation failures into the original CLI diagnostics.
+fn[T] local_command_file_preparation_failure(
   control : LocalCommandPreparationOriginal,
-  parent : @local_values.ClientRequestPreparation[I],
-  input : I,
-  prepared : @run_host.PreparedClientProgram,
-  request : @run_host.ClientRequestIdentity,
-  declarations : Array[LocalProjectMockSourceDeclaration],
-  listings : Array[LocalProjectMockFileSource]?,
-  contracts : @local_values.ClientInstalledSequenceContracts,
-  assets : @run_host.ClientLocalProductAssets,
-  bodies : (String, String)?,
-) -> LocalCommandFileSources raise ClientStop {
-  let selected = match
-    @local_values.prepare_request_native_file_source_inputs(
-      parent, input, request, bodies,
-    ) {
-    Ok(value) => value
-    Err(issue) => {
+  issue : @local_host.NativeLocalFilePreparationIssue,
+) -> T raise ClientStop {
+  match issue {
+    Installation => stop("InvalidLocalDeclaredFileSourceInstallation")
+    Layout => stop("LocalCommandPreparationLayoutUnavailable")
+    Funding => stop("LocalCommandPreparationLayoutUnavailable")
+    OriginalUnavailable => stop("LocalDeclaredFileSourceOriginalUnavailable")
+    InputOriginalUnavailable => stop("LocalBusinessOriginalUnavailable")
+    Environment | Publication(_) => stop("InvalidProjectBindings")
+    Authority(issue) => stop(local_host_issue(issue))
+    Selection => stop("LocalSourceInputSelectionUnavailable")
+    MissingQueryContracts => stop("LocalQueryContractsNotInstalled")
+    Capacity => stop("LocalSourceCapacityUnavailable")
+    Requirement(issue) => {
+      control.retain_primary(CommandBusinessQueryRequirement(issue))
+      stop("LocalSourceRequirementUnavailable")
+    }
+    DeclarationRow(issue) => {
+      control.retain_primary(CommandBusinessQueryRow(issue))
+      stop("InvalidLocalDeclaredFileSourceInstallation")
+    }
+    SelectionRow(issue) => {
+      control.retain_primary(CommandBusinessQueryRow(issue))
+      stop("LocalSourceInputSelectionUnavailable")
+    }
+    AcquisitionRow(issue) => {
+      control.retain_primary(CommandBusinessQueryRow(issue))
+      stop("LocalSourceAcquisitionUnavailable")
+    }
+    WholeCapacity(issue) => {
+      control.retain_primary(CommandBusinessQueryCapture(issue))
+      stop("LocalSourceWholeCapacityUnavailable")
+    }
+    FileInputs(issue) => {
       let (primary, message) = match issue {
         @local_values.NativeFileSourceSelection(primary) =>
           (primary, "LocalSourceInputSelectionUnavailable")
@@ -164,191 +141,23 @@ fn[I] prepare_local_native_file_request_module(
       control.retain_primary(CommandBusinessQueryPlan(primary))
       stop(message)
     }
-  }
-  let (protocols, direct) = match selected {
-    @local_values.WholeSourceInputs(direct, originals) =>
-      return prepare_local_native_whole_files_request_module(
-        parent,
-        input,
-        prepared,
-        request,
-        declarations,
-        listings,
-        contracts,
-        assets,
-        direct,
-        originals,
-        control=Some(control),
-      )
-    @local_values.QuerySourceInputs(protocols, direct) => (protocols, direct)
-    @local_values.MissingQueryContracts =>
-      stop("LocalQueryContractsNotInstalled")
-  }
-  let (sources, capacities, transport, executing) = native_capture_inputs_result(
-    @local_values.collect_request_native_capture_inputs(
-      parent,
-      input,
-      prepared,
-      () => {
-        Ok(
-          collect_native_query_capture_inputs(
-            control, prepared, declarations, direct, protocols, contracts, assets,
-          ),
-        ) catch {
-          issue => Err(issue)
-        }
-      },
-    ),
-  )
-  prepare_native_installed_capture_module(
-    parent,
-    input,
-    prepared,
-    request,
-    @local_values.CaptureQueries(capacities),
-    transport,
-    executing,
-    contracts,
-    assets,
-    "LocalSourcePlanUnavailable",
-    control=Some(control),
-  )
-  Query(sources)
-}
-
-///|
-fn[T] native_capture_inputs_result(
-  result : Result[T, @local_values.ClientCaptureInputIssue[ClientStop]],
-) -> T raise ClientStop {
-  match result {
-    Ok(value) => value
-    Err(@local_values.CaptureInputRead(issue)) => raise issue
-    Err(_) => stop("LocalBusinessOriginalUnavailable")
-  }
-}
-
-///|
-fn collect_native_query_capture_inputs(
-  control : LocalCommandPreparationOriginal,
-  prepared : @run_host.PreparedClientProgram,
-  declarations : Array[LocalProjectMockSourceDeclaration],
-  direct : @run_host.ClientDirectAcquisitionOccurrences,
-  protocols : @planning.QueryEvidenceContracts,
-  contracts : @local_values.ClientInstalledSequenceContracts,
-  assets : @run_host.ClientLocalProductAssets,
-) -> (
-  Array[@local_host.NativeRelationFileQuerySource],
-  Array[@local_values.ClientInstalledCaptureCapacity],
-  Array[Int64],
-  Array[Int64],
-) raise ClientStop {
-  let count = @run_host.client_direct_acquisition_occurrence_count(direct)
-  let sources : Array[@local_host.NativeRelationFileQuerySource] = []
-  let capacities : Array[@local_values.ClientInstalledCaptureCapacity] = []
-  let transport : Array[Int64] = []
-  let executing : Array[Int64] = []
-  for index in 0..<count {
-    let (declaration, row) = local_native_query_file_row(
-      declarations, direct, index,
-    )
-    let requirement = local_command_query_preparation_result(
-      control,
-      @local_values.prepare_local_query_occurrence_requirement(
-        prepared,
-        direct,
-        index,
-        contracts,
-        assets.values,
-        Some(assets.fragment),
-        assets.ordered,
-      ).map_err(issue => CommandBusinessQueryRequirement(issue)),
-      "LocalSourceRequirementUnavailable",
-    )
-    let selected = local_command_query_preparation_result(
-      control,
-      @row_host.prepare_row_source(
-        requirement,
-        declaration._retained_declaration,
-      ).map_err(issue => CommandBusinessQueryRow(@row_host.Source(issue))),
-      "LocalSourceInputSelectionUnavailable",
-    )
-    let acquisition = local_command_query_preparation_result(
-      control,
-      @row_host.prepare_declared_row_acquisition_with_contracts(
-        selected,
-        declaration._retained_declaration.connector_registration,
-        protocols,
-      ).map_err(issue => CommandBusinessQueryRow(issue)),
-      "LocalSourceAcquisitionUnavailable",
-    )
-    let capacity = @local_values.installed_provider_row_capture_capacity(
-      acquisition,
-      Some(row.provider.capacity()),
-    ).unwrap_or_else(() => stop("LocalSourceCapacityUnavailable"))
-    sources.push({
-      declaration: declaration._retained_declaration,
-      acquisition,
-      provider: row.provider,
-      selection: row._retained_selection,
-      limits: row.limits,
-    })
-    capacities.push(capacity)
-    transport.push(row.limits.page.max_bytes.to_int64())
-    executing.push(row.limits.page.max_bytes.to_int64())
-  }
-  (sources, capacities, transport, executing)
-}
-
-///|
-fn[I] prepare_native_installed_capture_module(
-  parent : @local_values.ClientRequestPreparation[I],
-  input : I,
-  prepared : @run_host.PreparedClientProgram,
-  request : @run_host.ClientRequestIdentity,
-  sources : @local_values.ClientInstalledCapturePlanSources,
-  transport : Array[Int64],
-  scratch : Array[Int64],
-  contracts : @local_values.ClientInstalledSequenceContracts,
-  assets : @run_host.ClientLocalProductAssets,
-  plan_failure : String,
-  control~ : LocalCommandPreparationOriginal? = None,
-) -> Unit raise ClientStop {
-  @local_values.prepare_request_installed_capture_module(
-    parent,
-    input,
-    contracts,
-    _ => {
-      @local_values.prepare_installed_capture_plan_for_sources(
-        prepared,
-        request,
-        sources,
-        transport,
-        scratch,
-        contracts,
-        assets.values,
-        Some(assets.fragment),
-        assets.ordered,
-        retained_output=false,
-        provider_factory=native_request_provider_factory,
-        runtime_admission=true,
-      )
-    },
-    manifests=native_request_manifests,
-    retained_output=false,
-    provider_factory=native_request_provider_factory,
-  ) catch {
-    issue => {
+    Capture(whole, issue) => {
       let (primary, message) = match issue {
         @local_values.Plan(issue) =>
-          (CommandBusinessQueryCapture(issue), plan_failure)
+          (
+            CommandBusinessQueryCapture(issue),
+            if whole {
+              "LocalSourceWholePlanUnavailable"
+            } else {
+              "LocalSourcePlanUnavailable"
+            },
+          )
         @local_values.Limits(issue) =>
           (CommandBusinessQueryPlan(issue), "LocalCompilerLimitsUnavailable")
         @local_values.Module(issue) =>
           (CommandBusinessQueryPlan(issue), "LocalModulePreparationUnavailable")
       }
-      if control is Some(original) {
-        original.retain_primary(primary)
-      }
+      control.retain_primary(primary)
       stop(message)
     }
   }

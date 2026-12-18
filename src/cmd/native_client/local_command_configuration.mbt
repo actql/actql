@@ -21,8 +21,7 @@ fn LocalCommandConfiguration::declared_file_source_current(
 ) -> Bool {
   guard self.declared_file_source is Some(original) else { return true }
   self.settings.source_file == Some(original.name) &&
-  capture.selected_configuration_in_original_read(original.name) is Ok(body) &&
-  original.select(original.name, body) is Some(_)
+  capture.declared_file_source_current(original)
 }
 
 ///|
@@ -194,7 +193,7 @@ fn local_product_policy_originals(
   }
   ignore(body.remove("evidence_bundle_cid"))
   let encode = fn(value : Json) -> String raise ClientStop {
-    local_project_mock_relation_wire(value).unwrap_or_else(() => {
+    @local_host.local_project_mock_relation_wire(value).unwrap_or_else(() => {
       stop("LocalProductDefaultsNotAdmitted")
     })
   }

@@ -66,6 +66,9 @@ import {
   "actql/actql/canonical_value",
   "actql/actql/parameter_binding" @parameters,
   "actql/actql/value_admission" @values,
+  "actql/actql/value_contract",
+  "actql/actql/physical_operations/startup",
+  "moonbitlang/core/json",
   "moonbitlang/core/encoding/base64",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/string",
@@ -76,7 +79,6 @@ import {
 import {
   "actql/actql/publication_payload" @payload,
   "actql/actql/platform_local/journal_sqlite" @local_journal,
-  "moonbitlang/core/json",
 } for "wbtest"
 
 #cfg(target="js")

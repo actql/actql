@@ -1,66 +1,4 @@
 ///|
-// Original declaration DATA only. The actual Source owner must separately
-// open the retained payload locator under its checked Request/current scope.
-priv struct LocalProjectMockSourceDeclaration {
-  _retained_provider_namespace : String
-  _retained_connection : String
-  _retained_entry : Json
-  _retained_scope_cid : String
-  _retained_declaration : @row_host.RowDeclaration
-  _retained_files : Array[LocalProjectMockFileBinding]
-  _retained_rows : Array[LocalProjectMockRowBinding]
-  _retained_writes : Array[LocalProjectMockWriteDeclaration]
-}
-
-///|
-// Original adapter writer/parser ceilings, also read by its construction quote.
-let local_project_mock_relation_wire_bytes : Int32 = 4000000
-
-///|
-let local_project_mock_relation_wire_nodes : Int32 = 400000
-
-///|
-let local_project_mock_relation_wire_depth : Int32 = 64
-
-///|
-// Mechanical adapter encoding under the existing Relation declaration bounds.
-// Common remains the only schema/acquisition/correlation/contract checker.
-fn local_project_mock_relation_wire(
-  value : Json,
-) -> Result[String, @row_host.RowHostIssue] {
-  try {
-    let canonical = @canonical.from_json(
-      value,
-      local_project_mock_relation_wire_nodes,
-      local_project_mock_relation_wire_depth,
-      local_project_mock_relation_wire_bytes,
-      data_keys=true,
-    )
-    Ok(
-      @canonical.stringify_value(
-        canonical, local_project_mock_relation_wire_bytes, local_project_mock_relation_wire_nodes,
-        local_project_mock_relation_wire_depth,
-      ),
-    )
-  } catch {
-    _ => Err(@row_host.RowHostIssue::InvalidSpecification)
-  }
-}
-
-///|
-// Preserve every original view field, translating only the public document
-// form into the EXISTING Relation restore API. Unknown fields reach that
-// same strict Common reader; the Host introduces no field/type allowlist.
-fn local_project_mock_relation_input(
-  entry : Json,
-) -> Result[String, @row_host.RowHostIssue] {
-  @row_host.project_relation_declaration_input(
-    entry, local_project_mock_relation_wire_bytes, local_project_mock_relation_wire_nodes,
-    local_project_mock_relation_wire_depth,
-  )
-}
-
-///|
 // These selections already share the Project's one exact data file. Compare
 // structural path components without building another inventory or joining key
 // strings. Equal paths and either prefix describe overlapping collections.
@@ -133,49 +71,6 @@ fn local_project_mock_check_writable_collections(
 }
 
 ///|
-// Assemble the checked Relation File declarations shared by Project and
-// installed File selection. The caller retains the catalog, connection and
-// locator originals and separately owns any Mapping or physical Read.
-fn local_native_file_source_declaration(
-  connection : String,
-  provider : String,
-  catalog_wire : String,
-  entry_wire : String,
-  data_file : String,
-) -> Result[
-  (Json, @row_host.RowDeclaration, Array[LocalProjectMockFileBinding], String),
-  @row_host.RowHostIssue,
-] {
-  // The caller owns the original entry from the admitted Common catalog.
-  let entry = @json.parse(entry_wire) catch {
-    _ => return Err(InvalidSpecification)
-  }
-  let input = match local_project_mock_relation_input(entry) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let declaration = match
-    @row_host.restore_relation_row_declaration(
-      connection,
-      "declared_file",
-      "declared_file/0.1",
-      input,
-      None,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let files = match
-    local_project_mock_file_bindings(connection, entry, declaration, data_file) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  local_project_mock_file_declaration(
-    connection, provider, catalog_wire, entry, data_file, declaration, files,
-  ).map(result => (entry, result.0, result.1, result.2))
-}
-
-///|
 fn LocalProjectMockDeclarations::prepare_source_declarations(
   self : Self,
   fund_ordered~ : ((@execution.ExecutionCapacity) -> Bool)? = None,
@@ -212,7 +107,7 @@ fn LocalProjectMockDeclarations::prepare_source_declarations(
       return Err(ForeignOriginal)
     }
     let (entry, declaration, files, scope) = match
-      local_native_file_source_declaration(
+      @local_host.local_native_file_source_declaration(
         connection,
         provider,
         self._retained_catalog.original_wire(),
@@ -234,7 +129,7 @@ fn LocalProjectMockDeclarations::prepare_source_declarations(
       }
     }
     let rows = match
-      local_project_mock_row_bindings(
+      @local_host.local_project_mock_row_bindings(
         entry,
         declaration,
         files,

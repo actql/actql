@@ -1095,7 +1095,7 @@ test "Native Mock Catalog prepares CREATE with the original nullable file schema
     "salesforce",
     "declared_file",
     "declared_file/0.1",
-    local_project_mock_relation_input(entry).unwrap(),
+    @local_host.local_project_mock_relation_input(entry).unwrap(),
     None,
   ).unwrap()
   let write = local_project_mock_write_declarations(entry, declaration).unwrap()[0]
@@ -1150,7 +1150,7 @@ test "Native Mock Catalog binds ordered write declarations to the physical key" 
     "salesforce",
     "declared_file",
     "declared_file/0.1",
-    local_project_mock_relation_input(entry).unwrap(),
+    @local_host.local_project_mock_relation_input(entry).unwrap(),
     None,
   ).unwrap()
   let writes = local_project_mock_write_declarations(entry, declaration).unwrap()
@@ -1181,7 +1181,12 @@ test "Native Mock Catalog binds ordered write declarations to the physical key" 
   )
   let data_file = "/fixture/mock/data.json"
   assert_true(
-    local_project_mock_row_bindings(entry, declaration, [], data_file)
+    @local_host.local_project_mock_row_bindings(
+      entry,
+      declaration,
+      [],
+      data_file,
+    )
     is Err(InvalidSpecification),
   )
   let mut forecasts = 0
@@ -1190,7 +1195,7 @@ test "Native Mock Catalog binds ordered write declarations to the physical key" 
     @execution.execution_capacity_execution_bytes(quote) >
     @execution.execution_capacity_retained_bytes(quote)
   }
-  let rows = local_project_mock_row_bindings(
+  let rows = @local_host.local_project_mock_row_bindings(
     entry,
     declaration,
     [],
@@ -1201,7 +1206,7 @@ test "Native Mock Catalog binds ordered write declarations to the physical key" 
   assert_eq(rows.length(), 1)
   assert_eq(rows[0]._retained_selection.primary_identity, "site")
   assert_true(
-    local_project_mock_row_bindings(
+    @local_host.local_project_mock_row_bindings(
       entry,
       declaration,
       [],
@@ -1561,10 +1566,18 @@ test "Native Mock readonly JOIN has a record source and a typed listing source" 
     .find_first(value => value._retained_connection == "drive")
     .unwrap()
   assert_true(
-    local_command_file_listing(original.file_sources, "drive", "files") is None,
+    @local_host.native_local_file_listing(
+      original.file_sources,
+      "drive",
+      "files",
+    )
+    is None,
   )
   original.file_sources = Some([
-    local_project_mock_file_source(drive, "sha256:" + "8".repeat(64)).unwrap(),
+    @local_host.local_project_mock_file_source(
+      drive,
+      "sha256:" + "8".repeat(64),
+    ).unwrap(),
   ])
   original
   .prepare_models(
@@ -1640,7 +1653,7 @@ test "Native Mock readonly JOIN has a record source and a typed listing source" 
   }
   assert_true(observed.contains(("salesforce", "Opportunity", true, false)))
   assert_true(observed.contains(("drive", "files", false, true)))
-  let (declaration, provider, binding) = local_command_file_listing(
+  let (declaration, provider, binding) = @local_host.native_local_file_listing(
     original.file_sources,
     "drive",
     "files",
@@ -1661,12 +1674,18 @@ test "Native Mock readonly JOIN has a record source and a typed listing source" 
     ),
   )
   assert_true(
-    local_command_file_listing(original.file_sources, "salesforce", "files")
+    @local_host.native_local_file_listing(
+      original.file_sources,
+      "salesforce",
+      "files",
+    )
     is None,
   )
   let listings = original.file_sources
   listings.unwrap()[0].retire()
-  assert_true(local_command_file_listing(listings, "drive", "files") is None)
+  assert_true(
+    @local_host.native_local_file_listing(listings, "drive", "files") is None,
+  )
 }
 
 ///|

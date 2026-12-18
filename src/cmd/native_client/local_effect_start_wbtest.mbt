@@ -119,7 +119,7 @@ fn native_shared_file_effect_input(
     "stopBefore": "commit",
   }
   let intent = @run_host.prepare_client_submitted_intent(
-    local_project_mock_relation_wire(input).unwrap(),
+    @local_host.local_project_mock_relation_wire(input).unwrap(),
     65536,
     8192,
     64,
@@ -145,7 +145,7 @@ test "Native Mock CREATE issues original evidence from its installed Result poli
   assert_true(first.is_mock_values_create())
   let compilation = first.allowed.compilation
   let prepared = @run_host.client_effect_compilation_owner(compilation)
-  let limits = local_project_mock_file_limits()
+  let limits = @local_host.local_project_mock_file_limits()
   let wire : @execution.RowWireLimits = {
     max_columns: 100,
     max_order_work: limits.max_work,

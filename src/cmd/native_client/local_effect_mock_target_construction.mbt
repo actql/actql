@@ -48,7 +48,10 @@ fn native_mock_effect_request_json_capacity(
   }
   let bytes = Int64::max(
     raw_bound,
-    Int64::min(local_project_mock_relation_wire_bytes.to_int64(), wire_bound),
+    Int64::min(
+      @local_host.local_project_mock_relation_wire_bytes.to_int64(),
+      wire_bound,
+    ),
   )
   if bytes > 2147483647L {
     return None
@@ -61,7 +64,7 @@ fn native_mock_effect_request_json_capacity(
     empty,
     bytes,
     bytes,
-    Int32::min(bytes, local_project_mock_relation_wire_depth),
+    Int32::min(bytes, @local_host.local_project_mock_relation_wire_depth),
   )
 }
 

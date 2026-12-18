@@ -367,7 +367,7 @@ fn native_project_mock_source_private_field_in_original_read() -> Unit raise {
       },
     ],
   }
-  let wire = local_project_mock_relation_input(entry).unwrap()
+  let wire = @local_host.local_project_mock_relation_input(entry).unwrap()
   assert_true(
     @row_host.restore_relation_row_declaration(
       "declared",
@@ -563,7 +563,7 @@ fn native_project_mock_file_bindings_in_original_read() -> Unit raise {
       data.push(data[0])
     }
     assert_true(
-      local_project_mock_file_bindings(
+      @local_host.local_project_mock_file_bindings(
         source._retained_connection,
         entry,
         source._retained_declaration,
@@ -585,7 +585,7 @@ fn native_project_mock_file_bindings_in_original_read() -> Unit raise {
   }
   binding["path_field"] = Json::string("optional_path")
   schema["optional_path"] = ({ "type": "string", "nullable": true } : Json)
-  let selected = local_project_mock_file_bindings(
+  let selected = @local_host.local_project_mock_file_bindings(
     source._retained_connection,
     entry,
     source._retained_declaration,
@@ -630,7 +630,7 @@ fn native_project_mock_file_facts_in_original_read() -> Unit raise {
     .iter()
     .find_first(wire => wire.contains("file_content"))
     .unwrap()
-  let capture_rows = local_project_mock_file_limits().page.max_rows
+  let capture_rows = @local_host.local_project_mock_file_limits().page.max_rows
   assert_true(listing.contains("\"max_listing_items\":\{capture_rows}"))
   assert_true(listing.contains("\"max_examined_items\":\{capture_rows}"))
   assert_true(listing.contains("\"max_listing_pages\":1"))
@@ -954,7 +954,7 @@ fn native_project_mock_file_references_in_original_read() -> Unit raise {
   let binding = declaration._retained_files[0]
   // Explicit immutable authority metadata for this component only. The
   // production caller obtains it from the original adopted Journal Read.
-  let source = local_project_mock_file_source(
+  let source = @local_host.local_project_mock_file_source(
     declaration,
     "sha256:" + "8".repeat(64),
   ).unwrap()

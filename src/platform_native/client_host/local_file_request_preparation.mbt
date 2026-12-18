@@ -1,0 +1,416 @@
+///|
+pub(all) enum NativeLocalManagedFileSources {
+  Query(Array[NativeRelationFileQuerySource])
+  WholeSet(Array[NativeRelationFileWholeSource])
+}
+
+///|
+// Locate an exact checked target in the caller's current declarations. The
+// caller retains the original installation and the backed Query scope.
+fn local_command_file_row(
+  declarations : Array[LocalProjectMockSourceDeclaration],
+  connector : String,
+  resource : String,
+) -> (LocalProjectMockSourceDeclaration, LocalProjectMockRowBinding) raise LocalFilePreparationStop {
+  for declaration in declarations {
+    if declaration._retained_connection == connector {
+      for row in declaration._retained_rows {
+        if row.view.resource == resource {
+          return (declaration, row)
+        }
+      }
+    }
+  }
+  raise FilePreparationStop(Selection)
+}
+
+///|
+// Query locators keep captured-task order. The declared provider is only
+// borrowed from the checked source target; the later Read owns access.
+fn local_native_query_file_row(
+  declarations : Array[LocalProjectMockSourceDeclaration],
+  direct : @host.ClientDirectAcquisitionOccurrences,
+  index : Int32,
+) -> (LocalProjectMockSourceDeclaration, LocalProjectMockRowBinding) raise LocalFilePreparationStop {
+  guard @host.client_direct_acquisition_occurrence_at(direct, index)
+    is Some((_, _, task)) &&
+    task == index &&
+    @host.client_direct_acquisition_occurrence_subject(direct, index)
+    is Some(subject) else {
+    raise FilePreparationStop(Selection)
+  }
+  let target = @sourceviews.declaration(subject.source)
+  local_command_file_row(declarations, target.connector, target.resource)
+}
+
+///|
+pub fn[I] prepare_native_local_file_request_module(
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  prepared : @host.PreparedClientProgram,
+  request : @host.ClientRequestIdentity,
+  sources : NativeLocalDeclaredFileSources,
+  contracts : @local.ClientInstalledSequenceContracts,
+  assets : @host.ClientLocalProductAssets,
+  bodies : (String, String)?,
+) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue] {
+  try {
+    let selected = match
+      @local.prepare_request_native_file_source_inputs(
+        parent, input, request, bodies,
+      ) {
+      Ok(value) => value
+      Err(issue) => raise FilePreparationStop(FileInputs(issue))
+    }
+    let (protocols, direct) = match selected {
+      @local.WholeSourceInputs(direct, originals) =>
+        return prepare_native_local_whole_files_request_module(
+          parent, input, prepared, request, sources, contracts, assets, direct, originals,
+        )
+      @local.QuerySourceInputs(protocols, direct) => (protocols, direct)
+      @local.MissingQueryContracts =>
+        raise FilePreparationStop(MissingQueryContracts)
+    }
+    let (sources, capacities, transport, executing) = native_capture_inputs_result(
+      @local.collect_request_native_capture_inputs(parent, input, prepared, () => {
+        Ok(
+          collect_native_query_capture_inputs(
+            prepared,
+            sources.declarations,
+            direct,
+            protocols,
+            contracts,
+            assets,
+          ),
+        ) catch {
+          FilePreparationStop(issue) => Err(issue)
+        }
+      }),
+    )
+    prepare_native_installed_capture_module(
+      parent,
+      input,
+      prepared,
+      request,
+      @local.CaptureQueries(capacities),
+      transport,
+      executing,
+      contracts,
+      assets,
+      false,
+    )
+    Ok(Query(sources))
+  } catch {
+    FilePreparationStop(issue) => Err(issue)
+  }
+}
+
+///|
+fn[T] native_capture_inputs_result(
+  result : Result[
+    T,
+    @local.ClientCaptureInputIssue[NativeLocalFilePreparationIssue],
+  ],
+) -> T raise LocalFilePreparationStop {
+  match result {
+    Ok(value) => value
+    Err(@local.CaptureInputRead(issue)) => raise FilePreparationStop(issue)
+    Err(_) => raise FilePreparationStop(InputOriginalUnavailable)
+  }
+}
+
+///|
+fn collect_native_query_capture_inputs(
+  prepared : @host.PreparedClientProgram,
+  declarations : Array[LocalProjectMockSourceDeclaration],
+  direct : @host.ClientDirectAcquisitionOccurrences,
+  protocols : @planning.QueryEvidenceContracts,
+  contracts : @local.ClientInstalledSequenceContracts,
+  assets : @host.ClientLocalProductAssets,
+) -> (
+  Array[NativeRelationFileQuerySource],
+  Array[@local.ClientInstalledCaptureCapacity],
+  Array[Int64],
+  Array[Int64],
+) raise LocalFilePreparationStop {
+  let count = @host.client_direct_acquisition_occurrence_count(direct)
+  let sources : Array[NativeRelationFileQuerySource] = []
+  let capacities : Array[@local.ClientInstalledCaptureCapacity] = []
+  let transport : Array[Int64] = []
+  let executing : Array[Int64] = []
+  for index in 0..<count {
+    let (declaration, row) = local_native_query_file_row(
+      declarations, direct, index,
+    )
+    let requirement = native_local_file_preparation_result(
+      @local.prepare_local_query_occurrence_requirement(
+        prepared,
+        direct,
+        index,
+        contracts,
+        assets.values,
+        Some(assets.fragment),
+        assets.ordered,
+      ).map_err(issue => Requirement(issue)),
+    )
+    let selected = native_local_file_preparation_result(
+      @rows.prepare_row_source(requirement, declaration._retained_declaration).map_err(issue => {
+          SelectionRow(@rows.Source(issue))
+        },
+      ),
+    )
+    let acquisition = native_local_file_preparation_result(
+      @rows.prepare_declared_row_acquisition_with_contracts(
+        selected,
+        declaration._retained_declaration.connector_registration,
+        protocols,
+      ).map_err(issue => AcquisitionRow(issue)),
+    )
+    let capacity = @local.installed_provider_row_capture_capacity(
+      acquisition,
+      Some(row.provider.capacity()),
+    ).unwrap_or_else(() => raise FilePreparationStop(Capacity))
+    sources.push({
+      declaration: declaration._retained_declaration,
+      acquisition,
+      provider: row.provider,
+      selection: row._retained_selection,
+      limits: row.limits,
+    })
+    capacities.push(capacity)
+    transport.push(row.limits.page.max_bytes.to_int64())
+    executing.push(row.limits.page.max_bytes.to_int64())
+  }
+  (sources, capacities, transport, executing)
+}
+
+///|
+fn[I] prepare_native_installed_capture_module(
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  prepared : @host.PreparedClientProgram,
+  request : @host.ClientRequestIdentity,
+  sources : @local.ClientInstalledCapturePlanSources,
+  transport : Array[Int64],
+  scratch : Array[Int64],
+  contracts : @local.ClientInstalledSequenceContracts,
+  assets : @host.ClientLocalProductAssets,
+  whole : Bool,
+) -> Unit raise LocalFilePreparationStop {
+  @local.prepare_request_installed_capture_module(
+    parent,
+    input,
+    contracts,
+    _ => {
+      @local.prepare_installed_capture_plan_for_sources(
+        prepared,
+        request,
+        sources,
+        transport,
+        scratch,
+        contracts,
+        assets.values,
+        Some(assets.fragment),
+        assets.ordered,
+        retained_output=false,
+        provider_factory=native_local_request_provider_factory(),
+        runtime_admission=true,
+      )
+    },
+    manifests=native_local_request_compilation_manifests(),
+    retained_output=false,
+    provider_factory=native_local_request_provider_factory(),
+  ) catch {
+    issue => raise FilePreparationStop(Capture(whole, issue))
+  }
+}
+
+///|
+// The declaration owner retains the issuer. The eventual Work retains the
+// physical Read and cannot select a listing once its issuer has retired.
+pub fn native_local_file_listing(
+  listings : Array[LocalProjectMockFileSource]?,
+  connector : String,
+  resource : String,
+) -> (
+  LocalProjectMockSourceDeclaration,
+  @row_file.NativeRelationFileListingProvider,
+  LocalProjectMockFileBinding,
+)? {
+  guard listings is Some(sources) else { return None }
+  for source in sources {
+    let declaration = source._retained_original
+    if declaration._retained_connection == connector &&
+      source.references.known is Some(_) {
+      for (provider, binding) in source._retained_listings {
+        if binding.listing.resource == resource {
+          return Some((declaration, provider, binding))
+        }
+      }
+    }
+  }
+  None
+}
+
+///|
+// The complete-input branch is selected from the SAME checked Request before
+// Query construction. Preserve each original stage/input; no task/index
+// equality, Query failure fallback, Source reparse or new permission exists.
+pub fn[I] prepare_native_local_whole_files_request_module(
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  prepared : @host.PreparedClientProgram,
+  request : @host.ClientRequestIdentity,
+  sources : NativeLocalDeclaredFileSources,
+  contracts : @local.ClientInstalledSequenceContracts,
+  assets : @host.ClientLocalProductAssets,
+  direct : @host.ClientDirectAcquisitionOccurrences,
+  originals : Array[@sourceviews.SourceAcquisition],
+) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue] {
+  try {
+    let (sources, capacities, transport, executing) = native_capture_inputs_result(
+      @local.collect_request_native_capture_inputs(parent, input, prepared, () => {
+        collect_native_local_whole_file_inputs(
+          prepared, sources, contracts, direct, originals,
+        )
+      }),
+    )
+    prepare_native_installed_capture_module(
+      parent,
+      input,
+      prepared,
+      request,
+      @local.CaptureWholeInputs(capacities),
+      transport,
+      executing,
+      contracts,
+      assets,
+      true,
+    )
+    Ok(WholeSet(sources))
+  } catch {
+    FilePreparationStop(issue) => Err(issue)
+  }
+}
+
+///|
+// Both File plans use the original Request's quoted Source vectors and the
+// same Project locators. The caller owns their one later Plan constructor.
+fn native_local_whole_file_inputs(
+  prepared : @host.PreparedClientProgram,
+  file_sources : NativeLocalDeclaredFileSources,
+  contracts : @local.ClientInstalledSequenceContracts,
+  direct : @host.ClientDirectAcquisitionOccurrences,
+  originals : Array[@sourceviews.SourceAcquisition],
+) -> (
+  Array[NativeRelationFileWholeSource],
+  Array[@local.ClientInstalledWholeSourceCapacity],
+  Array[Int64],
+  Array[Int64],
+) raise LocalFilePreparationStop {
+  let sources : Array[NativeRelationFileWholeSource] = []
+  let capacities : Array[@local.ClientInstalledWholeSourceCapacity] = []
+  let transport : Array[Int64] = []
+  let executing : Array[Int64] = []
+  for index in 0..<originals.length() {
+    let source = originals[index]
+    guard @host.client_direct_acquisition_occurrence_at(direct, index)
+      is Some((stage, source_index, _)) &&
+      @host.client_source_acquisition_matches_program(
+        prepared, stage, source_index, source,
+      ) else {
+      raise FilePreparationStop(Selection)
+    }
+    let source_input = @sourceviews.mode_input(
+      @sourceviews.source_acquisition_mode(source),
+    )
+    let target = @sourceviews.declaration(source_input)
+    let (declaration, provider, selection, limits, listing) = if @environment.source_request_file_listing(
+        @sourceviews.selected_contract(source_input),
+      )
+      is Some(_) {
+      guard native_local_file_listing(
+          file_sources.listings,
+          target.connector,
+          target.resource,
+        )
+        is Some((declaration, listing, binding)) else {
+        raise FilePreparationStop(Selection)
+      }
+      (
+        declaration,
+        binding._retained_provider,
+        binding._retained_selection,
+        binding._retained_limits,
+        Some(listing),
+      )
+    } else {
+      let (declaration, row) = local_command_file_row(
+        file_sources.declarations,
+        target.connector,
+        target.resource,
+      )
+      (declaration, row.provider, row._retained_selection, row.limits, None)
+    }
+    let page = limits.page
+    let provider_capacity = match listing {
+      Some(value) => value.capacity()
+      None => provider.capacity()
+    }
+    let capacity = match
+      @local.prepare_installed_whole_source_capacity(
+        prepared,
+        source,
+        declaration._retained_declaration,
+        contracts,
+        @local.installed_row_input_policy(
+          page.max_rows,
+          page.max_bytes,
+          page.max_nodes,
+          page.max_depth,
+          page.max_rows,
+        ),
+        Some(provider_capacity),
+      ) {
+      Ok(value) => value
+      Err(issue) => raise FilePreparationStop(WholeCapacity(issue))
+    }
+    capacities.push(capacity)
+    sources.push({
+      declaration: declaration._retained_declaration,
+      capacity,
+      provider,
+      selection,
+      limits,
+      listing,
+    })
+    transport.push(page.max_bytes.to_int64())
+    executing.push(page.max_bytes.to_int64())
+  }
+  (sources, capacities, transport, executing)
+}
+
+///|
+pub fn collect_native_local_whole_file_inputs(
+  prepared : @host.PreparedClientProgram,
+  file_sources : NativeLocalDeclaredFileSources,
+  contracts : @local.ClientInstalledSequenceContracts,
+  direct : @host.ClientDirectAcquisitionOccurrences,
+  originals : Array[@sourceviews.SourceAcquisition],
+) -> Result[
+  (
+    Array[NativeRelationFileWholeSource],
+    Array[@local.ClientInstalledWholeSourceCapacity],
+    Array[Int64],
+    Array[Int64],
+  ),
+  NativeLocalFilePreparationIssue,
+] {
+  Ok(
+    native_local_whole_file_inputs(
+      prepared, file_sources, contracts, direct, originals,
+    ),
+  ) catch {
+    FilePreparationStop(issue) => Err(issue)
+  }
+}

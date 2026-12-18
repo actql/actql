@@ -665,9 +665,9 @@ fn LocalCommandPreparationOriginal::saved_effect_file_constructor_capacity(
           retained_units,
           business.saved_effect_rows.length(),
           {
-            max_wire_bytes: local_project_mock_relation_wire_bytes,
-            max_nodes: local_project_mock_relation_wire_nodes,
-            max_depth: local_project_mock_relation_wire_depth,
+            max_wire_bytes: @local_host.local_project_mock_relation_wire_bytes,
+            max_nodes: @local_host.local_project_mock_relation_wire_nodes,
+            max_depth: @local_host.local_project_mock_relation_wire_depth,
           },
           ordered_key=row_binding.provider.has_ordered_key(),
         )
@@ -706,9 +706,9 @@ fn LocalCommandPreparationOriginal::saved_effect_file_constructor_capacity(
       } else {
         @canonical.stringify_value(
           target.unwrap_or_else(() => stop("LocalOriginalEffectRowUnavailable")),
-          local_project_mock_relation_wire_bytes,
-          local_project_mock_relation_wire_nodes,
-          local_project_mock_relation_wire_depth,
+          @local_host.local_project_mock_relation_wire_bytes,
+          @local_host.local_project_mock_relation_wire_nodes,
+          @local_host.local_project_mock_relation_wire_depth,
         ) catch {
           _ => stop("LocalOriginalEffectRowUnavailable")
         }

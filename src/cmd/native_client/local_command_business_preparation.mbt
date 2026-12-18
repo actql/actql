@@ -1,9 +1,6 @@
 ///|
 priv enum LocalCommandFileSources {
-  Original(
-    Array[LocalProjectMockSourceDeclaration],
-    Array[LocalProjectMockFileSource]?,
-  )
+  Original(@local_host.NativeLocalDeclaredFileSources)
   Query(Array[@local_host.NativeRelationFileQuerySource])
   WholeSet(Array[@local_host.NativeRelationFileWholeSource])
 }
@@ -422,8 +419,8 @@ fn LocalCommandPreparationOriginal::select_business_file_source(
   }
   // The same Request's next Plan phase binds each original checked subject
   // to the already prepared locator of this command.
-  if self.declared_file_sources is Some((sources, listings)) {
-    return Some(Original(sources, Some(listings)))
+  if self.declared_file_sources is Some(sources) {
+    return Some(Original(sources))
   }
   guard self.project is Some(project) &&
     project.mock_declarations is Some(original) &&
@@ -431,5 +428,12 @@ fn LocalCommandPreparationOriginal::select_business_file_source(
     !original.retired else {
     return None
   }
-  Some(Original(original.sources, original.file_sources))
+  Some(
+    Original(
+      @local_host.native_local_project_file_sources(
+        original.sources,
+        original.file_sources,
+      ),
+    ),
+  )
 }

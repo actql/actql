@@ -19,38 +19,12 @@ fn local_project_absolute_path(
   ordinary_file~ : Bool = false,
   ordinary_directory~ : Bool = false,
 ) -> String raise ClientStop {
-  if (directory != "/" && !local_product_path(directory)) ||
-    (!ordinary_file && directory.contains("\\")) ||
-    selected.is_empty() ||
-    selected.length() > 4096 ||
-    (!ordinary_file && selected.contains("\\")) ||
-    selected.contains("\u{0000}") {
-    stop("InvalidProjectConfigurationPath")
-  }
-  let combined = if selected.has_prefix("/") {
-    selected
-  } else {
-    directory + "/" + selected
-  }
-  let parts : Array[String] = []
-  for part in combined.split("/") {
-    match part {
-      "" | "." => ()
-      ".." => {
-        if parts.is_empty() {
-          stop("InvalidProjectConfigurationPath")
-        }
-        ignore(parts.pop())
-      }
-      _ => parts.push(part.to_owned())
-    }
-  }
-  let absolute = "/" + parts.join("/")
-  if !(ordinary_file && ordinary_directory && absolute == "/") &&
-    !local_product_path(absolute) {
-    stop("InvalidProjectConfigurationPath")
-  }
-  absolute
+  @local_host.native_local_project_absolute_path(
+    directory,
+    selected,
+    ordinary_file~,
+    ordinary_directory~,
+  ).unwrap_or_else(() => stop("InvalidProjectConfigurationPath"))
 }
 
 ///|

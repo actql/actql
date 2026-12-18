@@ -122,7 +122,7 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
   }
   let providers = if count == 1 { 1 } else { 0 }
   match self.file_source {
-    Some(Original(declarations, listings)) => {
+    Some(Original(sources)) => {
       let (selected, sources) = prepare_local_native_model_file_request_module(
         self.original,
         parent,
@@ -132,8 +132,7 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
         compiled,
         definition,
         model.compilation,
-        declarations,
-        listings,
+        sources,
         self.installed_contracts,
         providers,
         component_factory,

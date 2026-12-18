@@ -1228,9 +1228,9 @@ fn native_mock_effect_preview_target_geometry(
   let cursor = @source.start_json_source_preflight(
     wire,
     {
-      max_input_bytes: local_project_mock_relation_wire_bytes,
-      max_nodes: local_project_mock_relation_wire_nodes,
-      max_depth: local_project_mock_relation_wire_depth,
+      max_input_bytes: @local_host.local_project_mock_relation_wire_bytes,
+      max_nodes: @local_host.local_project_mock_relation_wire_nodes,
+      max_depth: @local_host.local_project_mock_relation_wire_depth,
     },
     data_keys=true,
   ).unwrap_or_else(() => stop("LocalOriginalEffectPreviewEncodingUnavailable"))

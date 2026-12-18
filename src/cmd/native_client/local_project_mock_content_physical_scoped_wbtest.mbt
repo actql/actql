@@ -487,7 +487,7 @@ fn native_mock_readme_content_join(
   let assets = @run_host.client_local_product_assets()
   let inputs = first._retained_sources
   assert_eq(inputs.length(), 2)
-  let page = local_project_mock_file_limits().page
+  let page = @local_host.local_project_mock_file_limits().page
   // Consume each original preselected Query/Whole route. The actual checked
   // Source chooses it; a caller must not replace it by a whole-input fallback.
   let query_contract = @env.get_env_var("ACTQL_TEST_NATIVE_QUERY_CONTRACT").unwrap()
@@ -1161,7 +1161,7 @@ fn native_mock_readme_content_join_adopt(
     }
     assert_eq(sources.length(), 2)
   }
-  let binding_wire = local_project_mock_relation_wire({
+  let binding_wire = @local_host.local_project_mock_relation_wire({
     "content_store_id": "native-readme-component",
     "content_store_cid": Json::string(authority),
     "workspace_scope_cid": Json::string(

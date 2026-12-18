@@ -501,10 +501,9 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
           }
           let typed_changes = Json::object(value)
           if !upserting || !version.is_empty() {
-            let changes_wire = local_project_mock_relation_wire(typed_changes).unwrap_or_else(() => {
-                stop("LocalOriginalEffectChangesUnavailable")
-              },
-            )
+            let changes_wire = @local_host.local_project_mock_relation_wire(
+              typed_changes,
+            ).unwrap_or_else(() => stop("LocalOriginalEffectChangesUnavailable"))
             match child.check_update(changes_wire) {
               Err(issue) => {
                 report(CommandBusinessSource(issue))

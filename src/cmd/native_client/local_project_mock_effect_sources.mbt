@@ -77,7 +77,7 @@ fn LocalProjectMockDeclarations::prepare_effect_sources(
         guard original.references.known is Some(_) else {
           stop("LocalOriginalSourceUnavailable")
         }
-        (listing.capacity(), local_project_mock_file_limits().page)
+        (listing.capacity(), @local_host.local_project_mock_file_limits().page)
       }
     }
     let input = @local_values.prepare_installed_effect_row_source_input(

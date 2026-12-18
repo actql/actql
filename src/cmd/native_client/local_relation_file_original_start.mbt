@@ -183,29 +183,3 @@ fn local_execute_original_publish_model_file(
     model=model_leader,
   )
 }
-
-///|
-// The generation vector and every CID survive the original Read. The existing
-// Read routing inventory covers the publisher callback; add its per-call
-// wrappers, the fixed SHA state/block/schedule and the nonce and digest buffers.
-// Account for each sample before any new string or growing vector is built.
-fn local_file_generation_capacity(count : Int32) -> Int64? {
-  if count <= 0 {
-    return None
-  }
-  let count = count.to_int64()
-  guard @execution.preparation_array_representation(1L, count, true)
-    is Some(array) &&
-    @execution.preparation_representation_cost(array) is Some(vector) &&
-    @execution.preparation_representation_cost({
-      record_headers: 40L,
-      reference_slots: 64L,
-      scalar_words: 120L,
-      owned_utf16_units: 200L,
-      owned_wire_bytes: 320L,
-    })
-    is Some(sample) else {
-    return None
-  }
-  @execution.checked_preparation_add_product(vector, count, sample)
-}
