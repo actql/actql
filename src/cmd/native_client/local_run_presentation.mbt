@@ -232,6 +232,7 @@ async fn LocalCommandPreparationOriginal::execute_original_run_presentation(
       sqlite,
       result,
       publication=Some(selection),
+      adopted=selection.configuration.adopted_sdk(),
       preparation=SelectForSavedRead,
     )
     selected.file_presentation(
@@ -307,6 +308,7 @@ fn LocalCommandPreparationOriginal::present_retained_run(
       result,
       configuration=Some(configuration),
       retained=Some(retained),
+      adopted=configuration.adopted_sdk(),
       preparation=SelectForSavedRead,
     )
     selected.file_presentation(

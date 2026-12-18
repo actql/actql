@@ -32,17 +32,20 @@ fn LocalCommandPreparationOriginal::export_retained_run_receipt(
   let run_file = settings.run_file.unwrap_or_else(() => {
     stop("LocalRunOriginalNotSelected")
   })
-  local_host_result(
-    capture.bind_packaged_runtime_in_original_read(
-      runtime.physical,
-      settings.principal,
-      settings.connection,
-      configuration.environment_name,
-      run_file,
-      "runtime.json",
-    ),
-  )
-  |> ignore
+  let adopted = configuration.adopted_sdk()
+  if adopted is None {
+    local_host_result(
+      capture.bind_packaged_runtime_in_original_read(
+        runtime.physical,
+        settings.principal,
+        settings.connection,
+        configuration.environment_name,
+        run_file,
+        "runtime.json",
+      ),
+    )
+    |> ignore
+  }
   let original = retained.original()
   let scope = local_host_result(
     capture.authority_scope_cid_in_original_read(
@@ -76,7 +79,9 @@ fn LocalCommandPreparationOriginal::export_retained_run_receipt(
     sqlite,
     managed,
     run,
-    self.expected_publication_root(),
+    adopted
+    .map(value => value.managed)
+    .unwrap_or_else(() => self.expected_publication_root()),
   )
   let location = local_result_file_location(path)
   let observed = match
