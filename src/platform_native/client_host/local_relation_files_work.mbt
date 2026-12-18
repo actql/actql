@@ -618,25 +618,16 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     let acquired = acquire(index)
     let physical_failed = acquired is Err(RelationFile(_))
     let received = acquired.bind(capture => {
-      match access.source {
-        ManagedRelationFiles(_, _) =>
-          @rows.complete_row_capture_task(capture, run, task).map_err(issue => {
-            SourceEvidence(issue)
-          })
-        ManagedWholeRelationFiles(_, _) =>
-          @rows.row_capture_source(capture)
-          .map_err(issue => CaptureIdentity(issue))
-          .bind(input => {
-            Ok(
-              @local.complete_installed_whole_source_input(
-                managed, run, task, index, input,
-              ),
-            ) catch {
-              issue => Err(InstalledCapture(issue))
-            }
-          })
-        _ => Err(Configuration)
-      }
+      @local.complete_installed_pending_source_capture(
+        managed, run, task, index, capture,
+      ).map_err(issue => {
+        match issue {
+          PendingCapturePlan => Configuration
+          PendingQueryReceipt(issue) => SourceEvidence(issue)
+          PendingWholeCapture(issue) => CaptureIdentity(issue)
+          PendingWholeInput(issue) => InstalledCapture(issue)
+        }
+      })
     })
     received
     .bind(_ => {
@@ -688,7 +679,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       () => {
         access.base.require_execution_scope() is Ok(_) && current(true) is Ok(_)
       },
-      @local.ImmediateSourceRead(acquire_task),
+      (task, occurrence) => acquire_task(task, occurrence),
       cleanup_ready~,
       on_first_compute_yield~,
     )

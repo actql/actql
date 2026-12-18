@@ -565,6 +565,8 @@ pub fn complete_installed_effect_owned_physical_operation(ClientInstalledEffectO
 
 pub fn complete_installed_effect_preview_dispatch_wire(String, InstalledEffectPreviewDispatchKeys, String, String, Int32, Int32, Int32) -> Result[(String, @run_publication.EffectPreviewIdentity), @run_publication.EffectPreviewIdentityIssue]
 
+pub fn complete_installed_pending_source_capture(ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG, Int32, Int32, @client_row_source_host.RowSourceCapture) -> Result[Unit, ClientInstalledPendingCaptureIssue]
+
 pub fn[I, S] complete_installed_source_material(@physical_resources.PreparationCapacity[I, (S, @client_source_publication.PreparedPublishedQueryEnvironment)], I, S, @client_source_publication.PreparedPublishedQueryEnvironment, @execution_relation.ExecutionCapacity) -> Result[Unit, @physical_resources.PreparationCapacityIssue]
 
 pub fn complete_installed_whole_source_input(ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG, Int32, Int32, @execution_query.CapturedInputSource) -> Unit raise ClientInstalledCaptureHostIssue
@@ -1355,7 +1357,7 @@ pub fn prepare_installed_node_infer_journal_materials(ClientInstalledManagedRun,
 
 pub fn prepare_installed_original_composed_keyed_host_input_left(ClientInstalledManagedRun, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowCapturedInput], @physical_strategy_host.CapturedEffectRunDAG, Int32, Int32) -> Result[@run_publication_host.ClientKeyedLeftRead?, @run_publication_host.ClientKeyedRequestIssue]
 
-pub fn prepare_installed_pending_source_scope(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, LocalPendingSourceAcquisition, cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
+pub fn prepare_installed_pending_source_scope(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, async (Int32, Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise, cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
 pub fn[I] prepare_installed_saved_model_recovery(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, String, @run_publication_host.ClientModelResumePreparationOriginal, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation, @run_publication_host.ClientCompiledRun) raise ClientRequestModelRecoveryMaterialsIssue
 
@@ -2494,6 +2496,13 @@ type ClientInstalledManagedSerializationPreparation
 type ClientInstalledManagedSourceFreePreparation
 pub fn ClientInstalledManagedSourceFreePreparation::model_local_requirements(Self, @run_publication_host.PreparedClientProgram) -> ClientLocalRequirements?
 
+pub(all) enum ClientInstalledPendingCaptureIssue {
+  PendingCapturePlan
+  PendingQueryReceipt(@client_row_source_host.RowHostIssue)
+  PendingWholeCapture(@execution_query.CapturedSourceIssue)
+  PendingWholeInput(ClientInstalledCaptureHostIssue)
+}
+
 type ClientInstalledSequenceContracts
 
 type ClientInstalledSourceRead
@@ -3213,11 +3222,6 @@ pub(all) enum LocalComputePreparationIssue {
 }
 
 type LocalComputeRates
-
-pub(all) enum LocalPendingSourceAcquisition {
-  ImmediateSourceRead((Int32, Int32) -> Result[Unit, LocalValuesExecutionIssue])
-  CooperativeSourceRead(async (Int32, Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise)
-}
 
 pub(all) enum LocalScheduledModelStep {
   ModelYield

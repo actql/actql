@@ -448,16 +448,6 @@ fn execute_local_tasks_guarded(
 }
 
 ///|
-/// Both operations complete the same checked acquisition slot. Only the
-/// physical caller determines whether an entered task must await I/O.
-pub(all) enum LocalPendingSourceAcquisition {
-  ImmediateSourceRead((Int32, Int32) -> Result[Unit, LocalValuesExecutionIssue])
-  CooperativeSourceRead(
-    async (Int32, Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise,
-  )
-}
-
-///|
 /// The common task scope selects both the acquisition and the Compute that
 /// can consume it. The installed physical port receives only that occurrence.
 pub fn prepare_installed_pending_source_scope(
@@ -468,7 +458,7 @@ pub fn prepare_installed_pending_source_scope(
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
-  acquire : LocalPendingSourceAcquisition,
+  acquire : async (Int32, Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise,
   cleanup_ready~ : (() -> Bool)? = None,
   on_first_compute_yield~ : (() -> Unit)? = None,
 ) -> Result[
@@ -487,56 +477,27 @@ pub fn prepare_installed_pending_source_scope(
     return Err(failed_local_values_execution(UnsupportedGraph))
   }
   let whole = !plan.whole_sources.is_empty()
-  let occurrences = if whole {
+  let wait_whole_task = if whole {
     guard plan.direct_occurrences is Some(direct) else {
       return Err(failed_local_values_execution(UnsupportedGraph))
     }
     Some(task => {
-      @strategy.host_task_steps(0, plan.whole_sources.length()).filter(occurrence => {
-        @publication_host.client_direct_acquisition_occurrence_at(
-          direct, occurrence,
-        )
-        is Some((_, _, receiving_task)) &&
-        receiving_task == task
-      })
+      for occurrence in 0..<plan.whole_sources.length() {
+        if @publication_host.client_direct_acquisition_occurrence_at(
+            direct, occurrence,
+          )
+          is Some((_, _, receiving_task)) &&
+          receiving_task == task {
+          match acquire(task, occurrence) {
+            Ok(_) => ()
+            Err(issue) => return Err(issue)
+          }
+        }
+      }
+      Ok(())
     })
   } else {
     None
-  }
-  let (prepare_whole_task, wait_whole_task, acquire_prefix) = match
-    (occurrences, acquire) {
-    (Some(for_task), ImmediateSourceRead(read)) =>
-      (
-        Some((task, _) => {
-          for occurrence in for_task(task) {
-            match read(task, occurrence) {
-              Ok(_) => ()
-              Err(issue) => return Err(issue)
-            }
-          }
-          Ok(())
-        }),
-        None,
-        None,
-      )
-    (Some(for_task), CooperativeSourceRead(read)) =>
-      (
-        None,
-        Some(task => {
-          for occurrence in for_task(task) {
-            match read(task, occurrence) {
-              Ok(_) => ()
-              Err(issue) => return Err(issue)
-            }
-          }
-          Ok(())
-        }),
-        None,
-      )
-    (None, ImmediateSourceRead(read)) =>
-      (None, None, Some(task => ComputePhysical(() => read(task, task))))
-    (None, CooperativeSourceRead(read)) =>
-      (None, None, Some(task => ComputeWaitIo(() => read(task, task))))
   }
   prepare_local_tasks_guarded(
     setup,
@@ -546,10 +507,9 @@ pub fn prepare_installed_pending_source_scope(
     first=@strategy.graph_captured_prefix(plan.graph),
     whole_source=if whole { Some(plan) } else { None },
     captured_source=if whole { None } else { Some(plan) },
-    acquire_prefix~,
+    acquire_prefix=if whole { None } else { Some(task => acquire(task, task)) },
     cleanup_ready~,
     on_first_compute_yield~,
-    prepare_whole_task~,
     wait_whole_task~,
   )
 }
@@ -686,7 +646,7 @@ fn prepare_local_tasks_guarded(
   whole_source~ : ClientInstalledManagedCapturePlan? = None,
   on_first_compute_yield~ : (() -> Unit)? = None,
   captured_source~ : ClientInstalledManagedCapturePlan? = None,
-  acquire_prefix~ : ((Int32) -> LocalValuesComputeTurn)? = None,
+  acquire_prefix~ : (async (Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise)? = None,
   prepare_whole_task~ : ((Int32, LocalWholeTaskPreparation) -> Result[
     Unit,
     LocalValuesExecutionIssue,
@@ -1126,7 +1086,7 @@ fn prepare_local_tasks_guarded(
                 Ok(
                   Some(
                     local_cooperative_task(run, index, current, reject, () => {
-                      acquire(index)
+                      ComputeWaitIo(() => acquire(index))
                     }),
                   ),
                 )

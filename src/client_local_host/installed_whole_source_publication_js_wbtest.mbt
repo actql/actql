@@ -323,21 +323,17 @@ async fn check_whole_source_publication_fixture(pending~ : Bool) -> Unit {
       1,
       10000,
       () => true,
-      CooperativeSourceRead(async fn(task, occurrence) noraise {
+      async fn(task, occurrence) noraise {
         @async.pause()
         guard @strategy.next_captured_task(dag) == Some(task) &&
           !@strategy.captured_task_completed(dag, task) else {
           return Err(UnsupportedGraph)
         }
         acquired.push((task, occurrence))
-        Ok(
-          complete_installed_whole_source_input(
-            owner, dag, task, occurrence, captured,
-          ),
-        ) catch {
-          _ => Err(MissingOutput)
-        }
-      }),
+        complete_installed_pending_source_capture(
+          owner, dag, task, occurrence, capture,
+        ).map_err(_ => MissingOutput)
+      },
     ).unwrap()
     let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
     let (executed, _) = drive_scheduled_local_task_execution(

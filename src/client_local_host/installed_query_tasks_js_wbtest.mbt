@@ -387,13 +387,22 @@ fn close_installed_query_tasks_fixture(
   for original in value.provider_pages {
     original.val = None
   }
-  for index = value.owner.reads.length() - 1; index >= 0; index = index - 1 {
-    retire_installed_source_read(value.owner.reads[index].unwrap()).unwrap()
-  }
+  retire_installed_query_task_reads(value)
   retire_installed_managed_run(value.owner).unwrap()
   let usage = @resources.ledger_usage(value.ledger)
   assert_eq(usage.live_reservations, 0)
   assert_eq(usage.held_bytes, 0L)
+}
+
+///|
+fn retire_installed_query_task_reads(
+  value : InstalledQueryTasksFixture,
+) -> Unit {
+  for index = value.owner.reads.length() - 1; index >= 0; index = index - 1 {
+    if value.owner.reads[index] is Some(read) {
+      retire_installed_source_read(read).unwrap()
+    }
+  }
 }
 
 ///|
@@ -992,6 +1001,16 @@ test "the shared scope covers all slots but does not redispatch captured inputs"
 
 ///|
 async test "cooperative Source waits return both captures to their checked JOIN slots" {
+  check_pending_query_sources(refuse_right=false)
+}
+
+///|
+async test "a refused cooperative Source does not start its dependent JOIN" {
+  check_pending_query_sources(refuse_right=true)
+}
+
+///|
+async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
   let value = installed_query_tasks_fixture(pending=true)
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(value.setup),
@@ -1006,7 +1025,7 @@ async test "cooperative Source waits return both captures to their checked JOIN 
     1,
     10000,
     () => true,
-    CooperativeSourceRead(async fn(task, occurrence) noraise {
+    async fn(task, occurrence) noraise {
       @async.pause()
       guard @strategy.next_captured_task(run) == Some(task) &&
         task == occurrence &&
@@ -1014,30 +1033,45 @@ async test "cooperative Source waits return both captures to their checked JOIN 
         return Err(UnsupportedGraph)
       }
       calls.push((task, occurrence))
+      if refuse_right && occurrence == 1 {
+        return Err(Fenced)
+      }
       let original = try! (value.acquire)(occurrence)
-      @row_source_host.complete_row_capture_task(original, run, task).map_err(_ => {
-        MissingOutput
-      })
-    }),
+      complete_installed_pending_source_capture(
+        value.owner,
+        run,
+        task,
+        occurrence,
+        original,
+      ).map_err(_ => MissingOutput)
+    },
   ).unwrap()
   assert_true(value.captures.is_empty())
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = task => {
     selected.push(task)
     Ok(())
   }
-  let (execution, _) = drive_scheduled_local_task_execution(
+  let driven = drive_scheduled_local_task_execution(
     scope,
     1,
     authorize,
     () => 0.0,
     () => true,
-  ).unwrap()
-  assert_eq(selected, [0, 1, 2])
+  )
   assert_eq(calls, [(0, 0), (1, 1)])
-  assert_eq(execution.rows().unwrap(), ["{\"id\":2}"])
-  for index in 0..<value.owner.reads.length() {
-    retire_installed_source_read(value.owner.reads[index].unwrap()).unwrap()
+  retire_installed_query_task_reads(value)
+  if refuse_right {
+    guard driven is Err((failure, None)) else {
+      fail("refused acquisition must fail the original scope")
+    }
+    assert_true(local_values_execution_failure_issue(failure) is Fenced)
+    assert_eq(selected, [0, 1])
+    assert_true(retry_local_values_execution_failure_cleanup(failure))
+  } else {
+    let (execution, _) = driven.unwrap()
+    assert_eq(selected, [0, 1, 2])
+    assert_eq(execution.rows().unwrap(), ["{\"id\":2}"])
+    assert_true(execution.close())
   }
-  assert_true(execution.close())
   close_installed_query_tasks_fixture(value)
 }

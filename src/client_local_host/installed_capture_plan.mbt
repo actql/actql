@@ -770,6 +770,46 @@ fn open_installed_managed_capture_host_owned(
 }
 
 ///|
+pub(all) enum ClientInstalledPendingCaptureIssue {
+  PendingCapturePlan
+  PendingQueryReceipt(@row_source_host.RowHostIssue)
+  PendingWholeCapture(@query.CapturedSourceIssue)
+  PendingWholeInput(ClientInstalledCaptureHostIssue)
+}
+
+///|
+/// Accept the received RowRun at the installed plan's selected slot. Query
+/// transfers its holding to the task. Whole retains the same RowRun owner.
+pub fn complete_installed_pending_source_capture(
+  owner : ClientInstalledManagedRun,
+  run : @strategy.CapturedDAG,
+  task : Int32,
+  occurrence : Int32,
+  capture : @row_source_host.RowSourceCapture,
+) -> Result[Unit, ClientInstalledPendingCaptureIssue] {
+  guard owner.captured_preparation is Some(plan) else {
+    return Err(PendingCapturePlan)
+  }
+  if plan.whole_sources.is_empty() {
+    return @row_source_host.complete_row_capture_task(capture, run, task).map_err(issue => {
+        PendingQueryReceipt(issue)
+      },
+    )
+  }
+  @row_source_host.row_capture_source(capture)
+  .map_err(issue => PendingWholeCapture(issue))
+  .bind(source => {
+    Ok(
+      complete_installed_whole_source_input(
+        owner, run, task, occurrence, source,
+      ),
+    ) catch {
+      issue => Err(PendingWholeInput(issue))
+    }
+  })
+}
+
+///|
 /// Attach only the acquisition belonging to this retained Whole Plan and task.
 pub fn complete_installed_whole_source_input(
   owner : ClientInstalledManagedRun,
