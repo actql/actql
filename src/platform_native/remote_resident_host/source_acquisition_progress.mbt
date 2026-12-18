@@ -32,20 +32,12 @@ fn ResidentPendingSources::close(self : Self) -> Bool {
 pub fn ResidentSourceCompute::prepare_acquisition(
   self : Self,
   checked_slot : Int32,
-  original_task : Int32,
 ) -> Result[ResidentSourceAcquisitionTask, ResidentSourceComputeIssue] {
   guard !self.stopping &&
     self.pending_sources is Some(pending) &&
     pending.acquiring is None &&
     pending.failed is None &&
-    @strategy.next_captured_task(self.run) == Some(checked_slot) &&
-    @strategy.graph_task_original_index(
-      @strategy.captured_dag_graph(self.run),
-      checked_slot,
-    ) ==
-    Some(original_task) &&
-    pending.inputs.get(checked_slot) is Some(input) &&
-    input.original.task == checked_slot else {
+    pending.inputs.get(checked_slot) is Some(input) else {
     return Err(Unavailable)
   }
   pending.acquiring = Some(checked_slot)

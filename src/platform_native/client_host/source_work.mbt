@@ -592,11 +592,8 @@ fn NativeClientSourceWork::compute_task_scope(
     run,
     current,
     index => {
-      guard @strategy.graph_task_original_index(graph, index) is Some(task) else {
-        return settle(Err(Progress(Work(Unavailable))))
-      }
       if index < capture_prefix {
-        let acquisition = match self.owner.prepare_acquisition(index, task) {
+        let acquisition = match self.owner.prepare_acquisition(index) {
           Ok(value) => value
           Err(issue) => return settle(Err(Progress(Work(issue))))
         }
@@ -615,6 +612,9 @@ fn NativeClientSourceWork::compute_task_scope(
             }
           }),
         )
+      }
+      guard @strategy.graph_task_original_index(graph, index) is Some(task) else {
+        return settle(Err(Progress(Work(Unavailable))))
       }
       match physical {
         Some(port) =>
