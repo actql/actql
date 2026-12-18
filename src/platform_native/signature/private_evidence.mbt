@@ -32,6 +32,27 @@ fn private_evidence_binding(name : String, cid : String) -> Bytes? {
 }
 
 ///|
+/// Apply the physical AEAD to an already admitted Store envelope. The caller
+/// owns the role, exact record extent and memory reservation.
+pub fn Library::original_private_evidence_cipher(
+  self : Library,
+  key : Bytes,
+  aad : Bytes,
+  input : Bytes,
+  seal : Bool,
+) -> Result[Bytes, NativePrivateEvidenceIssue] {
+  let plaintext_bytes = if seal { input.length() } else { input.length() - 28 }
+  guard key.length() == 32 &&
+    aad.length() > 0 &&
+    aad.length() <= 4096 &&
+    plaintext_bytes > 0 &&
+    plaintext_bytes <= 3 * 1048576 else {
+    return Err(InvalidInput)
+  }
+  self.private_cipher(key, aad, input, seal)
+}
+
+///|
 /// Physical encryption only. Semantic issuance, current authority and durable
 /// holding confirmation remain with the existing publication/Store Owners.
 /// The envelope and authenticated preimage match the existing Node Store.

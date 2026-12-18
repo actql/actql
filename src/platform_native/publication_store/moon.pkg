@@ -85,6 +85,7 @@ options(
     "model_evidence_custody_native.mbt": [ "native", "js" ],
     "expired_checkpoint_review.mbt": [ "native", "js" ],
     "model_waiting_holdings.mbt": [ "native", "js" ],
+    "original_private_evidence.mbt": [ "native", "js" ],
     "model_captured_input_file.mbt": [ "native", "js" ],
     "model_captured_input_stage_native.mbt": [ "native", "js" ],
     "model_evidence_custody_native_wbtest.mbt": [ "native" ],

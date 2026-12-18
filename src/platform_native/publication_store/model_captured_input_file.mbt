@@ -9,7 +9,7 @@ pub fn NativePublicationRead::read_model_captured_input(
   key : Bytes,
   fund : (Int64) -> Bool,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
-  if !self.live || receipt.aad() is None {
+  guard self.live && receipt.aad() is Some(aad) else {
     return Err(InvalidConfiguration)
   }
   let store = self.store
@@ -48,10 +48,7 @@ pub fn NativePublicationRead::read_model_captured_input(
   store
   .read_model_evidence_file(name, reference)
   .bind(envelope => {
-    crypto
-    .open_private_evidence(key, "captured_input", receipt.cid, envelope)
-    .map_err(issue => PrivateEvidence(issue))
-    .bind(plaintext => {
+    open_original_private_evidence(crypto, key, aad, envelope, extent).bind(plaintext => {
       if "sha256:" + @sha.hex(plaintext) == receipt.cid {
         Ok(plaintext)
       } else {

@@ -90,9 +90,19 @@ pub fn Store::stage_model_waiting_holdings_in_journal_write(
       (WaitingReview, review_body),
     ] {
     let (target, reservation, role, cid) = holding.original(artifact)
-    let envelope = match crypto.seal_private_evidence(key, role, cid, body) {
+    guard @publication.private_evidence_aad(role, cid) is Some(aad) else {
+      return Err(InvalidConfiguration)
+    }
+    let envelope = match
+      seal_original_private_evidence(
+        crypto,
+        key,
+        aad,
+        body,
+        @publication.EvidenceLeaf,
+      ) {
       Ok(value) => value
-      Err(issue) => return Err(PrivateEvidence(issue))
+      Err(issue) => return Err(issue)
     }
     let amount = envelope.length().to_int64()
     match
@@ -134,6 +144,9 @@ fn read_model_waiting_holding(
   fund : (Int64) -> Bool,
 ) -> Result[(@sqlite.NativeJournalValue, Bytes), NativePublicationStoreIssue] {
   let (target, reservation, role, cid) = original
+  guard @publication.private_evidence_aad(role, cid) is Some(aad) else {
+    return Err(InvalidConfiguration)
+  }
   let header = match
     rows.observe_body_extent(target.namespace_name, target.key) {
     Ok(value) => value
@@ -156,10 +169,13 @@ fn read_model_waiting_holding(
   .read_exact_body_extent(target.namespace_name, target.key, header)
   .map_err(issue => Database(issue))
   .bind(row => {
-    crypto
-    .open_private_evidence(key, role, cid, row.body)
-    .map_err(issue => PrivateEvidence(issue))
-    .map(plain => (row, plain))
+    open_original_private_evidence(
+      crypto,
+      key,
+      aad,
+      row.body,
+      @publication.EvidenceLeaf,
+    ).map(plain => (row, plain))
   })
 }
 

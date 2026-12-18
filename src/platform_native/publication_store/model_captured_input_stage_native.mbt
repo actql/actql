@@ -26,7 +26,7 @@ pub fn Store::stage_model_captured_input_in_journal_write(
     receipt.run_definition_cid,
     receipt.cid,
   )
-  guard receipt.aad() is Some(_) &&
+  guard receipt.aad() is Some(aad) &&
     @run_host.client_model_evidence_file_name(address) is Some(name) &&
     @publication.private_evidence_record_bytes(
       body.length(),
@@ -54,9 +54,15 @@ pub fn Store::stage_model_captured_input_in_journal_write(
     Err(issue) => return Err(issue)
   }
   let envelope = match
-    crypto.seal_private_evidence(key, "captured_input", receipt.cid, body) {
+    seal_original_private_evidence(
+      crypto,
+      key,
+      aad,
+      body,
+      @publication.ModelInput,
+    ) {
     Ok(value) => value
-    Err(issue) => return Err(PrivateEvidence(issue))
+    Err(issue) => return Err(issue)
   }
   let reference : @run_host.ClientModelEvidenceFileReference = {
     bytes: envelope.length(),

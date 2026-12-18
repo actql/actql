@@ -837,9 +837,10 @@ moonbit_bytes_t actql_native_private_evidence_cipher(
   moonbit_bytes_t result = moonbit_make_bytes_raw(1);
   result[0] = 1;
   ACTQL_SIGNATURE_SCOPE(library, result);
+  const int32_t plaintext_limit = 3 * 1048576;
   if (!actql_signature_library_available(library) || key_length != 32 ||
       aad_length < 1 || aad_length > 4096 || input_length < 1 ||
-      input_length > 1048576 + 28 || (!encrypt && input_length <= 28)) return result;
+      input_length > plaintext_limit + 28 || (!encrypt && input_length <= 28)) return result;
 #define ACTQL_PRIVATE_SYMBOL(target, symbol) \
   actql_load_symbol(library, (void **)&(target), (symbol))
   if (!ACTQL_PRIVATE_SYMBOL(ctx_new, "EVP_CIPHER_CTX_new") ||
@@ -852,7 +853,7 @@ moonbit_bytes_t actql_native_private_evidence_cipher(
       !ACTQL_PRIVATE_SYMBOL(random, "RAND_bytes")) return result;
 #undef ACTQL_PRIVATE_SYMBOL
   int length = encrypt ? input_length : input_length - 28;
-  if (length > 1048576) return result;
+  if (length > plaintext_limit) return result;
   unsigned char *scratch = actql_signature_allocate(library, (size_t)length + 64);
   if (scratch == NULL) return result;
   unsigned char nonce[12];

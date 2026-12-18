@@ -667,3 +667,78 @@ test "Native saved Model settlement opens one Store Read for four original encry
   )
   assert_true(store.close().unwrap())
 }
+
+///|
+test "Native Model capture and review seal the existing protocol roles at their selected extents" {
+  let crypto = @signature.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),
+  ).unwrap()
+  let key = Bytes::makei(32, i => i.to_byte())
+  let cid = "sha256:" + "0".repeat(64)
+  let input_aad = @publication.private_evidence_aad("captured_input", cid).unwrap()
+  let review_aad = @publication.private_evidence_aad("review_projection", cid).unwrap()
+  let review = b"original review"
+  let envelope = seal_original_private_evidence(
+    crypto,
+    key,
+    review_aad,
+    review,
+    @publication.EvidenceLeaf,
+  ).unwrap()
+  assert_eq(
+    open_original_private_evidence(
+      crypto,
+      key,
+      review_aad,
+      envelope,
+      @publication.EvidenceLeaf,
+    ).unwrap(),
+    review,
+  )
+  assert_true(
+    open_original_private_evidence(
+      crypto,
+      key,
+      input_aad,
+      envelope,
+      @publication.EvidenceLeaf,
+    )
+    is Err(PrivateEvidence(CipherRejected)),
+  )
+  let input = Bytes::make(1048577, 0x2a)
+  let envelope = seal_original_private_evidence(
+    crypto,
+    key,
+    input_aad,
+    input,
+    @publication.ModelInput,
+  ).unwrap()
+  assert_eq(
+    envelope.length(),
+    @publication.private_evidence_record_bytes(
+      input.length(),
+      extent=@publication.ModelInput,
+    ).unwrap(),
+  )
+  assert_true(
+    open_original_private_evidence(
+      crypto,
+      key,
+      input_aad,
+      envelope,
+      @publication.EvidenceLeaf,
+    )
+    is Err(PrivateEvidence(InvalidInput)),
+  )
+  assert_eq(
+    open_original_private_evidence(
+      crypto,
+      key,
+      input_aad,
+      envelope,
+      @publication.ModelInput,
+    ).unwrap(),
+    input,
+  )
+  crypto.close_checked().unwrap()
+}
