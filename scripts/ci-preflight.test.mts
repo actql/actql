@@ -105,6 +105,24 @@ test('preflight remains mandatory at the final gate without delaying independent
       for (const refusal of [{manual: false}, {result: 'failure'}, {result: 'cancelled'},
         {cancelled: true}, {privateRepo: true}])
         assert.equal(enabled({...dispatch, ...refusal}), false);
+    } else if (name === 'host') {
+      const condition = jobs[name].if.slice(3, -3)
+        .replaceAll('needs.select-targets', "needs['select-targets']");
+      const enabled = ({selected = 'success', profile = 'full', native = 'success', stopped = false} = {}) =>
+        runInNewContext(condition, {
+          github: {event: {repository: {visibility: 'public', private: false}}},
+          needs: {'select-targets': {result: selected, outputs: {profile}}, 'native-cli-linux-local': {result: native}},
+          inputs: {}, cancelled: () => stopped, toJSON: JSON.stringify,
+        }, {timeout: 100});
+      assert.equal(enabled(), true);
+      assert.equal(enabled({native: 'failure'}), true);
+      assert.equal(enabled({selected: 'failure'}), false);
+      assert.equal(enabled({profile: 'draft'}), false);
+      assert.equal(enabled({stopped: true}), false);
+      const staging = jobs[name].steps.filter(step => step.uses === './.github/actions/stage-linux-local-runtime');
+      assert.equal(staging.length, 1);
+      assert.equal(staging[0].if, "${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}");
+      assert(jobs[name].needs.includes('native-cli-linux-local'));
     } else if (name === 'client-packages') {
       const condition = jobs[name].if.slice(3, -3)
         .replace(/needs\.([a-z-]+)/gu, (_, job) => `needs[${JSON.stringify(job)}]`);

@@ -921,8 +921,8 @@ jobs:
           retention-days: 7
   # Host, authorization, Checkpoint and retained-state owners.
   host:
-    needs: [select-targets]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
+    needs: [select-targets, native-cli-linux-local]
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !cancelled() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.result == 'success' && needs.select-targets.outputs.profile == 'full' }}
     runs-on: ubuntu-24.04
     # Three fresh connector package builds take as long as every other Host
     # check together, so they run on their own runner.
@@ -1035,6 +1035,15 @@ jobs:
         id: cold-runtime-preparation
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node scripts/test-runtime-package-build.mjs
+      - name: Stage the original Native Local runtime for Host tests
+        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
+        uses: ./.github/actions/stage-linux-local-runtime
+        with:
+          artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          artifact-run-id: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
+          artifact-run-attempt: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
+          artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
+          manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
       - name: Test installed Model SDK image custody
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         env:

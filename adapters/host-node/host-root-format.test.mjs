@@ -16,7 +16,8 @@ test('public Source and Effect publication reuse an installation without opening
   const observer = registerSqliteOpenRecorder();
   t.after(() => observer.deregister());
   const {createInstalledConnectorTable} = await import('./installed-connectors.mjs');
-  const {publishInstalledSource, publishInstalledEffect} = await import('./embedded-local.mjs');
+  const {publishInstalledSource} = await import('./installed-source.mjs');
+  const {publishInstalledEffect} = await import('./embedded-local.mjs');
   const directory = join(parent, 'installation');
   const sourceProfilePath = join(parent, 'source.json');
   const effectProfilePath = join(parent, 'effect.json');
