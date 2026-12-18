@@ -18,16 +18,6 @@ pub fn open_resident_retained_compute(
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
 ] {
-  let reject = fn(issue : ResidentSourceComputeIssue, cleanup : () -> Bool) {
-    Err(
-      (
-        issue,
-        @output.prepare_native_remote_standard_input_failure(
-          "retained-compute-preparation", cleanup,
-        ).unwrap(),
-      ),
-    )
-  }
   let graph = @host.prepared_client_graph(prepared)
   let (_, task_key) = @remote.dispatch_request_task_scope(dispatch)
   guard resident_linear_graph(graph) &&
@@ -35,12 +25,53 @@ pub fn open_resident_retained_compute(
     @host.prepared_client_result_count(prepared) == 1 &&
     resident_prepared_task_index(prepared, task_key) is Some(consumer) &&
     consumer > 0 else {
-    return reject(UnsupportedGraph, () => true)
+    return reject_unsupported_retained_consumer()
   }
+  open_checked_resident_retained_compute(
+    prepared, consumer, configuration, input, material, dispatch, codec, input_limits,
+    current, observe,
+  )
+}
+
+///|
+fn reject_unsupported_retained_consumer() -> Result[
+  ResidentSourceCompute,
+  (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
+] {
+  Err(
+    (
+      UnsupportedGraph,
+      @output.prepare_native_remote_standard_input_failure(
+        "retained-compute-preparation",
+        () => true,
+      ).unwrap(),
+    ),
+  )
+}
+
+///|
+fn open_checked_resident_retained_compute(
+  prepared : @host.PreparedClientProgram,
+  consumer : Int32,
+  configuration : ResidentSourceComputeConfiguration,
+  input : @output.NativeRemoteRetainedTaskInput,
+  material : @transfer_client.NativeRemoteDestinationMaterialUse,
+  dispatch : @remote.DispatchRequest,
+  codec : @output.NativeRemoteStandardRowCodec,
+  input_limits : @output.NativeRemoteStandardTransferSourceLimits,
+  current : @output.NativeRemoteRetainedInputCurrent,
+  observe : ((ResidentSourceComputeEvent) -> Bool)?,
+) -> Result[
+  ResidentSourceCompute,
+  (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
+] {
   let projection = match
-    @strategy.prepare_retained_task_projection(graph, consumer) {
+    @strategy.prepare_retained_task_projection(
+      @host.prepared_client_graph(prepared),
+      consumer,
+    ) {
     Ok(value) => value
-    Err(_) => return reject(UnsupportedGraph, () => true)
+    Err(_) => return reject_unsupported_retained_consumer()
   }
   open_resident_retained_compute_owned(
     Pure(prepared),

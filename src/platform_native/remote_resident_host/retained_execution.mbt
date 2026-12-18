@@ -98,8 +98,8 @@ pub fn execute_resident_retained_attempt(
         Err(issue) => return Err(retained_execution_failed(Input(issue)))
       }
       let compute_failure : Ref[ResidentSourceComputeIssue?] = Ref(None)
-      let executor = match
-        install_resident_retained_compute_executor(
+      let (executor, task) = match
+        install_resident_retained_consumer(
           rebuilt,
           configuration,
           input,
@@ -109,16 +109,11 @@ pub fn execute_resident_retained_attempt(
           input_limits,
           current,
           execution.limits.output,
-          observe_failure=issue => compute_failure.val = Some(issue),
-          release_retired_input~,
+          Some(issue => compute_failure.val = Some(issue)),
+          release_retired_input,
         ) {
         Ok(value) => value
         Err(issue) => return Err(retained_execution_failed(Compute(issue)))
-      }
-      guard resident_linear_task_index(rebuilt, request) is Some(task) else {
-        return Err(
-          retained_execution_failed(Host(Refused(@resident.UnsupportedTask))),
-        )
       }
       let result_definition_cid = if @strategy.graph_result_task(
           @host.prepared_client_graph(rebuilt.prepared),

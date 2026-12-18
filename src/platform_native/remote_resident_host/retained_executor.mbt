@@ -21,44 +21,36 @@ pub fn install_resident_retained_compute_executor(
   @output.NativeRemoteStandardTaskExecutor,
   ResidentSourceComputeIssue,
 ] {
-  let prepared = materials.prepared
-  let graph = @host.prepared_client_graph(prepared)
-  guard materials.compilation is @host.Tasks(compilation) &&
-    resident_linear_graph(graph) &&
-    @host.prepared_client_acquisition_count(prepared) == 1 &&
-    @host.prepared_client_result_count(prepared) == 1 &&
-    resident_linear_task_index(materials, dispatch) is Some(consumer_task) &&
+  install_resident_retained_consumer(
+    materials, configuration, input, material, dispatch, codec, input_limits, current,
+    output_limits, observe_failure, release_retired_input,
+  ).map(pair => pair.0)
+}
+
+///|
+fn install_resident_retained_consumer(
+  materials : @host.ClientRunMaterials,
+  configuration : ResidentSourceComputeConfiguration,
+  input : @output.NativeRemoteRetainedTaskInput,
+  material : @transfer_client.NativeRemoteDestinationMaterialUse,
+  dispatch : @remote.DispatchRequest,
+  codec : @output.NativeRemoteStandardRowCodec,
+  input_limits : @output.NativeRemoteStandardTransferSourceLimits,
+  current : @output.NativeRemoteRetainedInputCurrent,
+  output_limits : @output.NativeRemoteStandardTaskLimits,
+  observe_failure : ((ResidentSourceComputeIssue) -> Unit)?,
+  release_retired_input : (() -> Bool)?,
+) -> Result[
+  (@output.NativeRemoteStandardTaskExecutor, Int32),
+  ResidentSourceComputeIssue,
+] {
+  guard resident_linear_task_index(materials, dispatch) is Some(consumer_task) &&
     consumer_task > 0 else {
     return Err(UnsupportedGraph)
   }
-  if @host.bind_client_task_run(
-      prepared,
-      compilation,
-      materials.admission,
-      materials.run_definition,
-    )
-    is Err(_) {
-    return Err(UnsupportedGraph)
-  }
-  let fragment = match
-    @host.issue_prepared_client_task_fragment(
-      prepared,
-      consumer_task,
-      @host.client_standard_values_sequence_limits(),
-      1000000,
-      100000,
-      100,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Source(Fragment(issue)))
-  }
-  let definition_cid = @publication.publication_contract_identity(
-    materials.run_definition,
-  )
-  let task_key = @host.client_task_fragment_node_id(fragment)
+  let (definition_cid, task_key) = @remote.dispatch_request_task_scope(dispatch)
   let binding = @output.native_remote_retained_task_input_binding(input)
-  if @remote.dispatch_request_task_scope(dispatch) != (definition_cid, task_key) ||
-    !@remote.remote_input_binding_matches_dispatch(binding, dispatch) {
+  if !@remote.remote_input_binding_matches_dispatch(binding, dispatch) {
     return Err(Source(ForeignInput))
   }
   install_resident_retained_executor_owned(
@@ -71,13 +63,21 @@ pub fn install_resident_retained_compute_executor(
     output_limits,
     release_retired_input,
     () => {
-      open_resident_retained_compute(
-        prepared, configuration, input, material, dispatch, codec, input_limits,
+      open_checked_resident_retained_compute(
+        materials.prepared,
+        consumer_task,
+        configuration,
+        input,
+        material,
+        dispatch,
+        codec,
+        input_limits,
         current,
+        None,
       )
     },
     observe_failure,
-  )
+  ).map(executor => (executor, consumer_task))
 }
 
 ///|
