@@ -251,8 +251,12 @@ fn submitted_request_native_work(
     "Native Request stage 16",
   )
   |> ignore
-  // Core logical cleanup cannot acknowledge the real Native context itself.
-  assert_true(@local.retire_installed_managed_run(run) is Err(_))
+  // The managed original must survive refusal until the Native frame returns.
+  let mut released = false
+  close_original_local_values_request_payload(Some(run), Some(parent), () => {
+    released = true
+  }).native_request_stage("retain the original request until execution returns")
+  assert_false(released)
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
   assert_eq(@resources.ledger_usage(ledger).attempts, attempts)
   arena

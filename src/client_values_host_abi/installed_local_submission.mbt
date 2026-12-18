@@ -215,11 +215,11 @@ fn InstalledLocalSubmission::close_request(
         self.body = None
       }
       require_installed_local_submission(
-        self.file
-        .close_request_payload(self.managed, self.parent, () => {
-          self.managed = None
-        })
-        .map_err(issue => Request(issue)),
+        @installed_host.close_original_local_values_request_payload(
+          self.managed,
+          self.parent,
+          () => self.managed = None,
+        ).map_err(issue => Request(issue)),
       )
       self.parent = None
       require_installed_local_submission(

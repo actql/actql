@@ -177,22 +177,6 @@ pub fn NativeLocalFileRun::release_returned_store(self : Self) -> Unit {
 }
 
 ///|
-pub fn[I] NativeLocalFileRun::close_request_payload(
-  self : Self,
-  managed : @local.ClientInstalledManagedRun?,
-  parent : @local.ClientRequestPreparation[I]?,
-  release_managed : () -> Unit,
-) -> Result[Unit, @local.ClientRequestPreparationIssue] {
-  match retire_original_local_values_request_payload(managed, parent) {
-    Ok(_) => release_managed()
-    // A File entry can keep the same managed request until execution returns.
-    Err(Managed(_)) => if !self.has_entry() { release_managed() }
-    Err(Preparation(issue)) => return Err(issue)
-  }
-  Ok(())
-}
-
-///|
 pub fn[I] NativeLocalFileRun::close_request_scope(
   self : Self,
   scope : @arena.InstalledLocalRequestScope[I],

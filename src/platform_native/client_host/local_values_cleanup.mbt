@@ -128,3 +128,18 @@ pub fn[I] retire_original_local_values_request_payload(
     (None, None) => Ok(())
   }
 }
+
+///|
+/// Retain the managed Run for cleanup after its physical execution returns.
+pub fn[I] close_original_local_values_request_payload(
+  managed : @local.ClientInstalledManagedRun?,
+  parent : @local.ClientRequestPreparation[I]?,
+  release_managed : () -> Unit,
+) -> Result[Unit, @local.ClientRequestPreparationIssue] {
+  match retire_original_local_values_request_payload(managed, parent) {
+    Ok(_) => release_managed()
+    Err(Managed(_)) => ()
+    Err(Preparation(issue)) => return Err(issue)
+  }
+  Ok(())
+}

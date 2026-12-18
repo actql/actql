@@ -122,6 +122,8 @@ pub fn[E] close_original_local_values_children(() -> Result[Unit, E], () -> Resu
 
 pub fn close_original_local_values_publication(@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication?, Bool, NativeClientValuesPublicationIssue?, @publication_store.Store?, Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext]?) -> Result[Unit, NativeLocalValuesCleanupIssue]
 
+pub fn[I] close_original_local_values_request_payload(@client_local_host.ClientInstalledManagedRun?, @client_local_host.ClientRequestPreparation[I]?, () -> Unit) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
+
 pub fn close_original_local_values_store(@publication_store.NativePublicationStoreOpenFailure?, @publication_store.Store?, () -> Unit, () -> Unit) -> Result[Unit, @publication_store.NativePublicationStoreIssue]
 
 pub fn close_original_local_values_work(NativeClientValuesWork?, NativeClientValuesWorkFailure?, () -> Unit, () -> Unit) -> Bool
@@ -1468,7 +1470,6 @@ pub struct NativeLocalFileRun {
 }
 pub fn NativeLocalFileRun::cancel_unclaimed_entry(Self) -> Unit
 pub fn NativeLocalFileRun::close_after_execution(Self, @client_local_host.ClientInstalledManagedRun?, () -> Unit, before_entry? : () -> Bool) -> Bool
-pub fn[I] NativeLocalFileRun::close_request_payload(Self, @client_local_host.ClientInstalledManagedRun?, @client_local_host.ClientRequestPreparation[I]?, () -> Unit) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 pub fn[I] NativeLocalFileRun::close_request_scope(Self, @installed_arena_control.InstalledLocalRequestScope[I], @client_local_host.ClientInstalledManagedRun?, () -> Unit) -> Result[Unit, @installed_arena_control.InstalledLocalRequestScopeIssue]
 pub fn NativeLocalFileRun::close_work(Self) -> Bool
 pub fn NativeLocalFileRun::declared_sources(Self) -> NativeLocalDeclaredFileSources?
