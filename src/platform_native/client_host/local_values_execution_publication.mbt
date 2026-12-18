@@ -79,6 +79,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   if operation.enter_business_from_original_read() is Err(issue) {
     return Err(refuse(BusinessEntry(issue)))
   }
+  let stopped : Ref[NativeClientWorkFirstStart?] = Ref(None)
   async fn prepare_save() -> Result[
     (
       @native_publication.NativePreparedCapturedRunPublication,
@@ -112,15 +113,23 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       decision_store=Some(store),
     )
     guard opened is Some(opened) else { return Err(refuse(ValuesWork(None))) }
-    (input.retain_work)(opened)
     let work = match opened {
-      Ok(value) => value
-      Err(issue) =>
+      Ok(value) => {
+        (input.retain_work)(opened)
+        value
+      }
+      Err(issue) => {
+        if issue.failed_start is Some(start) && issue.close() {
+          stopped.val = Some(start)
+        } else {
+          (input.retain_work)(opened)
+        }
         return Err(
           refuse(
             ValuesWork(Some(native_client_values_work_failure_issue(issue))),
           ),
         )
+      }
     }
     match
       work.prepare_original_values_publication(
@@ -146,6 +155,18 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
     .return_business_to_original_read()
     .map(_ => retain(BusinessEntered(false)))
     .map_err(issue => refuse(BusinessReturn(issue)))
+  if returned is Ok(_) && stopped.val is Some(start) {
+    if self.retain_original_work_failure_in_original_read(
+        start,
+        publisher,
+        reference,
+        compiled,
+        now(),
+      )
+      is Ok(terminal) {
+      return Ok(terminal)
+    }
+  }
   match saved.bind(value => returned.map(_ => value)) {
     Ok(Some((pending, terminal, evidence_entries))) =>
       self
@@ -377,7 +398,7 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
     if finish_stopped_source_execution(operation, managed, returned) {
       // Keep the original acquisition refusal as the caller's outcome. A
       // failed or unknown Journal acknowledgement never invents a terminal.
-      self.retain_original_source_failure_in_original_read(
+      self.retain_original_work_failure_in_original_read(
         start,
         publisher,
         reference,

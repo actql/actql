@@ -46,6 +46,7 @@ struct NativeClientValuesWorkFailure {
   mut cleaned : Bool
   mut original_access : NativeLocalValuesOriginalAccess?
   requires_execution_scope : Bool
+  failed_start : NativeClientWorkFirstStart?
 }
 
 ///|
@@ -75,8 +76,16 @@ fn local_values_work_failure(
   cleanup~ : () -> Bool = () => true,
   original_access~ : NativeLocalValuesOriginalAccess? = None,
   requires_execution_scope~ : Bool = false,
+  failed_start~ : NativeClientWorkFirstStart? = None,
 ) -> NativeClientValuesWorkFailure {
-  { issue, cleanup, cleaned: false, original_access, requires_execution_scope, }
+  {
+    issue,
+    cleanup,
+    cleaned: false,
+    original_access,
+    requires_execution_scope,
+    failed_start,
+  }
 }
 
 ///|
@@ -136,20 +145,29 @@ fn NativeLocalPreparedValuesTasks::finish(
       self.work.execution = Some(value)
       Ok(self.work)
     }
-    Err(failure) =>
+    Err(failure) => {
+      let issue = values_original_issue(
+        access,
+        Execution(@local.local_values_execution_failure_issue(failure)),
+      )
+      let failed_start = if issue
+        is Execution(Driver(Configuration(Execution(Rows(_, RowLimit))))) {
+        Some(self.work.start)
+      } else {
+        None
+      }
       Err(
         local_values_work_failure(
-          values_original_issue(
-            access,
-            Execution(@local.local_values_execution_failure_issue(failure)),
-          ),
+          issue,
           cleanup=() => {
             @local.retry_local_values_execution_failure_cleanup(failure)
           },
           original_access=access,
           requires_execution_scope=access is Some(_),
+          failed_start~,
         ),
       )
+    }
   }
 }
 

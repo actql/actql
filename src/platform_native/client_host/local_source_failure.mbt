@@ -19,7 +19,7 @@ fn NativeLocalJournalCapture::finish_late_source_failure(
     self.with_original_read(_ => {
       if finish_stopped_source_execution(operation, managed, returned) {
         attempted.val = true
-        self.retain_original_source_failure_in_original_read(
+        self.retain_original_work_failure_in_original_read(
           start,
           publisher,
           reference,
@@ -37,10 +37,9 @@ fn NativeLocalJournalCapture::finish_late_source_failure(
 }
 
 ///|
-/// Retain the original Run's unpublished failure after Source acquisition and
-/// its managed loan have both stopped. The caller has returned the Business
-/// scope to this Read and still holds the original publication Store.
-fn NativeLocalJournalCapture::retain_original_source_failure_in_original_read(
+/// Retain an unpublished failure after the original Work stopped. The Store
+/// owner has returned Business to the original Read before this Write.
+fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   self : Self,
   start : NativeClientWorkFirstStart,
   publisher : NativeLocalPublisherBinding,
