@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as manifestControl from
-  '../../_build/js/release/build/actql/actql/connectors_builtin_node/connectors_builtin_node.js';
 import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -30,6 +28,12 @@ type Contribution = Parameters<typeof runInstalledStrategy>[0]['runtime']['contr
 type LocalBindings = Parameters<typeof localStrategyContribution>[0];
 type ReferenceBindings = Parameters<typeof numericStrategyContribution>[0];
 type FixtureBindings = Partial<LocalBindings & ReferenceBindings>;
+// The runtime is generated for tests. Type-check against the consuming ports
+// so the tooling cache depends only on tracked TypeScript inputs.
+const manifestControl = await import(new URL(
+  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
+).href) as Parameters<typeof createManagedPhysicalRepresentation>[5] & LocalBindings;
+
 type FixtureProvider = Parameters<typeof registerManagedMemoryInput>[3];
 type ManagedResult = {$tag: number; _0: unknown};
 type Overrides = Partial<{
