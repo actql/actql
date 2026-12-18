@@ -293,9 +293,8 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
         }
       })
     })
-    .bind(_ => {
-      work
-      .prepare_original_local_file_publication(
+    .map(_ => {
+      work.prepare_original_local_file_publication(
         publisher,
         terminal,
         normalization,
@@ -309,26 +308,26 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
         retain,
         model=Some(model),
       )
-      .map_err(refuse)
     })
   let returned = operation
     .return_business_to_original_read()
     .map(_ => retain(BusinessEntered(false)))
     .map_err(issue => refuse(BusinessReturn(issue)))
-  prepared.bind(pending => {
+  prepared.bind(saved => {
     returned.bind(_ => {
-      self
-      .finish_original_pure_publication(
-        publisher,
-        reference,
-        run.compiled,
-        pending,
-        terminal,
-        evidence_entries,
-        retain,
-        model=Some(model),
-      )
-      .map_err(refuse)
+      let result = match saved {
+        Ok(pending) =>
+          self.finish_original_pure_publication(
+            publisher, reference, run.compiled, pending, terminal,
+            evidence_entries, retain, model=Some(model),
+          )
+        Err(SourceSave(Prepare(CapturedPublication(Prepare(Output(_, SaveCancelled)))))) =>
+          self.finish_original_pure_cancelled(
+            publisher, reference, run.compiled, model=Some(model),
+          )
+        Err(issue) => Err(issue)
+      }
+      result.map_err(refuse)
     })
   })
 }
