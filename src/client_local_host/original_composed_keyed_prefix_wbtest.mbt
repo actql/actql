@@ -1055,23 +1055,20 @@ fn original_composed_keyed_consumer(
           snapshot.input_logical,
           @publication.run_evidence_value_json(logical),
         )
-        let saved = restore_accounted_client_whole_source_capture(
-          capacity,
-          binding,
-          snapshot.binding,
-          snapshot.identity,
-          snapshot.schema_cid,
-          snapshot.rows_cid,
-          snapshot.rows,
-          ledger,
-          () => {
-            if activation_source_live.val is Some(reenter) {
-              reenter()
-            }
-            true
-          },
-          reference_issuer=issuer,
-        ).unwrap()
+        let saved = snapshot
+          .restore(
+            capacity,
+            binding,
+            ledger,
+            () => {
+              if activation_source_live.val is Some(reenter) {
+                reenter()
+              }
+              true
+            },
+            reference_issuer=issuer,
+          )
+          .unwrap()
         closed_inputs.push(
           accounted_client_source_capture_input(saved).unwrap(),
         )

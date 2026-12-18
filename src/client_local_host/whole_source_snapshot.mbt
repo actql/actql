@@ -192,3 +192,30 @@ pub fn read_client_whole_source_snapshot(
     completed,
   })
 }
+
+///|
+/// Calculate the receiving allocation from these authenticated rows and the
+/// original checked Input. The File Run keeps the same parent Ledger.
+pub fn ClientWholeSourceSnapshot::restoration_capacity(
+  self : Self,
+  capacity : ClientInstalledWholeSourceCapacity,
+) -> @execution.ExecutionCapacity? {
+  whole_source_capture_restoration_capacity(capacity, self.rows)
+}
+
+///|
+/// Reopen the captured Input on that receiving allocation. Original Source
+/// observation and physical acquisition remain finished.
+pub fn ClientWholeSourceSnapshot::restore(
+  self : Self,
+  capacity : ClientInstalledWholeSourceCapacity,
+  binding : String,
+  ledger : @resources.Ledger,
+  current : () -> Bool,
+  reference_issuer? : @admitted.ReferenceIssuer,
+) -> Result[ClientAccountedSourceCapture, ClientSourceCaptureIssue] {
+  restore_accounted_client_whole_source_capture(
+    capacity, binding, self.binding, self.identity, self.schema_cid, self.rows_cid,
+    self.rows, ledger, current, reference_issuer?,
+  )
+}

@@ -10,17 +10,26 @@ pub fn request_model_recovery_capacity(
   if units < 0L || units > 2147483647L || containers < 0 {
     return None
   }
+  request_model_recovery_layout(units, units, containers)
+}
+
+///|
+fn request_model_recovery_layout(
+  nodes : Int64,
+  bytes : Int64,
+  containers : Int32,
+) -> @execution.ExecutionCapacity? {
   @execution.execution_capacity_inventory(
     [
-      { unit: ValueNodeSlots, count: units, copies: 6, },
-      { unit: DecodedTextBytes, count: units, copies: 6, },
-      { unit: CanonicalWireBytes, count: units, copies: 4, },
+      { unit: ValueNodeSlots, count: nodes, copies: 6, },
+      { unit: DecodedTextBytes, count: bytes, copies: 6, },
+      { unit: CanonicalWireBytes, count: bytes, copies: 4, },
       { unit: ValueNodeSlots, count: containers.to_int64(), copies: 8, },
     ],
     [
-      { unit: ValueNodeSlots, count: units, copies: 2, },
-      { unit: CanonicalWireBytes, count: units, copies: 4, },
-      { unit: CursorRootSlots, count: Int64::min(units, 100L), copies: 2, },
+      { unit: ValueNodeSlots, count: nodes, copies: 2, },
+      { unit: CanonicalWireBytes, count: bytes, copies: 4, },
+      { unit: CursorRootSlots, count: Int64::min(nodes, 100L), copies: 2, },
     ],
     RetainedAlongsideExecution,
   )
@@ -385,10 +394,121 @@ pub fn[I] prepare_request_recovered_model_managed_run(
     @execution.GeneratedSequence?,
   ) -> @local.ManagedProvider,
 ) -> (ClientInstalledManagedRun, ClientLocalRequirements) raise ClientRequestProgramPlanIssue {
+  let (managed, selected) = prepare_request_recovered_model_plan(
+    owner,
+    input,
+    request,
+    definition,
+    materials,
+    compiled,
+    contracts,
+    scopes,
+    installed_providers,
+    provider_factory,
+    component_factory,
+    None,
+  )
+  guard selected is RecoveredModelValues(requirements) else {
+    raise Installed(ForeignOriginal)
+  }
+  (managed, requirements)
+}
+
+///|
+/// The File locators and receiving sizes come from the original checked
+/// occurrence and authenticated snapshot of each complete input.
+pub(all) struct ClientRecoveredWholeModelInputs {
+  occurrences : @publication_host.ClientDirectAcquisitionOccurrences
+  sources : Array[ClientInstalledWholeSourceCapacity]
+  snapshots : Array[ClientWholeSourceSnapshot]
+}
+
+///|
+/// Use the same recovered Model names, read ownership and provider setup.
+/// The caller retains File source custody and opens the resulting captured DAG.
+pub fn[I] prepare_request_recovered_whole_model_managed_run(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  request : @publication_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  materials : @publication_host.ClientTaskRunMaterials,
+  compiled : @publication_host.ClientCompiledRun,
+  contracts : ClientInstalledSequenceContracts,
+  scopes : Array[@publication_host.ClientModelReadScope],
+  installed_providers : Int32,
+  provider_factory : (@execution.ExecutionCapacity) -> Array[
+    @local.ManagedProvider,
+  ],
+  component_factory : (
+    Int32,
+    @execution.ExecutionCapacity,
+    @execution.GeneratedSequence,
+    @execution.GeneratedSequence?,
+  ) -> @local.ManagedProvider,
+  whole : ClientRecoveredWholeModelInputs,
+) -> ClientInstalledManagedRun raise ClientRequestProgramPlanIssue {
+  let (managed, _) = prepare_request_recovered_model_plan(
+    owner,
+    input,
+    request,
+    definition,
+    materials,
+    compiled,
+    contracts,
+    scopes,
+    installed_providers,
+    provider_factory,
+    component_factory,
+    Some(whole),
+  )
+  managed
+}
+
+///|
+priv enum ClientRecoveredModelPlan {
+  RecoveredModelValues(ClientLocalRequirements)
+  RecoveredModelFile
+}
+
+///|
+fn[I] prepare_request_recovered_model_plan(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  request : @publication_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  materials : @publication_host.ClientTaskRunMaterials,
+  compiled : @publication_host.ClientCompiledRun,
+  contracts : ClientInstalledSequenceContracts,
+  scopes : Array[@publication_host.ClientModelReadScope],
+  installed_providers : Int32,
+  provider_factory : (@execution.ExecutionCapacity) -> Array[
+    @local.ManagedProvider,
+  ],
+  component_factory : (
+    Int32,
+    @execution.ExecutionCapacity,
+    @execution.GeneratedSequence,
+    @execution.GeneratedSequence?,
+  ) -> @local.ManagedProvider,
+  whole : ClientRecoveredWholeModelInputs?,
+) -> (ClientInstalledManagedRun, ClientRecoveredModelPlan) raise ClientRequestProgramPlanIssue {
   let prepared = materials.prepared
   let compilation = materials.compilation
   let graphs = compilation.infers
   let dag = @publication_host.prepared_client_graph(prepared)
+  let captures = whole.map(value => value.sources.length()).unwrap_or(0)
+  let captured_ok = match whole {
+    None =>
+      @strategy.graph_captured_prefix(dag) == 0 &&
+      @strategy.graph_source_free_inputs_complete(dag)
+    Some(inputs) =>
+      captures > 0 &&
+      inputs.snapshots.length() == captures &&
+      @publication_host.client_direct_acquisition_occurrence_count(
+        inputs.occurrences,
+      ) ==
+      captures
+  }
   guard owner.phase == ModelRecovery &&
     owner.input is Some(original_input) &&
     physical_equal(original_input, input) &&
@@ -402,8 +522,7 @@ pub fn[I] prepare_request_recovered_model_managed_run(
     owner.program_capacity is None &&
     owner.effect_capacity is None &&
     owner.program_source_free is None &&
-    @strategy.graph_captured_prefix(dag) == 0 &&
-    @strategy.graph_source_free_inputs_complete(dag) &&
+    captured_ok &&
     graphs.length() > 0 &&
     scopes.length() == graphs.length() &&
     @publication_host.client_compiled_run_matches_tasks(
@@ -448,25 +567,31 @@ pub fn[I] prepare_request_recovered_model_managed_run(
     guard graph.serialization is None else { raise Installed(Unsupported) }
     sequences += model_component_sequence_count(graph)
   }
+  let layout = if whole is Some(_) {
+    // The retained journal was already read and accounted. Lowering uses
+    // the checked task pipelines and only the original Model components.
+    measure_recovered_whole_model_layout(prepared, graphs)
+  } else {
+    @execution.checked_preparation_add_product(
+      0L,
+      materials.retained_input.materials_wire.length().to_int64() * 3L,
+      sequences,
+    ).bind(units => request_model_recovery_capacity(units, 0))
+  }
   let tasks = @strategy.graph_task_count(dag)
   guard request_model_provider_count(installed_providers, graphs.length())
     is Some(provider_count) &&
     sequences <= 2147483647L &&
     request_model_module_container_bytes(
       tasks,
-      0,
+      captures,
       provider_count,
+      whole_inputs=whole is Some(_),
       input_segments=(sequences - 1L).to_int(),
       model_components=graphs.length(),
     )
     is Some(containers) &&
-    @execution.checked_preparation_add_product(
-      0L,
-      materials.retained_input.materials_wire.length().to_int64() * 3L,
-      sequences,
-    )
-    is Some(units) &&
-    request_model_recovery_capacity(units, 0) is Some(layout) &&
+    layout is Some(layout) &&
     @execution.checked_preparation_add_product(
       containers,
       @execution.execution_capacity_retained_bytes(layout),
@@ -516,31 +641,68 @@ pub fn[I] prepare_request_recovered_model_managed_run(
       lower_request_model_component(prepared, request, graph, contracts, None),
     )
   }
-  let recovered_module = match
-    prepare_installed_mock_model_source_free_with_contracts(
-      prepared,
-      compilation,
-      contracts,
-      contracts.original.values_body,
-      contracts.original.fragment_body,
-      contracts.original.ordered_body,
-      retained_output=true,
-      provider_factory=extent => {
-        let providers = provider_factory(extent)
-        for index, component in components {
-          providers.push(
-            component_factory(index, extent, component.0, component.1),
-          )
-        }
-        providers
-      },
-    ) {
-    Err(issue) => raise Installed(issue)
-    Ok(value) => value
+  let installed = extent => {
+    let providers = provider_factory(extent)
+    for index, component in components {
+      providers.push(component_factory(index, extent, component.0, component.1))
+    }
+    providers
   }
-  guard recovered_module.model_local_requirements(prepared)
-    is Some(requirements) else {
-    raise Installed(Unsupported)
+  let (source_free, captured_plan, plan) = match whole {
+    None => {
+      let configured = match
+        prepare_installed_mock_model_source_free_with_contracts(
+          prepared,
+          compilation,
+          contracts,
+          contracts.original.values_body,
+          contracts.original.fragment_body,
+          contracts.original.ordered_body,
+          retained_output=true,
+          provider_factory=installed,
+        ) {
+        Err(issue) => raise Installed(issue)
+        Ok(value) => value
+      }
+      guard configured.model_local_requirements(prepared) is Some(requirements) else {
+        raise Installed(Unsupported)
+      }
+      (Some(configured), None, RecoveredModelValues(requirements))
+    }
+    Some(inputs) => {
+      let retained = Array(capacity=captures)
+      let execution = Array(capacity=captures)
+      for index, snapshot in inputs.snapshots {
+        guard snapshot.restoration_capacity(inputs.sources[index])
+          is Some(capacity) else {
+          raise Preparation(Policy)
+        }
+        retained.push(@execution.execution_capacity_retained_bytes(capacity))
+        execution.push(@execution.execution_capacity_execution_bytes(capacity))
+      }
+      let configured = match
+        prepare_installed_mock_model_capture_plan(
+          prepared,
+          request,
+          compilation,
+          [],
+          retained,
+          execution,
+          contracts,
+          contracts.original.values_body,
+          contracts.original.fragment_body,
+          contracts.original.ordered_body,
+          retained_output=true,
+          provider_factory=installed,
+          direct_occurrences=Some(inputs.occurrences),
+          runtime_admission=true,
+          whole_sources=inputs.sources,
+        ) {
+        Err(issue) => raise Installed(issue)
+        Ok(value) => value
+      }
+      (None, Some(configured), RecoveredModelFile)
+    }
   }
   guard current_original() else { raise Preparation(ForeignOriginal) }
   let continued = match
@@ -550,26 +712,114 @@ pub fn[I] prepare_request_recovered_model_managed_run(
   }
   owner.program_capacity = Some(continued)
   owner.compiled_program = Some(prepared)
-  owner.program_source_free = Some(recovered_module)
   owner.phase = ProgramPlanReserved
-  match
-    complete_request_program_preparation_owned(owner, input, recovered_module) {
+  let completed = match (source_free, captured_plan) {
+    (Some(configured), None) =>
+      complete_request_program_preparation_owned(owner, input, configured)
+    (None, Some(configured)) =>
+      complete_request_capture_preparation(owner, input, configured)
+    _ => Err(ForeignOriginal)
+  }
+  match completed {
     Err(issue) => raise Preparation(issue)
     Ok(_) => ()
   }
   match
     adopt_request_model_managed_work(
-      owner,
-      input,
-      continued,
-      prepared,
-      request,
-      Some(recovered_module),
-      None,
+      owner, input, continued, prepared, request, source_free, captured_plan,
     ) {
     Err(issue) => raise Installed(issue)
-    Ok(work) => (work, requirements)
+    Ok(work) => (work, plan)
   }
+}
+
+///|
+fn measure_recovered_whole_model_layout(
+  prepared : @publication_host.PreparedClientProgram,
+  graphs : Array[@publication_host.ClientInferPlanGraph],
+) -> @execution.ExecutionCapacity? {
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let limits = @publication_host.prepared_client_values_sequence_limits(
+    prepared,
+  )
+  let mut retained = 0L
+  let mut execution = 0L
+  for infer in graphs {
+    // A Model's checked task includes the inference boundary. The pure-task
+    // writer cannot measure it; use the original Model fragment construction.
+    guard @publication_host.measure_installed_client_composed_infer_graph_construction(
+        infer.occurrence,
+        infer.execution,
+        limits,
+        100000,
+        10000,
+        100,
+      )
+      is Ok(geometry) &&
+      model_graph_construction_cost(geometry) is Some(bytes) &&
+      @execution.checked_preparation_add_product(retained, bytes, 1L)
+      is Some(next_retained) &&
+      @execution.checked_preparation_add_product(execution, bytes, 1L)
+      is Some(next_execution) else {
+      return None
+    }
+    retained = next_retained
+    execution = next_execution
+  }
+  let mut nodes = 0L
+  let mut bytes = 0L
+  for task in 0..<@strategy.graph_task_count(graph) {
+    guard @strategy.graph_task_owner(graph, task) is Some(owner) else {
+      return None
+    }
+    // Split task ordinals from one Model share that checked lowering.
+    if graphs.any(infer => {
+        physical_equal(
+          owner,
+          @publication_host.client_infer_occurrence_preparation(
+            infer.occurrence,
+          ),
+        )
+      }) {
+      continue
+    }
+    guard @publication_host.prepared_client_values_task_sequence_limits(
+        prepared, task,
+      )
+      is Some(limits) &&
+      @publication_host.measure_prepared_client_task_pipeline_input(
+        prepared, task, limits, 100000, 10000, 100,
+      )
+      is Ok((wire, structural_nodes, _)) &&
+      @execution.checked_preparation_add_product(
+        nodes,
+        structural_nodes.to_int64(),
+        1L,
+      )
+      is Some(next_nodes) &&
+      @execution.checked_preparation_add_product(bytes, wire.to_int64(), 1L)
+      is Some(next_bytes) else {
+      return None
+    }
+    nodes = next_nodes
+    bytes = next_bytes
+  }
+  guard request_model_recovery_layout(nodes, bytes, 0) is Some(ordinary) &&
+    @execution.checked_preparation_add_product(
+      retained,
+      @execution.execution_capacity_retained_bytes(ordinary),
+      1L,
+    )
+    is Some(total_retained) &&
+    @execution.checked_preparation_add_product(
+      execution,
+      @execution.execution_capacity_execution_bytes(ordinary),
+      1L,
+    )
+    is Some(total_execution) else {
+    return None
+  }
+  @execution.execution_capacity(total_retained, total_execution)
 }
 
 ///|

@@ -1557,6 +1557,8 @@ pub fn[I] prepare_request_program_normalization(ClientRequestPreparation[I], I) 
 
 pub fn[I] prepare_request_recovered_model_managed_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientCompiledRun, ClientInstalledSequenceContracts, Array[@run_publication_host.ClientModelReadScope], Int32, (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], (Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider) -> (ClientInstalledManagedRun, ClientLocalRequirements) raise ClientRequestProgramPlanIssue
 
+pub fn[I] prepare_request_recovered_whole_model_managed_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientCompiledRun, ClientInstalledSequenceContracts, Array[@run_publication_host.ClientModelReadScope], Int32, (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], (Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, ClientRecoveredWholeModelInputs) -> ClientInstalledManagedRun raise ClientRequestProgramPlanIssue
+
 pub fn[I] prepare_request_serialization_compilation(ClientRequestPreparation[I], I, @run_publication_host.ClientSerializationPlanGraph, ClientInstalledSequenceContracts, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits) -> @run_publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue
 
 pub fn[I] prepare_request_serialization_graph(ClientRequestPreparation[I], I, Int32, Int32, String, String, Int32, Int32, Bool, ClientInstalledSequenceContracts, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits, model_occurrence? : @run_publication_host.ClientInferOccurrence?) -> @run_publication_host.ClientSerializationPlanGraph raise ClientRequestProgramPlanIssue
@@ -2757,6 +2759,12 @@ pub(all) enum ClientQueryResidualIssue {
   Acquisition(@host.BroadHostIssue)
 }
 
+pub(all) struct ClientRecoveredWholeModelInputs {
+  occurrences : @run_publication_host.ClientDirectAcquisitionOccurrences
+  sources : Array[ClientInstalledWholeSourceCapacity]
+  snapshots : Array[ClientWholeSourceSnapshot]
+}
+
 type ClientRequestCaptureTransfer[I]
 
 #derive(Eq, @debug.Debug)
@@ -2981,6 +2989,8 @@ pub struct ClientWholeSourceSnapshot {
   started : String
   completed : String
 }
+pub fn ClientWholeSourceSnapshot::restoration_capacity(Self, ClientInstalledWholeSourceCapacity) -> @execution_relation.ExecutionCapacity?
+pub fn ClientWholeSourceSnapshot::restore(Self, ClientInstalledWholeSourceCapacity, String, @physical_resources.Ledger, () -> Bool, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[ClientAccountedSourceCapture, ClientSourceCaptureIssue]
 
 #derive(Eq, @debug.Debug)
 type ClosedValuesLexicalFacts
