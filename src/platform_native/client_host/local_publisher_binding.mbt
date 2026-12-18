@@ -272,9 +272,15 @@ fn NativeLocalPublisherBinding::current_in_mode(
   // material is local; the post-read fence observes current originals again
   // without evaluating the unchanged Account tuple a second time.
   guard self.authority.current_material_for(host.journal, self.request)
-    is Some(material) else {
+    is Some(original) else {
     return false
   }
+  // A resumed Work returns and reacquires the Read before publication. Use
+  // its current admitted material, then compare the exact Account and Store
+  // below against the publisher's retained originals.
+  let material = self.authority.capture
+    .bind(capture => capture.read_material)
+    .unwrap_or(original)
   let selected = fn() -> Result[Bytes, NativeLocalAdoptionIssue] {
     if self.authority.capture is Some(_) &&
       self.operation is Some(_) &&
