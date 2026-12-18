@@ -395,9 +395,43 @@ fn NativeClientRunJournal::retire_cancellable_save_entry_locked(
 }
 
 ///|
+fn NativeClientSubmittedIntentRecord::with_cancelled_save_recovery(
+  self : Self,
+  run : NativeClientRunRecord?,
+) -> Self {
+  { ..self, needs_cancelled_save_recovery: run.map(value => {
+      self.cancelled_save_definition(value) is Some(_)
+    }).unwrap_or(false), }
+}
+
+///|
+fn NativeClientSubmittedIntentRecord::cancelled_save_definition(
+  self : Self,
+  run : NativeClientRunRecord,
+) -> @publication.PublicationContract? {
+  if !run.cancellation_requested() ||
+    run.checkpoint is Some(_) ||
+    run.effect_material_originals is Some(_) ||
+    (self.restored_state_original is Some(state) &&
+      state.original.is_unpublished_terminal()) {
+    None
+  } else {
+    Some(run.definition)
+  }
+}
+
+///|
+/// This hint selects a cold replay. It grants no recovery authority.
+pub fn NativeClientSubmittedIntentRecord::needs_cancelled_save_recovery(
+  self : Self,
+) -> Bool {
+  self.needs_cancelled_save_recovery
+}
+
+///|
 /// Select the exact previous submission that still needs save recovery.
 /// The ordinary write owner may open its existing Store only after this read.
-pub fn NativeLocalJournalCapture::select_cancelled_save_recovery_in_original_read(
+fn NativeLocalJournalCapture::select_cancelled_save_recovery_in_original_read(
   self : Self,
   authority : NativeLocalPolicyAuthority,
   reference : NativeClientSubmissionReference,
@@ -417,20 +451,7 @@ pub fn NativeLocalJournalCapture::select_cancelled_save_recovery_in_original_rea
         journal.invalidate_operation_submission()
         journal
         .saved_run_state_locked(reference, request, reads=Some(reads))
-        .map(pair => {
-          let (original, run) = pair
-          if !run.cancellation_requested() ||
-            run.checkpoint is Some(_) ||
-            run.effect_material_originals is Some(_) ||
-            (
-              original.restored_state_original is Some(state) &&
-              state.original.is_unpublished_terminal()
-            ) {
-            None
-          } else {
-            Some(run.definition)
-          }
-        })
+        .map(pair => pair.0.cancelled_save_definition(pair.1))
       },
       reads=Some(reads),
     )
@@ -439,9 +460,46 @@ pub fn NativeLocalJournalCapture::select_cancelled_save_recovery_in_original_rea
 }
 
 ///|
+/// Both installed entrypoints reconcile only a cancelled, previously admitted
+/// Save. The original Store may be opened after RunRead selects that Save.
+pub fn[Failure] NativeLocalJournalCapture::recover_cancelled_local_submission(
+  self : Self,
+  principal : String,
+  connection : String,
+  reference : NativeClientSubmissionReference,
+  admission : NativeClientSubmittedRunAdmission,
+  preparation : NativeClientSubmittedPreparation,
+  clock : () -> String,
+  bind : (
+    @host.ClientRequestIdentity,
+    @publication.PublicationContract,
+  ) -> Result[NativeLocalPublisherBinding, Failure],
+  read_error : (NativeLocalAdoptionIssue) -> Failure,
+  save_error : (NativeLocalAdoptionIssue) -> Failure,
+) -> Result[NativeClientSavedRunState?, Failure] {
+  guard native_client_submitted_preparation(preparation) is Computation(prepared) &&
+    @host.prepared_client_composed_infer_count(prepared) == Some(0) &&
+    self.admit_run_read_in_original_read(principal, connection) is Ok(authority) else {
+    return Ok(None)
+  }
+  let request = admission.request
+  let recovery = match
+    self.select_cancelled_save_recovery_in_original_read(authority, reference, request) {
+    Ok(Some(value)) => value
+    Ok(None) => return Ok(None)
+    Err(issue) => return Err(read_error(issue))
+  }
+  bind(request, recovery).bind(publisher => {
+    self.retain_recovered_cancelled_save_in_original_read(publisher, reference, prepared, clock())
+    .map(value => Some(value))
+    .map_err(save_error)
+  })
+}
+
+///|
 /// A reopened save uses only declarations matching the original Request.
 /// Its retained generation supplies durable evidence of the save boundary.
-pub fn NativeLocalJournalCapture::retain_recovered_cancelled_save_in_original_read(
+fn NativeLocalJournalCapture::retain_recovered_cancelled_save_in_original_read(
   self : Self,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,

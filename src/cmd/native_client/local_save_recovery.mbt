@@ -9,54 +9,46 @@ fn LocalCommandBusinessPreparation::recover_cancelled_submission_save(
   reference : @local_host.NativeClientSubmissionReference,
   admission : @local_host.NativeClientSubmittedRunAdmission,
 ) -> String? raise ClientStop {
-  guard @local_host.native_client_submitted_preparation(self.preparation)
-    is Computation(prepared) &&
-    @run_host.prepared_client_composed_infer_count(prepared) == Some(0) else {
-    return None
-  }
   let capture = self.capture
-  guard capture.admit_run_read_in_original_read(
-      settings.principal,
-      settings.connection,
-    )
-    is Ok(authority) else {
-    return None
-  }
-  let request = @local_host.native_client_submitted_run_request(admission)
-  let recovery = local_host_result(
-    capture.select_cancelled_save_recovery_in_original_read(
-      authority, reference, request,
-    ),
-  )
-  guard recovery is Some(definition) else { return None }
-  let run_file = settings.run_file.unwrap_or_else(() => {
-    stop("LocalRunInstallationRequired")
-  })
-  let run = self.configuration.run_installation(
-    run_file,
-    local_host_result(capture.selected_configuration_in_original_read(run_file)),
-  )
-  let managed = local_host_result(capture.managed_root_path_in_original_read()).unwrap_or_else(() => {
-      stop("LocalManagedRootRequired")
+  match capture.recover_cancelled_local_submission(
+    settings.principal,
+    settings.connection,
+    reference,
+    admission,
+    self.preparation,
+    local_utc_now,
+    (request, definition) => {
+      try {
+        let run_file = settings.run_file.unwrap_or_else(() => {
+          stop("LocalRunInstallationRequired")
+        })
+        let run = self.configuration.run_installation(
+          run_file,
+          local_host_result(capture.selected_configuration_in_original_read(run_file)),
+        )
+        let managed = local_host_result(capture.managed_root_path_in_original_read()).unwrap_or_else(() => {
+            stop("LocalManagedRootRequired")
+          },
+        )
+        guard self.original.business is Some(business) &&
+          business.operation is Some(operation) else {
+          stop("LocalBusinessOriginalUnavailable")
+        }
+        let store = self.open_store(library, managed, run)
+        let publisher = self
+          .bind_original_publisher(operation, settings, request, definition, store)
+          .unwrap_or_else(() => stop("LocalPublisherAuthorityUnavailable"))
+        Ok(publisher)
+      } catch {
+        ClientStop(_) as issue => Err(issue)
+      }
     },
-  )
-  guard self.original.business is Some(business) &&
-    business.operation is Some(operation) else {
-    stop("LocalBusinessOriginalUnavailable")
+    issue => ClientStop(local_host_issue(issue)),
+    _ => ClientStop("LocalCancellationNeedsReconciliation"),
+  ) {
+    Ok(saved) => saved.map(value => value.wire())
+    Err(issue) => raise issue
   }
-  let store = self.open_store(library, managed, run)
-  let publisher = self
-    .bind_original_publisher(operation, settings, request, definition, store)
-    .unwrap_or_else(() => stop("LocalPublisherAuthorityUnavailable"))
-  let saved = capture
-    .retain_recovered_cancelled_save_in_original_read(
-      publisher,
-      reference,
-      prepared,
-      local_utc_now(),
-    )
-    .unwrap_or_else(() => stop("LocalCancellationNeedsReconciliation"))
-  Some(saved.wire())
 }
 
 ///|

@@ -122,6 +122,8 @@ struct NativeClientSubmittedIntentRecord {
   // Same immutable state already restored by the selected Common snapshot,
   // bound to its authenticated Run definition. No availability or permission.
   restored_state_original : @host.ClientRetainedRunStateOriginal?
+  // Replay hint from the Run already joined to this Submission snapshot.
+  needs_cancelled_save_recovery : Bool
 }
 
 ///|
@@ -273,6 +275,7 @@ fn NativeClientRunJournal::inspect_submitted_intent_row_with_record(
     preparation_problem: original.preparation_problem,
     restart_cid: original.restart_cid,
     restored_state_original: None,
+    needs_cancelled_save_recovery: false,
   }
   if record.reference.request_id != row.key {
     return Err(CustodyLost)
@@ -369,8 +372,9 @@ fn NativeClientRunJournal::retained_submission_with_run(
       }
       _ => run
     }
-    self.operation_submission = Some((original, current))
-    return Ok(Some((original, current)))
+    let selected = original.with_cancelled_save_recovery(current)
+    self.operation_submission = Some((selected, current))
+    return Ok(Some((selected, current)))
   }
   // The admitted Submission slot includes its issuance anchor. A relevant
   // mutation/failure or public operation end spends the same slot, so pure
@@ -416,8 +420,12 @@ fn NativeClientRunJournal::retained_submission_with_run(
           restored_state_original: @host.client_saved_submission_retained_state_original(
             snapshot,
           ),
+          needs_cancelled_save_recovery: false,
         }
-        (original, selected_run.val)
+        (
+          original.with_cancelled_save_recovery(selected_run.val),
+          selected_run.val,
+        )
       })
     })
   match result {
@@ -648,6 +656,7 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
         restored_state_original: @host.client_saved_submission_retained_state_original(
           snapshot,
         ),
+        needs_cancelled_save_recovery: false,
       })
     }
     Ok(@host.Append(plan)) => plan
@@ -709,6 +718,7 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
     preparation_problem: None,
     restart_cid: None,
     restored_state_original: None,
+    needs_cancelled_save_recovery: false,
   })
   .map_err(issue => Physical(issue))
 }

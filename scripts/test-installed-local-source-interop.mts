@@ -7,7 +7,9 @@ import {tmpdir} from 'node:os';
 import {basename, isAbsolute, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
+import {installedLocalRuntimeEnvironment} from '../packages/native-cli/lib/local-runtime.mjs';
 import {admitInstalledNativeArtifact} from './native-cli-artifact-reader.mjs';
+import {runInstalledSaveCancellationReplay} from './native-save-cancellation-scenario.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
@@ -339,6 +341,18 @@ try {
     await checkRepeatedAcquisitions(producer, 1);
     await checkFailedAcquisition(producer);
   }
+  const metadata = artifact.localRuntime;
+  assert(metadata);
+  const {header} = process.report.getReport() as {header: {glibcVersionRuntime?: string}};
+  const environment = installedLocalRuntimeEnvironment({root: platformPackage,
+    expected: {sourceSha, platform: artifact.platform, localRuntimeSha256: metadata.sha256},
+    platformFacts: {glibc: header.glibcVersionRuntime}, metadata, environment: process.env});
+  await runInstalledSaveCancellationReplay({root: scratch.path, consumer,
+    binary: join(platformPackage, 'bin/actql-native-client'), environment,
+    run: async (args, cwd) => {
+      const step = child([cli, ...args], cwd, environment, 'cancelled-save-' + args[0]);
+      return {code: step.status, signal: step.signal, stdout: step.stdout, stderr: step.stderr};
+    }});
   const comparison = {sourceSha, native, sdk, sourceAttemptLimit: {cli: true, sdk: true}};
   report.push(comparison);
   console.log(JSON.stringify(comparison));

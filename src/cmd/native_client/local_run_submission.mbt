@@ -253,23 +253,13 @@ fn local_explicit_submission_preflight(
       }
       match @local_host.native_client_submitted_run_admission(record) {
         None => ExplicitSubmissionInput(selection, original_intent)
-        Some(admission) => {
-          let request = @local_host.native_client_submitted_run_request(
-            admission,
-          )
-          if capture.admit_run_read_in_original_read(
+        Some(_) => {
+          if record.needs_cancelled_save_recovery() &&
+            capture.admit_run_read_in_original_read(
               settings.principal,
               settings.connection,
             )
-            is Ok(read) &&
-            local_host_result(
-              capture.select_cancelled_save_recovery_in_original_read(
-                read,
-                selection.reference,
-                request,
-              ),
-            )
-            is Some(_) {
+            is Ok(_) {
             // Continue only into stopped-save recovery. The accepted Run
             // still takes the existing no-start branch of Submission.
             return ExplicitSubmissionInput(selection, original_intent)

@@ -503,6 +503,129 @@ function cancellationProgram(rowCount = 160, resultCount = 6) {
   return {names, program};
 }
 
+const sdkCancellationReplay = `
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
+import {join} from 'node:path';
+const [project, input, submission, mode] = process.argv.slice(1);
+if (mode === 'produce') {
+  const payloadRoot = fs.realpathSync(join(project, '.actql', 'results')) + '/';
+  const {openSync, writeSync} = fs;
+  let payload;
+  fs.openSync = (path, ...args) => {
+    const descriptor = openSync(path, ...args);
+    if (typeof path === 'string' && path.startsWith(payloadRoot) &&
+        /^alloc-[^/]+\\/payload$/u.test(path.slice(payloadRoot.length))) payload = descriptor;
+    return descriptor;
+  };
+  fs.writeSync = (descriptor, ...args) => {
+    const count = writeSync(descriptor, ...args);
+    if (descriptor === payload && count > 0) {
+      fs.writeSync = writeSync;
+      syncBuiltinESMExports();
+      writeSync(2, 'ACTQL_TEST_STAGING_WRITTEN\\n');
+      fs.readSync(0, Buffer.alloc(1));
+    }
+    return count;
+  };
+  syncBuiltinESMExports();
+}
+const {open} = await import('@actql/node');
+const client = await open({stateDir: join(project, '.actql'), durability: 'durable'});
+try {
+  const submissionPath = join(project, submission);
+  const submissionRef = mode === 'produce' ? client.newSubmission() :
+    JSON.parse(fs.readFileSync(submissionPath, 'utf8'));
+  if (mode === 'produce') fs.writeFileSync(submissionPath, JSON.stringify(submissionRef), {mode: 0o600, flag: 'wx'});
+  const execution = await client.startSource(fs.readFileSync(join(project, input), 'utf8'), {
+    format: 'json', submissionRef, attemptId: mode === 'produce' ? 'initial-save' : 'recover-save',
+  });
+  assert.equal(mode, 'replay', 'The original SDK save was allowed to finish');
+  const observed = await client.lookupSubmission(submissionRef);
+  assert.equal(observed.kind, 'ready');
+  assert.deepEqual(execution.ref, observed.admission.ref);
+  console.log(JSON.stringify({ref: execution.ref, status: (await execution.status()).status}));
+} finally {
+  await client.close();
+}`;
+
+export async function runInstalledSaveCancellationReplay({root, consumer, binary, environment, run}: {
+  root: string; consumer: string; binary: string; environment: NodeJS.ProcessEnv;
+  run: (args: readonly string[], cwd: string) => Promise<CommandResult>;
+}) {
+  for (const producer of ['cli', 'sdk'] as const) {
+    const project = join(root, 'cancelled-save-from-' + producer);
+    const init = await run(['init', '--template', 'source-free', project], root);
+    assert.equal(init.signal, null, init.stderr);
+    assert.equal(init.code, 0, init.stderr);
+    const input = 'cancel-save.json', submission = 'submission.json', reference = 'run-reference.json';
+    const {program} = cancellationProgram(160, 1);
+    await writeFile(join(project, input), JSON.stringify(program), {mode: 0o600, flag: 'wx'});
+    const command = (args: readonly string[]) => run(args, project);
+    const runArgs = ['run', input, '--format', 'json', '--json', '--submission-ref-file', submission];
+    const sdkArgs = (mode: 'produce' | 'replay') => ['--input-type=module', '-e', sdkCancellationReplay,
+      project, input, submission, mode];
+    let owner;
+    if (producer === 'cli') {
+      const original = await command(['new-submission', '--request-id', 'cancelled-save']);
+      assert.equal(original.code, 0, original.stderr);
+      await writeFile(join(project, submission), original.stdout, {mode: 0o600, flag: 'wx'});
+      const observe = await observeNativeSave(project, environment, root);
+      owner = observe(binary, [...runArgs, '--operation-attempt-id', 'initial-save'], false);
+    } else {
+      owner = stoppedNative(process.execPath, sdkArgs('produce'), consumer, environment, true);
+    }
+    const database = new DatabaseSync(join(project, '.actql', 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      const staged = await waitForStagedSave(database, project, owner, new Set(), Date.now() + 30_000, false);
+      const lookup = ['--mode', 'local', 'lookup-submission', '--submission-ref-file', submission];
+      const original = json(await command(lookup)) as Lookup;
+      await writeFile(join(project, reference), JSON.stringify(original.ref), {mode: 0o600, flag: 'wx'});
+      const selector = ['--submission-ref-file', submission, '--ref-file', reference];
+      const cancellation = json(await command(['--mode', 'local', 'cancel', ...selector,
+        '--expected-revision', original.controlRevision, '--cancel-id', 'cancelled-save',
+        '--operation-attempt-id', 'cancel-original-save']));
+      assert.equal(cancellation.action, 'accepted');
+      assert.deepEqual(cancellation.ref, original.ref);
+      assert.equal(owner.child.kill('SIGKILL'), true);
+      assert.equal((await owner.completed).signal, 'SIGKILL');
+      const save = database.prepare("SELECT revision FROM actql_records WHERE namespace = 'client_cancellable_save' AND record_key = ?");
+      assert(save.get(original.ref.runDefinitionCid), 'The cancelled Save must still need recovery');
+      const status = ['--mode', 'local', 'status', ...selector, '--json'];
+      const before = json(await command(status));
+      assert.equal(before.state.status, 'running');
+      assert.equal(before.cancellation_requested, true);
+      if (producer === 'cli') {
+        const child = spawnSync(process.execPath, sdkArgs('replay'), {
+          cwd: consumer, env: environment, encoding: 'utf8', timeout: 15_000,
+        });
+        assert.ifError(child.error);
+        assert.notEqual(owner.child.pid, child.pid);
+        const replay = json({code: child.status, signal: child.signal, stdout: child.stdout, stderr: child.stderr});
+        assert.deepEqual(replay, {ref: original.ref, status: 'cancelled'});
+      } else {
+        const replay = json(await command([...runArgs, '--operation-attempt-id', 'recover-save']));
+        assert.equal(replay.run_id, before.state.run_id);
+        assert.equal(replay.status, 'cancelled');
+      }
+      const final = json(await command(status));
+      assert.deepEqual(final.ref, original.ref);
+      assert.equal(final.state.status, 'cancelled');
+      assert.equal(final.controlRevision, cancellation.controlRevision);
+      assert.equal(save.get(original.ref.runDefinitionCid), undefined);
+      assert.equal(database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'client_runs'").get()!.count, 1);
+      assert.equal(database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()!.count, 0);
+      await assert.rejects(stat(staged.path), {code: 'ENOENT'});
+      console.log(`Installed ${producer.toUpperCase()} cancelled Save recovered by the other entry point`);
+    } finally {
+      if (owner.child.exitCode === null && owner.child.signalCode === null) owner.child.kill('SIGKILL');
+      await owner.completed;
+      database.close();
+    }
+  }
+}
+
 export async function runNativeSaveAfterSealCancellationScenario({root, binary, environment, run}: {
   root: string; binary: string; environment: NodeJS.ProcessEnv;
   run: (args: readonly string[], cwd: string) => Promise<CommandResult>;

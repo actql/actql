@@ -510,6 +510,7 @@ fn installed_local_observe_accepted_reply(
   scope : String,
   now : Double,
   kind~ : String = "already_satisfied",
+  defer_cancelled_save~ : Bool = false,
 ) -> Result[String?, InstalledLocalSubmissionIssue] {
   let (principal, connection) = policy.subjects()
   match
@@ -536,6 +537,8 @@ fn installed_local_observe_accepted_reply(
               Some(value)
             },
           )
+        AlreadyAdmitted(_) if defer_cancelled_save && record.needs_cancelled_save_recovery() =>
+          Ok(None)
         AlreadyAdmitted(admission) =>
           installed_local_ready_reply(
             admission, submitted, intent, namespace_id, scope, kind,
@@ -701,7 +704,36 @@ async fn InstalledLocalSubmission::run_pure(
         return installed_local_preparation_failed_reply(
           original, submitted, "already_satisfied",
         )
-      AlreadyAdmitted(existing) =>
+      AlreadyAdmitted(existing) => {
+        require_installed_local_submission(
+          journal.recover_cancelled_local_submission(
+            principal,
+            connection,
+            reference,
+            existing,
+            preparation,
+            () => @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64()).unwrap_or(""),
+            (request, definition) => self.publication_store
+              .open(runtime, journal, installation, root_primitives)
+              .bind(store => {
+                guard self.publication_store.operation is Some(operation) else {
+                  return Err(Configuration)
+                }
+                host.bind_original_run_publisher(
+                  operation,
+                  principal,
+                  connection,
+                  request,
+                  definition,
+                  policy.run_installation_name(),
+                  store,
+                  sdk_policy=Some(policy),
+                ).map_err(issue => Publisher(issue))
+              }),
+            issue => Journal(issue),
+            issue => Journal(issue),
+          ),
+        ) |> ignore
         return installed_local_ready_reply(
           existing,
           submitted,
@@ -710,6 +742,7 @@ async fn InstalledLocalSubmission::run_pure(
           scope,
           "already_satisfied",
         )
+      }
       AwaitingAdmission => ()
     }
     guard @installed_host.prepare_native_local_values_submission_identity(
@@ -1071,6 +1104,7 @@ async fn submit_installed_local(
           installation.namespace_id,
           scope,
           now,
+          defer_cancelled_save=true,
         ),
       )
       if existing is Some(reply) {
