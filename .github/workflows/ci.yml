@@ -2309,6 +2309,7 @@ jobs:
       - name: Build private runtime prerequisites for recovery
         run: |
           node scripts/build-runtime-packages.mjs local-node
+          node scripts/stage-node-runtime.mjs platform_node/sqlite_scope connectors_builtin_node connectors/github/host_node
           node --input-type=module -e "import {buildNodeDirectoryNative} from './scripts/build-node-directory-native.mjs'; buildNodeDirectoryNative()"
       - name: Test Salesforce Site Catalog and bounded query acquisition
         run: |

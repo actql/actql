@@ -2091,7 +2091,7 @@ fn native_pure_file_capture_plan(
   let direct = @run_host.select_client_direct_acquisition_occurrences(
     prepared, 100000,
   ).native_file_route_value("select the original checked Source occurrence")
-  let module = prepare_local_native_whole_files_request_module(
+  let prepared_module = prepare_local_native_whole_files_request_module(
     facility.parent,
     facility.input,
     prepared,
@@ -2103,7 +2103,7 @@ fn native_pure_file_capture_plan(
     direct,
     [source],
   )
-  guard module is WholeSet([binding]) else {
+  guard prepared_module is WholeSet([binding]) else {
     fail("the installed Whole plan must retain the selected File Source")
   }
   (binding.capacity, selected._retained_declaration, transport, artifact)
