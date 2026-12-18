@@ -56,7 +56,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   current_time : () -> String,
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
-  retain_model_sources~ : ((Array[@host.ClientInferComposedSources], NativeClientRelationFileWork) -> Bool)? = None,
+  retain_model_sources~ : ((
+    Array[@host.ClientInferComposedSources],
+    NativeClientRelationFileWork,
+  ) -> Bool)? = None,
   model_results~ : NativeWholeModelResults? = None,
   yield_turn~ : async () -> Bool noraise = () => true,
   resumed~ : (NativeRecoveredWholeModelFiles, String)? = None,
@@ -254,16 +257,25 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       }
     Some((recovery, namespace_id)) => {
       guard decision_store is Some(store) else { return refuse(Configuration) }
-      match access.base.admit_resumed_model_values_start(
-        recovery.claim, store, namespace_id, current_time, source=access.source,
-      ) {
+      match
+        access.base.admit_resumed_model_values_start(
+          recovery.claim,
+          store,
+          namespace_id,
+          current_time,
+          source=access.source,
+        ) {
         Err(issue) => return refuse(OriginalOperation(issue))
         Ok(value) => ResumedModelValuesStart(value)
       }
     }
   }
   let current = (observe_fresh_run : Bool) => {
-    access.base.require_work_current(start, source=access.source, observe_fresh_run~)
+    access.base.require_work_current(
+      start,
+      source=access.source,
+      observe_fresh_run~,
+    )
   }
   let started = match resumed {
     None => current_time()
@@ -372,16 +384,20 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     }
     let binding = @publication.publication_contract_identity(definition)
     for index, snapshot in recovery.snapshots {
-      match snapshot.restore(
-        inputs[index].capacity, binding + "/" + index.to_string(), ledger,
-        // This closure is deliberately I/O-free. External currentness is
-        // enforced at the resumed Work and scheduled task boundaries.
-        () => access.base.primary is None,
-      ) {
+      match
+        snapshot.restore(
+          inputs[index].capacity,
+          binding + "/" + index.to_string(),
+          ledger,
+          // This closure is deliberately I/O-free. External currentness is
+          // enforced at the resumed Work and scheduled task boundaries.
+          () => access.base.primary is None,
+        ) {
         Err(_) => return refuse(FileWorkSourceBinding)
         Ok(capture) => {
           restored.push(capture)
-          guard @local.accounted_client_source_capture_source(capture) is Some(input) else {
+          guard @local.accounted_client_source_capture_source(capture)
+            is Some(input) else {
             return refuse(FileWorkSourceBinding)
           }
           captured_inputs.push(input)
@@ -458,14 +474,20 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   if resumed is Some(_) && access.source is ManagedWholeRelationFiles(_, inputs) {
     for index, capture in restored {
       let task = native_whole_source_publication_task(
-        prepared, @local.installed_whole_source_original(inputs[index].capacity),
+        prepared,
+        @local.installed_whole_source_original(inputs[index].capacity),
       )
       if !(task is Some(task) &&
-        @local.retain_accounted_client_source_capture_input(capture, run, task) is Ok(_)) {
-        return Err(relation_file_work_failure(
-          FileWorkSourceBinding, access=Some(access.base), entry=Some(entry),
-          cleanup=Some(() => owner.close_children()),
-        ))
+        @local.retain_accounted_client_source_capture_input(capture, run, task)
+        is Ok(_)) {
+        return Err(
+          relation_file_work_failure(
+            FileWorkSourceBinding,
+            access=Some(access.base),
+            entry=Some(entry),
+            cleanup=Some(() => owner.close_children()),
+          ),
+        )
       }
     }
   }
@@ -476,6 +498,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       definition,
       store,
       source=access.source,
+      resumption=match start {
+        ResumedModelValuesStart(original) => Some(original)
+        FirstValuesStart(_) => None
+      },
     ) {
     return Err(
       relation_file_work_failure(
@@ -643,7 +669,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       setup,
       quantum,
       max_rounds,
-      () => access.base.require_execution_scope() is Ok(_) && current(true) is Ok(_),
+      () => {
+        access.base.require_execution_scope() is Ok(_) && current(true) is Ok(_)
+      },
       scheduled_model~,
       on_first_compute_yield~,
       cleanup_ready~,
@@ -657,7 +685,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       setup,
       quantum,
       max_rounds,
-      () => access.base.require_execution_scope() is Ok(_) && current(true) is Ok(_),
+      () => {
+        access.base.require_execution_scope() is Ok(_) && current(true) is Ok(_)
+      },
       acquire_task,
       cleanup_ready~,
       on_first_compute_yield~,
@@ -694,7 +724,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           },
           access=Some(access.base),
           entry=Some(entry),
-          failed_acquisition=if acquisition_failure is Some((_, true)) && start is FirstValuesStart(start) {
+          failed_acquisition=if acquisition_failure is Some((_, true)) &&
+            start is FirstValuesStart(start) {
             Some((start, managed))
           } else {
             None
