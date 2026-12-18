@@ -53,6 +53,10 @@ struct NativeClientRelationFileWorkFailure {
   mut cleanup : (() -> Bool)?
   mut access : NativeLocalValuesOriginalAccess?
   entry : NativeClientRelationFileWorkEntry?
+  mut failed_acquisition : (
+    NativeClientWorkFirstStart,
+    @local.ClientInstalledManagedRun,
+  )?
 }
 
 ///|
@@ -95,13 +99,30 @@ pub fn NativeClientRelationFileWorkFailure::close(
 }
 
 ///|
+// Only a failed physical acquisition can supply its original start for
+// terminal retention. The caller still owns the loan and original Read.
+fn NativeClientRelationFileWorkFailure::take_closed_acquisition(
+  self : Self,
+) -> (NativeClientWorkFirstStart, @local.ClientInstalledManagedRun)? {
+  guard self.failed_acquisition is Some(original) && self.close() else {
+    return None
+  }
+  self.failed_acquisition = None
+  Some(original)
+}
+
+///|
 fn relation_file_work_failure(
   issue : NativeClientSourceWorkIssue,
   access~ : NativeLocalValuesOriginalAccess? = None,
   cleanup~ : (() -> Bool)? = None,
   entry~ : NativeClientRelationFileWorkEntry? = None,
+  failed_acquisition~ : (
+    NativeClientWorkFirstStart,
+    @local.ClientInstalledManagedRun,
+  )? = None,
 ) -> NativeClientRelationFileWorkFailure {
-  { issue, access, cleanup, entry, }
+  { issue, access, cleanup, entry, failed_acquisition, }
 }
 
 ///|

@@ -492,9 +492,11 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
     access.base.cleanup_entered() &&
     retire.map(close => close()).unwrap_or(true)
   })
-  let mut acquisition_failure : NativeClientSourceWorkIssue? = None
+  let mut acquisition_failure : (NativeClientSourceWorkIssue, Bool)? = None
   let acquire_task = (task, index) => {
-    let received = acquire(index).bind(capture => {
+    let acquired = acquire(index)
+    let physical_failed = acquired is Err(RelationFile(_))
+    let received = acquired.bind(capture => {
       match access.source {
         ManagedRelationFiles(_, _) =>
           @rows.complete_row_capture_task(capture, run, task)
@@ -521,7 +523,7 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
         Ok(())
       }
     }).map_err(issue => {
-      acquisition_failure = Some(issue)
+      acquisition_failure = Some((issue, physical_failed))
       @local.Fenced
     })
   }
@@ -550,7 +552,7 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
         relation_file_work_failure(
           match (access.base.primary, acquisition_failure) {
             (Some(issue), _) => OriginalOperation(issue)
-            (None, Some(issue)) => issue
+            (None, Some((issue, _))) => issue
             (None, None) =>
               model_failure_holder.bind(value => value.val).unwrap_or(
                 LocalExecution(
@@ -560,6 +562,11 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
           },
           access=Some(access.base),
           entry=Some(entry),
+          failed_acquisition=if acquisition_failure is Some((_, true)) {
+            Some((start, managed))
+          } else {
+            None
+          },
           cleanup=Some(() => {
             @local.retry_local_values_execution_failure_cleanup(failure) &&
             (if pre_captured is Some(_) {
