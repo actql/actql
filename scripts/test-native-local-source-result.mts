@@ -34,8 +34,9 @@ type Expected = {rows: JsonObject[]; columns: string[]; schema: JsonObject; resu
   fixtureRows: {id: number; amount: number | null}[]};
 type SourceBinding = {source_ref: string; source_contract_cid: string; database_file: string;
   memory_bytes: number; schema: string; table: string};
+type SourceRate = {fixed_ms: number; per_row_ms: number};
 type SourceFixture = {native: {source: SourceBinding & {duckdb_library?: string; contracts: Record<string, string>;
-  estimates: {native_rates: {fixed_ms: number}[]; native_capacity: {execution_bytes: number}}[];
+  estimates: {local_rates: SourceRate[]; native_rates: SourceRate[]; native_capacity: {execution_bytes: number}}[];
   ledger: {attempts: number; retained_bytes: number; execution_bytes: number}; additional_sources?: SourceBinding[]}}};
 type DistinctSources = 'forward' | 'reverse' | 'deny-right' | 'broad-right';
 type RunFixture = {native: {run: {retention_policy_wire: string; result_payload_bytes: number;

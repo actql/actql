@@ -92,7 +92,9 @@ try {
   }
 } finally { await client.close(); }`;
 
-async function fixture(name: string, repeatedSourceAttempts?: number, preferLocal = false, fileSource = false) {
+async function fixture(name: string, {repeatedSourceAttempts, observedRows, fileSource = false}: {
+  repeatedSourceAttempts?: number; observedRows?: number; fileSource?: boolean;
+} = {}) {
   const root = join(scratch.path, name);
   const sourceDirectory = join(root, 'source');
   await mkdir(root, {mode: 0o700});
@@ -104,10 +106,16 @@ async function fixture(name: string, repeatedSourceAttempts?: number, preferLoca
     rows: [{id: 'joined-1', ...files.expectedInput}]}] : selected.expectedResults;
   const names = expected.map(item => item.resultName).reverse();
   const source = selected.sourceOriginal;
-  const [estimate] = source.native.source.estimates;
-  estimate.native_capacity.execution_bytes = 224 * 1024 * 1024;
-  if (preferLocal) {
-    for (const rate of estimate.native_rates) rate.fixed_ms = 2000;
+  for (const estimate of source.native.source.estimates) {
+    estimate.native_capacity.execution_bytes = 224 * 1024 * 1024;
+    if (observedRows !== undefined) {
+      for (const rate of estimate.local_rates) Object.assign(rate, {fixed_ms: 110, per_row_ms: 0});
+      for (const rate of estimate.native_rates) Object.assign(rate, {fixed_ms: 10, per_row_ms: 20});
+    }
+  }
+  if (observedRows !== undefined) {
+    const left = selected.databaseRows['records.duckdb'];
+    for (let id = left.length + 1; id <= observedRows; id++) left.push({id, amount: id * 10});
   }
   if (repeatedSourceAttempts !== undefined) {
     source.native.source.ledger.attempts = repeatedSourceAttempts;
@@ -195,10 +203,12 @@ function child(args: string[], cwd: string, env: NodeJS.ProcessEnv, label: strin
   return value;
 }
 
-async function cross(producer: 'sdk' | 'cli', {preferLocal = false, fileSource = false} = {}) {
-  const fixtureName = fileSource ? `${producer}-file` : preferLocal ? `${producer}-prefer-local` : producer;
+async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false}: {
+  observedRows?: number; fileSource?: boolean;
+}) {
+  const fixtureName = fileSource ? `${producer}-file` : `${producer}-${observedRows}-rows`;
   const {root, sourceDirectory, names, expected, sourceFiles, program, runtime, journal} =
-    await fixture(fixtureName, undefined, preferLocal, fileSource);
+    await fixture(fixtureName, {observedRows, fileSource});
   const reference = join(sourceDirectory, 'run.json');
   const submission = join(sourceDirectory, 'submission.json');
   const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
@@ -269,7 +279,7 @@ async function cross(producer: 'sdk' | 'cli', {preferLocal = false, fileSource =
 }
 
 async function checkRepeatedAcquisitions(producer: 'sdk' | 'cli', attempts: 1 | 2) {
-  const {root, sourceDirectory, names, program, runtime, journal} = await fixture(`${producer}-attempts-${attempts}`, attempts);
+  const {root, sourceDirectory, names, program, runtime, journal} = await fixture(`${producer}-attempts-${attempts}`, {repeatedSourceAttempts: attempts});
   const allowed = attempts === 2;
   const reference = join(sourceDirectory, 'run.json');
   const submission = join(sourceDirectory, 'submission.json');
@@ -315,7 +325,7 @@ async function checkRepeatedAcquisitions(producer: 'sdk' | 'cli', attempts: 1 | 
 async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = false) {
   const name = `${producer}-${fileSource ? 'file' : 'duckdb'}-failed-acquisition`;
   const {root, sourceDirectory, names, program, runtime, journal, sourceFiles} =
-    await fixture(name, undefined, false, fileSource);
+    await fixture(name, {fileSource});
   const unavailable = sourceFiles.at(-1);
   assert(unavailable);
   const submission = join(sourceDirectory, 'submission.json');
@@ -356,20 +366,26 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = fals
 }
 
 async function checkDuckDBSources() {
-  const native = await cross('cli');
-  const sdk = await cross('sdk');
-  assert.deepEqual(sdk.logical, native.logical);
-  assert.deepEqual(sdk.progress, native.progress);
-  const alternate = await cross('cli', {preferLocal: true});
-  assert.deepEqual(alternate.logical, native.logical);
-  assert.notEqual(alternate.progress.find(task => task.task === 3)?.site,
-    native.progress.find(task => task.task === 3)?.site, 'The competing cost changes the selected FILTER site');
+  const samples = [];
+  for (const observedRows of [3, 9]) {
+    const native = await cross('cli', {observedRows});
+    const sdk = await cross('sdk', {observedRows});
+    assert.deepEqual(sdk.logical, native.logical);
+    assert.deepEqual(sdk.progress, native.progress);
+    samples.push({native, sdk});
+  }
+  const [small, large] = samples;
+  assert.equal(small.native.logical.answer, large.native.logical.answer);
+  assert.notEqual(small.native.logical.earlier, large.native.logical.earlier);
+  assert.notEqual(small.native.progress.find(task => task.task === 3)?.site,
+    large.native.progress.find(task => task.task === 3)?.site,
+    'The same installed rates select a different FILTER site after observing more Source rows');
   for (const producer of ['cli', 'sdk'] as const) {
     await checkRepeatedAcquisitions(producer, 2);
     await checkRepeatedAcquisitions(producer, 1);
     await checkFailedAcquisition(producer);
   }
-  return {native, sdk, sourceAttemptLimit: {cli: true, sdk: true}};
+  return {duckdb: samples, sourceAttemptLimit: {cli: true, sdk: true}};
 }
 
 async function checkFileSources() {
