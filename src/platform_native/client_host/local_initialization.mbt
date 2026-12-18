@@ -3,6 +3,7 @@
 /// Original signing material, if present, is consumed by the same Write.
 pub(all) enum NativeLocalJournalInitialization {
   SharedGenesis
+  ConfiguredHttpsGenesis(String, String, String)
   WithOperationCustody
 }
 
@@ -19,7 +20,7 @@ fn initialize_native_local_client_custody(
   canonical_queries~ : NativeLocalJournalReadQueries? = None,
   adoption_marker~ : Bytes? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  if initialization is SharedGenesis && initial_signing is Some(_) {
+  if !(initialization is WithOperationCustody) && initial_signing is Some(_) {
     return Err(InvalidInput)
   }
   let adoption = adoption_marker.unwrap_or(first.exact_row().row.body)

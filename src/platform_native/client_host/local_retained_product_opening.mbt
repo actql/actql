@@ -28,6 +28,7 @@ struct NativeLocalRetainedProductOpening {
   mut db : @sqlite.Database?
   mut db_failure : @sqlite.NativeSqliteOpenFailure?
   mut settings : (Bytes, @host.ClientLocalRetainedProductSettings, String)?
+  mut configured_https_product : NativeLocalProductConfigurationCapture?
   mut operator_host : NativeLocalOperatorHostCapture?
   mut operator_settings : (LocalHostSettings, String, String)?
   mut operator_source : NativeLocalSourceInstallation?
@@ -64,6 +65,7 @@ pub fn prepare_native_local_retained_product_opening(
     db: None,
     db_failure: None,
     settings: None,
+    configured_https_product: None,
     operator_host: None,
     operator_settings: None,
     operator_source: None,
@@ -910,6 +912,14 @@ pub fn NativeLocalRetainedProductOpening::close(
         }
         Ok(())
       },
+      cleanup=true,
+    )
+  })
+  .bind(_ => {
+    guard self.configured_https_product is Some(product) else { return Ok(()) }
+    self.resources.stage(
+      @arena.HostRead,
+      () => product.close().map(_ => self.configured_https_product = None),
       cleanup=true,
     )
   })

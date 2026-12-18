@@ -402,8 +402,7 @@ fn NativeLocalJournalCapture::observe_configured_https_subject(
     self.original_resources is Some(resources) else {
     return Err(RunReadUnavailable)
   }
-  guard host.session.retained_product is Some(opening) &&
-    opening.configured_https_policy is Some(policy) else {
+  guard host.configured_https_policy is Some(policy) else {
     return Err(RunReadDenied)
   }
   let account_id = host.session.configuration.account_id()

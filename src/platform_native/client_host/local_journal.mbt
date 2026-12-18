@@ -15,6 +15,7 @@ struct NativeLocalHostConnection {
   mut worker_provisioning_attempt : NativeLocalWorkerProvisioningAttempt?
   mut reviewer_signing_attempt : NativeLocalInitialResolutionSigning?
   mut host_attestation_signing_attempt : NativeLocalInitialHostAttestationSigning?
+  configured_https_policy : @host.ClientLocalNodeValuesInstalledPolicy?
   mut packaged_runtime : NativeLocalRuntimeBinding?
   mut closed : Bool
   mut database_closed : Bool
@@ -315,6 +316,7 @@ fn NativeLocalAdoptionSession::bind_journal(
     closed: false,
     database_closed: false,
     session_closed: false,
+    configured_https_policy: None,
     packaged_runtime: None,
     worker_provisioning_attempt: None,
     reviewer_signing_attempt: None,

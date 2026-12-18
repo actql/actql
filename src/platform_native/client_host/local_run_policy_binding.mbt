@@ -280,11 +280,7 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     }
   }
   let text = @utf8.decode(files[0].body) catch { _ => return Err(Encoding) }
-  let https_originals = https_authority.bind(_ => {
-    self.session.retained_product.bind(opening => {
-      opening.configured_https_policy
-    })
-  })
+  let https_originals = https_authority.bind(_ => self.configured_https_policy)
   let profile = if https_originals is Some(selected) {
     selected.saved_policy().0
   } else {

@@ -107,6 +107,7 @@ fn open_installed_local_runtime(
   crypto : @local_crypto.LocalCryptoPrimitives,
   journal_open : @installed_host.NativeLocalJournalOpen,
   configured_https : InstalledLocalConfiguredHttps?,
+  initialize_https~ : (String, String, String)? = None,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   let crypto = match @local_crypto.bind_local_crypto(crypto) {
     Ok(library) => library
@@ -151,7 +152,8 @@ fn open_installed_local_runtime(
       return Err(CleanupPending(capture(read), Read(primary), Read(cleanup)))
   }
   let original = capture(read)
-  match original.open(selection, journal_open, configured_https) {
+  match
+    original.open(selection, journal_open, configured_https, initialize_https~) {
     Ok(_) => Ok(original)
     Err(primary) =>
       match client_close_installed_local_runtime(original) {
@@ -167,6 +169,7 @@ fn InstalledLocalRuntime::open(
   selection : InstalledLocalRuntimeSelection,
   journal_open : @installed_host.NativeLocalJournalOpen,
   https : InstalledLocalConfiguredHttps?,
+  initialize_https~ : (String, String, String)? = None,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   guard self.read.originals() is Some((host, read, pair)) else {
     return Err(Runtime(OriginalReadUnavailable))
@@ -201,6 +204,37 @@ fn InstalledLocalRuntime::open(
     shared=true,
   )
   self.retained = Some(retained)
+  if initialize_https is Some((parent, name, at)) {
+    guard https is Some(https) else { return Err(Adoption(InvalidInput)) }
+    let scope = @host.client_configured_host_scope_cid(
+      selection.state_parent,
+      https.principal,
+      https.capacity_policy_cid,
+      https.lookup_policy_cid,
+    )
+    return retained
+      .open_initial_configured_https_journal(
+        parent,
+        name,
+        https.principal,
+        https.connection,
+        scope,
+        https.account_wire,
+        at,
+        https.ttl_ms,
+        https.max_records,
+        https.max_snapshot_bytes,
+        https.max_retained_intent_bytes,
+        self.root_primitives.read_effective_account,
+        adoption => self.adoption = Some(adoption),
+      )
+      .map(result => {
+        let (journal, policy) = result
+        self.journal = Some(journal)
+        self.configured_https_policy = Some(policy)
+      })
+      .map_err(issue => Journal(issue))
+  }
   let observed = match https {
     None => retained.observe().map(_ => None)
     Some(https) => {
@@ -391,6 +425,41 @@ pub fn client_open_installed_configured_https(
 }
 
 ///|
+/// Initialize the configured installation through the adopted Host's
+/// existing Product capture, with the same opener used for restoration.
+#export_name("clientInitializeInstalledConfiguredHttps")
+pub fn client_initialize_installed_configured_https(
+  root : String,
+  artifact : String,
+  installation_parent : String,
+  installation_name : String,
+  configured : InstalledLocalConfiguredHttps,
+  options : InstalledLocalOptionsSelection,
+  filesystem : @local_filesystem.LocalRootPrimitives,
+  crypto : @local_crypto.LocalCryptoPrimitives,
+  journal_open : @installed_host.NativeLocalJournalOpen,
+  now : Double,
+) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
+  guard options.profile is AdoptedInstallation &&
+    options.source_profile is None &&
+    @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
+    return Err(Refused(Adoption(UninstalledBootstrapProfile)))
+  }
+  open_installed_local_packaged_sdk(
+    root,
+    artifact,
+    installation_parent + "/" + installation_name,
+    "",
+    options,
+    filesystem,
+    crypto,
+    journal_open,
+    Some(configured),
+    initialize_https=Some((installation_parent, installation_name, at)),
+  )
+}
+
+///|
 #export_name("clientInstalledConfiguredHttpsScope")
 pub fn client_installed_configured_https_scope(
   original : InstalledLocalRuntime,
@@ -413,6 +482,7 @@ fn open_installed_local_packaged_sdk(
   crypto : @local_crypto.LocalCryptoPrimitives,
   journal_open : @installed_host.NativeLocalJournalOpen,
   configured : InstalledLocalConfiguredHttps?,
+  initialize_https~ : (String, String, String)? = None,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   let metadata = @json.parse(artifact) catch {
     _ => return Err(Refused(Runtime(InvalidManifest)))
@@ -473,6 +543,7 @@ fn open_installed_local_packaged_sdk(
     crypto,
     journal_open,
     configured,
+    initialize_https~,
   )
 }
 

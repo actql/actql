@@ -356,6 +356,24 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
   let database_path = self.session.state_path +
     "/" +
     self.session.journal_filename()
+  let configured_https_policy = match self.session.initialization {
+    ConfiguredHttpsGenesis(principal, connection, scope) => {
+      guard first else { return Err(CustodyLost) }
+      match
+        original.stage(@arena.HostRead, () => {
+          self.session.select_initial_configured_https_policy(
+            principal, connection, scope, adoption_body,
+          )
+        }) {
+        Ok(policy) => Some(policy)
+        Err(issue) => return Err(issue)
+      }
+    }
+    SharedGenesis | WithOperationCustody =>
+      self.session.retained_product.bind(opening => {
+        opening.configured_https_policy
+      })
+  }
   let database = if self.session.retained_product is Some(retained) {
     guard !first &&
       canonical &&
@@ -465,6 +483,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     closed: false,
     database_closed: false,
     session_closed: false,
+    configured_https_policy,
     packaged_runtime: None,
     worker_provisioning_attempt: None,
     reviewer_signing_attempt: None,

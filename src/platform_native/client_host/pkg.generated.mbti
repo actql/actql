@@ -1992,6 +1992,7 @@ pub fn NativeLocalJournalCaptureReply::original_capture(Self) -> NativeLocalJour
 
 pub(all) enum NativeLocalJournalInitialization {
   SharedGenesis
+  ConfiguredHttpsGenesis(String, String, String)
   WithOperationCustody
 }
 
@@ -2450,6 +2451,7 @@ pub fn NativeLocalRetainedProductOpening::matches_sdk_source_profile(Self, Strin
 pub fn NativeLocalRetainedProductOpening::metadata_retained(Self) -> Int64
 pub fn NativeLocalRetainedProductOpening::observe(Self) -> Result[@run_publication_host.ClientLocalRetainedProductSettings, NativeLocalAdoptionIssue]
 pub fn NativeLocalRetainedProductOpening::observe_configured_https_policy(Self, String, String, String, Bytes) -> Result[@run_publication_host.ClientLocalNodeValuesInstalledPolicy, NativeLocalAdoptionIssue]
+pub fn NativeLocalRetainedProductOpening::open_initial_configured_https_journal(Self, String, String, String, String, String, Bytes, String, Double, Int32, Int64, Int64, (Bytes) -> Int32, (NativeLocalAdoptionCapture) -> Unit) -> Result[(NativeLocalJournalCapture, @run_publication_host.ClientLocalNodeValuesInstalledPolicy), NativeLocalAdoptionCaptureIssue]
 pub fn NativeLocalRetainedProductOpening::open_sdk_journal(Self, (Bytes) -> Int32, (NativeLocalAdoptionCapture) -> Unit, operator_home? : String, require_mock? : Bool, model_http_limits? : @check_environment.Limits?, configured_https? : NativeLocalConfiguredHttpsJournalSelection?) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue]
 pub fn NativeLocalRetainedProductOpening::operator_model_http_installations(Self) -> ArrayView[LocalModelHttpInstallationSettings]?
 pub fn NativeLocalRetainedProductOpening::operator_registered_model_installations(Self) -> ArrayView[LocalRegisteredModelInstallationSettings]?
