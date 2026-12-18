@@ -75,13 +75,16 @@ try {
       assert.equal(observed.kind, 'ready');
       assert.deepEqual(observed.admission.ref, JSON.parse(await readFile(reference, 'utf8')));
     }
-  } else if (action === 'failed-run-status') {
-    const observed = await client.lookupSubmission(JSON.parse(await readFile(submission, 'utf8')));
+  } else if (action === 'failed-run-status' || action === 'resubmit-failed') {
+    const submissionRef = JSON.parse(await readFile(submission, 'utf8'));
+    const observed = await client.lookupSubmission(submissionRef);
     assert.equal(observed.kind, 'ready');
-    const execution = await client.attach(observed.admission.ref);
+    const execution = action === 'resubmit-failed'
+      ? await client.startSource(await readFile(input, 'utf8'), {format: 'json', submissionRef})
+      : await client.attach(observed.admission.ref);
     assert.deepEqual(execution.ref, observed.admission.ref);
     assert.equal((await execution.status()).status, 'failed');
-    console.log(JSON.stringify(observed.admission.ref));
+    console.log(JSON.stringify(execution.ref));
   } else {
     const ref = JSON.parse(await readFile(reference, 'utf8'));
     const execution = await client.attach(ref);
@@ -374,15 +377,25 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = fals
   assert.notEqual(observed.pid, submitPid);
   const ref: RunReference = JSON.parse(observed.stdout);
   assert.match(ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
-  const database = new DatabaseSync(journal, {readOnly: true});
-  try {
-    const records = database.prepare('SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = ?');
-    assert.equal(records.all('public_index').length, 0);
-    assert.equal(records.all('committed_result').length, 0);
-    const runs = records.all('client_runs');
-    assert.equal(runs.length, 1);
-    assert.equal(JSON.parse(String(runs[0].wire)).physical_start_claimed, true);
-  } finally { database.close(); }
+  function failedOriginal() {
+    const database = new DatabaseSync(journal, {readOnly: true});
+    try {
+      const records = database.prepare('SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = ?');
+      assert.equal(records.all('public_index').length, 0);
+      assert.equal(records.all('committed_result').length, 0);
+      const runs = records.all('client_runs');
+      assert.equal(runs.length, 1);
+      const original = String(runs[0].wire);
+      assert.equal(JSON.parse(original).physical_start_claimed, true);
+      return original;
+    } finally { database.close(); }
+  }
+  const original = failedOriginal();
+  for (const path of sourceFiles) await rename(path + '.withheld', path);
+  const replayed = sdkCall('resubmit-failed');
+  assert.notEqual(replayed.pid, observed.pid);
+  assert.deepEqual(JSON.parse(replayed.stdout), ref);
+  assert.equal(failedOriginal(), original);
 }
 
 async function checkDuckDBSources() {
