@@ -49,6 +49,25 @@ fn Database::insert_in_scope(
 }
 
 ///|
+/// Advance the exact original row to the revision selected by the shared
+/// Journal plan. This never begins or acknowledges the caller's Write.
+pub fn Database::replace_pinned_journal_exact_record(
+  self : Self,
+  replacement : @host.ClientJournalPhysicalExactReplacement,
+) -> Result[Unit, NativeSqliteIssue] {
+  guard self is Pinned(journal) else { return Err(UnsupportedTarget) }
+  guard valid_name(@utf8.encode(replacement.original.namespace_name)) &&
+    valid_name(@utf8.encode(replacement.original.row.key)) else {
+    return Err(InvalidName)
+  }
+  if journal.fenced {
+    return Err(Physical("Local Journal transaction is fenced"))
+  }
+  journal.note_mutation_attempt()
+  (journal.connection.replace_exact_record)(replacement, journal.max_body_bytes)
+}
+
+///|
 pub fn Database::compare_exchange(
   self : Database,
   scope : String,

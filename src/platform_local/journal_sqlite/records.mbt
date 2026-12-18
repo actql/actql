@@ -196,6 +196,47 @@ pub fn LocalJournalSqlite::mutate_record(
       parameters.push(@sqlite.Blob(body))
     }
   }
+  self.execute_record_mutation(sql, parameters, mutation)
+}
+
+///|
+/// Stage one counted successor in the enclosing Write. Bind the original
+/// body in the UPDATE so a stale witness cannot be replaced at the same revision.
+fn LocalJournalSqlite::replace_exact_record(
+  self : Self,
+  replacement : @host.ClientJournalPhysicalExactReplacement,
+  max_body_bytes : Int64,
+) -> Result[Unit, LocalJournalSqliteIssue] {
+  guard self.in_write else { return Err(WriteUnavailable) }
+  let { original: { namespace_name, row, }, revision, body, } = replacement
+  guard revision > row.revision else { return Err(OriginalChanged) }
+  let mutation : @batch.RecordMutation = ReplaceRecord(row.revision)
+  if mutation.admit(max_body_bytes, body.length().to_int64()) is Err(issue) {
+    return Err(MutationRefused(issue))
+  }
+  self
+  .execute_record_mutation(
+    "UPDATE actql_records SET revision = ?3, body = ?4 WHERE namespace = ?1 AND record_key = ?2 AND revision = ?5 AND body = ?6",
+    [
+      journal_text(namespace_name),
+      journal_text(row.key),
+      @sqlite.Int64(revision),
+      @sqlite.Blob(body),
+      @sqlite.Int64(row.revision),
+      @sqlite.Blob(row.body),
+    ],
+    mutation,
+  )
+  .map(_ => ())
+}
+
+///|
+fn LocalJournalSqlite::execute_record_mutation(
+  self : Self,
+  sql : String,
+  parameters : Array[@sqlite.SqlValue],
+  mutation : @batch.RecordMutation,
+) -> Result[Int64, LocalJournalSqliteIssue] {
   self.with_statement(sql, parameters, statement => {
     let issued = statement.execute()
     let status = if issued { 101 } else { self.database.extended_errcode() }

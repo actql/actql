@@ -373,6 +373,10 @@ pub(all) struct NativeLocalJournalConnection {
     Bytes,
     Int64,
   ) -> Result[Int64, NativeSqliteIssue]
+  replace_exact_record : (@host.ClientJournalPhysicalExactReplacement, Int64) -> Result[
+    Unit,
+    NativeSqliteIssue,
+  ]
   read_capacity : (@host.ClientJournalPhysicalKey) -> Result[
     @host.ClientJournalPhysicalCapacity?,
     NativeSqliteIssue,

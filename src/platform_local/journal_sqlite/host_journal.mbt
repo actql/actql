@@ -71,6 +71,11 @@ pub fn open_host_journal(
         .mutate_record(mutation, target, body, limit, single_statement=true)
         .map_err(pinned_sqlite_issue)
       },
+      replace_exact_record: (replacement, limit) => {
+        database
+        .replace_exact_record(replacement, limit)
+        .map_err(pinned_sqlite_issue)
+      },
       read_capacity: key => {
         database.read_capacity(key).map_err(pinned_sqlite_issue)
       },

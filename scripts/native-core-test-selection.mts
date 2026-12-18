@@ -146,6 +146,7 @@ const nativeCanonicalSavedPolicyReopenTests = new Set([
   'Native canonical Saved restores the exact accepted SDK policy across close and reopen',
   'Native canonical Saved preserves authorised Effect compiler evidence and finite policy',
   'Native canonical Journal reopens preparing intent and refuses a changed commit stop',
+  'Native canonical Journal commits response and counted witness in one Write',
 ]);
 
 const nativeFiniteEffectPolicyTestFile =

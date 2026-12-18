@@ -719,3 +719,104 @@ test "Native preparation refusal settles only the exact original preparing revis
     })
   })
 }
+
+///|
+test "Native canonical Journal commits response and counted witness in one Write" {
+  let retained = canonical_saved_policy_retained_phase()
+  with_canonical_saved_policy_resources(fixture => {
+    canonical_saved_policy_read(fixture, "effect-response-write", retained, capture => {
+      let commit = (plan : @host.ClientJournalPhysicalWritePlan) => {
+        compare_exchange_native_journal_plan(
+          write => write(capture),
+          plan,
+          () => Ok(()),
+          issue => issue,
+          _ => None,
+        )
+      }
+      let write = fn(
+        namespace_name : String,
+        key : String,
+        body : Bytes,
+      ) -> @host.ClientJournalPhysicalMutation {
+        { target: { namespace_name, key, }, expected_revision: None, body, }
+      }
+      let observe = (namespace_name, key) => {
+        capture
+        .with_original_journal_queries((_, queries) => {
+          Ok((queries.access().read)(namespace_name, key))
+        })
+        .unwrap()
+      }
+      let old : @host.ClientJournalPhysicalRow = {
+        key: "original",
+        revision: 0L,
+        body: b"original witness",
+      }
+      let namespace_name = "client_effect_custody"
+      let meta = "client_effect_response_meta"
+      let bodies = "client_effect_response_bytes"
+      if retained {
+        let witness = observe(namespace_name, old.key).unwrap()
+        assert_eq(witness.revision, 2L)
+        assert_eq(witness.body, b"two responses witnessed")
+        assert_eq(observe(bodies, "payload").unwrap().revision, 0L)
+        assert_eq(observe(bodies, "payload").unwrap().body, b"rows")
+        assert_eq(observe(meta, "entry").unwrap().body, b"200")
+        return
+      }
+      assert_true(
+        commit({
+          guards: [],
+          mutations: [
+            write(namespace_name, old.key, old.body),
+            write(meta, "occupied", b"preexisting"),
+          ],
+          exact_replacement: None,
+        })
+        is @host.Committed(_),
+      )
+      let replacement : @host.ClientJournalPhysicalExactReplacement = {
+        original: { namespace_name, row: old, },
+        revision: 2L,
+        body: b"two responses witnessed",
+      }
+      let response : @host.ClientJournalPhysicalWritePlan = {
+        guards: [],
+        mutations: [
+          write(bodies, "payload", b"rows"),
+          write(meta, "entry", b"200"),
+        ],
+        exact_replacement: Some(replacement),
+      }
+      let untrusted = {
+        ..replacement,
+        original: { namespace_name, row: { ..old, body: b"wrong witness", }, },
+      }
+      assert_true(
+        commit({ ..response, exact_replacement: Some(untrusted), })
+        is @host.Conflict(_),
+      )
+      assert_true(
+        commit({
+          ..response,
+          mutations: [response.mutations[0], write(meta, "occupied", b"new")],
+        })
+        is @host.Conflict(_),
+      )
+      let witness = observe(namespace_name, old.key).unwrap()
+      assert_eq(witness.revision, old.revision)
+      assert_eq(witness.body, old.body)
+      assert_true(observe(bodies, "payload") is Err(@sqlite.NotFound))
+      assert_eq(observe(meta, "occupied").unwrap().body, b"preexisting")
+      assert_true(commit(response) is @host.Committed(_))
+      assert_true(commit(response) is @host.Conflict(_))
+      let witness = observe(namespace_name, old.key).unwrap()
+      assert_eq(witness.revision, 2L)
+      assert_eq(witness.body, replacement.body)
+      assert_eq(observe(bodies, "payload").unwrap().revision, 0L)
+      assert_eq(observe(bodies, "payload").unwrap().body, b"rows")
+      assert_eq(observe(meta, "entry").unwrap().body, b"200")
+    })
+  })
+}
