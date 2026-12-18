@@ -805,6 +805,21 @@ test('registered interruptions distinguish response loss from accepted cancellat
   }
 });
 
+test('registered startup refusals leave the adopted Journal and the rejected path untouched', () => {
+  for (const [phase, rejected] of [['registered-invalid', 'InvalidInstalledModelSdkInstallation'],
+    ['registered-too-late', 'InitialControlSdkImageUnavailable']]) {
+    const observation = {phase, rejected, startupRefused: true, registrations: 0, calls: 0,
+      peerTcpAccepts: 0, peerTlsHandshakes: 0, adoptedStateIntact: true, rejectedStateAbsent: true, aliveScopedFD0: true,
+      ...(phase === 'registered-invalid' ? {defaultOpened: true, firstCloseReturned: true} : {})};
+    const check = (value: Observation) => checkPackedProviderObservation({caseId: phase, phase, pid: 21, observation: value});
+    check(observation);
+    for (const wrong of [{registrations: 1}, {rejected: 'UnrelatedRefusal'}, {adoptedStateIntact: false},
+      {rejectedStateAbsent: false}, {aliveScopedFD0: false}, {peerTcpAccepts: 1}, {peerTlsHandshakes: 1}]) {
+      assert.throws(() => check({...observation, ...wrong}), {code: 'ERR_ASSERTION'});
+    }
+  }
+});
+
 test('adopted registered credential mismatches refuse before any credential or Model entry', () => {
   for (const phase of ['registered-credential-reference', 'registered-credential-header']) {
     const observation = {phase, rejected: 'RegisteredSdkCredentialMismatch', credentialReads: 0,

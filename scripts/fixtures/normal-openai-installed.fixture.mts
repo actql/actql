@@ -72,6 +72,8 @@ assert(!directUnknown || directHttp);
 const directPeerHost = directResponseLoss ? '127.0.0.1' : 'localhost';
 const missingKey = phase === 'missing-key';
 const credentialMismatch = phase.startsWith('registered-credential-');
+const startupRefusal = phase === 'registered-invalid' || phase === 'registered-too-late';
+const adoptedState = phase === 'registered-too-late' ? '.initial-state' : '.state';
 const bindingRefusal = phase === 'registered-foreign-model' || phase === 'registered-missing-routes';
 const responsesOverLimit = phase === 'registered-openai-responses-over-limit';
 const modules = resolve(realpathSync(process.cwd()), 'node_modules');
@@ -227,7 +229,7 @@ if (adoptedRegistered) {
   assert(sourceSha);
   assert(['registered-project', 'registered-anthropic', 'registered-google', 'registered-mixed', 'registered-mistral',
     'registered-openai-responses', 'registered-external', 'registered-external-double', 'cold'].includes(phase) ||
-    failedAnswer !== undefined || credentialMismatch);
+    failedAnswer !== undefined || credentialMismatch || startupRefusal);
 }
 const deniedAlias = 'fixture-unsupported';
 const {credentialReference} = selectedRoute;
@@ -282,45 +284,6 @@ if (!directHttp) {
   }
 }
 const modelSdkRegistrations = Object.freeze(originals) as unknown as readonly Registration[];
-if (phase === 'registered-invalid') {
-  const original = modelSdkRegistrations[0];
-  const sdk = Object.freeze({...original.sdk, cid: 'sha256:' + '0'.repeat(64)});
-  assert.notEqual(sdk.cid, original.sdk.cid);
-  const invalid = Object.freeze([Object.freeze({...original, sdk})]) as readonly Registration[];
-  const initialRegisterHooks = registerHooks;
-  let registrations = 0;
-  await writeFile('actql.config.json', '{"version":"actql-config/0.1"}', {flag: 'wx', mode: 0o600});
-  await assert.rejects(open({stateDir: '.rejected-state', installation: {modelSdkRegistrations: invalid,
-    llm: {transport() {registrations++; return [];}}}}), {code: 'InvalidInstalledModelSdkInstallation'});
-  assert.equal(registrations, 0);
-  assert.equal(registerHooks, initialRegisterHooks);
-  await assert.rejects(access('.rejected-state'), {code: 'ENOENT'});
-  const client = await open({stateDir: '.state'});
-  await client.close();
-  assert.equal(observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0, true);
-  await assertPublicationOwnerAvailable();
-  console.log(JSON.stringify({phase, startupRefused: true, registrations, calls: 0,
-    defaultOpened: true, firstCloseReturned: true, aliveScopedFD0: true}));
-  process.exit(0);
-}
-if (phase === 'registered-too-late') {
-  // The first ordinary Host makes the actual selection and closes the loader.
-  // A distinct genuine file in the verified SDK graph is too late afterward.
-  const initial = await open({stateDir: '.initial-state', installation: {modelSdkRegistrations}});
-  await initial.close();
-  const original = modelSdkRegistrations[0];
-  const sdkEntry = createRequire(new URL(providerModule!)).resolve('@ai-sdk/openai/internal');
-  const sdk = Object.freeze({...original.sdk, path: 'dist/internal/index.js',
-    cid: 'sha256:' + createHash('sha256').update(await readFile(sdkEntry)).digest('hex')});
-  const late = Object.freeze([Object.freeze({...original, sdk})]) as readonly Registration[];
-  let registrations = 0;
-  await assert.rejects(open({stateDir: '.state', installation: {modelSdkRegistrations: late,
-    llm: {transport() {registrations++; return [];}}}}), {code: 'InitialControlSdkImageUnavailable'});
-  assert.equal(registrations, 0);
-  await assert.rejects(access('.state'), {code: 'ENOENT'});
-  process.stdout.write(JSON.stringify({phase, startupRefused: true, registrations, calls: 0}) + '\n');
-  process.exit(0);
-}
 const maxCalls = directHttp || usageMode === 'reported' || mixed || failedAnswer !== undefined || interruption !== undefined ? 1n : 2n;
 const taskCount = capabilities ? 2 : !directHttp && !missingKey && usageMode === undefined && !unknown &&
   outcomeFailure === undefined ? 2 : 1;
@@ -590,7 +553,7 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
 });
 let externalTcp = 0;
 if (externalDuplicate) server.on('connection', () => {externalTcp++;});
-if (directHttp) {
+if (directHttp || startupRefusal) {
   server.on('connection', socket => {
     peerTcpAccepts++;
     socket.once('close', () => {peerSocketCloses++;});
@@ -800,8 +763,60 @@ if (adoptedRegistered && fresh) {
   const provisionPlan = resolve('registered-project.fixture.json');
   await writeFile(provisionPlan, JSON.stringify({tasks, resultNames: mixed ? mixedCases.map(item => item.stage) : ['answer'],
     handling: fixtureHandling}), {mode: 0o600, flag: 'wx'});
-  execFileSync(process.execPath, [adoptedProvisioner!, resolve('.state'), resolve('provider.crt'), sourceSha!, provisionPlan],
+  execFileSync(process.execPath, [adoptedProvisioner!, resolve(adoptedState), resolve('provider.crt'), sourceSha!, provisionPlan],
     {timeout: 30000, stdio: 'pipe'});
+}
+
+if (startupRefusal) {
+  const logicalJournal = () => {
+    const original = new DatabaseSync(resolve(adoptedState, 'state/client.sqlite3'), {readOnly: true});
+    try {
+      return original.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+        ORDER BY namespace, record_key`).all();
+    } finally {original.close();}
+  };
+  const tooLate = phase === 'registered-too-late';
+  try {
+    if (tooLate) {
+      // Seal the real package selections with the verified original callback.
+      const initial = await open({...openOptions, stateDir: adoptedState});
+      await initial.close();
+    }
+    const original = modelSdkRegistrations[0];
+    const sdk = tooLate ? Object.freeze({...original.sdk, path: 'dist/internal/index.js',
+      cid: 'sha256:' + createHash('sha256').update(await readFile(
+        createRequire(new URL(providerModule!)).resolve('@ai-sdk/openai/internal'))).digest('hex')})
+      : Object.freeze({...original.sdk, cid: 'sha256:' + '0'.repeat(64)});
+    assert.notEqual(sdk.cid, original.sdk.cid);
+    const displaced = Object.freeze([Object.freeze({...original, sdk})]) as readonly Registration[];
+    const rejectedState = tooLate ? '.state' : '.rejected-state';
+    const rejected = tooLate ? 'InitialControlSdkImageUnavailable' : 'InvalidInstalledModelSdkInstallation';
+    const originalRecords = logicalJournal();
+    assert(originalRecords.length > 0);
+    const initialRegisterHooks = registerHooks;
+    let registrations = 0;
+    await assert.rejects(open({stateDir: rejectedState, installation: {modelSdkRegistrations: displaced,
+      llm: {transport() {registrations++; return [];}}}}), {code: rejected});
+    assert.equal(registrations, 0);
+    assert.equal(registerHooks, initialRegisterHooks);
+    await assert.rejects(access(rejectedState), {code: 'ENOENT'});
+    assert.deepEqual(logicalJournal(), originalRecords);
+    if (!tooLate) {
+      const client = await open({stateDir: adoptedState});
+      await client.close();
+      await assertPublicationOwnerAvailable();
+    }
+    assert.equal(observeOwnScopedStateFds([resolve(adoptedState)]).scopedStateFd0, true);
+    assert.deepEqual([calls, peerTcpAccepts, peerTlsHandshakes], [0, 0, 0]);
+    console.log(JSON.stringify({phase, rejected, startupRefused: true, registrations, calls,
+      peerTcpAccepts, peerTlsHandshakes,
+      adoptedStateIntact: true, rejectedStateAbsent: true, aliveScopedFD0: true,
+      ...(!tooLate ? {defaultOpened: true, firstCloseReturned: true} : {})}));
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((finished, failed) => server.close(error => error ? failed(error) : finished()));
+  }
+  process.exit(0);
 }
 
 async function checkRegisteredProgram(client: Client, selected: Parameters<Client['check']>[0]) {

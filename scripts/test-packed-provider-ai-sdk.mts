@@ -82,8 +82,9 @@ const registeredBindingRefusals: Readonly<Record<string, {rejected: string; bind
   'registered-missing-routes': {rejected: 'InvalidInstalledModelSdkInstallation'},
 });
 const registeredCredentialRefusals = Object.freeze(['registered-credential-reference', 'registered-credential-header']);
+const registeredStartupRefusals = Object.freeze(['registered-too-late', 'registered-invalid']);
 const registeredRefusalCases = Object.freeze([
-  'registered-too-late', 'registered-invalid',
+  ...registeredStartupRefusals,
   ...registeredCredentialRefusals,
   ...Object.keys(registeredBindingRefusals),
 ]);
@@ -293,13 +294,13 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       aliveScopedFD0: true, usageCaptures: 0});
     return;
   }
-  if (caseId === 'registered-invalid') {
+  if (registeredStartupRefusals.includes(caseId)) {
+    assert.equal(phase, caseId);
+    const tooLate = caseId === 'registered-too-late';
     assert.deepEqual(value, {phase, startupRefused: true, registrations: 0, calls: 0,
-      defaultOpened: true, firstCloseReturned: true, aliveScopedFD0: true});
-    return;
-  }
-  if (caseId === 'registered-too-late') {
-    assert.deepEqual(value, {phase, startupRefused: true, registrations: 0, calls: 0});
+      peerTcpAccepts: 0, peerTlsHandshakes: 0, rejected: tooLate ? 'InitialControlSdkImageUnavailable' : 'InvalidInstalledModelSdkInstallation',
+      adoptedStateIntact: true, rejectedStateAbsent: true, aliveScopedFD0: true,
+      ...(!tooLate ? {defaultOpened: true, firstCloseReturned: true} : {})});
     return;
   }
   assert.equal(value.firstCloseReturned, true); assert.equal(value.aliveScopedFD0, true);
@@ -696,7 +697,8 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
       const checkpoint = registeredCheckpointCases.includes(id);
       const adoptedDirect = isAdoptedDirectModelCase(id);
       const adoptedRegistered = registeredProviderCases.includes(id) || externalCases.includes(id) ||
-        id === registeredCheckpointCase || registeredCredentialRefusals.includes(id) || Object.hasOwn(registeredTerminalFailures, id);
+        id === registeredCheckpointCase || registeredCredentialRefusals.includes(id) || registeredStartupRefusals.includes(id) ||
+        Object.hasOwn(registeredTerminalFailures, id);
       const fixtureName = adoptedDirect ? 'adopted-direct-model.fixture.mjs'
         : checkpoint ? 'registered-model-checkpoint.fixture.mjs' : 'normal-openai-installed.fixture.mjs';
       await copyFile(join(repository, 'scripts/fixtures', fixtureName), join(prepared.consumer, 'fixture.mjs'));
