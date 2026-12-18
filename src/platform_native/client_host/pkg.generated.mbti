@@ -322,6 +322,8 @@ pub async fn native_local_status_saved_run(String, NativeLocalStatusPorts) -> Re
 
 pub fn native_local_submission_record_phase(NativeClientSubmittedIntentRecord) -> NativeLocalSubmissionRecordPhase
 
+pub fn native_mock_effect_file_request_wire(String, String, @json.Json, @json.Json, @json.Json, String, deleting? : Bool, inserting? : Bool) -> Result[String, @client_row_source_host.RowHostIssue]
+
 pub fn native_model_http_output_policies_match(NativeLocalJournalCapture, Array[NativeModelHttpInstallation], Array[@run_publication_host.ClientInferPlanGraph]) -> Bool
 
 pub fn native_model_plan_quantities(Array[@run_publication_host.ClientInferPlanGraph]) -> @physical_resources.QuantityAmounts?
@@ -447,6 +449,8 @@ pub fn retained_cancellation_reply(NativeRetainedCancellationRequest, @run_publi
 pub fn[I] retire_original_local_values_request_payload(@client_local_host.ClientInstalledManagedRun?, @client_local_host.ClientRequestPreparation[I]?) -> Result[Unit, NativeLocalValuesRequestCleanupIssue]
 
 pub fn return_native_client_submitted_request_body(NativeClientSubmittedRequestBody) -> Result[Bool, @physical_resources.PreparationCapacityIssue]
+
+pub fn saved_effect_file_outcome_wire(String, @canonical_json.CanonicalValue?, @client_row_source_host.RowPageLimits) -> String?
 
 pub fn select_native_local_source_inputs(@run_publication_host.PreparedClientProgram, NativeLocalResidentSourceSettingsOriginal?, NativeLocalDeclaredFileSources?, @run_publication_host.ClientLocalNormalization?, model_program? : @run_publication_host.PreparedClientProgram?) -> NativeLocalInstalledPureInputs?
 

@@ -713,39 +713,6 @@ fn LocalCommandPreparationOriginal::apply_saved_effect_files(
 }
 
 ///|
-// Pure prepared DATA only. The caller matches the SAME actual physical ACK
-// before recording it; this template grants no outcome or published Result.
-fn saved_effect_file_outcome_wire(
-  identity : String,
-  ordered_identity : @canonical.CanonicalValue?,
-  limits : @row_host.RowPageLimits,
-) -> String? {
-  try {
-    let writer = match ordered_identity {
-      None => @encode.writer(limits.max_bytes, 8, 3)
-      Some(@canonical.Array(_)) =>
-        @encode.writer(limits.max_bytes, limits.max_nodes, limits.max_depth)
-      _ => return None
-    }
-    @encode.begin_object(writer)
-    @encode.key(writer, "result")
-    @encode.begin_object(writer)
-    @encode.key(writer, "id")
-    match ordered_identity {
-      None => @encode.string_value(writer, identity)
-      Some(value) => @canonical.emit_value(value, writer)
-    }
-    @encode.end_object(writer)
-    @encode.key(writer, "state")
-    @encode.string_value(writer, "applied")
-    @encode.end_object(writer)
-    Some(@encode.finish(writer))
-  } catch {
-    _ => None
-  }
-}
-
-///|
 fn LocalCommandPreparationOriginal::close_saved_effect_file_children(
   self : Self,
 ) -> Result[Unit, LocalCommandPreparationIssue] {

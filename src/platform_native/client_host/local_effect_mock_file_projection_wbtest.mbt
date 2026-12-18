@@ -58,7 +58,7 @@ test "Native saved Mock outcomes retain the ordered file key as an array" {
     4096,
     data_keys=true,
   )
-  let limits : @row_host.RowPageLimits = {
+  let limits : @rows.RowPageLimits = {
     max_bytes: 4096,
     max_nodes: 64,
     max_depth: 8,

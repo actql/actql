@@ -766,7 +766,7 @@ fn LocalCommandPreparationOriginal::saved_effect_file_constructor_capacity(
         row_binding.limits.page.max_nodes,
         row_binding.limits.page.max_depth,
       ).unwrap_or_else(() => stop("LocalOriginalEffectTargetUnavailable"))
-      let outcome_template = saved_effect_file_outcome_wire(
+      let outcome_template = @local_host.saved_effect_file_outcome_wire(
         identity,
         if row_binding.provider.has_ordered_key() {
           target

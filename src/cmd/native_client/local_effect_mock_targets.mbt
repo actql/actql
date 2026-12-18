@@ -575,7 +575,7 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
         }
         // The original guard and before image reach Preview on this request.
         // The DELETE shape carries no requested field values.
-        let wire = native_mock_effect_file_request_wire(
+        let wire = @local_host.native_mock_effect_file_request_wire(
           installation.binding,
           installation.write.mapping.mapping_cid,
           target,
