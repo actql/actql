@@ -2,7 +2,7 @@
 /// The already checked preparation and the original installation's coordinates.
 /// The entrypoint supplies these from its own selected installation.
 pub(all) struct NativeLocalValuesRunSelection {
-  reference : NativeClientSubmissionReference
+  original : NativeClientSubmittedIntentRecord
   attempt : String
   preparation : NativeClientSubmittedPreparation
   request : @host.ClientRequestIdentity
@@ -28,7 +28,7 @@ pub(all) enum NativeLocalCompiledRunPolicy {
 
 ///|
 pub(all) struct NativeLocalCompiledRunSelection {
-  reference : NativeClientSubmissionReference
+  original : NativeClientSubmittedIntentRecord
   preparation : NativeClientSubmittedPreparation
   request : @host.ClientRequestIdentity
   namespace_id : String
@@ -44,7 +44,17 @@ pub(all) enum NativeLocalCompiledRunIssue {
   CompiledRunUnavailable
   ResultPolicyUnavailable
   DefinitionUnavailable
+  SourceInstallationCapacity(@resources.LedgerIssue)
+  SourcePreparationRefused((String, String))
+  SourceRefusalAuthority
+  SourceRefusalWrite(NativeLocalAdoptionIssue)
   Acceptance(NativeLocalAdoptionIssue)
+}
+
+///|
+pub(all) enum NativeLocalRunAdoptionIssue[Failure] {
+  CallbackFailed(Failure)
+  InstallationCapacity(@resources.LedgerIssue)
 }
 
 ///|
@@ -57,8 +67,9 @@ pub(all) struct NativeLocalCompiledRunPorts[Failure] {
   ]
   adopt : (NativeLocalValuesRunDefinition) -> Result[
     @local.ClientInstalledManagedRun?,
-    Failure,
+    NativeLocalRunAdoptionIssue[Failure],
   ]
+  selection_current : (() -> Bool)?
   refuse : (NativeLocalCompiledRunIssue) -> Failure
 }
 
@@ -86,7 +97,7 @@ pub(all) struct NativeLocalValuesRunPorts[Output, Failure] {
   ]
   adopt : (NativeLocalValuesRunDefinition) -> Result[
     @local.ClientInstalledManagedRun?,
-    Failure,
+    NativeLocalRunAdoptionIssue[Failure],
   ]
   observe : () -> Result[Output, Failure]
   selection_current : (() -> Bool)?
@@ -119,11 +130,12 @@ pub fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run
   (NativeLocalValuesRunDefinition, NativeClientSubmittedIntentRecord)?,
   Failure,
 ] {
+  let reference = selection.original.reference
   let scope = @host.client_request_authority_scope_cid(selection.request)
   let (retention, issued_at, until) = match
     self.prepare_local_compiled_run_in_original_read(
       policy,
-      selection.reference,
+      reference,
       selection.preparation,
       selection.request,
       ports.issue_time,
@@ -175,7 +187,7 @@ pub fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run
   guard @host.issue_client_compiled_run_definition(
       compiled,
       selection.namespace_id,
-      native_client_submission_request_id(selection.reference),
+      native_client_submission_request_id(reference),
       issued_at,
       until,
     )
@@ -189,12 +201,30 @@ pub fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run
   }
   let managed = match (ports.adopt)(run) {
     Ok(originals) => originals
-    Err(issue) => return Err(issue)
+    Err(CallbackFailed(issue)) => return Err(issue)
+    Err(InstallationCapacity(issue)) => {
+      guard native_local_source_installation_problem(issue) is Some(problem) else {
+        return Err((ports.refuse)(SourceInstallationCapacity(issue)))
+      }
+      if !ports.selection_current.map(check => check()).unwrap_or(true) {
+        return Err((ports.refuse)(SourceRefusalAuthority))
+      }
+      match
+        self.record_local_preparation_refusal_in_original_read(
+          policy,
+          selection.original,
+          problem,
+          ports.clock,
+        ) {
+        Ok(_) => return Err((ports.refuse)(SourcePreparationRefused(problem)))
+        Err(issue) => return Err((ports.refuse)(SourceRefusalWrite(issue)))
+      }
+    }
   }
   match
     self.accept_local_compiled_run_in_original_read(
       policy,
-      selection.reference,
+      reference,
       selection.preparation,
       selection.request,
       compiled,
@@ -253,7 +283,7 @@ fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_pure
       policy,
       prepared,
       {
-        reference: selection.reference,
+        original: selection.original,
         preparation: selection.preparation,
         request: selection.request,
         namespace_id: selection.namespace_id,
@@ -264,6 +294,7 @@ fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_pure
         issue_time: ports.issue_time,
         compile: ports.compile,
         adopt: ports.adopt,
+        selection_current: None,
         refuse: issue => (ports.refuse)(CompiledRun(issue)),
       },
     ) {
@@ -537,7 +568,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         operation,
         store,
         publisher,
-        selection.reference,
+        selection.original.reference,
         selection.result_payload_bytes,
         selection.attempt,
         authoring,

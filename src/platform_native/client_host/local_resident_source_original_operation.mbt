@@ -421,7 +421,7 @@ pub(all) enum NativeLocalResidentCaptureSelectionIssue {
 ///|
 /// A checked installation ceiling can refuse this original preparation without
 /// claiming a Run. Invalid or unconfirmed inputs are not durable refusals.
-pub fn native_local_source_installation_problem(
+fn native_local_source_installation_problem(
   issue : @resources.LedgerIssue,
 ) -> (String, String)? {
   match issue {

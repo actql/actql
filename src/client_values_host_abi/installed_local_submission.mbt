@@ -66,6 +66,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   SourceSave(@installed_host.NativeLocalSourceSavePreparationIssue)
   SourcePlan(@client.ClientRequestCapturePlanIssue)
   SourceInstallationCapacity(@resources.LedgerIssue)
+  SourcePreparationRefused((String, String))
   Publication(@installed_host.NativeClientValuesPublicationIssue)
   Commit(@local_publication.NativeRunPublicationIssue)
   Observation(@installed_host.NativeLocalObservedRunStateIssue)
@@ -831,7 +832,7 @@ async fn InstalledLocalSubmission::run_pure(
     }
     let (contracts, source_adoption, inputs) = prepared_inputs
     let selection : @installed_host.NativeLocalValuesRunSelection = {
-      reference,
+      original,
       attempt: submitted.attempt,
       preparation,
       request,
@@ -866,6 +867,13 @@ async fn InstalledLocalSubmission::run_pure(
           source_adoption.map(value => (prepared, value.0, value.1)),
         )
         .map(managed => source_adoption.map(_ => managed))
+        .map_err(issue => {
+          match issue {
+            SourceInstallationCapacity(original) =>
+              InstallationCapacity(original)
+            _ => CallbackFailed(issue)
+          }
+        })
       },
       observe: observe_accepted,
       selection_current: None,
@@ -923,7 +931,14 @@ async fn InstalledLocalSubmission::run_pure(
             match original {
               PolicyPreparation(issue)
               | ConfigurationPreparation(issue)
+              | SourceRefusalWrite(issue)
               | Acceptance(issue) => Journal(issue)
+              SourceInstallationCapacity(issue) =>
+                SourceInstallationCapacity(issue)
+              SourcePreparationRefused(problem) =>
+                SourcePreparationRefused(problem)
+              SourceRefusalAuthority =>
+                Journal(@installed_host.Journal(AuthorizationDenied))
               EffectCompilation
               | CompiledRunUnavailable
               | ResultPolicyUnavailable
@@ -943,32 +958,21 @@ async fn InstalledLocalSubmission::run_pure(
       host, policy, prepared, selection, ports, inputs,
     )
     match result {
-      Err(SourceInstallationCapacity(issue)) =>
-        journal
-        .record_local_source_refusal_in_original_read(policy, original, issue, () => {
-          @env.now().to_double()
-        })
-        .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-        .bind(recorded => {
-          if !recorded {
-            return result
-          }
-          installed_local_observe_accepted_reply(
-            journal,
-            policy,
-            submitted,
-            input,
-            installation.namespace_id,
-            scope,
-            @env.now().to_double(),
-            kind="recorded",
-          ).bind(reply => {
-            match reply {
-              Some(value) => Ok(value)
-              None => Err(PublicationUnavailable)
-            }
-          })
-        })
+      Err(SourcePreparationRefused(problem)) => {
+        let reference = @json.parse(
+          @installed_host.native_client_submission_reference_wire(
+            submitted.reference,
+          ),
+        ) catch {
+          _ => return Err(InvalidInput)
+        }
+        let outcome = installed_local_preparation_problem_outcome(
+          reference,
+          input.intent,
+          problem,
+        )
+        Ok(installed_local_submit_reply(submitted, "recorded", outcome))
+      }
       _ => result
     }
   } catch {

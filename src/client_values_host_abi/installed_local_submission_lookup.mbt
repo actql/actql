@@ -75,19 +75,34 @@ fn installed_local_preparation_failed_outcome(
   // A first-row refusal needs its separate attempt proof for disclosure.
   guard @installed_host.native_client_submitted_intent_revision(record) > 0L &&
     @installed_host.native_client_submitted_preparation_problem(record)
-    is Some((code, classification)) else {
+    is Some(problem) else {
     return Err("ClientHostFailure")
   }
-  let (code, classification) = @host.client_submission_problem_without_report(
-    code, classification,
+  Ok(
+    installed_local_preparation_problem_outcome(
+      ref_json,
+      @installed_host.native_client_submitted_intent(record),
+      problem,
+    ),
   )
-  let intent = @installed_host.native_client_submitted_intent(record)
-  Ok({
+}
+
+///|
+fn installed_local_preparation_problem_outcome(
+  reference : Json,
+  intent : @host.ClientSubmittedIntent,
+  problem : (String, String),
+) -> Json {
+  let (code, classification) = @host.client_submission_problem_without_report(
+    problem.0,
+    problem.1,
+  )
+  {
     "kind": "preparation_failed",
-    "submissionRef": ref_json,
+    "submissionRef": reference,
     "intentCid": @host.client_submitted_intent_cid(intent),
     "problem": { "code": code, "classification": classification },
-  })
+  }
 }
 
 ///|

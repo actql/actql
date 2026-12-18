@@ -32,6 +32,13 @@ fn local_compiled_run_failure(
       ClientStop("LocalCompiledRunNotReady")
     ResultPolicyUnavailable => ClientStop("LocalValuesResultPolicyNotAdmitted")
     DefinitionUnavailable => ClientStop("LocalRunDefinitionNotReady")
+    SourceInstallationCapacity(_) | SourcePreparationRefused(_) =>
+      ClientStop("LocalSourceCaptureCapacityUnavailable")
+    SourceRefusalAuthority => ClientStop("LocalSubmissionAuthorizationDenied")
+    SourceRefusalWrite(issue) => {
+      local_report_submission_failure(issue)
+      ClientStop("LocalSubmissionAcceptanceUnknown")
+    }
   }
 }
 
@@ -44,7 +51,6 @@ async fn local_run_pure(
   run : LocalRunInstallation,
   prepared : @run_host.PreparedClientProgram,
   request : @run_host.ClientRequestIdentity,
-  reference : @local_host.NativeClientSubmissionReference,
   original : @local_host.NativeClientSubmittedIntentRecord,
   attempt : String,
   observe : () -> String raise ClientStop,
@@ -67,7 +73,7 @@ async fn local_run_pure(
     policy,
     prepared,
     {
-      reference,
+      original,
       attempt,
       preparation: selection.preparation,
       request,
@@ -95,17 +101,7 @@ async fn local_run_pure(
               admitted.definition,
             )
             is Err(issue) {
-            if selection.capture.record_local_source_refusal_in_original_read(
-                policy,
-                original,
-                issue,
-                () => @env.now().to_double(),
-              )
-              is Err(problem_write) {
-              local_report_submission_failure(problem_write)
-              stop("LocalSubmissionAcceptanceUnknown")
-            }
-            stop("LocalSourceCaptureCapacityUnavailable")
+            return Err(InstallationCapacity(issue))
           }
           if source &&
             @run_host.client_compiled_run_serialization(admitted.compiled)
@@ -114,7 +110,7 @@ async fn local_run_pure(
           }
           Ok(if source { business.request_run } else { None })
         } catch {
-          ClientStop(_) as issue => Err(issue)
+          ClientStop(_) as issue => Err(CallbackFailed(issue))
         }
       },
       observe: () => {

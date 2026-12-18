@@ -384,8 +384,8 @@ async fn local_submission_start(
         local_terminal_serialization_occurrence(prepared) is None
       ) {
       return local_run_pure(
-        business, settings, sqlite, policy_binding, run, prepared, request, reference,
-        original, attempt, observe_original,
+        business, settings, sqlite, policy_binding, run, prepared, request, original,
+        attempt, observe_original,
       )
     }
     let result_policy : @local_host.NativeLocalCompiledRunPolicy = if source_free {
@@ -399,7 +399,7 @@ async fn local_submission_start(
         policy_binding,
         prepared,
         {
-          reference,
+          original,
           preparation,
           request,
           namespace_id: run.namespace_id,
@@ -408,6 +408,7 @@ async fn local_submission_start(
         {
           clock: () => @env.now().to_double(),
           issue_time: local_utc_now(),
+          selection_current: Some(current),
           compile: retention => {
             Ok(
               match model {
@@ -436,27 +437,7 @@ async fn local_submission_start(
                       issued.definition,
                     ) {
                     Ok(_) => ()
-                    Err(issue) => {
-                      if @local_host.native_local_source_installation_problem(
-                          issue,
-                        )
-                        is Some(problem) {
-                        if !current() {
-                          stop("LocalSubmissionAuthorizationDenied")
-                        }
-                        if capture.record_local_preparation_refusal_in_original_read(
-                            policy_binding,
-                            original,
-                            problem,
-                            () => @env.now().to_double(),
-                          )
-                          is Err(problem_write) {
-                          local_report_submission_failure(problem_write)
-                          stop("LocalSubmissionAcceptanceUnknown")
-                        }
-                      }
-                      stop("LocalSourceCaptureCapacityUnavailable")
-                    }
+                    Err(issue) => return Err(InstallationCapacity(issue))
                   }
               }
               if @run_host.client_compiled_run_serialization(issued.compiled)
@@ -471,7 +452,7 @@ async fn local_submission_start(
               }
               Ok(managed)
             } catch {
-              ClientStop(_) as issue => Err(issue)
+              ClientStop(_) as issue => Err(CallbackFailed(issue))
             }
           },
           refuse: issue => {

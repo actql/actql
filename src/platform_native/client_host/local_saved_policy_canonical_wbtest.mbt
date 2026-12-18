@@ -348,12 +348,11 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
         ) catch {
           _ => abort("Saved SDK test preparation unavailable")
         }
-        capture
-        .record_submitted_intent_in_original_read(
-          principal, connection, scope, reference, intent, 1001.0,
-        )
-        .unwrap()
-        |> ignore
+        let submitted = capture
+          .record_submitted_intent_in_original_read(
+            principal, connection, scope, reference, intent, 1001.0,
+          )
+          .unwrap()
         let binding = capture
           .bind_adopted_sdk_run_policy_in_original_read()
           .unwrap()
@@ -389,7 +388,7 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
             binding,
             prepared,
             {
-              reference,
+              original: submitted,
               preparation,
               request,
               namespace_id: "local",
@@ -400,6 +399,7 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
               issue_time: "unused",
               compile: _ => abort("Accepted Run must not compile"),
               adopt: _ => abort("Accepted Run must not acquire a new Request"),
+              selection_current: None,
               refuse: issue => issue,
             },
           )

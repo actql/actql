@@ -237,8 +237,6 @@ pub fn native_local_result_delivery_window_construction(Int32) -> (Int64, Int64,
 
 pub fn native_local_sdk_adoption_input(String, String, @run_publication_host.ClientLocalProductSDKSettings) -> NativeLocalExistingAdoptionInput
 
-pub fn native_local_source_installation_problem(@physical_resources.LedgerIssue) -> (String, String)?
-
 pub fn native_local_submission_record_phase(NativeClientSubmittedIntentRecord) -> NativeLocalSubmissionRecordPhase
 
 pub fn native_model_http_output_policies_match(NativeLocalJournalCapture, Array[NativeModelHttpInstallation], Array[@run_publication_host.ClientInferPlanGraph]) -> Bool
@@ -1189,6 +1187,10 @@ pub(all) enum NativeLocalCompiledRunIssue {
   CompiledRunUnavailable
   ResultPolicyUnavailable
   DefinitionUnavailable
+  SourceInstallationCapacity(@physical_resources.LedgerIssue)
+  SourcePreparationRefused((String, String))
+  SourceRefusalAuthority
+  SourceRefusalWrite(NativeLocalAdoptionIssue)
   Acceptance(NativeLocalAdoptionIssue)
 }
 
@@ -1202,7 +1204,8 @@ pub(all) struct NativeLocalCompiledRunPorts[Failure] {
   clock : () -> Double
   issue_time : String
   compile : (@actql/actql/run_publication.PublicationContract) -> Result[@run_publication_host.ClientRunCompilation, Failure]
-  adopt : (NativeLocalValuesRunDefinition) -> Result[@client_local_host.ClientInstalledManagedRun?, Failure]
+  adopt : (NativeLocalValuesRunDefinition) -> Result[@client_local_host.ClientInstalledManagedRun?, NativeLocalRunAdoptionIssue[Failure]]
+  selection_current : (() -> Bool)?
   refuse : (NativeLocalCompiledRunIssue) -> Failure
 }
 
@@ -1213,7 +1216,7 @@ pub(all) enum NativeLocalCompiledRunPreparation {
 }
 
 pub(all) struct NativeLocalCompiledRunSelection {
-  reference : NativeClientSubmissionReference
+  original : NativeClientSubmittedIntentRecord
   preparation : NativeClientSubmittedPreparation
   request : @run_publication_host.ClientRequestIdentity
   namespace_id : String
@@ -1510,7 +1513,6 @@ pub fn NativeLocalJournalCapture::read_model_http_configuration_in_original_read
 pub fn NativeLocalJournalCapture::read_saved_submission_original_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, Double) -> Result[Result[@run_publication_host.ClientSavedSubmissionSnapshot?, NativeClientRunJournalIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::record_checked_local_submission(Self, String, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientSubmittedIntent, () -> Double, selection_current? : (() -> Bool)?) -> Result[NativeClientSubmittedIntentRecord, NativeLocalSubmissionRecordIssue]
 pub fn NativeLocalJournalCapture::record_local_preparation_refusal_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmittedIntentRecord, (String, String), () -> Double) -> Result[Unit, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::record_local_source_refusal_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmittedIntentRecord, @physical_resources.LedgerIssue, () -> Double) -> Result[Bool, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::record_submitted_intent_in_original_read(Self, String, String, String, NativeClientSubmissionReference, @run_publication_host.ClientSubmittedIntent, Double) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::recover_expired_effect_review_in_original_read(Self, @publication_store.Store, String, Int64, NativeLocalCheckpointSelection) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::recover_unselected_expired_effect_reviews_in_original_read(Self, @publication_store.Store, String, Int64) -> Unit
@@ -1915,6 +1917,11 @@ type NativeLocalReviewerSigningGrantOperation
 pub fn NativeLocalReviewerSigningGrantOperation::adopt(Self, String, String) -> Result[NativeLocalReviewerSigningGrantAcknowledgement, NativeLocalReviewerSigningGrantIssue]
 pub fn NativeLocalReviewerSigningGrantOperation::operation_cid(Self) -> String
 
+pub(all) enum NativeLocalRunAdoptionIssue[Failure] {
+  CallbackFailed(Failure)
+  InstallationCapacity(@physical_resources.LedgerIssue)
+}
+
 type NativeLocalRunPolicyBinding
 pub fn NativeLocalRunPolicyBinding::accept_issued_submitted_run_policy(Self, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, String, Double) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue]
 pub fn NativeLocalRunPolicyBinding::accept_submitted_effect_values_run_policy(Self, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectIssuedNormalizationMaterials, String, Double) -> Result[NativeClientSubmittedIntentRecord, NativeClientSubmittedEffectMaterialsIssue]
@@ -2193,7 +2200,7 @@ pub(all) struct NativeLocalValuesRunPorts[Output, Failure] {
   issue_time : String
   publication_time : () -> String
   compile : (@actql/actql/run_publication.PublicationContract) -> Result[@run_publication_host.ClientRunCompilation, Failure]
-  adopt : (NativeLocalValuesRunDefinition) -> Result[@client_local_host.ClientInstalledManagedRun?, Failure]
+  adopt : (NativeLocalValuesRunDefinition) -> Result[@client_local_host.ClientInstalledManagedRun?, NativeLocalRunAdoptionIssue[Failure]]
   observe : () -> Result[Output, Failure]
   selection_current : (() -> Bool)?
   open_store : () -> Result[(NativeLocalStoreOperation, @publication_store.Store), Failure]
@@ -2205,7 +2212,7 @@ pub(all) struct NativeLocalValuesRunPorts[Output, Failure] {
 }
 
 pub(all) struct NativeLocalValuesRunSelection {
-  reference : NativeClientSubmissionReference
+  original : NativeClientSubmittedIntentRecord
   attempt : String
   preparation : NativeClientSubmittedPreparation
   request : @run_publication_host.ClientRequestIdentity

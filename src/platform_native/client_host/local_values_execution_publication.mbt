@@ -52,7 +52,8 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
 ) -> Result[NativeClientSavedRunState, E] noraise {
   let { compiled, definition, retention, } = run
-  let { reference, result_payload_bytes, attempt, request, .. } = selection
+  let { result_payload_bytes, attempt, request, .. } = selection
+  let reference = selection.original.reference
   let contexts = match
     publisher.original_values_result_contexts(
       compiled,
@@ -508,7 +509,7 @@ fn NativeLocalJournalCapture::publish_original_local_file(
     Ok(value) => value
     Err(issue) => return Err(Generation(issue))
   }
-  let terminal = publisher.atomic_values_terminal(selection.reference)
+  let terminal = publisher.atomic_values_terminal(selection.original.reference)
   retain(BusinessEntered(true))
   if operation.enter_business_from_original_read() is Err(issue) {
     return Err(BusinessEntry(issue))
@@ -560,7 +561,7 @@ fn NativeLocalJournalCapture::publish_original_local_file(
     run,
     operation,
     publisher,
-    selection.reference,
+    selection.original.reference,
     terminal,
     now,
     retain,
