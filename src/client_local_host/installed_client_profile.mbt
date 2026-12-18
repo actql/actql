@@ -31,9 +31,21 @@ pub fn installed_client_profile(
 /// used for Local computation. It does not grant a separate allocation.
 pub fn installed_local_result_read_limits(
   policy : ClientLocalResourcePolicy,
+  retained_bytes~ : Int64? = None,
+  execution_bytes~ : Int64? = None,
 ) -> Json? {
-  guard client_local_preparation_initial_limits(policy) is Some(limits) &&
-    client_local_materialized_row_ceiling(policy) is Some(rows) &&
+  guard client_local_preparation_initial_limits(
+      policy,
+      retained_bytes~,
+      execution_bytes~,
+    )
+    is Some(limits) &&
+    client_local_materialized_row_ceiling(
+      policy,
+      retained_bytes~,
+      execution_bytes~,
+    )
+    is Some(rows) &&
     rows > 0 else {
     return None
   }

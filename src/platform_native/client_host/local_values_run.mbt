@@ -573,7 +573,11 @@ pub fn NativeLocalFileRun::select_installed_run_inputs(
     return Err(Unsupported)
   }
   @local.prepare_bounded_source_free_runtime_requirements(
-    prepared, contracts, assets, limits,
+    prepared,
+    contracts,
+    assets,
+    limits,
+    use_supplied_runtime_budget=true,
   )
   .map_err(issue => NativeLocalInstalledPureInputsIssue::Capacity(issue))
   .bind(requirements => {

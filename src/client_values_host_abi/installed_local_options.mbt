@@ -56,16 +56,83 @@ pub(all) enum InstalledLocalProfileSelection {
 }
 
 ///|
+extern "js" fn installed_local_option_integer(
+  value : InstalledLocalOptions,
+) -> Double = "value => Number.isSafeInteger(value) && !Object.is(value, -0) ? value : NaN"
+
+///|
+fn installed_local_option_memory(
+  value : InstalledLocalOptions,
+) -> (Int64, Int64)? {
+  guard installed_local_option_is_record(value) &&
+    installed_local_option_keys(value).length() == 2 else {
+    return None
+  }
+  let retained = installed_local_option_integer(
+    installed_local_option_own(value, "retainedBytes"),
+  )
+  let execution = installed_local_option_integer(
+    installed_local_option_own(value, "executionBytes"),
+  )
+  if retained.is_nan() || execution.is_nan() {
+    None
+  } else {
+    Some((retained.to_int64(), execution.to_int64()))
+  }
+}
+
+///|
+fn installed_local_option_capacity_policy(
+  value : InstalledLocalOptions,
+) -> Json? {
+  guard installed_local_option_is_record(value) else { return None }
+  let keys = installed_local_option_keys(value)
+  guard keys.length() > 0 && keys.length() <= 32 else { return None }
+  let fields : Map[String, Json] = Map([])
+  for key in keys {
+    if key.is_empty() || key.length() > 80 {
+      return None
+    }
+    let field = installed_local_option_own(value, key)
+    if key == "version" {
+      let version = installed_local_option_text(field)
+      if version != "actql-capacity-host-policy/0.1" {
+        return None
+      }
+      fields[key] = Json::string(version)
+    } else {
+      let ceiling = installed_local_option_integer(field)
+      if ceiling.is_nan() {
+        return None
+      }
+      fields[key] = Json::number(ceiling)
+    }
+  }
+  Some(Json::object(fields))
+}
+
+///|
+pub(all) struct InstalledLocalOptionsSelection {
+  profile : InstalledLocalProfileSelection
+  source_profile : String?
+  capacity_policy : Json?
+  request_limits : @resources.LedgerLimits
+}
+
+///|
 /// Require every selected option to have a consumer before opening any Local
 /// resources. Grant and capacity preferences must never fall back to defaults.
 #export_name("clientAdmitInstalledLocalOptions")
 pub fn client_admit_installed_local_options(
   options : InstalledLocalOptions,
-) -> Result[InstalledLocalProfileSelection, (String, String)] {
+) -> Result[InstalledLocalOptionsSelection, (String, String)] {
   guard installed_local_option_is_record(options) else {
     return Err(unsupported_installed_local_option("options"))
   }
   let mut profile = AdoptedInstallation
+  let mut memory = None
+  let mut source_profile = None
+  let mut capacity_policy = None
   for key in installed_local_option_keys(options) {
     match key {
       "mode" | "owner" => ()
@@ -107,18 +174,45 @@ pub fn client_admit_installed_local_options(
           return Err(unsupported_installed_local_option(key))
         }
         for field in installed_local_option_keys(installation) {
-          guard field == "directory" &&
-            installed_local_option_is_directory(
-              installed_local_option_own(installation, field),
-            ) else {
-            return Err(
-              unsupported_installed_local_option("installation." + field),
-            )
+          let value = installed_local_option_own(installation, field)
+          match field {
+            "directory" if installed_local_option_is_directory(value) => ()
+            "sourceProfilePath" if installed_local_option_is_directory(value) =>
+              source_profile = Some(installed_local_option_text(value))
+            "hostCapacityPolicy" => {
+              guard installed_local_option_capacity_policy(value)
+                is Some(policy) else {
+                return Err(
+                  (
+                    "InvalidInstalledHostCapacityPolicy", "installation.hostCapacityPolicy",
+                  ),
+                )
+              }
+              capacity_policy = Some(policy)
+            }
+            "requestMemory" => {
+              guard installed_local_option_memory(value) is Some(pair) else {
+                return Err(
+                  (
+                    "InvalidInstalledRequestMemory", "installation.requestMemory",
+                  ),
+                )
+              }
+              memory = Some(pair)
+            }
+            _ =>
+              return Err(
+                unsupported_installed_local_option("installation." + field),
+              )
           }
         }
       }
       _ => return Err(unsupported_installed_local_option(key))
     }
   }
-  Ok(profile)
+  guard @client.client_local_adopted_request_limits(memory)
+    is Some(request_limits) else {
+    return Err(("InvalidInstalledRequestMemory", "installation.requestMemory"))
+  }
+  Ok({ profile, source_profile, capacity_policy, request_limits, })
 }

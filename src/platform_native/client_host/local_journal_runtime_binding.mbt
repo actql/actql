@@ -110,6 +110,7 @@ pub fn NativeLocalJournalCapture::bind_packaged_runtime_in_original_read(
   environment_file : String,
   run_file : String,
   runtime_file : String,
+  capacity_policy~ : Json? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   self.with_runtime_binding_access((host, access, operations) => {
     match
@@ -122,6 +123,7 @@ pub fn NativeLocalJournalCapture::bind_packaged_runtime_in_original_read(
         runtime_file,
         access,
         operations~,
+        capacity_policy~,
       ) {
       Err(issue) => Err(issue)
       Ok(_) =>
@@ -144,6 +146,7 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
   self : NativeLocalJournalCapture,
   current : NativeLocalPackagedRuntime,
   policy : NativeLocalRunPolicyBinding,
+  capacity_policy~ : Json? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if self.retained_operator_settings() is Some((settings, environment)) {
     guard settings.run_file is Some(run) &&
@@ -158,6 +161,7 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
       environment,
       run,
       "runtime.json",
+      capacity_policy~,
     )
   }
   self.with_runtime_binding_access((host, access, _) => {
@@ -188,6 +192,10 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
       )
       is Ok(_) else {
       return Err(CustodyLost)
+    }
+    if capacity_policy is Some(requested) &&
+      !local_runtime_selected_capacity_matches(assets.environment, requested) {
+      return Err(RuntimeBinding(EnvironmentMismatch))
     }
     host.retain_packaged_runtime_original(
       {

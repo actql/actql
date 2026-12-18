@@ -205,11 +205,12 @@ fn InstalledLocalCheckWork::run(
   publication_wire : String,
 ) -> Result[String, String] {
   let policy = @client.client_local_resource_policy()
-  guard @client.client_local_preparation_initial_limits(policy) is Some(limits) &&
-    self.scope.acquire(limits.retained_bytes + limits.execution_bytes, limits, {
-      bootstrap_retained: 1048576L,
-      bootstrap_execution: 1048576L,
-    })
+  let limits = original.request_limits
+  guard self.scope.acquire(
+      limits.retained_bytes + limits.execution_bytes,
+      limits,
+      { bootstrap_retained: 1048576L, bootstrap_execution: 1048576L, },
+    )
     is Ok((_, initial)) &&
     @client.begin_backed_request_preparation(initial, input, policy)
     is Ok(parent) else {

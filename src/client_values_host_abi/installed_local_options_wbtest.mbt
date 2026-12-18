@@ -5,11 +5,18 @@ extern "js" fn local_options_fixture(source : String) -> InstalledLocalOptions =
 test "installed Local admits its connected options" {
   let options = local_options_fixture(
     (
-      #|{"mode":"local","durability":"durable","consentRefs":[],"installation":{"directory":"state"}}
+      #|{"mode":"local","durability":"durable","consentRefs":[],"installation":{"directory":"state","sourceProfilePath":"./sources.json"}}
     ),
   )
   assert_true(
-    client_admit_installed_local_options(options) is Ok(AdoptedInstallation),
+    client_admit_installed_local_options(options)
+    is Ok(
+      {
+        profile: AdoptedInstallation,
+        source_profile: Some("./sources.json"),
+        ..
+      },
+    ),
   )
   assert_true(
     client_admit_installed_local_options(
@@ -19,7 +26,7 @@ test "installed Local admits its connected options" {
         ),
       ),
     )
-    is Ok(AdoptedMockInstallation),
+    is Ok({ profile: AdoptedMockInstallation, .. }),
   )
 }
 
@@ -35,13 +42,7 @@ test "installed Local rejects settings without a product consumer" {
       ),
       (
         (
-          #|{"mode":"local","installation":{"requestMemory":{"retainedBytes":8,"executionBytes":9}}}
-        ),
-        "installation.requestMemory",
-      ),
-      (
-        (
-          #|{"mode":"local","installation":{"sourceProfilePath":"source.json"}}
+          #|{"mode":"local","installation":{"sourceProfilePath":7}}
         ),
         "installation.sourceProfilePath",
       ),
@@ -119,4 +120,36 @@ test "installed Local validates connection settings before opening the Host" {
     )
     is Ok(_),
   )
+}
+
+///|
+test "installed Local uses the selected Request memory inside the adopted Host envelope" {
+  let options = local_options_fixture(
+    (
+      #|{"mode":"local","installation":{"requestMemory":{"retainedBytes":268435456,"executionBytes":134217728}}}
+    ),
+  )
+  let selected = client_admit_installed_local_options(options).unwrap()
+  assert_eq(selected.request_limits.retained_bytes, 268435456L)
+  assert_eq(selected.request_limits.execution_bytes, 134217728L)
+  for
+    invalid in [
+      (
+        #|{"mode":"local","installation":{"requestMemory":{"retainedBytes":268435456}}}
+      ),
+      (
+        #|{"mode":"local","installation":{"requestMemory":{"retainedBytes":268435456,"executionBytes":false}}}
+      ),
+      (
+        #|{"mode":"local","installation":{"requestMemory":{"retainedBytes":268435456,"executionBytes":-1}}}
+      ),
+      (
+        #|{"mode":"local","installation":{"requestMemory":{"retainedBytes":536870913,"executionBytes":134217728}}}
+      ),
+    ] {
+    assert_true(
+      client_admit_installed_local_options(local_options_fixture(invalid))
+      is Err(("InvalidInstalledRequestMemory", "installation.requestMemory")),
+    )
+  }
 }

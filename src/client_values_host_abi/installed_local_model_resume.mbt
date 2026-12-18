@@ -134,9 +134,8 @@ fn InstalledLocalSdkLease::open_original_model_resume_request(
     .bind(intent => {
       let input : InstalledLocalSubmissionInput = { intent, }
       let resource_policy = @client.client_local_resource_policy()
-      guard original.read.prepare_local_request_scope(input) is Some(scope) &&
-        @client.client_local_preparation_initial_limits(resource_policy)
-        is Some(limits) else {
+      let limits = original.request_limits
+      guard original.read.prepare_local_request_scope(input) is Some(scope) else {
         return Err(Submission(Configuration))
       }
       let submission = new_installed_local_submission(self.connection, scope)

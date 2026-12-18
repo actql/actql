@@ -69,6 +69,7 @@ pub fn prepare_source_free_runtime_requirements_result(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
+  runtime_budget~ : (Int64, Int64)? = None,
 ) -> Result[ClientLocalRequirements, ClientLocalRequirementsIssue] {
   prepare_local_requirements_result(
     prepared,
@@ -78,6 +79,7 @@ pub fn prepare_source_free_runtime_requirements_result(
     ordered_body,
     0,
     runtime_admission=true,
+    runtime_budget~,
   )
 }
 
@@ -128,6 +130,7 @@ fn prepare_local_requirements_result(
   ordered_body : String?,
   first : Int32,
   runtime_admission~ : Bool = false,
+  runtime_budget~ : (Int64, Int64)? = None,
 ) -> Result[ClientLocalRequirements, ClientLocalRequirementsIssue] {
   let graph = @publication_host.prepared_client_graph(prepared)
   let count = @strategy.graph_task_count(graph)
@@ -208,6 +211,7 @@ fn prepare_local_requirements_result(
       max_rows=@publication_host.prepared_client_values_max_rows(prepared),
       include_simultaneous=!runtime_admission,
       runtime_admission~,
+      runtime_budget~,
       simultaneous_graph=Some(graph),
     ) {
     Some(original) => original
@@ -357,6 +361,7 @@ pub fn prepare_bounded_source_free_runtime_requirements(
   installed : ClientInstalledSequenceContracts,
   assets : @publication_host.ClientLocalProductAssets,
   supplied : @resources.LedgerLimits,
+  use_supplied_runtime_budget~ : Bool = false,
 ) -> Result[ClientLocalRequirements?, ClientLocalRequirementsIssue] {
   prepare_source_free_runtime_requirements_result(
     prepared,
@@ -364,6 +369,11 @@ pub fn prepare_bounded_source_free_runtime_requirements(
     assets.values,
     Some(assets.fragment),
     assets.ordered,
+    runtime_budget=if use_supplied_runtime_budget {
+      Some((supplied.retained_bytes, supplied.execution_bytes))
+    } else {
+      None
+    },
   ).map(requirements => {
     if client_local_execution_capacity_fits(
         requirements.maximum_limits(),

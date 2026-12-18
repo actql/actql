@@ -351,6 +351,17 @@ pub fn NativeLocalRetainedProductOpening::metadata_retained(
 }
 
 ///|
+/// Bind the requested Source profile name to the original adopted selection.
+pub fn NativeLocalRetainedProductOpening::matches_sdk_source_profile(
+  self : Self,
+  requested : String,
+) -> Bool {
+  guard self.operator_source is Some((source, _)) else { return false }
+  let (name, _) = source.original_configuration()
+  requested == name || requested == "./" + name
+}
+
+///|
 /// Borrow the Model settings selected during the retained Operator opening.
 pub fn NativeLocalRetainedProductOpening::operator_model_http_installations(
   self : NativeLocalRetainedProductOpening,

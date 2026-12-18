@@ -8,6 +8,9 @@ pub(all) struct InstalledLocalRuntimeSelection {
   state_parent : String
   operator_home : String
   profile_selection : InstalledLocalProfileSelection
+  source_profile : String?
+  capacity_policy : Json?
+  request_limits : @resources.LedgerLimits
 }
 
 ///|
@@ -16,6 +19,8 @@ struct InstalledLocalRuntime {
   connections : @host.ClientLocalConnectionOwner
   root_primitives : @local_filesystem.LocalRootPrimitives
   crypto : @local_crypto.Library
+  capacity_policy : Json?
+  request_limits : @resources.LedgerLimits
   mut runtime : @installed_host.NativeLocalPackagedRuntime?
   mut retained : @installed_host.NativeLocalRetainedProductOpening?
   mut adoption : @installed_host.NativeLocalAdoptionCapture?
@@ -75,6 +80,8 @@ pub fn client_open_installed_local_runtime(
       connections: @host.ClientLocalConnectionOwner::new(),
       root_primitives: filesystem,
       crypto,
+      capacity_policy: selection.capacity_policy,
+      request_limits: selection.request_limits,
       runtime: None,
       retained: None,
       adoption: None,
@@ -163,6 +170,10 @@ fn InstalledLocalRuntime::open(
     Err(issue) => Err(Journal(issue))
     Ok(journal) => {
       self.journal = Some(journal)
+      if selection.source_profile is Some(profile) &&
+        !retained.matches_sdk_source_profile(profile) {
+        return Err(Adoption(SourceChanged))
+      }
       Ok(())
     }
   }
@@ -245,7 +256,7 @@ pub fn client_open_installed_local_sdk(
   artifact : String,
   state_parent : String,
   operator_home : String,
-  profile_selection : InstalledLocalProfileSelection,
+  options : InstalledLocalOptionsSelection,
   filesystem : @local_filesystem.LocalRootPrimitives,
   crypto : @local_crypto.LocalCryptoPrimitives,
   journal_open : @installed_host.NativeLocalJournalOpen,
@@ -261,10 +272,7 @@ pub fn client_open_installed_local_sdk(
     return Err(Refused(Runtime(InvalidManifest)))
   }
   let mib = 1048576L
-  let policy = @client.client_local_resource_policy()
-  guard @client.client_local_preparation_initial_limits(policy) is Some(limits) else {
-    return Err(Refused(Runtime(Limit)))
-  }
+  let limits = options.request_limits
   let read_extent = 8L * mib
   let (read_budget, read_limits) = @installed_arena.installed_local_read_budget(
     limits, read_extent,
@@ -299,7 +307,10 @@ pub fn client_open_installed_local_sdk(
       manifest,
       state_parent,
       operator_home,
-      profile_selection,
+      profile_selection: options.profile,
+      source_profile: options.source_profile,
+      capacity_policy: options.capacity_policy,
+      request_limits: limits,
       diagnostic_ceiling: 4096,
     },
     filesystem,
@@ -326,7 +337,11 @@ pub fn client_installed_local_connect(
     .bind_adopted_sdk_run_policy_in_original_read()
     .bind(policy => {
       journal
-      .bind_adopted_sdk_runtime_in_original_read(runtime, policy)
+      .bind_adopted_sdk_runtime_in_original_read(
+        runtime,
+        policy,
+        capacity_policy=original.capacity_policy,
+      )
       .bind(_ => {
         let (principal, connection) = policy.subjects()
         journal
@@ -348,6 +363,8 @@ pub fn client_installed_local_connect(
             }
             guard @client.installed_local_result_read_limits(
                 @client.client_local_resource_policy(),
+                retained_bytes=Some(original.request_limits.retained_bytes),
+                execution_bytes=Some(original.request_limits.execution_bytes),
               )
               is Some(limits) else {
               return Err(ConfigurationLimit)

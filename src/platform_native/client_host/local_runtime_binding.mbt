@@ -179,6 +179,28 @@ fn local_runtime_capacity_environment_original(
 }
 
 ///|
+// The SDK can select the adopted capacity data by exact identity. Its
+// caller-supplied policy cannot override the current Operator original.
+fn local_runtime_selected_capacity_matches(
+  wire : String,
+  requested : Json,
+) -> Bool {
+  try {
+    guard @json.parse(wire) is Object(environment) &&
+      environment.get("host_policy_profile") is Some(Object(profile)) &&
+      profile.get("capacity") is Some(capacity) else {
+      return false
+    }
+    let selected = @canonical.from_json(capacity, 64, 4, 4096)
+    let proposed = @canonical.from_json(requested, 64, 4, 4096)
+    @canonical.cid_value(selected, 4096, 64, 4) ==
+    @canonical.cid_value(proposed, 4096, 64, 4)
+  } catch {
+    _ => false
+  }
+}
+
+///|
 fn local_runtime_capacity_environment_context(
   wire : String,
   model~ : NativeLocalRuntimeModelProjection = PreserveModels,
@@ -486,6 +508,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
   runtime_file : String,
   access : NativeLocalRuntimeBindingAccess,
   operations~ : NativeClientJournalOperationAccess,
+  capacity_policy~ : Json? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   native_timing_begin(16)
   defer native_timing_end(16)
@@ -514,6 +537,21 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
     local_runtime_original_assets(files[0].body, files[1].body) {
     Ok(value) => value
     Err(issue) => return Err(issue)
+  }
+  if capacity_policy is Some(requested) {
+    guard fund_local_runtime_configured_environment(
+      original_assets.environment,
+      original_assets.environment,
+      operations,
+    ) else {
+      return Err(CapacityExceeded)
+    }
+    if !local_runtime_selected_capacity_matches(
+        original_assets.environment,
+        requested,
+      ) {
+      return Err(RuntimeBinding(EnvironmentMismatch))
+    }
   }
   let manifest = match current.manifest() {
     Ok(value) => value

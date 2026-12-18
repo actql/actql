@@ -289,6 +289,7 @@ fn InstalledLocalSubmission::prepare(
   assets : @host.ClientLocalProductAssets,
   source : @installed_host.NativeLocalSourceInstallation?,
   portable : Bool,
+  limits : @resources.LedgerLimits,
 ) -> Result[
   (
     @installed_host.NativeClientSubmittedPreparation,
@@ -298,9 +299,6 @@ fn InstalledLocalSubmission::prepare(
   InstalledLocalSubmissionIssue,
 ] {
   let policy = @client.client_local_resource_policy()
-  guard @client.client_local_preparation_initial_limits(policy) is Some(limits) else {
-    return Err(Configuration)
-  }
   try {
     let file_sources = self.file.declared_sources()
     let publication = if file_sources is Some(sources) {
@@ -1312,6 +1310,7 @@ async fn submit_installed_local(
         assets,
         source,
         policy.is_sdk_product(),
+        original.request_limits,
       )
       if prepared is Err(_) {
         require_installed_local_submission(submission.close_request())

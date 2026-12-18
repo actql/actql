@@ -380,6 +380,7 @@ fn client_local_sequence_capacity_original(
   include_simultaneous~ : Bool = false,
   simultaneous_graph~ : @strategy.CheckedDAG? = None,
   runtime_admission~ : Bool = false,
+  runtime_budget~ : (Int64, Int64)? = None,
 ) -> ClientLocalSequenceCapacity? {
   if task_count < 1 || sequences.length() > task_count {
     return None
@@ -387,6 +388,18 @@ fn client_local_sequence_capacity_original(
   let runtime_inventory = runtime_admission &&
     !include_simultaneous &&
     retained_inputs is Some(_)
+  let (retained_limit, execution_limit) = if runtime_inventory &&
+    runtime_budget is Some((retained, execution)) {
+    (
+      Int64::min(retained, client_local_retained_byte_ceiling()),
+      Int64::min(execution, client_local_execution_byte_ceiling()),
+    )
+  } else {
+    (
+      client_local_retained_byte_ceiling(),
+      client_local_execution_byte_ceiling(),
+    )
+  }
   let plan = capacity_plan.unwrap_or_else(() => {
     client_local_capacity_plan(sequences, max_rows)
   })
@@ -506,7 +519,7 @@ fn client_local_sequence_capacity_original(
         }
         ports += count.to_int64()
       }
-      Some((client_local_retained_byte_ceiling(), ports))
+      Some((retained_limit, ports))
     } else {
       client_local_store_inventory(
         inputs,
@@ -535,7 +548,7 @@ fn client_local_sequence_capacity_original(
     } else {
       200000000L
     },
-    execution_bytes: client_local_execution_byte_ceiling(),
+    execution_bytes: execution_limit,
   }
   let simultaneous = match individual {
     None => None
