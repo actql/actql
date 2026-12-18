@@ -227,7 +227,7 @@ if (adoptedRegistered) {
   assert(sourceSha);
   assert(['registered-project', 'registered-anthropic', 'registered-google', 'registered-mixed', 'registered-mistral',
     'registered-openai-responses', 'registered-external', 'registered-external-double', 'cold'].includes(phase) ||
-    failedAnswer !== undefined);
+    failedAnswer !== undefined || credentialMismatch);
 }
 const deniedAlias = 'fixture-unsupported';
 const {credentialReference} = selectedRoute;
@@ -908,25 +908,24 @@ if (credentialMismatch || responsesOverLimit || bindingRefusal) {
     server.closeAllConnections();
     await new Promise<void>(resolve => server.close(resolve as (error?: Error) => void));
   }
-  if (!credentialMismatch) {
-    const journal = await startupModelJournalCounts();
-    assert.deepEqual(journal, {modelScopes: 0, modelAttempts: 0});
-    const aliveScopedFD0 = observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0;
-    const modelStarts = work.snapshot().modelCallStarts;
-    assert.equal(aliveScopedFD0, true);
-    assert.equal(modelStarts, 0);
-    assert.equal(usageCaptures, 0);
-    if (bindingRefusal) {
-      assert.equal(bindingProjections, 1);
-      assert.equal(egressChecks, 0);
-      assert.equal(usageAuthorizations, 0);
-      await assertPublicationOwnerAvailable();
-    }
-    console.log(JSON.stringify({phase, rejected, credentialReads, tlsAttempts, peerConnections, calls,
-      modelStarts, ...journal, aliveScopedFD0, usageCaptures,
-      ...(bindingRefusal ? {pid: process.pid, bindingProjections, egressChecks, usageAuthorizations,
-        ...(bindingIssue === undefined ? {} : {bindingIssue})} : {})}));
-  } else console.log(JSON.stringify({phase, rejected, credentialReads, tlsAttempts, calls}));
+  if (adoptedRegistered) await access(modelJournalPath);
+  const journal = await startupModelJournalCounts();
+  assert.deepEqual(journal, {modelScopes: 0, modelAttempts: 0});
+  const aliveScopedFD0 = observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0;
+  const modelStarts = work.snapshot().modelCallStarts;
+  assert.equal(aliveScopedFD0, true);
+  assert.equal(modelStarts, 0);
+  assert.equal(usageCaptures, 0);
+  if (bindingRefusal) {
+    assert.equal(bindingProjections, 1);
+    assert.equal(egressChecks, 0);
+    assert.equal(usageAuthorizations, 0);
+    await assertPublicationOwnerAvailable();
+  }
+  console.log(JSON.stringify({phase, rejected, credentialReads, tlsAttempts, peerConnections, calls,
+    modelStarts, ...journal, aliveScopedFD0, usageCaptures,
+    ...(bindingRefusal ? {pid: process.pid, bindingProjections, egressChecks, usageAuthorizations,
+      ...(bindingIssue === undefined ? {} : {bindingIssue})} : {})}));
   process.exit(0);
 }
 let client: Client | undefined, primary, failed = false;

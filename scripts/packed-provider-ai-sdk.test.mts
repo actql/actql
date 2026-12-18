@@ -805,6 +805,19 @@ test('registered interruptions distinguish response loss from accepted cancellat
   }
 });
 
+test('adopted registered credential mismatches refuse before any credential or Model entry', () => {
+  for (const phase of ['registered-credential-reference', 'registered-credential-header']) {
+    const observation = {phase, rejected: 'RegisteredSdkCredentialMismatch', credentialReads: 0,
+      tlsAttempts: 0, peerConnections: 0, calls: 0, modelStarts: 0, modelScopes: 0, modelAttempts: 0,
+      aliveScopedFD0: true, usageCaptures: 0};
+    const check = (value: Observation) => checkPackedProviderObservation({caseId: phase, phase, pid: 21, observation: value});
+    check(observation);
+    for (const unexpected of [{credentialReads: 1}, {tlsAttempts: 1}, {modelAttempts: 1}, {aliveScopedFD0: false}]) {
+      assert.throws(() => check({...observation, ...unexpected}), {code: 'ERR_ASSERTION'});
+    }
+  }
+});
+
 test('registered binding startup refuses before credentials, original entry or transport and retires state', () => {
   const evidence = {pid: 21, credentialReads: 0, tlsAttempts: 0, peerConnections: 0, calls: 0,
     modelStarts: 0, modelScopes: 0, modelAttempts: 0, aliveScopedFD0: true, usageCaptures: 0,

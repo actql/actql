@@ -81,9 +81,10 @@ const registeredBindingRefusals: Readonly<Record<string, {rejected: string; bind
   'registered-foreign-model': {rejected: 'MoonBitHostFailure', bindingIssue: 'ForeignConfiguration'},
   'registered-missing-routes': {rejected: 'InvalidInstalledModelSdkInstallation'},
 });
+const registeredCredentialRefusals = Object.freeze(['registered-credential-reference', 'registered-credential-header']);
 const registeredRefusalCases = Object.freeze([
   'registered-too-late', 'registered-invalid',
-  'registered-credential-reference', 'registered-credential-header',
+  ...registeredCredentialRefusals,
   ...Object.keys(registeredBindingRefusals),
 ]);
 const directProviderCases: readonly string[] = adoptedDirectModelCases;
@@ -285,9 +286,11 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       modelAttempts: 0, aliveScopedFD0: true, usageAuthorizations: 0, usageCaptures: 0});
     return;
   }
-  if (caseId.startsWith('registered-credential-')) {
-    assert.deepEqual(value, {phase, rejected: 'RegisteredSdkCredentialMismatch',
-      credentialReads: 0, tlsAttempts: 0, calls: 0});
+  if (registeredCredentialRefusals.includes(caseId)) {
+    assert.equal(phase, caseId);
+    assert.deepEqual(value, {phase, rejected: 'RegisteredSdkCredentialMismatch', credentialReads: 0,
+      tlsAttempts: 0, peerConnections: 0, calls: 0, modelStarts: 0, modelScopes: 0, modelAttempts: 0,
+      aliveScopedFD0: true, usageCaptures: 0});
     return;
   }
   if (caseId === 'registered-invalid') {
@@ -693,7 +696,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
       const checkpoint = registeredCheckpointCases.includes(id);
       const adoptedDirect = isAdoptedDirectModelCase(id);
       const adoptedRegistered = registeredProviderCases.includes(id) || externalCases.includes(id) ||
-        id === registeredCheckpointCase || Object.hasOwn(registeredTerminalFailures, id);
+        id === registeredCheckpointCase || registeredCredentialRefusals.includes(id) || Object.hasOwn(registeredTerminalFailures, id);
       const fixtureName = adoptedDirect ? 'adopted-direct-model.fixture.mjs'
         : checkpoint ? 'registered-model-checkpoint.fixture.mjs' : 'normal-openai-installed.fixture.mjs';
       await copyFile(join(repository, 'scripts/fixtures', fixtureName), join(prepared.consumer, 'fixture.mjs'));
