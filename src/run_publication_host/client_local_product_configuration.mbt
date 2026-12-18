@@ -557,14 +557,16 @@ fn product_stdout_read_wire(
   run_file : String,
   accepted_run_policy : Bool,
   original_result_read : Bool,
+  sink~ : String = "stdout",
+  purpose~ : String = "cli-read",
 ) -> Result[String, ClientLocalProductConfigurationIssue] {
   let fields = [
     ("enabled", Json::boolean(true)),
     ("principal", Json::string(principal)),
     ("connection", Json::string(connection)),
     ("formats", product_texts(["csv", "json", "jsonl"])),
-    ("purpose", Json::string("cli-read")),
-    ("sink", Json::string("stdout")),
+    ("purpose", Json::string(purpose)),
+    ("sink", Json::string(sink)),
     if accepted_run_policy {
       ("accepted_run_policy", Json::boolean(true))
     } else {
@@ -625,6 +627,19 @@ pub fn client_local_default_stdout_read_original(
   run_file : String,
   sdk_read~ : @publication.LocalSDKResultReadSelection? = None,
 ) -> Result[String, ClientLocalProductConfigurationIssue] {
+  product_installed_read_original(
+    profile, run_file, sdk_read, "stdout", "cli-read",
+  )
+}
+
+///|
+fn product_installed_read_original(
+  profile : ClientLocalRunPolicyProfile,
+  run_file : String,
+  sdk_read : @publication.LocalSDKResultReadSelection?,
+  sink : String,
+  purpose : String,
+) -> Result[String, ClientLocalProductConfigurationIssue] {
   let roles = client_local_product_sdk_settings()
   if run_file != "run.json" && run_file != roles.compute {
     return Err(UnsupportedAsset)
@@ -670,6 +685,8 @@ pub fn client_local_default_stdout_read_original(
     run_file,
     accepted_run_policy,
     installed_result_authority,
+    sink~,
+    purpose~,
   )
 }
 

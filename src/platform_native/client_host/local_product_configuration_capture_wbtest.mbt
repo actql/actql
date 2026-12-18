@@ -54,7 +54,8 @@ test "SDK Product staging writes the selected originals into source once" {
   let source = capture.original.source_root.unwrap()
   assert_eq(files.map(file => file.0), [
     "account.json", "compute.json", "environment.json", "result-policy.json", "retention-policy.json",
-    "retention.json", "run-policy-profile.json", "sdk-read.json", "store.json",
+    "retention.json", "run-policy-profile.json", "sdk-read.json", "file-read.json",
+    "store.json",
   ])
   for (filename, body) in files {
     assert_eq(local_adoption_read(source, filename, 65536L).unwrap().0, body)

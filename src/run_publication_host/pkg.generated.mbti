@@ -7290,6 +7290,7 @@ pub(all) struct ClientLocalProductSDKBootstrapOriginals {
   original : ClientLocalProductBootstrapOriginals
   profile : ClientLocalRunPolicyProfile
   read : @run_publication.LocalSDKResultReadSelection
+  file_read : String
 }
 pub fn ClientLocalProductSDKBootstrapOriginals::source_files(Self) -> Array[(String, Bytes)]
 
@@ -7302,12 +7303,13 @@ pub(all) struct ClientLocalProductSDKSettings {
   retention : String
   profile : String
   sdk_read : String
+  file_read : String
   store : String
   journal_ttl_ms : Double
   journal_record_limit : Int32
   journal_snapshot_bytes : Int64
 }
-pub fn ClientLocalProductSDKSettings::file_names(Self) -> Array[String]
+pub fn ClientLocalProductSDKSettings::file_names(Self, include_file_read? : Bool) -> Array[String]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientLocalPublicationStoreIssue {
@@ -7353,7 +7355,7 @@ pub(all) struct ClientLocalRetainedJournalMarkers {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientLocalRetainedProductSettings {
-  SdkProduct
+  SdkProduct(Array[String])
   SdkEffectProduct(Array[String])
   OperatorProduct(String)
 }

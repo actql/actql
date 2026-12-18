@@ -169,7 +169,8 @@ fn begin_native_local_host_adoption_original(
   }
   let configuration_files = match borrowed {
     Some((original, _)) if original.settings
-      is Some((_, @host.SdkEffectProduct(names))) => names
+      is Some((_, @host.SdkProduct(names) | @host.SdkEffectProduct(names))) =>
+      names
     _ => configuration_files
   }
   fn select_settings(managed_path : String?) {

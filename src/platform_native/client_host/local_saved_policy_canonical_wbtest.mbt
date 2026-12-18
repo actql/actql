@@ -195,7 +195,7 @@ fn[T] canonical_saved_policy_read(
       journal_open=@local_journal.open_host_journal,
     )
     match (effect_files, original.observe().unwrap()) {
-      (None, @host.SdkProduct)
+      (None, @host.SdkProduct(_))
       | (Some(_), @host.OperatorProduct("config.json")) => ()
       _ => fail("Unexpected admitted Saved Policy fixture configuration")
     }

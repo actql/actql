@@ -14,7 +14,7 @@ pub fn client_local_journal_settings_manifest_point() -> ClientJournalPhysicalBo
 /// physical contents and the current Account still belong to their Read.
 #derive(Eq, Debug)
 pub(all) enum ClientLocalRetainedProductSettings {
-  SdkProduct
+  SdkProduct(Array[String])
   SdkEffectProduct(Array[String])
   OperatorProduct(String)
 }
@@ -172,10 +172,10 @@ pub fn select_client_local_retained_product_settings_from_adoption(
     Err(issue) => return Err(issue)
   }
   let sdk = client_local_product_sdk_settings()
-  let required = sdk.file_names()
+  let required = sdk.file_names(include_file_read=names.contains(sdk.file_read))
   if names.length() == required.length() &&
     required.all(name => names.contains(name)) {
-    return Ok(SdkProduct)
+    return Ok(SdkProduct(names))
   }
   if names.length() == required.length() + 3 &&
     required.all(name => names.contains(name)) &&

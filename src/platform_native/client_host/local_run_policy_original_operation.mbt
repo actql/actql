@@ -201,7 +201,11 @@ fn NativeLocalHostConnection::bind_adopted_sdk_run_policy(
 ) -> Result[NativeLocalRunPolicyBinding, NativeClientRunJournalIssue] {
   let roles = @host.client_local_product_sdk_settings()
   let (principal, connection) = @host.client_local_product_default_control()
-  let expected_files = roles.file_names()
+  let expected_files = roles.file_names(
+    include_file_read=self.session.settings.files.any(file => {
+      file.name == roles.file_read
+    }),
+  )
   guard self.session.canonical_journal is Some(_) &&
     self.session.settings.files.length() == expected_files.length() &&
     expected_files.all(name => {

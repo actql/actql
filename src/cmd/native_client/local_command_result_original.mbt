@@ -494,7 +494,13 @@ async fn LocalCommandPreparationOriginal::execute_adopted_saved_result(
   runtime : LocalPackagedRuntime,
   child : @argparse.Matches,
 ) -> String raise ClientStop {
-  local_result_stdout_only(child)
+  let directory = @env.current_dir().unwrap_or_else(() => {
+    stop("ProjectConfigurationDirectoryUnavailable")
+  })
+  let delivery = local_result_delivery_selection(child, directory)
+  if delivery.files.is_empty() {
+    local_result_stdout_only(child)
+  }
   ignore(local_result_format(child))
   guard self.native_storage.publication_snapshot_bytes is Some(_) &&
     self.native_storage.journal_shared_wal_bytes > 0L else {
@@ -511,6 +517,14 @@ async fn LocalCommandPreparationOriginal::execute_adopted_saved_result(
   let source_path = parent + "/source"
   let settings = local_sdk_product_host_settings(parent, roles, runtime)
   self.prepare_sdk_product_journal(parent, source_path, roles, false)
+  if !delivery.files.is_empty() {
+    return self.present_command((host, capture) => {
+      let (original, settings, crypto) = self.prepare_adopted_result_in_read(
+        host, capture, settings, roles, runtime, child,
+      )
+      original.file_presentation(settings, crypto, delivery, "", "")
+    })
+  }
   self.read_saved_stdout((host, capture) => {
     let (original, settings, crypto) = self.prepare_adopted_result_in_read(
       host, capture, settings, roles, runtime, child,

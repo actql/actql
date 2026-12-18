@@ -512,8 +512,14 @@ test "retained product settings are selected by the original manifest and adopti
       is Err(InvalidOriginal),
     )
   }
-  select(required, Some(SdkProduct), 0, 0)
-  let approved = required.copy()
+  required.sort_by((left, right) => left.lexical_compare(right))
+  select(required, Some(SdkProduct(required)), 0, 0)
+  let previous = client_local_product_sdk_settings().file_names(
+    include_file_read=false,
+  )
+  previous.sort_by((left, right) => left.lexical_compare(right))
+  select(previous, Some(SdkProduct(previous)), 0, 0)
+  let approved = previous.copy()
   approved.push("host.json")
   approved.push("effect-host-attestation.json")
   approved.push("effect-reviewer.json")

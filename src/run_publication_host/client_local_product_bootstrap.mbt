@@ -16,6 +16,7 @@ pub(all) struct ClientLocalProductSDKSettings {
   retention : String
   profile : String
   sdk_read : String
+  file_read : String
   store : String
   journal_ttl_ms : Double
   journal_record_limit : Int32
@@ -33,6 +34,7 @@ pub fn client_local_product_sdk_settings() -> ClientLocalProductSDKSettings {
     retention: "retention.json",
     profile: "run-policy-profile.json",
     sdk_read: "sdk-read.json",
+    file_read: "file-read.json",
     store: "store.json",
     journal_ttl_ms: 86400000.0,
     journal_record_limit: 1024,
@@ -43,8 +45,9 @@ pub fn client_local_product_sdk_settings() -> ClientLocalProductSDKSettings {
 ///|
 pub fn ClientLocalProductSDKSettings::file_names(
   self : ClientLocalProductSDKSettings,
+  include_file_read~ : Bool = true,
 ) -> Array[String] {
-  [
+  let names = [
     self.compute,
     self.environment,
     self.result_policy,
@@ -54,6 +57,10 @@ pub fn ClientLocalProductSDKSettings::file_names(
     self.sdk_read,
     self.store,
   ]
+  if include_file_read {
+    names.push(self.file_read)
+  }
+  names
 }
 
 ///|
@@ -78,6 +85,7 @@ pub(all) struct ClientLocalProductSDKBootstrapOriginals {
   original : ClientLocalProductBootstrapOriginals
   profile : ClientLocalRunPolicyProfile
   read : @publication.LocalSDKResultReadSelection
+  file_read : String
 }
 
 ///|
@@ -108,7 +116,9 @@ pub fn ClientLocalProductBootstrapProfile::source_file_byte_limit(
   name => {
     if name == roles.account {
       self.account_byte_limit()
-    } else if name == roles.profile || name == roles.sdk_read {
+    } else if name == roles.profile ||
+      name == roles.sdk_read ||
+      name == roles.file_read {
       LOCAL_POLICY_JSON_BYTES
     } else {
       65536
@@ -139,6 +149,7 @@ pub fn ClientLocalProductSDKBootstrapOriginals::source_files(
       roles.sdk_read,
       @utf8.encode(@publication.local_sdk_result_read_selection_wire(self.read)),
     ),
+    (roles.file_read, @utf8.encode(self.file_read)),
     (roles.store, common.store),
   ]
 }
@@ -644,7 +655,13 @@ fn product_sdk_bootstrap_originals(
     Ok(value) => value
     Err(_) => return Err(ConfigurationLimit)
   }
-  Ok({ original, profile, read, })
+  product_installed_read_original(
+    profile,
+    client_local_product_sdk_settings().compute,
+    Some(read),
+    "file",
+    "cli-file",
+  ).map(file_read => { original, profile, read, file_read, })
 }
 
 ///|

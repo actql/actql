@@ -375,7 +375,7 @@ async fn LocalCommandPreparationOriginal::execute_product_command(
   } else {
     match
       self.retained_product_settings(configuration_root, operation != "adopt") {
-      @run_host.SdkProduct | @run_host.SdkEffectProduct(_) => None
+      @run_host.SdkProduct(_) | @run_host.SdkEffectProduct(_) => None
       @run_host.OperatorProduct(name) => Some(name)
     }
   }

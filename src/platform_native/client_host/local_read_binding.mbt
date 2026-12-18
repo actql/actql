@@ -219,11 +219,9 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
       file
     }
   }
-  let (text, read_selection_cid) = if policy.sdk_read is Some(_) {
-    if independent_file is Some(_) ||
-      requested_result is None ||
-      capture is None ||
-      material is Some(_) {
+  let (text, read_selection_cid) = if policy.sdk_read is Some(_) &&
+    independent_file is None {
+    if requested_result is None || capture is None || material is Some(_) {
       return Err(SelectionMismatch)
     }
     match policy.standard_stdout_original(Some(requested_operations.reads)) {
