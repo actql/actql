@@ -656,11 +656,34 @@ pub fn open_installed_managed_capture_host(
   defer {
     value.source_free_opening = false
   }
+  let captured = sources.copy()
   open_installed_managed_capture_host_owned(
     value,
     prepared,
     request,
-    Some(sources.copy()),
+    captured_count=Some(captured.length()),
+    (plan, ledger) => {
+      let graph = plan.graph
+      if !plan.whole_sources.is_empty() {
+        for index, source in plan.whole_sources {
+          if !@query.captured_source_matches_input_acquisition(
+              captured[index],
+              source.original,
+            ) {
+            raise Managed(ForeignOriginal)
+          }
+        }
+        @strategy.open_source_inputs_dag(graph, captured, ledger)
+      } else if captured is [capture] {
+        @strategy.open_captured_dag(graph, capture, ledger)
+      } else {
+        @strategy.open_multi_captured_dag(
+          graph,
+          captured.mapi((index, source) => (index, source)),
+          ledger,
+        )
+      }
+    },
   )
 }
 
@@ -682,7 +705,21 @@ pub fn open_installed_managed_pending_capture_host(
   defer {
     value.source_free_opening = false
   }
-  open_installed_managed_capture_host_owned(value, prepared, request, None)
+  open_installed_managed_capture_host_owned(value, prepared, request, (
+    plan,
+    ledger,
+  ) => {
+    if !plan.whole_sources.is_empty() {
+      @strategy.open_pending_source_inputs_dag(plan.graph, ledger)
+    } else {
+      @strategy.open_multi_captured_dag(
+        plan.graph,
+        [],
+        ledger,
+        pending_acquisitions=true,
+      )
+    }
+  })
 }
 
 ///|
@@ -690,7 +727,11 @@ fn open_installed_managed_capture_host_owned(
   value : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
-  sources : Array[@query.CapturedInputSource]?,
+  open : (ClientInstalledManagedCapturePlan, @resources.Ledger) -> Result[
+    @strategy.CapturedDAG,
+    @strategy.RunIssue,
+  ] raise ClientInstalledCaptureHostIssue,
+  captured_count~ : Int32? = None,
 ) -> (
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @strategy.CapturedDAG,
@@ -709,7 +750,7 @@ fn open_installed_managed_capture_host_owned(
     @strategy.graph_captured_prefix(graph)
   }
   if first < 1 ||
-    (sources is Some(captured) && captured.length() != first) ||
+    (captured_count is Some(count) && count != first) ||
     !client_local_capacity_plan_matches(
       plan.capacity_plan,
       plan.compute_sequences,
@@ -721,36 +762,7 @@ fn open_installed_managed_capture_host_owned(
     Err(issue) => raise Managed(issue)
     Ok(ledger) => ledger
   }
-  let opened = match sources {
-    None if !plan.whole_sources.is_empty() =>
-      @strategy.open_pending_source_inputs_dag(graph, ledger)
-    None =>
-      @strategy.open_multi_captured_dag(
-        graph,
-        [],
-        ledger,
-        pending_acquisitions=true,
-      )
-    Some(captured) if !plan.whole_sources.is_empty() => {
-      for index, source in plan.whole_sources {
-        if !@query.captured_source_matches_input_acquisition(
-            captured[index],
-            source.original,
-          ) {
-          raise Managed(ForeignOriginal)
-        }
-      }
-      @strategy.open_source_inputs_dag(graph, captured, ledger)
-    }
-    Some([capture]) => @strategy.open_captured_dag(graph, capture, ledger)
-    Some(captured) =>
-      @strategy.open_multi_captured_dag(
-        graph,
-        Array::makei(first, index => (index, captured[index])),
-        ledger,
-      )
-  }
-  let run = match opened {
+  let run = match open(plan, ledger) {
     Err(issue) => raise Run(issue)
     Ok(run) => run
   }

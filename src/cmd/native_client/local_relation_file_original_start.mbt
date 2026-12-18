@@ -16,6 +16,7 @@ fn local_execute_original_publish_model_file(
   business : LocalCommandBusinessOriginal,
   operation : @local_host.NativeLocalStoreOperation,
   publisher : @local_host.NativeLocalPublisherBinding,
+  model : LocalCommandModelRun,
 ) -> String raise ClientStop {
   let authoring = selection.publication_authoring(prepared)
   let now = local_utc_now()
@@ -46,27 +47,23 @@ fn local_execute_original_publish_model_file(
   .enter_business_from_original_read()
   .unwrap_or_else(() => stop("LocalBusinessScopeUnavailable"))
   let work = selection.open_file_work(entry, attempt, run, reference)
-  let model_leader = if business.model_run is Some(model) {
-    guard business.model_work.get(0) is Some(leader) else {
-      stop("LocalOriginalModelUnavailable")
-    }
-    selection.original.require_model_step(
-      leader.prepare_model_run_observation(business.model_work, model.graphs),
-    )
-    while !selection.original.require_model_step(leader.advance_observation()) {
-
-    }
-    match work.bind_model_publication(leader) {
-      Ok(_) => ()
-      Err(issue) => {
-        business.file_publication_failure = Some(issue)
-        stop("LocalSourcePublicationEvidenceUnavailable")
-      }
-    }
-    Some(leader)
-  } else {
-    None
+  guard business.model_work.get(0) is Some(leader) else {
+    stop("LocalOriginalModelUnavailable")
   }
+  selection.original.require_model_step(
+    leader.prepare_model_run_observation(business.model_work, model.graphs),
+  )
+  while !selection.original.require_model_step(leader.advance_observation()) {
+
+  }
+  match work.bind_model_publication(leader) {
+    Ok(_) => ()
+    Err(issue) => {
+      business.file_publication_failure = Some(issue)
+      stop("LocalSourcePublicationEvidenceUnavailable")
+    }
+  }
+  let model_leader = Some(leader)
   let (_, limits) = work
     .publication_limits(local_values_publication_payload_limit(run))
     .unwrap_or_else(() => stop("LocalSourcePublicationLimit"))

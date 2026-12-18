@@ -1253,7 +1253,7 @@ jobs:
           if git grep -n -E 'local_execute_original_publish_(resident|file)_source|open_cooperative_resident_source_compute|open_original_whole_relation_file_source_work' -- src/cmd/native_client src/platform_native/client_host src/platform_native/remote_resident_host; then
             exit 1
           fi
-          if git grep -n -E 'open_installed_managed_capture_host|open_native_client_(local_)?source_work' -- src/cmd/native_client src/client_values_host_abi ':!**/*test.mbt'; then
+          if git grep -n -E 'open_installed_managed_capture_host|open_native_client_(local_)?source_work|open_(multi_)?captured_local_(retained_)?host|open_prepared_captured_client_run|\bFileSource\b' -- src/cmd/native_client src/client_values_host_abi ':!**/*test.mbt'; then
             exit 1
           fi
           packages="$ACTQL_PACKED_CLIENT_PACKAGES"

@@ -187,7 +187,7 @@ priv enum LocalCommandAcceptedPublication {
     Int32,
   )
   ModelValues(LocalCommandModelRun, String, Int32)
-  FileSource
+  ModelFile(LocalCommandModelRun)
 }
 
 ///|
@@ -549,12 +549,13 @@ async fn local_submission_start(
               let payload_limit = local_values_publication_payload_limit(run)
               ModelValues(model, installed.result_policy_cid, payload_limit)
             } else {
-              if owner.model_run is Some(_) {
-                business.prepare_configured_model_works(
-                  owner, request, run, store,
-                )
+              guard owner.model_run is Some(model) else {
+                stop("LocalBusinessOriginalUnavailable")
               }
-              FileSource
+              business.prepare_configured_model_works(
+                owner, request, run, store,
+              )
+              ModelFile(model)
             }
             Ok(work)
           } catch {
@@ -606,10 +607,10 @@ async fn local_submission_start(
           business, settings, run, compiled, definition, prepared, request, reference,
           attempt, owner, operation, publisher, model, result_policy_cid, payload_limit,
         )
-      FileSource =>
+      ModelFile(model) =>
         local_execute_original_publish_model_file(
           business, settings, run, compiled, definition, prepared, request, reference,
-          attempt, store, owner, operation, publisher,
+          attempt, store, owner, operation, publisher, model,
         )
     }
   } catch {
