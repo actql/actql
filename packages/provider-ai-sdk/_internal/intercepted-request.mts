@@ -7,6 +7,12 @@ import {createHash} from 'node:crypto';
 import {fixedInferResponseLimits, readBoundedInferResponse} from './bounded-response.mjs';
 import {originalLocalModelHttpTransport} from './local-model-http-transport.mjs';
 
+export type ReportedUsage = (body: unknown) => Readonly<{inputTokens?: bigint; outputTokens?: bigint}> | undefined;
+export type ReportedResponse = (body: unknown) => Readonly<{
+  model?: unknown; requestId?: unknown; finishReason?: unknown; outcome?: unknown;
+  metadataName?: unknown; metadataValue?: unknown;
+}> | undefined;
+
 type ResponseLimits = Parameters<typeof fixedInferResponseLimits>[0];
 type FixedResponseLimits = ReturnType<typeof fixedInferResponseLimits>;
 type PhysicalResponse = Parameters<typeof readBoundedInferResponse>[0];
@@ -450,6 +456,37 @@ export function takeSavedSdkDecodedResult(handle: unknown, receipt: unknown, byt
     throw issue('SdkSavedResponseBindingRefused');
   }
   return takeOriginalSdkDecodedResult(handle, state);
+}
+
+// Project the already-confirmed SDK response without replaying the request.
+export function readSavedSdkReportedResponse(handle: unknown, receipt: unknown, bytes: Uint8Array,
+  readReportedUsage?: ReportedUsage, readReportedResponse?: ReportedResponse) {
+  const decoded = takeSavedSdkDecodedResult(handle, receipt, bytes) as {
+    content: unknown; finishReason?: {unified: unknown}; response?: {body?: unknown};
+  };
+  const content = decoded.content;
+  // Only the same SDK invocation's confirmed Raw supplies observations.
+  // The SDK's normalized usage/model/request defaults are not evidence.
+  const raw = decoded.response?.body;
+  const usage = readReportedUsage?.(raw);
+  const report = readReportedResponse?.(raw);
+  const finish = report?.outcome ?? decoded.finishReason?.unified ?? 'unknown';
+  const text = finish === 'stop' && Array.isArray(content) && content.length === 1 &&
+    content[0]?.type === 'text' && typeof content[0].text === 'string' ? content[0].text : undefined;
+  const reportedText = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 256
+    ? value : undefined;
+  return {
+    text,
+    finish,
+    inputTokens: usage?.inputTokens,
+    outputTokens: usage?.outputTokens,
+    model: reportedText(report?.model),
+    requestId: reportedText(report?.requestId),
+    finishReason: reportedText(report?.finishReason),
+    complete: text !== undefined,
+    metadataName: reportedText(report?.metadataName),
+    metadataValue: reportedText(report?.metadataValue),
+  };
 }
 
 function takeOriginalSdkDecodedResult(handle: unknown, state: PreparationState) {

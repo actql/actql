@@ -52,8 +52,6 @@ pub fn admit_original_model_http_provider(ModelProvider, @run_publication.RunEvi
 
 pub fn admit_original_model_mock_provider(ModelMockInstallation, @check_environment.ModelExecutionContract, @check_environment.SingleAttemptModelDependencies) -> Result[AdmittedModelProvider, ModelProviderAdmissionIssue]
 
-pub fn admit_saved_sdk_report_metadata(@check_environment.ModelResponseProfile, String, String) -> @canonical_json.CanonicalValue?
-
 pub fn admit_structured_model_provider(StructuredModelCapability, ResolvedStructuredModel, @check_environment.ModelExecutionContract, @check_environment.SingleAttemptModelDependencies, @check_environment.ModelResponseProfileInstallation, (@check_environment.ModelTaskContract, @check_environment.ModelDependency) -> Bool) -> Result[AdmittedStructuredModelProvider, StructuredModelCapabilityIssue]
 
 pub fn admitted_model_http_chat_provider(AdmittedStructuredModelProvider, @check_environment.ModelExecutionContract, @check_environment.ModelResponseProfileInstallation) -> ModelProvider?
@@ -469,6 +467,8 @@ pub fn project_openai_chat_request(AdmittedModelProvider, ModelRequest, Int32, I
 pub fn project_original_model_capture_usage(ModelExecution, OriginalModelPublicationCapacity, VerifiedModelCapture, Int32, Int64, Int64, Int32) -> Result[(String, Int64, Int64), ModelExecutionIssue]
 
 pub fn project_prepared_model_invocation_scope(@run_publication.PublicationContract, ModelPreparedCallSet, @run_publication.RunEvidenceValue, @run_publication.ModelInvocationBoundary, Int32, Int32, Int32) -> Result[@run_publication.RunEvidenceValue, PreparedModelInvocationScopeIssue]
+
+pub fn project_saved_sdk_response(@check_environment.ModelResponseProfile, (String?, String, Int64?, Int64?, String?, String?, String?, Bool?, String?, String?)) -> ModelSavedStructuredDecoded
 
 pub fn quote_model_journal_capture_bundle(Int32, Int32, Int32) -> (Int64, Int64)?
 

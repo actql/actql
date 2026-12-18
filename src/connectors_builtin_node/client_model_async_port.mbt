@@ -280,51 +280,7 @@ pub fn client_program_model_structured_request_plan(
     start,
     (call, receipt, bytes) => {
       read_answer(call, receipt, bytes).map(answer => {
-        let (
-          text,
-          finish,
-          input_tokens,
-          output_tokens,
-          model,
-          request_id,
-          reason,
-          complete,
-          metadata_name,
-          metadata_value,
-        ) = answer
-        let answer : Result[String, @model.ModelProviderFailure] = match
-          (finish, text) {
-          ("stop", Some(body)) => Ok(body)
-          ("length", _) => Err(Truncated)
-          ("refusal", _) => Err(Refusal)
-          ("safety" | "content-filter", _) => Err(SafetyRejected)
-          _ => Err(SchemaInvalid)
-        }
-        {
-          answer,
-          observation: {
-            origin: @publication.Reported,
-            provider_model: model,
-            provider_revision: None,
-            provider_request_id: request_id,
-            gateway_request_id: None,
-            input_tokens,
-            output_tokens,
-            provider_finish_reason: reason,
-            historical_finish_reason: None,
-            response_profile_cid: Some(
-              @check_environment.model_response_profile_identity(profile),
-            ),
-            response_complete: complete,
-            raw_response_artifact_cid: None,
-            provider_metadata: match (metadata_name, metadata_value) {
-              (Some(name), Some(value)) =>
-                @model.admit_saved_sdk_report_metadata(profile, name, value)
-              _ => None
-            },
-            observed_at: "",
-          },
-        }
+        @model.project_saved_sdk_response(profile, answer)
       })
     },
   )

@@ -4,7 +4,8 @@ import {pollSdkPreparation, sdkPreparedRequest, prepareSdkTransport,
   startSdkTransport, pollSdkTransport, sdkTransportRawObservation,
   cancelSdkPreparation, cleanupSdkPreparation, progressSdkOriginalIoCleanup,
   retireSdkDecodedResult, sdkOriginalIoObservationAvailable, bindSdkTransportCredential,
-  confirmSavedSdkTransportResponse, pollSdkDecode, takeSavedSdkDecodedResult,
+  confirmSavedSdkTransportResponse, pollSdkDecode, readSavedSdkReportedResponse,
+  type ReportedUsage, type ReportedResponse,
   prepareRegisteredSdkLanguageModel} from './intercepted-request.mjs';
 
 type TransportOptions = Parameters<typeof prepareSdkTransport>[1];
@@ -12,11 +13,6 @@ type RawObservation = NonNullable<ReturnType<typeof sdkTransportRawObservation>>
 type CheckedOriginal = (value: unknown) => unknown;
 type StartOriginal = (entry: unknown) => unknown;
 type ReadDecoded = (original: unknown, receipt: unknown, bytes: Uint8Array) => unknown;
-type ReportedUsage = (body: unknown) => Readonly<{inputTokens?: bigint; outputTokens?: bigint}> | undefined;
-type ReportedResponse = (body: unknown) => Readonly<{
-  model?: unknown; requestId?: unknown; finishReason?: unknown; outcome?: unknown;
-  metadataName?: unknown; metadataValue?: unknown;
-}> | undefined;
 type ProjectionBounds = Readonly<{maxBytes: number; maxDepth: number; maxFrames: number; maxNodes: number; maxWork: number}>;
 type SdkPreparation = Parameters<typeof prepareRegisteredSdkLanguageModel>[0];
 type SdkOptions = LanguageModelV4CallOptions;
@@ -286,25 +282,12 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
     if (retired || original !== call || pollSdkDecode(preparation).kind !== 'ready') {
       return undefined;
     }
-    const decoded = takeSavedSdkDecodedResult(preparation, receipt, bytes) as {
-      content: unknown; finishReason?: {unified: unknown}; response?: {body?: unknown};
-    };
-    const content = decoded.content;
-    // Only the same SDK invocation's confirmed Raw supplies observations.
-    // The SDK's normalized usage/model/request defaults are not evidence.
-    const raw = decoded.response?.body;
-    const usage = readReportedUsage?.(raw);
-    const report = readReportedResponse?.(raw);
-    const finish = report?.outcome ?? decoded.finishReason?.unified ?? 'unknown';
-    const text = finish === 'stop' && Array.isArray(content) && content.length === 1 &&
-      content[0]?.type === 'text' && typeof content[0].text === 'string' ? content[0].text : undefined;
-    const reportedText = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 256
-      ? value : undefined;
+    const report = readSavedSdkReportedResponse(preparation, receipt, bytes,
+      readReportedUsage, readReportedResponse);
     return runtimeTupleFromFields({
-      0: text, 1: finish, 2: usage?.inputTokens, 3: usage?.outputTokens,
-      4: reportedText(report?.model), 5: reportedText(report?.requestId),
-      6: reportedText(report?.finishReason), 7: text !== undefined,
-      8: reportedText(report?.metadataName), 9: reportedText(report?.metadataValue),
+      0: report.text, 1: report.finish, 2: report.inputTokens, 3: report.outputTokens,
+      4: report.model, 5: report.requestId, 6: report.finishReason, 7: report.complete,
+      8: report.metadataName, 9: report.metadataValue,
     });
   } : undefined;
   const pollResponse = () => {
