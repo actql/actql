@@ -1746,7 +1746,7 @@ jobs:
           TMPDIR: ${{ github.workspace }}/_build
         run: |
           node scripts/build-local-node-adapters.mjs
-          node scripts/stage-node-runtime.mjs connectors_builtin_node
+          node scripts/stage-node-runtime.mjs connectors_builtin_node client_values_host_abi
       - name: Check publication wire freshness
         id: distribution-publication-wire-check
         env:
