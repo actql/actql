@@ -1,0 +1,131 @@
+// Author only project originals. Adoption is performed by the verified Native
+// launcher; the separate packed consumer uses the installed public Node SDK.
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {createHash, generateKeyPairSync} from 'node:crypto';
+import {copyFile, mkdir, readFile, readdir, realpath, rename, writeFile} from 'node:fs/promises';
+import {join, resolve} from 'node:path';
+import {installedLocalRuntimeEnvironment} from '../../packages/native-cli/lib/local-runtime.mjs';
+import {canonicalText} from '../check-canonical-json.mjs';
+import {configureModelTask} from '../native-cli-model-scenario.mjs';
+import {prepareNativeNumericOperator} from '../test-native-cli-source-free-install.mjs';
+
+const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
+const json = async (name: string) => JSON.parse(await readFile(name, 'utf8'));
+const write = (name: string, value: unknown) => writeFile(name, canonicalText(value), {mode: 0o600});
+const taskId = 'model-task:first.v1', provider = 'models/http', model = 'fixture-chat';
+const principal = 'numeric-operator', connection = 'cli';
+const reviewerId = 'direct-model-reviewer', reviewerKey = 'direct-model-reviewer-key';
+const hostKey = 'direct-model-host-key', issuer = 'direct-model-issuer', attester = 'direct-model-attester';
+const native = (kind: string, data: object) => ({version: 'actql-config/0.1', native: {[kind]: data}});
+const permit = (id: string, resource: string, operations: string[], selected = connection, subject = principal) => ({
+  entry_id: id, outcome: 'allow', principal: {any_of: [subject]}, connection: {any_of: [selected]},
+  resource: {any_of: [resource]}, operation: {any_of: operations}, exclusions: [],
+});
+
+async function prepareDirectModelProject(project: string, peer: string, expectedSha: string) {
+  const endpoint = new URL(peer);
+  assert.equal(endpoint.origin, `https://localhost:${endpoint.port}`);
+  assert.equal(endpoint.pathname, '/v1/chat/completions');
+  assert.equal(endpoint.href, endpoint.origin + endpoint.pathname);
+  const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(cli, 'The direct Model fixture requires the same-run Native adopter');
+  const runtime = await realpath('node_modules/@actql/local-node/_build/local-runtime');
+  const {sourceSha, platform, localRuntime, binarySha256} = await json(join(runtime, 'artifact.json'));
+  assert.equal(sourceSha, expectedSha);
+  assert.equal(createHash('sha256').update(await readFile(cli)).digest('hex'), binarySha256);
+  const runtimeWire = await readFile(join(runtime, localRuntime.path), 'utf8');
+  const files = JSON.parse(runtimeWire) as {
+    libraries: {role: string; path: string}[]; inputs?: unknown;
+  };
+  const library = (role: string) => {
+    const matches = files.libraries.filter(member => member.role === role);
+    assert.equal(matches.length, 1, role);
+    return join(runtime, matches[0].path);
+  };
+  const names = ['environment', 'fragment', 'ordered', 'registry', 'result-policy', 'values'] as const;
+  const assets = Object.fromEntries(await Promise.all(names.map(async name =>
+    [name, await readFile(join(runtime, 'data', name + '.json'), 'utf8')]))) as Record<typeof names[number], string>;
+  await prepareNativeNumericOperator({project, assets, libraries: {sqlite: library('sqlite'), crypto: library('crypto')},
+    runtimeWire, maxRows: 32, additionalResultNames: ['answer']});
+  const directory = join(project, 'source');
+  await mkdir(directory, {mode: 0o700});
+  for (const name of await readdir(project)) {
+    if (name !== 'source') await rename(join(project, name), join(directory, name === 'operator.json' ? 'config.json' : name));
+  }
+
+  const original = await json(resolve(import.meta.dirname, 'public-model-task-signed64.json'));
+  const contract = (name: string, type: string) => ({type: 'object', nullable: false,
+    additional_properties: false, fields: {[name]: {type, nullable: false}}});
+  const input = contract('text', 'string'), output = contract('answer', 'boolean');
+  const promptBody = {version: 'actql-model-prompt/0.1',
+    payload: {format: 'actql.openai_chat_prompt/0.1', instructions: 'Return the exact boolean.'}};
+  const prompt = {...promptBody, self_cid: cid(promptBody)};
+  const task = {...original.task, input_contract: input, input_schema_cid: cid(input),
+    output_contract: output, output_schema_cid: cid(output), prompt_template_cid: prompt.self_cid};
+  const certPath = join(project, 'provider.crt');
+  await copyFile(resolve('provider.crt'), certPath);
+  const configured = await configureModelTask({project: directory, endpoint: endpoint.href,
+    certPath, dataPolicy: assets['result-policy'], runtimeSha256: localRuntime.sha256,
+    selection: {prefix: 'model', taskId, model, token: 'actql-synthetic-project-credential',
+      provider, apiMode: 'chat-completions'}, itemCount: 1, projectRegistry: false, originalTask: {prompt, task}});
+
+  const signing = async (key: string, purpose: string, signer: string) => {
+    const pem = generateKeyPairSync('ed25519');
+    const publicKey = pem.publicKey.export({type: 'spki', format: 'pem'});
+    await writeFile(join(directory, key + '.pem'), pem.privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600, flag: 'wx'});
+    await write(join(directory, key + '.json'), native('signing_key', {checkpoint_kinds: ['model_invocation'],
+      connection, enabled: true, key_id: key, principal: signer, private_key_file: key + '.pem',
+      public_key_pem: publicKey, purpose, resource: 'key/' + key}));
+    return publicKey;
+  };
+  const reviewPublicKey = await signing(reviewerKey, 'reviewer_proof', principal);
+  await signing(hostKey, 'host_attestation', attester);
+  const materials = {
+    'model-authorization.json': native('model_authorization', {answering_authorities: [reviewerId],
+      host_key_file: hostKey + '.json', issuer_file: 'model-issuer.json', review_readers: [principal],
+      reviewers: [{reviewer_file: 'model-reviewer.json', signing_key_file: reviewerKey + '.json'}]}),
+    'model-reviewer.json': native('model_reviewer', {connection, enabled: true, key_id: reviewerKey,
+      principal, public_key_pem: reviewPublicKey, reviewer_id: reviewerId}),
+    'model-issuer.json': native('credential_issuer', {connection, enabled: true,
+      expires_at: '2099-01-01T00:00:00.000Z', issuer_authority: issuer, max_uses: 2, principal}),
+  };
+  for (const [name, body] of Object.entries(materials)) await write(join(directory, name), body);
+
+  const environment = await json(join(directory, 'environment.json'));
+  environment.model_task_contracts = [configured.task];
+  Object.assign(environment.host_policy_profile.capacity, {
+    max_model_request_bytes_per_item: 32768, max_model_input_tokens_per_item: 256, max_model_total_duration_ms: 6000,
+  });
+  delete environment.evidence_bundle_cid;
+  environment.evidence_bundle_cid = cid(environment);
+  const configuration = await json(join(directory, 'config.json'));
+  configuration.native.check_environment.evidence_bundle_cid = environment.evidence_bundle_cid;
+  Object.assign(configuration.native.local, {model_http_installations: [configured.installation],
+    model_authorization_file: 'model-authorization.json'});
+  configuration.native.local.installation_files.push(...configured.files, ...Object.keys(materials),
+    hostKey + '.json', reviewerKey + '.json');
+  const account = await json(join(directory, 'account.json'));
+  account.entries.push(permit('direct-issuer', 'credential/' + issuer, ['issue']),
+    permit('direct-raw', configured.task.contract_cid!, ['model_raw_capture'], provider),
+    permit('direct-resolve', 'run', ['resolve']),
+    permit('direct-sign', 'key/' + hostKey, ['sign'], connection, attester),
+    {...permit('direct-task', configured.task.contract_cid!, ['infer'], provider), outcome: 'delegate'});
+  account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) => left.entry_id.localeCompare(right.entry_id));
+  await write(join(directory, 'environment.json'), environment);
+  await write(join(directory, 'config.json'), configuration);
+  await write(join(directory, 'account.json'), account);
+  await mkdir(join(project, 'results'), {mode: 0o700});
+
+  const {header} = process.report.getReport() as {header: {glibcVersionRuntime?: string}};
+  const macOS = process.platform === 'darwin' ? execFileSync('/usr/bin/sw_vers', ['-productVersion'], {encoding: 'utf8'}).trim() : undefined;
+  const env = installedLocalRuntimeEnvironment({root: runtime,
+    expected: {sourceSha, platform, localRuntimeSha256: localRuntime.sha256},
+    metadata: localRuntime, platformFacts: {macOS, glibc: header.glibcVersionRuntime}, environment: process.env});
+  const adopted = execFileSync(cli, ['--mode', 'local', '--config-root', directory, '--config-file', 'config.json',
+    'adopt', '--initialize-signing', '--json'], {cwd: project, env, timeout: 15000, encoding: 'utf8'});
+  assert.equal(JSON.parse(adopted).kind, 'local_host_adopted');
+}
+
+const [project, endpoint, sha] = process.argv.slice(2);
+await prepareDirectModelProject(project, endpoint, sha);

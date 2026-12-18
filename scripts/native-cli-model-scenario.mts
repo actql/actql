@@ -58,6 +58,7 @@ type ResponseProfile = {adapter: object; completion: object; operation: {endpoin
 type ConfigureModelTask = {
   project: string; endpoint: string; certPath: string; dataPolicy: string; runtimeSha256: string;
   selection: ModelSelection; itemCount: number; projectRegistry: boolean;
+  originalTask?: Pick<TaskFixture, 'task' | 'prompt'>;
 };
 type BundledEnvironment = {
   model_task_contracts: ModelTask[]; host_policy_profile: {capacity: object}; evidence_bundle_cid?: string;
@@ -221,14 +222,14 @@ const seal = <Body extends object,>(body: Body) => ({...body, self_cid: cid(body
 const json = async <Value,>(path: string | URL): Promise<Value> => JSON.parse(await readFile(path, 'utf8')) as Value;
 const write = (path: string, body: unknown, flag = 'wx') => writeFile(path, canonicalText(body), {mode: 0o600, flag});
 
-async function configureModelTask({
-  project, endpoint, certPath, dataPolicy, runtimeSha256, selection, itemCount, projectRegistry,
+export async function configureModelTask({
+  project, endpoint, certPath, dataPolicy, runtimeSha256, selection, itemCount, projectRegistry, originalTask,
 }: ConfigureModelTask) {
   const {prefix, taskId, model, token, provider} = selection;
   const file = (suffix: string) => `${prefix}-${suffix}.json`;
   const keyFile = `${prefix}.key`;
   const fixture = await json<TaskFixture>(new URL('./fixtures/public-model-task-signed64.json', import.meta.url));
-  const task = {...fixture.task, task_id: taskId, version: taskId, connector_id: provider,
+  const task = {...(originalTask?.task ?? fixture.task), task_id: taskId, version: taskId, connector_id: provider,
     authored_model_selector: model, max_items: itemCount,
     generation_config: {...fixture.task.generation_config, max_output_tokens: 100}};
   const dependentInput = selection.receivesModelOutput ? nativeDependentModelInput(fixture.output_schema) : undefined;
@@ -276,7 +277,7 @@ async function configureModelTask({
       response_profile_cid: profile.self_cid, model_id: model, credential_ref: `file:${keyFile}`,
       adapter_kind: 'portable-http', api_mode: selection.apiMode, model_defaults: defaults},
     [file('execution')]: {contract_cid: execution.self_cid, contract: canonicalText(execution),
-      prompt: canonicalText(fixture.prompt), retry_policy: canonicalText(retry), backoff: canonicalText(backoff)},
+      prompt: canonicalText(originalTask?.prompt ?? fixture.prompt), retry_policy: canonicalText(retry), backoff: canonicalText(backoff)},
     [file('policy')]: {ca_path: certPath, connect_timeout_ms: 1500, operation_timeout_ms: 4000,
       credential_expires_at_ms: Date.now() + 172800000, max_projection_frames: 1000,
       attempt_tokens: 1024, attempt_cost_units: 0, input_classification: 'internal',

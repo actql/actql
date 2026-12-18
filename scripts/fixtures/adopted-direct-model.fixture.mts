@@ -1,0 +1,222 @@
+import assert from 'node:assert/strict';
+import {createHook} from 'node:async_hooks';
+import {execFileSync} from 'node:child_process';
+import {createPrivateKey, generateKeyPairSync, sign} from 'node:crypto';
+import {realpathSync} from 'node:fs';
+import {readFile, writeFile} from 'node:fs/promises';
+import {createServer} from 'node:https';
+import type {AddressInfo} from 'node:net';
+import {join, relative, resolve} from 'node:path';
+import {setTimeout as waitFor} from 'node:timers/promises';
+import {fileURLToPath} from 'node:url';
+import {directChatRequest, directChatResponse, installedDirectDependencyClosure} from './direct-model-physical.fixture.mjs';
+import {countAdoptedDirectWork, readAdoptedDirectModel} from './adopted-direct-model-observation.fixture.mjs';
+import {observeOwnScopedStateFds} from './conformance.mjs';
+
+const [phase, prepare, sourceSha] = process.argv.slice(2);
+assert(phase === 'direct-project' || phase === 'cold');
+const fresh = phase === 'direct-project', project = resolve('.state'), modules = resolve('node_modules');
+assert.equal(realpathSync(modules), modules);
+for (const name of ['@actql/provider-ai-sdk', '@actql/provider-http', 'ai', '@ai-sdk/openai']) {
+  assert.throws(() => import.meta.resolve(name), {code: 'ERR_MODULE_NOT_FOUND'});
+}
+const entry = realpathSync(fileURLToPath(import.meta.resolve('@actql/node')));
+assert.equal(relative(modules, entry), '@actql/node/index.mjs');
+const directDependencyClosure = await installedDirectDependencyClosure(modules);
+const {open} = await import('@actql/node');
+type Client = Awaited<ReturnType<typeof open>>;
+type Run = Awaited<ReturnType<Client['attach']>>;
+const task = {version: 'actql/0.1', id: 'installed-text',
+  stages: [{id: 'main', inputs: {}, steps: [
+    {values: {schema: {id: {type: 'string', nullable: false}, text: {type: 'string', nullable: false}},
+      rows: [{id: 'original-text', text: 'first'}]}, as: 'input'},
+    {assert_rows: {unique_by: ['id']}, as: 'unique'},
+    {infer: {contract: 'model-task:first.v1', key: 'id', input: {text: {field: 'text'}}}, as: 'inferred'}],
+  results: {answer: {from: 'inferred', fields: ['id', 'outcome', 'value']}}}],
+  results: {answer: {from: {stage: 'main', result: 'answer'}}}};
+const expectedRow = {id: 'original-text', outcome: 'ok', value: {answer: true}};
+const text = {type: 'string', nullable: false};
+const columns = [{name: 'id', contract: text}, {name: 'outcome', contract: text},
+  {name: 'value', contract: {type: 'object', nullable: true, additional_properties: false,
+    fields: {answer: {type: 'boolean', nullable: false}}}}];
+if (fresh) {
+  execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'provider.key',
+    '-out', 'provider.crt', '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'],
+  {stdio: 'ignore'});
+}
+let calls = 0, peerTcpAccepts = 0, peerTlsHandshakes = 0, peerSocketCloses = 0, peerServerName: string | null = null;
+let directDnsStarted = 0, directDnsCompleted = 0, firstDns: number | undefined;
+let ref: Run['ref'] | undefined, peerFailure: unknown, entered: ReturnType<typeof readAdoptedDirectModel> | undefined;
+const server = createServer({cert: await readFile('provider.crt'), key: await readFile('provider.key')},
+  async (request, response) => {
+    calls++;
+    try {
+      assert.equal(calls, 1);
+      assert(fresh && ref);
+      assert.equal(request.method, 'POST');
+      assert.equal(request.url, '/v1/chat/completions');
+      assert.equal(request.socket.remoteAddress, '127.0.0.1');
+      assert.equal(request.headers.host, `localhost:${(server.address() as AddressInfo).port}`);
+      assert.equal(request.headers.authorization, 'Bearer actql-synthetic-project-credential');
+      entered = readAdoptedDirectModel(project, ref, false);
+      let wire = '';
+      for await (const chunk of request) {wire += chunk; assert(wire.length <= 32768);}
+      assert.equal(wire, directChatRequest);
+      response.writeHead(200, {'content-type': 'application/json', 'x-request-id': 'installed-1'});
+      response.end(directChatResponse);
+    } catch (error) {
+      peerFailure = error;
+      response.destroy();
+    }
+  });
+server.on('connection', socket => {
+  peerTcpAccepts++;
+  socket.once('close', () => peerSocketCloses++);
+});
+server.on('secureConnection', socket => {
+  peerTlsHandshakes++;
+  peerServerName = (socket as typeof socket & {servername?: string}).servername || null;
+});
+const oldPort = fresh ? 0 : Number(await readFile('endpoint.fixture', 'utf8'));
+await new Promise<void>((done, fail) => {server.once('error', fail); server.listen(oldPort, '127.0.0.1', done);});
+const port = (server.address() as AddressInfo).port;
+const dns = createHook({init(id, type) {
+  if (type !== 'GETADDRINFOREQWRAP') return;
+  directDnsStarted++;
+  firstDns ??= id;
+}, after(id) {if (id === firstDns) directDnsCompleted++;}});
+
+// Observe physical reads of the adopted credential, including complete FD
+// retirement. Do not replace the file, Key, HTTP or SDK implementation.
+const fs = process.getBuiltinModule('node:fs') as typeof import('node:fs');
+const {openSync, closeSync, readSync} = fs;
+const openCredentials = new Set<number>(), readCredentials = new Set<number>();
+const credential = join(project, 'source/model.key');
+let modelCredentialReads = 0;
+let client: Client | undefined, succeeded = false, directResult;
+let before: ReturnType<typeof countAdoptedDirectWork> | undefined;
+try {
+  if (fresh) {
+    assert(prepare && sourceSha);
+    await writeFile('endpoint.fixture', String(port), {flag: 'wx', mode: 0o600});
+    execFileSync(process.execPath, [prepare, project, `https://localhost:${port}/v1/chat/completions`, sourceSha], {timeout: 30000});
+  }
+  fs.openSync = (...args: Parameters<typeof openSync>) => {
+    const fd = openSync(...args);
+    if (args[0] === credential) openCredentials.add(fd);
+    return fd;
+  };
+  fs.closeSync = fd => {
+    closeSync(fd);
+    openCredentials.delete(fd);
+    readCredentials.delete(fd);
+  };
+  fs.readSync = ((...args: Parameters<typeof readSync>) => {
+    const count = readSync(...args);
+    const fd = args[0];
+    if (count > 0 && openCredentials.has(fd) && !readCredentials.has(fd)) {
+      modelCredentialReads++;
+      readCredentials.add(fd);
+    }
+    return count;
+  }) as typeof readSync;
+  before = countAdoptedDirectWork(project);
+  const originalCounts = fresh ? {starts: 0, credentialUses: 0} : {starts: 1, credentialUses: 1};
+  assert.deepEqual(before, originalCounts);
+  dns.enable();
+  client = await open({stateDir: project, durability: 'durable'});
+  const noWork = () => {
+    assert.deepEqual([calls, directDnsStarted, directDnsCompleted, peerTcpAccepts, peerTlsHandshakes, modelCredentialReads],
+      [0, 0, 0, 0, 0, 0]);
+    assert.deepEqual(countAdoptedDirectWork(project), originalCounts);
+  };
+  const submissionRef = fresh ? client.newSubmission({nonce: 'installed-0'}) : JSON.parse(await readFile('submission-0.json', 'utf8'));
+  let run: Run;
+  if (fresh) {
+    const checked = await client.check(task, {kind: 'program', scope: 'bound_input'});
+    assert.equal((checked as {report: {verdict: string}}).report.verdict, 'verified', JSON.stringify(checked));
+    noWork();
+    run = await client.start(task, {submissionRef});
+    ref = run.ref;
+    await writeFile('run-0.json', JSON.stringify(ref), {flag: 'wx', mode: 0o600});
+    await writeFile('submission-0.json', JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
+    const waiting = await run.wait({signal: AbortSignal.timeout(5000)});
+    assert.equal(waiting.status, 'waiting_checkpoint');
+    noWork();
+    const id = waiting.checkpoint?.id;
+    assert(id, 'The waiting Run must expose its public checkpoint ID');
+    const {items} = await client.checkpoints({checkpointId: id});
+    assert.deepEqual(items.map(({kind, checkpointId}) => [kind, checkpointId]), [['model_invocation', id]]);
+    const reviewer = {keyId: 'direct-model-reviewer-key', reviewerId: 'direct-model-reviewer'};
+    const wrong = generateKeyPairSync('ed25519').privateKey;
+    const rejected = await client.resolveCheckpoints([{checkpoint: items[0], decision: 'approved'}],
+      {signer: {...reviewer, sign: bytes => sign(null, bytes, wrong)}});
+    assert.equal(rejected.results.length, 1);
+    assert.equal(rejected.results[0].status, 'invalid');
+    assert.match(JSON.stringify(rejected.results[0]), /ResolutionAuthenticationFailed/u);
+    assert.equal((await run.status()).status, 'waiting_checkpoint');
+    noWork();
+    const signing = createPrivateKey(await readFile(join(project, 'source/direct-model-reviewer-key.pem')));
+    const approval = await client.resolveCheckpoints([{checkpoint: items[0], decision: 'approved'}],
+      {signer: {...reviewer, sign: bytes => sign(null, bytes, signing)}});
+    assert.deepEqual(approval.results.map(item => item.status), ['committed']);
+    const completed = await run.wait({until: 'terminal', signal: AbortSignal.timeout(10000)})
+      .catch(error => {throw peerFailure ?? error;});
+    if (peerFailure !== undefined) throw peerFailure;
+    await writeFile('terminal-0.json', JSON.stringify(completed), {flag: 'wx', mode: 0o600});
+    assert.equal(completed.status, 'succeeded', JSON.stringify(completed));
+    assert(entered);
+  } else {
+    ref = JSON.parse(await readFile('run-0.json', 'utf8')) as Run['ref'];
+    run = await client.attach(ref);
+    assert.deepEqual(run.ref, ref);
+  }
+  const result = run.result('answer');
+  const rows = await result.all();
+  const description = await result.describe();
+  directResult = {ref: description.ref, resultName: description.resultName, columns: description.columns, rows};
+  assert.deepEqual(directResult, {ref, resultName: 'answer', columns, rows: [expectedRow]});
+  assert.equal((await run.status()).status, 'succeeded');
+  const lookup = await client.lookupSubmission(submissionRef);
+  assert.equal(lookup.kind, 'ready');
+  assert.deepEqual(lookup.admission.ref, ref);
+  if (!fresh) noWork();
+  succeeded = true;
+} finally {
+  try {await client?.close();}
+  finally {
+    dns.disable();
+    fs.openSync = openSync;
+    fs.closeSync = closeSync;
+    fs.readSync = readSync;
+    if (succeeded && fresh) {
+      for (let i = 0; peerSocketCloses === 0 && i < 100; i++) await waitFor(10);
+      assert.equal(peerSocketCloses, 1);
+    }
+    server.closeAllConnections();
+    await new Promise<void>((done, fail) => server.close(error => error ? fail(error) : done()));
+  }
+}
+assert(succeeded && client && ref && before);
+assert.equal(openCredentials.size, 0);
+const {aliveAfterClose, scopedStateFd0} = observeOwnScopedStateFds([project]);
+assert(aliveAfterClose && scopedStateFd0);
+const after = countAdoptedDirectWork(project);
+const started = after.starts - before.starts, checkedEgress = after.credentialUses - before.credentialUses;
+assert.equal(started, fresh ? 1 : 0);
+assert.equal(checkedEgress, fresh ? 1 : 0);
+const saved = readAdoptedDirectModel(project, ref, true);
+assert(saved.raw && saved.usage);
+if (fresh) {
+  assert.deepEqual(entered!.journal, saved.journal);
+  await writeFile('usage-original.json', JSON.stringify({...saved.usage, observation_origin: 'reported'}), {flag: 'wx', mode: 0o600});
+  await writeFile('usage-receipt.json', JSON.stringify({attemptCid: saved.journal.attemptCid,
+    evidenceCid: saved.usage.accounting_evidence_cid, usage: saved.usage}), {flag: 'wx', mode: 0o600});
+}
+console.log(JSON.stringify({phase, directHttp: true, adoptedProject: true, calls, peerTcpAccepts, peerTlsHandshakes,
+  peerSocketCloses, modelCredentialReads, originalModelStarts: started, directDnsStarted, directDnsCompleted,
+  peerServerName, firstCloseReturned: true, aliveScopedFD0: scopedStateFd0, directDependencyClosure,
+  originalRunDefinitionCid: ref.runDefinitionCid, originalAuthorityScopeCid: ref.authorityScopeCid,
+  originalTerminalStatus: 'succeeded', directJournal: saved.journal, directRaw: saved.raw, directResult,
+  ...(fresh ? {checkedWithoutPhysicalWork: true, usageCaptures: 1, originalRawArtifactCid: saved.raw.descriptorCid}
+    : {originalSavedFirst: true, egressChecks: checkedEgress})}));

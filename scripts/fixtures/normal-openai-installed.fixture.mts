@@ -5,9 +5,9 @@ import {createHook} from 'node:async_hooks';
 import {execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {createRequire, registerHooks} from 'node:module';
-import {realpathSync, type Dirent} from 'node:fs';
+import {realpathSync} from 'node:fs';
 import type {AddressInfo} from 'node:net';
-import {access, lstat, mkdir, readdir, readFile, writeFile} from 'node:fs/promises';
+import {access, lstat, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {setTimeout as waitFor} from 'node:timers/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
@@ -16,6 +16,7 @@ import {DatabaseSync} from 'node:sqlite';
 import tls, {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {observeOwnScopedStateFds} from './conformance.mjs';
+import {installedDirectDependencyClosure, directChatRequest, directChatResponse} from './direct-model-physical.fixture.mjs';
 import {closedModelRawEvidence, normalProviderDiagnostics, observeEnteredCancellation} from './normal-provider-diagnostics.fixture.mjs';
 import {assertNoLegacyModelDatabases, modelJournalPath, observeLegacyModelDatabaseOpens, readCombinedModelJournal, readCombinedModelRefusal, readConfirmedModelResourceCut,
   omitFixtureCombinedModelInput, verifyFixtureCombinedModelInputStillAbsent}
@@ -54,7 +55,7 @@ assert(['warm', 'cold', 'missing-key', 'project-key', 'rate-limit', 'usage-repor
   'registered-openai-responses-over-limit', 'registered-external', 'registered-external-double', 'registered-length', 'registered-refusal', 'registered-malformed-complete', 'registered-type-invalid',
   'registered-response-loss', 'registered-entered-cancel', 'registered-http-401', 'registered-http-503',
   'registered-openai-filter', 'registered-google-recitation', 'registered-google-blocklist', 'registered-capabilities',
-  'changed-route', 'retained-unbound', 'direct-project', 'direct-response-loss', 'direct-partial-raw',
+  'changed-route', 'retained-unbound', 'direct-response-loss', 'direct-partial-raw',
   'direct-complete-refusal', 'direct-anthropic', 'direct-gemini',
   'direct-anthropic-response-loss', 'direct-anthropic-rate-limit', 'direct-anthropic-complete-refusal',
   'direct-gemini-response-loss', 'direct-gemini-rate-limit', 'direct-gemini-complete-refusal'].includes(phase));
@@ -83,48 +84,7 @@ const providerPackage = directHttp ? '@actql/local-node' : '@actql/provider-ai-s
 const publicModules = new Map(['@actql/node', '@actql/sdk', providerPackage, '@actql/local-node/observation']
   .map(name => [name, import.meta.resolve(name)]));
 const standaloneProviderPackages = ['@actql/provider-ai-sdk', '@actql/provider-http', 'ai', '@ai-sdk/openai'];
-const isSdkDependency = (name: string) => name === 'ai' || name === '@actql/provider-ai-sdk' || name.startsWith('@ai-sdk/');
 
-async function installedDirectDependencyClosure() {
-  const installed: string[] = [];
-  const pending = [modules];
-  async function inspect(entry: Dirent, directory: string, scope = '') {
-    assert(entry.isDirectory(), 'Direct HTTP package ownership requires a real installed directory');
-    const path = resolve(directory, entry.name);
-    const manifest = JSON.parse(await readFile(resolve(path, 'package.json'), 'utf8'));
-    assert.equal(typeof manifest.name, 'string');
-    assert.equal(typeof manifest.version, 'string');
-    const requested = scope + entry.name;
-    assert(!isSdkDependency(requested) && !isSdkDependency(manifest.name),
-      'SDK-free installation contains ' + relative(modules, path));
-    const dependencies = ['dependencies', 'optionalDependencies', 'peerDependencies']
-      .flatMap(field => Object.keys(manifest[field] ?? {})).sort();
-    assert(!dependencies.some(isSdkDependency), 'SDK-free installation declares a dependency on AI SDK in ' + manifest.name);
-    installed.push(JSON.stringify([relative(modules, path), manifest.name, manifest.version, dependencies]));
-    pending.push(resolve(path, 'node_modules'));
-  }
-  for (const directory of pending) {
-    const status = await lstat(directory).catch(error => {
-      if ((error as ModelIssue).code === 'ENOENT') return undefined;
-      throw error;
-    });
-    if (status === undefined) continue;
-    assert(status.isDirectory(), 'Direct HTTP dependency tree must be a real installed directory');
-    const entries = await readdir(directory, {withFileTypes: true});
-    for (const entry of entries) {
-      if (entry.name.startsWith('.')) continue;
-      if (entry.name.startsWith('@')) {
-        assert(entry.isDirectory(), 'Direct HTTP package scope must be a real installed directory');
-        const scope = resolve(directory, entry.name);
-        for (const child of await readdir(scope, {withFileTypes: true})) {
-          await inspect(child, scope, entry.name + '/');
-        }
-      } else await inspect(entry, directory);
-    }
-  }
-  assert(installed.length > 0);
-  return {packages: installed.length, sha256: createHash('sha256').update(installed.sort().join('\n')).digest('hex')};
-}
 
 let directDependencyClosure;
 if (directHttp) {
@@ -133,7 +93,7 @@ if (directHttp) {
     assert.throws(() => import.meta.resolve(name), {code: 'ERR_MODULE_NOT_FOUND'},
       'SDK-free installation resolved optional package ' + name);
   }
-  directDependencyClosure = await installedDirectDependencyClosure();
+  directDependencyClosure = await installedDirectDependencyClosure(modules);
 }
 for (const [name, url] of publicModules) {
   const member = realpathSync(fileURLToPath(url));
@@ -475,14 +435,7 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
   assert.notEqual(body.stream, true);
   let schema, promptText;
   if (directHttp && !anthropic && !google) {
-    const expectedSchema = {additionalProperties: false, properties: {answer: {type: 'boolean'}},
-      required: ['answer'], type: 'object'};
-    assert.equal(wire, JSON.stringify({max_tokens: 100, messages: [
-      {content: 'Return the exact boolean.', role: 'system'},
-      {content: '{"text":"first"}', role: 'user'},
-    ], model: 'fixture-chat', n: 1, response_format: {
-      json_schema: {name: 'actql_output', schema: expectedSchema, strict: true}, type: 'json_schema',
-    }, stream: false, temperature: 0, top_p: 1}), 'The direct HTTP request must match the canonical Chat profile');
+    assert.equal(wire, directChatRequest, 'The direct HTTP request must match the canonical Chat profile');
     schema = body.response_format.json_schema.schema;
     promptText = body.messages[1].content;
   } else if (anthropic) {
@@ -625,7 +578,8 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
       choices: [{index: 0, message, finish_reason: finishReason}], usage}));
     return;
   }
-  const responseWire = JSON.stringify(anthropic ? {id: 'installed-' + calls, type: 'message', role: 'assistant',
+  const responseWire = directHttp && !anthropic && !google && usageMode === 'reported'
+    ? directChatResponse : JSON.stringify(anthropic ? {id: 'installed-' + calls, type: 'message', role: 'assistant',
     model: resolvedModelId, content: [{type: 'text', text: JSON.stringify(value)}], stop_reason: 'end_turn',
     usage: {input_tokens: 2, output_tokens: 3}} : {id: 'installed-' + calls, object: 'chat.completion', created: 1,
     model: resolvedModelId, choices: [{index: 0,

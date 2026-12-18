@@ -138,7 +138,8 @@ async function fixture(t: TestContext) {
     execFileSync('tar', ['-czf', join(archives, 'actql-' + name + '-0.0.0-development.tgz'), '-C', stage, 'package']);
   }
   for (const file of ['normal-openai-installed.fixture.mjs', 'normal-provider-diagnostics.fixture.mjs',
-    'model-resource-cut.fixture.mjs', 'external-rest/conformance.mjs']) {
+    'model-resource-cut.fixture.mjs', 'external-rest/conformance.mjs', 'direct-model-physical.fixture.mjs',
+    'adopted-direct-model.fixture.mjs', 'adopted-direct-model-observation.fixture.mjs']) {
     await mkdir(join(repository, 'scripts/fixtures', file, '..'), {recursive: true});
     await copyFile(new URL('./fixtures/' + file, import.meta.url), join(repository, 'scripts/fixtures', file));
   }
@@ -259,7 +260,8 @@ function directObservation(caseId: string, phase: string) {
       {name: 'value', contract: {type: 'object', nullable: true, additional_properties: false,
         fields: {answer: {type: 'boolean', nullable: false}}}}],
     rows: [{id: 'original-text', outcome: 'ok', value: {answer: true}}]};
-  return {phase, directHttp: true, calls: count, peerTcpAccepts: count, peerTlsHandshakes: count,
+  return {phase, directHttp: true, ...(caseId === 'direct-project' ? {adoptedProject: true} : {}),
+    calls: count, peerTcpAccepts: count, peerTlsHandshakes: count,
     peerSocketCloses: count, modelCredentialReads: count, originalModelStarts: count,
     directDnsStarted: resolved, directDnsCompleted: resolved, peerServerName: resolved === 1 ? 'localhost' : null,
     firstCloseReturned: true, aliveScopedFD0: true,
@@ -269,7 +271,7 @@ function directObservation(caseId: string, phase: string) {
     ...(unknown ? {directResultRefusal: 'ResultAccessDenied',
       ...(!cold ? {directPeerClosedBeforeFirstClose: true} : {})} : {directResult}),
     ...(lost ? {directRawAbsent: true} : {}),
-    directJournal: {runId: '98765432-4321-1234-abcd-1234567890ab',
+    directJournal: {runId: caseId === 'direct-project' ? 'sha256:' + '8'.repeat(64) : '98765432-4321-1234-abcd-1234567890ab',
       scopeCid: 'sha256:' + '6'.repeat(64), slotCid: 'sha256:' + '7'.repeat(64),
       attemptCid: 'sha256:' + (lost ? '8' : partial ? 'a' : '9').repeat(64), state: unknown ? 'EnteredUnknown' : 'SavedSuccess'},
     ...(!lost ? {directRaw: {
@@ -310,6 +312,8 @@ test('direct HTTPS reuses the standard Client tarballs and pairs each cold proce
     assert.equal(args[0], 'fixture.mjs');
     const phase = args[1], caseId = basename(dirname(options!.cwd!)), pid = 70001 + child.length;
     const observation = directObservation(caseId, phase);
+    assert.deepEqual(args.slice(2), caseId === 'direct-project'
+      ? [join(f.repository, 'scripts/fixtures/adopted-direct-model-project.mjs'), f.source.sha] : []);
     if (phase === 'cold' && caseId === replacedScope) observation.originalAuthorityScopeCid = 'sha256:' + '5'.repeat(64);
     if (phase === 'cold' && caseId === replacedAttempt) observation.directJournal.attemptCid = 'sha256:' + 'a'.repeat(64);
     if (phase === 'cold' && caseId === replacedDependencyClosure) observation.directDependencyClosure.sha256 = 'c'.repeat(64);
@@ -354,6 +358,7 @@ test('direct HTTPS reuses the standard Client tarballs and pairs each cold proce
 
 test('direct HTTPS evidence refuses missing Raw or retirement, cold credentials and the wrong terminal state', () => {
   for (const [caseId, phase, change] of [
+    ['direct-project', 'direct-project', {adoptedProject: false}],
     ['direct-project', 'direct-project', {originalRawArtifactCid: null}],
     ['direct-project', 'direct-project', {peerSocketCloses: 0}],
     ['direct-project', 'direct-project', {checkedWithoutPhysicalWork: false}],

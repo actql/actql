@@ -309,6 +309,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     const completeRefusal = rateLimited || caseId.endsWith('-complete-refusal');
     const unknown = responseLost || incompleteRaw;
     assert.equal(value.directHttp, true);
+    if (caseId === 'direct-project') assert.equal(value.adoptedProject, true);
     assert.equal(value.registeredSdk, undefined);
     if (completeRefusal) assert.equal(value.usageCaptures, 0);
     const dependencyClosure = value.directDependencyClosure as Readonly<{packages: number; sha256: string}>;
@@ -321,7 +322,8 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert(journal !== null && typeof journal === 'object' && !Array.isArray(journal));
     const original = journal as Readonly<{runId: string; scopeCid: string; slotCid: string; attemptCid: string; state: string}>;
     assert.deepEqual(Object.keys(original).sort(), ['attemptCid', 'runId', 'scopeCid', 'slotCid', 'state']);
-    assert.match(original.runId, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u);
+    assert.match(original.runId, caseId === 'direct-project'
+      ? /^sha256:[0-9a-f]{64}$/u : /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u);
     for (const cid of [original.scopeCid, original.slotCid, original.attemptCid]) assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
     assert.equal(original.state, unknown ? 'EnteredUnknown' : completeRefusal ? 'SavedFailure' : 'SavedSuccess');
     assert.equal(value.directResultRefusal, unknown ? 'ResultAccessDenied' : undefined);
@@ -677,9 +679,13 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
         ...(external === undefined ? {} : {external}),
         ...(publicRegistry && 'publicPayload' in prepared ? {publicPayload: prepared.publicPayload} : {})});
       const checkpoint = registeredCheckpointCases.includes(id);
-      const fixtureName = checkpoint ? 'registered-model-checkpoint.fixture.mjs'
-        : 'normal-openai-installed.fixture.mjs';
+      const adoptedDirect = id === 'direct-project';
+      const fixtureName = adoptedDirect ? 'adopted-direct-model.fixture.mjs'
+        : checkpoint ? 'registered-model-checkpoint.fixture.mjs' : 'normal-openai-installed.fixture.mjs';
       await copyFile(join(repository, 'scripts/fixtures', fixtureName), join(prepared.consumer, 'fixture.mjs'));
+      for (const helper of ['direct-model-physical.fixture.mjs', ...(adoptedDirect ? ['adopted-direct-model-observation.fixture.mjs'] : [])]) {
+        await copyFile(join(repository, 'scripts/fixtures', helper), join(prepared.consumer, helper));
+      }
       await copyFile(join(repository, 'scripts/fixtures/external-rest/conformance.mjs'),
         join(prepared.consumer, 'conformance.mjs'));
       await copyFile(join(repository, 'scripts/fixtures/normal-provider-diagnostics.fixture.mjs'),
@@ -701,8 +707,10 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
         record.status = 'running'; delete record.reason;
         try {
           const args = checkpoint ? ['fixture.mjs', phase, id] : ['fixture.mjs', phase];
+          if (adoptedDirect) args.push(join(repository, 'scripts/fixtures/adopted-direct-model-project.mjs'), source.revision);
+          const phaseEnvironment = adoptedDirect ? {...env, ACTQL_TEST_NATIVE_LOCAL_CLI: process.env.ACTQL_TEST_NATIVE_LOCAL_CLI} : env;
           const actual = await run(process.execPath, args,
-            {cwd: prepared.consumer, env, name: phase, timeout: 120_000});
+            {cwd: prepared.consumer, env: phaseEnvironment, name: phase, timeout: 120_000});
           const value = JSON.parse(actual.stdout.trim()) as Observation;
           Object.assign(record, {pid: actual.pid, actual: value, consumer: prepared.consumer});
           checkPackedProviderObservation({caseId: id, phase, pid: actual.pid, originalPid, observation: value});
