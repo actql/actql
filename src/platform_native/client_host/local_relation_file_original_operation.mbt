@@ -65,20 +65,7 @@ fn NativeLocalRelationOriginalAccess::require_start_current(
   start : NativeClientWorkFirstStart,
   observe_fresh_run~ : Bool = false,
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
-  self.base.in_original_read(
-    (operations, current) => {
-      start
-      .require_current(
-        self.base.host.journal,
-        self.base.request,
-        current,
-        reads=Some(operations.reads),
-        observe_fresh_run~,
-      )
-      .map_err(issue => Start(issue))
-    },
-    source=self.source,
-  )
+  self.base.require_start_current(start, source=self.source, observe_fresh_run~)
 }
 
 ///|

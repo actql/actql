@@ -83,10 +83,20 @@ pub fn NativeLocalJournalCapture::prepare_declared_file_sources(
   principal : String,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue] {
+  guard self.declared_file_source_current(original) else {
+    return Err(OriginalUnavailable)
+  }
+  self.prepare_selected_declared_file_sources(original, principal, fund)
+}
+
+///|
+fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
+  self : Self,
+  original : NativeLocalDeclaredFileSourceOriginal,
+  principal : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue] {
   let sources = try {
-    guard self.declared_file_source_current(original) else {
-      raise FilePreparationStop(OriginalUnavailable)
-    }
     let (connections, catalog, data_file) = original.material
     if catalog.count() == 0 || catalog.count() != connections.count() {
       raise FilePreparationStop(Installation)

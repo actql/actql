@@ -743,19 +743,53 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
   self : Self,
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   self
-  .adopted_sdk_model_environment_in_original_read()
+  .adopted_sdk_model_authorization_in_original_read()
   .map_err(issue => ModelAuthorizationAdoption(issue))
-  .bind(environment => {
+  .bind(original => {
+    guard original is Some((settings, authorization)) else {
+      return Err(ModelAuthorizationOriginalChanged)
+    }
+    if settings.source_file is None {
+      return self
+        .adopted_sdk_model_environment_in_original_read()
+        .map_err(issue => ModelAuthorizationAdoption(issue))
+        .bind(environment => {
+          self.source_free_model_approval_in_original_read(
+            settings, authorization, environment,
+          )
+        })
+    }
     self
-    .adopted_sdk_model_authorization_in_original_read()
+    .adopted_sdk_source_in_original_read()
     .map_err(issue => ModelAuthorizationAdoption(issue))
-    .bind(original => {
-      guard original is Some((settings, authorization)) else {
-        return Err(ModelAuthorizationOriginalChanged)
+    .bind(source => {
+      guard source is Some((DeclaredFile(source), environment)) &&
+        settings.source_file == Some(source.name) else {
+        return Err(ModelAuthorizationSourceBindingRequired)
       }
-      self.source_free_model_approval_in_original_read(
-        settings, authorization, environment,
-      )
+      self
+      .prepare_selected_declared_file_sources(source, settings.principal, (
+        retained,
+        working,
+      ) => self.fund_saved_result_read_metadata(retained, working))
+      .bind(file => {
+        defer file.retire()
+        file.prepare_check_environment(environment)
+      })
+      .map_err(issue => {
+        match issue {
+          Authority(cause) => ModelAuthorizationAdoption(cause)
+          _ => ModelAuthorizationSourceBindingRequired
+        }
+      })
+      .bind(environment => {
+        self.model_approval_on_selected_configuration(
+          settings,
+          authorization,
+          environment,
+          Some(source.body),
+        )
+      })
     })
   })
 }

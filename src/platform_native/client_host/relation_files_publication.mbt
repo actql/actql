@@ -30,7 +30,7 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     managed_relation_file_sources_match(
       owner,
       self.prepared,
-      self.start.request,
+      self.start.request(),
       sources,
     ) else {
     return Err(Configuration)
@@ -86,12 +86,12 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
       self.prepared,
       self.compiled,
       lookup,
-      self.start.journal,
+      self.start.journal(),
     ) {
     Err(issue) => return Err(Journal(issue))
     Ok(value) => value
   }
-  let scope = @host.client_request_authority_scope_cid(self.start.request)
+  let scope = @host.client_request_authority_scope_cid(self.start.request())
   let captures = []
   let identities = []
   let requirements = []

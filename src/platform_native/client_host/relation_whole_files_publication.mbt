@@ -62,7 +62,7 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
     managed_whole_relation_file_sources_match(
       owner,
       self.prepared,
-      self.start.request,
+      self.start.request(),
       sources,
     ) else {
     return Err(Configuration)
@@ -189,12 +189,12 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
       self.prepared,
       self.compiled,
       lookup,
-      self.start.journal,
+      self.start.journal(),
     ) {
     Err(issue) => return Err(Journal(issue))
     Ok(value) => value
   }
-  let scope = @host.client_request_authority_scope_cid(self.start.request)
+  let scope = @host.client_request_authority_scope_cid(self.start.request())
   let captures = []
   let identities = []
   let evidences = []
@@ -397,7 +397,7 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
     self.access.source is ManagedWholeRelationFiles(owner, _) &&
     leader.publication_inputs is None &&
     leader.provider_role is PortableHttp(_) &&
-    physical_equal(leader.request, self.start.request) &&
+    physical_equal(leader.request, self.start.request()) &&
     physical_equal(leader.compiled, self.compiled) &&
     physical_equal(leader.definition, self.definition) &&
     leader.observation is Some(issued) else {
@@ -423,6 +423,13 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
       return Err(SourceBindingMismatch)
     }
   }
+  let captures = Array(capacity=original.captures.length())
+  for capture in original.captures {
+    guard @rows.row_capture_input(capture) is Some(input) else {
+      return Err(SourceBindingMismatch)
+    }
+    captures.push(input)
+  }
   @local.bind_program_model_publication_invocation(
     owner,
     self.prepared,
@@ -434,7 +441,7 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
     inputs,
     original.policy,
     whole_sources=Some({
-      captures: original.captures,
+      captures,
       evidence: sources,
       started_at: original.started,
       completed_at: original.completed,

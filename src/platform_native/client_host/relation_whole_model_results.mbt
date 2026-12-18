@@ -139,7 +139,7 @@ fn NativeClientRelationFileWork::whole_model_producer_funding(
   guard @local.installed_managed_preparation_admission_original(
       managed,
       self.prepared,
-      self.start.request,
+      self.start.request(),
     )
     is Some(admission) else {
     return None
@@ -441,7 +441,7 @@ fn NativeClientRelationFileWork::materialize_whole_model_invocation(
       self.definition,
       plan,
       scope,
-      self.start.request,
+      self.start.request(),
       self.run,
       producer.pins,
       index,
@@ -508,7 +508,7 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
       selected,
       managed,
       self.prepared,
-      self.start.request,
+      self.start.request(),
       unit,
       pins,
       index,
@@ -563,7 +563,7 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
       @host.prepare_client_whole_local_unit_invocation(
         scope,
         self.definition,
-        self.start.request,
+        self.start.request(),
         self.run,
         pins,
         sources,

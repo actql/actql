@@ -2964,7 +2964,7 @@ pub(all) struct ClientStaticPlanProjectionLayout {
 }
 
 pub(all) struct ClientWholeModelPublicationSources {
-  captures : Array[@client_row_source_host.RowSourceCapture]
+  captures : Array[@client_row_source_host.RowCapturedInput]
   evidence : Array[@run_publication.RunEvidenceValue]
   started_at : String
   completed_at : String
