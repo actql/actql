@@ -200,10 +200,23 @@ pub fn NativeClientSourceWork::prepare_local_publication(
   @native_publication.NativePreparedCapturedRunPublication,
   NativeLocalSourceSavePreparationIssue,
 ] {
+  let original = match
+    self.publication_original(limits, max_wire_bytes, max_nodes, max_depth) {
+    Ok(value) => value
+    Err(issue) => return Err(ResultContexts(Work(issue)))
+  }
   let results = match
-    self.prepare_local_result_contexts(
-      original_retention, intent, generations, max_payload_bytes, limits, max_wire_bytes,
-      max_nodes, max_depth,
+    original_source_result_contexts(
+      self.compiled,
+      self.definition,
+      original_retention,
+      original.data_policy_cid,
+      // The retained Result contexts expose a mutable array to the caller.
+      // Keep the captured originals independent for the binding check.
+      original.input_relation_cids.copy(),
+      intent,
+      generations,
+      max_payload_bytes,
     ) {
     Ok(value) => value
     Err(issue) => return Err(ResultContexts(issue))
@@ -222,10 +235,20 @@ pub fn NativeClientSourceWork::prepare_local_publication(
     Err(issue) => return Err(PublicationService(issue))
   }
   retain(RetainedService(service))
+  let normalization = match self.original_publication_normalization() {
+    Ok(value) => value
+    Err(issue) => return Err(Prepare(issue))
+  }
   match
-    self.prepare_original_local_publication(
-      service, results, authoring, intent, occurrence, limits, max_wire_bytes, max_nodes,
-      max_depth,
+    self.prepare_publication_from(
+      service,
+      results,
+      normalization,
+      authoring,
+      intent,
+      occurrence,
+      limits,
+      () => Ok(original),
     ) {
     Ok(value) => {
       retain(PreparedSave(value))
@@ -255,6 +278,20 @@ pub fn NativeClientSourceWork::prepare_original_local_publication(
   @native_publication.NativePreparedCapturedRunPublication,
   NativeClientSourcePublicationIssue,
 ] {
+  self
+  .original_publication_normalization()
+  .bind(normalization => {
+    self.prepare_publication(
+      service, results, normalization, authoring, intent, occurrence, limits, max_wire_bytes,
+      max_nodes, max_depth,
+    )
+  })
+}
+
+///|
+fn NativeClientSourceWork::original_publication_normalization(
+  self : Self,
+) -> Result[@publication.RunEvidenceValue, NativeClientSourcePublicationIssue] {
   match self.require_current() {
     Err(issue) => return Err(Work(issue))
     Ok(_) => ()
@@ -265,14 +302,9 @@ pub fn NativeClientSourceWork::prepare_original_local_publication(
   if !@host.client_compiled_run_matches(self.compiled, prepared) {
     return Err(Normalization(@host.ForeignPreparation))
   }
-  let evidence = match
-    @host.prepared_client_local_normalization_evidence(prepared, original) {
-    Err(issue) => return Err(Normalization(issue))
-    Ok(value) => value
-  }
-  self.prepare_publication(
-    service, results, evidence, authoring, intent, occurrence, limits, max_wire_bytes,
-    max_nodes, max_depth,
+  @host.prepared_client_local_normalization_evidence(prepared, original).map_err(issue => {
+      Normalization(issue)
+    },
   )
 }
 
@@ -417,6 +449,38 @@ pub fn NativeClientSourceWork::prepare_publication(
   @native_publication.NativePreparedCapturedRunPublication,
   NativeClientSourcePublicationIssue,
 ] {
+  self.prepare_publication_from(
+    service,
+    results,
+    normalization,
+    authoring,
+    intent,
+    occurrence,
+    limits,
+    () => {
+      self.publication_original(limits, max_wire_bytes, max_nodes, max_depth)
+    },
+  )
+}
+
+///|
+fn NativeClientSourceWork::prepare_publication_from(
+  self : Self,
+  service : @native_publication.NativeRunPublicationService,
+  results : Array[@native_publication.NativeCapturedResultPublicationContext],
+  normalization : @publication.RunEvidenceValue,
+  authoring : @publication.RunEvidenceValue,
+  intent : @native_publication.NativeRunPublicationIntent,
+  occurrence : @native_publication.NativeRunPublicationOccurrence,
+  limits : @host.PublicationOutputExportLimits,
+  read_original : () -> Result[
+    NativeClientSourcePublicationOriginal,
+    NativeClientSourceWorkIssue,
+  ],
+) -> Result[
+  @native_publication.NativePreparedCapturedRunPublication,
+  NativeClientSourcePublicationIssue,
+] {
   match self.require_current() {
     Ok(_) => ()
     Err(issue) => return Err(Work(issue))
@@ -437,8 +501,7 @@ pub fn NativeClientSourceWork::prepare_publication(
   }) else {
     return Err(SourceBindingMismatch)
   }
-  let original = match
-    self.publication_original(limits, max_wire_bytes, max_nodes, max_depth) {
+  let original = match read_original() {
     Ok(value) => value
     Err(issue) => return Err(Work(issue))
   }
