@@ -74,43 +74,44 @@ fn LocalEffectFirstCompilation::is_mock_values_create(self : Self) -> Bool {
 }
 
 ///|
+fn[T] local_effect_compilation_result(
+  result : Result[T, @local_host.NativeLocalEffectCompilationIssue],
+) -> T raise ClientStop {
+  match result {
+    Ok(value) => value
+    Err(issue) =>
+      stop(
+        match issue {
+          PreparationRequired => "LocalEffectPreparationRequired"
+          RequestUnavailable => "LocalEffectRequestIdentityUnavailable"
+          NormalizationProfileNotInstalled =>
+            "LocalEffectNormalizationProfileNotInstalled"
+          NormalizationUnavailable => "LocalOriginalNormalizationNotInstalled"
+          CompilationUnavailable => "LocalEffectCompilationNotReady"
+          RunUnavailable => "LocalEffectRunNotReady"
+          DefinitionUnavailable => "LocalEffectRunDefinitionNotReady"
+          MaterialsUnavailable => "LocalEffectOriginalMaterialsUnavailable"
+          ModelWorkUnavailable => "LocalOriginalModelWorkUnavailable"
+        },
+      )
+  }
+}
+
+///|
 fn local_effect_request_identity(
   preparation : @local_host.NativeClientSubmittedPreparation,
   scope : String,
   request_id : String,
   submitted_input_cid~ : String? = None,
 ) -> @run_host.ClientRequestIdentity raise ClientStop {
-  guard @local_host.native_client_submitted_preparation(preparation)
-    is EffectComputation(prepared) else {
-    stop("LocalEffectPreparationRequired")
-  }
-  // The Native Query checker already bound its exact authored Submission.
-  // Its lowered Effect can use the existing material identity while a
-  // Source-bound Effect still has to match the authored input CID.
-  if submitted_input_cid is Some(expected) &&
-    @local_host.native_client_submitted_preparation_lowered_effect_query(
+  local_effect_compilation_result(
+    @local_host.native_local_effect_request_identity(
       preparation,
-    ) {
-    if @local_host.native_client_submitted_preparation_intent_cid(preparation) !=
-      expected {
-      stop("LocalEffectRequestIdentityUnavailable")
-    }
-    let request = @run_host.prepare_client_original_effect_request_identity(
-      prepared, scope, request_id,
-    ).unwrap_or_else(() => stop("LocalEffectRequestIdentityUnavailable"))
-    let input = @run_host.client_request_input_cid(request)
-    if input != expected &&
-      input != @run_host.source_free_caller_input_intent_cid() {
-      stop("LocalEffectRequestIdentityUnavailable")
-    }
-    return request
-  }
-  @run_host.prepare_client_original_effect_request_identity(
-    prepared,
-    scope,
-    request_id,
-    submitted_input_cid~,
-  ).unwrap_or_else(() => stop("LocalEffectRequestIdentityUnavailable"))
+      scope,
+      request_id,
+      submitted_input_cid~,
+    ),
+  )
 }
 
 ///|
@@ -146,74 +147,26 @@ fn local_effect_first_compilation(
         @run_host.client_infer_occurrence_matches_plan(graph.occurrence, graph)
       _ => false
     })
-  let normalization = match
-    @run_host.issue_prepared_client_effect_selected_normalization(
-      prepared,
-      allow_source_completion=true,
+  let compiled = local_effect_compilation_result(
+    @local_host.compile_native_local_effect(
+      preparation,
+      scope,
+      configuration_cid,
+      namespace_id,
+      request_id,
+      now,
+      until,
+      request~,
+      infers~,
       allow_file_mutation~,
-    ) {
-    Ok(original) => original
-    Err(Inventory(ProfileNotInstalled)) =>
-      stop("LocalEffectNormalizationProfileNotInstalled")
-    Err(_) => stop("LocalOriginalNormalizationNotInstalled")
-  }
-  // Reuse the same immutable installed manifests retained by Request Graph
-  // construction. Do not admit identical compiler contracts again here.
-  let manifests = native_request_manifests
-  // Supply the genuine profile to the FIRST compiler invocation. Never upgrade
-  // a previously compiled/accepted legacy Template during replay or recovery.
-  let compilation = @run_host.issue_prepared_client_effect_compilation(
-    prepared,
-    manifests,
-    @run_host.client_standard_values_sequence_limits(),
-    1000,
-    1000,
-    65536,
-    8192,
-    64,
-    normalization=Some(normalization),
-    infer=if infers.length() == 1 { Some(infers[0]) } else { None },
-    infers=if infers.length() == 1 { [] } else { infers },
-  ).unwrap_or_else(() => stop("LocalEffectCompilationNotReady"))
-  let allowed = @run_host.issue_client_effect_allowed_run(
-    compilation, scope, configuration_cid, until,
-  ).unwrap_or_else(() => stop("LocalEffectRunNotReady"))
-  let definition = @run_host.issue_client_effect_run_definition(
-    allowed, namespace_id, request_id, now, until,
-  ).unwrap_or_else(() => stop("LocalEffectRunDefinitionNotReady"))
-  let request = match request {
-    Some(original) => {
-      if @run_host.prepared_client_effect_request_scope(prepared, original)
-        is Err(_) {
-        stop("LocalEffectRequestIdentityUnavailable")
-      }
-      original
-    }
-    None => local_effect_request_identity(preparation, scope, request_id)
-  }
-  let issued = @run_host.issue_prepared_client_effect_normalization_materials(
-    allowed,
-    definition,
-    normalization,
-    request=Some(request),
-  ).unwrap_or_else(() => stop("LocalEffectOriginalMaterialsUnavailable"))
-  // This returns a new checked component view, not a getter alias. Retain
-  // it ONCE for the original Work, Plan and Model Scope to share later.
-  let model_compiled = if infers.is_empty() {
-    None
-  } else {
-    Some(
-      @run_host.client_effect_allowed_infer_run(allowed).unwrap_or_else(() => {
-        stop("LocalOriginalModelWorkUnavailable")
-      }),
-    )
-  }
+    ),
+  )
   {
-    request,
-    allowed,
-    definition,
-    issued,
-    model_compiled,
+    request: compiled.request,
+    allowed: compiled.allowed,
+    definition: compiled.definition,
+    issued: compiled.issued,
+    model_compiled: compiled.model_compiled,
     _retained_sources: source_inputs,
     _retained_models: models,
   }

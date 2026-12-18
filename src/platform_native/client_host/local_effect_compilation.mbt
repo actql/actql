@@ -1,0 +1,155 @@
+///|
+pub(all) enum NativeLocalEffectCompilationIssue {
+  PreparationRequired
+  RequestUnavailable
+  NormalizationProfileNotInstalled
+  NormalizationUnavailable
+  CompilationUnavailable
+  RunUnavailable
+  DefinitionUnavailable
+  MaterialsUnavailable
+  ModelWorkUnavailable
+}
+
+///|
+pub struct NativeLocalEffectCompilation {
+  request : @host.ClientRequestIdentity
+  allowed : @host.ClientEffectAllowedRun
+  definition : @publication.PublicationContract
+  issued : @host.ClientEffectIssuedNormalizationMaterials
+  model_compiled : @host.ClientCompiledRun?
+}
+
+///|
+pub fn native_local_effect_request_identity(
+  preparation : NativeClientSubmittedPreparation,
+  scope : String,
+  request_id : String,
+  submitted_input_cid~ : String? = None,
+) -> Result[@host.ClientRequestIdentity, NativeLocalEffectCompilationIssue] {
+  guard native_client_submitted_preparation(preparation)
+    is EffectComputation(prepared) else {
+    return Err(PreparationRequired)
+  }
+  if submitted_input_cid is Some(expected) &&
+    native_client_submitted_preparation_lowered_effect_query(preparation) {
+    // Check the authored Submission before using the lowered material identity.
+    guard native_client_submitted_preparation_intent_cid(preparation) ==
+      expected &&
+      @host.prepare_client_original_effect_request_identity(
+        prepared, scope, request_id,
+      )
+      is Ok(original) else {
+      return Err(RequestUnavailable)
+    }
+    let input = @host.client_request_input_cid(original)
+    guard input == expected ||
+      input == @host.source_free_caller_input_intent_cid() else {
+      return Err(RequestUnavailable)
+    }
+    return Ok(original)
+  }
+  match
+    @host.prepare_client_original_effect_request_identity(
+      prepared,
+      scope,
+      request_id,
+      submitted_input_cid~,
+    ) {
+    Ok(original) => Ok(original)
+    Err(_) => Err(RequestUnavailable)
+  }
+}
+
+///|
+/// Issue the selected normalization, definition and material from a single
+/// checked Request. The caller owns admission and the subsequent Work.
+pub fn compile_native_local_effect(
+  preparation : NativeClientSubmittedPreparation,
+  scope : String,
+  configuration_cid : String,
+  namespace_id : String,
+  request_id : String,
+  now : String,
+  until : String,
+  request~ : @host.ClientRequestIdentity? = None,
+  infers~ : Array[@host.ClientInferPlanGraph] = [],
+  allow_file_mutation~ : Bool = false,
+) -> Result[NativeLocalEffectCompilation, NativeLocalEffectCompilationIssue] {
+  guard native_client_submitted_preparation(preparation)
+    is EffectComputation(prepared) else {
+    return Err(PreparationRequired)
+  }
+  let normalization = match
+    @host.issue_prepared_client_effect_selected_normalization(
+      prepared,
+      allow_source_completion=true,
+      allow_file_mutation~,
+    ) {
+    Ok(selected) => selected
+    Err(Inventory(ProfileNotInstalled)) =>
+      return Err(NormalizationProfileNotInstalled)
+    Err(_) => return Err(NormalizationUnavailable)
+  }
+  guard @host.issue_prepared_client_effect_compilation(
+      prepared,
+      native_local_request_compilation_manifests(),
+      @host.client_standard_values_sequence_limits(),
+      1000,
+      1000,
+      65536,
+      8192,
+      64,
+      normalization=Some(normalization),
+      infer=if infers.length() == 1 { Some(infers[0]) } else { None },
+      infers=if infers.length() == 1 { [] } else { infers },
+    )
+    is Ok(compilation) else {
+    return Err(CompilationUnavailable)
+  }
+  guard @host.issue_client_effect_allowed_run(
+      compilation, scope, configuration_cid, until,
+    )
+    is Ok(allowed) else {
+    return Err(RunUnavailable)
+  }
+  guard @host.issue_client_effect_run_definition(
+      allowed, namespace_id, request_id, now, until,
+    )
+    is Ok(definition) else {
+    return Err(DefinitionUnavailable)
+  }
+  let request = match request {
+    Some(original) => {
+      guard @host.prepared_client_effect_request_scope(prepared, original)
+        is Ok(_) else {
+        return Err(RequestUnavailable)
+      }
+      original
+    }
+    None =>
+      match
+        native_local_effect_request_identity(preparation, scope, request_id) {
+        Ok(original) => original
+        Err(issue) => return Err(issue)
+      }
+  }
+  guard @host.issue_prepared_client_effect_normalization_materials(
+      allowed,
+      definition,
+      normalization,
+      request=Some(request),
+    )
+    is Ok(issued) else {
+    return Err(MaterialsUnavailable)
+  }
+  let model_compiled = if infers.is_empty() {
+    None
+  } else {
+    guard @host.client_effect_allowed_infer_run(allowed) is Ok(original) else {
+      return Err(ModelWorkUnavailable)
+    }
+    Some(original)
+  }
+  Ok({ request, allowed, definition, issued, model_compiled, })
+}

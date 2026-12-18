@@ -134,6 +134,8 @@ pub fn[Issue, Cause] compare_exchange_native_journal_plan(((NativeLocalJournalCa
 
 pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(((NativeLocalJournalCapture) -> Result[NativeJournalCommitReceipt, NativeLocalAdoptionIssue]) -> Result[NativeJournalCommitReceipt, Issue], @run_publication_host.ClientJournalPhysicalWritePlan, () -> Result[Unit, NativeClientRunJournalIssue], (NativeClientRunJournalIssue) -> Issue, (NativeClientRunJournalIssue) -> Cause, (Issue) -> Cause?, delivery_reservation? : (String, Int64)?, delivery_clock? : (@run_publication_host.ClientJournalPhysicalWritePlan, () -> Unit)?, delivery_deletion? : @run_publication_host.LocalSDKDeliveryDeletionFence?) -> @run_publication_host.ClientJournalCommitObservation[Mark, NativeSavedResultWriteAttempt, Cause, Issue]
 
+pub fn compile_native_local_effect(NativeClientSubmittedPreparation, String, String, String, String, String, String, request? : @run_publication_host.ClientRequestIdentity?, infers? : Array[@run_publication_host.ClientInferPlanGraph], allow_file_mutation? : Bool) -> Result[NativeLocalEffectCompilation, NativeLocalEffectCompilationIssue]
+
 pub fn[I] compile_native_local_request(@client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientPureCompilationLimits) -> @run_publication_host.ClientRunCompilation raise @client_local_host.ClientRequestProgramPlanIssue
 
 pub fn[I] compile_original_local_values_request(@client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts) -> Result[@run_publication_host.ClientRunCompilation, NativeLocalValuesRequestIssue]
@@ -257,6 +259,8 @@ pub fn native_local_effect_file_create_preview_row(@json.Json, @json.Json, (Stri
 pub fn native_local_effect_file_insert_request_wire(String, String, String, @canonical_json.CanonicalValue, Int32, Int32, Int32, ordered_target~ : @canonical_json.CanonicalValue?) -> Result[String, Unit]
 
 pub fn native_local_effect_file_request_wire(String, String, @canonical_json.CanonicalValue, @canonical_json.CanonicalValue?, @canonical_json.CanonicalValue, String, Int32, Int32, Int32) -> Result[String, Unit]
+
+pub fn native_local_effect_request_identity(NativeClientSubmittedPreparation, String, String, submitted_input_cid? : String?) -> Result[@run_publication_host.ClientRequestIdentity, NativeLocalEffectCompilationIssue]
 
 pub fn native_local_file_check_environment(@program_check.CheckEnvironment, Array[LocalProjectMockSourceDeclaration], @json.Json?, before_admit? : () -> Unit) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
 
@@ -1392,6 +1396,26 @@ pub fn NativeLocalDeclaredFileSources::prepare_check_environment(Self, @program_
 pub fn NativeLocalDeclaredFileSources::prepare_source_publication(Self, @program_check.CheckEnvironment, visible? : ((LocalProjectMockSourceDeclaration, String) -> Bool)?) -> Result[(@client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
 pub fn NativeLocalDeclaredFileSources::retire(Self) -> Unit
 pub fn NativeLocalDeclaredFileSources::verify_request_value_policy(Self, String) -> String?
+
+pub struct NativeLocalEffectCompilation {
+  request : @run_publication_host.ClientRequestIdentity
+  allowed : @run_publication_host.ClientEffectAllowedRun
+  definition : @actql/actql/run_publication.PublicationContract
+  issued : @run_publication_host.ClientEffectIssuedNormalizationMaterials
+  model_compiled : @run_publication_host.ClientCompiledRun?
+}
+
+pub(all) enum NativeLocalEffectCompilationIssue {
+  PreparationRequired
+  RequestUnavailable
+  NormalizationProfileNotInstalled
+  NormalizationUnavailable
+  CompilationUnavailable
+  RunUnavailable
+  DefinitionUnavailable
+  MaterialsUnavailable
+  ModelWorkUnavailable
+}
 
 type NativeLocalEffectResumeOriginal
 pub fn NativeLocalEffectResumeOriginal::application_original_in_original_read(Self) -> Result[NativeLocalSavedEffectApprovalOriginal, NativeLocalInitialHostAttestationIssue]
