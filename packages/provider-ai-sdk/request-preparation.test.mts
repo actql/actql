@@ -162,6 +162,7 @@ test('the shared registered port sends once and decodes only the confirmed origi
     assert.equal(refusal.entered, false);
     assert.equal(connections, 0);
     await untilReleased(denied.cleanup);
+    denied.cancel();
 
     const call = prepare();
     await eventually(() => call.poll(), 'prepared');

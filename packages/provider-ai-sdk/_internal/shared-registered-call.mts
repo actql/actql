@@ -70,11 +70,12 @@ export function prepareSharedRegisteredSdkCall(input: Readonly<{
       authorize: () => boolean) {
       let entered = false;
       try {
-        const fetch = originalLocalModelHttpTransport().createOriginalUndiciFetch({
+        const transport = originalLocalModelHttpTransport();
+        const fetch = transport.createOriginalUndiciFetch({
           endpoint: registered.route.endpoint,
           requestLimits: request,
           responseLimits: response,
-          physicalAcquisitionLimits: {maxPlaintextBytes: 131072, maxBorrowedBackingBytes: 262144, maxReads: 256},
+          physicalAcquisitionLimits: transport.standardOriginalModelAcquisitionLimits,
           transportTimeouts: timeout,
           registeredCredential: {...registered.credential.transport, maxBytes: input.maxSecretBytes},
           certificateAuthority: Buffer.from(certificateAuthority.buffer, certificateAuthority.byteOffset,
@@ -106,7 +107,7 @@ export function prepareSharedRegisteredSdkCall(input: Readonly<{
       return readSavedSdkReportedResponse(handle, receipt, bytes,
         registered.readReportedUsage, registered.readReportedResponse);
     },
-    cancel: () => cancelSdkPreparation(handle),
+    cancel: () => cancelSdkPreparation(handle, true),
     cleanup: () => cleanupSdkPreparation(handle),
   });
 }

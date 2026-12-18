@@ -79,11 +79,13 @@ extern "js" fn InstalledRegisteredSdkAttempt::invoke(
   self : Self,
   ca : Bytes,
   connect_ms : Int32,
-  operation_ms : Int32,
+  headers_ms : Int32,
+  body_ms : Int32,
+  call_ms : Int32,
   authorize : () -> Bool,
 ) -> @js_async.Promise[InstalledRegisteredSdkObservation] =
-  #| (port, ca, connectMs, callMs, authorize) =>
-  #|   port.invoke(ca, {connectMs, headersMs: callMs, bodyMs: callMs, callMs}, authorize)
+  #| (port, ca, connectMs, headersMs, bodyMs, callMs, authorize) =>
+  #|   port.invoke(ca, {connectMs, headersMs, bodyMs, callMs}, authorize)
 
 ///|
 extern "js" fn InstalledRegisteredSdkObservation::entered(self : Self) -> Bool = "value => value.entered === true"
@@ -136,11 +138,9 @@ extern "js" fn InstalledRegisteredSdkAttempt::cancel(self : Self) -> Unit = "por
 extern "js" fn InstalledRegisteredSdkAttempt::cleanup(self : Self) -> Bool = "port => port.cleanup()"
 
 ///|
-pub fn InstalledRegisteredSdk::bind_model_port(
+fn InstalledRegisteredSdk::bind_model_port(
   self : Self,
-  provider : String,
-  selector : String,
-  credential : String,
+  selected : InstalledRegisteredSdkSelection,
   profile : @environment.ModelResponseProfile,
 ) -> @installed_host.NativeRegisteredSdkPort {
   let limits = @environment.model_response_profile_limits(profile)
@@ -157,7 +157,13 @@ pub fn InstalledRegisteredSdk::bind_model_port(
       generation.seed_requested,
     )
     guard (self.prepare)(
-        provider, selector, credential, admitted, projection, policy, limits,
+        selected.provider,
+        selected.route.selector,
+        selected.credential,
+        admitted,
+        projection,
+        policy,
+        limits,
       )
       is Some(attempt) else {
       return Err(@model.InvalidProvider)
@@ -176,7 +182,12 @@ pub fn InstalledRegisteredSdk::bind_model_port(
             wire_bytes: bytes.to_int64(),
             invoke: async fn(use_cid, timeouts, ca, authorize) noraise {
               installed_registered_sdk_observation(
-                attempt, use_cid, timeouts, ca, authorize,
+                attempt,
+                use_cid,
+                timeouts,
+                selected.timeouts,
+                ca,
+                authorize,
               )
             },
             cancel: () => attempt.cancel(),
@@ -201,18 +212,28 @@ async fn installed_registered_sdk_observation(
   attempt : InstalledRegisteredSdkAttempt,
   use_cid : String,
   policy : @installed_host.NativeModelCooperativeHttpPolicy,
+  configured : (Int32, Int32, Int32, Int32),
   ca : Bytes,
   authorize : () -> Bool,
 ) -> @installed_host.NativeModelCooperativeHttpObservation noraise {
   let mut authorized = false
+  let (connect, headers, body, call) = configured
+  let call = Int32::min(call, policy.operation_timeout_ms)
   let observed = attempt
-    .invoke(ca, policy.connect_timeout_ms, policy.operation_timeout_ms, () => {
-      let allowed = authorize()
-      if allowed {
-        authorized = true
-      }
-      allowed
-    })
+    .invoke(
+      ca,
+      Int32::min(connect, policy.connect_timeout_ms),
+      Int32::min(headers, call),
+      Int32::min(body, call),
+      call,
+      () => {
+        let allowed = authorize()
+        if allowed {
+          authorized = true
+        }
+        allowed
+      },
+    )
     .wait() catch {
       _ =>
         return {
@@ -262,6 +283,30 @@ pub struct InstalledRegisteredSdkSelection {
   task : @environment.NormalizedPublicModelTask
   sdk : @environment.ModelResponseProfileSDK
   build_artifact : String
+  timeouts : (Int32, Int32, Int32, Int32)
+}
+
+///|
+fn registered_sdk_timeout(fields : Map[String, Json], name : String) -> Int32? {
+  guard fields.get(name) is Some(Number(value, ..)) &&
+    value >= 1.0 &&
+    value <= 2147483647.0 &&
+    value == value.to_int().to_double() else {
+    return None
+  }
+  Some(value.to_int())
+}
+
+///|
+fn registered_sdk_timeouts(value : Json) -> (Int32, Int32, Int32, Int32)? {
+  guard value is Object(fields) &&
+    registered_sdk_timeout(fields, "connectMs") is Some(connect) &&
+    registered_sdk_timeout(fields, "headersMs") is Some(headers) &&
+    registered_sdk_timeout(fields, "bodyMs") is Some(body) &&
+    registered_sdk_timeout(fields, "callMs") is Some(call) else {
+    return None
+  }
+  Some((connect, headers, body, call))
 }
 
 ///|
@@ -414,6 +459,8 @@ pub fn InstalledRegisteredSdk::select_model_in_original_read(
     guard descriptor is Object(registry) &&
       registry.get("providerId") == Some(Json::string(provider)) &&
       registry.get("routes") is Some(Array(routes)) &&
+      registry.get("transportTimeouts").bind(registered_sdk_timeouts)
+      is Some(timeouts) &&
       registry.get("defaultSelector") is Some(String(default_alias)) else {
       return Err(CustodyLost)
     }
@@ -489,6 +536,7 @@ pub fn InstalledRegisteredSdk::select_model_in_original_read(
       task: normalized,
       sdk: { package_name, version, interface: "v4", lock_artifact_cid, },
       build_artifact,
+      timeouts,
     })
   })
 }
@@ -551,13 +599,6 @@ pub fn InstalledRegisteredSdk::bind_model_original(
       credential_file: None,
     },
     dependencies,
-    port: Some(
-      self.bind_model_port(
-        selected.provider,
-        selected.route.selector,
-        selected.credential,
-        response,
-      ),
-    ),
+    port: Some(self.bind_model_port(selected, response)),
   })
 }

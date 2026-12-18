@@ -550,9 +550,10 @@ export function retireSdkDecodedResult(handle: unknown) {
   return true;
 }
 
-export function cancelSdkPreparation(handle: unknown) {
-  const state = record(handle);
-  state.abort!();
+export function cancelSdkPreparation(handle: unknown, allowRetired = false) {
+  const state = preparations.get(handle as object);
+  if (state === undefined || (state.retired && !allowRetired)) throw issue('ForeignSdkPreparation');
+  state.abort?.();
 }
 
 // Advance only the SAME installed physical duty. This does not clear raw,
