@@ -945,7 +945,7 @@ jobs:
         id: host-runtime-preparation
         if: ${{ !cancelled() && steps.host-toolchain.outcome == 'success' }}
         run: |
-          node scripts/stage-node-runtime.mjs connectors_builtin_node checkpoint_runtime_node platform_node/sqlite_scope process_host_bridge connectors/duckdb/host_node
+          node scripts/stage-node-runtime.mjs --local-package
           node scripts/build-sdk-package.mjs --prepare
           node scripts/build-node-directory-native.mjs
       - name: Test the Local SQLite catalog and pending Content index
@@ -2304,13 +2304,7 @@ jobs:
       - name: Build private runtime prerequisites for recovery
         run: |
           node scripts/build-runtime-packages.mjs local-node
-          node --input-type=module <<'JS'
-          import {execFileSync} from 'node:child_process';
-          import {localNodePackageInputs} from './scripts/local-node-package-inputs.mjs';
-          const {runtimePackages} = localNodePackageInputs(process.cwd());
-          execFileSync(process.execPath, ['scripts/stage-node-runtime.mjs', ...runtimePackages,
-            'connectors/salesforce/site_test'], {stdio: 'inherit'});
-          JS
+          node scripts/stage-node-runtime.mjs --local-package connectors/salesforce/site_test
           node --input-type=module -e "import {buildNodeDirectoryNative} from './scripts/build-node-directory-native.mjs'; buildNodeDirectoryNative()"
       - name: Test Salesforce Site Catalog and bounded query acquisition
         run: |

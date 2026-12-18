@@ -118,7 +118,7 @@ const packages: Record<string, FixturePackage> = {
       'connectors/github/host_node', 'connectors/gmail/host_node',
       'connectors/hubspot/host_node', 'connectors/notion/host_node',
       'connectors/salesforce/host_node', 'connectors/sheets/host_node',
-      'connectors/slack/host_node', 'initial_control_bootstrap'],
+      'connectors/slack/host_node', 'platform_node/local_filesystem', 'initial_control_bootstrap'],
     destination: 'packages/local-node/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
     stale: 'StaleLocalNodeAsset'},
   sdk: {builder: 'build-sdk-package', args: [], sources: ['client_sdk/export'],

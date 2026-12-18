@@ -7,7 +7,7 @@ import {runInNewContext} from 'node:vm';
 import {createHash} from 'node:crypto';
 import {existsSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {prepareNativeRuntimeBundle, prepareNativeRuntimeBundleLibraries} from './native-runtime-bundle-fixture.mjs';
 import * as selectedEntries from './native-runtime-bundle-fixture.mjs';
@@ -56,8 +56,9 @@ function portablePreparationFixture(t: TestContext) {
   const sources = ['connectors_builtin_node', 'platform_node/sqlite_scope', ...new Set(names.flatMap(name => inputs[name].sources))];
   const moduleBuild = '_build/js/release/build/actql/actql';
   const coreArtifact = join(root, moduleBuild, 'connectors_builtin_node/connectors_builtin_node.js');
-  const coreOutput = JSON.stringify({$message_type: 'artifact', package: 'actql/actql/connectors_builtin_node',
-    target_backend: 'js', path: coreArtifact}) + '\n';
+  const coreOutput = sources.slice(0, 2).map(owner => JSON.stringify({$message_type: 'artifact',
+    package: 'actql/actql/' + owner, target_backend: 'js',
+    path: join(root, moduleBuild, owner, owner.split('/').at(-1) + '.js')})).join('\n') + '\n';
   const artifacts = [...names.flatMap(name => inputs[name].files),
     ...sources.map(path => join(moduleBuild, path, path.split('/').at(-1) + '.js'))];
   const calls: CommandReceipt[] = [];
@@ -88,6 +89,9 @@ test('Native portable preparation builds once and verifies original software bef
   assert.deepEqual(f.calls[0].options!.stdio, ['ignore', 'pipe', 'inherit']);
   assert.equal(f.calls[0].options!.encoding, 'utf8');
   assert.equal(f.calls[1].options!.stdio, 'inherit');
+  const sqlite = 'platform_node/sqlite_scope/sqlite_scope.js';
+  assert.deepEqual(readFileSync(join(f.root, '_build/js/release/build', sqlite)),
+    readFileSync(join(dirname(dirname(f.coreArtifact)), sqlite)));
   const original = readFileSync(f.receipt);
   f.verify();
   assert(readFileSync(f.receipt).equals(original));

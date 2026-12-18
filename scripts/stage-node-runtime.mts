@@ -23,7 +23,11 @@ export function stageNodeRuntime(owner: string, linked: string, checkout = root)
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const owners = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const owners = args[0] === '--local-package'
+    ? [...(await import('./local-node-package-inputs.mjs')).localNodePackageInputs(root).runtimePackages,
+      ...args.slice(1)]
+    : args;
   if (owners.length === 0) throw new Error('Pass the MoonBit package to stage for Node');
   const output = execFileSync('moon',
     ['build', '--target', 'js', '--release', '--frozen', '-j', '2', '--output-json',

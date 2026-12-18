@@ -11,6 +11,7 @@ import {installationFiles} from './moonbit-installation.mjs';
 import {verifyWorkspacePackageLinks} from './verify-local-source-runtime.mjs';
 import {excludeGitlinks} from './gitlink-paths.mjs';
 import {linkedMoonJsSource, stageCoreJsFixtures} from './build-sdk-package.mjs';
+import {stageNodeRuntime} from './stage-node-runtime.mjs';
 
 import type {SpawnSyncOptions} from 'node:child_process';
 
@@ -28,7 +29,8 @@ type PortableOptions = {
 // Effect computation uses the retained transfer owner on both Native platforms.
 const names = ['coordinator-core', 'run-host-core', 'transfer-core'] as const;
 const coreOwner = 'connectors_builtin_node';
-const coreSources = [coreOwner, 'platform_node/sqlite_scope'] as const;
+const sqliteOwner = 'platform_node/sqlite_scope';
+const coreSources = [coreOwner, sqliteOwner] as const;
 export const nativeResidentPortableCoreBuildArgs = ['build', '--target', 'js', '--release',
   ...coreSources.map(source => `src/${source}`), '--output-json'] as const;
 const ownerArgs = ['scripts/build-runtime-packages.mjs', ...names];
@@ -87,13 +89,15 @@ function originalCoreArtifact(repository: string, path: string) {
 function stagePortableCore(repository: string, output: string) {
   const artifact = originalCoreArtifact(repository, linkedMoonJsSource(output, coreOwner));
   stageCoreJsFixtures(repository, artifact);
+  stageNodeRuntime(sqliteOwner, linkedMoonJsSource(output, sqliteOwner), repository);
   return artifact;
 }
 
 function artifacts(selected: PortableSelection, coreArtifact: string) {
   // All selected generated modules belong to the same MoonBit module.
   const moduleBuild = dirname(dirname(coreArtifact));
-  return [...new Set([...selected.packageArtifacts, ...selected.sources.map(path =>
+  const sqliteStage = join(selected.repository, '_build/js/release/build', sqliteOwner, 'sqlite_scope.js');
+  return [...new Set([sqliteStage, ...selected.packageArtifacts, ...selected.sources.map(path =>
     path === coreOwner ? coreArtifact : join(moduleBuild, path, path.split('/').at(-1) + '.js'))])].sort();
 }
 function describe(paths: readonly string[]): PortableFile[] {
