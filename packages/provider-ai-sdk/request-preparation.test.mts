@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
-import {readFileSync} from 'node:fs';
+import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {createServer} from 'node:https';
+import {once} from 'node:events';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import tls from 'node:tls';
 import type {RegisteredRequestOptions} from './_internal/model-port.mjs';
 import type {LanguageModelV4, LanguageModelV4CallOptions} from '@ai-sdk/provider';
 import type {JSONSchema7} from 'json-schema';
@@ -17,6 +23,8 @@ import {interceptSdkRequest, prepareRegisteredSdkLanguageModel, pollSdkPreparati
   prepareSdkTransport, startSdkTransport, pollSdkTransport, sdkTransportRawObservation,
   confirmSavedSdkTransportResponse, pollSdkDecode, takeSavedSdkDecodedResult,
   cancelSdkPreparation, cleanupSdkPreparation} from './_internal/intercepted-request.mjs';
+
+import {prepareSharedRegisteredSdkCall} from './_internal/shared-registered-call.mjs';
 
 type RegisteredOptions = LanguageModelV4CallOptions & RegisteredRequestOptions;
 type DecodedSdk = Awaited<ReturnType<LanguageModelV4['doGenerate']>>;
@@ -90,6 +98,96 @@ async function confirmResponse(handle: unknown, wire: string, status = 200) {
   const receipt = Object.freeze({});
   confirmSavedSdkTransportResponse(handle, raw, {receipt, bytes});
   return {raw, receipt, bytes};
+}
+
+test('the shared registered port sends once and decodes only the confirmed original response',
+  {timeout: 15000}, async t => {
+    const root = mkdtempSync(join(tmpdir(), 'actql-sdk-shared-port-'));
+    t.after(() => rmSync(root, {recursive: true, force: true}));
+    const host = 'api.openai.com', key = join(root, 'key.pem'), certificate = join(root, 'ca.pem');
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+      '-subj', '/CN=' + host, '-addext', 'subjectAltName=DNS:' + host, '-keyout', key, '-out', certificate],
+      {timeout: 5000, stdio: 'ignore'});
+    const ca = readFileSync(certificate), secret = 'fixture-registered-sdk-secret';
+    const prior = process.env.OPENAI_API_KEY, connect = tls.connect;
+    process.env.OPENAI_API_KEY = secret;
+    t.after(() => {
+      tls.connect = connect;
+      if (prior === undefined) delete process.env.OPENAI_API_KEY;
+      else process.env.OPENAI_API_KEY = prior;
+    });
+    const calls: unknown[] = [];
+    const peer = createServer({key: readFileSync(key), cert: ca}, async (request, response) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(chunk);
+      calls.push([request.method, request.url, request.headers.authorization, JSON.parse(Buffer.concat(chunks).toString())]);
+      response.writeHead(200, {'content-type': 'application/json'});
+      response.end(responseWire);
+    });
+    peer.listen(0, '127.0.0.1');
+    await once(peer, 'listening');
+    t.after(() => {peer.closeAllConnections(); return new Promise<void>(resolve => peer.close(() => resolve()));});
+    const address = peer.address();
+    assert(address !== null && typeof address !== 'string');
+    let connections = 0;
+    tls.connect = ((options: tls.ConnectionOptions, ...rest: unknown[]) => {
+      assert.equal(options.host, host);
+      assert.equal(options.servername, host);
+      assert.equal(Number(options.port), 443);
+      assert.equal(++connections, 1);
+      return Reflect.apply(connect, tls, [{...options, host: '127.0.0.1', port: address.port}, ...rest]);
+    }) as typeof tls.connect;
+    const endpoint = chat.credentialBinding.endpoint, admission = Object.freeze({});
+    const route = {selector: 'fixture-assessment', modelId: 'gpt-4.1-nano', apiMode: 'chat_completions', endpoint};
+    const providerOptions = {openai: {store: false, strictJsonSchema: true}};
+    const prepare = () => prepareSharedRegisteredSdkCall({
+      moon: {clientProgramAdmittedStructuredSdkRouteMatches: (...actual) =>
+        isDeepStrictEqual(actual, [admission, route.selector, route.modelId, route.apiMode, endpoint])},
+      admission, credential: 'OPENAI_API_KEY', maxSecretBytes: 64,
+      registered: {route, sdkProvider: chat.sdkProvider, providerOptions,
+        createLanguageModel: fetch => chat.createLanguageModel(createOpenAI, route.modelId, fetch, route),
+        verifyRequest: (body, options) => chat.verifyRequest(body, options as RegisteredOptions, route, providerOptions),
+        credential: {transport: chat.credentialBinding, profile: {reference: 'OPENAI_API_KEY'}},
+        readReportedUsage: chat.readReportedUsage, readReportedResponse: chat.readReportedResponse},
+      instructions: 'Return the assessment.', inputWire: text, schemaWire: JSON.stringify(schema),
+      generation: {_0: route.selector, _1: 0, _2: 1, _3: 16n},
+      request: {maxBytes: 4096, maxHeaderBytes: 4096, maxHeaders: 16},
+      response: {maxBytes: 8192, maxChunkBytes: 8192, maxChunks: 4,
+        maxHeaderBytes: 4096, observedHeaders: ['content-type']},
+    });
+    const timeout = {connectMs: 1500, headersMs: 2000, bodyMs: 2000, callMs: 4000};
+    const denied = prepare();
+    await eventually(() => denied.poll(), 'prepared');
+    const refusal = await denied.invoke(ca, timeout, () => false);
+    assert.equal(refusal.entered, false);
+    assert.equal(connections, 0);
+    await untilReleased(denied.cleanup);
+
+    const call = prepare();
+    await eventually(() => call.poll(), 'prepared');
+    const reply = await call.invoke(ca, timeout, () => true);
+    assert.equal(reply.entered, true);
+    assert(reply.raw?.transportComplete);
+    const saved = Object.freeze({}), bytes = new Uint8Array(reply.raw.body);
+    assert.equal(call.readDecoded(saved, bytes), undefined);
+    assert.equal(Buffer.from(bytes).toString(), responseWire);
+    await call.confirmSaved(saved, bytes);
+    const report = call.readDecoded(saved, bytes);
+    assert.deepEqual([report?.text, report?.inputTokens, report?.outputTokens],
+      ['{"assessment":"ok"}', 3n, 4n]);
+    if (reply.stopPending) await untilReleased(reply.stopPending);
+    await untilReleased(call.cleanup);
+    assert.deepEqual(calls, [['POST', '/v1/chat/completions', 'Bearer ' + secret,
+      {...expectedBody, response_format: {type: 'json_schema', json_schema: {
+        schema, strict: true, name: 'actql_output'}}}]]);
+  });
+
+async function untilReleased(cleanup: () => boolean) {
+  for (let i = 0; i < 500; i++) {
+    if (cleanup()) return;
+    await turn();
+  }
+  assert.fail('Shared physical registration did not release');
 }
 
 test('registered Anthropic preserves the selected Messages body and refuses non-neutral topP', async () => {

@@ -40,6 +40,24 @@ extern "js" fn installed_local_option_is_empty_array(
 ) -> Bool = "value => Array.isArray(value) && value.length === 0"
 
 ///|
+extern "js" fn installed_local_sdk_registrations_shape(
+  value : InstalledLocalOptions,
+) -> Bool = "value => Array.isArray(value) && Object.isFrozen(value) && value.length > 0 && value.length <= 64"
+
+///|
+extern "js" fn installed_local_registered_transport_shape(
+  value : InstalledLocalOptions,
+) -> Bool =
+  #| value => {
+  #|   if (value === null || typeof value !== 'object') return false;
+  #|   const prototype = Object.getPrototypeOf(value);
+  #|   if (prototype !== Object.prototype && prototype !== null) return false;
+  #|   const keys = Reflect.ownKeys(value);
+  #|   return keys.length === 1 && keys[0] === 'transport' &&
+  #|     typeof Object.getOwnPropertyDescriptor(value, 'transport')?.value === 'function';
+  #| }
+
+///|
 extern "js" fn installed_local_option_text(
   value : InstalledLocalOptions,
 ) -> String = "value => typeof value === 'string' ? value : ''"
@@ -118,6 +136,7 @@ pub(all) struct InstalledLocalOptionsSelection {
   capacity_policy : Json?
   request_limits : @resources.LedgerLimits
   values_max_rows : Int32?
+  registered_sdk : Bool
 }
 
 ///|
@@ -135,6 +154,8 @@ pub fn client_admit_installed_local_options(
   let mut source_profile = None
   let mut capacity_policy = None
   let mut values_max_rows = None
+  let mut sdk_registrations = false
+  let mut registered_transport = false
   for key in installed_local_option_keys(options) {
     match key {
       "mode" | "owner" => ()
@@ -181,6 +202,11 @@ pub fn client_admit_installed_local_options(
             "directory" if installed_local_option_is_directory(value) => ()
             "sourceProfilePath" if installed_local_option_is_directory(value) =>
               source_profile = Some(installed_local_option_text(value))
+            "modelSdkRegistrations" if installed_local_sdk_registrations_shape(
+                value,
+              ) => sdk_registrations = true
+            "llm" if installed_local_registered_transport_shape(value) =>
+              registered_transport = true
             "hostCapacityPolicy" => {
               guard installed_local_option_capacity_policy(value)
                 is Some(policy) else {
@@ -221,6 +247,14 @@ pub fn client_admit_installed_local_options(
       _ => return Err(unsupported_installed_local_option(key))
     }
   }
+  if registered_transport && !sdk_registrations {
+    return Err(unsupported_installed_local_option("installation.llm"))
+  }
+  if sdk_registrations && !registered_transport {
+    return Err(
+      unsupported_installed_local_option("installation.modelSdkRegistrations"),
+    )
+  }
   guard @client.client_local_preparation_initial_limits(
       @client.client_local_resource_policy(),
       retained_bytes=memory.map(pair => pair.0),
@@ -235,5 +269,6 @@ pub fn client_admit_installed_local_options(
     capacity_policy,
     request_limits,
     values_max_rows,
+    registered_sdk: sdk_registrations,
   })
 }

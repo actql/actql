@@ -24,7 +24,8 @@ pub fn client_install_local_model_http(
   owner : InstalledLocalRuntime,
   prepare : InstalledLocalModelHttpPrepare,
 ) -> Bool {
-  guard owner.journal is Some(_) &&
+  guard !owner.requires_registered_sdk &&
+    owner.journal is Some(_) &&
     owner.model_http is None &&
     owner.submission is None else {
     return false

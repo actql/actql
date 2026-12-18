@@ -6,7 +6,9 @@ import {pollSdkPreparation, sdkPreparedRequest, prepareSdkTransport,
   retireSdkDecodedResult, sdkOriginalIoObservationAvailable, bindSdkTransportCredential,
   confirmSavedSdkTransportResponse, pollSdkDecode, readSavedSdkReportedResponse,
   type ReportedUsage, type ReportedResponse,
-  prepareRegisteredSdkLanguageModel} from './intercepted-request.mjs';
+  prepareRegisteredSdkLanguageModel, originalSdkCallOptions, projectSdkCallOptions} from './intercepted-request.mjs';
+
+export {originalSdkCallOptions} from './intercepted-request.mjs';
 
 type TransportOptions = Parameters<typeof prepareSdkTransport>[1];
 type RawObservation = NonNullable<ReturnType<typeof sdkTransportRawObservation>>;
@@ -129,26 +131,6 @@ export function createSdkStructuredModelPreflight(options: StructuredInput, admi
       profile, installation, start, readDecoded), undefined, 'saved-sdk', readReportedUsage, readReportedResponse);
 }
 
-export function originalSdkCallOptions(generation: unknown, prompt: SdkOptions['prompt'], responseFormat: SdkOptions['responseFormat'],
-  unsupported: string, providerOptions?: SdkOptions['providerOptions']) {
-  const exactInteger = (value: unknown, minimum: bigint): value is bigint => typeof value === 'bigint' &&
-    value >= minimum && value <= BigInt(Number.MAX_SAFE_INTEGER);
-  // MoonBit's JS Int64 representation can carry a negative seed as unsigned.
-  const raw = runtimeField(generation, 4);
-  const seed = typeof raw === 'bigint' && raw >= -9_223_372_036_854_775_808n &&
-    raw <= 18_446_744_073_709_551_615n ? BigInt.asIntN(64, raw) : raw;
-  const temperature = runtimeField(generation, 1) as number, topP = runtimeField(generation, 2) as number;
-  const tokens = runtimeField(generation, 3);
-  if (!Number.isFinite(temperature) || !Number.isFinite(topP) || !exactInteger(tokens, 1n) ||
-      seed !== undefined && !exactInteger(seed, -BigInt(Number.MAX_SAFE_INTEGER))) {
-    throw new TypeError(unsupported);
-  }
-  const options: SdkOptions = {prompt, responseFormat, temperature, topP, maxOutputTokens: Number(tokens),
-    ...(seed === undefined ? {} : {seed: Number(seed)})};
-  if (providerOptions !== undefined) options.providerOptions = providerOptions;
-  return options;
-}
-
 export function sdkProjectionBounds(limits: ProjectionBounds, invalid: string) {
   const fields = ['maxBytes', 'maxDepth', 'maxFrames', 'maxNodes', 'maxWork'] as const;
   if (limits === null || typeof limits !== 'object' || Array.isArray(limits) ||
@@ -199,16 +181,9 @@ export function createAdmittedRegisteredSdkPreflight({moon, request, admission,
           runtimeField(projected, 5) !== outputSchemaCid || runtimeField(projected, 6) !== route.selector) {
         throw new TypeError('RegisteredSdkOriginalSelectionUnavailable');
       }
-      // The verifier and SDK borrow one immutable request projection. The
-      // SDK cannot revise its own expected prompt or schema before fetch.
-      const prompt = Object.freeze([Object.freeze({role: 'system', content: runtimeField(projected, 0)}),
-        Object.freeze({role: 'user', content: Object.freeze([
-          Object.freeze({type: 'text', text: runtimeField(projected, 1)})])})]);
-      const schema = JSON.parse(runtimeField(projected, 2) as string, (_key, value) =>
-        value !== null && typeof value === 'object' ? Object.freeze(value) : value);
-      const responseFormat = Object.freeze({type: 'json', name: 'actql_output', schema});
-      const options = Object.freeze(originalSdkCallOptions(generation, prompt as unknown as SdkOptions['prompt'], responseFormat,
-        'RegisteredSdkGenerationUnsupported', registeredSdk.providerOptions));
+      const options = projectSdkCallOptions(
+        runtimeField(projected, 0) as string, runtimeField(projected, 1) as string,
+        runtimeField(projected, 2) as string, generation, registeredSdk.providerOptions);
       return {kind: 'ready', preparation: prepareRegisteredSdkLanguageModel({moon, admission,
         selector: route.selector, modelId: route.modelId, apiMode: route.apiMode, endpoint: route.endpoint,
         sdkProvider: registeredSdk.sdkProvider, createLanguageModel: registeredSdk.createLanguageModel,

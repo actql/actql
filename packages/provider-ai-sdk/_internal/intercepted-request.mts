@@ -4,6 +4,7 @@
 // physical preparation nor transport can issue execution evidence.
 import type {LanguageModelV4, LanguageModelV4CallOptions} from '@ai-sdk/provider';
 import {createHash} from 'node:crypto';
+import {runtimeField} from './compiler-binding.generated.mjs';
 import {fixedInferResponseLimits, readBoundedInferResponse} from './bounded-response.mjs';
 import {originalLocalModelHttpTransport} from './local-model-http-transport.mjs';
 
@@ -77,6 +78,40 @@ const record = (handle: unknown): PreparationState => {
 };
 
 // Borrow the selected V4 model and forward its one generation Promise.
+export function originalSdkCallOptions(generation: unknown, prompt: LanguageModelV4CallOptions['prompt'], responseFormat: LanguageModelV4CallOptions['responseFormat'],
+  unsupported: string, providerOptions?: LanguageModelV4CallOptions['providerOptions']) {
+  const exactInteger = (value: unknown, minimum: bigint): value is bigint => typeof value === 'bigint' &&
+    value >= minimum && value <= BigInt(Number.MAX_SAFE_INTEGER);
+  // MoonBit's JS Int64 representation can carry a negative seed as unsigned.
+  const raw = runtimeField(generation, 4);
+  const seed = typeof raw === 'bigint' && raw >= -9_223_372_036_854_775_808n &&
+    raw <= 18_446_744_073_709_551_615n ? BigInt.asIntN(64, raw) : raw;
+  const temperature = runtimeField(generation, 1) as number, topP = runtimeField(generation, 2) as number;
+  const tokens = runtimeField(generation, 3);
+  if (!Number.isFinite(temperature) || !Number.isFinite(topP) || !exactInteger(tokens, 1n) ||
+      seed !== undefined && !exactInteger(seed, -BigInt(Number.MAX_SAFE_INTEGER))) {
+    throw new TypeError(unsupported);
+  }
+  const options: LanguageModelV4CallOptions = {prompt, responseFormat, temperature, topP, maxOutputTokens: Number(tokens),
+    ...(seed === undefined ? {} : {seed: Number(seed)})};
+  if (providerOptions !== undefined) options.providerOptions = providerOptions;
+  return options;
+}
+
+// The verifier and SDK both borrow this immutable projection of the checked
+// request. Neither can change the other side's expected prompt or schema.
+export function projectSdkCallOptions(instructions: string, input: string, schemaWire: string,
+  generation: unknown, providerOptions?: LanguageModelV4CallOptions['providerOptions']) {
+  const prompt = Object.freeze([Object.freeze({role: 'system', content: instructions}),
+    Object.freeze({role: 'user', content: Object.freeze([Object.freeze({type: 'text', text: input})])})]);
+  const schema = JSON.parse(schemaWire, (_key, value) =>
+    value !== null && typeof value === 'object' ? Object.freeze(value) : value);
+  const responseFormat = Object.freeze({type: 'json', name: 'actql_output', schema});
+  return Object.freeze(originalSdkCallOptions(generation,
+    prompt as unknown as LanguageModelV4CallOptions['prompt'], responseFormat,
+    'RegisteredSdkGenerationUnsupported', providerOptions));
+}
+
 export function generateSdkLanguageModel(model: SdkLanguageModel, modelId: string, options: LanguageModelV4CallOptions, abortSignal: AbortSignal) {
   if (model?.specificationVersion !== 'v4' || model.modelId !== modelId ||
       typeof model.doGenerate !== 'function' ||

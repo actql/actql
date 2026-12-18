@@ -166,3 +166,28 @@ test "project Task generation uses its original pair provider and explicit token
     is Err(ForeignOriginal),
   )
 }
+
+///|
+test "registered model keys come from the same explicit Project provider and Task" {
+  let registry = admit_client_project_model_registry(
+    (
+      #|{"version":"actql-model-tasks/0.1","tasks":{"model-task:t":"original.yaml"},"providers":{"first":{"type":"openai","api_key_env":"FIRST_KEY"},"second":{"type":"anthropic","api_key_env":"SECOND_KEY"}},"default_provider":"first"}
+    ),
+  ).unwrap()
+  let task = selection_task(
+    ",\"model\":{\"provider\":\"second\",\"name\":\"explicit\"}",
+  )
+  let selected = select_client_project_model_task(registry, task, 10000).unwrap()
+  let credential = (provider, model, reference) => {
+    client_project_registered_model_credential(
+      selected, registry, task, provider, model, reference,
+    )
+  }
+  assert_eq(
+    credential("second", "explicit", "SECOND_KEY"),
+    Some(("anthropic", "SECOND_KEY")),
+  )
+  assert_eq(credential("second", "explicit", "FIRST_KEY"), None)
+  assert_eq(credential("second", "other-model", "SECOND_KEY"), None)
+  assert_eq(credential("first", "explicit", "FIRST_KEY"), None)
+}

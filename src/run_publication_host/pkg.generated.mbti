@@ -1283,6 +1283,8 @@ pub fn client_infer_occurrence_matches_plan(ClientInferOccurrence, ClientInferPl
 
 pub fn client_infer_occurrence_model_task_cid(ClientInferOccurrence) -> String?
 
+pub fn client_infer_occurrence_original_task(ClientInferOccurrence) -> @check_environment.ModelTaskContract?
+
 pub fn client_infer_occurrence_output_step(ClientInferOccurrence) -> Int32?
 
 pub fn client_infer_occurrence_preparation(ClientInferOccurrence) -> @lowering_relation.BoundPrepared
@@ -1994,6 +1996,8 @@ pub fn client_project_model_task_selection_for(ClientProjectModelTaskSelection, 
 pub fn client_project_model_task_selection_usage(ClientProjectModelTaskSelection) -> Int32
 
 pub fn client_project_profile_matches(ClientProjectProfileSelection, ClientProjectConfiguration?, String?) -> Bool
+
+pub fn client_project_registered_model_credential(ClientProjectModelTaskSelection, ClientProjectModelRegistry, @check_environment.PublicModelTaskDeclaration, String, String, String) -> (String, String)?
 
 pub fn client_protocol_metadata_construction_bytes(Int32, Int64, extra_controls? : Int64, copies? : Int32) -> (Int64, Int64)?
 

@@ -1806,7 +1806,7 @@ pub fn NativeLocalJournalCapture::accept_local_compiled_run_in_original_read(Sel
 pub fn NativeLocalJournalCapture::accept_submitted_effect_material_original_in_original_read(Self, String, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectIssuedNormalizationMaterials, Double, local_policy? : (NativeLocalRunPolicyBinding, @run_publication_host.ClientLocalRunPolicyOriginal)?, source_free_run_file? : String?) -> Result[Result[NativeClientSubmittedIntentRecord, NativeClientSubmittedEffectMaterialsIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::accept_submitted_run_in_original_read(Self, String, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, Double) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read(Self, NativeLocalPackagedRuntime, NativeModelHttpExecution, @run_publication_host.ClientInferOccurrence, @check_environment.Limits, Int32) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue]
-pub fn NativeLocalJournalCapture::admit_registered_sdk_model_in_original_read(Self, NativeLocalPackagedRuntime, @run_publication_host.ClientInferOccurrence, @check_environment.ModelExecutionContract, @check_environment.SingleAttemptModelDependencies, NativeRegisteredSdkModelOriginal, @check_environment.Limits, ((@model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String)) -> Result[NativeRegisteredSdkPreparation, @model_execution.ModelExecutionIssue])?) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue]
+pub fn NativeLocalJournalCapture::admit_registered_sdk_model_in_original_read(Self, NativeLocalPackagedRuntime, @run_publication_host.ClientInferOccurrence, @check_environment.ModelExecutionContract, @check_environment.SingleAttemptModelDependencies, NativeRegisteredSdkModelOriginal, @check_environment.Limits, ((@model_execution.AdmittedStructuredModelProvider, @model_execution.ModelRequest, (String, String, String, String, String, String, String)) -> Result[NativeRegisteredSdkPreparation, @model_execution.ModelExecutionIssue])?) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::admit_run_read_in_original_read(Self, String, String) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue]
 pub fn NativeLocalJournalCapture::admit_saved_model_http_installation_in_original_read(Self, NativeLocalPackagedRuntime, NativeModelHttpExecution, @run_publication_host.ClientInferOccurrence, @check_environment.Limits, cooperative? : (async (@model_execution.ModelOriginalHttpUse, @filesystem.PrivateFileProjection, NativeModelCooperativeHttpPolicy, Bytes, () -> Bool) -> NativeModelCooperativeHttpObservation noraise)?) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::adopt_model_http_configurations_in_original_read(Self, Array[NativeModelHttpConfiguration]) -> Result[Unit, NativeLocalAdoptionIssue]
@@ -1901,6 +1901,7 @@ pub fn NativeLocalJournalCapture::read_model_resume_recovery_page_in_original_re
 pub fn NativeLocalJournalCapture::read_original_model_http_configurations(Self, ArrayView[LocalModelHttpInstallationSettings], @check_environment.ModelTaskLimits) -> Result[Array[NativeModelHttpConfiguration], NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::read_original_model_resume_intent_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String) -> Result[@run_publication_host.ClientSubmittedIntent, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::read_pending_checkpoint_summaries_in_original_read(Self, String, String, String, @publication_store.Store, Double, String, Int32, String?) -> Result[String, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::read_registered_model_project_in_original_read(Self) -> Result[NativeLocalRegisteredModelProject, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::read_saved_submission_original_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, Double) -> Result[Result[@run_publication_host.ClientSavedSubmissionSnapshot?, NativeClientRunJournalIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::record_checked_local_submission(Self, String, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientSubmittedIntent, () -> Double, selection_current? : (() -> Bool)?) -> Result[NativeClientSubmittedIntentRecord, NativeLocalSubmissionRecordIssue]
 pub fn NativeLocalJournalCapture::record_local_preparation_refusal_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmittedIntentRecord, (String, String), () -> Double) -> Result[Unit, NativeLocalAdoptionIssue]
@@ -2301,6 +2302,18 @@ pub(all) enum NativeLocalRegisteredModelAnswerIssue {
   RegisteredModelAnswerIssuer(NativeLocalReviewerSigningGrantIssue)
   RegisteredModelAnswerSigning(NativeLocalInitialResolutionSigningIssue)
 }
+
+pub struct NativeLocalRegisteredModelProject {
+  // private fields
+}
+pub fn NativeLocalRegisteredModelProject::select_task_in_original_read(Self, NativeLocalJournalCapture, String, @check_environment.ModelTaskLimits) -> Result[NativeLocalRegisteredProjectTask, NativeLocalAdoptionIssue]
+
+pub struct NativeLocalRegisteredProjectTask {
+  // private fields
+}
+pub fn NativeLocalRegisteredProjectTask::credential(Self, String, String, String) -> (String, String)?
+pub fn NativeLocalRegisteredProjectTask::normalize(Self, @run_publication_host.ClientModelProviderDefaults, @check_environment.ModelTaskLimits) -> Result[@check_environment.NormalizedPublicModelTask, @check_environment.ModelTaskIssue]
+pub fn NativeLocalRegisteredProjectTask::route(Self) -> (String, String?)?
 
 pub(all) enum NativeLocalResidentCaptureSelectionIssue {
   Installation
@@ -2974,7 +2987,7 @@ pub(all) struct NativeRegisteredSdkModelOriginal {
 pub(all) struct NativeRegisteredSdkModelRecovery {
   original : NativeRegisteredSdkModelOriginal
   dependencies : @check_environment.SingleAttemptModelDependencies
-  port : ((@model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String)) -> Result[NativeRegisteredSdkPreparation, @model_execution.ModelExecutionIssue])?
+  port : ((@model_execution.AdmittedStructuredModelProvider, @model_execution.ModelRequest, (String, String, String, String, String, String, String)) -> Result[NativeRegisteredSdkPreparation, @model_execution.ModelExecutionIssue])?
 }
 
 pub(all) struct NativeRegisteredSdkPreparation {
@@ -3109,7 +3122,7 @@ pub type NativeModelWaitingCommit = @run_publication_host.ClientModelWaitingRepl
 
 pub type NativeOriginalModelHttpRecoveryPlan = NativeSavedModelWorkPreparation[(Array[NativeSavedModelProvider], FixedArray[@run_publication_host.ClientModelProviderSelection])]
 
-pub type NativeRegisteredSdkPort = (@model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String)) -> Result[NativeRegisteredSdkPreparation, @model_execution.ModelExecutionIssue]
+pub type NativeRegisteredSdkPort = (@model_execution.AdmittedStructuredModelProvider, @model_execution.ModelRequest, (String, String, String, String, String, String, String)) -> Result[NativeRegisteredSdkPreparation, @model_execution.ModelExecutionIssue]
 
 pub type NativeSavedResultReadReply = @run_publication_host.ClientJournalReadReply[@run_publication_host.ClientSavedResultOriginal[NativeSavedResultEvidence], @run_publication_host.ClientJournalOriginalDataStamp]
 

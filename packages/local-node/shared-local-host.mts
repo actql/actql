@@ -8,6 +8,14 @@ import {ClientError} from '@actql/sdk';
 import {connectInProcess} from '@actql/sdk/host-port';
 import type {WireResolveItem} from '@actql/client-wire';
 
+type RegisteredSdk = typeof import('../../adapters/host-node/verified-model-sdk.mjs');
+type RegisteredSdkInstallation = Awaited<ReturnType<RegisteredSdk['loadSharedRegisteredSdkInstallation']>>;
+type RegisteredSdkAttempt = ReturnType<RegisteredSdkInstallation['prepare']>;
+type RegisteredSdkProjection = Readonly<{_0: string; _1: string; _2: string}>;
+type RegisteredSdkPhysicalLimits = Readonly<{
+  request_bytes: number; response_bytes: number; chunk_bytes: number; chunks: number; header_bytes: number;
+}>;
+
 type DuckDB = typeof import('../../adapters/connectors/duckdb/node/native-runtime.mjs');
 type DuckDBHost = Awaited<ReturnType<DuckDB['loadDuckDBNativeRuntime']>>['host'];
 type ModelHttp = typeof import('../../adapters/host-node/original-model-http-transport.mjs');
@@ -19,6 +27,12 @@ type HostPort = {
   clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
     profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown): MoonResult<unknown>;
   clientInstallLocalModelHttp(host: unknown, prepare: ModelHttp['prepareInstalledModelHttp']): boolean;
+  clientInstalledLocalRegisteredSdkSelected(options: unknown): boolean;
+  clientInstalledLocalRegisteredSdkRouteMatches(admission: unknown, selector: string, modelId: string,
+    apiMode: string, endpoint: string): boolean;
+  clientInstallLocalRegisteredSdk(host: unknown, providerOriginal: (id: string) => string | undefined, prepare: (provider: string, selector: string,
+    credential: string, admission: unknown, projection: RegisteredSdkProjection, generation: unknown,
+    limits: RegisteredSdkPhysicalLimits) => RegisteredSdkAttempt | undefined): boolean;
   clientCloseInstalledLocalRuntime(host: unknown): MoonResult<unknown>;
   clientAcquireInstalledLocalSdk(host: unknown, ownsRuntime: boolean): MoonResult<unknown>;
   clientSealInstalledLocalSdk(lease: unknown): void;
@@ -71,6 +85,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
   const frames = new URL('./adapters/host-node/in-process-result.mjs', import.meta.url);
   const modelHttp = new URL('./adapters/host-node/original-model-http-transport.mjs', import.meta.url);
   const duckdb = new URL('./adapters/connectors/duckdb/node/native-runtime.mjs', import.meta.url);
+  const registeredSdk = new URL('./adapters/host-node/verified-model-sdk.mjs', import.meta.url);
   const {instantiate}: {instantiate: (inputs: {hashSeed: number}) => HostPort} = await import(core.href);
   const host = instantiate({hashSeed: randomBytes(4).readInt32LE()});
   const selected = host.clientAdmitInstalledLocalOptions(options);
@@ -86,12 +101,35 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
   const original = requireHostReply(host.clientOpenInstalledLocalSdk(fileURLToPath(runtime).replace(/\/$/u, ''),
     artifact, directory, homedir(), selected._0, io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeLocalJournal),
     'LocalHostOpeningUnavailable');
-  if (!host.clientInstallLocalModelHttp(original, async (...args) => {
-    const transport: ModelHttp = await import(modelHttp.href);
-    return transport.prepareInstalledModelHttp(...args);
-  })) {
+  try {
+    if (host.clientInstalledLocalRegisteredSdkSelected(selected._0)) {
+      const loader: RegisteredSdk = await import(registeredSdk.href);
+      const registrations = Object.getOwnPropertyDescriptor(options.installation!, 'modelSdkRegistrations')!.value;
+      const llm = Object.getOwnPropertyDescriptor(options.installation!, 'llm')!.value as object;
+      const transport = Object.getOwnPropertyDescriptor(llm, 'transport')!.value;
+      const installation = await loader.loadSharedRegisteredSdkInstallation(registrations, transport);
+      const route = Object.freeze({
+        clientProgramAdmittedStructuredSdkRouteMatches: host.clientInstalledLocalRegisteredSdkRouteMatches,
+      });
+      if (!host.clientInstallLocalRegisteredSdk(original, installation.providerOriginal,
+        (provider, selector, credential, admission, projection, generation, limits) => {
+          try {
+            return installation.prepare(provider, selector, credential, {
+              moon: route, admission, instructions: projection._0, inputWire: projection._1,
+              schemaWire: projection._2, generation,
+              request: {maxBytes: limits.request_bytes, maxHeaderBytes: limits.header_bytes, maxHeaders: 64},
+              response: {maxBytes: limits.response_bytes, maxChunkBytes: limits.chunk_bytes, maxChunks: limits.chunks,
+                maxHeaderBytes: limits.header_bytes, observedHeaders: ['content-type', 'x-request-id']},
+            });
+          } catch {return undefined;}
+        })) throw new ClientError('LocalHostOpeningUnavailable');
+    } else if (!host.clientInstallLocalModelHttp(original, async (...args) => {
+      const transport: ModelHttp = await import(modelHttp.href);
+      return transport.prepareInstalledModelHttp(...args);
+    })) throw new ClientError('LocalHostOpeningUnavailable');
+  } catch (error) {
     requireHostReply(host.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
-    throw new ClientError('LocalHostOpeningUnavailable');
+    throw error;
   }
   const {mode, runtime: executionRuntime, durability, consentRefs} = options;
   const connectionOptions = {mode, owner: 'local' as const, runtime: executionRuntime, durability, consentRefs};

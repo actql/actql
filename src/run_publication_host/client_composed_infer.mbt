@@ -29,7 +29,7 @@ pub fn client_infer_occurrence_model_task_cid(
 }
 
 ///|
-fn client_infer_occurrence_original_task(
+pub fn client_infer_occurrence_original_task(
   value : ClientInferOccurrence,
 ) -> @environment.ModelTaskContract? {
   guard client_infer_occurrence_matches(value, value.owner) &&

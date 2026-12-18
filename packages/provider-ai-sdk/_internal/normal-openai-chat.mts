@@ -1,5 +1,6 @@
 import {types} from 'node:util';
 import {originalLocalModelHttpTransport} from './local-model-http-transport.mjs';
+import {prepareSharedRegisteredSdkCall} from './shared-registered-call.mjs';
 import {createConfiguredUndiciRegisteredSdkRegistration} from './installed-openai-chat.mjs';
 import {runtimeTupleFromFields} from './compiler-binding.generated.mjs';
 import type {RegisteredSdk} from './model-port.mjs';
@@ -26,6 +27,8 @@ interface SelectedTasks {
 type RegisteredProvider = Readonly<{defaultSelector: string; routes: readonly RegisteredSdk[]}>;
 interface ConfigurationContext {
   [name: string]: unknown;
+  installSharedRegisteredSdk?(entries: readonly SharedProviderOptions[],
+    prepare: typeof prepareSharedRegisteredSdkCall): void;
   prepareRegisteredSdk(providerId: string): Promise<RegisteredProvider | undefined>;
   prepareConfiguration<T>(project: () => T): Promise<T>;
   runtimeIdentity(): Promise<string>;
@@ -145,6 +148,40 @@ function observation(callback: () => unknown) {
   };
 }
 
+type SharedProviderOptions = ReturnType<typeof sharedProviderOptions>;
+
+function sharedProviderOptions(options: unknown) {
+  const {providerId, dataHandlingContractWire, generation, budget,
+    maxSecretBytes, modelGeneration, transportTimeouts} = configuration(options);
+  return Object.freeze({providerId, dataHandlingContractWire, generation, budget,
+    maxSecretBytes, modelGeneration: modelGeneration === undefined
+      ? undefined : Object.freeze([...modelGeneration.values()]), transportTimeouts});
+}
+
+function registeredProviderBatch(options: unknown) {
+  if (!Array.isArray(options) || types.isProxy(options) || !Object.isFrozen(options) ||
+      !integer(options.length, 1, 64) || Reflect.ownKeys(options).length !== options.length + 1) {
+    refuse('InvalidRegisteredSdkProviderConfigurations');
+  }
+  const configurations: object[] = [];
+  const ids = new Set<string>();
+  for (let index = 0; index < options.length; index++) {
+    const field = Object.getOwnPropertyDescriptor(options, index);
+    if (!field?.enumerable || !Object.hasOwn(field, 'value')) refuse('InvalidRegisteredSdkProviderConfigurations');
+    const option = field.value;
+    if (option === null || typeof option !== 'object' || types.isProxy(option) || !Object.isFrozen(option)) {
+      refuse('InvalidRegisteredSdkProviderConfigurations');
+    }
+    const id = Object.getOwnPropertyDescriptor(option, 'providerId');
+    if (!id?.enumerable || !Object.hasOwn(id, 'value') || !text(id.value, 256) || ids.has(id.value)) {
+      refuse('InvalidRegisteredSdkProviderConfigurations');
+    }
+    ids.add(id.value);
+    configurations.push(option);
+  }
+  return configurations;
+}
+
 // Both factories prepare originals using the consuming Host's checked Tasks.
 export function createRegisteredSdkProvider(options: unknown):
   (moon: Runtime, context: ConfigurationContext) => Promise<readonly Readonly<Record<string, unknown>>[]> {
@@ -152,6 +189,11 @@ export function createRegisteredSdkProvider(options: unknown):
   return async (moon: Runtime, context: ConfigurationContext) => {
     if (used) refuse('OpenAIProviderConfigurationReused');
     used = true;
+    if (typeof context?.installSharedRegisteredSdk === 'function') {
+      context.installSharedRegisteredSdk(
+        Object.freeze([sharedProviderOptions(options)]), prepareSharedRegisteredSdkCall);
+      return [];
+    }
     requireConfigurationContext(context);
     const original = await prepareSdkProvider(moon, context, options);
     const selected = await context.prepareTasks([original.binding]);
@@ -171,30 +213,15 @@ export function createRegisteredSdkProviders(options: unknown):
   return async (moon: Runtime, context: ConfigurationContext) => {
     if (used) refuse('OpenAIProviderConfigurationReused');
     used = true;
+    if (typeof context?.installSharedRegisteredSdk === 'function') {
+      context.installSharedRegisteredSdk(
+        Object.freeze(registeredProviderBatch(options).map(sharedProviderOptions)), prepareSharedRegisteredSdkCall);
+      return [];
+    }
     requireConfigurationContext(context);
-    const batch = await context.prepareConfiguration<ProviderBatch>(() => {
-      if (!Array.isArray(options) || types.isProxy(options) || !Object.isFrozen(options) ||
-          !integer(options.length, 1, 64) || Reflect.ownKeys(options).length !== options.length + 1) {
-        refuse('InvalidRegisteredSdkProviderConfigurations');
-      }
-      const configurations: object[] = [];
-      const ids = new Set<string>();
-      for (let index = 0; index < options.length; index++) {
-        const field = Object.getOwnPropertyDescriptor(options, index);
-        if (!field?.enumerable || !Object.hasOwn(field, 'value')) refuse('InvalidRegisteredSdkProviderConfigurations');
-        const option = field.value;
-        if (option === null || typeof option !== 'object' || types.isProxy(option) || !Object.isFrozen(option)) {
-          refuse('InvalidRegisteredSdkProviderConfigurations');
-        }
-        const id = Object.getOwnPropertyDescriptor(option, 'providerId');
-        if (!id?.enumerable || !Object.hasOwn(id, 'value') || !text(id.value, 256) || ids.has(id.value)) {
-          refuse('InvalidRegisteredSdkProviderConfigurations');
-        }
-        ids.add(id.value);
-        configurations.push(option);
-      }
-      return {configurations, originals: [], bindings: [], installations: []};
-    });
+    const batch = await context.prepareConfiguration<ProviderBatch>(() => ({
+      configurations: registeredProviderBatch(options), originals: [], bindings: [], installations: [],
+    }));
     for (const options of batch.configurations) {
       const original = await prepareSdkProvider(moon, context, options, true);
       batch.originals.push(original);

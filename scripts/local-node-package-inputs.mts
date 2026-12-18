@@ -28,6 +28,7 @@ const hostAdapters = [
   'adapters/host-node/entry.mjs',
   'adapters/host-node/embedded-local.mjs',
   'adapters/host-node/original-model-http-transport.mjs',
+  'adapters/host-node/verified-model-sdk.mjs',
   'adapters/host-node/captured-duckdb-source.mjs',
   'adapters/host-node/installed-source.mjs',
   'adapters/host-node/installed-effect.mjs',
@@ -63,6 +64,7 @@ export const localNodeModelHttpCopySources = Object.freeze([
 })));
 const hostContracts = [
   'adapters/host-node/original-model-http-transport.d.mts',
+  'adapters/host-node/verified-model-sdk.d.mts',
   'adapters/host-common/model-response-reader.d.mts',
   'spec/dependencies/aoa-pipeline-registry.json',
   'spec/dependencies/actql-graph-laws.json',

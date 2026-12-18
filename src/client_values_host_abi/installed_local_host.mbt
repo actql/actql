@@ -12,6 +12,7 @@ pub(all) struct InstalledLocalRuntimeSelection {
   capacity_policy : Json?
   request_limits : @resources.LedgerLimits
   values_max_rows : Int32?
+  registered_sdk : Bool
 }
 
 ///|
@@ -31,6 +32,8 @@ struct InstalledLocalRuntime {
   mut saved_read : InstalledLocalSavedRead?
   mut static_check : InstalledLocalCheckWork?
   mut checkpoint_answer : InstalledLocalCheckpointAnswerWork?
+  requires_registered_sdk : Bool
+  mut registered_sdk : InstalledRegisteredSdk?
   mut model_http : @installed_host.NativeModelCooperativeHttp?
   mut check_context_key : Bytes?
 }
@@ -93,6 +96,8 @@ pub fn client_open_installed_local_runtime(
       saved_read: None,
       static_check: None,
       checkpoint_answer: None,
+      requires_registered_sdk: selection.registered_sdk,
+      registered_sdk: None,
       model_http: None,
       check_context_key: None,
     }
@@ -239,6 +244,7 @@ pub fn client_acquire_installed_local_sdk(
   owns_runtime : Bool,
 ) -> Result[InstalledLocalSdkLease, InstalledLocalRuntimeIssue] {
   guard original.journal is Some(_) &&
+    (!original.requires_registered_sdk || original.registered_sdk is Some(_)) &&
     original.connections.connect() is Some(connection) else {
     return Err(Adoption(Closed))
   }
@@ -315,6 +321,7 @@ pub fn client_open_installed_local_sdk(
       capacity_policy: options.capacity_policy,
       request_limits: limits,
       values_max_rows: options.values_max_rows,
+      registered_sdk: options.registered_sdk,
       diagnostic_ceiling: 4096,
     },
     filesystem,

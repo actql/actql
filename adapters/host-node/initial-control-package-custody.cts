@@ -67,8 +67,11 @@ const preloading = descriptor(NodeModule.prototype, 'isPreloading')?.get;
 const parse = JSON.parse, NativeMap = Map, NativeSet = Set, NativeError = Error;
 const mapGet = Map.prototype.get, mapSet = Map.prototype.set, mapHas = Map.prototype.has;
 const setHas = Set.prototype.has, setAdd = Set.prototype.add;
-const sdkImages = new WeakMap<ImageCustody,
-  (registration: SdkImageRegistration) => VerifiedSdkImages>();
+type SdkImageReads = {
+  read(registration: SdkImageRegistration): VerifiedSdkImages;
+  preparation(): unknown;
+};
+const sdkImages = new WeakMap<ImageCustody, SdkImageReads>();
 const sdkImageGet = WeakMap.prototype.get, sdkImageSet = WeakMap.prototype.set;
 const invalidSdkRegistration = 'InvalidInstalledModelSdkInstallation';
 const unavailableLocalTransport = 'InitialControlLocalTransportImageUnavailable';
@@ -493,7 +496,7 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
     installInitialControlImageLoader(groups);
   const originalRequire = createRequire(join(root, 'package.json'));
   let namespace: unknown, publicNamespaces: Readonly<{local: unknown; node: unknown}> | undefined,
-    initialized = false, selectedSdk = false;
+    registeredSdkPreparation: unknown, initialized = false, selectedSdk = false;
   function initializeHostNamespace() {
     if (apply(preloading!, module, []) !== !ordinary) fail('InitialControlPackageCustodyUnavailable');
     loader.assertCurrent();
@@ -505,6 +508,11 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
       const group = groups.find(value => value.root === directory)!;
       const entry = group.images.find(value => value.path === 'index.mjs');
       if (entry === undefined) fail('InitialControlSdkImageUnavailable');
+      const physical = group.images.find(value => value.path === '_internal/shared-registered-call.mjs');
+      if (physical !== undefined) {
+        const sdkPort = loader.loadSelectedModule(join(directory, physical.path), physical.captured.sha256) as object;
+        registeredSdkPreparation = descriptor(sdkPort, 'prepareSharedRegisteredSdkCall')?.value;
+      }
       loader.loadSelectedModule(join(directory, entry.path), entry.captured.sha256);
     }
     if (localTransport !== undefined) {
@@ -574,15 +582,27 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
   // original process/module lifetime, including escaped Strings. This table
   // issues no scope and has no synthetic close/GC/capacity acknowledgement.
   const custody = freeze({initializeHostNamespace, assertCurrent, readAsset});
-  apply(sdkImageSet, sdkImages, [custody, readSdkImages]);
+  apply(sdkImageSet, sdkImages, [custody, freeze({
+    read: readSdkImages,
+    preparation() {
+      assertCurrent();
+      if (typeof registeredSdkPreparation !== 'function') fail('InitialControlSdkImageUnavailable');
+      return registeredSdkPreparation;
+    },
+  })]);
   return custody;
 }
 
 function readVerifiedSdkImages(custody: unknown, registration: SdkImageRegistration) {
-  const read = apply(sdkImageGet, sdkImages, [custody]) as
-    ((original: SdkImageRegistration) => VerifiedSdkImages) | undefined;
-  if (read === undefined) fail('InitialControlSdkImageUnavailable');
-  return read(registration);
+  const original = apply(sdkImageGet, sdkImages, [custody]) as SdkImageReads | undefined;
+  if (original === undefined) fail('InitialControlSdkImageUnavailable');
+  return original.read(registration);
+}
+
+function readVerifiedSdkPreparation(custody: unknown) {
+  const original = apply(sdkImageGet, sdkImages, [custody]) as SdkImageReads | undefined;
+  if (original === undefined) fail('InitialControlSdkImageUnavailable');
+  return original.preparation();
 }
 
 const sdkPackage = '@actql/provider-ai-sdk';
@@ -764,7 +784,7 @@ function ordinaryLocalFilesNative() {
 }
 
 const exported = module.exports = {captureInitialControlPackageCustody, captureOrdinaryInitialControlPackageCustody,
-  readVerifiedSdkImages, prepareOrdinaryModelSdkInstallation, ordinaryModelSdkInstallation,
+  readVerifiedSdkImages, readVerifiedSdkPreparation, prepareOrdinaryModelSdkInstallation, ordinaryModelSdkInstallation,
   ordinaryLocalFilesNative};
 freeze(module.exports);
 export = exported;

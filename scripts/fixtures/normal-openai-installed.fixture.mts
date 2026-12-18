@@ -336,6 +336,7 @@ if (fresh) {
     default_provider: 'models/http'}));
   for (const [path, task] of [
     ['first.json', {task: 'model-task:first', instructions: 'Return the exact boolean.',
+      ...(mixed ? {model: {provider: selectedRoute.providerId, name: selectedRoute.selector}} : {}),
       input: {text: 'string'}, output: {answer: 'boolean'}, limits: {
         max_items: 2, max_output_tokens: responsesOverLimit ? 101 : 100}}],
     ['second.json', {task: 'model-task:second', instructions: 'Return the exact label.',

@@ -22,6 +22,8 @@ struct ClientProjectModelTaskSelection {
   task : @environment.PublicModelTaskDeclaration
   task_file : String
   provider : String
+  provider_kind : String
+  credential_environment : String?
   model : String?
   work : Int32
 }
@@ -77,7 +79,7 @@ pub fn select_client_project_model_task(
         None => return Err(ProviderUnavailable)
       }
   }
-  for (candidate, _, _) in registry.providers {
+  for (candidate, provider_kind, credential_environment) in registry.providers {
     for amount in [1, candidate.length(), provider.length()] {
       if amount > max_work - work {
         return Err(WorkLimit)
@@ -85,7 +87,16 @@ pub fn select_client_project_model_task(
       work += amount
     }
     if candidate == provider {
-      return Ok({ registry, task, task_file, provider, model, work, })
+      return Ok({
+        registry,
+        task,
+        task_file,
+        provider,
+        provider_kind,
+        credential_environment,
+        model,
+        work,
+      })
     }
   }
   Err(ProviderUnavailable)
@@ -105,6 +116,29 @@ pub fn client_project_model_task_selection_for(
   } else {
     Some((value.provider, value.model, value.task_file))
   }
+}
+
+///|
+/// Lend the selected Project credential reference to this exact registered
+/// route. Registration metadata can only agree with the Project reference.
+pub fn client_project_registered_model_credential(
+  selection : ClientProjectModelTaskSelection,
+  registry : ClientProjectModelRegistry,
+  task : @environment.PublicModelTaskDeclaration,
+  provider : String,
+  model : String,
+  registered_reference : String,
+) -> (String, String)? {
+  guard client_project_model_task_selection_for(selection, registry, task)
+    is Some((chosen_provider, chosen_model, _)) &&
+    chosen_provider == provider &&
+    (chosen_model is None || chosen_model == Some(model)) &&
+    selection.credential_environment is Some(reference) &&
+    valid_model_http_credential_environment(reference) &&
+    reference == registered_reference else {
+    return None
+  }
+  Some((selection.provider_kind, reference))
 }
 
 ///|

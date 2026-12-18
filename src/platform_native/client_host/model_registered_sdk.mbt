@@ -21,6 +21,7 @@ pub(all) struct NativeRegisteredSdkPrepared {
 ///|
 pub type NativeRegisteredSdkPort = (
   @model.AdmittedStructuredModelProvider,
+  @model.ModelRequest,
   (String, String, String, String, String, String, String),
 ) -> Result[NativeRegisteredSdkPreparation, @model.ModelExecutionIssue]
 
@@ -222,7 +223,7 @@ fn NativeModelHttpInstallation::start_registered_model_preflight(
           match result {
             None => Ok(None)
             Some(input) =>
-              port(self.provider, input).map(physical => {
+              port(self.provider, request, input).map(physical => {
                 child.val = Some(physical)
                 @model.retire_openai_chat_projection(projection)
                 None
