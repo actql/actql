@@ -57,7 +57,10 @@ fn NativeLocalObservedRunState::require_current_for(
   @host.client_request_identity_relation(self.request, request) ==
   @host.SameRequest &&
   self.publisher.current() &&
-  self.read_authority.current_for(host.journal, request)
+  (
+    self.read_authority.purpose is WriteConfiguredHttps(_, _, _) ||
+    self.read_authority.current_for(host.journal, request)
+  )
 }
 
 ///|
@@ -141,9 +144,18 @@ fn NativeLocalHostConnection::prepare_publication_observation_authority(
   self : NativeLocalHostConnection,
   publisher : NativeLocalPublisherBinding,
 ) -> Result[NativeLocalPolicyAuthority, NativeLocalObservedRunStateIssue] {
-  if !physical_equal(publisher.authority.host, self) ||
-    !(publisher.authority.purpose is PublishRun) {
+  if !physical_equal(publisher.authority.host, self) {
     return Err(ForeignOriginal)
+  }
+  match publisher.authority.purpose {
+    PublishRun => ()
+    WriteConfiguredHttps(_, _, _) =>
+      return if publisher.current() {
+        Ok(publisher.authority)
+      } else {
+        Err(AuthorizationDenied)
+      }
+    _ => return Err(ForeignOriginal)
   }
   let request = publisher.request
   let authority = match
@@ -181,7 +193,11 @@ fn NativeLocalHostConnection::finalize_observed_run_state_candidate(
   let request = publisher.request
   if !physical_equal(publisher.authority.host, self) ||
     !physical_equal(authority.host, self) ||
-    !(authority.purpose is ReadRunMaterials) ||
+    !(authority.purpose is ReadRunMaterials ||
+    (
+      authority.purpose is WriteConfiguredHttps(_, _, _) &&
+      physical_equal(authority, publisher.authority)
+    )) ||
     authority.principal != publisher.authority.principal ||
     authority.connection != publisher.authority.connection ||
     authority.scope != publisher.authority.scope {
@@ -205,7 +221,11 @@ fn NativeLocalHostConnection::finalize_observed_run_state_candidate(
   let (definition, manifest) = candidate.original_metadata()
   // All user callbacks have completed. Both predicates are the same trusted
   // Local Host's existing concrete current Owners, not another callback order.
-  if !publisher.current() || !authority.current_for(self.journal, request) {
+  if !publisher.current() ||
+    (
+      authority.purpose is ReadRunMaterials &&
+      !authority.current_for(self.journal, request)
+    ) {
     return Err(AuthorizationDenied)
   }
   if read_fence is Some(fence) {
@@ -274,6 +294,9 @@ pub fn NativeLocalObservedRunState::original_run_receipt_for_export(
   parent : String,
   name : String,
 ) -> Result[@publication.PublicationContract, NativeLocalObservedRunStateIssue] {
+  if !(self.read_authority.purpose is ReadRunMaterials) {
+    return Err(AuthorizationDenied)
+  }
   if !native_local_receipt_export_path(
       self.host.session.state_path,
       path,

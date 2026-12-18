@@ -105,13 +105,19 @@ fn NativeClientRunJournal::retain_observed_run_state(
   settlement~ : NativeLocalEffectPublicationSettlement? = None,
 ) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
+  let publication_current = () => {
+    (
+      authority.purpose is WriteConfiguredHttps(_, _, _) ||
+      authority.current_for(self, request)
+    ) &&
+    observed.publisher.current_in_owned_transaction()
+  }
   self.transaction_with_reads(
     () => {
       if (observed.effect_outcomes is Some(_)) != (settlement is Some(_)) {
         return Err(Checkpoint(InvalidMaterial))
       }
-      if !authority.current_for(self, request) ||
-        !observed.publisher.current_in_owned_transaction() {
+      if !publication_current() {
         return Err(AuthorizationDenied)
       }
       let (original, run) = match
@@ -171,10 +177,7 @@ fn NativeClientRunJournal::retain_observed_run_state(
           run,
           observed.wire(),
           Some(observed.original_manifest()),
-          () => {
-            authority.current_for(self, request) &&
-            observed.publisher.current_in_owned_transaction()
-          },
+          publication_current,
           operations~,
         ) {
         Ok(value) => value
@@ -182,8 +185,7 @@ fn NativeClientRunJournal::retain_observed_run_state(
       }
       // Ordinary Saved-state metadata continues to leave the Run alone.
       // The matched saved File continuation also settles its own claim.
-      if !authority.current_for(self, request) ||
-        !observed.publisher.current_in_owned_transaction() {
+      if !publication_current() {
         return Err(AuthorizationDenied)
       }
       let current_publication = match
@@ -387,18 +389,22 @@ fn NativeLocalHostConnection::retain_submitted_run_state_with_operations(
     !observed.require_current_for(self, request) {
     return Err(AuthorizationDenied)
   }
-  let authority = match
-    native_local_policy_authority_for(
-      self,
-      crypto,
-      principal,
-      connection,
-      request,
-      ReadRunMaterials,
-      capture~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let authority = match observed.read_authority.purpose {
+    WriteConfiguredHttps(_, _, _) => observed.read_authority
+    _ =>
+      match
+        native_local_policy_authority_for(
+          self,
+          crypto,
+          principal,
+          connection,
+          request,
+          ReadRunMaterials,
+          capture~,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
   }
   match
     self.journal.lookup_submitted_intent_with_operations(

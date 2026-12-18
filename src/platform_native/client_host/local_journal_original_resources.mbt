@@ -71,6 +71,7 @@ pub fn prepare_native_local_journal_capture_with_original_resources(
     read_operation: @host.client_journal_read_operation_idle(),
     read_material: None,
     read_accounts: None,
+    read_configured_account: None,
     read_bindings: [],
     read_committed_results: [],
     read_preimages: [],

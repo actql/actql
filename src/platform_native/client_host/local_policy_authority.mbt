@@ -4,6 +4,7 @@
 priv enum NativeLocalPolicyAuthorityPurpose {
   SubmitOriginals
   PublishRun
+  WriteConfiguredHttps(String, String, () -> Bytes?)
   ReadRunMaterials
   ReadResultPolicy(String)
 }
@@ -31,6 +32,11 @@ fn NativeLocalPolicyAuthority::current_for(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
 ) -> Bool {
+  if self.purpose is WriteConfiguredHttps(_, _, _) {
+    return physical_equal(self.host.journal, journal) &&
+      @host.client_request_authority_scope_cid(request) == self.scope &&
+      self.configured_https_write_current()
+  }
   if self.material is None && self.capture is Some(capture) {
     return physical_equal(self.host.journal, journal) &&
       @host.client_request_authority_scope_cid(request) == self.scope &&
@@ -94,6 +100,9 @@ fn NativeLocalPolicyAuthority::current_with_material_for(
     @host.client_request_authority_scope_cid(request) != self.scope {
     return false
   }
+  if self.purpose is WriteConfiguredHttps(_, _, _) {
+    return self.configured_https_write_current()
+  }
   let scope = match self.capture {
     Some(capture) =>
       match
@@ -148,6 +157,7 @@ fn native_local_policy_account_allowed(
   let operation = match purpose {
     SubmitOriginals => "submit"
     PublishRun => "publish"
+    WriteConfiguredHttps(_, _, _) => return false
     ReadRunMaterials | ReadResultPolicy(_) => "read"
   }
   let resources = match purpose {

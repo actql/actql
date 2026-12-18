@@ -106,6 +106,21 @@ fn NativeLocalHostConnection::bind_run_publisher_with_operations(
     Ok(_) => ()
     Err(issue) => return Err(Adoption(issue))
   }
+  let purpose = match sdk_policy.bind(policy => policy.https_write) {
+    None => PublishRun
+    Some(write) => {
+      guard capture is Some(original) &&
+        write.current(
+          original,
+          principal,
+          connection,
+          @host.client_request_authority_scope_cid(request),
+        ) else {
+        return Err(AuthorizationDenied)
+      }
+      write.authority.purpose
+    }
+  }
   let authority = match
     native_local_policy_authority_for(
       self,
@@ -113,7 +128,7 @@ fn NativeLocalHostConnection::bind_run_publisher_with_operations(
       principal,
       connection,
       request,
-      PublishRun,
+      purpose,
       capture~,
     ) {
     Ok(value) => value

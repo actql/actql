@@ -13,6 +13,7 @@ fn NativeLocalJournalCapture::clear_read_operation_facts(
   }
   self.read_material = None
   self.read_accounts = None
+  self.read_configured_account = None
   // Native Array.clear keeps removed elements in its backing buffer. Drop
   // those slots too: a read binding retains this capture and its original DB.
   // This cuts our references, never acknowledges any child or Library close.

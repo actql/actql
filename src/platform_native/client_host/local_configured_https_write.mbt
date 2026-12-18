@@ -18,7 +18,7 @@ pub(all) enum NativeLocalConfiguredHttpsWriteIssue {
 pub fn NativeLocalJournalCapture::admit_configured_https_write_in_original_read(
   self : Self,
   authenticated_principal : String,
-  current_account_wire : Bytes,
+  current_account : () -> Bytes?,
   installed_realization : String,
 ) -> Result[
   NativeLocalConfiguredHttpsWrite,
@@ -27,22 +27,15 @@ pub fn NativeLocalJournalCapture::admit_configured_https_write_in_original_read(
   if installed_realization.is_empty() {
     return Err(ConfiguredHttpsWriteDenied)
   }
-  let (host, policy, account) = match
-    self.observe_configured_https_subject(
-      authenticated_principal, current_account_wire,
+  let (host, policy, account, decision) = match
+    self.configured_https_write_observation(
+      authenticated_principal, installed_realization, current_account,
     ) {
     Ok(value) => value
-    Err(RunReadScope(issue)) => return Err(ConfiguredHttpsWriteAdoption(issue))
-    Err(RunReadDenied | RunReadUnavailable) =>
-      return Err(ConfiguredHttpsWriteDenied)
+    Err(issue) => return Err(issue)
   }
-  match
-    @host.client_local_node_values_submission_decision(
-      policy, account, installed_realization,
-    ) {
-    Some(@authorization.Allow(_)) => ()
-    Some(decision) => return Err(ConfiguredHttpsWriteDecision(decision))
-    None => return Err(ConfiguredHttpsWriteDenied)
+  if !(decision is @authorization.Allow(_)) {
+    return Err(ConfiguredHttpsWriteDecision(decision))
   }
   let (principal, connection, _) = @host.client_local_node_values_installed_control(
     policy,
@@ -54,7 +47,9 @@ pub fn NativeLocalJournalCapture::admit_configured_https_write_in_original_read(
       principal,
       connection,
       scope: @host.client_local_node_values_installed_scope_cid(policy),
-      purpose: SubmitOriginals,
+      purpose: WriteConfiguredHttps(
+        authenticated_principal, installed_realization, current_account,
+      ),
       capture: Some(self),
       material: None,
       configured_read_account: Some(self.read_account_memo(account)),
@@ -74,4 +69,87 @@ fn NativeLocalConfiguredHttpsWrite::current(
   self.authority.connection == connection &&
   self.authority.scope == scope &&
   self.authority.belongs_to_original_read(capture)
+}
+
+///|
+/// Publication can return its Read while the selected physical task runs.
+/// On reentry observe the current Account for the same installed operation.
+fn NativeLocalPolicyAuthority::configured_https_write_current(
+  self : Self,
+) -> Bool {
+  guard self.purpose is WriteConfiguredHttps(principal, realization, account) &&
+    self.capture is Some(capture) &&
+    capture.check_current_in_original_read() is Ok(_) else {
+    return false
+  }
+  capture.configured_https_write_observation(principal, realization, account)
+  is Ok((_, _, _, @authorization.Allow(_)))
+}
+
+///|
+fn NativeLocalJournalCapture::configured_https_write_observation(
+  self : Self,
+  authenticated_principal : String,
+  realization : String,
+  current_account : () -> Bytes?,
+) -> Result[
+  (
+    NativeLocalHostConnection,
+    @host.ClientLocalNodeValuesInstalledPolicy,
+    @authorization.AdmittedAccountConfiguration,
+    @authorization.AccountOutcome,
+  ),
+  NativeLocalConfiguredHttpsWriteIssue,
+] {
+  guard current_account() is Some(wire) else {
+    return Err(ConfiguredHttpsWriteDenied)
+  }
+  let (host, policy, account) = match
+    self.observe_configured_https_subject(authenticated_principal, wire) {
+    Ok(value) => value
+    Err(RunReadScope(issue)) => return Err(ConfiguredHttpsWriteAdoption(issue))
+    Err(RunReadDenied | RunReadUnavailable) =>
+      return Err(ConfiguredHttpsWriteDenied)
+  }
+  match
+    @host.client_local_node_values_submission_decision(
+      policy, account, realization,
+    ) {
+    Some(decision) => Ok((host, policy, account, decision))
+    None => Err(ConfiguredHttpsWriteDenied)
+  }
+}
+
+///|
+fn NativeLocalJournalCapture::original_publication_submit_authority(
+  self : Self,
+  host : NativeLocalHostConnection,
+  principal : String,
+  connection : String,
+  request : @host.ClientRequestIdentity,
+  https_write : NativeLocalConfiguredHttpsWrite?,
+) -> Result[NativeLocalPolicyAuthority, NativeClientRunJournalIssue] {
+  match https_write {
+    None =>
+      native_local_policy_authority_for(
+        host,
+        self.crypto,
+        principal,
+        connection,
+        request,
+        SubmitOriginals,
+        capture=Some(self),
+      )
+    Some(write) =>
+      if write.current(
+          self,
+          principal,
+          connection,
+          @host.client_request_authority_scope_cid(request),
+        ) {
+        Ok(write.authority)
+      } else {
+        Err(AuthorizationDenied)
+      }
+  }
 }

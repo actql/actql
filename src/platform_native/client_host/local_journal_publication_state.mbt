@@ -14,6 +14,7 @@ pub fn NativeLocalJournalCapture::bind_original_cancellation_publication(
   store : @publication_store.Store,
   namespace_id : String,
   max_wire_bytes : Int32,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[Unit, NativeLocalCancellationPublicationIssue] {
   install_native_client_cancellation_publication(
     store, namespace_id, max_wire_bytes, 8192, 64,
@@ -22,7 +23,11 @@ pub fn NativeLocalJournalCapture::bind_original_cancellation_publication(
   .bind(publication => {
     self
     .bind_installed_publication_in_original_read(
-      principal, connection, request, publication,
+      principal,
+      connection,
+      request,
+      publication,
+      https_write~,
     )
     .map_err(issue => NativeLocalCancellationPublicationIssue::Binding(issue))
   })
@@ -38,6 +43,7 @@ pub fn NativeLocalJournalCapture::bind_installed_publication_in_original_read(
   connection : String,
   request : @host.ClientRequestIdentity,
   publication : NativeClientCancellationPublication,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
@@ -45,14 +51,8 @@ pub fn NativeLocalJournalCapture::bind_installed_publication_in_original_read(
     operations,
   ) => {
     let authority = match
-      native_local_policy_authority_for(
-        host,
-        self.crypto,
-        principal,
-        connection,
-        request,
-        SubmitOriginals,
-        capture=Some(self),
+      self.original_publication_submit_authority(
+        host, principal, connection, request, https_write,
       ) {
       Ok(value) => value
       Err(issue) => return Err(Journal(issue))

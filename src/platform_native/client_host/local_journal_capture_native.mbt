@@ -44,6 +44,10 @@ struct NativeLocalJournalCapture {
     NativeLocalAdoptionIssue,
   ]?
   mut read_accounts : @authorization.AccountDecisionMemo?
+  mut read_configured_account : (
+    Bytes,
+    @authorization.AdmittedAccountConfiguration,
+  )?
   read_bindings : Array[(NativeLocalReadPolicyBinding, Int64)]
   read_committed_results : Array[NativeLocalCommittedResultObservation]
   read_preimages : Array[NativeLocalReadPreimageObservation]
@@ -94,6 +98,7 @@ pub fn prepare_native_local_journal_capture(
     read_operation: @host.client_journal_read_operation_idle(),
     read_material: None,
     read_accounts: None,
+    read_configured_account: None,
     read_bindings: [],
     read_committed_results: [],
     read_preimages: [],

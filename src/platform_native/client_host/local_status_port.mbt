@@ -410,14 +410,32 @@ fn NativeLocalJournalCapture::observe_configured_https_subject(
     policy,
   )
   guard authenticated_principal == principal else { return Err(RunReadDenied) }
-  let account = match
-    local_account_decode(
-      current_account_wire,
-      Some(units => resources.prepare_account_construction(units)),
-    ) {
-    Ok(account) if account.account_id() == account_id => account
-    Ok(_) | Err(Configuration(_) | Encoding) => return Err(RunReadDenied)
-    Err(issue) => return Err(RunReadScope(issue))
+  let account = match self.read_configured_account {
+    Some((wire, admitted)) if wire == current_account_wire => admitted
+    _ =>
+      // A changed current Account in the same Read is possible. Admit its
+      // actual new bytes with the same Read budget; unchanged bytes refer to
+      // the immutable Account already admitted for this Read.
+      match
+        local_account_decode(
+          current_account_wire,
+          Some(units => resources.prepare_account_construction(units)),
+          retained_wire_bytes=current_account_wire.length().to_int64(),
+        ) {
+        Ok(account) if account.account_id() == account_id => {
+          self.read_configured_account = Some(
+            (
+              Bytes::makei(current_account_wire.length(), i => {
+                current_account_wire[i]
+              }),
+              account,
+            ),
+          )
+          account
+        }
+        Ok(_) | Err(Configuration(_) | Encoding) => return Err(RunReadDenied)
+        Err(issue) => return Err(RunReadScope(issue))
+      }
   }
   Ok((host, policy, account))
 }

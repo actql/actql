@@ -59,14 +59,17 @@ test "configured HTTPS records a named write only in its authorized original Rea
     8192,
     64,
   ).unwrap()
-  let (write, refused, did_deny_read, did_deny_other, stored, accepted) = journal
-    .with_original_read(_ => {
+  let current_account = Ref(Some(account))
+  let (write, refused, did_deny_read, did_deny_other, stored, accepted, request) = journal
+    .with_original_read(host => {
       let did_deny_read = journal.admit_configured_https_run_read_in_original_read(
           principal, account,
         )
         is Err(RunReadDenied)
       let did_deny_other = journal.admit_configured_https_write_in_original_read(
-          principal, account, "another-realization",
+          principal,
+          () => Some(account),
+          "another-realization",
         )
         is Err(ConfiguredHttpsWriteDecision(@authorization.Deny(_)))
       let (_, epoch) = journal
@@ -78,7 +81,9 @@ test "configured HTTPS records a named write only in its authorized original Rea
       let refused = prepare_native_client_submission_reference(epoch, "refused").unwrap()
       let write = journal
         .admit_configured_https_write_in_original_read(
-          principal, account, "selected-realization",
+          principal,
+          () => current_account.val,
+          "selected-realization",
         )
         .unwrap()
       let stored = journal.record_submitted_intent_in_original_read(
@@ -90,13 +95,22 @@ test "configured HTTPS records a named write only in its authorized original Rea
         1001.0,
         https_write=Some(write),
       )
-      let (_, preparation, request, compiled, _) = submitted_run_test_input(
+      let (_, preparation, request, unselected, _) = submitted_run_test_input(
         reference,
         "write",
         scope~,
       ) catch {
         _ => abort("configured HTTPS fixture could not prepare the original")
       }
+      let result_policy = @host.client_local_product_assets().result_policy
+      let compiled = @host.with_client_source_free_result_policy(
+        unselected,
+        "sha256:" + @sha.hex(@utf8.encode(result_policy)),
+        result_policy,
+        65536,
+        8192,
+        64,
+      ).unwrap()
       let binding = journal
         .bind_configured_https_write_policy_in_original_read(write)
         .unwrap()
@@ -123,7 +137,75 @@ test "configured HTTPS records a named write only in its authorized original Rea
         issued_at,
         () => 1003.0,
       )
-      (write, refused, did_deny_read, did_deny_other, stored, accepted)
+      guard preparation.preparation is Computation(program) else {
+        abort("configured HTTPS fixture did not retain its checked Program")
+      }
+      let retained = journal
+        .retain_admitted_values_policy_in_original_read(
+          principal,
+          connection,
+          scope,
+          request,
+          program,
+          compiled,
+          definition,
+          https_write=Some(write),
+        )
+        .unwrap()
+        .unwrap()
+      guard retained.publication_policy_originals is Some(_) else {
+        abort("publication policy was not retained by the original Journal")
+      }
+      let installation = binding.sdk_publication_store().unwrap()
+      let store = open_node_publisher_test_store(
+        host,
+        installation.store_authority_cid,
+      )
+      defer store.close().unwrap() |> ignore
+      journal
+      .bind_original_cancellation_publication(
+        principal,
+        connection,
+        request,
+        store,
+        installation.namespace_id,
+        65536,
+        https_write=Some(write),
+      )
+      .unwrap()
+      let publisher = journal
+        .with_current_adoption_material_in_original_read((host, _, operations) => {
+          Ok(
+            host.bind_run_publisher_with_operations(
+              journal.crypto,
+              principal,
+              connection,
+              request,
+              definition,
+              binding.run_installation_name(),
+              store,
+              operations~,
+              capture=Some(journal),
+              sdk_policy=Some(binding),
+            ),
+          )
+        })
+        .unwrap()
+        .unwrap()
+      guard publisher.current() else {
+        abort("publisher did not retain the selected named write and Store")
+      }
+      guard host.prepare_publication_observation_authority(publisher)
+        is Ok(observation) &&
+        !observation.belongs_to_original_run_read(journal) else {
+        abort("publication observation must not grant public RunRead")
+      }
+      current_account.val = None
+      guard !publisher.current() else {
+        abort("publisher accepted a withdrawn current Account")
+      }
+      current_account.val = Some(account)
+      (write, refused, did_deny_read, did_deny_other, stored, accepted, request)
     })
     .unwrap()
   assert_true(did_deny_read)
@@ -157,5 +239,24 @@ test "configured HTTPS records a named write only in its authorized original Rea
     })
     .unwrap()
   assert_true(stale is Err(Journal(AuthorizationDenied)))
+  let remains_current = journal
+    .with_original_read(host => {
+      write.authority.current_for(host.journal, request)
+    })
+    .unwrap()
+  assert_true(remains_current)
+  current_account.val = Some(
+    @utf8.encode(
+      (
+        #|{"version":"actql-execution-account-config/0.1","account_id":"configured-fixture","entries":[]}
+      ),
+    ),
+  )
+  let revoked = journal
+    .with_original_read(host => {
+      write.authority.current_for(host.journal, request)
+    })
+    .unwrap()
+  assert_false(revoked)
   assert_true(absent is Ok(None))
 }

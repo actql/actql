@@ -413,6 +413,7 @@ pub fn[Context, Work, Failure] NativeLocalJournalCapture::prepare_accepted_local
       prepared,
       compiled,
       definition,
+      https_write=policy.https_write,
     ) {
     None => return Err(refuse(Authority))
     Some(Err(issue)) => return Err(refuse(RetainPolicy(issue)))
@@ -430,6 +431,7 @@ pub fn[Context, Work, Failure] NativeLocalJournalCapture::prepare_accepted_local
       store,
       selection.namespace_id,
       65536,
+      https_write=policy.https_write,
     ) {
     Ok(_) => ()
     Err(Installation(_)) => return Err(refuse(CancellationInstallation))
