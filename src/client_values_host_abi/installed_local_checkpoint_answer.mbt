@@ -241,19 +241,24 @@ fn resolve_installed_local_model_checkpoint_in_original_read(
   guard policy.sdk_publication_store() is Some(installation) else {
     return Err(Adoption(CustodyLost))
   }
-  let authorization = match
-    journal.adopted_sdk_model_authorization_in_original_read() {
-    Ok(Some((settings, authorization))) if settings.principal == principal &&
-      settings.connection == connection => authorization
-    Ok(_) => return Err(Adoption(CustodyLost))
-    Err(issue) => return Err(Adoption(issue))
-  }
   answer_selected_model_checkpoint(
     checkpoint_cid,
-    journal.select_signed_model_checkpoint_in_original_read(
+    journal.select_signed_local_checkpoint_in_original_read(
       principal, connection, checkpoint_cid, resolution_wire, now,
     ),
     selected => {
+      guard selected.checkpoint_kind() == @checkpoint.ModelInvocation else {
+        return Err(
+          CheckpointAnswer(@installed_host.RegisteredModelAnswerNotFound),
+        )
+      }
+      let authorization = match
+        journal.adopted_sdk_model_authorization_in_original_read() {
+        Ok(Some((settings, authorization))) if settings.principal == principal &&
+          settings.connection == connection => authorization
+        Ok(_) => return Err(Adoption(CustodyLost))
+        Err(issue) => return Err(Adoption(issue))
+      }
       work.with_store(original, runtime, journal, installation, store => {
         let answer = journal.resolve_signed_model_checkpoint(
           selected,
@@ -336,16 +341,10 @@ fn answer_selected_model_checkpoint(
       )
     Err(issue) => return Err(issue)
   }
-  guard reply.client_resolution_wire(checkpoint_cid) is Some(wire) else {
-    return Err(Adoption(CustodyLost))
-  }
-  let target = match reply.model_resume_target() {
-    Some((id, run)) if id == selected.checkpoint_id() &&
-      run == selected.run_definition_cid() => Some(selected)
-    Some(_) => return Err(Adoption(CustodyLost))
-    None => None
-  }
-  Ok({ wire, target, })
+  selected
+  .project_configured_answer(reply)
+  .map_err(issue => Adoption(issue))
+  .map(value => { wire: value.0, target: value.1, })
 }
 
 ///|
@@ -383,13 +382,10 @@ fn[T] InstalledLocalCheckpointAnswerWork::with_store(
   guard self.publication_store.operation is Some(operation) else {
     return Err(Adoption(CustodyLost))
   }
-  match operation.begin_captured_journal_read() {
-    Ok(_) => ()
-    Err(issue) => return Err(Submission(StoreOperation(issue)))
-  }
-  let result = perform(store)
-  let returned = operation.finish_captured_journal_read()
-  result.bind(value => {
-    returned.map_err(issue => Submission(StoreOperation(issue))).map(_ => value)
-  })
+  let store_issue = issue => Submission(StoreOperation(issue))
+  operation.with_original_checkpoint_read(
+    _ => perform(store),
+    store_issue,
+    store_issue,
+  )
 }

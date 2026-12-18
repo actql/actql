@@ -17,32 +17,18 @@ fn LocalCommandPreparationOriginal::read_model_http_configurations(
   installations : Array[LocalModelHttpInstallationSettings],
   limits : @compiler_environment.ModelTaskLimits,
 ) -> Array[@local_host.NativeModelHttpConfiguration] raise ClientStop {
-  let slots = installations.length().to_int64()
-  let retained = local_host_metadata_price(
-    local_host_metadata_units(2L, slots + 1L, 3L, 0L),
-  )
-  local_host_metadata_prepare(retained, retained)
-  installations.map(selected => {
-    match
-      capture.read_model_http_configuration_in_original_read(
-        selected.files,
-        selected.provider_id,
-        selected.response_profile_cid,
-        limits,
-        execution_file=selected.execution_file,
-        policy_file=selected.policy_file,
-      ) {
-      Ok(value) => value
-      Err(Original(failure) as issue) => {
-        self.retain_primary(CommandBusinessModelHttp(issue))
-        stop(local_host_issue(failure))
-      }
-      Err(issue) => {
-        self.retain_primary(CommandBusinessModelHttp(issue))
-        stop("LocalModelHttpInstallationRefused")
-      }
+  match
+    capture.read_original_model_http_configurations(installations[:], limits) {
+    Ok(value) => value
+    Err(Original(failure) as issue) => {
+      self.retain_primary(CommandBusinessModelHttp(issue))
+      stop(local_host_issue(failure))
     }
-  })
+    Err(issue) => {
+      self.retain_primary(CommandBusinessModelHttp(issue))
+      stop("LocalModelHttpInstallationRefused")
+    }
+  }
 }
 
 ///|
@@ -61,30 +47,24 @@ fn LocalCommandPreparationOriginal::select_model_http_execution_in_original_read
   guard @run_host.client_infer_occurrence_model_task_cid(occurrence) is Some(_) else {
     stop("LocalOriginalModelUnavailable")
   }
-  let binding = @local_host.select_native_model_http_configuration(
-    occurrence, configurations,
-  ).unwrap_or_else(() => {
-    self.retain_primary(CommandBusinessModelHttp(ForeignOriginal))
-    stop("LocalModelHttpInstallationRefused")
-  })
-  let execution = match
-    capture.prepare_model_http_execution_in_original_read(
-      configurations[binding],
+  match
+    capture.select_original_model_http_execution(
       occurrence,
+      configurations,
       limits,
-      original=original_executions[binding],
+      originals=Some(original_executions),
       saved~,
     ) {
     Ok(value) => value
-    Err(issue) => {
+    Err(ModelHttpSelection) => {
+      self.retain_primary(CommandBusinessModelHttp(ForeignOriginal))
+      stop("LocalModelHttpInstallationRefused")
+    }
+    Err(ModelHttpBinding(issue)) => {
       self.retain_primary(CommandBusinessModelHttp(issue))
       stop("LocalModelHttpExecutionRefused")
     }
   }
-  if original_executions[binding] is None {
-    original_executions[binding] = Some(execution)
-  }
-  execution
 }
 
 ///|
@@ -111,29 +91,25 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
     stop("LocalBusinessOriginalUnavailable")
   }
   let occurrences = self.with_business_request(capture, () => {
-    // Ordinary intake held the checked Program for normalization and authoring.
-    // Switch to the SAME Request's funded Model Plan input before constructing
-    // any occurrence/Graph inventory. Cleanup owns whichever borrow is live.
-    match @local_host.return_native_client_submitted_request_body(body) {
-      Err(_) => stop("LocalRequestBodyReturnPending")
-      Ok(_) => business.request_body = None
-    }
-    let model_body = match
-      @local_host.borrow_native_client_model_plan_input(parent, input) {
-      Err(issue) => {
+    let occurrences = match
+      @local_host.borrow_original_local_model_plan(
+        parent,
+        input,
+        body,
+        prepared,
+        original => business.request_body = original,
+      ) {
+      Ok(value) => value
+      Err(@local_host.ModelPlanBodyReturn(_)) =>
+        stop("LocalRequestBodyReturnPending")
+      Err(@local_host.ModelPlanRequest(issue)) => {
         self.retain_primary(CommandRequestPreparation(issue))
         stop("LocalRequestPreparationUnavailable")
       }
-      Ok(value) => value
+      Err(@local_host.ModelPlanUnavailable) =>
+        stop("LocalOriginalModelUnavailable")
     }
-    business.request_body = Some(model_body)
-    guard model_body is @local_host.Program(model_input) &&
-      @initial_resources.preparation_body_borrow_value(model_input)
-      is Some(model_program) &&
-      physical_equal(model_program, prepared) &&
-      @run_host.prepared_client_composed_infer_occurrences(model_program)
-      is Some(occurrences) &&
-      occurrences.length() == count else {
+    guard occurrences.length() == count else {
       stop("LocalOriginalModelUnavailable")
     }
     occurrences

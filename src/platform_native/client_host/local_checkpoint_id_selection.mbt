@@ -320,3 +320,40 @@ fn NativeLocalHostConnection::lookup_original_checkpoint_by_id_with_operations(
   }
   Ok(Some(selected))
 }
+
+///|
+/// Project an acknowledged answer and, for a Model decision, the original
+/// target eligible for the existing resume claim.
+pub fn NativeLocalCheckpointSelection::project_configured_answer(
+  self : Self,
+  reply : @host.ClientConfiguredCheckpointReply,
+) -> Result[(String, NativeLocalCheckpointSelection?), NativeLocalAdoptionIssue] {
+  guard reply.client_resolution_wire(self.checkpoint_cid) is Some(wire) else {
+    return Err(CustodyLost)
+  }
+  match reply.model_resume_target() {
+    None => Ok((wire, None))
+    Some((id, run)) if self.kind == @checkpoint.ModelInvocation &&
+      id == self.checkpoint_id &&
+      run == self.run_definition_cid => Ok((wire, Some(self)))
+    Some(_) => Err(CustodyLost)
+  }
+}
+
+///|
+/// Borrow the existing captured checkpoint Read for either answer kind.
+pub fn[T, Issue] NativeLocalStoreOperation::with_original_checkpoint_read(
+  self : Self,
+  perform : (@sqlite.NativeStoreRead) -> Result[T, Issue],
+  map_open_issue : (NativeLocalStoreOperationIssue) -> Issue,
+  map_return_issue : (NativeLocalStoreOperationIssue) -> Issue,
+) -> Result[T, Issue] {
+  self
+  .begin_captured_journal_read()
+  .map_err(map_open_issue)
+  .bind(read => {
+    let result = perform(read.read_access())
+    let returned = self.finish_captured_journal_read().map_err(map_return_issue)
+    result.bind(value => returned.map(_ => value))
+  })
+}

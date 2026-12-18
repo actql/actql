@@ -486,6 +486,9 @@ pub async fn NativeLocalHostConnection::open_original_values_work(
   managed~ : @local.ClientInstalledManagedRun? = None,
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
+  resumed_model~ : (NativeClaimedModelResume, String, () -> String)? = None,
+  schedule_clock~ : () -> Double = () => 0.0,
+  yield_turn~ : async () -> Bool noraise = () => true,
 ) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure]? noraise {
   guard requirements.finalization_round_limit(prepared) is Some(rounds) else {
     return None
@@ -508,6 +511,9 @@ pub async fn NativeLocalHostConnection::open_original_values_work(
       managed~,
       decision_store~,
       scheduled_model~,
+      resumed_model~,
+      schedule_clock~,
+      yield_turn~,
     ),
   )
 }
@@ -770,49 +776,4 @@ fn NativeLocalValuesOriginalAccess::source_allowed_in_original_read(
       is Ok(@authorization.Allow(_))
     }
   }
-}
-
-///|
-/// Run the original Model on the existing Values scheduler. A supplied
-/// claim continues its acknowledged checkpoint under the same task owner.
-pub async fn NativeLocalHostConnection::run_original_scheduled_model(
-  self : Self,
-  operation : NativeLocalStoreOperation,
-  principal : String,
-  connection : String,
-  request : @host.ClientRequestIdentity,
-  prepared : @host.PreparedClientProgram,
-  compiled : @host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  contracts : @local.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
-  requirements : @local.ClientLocalRequirements,
-  managed : @local.ClientInstalledManagedRun,
-  store : @publication_store.Store,
-  scheduled_model : @local.LocalScheduledModelDriver,
-  schedule_clock : () -> Double,
-  yield_turn : async () -> Bool noraise,
-  claim~ : (NativeClaimedModelResume, String, () -> String)? = None,
-) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure] noraise {
-  self.open_original_values_work_with_rounds(
-    operation,
-    principal,
-    connection,
-    request,
-    prepared,
-    compiled,
-    definition,
-    contracts,
-    assets.values,
-    Some(assets.fragment),
-    assets.ordered,
-    100000,
-    requirements=Some(requirements),
-    managed=Some(managed),
-    decision_store=Some(store),
-    scheduled_model=Some(scheduled_model),
-    resumed_model=claim,
-    schedule_clock~,
-    yield_turn~,
-  )
 }

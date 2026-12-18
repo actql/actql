@@ -1039,7 +1039,7 @@ pub fn NativeLocalJournalCapture::answer_registered_model_checkpoint(
 ///|
 /// Resolve the signed answer's Checkpoint ID under the adopted Client's
 /// existing RunRead. The supplied CID names the original; it supplies no grant.
-pub fn NativeLocalJournalCapture::select_signed_model_checkpoint_in_original_read(
+pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_read(
   self : Self,
   principal : String,
   connection : String,
@@ -1073,8 +1073,7 @@ pub fn NativeLocalJournalCapture::select_signed_model_checkpoint_in_original_rea
   .bind(value => value.map_err(issue => Journal(issue)))
   .map(value => {
     value.bind(selected => {
-      if selected.checkpoint_cid() == checkpoint_cid &&
-        selected.checkpoint_kind() == @checkpoint.ModelInvocation {
+      if selected.checkpoint_cid() == checkpoint_cid {
         Some(selected)
       } else {
         None

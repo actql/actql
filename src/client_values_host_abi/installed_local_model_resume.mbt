@@ -330,7 +330,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_work(
   }
   let (principal, connection) = self.policy.subjects()
   submission.model.ready = Some(async fn(model, now, yield_turn) noraise {
-    host.run_original_scheduled_model(
+    host.open_original_values_work(
       self.operation,
       principal,
       connection,
@@ -339,14 +339,16 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_work(
       compiled,
       definition,
       contracts,
-      assets,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
       requirements,
-      managed,
-      self.store,
-      model,
-      now,
-      yield_turn,
-      claim=Some((claim, claimant, clock)),
+      managed=Some(managed),
+      decision_store=Some(self.store),
+      scheduled_model=Some(model),
+      schedule_clock=now,
+      yield_turn~,
+      resumed_model=Some((claim, claimant, clock)),
     )
   })
   Ok(())
@@ -376,12 +378,16 @@ async fn InstalledLocalSdkLease::drive_original_model_resume_work(
       Err(issue) => Err(StoreOperation(issue))
       Ok(_) => {
         let result = match ready(model, now, yield_turn) {
-          Ok(work) => {
+          None => {
+            submission.model.ready = None
+            Err(InstalledLocalSubmissionIssue::UnsupportedProfile)
+          }
+          Some(Ok(work)) => {
             submission.work = Some(work)
             submission.model.ready = None
             Ok(work)
           }
-          Err(failure) => {
+          Some(Err(failure)) => {
             submission.work_failure = Some(failure)
             submission.model.ready = None
             match submission.model.issue {
@@ -411,34 +417,8 @@ async fn InstalledLocalSdkLease::drive_original_model_resume_work(
 
 ///|
 priv struct InstalledLocalModelReadOwnership {
-  compiled : @host.ClientCompiledRun
-  definition : @publication.PublicationContract
-  graphs : Array[@host.ClientInferPlanGraph]
-  scopes : Array[@host.ClientModelReadScope]
-  reads : Array[@host.ClientModelReadPreparation?]
-  mut completion : @infer.OutputUse?
-  mut scopes_returned : Bool
+  original : @installed_host.NativeLocalModelReadOwnership
   settlement_limits : @model.ModelCaptureExportLimits
-}
-
-///|
-fn InstalledLocalModelReadOwnership::close(
-  self : Self,
-) -> Result[Bool, @host.ClientModelReadPreparationIssue] {
-  if self.scopes_returned {
-    return Ok(true)
-  }
-  @host.finish_client_model_work_reads(
-    self.compiled,
-    self.definition,
-    self.graphs,
-    self.scopes,
-    self.reads,
-    true,
-  ).map(returned => {
-    self.scopes_returned = returned
-    returned
-  })
 }
 
 ///|
@@ -495,13 +475,12 @@ fn[Providers] InstalledLocalModelResumeOriginal::adopt_managed_model(
     .map_err(issue => Managed(issue))
     .bind(scopes => {
       let reads : InstalledLocalModelReadOwnership = {
-        compiled: prepared.compiled,
-        definition: saved.definition,
-        graphs,
-        scopes,
-        reads: [None],
-        completion: None,
-        scopes_returned: false,
+        original: @installed_host.native_local_model_read_ownership(
+          prepared.compiled,
+          saved.definition,
+          graphs,
+          scopes,
+        ),
         settlement_limits: @model.model_call_settlement_export_limits(
           self.installation.store_record_bytes.to_int(),
           prepared.bounds.model.max_work,

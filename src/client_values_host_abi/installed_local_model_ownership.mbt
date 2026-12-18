@@ -6,7 +6,7 @@ type InstalledLocalModelDrive = async (
 ) -> Result[
   @installed_host.NativeClientValuesWork,
   @installed_host.NativeClientValuesWorkFailure,
-] noraise
+]? noraise
 
 ///|
 priv struct InstalledLocalModelOwnership {
@@ -34,9 +34,8 @@ fn InstalledLocalModelOwnership::close_work(
   // This closure owns only the scheduled input until Business actually enters.
   self.ready = None
   self.publication = None
-  if self.reads is Some(reads) && reads.completion is Some(held) {
-    @infer.release_output(held) |> ignore
-    reads.completion = None
+  if self.reads is Some(reads) {
+    reads.original.release_completions()
   }
   if self.work is Some(work) {
     match work.close() {
@@ -60,7 +59,7 @@ fn InstalledLocalModelOwnership::close_request(
       Ok(_) => ()
     }
   }
-  match reads.close() {
+  match reads.original.close() {
     Err(issue) => Err(ModelRead(issue))
     Ok(false) => Err(PublicationUnavailable)
     Ok(true) => {

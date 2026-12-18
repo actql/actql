@@ -2,13 +2,8 @@
 // Keep the exact original Scope inventory on the existing command until the
 // Request and its Model reads acknowledge retirement.
 priv struct LocalCommandModelRun {
-  compiled : @run_host.ClientCompiledRun
-  definition : @publication.PublicationContract
-  graphs : Array[@run_host.ClientInferPlanGraph]
+  owner : @local_host.NativeLocalModelReadOwnership
   requirements : @local_values.ClientLocalRequirements?
-  scopes : Array[@run_host.ClientModelReadScope]
-  reads : Array[@run_host.ClientModelReadPreparation?]
-  completions : Array[@infer.OutputUse?]
   mut whole_inputs : LocalCommandWholeModelInputs?
 }
 
@@ -26,20 +21,6 @@ priv enum LocalCommandModelModule {
     @local_values.ClientInstalledManagedSourceFreePreparation,
   )
   FileModelModule(@local_values.ClientInstalledManagedCapturePlan)
-}
-
-///|
-fn LocalCommandModelRun::finish_scopes(
-  self : Self,
-) -> Result[Bool, @run_host.ClientModelReadPreparationIssue] {
-  @run_host.finish_client_model_work_reads(
-    self.compiled,
-    self.definition,
-    self.graphs,
-    self.scopes,
-    self.reads,
-    true,
-  )
 }
 
 ///|
@@ -243,13 +224,13 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
     // Publish the Scope to cleanup before returning the input or switching
     // from Request preparation to the managed Run.
     business.model_run = Some({
-      compiled,
-      definition,
-      graphs: model.graphs,
+      owner: @local_host.native_local_model_read_ownership(
+        compiled,
+        definition,
+        model.graphs,
+        scopes,
+      ),
       requirements,
-      scopes,
-      reads: Array::make(count, None),
-      completions: Array::make(count, None),
       whole_inputs: None,
     })
     business.model_work = Array(capacity=count)

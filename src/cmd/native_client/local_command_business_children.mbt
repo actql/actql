@@ -360,12 +360,7 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
       }
     }
     if business.model_run is Some(model) {
-      for index, completion in model.completions {
-        if completion is Some(held) {
-          @infer.release_output(held) |> ignore
-          model.completions[index] = None
-        }
-      }
+      model.owner.release_completions()
     }
     for work in business.model_work {
       match work.close() {
@@ -636,7 +631,7 @@ fn LocalCommandPreparationOriginal::close_business_request_children(
           Ok(_) => ()
         }
       }
-      match model.finish_scopes() {
+      match model.owner.close() {
         Err(issue) => return Err(CommandBusinessModelPlan(ModelRead(issue)))
         Ok(false) => return Err(CommandBusinessChildren)
         Ok(true) => business.model_run = None
@@ -774,7 +769,7 @@ fn LocalCommandBusinessPreparation::open_file_work(
           guard business.model_run is Some(original) &&
             physical_equal(original, model) &&
             model.whole_inputs is None &&
-            sources.length() == model.graphs.length() &&
+            sources.length() == model.owner.graphs().length() &&
             !self.original.closing &&
             !self.original.closed else {
             return false
@@ -782,7 +777,7 @@ fn LocalCommandBusinessPreparation::open_file_work(
           for index, binding in sources {
             if !@run_host.client_infer_composed_whole_sources_original(
                 binding,
-                model.graphs[index].occurrence,
+                model.owner.graphs()[index].occurrence,
               ) {
               return false
             }
@@ -792,7 +787,7 @@ fn LocalCommandBusinessPreparation::open_file_work(
         }
       })
       let model_results = business.model_run.map(model => @local_host.NativeWholeModelResults::{
-        scope: index => model.scopes.get(index),
+        scope: index => model.owner.scope(index),
         completed: index => {
           guard business.model_run is Some(original) &&
             physical_equal(original, model) &&
@@ -800,7 +795,7 @@ fn LocalCommandBusinessPreparation::open_file_work(
             !self.original.closed else {
             return None
           }
-          model.completions.get(index).bind(value => value)
+          model.owner.completions().get(index).bind(value => value)
         },
         retention: run.retention,
         retain: (task, results, fund) => {

@@ -94,7 +94,7 @@ fn InstalledLocalSdkLease::publish_original_model_work(
       publication.run,
       work,
       model,
-      reads.graphs,
+      reads.original.graphs(),
       publication.result_policy_cid,
       publication.result_payload_bytes,
       publication.authoring,

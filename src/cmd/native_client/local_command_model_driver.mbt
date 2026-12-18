@@ -13,17 +13,17 @@ fn LocalCommandBusinessPreparation::prepare_configured_model_works(
     business.request_run is Some(_) &&
     business.model_run is Some(model) &&
     self.model_compilation is Some(selection) &&
-    physical_equal(model.graphs, selection.graphs) &&
+    physical_equal(model.owner.graphs(), selection.graphs) &&
     business.model_work.is_empty() else {
     stop("LocalOriginalModelWorkUnavailable")
   }
-  for index, graph in model.graphs {
+  for index, graph in model.owner.graphs() {
     match
       @local_host.prepare_native_client_model_http_work(
         operation,
         request,
-        model.compiled,
-        model.definition,
+        model.owner.compiled(),
+        model.owner.definition(),
         graph,
         selection.installations[index],
         store,
@@ -151,7 +151,7 @@ fn LocalCommandBusinessPreparation::retain_model_output_dependencies(
   inputs : @local_host.NativeWholeModelResultInputs,
   fund : (@execution.ExecutionCapacity) -> Bool,
 ) -> Bool {
-  for index, graph in model.graphs {
+  for index, graph in model.owner.graphs() {
     if @run_host.client_infer_occurrence_coordinates(graph.occurrence).0 != task {
       continue
     }
@@ -164,7 +164,7 @@ fn LocalCommandBusinessPreparation::retain_model_output_dependencies(
       () => {
         let retained = work.read_model_output_dependencies_in_original_read(
           business.model_work,
-          model.completions,
+          model.owner.completions(),
           inputs,
         )
         if retained is Err(issue) {
@@ -187,7 +187,7 @@ fn LocalCommandBusinessPreparation::retain_model_output_dependencies(
       self.original.require_model_step(
         work.finish_model_output_dependencies_after_original_read(
           business.model_work,
-          model.completions,
+          model.owner.completions(),
           inputs,
           fund,
         ),
@@ -223,55 +223,45 @@ fn LocalCommandBusinessPreparation::configured_model_task_driver(
       }
     }
   }
-  (task, operations) => {
-    let mut selected = None
-    for index, graph in model.graphs {
-      if @run_host.client_infer_occurrence_coordinates(graph.occurrence).0 ==
-        task {
-        if selected is Some(_) {
-          return Some(_ => Err(UnsupportedGraph))
-        }
-        selected = Some(index)
-      }
-    }
-    guard selected is Some(index) else { return None }
+  model.owner.scheduled_driver(index => {
     guard business.model_work.get(index) is Some(work) &&
       business.store is Some(store) &&
       self.model_compilation is Some(selection) &&
-      physical_equal(selection.graphs, model.graphs) else {
-      return Some(_ => Err(UnsupportedGraph))
+      physical_equal(selection.graphs, model.owner.graphs()) else {
+      return None
     }
-    let driver = work.original_scheduled_model_driver(
-      step => in_original_read(() => self.original.require_model_step(step())),
-      () => {
-        in_original_read(() => {
-          self.settle_original_model_step(
-            work,
-            store,
-            run,
-            selection.bounds[index].model.max_work,
+    Some(
+      work.original_scheduled_model_driver(
+        step => in_original_read(() => self.original.require_model_step(step())),
+        () => {
+          in_original_read(() => {
+            self.settle_original_model_step(
+              work,
+              store,
+              run,
+              selection.bounds[index].model.max_work,
+            )
+          })
+        },
+        () => {
+          Ok(
+            @local_values.ModelAwaitPhysical(() => {
+              in_original_read(() => {
+                self.drive_original_model_io(work, store, require_call=true)
+              })
+            }),
           )
-        })
-      },
-      () => {
-        Ok(
-          @local_values.ModelAwaitPhysical(() => {
-            in_original_read(() => {
-              self.drive_original_model_io(work, store, require_call=true)
-            })
-          }),
-        )
-      },
-      () => {
-        self.original.retain_primary(
-          CommandApplication("LocalOriginalModelDecisionUnavailable"),
-        )
-        Err(Fenced)
-      },
-      () => self.observe_configured_model_terminal(business, work, reference),
+        },
+        () => {
+          self.original.retain_primary(
+            CommandApplication("LocalOriginalModelDecisionUnavailable"),
+          )
+          Err(Fenced)
+        },
+        () => self.observe_configured_model_terminal(business, work, reference),
+      ),
     )
-    driver(task, operations)
-  }
+  })
 }
 
 ///|

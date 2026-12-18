@@ -135,30 +135,50 @@ fn native_model_compilation_storage(
 }
 
 ///|
-/// Read the checked occurrence from the retained Model Plan borrow.
-pub fn native_model_plan_occurrences(
-  body : NativeClientSubmittedRequestBody,
-) -> Array[@host.ClientInferOccurrence]? {
-  guard body is Program(borrow) &&
-    @resources.preparation_body_borrow_value(borrow) is Some(checked) else {
-    return None
-  }
-  @host.prepared_client_composed_infer_occurrences(checked)
+pub enum NativeLocalModelPlanBorrowIssue {
+  ModelPlanBodyReturn(@resources.PreparationCapacityIssue)
+  ModelPlanRequest(@local.ClientRequestPreparationIssue)
+  ModelPlanUnavailable
 }
 
 ///|
-/// Select the Provider from the already adopted Local installation. The
-/// original Read still validates the Provider and output policy.
-pub fn NativeLocalJournalCapture::prepare_native_model_occurrence_in_original_read(
+/// Exchange this Request's checked body for its original Model Plan borrow.
+/// Record ownership immediately on either side of the fallible exchange.
+pub fn[Input] borrow_original_local_model_plan(
+  parent : @local.ClientRequestPreparation[Input],
+  input : Input,
+  body : NativeClientSubmittedRequestBody,
+  prepared : @host.PreparedClientProgram,
+  retain : (NativeClientSubmittedRequestBody?) -> Unit,
+) -> Result[Array[@host.ClientInferOccurrence], NativeLocalModelPlanBorrowIssue] {
+  return_native_client_submitted_request_body(body)
+  .map_err(issue => ModelPlanBodyReturn(issue))
+  .bind(_ => {
+    retain(None)
+    borrow_native_client_model_plan_input(parent, input).map_err(issue => {
+      ModelPlanRequest(issue)
+    })
+  })
+  .bind(plan => {
+    retain(Some(plan))
+    guard plan is Program(borrow) &&
+      @resources.preparation_body_borrow_value(borrow) is Some(original) &&
+      physical_equal(prepared, original) &&
+      @host.prepared_client_composed_infer_occurrences(original)
+      is Some(occurrences) else {
+      return Err(ModelPlanUnavailable)
+    }
+    Ok(occurrences)
+  })
+}
+
+///|
+/// Read the configurations from the existing adopted Host under its Read.
+pub fn NativeLocalJournalCapture::read_original_model_http_configurations(
   self : Self,
-  runtime : NativeLocalPackagedRuntime,
   descriptions : ArrayView[LocalModelHttpInstallationSettings],
-  occurrence : @host.ClientInferOccurrence,
   limits : @environment.ModelTaskLimits,
-) -> Result[
-  (NativeModelHttpExecution, NativeModelHttpInstallation),
-  NativeClientModelHttpIssue,
-] {
+) -> Result[Array[NativeModelHttpConfiguration], NativeClientModelHttpIssue] {
   let count = descriptions.length().to_int64()
   let inventory : @execution.PreparationRepresentationUnits = {
     record_headers: 2L,
@@ -174,39 +194,95 @@ pub fn NativeLocalJournalCapture::prepare_native_model_occurrence_in_original_re
   .map_err(issue => NativeClientModelHttpIssue::Original(issue))
   .bind(_ => {
     let configurations = Array(capacity=descriptions.length())
-    for selected in descriptions {
+    for entry in descriptions {
       match
         self.read_model_http_configuration_in_original_read(
-          selected.files,
-          selected.provider_id,
-          selected.response_profile_cid,
+          entry.files,
+          entry.provider_id,
+          entry.response_profile_cid,
           limits,
-          execution_file=selected.execution_file,
-          policy_file=selected.policy_file,
+          execution_file=entry.execution_file,
+          policy_file=entry.policy_file,
         ) {
         Err(issue) => return Err(issue)
         Ok(configuration) => configurations.push(configuration)
       }
     }
-    guard select_native_model_http_configuration(occurrence, configurations)
-      is Some(index) else {
-      return Err(ForeignOriginal)
+    Ok(configurations)
+  })
+}
+
+///|
+pub(all) enum NativeOriginalModelHttpExecutionIssue {
+  ModelHttpSelection
+  ModelHttpBinding(NativeClientModelHttpIssue)
+}
+
+///|
+/// Repeated occurrences in one Program reuse its selected configuration's
+/// first admitted execution. The SDK's single occurrence needs no cache.
+pub fn NativeLocalJournalCapture::select_original_model_http_execution(
+  self : Self,
+  occurrence : @host.ClientInferOccurrence,
+  configurations : Array[NativeModelHttpConfiguration],
+  limits : @environment.ModelTaskLimits,
+  originals~ : Array[NativeModelHttpExecution?]? = None,
+  saved~ : @environment.ModelExecutionContract? = None,
+) -> Result[NativeModelHttpExecution, NativeOriginalModelHttpExecutionIssue] {
+  guard select_native_model_http_configuration(occurrence, configurations)
+    is Some(index) else {
+    return Err(ModelHttpSelection)
+  }
+  let original = originals.bind(values => values.get(index).bind(value => value))
+  self
+  .prepare_model_http_execution_in_original_read(
+    configurations[index],
+    occurrence,
+    limits,
+    original~,
+    saved~,
+  )
+  .map_err(issue => ModelHttpBinding(issue))
+  .map(execution => {
+    if originals is Some(values) && original is None {
+      values[index] = Some(execution)
     }
+    execution
+  })
+}
+
+///|
+/// Prepare the selected occurrence against the same Local configuration.
+pub fn NativeLocalJournalCapture::prepare_native_model_occurrence_in_original_read(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+  descriptions : ArrayView[LocalModelHttpInstallationSettings],
+  occurrence : @host.ClientInferOccurrence,
+  limits : @environment.ModelTaskLimits,
+) -> Result[
+  (NativeModelHttpExecution, NativeModelHttpInstallation),
+  NativeClientModelHttpIssue,
+] {
+  self
+  .read_original_model_http_configurations(descriptions, limits)
+  .bind(configurations => {
     self
-    .prepare_model_http_execution_in_original_read(
-      configurations[index],
-      occurrence,
-      limits,
-    )
-    .bind(execution => {
-      self
-      .admit_saved_model_http_installation_in_original_read(
-        runtime,
-        execution,
-        occurrence,
-        limits.bodies,
-      )
-      .map(installation => (execution, installation))
+    .select_original_model_http_execution(occurrence, configurations, limits)
+    .map_err(issue => {
+      match issue {
+        ModelHttpSelection => ForeignOriginal
+        ModelHttpBinding(issue) => issue
+      }
     })
+  })
+  .bind(execution => {
+    self
+    .admit_saved_model_http_installation_in_original_read(
+      runtime,
+      execution,
+      occurrence,
+      limits.bodies,
+    )
+    .map(installation => (execution, installation))
   })
 }

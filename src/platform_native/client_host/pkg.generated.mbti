@@ -111,6 +111,8 @@ pub fn[I] borrow_native_client_model_plan_input(@client_local_host.ClientRequest
 
 pub fn[I] borrow_native_client_request_plan_input(@client_local_host.ClientRequestPreparation[I], I) -> Result[NativeClientSubmittedRequestBody, NativeClientSubmittedPreparationIssue]
 
+pub fn[Input] borrow_original_local_model_plan(@client_local_host.ClientRequestPreparation[Input], Input, NativeClientSubmittedRequestBody, @run_publication_host.PreparedClientProgram, (NativeClientSubmittedRequestBody?) -> Unit) -> Result[Array[@run_publication_host.ClientInferOccurrence], NativeLocalModelPlanBorrowIssue]
+
 pub fn capture_native_local_packaged_runtime_in_host_resources_reply((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead, @installed_arena_control.InstalledArenaLocalHostResources)?, String, String, String, String, Int32) -> NativeLocalPackagedRuntimeReply
 
 pub fn capture_native_local_packaged_runtime_reply((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead)?, String, String, String, String, Int32) -> NativeLocalPackagedRuntimeReply
@@ -289,6 +291,8 @@ pub fn native_local_input_file_location(String, String) -> (String, String)?
 
 pub fn native_local_journal_roots_registrar() -> (() -> Unit)?
 
+pub fn native_local_model_read_ownership(@run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, Array[@run_publication_host.ClientInferPlanGraph], Array[@run_publication_host.ClientModelReadScope]) -> NativeLocalModelReadOwnership
+
 pub fn native_local_operator_settings_cursor(((Int64, Int64) -> Bool)?, String, max_input_bytes? : Int32, max_nodes? : Int32) -> @decode_core.Cursor raise NativeLocalOperatorSettingsIssue
 
 pub let native_local_operator_settings_entry_bytes : Int64
@@ -314,8 +318,6 @@ pub async fn native_local_status_saved_run(String, NativeLocalStatusPorts) -> Re
 pub fn native_local_submission_record_phase(NativeClientSubmittedIntentRecord) -> NativeLocalSubmissionRecordPhase
 
 pub fn native_model_http_output_policies_match(NativeLocalJournalCapture, Array[NativeModelHttpInstallation], Array[@run_publication_host.ClientInferPlanGraph]) -> Bool
-
-pub fn native_model_plan_occurrences(NativeClientSubmittedRequestBody) -> Array[@run_publication_host.ClientInferOccurrence]?
 
 pub fn native_model_plan_quantities(Array[@run_publication_host.ClientInferPlanGraph]) -> @physical_resources.QuantityAmounts?
 
@@ -1375,6 +1377,7 @@ type NativeLocalCheckpointSelection
 pub fn NativeLocalCheckpointSelection::checkpoint_cid(Self) -> String
 pub fn NativeLocalCheckpointSelection::checkpoint_id(Self) -> String
 pub fn NativeLocalCheckpointSelection::checkpoint_kind(Self) -> @checkpoint_runtime.CheckpointKind
+pub fn NativeLocalCheckpointSelection::project_configured_answer(Self, @run_publication_host.ClientConfiguredCheckpointReply) -> Result[(String, Self?), NativeLocalAdoptionIssue]
 pub fn NativeLocalCheckpointSelection::reference(Self) -> NativeClientSubmissionReference
 pub fn NativeLocalCheckpointSelection::request(Self) -> @run_publication_host.ClientRequestIdentity
 pub fn NativeLocalCheckpointSelection::run_definition_cid(Self) -> String
@@ -1647,7 +1650,7 @@ pub fn NativeLocalHostConnection::open_effect_source_work(Self, @signature.Libra
 pub fn NativeLocalHostConnection::open_effect_values_work(Self, @signature.Library, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectRunMaterials, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Int32, Int32, () -> String) -> Result[NativeClientEffectValuesWork, NativeClientEffectValuesWorkFailure]
 pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_work(Self, NativeLocalStoreOperation, NativeClientRelationFileWorkEntry, String, Int32, Int32, () -> String, decision_store? : @publication_store.Store?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?)?, retain_model_sources? : ((Array[@run_publication_host.ClientInferComposedSources]) -> Bool)?, model_results? : NativeWholeModelResults?) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure]
 pub fn NativeLocalHostConnection::open_original_relation_file_source_work(Self, NativeLocalStoreOperation, NativeClientRelationFileWorkEntry, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, @client_local_host.ClientLocalRequirements, String, Int32, Int32) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure]
-pub async fn NativeLocalHostConnection::open_original_values_work(Self, NativeLocalStoreOperation, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, @client_local_host.ClientLocalRequirements, managed? : @client_local_host.ClientInstalledManagedRun?, decision_store? : @publication_store.Store?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?)?) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure]? noraise
+pub async fn NativeLocalHostConnection::open_original_values_work(Self, NativeLocalStoreOperation, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, @client_local_host.ClientLocalRequirements, managed? : @client_local_host.ClientInstalledManagedRun?, decision_store? : @publication_store.Store?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?)?, resumed_model? : (NativeClaimedModelResume, String, () -> String)?, schedule_clock? : () -> Double, yield_turn? : async () -> Bool noraise) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure]? noraise
 pub fn NativeLocalHostConnection::open_submitted_effect_values_work(Self, @signature.Library, String, String, NativeClientSubmissionReference, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectRunMaterials, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Int32, Int32, () -> String, () -> Double) -> Result[NativeClientSubmittedEffectValuesWork, NativeClientSubmittedEffectValuesWorkFailure]
 pub fn NativeLocalHostConnection::packaged_runtime_assets_for_submission(Self, NativeClientSubmissionReference, NativeClientSubmittedPreparation, Int32) -> Result[NativeLocalRuntimeSubmission, NativeClientRunJournalIssue]
 pub fn[Failure] NativeLocalHostConnection::prepare_managed_file_work_entry(Self, NativeLocalStoreOperation, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @client_local_host.ClientInstalledManagedRun, NativeLocalPublisherBinding, NativeLocalManagedFileSources, NativeLocalFileRun, (() -> Result[Unit, @installed_arena_control.InstalledArenaRetainedExecutionIssue]) -> Result[Unit, Failure], (NativeLocalFileWorkPreparationIssue) -> Failure) -> Result[(NativeClientRelationFileWorkEntry, Array[String]), Failure]
@@ -1665,7 +1668,6 @@ pub fn NativeLocalHostConnection::restore_preparation_raw_reader(Self, @signatur
 pub fn NativeLocalHostConnection::restore_submitted_effect_material_original(Self, @signature.Library, String, String, NativeClientSubmissionReference, @run_publication_host.ClientRequestIdentity, Double, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientValuesRunMaterialsLimits, @run_publication_host.ClientEffectComputationLimits) -> Result[@run_publication_host.ClientEffectRunMaterials, NativeClientSubmittedEffectMaterialsIssue]
 pub fn NativeLocalHostConnection::retain_publication_policy_originals(Self, @signature.Library, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue]
 pub fn NativeLocalHostConnection::run_journal(Self) -> Result[NativeClientRunJournal, NativeLocalAdoptionIssue]
-pub async fn NativeLocalHostConnection::run_original_scheduled_model(Self, NativeLocalStoreOperation, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @client_local_host.ClientLocalRequirements, @client_local_host.ClientInstalledManagedRun, @publication_store.Store, (Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?, () -> Double, async () -> Bool noraise, claim? : (NativeClaimedModelResume, String, () -> String)?) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure] noraise
 pub fn NativeLocalHostConnection::selected_configuration(Self, String) -> Result[Bytes, NativeLocalAdoptionIssue]
 pub fn NativeLocalHostConnection::upgrade_run_policy(Self, @signature.Library, String, String, String, String, String, String, String) -> Result[NativeLocalPolicyUpgradeReceipt, NativeClientRunJournalIssue]
 
@@ -1840,6 +1842,7 @@ pub fn NativeLocalJournalCapture::read_adopted_operator_http_effect_in_original_
 pub fn NativeLocalJournalCapture::read_model_http_configuration_in_original_read(Self, NativeModelHttpConfigurationFiles, String, String, @check_environment.ModelTaskLimits, execution_file? : String?, policy_file? : String?) -> Result[NativeModelHttpConfiguration, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::read_model_resume_preparation_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String, @publication_store.Store, (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue], (Int64) -> Result[Unit, NativeClientRunJournalIssue]) -> Result[@run_publication_host.ClientModelResumePreparationOriginal, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::read_model_resume_recovery_page_in_original_read(Self, String, String, String, String, String, Double) -> Result[NativeModelResumeRecoveryPage, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::read_original_model_http_configurations(Self, ArrayView[LocalModelHttpInstallationSettings], @check_environment.ModelTaskLimits) -> Result[Array[NativeModelHttpConfiguration], NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::read_original_model_resume_intent_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String) -> Result[@run_publication_host.ClientSubmittedIntent, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::read_saved_submission_original_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, Double) -> Result[Result[@run_publication_host.ClientSavedSubmissionSnapshot?, NativeClientRunJournalIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::record_checked_local_submission(Self, String, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientSubmittedIntent, () -> Double, selection_current? : (() -> Bool)?) -> Result[NativeClientSubmittedIntentRecord, NativeLocalSubmissionRecordIssue]
@@ -1866,8 +1869,9 @@ pub fn NativeLocalJournalCapture::runtime_submission_assets_in_original_read(Sel
 pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(Self, NativeClientWorkFirstStart, String, String, () -> String, () -> Bool, (NativeMockEffectReview) -> Unit, @publication_store.Store, @run_publication_host.ClientEffectRunMaterials, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[String], Array[String], @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.EffectPreviewIdentity, String, String, String, String, Int32, Int32, Int32, snapshots? : Array[@actql/actql/run_publication.CapturedResultSnapshot]) -> Result[(String, String, @checkpoint_runtime.RunStateView), NativeClientMockModelIssue]
 pub fn NativeLocalJournalCapture::saved_run_plan_reply_in_original_read(Self, NativeClientSavedRunPlan, String, max_wire_bytes? : Int64) -> Result[String, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::select_cancelled_effect_save_in_original_read(Self, NativeLocalPolicyAuthority, String, String) -> Result[(NativeClientOriginalRunSelection, Array[String])?, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::select_original_model_http_execution(Self, @run_publication_host.ClientInferOccurrence, Array[NativeModelHttpConfiguration], @check_environment.ModelTaskLimits, originals? : Array[NativeModelHttpExecution?]?, saved? : @check_environment.ModelExecutionContract?) -> Result[NativeModelHttpExecution, NativeOriginalModelHttpExecutionIssue]
 pub fn NativeLocalJournalCapture::select_saved_run_original_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientSavedRunSelector) -> Result[Result[NativeClientOriginalRunSelection, NativeClientSavedRunStateIssue], NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::select_signed_model_checkpoint_in_original_read(Self, String, String, String, String, Double) -> Result[NativeLocalCheckpointSelection?, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_read(Self, String, String, String, String, Double) -> Result[NativeLocalCheckpointSelection?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::selected_configuration_in_original_read(Self, String) -> Result[Bytes, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::source_free_model_approval_in_original_read(Self, LocalHostSettings, NativeLocalModelAuthorizationOriginal, @program_check.CheckEnvironment) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
 pub fn NativeLocalJournalCapture::submission_nonce_in_original_read(Self, String, String, String) -> Result[Bytes, NativeLocalAdoptionIssue]
@@ -1953,6 +1957,32 @@ pub(all) enum NativeLocalModelHttpIssue {
   Unavailable
   Load(@http_client.NativeHttpIssue)
 }
+
+pub enum NativeLocalModelPlanBorrowIssue {
+  ModelPlanBodyReturn(@physical_resources.PreparationCapacityIssue)
+  ModelPlanRequest(@client_local_host.ClientRequestPreparationIssue)
+  ModelPlanUnavailable
+}
+
+pub struct NativeLocalModelReadOwnership {
+  compiled : @run_publication_host.ClientCompiledRun
+  definition : @actql/actql/run_publication.PublicationContract
+  graphs : Array[@run_publication_host.ClientInferPlanGraph]
+  scopes : Array[@run_publication_host.ClientModelReadScope]
+  reads : Array[@run_publication_host.ClientModelReadPreparation?]
+  completions : Array[@client_infer_host.OutputUse?]
+  mut returned : Bool
+}
+pub fn NativeLocalModelReadOwnership::close(Self) -> Result[Bool, @run_publication_host.ClientModelReadPreparationIssue]
+pub fn NativeLocalModelReadOwnership::compiled(Self) -> @run_publication_host.ClientCompiledRun
+pub fn NativeLocalModelReadOwnership::completions(Self) -> Array[@client_infer_host.OutputUse?]
+pub fn NativeLocalModelReadOwnership::definition(Self) -> @actql/actql/run_publication.PublicationContract
+pub fn NativeLocalModelReadOwnership::graphs(Self) -> Array[@run_publication_host.ClientInferPlanGraph]
+pub fn NativeLocalModelReadOwnership::open(Self, Int32, NativeClientMockModelWork, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?, Array[@local.ManagedProviderInput], sources? : @run_publication_host.ClientInferComposedSources?) -> Result[@client_infer_host.Execution, NativeClientMockModelIssue]
+pub fn NativeLocalModelReadOwnership::release_completions(Self) -> Unit
+pub fn NativeLocalModelReadOwnership::retain_completed(Self, Int32, @client_infer_host.Execution) -> Bool
+pub fn NativeLocalModelReadOwnership::scheduled_driver(Self, (Int32) -> ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?)?) -> (Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?
+pub fn NativeLocalModelReadOwnership::scope(Self, Int32) -> @run_publication_host.ClientModelReadScope?
 
 type NativeLocalObservedRunState
 pub fn NativeLocalObservedRunState::definition_cid(Self) -> String
@@ -2511,6 +2541,7 @@ pub fn NativeLocalStoreOperation::retry_scope_cleanup(Self) -> Result[Unit, Nati
 pub fn NativeLocalStoreOperation::return_business_to_original_read(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::source_execution_retired(Self) -> Bool
 pub fn NativeLocalStoreOperation::sqlite_original(Self) -> Result[@sqlite.NativeStoreOperationOriginal, NativeLocalStoreOperationIssue]
+pub fn[T, Issue] NativeLocalStoreOperation::with_original_checkpoint_read(Self, (@sqlite.NativeStoreRead) -> Result[T, Issue], (NativeLocalStoreOperationIssue) -> Issue, (NativeLocalStoreOperationIssue) -> Issue) -> Result[T, Issue]
 
 pub(all) enum NativeLocalStoreOperationBacking {
   PinnedJournal
@@ -2741,6 +2772,11 @@ pub enum NativeOriginalModelContinuation {
   RunOriginalModel(NativeClaimedModelResume)
   StoppedOriginalModel(String)
   OriginalModelNotClaimed(@run_publication_host.ClientModelResumeClaim)
+}
+
+pub(all) enum NativeOriginalModelHttpExecutionIssue {
+  ModelHttpSelection
+  ModelHttpBinding(NativeClientModelHttpIssue)
 }
 
 pub enum NativeOriginalModelProgress {

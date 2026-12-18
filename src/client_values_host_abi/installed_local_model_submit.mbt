@@ -42,19 +42,22 @@ fn InstalledLocalSubmission::prepare_original_model_request(
     })
   approval.bind(approval => {
     let selected = self.with_request_preparation(journal, () => {
-      @installed_host.return_native_client_submitted_request_body(body)
-      .map_err(issue => RequestBody(issue))
-      .bind(_ => {
-        self.body = None
-        @installed_host.borrow_native_client_model_plan_input(parent, input).map_err(issue => {
-            Request(issue)
-          },
-        )
+      @installed_host.borrow_original_local_model_plan(
+        parent,
+        input,
+        body,
+        prepared,
+        original => self.body = original,
+      )
+      .map_err(issue => {
+        match issue {
+          @installed_host.ModelPlanBodyReturn(issue) => RequestBody(issue)
+          @installed_host.ModelPlanRequest(issue) => Request(issue)
+          @installed_host.ModelPlanUnavailable => UnsupportedProfile
+        }
       })
-      .bind(plan => {
-        self.body = Some(plan)
-        guard @installed_host.native_model_plan_occurrences(plan)
-          is Some([occurrence]) else {
+      .bind(occurrences => {
+        guard occurrences is [occurrence] else {
           return Err(UnsupportedProfile)
         }
         Ok(occurrence)
@@ -195,13 +198,12 @@ fn InstalledLocalSubmission::adopt_original_model_request(
         ).map_err(issue => Managed(issue)),
       )
       self.model.reads = Some({
-        compiled: run.compiled,
-        definition: run.definition,
-        graphs: [graph],
-        scopes: [scope],
-        reads: [None],
-        completion: None,
-        scopes_returned: false,
+        original: @installed_host.native_local_model_read_ownership(
+          run.compiled,
+          run.definition,
+          [graph],
+          [scope],
+        ),
         settlement_limits: @model.model_call_settlement_export_limits(
           store_record_bytes.to_int(),
           bounds.model.max_work,
@@ -274,28 +276,19 @@ fn InstalledLocalSubmission::original_model_provider(
     prefix,
     () => self.model.work,
     (work, inputs) => {
-      guard self.model.reads is Some(reads) &&
-        reads.scopes is [scope] &&
-        reads.reads[0] is None else {
+      guard self.model.reads is Some(reads) else {
         return Err(@infer.InvalidAdvance)
       }
-      work
-      .open_with_original_model_scope(scope, prefix, suffix, inputs, read => {
-        reads.reads[0] = Some(read)
-      })
+      reads.original
+      .open(0, work, prefix, suffix, inputs)
       .map_err(issue => {
         retain_issue(issue)
         @infer.InvalidAdvance
       })
     },
     active => {
-      guard self.model.reads is Some(reads) &&
-        reads.completion is None &&
-        @infer.acquire_output(active) is Some(held) else {
-        return false
-      }
-      reads.completion = Some(held)
-      true
+      self.model.reads is Some(reads) &&
+      reads.original.retain_completed(0, active)
     },
     retain_issue,
   )
@@ -404,7 +397,7 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
     return Err(StoreOperation(issue))
   }
   let result = match
-    host.run_original_scheduled_model(
+    host.open_original_values_work(
       operation,
       principal,
       connection,
@@ -413,19 +406,21 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
       run.compiled,
       run.definition,
       contracts,
-      assets,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
       requirements,
-      managed,
-      store,
-      model,
-      now,
-      () => true,
+      managed=Some(managed),
+      decision_store=Some(store),
+      scheduled_model=Some(model),
+      schedule_clock=now,
     ) {
-    Ok(completed) => {
+    None => Err(InstalledLocalSubmissionIssue::UnsupportedProfile)
+    Some(Ok(completed)) => {
       self.work = Some(completed)
       Err(PublicationUnavailable)
     }
-    Err(stopped) => {
+    Some(Err(stopped)) => {
       self.work_failure = Some(stopped)
       let observed = @installed_host.native_client_values_work_failure_issue(
         stopped,
