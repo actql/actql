@@ -1212,9 +1212,9 @@ export async function observeNativeInlineValuesJournalCapacity({project, cli, as
   await submit(0);
   const baseline = observe();
   assert.equal(baseline.submissions.length, 1);
-  // A fresh fixture uses one digit for admission and both observation
-  // revisions. Reserve 19 digits for admission and 16 for each observation.
-  const revisionHeadroom = 18 + 15 + 15;
+  // Reserve 19 digits for admission, 16 for each observation revision,
+  // and 10 for the control revision in both the saved state and its key.
+  const revisionHeadroom = 18 + 2 * 15 + 2 * 9;
   const padding = 262144 - Number(baseline.submissions[0].bytes) - revisionHeadroom;
   const atLimit = JSON.parse((await submit(padding)).stdout) as NativeRunState;
   assert.equal(atLimit.status, 'succeeded');

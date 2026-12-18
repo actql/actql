@@ -155,16 +155,13 @@ fn measure_client_submission_capacity(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let control : @publication.RunControlFacts? = if node_status {
-    Some({
-      revision: 2147483647,
-      cancellation_requested: false,
-      physically_unstarted: false,
-      pre_dispatch_failure_confirmed: false,
-      physical_close_confirmed: true,
-    })
-  } else {
-    None
+  // The saved state and its observation key both carry the Run revision.
+  let control : @publication.RunControlFacts = {
+    revision: 2147483647,
+    cancellation_requested: false,
+    physically_unstarted: false,
+    pre_dispatch_failure_confirmed: false,
+    physical_close_confirmed: true,
   }
   let measure_terminal = (state, manifest, locator) => {
     guard @publication.prepare_run_state_observation(
@@ -174,7 +171,7 @@ fn measure_client_submission_capacity(
         65536,
         8192,
         64,
-        control~,
+        control=Some(control),
       )
       is Ok(observation) &&
       observation.wire(max_observation_revision) is Ok(wire) &&
