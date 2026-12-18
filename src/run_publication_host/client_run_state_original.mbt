@@ -289,20 +289,18 @@ pub fn[E] restore_client_saved_run_state(
 ) -> Result[ClientSavedRunState?, ClientSavedRunStateRestoreIssue[E]] {
   guard original_wire is Some(wire) &&
     observation is Some((revision, Some(key))) else {
-    // This is live Checkpoint state. It never substitutes the Run's control
-    // revision for the original observation revision on the wire.
+    // Until the first retained Submission observation, the Checkpoint's
+    // authenticated Run row is the owner of its lifecycle and revision.
     let unobserved = match observation {
       None | Some((0L, None)) => true
       _ => false
     }
     if original_wire is None && unobserved && checkpoint is Some(current) {
-      return Ok(
-        Some({
-          original: None,
-          state_wire: current.state.wire,
-          control_revision,
-        }),
-      )
+      return checkpoint_journal_status_wire(current.state, control_revision)
+        .map_err(_ => InvalidSavedState)
+        .map(state_wire => {
+          Some({ original: None, state_wire, control_revision, })
+        })
     }
     return Ok(None)
   }

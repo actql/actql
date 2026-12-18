@@ -510,9 +510,21 @@ test "Native saved State reads original Checkpoint lifecycle without a completed
     ).unwrap()
     is None,
   )
+  let original_state = native_client_original_checkpoint_state(original)
+  let original_revision = native_client_original_checkpoint_revision(original)
   assert_eq(
     state.wire(),
-    native_client_original_checkpoint_state(original).wire,
+    @publication.prepare_run_state_observation(
+      original_state.wire,
+      original_state.run_id,
+      original_revision,
+      65536,
+      8192,
+      64,
+    )
+    .unwrap()
+    .wire(original_revision)
+    .unwrap(),
   )
   assert_eq(
     state.control_revision(),

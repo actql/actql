@@ -251,7 +251,19 @@ fn NativeClientRunJournal::retain_run_state_locked(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  let revision = match observation.next_revision(prior_key, prior_revision) {
+  let next = if prior_key is None &&
+    prior_revision == 0L &&
+    run.checkpoint is Some(_) {
+    // The first publication or terminal observation follows the public
+    // Checkpoint state of this same Run, even if they use the same Run row.
+    if run.revision < 0L || run.revision >= 9007199254740991L {
+      return Err(CustodyLost)
+    }
+    Ok(run.revision + 1L)
+  } else {
+    observation.next_revision(prior_key, prior_revision)
+  }
+  let revision = match next {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
