@@ -264,12 +264,14 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
 ) -> Result[NativeClientSavedRunState, E] {
   guard file.work is Some(work) &&
-    result_payload_bytes > 0L && result_payload_bytes <= 2147483647L &&
+    result_payload_bytes > 0L &&
+    result_payload_bytes <= 2147483647L &&
     work.publication_limits(result_payload_bytes.to_int()) is Some((_, limits)) &&
     work.publication_entry_limits() is Some((_, evidence_entries)) else {
     return Err(refuse(SourceGeometry))
   }
-  let normalization = match @host.issue_prepared_client_local_normalization(work.prepared) {
+  let normalization = match
+    @host.issue_prepared_client_local_normalization(work.prepared) {
     Ok(value) => value
     Err(issue) => return Err(refuse(SourceWork(Normalization(issue))))
   }
@@ -278,26 +280,136 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
     return Err(refuse(BusinessEntry(issue)))
   }
   retain(BusinessEntered(true))
-  let prepared = model.finish_model_run_observation([model], graphs).map_err(refuse_model)
-    .bind(_ => work.bind_model_publication(model).map_err(issue => {
-      match issue {
-        Work(cause) => refuse(SourceWork(cause))
-        _ => refuse(SourceGeometry)
-      }
-    }))
+  let prepared = model
+    .finish_model_run_observation([model], graphs)
+    .map_err(refuse_model)
     .bind(_ => {
-      work.prepare_original_local_file_publication(
-        publisher, terminal, normalization, run, generations, result_payload_bytes,
-        authoring, intent, occurrence, limits, retain, model=Some(model),
-      ).map_err(refuse)
+      work
+      .bind_model_publication(model)
+      .map_err(issue => {
+        match issue {
+          Work(cause) => refuse(SourceWork(cause))
+          _ => refuse(SourceGeometry)
+        }
+      })
     })
-  let returned = operation.return_business_to_original_read()
+    .bind(_ => {
+      work
+      .prepare_original_local_file_publication(
+        publisher,
+        terminal,
+        normalization,
+        run,
+        generations,
+        result_payload_bytes,
+        authoring,
+        intent,
+        occurrence,
+        limits,
+        retain,
+        model=Some(model),
+      )
+      .map_err(refuse)
+    })
+  let returned = operation
+    .return_business_to_original_read()
     .map(_ => retain(BusinessEntered(false)))
     .map_err(issue => refuse(BusinessReturn(issue)))
-  prepared.bind(pending => returned.bind(_ => {
-    self.finish_original_pure_publication(
-      publisher, reference, run.compiled, pending, terminal, evidence_entries,
-      retain, model=Some(model),
-    ).map_err(refuse)
-  }))
+  prepared.bind(pending => {
+    returned.bind(_ => {
+      self
+      .finish_original_pure_publication(
+        publisher,
+        reference,
+        run.compiled,
+        pending,
+        terminal,
+        evidence_entries,
+        retain,
+        model=Some(model),
+      )
+      .map_err(refuse)
+    })
+  })
+}
+
+///|
+/// Run the selected File Work with the original Model driver, keeping every
+/// acquired handle on the same File owner for close or publication.
+pub async fn NativeLocalFileRun::drive_original_whole_model(
+  self : Self,
+  host : NativeLocalHostConnection,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  entry : NativeClientRelationFileWorkEntry,
+  attempt : String,
+  clock : () -> String,
+  driver : @local.LocalScheduledModelDriver,
+  reads : NativeLocalModelReadOwnership,
+  work : NativeClientMockModelWork,
+  retention : @publication.PublicationContract,
+  retain_issue : (NativeClientMockModelIssue) -> Unit,
+  resumed_namespace~ : String? = None,
+  yield_turn~ : async () -> Bool noraise = () => true,
+) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] noraise {
+  let resumed = match (self.model_recovery, resumed_namespace) {
+    (None, None) => None
+    (Some(original), Some(namespace_id)) => Some((original, namespace_id))
+    _ => return Err(relation_file_work_failure(FileWorkSourceBinding))
+  }
+  let results : NativeWholeModelResults = {
+    scope: index => reads.scope(index),
+    completed: index => reads.completions().get(index).bind(value => value),
+    retention,
+    retain: (task, inputs, fund) => {
+      reads.retain_whole_result_inputs(task, inputs, () => {
+        if !work.requires_model_output_dependencies() {
+          return true
+        }
+        let works = [work]
+        let staged = work
+          .with_scheduled_model_original_read(
+            operation,
+            () => {
+              work.read_model_output_dependencies_in_original_read(
+                works,
+                reads.completions(),
+                inputs,
+              )
+            },
+            issue => Start(OriginalOperation(OriginalOperation(None, issue))),
+          )
+          .bind(_ => {
+            work.finish_model_output_dependencies_after_original_read(
+              works,
+              reads.completions(),
+              inputs,
+              fund,
+            )
+          })
+        if staged is Err(issue) {
+          retain_issue(issue)
+        }
+        staged is Ok(_)
+      })
+    },
+  }
+  let opened = host.open_original_managed_relation_files_source_work(
+    operation,
+    entry,
+    attempt,
+    16,
+    100000,
+    clock,
+    decision_store=Some(store),
+    scheduled_model=Some(driver),
+    retain_model_sources=Some((sources, file) => {
+      reads.retain_whole_sources(sources, file)
+    }),
+    model_results=Some(results),
+    resumed~,
+    yield_turn~,
+  )
+  self.retain_work(opened)
+  opened
 }

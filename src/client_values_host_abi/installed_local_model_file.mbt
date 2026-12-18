@@ -124,8 +124,7 @@ fn InstalledLocalSubmission::prepare_original_model_file_entry(
     self.file.prepared_sources() is Some(sources) else {
     return Err(Configuration)
   }
-  host
-  .prepare_managed_file_work_entry(
+  host.prepare_managed_file_work_entry(
     operation,
     principal,
     connection,
@@ -144,7 +143,6 @@ fn InstalledLocalSubmission::prepare_original_model_file_entry(
     },
     issue => FileWorkPreparation(issue),
   )
-
 }
 
 ///|
@@ -162,8 +160,18 @@ async fn InstalledLocalSubmission::run_original_file_model_to_checkpoint(
   retention : @publication.PublicationContract,
   failure : () -> InstalledLocalSubmissionIssue?,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] noraise {
-  let opened = self.open_original_file_model(
-    host, operation, store, entry, attempt, clock, model, reads, work, retention,
+  let opened = self.file.drive_original_whole_model(
+    host,
+    operation,
+    store,
+    entry,
+    attempt,
+    clock,
+    model,
+    reads,
+    work,
+    retention,
+    issue => if self.model.issue is None { self.model.issue = Some(issue) },
   )
   match (failure(), opened) {
     (Some(issue), _) => Err(issue)
@@ -174,88 +182,4 @@ async fn InstalledLocalSubmission::run_original_file_model_to_checkpoint(
       }
     (None, Ok(_)) => Err(PublicationUnavailable)
   }
-}
-
-///|
-
-async fn InstalledLocalSubmission::open_original_file_model(
-  self : Self,
-  host : @installed_host.NativeLocalHostConnection,
-  operation : @installed_host.NativeLocalStoreOperation,
-  store : @local_store.Store,
-  entry : @installed_host.NativeClientRelationFileWorkEntry,
-  attempt : String,
-  clock : () -> String,
-  model : @client.LocalScheduledModelDriver,
-  reads : @installed_host.NativeLocalModelReadOwnership,
-  work : @installed_host.NativeClientMockModelWork,
-  retention : @publication.PublicationContract,
-  resumed~ : (@installed_host.NativeRecoveredWholeModelFiles, String)? = None,
-  yield_turn~ : async () -> Bool noraise = () => true,
-) -> Result[
-  @installed_host.NativeClientRelationFileWork,
-  @installed_host.NativeClientRelationFileWorkFailure,
-] noraise {
-  let results : @installed_host.NativeWholeModelResults = {
-    scope: index => reads.scope(index),
-    completed: index => reads.completions().get(index).bind(value => value),
-    retention,
-    retain: (task, inputs, fund) => {
-      reads.retain_whole_result_inputs(task, inputs, () => {
-        if !work.requires_model_output_dependencies() {
-          return true
-        }
-        let works = [work]
-        let staged = work
-          .with_scheduled_model_original_read(
-            operation,
-            () => {
-              work
-              .read_model_output_dependencies_in_original_read(
-                works,
-                reads.completions(),
-                inputs,
-              )
-              .map_err(issue => ModelWork(issue))
-            },
-            issue => StoreOperation(issue),
-          )
-          .bind(_ => {
-            work
-            .finish_model_output_dependencies_after_original_read(
-              works,
-              reads.completions(),
-              inputs,
-              fund,
-            )
-            .map_err(issue => ModelWork(issue))
-          })
-        if staged is Err(issue) {
-          self.model.issue = match issue {
-            ModelWork(model) => Some(model)
-            _ => self.model.issue
-          }
-        }
-        staged is Ok(_)
-      })
-    },
-  }
-  let opened = host.open_original_managed_relation_files_source_work(
-    operation,
-    entry,
-    attempt,
-    16,
-    100000,
-    clock,
-    decision_store=Some(store),
-    scheduled_model=Some(model),
-    retain_model_sources=Some((sources, file) => {
-      reads.retain_whole_sources(sources, file)
-    }),
-    model_results=Some(results),
-    resumed~,
-    yield_turn~,
-  )
-  self.file.retain_work(opened)
-  opened
 }
