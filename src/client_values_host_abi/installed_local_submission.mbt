@@ -112,6 +112,12 @@ fn InstalledLocalSubmission::close(
         self.scope
         .close(after_execution=() => {
           guard self.file_entry is Some(entry) else { return true }
+          if self.managed is Some(managed) {
+            if @client.retire_installed_managed_run(managed) is Err(_) {
+              return false
+            }
+            self.managed = None
+          }
           if !entry.close_after_original_return() {
             return false
           }
@@ -171,7 +177,7 @@ fn InstalledLocalSubmission::close_work(
     if !self.entered &&
       (
         self.parent is Some(_) ||
-        self.managed is Some(_) ||
+        (self.managed is Some(_) && self.scope.retained_execution() is Some(_)) ||
         self.work is Some(_) ||
         self.work_failure is Some(_) ||
         self.source_work is Some(_) ||
@@ -251,11 +257,13 @@ fn InstalledLocalSubmission::close_request(
           self.managed,
           self.parent,
         ) {
-        Ok(_) => ()
-        Err(Managed(_)) => ()
+        Ok(_) => self.managed = None
+        // File cleanup may still need the actual execution retirement ACK.
+        // Keep that same managed request for after_execution.
+        Err(Managed(_)) if self.file_entry is Some(_) => ()
+        Err(Managed(_)) => self.managed = None
         Err(Preparation(issue)) => return Err(Request(issue))
       }
-      self.managed = None
       self.parent = None
       require_installed_local_submission(
         self.scope.leave().map_err(issue => RequestScope(issue)),

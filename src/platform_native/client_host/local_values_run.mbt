@@ -588,8 +588,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      self
-      .publish_original_local_file(
+      let published = self.publish_original_local_file(
         host,
         entry,
         run,
@@ -604,7 +603,12 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         file.retain_work,
         ports.retain,
       )
-      .map_err(issue => (ports.refuse)(Publication(issue)))
+      if published is Err(_) {
+        // A refusal before the File claim can abandon the entry in its
+        // original Read. If that Read has not returned, keep the entry.
+        entry.cancel_unclaimed_in_original_read() |> ignore
+      }
+      published.map_err(issue => (ports.refuse)(Publication(issue)))
     }
   }
   saved.bind(value => (ports.finish)(accepted, value))
