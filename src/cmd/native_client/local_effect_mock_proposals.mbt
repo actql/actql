@@ -10,7 +10,6 @@ priv enum LocalNativeMockEffectProposalIssue {
   Completed(@execution.CompletedExportIssue)
   Keyed(@run_host.ClientKeyedRequestIssue)
   Source(@run_host.ClientEffectAcquiredEvidenceIssue)
-  Materials(@run_host.ClientEffectRunMaterialsIssue)
   Definition(@run_host.ClientEffectLocalResultDefinitionIssue)
   Artifact(@run_host.ClientEffectLocalResultArtifactIssue)
   UnitPublication(@local_values.ClientEffectUnitPreparationIssue)
@@ -367,16 +366,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
           self.original,
           @publication.publication_contract_json(retention),
         )
-        held.materials = Some(
-          @run_host.bind_prepared_client_effect_original_materials(
-            state.first.allowed,
-            state.first.definition,
-            state.first.issued,
-            request=Some(state.first.request),
-          )
-          .map_err(issue => LocalNativeMockEffectProposalIssue::Materials(issue))
-          .native_effect_proposal(self.original),
-        )
+        held.materials = Some(state.first.materials)
         self.prepare_mock_effect_source_imports(state, held)
         let construction = held.construction.unwrap()
         let measured = staged_rows is Some(_) && held.imports is Some(_)

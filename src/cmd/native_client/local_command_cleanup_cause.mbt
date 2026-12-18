@@ -294,11 +294,6 @@ fn command_preparation_cleanup_cause(
             Dependency(_) => "EffectProposalsDependencyClosure"
             _ => "EffectProposalsDependency"
           }
-        Materials(original) =>
-          match original {
-            RunMismatch => "EffectProposalsMaterialsRunMismatch"
-            _ => "EffectProposalsMaterials"
-          }
         Definition(original) =>
           match original {
             MissingResult => "EffectProposalsDefinitionMissingResult"

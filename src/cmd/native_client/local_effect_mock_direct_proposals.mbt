@@ -121,14 +121,7 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
     .map_err(issue => LocalNativeMockEffectProposalIssue::UnitPublication(issue))
     .native_effect_proposal_with_cause(report)
   held.publication_context = Some((observation, invocation, retention))
-  let materials = @run_host.bind_prepared_client_effect_original_materials(
-      self.first.allowed,
-      self.first.definition,
-      self.first.issued,
-      request=Some(request),
-    )
-    .map_err(issue => LocalNativeMockEffectProposalIssue::Materials(issue))
-    .native_effect_proposal_with_cause(report)
+  let materials = self.first.materials
   held.materials = Some(materials)
   let program = @checked.effect_program_static_checked_computation(
     @run_host.prepared_client_effect_computation_candidate(prepared),

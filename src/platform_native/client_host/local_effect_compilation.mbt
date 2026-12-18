@@ -17,6 +17,8 @@ pub struct NativeLocalEffectCompilation {
   allowed : @host.ClientEffectAllowedRun
   definition : @publication.PublicationContract
   issued : @host.ClientEffectIssuedNormalizationMaterials
+  materials : @host.ClientEffectRunMaterials
+  bound : @host.PreparedClientEffectRun
   model_compiled : @host.ClientCompiledRun?
 }
 
@@ -151,7 +153,20 @@ pub fn compile_native_local_effect(
     }
     Some(original)
   }
-  Ok({ request, allowed, definition, issued, model_compiled, })
+  guard @host.bind_prepared_client_effect_original_materials(
+      allowed,
+      definition,
+      issued,
+      request=Some(request),
+    )
+    is Ok(materials) else {
+    return Err(MaterialsUnavailable)
+  }
+  guard @host.bind_client_effect_compiled_run(prepared, allowed, definition)
+    is Ok(bound) else {
+    return Err(RunUnavailable)
+  }
+  Ok({ request, allowed, definition, issued, materials, bound, model_compiled, })
 }
 
 ///|

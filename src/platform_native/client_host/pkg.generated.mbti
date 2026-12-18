@@ -1480,6 +1480,8 @@ pub struct NativeLocalEffectCompilation {
   allowed : @run_publication_host.ClientEffectAllowedRun
   definition : @actql/actql/run_publication.PublicationContract
   issued : @run_publication_host.ClientEffectIssuedNormalizationMaterials
+  materials : @run_publication_host.ClientEffectRunMaterials
+  bound : @run_publication_host.PreparedClientEffectRun
   model_compiled : @run_publication_host.ClientCompiledRun?
 }
 

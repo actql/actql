@@ -16,6 +16,8 @@ priv struct LocalEffectFirstCompilation {
   allowed : @run_host.ClientEffectAllowedRun
   definition : @publication.PublicationContract
   issued : @run_host.ClientEffectIssuedNormalizationMaterials
+  materials : @run_host.ClientEffectRunMaterials
+  bound : @run_host.PreparedClientEffectRun
   model_compiled : @run_host.ClientCompiledRun?
   _retained_sources : Array[LocalProjectMockEffectSourceInput]
   _retained_models : Array[LocalEffectModelInput]
@@ -166,6 +168,8 @@ fn local_effect_first_compilation(
     allowed: compiled.allowed,
     definition: compiled.definition,
     issued: compiled.issued,
+    materials: compiled.materials,
+    bound: compiled.bound,
     model_compiled: compiled.model_compiled,
     _retained_sources: source_inputs,
     _retained_models: models,
@@ -332,25 +336,12 @@ fn local_effect_prepare_start_with_clocks(
         settings.model_http_installations,
       )
   }
-  // These same original bindings are consumed by the actual preflight, in
-  // material-before-checked-Run order. No future dispatcher carrier is returned.
-  let materials = @run_host.bind_prepared_client_effect_original_materials(
-    original.allowed,
-    original.definition,
-    original.issued,
-    request=Some(original.request),
-  ).unwrap_or_else(() => stop("LocalEffectOriginalMaterialsUnavailable"))
-  let bound = @run_host.bind_client_effect_compiled_run(
-    @run_host.client_effect_compilation_owner(original.allowed.compilation),
-    original.allowed,
-    original.definition,
-  ).unwrap_or_else(() => stop("LocalEffectRunNotReady"))
   // This existing Owner only checks the exact installed Values/normalization
   // profile. Its derived limits are not backing, a Ledger or a start permit.
   let values_supported = match run.source_free {
     Some(values) =>
       @local_values.client_effect_local_ledger_limits(
-        materials.prepared,
+        original.materials.prepared,
         values.installed_contracts,
         values.values_body,
         values.fragment_body,
@@ -380,7 +371,9 @@ fn local_effect_prepare_start_with_clocks(
   }
   if !values_supported &&
     !native_mock &&
-    !@source_owner.resident_effect_source_compute_shape_supported(bound) {
+    !@source_owner.resident_effect_source_compute_shape_supported(
+      original.bound,
+    ) {
     stop("LocalEffectSourceExecutionProfileNotSupported")
   }
   if !local_submit_allowed(host, settings, crypto, scope, business~) {
@@ -391,7 +384,7 @@ fn local_effect_prepare_start_with_clocks(
       reference,
       binding,
       run.retention,
-      bound,
+      original.bound,
       now,
       epoch_now(),
       run,
@@ -405,7 +398,7 @@ fn local_effect_prepare_start_with_clocks(
       selected.capture_mock_effect_content(run)
       selected.execute_mock_effect_model(run)
       selected.prepare_mock_effect_observation()
-      selected.retain_mock_effect_host(bound)
+      selected.retain_mock_effect_host(original.bound)
       selected.prepare_mock_effect_local_observation()
       selected.prepare_mock_effect_proposals(
         run.retention,
