@@ -85,8 +85,7 @@ fn NativeLocalJournalCapture::retain_original_source_failure_in_original_read(
             is Ok(wire) else {
             return Err(CustodyLost)
           }
-          journal
-          .retain_run_state_locked(
+          journal.retain_run_state_locked(
             original,
             run,
             wire,

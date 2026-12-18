@@ -399,9 +399,12 @@ fn NativeClientSubmittedIntentRecord::with_cancelled_save_recovery(
   self : Self,
   run : NativeClientRunRecord?,
 ) -> Self {
-  { ..self, needs_cancelled_save_recovery: run.map(value => {
-      self.cancelled_save_definition(value) is Some(_)
-    }).unwrap_or(false), }
+  {
+    ..self,
+    needs_cancelled_save_recovery: run
+    .map(value => self.cancelled_save_definition(value) is Some(_))
+    .unwrap_or(false),
+  }
 }
 
 ///|
@@ -412,8 +415,10 @@ fn NativeClientSubmittedIntentRecord::cancelled_save_definition(
   if !run.cancellation_requested() ||
     run.checkpoint is Some(_) ||
     run.effect_material_originals is Some(_) ||
-    (self.restored_state_original is Some(state) &&
-      state.original.is_unpublished_terminal()) {
+    (
+      self.restored_state_original is Some(state) &&
+      state.original.is_unpublished_terminal()
+    ) {
     None
   } else {
     Some(run.definition)
@@ -470,27 +475,36 @@ pub fn[Failure] NativeLocalJournalCapture::recover_cancelled_local_submission(
   admission : NativeClientSubmittedRunAdmission,
   preparation : NativeClientSubmittedPreparation,
   clock : () -> String,
-  bind : (
-    @host.ClientRequestIdentity,
-    @publication.PublicationContract,
-  ) -> Result[NativeLocalPublisherBinding, Failure],
+  bind : (@host.ClientRequestIdentity, @publication.PublicationContract) -> Result[
+    NativeLocalPublisherBinding,
+    Failure,
+  ],
   read_error : (NativeLocalAdoptionIssue) -> Failure,
   save_error : (NativeLocalAdoptionIssue) -> Failure,
 ) -> Result[NativeClientSavedRunState?, Failure] {
-  guard native_client_submitted_preparation(preparation) is Computation(prepared) &&
+  guard native_client_submitted_preparation(preparation)
+    is Computation(prepared) &&
     @host.prepared_client_composed_infer_count(prepared) == Some(0) &&
     self.admit_run_read_in_original_read(principal, connection) is Ok(authority) else {
     return Ok(None)
   }
   let request = admission.request
   let recovery = match
-    self.select_cancelled_save_recovery_in_original_read(authority, reference, request) {
+    self.select_cancelled_save_recovery_in_original_read(
+      authority, reference, request,
+    ) {
     Ok(Some(value)) => value
     Ok(None) => return Ok(None)
     Err(issue) => return Err(read_error(issue))
   }
   bind(request, recovery).bind(publisher => {
-    self.retain_recovered_cancelled_save_in_original_read(publisher, reference, prepared, clock())
+    self
+    .retain_recovered_cancelled_save_in_original_read(
+      publisher,
+      reference,
+      prepared,
+      clock(),
+    )
     .map(value => Some(value))
     .map_err(save_error)
   })
