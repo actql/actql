@@ -571,8 +571,29 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
   assert.equal(value.registeredSdk, true);
   assert.equal(value.projectCredential, true);
   assert.equal(value.projectTlsConnects, phase === 'cold' || phase === 'missing-key' ? 0 : phase === 'warm' ? 2 : 1);
-  if (phase === 'warm') {
-    assert.equal(value.tasks, 2); assert.equal(value.requests, 2); assert.equal(value.calls, 2);
+  if (caseId === 'warm') {
+    assert(phase === 'warm' || phase === 'cold');
+    const originals = value.warmOriginals as {runDefinitionCid: string; evidence: {attemptCid: string;
+      modelTaskCid: string; providerId: string; slotCid: string; rawCid: string; contentCid: string; tokens: number[]}}[];
+    assert(Array.isArray(originals));
+    assert.equal(originals.length, 2);
+    const cid = /^sha256:[0-9a-f]{64}$/u;
+    for (const {runDefinitionCid, evidence} of originals) {
+      for (const field of [runDefinitionCid, evidence.attemptCid, evidence.modelTaskCid, evidence.slotCid,
+        evidence.rawCid, evidence.contentCid]) assert.match(field, cid);
+      assert.equal(evidence.providerId, 'models/http');
+      assert.deepEqual(evidence.tokens, [2, 3]);
+    }
+    assert.notEqual(originals[0].runDefinitionCid, originals[1].runDefinitionCid);
+    for (const field of ['attemptCid', 'modelTaskCid', 'contentCid'] as const) {
+      assert.notEqual(originals[0].evidence[field], originals[1].evidence[field]);
+    }
+    if (phase === 'warm') {
+      assert.equal(value.tasks, 2); assert.equal(value.requests, 2); assert.equal(value.calls, 2);
+    } else {
+      assert.notEqual(pid, originalPid);
+      assert.deepEqual([value.calls, value.egressChecks, value.originalSavedFirst], [0, 0, true]);
+    }
   } else if (phase === 'cold') {
     assert.notEqual(pid, originalPid, 'Cold observation requires a distinct original process');
     assert.equal(value.calls, 0); assert.equal(value.egressChecks, 0);
@@ -696,7 +717,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
         ...(publicRegistry && 'publicPayload' in prepared ? {publicPayload: prepared.publicPayload} : {})});
       const checkpoint = registeredCheckpointCases.includes(id);
       const adoptedDirect = isAdoptedDirectModelCase(id);
-      const adoptedRegistered = registeredProviderCases.includes(id) || externalCases.includes(id) ||
+      const adoptedRegistered = id === 'warm' || registeredProviderCases.includes(id) || externalCases.includes(id) ||
         id === registeredCheckpointCase || registeredCredentialRefusals.includes(id) || registeredStartupRefusals.includes(id) ||
         Object.hasOwn(registeredTerminalFailures, id);
       const fixtureName = adoptedDirect ? 'adopted-direct-model.fixture.mjs'
@@ -721,6 +742,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
       let interruptionOriginal: Observation | undefined;
       let httpFailureOriginal: Observation | undefined;
       let checkpointOriginal: Observation | undefined;
+      let firstWarmOriginals: unknown;
       let checkpointApproval: {pid: number; settlement: unknown; registeredEvidence: unknown; journal: unknown} | undefined;
       for (const phase of phases) {
         const record = report.phases.find(value => value.case === id && value.phase === phase);
@@ -737,6 +759,10 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
           const value = JSON.parse(actual.stdout.trim()) as Observation;
           Object.assign(record, {pid: actual.pid, actual: value, consumer: prepared.consumer});
           checkPackedProviderObservation({caseId: id, phase, pid: actual.pid, originalPid, observation: value});
+          if (id === 'warm') {
+            if (phase === id) firstWarmOriginals = value.warmOriginals;
+            else assert.deepEqual(value.warmOriginals, firstWarmOriginals);
+          }
           if (checkpoint) {
             if (phase === id) checkpointOriginal = value;
             else {

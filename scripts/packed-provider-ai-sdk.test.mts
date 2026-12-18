@@ -122,6 +122,13 @@ async function withFixtureGitHubSource<T>(source: string, action: () => Promise<
 
 // Real Git/tar/inventory acquisition; installs and business processes below are
 // explicit command ports, not a Common, normal Host or provider acceptance run.
+const warmOriginals = [[0, 1, 2, 3, 4, 5], [6, 7, 8, 9, 10, 11]].map(values => {
+  const [runDefinitionCid, attemptCid, modelTaskCid, slotCid, rawCid, contentCid] =
+    values.map(value => 'sha256:' + value.toString(16).repeat(64));
+  return {runDefinitionCid, evidence: {attemptCid, modelTaskCid, slotCid, rawCid, contentCid,
+    providerId: 'models/http', tokens: [2, 3]}};
+});
+
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'actql-optional-provider-'));
   t.after(() => rm(root, {recursive: true, force: true}));
@@ -193,6 +200,7 @@ async function fixture(t: TestContext) {
     return {pid, stdout: JSON.stringify({phase,
       firstCloseReturned: true, aliveScopedFD0: true,
       ...(caseId === 'rate-limit' ? httpFailureObservation(429, pid, sends) : {}),
+      ...(caseId === 'warm' ? {warmOriginals} : {}),
       ...(profile.usage === 'reported' ? {maxCalls: 1} : {}),
       calls: sends, registeredSdk: true, projectCredential: true, projectTlsConnects: sends,
       ...(phase === 'missing-key' ? {credentialRefused: true} : {}),
@@ -575,6 +583,21 @@ test('optional consumer refuses a foreign hosted SHA before output or installati
   assert.equal(process.env.GITHUB_SHA, original);
   assert.deepEqual(f.installs, []); assert.deepEqual(f.phases, []);
   await assert.rejects(access(destination), {code: 'ENOENT'});
+});
+
+test('the ordinary warm consumer binds two separate Runs to the same saved attempts at cold read', () => {
+  const saved = {phase: 'cold', firstCloseReturned: true, aliveScopedFD0: true,
+    registeredSdk: true, projectCredential: true, projectTlsConnects: 0, calls: 0, egressChecks: 0,
+    originalSavedFirst: true, warmOriginals};
+  const observe = (observation: Observation, pid = 12) =>
+    checkPackedProviderObservation({caseId: 'warm', phase: 'cold', originalPid: 11, pid, observation});
+  observe(saved);
+  assert.throws(() => observe(saved, 11), {code: 'ERR_ASSERTION'});
+  for (const warmOriginals of [saved.warmOriginals.slice(0, 1),
+    [saved.warmOriginals[0], saved.warmOriginals[0]]]) {
+    assert.throws(() => observe({...saved, warmOriginals}), {code: 'ERR_ASSERTION'});
+  }
+  assert.throws(() => observe({...saved, calls: 1}), {code: 'ERR_ASSERTION'});
 });
 
 test('warm failure preserves primary and cannot start a cold replacement port', async t => {

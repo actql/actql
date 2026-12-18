@@ -73,6 +73,7 @@ const directPeerHost = directResponseLoss ? '127.0.0.1' : 'localhost';
 const missingKey = phase === 'missing-key';
 const credentialMismatch = phase.startsWith('registered-credential-');
 const startupRefusal = phase === 'registered-invalid' || phase === 'registered-too-late';
+const warmCampaign = fresh ? phase === 'warm' : savedSelection.warmCampaign === true;
 const adoptedState = phase === 'registered-too-late' ? '.initial-state' : '.state';
 const bindingRefusal = phase === 'registered-foreign-model' || phase === 'registered-missing-routes';
 const responsesOverLimit = phase === 'registered-openai-responses-over-limit';
@@ -132,6 +133,7 @@ const selection = fresh ? {
     : phase.startsWith('usage-') ? phase.slice(6) : null,
   timeout: phase.startsWith('timeout-') ? phase.slice(8) : null,
   httpStatus: httpResponse ?? 200,
+  ...(warmCampaign ? {warmCampaign: true} : {}),
   ...(phase === 'registered-response-loss' ? {interruption: 'response-loss'} : {}),
   ...(phase === 'registered-entered-cancel' ? {interruption: 'entered-cancel'} : {}),
   ...(alternative === undefined ? {} : {provider: alternative}),
@@ -181,7 +183,7 @@ assert.deepEqual(Object.keys(selection).sort(),
     ...(interruption === undefined ? [] : ['interruption']),
     ...(selection.provider === undefined ? [] : ['provider']),
     ...(selectedSafetyFinish === undefined ? [] : ['safetyFinish']),
-    ...(failedAnswer === undefined ? [] : ['terminalFailure']), 'timeout', 'usage']);
+    ...(failedAnswer === undefined ? [] : ['terminalFailure']), 'timeout', 'usage', ...(warmCampaign ? ['warmCampaign'] : [])]);
 assert([null, 'reported', 'zero', 'absent'].includes(selection.usage));
 assert([null, 'headers', 'body', 'call'].includes(selection.timeout));
 assert(selection.usage === null || selection.timeout === null);
@@ -229,7 +231,7 @@ if (adoptedRegistered) {
   assert(sourceSha);
   assert(['registered-project', 'registered-anthropic', 'registered-google', 'registered-mixed', 'registered-mistral',
     'registered-openai-responses', 'registered-external', 'registered-external-double', 'cold'].includes(phase) ||
-    failedAnswer !== undefined || credentialMismatch || startupRefusal);
+    failedAnswer !== undefined || credentialMismatch || startupRefusal || warmCampaign);
 }
 const deniedAlias = 'fixture-unsupported';
 const {credentialReference} = selectedRoute;
@@ -367,7 +369,7 @@ async function awaitPeer(pending: Promise<unknown>, issue: string) {
 }
 let resourceCutBeforeSend: ReturnType<typeof readConfirmedModelResourceCut> | undefined;
 const schemas: unknown[] = [], dispatchedProviders = new Set(), connectedHosts = new Set();
-const receivedBodies = new Map<string, string>();
+const receivedBodies: {index: number; provider: string; cid: string}[] = [];
 const server = createServer({cert: certificate, key: await readFile('provider.key')}, async (request, response) => {
   calls++;
   if (directHttp) resourceCutBeforeSend = readConfirmedModelResourceCut();
@@ -468,7 +470,8 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
 
   const endSuccessfulResponse = (responseWire: string) => {
     if (adoptedRegistered) {
-      receivedBodies.set(original.providerId, 'sha256:' + createHash('sha256').update(responseWire).digest('hex'));
+      receivedBodies.push({index, provider: original.providerId,
+        cid: 'sha256:' + createHash('sha256').update(responseWire).digest('hex')});
     }
     if (directHttp) originalDirectResponseCid = 'sha256:' + createHash('sha256').update(responseWire).digest('hex');
     response.end(responseWire);
@@ -748,10 +751,11 @@ const openOptions = {stateDir: '.state', installation: adoptedRegistered
   ...(directHttp ? {} : {modelSdkRegistrations}),
   ...(inferEvidence === undefined ? {} : {inferEvidence, resultDataPolicy: policy})}} as unknown as OpenOptions;
 if (adoptedRegistered && fresh) {
-  const tasks = await Promise.all(routes.map(async (route, index) => {
+  const taskRoutes = warmCampaign ? [selectedRoute, selectedRoute] : routes;
+  const tasks = await Promise.all(taskRoutes.map(async (route, index) => {
     const expected = await readFile(index === 0 ? 'first.json' : 'second.json', 'utf8');
     const document = JSON.parse(expected);
-    const registered = modelSdkRegistrations[index];
+    const registered = modelSdkRegistrations[route.index];
     assert(registered.providerId === route.providerId && registered.routes.length === 1);
     return {task: document.task, provider: route.providerId, selector: route.selector,
       providerKind: route.name, credential: route.credentialReference, endpoint: registered.routes[0].endpoint,
@@ -820,9 +824,10 @@ if (startupRefusal) {
 }
 
 async function checkRegisteredProgram(client: Client, selected: Parameters<Client['check']>[0]) {
+  const previousIo = [calls, projectTlsConnects];
   const checked = await client.check(selected, {kind: 'program', scope: 'bound_input'});
   assert.equal((checked as {report: {verdict: string}}).report.verdict, 'verified', JSON.stringify(checked));
-  assert.deepEqual([calls, projectTlsConnects], [0, 0]);
+  assert.deepEqual([calls, projectTlsConnects], previousIo);
 }
 
 async function approveRegisteredWork(client: Client, run: Run, count: number) {
@@ -849,12 +854,13 @@ async function approveRegisteredWork(client: Client, run: Run, count: number) {
     assert(checkpoint.subject.kind === 'run_unit');
     assert.equal(checkpoint.subject.runDefinitionCid, run.ref.runDefinitionCid);
     if (index === 0) {
+      const previousIo = [calls, projectTlsConnects];
       const wrong = generateKeyPairSync('ed25519').privateKey;
       const refusal = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}],
         {signer: {keyId, reviewerId, sign: bytes => sign(null, bytes, wrong)}});
       assert.deepEqual(refusal.results.map(item => [item.status, item.status === 'invalid' ? item.reason : undefined]),
         [['invalid', 'ResolutionAuthenticationFailed']]);
-      assert.deepEqual([calls, projectTlsConnects], [0, 0]);
+      assert.deepEqual([calls, projectTlsConnects], previousIo);
       assert.equal((await run.status()).status, 'waiting_checkpoint');
     }
     const approval = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}],
@@ -1224,6 +1230,15 @@ try {
     const submissionRef = JSON.parse(await readFile('submission-0.json', 'utf8'));
     const lookup = await client.lookupSubmission(submissionRef);
     assert.equal(lookup.kind, 'ready'); assert.deepEqual(lookup.admission.ref, ref);
+    if (warmCampaign) {
+      const secondRef = JSON.parse(await readFile('run-1.json', 'utf8'));
+      const second = await client.attach(secondRef);
+      await checkResult(second, {id: 'original-quantity', outcome: 'ok', value: {label: 'exact-label'}}, 1);
+      assert.equal((await second.status()).status, 'succeeded');
+      const secondSubmission = JSON.parse(await readFile('submission-1.json', 'utf8'));
+      const secondLookup = await client.lookupSubmission(secondSubmission);
+      assert.equal(secondLookup.kind, 'ready'); assert.deepEqual(secondLookup.admission.ref, secondRef);
+    }
     if (capabilities) {
       deniedRef = JSON.parse(await readFile('run-1.json', 'utf8'));
       const denied = await client.attach(deniedRef);
@@ -1345,10 +1360,25 @@ if (directCompleteRefusal) {
   assert.equal(usageCaptures, 0);
   await assert.rejects(access('usage-receipt.json'), {code: 'ENOENT'});
 }
-const registeredEvidence = adoptedRegistered
-  ? (await import('./adopted-registered-model-evidence.fixture.mjs')).adoptedRegisteredEvidence(
-    resolve('.state'), originalRef!.runDefinitionCid, failedAnswer !== undefined)
+const evidenceObserver = adoptedRegistered
+  ? (await import('./adopted-registered-model-evidence.fixture.mjs')).adoptedRegisteredEvidence
   : undefined;
+const warmOriginals = adoptedRegistered && warmCampaign ? await Promise.all([0, 1].map(async index => {
+  const ref: RunRef = JSON.parse(await readFile('run-' + index + '.json', 'utf8'));
+  const [entry, ...remaining] = evidenceObserver!(resolve('.state'), ref.runDefinitionCid);
+  assert(entry !== undefined && remaining.length === 0 && 'contentCid' in entry);
+  if (fresh) {
+    const response = receivedBodies.find(value => value.index === index);
+    assert.deepEqual([entry.providerId, entry.contentCid], [response?.provider, response?.cid]);
+  }
+  return {runDefinitionCid: ref.runDefinitionCid, evidence: entry};
+})) : undefined;
+const registeredEvidence = evidenceObserver === undefined || warmCampaign ? undefined
+  : evidenceObserver(resolve('.state'), originalRef!.runDefinitionCid, failedAnswer !== undefined);
+if (warmOriginals !== undefined) {
+  if (fresh) await writeFile('warm-originals.json', JSON.stringify(warmOriginals), {flag: 'wx', mode: 0o600});
+  else assert.deepEqual(warmOriginals, JSON.parse(await readFile('warm-originals.json', 'utf8')));
+}
 if (registeredEvidence !== undefined) {
   assert.equal(registeredEvidence.length, externalDuplicate ? 0 : routes.length);
   if (fresh) {
@@ -1357,7 +1387,7 @@ if (registeredEvidence !== undefined) {
         assert('contentCid' in value);
         return [value.providerId, value.contentCid] as const;
       });
-      assert.deepEqual(new Map(originalBodies), receivedBodies);
+      assert.deepEqual(new Map(originalBodies), new Map(receivedBodies.map(({provider, cid}) => [provider, cid])));
     }
     await writeFile('registered-evidence.json', JSON.stringify(registeredEvidence), {flag: 'wx', mode: 0o600});
   } else {
@@ -1375,6 +1405,7 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
   ...(retainedUnbound ? {missingBindingEvidence: missingBinding!, savedEgressChecks} : {}),
   ...(mixed ? {mixedProviders: routes.map(original => original.providerId),
     dispatchedProviders: [...dispatchedProviders].sort()} : {}),
+  ...(warmOriginals === undefined ? {} : {warmOriginals}),
   ...(registeredEvidence === undefined ? {} : {registeredEvidence, originalModelStarts: fresh ? registeredEvidence.length : 0,
     originalRunDefinitionCid: originalRef!.runDefinitionCid}),
   ...(trackOriginal ? {originalModelStarts: work.forOriginal(originalRef!).modelCallStarts,
