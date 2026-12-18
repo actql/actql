@@ -2,7 +2,7 @@
 /// Physical connector inputs. Authority, original credential custody and
 /// admission of the response belong to the Model Work.
 pub type InstalledLocalModelHttpPrepare = (
-  String,
+  Bytes,
   Int32,
   Int32,
   Int32,
@@ -37,7 +37,7 @@ pub fn client_install_local_model_http(
 fn bind_installed_local_model_http(
   prepare : InstalledLocalModelHttpPrepare,
 ) -> @installed_host.NativeModelCooperativeHttp {
-  async fn(physical, credential, policy, current) noraise {
+  async fn(physical, credential, policy, ca, current) noraise {
     let refused : @installed_host.NativeModelCooperativeHttpObservation = {
       entered: false,
       receipt: None,
@@ -73,7 +73,7 @@ fn bind_installed_local_model_http(
         names.push(physical.credential_header)
         values.push(header)
         prepare(
-          policy.ca_path,
+          ca,
           policy.connect_timeout_ms,
           policy.operation_timeout_ms,
           request.max_request_bytes,

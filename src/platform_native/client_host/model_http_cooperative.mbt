@@ -12,6 +12,7 @@ pub type NativeModelCooperativeHttp = async (
   @model.ModelOriginalHttpUse,
   @filesystem.PrivateFileProjection,
   NativeModelCooperativeHttpPolicy,
+  Bytes,
   () -> Bool,
 ) -> NativeModelCooperativeHttpObservation noraise
 
@@ -170,7 +171,7 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
   guard call.io is NotStarted && !call.cancelled && call.call is Some(original) else {
     return Err(model_issue(ForeignOriginal))
   }
-  let physical = match
+  let (physical, ca) = match
     self.with_scheduled_model_original_read(
       operation,
       () => {
@@ -186,18 +187,37 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
           })
         })
         .map_err(model_issue)
+        .map(physical => {
+          let ca = self.capture.read_model_http_ca_in_original_read(
+            call.plan.installation.run_policy.ca_path,
+            stop => call.io = StopPending(() => stop()),
+          )
+          if ca is Err(_) {
+            if call.io is NotStarted {
+              call.io = Stopped
+            }
+            call.outcome = Some(
+              cooperative_model_http_rejected(@model.ProviderError),
+            )
+          }
+          (physical, ca)
+        })
       },
       operation_issue,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let ca = match ca {
+    Ok(value) => value
+    Err(issue) => return Err(model_issue(Transport(issue)))
+  }
   guard self.waiting_cooperative_model_http_policy(operation, physical)
     is Some(policy) else {
     return Err(model_issue(ForeignOriginal))
   }
   call.io = Waiting
-  let observed = (call.port)(physical, call.credential, policy, () => {
+  let observed = (call.port)(physical, call.credential, policy, ca, () => {
     !call.cancelled &&
     self.authorize_waiting_cooperative_model_http(operation, physical)
   })

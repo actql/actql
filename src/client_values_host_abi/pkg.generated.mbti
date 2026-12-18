@@ -58,7 +58,7 @@ pub fn client_drive_authorized_result(@run_publication_js.JsResultDeliveryIO) ->
 
 pub fn client_drive_result_delivery(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]
 
-pub fn client_install_local_model_http(InstalledLocalRuntime, (String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]) -> Bool
+pub fn client_install_local_model_http(InstalledLocalRuntime, (Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]) -> Bool
 
 pub fn client_installed_local_attach(InstalledLocalSdkLease, String) -> Result[String, InstalledLocalRuntimeIssue]
 
@@ -2878,7 +2878,7 @@ pub struct WorkersFiniteRunOwner {
 }
 
 // Type aliases
-pub type InstalledLocalModelHttpPrepare = (String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]
+pub type InstalledLocalModelHttpPrepare = (Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]
 
 pub type StrategyHostPublicationInputArray = (Int32, (Int32) -> @actql/actql/run_publication.PublicationContract) -> Array[@actql/actql/run_publication.PublicationContract]
 
