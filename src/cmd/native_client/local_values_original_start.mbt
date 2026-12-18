@@ -309,13 +309,7 @@ async fn local_run_pure(
             }
           },
           compute: None,
-          retain_work: opened => {
-            match opened {
-              Ok(work) => business.resident_work = Some(work)
-              Err(Open(_, cleanup)) => business.resident_failure = Some(cleanup)
-              Err(_) => ()
-            }
-          },
+          original: business.resident,
         })
       } else {
         None

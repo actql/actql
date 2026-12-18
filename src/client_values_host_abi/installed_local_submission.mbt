@@ -28,8 +28,7 @@ priv struct InstalledLocalSubmission {
   mut managed : @client.ClientInstalledManagedRun?
   mut work : @installed_host.NativeClientValuesWork?
   mut work_failure : @installed_host.NativeClientValuesWorkFailure?
-  mut source_work : @installed_host.NativeClientSourceWork?
-  mut source_failure : @remote_standard.NativeRemoteStandardInputFailure?
+  resident : @installed_host.NativeLocalResidentSourceRun
   file : @installed_host.NativeLocalFileRun
   mut pending : @local_publication.NativePreparedCapturedRunPublication?
   mut preparation_failure : @installed_host.NativeClientValuesPublicationIssue?
@@ -147,7 +146,6 @@ fn InstalledLocalSubmission::close_work(
           )
           self.managed = None
         }
-        self.source_work = None
       }
     }
     if !self.entered &&
@@ -156,8 +154,7 @@ fn InstalledLocalSubmission::close_work(
         (self.managed is Some(_) && self.scope.retained_execution() is Some(_)) ||
         self.work is Some(_) ||
         self.work_failure is Some(_) ||
-        self.source_work is Some(_) ||
-        self.source_failure is Some(_) ||
+        self.resident.has_work() ||
         self.file.has_work()
       ) {
       require_installed_local_submission(
@@ -165,19 +162,19 @@ fn InstalledLocalSubmission::close_work(
       )
       self.entered = true
     }
-    if self.source_work is Some(work) {
-      if !work.close() {
-        return Err(PublicationUnavailable)
-      }
-      self.source_work = None
+    if !self.resident.close_work() {
+      return Err(PublicationUnavailable)
     }
-    if self.source_failure is Some(failure) {
-      if !@remote_standard.retry_native_remote_standard_input_failure_cleanup(
-          failure,
-        ) {
+    if self.resident.has_acquisition_failure() {
+      if self.entered {
+        require_installed_local_submission(
+          self.scope.leave().map_err(issue => RequestScope(issue)),
+        )
+        self.entered = false
+      }
+      if !self.resident.finish_acquisition_failure() {
         return Err(PublicationUnavailable)
       }
-      self.source_failure = None
     }
     if !self.file.close_work() {
       return Err(PublicationUnavailable)
@@ -861,13 +858,7 @@ async fn InstalledLocalSubmission::run_pure(
           compute: Some(
             @duckdb_node.node_installed_cooperative_compute(physical.compute),
           ),
-          retain_work: opened => {
-            match opened {
-              Ok(work) => self.source_work = Some(work)
-              Err(Open(_, failure)) => self.source_failure = Some(failure)
-              Err(_) => ()
-            }
-          },
+          original: self.resident,
         }
         (
           source.settings.installed_contracts,
@@ -1228,8 +1219,7 @@ async fn submit_installed_local(
         managed: None,
         work: None,
         work_failure: None,
-        source_work: None,
-        source_failure: None,
+        resident: @installed_host.NativeLocalResidentSourceRun::new(),
         file: @installed_host.NativeLocalFileRun::new(),
         pending: None,
         preparation_failure: None,

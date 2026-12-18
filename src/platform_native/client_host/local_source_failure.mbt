@@ -1,4 +1,42 @@
 ///|
+/// Resume only the original failed acquisition after its physical close.
+/// Once the terminal Write has been attempted, the Journal owns its outcome.
+fn NativeLocalJournalCapture::finish_late_source_failure(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  managed : @local.ClientInstalledManagedRun,
+  start : NativeClientWorkFirstStart,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  compiled : @host.ClientCompiledRun,
+  now : () -> String,
+) -> (Result[Unit, @local.ClientInstalledManagedRunIssue]) -> Bool {
+  let attempted = Ref(false)
+  returned => {
+    if attempted.val {
+      return true
+    }
+    self.with_original_read(_ => {
+      if finish_stopped_source_execution(operation, managed, returned) {
+        attempted.val = true
+        self.retain_original_source_failure_in_original_read(
+          start,
+          publisher,
+          reference,
+          compiled,
+          now(),
+        )
+        |> ignore
+        true
+      } else {
+        false
+      }
+    })
+    is Ok(true)
+  }
+}
+
+///|
 /// Retain the original Run's unpublished failure after Source acquisition and
 /// its managed loan have both stopped. The caller has returned the Business
 /// scope to this Read and still holds the original publication Store.
@@ -25,6 +63,12 @@ fn NativeLocalJournalCapture::retain_original_source_failure_in_original_read(
     ) => {
       let journal = host.journal
       let reads = Some(operations.reads)
+      // A cleanup Read has its own admitted material. Keep the same publisher,
+      // request and Store while using the material from this Read.
+      let publisher = {
+        ..publisher,
+        authority: { ..publisher.authority, material: Some(material), },
+      }
       journal
       .transaction_with_reads(
         () => {

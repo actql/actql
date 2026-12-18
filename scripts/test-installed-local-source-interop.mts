@@ -38,11 +38,42 @@ const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
 const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-installed-source-interop-',
   label: 'Installed Local Source interoperability', digests: () => ['report.json']});
 const report: object[] = [];
+const delayedSourceClose = String.raw`
+function delayFailedSourceClose(registerHooks, selectedPath) {
+  registerHooks({load(url, context, nextLoad) {
+    const loaded = nextLoad(url, context);
+    if (!url.endsWith('/duckdb/node/cooperative-source.mjs')) return loaded;
+    const source = Buffer.from(loaded.source).toString();
+    const declaration = 'export function bindCooperativeDuckDBRead(';
+    assert(source.includes(declaration));
+    return {...loaded, source: source.replace(declaration, 'function originalDuckDBRead(') +
+      '\nexport function bindCooperativeDuckDBRead(...args) {\n' +
+      '  const original = originalDuckDBRead(...args);\n' +
+      '  return async (path, ...request) => {\n' +
+      '    const result = await original(path, ...request);\n' +
+      '    if (path !== ' + JSON.stringify(selectedPath) + ') return result;\n' +
+      '    if (result.completed) throw new Error("Withheld Source acquired");\n' +
+      '    let probes = 0;\n' +
+      '    return {...result, closed() {\n' +
+      '      const actual = result.closed();\n' +
+      '      const confirmed = ++probes > 1 && actual;\n' +
+      '      console.error("Source close " + probes + ": " + confirmed);\n' +
+      '      return confirmed;\n' +
+      '    }};\n' +
+      '  };\n' +
+      '}\n'};
+  }});
+}`;
 const sdkOperation = `
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
-import {open} from '@actql/node';
-const [root, action, input, reference, submission, names] = process.argv.slice(1);
+import {registerHooks} from 'node:module';
+const [root, action, input, reference, submission, names, delayedClose] = process.argv.slice(1);
+if (delayedClose) {
+  ${delayedSourceClose}
+  delayFailedSourceClose(registerHooks, delayedClose);
+}
+const {open} = await import('@actql/node');
 const client = await open({stateDir: root, durability: 'durable'});
 try {
   if (action === 'submit' || action === 'refuse' || action === 'fail-acquisition') {
@@ -361,8 +392,8 @@ async function checkRepeatedAcquisitions(producer: 'sdk' | 'cli', attempts: 1 | 
   } finally { database.close(); }
 }
 
-async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = false) {
-  const name = `${producer}-${fileSource ? 'file' : 'duckdb'}-failed-acquisition`;
+async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = false, delayedClose = false) {
+  const name = `${producer}-${fileSource ? 'file' : 'duckdb'}-failed-acquisition${delayedClose ? '-close' : ''}`;
   const {root, sourceDirectory, names, program, runtime, journal, sourceFiles} =
     await fixture(name, {fileSource});
   const unavailable = sourceFiles.at(-1);
@@ -372,12 +403,18 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = fals
   const cliCall = (label: string, args: string[], status?: number) =>
     child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json', ...args], root, env, label, status);
   const sdkCall = (action: string) => child(['--input-type=module', '-e', sdkOperation, root, action, program,
-    '', submission, JSON.stringify(names)], consumer, env, `sdk-${action}`);
+    '', submission, JSON.stringify(names), ...(delayedClose && action === 'fail-acquisition' ? [unavailable] : [])],
+    consumer, env, `sdk-${action}`);
   cliCall('adopt-before-acquisition-failure', ['adopt', '--json']);
   await rename(unavailable, unavailable + '.withheld');
   let submitPid: number;
   if (producer === 'sdk') {
-    submitPid = sdkCall('fail-acquisition').pid;
+    const failed = sdkCall('fail-acquisition');
+    submitPid = failed.pid;
+    if (delayedClose) {
+      assert.match(failed.stderr, /^Source close 1: false$/mu);
+      assert.match(failed.stderr, /^Source close 2: true$/mu);
+    }
   } else {
     const original = cliCall('cli-new-failed-source-submission', ['new-submission', '--request-id', 'failed-acquisition']);
     await writeFile(submission, original.stdout);
@@ -447,6 +484,7 @@ async function checkDuckDBSources() {
     await checkRepeatedAcquisitions(producer, 1);
     await checkFailedAcquisition(producer);
   }
+  await checkFailedAcquisition('sdk', false, true);
   return {duckdb: samples, sourceAttemptLimit: {cli: true, sdk: true}};
 }
 

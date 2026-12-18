@@ -2061,6 +2061,13 @@ pub(all) struct NativeLocalResidentSourceDeclaration {
 type NativeLocalResidentSourceEntry
 pub fn NativeLocalResidentSourceEntry::open(Self, String, () -> String, @publication_store.Store) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue]
 
+type NativeLocalResidentSourceRun
+pub fn NativeLocalResidentSourceRun::close_work(Self) -> Bool
+pub fn NativeLocalResidentSourceRun::finish_acquisition_failure(Self) -> Bool
+pub fn NativeLocalResidentSourceRun::has_acquisition_failure(Self) -> Bool
+pub fn NativeLocalResidentSourceRun::has_work(Self) -> Bool
+pub fn NativeLocalResidentSourceRun::new() -> Self
+
 pub(all) struct NativeLocalResidentSourceSettings {
   sources : Array[NativeLocalResidentSourceBinding]
   duckdb_library : String
@@ -2089,7 +2096,7 @@ pub fn NativeLocalResidentSourceSettingsOriginal::cooperative_bindings(Self, Str
 pub(all) struct NativeLocalResidentWorkInputs[Failure] {
   prepare : (NativeLocalValuesRunDefinition, NativeLocalStoreOperation, @publication_store.Store) -> Result[NativeLocalResidentSourceEntry, Failure]
   compute : (async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> @host.CooperativeComputeObservation noraise)?
-  retain_work : (Result[NativeClientSourceWork, NativeClientSourceWorkIssue]) -> Unit
+  original : NativeLocalResidentSourceRun
 }
 
 type NativeLocalRetainedProductOpening

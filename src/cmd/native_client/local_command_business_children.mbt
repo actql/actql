@@ -548,16 +548,10 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
       Ok(_) => business.active = false
     }
   }
-  if business.resident_work is Some(_) &&
-    business.operation is Some(operation) &&
-    operation.source_execution_retired() {
-    business.resident_work = None
-  }
   if business.values_work is Some(_) ||
     business.values_failure is Some(_) ||
     business.file.has_work() ||
-    business.resident_work is Some(_) ||
-    business.resident_failure is Some(_) {
+    business.resident.has_work() {
     guard self.host is Some(host) &&
       business.execution is Some(execution) &&
       business.operation is Some(_) &&
@@ -569,19 +563,8 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
-    if business.resident_work is Some(work) {
-      if !work.close() {
-        return Err(CommandBusinessChildren)
-      }
-      business.resident_work = None
-    }
-    if business.resident_failure is Some(failure) {
-      if !@native_remote.retry_native_remote_standard_input_failure_cleanup(
-          failure,
-        ) {
-        return Err(CommandBusinessChildren)
-      }
-      business.resident_failure = None
+    if !business.resident.close_work() {
+      return Err(CommandBusinessChildren)
     }
     if !business.file.close_work() {
       return Err(CommandBusinessChildren)
@@ -603,6 +586,9 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
       Err(issue) => return Err(CommandRetainedExecution(issue))
       Ok(_) => business.active = false
     }
+  }
+  if !business.resident.finish_acquisition_failure() {
+    return Err(CommandBusinessChildren)
   }
   Ok(())
 }

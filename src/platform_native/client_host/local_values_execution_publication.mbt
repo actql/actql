@@ -360,15 +360,9 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
     }
   }
   retain(BusinessEntered(false))
-  if stopped_source is Some((start, managed)) {
-    let returned = match managed_return {
-      Some(Ok(_)) => true
-      Some(Err(Resource(Unavailable))) =>
-        operation.retire_source_execution_in_original_read() is Ok(_) &&
-        @local.retire_installed_managed_run(managed) is Ok(_)
-      _ => false
-    }
-    if returned {
+  if stopped_source is Some((start, managed)) &&
+    managed_return is Some(returned) {
+    if finish_stopped_source_execution(operation, managed, returned) {
       // Keep the original acquisition refusal as the caller's outcome. A
       // failed or unknown Journal acknowledgement never invents a terminal.
       self.retain_original_source_failure_in_original_read(
@@ -402,6 +396,24 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
 }
 
 ///|
+fn finish_stopped_source_execution(
+  operation : NativeLocalStoreOperation,
+  managed : @local.ClientInstalledManagedRun,
+  returned : Result[Unit, @local.ClientInstalledManagedRunIssue],
+) -> Bool {
+  match returned {
+    Ok(_) => true
+    Err(Resource(Unavailable)) =>
+      (
+        operation.source_execution_retired() ||
+        operation.retire_source_execution_in_original_read() is Ok(_)
+      ) &&
+      @local.retire_installed_managed_run(managed) is Ok(_)
+    Err(_) => false
+  }
+}
+
+///|
 /// The Store releases its original Read before any DuckDB callback waits.
 /// Preparation, close duties and terminal publication retain that same Run.
 async fn NativeLocalJournalCapture::publish_original_resident_source(
@@ -417,7 +429,7 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
   authoring : @publication.RunEvidenceValue,
   now : () -> String,
   compute : @resident.ResidentCooperativeCompute?,
-  retain_work : (Result[NativeClientSourceWork, NativeClientSourceWorkIssue]) -> Unit,
+  original : NativeLocalResidentSourceRun,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
 ) -> Result[
   NativeClientSavedRunState,
@@ -439,7 +451,7 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
     retain,
     terminal => {
       let opened = entry.open(attempt, now, store)
-      retain_work(opened)
+      original.retain_work(opened)
       let mut stopped_source = None
       let saved = match opened {
         Err(issue) => Err(SourceWork(issue))
@@ -451,8 +463,25 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                 retain,
               )
             Err(Acquisition(issue)) => {
-              if work.original_start is Some(start) && work.close() {
-                stopped_source = Some((start, entry.managed))
+              if work.original_start is Some(start) {
+                if work.close() {
+                  original.work = None
+                  stopped_source = Some((start, entry.managed))
+                } else {
+                  original.acquisition_failure = Some({
+                    managed: entry.managed,
+                    managed_return: None,
+                    finish: self.finish_late_source_failure(
+                      operation,
+                      entry.managed,
+                      start,
+                      publisher,
+                      reference,
+                      run.compiled,
+                      now,
+                    ),
+                  })
+                }
               }
               Err(SourceWork(issue))
             }

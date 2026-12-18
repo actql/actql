@@ -481,7 +481,7 @@ pub(all) struct NativeLocalResidentWorkInputs[Failure] {
     @publication_store.Store,
   ) -> Result[NativeLocalResidentSourceEntry, Failure]
   compute : @resident.ResidentCooperativeCompute?
-  retain_work : (Result[NativeClientSourceWork, NativeClientSourceWorkIssue]) -> Unit
+  original : NativeLocalResidentSourceRun
 }
 
 ///|
@@ -674,7 +674,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         authoring,
         ports.publication_time,
         source.compute,
-        source.retain_work,
+        source.original,
         ports.retain,
       )
       .map_err(issue => (ports.refuse)(Publication(issue)))
