@@ -1,17 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {realpath} from 'node:fs/promises';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {open} from '../../packages/node/index.mjs';
+import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
 
 // A large policy ceiling must not reserve its theoretical maximum before
 // this tiny actual result. Runtime growth remains under the same finite policy.
 test('large metadata row policy permits a two-row result and preserves its original Run', async () => {
-  const scratch = await createOwnedScratch({parent: tmpdir(),
+  const scratch = await createOwnedScratch({parent: await realpath(tmpdir()),
     prefix: 'actql-metadata-large-policy-', label: 'large metadata policy original'});
+  const stateDir = join(scratch.path, 'state');
+  await adoptNativeLocalForTest({directory: stateDir});
   let db;
   try {
-    db = await open({stateDir: scratch.path, installation: {valuesMaxRows: 10000000}});
+    db = await open({stateDir, installation: {valuesMaxRows: 10000000}});
     const submissionRef = db.newSubmission({nonce: 'metadata-large-policy'});
     const run = await db.startSource('SELECT x FROM UNNEST([1, 2]) AS x', {
       format: 'sql', readOnly: true, submissionRef, signal: AbortSignal.timeout(20000),
@@ -28,7 +33,7 @@ test('large metadata row policy permits a two-row result and preserves its origi
     assert.deepEqual(first.admission.ref, run.ref);
     assert.deepEqual(await db.sql('SELECT 7 AS x').all(), [{x: 7}]);
     await db.close();
-    db = await open({stateDir: scratch.path});
+    db = await open({stateDir});
     const reopened = await db.lookupSubmission(submissionRef);
     assert.equal(reopened.kind, 'ready');
     assert.deepEqual(reopened.submissionRef, submissionRef);
@@ -46,11 +51,13 @@ test('large metadata row policy permits a two-row result and preserves its origi
 });
 
 test('metadata quote normal and empty result controls retain their semantics', async () => {
-  const scratch = await createOwnedScratch({parent: tmpdir(),
+  const scratch = await createOwnedScratch({parent: await realpath(tmpdir()),
     prefix: 'actql-metadata-controls-', label: 'metadata quote normal controls'});
+  const stateDir = join(scratch.path, 'state');
+  await adoptNativeLocalForTest({directory: stateDir});
   let db;
   try {
-    db = await open({stateDir: scratch.path});
+    db = await open({stateDir});
     assert.deepEqual(await db.sql('SELECT x FROM UNNEST([1, 2]) AS x').all(), [{x: 1}, {x: 2}]);
     assert.deepEqual(await db.sql('SELECT x FROM UNNEST([1, 2]) AS x WHERE FALSE').all(), []);
     assert.deepEqual(await db.sql('SELECT 7 AS x').all(), [{x: 7}]);
