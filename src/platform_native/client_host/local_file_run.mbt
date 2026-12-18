@@ -11,7 +11,14 @@ pub struct NativeLocalFileRun {
 
 ///|
 pub fn NativeLocalFileRun::new() -> Self {
-  { declarations: None, sources: None, entry: None, work: None, failure: None, model_recovery: None, }
+  {
+    declarations: None,
+    sources: None,
+    entry: None,
+    work: None,
+    failure: None,
+    model_recovery: None,
+  }
 }
 
 ///|
@@ -102,7 +109,9 @@ pub fn NativeLocalFileRun::prepared_sources(
 }
 
 ///|
-pub fn NativeLocalFileRun::model_recovery(self : Self) -> NativeRecoveredWholeModelFiles? {
+pub fn NativeLocalFileRun::model_recovery(
+  self : Self,
+) -> NativeRecoveredWholeModelFiles? {
   self.model_recovery
 }
 

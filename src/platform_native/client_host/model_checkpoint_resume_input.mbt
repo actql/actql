@@ -71,7 +71,13 @@ fn read_native_model_checkpoint_resume_input(
       fund,
     ).bind(inventory => {
       if current() {
-        Ok({ request: original.request, grant, input, source_captures, inventory, })
+        Ok({
+          request: original.request,
+          grant,
+          input,
+          source_captures,
+          inventory,
+        })
       } else {
         Err(AuthorizationDenied)
       }
@@ -91,7 +97,10 @@ fn read_native_model_checkpoint_holding(
   fund : (Int32, Int32, Int32) -> Bool,
   fund_physical : (Int64) -> Bool,
 ) -> Result[
-  (@checkpoint.ModelCheckpointBinding, (@host.ClientModelResumeInputOriginal, Array[Bytes])),
+  (
+    @checkpoint.ModelCheckpointBinding,
+    (@host.ClientModelResumeInputOriginal, Array[Bytes]),
+  ),
   NativeClientRunJournalIssue,
 ] {
   read
@@ -124,10 +133,14 @@ fn read_native_model_checkpoint_holding(
         let mut retained = 0L
         let source_captures = []
         for occurrence in 0..<source_original.source_captures().length() {
-          match read.read_model_waiting_source_capture(
-            source_original, occurrence, crypto, key,
-            bytes => fund_physical(retained + bytes),
-          ) {
+          match
+            read.read_model_waiting_source_capture(
+              source_original,
+              occurrence,
+              crypto,
+              key,
+              bytes => fund_physical(retained + bytes),
+            ) {
             Ok(body) => {
               retained += body.length().to_int64()
               source_captures.push(body)

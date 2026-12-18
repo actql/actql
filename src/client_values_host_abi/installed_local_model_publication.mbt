@@ -73,7 +73,7 @@ fn InstalledLocalModelResumeOriginal::retain_model_publication(
 fn InstalledLocalSdkLease::publish_original_model_work(
   self : Self,
   submission : InstalledLocalSubmission,
-  work : @installed_host.NativeClientValuesWork,
+  work : @installed_host.NativeCompletedOriginalModelWork,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   guard self.original.journal is Some(journal) &&
     self.original.submission is Some(current) &&
@@ -87,7 +87,7 @@ fn InstalledLocalSdkLease::publish_original_model_work(
   }
   journal
   .with_original_read(_ => {
-    journal.publish_completed_original_model_values(
+    journal.publish_completed_original_model(
       operation,
       publication.publisher,
       publication.reference,

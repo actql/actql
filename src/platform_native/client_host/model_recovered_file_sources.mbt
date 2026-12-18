@@ -318,12 +318,25 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
       let result = match saved {
         Ok(pending) =>
           self.finish_original_pure_publication(
-            publisher, reference, run.compiled, pending, terminal,
-            evidence_entries, retain, model=Some(model),
+            publisher,
+            reference,
+            run.compiled,
+            pending,
+            terminal,
+            evidence_entries,
+            retain,
+            model=Some(model),
           )
-        Err(SourceSave(Prepare(CapturedPublication(Prepare(Output(_, SaveCancelled)))))) =>
+        Err(
+          SourceSave(
+            Prepare(CapturedPublication(Prepare(Output(_, SaveCancelled)))),
+          ),
+        ) =>
           self.finish_original_pure_cancelled(
-            publisher, reference, run.compiled, model=Some(model),
+            publisher,
+            reference,
+            run.compiled,
+            model=Some(model),
           )
         Err(issue) => Err(issue)
       }

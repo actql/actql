@@ -1,7 +1,10 @@
 ///|
 priv enum NativeRelationFileSources {
   Single(@row_file.NativeRelationFileCapture)
-  RestoredWhole(Array[@local.ClientAccountedSourceCapture], Array[@local.ClientWholeSourceSnapshot])
+  RestoredWhole(
+    Array[@local.ClientAccountedSourceCapture],
+    Array[@local.ClientWholeSourceSnapshot],
+  )
   Managed(
     Array[@row_file.NativeRelationFileCapture],
     Array[@local.ClientInstalledSourceRead],
@@ -495,7 +498,9 @@ fn NativeClientRelationFileWork::require_bound_source_current(
     return Err(OriginalOperation(issue))
   }
   match
-    self.start.journal().validate_prepared_run_binding(
+    self.start
+    .journal()
+    .validate_prepared_run_binding(
       self.start.request(),
       self.prepared,
       self.compiled,
@@ -505,7 +510,11 @@ fn NativeClientRelationFileWork::require_bound_source_current(
     Ok(_) => ()
   }
   self.access.base
-  .require_work_current(self.start, source=self.access.source, observe_fresh_run~)
+  .require_work_current(
+    self.start,
+    source=self.access.source,
+    observe_fresh_run~,
+  )
   .map_err(issue => OriginalOperation(issue))
 }
 

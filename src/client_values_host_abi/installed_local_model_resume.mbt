@@ -273,6 +273,29 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
           },
           _ => @client.Fenced,
           cooperative=self.original.model_http,
+          file_admission=Some((request, recovery, claim) => {
+            submission.file
+            .admit_installed_whole_model_resume(
+              journal,
+              request,
+              recovery,
+              claim,
+              (prefix, suffix) => {
+                submission.original_model_provider(
+                  recovery.plan.graph,
+                  recovery.plan.bounds,
+                  prefix,
+                  suffix,
+                )
+              },
+              reads => submission.model.reads = Some(reads),
+              managed => {
+                submission.managed = Some(managed)
+                submission.parent = None
+              },
+            )
+            .map_err(installed_whole_model_resume_issue)
+          }),
         )
         .map_err(issue => Submission(issue))
         .bind(resumed => {
@@ -285,7 +308,9 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
                 host, selected, plan, saved, claimant, clock,
               )
               .bind(_ => {
-                original.prepare_scheduled_work(host, execution, assets)
+                original.prepare_scheduled_work(
+                  host, journal, execution, assets, claimant,
+                )
               })
               .map_err(issue => Submission(issue))
               .map(_ => resumed)
@@ -329,26 +354,90 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
 fn InstalledLocalModelResumeOriginal::prepare_scheduled_work(
   self : Self,
   host : @installed_host.NativeLocalHostConnection,
+  journal : @installed_host.NativeLocalJournalCapture,
   execution : @installed_host.NativeOriginalModelResumeExecution,
   assets : @host.ClientLocalProductAssets,
+  claimant : String,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] {
   let submission = self.submission
   guard submission.model.ready is None else { return Err(Configuration) }
-  submission.model.ready = Some(async fn(now, yield_turn) noraise {
-    execution.open_values_work(
+  if submission.file.model_recovery() is Some(_) {
+    guard submission.model.reads is Some(reads) &&
+      submission.model.publication is Some(publication) else {
+      return Err(Configuration)
+    }
+    let (principal, connection) = self.policy.subjects()
+    submission
+    .prepare_original_model_file_entry(
       host,
-      assets,
-      now,
-      opened => {
-        match opened {
-          Ok(work) => submission.work = Some(work)
-          Err(failure) => submission.work_failure = Some(failure)
-        }
-      },
-      yield_turn~,
+      journal,
+      self.operation,
+      publication.publisher,
+      principal,
+      connection,
+      execution.recovery.original.request,
+      execution.recovery.plan.materials.prepared,
+      publication.run,
     )
-  })
-  Ok(())
+    .map(pair => {
+      let (entry, generations) = pair
+      submission.model.ready = Some(async fn(_, yield_turn) noraise {
+        let opened = execution.open_whole_file_work(
+          host,
+          submission.file,
+          entry,
+          generations,
+          claimant,
+          reads,
+          publication.run.retention,
+          issue => {
+            if submission.model.issue is None {
+              submission.model.issue = Some(issue)
+            }
+          },
+          yield_turn~,
+        )
+        opened.map_err(issue => {
+          match submission.model.issue {
+            Some(cause) => ModelWork(cause)
+            None => SourceWork(issue)
+          }
+        })
+      })
+    })
+  } else {
+    submission.model.ready = Some(async fn(now, yield_turn) noraise {
+      match
+        execution.open_values_work(
+          host,
+          assets,
+          now,
+          opened => {
+            match opened {
+              Ok(work) => submission.work = Some(work)
+              Err(failure) => submission.work_failure = Some(failure)
+            }
+          },
+          yield_turn~,
+        ) {
+        None => Err(UnsupportedProfile)
+        Some(Ok(work)) => Ok(work)
+        Some(Err(failure)) =>
+          match submission.model.issue {
+            Some(issue) => Err(ModelWork(issue))
+            None =>
+              Err(
+                Work(
+                  @installed_host.native_client_values_work_failure_issue(
+                    failure,
+                  ),
+                ),
+              )
+          }
+      }
+    })
+    Ok(())
+  }
 }
 
 ///|
@@ -359,7 +448,10 @@ async fn InstalledLocalSdkLease::drive_retained_original_model_work(
   submission : InstalledLocalSubmission,
   now : () -> Double,
   yield_turn : async () -> Bool noraise,
-) -> Result[@installed_host.NativeClientValuesWork, InstalledLocalRuntimeIssue] noraise {
+) -> Result[
+  @installed_host.NativeCompletedOriginalModelWork,
+  InstalledLocalRuntimeIssue,
+] noraise {
   guard self.connection.is_open() &&
     self.original.journal is Some(journal) &&
     self.original.submission is Some(current) &&
@@ -374,22 +466,7 @@ async fn InstalledLocalSdkLease::drive_retained_original_model_work(
       async fn() noraise {
         let result = ready(now, yield_turn)
         submission.model.ready = None
-        match result {
-          None => Err(InstalledLocalSubmissionIssue::UnsupportedProfile)
-          Some(Ok(work)) => Ok(work)
-          Some(Err(failure)) =>
-            match submission.model.issue {
-              Some(issue) => Err(ModelWork(issue))
-              None =>
-                Err(
-                  Work(
-                    @installed_host.native_client_values_work_failure_issue(
-                      failure,
-                    ),
-                  ),
-                )
-            }
-        }
+        result
       },
       issue => StoreOperation(issue),
     )
@@ -421,5 +498,24 @@ fn installed_model_resume_issue(
     ResumeAdmission(@installed_host.RecoveredModelModule(cause)) =>
       Compilation(cause)
     ResumeWork(cause) => ModelWork(cause)
+  }
+}
+
+///|
+fn installed_whole_model_resume_issue(
+  issue : @installed_host.NativeInstalledWholeModelResumeIssue,
+) -> InstalledLocalSubmissionIssue {
+  match issue {
+    WholeModelAdoption(cause) => Journal(cause)
+    WholeModelStore(cause) => StoreOperation(cause)
+    WholeModelFile(RecoveredFileSelection) => UnsupportedProfile
+    WholeModelFile(RecoveredFilePreparation(cause)) => FilePreparation(cause)
+    WholeModelFile(RecoveredFileCapture(_)) => SourceWork(FileWorkSourceBinding)
+    WholeModelFile(RecoveredFileModel(RecoveredModelQuantities)) =>
+      PublicationUnavailable
+    WholeModelFile(RecoveredFileModel(RecoveredModelScopes(cause))) =>
+      Managed(cause)
+    WholeModelFile(RecoveredFileModel(RecoveredModelModule(cause))) =>
+      Compilation(cause)
   }
 }

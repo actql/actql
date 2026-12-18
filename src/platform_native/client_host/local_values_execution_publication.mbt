@@ -257,6 +257,41 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
 }
 
 ///|
+/// Publish either recovered Model Work through its original terminal.
+pub fn[E] NativeLocalJournalCapture::publish_completed_original_model(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  run : NativeLocalValuesRunDefinition,
+  work : NativeCompletedOriginalModelWork,
+  model : NativeClientMockModelWork,
+  graphs : Array[@host.ClientInferPlanGraph],
+  result_policy_cid : String,
+  result_payload_bytes : Int64,
+  authoring : @publication.RunEvidenceValue,
+  intent : @native_publication.NativeRunPublicationIntent,
+  occurrence : @native_publication.NativeRunPublicationOccurrence,
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
+  refuse_model : (NativeClientMockModelIssue) -> E,
+  refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
+) -> Result[NativeClientSavedRunState, E] {
+  match work {
+    CompletedOriginalModelValues(values) =>
+      self.publish_completed_original_model_values(
+        operation, publisher, reference, run, values, model, graphs, result_policy_cid,
+        result_payload_bytes, authoring, intent, occurrence, retain, refuse_model,
+        refuse,
+      )
+    CompletedOriginalWholeModelFiles(file, generations) =>
+      self.publish_completed_original_model_file(
+        operation, publisher, reference, run, file, model, graphs, generations, result_payload_bytes,
+        authoring, intent, occurrence, retain, refuse_model, refuse,
+      )
+  }
+}
+
+///|
 pub fn NativeLocalPublisherBinding::original_values_publication_intent(
   self : Self,
   attempt : String,

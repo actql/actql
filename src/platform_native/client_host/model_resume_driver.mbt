@@ -268,11 +268,12 @@ pub async fn NativeOriginalModelResumeExecution::open_values_work(
     Result[NativeClientValuesWork, NativeClientValuesWorkFailure],
   ) -> Unit,
   yield_turn~ : async () -> Bool noraise = () => true,
-) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure]? noraise {
+) -> Result[NativeCompletedOriginalModelWork, NativeClientValuesWorkFailure]? noraise {
   guard self.requirements is Some(requirements) else { return None }
   let (principal, connection) = self.subjects
   let plan = self.recovery.plan
-  host.open_original_values_work(
+  host
+  .open_original_values_work(
     self.operation,
     principal,
     connection,
@@ -293,4 +294,45 @@ pub async fn NativeOriginalModelResumeExecution::open_values_work(
     resumed_model=Some((self.claim, self.namespace_id, self.clock)),
     retain_opened=Some(retain_opened),
   )
+  .map(opened => opened.map(work => CompletedOriginalModelValues(work)))
+}
+
+///|
+pub enum NativeCompletedOriginalModelWork {
+  CompletedOriginalModelValues(NativeClientValuesWork)
+  CompletedOriginalWholeModelFiles(NativeLocalFileRun, Array[String])
+}
+
+///|
+/// Drive the restored File inputs on the same acknowledged Model execution.
+pub async fn NativeOriginalModelResumeExecution::open_whole_file_work(
+  self : Self,
+  host : NativeLocalHostConnection,
+  file : NativeLocalFileRun,
+  entry : NativeClientRelationFileWorkEntry,
+  generations : Array[String],
+  attempt : String,
+  reads : NativeLocalModelReadOwnership,
+  retention : @publication.PublicationContract,
+  retain_issue : (NativeClientMockModelIssue) -> Unit,
+  yield_turn~ : async () -> Bool noraise = () => true,
+) -> Result[NativeCompletedOriginalModelWork, NativeClientSourceWorkIssue] noraise {
+  file
+  .drive_original_whole_model(
+    host,
+    self.operation,
+    self.store,
+    entry,
+    attempt,
+    self.clock,
+    self.driver,
+    reads,
+    self.work,
+    retention,
+    retain_issue,
+    resumed_namespace=Some(self.namespace_id),
+    yield_turn~,
+  )
+  .map(_ => CompletedOriginalWholeModelFiles(file, generations))
+  .map_err(failure => failure.issue())
 }

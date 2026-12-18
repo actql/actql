@@ -369,17 +369,20 @@ fn NativeLocalValuesOriginalAccess::require_start_current(
   source~ : NativeLocalWorkSourceOriginal = SourceFree,
   observe_fresh_run~ : Bool = false,
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
-  self.in_original_read((operations, current) => {
-    start
-    .require_current(
-      self.host.journal,
-      self.request,
-      current,
-      reads=Some(operations.reads),
-      observe_fresh_run~,
-    )
-    .map_err(issue => Start(issue))
-  }, source~)
+  self.in_original_read(
+    (operations, current) => {
+      start
+      .require_current(
+        self.host.journal,
+        self.request,
+        current,
+        reads=Some(operations.reads),
+        observe_fresh_run~,
+      )
+      .map_err(issue => Start(issue))
+    },
+    source~,
+  )
 }
 
 ///|
@@ -400,35 +403,38 @@ fn NativeLocalValuesOriginalAccess::admit_resumed_model_values_start(
     store.matches_original_operation(original) else {
     return Err(Start(NeedsOriginalReconciliation))
   }
-  self.in_original_read((operations, current) => {
-    let at = clock()
-    let capture = self.operation.receiver.capture
-    capture
-    .prepare_model_entry_construction(Some(4096), nodes=8, depth=2)
-    .map_err(issue => {
-      NativeClientValuesWorkIssue::OriginalOperation(
-        None,
-        StoreOperationCapture(issue),
-      )
-    })
-    .bind(_ => {
-      run_observation_store_binding(store, namespace_id).map_err(issue => {
-        NativeClientValuesWorkIssue::Journal(issue)
+  self.in_original_read(
+    (operations, current) => {
+      let at = clock()
+      let capture = self.operation.receiver.capture
+      capture
+      .prepare_model_entry_construction(Some(4096), nodes=8, depth=2)
+      .map_err(issue => {
+        NativeClientValuesWorkIssue::OriginalOperation(
+          None,
+          StoreOperationCapture(issue),
+        )
       })
-    })
-    .bind(binding => {
-      self.host.journal
-      .require_resumed_model_work_run(
-        claim,
-        binding,
-        operations.reads,
-        current,
-        at,
-      )
-      .map_err(issue => NativeClientValuesWorkIssue::Journal(issue))
-      .map(_ => { journal: self.host.journal, claim, binding, clock, })
-    })
-  }, source~)
+      .bind(_ => {
+        run_observation_store_binding(store, namespace_id).map_err(issue => {
+          NativeClientValuesWorkIssue::Journal(issue)
+        })
+      })
+      .bind(binding => {
+        self.host.journal
+        .require_resumed_model_work_run(
+          claim,
+          binding,
+          operations.reads,
+          current,
+          at,
+        )
+        .map_err(issue => NativeClientValuesWorkIssue::Journal(issue))
+        .map(_ => { journal: self.host.journal, claim, binding, clock, })
+      })
+    },
+    source~,
+  )
 }
 
 ///|
@@ -437,18 +443,21 @@ fn NativeLocalValuesOriginalAccess::require_resumed_values_current(
   start : NativeResumedValuesStart,
   source~ : NativeLocalWorkSourceOriginal = SourceFree,
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
-  self.in_original_read((operations, current) => {
-    let at = (start.clock)()
-    self.host.journal
-    .require_resumed_model_work_run(
-      start.claim,
-      start.binding,
-      operations.reads,
-      current,
-      at,
-    )
-    .map_err(issue => NativeClientValuesWorkIssue::Journal(issue))
-  }, source~)
+  self.in_original_read(
+    (operations, current) => {
+      let at = (start.clock)()
+      self.host.journal
+      .require_resumed_model_work_run(
+        start.claim,
+        start.binding,
+        operations.reads,
+        current,
+        at,
+      )
+      .map_err(issue => NativeClientValuesWorkIssue::Journal(issue))
+    },
+    source~,
+  )
 }
 
 ///|
@@ -459,8 +468,10 @@ fn NativeLocalValuesOriginalAccess::require_work_current(
   observe_fresh_run~ : Bool = false,
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
   match start {
-    FirstValuesStart(start) => self.require_start_current(start, source~, observe_fresh_run~)
-    ResumedModelValuesStart(start) => self.require_resumed_values_current(start, source~)
+    FirstValuesStart(start) =>
+      self.require_start_current(start, source~, observe_fresh_run~)
+    ResumedModelValuesStart(start) =>
+      self.require_resumed_values_current(start, source~)
   }
 }
 

@@ -253,7 +253,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     Err(message) => stop(message)
   }
   business.active = false
-  let published = capture.publish_completed_original_model_values(
+  let published = capture.publish_completed_original_model(
     operation,
     publisher,
     selected.reference(),

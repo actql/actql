@@ -292,10 +292,16 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
     let evidence = match (captured, self.source) {
       (Some(captured), _) => {
         let facts = @rows.row_input_acquisition_facts(acquisition)
-        let original = match @rows.issue_row_input_source_evidence(
-          acquisition, captured, identity, logical, scope,
-          facts.source_data_policy_cid, completed,
-        ) {
+        let original = match
+          @rows.issue_row_input_source_evidence(
+            acquisition,
+            captured,
+            identity,
+            logical,
+            scope,
+            facts.source_data_policy_cid,
+            completed,
+          ) {
           Err(issue) => return Err(SourceEvidence(issue))
           Ok(value) => value
         }
@@ -306,10 +312,16 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
         let snapshot = snapshots[index]
         // The approved original already attests this physical receipt. A
         // recomputed logical binds the restored rows to that same receipt.
-        guard @publication.run_evidence_value_json(logical) == snapshot.input_logical &&
+        guard @publication.run_evidence_value_json(logical) ==
+          snapshot.input_logical &&
           @publication.admit_run_evidence_value(
-            "source_evidence", snapshot.source_evidence, max_wire_bytes, max_nodes, 64,
-          ) is Ok(evidence) else {
+            "source_evidence",
+            snapshot.source_evidence,
+            max_wire_bytes,
+            max_nodes,
+            64,
+          )
+          is Ok(evidence) else {
           return Err(FileWorkSourceBinding)
         }
         evidence
@@ -435,7 +447,8 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
     RestoredWhole(restored, _) => {
       let inputs = Array(capacity=restored.length())
       for capture in restored {
-        guard @local.accounted_client_source_capture_input(capture) is Some(input) else {
+        guard @local.accounted_client_source_capture_input(capture)
+          is Some(input) else {
           return Err(SourceBindingMismatch)
         }
         inputs.push(input)

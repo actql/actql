@@ -960,8 +960,7 @@ fn NativeLocalAdoptedModelHostAnswer::commit_registered_model_answer(
                         fund(bytes, nodes, depth) is Ok(_)
                       },
                       () => reviewer.installed.current(),
-                    )
-                    .to_option()
+                    ).to_option()
                   },
                 ) {
                 Ok(value) => value

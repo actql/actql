@@ -1,8 +1,8 @@
 ///|
 type InstalledLocalModelDrive = async (() -> Double, async () -> Bool noraise) -> Result[
-  @installed_host.NativeClientValuesWork,
-  @installed_host.NativeClientValuesWorkFailure,
-]? noraise
+  @installed_host.NativeCompletedOriginalModelWork,
+  InstalledLocalSubmissionIssue,
+] noraise
 
 ///|
 priv struct InstalledLocalModelOwnership {

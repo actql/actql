@@ -43,12 +43,7 @@ fn NativeClientMockModelWork::save_original_model_waiting(
 ] {
   self
   .commit_model_waiting_in_original_read(
-    submitted,
-    store,
-    control_connection,
-    authorities,
-    installed_limits,
-    installed_binding,
+    submitted, store, control_connection, authorities, installed_limits, installed_binding,
     source_captures,
   )
   .map_err(issue => WaitingWrite(issue))
