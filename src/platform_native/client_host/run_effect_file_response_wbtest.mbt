@@ -413,12 +413,13 @@ fn file_receipt_fixture_work(
   assert_true(saved_response.protocol is @host.FileOriginal(_))
   if binding_case == 3 {
     assert_true(calls.contains("construct"))
-    for
-      table in [
-        "client_effect_custody", "client_effect_response_meta", "client_effect_response_bytes",
-        "client_effect_row_receipt",
-      ] {
+    for table in ["client_effect_custody", "client_effect_row_receipt"] {
       assert_true(calls.any(value => value.has_prefix("read:" + table + ":")))
+    }
+    for table in ["client_effect_response_meta", "client_effect_response_bytes"] {
+      assert_true(
+        calls.any(value => value.has_prefix("read-bounded:" + table + ":")),
+      )
     }
     assert_true(
       calls.any(value => value.has_prefix("insert:client_effect_response_meta:")),
