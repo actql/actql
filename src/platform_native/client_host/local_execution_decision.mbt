@@ -92,8 +92,16 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
                     return Err(CustodyLost)
                   }
                   if observed_run.val is Some((prior, original)) {
-                    guard row.revision >
-                      @host.client_retained_run_journal_row(prior).revision &&
+                    let previous = @host.client_retained_run_journal_row(prior)
+                    // Recording a task decision does not advance Run control.
+                    // The next task can use that same checked claim and row.
+                    guard (
+                        row.revision > previous.revision ||
+                        (
+                          row.revision == previous.revision &&
+                          row.body == previous.body
+                        )
+                      ) &&
                       original == record.run_observation_originals else {
                       return Err(CustodyLost)
                     }
