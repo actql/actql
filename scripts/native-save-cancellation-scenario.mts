@@ -1189,8 +1189,9 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
       "SELECT namespace FROM actql_records WHERE namespace IN ('client_cancellable_save','publication_payload','public_index')",
     ).all();
     try {
-      const phase = {['whole-file']: 'ACTQL_NATIVE_WHOLE_FILE_COMPUTE', ['whole-set']: 'ACTQL_NATIVE_WHOLE_SET_COMPUTE',
-        export: 'ACTQL_NATIVE_FILE_EXPORT_BUILT', acquisition: 'ACTQL_NATIVE_FILE_ACQUISITION_PROGRESS'}[caseName];
+      const phase = caseName === 'export' ? 'ACTQL_NATIVE_FILE_EXPORT_BUILT'
+        : caseName === 'acquisition' ? 'ACTQL_NATIVE_FILE_ACQUISITION_PROGRESS'
+        : 'ACTQL_NATIVE_WHOLE_SET_COMPUTE';
       const deadline = Date.now() + 30_000;
       while (child.child.exitCode === null && child.child.signalCode === null &&
           !child.stderrText().includes(phase + '\n') && Date.now() < deadline) await pause(2);
