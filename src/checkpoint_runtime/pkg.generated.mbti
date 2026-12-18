@@ -18,6 +18,8 @@ pub fn admit_checkpoint_resolution(SealedCheckpoint, String, String?, HostAuthen
 
 pub fn admit_checkpoint_wire(String, WireLimits) -> Result[SealedCheckpoint, CheckpointIssue]
 
+pub fn admit_expired_checkpoint_review_marker_id(Bytes) -> String?
+
 pub fn admit_immediate_resolution(CheckpointRequest, String, String?, HostAuthentication, Array[ReviewerAuthority], String, WireLimits, model_binding? : ModelCheckpointBinding) -> Result[ImmediateAdmittedResolution, ResolutionIssue]
 
 pub fn admit_model_original_evidence(String, String) -> @run_publication.RunEvidenceValue raise ModelOriginalFailure

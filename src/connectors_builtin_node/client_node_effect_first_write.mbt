@@ -1302,22 +1302,6 @@ pub fn client_read_node_checkpoint_page(
 }
 
 ///|
-fn node_checkpoint_review_parts(plaintext : Bytes) -> (String, BytesView)? {
-  let delimiter = for index in 0..<plaintext.length().min(513) {
-    if plaintext[index] == b'\n' {
-      break Some(index)
-    }
-  } nobreak {
-    None
-  }
-  guard delimiter is Some(split) && split > 0 else { return None }
-  let checkpoint_id = @utf8.decode(plaintext[0:split]) catch {
-    _ => return None
-  }
-  Some((checkpoint_id, plaintext[split + 1:]))
-}
-
-///|
 /// Read the exact Review named by the standard Checkpoint. The same loan
 /// selects the Checkpoint before returning authenticated bytes to the reader.
 #export_name("clientReadNodeCheckpointReview")
@@ -1403,7 +1387,7 @@ pub fn client_read_node_checkpoint_review(
       }
       Err(_) => return Err(unavailable)
     }
-    guard node_checkpoint_review_parts(plaintext)
+    guard @publication_host.client_checkpoint_review_parts(plaintext)
       is Some((checkpoint_id, bytes)) else {
       return Err(unavailable)
     }

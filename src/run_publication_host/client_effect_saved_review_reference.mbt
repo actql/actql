@@ -200,6 +200,24 @@ pub fn client_checkpoint_review_body(
 }
 
 ///|
+pub fn client_checkpoint_review_parts(
+  plaintext : Bytes,
+) -> (String, BytesView)? {
+  let delimiter = for index in 0..<plaintext.length().min(513) {
+    if plaintext[index] == b'\n' {
+      break Some(index)
+    }
+  } nobreak {
+    None
+  }
+  guard delimiter is Some(split) && split > 0 else { return None }
+  let checkpoint_id = @utf8.decode(plaintext[0:split]) catch {
+    _ => return None
+  }
+  Some((checkpoint_id, plaintext[split + 1:]))
+}
+
+///|
 /// Target Review evidence has the existing raw-wire SHA, unlike the sealed
 /// Effect preview Review. The private Checkpoint locator prefix is identical.
 pub fn client_effect_target_checkpoint_review_body(

@@ -421,7 +421,8 @@ fn read_node_model_checkpoint_input(
       storage.fund,
     )
     is Ok(Some(plaintext)) &&
-    node_checkpoint_review_parts(plaintext) is Some((held_id, review)) &&
+    @publication_host.client_checkpoint_review_parts(plaintext)
+    is Some((held_id, review)) &&
     held_id == artifact.checkpoint.checkpoint_id &&
     read_node_model_checkpoint_continuation(rows, artifact, access, storage, at)
     is Ok(original) &&

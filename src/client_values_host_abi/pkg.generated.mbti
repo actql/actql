@@ -66,6 +66,8 @@ pub fn client_installed_local_attach(InstalledLocalSdkLease, String) -> Result[S
 
 pub fn client_installed_local_check(InstalledLocalSdkLease, InstalledLocalCheckRequest) -> Result[String, String]
 
+pub fn client_installed_local_checkpoint_review(InstalledLocalSdkLease, String, Int32, Double) -> Result[String, String]
+
 pub fn client_installed_local_connect(InstalledLocalSdkLease, String, Double) -> Result[String, InstalledLocalRuntimeIssue]
 
 pub fn client_installed_local_delivery_attempt(InstalledLocalSdkLease, String, Double) -> Result[String, InstalledLocalRuntimeIssue]

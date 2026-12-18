@@ -76,15 +76,7 @@ fn node_expired_checkpoint_review_id(
     marker.revision == 0L else {
     return None
   }
-  let wire = @utf8.decode_lossy(marker.body)
-  guard wire.has_prefix("expired\n") else { return None }
-  let checkpoint_id = wire[8:].to_owned()
-  guard checkpoint_id.length() > 0 &&
-    !checkpoint_id.contains("\n") &&
-    @utf8.encode("expired\n" + checkpoint_id) == marker.body else {
-    return None
-  }
-  Some(checkpoint_id)
+  @checkpoint.admit_expired_checkpoint_review_marker_id(marker.body)
 }
 
 ///|

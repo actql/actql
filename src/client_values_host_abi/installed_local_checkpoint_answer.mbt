@@ -187,6 +187,41 @@ pub fn client_lookup_installed_local_checkpoint(
 }
 
 ///|
+#export_name("clientInstalledLocalCheckpointReview")
+pub fn client_installed_local_checkpoint_review(
+  lease : InstalledLocalSdkLease,
+  checkpoint_cid : String,
+  max_bytes : Int32,
+  now : Double,
+) -> Result[String, String] {
+  with_installed_local_checkpoint_work(lease, (original, work, journal, runtime) => {
+    let policy = match journal.bind_adopted_sdk_run_policy_in_original_read() {
+      Ok(value) => value
+      Err(issue) => return Err(Adoption(issue))
+    }
+    guard policy.sdk_publication_store() is Some(installation) else {
+      return Err(Adoption(CustodyLost))
+    }
+    let (principal, connection) = policy.subjects()
+    work.with_store(original, runtime, journal, installation, store => {
+      Ok(
+        journal.read_model_checkpoint_public_review_in_original_read(
+          principal,
+          connection,
+          installation.namespace_id,
+          checkpoint_cid,
+          store,
+          max_bytes,
+          now,
+        ),
+      )
+    })
+  })
+  .map_err(_ => "CheckpointReviewUnavailable")
+  .bind(review => review)
+}
+
+///|
 fn[T] with_installed_local_checkpoint_work(
   lease : InstalledLocalSdkLease,
   perform : (

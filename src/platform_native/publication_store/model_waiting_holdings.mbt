@@ -19,14 +19,20 @@ fn ModelWaitingHolding::original(
         "continuation_record",
         artifact.checkpoint.continuation_state_cid,
       )
-    WaitingReview =>
-      (
-        { namespace_name: "effect_review_custody", key: id, },
-        "effect-review:" + id,
-        "review_projection",
-        id,
-      )
+    WaitingReview => checkpoint_review_holding_original(id)
   }
+}
+
+///|
+fn checkpoint_review_holding_original(
+  checkpoint_cid : String,
+) -> (@run_host.ClientJournalPhysicalKey, String, String, String) {
+  (
+    { namespace_name: "effect_review_custody", key: checkpoint_cid, },
+    "effect-review:" + checkpoint_cid,
+    "review_projection",
+    checkpoint_cid,
+  )
 }
 
 ///|
@@ -121,14 +127,13 @@ pub fn Store::stage_model_waiting_holdings_in_journal_write(
 ///|
 fn read_model_waiting_holding(
   rows : @sqlite.NativeStoreRead,
-  holding : ModelWaitingHolding,
-  artifact : @checkpoint.SealedCheckpoint,
+  original : (@run_host.ClientJournalPhysicalKey, String, String, String),
   crypto : @signature.Library,
   key : Bytes,
   maximum : Int64,
   fund : (Int64) -> Bool,
 ) -> Result[(@sqlite.NativeJournalValue, Bytes), NativePublicationStoreIssue] {
-  let (target, reservation, role, cid) = holding.original(artifact)
+  let (target, reservation, role, cid) = original
   let header = match
     rows.observe_body_extent(target.namespace_name, target.key) {
     Ok(value) => value
@@ -159,6 +164,60 @@ fn read_model_waiting_holding(
 }
 
 ///|
+fn Store::model_waiting_holding_extent(self : Self) -> Int64 {
+  @publication.private_evidence_record_bytes(@publication.EvidenceLeaf.limit())
+  .unwrap()
+  .min(self.max_record_bytes)
+  .to_int64()
+}
+
+///|
+/// Open the exact review envelope from the borrowed Store snapshot. Its
+/// Checkpoint locator and bytes must still be checked by the original Host.
+pub fn NativePublicationRead::read_checkpoint_review_holding(
+  self : Self,
+  checkpoint_cid : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (Int64) -> Bool,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  guard self.live &&
+    @publication.private_evidence_aad("review_projection", checkpoint_cid)
+    is Some(_) else {
+    return Err(InvalidConfiguration)
+  }
+  read_model_waiting_holding(
+    self.rows,
+    checkpoint_review_holding_original(checkpoint_cid),
+    crypto,
+    key,
+    self.store.model_waiting_holding_extent(),
+    fund,
+  ).map(value => value.1)
+}
+
+///|
+pub fn NativePublicationRead::read_model_checkpoint_continuation(
+  self : Self,
+  artifact : @checkpoint.SealedCheckpoint,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (Int64) -> Bool,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  guard self.live && artifact.checkpoint.kind == @checkpoint.ModelInvocation else {
+    return Err(InvalidConfiguration)
+  }
+  read_model_waiting_holding(
+    self.rows,
+    WaitingContinuation.original(artifact),
+    crypto,
+    key,
+    self.store.model_waiting_holding_extent(),
+    fund,
+  ).map(value => value.1)
+}
+
+///|
 fn Store::read_model_waiting_originals(
   self : Self,
   rows : @sqlite.NativeStoreRead,
@@ -173,16 +232,10 @@ fn Store::read_model_waiting_originals(
   guard artifact.checkpoint.kind == @checkpoint.ModelInvocation else {
     return Err(InvalidConfiguration)
   }
-  let maximum = @publication.private_evidence_record_bytes(
-      @publication.EvidenceLeaf.limit(),
-    )
-    .unwrap()
-    .min(self.max_record_bytes)
-    .to_int64()
+  let maximum = self.model_waiting_holding_extent()
   read_model_waiting_holding(
     rows,
-    WaitingContinuation,
-    artifact,
+    WaitingContinuation.original(artifact),
     crypto,
     key,
     maximum,
@@ -191,8 +244,7 @@ fn Store::read_model_waiting_originals(
     let (_, continuation) = value
     read_model_waiting_holding(
       rows,
-      WaitingReview,
-      artifact,
+      WaitingReview.original(artifact),
       crypto,
       key,
       maximum,

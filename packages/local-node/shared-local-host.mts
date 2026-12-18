@@ -33,6 +33,8 @@ type HostPort = {
   clientInstalledLocalInspect(lease: unknown, request: string): MoonResult<string, string>;
   clientInstalledLocalRunPlan(lease: unknown, request: string): MoonResult<string, string>;
   clientLookupInstalledLocalCheckpoint(lease: unknown, checkpointId: string, now: number): MoonResult<string>;
+  clientInstalledLocalCheckpointReview(lease: unknown, checkpointCid: string,
+    maxBytes: number, now: number): MoonResult<string, string>;
   clientInstalledLocalResolve(lease: unknown, items: readonly WireResolveItem[], now: () => number,
     yieldTurn: () => Promise<boolean>): MoonResult<string, string>;
   clientInstalledLocalReconcile(lease: unknown, request: string, now: () => number,
@@ -155,6 +157,13 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           signal?.throwIfAborted();
           const reply = host.clientLookupInstalledLocalCheckpoint(lease, request.checkpointId, Date.now());
           return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
+        }
+        if (operation === 'checkpoint-review' && 'checkpointCid' in request && 'maxBytes' in request) {
+          signal?.throwIfAborted();
+          const reply = host.clientInstalledLocalCheckpointReview(lease, request.checkpointCid, request.maxBytes,
+            Date.now());
+          if (reply.$tag === 0) throw new ClientError(reply._0);
+          return JSON.parse(reply._0);
         }
         if (operation === 'resolve' && 'items' in request) {
           signal?.throwIfAborted();

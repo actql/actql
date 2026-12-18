@@ -657,6 +657,8 @@ pub fn client_checkpoint_resume_row_body(@checkpoint_runtime.ResumeIntentView) -
 
 pub fn client_checkpoint_review_body(@checkpoint_runtime.SealedCheckpoint, @run_publication.RunEvidenceValue, Int32, (Int32) -> Bool) -> Result[Bytes, ClientCheckpointJournalIssue]
 
+pub fn client_checkpoint_review_parts(Bytes) -> (String, BytesView)?
+
 pub fn client_checkpoint_waiting_projection(ClientCheckpointJournalRecord) -> (String, String, @checkpoint_runtime.RunStateView)
 
 pub fn client_combined_debug_deadline_point(ClientLocalSavedRunOriginal) -> ClientJournalPhysicalBodyTarget

@@ -1018,3 +1018,25 @@ pub fn Store::stage_model_waiting_holdings_in_journal_write(
 ] {
   Err(UnsupportedTarget)
 }
+
+///|
+pub fn NativePublicationRead::read_checkpoint_review_holding(
+  _self : Self,
+  _checkpoint_cid : String,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (Int64) -> Bool,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NativePublicationRead::read_model_checkpoint_continuation(
+  _self : Self,
+  _artifact : @checkpoint.SealedCheckpoint,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (Int64) -> Bool,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
