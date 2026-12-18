@@ -111,10 +111,14 @@ export function prepareSharedRegisteredSdkCall(input: Readonly<{
       if (cleanupSdkPreparation(handle)) return true;
       // Cancelling the intercepted fetch wakes the same SDK operation. Keep
       // its owner pending if the project's deadline expires before that ACK.
-      const deadline = setTimeout(changed, timeoutMs);
+      let expired = false;
+      const deadline = setTimeout(() => {expired = true; changed();}, timeoutMs);
       try {
-        await next();
-        return cleanupSdkPreparation(handle);
+        while (!expired) {
+          await next();
+          if (cleanupSdkPreparation(handle)) return true;
+        }
+        return false;
       } finally {
         clearTimeout(deadline);
       }
