@@ -83,8 +83,9 @@ try {
       ? await client.startSource(await readFile(input, 'utf8'), {format: 'json', submissionRef})
       : await client.attach(observed.admission.ref);
     assert.deepEqual(execution.ref, observed.admission.ref);
-    assert.equal((await execution.status()).status, 'failed');
-    console.log(JSON.stringify(execution.ref));
+    const state = await execution.status();
+    assert.equal(state.status, 'failed');
+    console.log(JSON.stringify({ref: execution.ref, runId: state.run_id}));
   } else {
     const ref = JSON.parse(await readFile(reference, 'utf8'));
     const execution = await client.attach(ref);
@@ -390,30 +391,30 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = fals
   for (const path of sourceFiles.slice(0, -1)) await rename(path, path + '.withheld');
   const observed = sdkCall('failed-run-status');
   assert.notEqual(observed.pid, submitPid);
-  const ref: RunReference = JSON.parse(observed.stdout);
-  assert.match(ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
+  const originalStatus: {ref: RunReference; runId: string} = JSON.parse(observed.stdout);
+  assert.match(originalStatus.ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
+  assert.equal(typeof originalStatus.runId, 'string');
   function failedOriginal() {
     const database = new DatabaseSync(journal, {readOnly: true});
     try {
-      const records = database.prepare('SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = ?');
+      const records = database.prepare(`SELECT record_key, revision, CAST(body AS TEXT) AS wire
+        FROM actql_records WHERE namespace = ?`);
       assert.equal(records.all('public_index').length, 0);
       assert.equal(records.all('committed_result').length, 0);
       const runs = records.all('client_runs');
       assert.equal(runs.length, 1);
-      const run = String(runs[0].wire);
-      assert.equal(JSON.parse(run).physical_start_claimed, true);
+      assert.equal(JSON.parse(String(runs[0].wire)).physical_start_claimed, true);
       const submissions = records.all('client_submitted_intents');
       assert.equal(submissions.length, 1);
-      const submission = String(submissions[0].wire);
-      assert.equal(JSON.parse(submission).phase, 'ready');
-      return {run, submission};
+      assert.equal(JSON.parse(String(submissions[0].wire)).phase, 'ready');
+      return {run: runs[0], submission: submissions[0]};
     } finally { database.close(); }
   }
   const original = failedOriginal();
   for (const path of sourceFiles) await rename(path + '.withheld', path);
   const replayed = sdkCall('resubmit-failed');
   assert.notEqual(replayed.pid, observed.pid);
-  assert.deepEqual(JSON.parse(replayed.stdout), ref);
+  assert.deepEqual(JSON.parse(replayed.stdout), originalStatus);
   assert.deepEqual(failedOriginal(), original);
   const cliReplay = cliCall('cli-resubmit-failed', ['run', '--format', 'json', '--json',
     '--program-file', basename(program), '--submission-ref-file', basename(submission),
@@ -421,8 +422,7 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = fals
   assert.notEqual(cliReplay.pid, submitPid);
   assert.notEqual(cliReplay.pid, replayed.pid);
   const recovered = JSON.parse(cliReplay.stdout);
-  const originalState = JSON.parse(JSON.parse(original.run).state);
-  assert.equal(recovered.run_id, originalState.run_id);
+  assert.equal(recovered.run_id, originalStatus.runId);
   assert.equal(recovered.status, 'failed');
   assert.deepEqual(failedOriginal(), original);
 }
