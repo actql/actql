@@ -59,8 +59,10 @@ fn local_adoption_configuration_count_supported(
         return false
       }
       for index, model in models {
+        guard model.files is PortableModelFiles(current) else { continue }
         for prior in 0..<index {
-          if models[prior].files.setting == model.files.setting {
+          if models[prior].files is PortableModelFiles(original) &&
+            original.setting == current.setting {
             return false
           }
         }
@@ -183,19 +185,32 @@ fn read_model_configuration_selection(
   crypto : @crypto.Library,
   prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
   loaded : Array[NativeLocalSelectedFile],
+  project : NativeLocalRegisteredModelProject?,
 ) -> Result[Array[String], NativeLocalAdoptionIssue] {
   let selected = Array(
     capacity=@host.client_local_model_configuration_file_limit(1),
   )
-  for
-    file in [
-      Some(model.files.setting),
-      Some(model.files.installation_revision),
-      Some(model.files.configuration_contract),
-      Some(model.files.response_profile),
-      model.execution,
-      model.policy,
-    ] {
+  let files = match model.files {
+    PortableModelFiles(files) =>
+      [
+        Some(files.setting),
+        Some(files.installation_revision),
+        Some(files.configuration_contract),
+        Some(files.response_profile),
+        model.execution,
+        model.policy,
+      ]
+    RegisteredModelFiles(profile, task) => {
+      guard model.execution is Some(_) &&
+        model.policy is Some(_) &&
+        project.bind(value => value.registered_task_file(task))
+        is Some(task_file) else {
+        return Err(InvalidInput)
+      }
+      [Some(profile), model.execution, model.policy, Some(task_file)]
+    }
+  }
+  for file in files {
     if file is Some(name) {
       if name == "host.json" || !names.contains(name) || selected.contains(name) {
         return Err(InvalidInput)
@@ -203,38 +218,40 @@ fn read_model_configuration_selection(
       selected.push(name)
     }
   }
-  let setting = match
-    read_model_configuration_locator(
-      source,
-      model.files.setting,
-      crypto,
-      prepare,
-      loaded,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  if model.files is PortableModelFiles(files) {
+    let setting = match
+      read_model_configuration_locator(
+        source,
+        files.setting,
+        crypto,
+        prepare,
+        loaded,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    if !prepare_model_configuration_locators(
+        setting,
+        { max_bytes: 8192, max_nodes: 16, max_depth: 4, max_members: 16, },
+        prepare,
+      ) {
+      return Err(ConfigurationLimit)
+    }
+    let original = match
+      local_preparation_installation_selection(setting.body) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    // Portable credential bytes stay outside the authenticated file inventory.
+    if original.credential_file == account_name ||
+      names.contains(original.credential_file) ||
+      selected.contains(original.provider_file) ||
+      original.provider_file == "host.json" ||
+      !names.contains(original.provider_file) {
+      return Err(InvalidInput)
+    }
+    selected.push(original.provider_file)
   }
-  if !prepare_model_configuration_locators(
-      setting,
-      { max_bytes: 8192, max_nodes: 16, max_depth: 4, max_members: 16, },
-      prepare,
-    ) {
-    return Err(ConfigurationLimit)
-  }
-  let original = match local_preparation_installation_selection(setting.body) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  // Resolve the credential locator before reading any other selected file.
-  // The credential file is never incorporated into authenticated settings.
-  if original.credential_file == account_name ||
-    names.contains(original.credential_file) ||
-    selected.contains(original.provider_file) ||
-    original.provider_file == "host.json" ||
-    !names.contains(original.provider_file) {
-    return Err(InvalidInput)
-  }
-  selected.push(original.provider_file)
   if model.policy is Some(name) {
     let file = match
       read_model_configuration_locator(source, name, crypto, prepare, loaded) {
@@ -258,6 +275,40 @@ fn read_model_configuration_selection(
     }
   }
   Ok(selected)
+}
+
+///|
+fn prepare_registered_model_configuration_project(
+  source : @filesystem.Root,
+  names : Array[String],
+  crypto : @crypto.Library,
+  prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
+  loaded : Array[NativeLocalSelectedFile],
+) -> Result[NativeLocalRegisteredModelProject, NativeLocalAdoptionIssue] {
+  let fund = (retained, execution) => {
+    prepare({
+      retained: {
+        ..local_account_construction_zero,
+        owned_wire_bytes: retained,
+      },
+      execution: {
+        ..local_account_construction_zero,
+        owned_wire_bytes: execution,
+      },
+    })
+  }
+  read_native_registered_model_project(
+    name => {
+      guard name != "host.json" && names.contains(name) else {
+        return Err(InvalidInput)
+      }
+      read_model_configuration_locator(source, name, crypto, prepare, loaded).bind(file => {
+          registered_project_text(file.body, fund)
+        },
+      )
+    },
+    fund,
+  )
 }
 
 ///|
@@ -435,8 +486,10 @@ fn select_native_local_configuration(
       return Err(InvalidInput)
     }
   }
+  let has_registered = model_configurations is Some(models) &&
+    models.any(model => model.files is RegisteredModelFiles(_, _))
   let loaded = model_configurations.map(models => {
-    Array(capacity=2 * models.length())
+    Array(capacity=2 * models.length() + (if has_registered { 2 } else { 0 }))
   })
   let http_files = match (model_configurations, loaded, file_construction) {
     (None, None, _) => []
@@ -447,10 +500,25 @@ fn select_native_local_configuration(
           @host.client_local_model_configuration_file_limit(models.length()),
         ),
       )
+      let registered_project = if has_registered {
+        match
+          prepare_registered_model_configuration_project(
+            source, names, crypto, prepare, loaded,
+          ) {
+          Ok(value) => {
+            selected.push(NATIVE_REGISTERED_MODEL_PROJECT_FILE)
+            selected.push(value.registry_file)
+            Some(value)
+          }
+          Err(issue) => return Err(issue)
+        }
+      } else {
+        None
+      }
       for model in models {
         match
           read_model_configuration_selection(
-            source, names, account_name, model, crypto, prepare, loaded,
+            source, names, account_name, model, crypto, prepare, loaded, registered_project,
           ) {
           Err(issue) => return Err(issue)
           Ok(files) =>

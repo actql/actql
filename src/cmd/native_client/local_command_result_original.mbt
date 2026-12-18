@@ -453,6 +453,7 @@ fn local_sdk_product_host_settings(
     reviewer_file: None,
     initial_host_signing: None,
     model_http_installations: None,
+    model_registered_sdk_installations: None,
     model_authorization_file: None,
     effect_http_installation: None,
   }

@@ -142,12 +142,12 @@ test "adoption inventory counts distinct Providers and rejects duplicate physica
   ) -> NativeLocalModelConfigurationSelection {
     {
       provider_id: provider,
-      files: {
+      files: PortableModelFiles({
         setting,
         installation_revision: "revision.json",
         configuration_contract: "contract.json",
         response_profile: "profile.json",
-      },
+      }),
       execution: None,
       policy: None,
       limits: { max_bytes: 8192, max_nodes: 16, max_depth: 4, max_members: 16, },

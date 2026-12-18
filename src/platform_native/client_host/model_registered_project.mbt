@@ -3,6 +3,7 @@
 /// Project. The retained Journal Read still owns currentness and authorization.
 pub struct NativeLocalRegisteredModelProject {
   priv registry : @host.ClientProjectModelRegistry
+  priv registry_file : String
 }
 
 ///|
@@ -27,22 +28,50 @@ fn registered_project_installation_file(locator : String) -> String? {
 }
 
 ///|
-fn NativeLocalJournalCapture::read_registered_project_text(
-  self : Self,
-  path : String,
+const NATIVE_REGISTERED_MODEL_PROJECT_FILE = "actql.config.json"
+
+///|
+fn registered_project_text(
+  body : Bytes,
+  fund : (Int64, Int64) -> Bool,
 ) -> Result[String, NativeLocalAdoptionIssue] {
-  guard registered_project_installation_file(path) is Some(file) else {
-    return Err(CustodyLost)
-  }
-  self
-  .selected_configuration_in_original_read(file)
-  .bind(body => {
-    let text = body.length().to_int64() * 2L
-    guard self.fund_saved_result_read_metadata(text, text) else {
+  let text = body.length().to_int64() * 2L
+  guard fund(text, text) else { return Err(ConfigurationLimit) }
+  let wire = @utf8.decode(body) catch { _ => return Err(Encoding) }
+  Ok(wire)
+}
+
+///|
+fn read_native_registered_model_project(
+  read : (String) -> Result[String, NativeLocalAdoptionIssue],
+  fund : (Int64, Int64) -> Bool,
+) -> Result[NativeLocalRegisteredModelProject, NativeLocalAdoptionIssue] {
+  read(NATIVE_REGISTERED_MODEL_PROJECT_FILE).bind(wire => {
+    let parse = @host.client_project_model_environment_read_inventory(wire).bind(
+      @execution.preparation_representation_cost,
+    )
+    guard parse is Some(bytes) && fund(bytes, bytes) else {
       return Err(ConfigurationLimit)
     }
-    let wire = @utf8.decode(body) catch { _ => return Err(Encoding) }
-    Ok(wire)
+    guard @host.admit_client_project_configuration(wire) is Ok(project) &&
+      project.model_tasks_file().bind(registered_project_installation_file)
+      is Some(registry_file) else {
+      return Err(CustodyLost)
+    }
+    read(registry_file).bind(body => {
+      @host.admit_funded_client_project_model_registry(
+        body,
+        units => {
+          guard @execution.preparation_representation_cost(units)
+            is Some(amount) &&
+            fund(amount, amount) else {
+            return Err(ConfigurationLimit)
+          }
+          Ok(())
+        },
+        _ => CustodyLost,
+      ).map(registry => { registry, registry_file, })
+    })
   })
 }
 
@@ -50,37 +79,31 @@ fn NativeLocalJournalCapture::read_registered_project_text(
 pub fn NativeLocalJournalCapture::read_registered_model_project_in_original_read(
   self : Self,
 ) -> Result[NativeLocalRegisteredModelProject, NativeLocalAdoptionIssue] {
-  self
-  .read_registered_project_text("actql.config.json")
-  .bind(wire => {
-    let parse = @host.client_project_model_environment_read_inventory(wire).bind(
-      @execution.preparation_representation_cost,
-    )
-    guard parse is Some(bytes) &&
-      self.fund_saved_result_read_metadata(bytes, bytes) else {
-      return Err(ConfigurationLimit)
+  let fund = (retained, execution) => {
+    self.fund_saved_result_read_metadata(retained, execution)
+  }
+  read_native_registered_model_project(
+    name => {
+      self
+      .selected_configuration_in_original_read(name)
+      .bind(body => registered_project_text(body, fund))
+    },
+    fund,
+  )
+}
+
+///|
+fn NativeLocalRegisteredModelProject::registered_task_file(
+  self : Self,
+  name : String,
+) -> String? {
+  for index in 0..<self.registry.task_count() {
+    if self.registry.task_at(index) is Some((original, file)) &&
+      original == name {
+      return registered_project_installation_file(file)
     }
-    guard @host.admit_client_project_configuration(wire) is Ok(project) &&
-      project.model_tasks_file() is Some(path) else {
-      return Err(CustodyLost)
-    }
-    self
-    .read_registered_project_text(path)
-    .bind(registry => {
-      @host.admit_funded_client_project_model_registry(
-        registry,
-        units => {
-          guard @execution.preparation_representation_cost(units)
-            is Some(amount) &&
-            self.fund_saved_result_read_metadata(amount, amount) else {
-            return Err(ConfigurationLimit)
-          }
-          Ok(())
-        },
-        _ => CustodyLost,
-      ).map(registry => { registry, })
-    })
-  })
+  }
+  None
 }
 
 ///|
@@ -91,16 +114,16 @@ pub fn NativeLocalRegisteredModelProject::select_task_in_original_read(
   limits : @environment.ModelTaskLimits,
 ) -> Result[NativeLocalRegisteredProjectTask, NativeLocalAdoptionIssue] {
   let registry = self.registry
-  let mut path = None
-  for index in 0..<registry.task_count() {
-    if registry.task_at(index) is Some((original, file)) && original == name {
-      path = Some(file)
-      break
-    }
+  guard self.registered_task_file(name) is Some(path) else {
+    return Err(CustodyLost)
   }
-  guard path is Some(path) else { return Err(CustodyLost) }
   capture
-  .read_registered_project_text(path)
+  .selected_configuration_in_original_read(path)
+  .bind(body => {
+    registered_project_text(body, (retained, execution) => {
+      capture.fund_saved_result_read_metadata(retained, execution)
+    })
+  })
   .bind(wire => {
     let format = if path.has_suffix(".json") { "json" } else { "yaml" }
     guard @environment.public_model_task_document_construction_extent(

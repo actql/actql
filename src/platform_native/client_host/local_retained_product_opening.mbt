@@ -372,6 +372,17 @@ pub fn NativeLocalRetainedProductOpening::operator_model_http_installations(
 }
 
 ///|
+pub fn NativeLocalRetainedProductOpening::operator_registered_model_installations(
+  self : Self,
+) -> ArrayView[LocalRegisteredModelInstallationSettings]? {
+  self.operator_settings.bind(selected => {
+    selected.0.model_registered_sdk_installations.map(installations => {
+      installations[:]
+    })
+  })
+}
+
+///|
 priv struct NativeLocalRetainedOperatorSelection {
   input : NativeLocalExistingAdoptionInput
   settings : LocalHostSettings
@@ -390,7 +401,9 @@ fn retained_operator_model_authorization_file(
   settings : LocalHostSettings,
   model_http_limits : @environment.Limits?,
 ) -> Result[String?, NativeLocalAdoptionIssue] {
-  guard settings.model_http_installations is Some(_) else { return Ok(None) }
+  guard settings.selected_model_installation_count() > 0 else {
+    return Ok(None)
+  }
   guard model_http_limits is Some(_) &&
     settings.model_authorization_file is Some(file) &&
     settings.installation_files.contains(file) else {
@@ -447,15 +460,14 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
     let (model_configurations, model_authorization) = match model_file {
       None => (None, None)
       Some(file) => {
-        guard model_http_limits is Some(limits) &&
-          settings.model_http_installations is Some(installed) else {
+        guard model_http_limits is Some(limits) else {
           return Err(Journal(UnsupportedPreparation))
         }
-        let count = installed.length().to_int64()
+        let count = settings.selected_model_installation_count().to_int64()
         let inventory = {
           ..local_account_construction_zero,
-          record_headers: 2L + count,
-          reference_slots: 2L + 6L * count,
+          record_headers: 2L + 2L * count,
+          reference_slots: 2L + 7L * count,
         }
         guard resources.prepare_account_construction({
           retained: inventory,

@@ -35,9 +35,15 @@ pub fn native_local_sdk_adoption_input(
 ///|
 /// The optional Model selection comes from the same protected operator file.
 /// Its dependent configuration names are resolved on the same source Root.
+pub(all) enum NativeLocalModelSelectedFiles {
+  PortableModelFiles(NativeModelHttpConfigurationFiles)
+  RegisteredModelFiles(String, String)
+}
+
+///|
 pub(all) struct NativeLocalModelConfigurationSelection {
   provider_id : String
-  files : NativeModelHttpConfigurationFiles
+  files : NativeLocalModelSelectedFiles
   execution : String?
   policy : String?
   limits : @environment.Limits

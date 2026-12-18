@@ -1757,13 +1757,36 @@ pub fn LocalHostSettings::selected_model_configurations(
   self : Self,
   limits : @environment.Limits,
 ) -> Array[NativeLocalModelConfigurationSelection]? {
-  self.model_http_installations.map(models => {
-    models.map(selected => {
-      provider_id: selected.provider_id,
-      files: selected.files,
-      execution: selected.execution_file,
-      policy: selected.policy_file,
-      limits,
-    })
-  })
+  let portable = self.model_http_installations
+  let registered = self.model_registered_sdk_installations
+  let count = self.selected_model_installation_count()
+  if count == 0 {
+    return None
+  }
+  let selections : Array[NativeLocalModelConfigurationSelection] = Array(
+    capacity=count,
+  )
+  if portable is Some(models) {
+    for selected in models {
+      selections.push({
+        provider_id: selected.provider_id,
+        files: PortableModelFiles(selected.files),
+        execution: selected.execution_file,
+        policy: selected.policy_file,
+        limits,
+      })
+    }
+  }
+  if registered is Some(models) {
+    for selected in models {
+      selections.push({
+        provider_id: selected.provider_id,
+        files: RegisteredModelFiles(selected.response_profile, selected.task_id),
+        execution: Some(selected.execution_file),
+        policy: Some(selected.policy_file),
+        limits,
+      })
+    }
+  }
+  Some(selections)
 }

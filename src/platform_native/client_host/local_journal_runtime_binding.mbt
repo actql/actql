@@ -311,7 +311,8 @@ pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_re
         host.session.retained_product is Some(owner) else {
         return Err(CustodyLost)
       }
-      if owner.operator_model_http_installations() is Some(_) {
+      if owner.operator_model_http_installations() is Some(_) ||
+        owner.operator_registered_model_installations() is Some(_) {
         return self
           .adopted_sdk_model_environment_in_original_read()
           .map(environment => Some((None, environment)))

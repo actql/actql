@@ -149,7 +149,8 @@ async fn execute_native_local_adoption(
   // Program data. Their bytes and generations join the same adoption intent;
   // naming a file installs no Source, Policy, credential or execution grant.
   let model_authorization = local_model_authorization_original(root, settings)
-  if settings.model_http_installations is Some(models) {
+  let model_count = settings.selected_model_installation_count()
+  if model_count > 0 {
     let installed = settings.installation_files
     let host_file = settings.initial_host_signing is Some(_) ||
       installed.contains("host.json")
@@ -160,14 +161,14 @@ async fn execute_native_local_adoption(
       .map(original => original.separately_counted_file_count())
       .unwrap_or(0)
     let allowed = Int32::min(
-      @run_host.client_local_model_configuration_file_limit(models.length()),
+      @run_host.client_local_model_configuration_file_limit(model_count),
       count - model_signing_files - (if host_file { 1 } else { 0 }),
     )
     if !@run_host.client_local_configuration_file_count_supported(
         count,
         host_file,
         allowed,
-        models.length(),
+        model_count,
         http_effect=settings.effect_http_installation is Some(_),
         model_signing_files~,
       ) {
@@ -175,11 +176,11 @@ async fn execute_native_local_adoption(
     }
     // The command's distinct input vector and the selected Model descriptor
     // are live through the next capture's separately funded snapshot.
-    let bindings = models.length().to_int64()
+    let bindings = model_count.to_int64()
     let inventory = local_host_metadata_price(
       local_host_metadata_units(
-        10L + bindings,
-        32L + 2L * count.to_int64() + 6L * bindings,
+        10L + 2L * bindings,
+        32L + 2L * count.to_int64() + 7L * bindings,
         18L,
         0L,
       ),

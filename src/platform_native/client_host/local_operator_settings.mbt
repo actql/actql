@@ -73,8 +73,21 @@ pub(all) struct LocalHostSettings {
   reviewer_file : String?
   initial_host_signing : (String, String, String)?
   model_http_installations : Array[LocalModelHttpInstallationSettings]?
+  model_registered_sdk_installations : Array[
+    LocalRegisteredModelInstallationSettings,
+  ]?
   effect_http_installation : NativeLocalHttpEffectFiles?
   model_authorization_file : String?
+}
+
+///|
+pub fn LocalHostSettings::selected_model_installation_count(
+  self : Self,
+) -> Int32 {
+  self.model_http_installations.map(items => items.length()).unwrap_or(0) +
+  self.model_registered_sdk_installations
+  .map(items => items.length())
+  .unwrap_or(0)
 }
 
 ///|
@@ -199,6 +212,53 @@ pub(all) struct LocalModelHttpInstallationSettings {
 }
 
 ///|
+pub(all) struct LocalRegisteredModelInstallationSettings {
+  task_id : String
+  provider_id : String
+  response_profile : String
+  response_profile_cid : String
+  execution_file : String
+  policy_file : String
+}
+
+///|
+fn local_model_installation_identity(
+  fields : @decode.ObjectView,
+) -> (String, String, String) raise NativeLocalOperatorSettingsIssue {
+  let task = local_settings_text(fields, "task_id")
+  let provider = local_settings_text(fields, "provider_id")
+  let profile = local_settings_text(fields, "response_profile_cid")
+  if task.length() > 128 ||
+    task.contains("\u{0}") ||
+    provider.length() > 128 ||
+    provider.contains("\u{0}") ||
+    profile.length() != 71 ||
+    !profile.has_prefix("sha256:") {
+    operator_settings_stop("InvalidLocalModelHttpInstallation")
+  }
+  (task, provider, profile)
+}
+
+///|
+fn local_model_selected_file(
+  fields : @decode.ObjectView,
+  key : String,
+  installation_files : Array[String],
+  excluded : Array[String],
+) -> String? raise NativeLocalOperatorSettingsIssue {
+  match @decode.lookup(fields, key) {
+    None => None
+    Some(_) => {
+      let name = local_settings_text(fields, key)
+      if !installation_files.contains(name) || excluded.contains(name) {
+        operator_settings_stop("LocalModelHttpOriginalNotSelected")
+      }
+      Some(name)
+    }
+  }
+}
+
+///|
 fn local_settings_text(
   object : @decode.ObjectView,
   key : String,
@@ -213,7 +273,7 @@ fn local_settings_text(
 // Credential bytes remain in the private file named by the installation.
 fn local_model_http_installation_settings(
   funding : ((Int64, Int64) -> Bool)?,
-  cursor : @decode.Cursor,
+  fields : @decode.ObjectView,
   installation_files : Array[String],
 ) -> LocalModelHttpInstallationSettings raise NativeLocalOperatorSettingsIssue {
   let child = @decode.indexed_child_construction_extent()
@@ -229,19 +289,9 @@ fn local_model_http_installation_settings(
     ),
   )
   fund_operator_settings(funding, retained, execution)
-  let fields = native_local_operator_settings_object(
-    funding,
-    cursor,
-    [
-      "task_id", "provider_id", "credential_installation", "installation_revision",
-      "configuration_contract", "response_profile", "response_profile_cid", "execution_file",
-      "run_policy_file",
-    ],
-    4,
-    "InvalidLocalModelHttpInstallation",
+  let (task_id, provider_id, response_profile_cid) = local_model_installation_identity(
+    fields,
   )
-  let provider_id = local_settings_text(fields, "provider_id")
-  let task_id = local_settings_text(fields, "task_id")
   let setting = local_settings_text(fields, "credential_installation")
   let installation_revision = local_settings_text(
     fields, "installation_revision",
@@ -250,14 +300,7 @@ fn local_model_http_installation_settings(
     fields, "configuration_contract",
   )
   let response_profile = local_settings_text(fields, "response_profile")
-  let response_profile_cid = local_settings_text(fields, "response_profile_cid")
-  if task_id.length() > 128 ||
-    task_id.contains("\u{0}") ||
-    provider_id.length() > 128 ||
-    provider_id.contains("\u{0}") ||
-    response_profile_cid.length() != 71 ||
-    !response_profile_cid.has_prefix("sha256:") ||
-    setting == installation_revision ||
+  if setting == installation_revision ||
     setting == configuration_contract ||
     setting == response_profile ||
     installation_revision == configuration_contract ||
@@ -273,23 +316,12 @@ fn local_model_http_installation_settings(
       operator_settings_stop("LocalModelHttpOriginalNotSelected")
     }
   }
-  let selected_file = fn(
-    key : String,
-  ) -> String? raise NativeLocalOperatorSettingsIssue {
-    match @decode.lookup(fields, key) {
-      None => None
-      Some(_) => {
-        let name = local_settings_text(fields, key)
-        if !installation_files.contains(name) ||
-          configuration_files.contains(name) {
-          operator_settings_stop("LocalModelHttpOriginalNotSelected")
-        }
-        Some(name)
-      }
-    }
-  }
-  let execution_file = selected_file("execution_file")
-  let policy_file = selected_file("run_policy_file")
+  let execution_file = local_model_selected_file(
+    fields, "execution_file", installation_files, configuration_files,
+  )
+  let policy_file = local_model_selected_file(
+    fields, "run_policy_file", installation_files, configuration_files,
+  )
   if policy_file is Some(_) && policy_file == execution_file {
     operator_settings_stop("LocalModelHttpOriginalNotSelected")
   }
@@ -309,11 +341,71 @@ fn local_model_http_installation_settings(
 }
 
 ///|
+fn local_registered_model_installation_settings(
+  funding : ((Int64, Int64) -> Bool)?,
+  fields : @decode.ObjectView,
+  installation_files : Array[String],
+) -> LocalRegisteredModelInstallationSettings raise NativeLocalOperatorSettingsIssue {
+  let child = @decode.indexed_child_construction_extent()
+  let retained = operator_metadata_price(
+    operator_metadata_units(1L, 6L, 0L, 0L),
+  )
+  let working = operator_metadata_price(
+    operator_metadata_units(
+      16L + 7L * child.record_headers,
+      35L + 7L * child.reference_slots,
+      10L + 7L * child.scalar_words,
+      0L,
+    ),
+  )
+  fund_operator_settings(funding, retained, working)
+  for
+    key in [
+      "credential_installation", "installation_revision", "configuration_contract",
+    ] {
+    if @decode.lookup(fields, key) is Some(_) {
+      operator_settings_stop("InvalidLocalModelHttpInstallation")
+    }
+  }
+  let (task_id, provider_id, response_profile_cid) = local_model_installation_identity(
+    fields,
+  )
+  guard local_model_selected_file(
+      fields,
+      "response_profile",
+      installation_files,
+      [],
+    )
+    is Some(response_profile) &&
+    local_model_selected_file(fields, "execution_file", installation_files, [
+      response_profile,
+    ])
+    is Some(execution_file) &&
+    local_model_selected_file(fields, "run_policy_file", installation_files, [
+      response_profile, execution_file,
+    ])
+    is Some(policy_file) else {
+    operator_settings_stop("LocalModelHttpOriginalNotSelected")
+  }
+  {
+    task_id,
+    provider_id,
+    response_profile,
+    response_profile_cid,
+    execution_file,
+    policy_file,
+  }
+}
+
+///|
 fn local_model_http_installation_selections(
   funding : ((Int64, Int64) -> Bool)?,
   cursor : @decode.Cursor,
   installation_files : Array[String],
-) -> Array[LocalModelHttpInstallationSettings] raise NativeLocalOperatorSettingsIssue {
+) -> (
+  Array[LocalModelHttpInstallationSettings]?,
+  Array[LocalRegisteredModelInstallationSettings]?,
+) raise NativeLocalOperatorSettingsIssue {
   guard @decode.array_length(cursor) is Some(count) &&
     count > 0 &&
     count <= @host.client_local_model_configuration_limit() else {
@@ -327,35 +419,76 @@ fn local_model_http_installation_selections(
     operator_settings_stop("LocalCommandPreparationLayoutUnavailable")
   })
   let retained = operator_metadata_price(
-    operator_metadata_units(4L + slots, 4L + 2L * slots, 5L, 0L),
+    operator_metadata_units(7L + slots, 10L + 4L * slots, 8L, 0L),
   )
   let working = operator_metadata_price(
     operator_metadata_units(
-      4L + slots + read.record_headers,
-      4L + 2L * slots + read.reference_slots,
-      5L + read.scalar_words,
+      7L + slots + read.record_headers,
+      10L + 4L * slots + read.reference_slots,
+      8L + read.scalar_words,
       0L,
     ),
   )
   fund_operator_settings(funding, retained, working)
-  let selections : Array[LocalModelHttpInstallationSettings] = Array(
+  let portable : Array[LocalModelHttpInstallationSettings] = Array(
     capacity=count,
   )
+  let registered : Array[LocalRegisteredModelInstallationSettings] = Array(
+    capacity=count,
+  )
+  let tasks : Array[String] = Array(capacity=count)
   for index in 0..<count {
-    let selected = local_model_http_installation_settings(
+    let item = @decode.element_at(cursor, index).unwrap()
+    let fields = native_local_operator_settings_object(
       funding,
-      @decode.element_at(cursor, index).unwrap(),
-      installation_files,
+      item,
+      [
+        "transport", "task_id", "provider_id", "credential_installation", "installation_revision",
+        "configuration_contract", "response_profile", "response_profile_cid", "execution_file",
+        "run_policy_file",
+      ],
+      4,
+      "InvalidLocalModelHttpInstallation",
     )
-    for prior in selections {
-      if prior.task_id == selected.task_id ||
-        prior.files.setting == selected.files.setting {
-        operator_settings_stop("InvalidLocalModelHttpInstallation")
+    let task = match @decode.lookup(fields, "transport") {
+      None => {
+        let selected = local_model_http_installation_settings(
+          funding, fields, installation_files,
+        )
+        if portable.any(prior => prior.files.setting == selected.files.setting) {
+          operator_settings_stop("InvalidLocalModelHttpInstallation")
+        }
+        portable.push(selected)
+        selected.task_id
+      }
+      Some(kind) => {
+        guard @decode.text(kind) == Ok("registered_sdk") else {
+          operator_settings_stop("InvalidLocalModelHttpInstallation")
+        }
+        let selected = local_registered_model_installation_settings(
+          funding, fields, installation_files,
+        )
+        registered.push(selected)
+        selected.task_id
       }
     }
-    selections.push(selected)
+    if tasks.contains(task) {
+      operator_settings_stop("InvalidLocalModelHttpInstallation")
+    }
+    tasks.push(task)
   }
-  selections
+  (
+    if portable.is_empty() {
+      None
+    } else {
+      Some(portable)
+    },
+    if registered.is_empty() {
+      None
+    } else {
+      Some(registered)
+    },
+  )
 }
 
 ///|
@@ -487,6 +620,14 @@ pub fn admit_native_local_operator_settings(
       Some(files)
     }
   }
+  let (model_http_installations, model_registered_sdk_installations) = match
+    @decode.lookup(fields, "model_http_installations") {
+    None => (None, None)
+    Some(value) =>
+      local_model_http_installation_selections(
+        funding, value, installation_files,
+      )
+  }
   let settings : LocalHostSettings = {
     account_file: local_settings_text(root, "account_config"),
     account_id: local_settings_text(fields, "account_id"),
@@ -514,16 +655,8 @@ pub fn admit_native_local_operator_settings(
         Some(file)
       }
     },
-    model_http_installations: match
-      @decode.lookup(fields, "model_http_installations") {
-      None => None
-      Some(value) =>
-        Some(
-          local_model_http_installation_selections(
-            funding, value, installation_files,
-          ),
-        )
-    },
+    model_http_installations,
+    model_registered_sdk_installations,
     run_policy_profile_file: match
       @decode.lookup(fields, "run_policy_profile_file") {
       None => None
@@ -812,7 +945,7 @@ fn operator_settings_fields_prepare(
   ).unwrap()
   let body = @shape.collection_construction_extent({
     records: 26L,
-    record_references: 27L,
+    record_references: 28L,
     record_words: 25L,
     reference_arrays: 5L,
     reference_items: 32L,
