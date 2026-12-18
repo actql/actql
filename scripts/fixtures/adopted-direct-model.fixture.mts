@@ -9,13 +9,14 @@ import type {AddressInfo} from 'node:net';
 import {join, relative, resolve} from 'node:path';
 import {setTimeout as waitFor} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
-import {directChatRequest, directChatResponse, directPartialResponseBody, directProviderRefusalBody,
+import {adoptedDirectModelProfile, checkAdoptedDirectModelRequest, directPartialResponseBody, directProviderRefusalBody,
   installedDirectDependencyClosure, isAdoptedDirectModelCase} from './direct-model-physical.fixture.mjs';
 import {countAdoptedDirectWork, readAdoptedDirectModel} from './adopted-direct-model-observation.fixture.mjs';
 import {observeOwnScopedStateFds} from './conformance.mjs';
 
 const [phase, prepare, sourceSha, caseId] = process.argv.slice(2);
 assert(isAdoptedDirectModelCase(caseId));
+const profile = adoptedDirectModelProfile(caseId);
 assert(phase === caseId || phase === 'cold');
 const fresh = phase === caseId, project = resolve('.state'), modules = resolve('node_modules');
 const responseLost = caseId === 'direct-response-loss';
@@ -63,14 +64,13 @@ const server = createServer({cert: await readFile('provider.crt'), key: await re
       assert.equal(calls, 1);
       assert(fresh && ref);
       assert.equal(request.method, 'POST');
-      assert.equal(request.url, '/v1/chat/completions');
+      assert.equal(request.url, profile.path);
       assert.equal(request.socket.remoteAddress, '127.0.0.1');
       assert.equal(request.headers.host, `${peerHost}:${(server.address() as AddressInfo).port}`);
-      assert.equal(request.headers.authorization, 'Bearer actql-synthetic-project-credential');
       entered = readAdoptedDirectModel(project, ref, 'before-response');
       let wire = '';
       for await (const chunk of request) {wire += chunk; assert(wire.length <= 32768);}
-      assert.equal(wire, directChatRequest);
+      checkAdoptedDirectModelRequest(profile, request.headersDistinct, wire);
       if (responseLost) {
         response.destroy();
       } else if (partial) {
@@ -83,7 +83,7 @@ const server = createServer({cert: await readFile('provider.crt'), key: await re
         response.end(directProviderRefusalBody);
       } else {
         response.writeHead(200, {'content-type': 'application/json', 'x-request-id': 'installed-1'});
-        response.end(directChatResponse);
+        response.end(profile.response);
       }
     } catch (error) {
       peerFailure = error;
@@ -126,7 +126,7 @@ try {
   if (fresh) {
     assert(prepare && sourceSha);
     await writeFile('endpoint.fixture', String(port), {flag: 'wx', mode: 0o600});
-    execFileSync(process.execPath, [prepare, project, `https://${peerHost}:${port}/v1/chat/completions`, sourceSha], {timeout: 30000});
+    execFileSync(process.execPath, [prepare, project, `https://${peerHost}:${port}${profile.path}`, sourceSha, caseId], {timeout: 30000});
   }
   fs.openSync = (...args: Parameters<typeof openSync>) => {
     const fd = openSync(...args);

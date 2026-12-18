@@ -7,7 +7,7 @@ import {relative, resolve} from 'node:path';
 const isSdkDependency = (name: string) => name === 'ai' || name === '@actql/provider-ai-sdk' || name.startsWith('@ai-sdk/');
 
 export const adoptedDirectModelCases = [
-  'direct-project', 'direct-response-loss', 'direct-partial-raw', 'direct-complete-refusal',
+  'direct-project', 'direct-response-loss', 'direct-partial-raw', 'direct-complete-refusal', 'direct-anthropic', 'direct-gemini',
 ] as const;
 
 export function isAdoptedDirectModelCase(value: unknown): value is typeof adoptedDirectModelCases[number] {
@@ -28,6 +28,62 @@ export const directChatRequest = JSON.stringify({max_tokens: 100, messages: [
 export const directChatResponse = JSON.stringify({id: 'installed-1', object: 'chat.completion', created: 1,
   model: 'fixture-chat', choices: [{index: 0, message: {role: 'assistant', content: '{"answer":true}'},
     finish_reason: 'stop'}], usage: {prompt_tokens: 2, completion_tokens: 3, total_tokens: 5}});
+
+export const adoptedDirectModelCredential = 'actql-synthetic-project-credential';
+
+const adoptedDirectModelProfiles = {
+  chat: {apiMode: 'chat-completions', model: 'fixture-chat', path: '/v1/chat/completions',
+    credentialHeader: 'authorization', credentialPrefix: 'Bearer ', response: directChatResponse},
+  anthropic: {apiMode: 'anthropic-messages', model: 'claude-sonnet-4-6', path: '/v1/messages',
+    credentialHeader: 'x-api-key', credentialPrefix: '',
+    response: JSON.stringify({id: 'installed-1', type: 'message', role: 'assistant', model: 'claude-sonnet-4-6',
+      content: [{type: 'text', text: '{"answer":true}'}], stop_reason: 'end_turn',
+      usage: {input_tokens: 2, output_tokens: 3}})},
+  gemini: {apiMode: 'gemini-generate-content', model: 'gemini-2.5-flash', path: '/v1beta/models/gemini-2.5-flash:generateContent',
+    credentialHeader: 'x-goog-api-key', credentialPrefix: '',
+    response: JSON.stringify({modelVersion: 'gemini-2.5-flash', responseId: 'installed-1',
+      candidates: [{index: 0, finishReason: 'STOP', content: {role: 'model', parts: [{text: '{"answer":true}'}]}}],
+      usageMetadata: {promptTokenCount: 2, candidatesTokenCount: 2, thoughtsTokenCount: 1, totalTokenCount: 5}})},
+} as const;
+
+export function adoptedDirectModelProfile(caseId: typeof adoptedDirectModelCases[number]) {
+  switch (caseId) {
+    case 'direct-anthropic': return adoptedDirectModelProfiles.anthropic;
+    case 'direct-gemini': return adoptedDirectModelProfiles.gemini;
+    default: return adoptedDirectModelProfiles.chat;
+  }
+}
+
+export function checkAdoptedDirectModelRequest(profile: ReturnType<typeof adoptedDirectModelProfile>,
+  headers: Readonly<Record<string, readonly string[] | undefined>>, wire: string) {
+  for (const {credentialHeader} of Object.values(adoptedDirectModelProfiles)) {
+    assert.deepEqual(headers[credentialHeader], credentialHeader === profile.credentialHeader
+      ? [profile.credentialPrefix + adoptedDirectModelCredential] : undefined, credentialHeader);
+  }
+  assert.deepEqual(headers['anthropic-version'], profile.apiMode === 'anthropic-messages' ? ['2023-06-01'] : undefined);
+  if (profile.apiMode === 'chat-completions') {
+    assert.equal(wire, directChatRequest);
+    return;
+  }
+
+  const request = JSON.parse(wire);
+  assert.equal(request.tools, undefined);
+  assert.notEqual(request.stream, true);
+  const system = 'Return the exact boolean.', input = '{"text":"first"}';
+  if (profile.apiMode === 'anthropic-messages') {
+    assert.equal(request.model, profile.model);
+    assert.equal(request.output_config.format.type, 'json_schema');
+    assert.equal(request.output_config.format.schema.properties.answer.type, 'boolean');
+    assert.deepEqual(request.system, [{type: 'text', text: system}]);
+    assert.deepEqual(request.messages, [{role: 'user', content: [{type: 'text', text: input}]}]);
+  } else {
+    assert.equal(request.model, undefined);
+    assert.equal(request.generationConfig.responseMimeType, 'application/json');
+    assert.equal(request.generationConfig.responseJsonSchema.properties.answer.type, 'boolean');
+    assert.deepEqual(request.systemInstruction, {parts: [{text: system}]});
+    assert.deepEqual(request.contents, [{role: 'user', parts: [{text: input}]}]);
+  }
+}
 
 export async function installedDirectDependencyClosure(modules: string) {
   const installed: string[] = [];

@@ -4,7 +4,7 @@ import type {BinaryLike} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {directChatResponse, directPartialResponseBody, directProviderRefusalBody,
+import {adoptedDirectModelProfile, directPartialResponseBody, directProviderRefusalBody,
   type adoptedDirectModelCases} from './direct-model-physical.fixture.mjs';
 
 type Reference = {namespaceId: string; authorityScopeCid: string; runDefinitionCid: string};
@@ -167,7 +167,8 @@ export function readAdoptedDirectModel(project: string, ref: Reference, observed
       const [descriptor, encoded, ...extra] = entered.text.split('\n');
       assert.deepEqual(extra, []);
       if (settledDescriptor !== undefined) assert.equal(descriptor, settledDescriptor);
-      const expectedBody = unknown ? directPartialResponseBody : refused ? directProviderRefusalBody : directChatResponse;
+      const expectedBody = unknown ? directPartialResponseBody
+        : refused ? directProviderRefusalBody : adoptedDirectModelProfile(observed).response;
       assert.equal(encoded, Buffer.from(expectedBody).toString('base64'));
       const facts = JSON.parse(descriptor);
       assert.deepEqual([facts.self_cid, facts.attempt_cid, facts.scope_cid, facts.slot_cid, facts.run_definition_cid,

@@ -11,7 +11,7 @@ import {prepareHealthPackages} from './health-monitor-adapters.mjs';
 import {runPackedProviderAI, checkPackedProviderObservation,
   registeredAuthorityAcceptanceCases, registeredProviderAcceptanceCases} from './test-packed-provider-ai-sdk.mjs';
 
-import {adoptedDirectModelCases, directProviderRefusalBody, isAdoptedDirectModelCase} from './fixtures/direct-model-physical.fixture.mjs';
+import {adoptedDirectModelCases, adoptedDirectModelProfile, directProviderRefusalBody, isAdoptedDirectModelCase} from './fixtures/direct-model-physical.fixture.mjs';
 import {observeEnteredCancellation} from './fixtures/normal-provider-diagnostics.fixture.mjs';
 
 type Observation = Parameters<typeof checkPackedProviderObservation>[0]['observation'];
@@ -253,6 +253,7 @@ function directObservation(caseId: string, phase: string) {
   const unknown = lost || partial;
   const refusal = caseId === 'direct-complete-refusal';
   const adopted = isAdoptedDirectModelCase(caseId);
+  const response = refusal ? directProviderRefusalBody : adopted ? adoptedDirectModelProfile(caseId).response : undefined;
   const count = cold ? 0 : 1;
   const resolved = !cold && !lost ? 1 : 0;
   const originalRunDefinitionCid = 'sha256:' + (lost ? '1' : partial ? '0' : '2').repeat(64);
@@ -283,8 +284,8 @@ function directObservation(caseId: string, phase: string) {
       holdingCid: 'sha256:' + 'a'.repeat(64),
       descriptorCid: 'sha256:' + (partial ? 'b' : '4').repeat(64),
       contentCid: partial ? 'sha256:0e94b5b974cd7b4cab7cf2729e6996ad87ac3e3c8c5897b3300297549518a4c1'
-        : refusal ? 'sha256:' + createHash('sha256').update(directProviderRefusalBody).digest('hex') : 'sha256:' + 'c'.repeat(64),
-      byteCount: partial ? 8 : refusal ? Buffer.byteLength(directProviderRefusalBody) : 234,
+        : response === undefined ? 'sha256:' + 'c'.repeat(64) : 'sha256:' + createHash('sha256').update(response).digest('hex'),
+      byteCount: partial ? 8 : response === undefined ? 234 : Buffer.byteLength(response),
       httpStatus: partial || refusal ? 503 : 200, transportEof: !partial,
       objectCids: ['sha256:' + 'd'.repeat(64), ...(partial ? [] : ['sha256:' + 'e'.repeat(64)])],
     }} : {}),
@@ -367,6 +368,8 @@ test('direct HTTPS evidence refuses missing Raw or retirement, cold credentials 
   for (const [caseId, phase, change] of [
     ['direct-project', 'direct-project', {adoptedProject: false}],
     ['direct-complete-refusal', 'cold', {usageCaptures: 1}],
+    ['direct-anthropic', 'direct-anthropic', {directRaw: directObservation('direct-gemini', 'direct-gemini').directRaw}],
+    ['direct-gemini', 'cold', {directRaw: directObservation('direct-anthropic', 'cold').directRaw}],
     ['direct-response-loss', 'direct-response-loss', {adoptedProject: false}],
     ['direct-partial-raw', 'cold', {adoptedProject: false}],
     ['direct-project', 'direct-project', {originalRawArtifactCid: null}],

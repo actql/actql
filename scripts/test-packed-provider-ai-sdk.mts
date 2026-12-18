@@ -12,7 +12,7 @@ import {publicConsumerEnvironment, publicInstallCommand, releaseConsumerDestinat
   verifyPublicConsumer} from './release-public-install.mjs';
 import {nodeReleaseIncludesProvider, verifyPackageRelease} from './package-release.mjs';
 import {runLocalCheck} from './local-checks-guard.mjs';
-import {adoptedDirectModelCases, directProviderRefusalBody, isAdoptedDirectModelCase} from './fixtures/direct-model-physical.fixture.mjs';
+import {adoptedDirectModelCases, adoptedDirectModelProfile, directProviderRefusalBody, isAdoptedDirectModelCase} from './fixtures/direct-model-physical.fixture.mjs';
 
 type ReleaseManifest = Awaited<ReturnType<typeof verifyPackageRelease>>;
 type Command = typeof execute;
@@ -86,7 +86,7 @@ const registeredRefusalCases = Object.freeze([
   'registered-credential-reference', 'registered-credential-header',
   ...Object.keys(registeredBindingRefusals),
 ]);
-const directProviderCases: readonly string[] = Object.freeze([...adoptedDirectModelCases, 'direct-anthropic', 'direct-gemini',
+const directProviderCases: readonly string[] = Object.freeze([...adoptedDirectModelCases,
   'direct-anthropic-response-loss', 'direct-anthropic-rate-limit', 'direct-anthropic-complete-refusal',
   'direct-gemini-response-loss', 'direct-gemini-rate-limit', 'direct-gemini-complete-refusal']);
 export const registeredProviderAcceptanceCases = Object.freeze([
@@ -368,7 +368,14 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       } else if (completeRefusal) {
         assert.equal(raw.byteCount, Buffer.byteLength(directProviderRefusalBody));
         assert.equal(raw.contentCid, 'sha256:' + createHash('sha256').update(directProviderRefusalBody).digest('hex'));
-      } else if (!cold) assert.equal(raw.descriptorCid, value.originalRawArtifactCid);
+      } else {
+        if (!cold) assert.equal(raw.descriptorCid, value.originalRawArtifactCid);
+        if (adopted) {
+          const expected = adoptedDirectModelProfile(caseId).response;
+          assert.equal(raw.byteCount, Buffer.byteLength(expected));
+          assert.equal(raw.contentCid, 'sha256:' + createHash('sha256').update(expected).digest('hex'));
+        }
+      }
     }
     const resolved = !cold && !responseLost ? 1 : 0;
     assert.deepEqual([value.directDnsStarted, value.directDnsCompleted, value.peerServerName],

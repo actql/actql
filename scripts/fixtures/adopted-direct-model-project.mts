@@ -9,11 +9,13 @@ import {installedLocalRuntimeEnvironment} from '../../packages/native-cli/lib/lo
 import {canonicalText} from '../check-canonical-json.mjs';
 import {configureModelTask} from '../native-cli-model-scenario.mjs';
 import {prepareNativeNumericOperator} from '../test-native-cli-source-free-install.mjs';
+import {adoptedDirectModelCredential, adoptedDirectModelProfile, isAdoptedDirectModelCase,
+  type adoptedDirectModelCases} from './direct-model-physical.fixture.mjs';
 
 const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
 const json = async (name: string) => JSON.parse(await readFile(name, 'utf8'));
 const write = (name: string, value: unknown) => writeFile(name, canonicalText(value), {mode: 0o600});
-const taskId = 'model-task:first.v1', provider = 'models/http', model = 'fixture-chat';
+const taskId = 'model-task:first.v1', provider = 'models/http';
 const principal = 'numeric-operator', connection = 'cli';
 const reviewerId = 'direct-model-reviewer', reviewerKey = 'direct-model-reviewer-key';
 const hostKey = 'direct-model-host-key', issuer = 'direct-model-issuer', attester = 'direct-model-attester';
@@ -23,12 +25,14 @@ const permit = (id: string, resource: string, operations: string[], selected = c
   resource: {any_of: [resource]}, operation: {any_of: operations}, exclusions: [],
 });
 
-async function prepareDirectModelProject(project: string, peer: string, expectedSha: string) {
+async function prepareDirectModelProject(project: string, peer: string, expectedSha: string,
+  caseId: typeof adoptedDirectModelCases[number]) {
+  const {model, apiMode, path} = adoptedDirectModelProfile(caseId);
   const endpoint = new URL(peer);
   assert.equal(endpoint.protocol, 'https:');
   assert(['localhost', '127.0.0.1'].includes(endpoint.hostname));
   assert.match(endpoint.port, /^[0-9]+$/u);
-  assert.equal(endpoint.pathname, '/v1/chat/completions');
+  assert.equal(endpoint.pathname, path);
   assert.equal(endpoint.href, endpoint.origin + endpoint.pathname);
   const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(cli, 'The direct Model fixture requires the same-run Native adopter');
@@ -69,8 +73,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   await copyFile(resolve('provider.crt'), certPath);
   const configured = await configureModelTask({project: directory, endpoint: endpoint.href,
     certPath, dataPolicy: assets['result-policy'], runtimeSha256: localRuntime.sha256,
-    selection: {prefix: 'model', taskId, model, token: 'actql-synthetic-project-credential',
-      provider, apiMode: 'chat-completions'}, itemCount: 1, projectRegistry: false, originalTask: {prompt, task}});
+    selection: {prefix: 'model', taskId, model, token: adoptedDirectModelCredential, provider, apiMode}, itemCount: 1, projectRegistry: false, originalTask: {prompt, task}});
 
   const signing = async (key: string, purpose: string, signer: string) => {
     const pem = generateKeyPairSync('ed25519');
@@ -129,5 +132,6 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   assert.equal(JSON.parse(adopted).kind, 'local_host_adopted');
 }
 
-const [project, endpoint, sha] = process.argv.slice(2);
-await prepareDirectModelProject(project, endpoint, sha);
+const [project, endpoint, sha, caseId] = process.argv.slice(2);
+assert(isAdoptedDirectModelCase(caseId));
+await prepareDirectModelProject(project, endpoint, sha, caseId);
