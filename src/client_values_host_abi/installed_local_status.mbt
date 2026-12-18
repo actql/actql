@@ -205,21 +205,6 @@ fn installed_local_status_scope_issue(
 }
 
 ///|
-async fn installed_local_refresh_publication_status(
-  lease : InstalledLocalSdkLease,
-  reference : InstalledLocalRunRef,
-  now : () -> Double,
-) -> Result[String, InstalledLocalRuntimeIssue] {
-  refresh_original_publication_status(
-    lease.original,
-    Some(lease.connection),
-    LocalStatus(lease),
-    reference,
-    now,
-  )
-}
-
-///|
 async fn refresh_original_publication_status(
   original : InstalledLocalRuntime,
   connection : @host.ClientLocalConnectionLease?,
