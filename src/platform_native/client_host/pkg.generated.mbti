@@ -396,6 +396,8 @@ pub fn[I] retire_original_local_values_request_payload(@client_local_host.Client
 
 pub fn return_native_client_submitted_request_body(NativeClientSubmittedRequestBody) -> Result[Bool, @physical_resources.PreparationCapacityIssue]
 
+pub fn select_native_local_source_inputs(@run_publication_host.PreparedClientProgram, NativeLocalResidentSourceSettingsOriginal?, NativeLocalDeclaredFileSources?, @run_publication_host.ClientLocalNormalization?, model_program? : @run_publication_host.PreparedClientProgram?) -> NativeLocalInstalledPureInputs?
+
 // Errors
 pub(all) suberror NativeFileEffectCompletionIssue {
   FileEffectSaveCancelled(NativeLocalPublisherBinding)
@@ -1638,7 +1640,7 @@ type NativeLocalInstalledEffectReviewer
 pub enum NativeLocalInstalledPureInputs {
   Values(@client_local_host.ClientLocalRequirements)
   Resident(NativeLocalResidentSourceSettingsOriginal)
-  File(@run_publication_host.ClientLocalNormalization)
+  File(NativeLocalDeclaredFileSources, @run_publication_host.ClientLocalNormalization)
 }
 
 pub enum NativeLocalInstalledPureInputsIssue {

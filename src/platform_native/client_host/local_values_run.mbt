@@ -505,7 +505,7 @@ pub(all) struct NativeLocalPureRunInputs[Failure] {
 pub enum NativeLocalInstalledPureInputs {
   Values(@local.ClientLocalRequirements)
   Resident(NativeLocalResidentSourceSettingsOriginal)
-  File(@host.ClientLocalNormalization)
+  File(NativeLocalDeclaredFileSources, @host.ClientLocalNormalization)
 }
 
 ///|
@@ -513,6 +513,35 @@ pub enum NativeLocalInstalledPureInputsIssue {
   Unsupported
   Capacity(@local.ClientLocalRequirementsIssue)
   Unavailable
+}
+
+///|
+pub fn select_native_local_source_inputs(
+  prepared : @host.PreparedClientProgram,
+  resident : NativeLocalResidentSourceSettingsOriginal?,
+  file : NativeLocalDeclaredFileSources?,
+  normalization : @host.ClientLocalNormalization?,
+  model_program~ : @host.PreparedClientProgram? = None,
+) -> NativeLocalInstalledPureInputs? {
+  if file is Some(declarations) && normalization is Some(normalization) {
+    let graph = @host.prepared_client_graph(prepared)
+    if @strategy.graph_result_count(graph) > 0 &&
+      !@strategy.graph_program_has_effects(graph) &&
+      !@host.prepared_client_uses_graph_carrier(prepared) &&
+      @host.prepared_client_serialization_occurrences(prepared).is_empty() &&
+      (match model_program {
+        Some(original) => physical_equal(original, prepared)
+        None => @host.prepared_client_composed_infer_count(prepared) == Some(0)
+      }) {
+      return Some(File(declarations, normalization))
+    }
+  }
+  if resident is Some(original) &&
+    model_program is None &&
+    @resident.resident_source_compute_shape_supported(prepared) {
+    return Some(Resident(original))
+  }
+  None
 }
 
 ///|
@@ -527,11 +556,19 @@ pub fn NativeLocalFileRun::select_installed_run_inputs(
   limits : @resources.LedgerLimits,
 ) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue] {
   if @host.prepared_client_has_checked_sources(prepared) {
-    return match source {
-      Some(Resident(resident)) => Ok(Resident(resident))
-      _ if self.declared_sources() is Some(_) && normalization is Some(value) =>
-        Ok(File(value))
-      _ => Err(Unsupported)
+    let resident = match source {
+      Some(Resident(original)) => Some(original)
+      _ => None
+    }
+    return match
+      select_native_local_source_inputs(
+        prepared,
+        resident,
+        self.declared_sources(),
+        normalization,
+      ) {
+      Some(selection) => Ok(selection)
+      None => Err(Unsupported)
     }
   }
   guard portable && native_client_local_values_profile_supported(prepared) else {

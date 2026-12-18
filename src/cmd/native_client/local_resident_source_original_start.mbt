@@ -1,14 +1,4 @@
 ///|
-fn LocalCommandConfiguration::resident_source_installations(
-  self : Self,
-) -> Array[@local_host.NativeLocalResidentSourceBinding] {
-  match self.resident_source {
-    Some(original) => original.settings.sources
-    None => []
-  }
-}
-
-///|
 fn LocalCommandBusinessPreparation::adopt_resident_request_run(
   self : Self,
   parent : @local_values.ClientRequestPreparation[LocalCommandBusinessInput],
@@ -18,7 +8,7 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
   @local_values.ClientInstalledManagedRun,
   @initial_resources.LedgerIssue,
 ] raise ClientStop {
-  guard self.configuration.resident_source is Some(original) &&
+  guard self.resident_source is Some(original) &&
     self.original.business is Some(business) &&
     business.request_body is Some(holder) &&
     @local_host.native_client_submitted_preparation(self.preparation)
@@ -26,9 +16,7 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
     stop("LocalBusinessOriginalUnavailable")
   }
   let source = original.settings
-  let sources : Array[@local_host.NativeLocalResidentSourceDeclaration] = self.configuration
-    .resident_source_installations()
-    .map(installed => {
+  let sources : Array[@local_host.NativeLocalResidentSourceDeclaration] = source.sources.map(installed => {
       source_ref: installed.source_ref,
       source_contract_cid: installed.source_contract_cid,
       database_schema: installed.database_schema,
@@ -36,7 +24,8 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
       memory_bytes: installed.memory_bytes,
       ledger: source.ledger,
       installed_duckdb_planning: None,
-    })
+    },
+  )
   match
     @local_host.prepare_native_local_resident_capture_module(
       parent,
@@ -98,7 +87,7 @@ fn LocalCommandBusinessPreparation::prepare_resident_source_entry(
   store : @local_store.Store,
   managed_root : String,
 ) -> @local_host.NativeLocalResidentSourceEntry raise ClientStop {
-  guard self.configuration.resident_source is Some(source) &&
+  guard self.resident_source is Some(source) &&
     owner.request_run is Some(managed) &&
     store.uses_combined_publication() else {
     stop("LocalSourceWorkEntryUnavailable")

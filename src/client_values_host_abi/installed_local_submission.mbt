@@ -896,7 +896,7 @@ async fn InstalledLocalSubmission::run_pure(
           { values: None, resident: Some(inputs), file: None, },
         )
       }
-      File(normalization) => {
+      File(_, normalization) => {
         let (assets, contracts) = runtime_assets
         let query_contracts = require_installed_local_submission(
           runtime.query_contract_assets().map_err(_ => Environment),

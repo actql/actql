@@ -306,10 +306,9 @@ fn LocalCommandBusinessPreparation::request_compilation(
       }
       return @run_host.Tasks(compilation)
     }
-    let contracts = if self.resident_selected {
-      self.configuration.resident_source.unwrap().settings.installed_contracts
-    } else {
-      self.installed_contracts
+    let contracts = match self.resident_source {
+      Some(original) => original.settings.installed_contracts
+      None => self.installed_contracts
     }
     match
       @local_host.compile_original_local_values_request(
@@ -405,7 +404,7 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
         )
       }
       Some(Query(_) | WholeSet(_)) => stop("LocalBusinessOriginalUnavailable")
-      None if self.resident_selected =>
+      None if self.resident_source is Some(_) =>
         match self.adopt_resident_request_run(parent, input, request) {
           Ok(value) => value
           Err(issue) => return Err(issue)

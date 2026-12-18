@@ -29,7 +29,7 @@ priv struct LocalCommandBusinessPreparation {
   normalization : @run_host.ClientLocalNormalization?
   authoring : @run_host.ClientAuthoringContextPreparation?
   mut file_source : LocalCommandFileSources?
-  resident_selected : Bool
+  resident_source : @local_host.NativeLocalResidentSourceSettingsOriginal?
   installed_contracts : @local_values.ClientInstalledSequenceContracts
   assets : @run_host.ClientLocalProductAssets
   submission : LocalRunSubmission?
@@ -165,7 +165,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       self.prepare_model_compilation(capture, prepared, installation, runtime)
     _ => None
   }
-  let (requirements, file_source, resident_selected, terminal_content) = match
+  let (requirements, file_source, resident_source, terminal_content) = match
     @local_host.native_client_submitted_preparation(preparation) {
     Computation(prepared) => {
       // This original Pure route retains its unchanged normalization and
@@ -177,20 +177,22 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
         stop("LocalAuthoringEvidenceUnavailable")
       }
       let assets = runtime.assets
-      // This gate only separates Programs with checked Source work from
-      // source-free Programs. Their actual file route is selected later on
-      // the same Request, once its original occurrences are backed.
       if @run_host.prepared_client_has_checked_sources(prepared) {
-        match self.select_business_file_source(prepared, model_compilation) {
-          Some(selected) => (None, Some(selected), false, false)
-          None if model_compilation is None &&
-            configuration.resident_source is Some(_) &&
-            @source_owner.resident_source_compute_shape_supported(prepared) =>
-            (None, None, true, false)
-          None => stop("LocalBusinessProgramUnavailable")
+        match
+          @local_host.select_native_local_source_inputs(
+            prepared,
+            configuration.resident_source,
+            self.business_file_declarations(),
+            normalization,
+            model_program=model_compilation.map(value => value.program),
+          ) {
+          Some(Resident(original)) => (None, None, Some(original), false)
+          Some(File(original, _)) =>
+            (None, Some(Original(original)), None, false)
+          _ => stop("LocalBusinessProgramUnavailable")
         }
       } else if model_compilation is Some(_) {
-        (None, None, false, false)
+        (None, None, None, false)
       } else {
         // The same Request already reserved its original Plan/body envelope.
         // Construct sequences in that business allocator, keeping any typed
@@ -233,10 +235,10 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
           )
           |> ignore
         }
-        (requirements, None, false, terminal_content)
+        (requirements, None, None, terminal_content)
       }
     }
-    EffectComputation(_) => (None, None, false, false)
+    EffectComputation(_) => (None, None, None, false)
   }
   let selection : LocalCommandBusinessPreparation = {
     original: self,
@@ -258,7 +260,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     normalization,
     authoring,
     file_source,
-    resident_selected,
+    resident_source,
     installed_contracts: runtime.installed_contracts,
     assets: runtime.assets,
     submission: original_input.map(value => value.0),
@@ -274,7 +276,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   // exact admitted Runtime/Program/current selection may activate its route.
   if requirements is Some(_) ||
     file_source is Some(_) ||
-    resident_selected ||
+    resident_source is Some(_) ||
     model_compilation is Some(_) ||
     terminal_content {
     command_preparation_result(
@@ -365,10 +367,11 @@ fn LocalCommandBusinessPreparation::selection_current(
   is Ok(original_environment) &&
   original_environment == self.environment_body &&
   self.configuration.declared_file_source_current(self.capture) &&
-  (
-    !self.resident_selected ||
-    self.configuration.resident_source_current(self.capture)
-  )
+  (match self.resident_source {
+    Some(original) =>
+      self.configuration.resident_source_current(self.capture, original)
+    None => true
+  })
 }
 
 ///|
@@ -395,32 +398,11 @@ fn local_terminal_serialization_occurrence(
 }
 
 ///|
-// Select only the actual checked Source's existing Project declaration and
-// original prepared File provider. Names select immutable metadata, never an
-// Account grant, a route fallback, a new Environment or a physical read.
-fn LocalCommandPreparationOriginal::select_business_file_source(
+fn LocalCommandPreparationOriginal::business_file_declarations(
   self : LocalCommandPreparationOriginal,
-  prepared : @run_host.PreparedClientProgram,
-  model : LocalCommandModelCompilation?,
-) -> LocalCommandFileSources? {
-  let graph = @run_host.prepared_client_graph(prepared)
-  if @strategy.graph_result_count(graph) <= 0 ||
-    @strategy.graph_program_has_effects(graph) ||
-    @run_host.prepared_client_uses_graph_carrier(prepared) {
-    return None
-  }
-  let model_matches = match model {
-    Some(original) => physical_equal(original.program, prepared)
-    None => @run_host.prepared_client_composed_infer_count(prepared) == Some(0)
-  }
-  guard model_matches &&
-    @run_host.prepared_client_serialization_occurrences(prepared).is_empty() else {
-    return None
-  }
-  // The same Request's next Plan phase binds each original checked subject
-  // to the already prepared locator of this command.
+) -> @local_host.NativeLocalDeclaredFileSources? {
   if self.file.declared_sources() is Some(sources) {
-    return Some(Original(sources))
+    return Some(sources)
   }
   guard self.project is Some(project) &&
     project.mock_declarations is Some(original) &&
@@ -429,11 +411,9 @@ fn LocalCommandPreparationOriginal::select_business_file_source(
     return None
   }
   Some(
-    Original(
-      @local_host.native_local_project_file_sources(
-        original.sources,
-        original.file_sources,
-      ),
+    @local_host.native_local_project_file_sources(
+      original.sources,
+      original.file_sources,
     ),
   )
 }

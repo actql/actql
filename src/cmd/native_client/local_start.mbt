@@ -305,18 +305,13 @@ async fn local_submission_start(
     }
     let model = business.configured_model_compilation(prepared)
     let source_free = !@run_host.prepared_client_has_checked_sources(prepared)
-    let original_file = business.file_source is Some(_)
-    let installed_source = original_file || business.resident_selected
-    if !source_free && model is Some(_) && !original_file {
+    if !source_free && model is Some(_) && business.file_source is None {
       stop("LocalModelHttpSourcePlanUnavailable")
     }
     if source_free &&
       model is None &&
       !@local_host.native_client_local_values_profile_supported(prepared) {
       stop("LocalValuesExecutionProfileNotSupported")
-    }
-    if !source_free && !installed_source {
-      stop("LocalBusinessProgramUnavailable")
     }
     if source_free && run.source_free is None {
       stop("LocalValuesInstallationRequired")
@@ -380,7 +375,7 @@ async fn local_submission_start(
     ).unwrap_or_else(() => stop("LocalRunPolicyOriginalUnavailable"))
     if model is None &&
       (
-        original_file ||
+        !source_free ||
         local_terminal_serialization_occurrence(prepared) is None
       ) {
       return local_run_pure(
@@ -445,7 +440,7 @@ async fn local_submission_start(
                 (!source_free || model is Some(_)) {
                 stop("LocalSerializationExecutionUnavailable")
               }
-              let managed = if installed_source {
+              let managed = if !source_free {
                 business.original.business.bind(owner => owner.request_run)
               } else {
                 None
