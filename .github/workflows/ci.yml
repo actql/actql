@@ -1591,7 +1591,7 @@ jobs:
         run: node scripts/ci-supported-node.mjs '${{ matrix.profile }}' '${{ matrix.node }}' "$RUNNER_TEMP"
   client-distribution:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
-    needs: [select-targets, client-packages]
+    needs: [select-targets, client-packages, native-cli-linux-local]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -1609,6 +1609,17 @@ jobs:
         with:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/actql-client-packages
+      - name: Stage the Native adopter for public Local tests
+        uses: ./.github/actions/stage-linux-local-runtime
+        with:
+          artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          artifact-run-id: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
+          artifact-run-attempt: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
+          artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
+          manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
+          test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
+      - name: Set the public Local test executable
+        run: printf 'ACTQL_TEST_NATIVE_LOCAL_CLI=%s\n' "$RUNNER_TEMP/client-native-local/actql-native-client" >> "$GITHUB_ENV"
       - name: Install pinned AI SDK provider test dependencies
         run: npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
       # Separate existing commands so ci-evidence/ci-timing can measure each
@@ -1624,7 +1635,7 @@ jobs:
           TMPDIR: ${{ github.workspace }}/_build
         run: |
           node scripts/build-local-node-adapters.mjs
-          node scripts/stage-node-runtime.mjs connectors_builtin_node
+          node scripts/stage-node-runtime.mjs connectors_builtin_node checkpoint_runtime_node platform_node/sqlite_scope initial_control_bootstrap connectors/github/host_node
       - name: Check publication wire freshness
         id: distribution-publication-wire-check
         env:

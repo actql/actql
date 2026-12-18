@@ -37,19 +37,24 @@ export async function publishEffect(options?: PublishEffectOptions) {
   return publishInstalledEffect(options);
 }
 
-function validateLocalMode(options: ConnectOptions) {
+function selectLocalMode(options: ConnectOptions): ConnectOptions {
   const mode = options?.mode, owner = options?.owner;
   if (mode !== 'local' || owner !== undefined && owner !== 'local') {
     throw new ClientError('LocalHybridUnavailable');
   }
+  if (owner === 'local' && Object.getOwnPropertyDescriptor(options, 'mode')?.value === mode &&
+      Object.getOwnPropertyDescriptor(options, 'owner')?.value === owner) return options;
+  return Object.create(Object.getPrototypeOf(options), {
+    ...Object.getOwnPropertyDescriptors(options),
+    mode: {value: mode, enumerable: true},
+    owner: {value: 'local', enumerable: true},
+  });
 }
 
 export function connect(options: ConnectOptions) {
-  validateLocalMode(options);
-  return connectSharedLocal(options);
+  return connectSharedLocal(selectLocalMode(options));
 }
 
 export function openLocalHost(options: ConnectOptions) {
-  validateLocalMode(options);
-  return openSharedLocalHost(options);
+  return openSharedLocalHost(selectLocalMode(options));
 }

@@ -50,18 +50,17 @@ async function fixture({missing = false, provider, privateExport}:FixtureOptions
     // Its static dependency runs before this Host module body. The existing
     // Host's later cache call is retained, so it alone cannot satisfy ordering.
     await writeFile(join(host, 'cold-dependency.mjs'), 'globalThis.order.push("dependency");\n');
-    await writeFile(join(host, 'embedded-local.mjs'), `
-import './cold-dependency.mjs';
-import {enableNodeCompileCache} from './compile-cache.mjs';
+    await writeFile(join(local, 'shared-local-host.mjs'), `
+import './adapters/host-node/cold-dependency.mjs';
+import {enableNodeCompileCache} from './adapters/host-node/compile-cache.mjs';
 globalThis.order.push('host');
-export function connectEmbeddedLocal(options) {
+export function connectSharedLocal(options) {
   enableNodeCompileCache();
   globalThis.order.push('connect');
   globalThis.originalOptions = options;
   return Promise.resolve(Object.freeze({originalClient: true}));
 }
-export const publishInstalledSource = () => {throw new Error('Unselected');};
-export const publishInstalledEffect = () => {throw new Error('Unselected');};
+export const openSharedLocalHost = () => {throw new Error('Unselected');};
 `);
     await writeFile(join(host, 'installed-connectors.mjs'),
       'export const createInstalledConnectorTable = () => {throw new Error("Unselected");};\n');

@@ -36,12 +36,12 @@ async function entries(t: TestContext, protocol = false) {
   await copyFile(join(repository, 'adapters/host-node/compile-cache.mjs'),
     join(packages, 'local-node/adapters/host-node/compile-cache.mjs'));
   // No provider, key, Store or Run is opened by this explicit Host double.
-  await writeFile(join(packages, 'local-node/adapters/host-node/embedded-local.mjs'), `
+  await writeFile(join(packages, 'local-node/shared-local-host.mjs'), `
 import {connectInProcess} from '@actql/sdk/host-port';
 export const calls = [];
 export const requests = [];
 export let closes = 0;
-export function connectEmbeddedLocal(options) {
+export function connectSharedLocal(options) {
   calls.push(options);
   if (${JSON.stringify(protocol)}) {
     const {installation, ...clientOptions} = options;
@@ -60,15 +60,14 @@ export function connectEmbeddedLocal(options) {
   }
   return Promise.resolve(Object.freeze({selected: options}));
 }
-export const publishInstalledSource = () => { throw new Error('Not selected'); };
-export const publishInstalledEffect = () => { throw new Error('Not selected'); };
+export const openSharedLocalHost = () => { throw new Error('Not selected'); };
 `);
   await writeFile(join(packages, 'local-node/adapters/host-node/installed-connectors.mjs'),
     'export const createInstalledConnectorTable = () => {throw new Error("Not selected");};\n');
   const node: NodeRouting = await import(pathToFileURL(join(packages, 'node/index.mjs')).href);
   const local: Routing = await import(pathToFileURL(join(packages, 'local-node/index.mjs')).href);
   const physical: Physical = await import(pathToFileURL(join(packages,
-    'local-node/adapters/host-node/embedded-local.mjs')).href);
+    'local-node/shared-local-host.mjs')).href);
   t.after(() => scratch.passed());
   return {node, local, calls: physical.calls, physical};
 }
