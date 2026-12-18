@@ -164,6 +164,7 @@ async fn execute_native_local_adoption(
         host_file,
         allowed,
         models.length(),
+        http_effect=settings.effect_http_installation is Some(_),
       ) {
       stop("LocalModelHttpConfigurationLimit")
     }

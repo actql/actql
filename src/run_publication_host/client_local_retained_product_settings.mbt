@@ -25,7 +25,11 @@ fn local_product_manifest_names(
 ) -> Result[Array[String], ClientLocalOriginalCodecIssue] {
   let bindings = client_local_model_configuration_limit()
   let model_files = client_local_model_configuration_file_limit(bindings)
-  guard client_local_configuration_selection_limits(model_files, bindings)
+  guard client_local_configuration_selection_limits(
+      model_files,
+      bindings,
+      http_effect=true,
+    )
     is Some((bytes, nodes, depth)) else {
     return Err(ConfigurationLimit)
   }
@@ -52,7 +56,7 @@ fn local_product_manifest_names(
   }
   guard @decode.lookup(object, "files") is Some(files) &&
     @decode.elements(files) is Ok(files) &&
-    files.length() <= 11 + model_files &&
+    files.length() <= 14 + model_files &&
     @decode.lookup(object, "version") is Some(version) &&
     @decode.text(version) is Ok(version) &&
     version == CLIENT_LOCAL_SETTINGS_MANIFEST_VERSION else {

@@ -29,10 +29,24 @@ struct NativeLocalProductConfigurationCapture {
 }
 
 ///|
-fn product_original_names(originals : Array[(String, Bytes)]) -> Bool {
+fn product_original_names(
+  originals : Array[(String, Bytes)],
+  effect_http : NativeLocalHttpEffectFiles?,
+) -> Bool {
   // Account and ten installation files. The operator Host is borrowed
   // directly from its own physical original.
-  if originals.is_empty() || originals.length() > 11 {
+  if originals.is_empty() ||
+    !@host.client_local_configuration_file_count_supported(
+      originals.length() - 1,
+      false,
+      0,
+      0,
+      http_effect=effect_http is Some(_),
+    ) ||
+    (
+      effect_http is Some(effect) &&
+      !local_http_effect_files_selected(originals.map(file => file.0), effect)
+    ) {
     return false
   }
   for index, original in originals {
@@ -109,6 +123,7 @@ pub fn prepare_native_local_product_configuration_capture_in_current_read_contex
 pub fn NativeLocalProductConfigurationCapture::stage_installation_configuration(
   self : NativeLocalProductConfigurationCapture,
   originals : Array[(String, Bytes)],
+  effect_http~ : NativeLocalHttpEffectFiles? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if self.closing {
     return Err(Closed)
@@ -120,7 +135,7 @@ pub fn NativeLocalProductConfigurationCapture::stage_installation_configuration(
   }
   let files = originals.copy()
   files.sort_by((left, right) => left.0.lexical_compare(right.0))
-  guard product_original_names(files) &&
+  guard product_original_names(files, effect_http) &&
     files.any(file => file.0 == "account.json") else {
     return Err(InvalidInput)
   }

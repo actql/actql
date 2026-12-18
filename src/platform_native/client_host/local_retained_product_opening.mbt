@@ -500,6 +500,9 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
         self.crypto,
         self.diagnostic_ceiling,
         root_primitives?=self.root_primitives,
+        effect_http=operator.bind(value => {
+          value.settings.effect_http_installation
+        }),
         construction~,
       ) {
       Ok(adoption) => adoption

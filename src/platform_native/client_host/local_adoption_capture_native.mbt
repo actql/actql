@@ -77,6 +77,7 @@ pub(all) enum NativeLocalAdoptionCaptureIssue {
 struct NativeLocalAdoptionCapture {
   input : NativeLocalExistingAdoptionInput
   model_configurations : Array[NativeLocalModelConfigurationSelection]?
+  effect_http : NativeLocalHttpEffectFiles?
   crypto : @crypto.Library
   root_opening : NativeLocalAdoptionRootOpening
   existing_only : Bool
@@ -101,6 +102,7 @@ fn prepare_local_existing_adoption_capture(
   root_opening : NativeLocalAdoptionRootOpening,
   existing_only~ : Bool = true,
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
+  effect_http~ : NativeLocalHttpEffectFiles? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
   // Reuse the existing configuration limit before copying caller-owned DATA.
@@ -108,17 +110,22 @@ fn prepare_local_existing_adoption_capture(
   if !local_adoption_configuration_count_supported(
       input.configuration_files,
       model_configurations,
+      effect_http~,
     ) {
     return Err(ConfigurationLimit)
   }
-  if model_configurations is Some(models) {
+  if model_configurations is Some(_) || effect_http is Some(_) {
     guard construction is Some(prepare) else { return Err(ConfigurationLimit) }
     let slots = input.configuration_files.length().to_int64()
     // Snapshot array, input record, selected Model reference and bounded
     // capture controls before copying the selected names.
     let inventory : @authorization.AccountConfigurationConstructionUnits = {
       record_headers: 11L,
-      reference_slots: slots + 26L + models.length().to_int64(),
+      reference_slots: slots +
+      26L +
+      model_configurations
+      .map(models => models.length().to_int64())
+      .unwrap_or(0L),
       scalar_words: 6L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
@@ -134,6 +141,7 @@ fn prepare_local_existing_adoption_capture(
   Ok({
     input: snapshot,
     model_configurations: model_configurations.map(models => models.copy()),
+    effect_http,
     crypto,
     root_opening,
     existing_only,
@@ -164,6 +172,7 @@ pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(
   diagnostic_ceiling : Int32,
   root_primitives? : @filesystem.LocalRootPrimitives,
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
+  effect_http~ : NativeLocalHttpEffectFiles? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
   prepare_local_existing_adoption_capture(
@@ -171,6 +180,7 @@ pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(
     crypto,
     CurrentOriginalReadRoots(diagnostic_ceiling, root_primitives),
     model_configurations~,
+    effect_http~,
     construction~,
   )
 }
@@ -185,6 +195,7 @@ pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(
   diagnostic_ceiling : Int32,
   root_primitives? : @filesystem.LocalRootPrimitives,
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
+  effect_http~ : NativeLocalHttpEffectFiles? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
   prepare_local_existing_adoption_capture(
@@ -192,6 +203,7 @@ pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(
     crypto,
     CurrentOriginalReadRoots(diagnostic_ceiling, root_primitives),
     model_configurations~,
+    effect_http~,
     construction~,
     existing_only=false,
   )
@@ -256,6 +268,7 @@ pub fn NativeLocalAdoptionCapture::open(
         self.crypto,
         configuration_files=self.input.configuration_files,
         model_configurations=self.model_configurations,
+        effect_http=self.effect_http,
         managed_root_path=self.input.managed_root_path,
         existing_only=self.existing_only,
         custody=Some(self.original),

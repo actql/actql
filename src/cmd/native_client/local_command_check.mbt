@@ -772,6 +772,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
         .map(original => original.additional)
         .unwrap_or([]),
       initialization=@local_host.WithOperationCustody,
+      effect_http=settings.effect_http_installation,
       model_configurations=settings.model_http_installations.map(models => {
         models.map(selected => {
           provider_id: selected.provider_id,

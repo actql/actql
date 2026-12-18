@@ -114,12 +114,20 @@ pub fn client_local_configuration_file_count_supported(
   includes_host : Bool,
   model_files : Int32,
   model_bindings : Int32,
+  http_effect~ : Bool = false,
 ) -> Bool {
-  client_local_configuration_selection_limits(model_files, model_bindings)
-  is Some(_) &&
-  count >= 0 &&
-  model_files <= count - (if includes_host { 1 } else { 0 }) &&
-  count - model_files <= (if includes_host { 11 } else { 10 })
+  if count < 0 ||
+    client_local_configuration_selection_limits(
+      model_files,
+      model_bindings,
+      http_effect~,
+    )
+    is None {
+    return false
+  }
+  let ordinary = count - model_files - (if http_effect { 3 } else { 0 })
+  ordinary >= (if includes_host { 1 } else { 0 }) &&
+  ordinary <= (if includes_host { 11 } else { 10 })
 }
 
 ///|
@@ -127,6 +135,7 @@ pub fn client_local_configuration_file_count_supported(
 pub fn client_local_configuration_selection_limits(
   model_files : Int32,
   model_bindings : Int32,
+  http_effect~ : Bool = false,
 ) -> (Int32, Int32, Int32)? {
   if model_bindings < 0 ||
     model_bindings > client_local_model_configuration_limit() ||
@@ -134,7 +143,7 @@ pub fn client_local_configuration_selection_limits(
     model_files > client_local_model_configuration_file_limit(model_bindings) {
     None
   } else {
-    Some((8192, 128 + 6 * model_files, 4))
+    Some((8192, 128 + 6 * model_files + (if http_effect { 18 } else { 0 }), 4))
   }
 }
 
@@ -147,16 +156,22 @@ pub fn client_local_configuration_selection_body(
   managed : ClientLocalOriginalManagedRoot?,
   model_files~ : Int32 = 0,
   model_bindings~ : Int32 = 0,
+  http_effect~ : Bool = false,
 ) -> Result[Bytes, ClientLocalOriginalCodecIssue] {
   if !client_local_configuration_file_count_supported(
       files.length(),
       files.any(file => file.name == "host.json"),
       model_files,
       model_bindings,
+      http_effect~,
     ) {
     return Err(ConfigurationLimit)
   }
-  guard client_local_configuration_selection_limits(model_files, model_bindings)
+  guard client_local_configuration_selection_limits(
+      model_files,
+      model_bindings,
+      http_effect~,
+    )
     is Some((bytes, nodes, depth)) else {
     return Err(ConfigurationLimit)
   }
@@ -263,6 +278,7 @@ pub fn prepare_client_local_journal_settings_original(
   managed : ClientLocalOriginalManagedRoot?,
   model_files~ : Int32 = 0,
   model_bindings~ : Int32 = 0,
+  http_effect~ : Bool = false,
 ) -> Result[ClientLocalJournalSettingsOriginal, ClientLocalOriginalCodecIssue] {
   for index in 1..<files.length() {
     if files[index - 1].description.name.lexical_compare(
@@ -277,6 +293,7 @@ pub fn prepare_client_local_journal_settings_original(
     managed,
     model_files~,
     model_bindings~,
+    http_effect~,
   ).map(manifest => { manifest, files: files.copy(), })
 }
 

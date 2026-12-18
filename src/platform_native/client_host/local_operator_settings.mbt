@@ -22,6 +22,15 @@ fn fund_operator_settings(
 }
 
 ///|
+/// The three files named by one explicitly installed HTTP Effect. These
+/// locators are supplied by the adopted Operator configuration.
+pub struct NativeLocalHttpEffectFiles {
+  profile : String
+  site : String
+  publication : String
+}
+
+///|
 pub(all) struct LocalHostSettings {
   account_file : String
   account_id : String
@@ -43,6 +52,7 @@ pub(all) struct LocalHostSettings {
   reviewer_file : String?
   initial_host_signing : (String, String, String)?
   model_http_installations : Array[LocalModelHttpInstallationSettings]?
+  effect_http_installation : NativeLocalHttpEffectFiles?
 }
 
 ///|
@@ -423,6 +433,31 @@ pub fn admit_native_local_operator_settings(
       Some((principal, connection, resource))
     }
   }
+  let effect_http_installation = match
+    @decode.lookup(fields, "effect_http_installation") {
+    None => None
+    Some(value) => {
+      let invalid = "InvalidLocalHttpEffectInstallation"
+      let selected = native_local_operator_settings_object(
+        funding,
+        value,
+        ["profile_file", "site_file", "publication_file"],
+        3,
+        invalid,
+      )
+      let profile = local_settings_text(selected, "profile_file")
+      let site = local_settings_text(selected, "site_file")
+      let publication = local_settings_text(selected, "publication_file")
+      if !local_http_effect_files_selected(installation_files, {
+          profile,
+          site,
+          publication,
+        }) {
+        operator_settings_stop(invalid)
+      }
+      Some({ profile, site, publication, })
+    }
+  }
   let settings : LocalHostSettings = {
     account_file: local_settings_text(root, "account_config"),
     account_id: local_settings_text(fields, "account_id"),
@@ -438,6 +473,7 @@ pub fn admit_native_local_operator_settings(
     snapshot_bytes: snapshot,
     installation_files,
     initial_host_signing,
+    effect_http_installation,
     model_http_installations: match
       @decode.lookup(fields, "model_http_installations") {
       None => None

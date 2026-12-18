@@ -1420,6 +1420,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
   model_configurations~ : Array[
     @local_host.NativeLocalModelConfigurationSelection,
   ]? = None,
+  effect_http~ : @local_host.NativeLocalHttpEffectFiles? = None,
   retained_sdk_read~ : Bool = false,
   resident_source~ : @local_host.NativeLocalRuntimeSourceOriginal? = None,
   additional_resident_sources~ : Array[(String, String)] = [],
@@ -1447,6 +1448,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         crypto,
         self.profile.diagnostic_ceiling,
         model_configurations~,
+        effect_http~,
         construction~,
       )
     } else {
@@ -1455,6 +1457,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         crypto,
         self.profile.diagnostic_ceiling,
         model_configurations~,
+        effect_http~,
         construction~,
       )
     }

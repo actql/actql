@@ -33,7 +33,12 @@ priv struct NativeLocalConfigurationSelection {
 fn local_adoption_configuration_count_supported(
   names : Array[String],
   models : Array[NativeLocalModelConfigurationSelection]?,
+  effect_http~ : NativeLocalHttpEffectFiles? = None,
 ) -> Bool {
+  if effect_http is Some(effect) &&
+    !local_http_effect_files_selected(names, effect) {
+    return false
+  }
   let host = names.contains("host.json")
   let allowed = match models {
     None => 0
@@ -60,6 +65,7 @@ fn local_adoption_configuration_count_supported(
     host,
     allowed,
     models.map(values => values.length()).unwrap_or(0),
+    http_effect=effect_http is Some(_),
   )
 }
 
@@ -273,14 +279,17 @@ fn quote_model_configuration_inventory(
 }
 
 ///|
-fn quote_model_configuration_manifest(
+fn quote_local_configuration_manifest(
   count : Int32,
   model_files : Int32,
   model_bindings : Int32,
+  http_effect : Bool,
   prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
 ) -> Bool {
   guard @host.client_local_configuration_selection_limits(
-      model_files, model_bindings,
+      model_files,
+      model_bindings,
+      http_effect~,
     )
     is Some((bytes, nodes, depth)) &&
     @encode.text_writer_construction_inventory(bytes, nodes, depth)
@@ -344,9 +353,14 @@ fn select_native_local_configuration(
   root_opening~ : NativeLocalAdoptionRootOpening = LegacyPrivateRoots,
   operator_host~ : NativeLocalOperatorHostOriginal? = None,
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
+  effect_http~ : NativeLocalHttpEffectFiles? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalConfigurationSelection, NativeLocalAdoptionIssue] {
-  if !local_adoption_configuration_count_supported(names, model_configurations) {
+  if !local_adoption_configuration_count_supported(
+      names,
+      model_configurations,
+      effect_http~,
+    ) {
     return Err(ConfigurationLimit)
   }
   if operator_host is Some(_) && !names.contains("host.json") {
@@ -356,7 +370,9 @@ fn select_native_local_configuration(
     !quote_native_local_settings_original(names.length(), prepare) {
     return Err(ConfigurationLimit)
   }
-  let file_construction = if model_configurations is Some(_) {
+  let file_construction = if model_configurations is Some(_) ||
+    effect_http is Some(_) {
+    guard construction is Some(_) else { return Err(ConfigurationLimit) }
     construction
   } else {
     None
@@ -406,11 +422,18 @@ fn select_native_local_configuration(
             }
         }
       }
+      if effect_http is Some(effect) &&
+        [effect.profile, effect.site, effect.publication].any(file => {
+          selected.contains(file)
+        }) {
+        return Err(InvalidInput)
+      }
       if !@host.client_local_configuration_file_count_supported(
           names.length(),
           names.contains("host.json"),
           selected.length(),
           models.length(),
+          http_effect=effect_http is Some(_),
         ) {
         return Err(ConfigurationLimit)
       }
@@ -476,10 +499,11 @@ fn select_native_local_configuration(
     .map(values => values.length())
     .unwrap_or(0)
   if file_construction is Some(prepare) &&
-    !quote_model_configuration_manifest(
+    !quote_local_configuration_manifest(
       files.length(),
       model_files,
       model_bindings,
+      effect_http is Some(_),
       prepare,
     ) {
     return Err(ConfigurationLimit)
@@ -495,6 +519,7 @@ fn select_native_local_configuration(
       original_managed,
       model_files~,
       model_bindings~,
+      http_effect=effect_http is Some(_),
     ) {
     Ok(value) => value
     Err(@host.ConfigurationLimit) => return Err(ConfigurationLimit)
