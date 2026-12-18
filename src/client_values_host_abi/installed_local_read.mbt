@@ -124,12 +124,13 @@ fn InstalledLocalRuntime::prepare_saved_read(
   runtime : @installed_host.NativeLocalPackagedRuntime,
   input : Json,
   now : Double,
+  lookup~ : Bool = false,
 ) -> Result[InstalledLocalSavedReadSelection, InstalledLocalRuntimeIssue] {
   guard installed_local_run_ref(input) is Some(run_ref) &&
     input is Object(fields) &&
     fields.get("resultName") is Some(String(name)) &&
     fields.get("attemptId") is Some(String(attempt)) &&
-    fields.get("format") is Some(String("jsonl")) else {
+    (lookup || fields.get("format") is Some(String("jsonl"))) else {
     return Err(Adoption(InvalidInput))
   }
   journal
@@ -145,7 +146,11 @@ fn InstalledLocalRuntime::prepare_saved_read(
         .bind_requested_original_result_read_in_original_read(
           policy,
           original,
-          None,
+          if lookup {
+            Some(store)
+          } else {
+            None
+          },
           run_ref.namespace_id,
           name,
           now,
@@ -265,6 +270,99 @@ async fn InstalledLocalSavedReadSelection::deliver(
 }
 
 ///|
+fn[T] InstalledLocalRuntime::return_saved_read(
+  self : Self,
+  read : InstalledLocalSavedRead,
+  reply : Result[T, InstalledLocalRuntimeIssue],
+) -> Result[T, InstalledLocalRuntimeIssue] {
+  read.running = false
+  if read.terminal is Some(_) {
+    return reply
+  }
+  match read.publication_store.close() {
+    Ok(_) => {
+      self.saved_read = None
+      reply
+    }
+    Err(issue) => reply.bind(_ => Err(Submission(issue)))
+  }
+}
+
+///|
+fn InstalledLocalSdkLease::begin_saved_read(
+  self : Self,
+  wire : String,
+) -> Result[
+  (
+    @installed_host.NativeLocalJournalCapture,
+    @installed_host.NativeLocalPackagedRuntime,
+    InstalledLocalSavedRead,
+    Json,
+  ),
+  InstalledLocalRuntimeIssue,
+] {
+  let original = self.original
+  guard self.connection.is_open() &&
+    original.journal is Some(journal) &&
+    original.runtime is Some(runtime) &&
+    original.submission is None &&
+    original.saved_read is None else {
+    return Err(SavedRead(ReadPending))
+  }
+  let parsed = @json.parse(wire) catch {
+    _ => return Err(Adoption(InvalidInput))
+  }
+  let read : InstalledLocalSavedRead = {
+    connection: self.connection,
+    publication_store: local_store_access(),
+    running: true,
+    terminal: None,
+  }
+  original.saved_read = Some(read)
+  Ok((journal, runtime, read, parsed))
+}
+
+///|
+#export_name("clientInstalledLocalDeliveryAttempt")
+pub fn client_installed_local_delivery_attempt(
+  lease : InstalledLocalSdkLease,
+  wire : String,
+  now : Double,
+) -> Result[String, InstalledLocalRuntimeIssue] {
+  guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
+    return Err(SavedRead(Clock))
+  }
+  let (journal, runtime, read, parsed) = match lease.begin_saved_read(wire) {
+    Ok(scope) => scope
+    Err(issue) => return Err(issue)
+  }
+  let original = lease.original
+  let reply = original
+    .prepare_saved_read(read, journal, runtime, parsed, now, lookup=true)
+    .bind(selected => {
+      journal
+      .with_original_read(
+        _ => {
+          selected.binding
+          .lookup_saved_delivery_wire_in_original_read(
+            selected.original,
+            selected.store,
+            selected.namespace_id,
+            selected.request,
+            at,
+            cause => InstalledLocalSavedReadIssue::Native(cause),
+          )
+          .map_err(issue => SavedRead(Result(issue)))
+        },
+        resume_result=Some(selected.binding),
+      )
+      .map_err(issue => Adoption(issue))
+      .bind(value => value)
+    })
+  original.return_saved_read(read, reply)
+}
+
+///|
 #export_name("clientInstalledLocalRead")
 pub fn client_installed_local_read(
   lease : InstalledLocalSdkLease,
@@ -276,23 +374,10 @@ pub fn client_installed_local_read(
 ) -> @js_async.Promise[Result[Unit, InstalledLocalRuntimeIssue]] {
   @js_async.Promise::from_async(() => {
     let original = lease.original
-    guard lease.connection.is_open() &&
-      original.journal is Some(journal) &&
-      original.runtime is Some(runtime) &&
-      original.submission is None &&
-      original.saved_read is None else {
-      return Err(SavedRead(ReadPending))
+    let (journal, runtime, read, parsed) = match lease.begin_saved_read(wire) {
+      Ok(scope) => scope
+      Err(issue) => return Err(issue)
     }
-    let parsed = @json.parse(wire) catch {
-      _ => return Err(Adoption(InvalidInput))
-    }
-    let read : InstalledLocalSavedRead = {
-      connection: lease.connection,
-      publication_store: local_store_access(),
-      running: true,
-      terminal: None,
-    }
-    original.saved_read = Some(read)
     let reply = match
       original.prepare_saved_read(read, journal, runtime, parsed, now()) {
       Ok(selected) =>
@@ -301,17 +386,7 @@ pub fn client_installed_local_read(
         )
       Err(issue) => Err(issue)
     }
-    read.running = false
-    if read.terminal is Some(_) {
-      return reply
-    }
-    match read.publication_store.close() {
-      Ok(_) => {
-        original.saved_read = None
-        reply
-      }
-      Err(issue) => reply.bind(_ => Err(Submission(issue)))
-    }
+    original.return_saved_read(read, reply)
   })
 }
 

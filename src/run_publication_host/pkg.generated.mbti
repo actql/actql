@@ -747,6 +747,8 @@ pub fn client_composed_keyed_request_retained_model_parent(ClientKeyedRequest, C
 
 pub fn client_debug_graph_quotation_control_bytes() -> Int64
 
+pub fn client_delivery_attempt_lookup_wire(@run_publication.PublicationContract, @run_publication.PublicationContract?, @run_publication.PublicationContract?) -> String?
+
 pub fn client_direct_acquisition_occurrence_at(ClientDirectAcquisitionOccurrences, Int32) -> (Int32, Int32, Int32)?
 
 pub fn client_direct_acquisition_occurrence_count(ClientDirectAcquisitionOccurrences) -> Int32

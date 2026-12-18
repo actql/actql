@@ -20,15 +20,74 @@ pub fn[Cause] NativeLocalReadPolicyBinding::read_saved_result_in_original_read(
   cause : (NativeSavedResultCause) -> Cause,
   file~ : (String, String, String)? = None,
 ) -> NativeSavedResultReadObservation[Cause] {
-  fn refuse(
-    issue : @host.ClientSavedResultReadIssue[Cause],
-  ) -> NativeSavedResultReadObservation[Cause] {
-    { artifact_cid: None, reply: Err(issue), }
+  let artifact = Ref(None)
+  let reply = self.with_saved_result_original_in_original_read(
+    run,
+    store,
+    namespace_id,
+    request,
+    at,
+    cause,
+    (store_read, record, original, target, read, denied) => {
+      self
+      .prepare_saved_result_read_materials(
+        store, store_read, record, original, target, request, at, read, cause, denied,
+        file, artifact,
+      )
+      .bind(prepared => {
+        let (materials, evidence) = prepared
+        @host.prepare_client_saved_result_read(
+          request,
+          at,
+          materials,
+          evidence,
+          key => {
+            read(key).map_err(issue => cause(SavedResultNativeStore(issue)))
+          },
+        ).map(original => @host.ClientJournalReadReply::{
+          original: @host.SavedResultReadOriginal(original),
+          stamp: None,
+        })
+      })
+    },
+  )
+  match reply {
+    Ok(reply) => { artifact_cid: artifact.val, reply, }
+    Err(issue) => { artifact_cid: None, reply: Err(issue), }
   }
+}
+
+///|
+type NativeSavedResultBodyRead = (@host.ClientJournalPhysicalBodyTarget) -> Result[
+  @host.ClientJournalPhysicalRow?,
+  @publication_store.NativePublicationStoreIssue,
+]
+
+///|
+fn[T, Cause] NativeLocalReadPolicyBinding::with_saved_result_original_in_original_read(
+  self : Self,
+  run : NativeClientOriginalRunSelection,
+  store : @publication_store.Store,
+  namespace_id : String,
+  request : @host.ClientSavedResultReadRequest,
+  at : String,
+  cause : (NativeSavedResultCause) -> Cause,
+  project : (
+    @sqlite.NativeStoreRead,
+    NativeClientRunRecord,
+    @host.ClientCommittedResultRead,
+    @result_access.NativeResultAccessRequest,
+    NativeSavedResultBodyRead,
+    (NativeLocalReadBindingIssue) -> @host.ClientSavedResultReadIssue[Cause],
+  ) -> Result[T, @host.ClientSavedResultReadIssue[Cause]],
+) -> Result[
+  Result[T, @host.ClientSavedResultReadIssue[Cause]],
+  @host.ClientSavedResultReadIssue[Cause],
+] {
   guard self.capture is Some(capture) &&
     self.scope == run.scope &&
     self.run_policy_original is Some((_, _, policy)) else {
-    return refuse(SavedResultOriginalMismatch)
+    return Err(SavedResultOriginalMismatch)
   }
   let target : @result_access.NativeResultAccessRequest = {
     namespace_id,
@@ -55,7 +114,7 @@ pub fn[Cause] NativeLocalReadPolicyBinding::read_saved_result_in_original_read(
   let parent = match self.host.session.parent.private_ownership() {
     Ok(value) => value
     Err(issue) =>
-      return refuse(
+      return Err(
         SavedResultStorageFailure(storage(@publication_store.Filesystem(issue))),
       )
   }
@@ -66,9 +125,8 @@ pub fn[Cause] NativeLocalReadPolicyBinding::read_saved_result_in_original_read(
       namespace_id,
     ) {
     Ok(value) => value
-    Err(issue) => return refuse(SavedResultStorageFailure(storage(issue)))
+    Err(issue) => return Err(SavedResultStorageFailure(storage(issue)))
   }
-  let artifact = Ref(None)
   let refusal : Ref[@host.ClientSavedResultReadIssue[Cause]?] = Ref(None)
   let admitted = join_original_read_binding(keep => {
     capture.with_borrowed_journal_in_original_read(
@@ -148,28 +206,11 @@ pub fn[Cause] NativeLocalReadPolicyBinding::read_saved_result_in_original_read(
                 })
               },
               (store_read, record, original, read) => {
-                self
-                .prepare_saved_result_read_materials(
-                  store, store_read, record, original, target, request, at, read,
-                  cause, denied, file, artifact,
+                project(store_read, record, original, target, read, denied).map_err(issue => {
+                    refusal.val = Some(issue)
+                    @publication_store.StateCollision
+                  },
                 )
-                .bind(prepared => {
-                  let (materials, evidence) = prepared
-                  @host.prepare_client_saved_result_read(
-                    request,
-                    at,
-                    materials,
-                    evidence,
-                    key => read(key).map_err(storage),
-                  ).map(original => @host.ClientJournalReadReply::{
-                    original: @host.SavedResultReadOriginal(original),
-                    stamp: None,
-                  })
-                })
-                .map_err(issue => {
-                  refusal.val = Some(issue)
-                  @publication_store.StateCollision
-                })
               },
             ),
           ),
@@ -179,17 +220,103 @@ pub fn[Cause] NativeLocalReadPolicyBinding::read_saved_result_in_original_read(
   })
   let admitted = match admitted {
     Ok(value) => value
-    Err(issue) => return refuse(denied(issue))
+    Err(issue) => return Err(denied(issue))
   }
-  let reply = match admitted {
-    Ok(reply) => Ok(reply)
-    Err(@publication_store.StateCollision) if refusal.val is Some(issue) =>
-      Err(issue)
-    Err(@publication_store.Database(@sqlite.NotFound)) =>
-      Err(SavedResultUnavailable)
-    Err(issue) => Err(SavedResultStorageFailure(storage(issue)))
+  Ok(
+    match admitted {
+      Ok(reply) => Ok(reply)
+      Err(@publication_store.StateCollision) if refusal.val is Some(issue) =>
+        Err(issue)
+      Err(@publication_store.Database(@sqlite.NotFound)) =>
+        Err(SavedResultUnavailable)
+      Err(issue) => Err(SavedResultStorageFailure(storage(issue)))
+    },
+  )
+}
+
+///|
+fn saved_result_attempt_scope(
+  target : @result_access.NativeResultAccessRequest,
+) -> @publication.DeliveryAttemptLookupScope {
+  {
+    namespace_id: target.namespace_id,
+    authority_scope_cid: target.authority_scope_cid,
+    run_definition_cid: target.run_definition_cid,
+    principal_id: target.principal_id,
+    purpose: target.purpose,
+    result_name: target.result_name,
+    attempt_id: target.attempt_id,
   }
-  { artifact_cid: artifact.val, reply, }
+}
+
+///|
+/// Inspect the original delivery evidence without opening payload or issuing a
+/// new grant.
+pub fn[Cause] NativeLocalReadPolicyBinding::lookup_saved_delivery_wire_in_original_read(
+  self : Self,
+  run : NativeClientOriginalRunSelection,
+  store : @publication_store.Store,
+  namespace_id : String,
+  request : @host.ClientSavedResultReadRequest,
+  at : String,
+  cause : (NativeSavedResultCause) -> Cause,
+) -> Result[String, @host.ClientSavedResultReadIssue[Cause]] {
+  self
+  .with_saved_result_original_in_original_read(
+    run,
+    store,
+    namespace_id,
+    request,
+    at,
+    cause,
+    (store_read, record, original, target, read, denied) => {
+      let attempt = match
+        store.read_saved_result_attempt_in_original(
+          store_read,
+          saved_result_attempt_scope(target),
+        ) {
+        Ok(FreshSavedResult) => return Ok("{\"kind\":\"not_found\"}")
+        Ok(RetainedSavedResult(attempt, grant, record, receipt)) =>
+          (attempt, grant, record, receipt)
+        Err(issue) =>
+          return Err(
+            SavedResultStorageFailure(cause(SavedResultNativeStore(issue))),
+          )
+      }
+      let (opened, grant, latest, receipt) = attempt
+      self
+      .prepare_saved_result_read_materials(
+        store,
+        store_read,
+        record,
+        original,
+        target,
+        request,
+        at,
+        read,
+        cause,
+        denied,
+        None,
+        Ref(None),
+        observed_attempt=Some(
+          RetainedSavedResult(opened, grant, latest, receipt),
+        ),
+      )
+      .bind(_ => {
+        match
+          @host.client_delivery_attempt_lookup_wire(opened, latest, receipt) {
+          Some(wire) => Ok(wire)
+          None =>
+            Err(
+              SavedResultStorageFailure(
+                cause(SavedResultNativeStore(DeliveryLimit)),
+              ),
+            )
+        }
+      })
+    },
+  )
+  .bind(reply => reply)
 }
 
 ///|
@@ -202,16 +329,14 @@ fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
   target : @result_access.NativeResultAccessRequest,
   request : @host.ClientSavedResultReadRequest,
   at : String,
-  read : (@host.ClientJournalPhysicalBodyTarget) -> Result[
-    @host.ClientJournalPhysicalRow?,
-    @publication_store.NativePublicationStoreIssue,
-  ],
+  read : NativeSavedResultBodyRead,
   cause : (NativeSavedResultCause) -> Cause,
   denied : (NativeLocalReadBindingIssue) -> @host.ClientSavedResultReadIssue[
     Cause,
   ],
   file : (String, String, String)?,
   artifact : Ref[String?],
+  observed_attempt~ : @host.ClientSavedResultAttemptRead? = None,
 ) -> Result[
   (@host.ClientSavedResultReadMaterials, NativeSavedResultEvidence),
   @host.ClientSavedResultReadIssue[Cause],
@@ -242,15 +367,7 @@ fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
     return Err(denied(issue))
   }
   artifact.val = Some(material.result_artifact_cid)
-  let scope : @publication.DeliveryAttemptLookupScope = {
-    namespace_id: target.namespace_id,
-    authority_scope_cid: target.authority_scope_cid,
-    run_definition_cid: target.run_definition_cid,
-    principal_id: request.principal_id,
-    purpose: request.purpose,
-    result_name: request.result_name,
-    attempt_id: request.attempt_id,
-  }
+  let scope = saved_result_attempt_scope(target)
   let deletion = match
     @host.local_sdk_delivery_deletion_fence_coordinates(
       scope.namespace_id,
@@ -260,10 +377,13 @@ fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
     Ok(value) => value
     Err(_) => return Err(SavedResultOriginalMismatch)
   }
-  let attempt = match
-    store.read_saved_result_attempt_in_original(store_read, scope) {
-    Ok(value) => value
-    Err(issue) => return Err(storage(issue))
+  let attempt = match observed_attempt {
+    Some(value) => value
+    None =>
+      match store.read_saved_result_attempt_in_original(store_read, scope) {
+        Ok(value) => value
+        Err(issue) => return Err(storage(issue))
+      }
   }
   let evidence_key : @host.ClientJournalPhysicalBodyTarget = {
     key: {

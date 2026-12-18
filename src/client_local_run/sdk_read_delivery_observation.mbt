@@ -373,26 +373,15 @@ pub fn[E] local_sdk_read_delivery_lookup_wire_for_source(
 fn[E] sdk_delivery_lookup_wire(
   observed : LocalSDKReadDeliveryObservation,
 ) -> Result[String, LocalSDKReadDeliveryObservationIssue[E]] {
-  // These are already admitted canonical contract objects. No user text is
-  // concatenated, interpreted as a contract or used to build an authority.
-  let attempt = @publication.publication_contract_json(observed.attempt)
-  let record = observed.record
-    .map(@publication.publication_contract_json)
-    .unwrap_or("null")
-  let receipt = observed.receipt
-    .map(@publication.publication_contract_json)
-    .unwrap_or("null")
-  let wire = "{\"attempt\":" +
-    attempt +
-    ",\"hostReleaseReceipt\":" +
-    receipt +
-    ",\"kind\":\"found\",\"record\":" +
-    record +
-    "}"
-  if @utf8.encode(wire).length() > 8192 {
-    return Err(Store(Preparation(Codec(CapacityExceeded))))
+  match
+    @host.client_delivery_attempt_lookup_wire(
+      observed.attempt,
+      observed.record,
+      observed.receipt,
+    ) {
+    Some(wire) => Ok(wire)
+    None => Err(Store(Preparation(Codec(CapacityExceeded))))
   }
-  Ok(wire)
 }
 
 ///|
