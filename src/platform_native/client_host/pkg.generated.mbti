@@ -1865,7 +1865,7 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(Self,
 pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(Self, NativeModelHttpConfiguration, @run_publication_host.ClientInferOccurrence, @check_environment.ModelTaskLimits, original? : NativeModelHttpExecution?, saved? : @check_environment.ModelExecutionContract?) -> Result[NativeModelHttpExecution, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::prepare_model_http_recovery_originals_in_original_read(Self, ArrayView[LocalModelHttpInstallationSettings], Array[@run_publication_host.ClientInferPlanGraph], @check_environment.ModelTaskLimits) -> Result[(Array[NativeModelHttpExecution], FixedArray[@run_publication_host.ClientModelProviderSelection]), NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::prepare_native_model_occurrence_in_original_read(Self, NativeLocalPackagedRuntime, ArrayView[LocalModelHttpInstallationSettings], @run_publication_host.ClientInferOccurrence, @check_environment.ModelTaskLimits) -> Result[(NativeModelHttpExecution, NativeModelHttpInstallation), NativeClientModelHttpIssue]
-pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_driver(Self, NativeLocalPackagedRuntime, NativeLocalCheckpointSelection, NativeOriginalModelResumeRequest[Input], () -> Result[NativeLocalModelApproval, Issue], (NativeSavedModelWorkPreparation[(Array[NativeModelHttpExecution], FixedArray[@run_publication_host.ClientModelProviderSelection])], @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientLocalRequirements) -> Unit, (NativeClientMockModelWork) -> Unit, (NativeOriginalModelResumeIssue) -> Issue, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalStoreOperationIssue) -> @client_local_host.LocalValuesExecutionIssue, cooperative? : (async (@model_execution.ModelOriginalHttpUse, @filesystem.PrivateFileProjection, NativeModelCooperativeHttpPolicy, Bytes, () -> Bool) -> NativeModelCooperativeHttpObservation noraise)?) -> Result[NativeOriginalModelResumeStart, Issue]
+pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_driver(Self, NativeLocalPackagedRuntime, NativeLocalCheckpointSelection, NativeOriginalModelResumeRequest[Input], () -> Result[NativeLocalModelApproval, Issue], (NativeSavedModelWorkPreparation[(Array[NativeModelHttpExecution], FixedArray[@run_publication_host.ClientModelProviderSelection])], @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientLocalRequirements?) -> Unit, (NativeClientMockModelWork) -> Unit, (NativeOriginalModelResumeIssue) -> Issue, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalStoreOperationIssue) -> @client_local_host.LocalValuesExecutionIssue, cooperative? : (async (@model_execution.ModelOriginalHttpUse, @filesystem.PrivateFileProjection, NativeModelCooperativeHttpPolicy, Bytes, () -> Bool) -> NativeModelCooperativeHttpObservation noraise)?, file_admission? : ((NativeOriginalModelResumeRequest[Input], NativeOriginalModelHttpRecovery, NativeClaimedModelResume) -> Result[@client_local_host.ClientInstalledManagedRun, Issue])?) -> Result[NativeOriginalModelResumeStart, Issue]
 pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_original_read(Self, @run_publication_host.ClientModelResumePreparationOriginal, NativeLocalCheckpointSelection, String, ArrayView[LocalModelHttpInstallationSettings], String, () -> Result[NativeLocalModelApproval, Issue], () -> Result[(@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation, @run_publication_host.ClientCompiledRun), Issue], (NativeClientModelHttpIssue) -> Issue, (NativeSavedModelWorkIssue) -> Issue) -> Result[NativeOriginalModelResumeSelection[NativeOriginalModelHttpRecovery], Issue]
 pub fn NativeLocalJournalCapture::prepare_run_policy_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, String, Double) -> Result[NativeLocalRunPolicyPreparation, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_saved_effect_review(Self, @publication_store.Store, NativeLocalCheckpointSelection, String, String, String) -> Result[NativeLocalSavedEffectReview, NativeLocalAdoptionIssue]
@@ -2842,12 +2842,11 @@ pub enum NativeOriginalModelProgress {
 
 pub struct NativeOriginalModelResumeExecution {
   recovery : NativeOriginalModelHttpRecovery
-  claim : NativeClaimedModelResume
-  managed : @client_local_host.ClientInstalledManagedRun
-  requirements : @client_local_host.ClientLocalRequirements
   work : NativeClientMockModelWork
   driver : (Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?
+  // private fields
 }
+pub async fn NativeOriginalModelResumeExecution::open_values_work(Self, NativeLocalHostConnection, @run_publication_host.ClientLocalProductAssets, () -> Double, (Result[NativeClientValuesWork, NativeClientValuesWorkFailure]) -> Unit, yield_turn? : async () -> Bool noraise) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure]? noraise
 
 pub(all) enum NativeOriginalModelResumeIssue {
   ResumeJournal(NativeLocalAdoptionIssue)
@@ -2858,6 +2857,7 @@ pub(all) enum NativeOriginalModelResumeIssue {
   ResumeAdmission(NativeRecoveredModelAdmissionIssue)
   ResumeWork(NativeClientMockModelIssue)
   ResumeStoreRecordLimit
+  ResumeFileUnavailable
 }
 
 pub(all) struct NativeOriginalModelResumeRequest[Input] {

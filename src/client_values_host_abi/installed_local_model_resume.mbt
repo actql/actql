@@ -285,9 +285,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
                 host, selected, plan, saved, claimant, clock,
               )
               .bind(_ => {
-                original.prepare_scheduled_work(
-                  host, selected, execution, contracts, assets, claimant, clock,
-                )
+                original.prepare_scheduled_work(host, execution, assets)
               })
               .map_err(issue => Submission(issue))
               .map(_ => resumed)
@@ -331,43 +329,23 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
 fn InstalledLocalModelResumeOriginal::prepare_scheduled_work(
   self : Self,
   host : @installed_host.NativeLocalHostConnection,
-  selected : @installed_host.NativeLocalCheckpointSelection,
   execution : @installed_host.NativeOriginalModelResumeExecution,
-  contracts : @client.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
-  claimant : String,
-  clock : () -> String,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] {
   let submission = self.submission
   guard submission.model.ready is None else { return Err(Configuration) }
-  let (principal, connection) = self.policy.subjects()
-  let plan = execution.recovery.plan
   submission.model.ready = Some(async fn(now, yield_turn) noraise {
-    host.open_original_values_work(
-      self.operation,
-      principal,
-      connection,
-      selected.request(),
-      plan.materials.prepared,
-      plan.compiled,
-      execution.recovery.original.definition,
-      contracts,
-      assets.values,
-      Some(assets.fragment),
-      assets.ordered,
-      execution.requirements,
-      managed=Some(execution.managed),
-      decision_store=Some(self.store),
-      scheduled_model=Some(execution.driver),
-      schedule_clock=now,
-      yield_turn~,
-      resumed_model=Some((execution.claim, claimant, clock)),
-      retain_opened=Some(opened => {
+    execution.open_values_work(
+      host,
+      assets,
+      now,
+      opened => {
         match opened {
           Ok(work) => submission.work = Some(work)
           Err(failure) => submission.work_failure = Some(failure)
         }
-      }),
+      },
+      yield_turn~,
     )
   })
   Ok(())
@@ -437,6 +415,7 @@ fn installed_model_resume_issue(
     ResumePlan(@installed_host.SavedModelBounds(cause)) =>
       ModelWork(Model(cause))
     ResumePlan(_) | ResumeStoreRecordLimit => Configuration
+    ResumeFileUnavailable => UnsupportedProfile
     ResumeAdmission(@installed_host.RecoveredModelScopes(cause)) =>
       Managed(cause)
     ResumeAdmission(@installed_host.RecoveredModelModule(cause)) =>

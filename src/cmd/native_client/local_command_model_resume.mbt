@@ -180,10 +180,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       owner => business.model_run = Some({ owner, requirements: None, }),
       (managed, requirements) => {
         if business.model_run is Some(model) {
-          business.model_run = Some({
-            ..model,
-            requirements: Some(requirements),
-          })
+          business.model_run = Some({ ..model, requirements, })
         }
         business.request_run = Some(managed)
         business.request_parent = None
@@ -230,31 +227,12 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     async fn() noraise {
       business.active = true
       match
-        host.open_original_values_work(
-          operation,
-          principal,
-          connection,
-          selected.request(),
-          plan.materials.prepared,
-          plan.compiled,
-          definition,
-          contracts,
-          assets.values,
-          Some(assets.fragment),
-          assets.ordered,
-          execution.requirements,
-          managed=Some(execution.managed),
-          decision_store=Some(store),
-          scheduled_model=Some(execution.driver),
-          resumed_model=Some((execution.claim, claimant, local_utc_now)),
-          schedule_clock=() => @env.now().to_double(),
-          retain_opened=Some(opened => {
-            match opened {
-              Ok(work) => business.values_work = Some(work)
-              Err(failure) => business.values_failure = Some(failure)
-            }
-          }),
-        ) {
+        execution.open_values_work(host, assets, () => @env.now().to_double(), opened => {
+          match opened {
+            Ok(work) => business.values_work = Some(work)
+            Err(failure) => business.values_failure = Some(failure)
+          }
+        }) {
         Some(Ok(work)) => Ok(work)
         Some(Err(failure)) => {
           local_values_command_diagnostic(
@@ -318,7 +296,10 @@ fn local_original_model_resume_issue(
     ResumeAdmission(@local_host.RecoveredModelQuantities) =>
       CommandBusinessChildren
     ResumeWork(cause) => CommandBusinessModel(cause)
-    ResumeRequest(_) | ResumePlan(_) | ResumeStoreRecordLimit =>
+    ResumeRequest(_)
+    | ResumePlan(_)
+    | ResumeStoreRecordLimit
+    | ResumeFileUnavailable =>
       CommandApplication("LocalOriginalModelPreparationUnavailable")
   }
 }

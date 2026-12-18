@@ -8,6 +8,7 @@ pub(all) enum NativeOriginalModelResumeIssue {
   ResumeAdmission(NativeRecoveredModelAdmissionIssue)
   ResumeWork(NativeClientMockModelIssue)
   ResumeStoreRecordLimit
+  ResumeFileUnavailable
 }
 
 ///|
@@ -29,11 +30,18 @@ pub(all) struct NativeOriginalModelResumeRequest[Input] {
 ///|
 pub struct NativeOriginalModelResumeExecution {
   recovery : NativeOriginalModelHttpRecovery
-  claim : NativeClaimedModelResume
-  managed : @local.ClientInstalledManagedRun
-  requirements : @local.ClientLocalRequirements
   work : NativeClientMockModelWork
+  priv claim : NativeClaimedModelResume
+  priv managed : @local.ClientInstalledManagedRun
+  priv requirements : @local.ClientLocalRequirements?
   driver : @local.LocalScheduledModelDriver
+  priv operation : NativeLocalStoreOperation
+  priv store : @publication_store.Store
+  priv request : @host.ClientRequestIdentity
+  priv subjects : (String, String)
+  priv namespace_id : String
+  priv contracts : @local.ClientInstalledSequenceContracts
+  priv clock : () -> String
 }
 
 ///|
@@ -61,13 +69,18 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
   retain_reads : (NativeLocalModelReadOwnership) -> Unit,
   retain_managed : (
     @local.ClientInstalledManagedRun,
-    @local.ClientLocalRequirements,
+    @local.ClientLocalRequirements?,
   ) -> Unit,
   retain_work : (NativeClientMockModelWork) -> Unit,
   issue : (NativeOriginalModelResumeIssue) -> Issue,
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   cooperative~ : NativeModelCooperativeHttp? = None,
+  file_admission~ : ((
+    NativeOriginalModelResumeRequest[Input],
+    NativeOriginalModelHttpRecovery,
+    NativeClaimedModelResume,
+  ) -> Result[@local.ClientInstalledManagedRun, Issue])? = None,
 ) -> Result[NativeOriginalModelResumeStart, Issue] {
   guard request.store_record_bytes > 0L &&
     request.store_record_bytes <= 2147483647L else {
@@ -108,7 +121,16 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
             ) catch {
               cause => Err(issue(ResumeRequest(cause)))
             }
-            operation.finish_original_business(compiled, store_issue)
+            operation
+            .finish_original_business(compiled, store_issue)
+            .bind(prepared => {
+              if @host.prepared_client_has_checked_sources(prepared.0.prepared) &&
+                file_admission is None {
+                Err(issue(ResumeFileUnavailable))
+              } else {
+                Ok(prepared)
+              }
+            })
           })
         },
         cause => issue(ResumeHttp(cause)),
@@ -128,28 +150,41 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
     }
     let plan = recovery.plan
     let definition = recovery.original.definition
-    operation
-    .enter_business_from_original_read()
-    .map_err(store_issue)
-    .bind(_ => {
-      let admitted = admit_original_recovered_model_work(
-          request.parent,
-          request.input,
-          selected.request(),
-          definition,
-          plan,
-          request.contracts,
-          (prefix, suffix) => provider(plan, prefix, suffix),
-          retain_reads,
-        )
-        .map_err(cause => issue(ResumeAdmission(cause)))
-        .map(pair => {
-          retain_managed(pair.0, pair.1)
-          pair
-        })
-      operation.finish_original_business(admitted, store_issue)
-    })
-    .bind(pair => {
+    let admitted = if @host.prepared_client_has_checked_sources(
+        plan.materials.prepared,
+      ) {
+      guard file_admission is Some(admit) else {
+        return Err(issue(ResumeFileUnavailable))
+      }
+      admit(request, recovery, claim).map(managed => {
+        retain_managed(managed, None)
+        (managed, None)
+      })
+    } else {
+      operation
+      .enter_business_from_original_read()
+      .map_err(store_issue)
+      .bind(_ => {
+        let admitted = admit_original_recovered_model_work(
+            request.parent,
+            request.input,
+            selected.request(),
+            definition,
+            plan,
+            request.contracts,
+            (prefix, suffix) => provider(plan, prefix, suffix),
+            retain_reads,
+          )
+          .map_err(cause => issue(ResumeAdmission(cause)))
+          .map(pair => {
+            let (managed, requirements) = pair
+            retain_managed(managed, Some(requirements))
+            (managed, Some(requirements))
+          })
+        operation.finish_original_business(admitted, store_issue)
+      })
+    }
+    admitted.bind(pair => {
       let (managed, requirements) = pair
       self
       .attach_original_model_http_resume_in_original_read(
@@ -208,8 +243,54 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
           requirements,
           work,
           driver,
+          operation,
+          store,
+          request: selected.request(),
+          subjects: request.subjects,
+          namespace_id: request.namespace_id,
+          contracts: request.contracts,
+          clock: request.clock,
         })
       })
     })
   })
+}
+
+///|
+/// Open the same scheduled Work with the Store namespace that was used to
+/// obtain the claim. The claimant identifies the lease and is not a namespace.
+pub async fn NativeOriginalModelResumeExecution::open_values_work(
+  self : Self,
+  host : NativeLocalHostConnection,
+  assets : @host.ClientLocalProductAssets,
+  schedule_clock : () -> Double,
+  retain_opened : (
+    Result[NativeClientValuesWork, NativeClientValuesWorkFailure],
+  ) -> Unit,
+  yield_turn~ : async () -> Bool noraise = () => true,
+) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure]? noraise {
+  guard self.requirements is Some(requirements) else { return None }
+  let (principal, connection) = self.subjects
+  let plan = self.recovery.plan
+  host.open_original_values_work(
+    self.operation,
+    principal,
+    connection,
+    self.request,
+    plan.materials.prepared,
+    plan.compiled,
+    self.recovery.original.definition,
+    self.contracts,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+    requirements,
+    managed=Some(self.managed),
+    decision_store=Some(self.store),
+    scheduled_model=Some(self.driver),
+    schedule_clock~,
+    yield_turn~,
+    resumed_model=Some((self.claim, self.namespace_id, self.clock)),
+    retain_opened=Some(retain_opened),
+  )
 }
