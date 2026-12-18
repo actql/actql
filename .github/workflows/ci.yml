@@ -1670,7 +1670,7 @@ jobs:
           TMPDIR: ${{ github.workspace }}/_build
         run: |
           node scripts/build-local-node-adapters.mjs
-          node scripts/stage-node-runtime.mjs connectors_builtin_node checkpoint_runtime_node platform_node/sqlite_scope initial_control_bootstrap connectors/github/host_node
+          node scripts/stage-node-runtime.mjs --local-package
       - name: Check publication wire freshness
         id: distribution-publication-wire-check
         env:
@@ -1768,7 +1768,7 @@ jobs:
           TMPDIR: ${{ github.workspace }}/_build
         run: |
           node scripts/build-local-node-adapters.mjs
-          node scripts/stage-node-runtime.mjs connectors_builtin_node client_values_host_abi
+          node scripts/stage-node-runtime.mjs --local-package
       - name: Check publication wire freshness
         id: distribution-publication-wire-check
         env:
@@ -2014,7 +2014,7 @@ jobs:
           TMPDIR: ${{ github.workspace }}/_build
         run: |
           node scripts/build-local-node-adapters.mjs
-          node scripts/stage-node-runtime.mjs connectors_builtin_node platform_node/sqlite_scope
+          node scripts/stage-node-runtime.mjs --local-package
       - name: Check publication wire freshness
         id: distribution-publication-wire-check
         env:
