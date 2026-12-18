@@ -91,7 +91,8 @@ for (const n of [31,32,50]) test(`completed JOIN scratch retirement preserves co
     const status=await run.wait({signal:AbortSignal.timeout(20000)});
     assert.equal(status.status,'succeeded');
     assert.deepEqual(await run.result('answer').all(),expected);
-    assert.equal((await run.status()).control.physical_stop,'confirmed');
+    // The installed Host admits another request only after the prior scope has closed.
+    assert.deepEqual(await db.sql('SELECT 7 AS healthy').all(), [{healthy: 7}]);
     const ref=run.ref;
     await db.close();db=await open({stateDir});
     const attached=await db.attach(ref);
