@@ -305,7 +305,64 @@ pub fn NativeLocalJournalCapture::admit_run_read_in_original_read(
         purpose: ReadRunMaterials,
         capture: Some(self),
         material: None,
+        configured_read_account: None,
       } : NativeLocalPolicyAuthority)
+  })
+}
+
+///|
+/// Admit the authenticated HTTPS subject under the adopted owner and the
+/// current Account borrowed for this Read.
+pub fn NativeLocalJournalCapture::admit_configured_https_run_read_in_original_read(
+  self : Self,
+  authenticated_principal : String,
+  current_account_wire : Bytes,
+) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue] {
+  guard self.read_operation.may_reuse() &&
+    self.opening is JournalAcquired(host) &&
+    self.original_resources is Some(resources) else {
+    return Err(RunReadUnavailable)
+  }
+  guard host.session.retained_product is Some(opening) &&
+    opening.configured_https_policy is Some(policy) else {
+    return Err(RunReadDenied)
+  }
+  let account_id = host.session.configuration.account_id()
+  let (principal, connection, _) = @host.client_local_node_values_installed_control(
+    policy,
+  )
+  guard authenticated_principal == principal else { return Err(RunReadDenied) }
+  let account = match
+    local_account_decode(
+      current_account_wire,
+      Some(units => resources.prepare_account_construction(units)),
+    ) {
+    Ok(account) if account.account_id() == account_id => account
+    Ok(_) | Err(Configuration(_) | Encoding) => return Err(RunReadDenied)
+    Err(issue) => return Err(RunReadScope(issue))
+  }
+  let memo = self.read_account_memo(account)
+  guard observe_read_account_evaluations(memo, () => {
+      memo.evaluate({
+        principal,
+        connection,
+        resource: "run",
+        operation: "read",
+      })
+    })
+    is @authorization.Allow(_) else {
+    return Err(RunReadDenied)
+  }
+  Ok({
+    host,
+    crypto: self.crypto,
+    principal,
+    connection,
+    scope: @host.client_local_node_values_installed_scope_cid(policy),
+    purpose: ReadRunMaterials,
+    capture: Some(self),
+    material: None,
+    configured_read_account: Some(memo),
   })
 }
 
@@ -323,7 +380,14 @@ pub fn NativeLocalPolicyAuthority::belongs_to_original_run_read(
   self.capture is Some(original) &&
   physical_equal(original, capture) &&
   capture.opening is JournalAcquired(host) &&
-  physical_equal(self.host, host)
+  physical_equal(self.host, host) &&
+  (match self.configured_read_account {
+    None => true
+    Some(expected) =>
+      capture.read_operation.may_reuse() &&
+      capture.read_accounts is Some(current) &&
+      physical_equal(expected, current)
+  })
 }
 
 ///|

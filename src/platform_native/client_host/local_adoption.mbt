@@ -560,7 +560,8 @@ pub fn NativeLocalAdoptionSession::configuration_cid(
 fn NativeLocalAdoptionSession::submission_epoch_profile(
   self : Self,
 ) -> @host.ClientLocalProductBootstrapProfile {
-  if self.retained_product is Some(opening) && opening.configured_https_admitted {
+  if self.retained_product is Some(opening) &&
+    opening.configured_https_policy is Some(_) {
     @host.ConfiguredHttpsHost
   } else {
     @host.StandardLocal

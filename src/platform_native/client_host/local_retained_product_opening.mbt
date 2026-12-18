@@ -32,7 +32,7 @@ struct NativeLocalRetainedProductOpening {
   mut operator_settings : (LocalHostSettings, String, String)?
   mut operator_source : NativeLocalSourceInstallation?
   mut sdk_adoption_started : Bool
-  mut configured_https_admitted : Bool
+  mut configured_https_policy : @host.ClientLocalNodeValuesInstalledPolicy?
 }
 
 ///|
@@ -68,7 +68,7 @@ pub fn prepare_native_local_retained_product_opening(
     operator_settings: None,
     operator_source: None,
     sdk_adoption_started: false,
-    configured_https_admitted: false,
+    configured_https_policy: None,
   }
 }
 
@@ -721,7 +721,7 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
     return Err(AdoptionOriginal(UninstalledBootstrapProfile))
   }
   self.sdk_adoption_started = true
-  self.configured_https_admitted = configured_account is Some(_)
+  self.configured_https_policy = configured_https.map(https => https.policy)
   let roles = @host.client_local_product_sdk_settings()
   let parent = self.parent_path
   let resources = self.resources

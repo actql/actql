@@ -87,20 +87,71 @@ pub fn client_installed_local_attach(
   .with_original_read(_ => {
     installed_local_adopted_run(journal, run_ref).map(result => {
       let (_, _, _, revision) = result
-      let admission : Json = {
-        "ref": {
-          "namespaceId": run_ref.namespace_id,
-          "authorityScopeCid": run_ref.scope,
-          "runDefinitionCid": run_ref.definition_cid,
-        },
-        "durability": "durable",
-        "revision": revision.to_double(),
-      }
-      admission.stringify()
+      installed_local_attach_reply(run_ref, revision)
     })
   })
   .map_err(issue => Adoption(issue))
   .bind(value => value)
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsAttach")
+pub fn client_installed_configured_https_attach(
+  original : InstalledLocalRuntime,
+  authenticated_principal : String,
+  current_account_wire : Bytes,
+  wire : String,
+) -> Result[String, InstalledLocalRuntimeIssue] {
+  guard original.journal is Some(journal) &&
+    original.configured_https_policy is Some(_) &&
+    original.submission is None else {
+    return Err(Adoption(Closed))
+  }
+  let parsed = @json.parse(wire) catch {
+    _ => return Err(Adoption(InvalidInput))
+  }
+  guard installed_local_run_ref(parsed) is Some(run_ref) else {
+    return Err(Adoption(InvalidInput))
+  }
+  journal
+  .with_original_read(_ => {
+    let authority = match
+      journal.admit_configured_https_run_read_in_original_read(
+        authenticated_principal, current_account_wire,
+      ) {
+      Ok(value) => value
+      Err(@installed_host.RunReadScope(issue)) => return Err(issue)
+      Err(@installed_host.RunReadUnavailable | @installed_host.RunReadDenied) =>
+        return Err(Journal(AuthorizationDenied))
+    }
+    journal
+    .lookup_configured_https_run_in_original_read(
+      authority,
+      run_ref.namespace_id,
+      run_ref.scope,
+      run_ref.definition_cid,
+    )
+    .map(value => installed_local_attach_reply(run_ref, value.1))
+  })
+  .map_err(issue => Adoption(issue))
+  .bind(value => value.map_err(issue => Adoption(issue)))
+}
+
+///|
+fn installed_local_attach_reply(
+  run_ref : InstalledLocalRunRef,
+  revision : Int64,
+) -> String {
+  let admission : Json = {
+    "ref": {
+      "namespaceId": run_ref.namespace_id,
+      "authorityScopeCid": run_ref.scope,
+      "runDefinitionCid": run_ref.definition_cid,
+    },
+    "durability": "durable",
+    "revision": revision.to_double(),
+  }
+  admission.stringify()
 }
 
 ///|

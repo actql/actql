@@ -370,7 +370,7 @@ fn begin_native_local_host_adoption_original(
   }
   let intent_cid = "sha256:" + @sha.hex(intent_body)
   let content_evidence_key = match borrowed {
-    Some((opening, _)) if opening.configured_https_admitted => None
+    Some((opening, _)) if opening.configured_https_policy is Some(_) => None
     _ =>
       match
         open_native_content_evidence_key(
