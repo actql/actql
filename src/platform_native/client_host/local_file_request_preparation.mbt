@@ -414,3 +414,86 @@ pub fn collect_native_local_whole_file_inputs(
     FilePreparationStop(issue) => Err(issue)
   }
 }
+
+///|
+pub(all) enum NativeLocalFileModelPreparationIssue {
+  ModelFileSourceSelection(@local.ClientRequestProgramPlanIssue)
+  ModelFileSourceMissing
+  ModelFileSource(NativeLocalFilePreparationIssue)
+  ModelFileModule(@local.ClientRequestProgramPlanIssue)
+}
+
+///|
+/// Bind the declared Whole File inputs and the Model to the same managed
+/// capture module used by the original Local File Work.
+pub fn[I] prepare_original_local_file_model_module(
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  prepared : @host.PreparedClientProgram,
+  request : @host.ClientRequestIdentity,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  compilation : @host.ClientTaskCompilation,
+  sources : NativeLocalDeclaredFileSources,
+  contracts : @local.ClientInstalledSequenceContracts,
+  providers : Int32,
+  component_factory : ((
+    @execution.ExecutionCapacity,
+    @execution.GeneratedSequence,
+    @execution.GeneratedSequence?,
+  ) -> @compute_local.ManagedProvider)?,
+  components_factory : ((
+    Int32,
+    @execution.ExecutionCapacity,
+    @execution.GeneratedSequence,
+    @execution.GeneratedSequence?,
+  ) -> @compute_local.ManagedProvider)?,
+) -> Result[
+  (
+    @local.ClientInstalledManagedCapturePlan,
+    Array[NativeRelationFileWholeSource],
+  ),
+  NativeLocalFileModelPreparationIssue,
+] {
+  let direct = @local.reserve_request_model_file_source_inputs(
+    parent, input, request,
+  ) catch {
+    issue => return Err(ModelFileSourceSelection(issue))
+  }
+  let (occurrences, originals) = direct
+  if originals.is_empty() {
+    return Err(ModelFileSourceMissing)
+  }
+  collect_native_local_whole_file_inputs(
+    prepared, sources, contracts, occurrences, originals,
+  )
+  .map_err(issue => ModelFileSource(issue))
+  .bind(material => {
+    let (sources, capacities, transport, executing) = material
+    try {
+      let captured_module = @local.prepare_request_model_capture_module(
+        parent,
+        input,
+        request,
+        compiled,
+        definition,
+        compilation,
+        [],
+        "",
+        "",
+        transport,
+        executing,
+        contracts,
+        true,
+        providers,
+        native_local_request_provider_factory(),
+        whole_sources=capacities,
+        component_factory~,
+        components_factory~,
+      )
+      Ok((captured_module, sources))
+    } catch {
+      issue => Err(ModelFileModule(issue))
+    }
+  })
+}

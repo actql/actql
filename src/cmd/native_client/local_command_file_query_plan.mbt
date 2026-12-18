@@ -25,54 +25,24 @@ fn[I] prepare_local_native_model_file_request_module(
     @execution.GeneratedSequence?,
   ) -> @local_compute.ManagedProvider)?,
 ) -> (@local_values.ClientInstalledManagedCapturePlan, LocalCommandFileSources) raise ClientStop {
-  let source_inputs = Ok(
-    @local_values.reserve_request_model_file_source_inputs(
-      parent, input, request,
-    ),
-  ) catch {
-    issue => Err(CommandBusinessQueryPlan(issue))
-  }
-  let (direct, originals) = local_command_query_preparation_result(
-    control, source_inputs, "LocalSourceInputSelectionUnavailable",
-  )
-  if originals.is_empty() {
-    stop("LocalModelHttpSourcePlanUnavailable")
-  }
-  let (sources, capacities, transport, executing) = match
-    @local_host.collect_native_local_whole_file_inputs(
-      prepared, sources, contracts, direct, originals,
+  match
+    @local_host.prepare_original_local_file_model_module(
+      parent, input, prepared, request, compiled, definition, compilation, sources,
+      contracts, providers, component_factory, components_factory,
     ) {
-    Ok(value) => value
-    Err(issue) => local_command_file_preparation_failure(control, issue)
+    Ok((selected, sources)) => (selected, WholeSet(sources))
+    Err(ModelFileSourceSelection(issue)) => {
+      control.retain_primary(CommandBusinessQueryPlan(issue))
+      stop("LocalSourceInputSelectionUnavailable")
+    }
+    Err(ModelFileSourceMissing) => stop("LocalModelHttpSourcePlanUnavailable")
+    Err(ModelFileSource(issue)) =>
+      local_command_file_preparation_failure(control, issue)
+    Err(ModelFileModule(issue)) => {
+      control.retain_primary(CommandBusinessModelGraph(issue))
+      stop("LocalOriginalModelModuleUnavailable")
+    }
   }
-  let module_result = Ok(
-    @local_values.prepare_request_model_capture_module(
-      parent,
-      input,
-      request,
-      compiled,
-      definition,
-      compilation,
-      [],
-      "",
-      "",
-      transport,
-      executing,
-      contracts,
-      true,
-      providers,
-      native_request_provider_factory,
-      whole_sources=capacities,
-      component_factory~,
-      components_factory~,
-    ),
-  ) catch {
-    issue => Err(CommandBusinessModelGraph(issue))
-  }
-  let selected = local_command_query_preparation_result(
-    control, module_result, "LocalOriginalModelModuleUnavailable",
-  )
-  (selected, WholeSet(sources))
 }
 
 ///|

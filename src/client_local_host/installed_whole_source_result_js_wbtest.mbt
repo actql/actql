@@ -671,7 +671,7 @@ fn whole_source_result_publication_fixture(
       callbacks.val = callbacks.val + 1
       true
     }
-    let copied = execute_installed_whole_source_values_guarded(
+    let copied = prepare_installed_whole_source_values_scope(
       foreign,
       prepared,
       request,
@@ -683,16 +683,16 @@ fn whole_source_result_publication_fixture(
         driven.push(index)
         Err(Fenced)
       }),
-    )
+    ).bind(drive_local_task_execution_scope)
     assert_true(
       copied is Err(original) &&
       local_values_execution_failure_issue(original) is UnsupportedGraph,
     )
     let bound = owner.source_free_captured
     owner.source_free_captured = None
-    let unbound = execute_installed_whole_source_values_guarded(
+    let unbound = prepare_installed_whole_source_values_scope(
       owner, prepared, request, host, 64, 10000, check,
-    )
+    ).bind(drive_local_task_execution_scope)
     owner.source_free_captured = bound
     assert_true(
       unbound is Err(original) &&
@@ -704,7 +704,7 @@ fn whole_source_result_publication_fixture(
   }
   let execution = match
     (if native_execution {
-      execute_installed_whole_source_values_guarded(
+      prepare_installed_whole_source_values_scope(
         owner,
         prepared,
         request,
@@ -840,7 +840,7 @@ fn whole_source_result_publication_fixture(
           driven.push(index)
           (operations.execute)().map_err(issue => Driver(issue))
         }),
-      )
+      ).bind(drive_local_task_execution_scope)
     } else {
       execute_source_free_values_guarded(host, 64, 10000, () => true)
     }) {

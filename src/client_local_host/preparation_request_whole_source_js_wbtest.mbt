@@ -1417,15 +1417,17 @@ fn check_file_named_result_outputs(
   let scope = @publication.publication_contract_identity(definition)
   let authority = @publication_host.client_request_authority_scope_cid(request)
   assert_eq(@strategy.next_captured_task(dag), first)
-  let execution = execute_installed_whole_source_values_guarded(
-    owner,
-    prepared,
-    request,
-    host,
-    64,
-    10000,
-    () => true,
-  ).unwrap_or_else(() => fail("the original captured File must execute"))
+  let execution = prepare_installed_whole_source_values_scope(
+      owner,
+      prepared,
+      request,
+      host,
+      64,
+      10000,
+      () => true,
+    )
+    .bind(drive_local_task_execution_scope)
+    .unwrap_or_else(() => fail("the original captured File must execute"))
   let limits = installed_managed_publication_limits(owner, prepared, 16777216).unwrap()
   let schema =
     #|{"id":{"nullable":false,"type":"string"},"value":{"nullable":false,"type":"string"}}

@@ -747,7 +747,7 @@ fn LocalCommandBusinessPreparation::prepare_file_work_entry(
 }
 
 ///|
-fn LocalCommandBusinessPreparation::open_file_work(
+async fn LocalCommandBusinessPreparation::open_file_work(
   self : Self,
   entry : @local_host.NativeClientRelationFileWorkEntry,
   occurrence : String,

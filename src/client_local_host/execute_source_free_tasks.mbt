@@ -121,7 +121,7 @@ pub fn open_source_free_local_tasks_guarded(
 /// Execute the original task chain supplied by this retained Whole Source
 /// Plan. Equal Graphs or a Host from another Run cannot replace its binding.
 /// Source custody remains with the caller through execution and cleanup.
-pub fn execute_installed_whole_source_values_guarded(
+pub fn prepare_installed_whole_source_values_scope(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
@@ -140,7 +140,10 @@ pub fn execute_installed_whole_source_values_guarded(
     Unit,
     LocalValuesExecutionIssue,
   ])? = None,
-) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
+) -> Result[
+  LocalValuesTaskExecutionScope[LocalValuesExecution],
+  LocalValuesExecutionFailure,
+] {
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(setup),
   )
@@ -161,7 +164,7 @@ pub fn execute_installed_whole_source_values_guarded(
     ) else {
     return Err(failed_local_values_execution(UnsupportedGraph))
   }
-  execute_local_tasks_guarded(
+  prepare_local_tasks_guarded(
     setup,
     finalization_quantum,
     max_finalization_rounds,
@@ -447,7 +450,7 @@ fn execute_local_tasks_guarded(
 ///|
 /// The common task scope selects both the acquisition and the Compute that
 /// can consume it. The installed physical port receives only that occurrence.
-pub fn execute_installed_pending_source_tasks_guarded(
+pub fn prepare_installed_pending_source_scope(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
@@ -458,7 +461,10 @@ pub fn execute_installed_pending_source_tasks_guarded(
   acquire : (Int32, Int32) -> Result[Unit, LocalValuesExecutionIssue],
   cleanup_ready~ : (() -> Bool)? = None,
   on_first_compute_yield~ : (() -> Unit)? = None,
-) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
+) -> Result[
+  LocalValuesTaskExecutionScope[LocalValuesExecution],
+  LocalValuesExecutionFailure,
+] {
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(setup),
   )
@@ -505,7 +511,7 @@ pub fn execute_installed_pending_source_tasks_guarded(
     cleanup_ready~,
     on_first_compute_yield~,
     prepare_whole_task~,
-  ).bind(drive_local_task_execution_scope)
+  )
 }
 
 ///|

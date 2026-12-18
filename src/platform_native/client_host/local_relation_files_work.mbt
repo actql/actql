@@ -46,7 +46,7 @@ fn retire_managed_relation_file_ports(
 ///|
 /// Execute the complete original finite Query prefix with one Work/claim and
 /// one Common DAG. Each actual pending physical child remains cleanup-owned.
-pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_work(
+pub async fn NativeLocalHostConnection::open_original_managed_relation_files_source_work(
   self : NativeLocalHostConnection,
   operation : NativeLocalStoreOperation,
   entry : NativeClientRelationFileWorkEntry,
@@ -58,7 +58,8 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
   retain_model_sources~ : ((Array[@host.ClientInferComposedSources]) -> Bool)? = None,
   model_results~ : NativeWholeModelResults? = None,
-) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] {
+  yield_turn~ : async () -> Bool noraise = () => true,
+) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] noraise {
   guard entry.access is Some(access) &&
     entry.payload is Some((prepared, compiled, definition)) else {
     return entry.unavailable
@@ -567,35 +568,48 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
   } else {
     None
   }
-  let computed = match
-    (if pre_captured is Some(_) {
-      @local.execute_installed_whole_source_values_guarded(
-        managed,
-        prepared,
-        request,
-        setup,
-        quantum,
-        max_rounds,
-        () => access.require_execution_current(start) is Ok(_),
-        scheduled_model~,
-        on_first_compute_yield~,
-        cleanup_ready~,
-        prepare_task~,
+  let tasks = if pre_captured is Some(_) {
+    @local.prepare_installed_whole_source_values_scope(
+      managed,
+      prepared,
+      request,
+      setup,
+      quantum,
+      max_rounds,
+      () => access.require_execution_current(start) is Ok(_),
+      scheduled_model~,
+      on_first_compute_yield~,
+      cleanup_ready~,
+      prepare_task~,
+    )
+  } else {
+    @local.prepare_installed_pending_source_scope(
+      managed,
+      prepared,
+      request,
+      setup,
+      quantum,
+      max_rounds,
+      () => access.require_execution_current(start) is Ok(_),
+      acquire_task,
+      cleanup_ready~,
+      on_first_compute_yield~,
+    )
+  }
+  let progress = match tasks {
+    Err(failure) => Err(failure)
+    Ok(scope) =>
+      @local.drive_scheduled_local_task_execution(
+        scope,
+        1024,
+        fn(_) -> Result[Unit, Unit] { Ok(()) },
+        () => 0.0,
+        yield_turn,
       )
-    } else {
-      @local.execute_installed_pending_source_tasks_guarded(
-        managed,
-        prepared,
-        request,
-        setup,
-        quantum,
-        max_rounds,
-        () => access.require_execution_current(start) is Ok(_),
-        acquire_task,
-        cleanup_ready~,
-        on_first_compute_yield~,
-      )
-    }) {
+      .map(value => value.0)
+      .map_err(issue => issue.0)
+  }
+  let computed = match progress {
     Err(failure) =>
       return Err(
         relation_file_work_failure(
