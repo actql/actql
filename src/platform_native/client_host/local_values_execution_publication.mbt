@@ -855,7 +855,10 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
         .finish_original_pure_cancelled(publisher, reference, compiled, model~)
         .map_err(refuse)
       })
-    Err(issue) => return Err(refuse(Preparation(issue)))
+    Err(issue) => {
+      let _ = return_original_read()
+      return Err(refuse(Preparation(issue)))
+    }
   }
   retain(PreparedSave(pending))
   if return_original_read() is Err(issue) {
