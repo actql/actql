@@ -98,12 +98,8 @@ fn InstalledLocalSubmission::close(
       self.publication_store
       .close()
       .bind(_ => {
-        self.scope
-        .close(after_execution=() => {
-          self.file.close_after_execution(self.managed, () => {
-            self.managed = None
-          })
-        })
+        self.file
+        .close_request_scope(self.scope, self.managed, () => self.managed = None)
         .map_err(issue => RequestScope(issue))
       })
     },

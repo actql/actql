@@ -153,6 +153,15 @@ pub fn NativeLocalFileRun::close_entry_after_original_return(
 }
 
 ///|
+pub fn NativeLocalFileRun::release_returned_store(self : Self) -> Unit {
+  if self.entry is Some(entry) {
+    // Drop the original Store projection before the execution retirement.
+    // Keep the entry for its final acknowledgement after the request returns.
+    ignore(entry.close_after_original_return())
+  }
+}
+
+///|
 pub fn[I] NativeLocalFileRun::close_request_payload(
   self : Self,
   managed : @local.ClientInstalledManagedRun?,
@@ -169,7 +178,20 @@ pub fn[I] NativeLocalFileRun::close_request_payload(
 }
 
 ///|
-pub fn NativeLocalFileRun::close_after_execution(
+pub fn[I] NativeLocalFileRun::close_request_scope(
+  self : Self,
+  scope : @arena.InstalledLocalRequestScope[I],
+  managed : @local.ClientInstalledManagedRun?,
+  release_managed : () -> Unit,
+) -> Result[Unit, @arena.InstalledLocalRequestScopeIssue] {
+  self.release_returned_store()
+  scope.close(after_execution=() => {
+    self.close_after_execution(managed, release_managed)
+  })
+}
+
+///|
+fn NativeLocalFileRun::close_after_execution(
   self : Self,
   managed : @local.ClientInstalledManagedRun?,
   release_managed : () -> Unit,

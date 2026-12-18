@@ -515,10 +515,7 @@ fn LocalCommandPreparationOriginal::close_business_operation(
       Err(issue) => return Err(CommandStoreOperation(issue))
       Ok(_) => {
         business.operation = None
-        // Cut its same original metadata/payload aliases before the parent C
-        // return. A false result is still pending and is checked again only
-        // after actual execution and Request physical retirement below.
-        ignore(business.file.close_entry_after_original_return())
+        business.file.release_returned_store()
       }
     }
   }
