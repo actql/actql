@@ -132,7 +132,9 @@ fn InstalledLocalSdkLease::open_original_model_resume_request(
     )
     .map_err(issue => Adoption(issue))
     .bind(intent => {
-      let input : InstalledLocalSubmissionInput = { intent, }
+      let input : InstalledLocalSubmissionInput = {
+        admitted_intent: Some(intent),
+      }
       let resource_policy = @client.client_local_resource_policy()
       let limits = original.request_limits
       guard original.read.prepare_local_request_scope(input) is Some(scope) else {

@@ -501,7 +501,7 @@ async fn InstalledLocalSubmission::run_original_model_submit(
     installed_local_ready_reply(
       admitted,
       submitted,
-      input.intent,
+      input.intent(),
       selection.namespace_id,
       @host.client_request_authority_scope_cid(request),
       "recorded",

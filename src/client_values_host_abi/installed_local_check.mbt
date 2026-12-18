@@ -302,7 +302,11 @@ pub fn client_installed_local_check(
   }
   let result = journal.with_original_read(_ => {
     guard journal.bind_adopted_sdk_run_policy_in_original_read() is Ok(policy) &&
-      journal.bind_adopted_sdk_runtime_in_original_read(runtime, policy)
+      journal.bind_adopted_sdk_runtime_in_original_read(
+        runtime,
+        policy,
+        capacity_policy=original.capacity_policy,
+      )
       is Ok(_) else {
       return Err("ClientConnectionDenied")
     }
@@ -311,16 +315,13 @@ pub fn client_installed_local_check(
       is Ok(scope) else {
       return Err("ClientConnectionDenied")
     }
-    guard runtime.installed_assets() is Ok((assets, _)) else {
-      return Err("ClientHostFailure")
-    }
-    let descriptor = @json.parse(assets.environment) catch {
-      _ => return Err("ClientHostFailure")
-    }
-    guard descriptor is Object(fields) &&
-      fields.get("evidence_bundle_cid") is Some(String(evidence)) &&
-      @host.admit_local_relation_check_environment(assets.environment, evidence)
-      is Some(environment) else {
+    guard runtime.installed_assets() is Ok((assets, _)) &&
+      journal.adopted_sdk_request_environment_in_original_read(
+        policy,
+        assets,
+        allow_unconfigured_operator=true,
+      )
+      is Ok(Some((_, environment))) else {
       return Err("ClientHostFailure")
     }
     let publication_wire = "{\"environmentCid\":\"" +

@@ -1,6 +1,13 @@
 ///|
 priv struct InstalledLocalSubmissionInput {
-  intent : @host.ClientSubmittedIntent
+  mut admitted_intent : @host.ClientSubmittedIntent?
+}
+
+///|
+fn InstalledLocalSubmissionInput::intent(
+  self : Self,
+) -> @host.ClientSubmittedIntent {
+  self.admitted_intent.unwrap()
 }
 
 ///|
@@ -240,8 +247,9 @@ fn InstalledLocalSubmission::close_request(
 ///|
 fn installed_local_request_input(
   wire : String,
+  extent : Int32,
 ) -> Result[
-  (InstalledLocalSubmissionInput, InstalledLocalSubmissionReference),
+  (@host.ClientSubmittedIntent, InstalledLocalSubmissionReference),
   InstalledLocalSubmissionIssue,
 ] {
   let parsed = @json.parse(wire) catch { _ => return Err(InvalidInput) }
@@ -262,11 +270,10 @@ fn installed_local_request_input(
       envelope[field] = value
     }
   }
-  // Use the Local SDK's existing intent extent before funded preparation.
   guard @host.prepare_client_submitted_intent(
       Json::object(envelope).stringify(),
-      1048576,
-      65536,
+      extent,
+      @host.client_standard_program_preparation_limits().checking.input.source.max_nodes,
       64,
     )
     is Ok(intent) &&
@@ -276,7 +283,7 @@ fn installed_local_request_input(
   @installed_host.admit_native_client_submission_reference(
     reference.stringify(),
   )
-  .map(reference => ({ intent, }, { reference, attempt, }))
+  .map(reference => (intent, { reference, attempt, }))
   .map_err(issue => Reference(issue))
 }
 
@@ -298,7 +305,6 @@ fn InstalledLocalSubmission::prepare(
   ),
   InstalledLocalSubmissionIssue,
 ] {
-  let policy = @client.client_local_resource_policy()
   try {
     let file_sources = self.file.declared_sources()
     let publication = if file_sources is Some(sources) {
@@ -317,20 +323,7 @@ fn InstalledLocalSubmission::prepare(
         ).map_err(_ => Environment),
       )
     }
-    let (_, initial) = require_installed_local_submission(
-      self.scope
-      .acquire(limits.retained_bytes + limits.execution_bytes, limits, {
-        bootstrap_retained: 1048576L,
-        bootstrap_execution: 1048576L,
-      })
-      .map_err(issue => RequestScope(issue)),
-    )
-    let parent = require_installed_local_submission(
-      @client.begin_backed_request_preparation(initial, input, policy).map_err(issue => {
-        Request(issue)
-      }),
-    )
-    self.parent = Some(parent)
+    guard self.parent is Some(parent) else { return Err(Configuration) }
     require_installed_local_submission(
       self.scope.enter().map_err(issue => RequestScope(issue)),
     )
@@ -341,7 +334,7 @@ fn InstalledLocalSubmission::prepare(
       @installed_host.prepare_native_client_submitted_request_input(
         parent,
         input,
-        input.intent,
+        input.intent(),
         environment,
         publication,
         verify_request_value_policy=file_sources.map(sources => {
@@ -561,7 +554,7 @@ fn installed_local_observe_accepted_reply(
       }
       let intent = @installed_host.native_client_submitted_intent(record)
       if @host.client_submitted_intent_cid(intent) !=
-        @host.client_submitted_intent_cid(input.intent) {
+        @host.client_submitted_intent_cid(input.intent()) {
         return Err(InvalidInput)
       }
       match phase {
@@ -704,7 +697,7 @@ async fn InstalledLocalSubmission::run_pure(
         scope,
         reference,
         preparation,
-        input.intent,
+        input.intent(),
         () => now,
       )
       .map_err(issue => {
@@ -763,7 +756,7 @@ async fn InstalledLocalSubmission::run_pure(
         return installed_local_ready_reply(
           existing,
           submitted,
-          input.intent,
+          input.intent(),
           installation.namespace_id,
           scope,
           "already_satisfied",
@@ -1060,7 +1053,7 @@ async fn InstalledLocalSubmission::run_pure(
         installed_local_ready_reply(
           admitted,
           submitted,
-          input.intent,
+          input.intent(),
           installation.namespace_id,
           scope,
           "recorded",
@@ -1125,7 +1118,7 @@ async fn InstalledLocalSubmission::run_pure(
         }
         let outcome = installed_local_preparation_problem_outcome(
           reference,
-          input.intent,
+          input.intent(),
           problem,
         )
         Ok(installed_local_submit_reply(submitted, "recorded", outcome))
@@ -1203,9 +1196,6 @@ async fn submit_installed_local(
   }
   let submitted = journal.with_original_read_async(host => {
     try {
-      let (input, submitted) = require_installed_local_submission(
-        installed_local_request_input(wire),
-      )
       let policy = require_installed_local_submission(
         journal
         .bind_adopted_sdk_run_policy_in_original_read()
@@ -1220,6 +1210,24 @@ async fn submit_installed_local(
       guard policy.sdk_publication_store() is Some(installation) else {
         return Err(Configuration)
       }
+      let input : InstalledLocalSubmissionInput = { admitted_intent: None, }
+      guard original.read.prepare_local_request_scope(input)
+        is Some(request_scope) else {
+        return Err(Configuration)
+      }
+      let submission = new_installed_local_submission(
+        lease.connection,
+        request_scope,
+      )
+      original.submission = Some(submission)
+      let submitted = require_installed_local_submission(
+        submission.admit_submit_intent(
+          journal,
+          input,
+          wire,
+          original.request_limits,
+        ),
+      )
       let existing = require_installed_local_submission(
         installed_local_observe_accepted_reply(
           journal,
@@ -1241,58 +1249,14 @@ async fn submit_installed_local(
       let configured = original.retained.bind(owner => {
         owner.operator_model_http_installations()
       })
-      let (source, environment) = match
-        journal.adopted_sdk_source_in_original_read() {
-        Ok(Some((source, environment))) => (Some(source), environment)
-        Ok(None) if policy.is_sdk_product() => {
-          let descriptor = @json.parse(assets.environment) catch {
-            _ => return Err(Environment)
-          }
-          guard descriptor is Object(fields) &&
-            fields.get("evidence_bundle_cid") is Some(String(evidence)) &&
-            @host.admit_local_relation_check_environment(
-              assets.environment,
-              evidence,
-            )
-            is Some(environment) else {
-            return Err(Environment)
-          }
-          (None, environment)
-        }
-        Ok(None) if configured is Some(_) =>
-          (
-            None,
-            require_installed_local_submission(
-              journal
-              .adopted_sdk_model_environment_in_original_read()
-              .map_err(issue => Journal(issue)),
-            ),
-          )
-        Ok(None) => return Err(UnsupportedProfile)
-        Err(issue) => return Err(Journal(issue))
+      let selection = require_installed_local_submission(
+        journal
+        .adopted_sdk_request_environment_in_original_read(policy, assets)
+        .map_err(issue => Journal(issue)),
+      )
+      guard selection is Some((source, environment)) else {
+        return Err(UnsupportedProfile)
       }
-      guard original.read.prepare_local_request_scope(input)
-        is Some(request_scope) else {
-        return Err(Configuration)
-      }
-      let submission : InstalledLocalSubmission = {
-        connection: lease.connection,
-        scope: request_scope,
-        parent: None,
-        body: None,
-        entered: false,
-        publication_store: local_store_access(),
-        managed: None,
-        work: None,
-        work_failure: None,
-        resident: @installed_host.NativeLocalResidentSourceRun::new(),
-        file: @installed_host.NativeLocalFileRun::new(),
-        model: installed_local_model_ownership(),
-        pending: None,
-        preparation_failure: None,
-        contexts: None,
-      }
-      original.submission = Some(submission)
       let environment = require_installed_local_submission(
         submission.file
         .prepare_installation(journal, source, principal, environment)
@@ -1358,6 +1322,68 @@ async fn submit_installed_local(
     }
   }
   reply
+}
+
+///|
+fn InstalledLocalSubmission::admit_submit_intent(
+  self : Self,
+  journal : @installed_host.NativeLocalJournalCapture,
+  input : InstalledLocalSubmissionInput,
+  wire : String,
+  limits : @resources.LedgerLimits,
+) -> Result[InstalledLocalSubmissionReference, InstalledLocalSubmissionIssue] {
+  let extent = wire.length().to_int64() * 3L
+  guard extent > 0L && extent < 2147483519L else { return Err(InvalidInput) }
+  try {
+    require_installed_local_submission(
+      journal
+      .suspend_original_read_for_preparation()
+      .map_err(issue => Journal(issue)),
+    )
+    let admitted = self
+      .begin_request_preparation(
+        input,
+        @client.client_local_resource_policy(),
+        limits,
+      )
+      .bind(parent => {
+        self.scope
+        .enter()
+        .map_err(issue => RequestScope(issue))
+        .bind(_ => {
+          self.entered = true
+          let decoded = @client.reserve_request_native_intake_wire(
+              parent,
+              input,
+              extent.to_int(),
+            )
+            .map_err(issue => Request(issue))
+            .bind(_ => installed_local_request_input(wire, extent.to_int()))
+            .bind(pair => {
+              let (intent, reference) = pair
+              @client.finish_request_native_intake_wire(parent, input, intent)
+              .map_err(issue => Request(issue))
+              .map(_ => {
+                input.admitted_intent = Some(intent)
+                reference
+              })
+            })
+          self.scope
+          .leave()
+          .map_err(issue => RequestScope(issue))
+          .bind(_ => {
+            self.entered = false
+            decoded
+          })
+        })
+      })
+    let returned = journal
+      .resume_original_read_after_preparation()
+      .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+    admitted.bind(reference => returned.map(_ => reference))
+  } catch {
+    InstalledLocalSubmissionStop(issue) => Err(issue)
+  }
 }
 
 ///|

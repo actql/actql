@@ -129,7 +129,8 @@ export type HostInstallation = Readonly<{
   observation?: HostObservationConnection;
 }>;
 /** The embedded Host adopts configuration and authority from this directory. */
-export type LocalHostInstallation = Readonly<{directory?: string}>;
+export type LocalHostInstallation = Readonly<Pick<HostInstallation,
+  'directory' | 'sourceProfilePath' | 'hostCapacityPolicy' | 'requestMemory'>>;
 type LocalConnectionOptions = Readonly<{
   mode: 'local'; owner?: 'local'; runtime?: 'embedded'; durability?: 'volatile' | 'durable';
   consentRefs?: readonly string[]; profile?: string; installation?: LocalHostInstallation;
