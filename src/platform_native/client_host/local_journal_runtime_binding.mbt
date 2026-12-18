@@ -6,6 +6,7 @@ fn NativeLocalJournalCapture::runtime_binding_access(
     @sqlite.Database,
     NativeLocalAdoptionIssue,
   ],
+  https_authority : NativeLocalPolicyAuthority?,
 ) -> NativeLocalRuntimeBindingAccess {
   {
     runtime_current: runtime => {
@@ -16,9 +17,25 @@ fn NativeLocalJournalCapture::runtime_binding_access(
       }
     },
     scope: (principal, connection) => {
-      self.operation_scope(host, material, principal, connection)
+      if https_authority is Some(authority) {
+        if authority.principal == principal &&
+          authority.connection == connection &&
+          authority.belongs_to_original_read(self) {
+          Ok(authority.scope)
+        } else {
+          Err(Journal(AuthorizationDenied))
+        }
+      } else {
+        self.operation_scope(host, material, principal, connection)
+      }
     },
     read_allowed: (principal, connection) => {
+      if https_authority is Some(authority) {
+        return authority.purpose is ReadResultPolicy(_) &&
+          authority.principal == principal &&
+          authority.connection == connection &&
+          authority.belongs_to_original_read(self)
+      }
       self.operation_account(host, material, {
         principal,
         connection,
@@ -51,6 +68,7 @@ fn[T] NativeLocalJournalCapture::with_runtime_binding_access(
     NativeLocalRuntimeBindingAccess,
     NativeClientJournalOperationAccess,
   ) -> Result[T, NativeClientRunJournalIssue],
+  https_authority~ : NativeLocalPolicyAuthority? = None,
 ) -> Result[T, NativeLocalAdoptionIssue] {
   let result = self.with_current_adoption_material_in_original_read((
     host,
@@ -58,7 +76,7 @@ fn[T] NativeLocalJournalCapture::with_runtime_binding_access(
     operations,
   ) => {
     let observe = () => {
-      let access = self.runtime_binding_access(host, material)
+      let access = self.runtime_binding_access(host, material, https_authority)
       with_local_runtime_binding_frame(
         access,
         () => {
@@ -147,6 +165,7 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
   current : NativeLocalPackagedRuntime,
   policy : NativeLocalRunPolicyBinding,
   capacity_policy~ : Json? = None,
+  https_authority~ : NativeLocalPolicyAuthority? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if self.retained_operator_settings() is Some((settings, environment, _)) {
     guard settings.run_file is Some(run) &&
@@ -164,52 +183,55 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
       capacity_policy~,
     )
   }
-  self.with_runtime_binding_access((host, access, _) => {
-    guard physical_equal(host, policy.host) &&
-      policy.sdk_read is Some(_) &&
-      (access.read_allowed)(policy.principal, policy.connection) &&
-      (access.runtime_current)(current) &&
-      current.installed_assets() is Ok(installed_assets) else {
-      return Err(AuthorizationDenied)
-    }
-    let roles = @host.client_local_product_sdk_settings()
-    guard (access.selected)(roles.environment) is Ok(environment) &&
-      (access.selected)(roles.compute) is Ok(compute) &&
-      (access.selected)(roles.result_policy) is Ok(result_policy) &&
-      physical_equal(compute, policy.run_file) else {
-      return Err(CustodyLost)
-    }
-    let (assets, contracts) = installed_assets
-    guard environment.body == @utf8.encode(assets.environment) &&
-      result_policy.body == @utf8.encode(assets.result_policy) &&
-      @local.admit_client_local_shared_compute_original(
-        compute.body,
-        assets.registry,
-        assets.values,
-        assets.fragment,
-        assets.ordered,
-        Some(contracts),
+  self.with_runtime_binding_access(
+    (host, access, _) => {
+      guard physical_equal(host, policy.host) &&
+        policy.sdk_read is Some(_) &&
+        (access.read_allowed)(policy.principal, policy.connection) &&
+        (access.runtime_current)(current) &&
+        current.installed_assets() is Ok(installed_assets) else {
+        return Err(AuthorizationDenied)
+      }
+      let roles = @host.client_local_product_sdk_settings()
+      guard (access.selected)(roles.environment) is Ok(environment) &&
+        (access.selected)(roles.compute) is Ok(compute) &&
+        (access.selected)(roles.result_policy) is Ok(result_policy) &&
+        physical_equal(compute, policy.run_file) else {
+        return Err(CustodyLost)
+      }
+      let (assets, contracts) = installed_assets
+      guard environment.body == @utf8.encode(assets.environment) &&
+        result_policy.body == @utf8.encode(assets.result_policy) &&
+        @local.admit_client_local_shared_compute_original(
+          compute.body,
+          assets.registry,
+          assets.values,
+          assets.fragment,
+          assets.ordered,
+          Some(contracts),
+        )
+        is Ok(_) else {
+        return Err(CustodyLost)
+      }
+      if capacity_policy is Some(requested) &&
+        !local_runtime_selected_capacity_matches(assets.environment, requested) {
+        return Err(RuntimeBinding(EnvironmentMismatch))
+      }
+      host.retain_packaged_runtime_original(
+        {
+          current,
+          installed_assets,
+          files: [environment, compute, result_policy],
+          pair: None,
+          principal: policy.principal,
+          connection: policy.connection,
+          scope: policy.scope,
+        },
+        access,
       )
-      is Ok(_) else {
-      return Err(CustodyLost)
-    }
-    if capacity_policy is Some(requested) &&
-      !local_runtime_selected_capacity_matches(assets.environment, requested) {
-      return Err(RuntimeBinding(EnvironmentMismatch))
-    }
-    host.retain_packaged_runtime_original(
-      {
-        current,
-        installed_assets,
-        files: [environment, compute, result_policy],
-        pair: None,
-        principal: policy.principal,
-        connection: policy.connection,
-        scope: policy.scope,
-      },
-      access,
-    )
-  })
+    },
+    https_authority~,
+  )
 }
 
 ///|

@@ -88,6 +88,7 @@ pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_origina
   prepare : (Int64, Int64) -> Bool,
   material_file~ : String? = None,
   file_configuration~ : String? = None,
+  https_authority~ : NativeLocalPolicyAuthority? = None,
 ) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue] {
   // Synchronous wrapper closure1H9R1W; six optional input/result contexts
   // 6H9R5W; original predicate1H9R and primary cell1H1R; caught issue Some
@@ -126,6 +127,7 @@ pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_origina
           ),
           construction=Some(prepare),
           requested_operations=operations,
+          https_authority~,
         )
         .bind(binding => {
           match (store, binding.selection.sink, file_configuration) {

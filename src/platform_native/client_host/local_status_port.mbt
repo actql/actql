@@ -318,6 +318,40 @@ pub fn NativeLocalJournalCapture::admit_configured_https_run_read_in_original_re
   authenticated_principal : String,
   current_account_wire : Bytes,
 ) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue] {
+  self.admit_configured_https_read_in_original_read(
+    authenticated_principal,
+    current_account_wire,
+    ReadRunMaterials,
+    "run",
+  )
+}
+
+///|
+pub fn NativeLocalJournalCapture::admit_configured_https_result_read_in_original_read(
+  self : Self,
+  authenticated_principal : String,
+  current_account_wire : Bytes,
+  result_name : String,
+) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue] {
+  if result_name.is_empty() {
+    return Err(RunReadDenied)
+  }
+  self.admit_configured_https_read_in_original_read(
+    authenticated_principal,
+    current_account_wire,
+    ReadResultPolicy(result_name),
+    "result/" + result_name,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::admit_configured_https_read_in_original_read(
+  self : Self,
+  authenticated_principal : String,
+  current_account_wire : Bytes,
+  purpose : NativeLocalPolicyAuthorityPurpose,
+  resource : String,
+) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue] {
   guard self.read_operation.may_reuse() &&
     self.opening is JournalAcquired(host) &&
     self.original_resources is Some(resources) else {
@@ -343,12 +377,7 @@ pub fn NativeLocalJournalCapture::admit_configured_https_run_read_in_original_re
   }
   let memo = self.read_account_memo(account)
   guard observe_read_account_evaluations(memo, () => {
-      memo.evaluate({
-        principal,
-        connection,
-        resource: "run",
-        operation: "read",
-      })
+      memo.evaluate({ principal, connection, resource, operation: "read", })
     })
     is @authorization.Allow(_) else {
     return Err(RunReadDenied)
@@ -359,7 +388,7 @@ pub fn NativeLocalJournalCapture::admit_configured_https_run_read_in_original_re
     principal,
     connection,
     scope: @host.client_local_node_values_installed_scope_cid(policy),
-    purpose: ReadRunMaterials,
+    purpose,
     capture: Some(self),
     material: None,
     configured_read_account: Some(memo),
@@ -373,6 +402,14 @@ pub fn NativeLocalPolicyAuthority::run_read_scope(self : Self) -> String {
 
 ///|
 pub fn NativeLocalPolicyAuthority::belongs_to_original_run_read(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+) -> Bool {
+  self.purpose is ReadRunMaterials && self.belongs_to_original_read(capture)
+}
+
+///|
+fn NativeLocalPolicyAuthority::belongs_to_original_read(
   self : Self,
   capture : NativeLocalJournalCapture,
 ) -> Bool {

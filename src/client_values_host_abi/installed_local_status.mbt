@@ -110,7 +110,7 @@ async fn installed_local_refresh_publication_status(
     return Err(SavedRead(ReadPending))
   }
   let read : InstalledLocalSavedRead = {
-    connection: lease.connection,
+    connection: Some(lease.connection),
     publication_store: local_store_access(),
     running: true,
     terminal: None,

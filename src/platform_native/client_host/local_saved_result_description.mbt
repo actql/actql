@@ -24,31 +24,8 @@ pub fn NativeLocalReadPolicyBinding::describe_saved_result_in_original_read(
       (cause : NativeSavedResultCause) => cause,
       (_, record, original, target, read, denied) => {
         let selected = original.selected.selected()
-        guard selected.metadata_retained_at(at) &&
-          selected.retention_clock_contract_cid() is Ok(clock_cid) &&
-          original.data_policy_original is Some(policy) else {
+        guard selected.retention_clock_contract_cid() is Ok(clock_cid) else {
           return Err(SavedResultUnavailable)
-        }
-        let material = selected.material()
-        let (index, manifest) = selected.publication_identities()
-        let facts : @result_access.NativeResultReadFacts = {
-          request: target,
-          public_index_entry_cid: index,
-          result_manifest_cid: manifest,
-          result_artifact_cid: material.result_artifact_cid,
-          result_definition_cid: material.result_definition_cid,
-          material_generation_cid: material.material_generation_cid,
-          observed_at: at,
-        }
-        let policy_cid = material.effective_data_policy_cid
-        let terms = match
-          self
-          .retain_result_policy_original(record.request, facts, policy)
-          .bind(_ => {
-            self.read_admission_preimages(record.request, facts, policy_cid)
-          }) {
-          Ok(value) => value
-          Err(issue) => return Err(denied(issue))
         }
         let funded = (bytes : Int64) => {
           capture.fund_saved_result_read_metadata(bytes, bytes)
@@ -56,35 +33,92 @@ pub fn NativeLocalReadPolicyBinding::describe_saved_result_in_original_read(
         if !funded(reply_limits.wire_bytes.to_int64()) {
           return Err(SavedResultUnavailable)
         }
-        let (wire, bytes) = match
-          selected.describe_reply(
-            original.request,
-            request.format,
-            request.limits,
-            reply_limits,
-          ) {
-          Ok(value) => value
-          Err(@publication.DeliveryIssuanceEncoding) => {
-            failure.val = "ResultDescriptionTooLarge"
+        let prepared = if self.account_purpose
+          is ConfiguredHttpsResultDescription(_) {
+          match
+            @local_run.prepare_local_saved_result_description(
+              original,
+              request.principal_id,
+              request.purpose,
+              request.attempt_id,
+              request.format,
+              at,
+              10000000L,
+              request.limits,
+              reply_limits,
+            ) {
+            Ok(value) => value
+            Err(@local_run.DescriptionTooLarge) => {
+              failure.val = "ResultDescriptionTooLarge"
+              return Err(SavedResultUnavailable)
+            }
+            Err(@local_run.DescriptionGrantDenied) =>
+              return Err(SavedResultAccessDenied)
+            Err(_) => return Err(SavedResultUnavailable)
+          }
+        } else {
+          guard selected.metadata_retained_at(at) &&
+            original.data_policy_original is Some(policy) else {
             return Err(SavedResultUnavailable)
           }
-          Err(_) => return Err(SavedResultUnavailable)
+          let material = selected.material()
+          let (index, manifest) = selected.publication_identities()
+          let facts : @result_access.NativeResultReadFacts = {
+            request: target,
+            public_index_entry_cid: index,
+            result_manifest_cid: manifest,
+            result_artifact_cid: material.result_artifact_cid,
+            result_definition_cid: material.result_definition_cid,
+            material_generation_cid: material.material_generation_cid,
+            observed_at: at,
+          }
+          let policy_cid = material.effective_data_policy_cid
+          let terms = match
+            self
+            .retain_result_policy_original(record.request, facts, policy)
+            .bind(_ => {
+              self.read_admission_preimages(record.request, facts, policy_cid)
+            }) {
+            Ok(value) => value
+            Err(issue) => return Err(denied(issue))
+          }
+          let (wire, bytes) = match
+            selected.describe_reply(
+              original.request,
+              request.format,
+              request.limits,
+              reply_limits,
+            ) {
+            Ok(value) => value
+            Err(@publication.DeliveryIssuanceEncoding) => {
+              failure.val = "ResultDescriptionTooLarge"
+              return Err(SavedResultUnavailable)
+            }
+            Err(_) => return Err(SavedResultUnavailable)
+          }
+          guard selected.issue_manifest_grant(
+              {
+                principal_id: request.principal_id,
+                purpose: request.purpose,
+                data_ceiling_cid: terms.ceiling.cid,
+                max_bytes: self.selection.max_bytes,
+                max_uses: 1,
+                expires_at: self.expires_at,
+                authorization_context_cid: terms.authorization.cid,
+              },
+              request.limits,
+            )
+            is Ok(grant) &&
+            @publication.manifest_read_grant_allows_bytes(
+              grant,
+              bytes.to_int64(),
+            ) else {
+            return Err(SavedResultAccessDenied)
+          }
+          (wire, grant)
         }
-        guard selected.issue_manifest_grant(
-            {
-              principal_id: request.principal_id,
-              purpose: request.purpose,
-              data_ceiling_cid: terms.ceiling.cid,
-              max_bytes: self.selection.max_bytes,
-              max_uses: 1,
-              expires_at: self.expires_at,
-              authorization_context_cid: terms.authorization.cid,
-            },
-            request.limits,
-          )
-          is Ok(grant) &&
-          @publication.manifest_read_grant_allows_bytes(grant, bytes.to_int64()) &&
-          @host.prepare_client_manifest_read_use(
+        let (wire, grant) = prepared
+        guard @host.prepare_client_manifest_read_use(
             @publication.publication_contract_name(grant),
             @publication.publication_contract_identity(grant),
             @publication.publication_contract_json(grant),

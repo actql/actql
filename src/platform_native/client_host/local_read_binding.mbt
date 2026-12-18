@@ -22,6 +22,7 @@ pub(all) enum NativeLocalReadBindingIssue {
 // original binding. Archive mode can reconstruct bytes, never authorize.
 priv enum NativeLocalReadAccountPurpose {
   NamedResultRead
+  ConfiguredHttpsResultDescription(NativeLocalPolicyAuthority)
   InstalledOriginalResultRead(String, String)
   ArchivedOriginalResultRead
 }
@@ -188,6 +189,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
   )? = None,
   construction~ : ((Int64, Int64) -> Bool)? = None,
   requested_operations~ : NativeClientJournalOperationAccess,
+  https_authority~ : NativeLocalPolicyAuthority? = None,
 ) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue] {
   if !physical_equal(self, policy.host) {
     return Err(SelectionMismatch)
@@ -307,7 +309,13 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
       }
       match selected {
         Ok(value) => {
-          let account_purpose = if purpose.names is RequestedOriginalResult {
+          let account_purpose = if https_authority is Some(authority) {
+            guard authority.purpose is ReadResultPolicy(authorized_name) &&
+              authorized_name == name else {
+              return Err(Journal(AuthorizationDenied))
+            }
+            ConfiguredHttpsResultDescription(authority)
+          } else if purpose.names is RequestedOriginalResult {
             // The same prepare callback pays for the retained variant and
             // its binding slot before either construction.
             guard @execution.preparation_representation_cost({
@@ -369,7 +377,10 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
       }
     Some(original) => {
       if !(policy.origin is Selected) ||
-        !policy.current_in_original_read(original, Some(request), false) {
+        (
+          https_authority is None &&
+          !policy.current_in_original_read(original, Some(request), false)
+        ) {
         return Err(SelectionMismatch)
       }
       match
@@ -379,6 +390,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
           request,
           now,
           Some(selection.sink),
+          https_authority~,
         ) {
         Ok(value) => value
         Err(issue) => return Err(Adoption(issue))
@@ -396,7 +408,11 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
     capture,
     crypto: policy.crypto,
     file,
-    selection,
+    selection: if account_purpose is ConfiguredHttpsResultDescription(_) {
+      { ..selection, purpose: "inspect", }
+    } else {
+      selection
+    },
     account_purpose,
     principal: policy.principal,
     connection: policy.connection,
@@ -638,7 +654,7 @@ fn NativeLocalReadPolicyBinding::require_request_constraints(
     return Err(SelectionMismatch)
   }
   match self.account_purpose {
-    NamedResultRead => ()
+    NamedResultRead | ConfiguredHttpsResultDescription(_) => ()
     InstalledOriginalResultRead(namespace_id, run_cid) =>
       if request.namespace_id != namespace_id ||
         request.run_definition_cid != run_cid {
@@ -673,7 +689,8 @@ fn NativeLocalReadPolicyBinding::require_request_constraints(
   guard @values.timestamp_epoch_milliseconds(self.expires_at) is Some(expiry) else {
     return Err(Selection(InvalidOriginal))
   }
-  if observed >= expiry {
+  if !(self.account_purpose is ConfiguredHttpsResultDescription(_)) &&
+    observed >= expiry {
     return Err(PolicyExpired)
   }
   Ok(())

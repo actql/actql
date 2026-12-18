@@ -266,8 +266,43 @@ pub fn NativeLocalJournalCapture::lookup_configured_https_run_in_original_read(
   scope : String,
   definition_cid : String,
 ) -> Result[(NativeClientOriginalRunSelection, Int64), NativeLocalAdoptionIssue] {
+  guard authority.purpose is ReadRunMaterials else {
+    return Err(Journal(AuthorizationDenied))
+  }
+  self.lookup_configured_https_reference_in_original_read(
+    authority, namespace_id, scope, definition_cid,
+  )
+}
+
+///|
+pub fn NativeLocalJournalCapture::lookup_configured_https_result_run_in_original_read(
+  self : Self,
+  authority : NativeLocalPolicyAuthority,
+  namespace_id : String,
+  scope : String,
+  definition_cid : String,
+) -> Result[NativeClientOriginalRunSelection, NativeLocalAdoptionIssue] {
+  guard authority.purpose is ReadResultPolicy(_) else {
+    return Err(Journal(AuthorizationDenied))
+  }
+  self
+  .lookup_configured_https_reference_in_original_read(
+    authority, namespace_id, scope, definition_cid,
+  )
+  .map(selected => selected.0)
+}
+
+///|
+fn NativeLocalJournalCapture::lookup_configured_https_reference_in_original_read(
+  self : Self,
+  authority : NativeLocalPolicyAuthority,
+  namespace_id : String,
+  scope : String,
+  definition_cid : String,
+) -> Result[(NativeClientOriginalRunSelection, Int64), NativeLocalAdoptionIssue] {
   guard authority.configured_read_account is Some(_) &&
-    authority.current_in_original_run_read(self) else {
+    authority.belongs_to_original_read(self) &&
+    self.check_current_in_original_read() is Ok(_) else {
     return Err(Journal(AuthorizationDenied))
   }
   guard namespace_id == "local" && scope == authority.scope else {
@@ -289,7 +324,8 @@ pub fn NativeLocalJournalCapture::lookup_configured_https_run_in_original_read(
       )
       .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
       .bind(selected => {
-        if authority.current_in_original_run_read(self) {
+        if authority.belongs_to_original_read(self) &&
+          self.check_current_in_original_read() is Ok(_) {
           Ok(selected)
         } else {
           Err(Journal(AuthorizationDenied))

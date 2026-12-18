@@ -194,6 +194,37 @@ fn NativeLocalJournalCapture::retained_operator_settings(
 }
 
 ///|
+pub fn NativeLocalJournalCapture::bind_configured_https_result_policy_in_original_read(
+  self : Self,
+  authority : NativeLocalPolicyAuthority,
+) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
+  guard authority.configured_read_account is Some(_) &&
+    authority.purpose is ReadResultPolicy(_) &&
+    authority.belongs_to_original_read(self) else {
+    return Err(Journal(AuthorizationDenied))
+  }
+  self.with_current_adoption_material_in_original_read((host, _, operations) => {
+    let roles = @host.client_local_product_sdk_settings()
+    host
+    .bind_run_policy_profile_with_capture(
+      self.crypto,
+      authority.principal,
+      authority.connection,
+      roles.profile,
+      roles.sdk_read,
+      roles.compute,
+      roles.retention,
+      roles.store,
+      capture=Some(self),
+      reads=Some(operations.reads),
+      sdk_roles=Some(roles),
+      https_authority=Some(authority),
+    )
+    .map_err(issue => Journal(issue))
+  })
+}
+
+///|
 fn NativeLocalHostConnection::bind_adopted_sdk_run_policy(
   self : NativeLocalHostConnection,
   capture : NativeLocalJournalCapture,
@@ -427,6 +458,7 @@ fn NativeLocalJournalCapture::lookup_run_policy_in_original_read_for_sink(
   request : @host.ClientRequestIdentity,
   now : Double,
   sink : NativeLocalReadSink?,
+  https_authority~ : NativeLocalPolicyAuthority? = None,
 ) -> Result[@host.ClientLocalRunPolicyOriginal, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
@@ -441,10 +473,19 @@ fn NativeLocalJournalCapture::lookup_run_policy_in_original_read_for_sink(
       reference,
       request,
       now,
-      () => binding.current_in_original_read(self, Some(request), false),
+      () => {
+        match https_authority {
+          Some(authority) =>
+            authority.belongs_to_original_read(self) &&
+            @host.client_request_authority_scope_cid(request) == binding.scope &&
+            self.check_current_in_original_read() is Ok(_)
+          None => binding.current_in_original_read(self, Some(request), false)
+        }
+      },
       operations~,
       stdout_restore=if sink is Some(Stdout) { Some(self) } else { None },
       require_published_result=sink is Some(_),
+      retained_result_reference=https_authority is Some(_),
     )
     .map_err(issue => Journal(issue))
   })

@@ -265,8 +265,14 @@ pub fn client_close_installed_local_runtime(
   guard original.connections.begin_close() else {
     return Err(Adoption(OriginalResourceScopePending))
   }
-  if original.saved_read is Some(_) {
-    return Err(SavedRead(ReadPending))
+  if original.saved_read is Some(read) {
+    if read.running || read.connection is Some(_) || read.terminal is Some(_) {
+      return Err(SavedRead(ReadPending))
+    }
+    match read.publication_store.close() {
+      Err(issue) => return Err(Submission(issue))
+      Ok(_) => original.saved_read = None
+    }
   }
   if original.static_check is Some(_) || original.checkpoint_answer is Some(_) {
     return Err(Adoption(OriginalResourceScopePending))
