@@ -142,6 +142,12 @@ extern "js" fn InstalledRegisteredSdkAttempt::cancel(self : Self) -> Unit = "por
 extern "js" fn InstalledRegisteredSdkAttempt::cleanup(self : Self) -> Bool = "port => port.cleanup()"
 
 ///|
+extern "js" fn InstalledRegisteredSdkAttempt::retire_unentered(
+  self : Self,
+  timeout : Int32,
+) -> @js_async.Promise[Bool] = "(port, timeout) => port.retireUnentered(timeout)"
+
+///|
 fn InstalledRegisteredSdk::bind_model_port(
   self : Self,
   provider : String,
@@ -174,6 +180,11 @@ fn InstalledRegisteredSdk::bind_model_port(
               )
             },
             cancel: () => attempt.cancel(),
+            retire_unentered: async fn(timeout) noraise {
+              attempt.retire_unentered(timeout).wait() catch {
+                _ => false
+              }
+            },
             confirm_saved: async fn(receipt, body) noraise {
               attempt.confirm_saved(receipt, body).wait() catch {
                 _ => ()

@@ -156,6 +156,12 @@ test('the shared registered port sends once and decodes only the confirmed origi
         maxHeaderBytes: 4096, observedHeaders: ['content-type']},
     });
     const timeout = {connectMs: 1500, headersMs: 2000, bodyMs: 2000, callMs: 4000};
+    const parked = prepare();
+    await eventually(() => parked.poll(), 'prepared');
+    assert.equal(await parked.retireUnentered(timeout.callMs), true);
+    assert.equal(parked.cleanup(), true);
+    assert.equal(connections, 0);
+
     const denied = prepare();
     await eventually(() => denied.poll(), 'prepared');
     const refusal = await denied.invoke(ca, timeout, () => false);

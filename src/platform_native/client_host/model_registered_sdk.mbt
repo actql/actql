@@ -14,6 +14,7 @@ pub(all) struct NativeRegisteredSdkPrepared {
   wire_bytes : Int64
   invoke : async (String, NativeModelCooperativeHttpPolicy, Bytes, () -> Bool) -> NativeModelCooperativeHttpObservation noraise
   cancel : () -> Unit
+  retire_unentered : async (Int32) -> Bool noraise
   confirm_saved : async (@model.ModelSavedRawReceipt, Bytes) -> Unit noraise
   read_decoded : (@model.ModelPhysicalCall, @model.ModelSavedRawReceipt, Bytes) -> @model.ModelSavedSdkReport?
 }

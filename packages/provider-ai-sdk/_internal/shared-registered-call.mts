@@ -107,6 +107,18 @@ export function prepareSharedRegisteredSdkCall(input: Readonly<{
       return readSavedSdkReportedResponse(handle, receipt, bytes,
         registered.readReportedUsage, registered.readReportedResponse);
     },
+    async retireUnentered(timeoutMs: number) {
+      if (cleanupSdkPreparation(handle)) return true;
+      // Cancelling the intercepted fetch wakes the same SDK operation. Keep
+      // its owner pending if the project's deadline expires before that ACK.
+      const deadline = setTimeout(changed, timeoutMs);
+      try {
+        await next();
+        return cleanupSdkPreparation(handle);
+      } finally {
+        clearTimeout(deadline);
+      }
+    },
     cancel: () => cancelSdkPreparation(handle, true),
     cleanup: () => cleanupSdkPreparation(handle),
   });

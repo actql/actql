@@ -1326,7 +1326,9 @@ async fn submit_installed_local(
     Ok(reply) => reply.map_err(issue => Submission(issue))
   }
   if original.submission is Some(submission) {
-    let cleanup = submission.close()
+    let cleanup = submission
+      .finish_original_model_transport()
+      .bind(_ => submission.close())
     if cleanup is Ok(_) {
       original.submission = None
     }

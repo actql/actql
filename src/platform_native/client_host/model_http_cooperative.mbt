@@ -405,6 +405,18 @@ pub async fn NativeClientMockModelWork::retire_cooperative_model_http(
   self : Self,
 ) -> Bool noraise {
   guard self.provider_role is PortableHttp(work) else { return true }
+  for pending in work.plans {
+    guard pending is Some(plan) &&
+      !plan.attempted &&
+      plan.original is RegisteredRequest(port) else {
+      continue
+    }
+    if !(port.retire_unentered)(
+        plan.installation.run_policy.operation_timeout_ms,
+      ) {
+      return false
+    }
+  }
   for original in work.cooperative_calls {
     guard original is Some(call) else { continue }
     if !call.confirm_stop() {
