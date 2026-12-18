@@ -20,9 +20,6 @@ import {
 #cfg(target="native")
 import {
   "actql/actql/platform_native/sqlite/legacy_handle",
-} for "wbtest"
-
-import {
   "moonbitlang/core/async",
 } for "wbtest"
 
