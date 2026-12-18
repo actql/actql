@@ -1,6 +1,5 @@
-import type {CalendarArtifactInstallation, HostInstallation} from './index.js';
+import type {CalendarArtifactInstallation, HostInstallation, LocalHostInstallation} from './index.js';
 import type {InstalledRemoteHostOptions} from './http-host.js';
-import type {EmbeddedHostInstallation} from '@actql/node';
 
 const artifact: CalendarArtifactInstallation = {
   selection: {version: 'actql-calendar-selection/0.1', tzdb_version: 'test-fixture',
@@ -10,7 +9,7 @@ const artifact: CalendarArtifactInstallation = {
 };
 const local: HostInstallation = {calendarArtifact: artifact};
 // @ts-expect-error The Local Host does not select inline calendar artifacts.
-const embedded: EmbeddedHostInstallation = {calendarArtifact: artifact};
+const embedded: LocalHostInstallation = {calendarArtifact: artifact};
 const remote: InstalledRemoteHostOptions = {directory: 'private-custody',
   authenticate: () => undefined, calendarArtifact: artifact};
 void [local, embedded, remote];

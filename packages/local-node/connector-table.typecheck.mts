@@ -1,7 +1,6 @@
-import {createInstalledConnectorTable, publishSource, publishEffect,
+import {connect, openLocalHost, createInstalledConnectorTable, publishSource, publishEffect,
   type InstalledConnectorEntry, type InstalledConnectorTable,
   type LocalHostInstallation} from '@actql/local-node';
-import {open, connect} from '@actql/node';
 import type {InstalledRemoteHostOptions} from '@actql/local-node/http-host';
 
 const entries: readonly InstalledConnectorEntry[] = [{name: 'example',
@@ -12,7 +11,7 @@ const connectorTable = createInstalledConnectorTable(entries);
 const installation: LocalHostInstallation = {directory: '/host'};
 void connect({mode: 'local', owner: 'local', installation});
 // @ts-expect-error Local uses the installed registrations at its directory.
-void open({installation: {connectorTable}});
+void openLocalHost({mode: 'local', installation: {connectorTable}});
 // @ts-expect-error Local uses the installed registrations at its directory.
 void connect({mode: 'local', owner: 'local', installation: {connectorTable}});
 const http: InstalledRemoteHostOptions = {directory: '/host', connectorTable,

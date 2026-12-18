@@ -1,6 +1,6 @@
 import type {HostInstallation, SourceProfilePaths} from '@actql/local-node';
 import type {InstalledRemoteHostOptions} from '@actql/local-node/http-host';
-import {connect, open} from '@actql/node';
+import {connect, openLocalHost} from '@actql/local-node';
 
 const paths: SourceProfilePaths = ['/profiles/first.json', '/profiles/second.json',
   '/profiles/third.json'];
@@ -12,7 +12,7 @@ const absent: HostInstallation = {};
 // @ts-expect-error Local adopts the Source selection from its directory.
 void connect({mode: 'local', owner: 'local', installation: {sourceProfilePaths: paths}});
 // @ts-expect-error Local open has no inline Source profile selection.
-void open({installation: {sourceProfilePath: '/profiles/one.json'}});
+void openLocalHost({mode: 'local', installation: {sourceProfilePath: '/profiles/one.json'}});
 // @ts-expect-error The plural entry does not replace the existing singular entry.
 const one: SourceProfilePaths = ['/profiles/one.json'];
 // @ts-expect-error Omit Source options to install no Source.
