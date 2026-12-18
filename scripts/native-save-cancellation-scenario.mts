@@ -904,6 +904,8 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
   const existingIndexes = new Set(indexes.all().map(row => row.record_key));
   const initialRuns = db.prepare("SELECT record_key, revision FROM actql_records WHERE namespace = 'client_runs'").all();
   const initialRunKeys = new Set(initialRuns.map(row => String(row.record_key)));
+  const earlierRows = runRows(db);
+  const earlierKeys = new Set(earlierRows.map(row => JSON.stringify([row.namespace, row.record_key])));
   const checkpointRow = waiting ? initialRuns[0] : undefined;
   const original = observeNative(binary, runArgs, crash, !crash);
   const deadline = Date.now() + 120_000;
@@ -1009,28 +1011,26 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
       for (const {path} of payload.sealed) assert((await stat(path)).isFile());
       assert(retainedResult && retainedFiles && sibling);
       const retainedNames = retainedFiles.map(file => file.name);
+      // The reader holds a delivery fence for its original Result. Recovery
+      // can take the writer lock for the cancelled Run while stdout is blocked.
+      const sealed = payload.sealed[0]!;
+      assert((await stat(sealed.path)).isFile());
+      const row = db.prepare("SELECT revision FROM actql_records WHERE namespace = 'publication_payload' AND record_key = ?").get(sealed.key);
+      assert(row);
       const retainedOutput = await withBlockedNamedResult(binary, retainedResult, project, environment, async () => {
-        const rows = runRows(db);
-        refusal(await command(retry));
-        assert.deepEqual(runRows(db), rows, 'recovery entered while a Named Result reader held its Store');
+        const recovery = stoppedNative(binary, retry, project, environment);
+        const recovered = await rejectRunWhileMutationOwnsStore(db, recovery,
+          {namespace: 'publication_payload', key: sealed.key, revision: Number(row.revision)}, () => command(runArgs));
+        assert.equal(recovered.status, 'cancelled');
+        assert.deepEqual(runRows(db).filter(row => earlierKeys.has(JSON.stringify([row.namespace, row.record_key]))),
+          earlierRows, 'recovery changed an older Run, Submission or public index');
         assert.deepEqual(await physicalResultFiles(project, retainedNames), retainedFiles);
-        assert.equal((await stat(payload.path, {bigint: true})).size, payload.size);
       });
       const lines = retainedOutput.trimEnd().split('\n');
       assert.equal(lines.length, retainedRowCount);
       for (const [index, line] of lines.entries()) {
         assert.deepEqual(JSON.parse(line), {x: index.toString() + 'q'.repeat(280)});
       }
-      // Store close can recover the unsealed staging. Only the explicit
-      // cancelled Run recovery may remove its earlier sealed generation.
-      const sealed = payload.sealed[0]!;
-      assert((await stat(sealed.path)).isFile());
-      const row = db.prepare("SELECT revision FROM actql_records WHERE namespace = 'publication_payload' AND record_key = ?").get(sealed.key);
-      assert(row);
-      const recovery = stoppedNative(binary, retry, project, environment);
-      const recovered = await rejectRunWhileMutationOwnsStore(db, recovery,
-        {namespace: 'publication_payload', key: sealed.key, revision: Number(row.revision)}, () => command(runArgs));
-      assert.equal(recovered.status, 'cancelled');
       assert.equal(json(await command(retry)).status, 'cancelled');
       assert.deepEqual(await physicalResultFiles(project, retainedNames), retainedFiles);
       assert.deepEqual(await physicalResultFiles(project, sibling.map(file => file.name)), sibling,
