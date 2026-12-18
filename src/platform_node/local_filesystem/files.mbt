@@ -272,6 +272,11 @@ pub fn node_local_filesystem() -> @filesystem.LocalRootPrimitives {
       }
     },
     effective_user: effective_user(),
+    private_file_platform: match lock_platform() {
+      "darwin" => 1
+      "linux" => 2
+      _ => 0
+    },
     read_effective_account: destination => {
       observe_local_io(() => read_effective_account(destination)).unwrap_or(0)
     },

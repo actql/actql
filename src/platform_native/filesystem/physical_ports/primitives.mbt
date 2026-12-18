@@ -22,5 +22,6 @@ pub(all) struct LocalFilesystemPrimitives[Issue] {
   mkdir : (String, UInt32) -> Result[Unit, Issue]
   rmdir : (String) -> Result[Bool, Issue]
   effective_user : UInt32
+  private_file_platform : Byte
   read_effective_account : (Bytes) -> Int32
 }

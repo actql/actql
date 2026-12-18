@@ -5,15 +5,11 @@ struct PrivateFileProjection {
 }
 
 ///|
-extern "js" fn local_private_file_projection_platform() -> Int32 =
-  #| () => process.platform === 'darwin' ? 1 : process.platform === 'linux' ? 2 : 0
-
-///|
 fn native_compatible_private_file_original(
   root : Root,
   name : String,
 ) -> Result[(NativeFileObservation, Bytes), NativeFilesystemIssue] {
-  let platform = local_private_file_projection_platform()
+  let platform = root.primitives.private_file_platform
   guard platform > 0 else { return Err(UnsupportedTarget) }
   let name_bytes = @utf8.encode(name)
   guard name_bytes.length() <= private_file_projection_name_limit else {
@@ -51,7 +47,7 @@ fn native_compatible_private_file_original(
         (
           observation,
           encode_private_file_projection_original({
-            platform: platform.to_byte(),
+            platform,
             fields,
             name: name_bytes,
           }),
