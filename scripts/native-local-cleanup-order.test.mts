@@ -757,7 +757,10 @@ import {
 }
 `);
   writeFileSync(join(root, 'src/local_host/settings.mbt'),
-    pick('src/platform_native/client_host/model_http_call.mbt', 'pub(all) struct NativeModelHttpConfigurationFiles {'));
+    [
+      pick('src/platform_native/client_host/model_http_call.mbt', 'pub(all) struct NativeModelHttpConfigurationFiles {'),
+      pick('src/platform_native/client_host/local_adoption.mbt', 'fn local_adoption_name('),
+    ].join('\n'));
   const unrelatedSettings = ['LocalHostSettings::retained_adoption_input(',
     'LocalHostSettings::selected_configuration_names(', 'fn native_local_check_environment_selection('];
   writeFileSync(join(root, 'src/local_host/local_operator_settings.mbt'),

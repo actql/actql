@@ -33,6 +33,25 @@ pub struct NativeLocalHttpEffectFiles {
 }
 
 ///|
+fn local_http_effect_files_selected(
+  names : Array[String],
+  effect : NativeLocalHttpEffectFiles,
+) -> Bool {
+  let selected = [effect.profile, effect.site, effect.publication]
+  let allowed = name => {
+    name != "host.json" && local_adoption_name(name) && names.contains(name)
+  }
+  effect.profile != effect.site &&
+  effect.profile != effect.publication &&
+  effect.site != effect.publication &&
+  selected.all(allowed) &&
+  (match effect.issuer {
+    None => true
+    Some(issuer) => allowed(issuer) && !selected.contains(issuer)
+  })
+}
+
+///|
 pub(all) struct LocalHostSettings {
   account_file : String
   account_id : String
@@ -177,23 +196,6 @@ pub(all) struct LocalModelHttpInstallationSettings {
   response_profile_cid : String
   execution_file : String?
   policy_file : String?
-}
-
-///|
-/// Reuse the selected Operator descriptors for the physical adoption capture.
-pub fn LocalHostSettings::selected_model_configurations(
-  self : Self,
-  limits : @environment.Limits,
-) -> Array[NativeLocalModelConfigurationSelection]? {
-  self.model_http_installations.map(models => {
-    models.map(selected => {
-      provider_id: selected.provider_id,
-      files: selected.files,
-      execution: selected.execution_file,
-      policy: selected.policy_file,
-      limits,
-    })
-  })
 }
 
 ///|

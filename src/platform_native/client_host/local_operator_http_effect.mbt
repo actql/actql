@@ -25,25 +25,6 @@ pub fn NativeLocalOperatorHttpEffectOriginal::run(
 }
 
 ///|
-fn local_http_effect_files_selected(
-  names : Array[String],
-  effect : NativeLocalHttpEffectFiles,
-) -> Bool {
-  let selected = [effect.profile, effect.site, effect.publication]
-  let allowed = name => {
-    name != "host.json" && local_adoption_name(name) && names.contains(name)
-  }
-  effect.profile != effect.site &&
-  effect.profile != effect.publication &&
-  effect.site != effect.publication &&
-  selected.all(allowed) &&
-  (match effect.issuer {
-    None => true
-    Some(issuer) => allowed(issuer) && !selected.contains(issuer)
-  })
-}
-
-///|
 fn local_operator_http_effect_file(
   installation_files : Array[String],
   source_path : String,

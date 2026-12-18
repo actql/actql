@@ -1722,3 +1722,20 @@ fn NativeClientModelHttpCall::adopt_saved_chat(
   self.raw = None
   Ok(())
 }
+
+///|
+/// Reuse the selected Operator descriptors for the physical adoption capture.
+pub fn LocalHostSettings::selected_model_configurations(
+  self : Self,
+  limits : @environment.Limits,
+) -> Array[NativeLocalModelConfigurationSelection]? {
+  self.model_http_installations.map(models => {
+    models.map(selected => {
+      provider_id: selected.provider_id,
+      files: selected.files,
+      execution: selected.execution_file,
+      policy: selected.policy_file,
+      limits,
+    })
+  })
+}
