@@ -532,7 +532,7 @@ fn NativeLocalJournalCapture::prepare_private_store_layouts_construction(
   let vector = @execution.preparation_array_representation(1L, n, true).unwrap()
   // The original derived key remains beside all per-child key copies.
   let inventory = @execution.preparation_representation_cost(vector).unwrap() +
-    key_extent
+    Int64::max(32L, key_extent)
   guard @execution.checked_preparation_add_product(
       inventory, additional_retained, 1L,
     )

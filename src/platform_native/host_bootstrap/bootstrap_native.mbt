@@ -149,9 +149,12 @@ pub fn[T] NativeHostBootstrap::physical_copy_buffer_extent(
   self : NativeHostBootstrap[T],
   bytes : Int64,
 ) -> Int64? {
-  guard self.backing is Some(_) else { return None }
+  guard self.backing is Some(_) && bytes >= 0L else { return None }
+  if !@resources.has_managed_allocator_placement() {
+    return Some(0L)
+  }
   let header = @resources.managed_byte_buffer_placement(0L)
-  if bytes < 0L || header <= 0L || bytes >= 9223372036854775807L - header {
+  if header <= 0L || bytes >= 9223372036854775807L - header {
     return None
   }
   Some(header + bytes + 1L)

@@ -111,8 +111,8 @@ fn prepare_saved_model_store_binding(
   match
     fund_native_saved_model_construction(
       reads,
-      retained + key_extent,
-      working + key_extent,
+      retained + Int64::max(32L, key_extent),
+      working + Int64::max(32L, key_extent),
       Int64::max(block, key_extent),
     ) {
     Ok(_) => ()
@@ -428,8 +428,8 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     match
       fund_native_saved_model_construction(
         reads,
-        retained + key_extent,
-        working + key_extent,
+        retained + Int64::max(32L, key_extent),
+        working + Int64::max(32L, key_extent),
         Int64::max(block, key_extent),
       ) {
       Ok(_) => ()
