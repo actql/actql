@@ -521,6 +521,13 @@ test "Native saved State reads original Checkpoint lifecycle without a completed
       65536,
       8192,
       64,
+      control=Some({
+        revision: original_revision.to_int(),
+        cancellation_requested: false,
+        physically_unstarted: false,
+        pre_dispatch_failure_confirmed: false,
+        physical_close_confirmed: false,
+      }),
     )
     .unwrap()
     .wire(original_revision)
