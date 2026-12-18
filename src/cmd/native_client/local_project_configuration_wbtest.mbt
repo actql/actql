@@ -692,6 +692,23 @@ test "saved operations do not read current declarations to repair original Run m
     assert_true(selected.source_free_bindings is None)
     local_project_require_execution_bindings(selected, operation)
   }
+  for operation in ["approve", "reject"] {
+    let matches = command().parse(argv=[
+      "--mode", "local", "--config", "actql.config.json", "--config-root", "/operator",
+      "--config-file", "operator.json", operation, "checkpoint-original",
+    ])
+    let selected = local_project_read_execution_bindings(
+        Some(project),
+        operation,
+      )
+      .unwrap()
+      .unwrap()
+    assert_true(selected.source_free_bindings is None)
+    assert_true(selected.portable_model is None)
+    local_project_apply_selection(matches, Some(selected))
+    assert_eq(optional(matches, "config-file"), Some("operator.json"))
+    assert_eq(optional(matches, "state-dir"), None)
+  }
 }
 
 ///|

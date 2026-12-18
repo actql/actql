@@ -79,7 +79,6 @@ fn LocalCommandPreparationOriginal::answer_model_checkpoint_in_original_read(
   model_resume : Ref[@local_host.NativeLocalCheckpointSelection?],
 ) -> String raise ClientStop {
   guard configuration.model_authorization is Some(authorization) &&
-    self.run_observation is Some(observation) &&
     self.host is Some(host) &&
     self.pair is Some(pair) else {
     stop("LocalModelAuthorizationOriginalNotSelected")
@@ -92,35 +91,26 @@ fn LocalCommandPreparationOriginal::answer_model_checkpoint_in_original_read(
     .unwrap_or_else(() => stop("LocalCheckpointReadUnavailable"))
   let store = self.open_run_observation_store(library, managed, run)
   let settings = configuration.settings
-  let answered = observation.operation.with_original_checkpoint_read(
-    _ => {
-      capture
-      .answer_registered_model_checkpoint(
-        selected,
-        authorization,
-        settings.principal,
-        settings.connection,
-        run.namespace_id,
-        store,
-        signer,
-        approve,
-      )
-      .map_err(issue => {
-        match issue {
-          @local_host.RegisteredModelAnswerOriginal(original)
-          | @local_host.RegisteredModelAnswerCommitUnconfirmed(original) =>
-            self.retain_primary(CommandAdoption(original))
-          _ => ()
-        }
-        "LocalCheckpointResolutionUnavailable"
-      })
-    },
-    _ => "LocalCheckpointReadUnavailable",
-    issue => {
-      self.retain_primary(CommandStoreOperation(issue))
-      "LocalCheckpointReadReturnUnavailable"
-    },
-  )
+  let answered = capture
+    .answer_registered_model_checkpoint(
+      selected,
+      authorization,
+      settings.principal,
+      settings.connection,
+      run.namespace_id,
+      store,
+      signer,
+      approve,
+    )
+    .map_err(issue => {
+      match issue {
+        @local_host.RegisteredModelAnswerOriginal(original)
+        | @local_host.RegisteredModelAnswerCommitUnconfirmed(original) =>
+          self.retain_primary(CommandAdoption(original))
+        _ => ()
+      }
+      "LocalCheckpointResolutionUnavailable"
+    })
   let answer = match answered {
     Ok(value) => value
     Err(message) => stop(message)

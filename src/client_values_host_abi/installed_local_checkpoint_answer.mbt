@@ -418,23 +418,9 @@ fn[T] InstalledLocalCheckpointAnswerWork::with_store(
   installation : @client.ClientLocalRunInstallationData,
   perform : (@local_store.Store) -> Result[T, InstalledLocalRuntimeIssue],
 ) -> Result[T, InstalledLocalRuntimeIssue] {
-  let store = match
-    self.publication_store.open(
-      runtime,
-      journal,
-      installation,
-      original.root_primitives,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Submission(issue))
-  }
-  guard self.publication_store.operation is Some(operation) else {
-    return Err(Adoption(CustodyLost))
-  }
-  let store_issue = issue => Submission(StoreOperation(issue))
-  operation.with_original_checkpoint_read(
-    _ => perform(store),
-    store_issue,
-    store_issue,
-  )
+  // The Model operations borrow the Store inside their own Journal Read.
+  self.publication_store
+  .open(runtime, journal, installation, original.root_primitives)
+  .map_err(issue => Submission(issue))
+  .bind(perform)
 }

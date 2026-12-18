@@ -523,8 +523,6 @@ fn local_project_apply_selection(
     }
     if local_project_explicit_operator_selected(matches) {
       let model_project = project.profile is None &&
-        operation != "approve" &&
-        operation != "reject" &&
         project.metadata.model_tasks_file() is Some(_) &&
         (
           !local_project_execution_operation(operation) ||
