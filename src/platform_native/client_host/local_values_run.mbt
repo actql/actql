@@ -552,6 +552,7 @@ pub fn NativeLocalFileRun::select_installed_run_inputs(
   contracts : @local.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
   limits : @resources.LedgerLimits,
+  source_free_max_work~ : Int32? = None,
 ) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue] {
   if @host.prepared_client_has_checked_sources(prepared) {
     let resident = match source {
@@ -578,6 +579,7 @@ pub fn NativeLocalFileRun::select_installed_run_inputs(
     assets,
     limits,
     use_supplied_runtime_budget=true,
+    source_free_max_work~,
   )
   .map_err(issue => NativeLocalInstalledPureInputsIssue::Capacity(issue))
   .bind(requirements => {

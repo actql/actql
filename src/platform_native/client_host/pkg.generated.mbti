@@ -1638,7 +1638,7 @@ pub fn NativeLocalFileRun::release_returned_store(Self) -> Unit
 pub fn NativeLocalFileRun::retain_work(Self, Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure]) -> Unit
 pub fn NativeLocalFileRun::retire_declarations(Self) -> Unit
 pub fn NativeLocalFileRun::retire_model_publication(Self) -> Bool
-pub fn NativeLocalFileRun::select_installed_run_inputs(Self, @run_publication_host.PreparedClientProgram, NativeLocalSourceInstallation?, @run_publication_host.ClientLocalNormalization?, Bool, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @physical_resources.LedgerLimits) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue]
+pub fn NativeLocalFileRun::select_installed_run_inputs(Self, @run_publication_host.PreparedClientProgram, NativeLocalSourceInstallation?, @run_publication_host.ClientLocalNormalization?, Bool, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @physical_resources.LedgerLimits, source_free_max_work? : Int32?) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue]
 
 pub(all) struct NativeLocalFileWorkInputs[Failure] {
   prepare : (NativeLocalValuesRunDefinition, NativeLocalPublisherBinding) -> Result[(NativeClientRelationFileWorkEntry, Array[String]), Failure]

@@ -298,6 +298,7 @@ fn InstalledLocalSubmission::prepare(
   portable : Bool,
   limits : @resources.LedgerLimits,
   values_max_rows : Int32?,
+  source_free_max_work : Int32?,
 ) -> Result[
   (
     @installed_host.NativeClientSubmittedPreparation,
@@ -366,7 +367,14 @@ fn InstalledLocalSubmission::prepare(
         require_installed_local_submission(
           self.file
           .select_installed_run_inputs(
-            program, source, normalization, portable, contracts, assets, limits,
+            program,
+            source,
+            normalization,
+            portable,
+            contracts,
+            assets,
+            limits,
+            source_free_max_work~,
           )
           .map_err(issue => {
             match issue {
@@ -1277,6 +1285,7 @@ async fn submit_installed_local(
         policy.is_sdk_product(),
         original.request_limits,
         original.values_max_rows,
+        original.source_free_max_work,
       )
       if prepared is Err(_) {
         require_installed_local_submission(submission.close_request())

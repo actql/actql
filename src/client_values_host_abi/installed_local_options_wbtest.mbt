@@ -5,7 +5,7 @@ extern "js" fn local_options_fixture(source : String) -> InstalledLocalOptions =
 test "installed Local admits its connected options" {
   let options = local_options_fixture(
     (
-      #|{"mode":"local","durability":"durable","consentRefs":[],"installation":{"directory":"state","sourceProfilePath":"./sources.json","valuesMaxRows":2}}
+      #|{"mode":"local","durability":"durable","consentRefs":[],"installation":{"directory":"state","sourceProfilePath":"./sources.json","valuesMaxRows":2,"sourceFreeMaxWork":32000000}}
     ),
   )
   assert_true(
@@ -15,6 +15,7 @@ test "installed Local admits its connected options" {
         profile: AdoptedInstallation,
         source_profile: Some("./sources.json"),
         values_max_rows: Some(2),
+        source_free_max_work: Some(32000000),
         ..
       },
     ),
