@@ -12,9 +12,10 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
   (@client.ClientInstalledManagedModelPlan, @client.ClientLocalRequirements?),
   InstalledLocalSubmissionIssue,
 ] {
-  let { occurrence, graph, bounds, compilation, .. } = original
+  let plan = original.plan
+  let graph = plan.graphs[0]
   let component_factory = Some((_, prefix, suffix) => {
-    self.original_model_provider(graph, bounds, prefix, suffix)
+    self.original_model_provider(graph, plan.bounds[0], 0, prefix, suffix)
   })
   if @host.prepared_client_has_checked_sources(prepared) {
     guard self.file.declared_sources() is Some(sources) else {
@@ -28,7 +29,7 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
       request,
       run.compiled,
       run.definition,
-      compilation,
+      plan.compilation,
       sources,
       contracts,
       1,
@@ -44,21 +45,14 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
       }
     })
     .bind(selected_module => {
-      @client.prepare_request_model_capture_plan(
+      plan
+      .prepare_managed_model_plan(
         parent,
         input,
-        selected_module,
+        FileModelModule(selected_module),
         request,
         run.compiled,
         run.definition,
-        occurrence,
-        graph,
-        bounds.model.ledger,
-        bounds.mapping.logical.max_live_value_bytes,
-        bounds.identity.wire.max_bytes.to_int64(),
-        bounds.input.rows.operation_entries,
-        bounds.input.rows.retained_entries,
-        bounds.input.rows.metadata_entries,
       )
       .map_err(issue => Managed(issue))
       .map(plan => (plan, None))
@@ -70,7 +64,7 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
       request,
       run.compiled,
       run.definition,
-      compilation,
+      plan.compilation,
       contracts,
       true,
       1,
@@ -83,21 +77,14 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
       is Some(requirements) else {
       return Err(PublicationUnavailable)
     }
-    @client.prepare_request_model_source_free_plan(
+    plan
+    .prepare_managed_model_plan(
       parent,
       input,
-      selected_module,
+      SourceFreeModelModule(selected_module),
       request,
       run.compiled,
       run.definition,
-      occurrence,
-      graph,
-      bounds.model.ledger,
-      bounds.mapping.logical.max_live_value_bytes,
-      bounds.identity.wire.max_bytes.to_int64(),
-      bounds.input.rows.operation_entries,
-      bounds.input.rows.retained_entries,
-      bounds.input.rows.metadata_entries,
     )
     .map_err(issue => Managed(issue))
     .map(plan => (plan, Some(requirements)))

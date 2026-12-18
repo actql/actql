@@ -76,6 +76,99 @@ pub fn[Input] compile_native_model_request(
 }
 
 ///|
+pub(all) struct NativeLocalModelCompilationPlan {
+  occurrences : Array[@host.ClientInferOccurrence]
+  graphs : Array[@host.ClientInferPlanGraph]
+  bounds : Array[@infer.Limits]
+  installations : Array[NativeModelHttpInstallation]
+  compilation : @host.ClientTaskCompilation
+}
+
+///|
+/// Select every original occurrence and fund the whole compiler plan before
+/// allocating its holders. Both entrances lend the same Request scope.
+pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_compilation_plan(
+  self : Self,
+  parent : @local.ClientRequestPreparation[Input],
+  input : Input,
+  occurrences : Array[@host.ClientInferOccurrence],
+  contracts : @local.ClientInstalledSequenceContracts,
+  has_source : Bool,
+  in_preparation : (() -> Result[Unit, Issue]) -> Result[Unit, Issue],
+  bind : (@host.ClientInferOccurrence) -> Result[
+    (@environment.ModelExecutionContract, NativeModelHttpInstallation),
+    Issue,
+  ],
+  graph_issue : (NativeModelRequestGraphIssue) -> Issue,
+  transport_issue : (NativeClientModelHttpIssue) -> Issue,
+  compile_issue : (@local.ClientRequestProgramPlanIssue) -> Issue,
+) -> Result[NativeLocalModelCompilationPlan, Issue] {
+  let count = occurrences.length()
+  let mut selected = None
+  for index, occurrence in occurrences {
+    let (execution, installation) = match bind(occurrence) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let prepared = in_preparation(() => {
+      prepare_native_model_request_graph(
+        parent,
+        input,
+        occurrence,
+        execution,
+        contracts,
+        if index == 0 {
+          count
+        } else {
+          0
+        },
+        has_source,
+      )
+      .map_err(graph_issue)
+      .map(pair => {
+        if selected is None {
+          selected = Some(
+            (
+              Array(capacity=count),
+              Array(capacity=count),
+              Array(capacity=count),
+            ),
+          )
+        }
+        let (graphs, bounds, installations) = selected.unwrap()
+        graphs.push(pair.0)
+        bounds.push(pair.1)
+        installations.push(installation)
+      })
+    })
+    if prepared is Err(issue) {
+      return Err(issue)
+    }
+  }
+  guard selected is Some((graphs, bounds, installations)) &&
+    native_model_http_output_policies_match(self, installations, graphs) else {
+    return Err(transport_issue(ForeignOriginal))
+  }
+  let mut compilation = None
+  in_preparation(() => {
+    try {
+      compilation = Some(
+        compile_native_model_request(parent, input, graphs, contracts),
+      )
+      Ok(())
+    } catch {
+      issue => Err(compile_issue(issue))
+    }
+  }).map(_ => {
+    occurrences,
+    graphs,
+    bounds,
+    installations,
+    compilation: compilation.unwrap(),
+  })
+}
+
+///|
 // Fund the selected Native arrays and caller records before the first Graph
 // returns. Each member separately funds the real Common bounds selection.
 fn native_model_compilation_storage(

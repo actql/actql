@@ -7,14 +7,6 @@ priv struct LocalCommandModelRun {
 }
 
 ///|
-priv enum LocalCommandModelModule {
-  SourceFreeModelModule(
-    @local_values.ClientInstalledManagedSourceFreePreparation,
-  )
-  FileModelModule(@local_values.ClientInstalledManagedCapturePlan)
-}
-
-///|
 fn[T] LocalCommandPreparationOriginal::require_model_plan(
   self : Self,
   result : Result[T, @local_values.ClientInstalledManagedRunIssue],
@@ -40,14 +32,14 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
   request : @run_host.ClientRequestIdentity,
   compiled : @run_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-) -> LocalCommandModelModule raise ClientStop {
-  let count = model.graphs.length()
+) -> @local_host.NativeLocalModelModule raise ClientStop {
+  let count = model.plan.graphs.length()
   let component_factory = if count == 1 {
     Some((_, prefix, suffix) => {
       self.original.configured_native_model_provider(
         business,
-        model.graphs[0],
-        model.bounds[0],
+        model.plan.graphs[0],
+        model.plan.bounds[0],
         0,
         prefix,
         suffix,
@@ -60,8 +52,8 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
     Some((index, _, prefix, suffix) => {
       self.original.configured_native_model_provider(
         business,
-        model.graphs[index],
-        model.bounds[index],
+        model.plan.graphs[index],
+        model.plan.bounds[index],
         index,
         prefix,
         suffix,
@@ -82,7 +74,7 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
         request,
         compiled,
         definition,
-        model.compilation,
+        model.plan.compilation,
         sources,
         self.installed_contracts,
         providers,
@@ -99,7 +91,7 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
           request,
           compiled,
           definition,
-          model.compilation,
+          model.plan.compilation,
           self.installed_contracts,
           true,
           providers,
@@ -139,7 +131,7 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
     stop("LocalBusinessOriginalUnavailable")
   }
   self.original.with_business_request(self.capture, () => {
-    let count = model.graphs.length()
+    let count = model.plan.graphs.length()
     let selected = self.prepare_model_module(
       business, parent, input, model, request, compiled, definition,
     )
@@ -154,52 +146,12 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
         )
       FileModelModule(_) => None
     }
-    let plan = if count == 1 {
-      let limits = model.bounds[0]
-      self.original.require_model_plan(
-        match selected {
-          SourceFreeModelModule(original) =>
-            @local_values.prepare_request_model_source_free_plan(
-              parent,
-              input,
-              original,
-              request,
-              compiled,
-              definition,
-              model.occurrences[0],
-              model.graphs[0],
-              limits.model.ledger,
-              limits.mapping.logical.max_live_value_bytes,
-              limits.identity.wire.max_bytes.to_int64(),
-              limits.input.rows.operation_entries,
-              limits.input.rows.retained_entries,
-              limits.input.rows.metadata_entries,
-            )
-          FileModelModule(original) =>
-            @local_values.prepare_request_model_capture_plan(
-              parent,
-              input,
-              original,
-              request,
-              compiled,
-              definition,
-              model.occurrences[0],
-              model.graphs[0],
-              limits.model.ledger,
-              limits.mapping.logical.max_live_value_bytes,
-              limits.identity.wire.max_bytes.to_int64(),
-              limits.input.rows.operation_entries,
-              limits.input.rows.retained_entries,
-              limits.input.rows.metadata_entries,
-            )
-        },
-      )
-    } else {
-      self.prepare_model_group_plan(
-        model, parent, input, selected, request, compiled, definition,
-      )
-    }
-    let quantities = native_model_plan_quantities(model.graphs)
+    let plan = self.original.require_model_plan(
+      model.plan.prepare_managed_model_plan(
+        parent, input, selected, request, compiled, definition,
+      ),
+    )
+    let quantities = native_model_plan_quantities(model.plan.graphs)
     let owner = self.original.require_model_plan(
       @local_host.prepare_original_model_read_ownership(
         parent,
@@ -207,7 +159,7 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
         plan,
         compiled,
         definition,
-        model.graphs,
+        model.plan.graphs,
         quantities,
       ),
     )
@@ -256,80 +208,6 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
       },
     ).unwrap_or_else(() => stop("LocalOriginalModelPreparationUnavailable"))
   })
-}
-
-///|
-fn LocalCommandBusinessPreparation::prepare_model_group_plan(
-  self : Self,
-  model : LocalCommandModelCompilation,
-  parent : @local_values.ClientRequestPreparation[LocalCommandBusinessInput],
-  input : LocalCommandBusinessInput,
-  selected : LocalCommandModelModule,
-  request : @run_host.ClientRequestIdentity,
-  compiled : @run_host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-) -> @local_values.ClientInstalledManagedModelPlan raise ClientStop {
-  let count = model.graphs.length()
-  self.original.require_model_plan(
-    @local_values.reserve_request_models_plan_projection(parent, input, count),
-  )
-  let ledger = Array(capacity=count)
-  let retained = Array(capacity=count)
-  let execution = Array(capacity=count)
-  let mut reservations = 0L
-  let mut holdings = 0L
-  let mut delegations = 0L
-  for limits in model.bounds {
-    ledger.push(limits.model.ledger)
-    retained.push(limits.mapping.logical.max_live_value_bytes)
-    execution.push(limits.identity.wire.max_bytes.to_int64())
-    reservations += limits.input.rows.operation_entries.to_int64()
-    holdings += limits.input.rows.retained_entries.to_int64()
-    delegations += limits.input.rows.metadata_entries.to_int64()
-  }
-  if reservations > 2147483647L ||
-    holdings > 2147483647L ||
-    delegations > 2147483647L {
-    stop("LocalOriginalModelBoundsUnavailable")
-  }
-  self.original.require_model_plan(
-    match selected {
-      SourceFreeModelModule(original) =>
-        @local_values.prepare_request_models_source_free_plan(
-          parent,
-          input,
-          original,
-          request,
-          compiled,
-          definition,
-          model.occurrences,
-          model.graphs,
-          ledger,
-          retained,
-          execution,
-          reservations.to_int(),
-          holdings.to_int(),
-          delegations.to_int(),
-        )
-      FileModelModule(original) =>
-        @local_values.prepare_request_models_capture_plan(
-          parent,
-          input,
-          original,
-          request,
-          compiled,
-          definition,
-          model.occurrences,
-          model.graphs,
-          ledger,
-          retained,
-          execution,
-          reservations.to_int(),
-          holdings.to_int(),
-          delegations.to_int(),
-        )
-    },
-  )
 }
 
 ///|

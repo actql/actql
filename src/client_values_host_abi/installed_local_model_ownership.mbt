@@ -6,7 +6,7 @@ type InstalledLocalModelDrive = async (() -> Double, async () -> Bool noraise) -
 
 ///|
 priv struct InstalledLocalModelOwnership {
-  mut work : @installed_host.NativeClientMockModelWork?
+  work : Array[@installed_host.NativeClientMockModelWork]
   mut reads : @installed_host.NativeLocalModelReadOwnership?
   mut issue : @installed_host.NativeClientMockModelIssue?
   mut ready : InstalledLocalModelDrive?
@@ -17,7 +17,7 @@ priv struct InstalledLocalModelOwnership {
 ///|
 fn installed_local_model_ownership() -> InstalledLocalModelOwnership {
   {
-    work: None,
+    work: [],
     reads: None,
     issue: None,
     ready: None,
@@ -28,7 +28,7 @@ fn installed_local_model_ownership() -> InstalledLocalModelOwnership {
 
 ///|
 fn InstalledLocalModelOwnership::has_work(self : Self) -> Bool {
-  self.work is Some(_) || self.reads is Some(_) || self.ready is Some(_)
+  !self.work.is_empty() || self.reads is Some(_) || self.ready is Some(_)
 }
 
 ///|
@@ -42,14 +42,11 @@ fn InstalledLocalModelOwnership::close_work(
   if self.reads is Some(reads) {
     reads.release_completions()
   }
-  if self.work is Some(work) {
-    match work.close() {
-      Err(issue) => return Err(ModelWork(issue))
-      Ok(false) => return Err(PublicationUnavailable)
-      Ok(true) => self.work = None
-    }
+  match @installed_host.close_original_model_works(self.work) {
+    Err(issue) => Err(ModelWork(issue))
+    Ok(false) => Err(PublicationUnavailable)
+    Ok(true) => Ok(())
   }
-  Ok(())
 }
 
 ///|
@@ -78,8 +75,10 @@ fn InstalledLocalModelOwnership::close_request(
 async fn InstalledLocalSubmission::finish_original_model_transport(
   self : Self,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] noraise {
-  if self.model.work is Some(work) && !work.retire_cooperative_model_http() {
-    return Err(ModelWork(CleanupPending))
+  for work in self.model.work {
+    if !work.retire_cooperative_model_http() {
+      return Err(ModelWork(CleanupPending))
+    }
   }
   Ok(())
 }

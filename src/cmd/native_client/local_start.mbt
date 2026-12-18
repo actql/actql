@@ -410,7 +410,7 @@ async fn local_submission_start(
           compile: retention => {
             Ok(
               match model {
-                Some(model) => @run_host.Tasks(model.compilation)
+                Some(model) => @run_host.Tasks(model.plan.compilation)
                 None => business.request_compilation({ ..run, retention, })
               },
             ) catch {

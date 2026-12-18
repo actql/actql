@@ -256,6 +256,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
             submission.original_model_provider(
               plan.graph,
               plan.bounds,
+              0,
               prefix,
               suffix,
             )
@@ -265,7 +266,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
             submission.managed = Some(managed)
             submission.parent = None
           },
-          work => submission.model.work = Some(work),
+          work => submission.model.work.push(work),
           installed_model_resume_issue,
           issue => {
             if submission.model.issue is None {
@@ -297,6 +298,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
                 submission.original_model_provider(
                   recovery.plan.graph,
                   recovery.plan.bounds,
+                  0,
                   prefix,
                   suffix,
                 )

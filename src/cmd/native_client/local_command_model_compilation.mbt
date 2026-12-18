@@ -3,11 +3,7 @@
 // Read owns the adopted Model material through dispatch or command cleanup.
 priv struct LocalCommandModelCompilation {
   program : @run_host.PreparedClientProgram
-  compilation : @run_host.ClientTaskCompilation
-  occurrences : Array[@run_host.ClientInferOccurrence]
-  graphs : Array[@run_host.ClientInferPlanGraph]
-  bounds : Array[@infer.Limits]
-  installations : Array[@local_host.NativeModelHttpInstallation]
+  plan : @local_host.NativeLocalModelCompilationPlan
 }
 
 ///|
@@ -125,7 +121,6 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
     None => self.read_model_http_configurations(capture, installations, limits)
   }
   let has_source = @run_host.prepared_client_has_checked_sources(prepared)
-  let mut selected = None
   // Keep one first execution original per selected configuration. A
   // repeated occurrence can borrow only through that configuration's exact
   // same-Program and execution-contract check.
@@ -138,95 +133,70 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
     configurations.length(),
     None,
   )
-  for index, occurrence in occurrences {
-    let execution = self.select_model_http_execution_in_original_read(
-      capture, occurrence, configurations, original_executions, limits,
-    )
-    let installed = match
-      capture.admit_model_http_installation_in_original_read(
+  let plan = capture.prepare_original_model_compilation_plan(
+    parent,
+    input,
+    occurrences,
+    contracts,
+    has_source,
+    step => {
+      self.with_business_request(capture, () => step()) catch {
+        ClientStop(message) => Err(message)
+      }
+    },
+    occurrence => {
+      let execution = self.select_model_http_execution_in_original_read(
+        capture, occurrence, configurations, original_executions, limits,
+      ) catch {
+        ClientStop(message) => return Err(message)
+      }
+      capture
+      .admit_model_http_installation_in_original_read(
         runtime.physical,
         execution,
         occurrence,
         limits.bodies,
         self.profile.diagnostic_ceiling,
-      ) {
-      Ok(value) => value
-      Err(issue) => {
-        self.retain_primary(CommandBusinessModelHttp(issue))
-        match issue {
-          Egress(ClassificationDenied) =>
-            stop("LocalModelHttpEgressClassificationDenied")
-          Egress(UnknownClassification) =>
-            stop("LocalModelHttpEgressUnknownClassification")
-          _ => stop("LocalModelHttpInstallationRefused")
+      )
+      .map_err(issue => self.model_compilation_transport_issue(issue))
+      .map(installed => (execution.execution_contract(), installed))
+    },
+    issue => {
+      match issue {
+        @local_host.GraphPlan(original) => {
+          self.retain_primary(CommandBusinessModelGraph(original))
+          "LocalOriginalModelGraphUnavailable"
         }
-      }
-    }
-    self.with_business_request(capture, () => {
-      let (graph, limits) = match
-        @local_host.prepare_native_model_request_graph(
-          parent,
-          input,
-          occurrence,
-          execution.execution_contract(),
-          contracts,
-          if index == 0 {
-            count
-          } else {
-            0
-          },
-          has_source,
-        ) {
-        Ok(value) => value
-        Err(@local_host.GraphPlan(issue)) => {
-          self.retain_primary(CommandBusinessModelGraph(issue))
-          stop("LocalOriginalModelGraphUnavailable")
+        @local_host.GraphBounds(original) => {
+          self.retain_primary(CommandBusinessModel(@local_host.Model(original)))
+          "LocalOriginalModelBoundsUnavailable"
         }
-        Err(@local_host.GraphBounds(issue)) => {
-          self.retain_primary(CommandBusinessModel(@local_host.Model(issue)))
-          stop("LocalOriginalModelBoundsUnavailable")
-        }
-        Err(@local_host.GraphCapacity) =>
-          stop("LocalOriginalModelBoundsUnavailable")
+        @local_host.GraphCapacity => "LocalOriginalModelBoundsUnavailable"
       }
-      if selected is None {
-        selected = Some(
-          (Array(capacity=count), Array(capacity=count), Array(capacity=count)),
-        )
-      }
-      let (graphs, providers, bounds) = selected.unwrap()
-      graphs.push(graph)
-      providers.push(installed)
-      bounds.push(limits)
-    })
+    },
+    issue => self.model_compilation_transport_issue(issue),
+    issue => {
+      self.retain_primary(CommandBusinessModelGraph(issue))
+      "LocalOriginalModelCompilationUnavailable"
+    },
+  )
+  match plan {
+    Err(message) => stop(message)
+    Ok(plan) => Some({ program: prepared, plan, })
   }
-  let (graphs, providers, bounds) = selected.unwrap()
-  // Validate the installed originals while this command's Read is still
-  // entered. The Request compiler suspends that Read for its original borrow.
-  if !@local_host.native_model_http_output_policies_match(
-      capture, providers, graphs,
-    ) {
-    self.retain_primary(CommandBusinessModelHttp(ForeignOriginal))
-    stop("LocalModelHttpInstallationRefused")
+}
+
+///|
+fn LocalCommandPreparationOriginal::model_compilation_transport_issue(
+  self : Self,
+  issue : @local_host.NativeClientModelHttpIssue,
+) -> String {
+  self.retain_primary(CommandBusinessModelHttp(issue))
+  match issue {
+    Egress(ClassificationDenied) => "LocalModelHttpEgressClassificationDenied"
+    Egress(UnknownClassification) => "LocalModelHttpEgressUnknownClassification"
+    _ => "LocalModelHttpInstallationRefused"
   }
-  self.with_business_request(capture, () => {
-    let compilation = @local_host.compile_native_model_request(
-      parent, input, graphs, contracts,
-    ) catch {
-      issue => {
-        self.retain_primary(CommandBusinessModelGraph(issue))
-        stop("LocalOriginalModelCompilationUnavailable")
-      }
-    }
-    Some({
-      program: prepared,
-      compilation,
-      occurrences,
-      graphs,
-      bounds,
-      installations: providers,
-    })
-  })
 }
 
 ///|

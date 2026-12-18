@@ -90,6 +90,69 @@ pub fn prepare_native_client_model_http_work(
 }
 
 ///|
+/// Open each original checked occurrence and give its owner the Work before
+/// opening the next occurrence. The caller supplies only physical subjects.
+pub fn NativeLocalModelReadOwnership::prepare_model_works(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  request : @host.ClientRequestIdentity,
+  installations : Array[NativeModelHttpInstallation],
+  bounds : Array[@infer.Limits],
+  store : @publication_store.Store,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  clock : () -> String,
+  retain : (NativeClientMockModelWork) -> Unit,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  let graphs = self.graphs()
+  guard !graphs.is_empty() &&
+    installations.length() == graphs.length() &&
+    bounds.length() == graphs.length() else {
+    return Err(ForeignOriginal)
+  }
+  for index, graph in graphs {
+    match
+      prepare_native_client_model_http_work(
+        operation,
+        request,
+        self.compiled(),
+        self.definition(),
+        graph,
+        installations[index],
+        store,
+        bounds[index],
+        principal,
+        connection,
+        namespace_id,
+        clock,
+        output_receivers=Some(installations),
+      ) {
+      Ok(work) => retain(work)
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(())
+}
+
+///|
+/// Release the actual Model children before dropping the owned slots.
+pub fn close_original_model_works(
+  works : Array[NativeClientMockModelWork],
+) -> Result[Bool, NativeClientMockModelIssue] {
+  for work in works {
+    match work.close() {
+      Err(issue) => return Err(issue)
+      Ok(false) => return Ok(false)
+      Ok(true) => ()
+    }
+  }
+  works.clear()
+  works.shrink_to_fit()
+  Ok(true)
+}
+
+///|
 /// Attach the same HTTP Work to the original Run after its checked claim ACK.
 /// This constructor does not enter an attempt or allocate an HTTP Client.
 pub fn prepare_native_client_resumed_model_http_work(

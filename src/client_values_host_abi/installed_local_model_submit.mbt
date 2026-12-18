@@ -1,11 +1,7 @@
 ///|
 priv struct InstalledLocalModelRequest {
-  occurrence : @host.ClientInferOccurrence
-  graph : @host.ClientInferPlanGraph
-  bounds : @infer.Limits
-  installation : @installed_host.NativeModelHttpInstallation
+  plan : @installed_host.NativeLocalModelCompilationPlan
   approval : @installed_host.NativeLocalModelApproval
-  compilation : @host.ClientTaskCompilation
 }
 
 ///|
@@ -42,92 +38,64 @@ fn InstalledLocalSubmission::prepare_original_model_request(
         body,
         prepared,
         original => self.body = original,
-      )
-      .map_err(issue => {
+      ).map_err(issue => {
         match issue {
           @installed_host.ModelPlanBodyReturn(issue) => RequestBody(issue)
           @installed_host.ModelPlanRequest(issue) => Request(issue)
           @installed_host.ModelPlanUnavailable => UnsupportedProfile
         }
       })
-      .bind(occurrences => {
-        guard occurrences is [occurrence] else {
-          return Err(UnsupportedProfile)
-        }
-        Ok(occurrence)
-      })
     })
-    selected.bind(occurrence => {
+    selected.bind(occurrences => {
       let limits = @host.client_local_model_task_limits()
-      owner
-      .prepare_registered_model_materials(occurrence, limits)
-      .map_err(issue => ModelWork(Transport(issue)))
-      .bind(registered => {
-        match registered {
-          Some((contract, recovery)) =>
-            journal
-            .admit_registered_sdk_model_in_original_read(
-              runtime,
-              occurrence,
-              contract,
-              recovery.dependencies,
-              recovery.original,
-              limits.bodies,
-              recovery.port,
-            )
-            .map_err(issue => ModelWork(Transport(issue)))
-            .map(installation => (contract, installation))
-          None =>
-            journal
-            .prepare_native_model_occurrence_in_original_read(
-              runtime, configured, occurrence, limits,
-            )
-            .map_err(issue => ModelWork(Transport(issue)))
-            .map(pair => (pair.0.execution_contract(), pair.1))
-        }
-      })
-      .bind(selected => {
-        let (execution, installation) = selected
-        let checked = self.with_request_preparation(journal, () => {
-          @installed_host.prepare_native_model_request_graph(
-            parent, input, occurrence, execution, contracts, 1, has_file_sources,
-          ).map_err(issue => {
-            match issue {
-              @installed_host.GraphPlan(issue) => Compilation(issue)
-              @installed_host.GraphBounds(issue) => ModelWork(Model(issue))
-              @installed_host.GraphCapacity => PublicationUnavailable
+      journal
+      .prepare_original_model_compilation_plan(
+        parent,
+        input,
+        occurrences,
+        contracts,
+        has_file_sources,
+        step => self.with_request_preparation(journal, step),
+        occurrence => {
+          owner
+          .prepare_registered_model_materials(occurrence, limits)
+          .map_err(issue => ModelWork(Transport(issue)))
+          .bind(registered => {
+            match registered {
+              Some((contract, recovery)) =>
+                journal
+                .admit_registered_sdk_model_in_original_read(
+                  runtime,
+                  occurrence,
+                  contract,
+                  recovery.dependencies,
+                  recovery.original,
+                  limits.bodies,
+                  recovery.port,
+                )
+                .map_err(issue => ModelWork(Transport(issue)))
+                .map(installation => (contract, installation))
+              None =>
+                journal
+                .prepare_native_model_occurrence_in_original_read(
+                  runtime, configured, occurrence, limits,
+                )
+                .map_err(issue => ModelWork(Transport(issue)))
+                .map(pair => (pair.0.execution_contract(), pair.1))
             }
           })
-        })
-        checked.bind(pair => {
-          let (graph, bounds) = pair
-          guard @installed_host.native_model_http_output_policies_match(
-            journal,
-            [installation],
-            [graph],
-          ) else {
-            return Err(ModelWork(Transport(ForeignOriginal)))
+        },
+        issue => {
+          match issue {
+            @installed_host.GraphPlan(cause) => Compilation(cause)
+            @installed_host.GraphBounds(cause) => ModelWork(Model(cause))
+            @installed_host.GraphCapacity => PublicationUnavailable
           }
-          self.with_request_preparation(journal, () => {
-            let compilation = @installed_host.compile_native_model_request(
-              parent,
-              input,
-              [graph],
-              contracts,
-            ) catch {
-              issue => return Err(Compilation(issue))
-            }
-            Ok({
-              occurrence,
-              graph,
-              bounds,
-              installation,
-              approval,
-              compilation,
-            })
-          })
-        })
-      })
+        },
+        issue => ModelWork(Transport(issue)),
+        issue => Compilation(issue),
+      )
+      .map(plan => { plan, approval, })
     })
   })
 }
@@ -154,11 +122,10 @@ fn InstalledLocalSubmission::adopt_original_model_request(
   guard self.parent is Some(parent) &&
     self.body is Some(body) &&
     self.managed is None &&
-    @installed_host.native_model_plan_quantities([original.graph])
+    @installed_host.native_model_plan_quantities(original.plan.graphs)
     is Some(quantities) else {
     return Err(Configuration)
   }
-  let { graph, .. } = original
   self.with_request_preparation(journal, () => {
     try {
       let plan = self.prepare_original_model_run_plan(
@@ -172,7 +139,7 @@ fn InstalledLocalSubmission::adopt_original_model_request(
           plan,
           run.compiled,
           run.definition,
-          [graph],
+          original.plan.graphs,
           quantities,
         ).map_err(issue => Managed(issue)),
       )
@@ -229,16 +196,17 @@ fn InstalledLocalSubmission::original_model_provider(
   self : Self,
   graph : @host.ClientInferPlanGraph,
   bounds : @infer.Limits,
+  index : Int32,
   prefix : @execution.GeneratedSequence,
   suffix : @execution.GeneratedSequence?,
 ) -> @local_compute.ManagedProvider {
   @installed_host.native_original_managed_model_provider(
     graph,
     bounds,
-    0,
+    index,
     prefix,
     suffix,
-    () => self.model.work,
+    () => self.model.work.get(index),
     () => self.model.reads,
     issue => if self.model.issue is None { self.model.issue = Some(issue) },
   )
@@ -266,32 +234,31 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
   assets : @host.ClientLocalProductAssets,
   now : () -> Double,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] noraise {
-  guard self.managed is Some(managed) && self.model.work is None else {
+  guard self.managed is Some(managed) && self.model.work.is_empty() else {
     return Err(Configuration)
   }
   let (principal, connection) = policy.subjects()
   let clock = () => {
     @values.epoch_milliseconds_timestamp(now().to_int64()).unwrap_or("")
   }
-  let work = match
-    @installed_host.prepare_native_client_model_http_work(
+  guard self.model.reads is Some(reads) else { return Err(Configuration) }
+  match
+    reads.prepare_model_works(
       operation,
       request,
-      run.compiled,
-      run.definition,
-      original.graph,
-      original.installation,
+      original.plan.installations,
+      original.plan.bounds,
       store,
-      original.bounds,
       principal,
       connection,
       namespace_id,
       clock,
+      work => self.model.work.push(work),
     ) {
+    Ok(_) => ()
     Err(issue) => return Err(ModelWork(issue))
-    Ok(work) => work
   }
-  self.model.work = Some(work)
+  guard self.model.work.get(0) is Some(work) else { return Err(Configuration) }
   if !work.enable_model_waiting() {
     return Err(ModelWork(ForeignOriginal))
   }
@@ -419,7 +386,7 @@ async fn InstalledLocalSubmission::run_original_model_submit(
       {
         clock: ports.clock,
         issue_time: ports.issue_time,
-        compile: _ => Ok(@host.Tasks(original.compilation)),
+        compile: _ => Ok(@host.Tasks(original.plan.compilation)),
         adopt: run => {
           self
           .adopt_original_model_request(

@@ -13,32 +13,27 @@ fn LocalCommandBusinessPreparation::prepare_configured_model_works(
     business.request_run is Some(_) &&
     business.model_run is Some(model) &&
     self.model_compilation is Some(selection) &&
-    physical_equal(model.owner.graphs(), selection.graphs) &&
+    physical_equal(model.owner.graphs(), selection.plan.graphs) &&
     business.model_work.is_empty() else {
     stop("LocalOriginalModelWorkUnavailable")
   }
-  for index, graph in model.owner.graphs() {
-    match
-      @local_host.prepare_native_client_model_http_work(
-        operation,
-        request,
-        model.owner.compiled(),
-        model.owner.definition(),
-        graph,
-        selection.installations[index],
-        store,
-        selection.bounds[index],
-        self.principal,
-        self.connection,
-        run.namespace_id,
-        local_utc_now,
-        output_receivers=Some(selection.installations),
-      ) {
-      Err(issue) => {
-        self.original.retain_primary(CommandBusinessModel(issue))
-        stop("LocalOriginalModelWorkUnavailable")
-      }
-      Ok(work) => business.model_work.push(work)
+  match
+    model.owner.prepare_model_works(
+      operation,
+      request,
+      selection.plan.installations,
+      selection.plan.bounds,
+      store,
+      self.principal,
+      self.connection,
+      run.namespace_id,
+      local_utc_now,
+      work => business.model_work.push(work),
+    ) {
+    Ok(_) => ()
+    Err(issue) => {
+      self.original.retain_primary(CommandBusinessModel(issue))
+      stop("LocalOriginalModelWorkUnavailable")
     }
   }
 }
@@ -231,7 +226,7 @@ fn LocalCommandBusinessPreparation::configured_model_task_driver(
     guard business.model_work.get(index) is Some(work) &&
       business.store is Some(store) &&
       self.model_compilation is Some(selection) &&
-      physical_equal(selection.graphs, model.owner.graphs()) else {
+      physical_equal(selection.plan.graphs, model.owner.graphs()) else {
       return None
     }
     Some(
@@ -243,7 +238,7 @@ fn LocalCommandBusinessPreparation::configured_model_task_driver(
               work,
               store,
               run,
-              selection.bounds[index].model.max_work,
+              selection.plan.bounds[index].model.max_work,
             )
           })
         },

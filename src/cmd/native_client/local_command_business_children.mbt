@@ -372,20 +372,11 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
     if business.model_run is Some(model) {
       model.owner.release_completions()
     }
-    for work in business.model_work {
-      match work.close() {
-        Err(issue) => return Err(CommandBusinessModel(issue))
-        Ok(false) => return Err(CommandBusinessChildren)
-        Ok(true) => ()
-      }
+    match @local_host.close_original_model_works(business.model_work) {
+      Err(issue) => return Err(CommandBusinessModel(issue))
+      Ok(false) => return Err(CommandBusinessChildren)
+      Ok(true) => ()
     }
-    // Only actual child acknowledgements sever these references. Unknown or
-    // partial Model/Store/Journal duties keep the same originals for cleanup.
-    business.model_work.clear()
-    // Native clear only resets length. The removed Work slots still retain
-    // the original Journal/Database until their backing buffer is released.
-    // Every Work above has already acknowledged its own child retirement.
-    business.model_work.shrink_to_fit()
     if business.model_run is Some(model) {
       model.owner.retire_whole_sources()
     }
