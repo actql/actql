@@ -38,13 +38,7 @@ fn local_execute_original_publish_model_file(
   let (entry, generations) = selection.prepare_file_work_entry(
     prepared, compiled, definition, request, publisher,
   )
-  errdefer (if business.file_work is None && business.file_failure is None {
-    // Only a confirmed original Read-side cancellation can discard this
-    // never-taken view. An entered/ambiguous original remains for cleanup.
-    if entry.cancel_unclaimed_in_original_read() {
-      business.file_entry = None
-    }
-  })
+  errdefer business.file.cancel_unclaimed_entry()
   // The original execution was admitted before epoch/Run admission. Record
   // this attempt before suspending the parent; Err never proves non-entry.
   business.active = true

@@ -467,9 +467,7 @@ pub(all) struct NativeLocalFileWorkInputs[Failure] {
     Failure,
   ]
   normalization : @host.ClientLocalNormalization
-  retain_work : (
-    Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure],
-  ) -> Unit
+  original : NativeLocalFileRun
 }
 
 ///|
@@ -482,6 +480,54 @@ pub(all) enum NativeLocalSourceWorkInputs[Failure] {
 pub(all) struct NativeLocalPureRunInputs[Failure] {
   values : NativeLocalValuesWorkInputs[Failure]?
   source : NativeLocalSourceWorkInputs[Failure]?
+}
+
+///|
+pub enum NativeLocalInstalledPureInputs {
+  Values(@local.ClientLocalRequirements)
+  Resident(NativeLocalResidentSourceSettingsOriginal)
+  File(@host.ClientLocalNormalization)
+}
+
+///|
+pub enum NativeLocalInstalledPureInputsIssue {
+  Unsupported
+  Capacity(@local.ClientLocalRequirementsIssue)
+  Unavailable
+}
+
+///|
+pub fn NativeLocalFileRun::select_installed_run_inputs(
+  self : Self,
+  prepared : @host.PreparedClientProgram,
+  source : NativeLocalSourceInstallation?,
+  normalization : @host.ClientLocalNormalization?,
+  portable : Bool,
+  contracts : @local.ClientInstalledSequenceContracts,
+  assets : @host.ClientLocalProductAssets,
+  limits : @resources.LedgerLimits,
+) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue] {
+  if @host.prepared_client_has_checked_sources(prepared) {
+    return match source {
+      Some(Resident(resident)) => Ok(Resident(resident))
+      _ if self.declared_sources() is Some(_) && normalization is Some(value) =>
+        Ok(File(value))
+      _ => Err(Unsupported)
+    }
+  }
+  guard portable && native_client_local_values_profile_supported(prepared) else {
+    return Err(Unsupported)
+  }
+  @local.prepare_bounded_source_free_runtime_requirements(
+    prepared, contracts, assets, limits,
+  )
+  .map_err(issue => NativeLocalInstalledPureInputsIssue::Capacity(issue))
+  .bind(requirements => {
+    match requirements {
+      Some(requirements) => Ok(Values(requirements))
+      None => Err(Unavailable)
+    }
+  })
 }
 
 ///|
@@ -600,13 +646,13 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         generations,
         authoring,
         ports.publication_time,
-        file.retain_work,
+        opened => file.original.retain_work(opened),
         ports.retain,
       )
       if published is Err(_) {
         // A refusal before the File claim can abandon the entry in its
         // original Read. If that Read has not returned, keep the entry.
-        entry.cancel_unclaimed_in_original_read() |> ignore
+        file.original.cancel_unclaimed_entry()
       }
       published.map_err(issue => (ports.refuse)(Publication(issue)))
     }

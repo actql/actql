@@ -278,7 +278,7 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
     }
     // The File export can still borrow a Model result after an interrupted
     // publication. Its original execution scope must return that view first.
-    if business.file_work is Some(file) && !file.retire_model_publication() {
+    if !business.file.retire_model_publication() {
       return Err(CommandBusinessPublication)
     }
     if business.effect_model is Some(state) {
@@ -555,8 +555,7 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
   }
   if business.values_work is Some(_) ||
     business.values_failure is Some(_) ||
-    business.file_work is Some(_) ||
-    business.file_failure is Some(_) ||
+    business.file.has_work() ||
     business.resident_work is Some(_) ||
     business.resident_failure is Some(_) {
     guard self.host is Some(host) &&
@@ -584,17 +583,8 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
       }
       business.resident_failure = None
     }
-    if business.file_work is Some(work) {
-      if !work.close() {
-        return Err(CommandBusinessChildren)
-      }
-      business.file_work = None
-    }
-    if business.file_failure is Some(failure) {
-      if !failure.close() {
-        return Err(CommandBusinessChildren)
-      }
-      business.file_failure = None
+    if !business.file.close_work() {
+      return Err(CommandBusinessChildren)
     }
     if !@local_host.close_original_local_values_work(
         business.values_work,
@@ -707,9 +697,7 @@ fn LocalCommandBusinessPreparation::prepare_file_work_entry(
   guard self.original.business is Some(business) &&
     business.operation is Some(operation) &&
     business.request_run is Some(managed) &&
-    self.file_source is Some(selected_sources) &&
-    business.file_entry is None &&
-    business.file_failure is None else {
+    self.file_source is Some(selected_sources) else {
     stop("LocalBusinessOriginalUnavailable")
   }
   let sources : @local_host.NativeLocalManagedFileSources = match
@@ -729,6 +717,7 @@ fn LocalCommandBusinessPreparation::prepare_file_work_entry(
     managed,
     publisher,
     sources,
+    business.file,
     prepare_work => {
       try {
         let backed = self.original.with_business_request(self.capture, () => {
@@ -763,22 +752,13 @@ fn LocalCommandBusinessPreparation::prepare_file_work_entry(
         WorkCapacity => ClientStop("LocalSourceWorkCapacityUnavailable")
         Generation => ClientStop("LocalGenerationUnavailable")
         EntryUnavailable => ClientStop("LocalSourceWorkEntryUnavailable")
-        Entry(failure) => {
-          let primary = failure.issue()
-          business.file_failure = Some(failure)
-          if failure.close() {
-            business.file_failure = None
-          }
-          ClientStop(local_file_work_preparation_message(primary))
-        }
+        Entry(failure) =>
+          ClientStop(local_file_work_preparation_message(failure.issue()))
       }
     },
   )
   match result {
-    Ok((entry, generations)) => {
-      business.file_entry = Some(entry)
-      (entry, generations)
-    }
+    Ok(value) => value
     Err(issue) => raise issue
   }
 }
@@ -793,10 +773,7 @@ fn LocalCommandBusinessPreparation::open_file_work(
 ) -> @local_host.NativeClientRelationFileWork raise ClientStop {
   guard self.original.business is Some(business) &&
     business.operation is Some(operation) &&
-    business.file_entry is Some(original) &&
-    physical_equal(original, entry) &&
-    business.file_work is None &&
-    business.file_failure is None &&
+    business.file.matches_unused_entry(entry) &&
     !self.original.closing &&
     !self.original.closed else {
     stop("LocalBusinessOriginalUnavailable")
@@ -880,16 +857,10 @@ fn LocalCommandBusinessPreparation::open_file_work(
     }
     _ => stop("LocalBusinessOriginalUnavailable")
   }
+  business.file.retain_work(opened)
   match opened {
-    Ok(work) => {
-      business.file_work = Some(work)
-      work
-    }
-    Err(failure) => {
-      let primary = failure.issue()
-      business.file_failure = Some(failure)
-      stop(local_file_open_failure_message(primary))
-    }
+    Ok(work) => work
+    Err(failure) => stop(local_file_open_failure_message(failure.issue()))
   }
 }
 

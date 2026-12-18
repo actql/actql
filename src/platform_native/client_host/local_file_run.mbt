@@ -1,0 +1,187 @@
+///|
+/// Own the original File input and its cleanup until the Local execution returns.
+pub struct NativeLocalFileRun {
+  mut declarations : NativeLocalDeclaredFileSources?
+  mut sources : NativeLocalManagedFileSources?
+  mut entry : NativeClientRelationFileWorkEntry?
+  mut work : NativeClientRelationFileWork?
+  mut failure : NativeClientRelationFileWorkFailure?
+}
+
+///|
+pub fn NativeLocalFileRun::new() -> Self {
+  { declarations: None, sources: None, entry: None, work: None, failure: None, }
+}
+
+///|
+pub fn NativeLocalFileRun::prepare_installation(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  installation : NativeLocalSourceInstallation?,
+  principal : String,
+  environment : @checked.CheckEnvironment,
+) -> Result[@checked.CheckEnvironment, NativeLocalFilePreparationIssue] {
+  guard installation is Some(DeclaredFile(original)) else {
+    return Ok(environment)
+  }
+  journal
+  .prepare_declared_file_sources(original, principal, (retained, working) => {
+    journal.fund_saved_result_read_metadata(retained, working)
+  })
+  .bind(declarations => {
+    self.declarations = Some(declarations)
+    declarations.prepare_check_environment(environment)
+  })
+}
+
+///|
+pub fn NativeLocalFileRun::declared_sources(
+  self : Self,
+) -> NativeLocalDeclaredFileSources? {
+  self.declarations
+}
+
+///|
+pub fn[I] NativeLocalFileRun::prepare_request(
+  self : Self,
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  prepared : @host.PreparedClientProgram,
+  request : @host.ClientRequestIdentity,
+  contracts : @local.ClientInstalledSequenceContracts,
+  assets : @host.ClientLocalProductAssets,
+  query_contracts : (String, String)?,
+) -> Result[Unit, NativeLocalFilePreparationIssue] {
+  guard self.declarations is Some(declarations) else {
+    return Err(InputOriginalUnavailable)
+  }
+  prepare_native_local_file_request_module(
+    parent, input, prepared, request, declarations, contracts, assets, query_contracts,
+  ).map(sources => self.sources = Some(sources))
+}
+
+///|
+pub fn NativeLocalFileRun::prepared_sources(
+  self : Self,
+) -> NativeLocalManagedFileSources? {
+  self.sources
+}
+
+///|
+pub fn NativeLocalFileRun::has_work(self : Self) -> Bool {
+  self.work is Some(_) || self.failure is Some(_)
+}
+
+///|
+fn NativeLocalFileRun::has_entry(self : Self) -> Bool {
+  self.entry is Some(_)
+}
+
+///|
+pub fn NativeLocalFileRun::matches_unused_entry(
+  self : Self,
+  entry : NativeClientRelationFileWorkEntry,
+) -> Bool {
+  self.entry is Some(original) &&
+  physical_equal(original, entry) &&
+  !self.has_work()
+}
+
+///|
+pub fn NativeLocalFileRun::retain_work(
+  self : Self,
+  work : Result[
+    NativeClientRelationFileWork,
+    NativeClientRelationFileWorkFailure,
+  ],
+) -> Unit {
+  match work {
+    Ok(value) => self.work = Some(value)
+    Err(issue) => self.failure = Some(issue)
+  }
+}
+
+///|
+pub fn NativeLocalFileRun::cancel_unclaimed_entry(self : Self) -> Unit {
+  if !self.has_work() &&
+    self.entry is Some(entry) &&
+    entry.cancel_unclaimed_in_original_read() {
+    self.entry = None
+  }
+}
+
+///|
+pub fn NativeLocalFileRun::retire_model_publication(self : Self) -> Bool {
+  match self.work {
+    Some(work) => work.retire_model_publication()
+    None => true
+  }
+}
+
+///|
+pub fn NativeLocalFileRun::close_work(self : Self) -> Bool {
+  if self.work is Some(work) {
+    if !work.close() {
+      return false
+    }
+    self.work = None
+  }
+  if self.failure is Some(failure) {
+    if !failure.close() {
+      return false
+    }
+    self.failure = None
+  }
+  self.sources = None
+  if self.declarations is Some(declarations) {
+    declarations.retire()
+    self.declarations = None
+  }
+  true
+}
+
+///|
+pub fn NativeLocalFileRun::close_entry_after_original_return(
+  self : Self,
+) -> Bool {
+  guard self.entry is Some(entry) else { return true }
+  if !entry.close_after_original_return() {
+    return false
+  }
+  self.entry = None
+  true
+}
+
+///|
+pub fn[I] NativeLocalFileRun::close_request_payload(
+  self : Self,
+  managed : @local.ClientInstalledManagedRun?,
+  parent : @local.ClientRequestPreparation[I]?,
+  release_managed : () -> Unit,
+) -> Result[Unit, @local.ClientRequestPreparationIssue] {
+  match retire_original_local_values_request_payload(managed, parent) {
+    Ok(_) => release_managed()
+    // A File entry can keep the same managed request until execution returns.
+    Err(Managed(_)) => if !self.has_entry() { release_managed() }
+    Err(Preparation(issue)) => return Err(issue)
+  }
+  Ok(())
+}
+
+///|
+pub fn NativeLocalFileRun::close_after_execution(
+  self : Self,
+  managed : @local.ClientInstalledManagedRun?,
+  release_managed : () -> Unit,
+) -> Bool {
+  if !self.has_entry() {
+    return true
+  }
+  if managed is Some(original) {
+    if @local.retire_installed_managed_run(original) is Err(_) {
+      return false
+    }
+    release_managed()
+  }
+  self.close_entry_after_original_return()
+}

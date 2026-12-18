@@ -60,9 +60,7 @@ priv struct LocalCommandBusinessOriginal {
   mut terminal_content_custody : @local_store.CapturedContentCustody?
   mut resident_work : @local_host.NativeClientSourceWork?
   mut resident_failure : @native_remote.NativeRemoteStandardInputFailure?
-  mut file_entry : @local_host.NativeClientRelationFileWorkEntry?
-  mut file_work : @local_host.NativeClientRelationFileWork?
-  mut file_failure : @local_host.NativeClientRelationFileWorkFailure?
+  file : @local_host.NativeLocalFileRun
   mut file_publication_failure : @local_host.NativeClientSourcePublicationIssue?
   mut request_retiring : Bool
   mut operation : @local_host.NativeLocalStoreOperation?
@@ -383,11 +381,8 @@ fn LocalCommandPreparationOriginal::close_business_execution(
       Ok(_) => business.request_parent = None
     }
   }
-  if business.file_entry is Some(entry) {
-    if !entry.close_after_original_return() {
-      return Err(CommandBusinessChildren)
-    }
-    business.file_entry = None
+  if !business.file.close_entry_after_original_return() {
+    return Err(CommandBusinessChildren)
   }
   business.request_initial = None
   business.request_input = None
@@ -523,9 +518,7 @@ fn LocalCommandPreparationOriginal::close_business_operation(
         // Cut its same original metadata/payload aliases before the parent C
         // return. A false result is still pending and is checked again only
         // after actual execution and Request physical retirement below.
-        if business.file_entry is Some(entry) {
-          ignore(entry.close_after_original_return())
-        }
+        ignore(business.file.close_entry_after_original_return())
       }
     }
   }

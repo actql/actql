@@ -336,6 +336,7 @@ async fn local_run_pure(
         Some(
           FileWork({
             normalization,
+            original: business.file,
             prepare: (accepted, publisher) => {
               Ok(
                 selection.prepare_file_work_entry(
@@ -347,12 +348,6 @@ async fn local_run_pure(
                 ),
               ) catch {
                 ClientStop(_) as issue => Err(issue)
-              }
-            },
-            retain_work: opened => {
-              match opened {
-                Ok(work) => business.file_work = Some(work)
-                Err(failure) => business.file_failure = Some(failure)
               }
             },
           }),

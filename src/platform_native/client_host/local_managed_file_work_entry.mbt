@@ -23,6 +23,7 @@ pub fn[Failure] NativeLocalHostConnection::prepare_managed_file_work_entry(
   managed : @local.ClientInstalledManagedRun,
   publisher : NativeLocalPublisherBinding,
   sources : NativeLocalManagedFileSources,
+  file : NativeLocalFileRun,
   with_work : (() -> Result[Unit, @arena.InstalledArenaRetainedExecutionIssue]) -> Result[
     Unit,
     Failure,
@@ -30,7 +31,9 @@ pub fn[Failure] NativeLocalHostConnection::prepare_managed_file_work_entry(
   refuse : (NativeLocalFileWorkPreparationIssue) -> Failure,
 ) -> Result[(NativeClientRelationFileWorkEntry, Array[String]), Failure] {
   let receiver = operation.receiver
-  guard receiver.original is Some(original) &&
+  guard !file.has_entry() &&
+    !file.has_work() &&
+    receiver.original is Some(original) &&
     receiver.domain is StoreBusinessDomain(execution) &&
     @local.installed_managed_capture_publication_geometry_original(
       managed, prepared, request,
@@ -144,8 +147,16 @@ pub fn[Failure] NativeLocalHostConnection::prepare_managed_file_work_entry(
     return Err(refuse(EntryUnavailable))
   }
   match outcome {
-    Ok(entry) => Ok((entry, generations))
-    Err(failure) => Err(refuse(Entry(failure)))
+    Ok(entry) => {
+      file.entry = Some(entry)
+      Ok((entry, generations))
+    }
+    Err(failure) => {
+      if !failure.close() {
+        file.retain_work(Err(failure))
+      }
+      Err(refuse(Entry(failure)))
+    }
   }
 }
 
