@@ -106,6 +106,67 @@ fn local_journal_timing_count(_tag : Int32) -> Unit {
 }
 
 ///|
+#cfg(target="js")
+extern "js" fn node_journal_uses_numbered_names() -> Bool =
+  #| () => {
+  #|   const version = globalThis.process?.versions?.node;
+  #|   if (!version) return false;
+  #|   const [major, minor] = version.split(".").map(Number);
+  #|   return (major === 22 && minor < 20) || (major === 24 && minor < 7);
+  #| }
+
+///|
+#cfg(target="js")
+let node_journal_numbered_names : Bool = node_journal_uses_numbered_names()
+
+///|
+/// The pinned binding accepts positional arguments. On Node releases before
+/// nodejs/node#59350, map the Journal's numbered markers in encounter order.
+/// Keep quoted SQL and comments intact and continue to bind every value.
+#cfg(target="js")
+extern "js" fn node_journal_positional_sql(
+  sql : String,
+  positional : (String, FixedArray[Int32]) -> (String, Array[@sqlite.SqlValue]),
+) -> (String, Array[@sqlite.SqlValue]) =
+  #| (sql, positional) => {
+  #|   const slots = [];
+  #|   let next = 0;
+  #|   const tokens = /'(?:[^']|'')*'|"(?:[^"]|"")*"|\x60(?:[^\x60]|\x60\x60)*\x60|\[[^\]]*\]|--[^\r\n]*|\/\*[\s\S]*?\*\/|\?(\d*)/g;
+  #|   const statement = sql.replace(tokens, (token, ordinal) => {
+  #|     if (ordinal === undefined) return token;
+  #|     const slot = ordinal === "" ? next : Number(ordinal) - 1;
+  #|     slots.push(slot);
+  #|     next = Math.max(next, slot + 1);
+  #|     return "?";
+  #|   });
+  #|   return positional(statement, slots);
+  #| }
+
+///|
+#cfg(target="js")
+fn local_journal_statement_inputs(
+  sql : String,
+  parameters : Array[@sqlite.SqlValue],
+) -> (String, Array[@sqlite.SqlValue]) {
+  if node_journal_numbered_names && !parameters.is_empty() {
+    node_journal_positional_sql(sql, (statement, slots) => {
+      (statement, Array::from_fixed_array(slots.map(slot => parameters[slot])))
+    })
+  } else {
+    (sql, parameters)
+  }
+}
+
+///|
+#cfg(target="native")
+fn local_journal_statement_inputs(
+  sql : String,
+  parameters : Array[@sqlite.SqlValue],
+) -> (String, Array[@sqlite.SqlValue]) {
+  (sql, parameters)
+}
+
+///|
 fn[T] LocalJournalSqlite::with_statement(
   self : LocalJournalSqlite,
   sql : String,
@@ -113,6 +174,7 @@ fn[T] LocalJournalSqlite::with_statement(
   execute : (@sqlite.Statement) -> Result[T, LocalJournalSqliteIssue],
 ) -> Result[T, LocalJournalSqliteIssue] {
   guard !self.closed else { return Err(ConnectionUnavailable) }
+  let (sql, parameters) = local_journal_statement_inputs(sql, parameters)
   local_journal_timing_count(1) // sqlite_prepare_calls
   guard self.database.prepare(sql) is Some(statement) else {
     return Err(self.statement_issue())
