@@ -25,7 +25,9 @@ const permit = (id: string, resource: string, operations: string[], selected = c
 
 async function prepareDirectModelProject(project: string, peer: string, expectedSha: string) {
   const endpoint = new URL(peer);
-  assert.equal(endpoint.origin, `https://localhost:${endpoint.port}`);
+  assert.equal(endpoint.protocol, 'https:');
+  assert(['localhost', '127.0.0.1'].includes(endpoint.hostname));
+  assert.match(endpoint.port, /^[0-9]+$/u);
   assert.equal(endpoint.pathname, '/v1/chat/completions');
   assert.equal(endpoint.href, endpoint.origin + endpoint.pathname);
   const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;

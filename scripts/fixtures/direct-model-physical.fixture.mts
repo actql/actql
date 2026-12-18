@@ -6,6 +6,17 @@ import {relative, resolve} from 'node:path';
 
 const isSdkDependency = (name: string) => name === 'ai' || name === '@actql/provider-ai-sdk' || name.startsWith('@ai-sdk/');
 
+export const adoptedDirectModelCases = [
+  'direct-project', 'direct-response-loss', 'direct-partial-raw', 'direct-complete-refusal',
+] as const;
+
+export function isAdoptedDirectModelCase(value: unknown): value is typeof adoptedDirectModelCases[number] {
+  return adoptedDirectModelCases.some(caseId => caseId === value);
+}
+
+export const directProviderRefusalBody = 'Controlled provider unavailable';
+export const directPartialResponseBody = 'Controll';
+
 export const directChatRequest = JSON.stringify({max_tokens: 100, messages: [
   {content: 'Return the exact boolean.', role: 'system'},
   {content: '{"text":"first"}', role: 'user'},

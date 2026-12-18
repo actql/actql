@@ -16,7 +16,7 @@ import {DatabaseSync} from 'node:sqlite';
 import tls, {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {observeOwnScopedStateFds} from './conformance.mjs';
-import {installedDirectDependencyClosure, directChatRequest, directChatResponse} from './direct-model-physical.fixture.mjs';
+import {installedDirectDependencyClosure, directProviderRefusalBody} from './direct-model-physical.fixture.mjs';
 import {closedModelRawEvidence, normalProviderDiagnostics, observeEnteredCancellation} from './normal-provider-diagnostics.fixture.mjs';
 import {assertNoLegacyModelDatabases, modelJournalPath, observeLegacyModelDatabaseOpens, readCombinedModelJournal, readCombinedModelRefusal, readConfirmedModelResourceCut,
   omitFixtureCombinedModelInput, verifyFixtureCombinedModelInputStillAbsent}
@@ -55,8 +55,7 @@ assert(['warm', 'cold', 'missing-key', 'project-key', 'rate-limit', 'usage-repor
   'registered-openai-responses-over-limit', 'registered-external', 'registered-external-double', 'registered-length', 'registered-refusal', 'registered-malformed-complete', 'registered-type-invalid',
   'registered-response-loss', 'registered-entered-cancel', 'registered-http-401', 'registered-http-503',
   'registered-openai-filter', 'registered-google-recitation', 'registered-google-blocklist', 'registered-capabilities',
-  'changed-route', 'retained-unbound', 'direct-response-loss', 'direct-partial-raw',
-  'direct-complete-refusal', 'direct-anthropic', 'direct-gemini',
+  'changed-route', 'retained-unbound', 'direct-anthropic', 'direct-gemini',
   'direct-anthropic-response-loss', 'direct-anthropic-rate-limit', 'direct-anthropic-complete-refusal',
   'direct-gemini-response-loss', 'direct-gemini-rate-limit', 'direct-gemini-complete-refusal'].includes(phase));
 const changedRoute = phase === 'changed-route';
@@ -65,15 +64,11 @@ const fresh = phase !== 'cold' && !changedRoute && !retainedUnbound;
 const savedSelection = fresh ? undefined : JSON.parse(await readFile('case-profile.fixture.json', 'utf8'));
 const directHttp = fresh ? phase.startsWith('direct-') : savedSelection.directHttp === true;
 const directResponseLoss = fresh ? phase.startsWith('direct-') && phase.endsWith('-response-loss') : savedSelection.directResponseLoss === true;
-const directPartialRaw = fresh ? phase === 'direct-partial-raw' : savedSelection.directPartialRaw === true;
 const directCompleteRefusal = fresh ? phase.startsWith('direct-') &&
   (phase.endsWith('-complete-refusal') || phase.endsWith('-rate-limit')) : savedSelection.directCompleteRefusal === true;
-const directUnknown = directResponseLoss || directPartialRaw;
+const directUnknown = directResponseLoss;
 assert(!directUnknown || directHttp);
-assert(!directResponseLoss || !directPartialRaw);
 const directPeerHost = directResponseLoss ? '127.0.0.1' : 'localhost';
-const partialProviderBody = 'Controll';
-const partialProviderResponse = 'Controlled provider unavailable';
 const missingKey = phase === 'missing-key';
 const credentialMismatch = phase.startsWith('registered-credential-');
 const bindingRefusal = phase === 'registered-foreign-model' || phase === 'registered-missing-routes';
@@ -143,7 +138,7 @@ const selection = fresh ? {
   ...(answerFault === undefined ? {} : {answerFault}),
   ...(directCompleteRefusal ? {directCompleteRefusal} : {}),
   ...(safetyFinish === undefined ? {} : {safetyFinish}),
-  ...(directHttp ? {directHttp, directResponseLoss, directPartialRaw} : {}),
+  ...(directHttp ? {directHttp, directResponseLoss} : {}),
 } : savedSelection;
 assert([undefined, 'anthropic', 'google', 'mixed', 'mistral', 'responses', 'external'].includes(selection.provider));
 const mixed = selection.provider === 'mixed';
@@ -179,7 +174,7 @@ const diagnostic = normalProviderDiagnostics({phase, work, write: writeFile});
 assert.deepEqual(Object.keys(selection).sort(),
   [...(selectedAnswerFault === undefined ? [] : ['answerFault']), ...(capabilities ? ['capabilities'] : []),
     ...(directCompleteRefusal ? ['directCompleteRefusal'] : []),
-    ...(directHttp ? ['directHttp', 'directPartialRaw', 'directResponseLoss'] : []), ...(externalDuplicate ? ['externalDuplicate'] : []), 'httpStatus',
+    ...(directHttp ? ['directHttp', 'directResponseLoss'] : []), ...(externalDuplicate ? ['externalDuplicate'] : []), 'httpStatus',
     ...(interruption === undefined ? [] : ['interruption']),
     ...(selection.provider === undefined ? [] : ['provider']),
     ...(selectedSafetyFinish === undefined ? [] : ['safetyFinish']),
@@ -193,7 +188,7 @@ if (interruption !== undefined) assert.equal(usageMode, undefined);
 const enteredCancel = interruption === 'entered-cancel';
 if (failedAnswer !== undefined) assert(selectedSafetyFinish !== undefined || selection.provider === undefined);
 if (directCompleteRefusal) assert([429, 503].includes(httpStatus));
-if (directHttp) assert.deepEqual(selection, {directHttp: true, directResponseLoss, directPartialRaw,
+if (directHttp) assert.deepEqual(selection, {directHttp: true, directResponseLoss,
   ...(selection.provider === undefined ? {} : {provider: selection.provider}),
   ...(directCompleteRefusal ? {directCompleteRefusal} : {}),
   httpStatus: directCompleteRefusal ? httpStatus : 200, timeout: null,
@@ -325,7 +320,7 @@ const taskCount = capabilities ? 2 : !directHttp && !missingKey && usageMode ===
 const phaseTimeoutMs = enteredCancel ? 8000 : timeoutMode === 'call' ? 2000 : 1000;
 const transportTimeouts = {
   connectMs: phaseTimeoutMs, headersMs: timeoutMode === 'headers' ? 30 : phaseTimeoutMs,
-  bodyMs: directPartialRaw ? 250 : timeoutMode === 'body' ? 30 : phaseTimeoutMs,
+  bodyMs: timeoutMode === 'body' ? 30 : phaseTimeoutMs,
   callMs: timeoutMode === 'call' ? 500 : phaseTimeoutMs,
 };
 
@@ -434,11 +429,7 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
   if (!google) assert.equal(body.model, resolvedModelId);
   assert.notEqual(body.stream, true);
   let schema, promptText;
-  if (directHttp && !anthropic && !google) {
-    assert.equal(wire, directChatRequest, 'The direct HTTP request must match the canonical Chat profile');
-    schema = body.response_format.json_schema.schema;
-    promptText = body.messages[1].content;
-  } else if (anthropic) {
+  if (anthropic) {
     assert.equal(body.output_config.format.type, 'json_schema');
     assert.equal(body.output_config.format.schema.properties[index === 0 ? 'answer' : 'label'].type,
       index === 0 ? 'boolean' : 'string');
@@ -500,13 +491,6 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
     response.destroy();
     return;
   }
-  if (directPartialRaw) {
-    response.writeHead(503, {'content-type': 'text/plain',
-      'content-length': Buffer.byteLength(partialProviderResponse), 'x-request-id': 'installed-partial'});
-    response.write(partialProviderBody);
-    // The original transport's body timeout retires the stalled peer.
-    return;
-  }
   response.setHeader('content-type', 'application/json');
   response.setHeader('x-request-id', 'installed-' + calls);
 
@@ -522,8 +506,8 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
     response.statusCode = httpStatus;
     if (directCompleteRefusal) {
       response.setHeader('content-type', 'text/plain');
-      originalDirectResponseCid = 'sha256:' + createHash('sha256').update(partialProviderResponse).digest('hex');
-      response.end(partialProviderResponse);
+      originalDirectResponseCid = 'sha256:' + createHash('sha256').update(directProviderRefusalBody).digest('hex');
+      response.end(directProviderRefusalBody);
       return;
     }
     response.end(httpFailure === 'rate_limit' ? '{"error":{"code":"rate_limit"}}'
@@ -578,8 +562,7 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
       choices: [{index: 0, message, finish_reason: finishReason}], usage}));
     return;
   }
-  const responseWire = directHttp && !anthropic && !google && usageMode === 'reported'
-    ? directChatResponse : JSON.stringify(anthropic ? {id: 'installed-' + calls, type: 'message', role: 'assistant',
+  const responseWire = JSON.stringify(anthropic ? {id: 'installed-' + calls, type: 'message', role: 'assistant',
     model: resolvedModelId, content: [{type: 'text', text: JSON.stringify(value)}], stop_reason: 'end_turn',
     usage: {input_tokens: 2, output_tokens: 3}} : {id: 'installed-' + calls, object: 'chat.completion', created: 1,
     model: resolvedModelId, choices: [{index: 0,
@@ -1228,12 +1211,9 @@ if (directJournal !== undefined) {
     assert.equal(directRaw, undefined);
     directRawAbsent = true;
   } else {
-    assert.equal(directRaw!.transportEof, !directPartialRaw);
-    assert.equal(directRaw!.httpStatus, directPartialRaw ? 503 : httpStatus);
-    if (directPartialRaw) {
-      assert.equal(directRaw!.byteCount, Buffer.byteLength(partialProviderBody));
-      assert.equal(directRaw!.contentCid, 'sha256:' + createHash('sha256').update(partialProviderBody).digest('hex'));
-    } else if (fresh) {
+    assert.equal(directRaw!.transportEof, true);
+    assert.equal(directRaw!.httpStatus, httpStatus);
+    if (fresh) {
       assert.equal(directRaw!.contentCid, originalDirectResponseCid);
       if (!directCompleteRefusal) assert.equal(directRaw!.descriptorCid, originalRawArtifactCid);
     }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
+import {createHash} from 'node:crypto';
 import {access, lstat, mkdtemp, mkdir, writeFile, readFile, copyFile, cp, rm, glob} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
@@ -10,6 +11,7 @@ import {prepareHealthPackages} from './health-monitor-adapters.mjs';
 import {runPackedProviderAI, checkPackedProviderObservation,
   registeredAuthorityAcceptanceCases, registeredProviderAcceptanceCases} from './test-packed-provider-ai-sdk.mjs';
 
+import {adoptedDirectModelCases, directProviderRefusalBody, isAdoptedDirectModelCase} from './fixtures/direct-model-physical.fixture.mjs';
 import {observeEnteredCancellation} from './fixtures/normal-provider-diagnostics.fixture.mjs';
 
 type Observation = Parameters<typeof checkPackedProviderObservation>[0]['observation'];
@@ -249,6 +251,8 @@ function directObservation(caseId: string, phase: string) {
   const lost = caseId === 'direct-response-loss';
   const partial = caseId === 'direct-partial-raw';
   const unknown = lost || partial;
+  const refusal = caseId === 'direct-complete-refusal';
+  const adopted = isAdoptedDirectModelCase(caseId);
   const count = cold ? 0 : 1;
   const resolved = !cold && !lost ? 1 : 0;
   const originalRunDefinitionCid = 'sha256:' + (lost ? '1' : partial ? '0' : '2').repeat(64);
@@ -259,8 +263,9 @@ function directObservation(caseId: string, phase: string) {
     columns: [{name: 'id', contract: text}, {name: 'outcome', contract: text},
       {name: 'value', contract: {type: 'object', nullable: true, additional_properties: false,
         fields: {answer: {type: 'boolean', nullable: false}}}}],
-    rows: [{id: 'original-text', outcome: 'ok', value: {answer: true}}]};
-  return {phase, directHttp: true, ...(caseId === 'direct-project' ? {adoptedProject: true} : {}),
+    rows: [refusal ? {id: 'original-text', outcome: 'failed:provider_error', value: null}
+      : {id: 'original-text', outcome: 'ok', value: {answer: true}}]};
+  return {phase, directHttp: true, ...(adopted ? {adoptedProject: true} : {}),
     calls: count, peerTcpAccepts: count, peerTlsHandshakes: count,
     peerSocketCloses: count, modelCredentialReads: count, originalModelStarts: count,
     directDnsStarted: resolved, directDnsCompleted: resolved, peerServerName: resolved === 1 ? 'localhost' : null,
@@ -271,26 +276,28 @@ function directObservation(caseId: string, phase: string) {
     ...(unknown ? {directResultRefusal: 'ResultAccessDenied',
       ...(!cold ? {directPeerClosedBeforeFirstClose: true} : {})} : {directResult}),
     ...(lost ? {directRawAbsent: true} : {}),
-    directJournal: {runId: caseId === 'direct-project' ? 'sha256:' + '8'.repeat(64) : '98765432-4321-1234-abcd-1234567890ab',
+    directJournal: {runId: adopted ? 'sha256:' + '8'.repeat(64) : '98765432-4321-1234-abcd-1234567890ab',
       scopeCid: 'sha256:' + '6'.repeat(64), slotCid: 'sha256:' + '7'.repeat(64),
-      attemptCid: 'sha256:' + (lost ? '8' : partial ? 'a' : '9').repeat(64), state: unknown ? 'EnteredUnknown' : 'SavedSuccess'},
+      attemptCid: 'sha256:' + (lost ? '8' : partial ? 'a' : '9').repeat(64), state: unknown ? 'EnteredUnknown' : refusal ? 'SavedFailure' : 'SavedSuccess'},
     ...(!lost ? {directRaw: {
       holdingCid: 'sha256:' + 'a'.repeat(64),
       descriptorCid: 'sha256:' + (partial ? 'b' : '4').repeat(64),
       contentCid: partial ? 'sha256:0e94b5b974cd7b4cab7cf2729e6996ad87ac3e3c8c5897b3300297549518a4c1'
-        : 'sha256:' + 'c'.repeat(64),
-      byteCount: partial ? 8 : 234, httpStatus: partial ? 503 : 200, transportEof: !partial,
-      objectCids: ['sha256:' + 'd'.repeat(64), 'sha256:' + 'e'.repeat(64)],
+        : refusal ? 'sha256:' + createHash('sha256').update(directProviderRefusalBody).digest('hex') : 'sha256:' + 'c'.repeat(64),
+      byteCount: partial ? 8 : refusal ? Buffer.byteLength(directProviderRefusalBody) : 234,
+      httpStatus: partial || refusal ? 503 : 200, transportEof: !partial,
+      objectCids: ['sha256:' + 'd'.repeat(64), ...(partial ? [] : ['sha256:' + 'e'.repeat(64)])],
     }} : {}),
+    ...(refusal ? {usageCaptures: 0} : {}),
     ...(cold ? {egressChecks: 0, ...(unknown ? {originalUnknown: true, zeroResend: true} : {originalSavedFirst: true})}
       : {checkedWithoutPhysicalWork: true,
-        ...(unknown ? {} : {usageCaptures: 1, originalRawArtifactCid: 'sha256:' + '4'.repeat(64)})})};
+        ...(unknown || refusal ? {} : {usageCaptures: 1, originalRawArtifactCid: 'sha256:' + '4'.repeat(64)})})};
 }
 
 test('direct HTTPS reuses the standard Client tarballs and pairs each cold process with its own original', async t => {
   const f = await fixture(t);
   await rm(f.optional, {recursive: true});
-  const cases = ['direct-project', 'direct-response-loss', 'direct-partial-raw'];
+  const cases = adoptedDirectModelCases;
   const installed: string[] = [], child: {caseId: string; phase: string; pid: number; cwd: string}[] = [];
   let replacedScope: string | undefined, replacedAttempt: string | undefined;
   let replacedDependencyClosure: string | undefined, replacedRaw: string | undefined;
@@ -312,8 +319,8 @@ test('direct HTTPS reuses the standard Client tarballs and pairs each cold proce
     assert.equal(args[0], 'fixture.mjs');
     const phase = args[1], caseId = basename(dirname(options!.cwd!)), pid = 70001 + child.length;
     const observation = directObservation(caseId, phase);
-    assert.deepEqual(args.slice(2), caseId === 'direct-project'
-      ? [join(f.repository, 'scripts/fixtures/adopted-direct-model-project.mjs'), f.source.sha] : []);
+    assert.deepEqual(args.slice(2),
+      [join(f.repository, 'scripts/fixtures/adopted-direct-model-project.mjs'), f.source.sha, caseId]);
     if (phase === 'cold' && caseId === replacedScope) observation.originalAuthorityScopeCid = 'sha256:' + '5'.repeat(64);
     if (phase === 'cold' && caseId === replacedAttempt) observation.directJournal.attemptCid = 'sha256:' + 'a'.repeat(64);
     if (phase === 'cold' && caseId === replacedDependencyClosure) observation.directDependencyClosure.sha256 = 'c'.repeat(64);
@@ -359,6 +366,9 @@ test('direct HTTPS reuses the standard Client tarballs and pairs each cold proce
 test('direct HTTPS evidence refuses missing Raw or retirement, cold credentials and the wrong terminal state', () => {
   for (const [caseId, phase, change] of [
     ['direct-project', 'direct-project', {adoptedProject: false}],
+    ['direct-complete-refusal', 'cold', {usageCaptures: 1}],
+    ['direct-response-loss', 'direct-response-loss', {adoptedProject: false}],
+    ['direct-partial-raw', 'cold', {adoptedProject: false}],
     ['direct-project', 'direct-project', {originalRawArtifactCid: null}],
     ['direct-project', 'direct-project', {peerSocketCloses: 0}],
     ['direct-project', 'direct-project', {checkedWithoutPhysicalWork: false}],

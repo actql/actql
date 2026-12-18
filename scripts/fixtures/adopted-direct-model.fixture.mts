@@ -9,13 +9,21 @@ import type {AddressInfo} from 'node:net';
 import {join, relative, resolve} from 'node:path';
 import {setTimeout as waitFor} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
-import {directChatRequest, directChatResponse, installedDirectDependencyClosure} from './direct-model-physical.fixture.mjs';
+import {directChatRequest, directChatResponse, directPartialResponseBody, directProviderRefusalBody,
+  installedDirectDependencyClosure, isAdoptedDirectModelCase} from './direct-model-physical.fixture.mjs';
 import {countAdoptedDirectWork, readAdoptedDirectModel} from './adopted-direct-model-observation.fixture.mjs';
 import {observeOwnScopedStateFds} from './conformance.mjs';
 
-const [phase, prepare, sourceSha] = process.argv.slice(2);
-assert(phase === 'direct-project' || phase === 'cold');
-const fresh = phase === 'direct-project', project = resolve('.state'), modules = resolve('node_modules');
+const [phase, prepare, sourceSha, caseId] = process.argv.slice(2);
+assert(isAdoptedDirectModelCase(caseId));
+assert(phase === caseId || phase === 'cold');
+const fresh = phase === caseId, project = resolve('.state'), modules = resolve('node_modules');
+const responseLost = caseId === 'direct-response-loss';
+const partial = caseId === 'direct-partial-raw';
+const refused = caseId === 'direct-complete-refusal';
+const unknown = responseLost || partial;
+const peerHost = responseLost ? '127.0.0.1' : 'localhost';
+const expectedStatus = unknown ? 'needs_reconciliation' : 'succeeded';
 assert.equal(realpathSync(modules), modules);
 for (const name of ['@actql/provider-ai-sdk', '@actql/provider-http', 'ai', '@ai-sdk/openai']) {
   assert.throws(() => import.meta.resolve(name), {code: 'ERR_MODULE_NOT_FOUND'});
@@ -34,7 +42,8 @@ const task = {version: 'actql/0.1', id: 'installed-text',
     {infer: {contract: 'model-task:first.v1', key: 'id', input: {text: {field: 'text'}}}, as: 'inferred'}],
   results: {answer: {from: 'inferred', fields: ['id', 'outcome', 'value']}}}],
   results: {answer: {from: {stage: 'main', result: 'answer'}}}};
-const expectedRow = {id: 'original-text', outcome: 'ok', value: {answer: true}};
+const expectedRow = refused ? {id: 'original-text', outcome: 'failed:provider_error', value: null}
+  : {id: 'original-text', outcome: 'ok', value: {answer: true}};
 const text = {type: 'string', nullable: false};
 const columns = [{name: 'id', contract: text}, {name: 'outcome', contract: text},
   {name: 'value', contract: {type: 'object', nullable: true, additional_properties: false,
@@ -56,14 +65,26 @@ const server = createServer({cert: await readFile('provider.crt'), key: await re
       assert.equal(request.method, 'POST');
       assert.equal(request.url, '/v1/chat/completions');
       assert.equal(request.socket.remoteAddress, '127.0.0.1');
-      assert.equal(request.headers.host, `localhost:${(server.address() as AddressInfo).port}`);
+      assert.equal(request.headers.host, `${peerHost}:${(server.address() as AddressInfo).port}`);
       assert.equal(request.headers.authorization, 'Bearer actql-synthetic-project-credential');
-      entered = readAdoptedDirectModel(project, ref, false);
+      entered = readAdoptedDirectModel(project, ref, 'before-response');
       let wire = '';
       for await (const chunk of request) {wire += chunk; assert(wire.length <= 32768);}
       assert.equal(wire, directChatRequest);
-      response.writeHead(200, {'content-type': 'application/json', 'x-request-id': 'installed-1'});
-      response.end(directChatResponse);
+      if (responseLost) {
+        response.destroy();
+      } else if (partial) {
+        response.writeHead(503, {'content-type': 'text/plain',
+          'content-length': Buffer.byteLength(directProviderRefusalBody), 'x-request-id': 'installed-partial'});
+        response.write(directPartialResponseBody);
+        // The configured transport deadline owns retirement of the stalled peer.
+      } else if (refused) {
+        response.writeHead(503, {'content-type': 'text/plain', 'x-request-id': 'installed-1'});
+        response.end(directProviderRefusalBody);
+      } else {
+        response.writeHead(200, {'content-type': 'application/json', 'x-request-id': 'installed-1'});
+        response.end(directChatResponse);
+      }
     } catch (error) {
       peerFailure = error;
       response.destroy();
@@ -94,12 +115,18 @@ const openCredentials = new Set<number>(), readCredentials = new Set<number>();
 const credential = join(project, 'source/model.key');
 let modelCredentialReads = 0;
 let client: Client | undefined, succeeded = false, directResult;
+let failure: {error: unknown} | undefined;
+let peerClosedBeforeFirstClose = false;
+const awaitPeerClose = async () => {
+  for (let i = 0; peerSocketCloses === 0 && i < 100; i++) await waitFor(10);
+  assert.equal(peerSocketCloses, 1);
+};
 let before: ReturnType<typeof countAdoptedDirectWork> | undefined;
 try {
   if (fresh) {
     assert(prepare && sourceSha);
     await writeFile('endpoint.fixture', String(port), {flag: 'wx', mode: 0o600});
-    execFileSync(process.execPath, [prepare, project, `https://localhost:${port}/v1/chat/completions`, sourceSha], {timeout: 30000});
+    execFileSync(process.execPath, [prepare, project, `https://${peerHost}:${port}/v1/chat/completions`, sourceSha], {timeout: 30000});
   }
   fs.openSync = (...args: Parameters<typeof openSync>) => {
     const fd = openSync(...args);
@@ -160,43 +187,59 @@ try {
     const approval = await client.resolveCheckpoints([{checkpoint: items[0], decision: 'approved'}],
       {signer: {...reviewer, sign: bytes => sign(null, bytes, signing)}});
     assert.deepEqual(approval.results.map(item => item.status), ['committed']);
-    const completed = await run.wait({until: 'terminal', signal: AbortSignal.timeout(10000)})
+    const completed = await run.wait({until: unknown ? undefined : 'terminal', signal: AbortSignal.timeout(10000)})
       .catch(error => {throw peerFailure ?? error;});
     if (peerFailure !== undefined) throw peerFailure;
     await writeFile('terminal-0.json', JSON.stringify(completed), {flag: 'wx', mode: 0o600});
-    assert.equal(completed.status, 'succeeded', JSON.stringify(completed));
+    assert.equal(completed.status, expectedStatus, JSON.stringify(completed));
     assert(entered);
+    if (unknown) {
+      await awaitPeerClose();
+      peerClosedBeforeFirstClose = true;
+    }
   } else {
     ref = JSON.parse(await readFile('run-0.json', 'utf8')) as Run['ref'];
     run = await client.attach(ref);
     assert.deepEqual(run.ref, ref);
   }
+  const current = await run.status();
+  assert.equal(current.status, expectedStatus);
   const result = run.result('answer');
-  const rows = await result.all();
-  const description = await result.describe();
-  directResult = {ref: description.ref, resultName: description.resultName, columns: description.columns, rows};
-  assert.deepEqual(directResult, {ref, resultName: 'answer', columns, rows: [expectedRow]});
-  assert.equal((await run.status()).status, 'succeeded');
+  if (unknown) {
+    assert.equal(current.result_available, false);
+    assert.equal(current.control?.cancellation_requested, false);
+    await assert.rejects(result.all(), {code: 'ResultAccessDenied'});
+  } else {
+    const rows = await result.all();
+    const description = await result.describe();
+    directResult = {ref: description.ref, resultName: description.resultName, columns: description.columns, rows};
+    assert.deepEqual(directResult, {ref, resultName: 'answer', columns, rows: [expectedRow]});
+  }
   const lookup = await client.lookupSubmission(submissionRef);
   assert.equal(lookup.kind, 'ready');
   assert.deepEqual(lookup.admission.ref, ref);
   if (!fresh) noWork();
   succeeded = true;
+} catch (error) {
+  failure = {error};
+  console.error(JSON.stringify({phase, calls, peerTcpAccepts, peerTlsHandshakes, peerSocketCloses,
+    modelCredentialReads, entered: entered !== undefined}));
 } finally {
   try {await client?.close();}
-  finally {
+  catch (error) {
+    if (failure) console.error('First public close failed after the original error:', error);
+    else failure = {error};
+  } finally {
     dns.disable();
     fs.openSync = openSync;
     fs.closeSync = closeSync;
     fs.readSync = readSync;
-    if (succeeded && fresh) {
-      for (let i = 0; peerSocketCloses === 0 && i < 100; i++) await waitFor(10);
-      assert.equal(peerSocketCloses, 1);
-    }
+    if (succeeded && !failure && fresh && !peerClosedBeforeFirstClose) await awaitPeerClose();
     server.closeAllConnections();
     await new Promise<void>((done, fail) => server.close(error => error ? fail(error) : done()));
   }
 }
+if (failure) throw failure.error;
 assert(succeeded && client && ref && before);
 assert.equal(openCredentials.size, 0);
 const {aliveAfterClose, scopedStateFd0} = observeOwnScopedStateFds([project]);
@@ -205,18 +248,30 @@ const after = countAdoptedDirectWork(project);
 const started = after.starts - before.starts, checkedEgress = after.credentialUses - before.credentialUses;
 assert.equal(started, fresh ? 1 : 0);
 assert.equal(checkedEgress, fresh ? 1 : 0);
-const saved = readAdoptedDirectModel(project, ref, true);
-assert(saved.raw && saved.usage);
+const saved = readAdoptedDirectModel(project, ref, caseId);
 if (fresh) {
-  assert.deepEqual(entered!.journal, saved.journal);
+  const {runId, scopeCid, slotCid, attemptCid} = saved.journal;
+  assert.deepEqual(entered!.journal, {runId, scopeCid, slotCid, attemptCid, state: 'Entered'});
+}
+if (fresh && saved.usage) {
+  assert(saved.raw);
   await writeFile('usage-original.json', JSON.stringify({...saved.usage, observation_origin: 'reported'}), {flag: 'wx', mode: 0o600});
   await writeFile('usage-receipt.json', JSON.stringify({attemptCid: saved.journal.attemptCid,
     evidenceCid: saved.usage.accounting_evidence_cid, usage: saved.usage}), {flag: 'wx', mode: 0o600});
+}
+if (refused) {
+  await assert.rejects(readFile('usage-original.json'), {code: 'ENOENT'});
+  await assert.rejects(readFile('usage-receipt.json'), {code: 'ENOENT'});
 }
 console.log(JSON.stringify({phase, directHttp: true, adoptedProject: true, calls, peerTcpAccepts, peerTlsHandshakes,
   peerSocketCloses, modelCredentialReads, originalModelStarts: started, directDnsStarted, directDnsCompleted,
   peerServerName, firstCloseReturned: true, aliveScopedFD0: scopedStateFd0, directDependencyClosure,
   originalRunDefinitionCid: ref.runDefinitionCid, originalAuthorityScopeCid: ref.authorityScopeCid,
-  originalTerminalStatus: 'succeeded', directJournal: saved.journal, directRaw: saved.raw, directResult,
-  ...(fresh ? {checkedWithoutPhysicalWork: true, usageCaptures: 1, originalRawArtifactCid: saved.raw.descriptorCid}
-    : {originalSavedFirst: true, egressChecks: checkedEgress})}));
+  originalTerminalStatus: expectedStatus, directJournal: saved.journal, directRaw: saved.raw, directResult,
+  ...(responseLost ? {directRawAbsent: true} : {}),
+  ...(unknown ? {directResultRefusal: 'ResultAccessDenied',
+    ...(fresh ? {directPeerClosedBeforeFirstClose: peerClosedBeforeFirstClose} : {originalUnknown: true, zeroResend: true})} : {}),
+  ...(refused ? {usageCaptures: 0} : {}),
+  ...(fresh ? {checkedWithoutPhysicalWork: true,
+    ...(saved.usage ? {usageCaptures: 1, originalRawArtifactCid: saved.raw!.descriptorCid} : {})}
+    : {...(unknown ? {} : {originalSavedFirst: true}), egressChecks: checkedEgress})}));

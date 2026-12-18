@@ -12,6 +12,7 @@ import {publicConsumerEnvironment, publicInstallCommand, releaseConsumerDestinat
   verifyPublicConsumer} from './release-public-install.mjs';
 import {nodeReleaseIncludesProvider, verifyPackageRelease} from './package-release.mjs';
 import {runLocalCheck} from './local-checks-guard.mjs';
+import {adoptedDirectModelCases, directProviderRefusalBody, isAdoptedDirectModelCase} from './fixtures/direct-model-physical.fixture.mjs';
 
 type ReleaseManifest = Awaited<ReturnType<typeof verifyPackageRelease>>;
 type Command = typeof execute;
@@ -85,8 +86,7 @@ const registeredRefusalCases = Object.freeze([
   'registered-credential-reference', 'registered-credential-header',
   ...Object.keys(registeredBindingRefusals),
 ]);
-const directProviderCases = Object.freeze(['direct-project', 'direct-response-loss', 'direct-partial-raw',
-  'direct-complete-refusal', 'direct-anthropic', 'direct-gemini',
+const directProviderCases: readonly string[] = Object.freeze([...adoptedDirectModelCases, 'direct-anthropic', 'direct-gemini',
   'direct-anthropic-response-loss', 'direct-anthropic-rate-limit', 'direct-anthropic-complete-refusal',
   'direct-gemini-response-loss', 'direct-gemini-rate-limit', 'direct-gemini-complete-refusal']);
 export const registeredProviderAcceptanceCases = Object.freeze([
@@ -309,7 +309,8 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     const completeRefusal = rateLimited || caseId.endsWith('-complete-refusal');
     const unknown = responseLost || incompleteRaw;
     assert.equal(value.directHttp, true);
-    if (caseId === 'direct-project') assert.equal(value.adoptedProject, true);
+    const adopted = isAdoptedDirectModelCase(caseId);
+    if (adopted) assert.equal(value.adoptedProject, true);
     assert.equal(value.registeredSdk, undefined);
     if (completeRefusal) assert.equal(value.usageCaptures, 0);
     const dependencyClosure = value.directDependencyClosure as Readonly<{packages: number; sha256: string}>;
@@ -322,7 +323,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert(journal !== null && typeof journal === 'object' && !Array.isArray(journal));
     const original = journal as Readonly<{runId: string; scopeCid: string; slotCid: string; attemptCid: string; state: string}>;
     assert.deepEqual(Object.keys(original).sort(), ['attemptCid', 'runId', 'scopeCid', 'slotCid', 'state']);
-    assert.match(original.runId, caseId === 'direct-project'
+    assert.match(original.runId, adopted
       ? /^sha256:[0-9a-f]{64}$/u : /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u);
     for (const cid of [original.scopeCid, original.slotCid, original.attemptCid]) assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
     assert.equal(original.state, unknown ? 'EnteredUnknown' : completeRefusal ? 'SavedFailure' : 'SavedSuccess');
@@ -353,8 +354,11 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       assert(raw && Number.isSafeInteger(raw.byteCount) && raw.byteCount > 0);
       assert.equal(raw.httpStatus, rateLimited ? 429 : incompleteRaw || completeRefusal ? 503 : 200);
       assert.equal(raw.transportEof, !incompleteRaw);
-      assert.equal(raw.objectCids.length, 2);
-      assert.notEqual(raw.objectCids[0], raw.objectCids[1]);
+      // A Native partial response keeps the authenticated descriptor and
+      // payload in one sealed holding, with no settled evidence object.
+      const objects = adopted && incompleteRaw ? 1 : 2;
+      assert.equal(raw.objectCids.length, objects);
+      assert.equal(new Set(raw.objectCids).size, objects);
       for (const cid of [raw.holdingCid, raw.descriptorCid, raw.contentCid, ...raw.objectCids]) {
         assert.match(cid, /^sha256:[a-f0-9]{64}$/u);
       }
@@ -362,9 +366,8 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
         assert.equal(raw.byteCount, 8);
         assert.equal(raw.contentCid, 'sha256:0e94b5b974cd7b4cab7cf2729e6996ad87ac3e3c8c5897b3300297549518a4c1');
       } else if (completeRefusal) {
-        const body = 'Controlled provider unavailable';
-        assert.equal(raw.byteCount, Buffer.byteLength(body));
-        assert.equal(raw.contentCid, 'sha256:' + createHash('sha256').update(body).digest('hex'));
+        assert.equal(raw.byteCount, Buffer.byteLength(directProviderRefusalBody));
+        assert.equal(raw.contentCid, 'sha256:' + createHash('sha256').update(directProviderRefusalBody).digest('hex'));
       } else if (!cold) assert.equal(raw.descriptorCid, value.originalRawArtifactCid);
     }
     const resolved = !cold && !responseLost ? 1 : 0;
@@ -679,7 +682,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
         ...(external === undefined ? {} : {external}),
         ...(publicRegistry && 'publicPayload' in prepared ? {publicPayload: prepared.publicPayload} : {})});
       const checkpoint = registeredCheckpointCases.includes(id);
-      const adoptedDirect = id === 'direct-project';
+      const adoptedDirect = isAdoptedDirectModelCase(id);
       const fixtureName = adoptedDirect ? 'adopted-direct-model.fixture.mjs'
         : checkpoint ? 'registered-model-checkpoint.fixture.mjs' : 'normal-openai-installed.fixture.mjs';
       await copyFile(join(repository, 'scripts/fixtures', fixtureName), join(prepared.consumer, 'fixture.mjs'));
@@ -707,7 +710,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
         record.status = 'running'; delete record.reason;
         try {
           const args = checkpoint ? ['fixture.mjs', phase, id] : ['fixture.mjs', phase];
-          if (adoptedDirect) args.push(join(repository, 'scripts/fixtures/adopted-direct-model-project.mjs'), source.revision);
+          if (adoptedDirect) args.push(join(repository, 'scripts/fixtures/adopted-direct-model-project.mjs'), source.revision, id);
           const phaseEnvironment = adoptedDirect ? {...env, ACTQL_TEST_NATIVE_LOCAL_CLI: process.env.ACTQL_TEST_NATIVE_LOCAL_CLI} : env;
           const actual = await run(process.execPath, args,
             {cwd: prepared.consumer, env: phaseEnvironment, name: phase, timeout: 120_000});

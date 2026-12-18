@@ -4,9 +4,11 @@ import type {BinaryLike} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {directChatResponse} from './direct-model-physical.fixture.mjs';
+import {directChatResponse, directPartialResponseBody, directProviderRefusalBody,
+  type adoptedDirectModelCases} from './direct-model-physical.fixture.mjs';
 
 type Reference = {namespaceId: string; authorityScopeCid: string; runDefinitionCid: string};
+type Case = typeof adoptedDirectModelCases[number];
 type Evidence = {role: string; cid: string; holding_cid: string};
 const cid = (value: BinaryLike) => 'sha256:' + createHash('sha256').update(value).digest('hex');
 const cids = /^sha256:[0-9a-f]{64}$/u;
@@ -29,7 +31,7 @@ export function countAdoptedDirectWork(project: string) {
 
 // Inspect the fixture's own combined Journal. Only its held ciphertext and
 // adopted fixture key are read; execution still goes through the public SDK.
-export function readAdoptedDirectModel(project: string, ref: Reference, settled: boolean) {
+export function readAdoptedDirectModel(project: string, ref: Reference, observed: Case | 'before-response') {
   const database = new DatabaseSync(join(project, 'state/client.sqlite3'), {readOnly: true});
   try {
     const exact = database.prepare('SELECT revision, body FROM actql_records WHERE namespace = ? AND record_key = ?');
@@ -63,75 +65,120 @@ export function readAdoptedDirectModel(project: string, ref: Reference, settled:
     assert(outcome?.body instanceof Uint8Array);
     assert.equal(Buffer.from(outcome.body).toString('utf8').split('\n')[0], 'succeeded');
     const recorded = exact.get('client_model_call_settlements', attempt.self_cid);
+    const unknown = observed === 'direct-response-loss' || observed === 'direct-partial-raw';
+    const refused = observed === 'direct-complete-refusal';
     const journal = {runId: definition.run_id as string, scopeCid, slotCid: attempt.slot_cid as string,
-      attemptCid: attempt.self_cid as string, state: 'SavedSuccess'};
-    if (!settled) {
-      assert.equal(recorded, undefined, 'The durable Call and credential use must precede the response');
-      return {journal, credentialUses: uses.length};
+      attemptCid: attempt.self_cid as string, state: recorded === undefined
+        ? observed === 'before-response' ? 'Entered' : 'EnteredUnknown'
+        : refused ? 'SavedFailure' : 'SavedSuccess'};
+    const holdingCid = cid(JSON.stringify({attempt: 1, attempt_cid: journal.attemptCid, phase: 'entered',
+      role: 'model_raw_response', run_definition_cid: ref.runDefinitionCid, scope_cid: scopeCid,
+      slot_cid: journal.slotCid, store_authority_cid: authority, version: 'actql-model-scoped-private-holding/0.1'}));
+    if (observed === 'before-response' || observed === 'direct-response-loss') {
+      assert.equal(recorded, undefined, 'An unanswered Call must not have a settlement');
+      assert.equal(exact.get('model_evidence_custody', holdingCid), undefined, 'An unanswered Call has no Raw response');
+      return {journal};
     }
-    assert.equal(recorded?.revision, 0);
-    const settlement = json(recorded!.body);
-    assert(record.body instanceof Uint8Array);
-    assert.deepEqual([settlement.attempt_cid, settlement.entry_digest, settlement.scope_cid, settlement.store_binding],
-      [journal.attemptCid, cid(record.body), scopeCid, run.publication_binding]);
-    assert.equal(settlement.run_definition_cid, ref.runDefinitionCid);
-    const evidence: Evidence[] = settlement.evidence;
-    assert.equal(new Set(evidence.map(leaf => leaf.role)).size, evidence.length);
+    let evidence: Evidence[] = [];
+    if (unknown) {
+      assert.equal(recorded, undefined, 'An incomplete response must leave the attempt unsettled');
+    } else {
+      assert.equal(recorded?.revision, 0);
+      const settlement = json(recorded!.body);
+      assert(record.body instanceof Uint8Array);
+      assert.deepEqual([settlement.attempt_cid, settlement.entry_digest, settlement.scope_cid, settlement.store_binding],
+        [journal.attemptCid, cid(record.body), scopeCid, run.publication_binding]);
+      assert.equal(settlement.run_definition_cid, ref.runDefinitionCid);
+      evidence = settlement.evidence;
+      assert.equal(new Set(evidence.map(leaf => leaf.role)).size, evidence.length);
+    }
     const one = (role: string) => {
       const selected = evidence.filter(leaf => leaf.role === role);
       assert.equal(selected.length, 1, role);
       return selected[0];
     };
-    one('model_capture_bundle');
-    const invocation = one('model_invocation_evidence'), accounting = one('model_attempt_accounting');
     const key = readFileSync(join(project, 'state/private-evidence.key'));
     assert.equal(key.length, 32);
-    const read = (holding: string, role: string, identity: string) => {
+    const envelopeVersion = 'actql-private-publication-evidence/0.1';
+    const read = (holding: string, role: string, identity?: string) => {
       const cell = exact.get('model_evidence_custody', holding);
-      assert.equal(cell?.revision, 0);
+      assert.equal(cell?.revision, 0, 'Missing original Model evidence for ' + role);
       assert(cell!.body instanceof Uint8Array && cell!.body.byteLength <= 65536);
       const wire = json(cell!.body);
-      const version = 'actql-private-publication-evidence/0.1';
-      assert.equal(wire.version, version);
-      const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(wire.nonce, 'base64'));
-      decipher.setAAD(Buffer.from(version + '\0' + role + '\0' + identity));
+      assert.equal(wire.version, envelopeVersion);
+      const nonce = Buffer.from(wire.nonce, 'base64'), ciphertext = Buffer.from(wire.ciphertext, 'base64');
+      const open = () => createDecipheriv('aes-256-gcm', key, nonce);
+      if (identity === undefined) {
+        // An unsettled attempt has no settlement index. In this private
+        // fixture, use the encrypted descriptor only to select the AAD, then
+        // authenticate the exact original before reading any evidence.
+        const preview = open().update(ciphertext);
+        try {
+          const delimiter = preview.indexOf(10);
+          assert(delimiter > 0);
+          const candidate = JSON.parse(preview.toString('utf8', 0, delimiter)).self_cid;
+          assert(typeof candidate === 'string' && cids.test(candidate));
+          identity = candidate;
+        } finally {preview.fill(0);}
+      }
+      const decipher = open();
+      decipher.setAAD(Buffer.from(envelopeVersion + '\0' + role + '\0' + identity));
       decipher.setAuthTag(Buffer.from(wire.tag, 'base64'));
-      const bytes = Buffer.concat([decipher.update(Buffer.from(wire.ciphertext, 'base64')), decipher.final()]);
-      try {return {text: bytes.toString('utf8'), objectCid: cid(cell!.body)};}
+      const bytes = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+      try {return {identity, text: bytes.toString('utf8'), objectCid: cid(cell!.body)};}
       finally {bytes.fill(0);}
     };
     try {
-      const usageWire = read(accounting.holding_cid, accounting.role, accounting.cid);
-      const usage = JSON.parse(usageWire.text);
-      assert.deepEqual([usage.self_cid, usage.attempt_cid, usage.slot_cid, usage.input_tokens, usage.output_tokens],
-        [accounting.cid, journal.attemptCid, journal.slotCid, 2, 3]);
-
-      // A successful Native invocation references the original Raw capture
-      // from its settlement evidence. Read the entered object it names.
-      const invokedWire = read(invocation.holding_cid, invocation.role, invocation.cid);
-      const invoked = JSON.parse(invokedWire.text);
-      const rawCid = invoked.raw_response_artifact_cid;
-      assert(typeof rawCid === 'string' && cids.test(rawCid));
-      assert.deepEqual([invoked.attempt, invoked.model_call_slot_cid, invoked.provider_request_id,
-        invoked.input_tokens, invoked.output_tokens, invoked.response_complete],
-      [1, journal.slotCid, 'installed-1', 2, 3, true]);
-      const holdingCid = cid(JSON.stringify({attempt: 1, attempt_cid: journal.attemptCid, phase: 'entered',
-        role: 'model_raw_response', run_definition_cid: ref.runDefinitionCid, scope_cid: scopeCid,
-        slot_cid: journal.slotCid, store_authority_cid: authority, version: 'actql-model-scoped-private-holding/0.1'}));
+      let rawCid: string | undefined, linkObjectCid: string | undefined, settledDescriptor: string | undefined, usage;
+      if (!unknown) {
+        one('model_capture_bundle');
+        const accounting = one('model_attempt_accounting');
+        const amount = JSON.parse(read(accounting.holding_cid, accounting.role, accounting.cid).text);
+        assert.deepEqual([amount.self_cid, amount.attempt_cid, amount.slot_cid, amount.input_tokens, amount.output_tokens],
+          [accounting.cid, journal.attemptCid, journal.slotCid, ...(refused ? [null, null] : [2, 3])]);
+        if (refused) {
+          const failure = one('model_attempt_outcome');
+          const outcome = JSON.parse(read(failure.holding_cid, failure.role, failure.cid).text);
+          assert.deepEqual([outcome.attempt_cid, outcome.category, outcome.failure],
+            [journal.attemptCid, 'provider_failure', 'provider_error']);
+          const raw = one('model_raw_response');
+          rawCid = raw.cid;
+          const link = read(raw.holding_cid, 'model_raw_response_descriptor', raw.cid);
+          settledDescriptor = link.text;
+          linkObjectCid = link.objectCid;
+        } else {
+          // The successful settlement references the original Raw capture
+          // through the invocation evidence.
+          const invocation = one('model_invocation_evidence');
+          const invokedWire = read(invocation.holding_cid, invocation.role, invocation.cid);
+          const invoked = JSON.parse(invokedWire.text);
+          rawCid = invoked.raw_response_artifact_cid;
+          assert(typeof rawCid === 'string' && cids.test(rawCid));
+          assert.deepEqual([invoked.attempt, invoked.model_call_slot_cid, invoked.provider_request_id,
+            invoked.input_tokens, invoked.output_tokens, invoked.response_complete],
+          [1, journal.slotCid, 'installed-1', 2, 3, true]);
+          linkObjectCid = invokedWire.objectCid;
+          usage = {input_tokens: amount.input_tokens as number,
+            output_tokens: amount.output_tokens as number, accounting_evidence_cid: accounting.cid,
+            raw_response_artifact_cid: rawCid, attempt_cid: journal.attemptCid};
+        }
+      }
       const entered = read(holdingCid, 'model_raw_response', rawCid);
       const [descriptor, encoded, ...extra] = entered.text.split('\n');
       assert.deepEqual(extra, []);
-      assert.equal(encoded, Buffer.from(directChatResponse).toString('base64'));
+      if (settledDescriptor !== undefined) assert.equal(descriptor, settledDescriptor);
+      const expectedBody = unknown ? directPartialResponseBody : refused ? directProviderRefusalBody : directChatResponse;
+      assert.equal(encoded, Buffer.from(expectedBody).toString('base64'));
       const facts = JSON.parse(descriptor);
       assert.deepEqual([facts.self_cid, facts.attempt_cid, facts.scope_cid, facts.slot_cid, facts.run_definition_cid,
         facts.store_authority_cid, facts.http_status, facts.transport_eof, facts.content_cid, facts.byte_count],
-      [rawCid, journal.attemptCid, scopeCid, journal.slotCid, ref.runDefinitionCid, authority,
-        200, true, cid(directChatResponse), Buffer.byteLength(directChatResponse)]);
-      return {journal, credentialUses: uses.length, usage: {input_tokens: usage.input_tokens as number,
-        output_tokens: usage.output_tokens as number, accounting_evidence_cid: accounting.cid,
-        raw_response_artifact_cid: rawCid, attempt_cid: journal.attemptCid},
-      raw: {holdingCid, descriptorCid: rawCid, contentCid: facts.content_cid, byteCount: facts.byte_count,
-        httpStatus: facts.http_status, transportEof: facts.transport_eof, objectCids: [invokedWire.objectCid, entered.objectCid]}};
+      [entered.identity, journal.attemptCid, scopeCid, journal.slotCid, ref.runDefinitionCid, authority,
+        unknown || refused ? 503 : 200, !unknown, cid(expectedBody), Buffer.byteLength(expectedBody)]);
+      // An unsettled capture owns one sealed object containing both the
+      // authenticated descriptor and the exact observed response bytes.
+      return {journal, usage, raw: {holdingCid, descriptorCid: entered.identity, contentCid: facts.content_cid,
+        byteCount: facts.byte_count, httpStatus: facts.http_status, transportEof: facts.transport_eof,
+        objectCids: linkObjectCid === undefined ? [entered.objectCid] : [linkObjectCid, entered.objectCid]}};
     } finally {key.fill(0);}
   } finally {database.close();}
 }
