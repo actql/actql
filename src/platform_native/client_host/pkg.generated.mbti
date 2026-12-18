@@ -2219,6 +2219,7 @@ pub(all) enum NativeLocalRunPolicyPreparation {
   Accepted(@run_publication_host.ClientLocalRunPolicyOriginal)
   Pending(@actql/actql/run_publication.PublicationContract, String)
 }
+pub fn NativeLocalRunPolicyPreparation::compiled_run_preparation(Self) -> NativeLocalCompiledRunPreparation
 
 pub(all) struct NativeLocalRunPublicationSelection {
   request : @run_publication_host.ClientRequestIdentity

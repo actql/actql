@@ -256,51 +256,51 @@ fn local_effect_prepare_start_with_clocks(
   // The existing Owner looks up this exact request before issuing a Policy.
   // A concurrent accepted request selects its saved original, not this clock.
   let policy = local_run_policy_binding(host, settings, crypto, business~)
-  let (run, now) = match policy {
-    None => (installed, observed_at)
+  let selected = match policy {
+    None =>
+      Ok(
+        @local_host.NativeLocalRunPolicyPreparation::Pending(
+          installed.retention,
+          observed_at,
+        ),
+      )
     Some(binding) =>
-      match
-        (match business {
-          None =>
-            binding.prepare_submission_policy(
+      match business {
+        None =>
+          binding.prepare_submission_policy(
+            reference,
+            preparation,
+            request,
+            observed_at,
+            epoch_now(),
+          )
+        Some(original) =>
+          local_business_policy_result(
+            original,
+            original.capture.prepare_run_policy_in_original_read(
+              binding,
               reference,
               preparation,
               request,
               observed_at,
               epoch_now(),
-            )
-          Some(original) =>
-            local_business_policy_result(
-              original,
-              original.capture.prepare_run_policy_in_original_read(
-                binding,
-                reference,
-                preparation,
-                request,
-                observed_at,
-                epoch_now(),
-              ),
-            )
-        }) {
-        Ok(Accepted(_)) => {
-          if !local_submit_allowed(host, settings, crypto, scope, business~) {
-            stop("LocalSubmissionAuthorizationDenied")
-          }
-          return AlreadyAccepted
-        }
-        Ok(Pending(retention, issued_at)) =>
-          ({ ..installed, retention, }, issued_at)
-        Err(_) => stop("LocalRunPolicyPreparationUnavailable")
+            ),
+          )
       }
   }
-  if !@publication.result_retention_intervals_valid(run.retention) ||
-    !(@publication.result_retention_interval_state(run.retention, now)
-    is Ok("available")) {
-    stop("LocalResultRetentionUnavailable")
+  let (run, now, until) = match
+    selected.map(value => value.compiled_run_preparation()) {
+    Ok(ObserveAcceptedRun) => {
+      if !local_submit_allowed(host, settings, crypto, scope, business~) {
+        stop("LocalSubmissionAuthorizationDenied")
+      }
+      return AlreadyAccepted
+    }
+    Ok(PrepareCompiledRun(retention, issued_at, until)) =>
+      ({ ..installed, retention, }, issued_at, until)
+    Ok(RetentionUnavailable) => stop("LocalResultRetentionUnavailable")
+    Err(_) => stop("LocalRunPolicyPreparationUnavailable")
   }
-  let retention = @decode.open_object(
-    local_input_cursor(@publication.publication_contract_json(run.retention)),
-  ).unwrap_or_else(() => stop("InvalidLocalResultRetentionPolicy"))
   let configuration_cid = local_host_result(
     match business {
       None => host.configuration()
@@ -316,7 +316,7 @@ fn local_effect_prepare_start_with_clocks(
         run.namespace_id,
         request_id,
         now,
-        run_text(retention, "available_until"),
+        until,
         request=Some(request),
       )
     Some(original) =>
@@ -326,7 +326,7 @@ fn local_effect_prepare_start_with_clocks(
         run.namespace_id,
         request_id,
         now,
-        run_text(retention, "available_until"),
+        until,
         request,
         utc_now,
         settings.model_http_installations,

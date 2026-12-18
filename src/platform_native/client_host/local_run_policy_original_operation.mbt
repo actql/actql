@@ -271,6 +271,23 @@ pub(all) enum NativeLocalCompiledRunPreparation {
 }
 
 ///|
+pub fn NativeLocalRunPolicyPreparation::compiled_run_preparation(
+  self : Self,
+) -> NativeLocalCompiledRunPreparation {
+  match self {
+    Accepted(_) => ObserveAcceptedRun
+    Pending(retention, issued_at) =>
+      if @publication.result_retention_interval_state(retention, issued_at)
+        is Ok("available") &&
+        @publication.result_retention_available_until(retention) is Ok(until) {
+        PrepareCompiledRun(retention, issued_at, until)
+      } else {
+        RetentionUnavailable
+      }
+  }
+}
+
+///|
 /// A previously admitted Run is observed under its original retention.
 /// Only a fresh candidate projects the original available-until endpoint.
 pub fn NativeLocalJournalCapture::prepare_local_compiled_run_in_original_read(
@@ -286,19 +303,7 @@ pub fn NativeLocalJournalCapture::prepare_local_compiled_run_in_original_read(
   .prepare_run_policy_in_original_read(
     binding, reference, preparation, request, observed_at, now,
   )
-  .map(candidate => {
-    match candidate {
-      Accepted(_) => ObserveAcceptedRun
-      Pending(retention, issued_at) =>
-        if @publication.result_retention_interval_state(retention, issued_at)
-          is Ok("available") &&
-          @publication.result_retention_available_until(retention) is Ok(until) {
-          PrepareCompiledRun(retention, issued_at, until)
-        } else {
-          RetentionUnavailable
-        }
-    }
-  })
+  .map(candidate => candidate.compiled_run_preparation())
 }
 
 ///|
