@@ -688,7 +688,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       () => {
         access.base.require_execution_scope() is Ok(_) && current(true) is Ok(_)
       },
-      acquire_task,
+      @local.ImmediateSourceRead(acquire_task),
       cleanup_ready~,
       on_first_compute_yield~,
     )

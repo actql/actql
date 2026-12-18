@@ -119,7 +119,7 @@ pub fn open_local_materializing_tasks(
         }),
       )
     }
-    Ok(Some({ index, start_original, }))
+    Ok(Some({ index, await_inputs: None, start_original, }))
   }
   let completion_confirmed = fn() {
     for task in @strategy.host_task_steps(first, count) {

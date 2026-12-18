@@ -1,7 +1,17 @@
 ///|
 // Actual existing Request check/compiler/adoption, declared Source and RowRun.
 // Physical Account/transport/stop are explicit ports, not normal acceptance.
-test "whole input publication binds the same RowRun originals and one adopted invocation" {
+async test "whole input publication binds the same RowRun originals and one adopted invocation" {
+  check_whole_source_publication_fixture(pending=false)
+}
+
+///|
+async test "cooperative Whole Source attaches its checked input before Compute" {
+  check_whole_source_publication_fixture(pending=true)
+}
+
+///|
+async fn check_whole_source_publication_fixture(pending~ : Bool) -> Unit {
   let declaration = pure_provider_declaration()
   let document =
     #|{"version":"actql/0.1","id":"whole-source-plan","stages":[{"id":"read","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}}}],"results":{"out":{"from":{"stage":"read","result":"out"}}}}
@@ -287,12 +297,11 @@ test "whole input publication binds the same RowRun originals and one adopted in
     )
     is Err(WrongPhase),
   )
-  let (_, dag, _) = open_installed_managed_capture_host(
-    owner,
-    prepared,
-    request,
-    [captured],
-  )
+  let (setup, dag, _) = if pending {
+    open_installed_managed_pending_capture_host(owner, prepared, request)
+  } else {
+    open_installed_managed_capture_host(owner, prepared, request, [captured])
+  }
   match reserve_program_publication(owner, prepared) {
     Ok(_) => ()
     Err(ForeignOriginal) => fail("reserve publication: ForeignOriginal")
@@ -304,7 +313,49 @@ test "whole input publication binds the same RowRun originals and one adopted in
   }
   assert_false(@strategy.captured_task_completed(dag, 0))
   assert_eq(@strategy.next_captured_task(dag), Some(0))
-  @row_source_host.check_row_input_compute_binding(capture, dag, 0).unwrap()
+  let executed = if pending {
+    let acquired : Array[(Int32, Int32)] = []
+    let tasks = prepare_installed_pending_source_scope(
+      owner,
+      prepared,
+      request,
+      setup,
+      1,
+      10000,
+      () => true,
+      CooperativeSourceRead(async fn(task, occurrence) noraise {
+        @async.pause()
+        guard @strategy.next_captured_task(dag) == Some(task) &&
+          !@strategy.captured_task_completed(dag, task) else {
+          return Err(UnsupportedGraph)
+        }
+        acquired.push((task, occurrence))
+        Ok(
+          complete_installed_whole_source_input(
+            owner, dag, task, occurrence, captured,
+          ),
+        ) catch {
+          _ => Err(MissingOutput)
+        }
+      }),
+    ).unwrap()
+    let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
+    let (executed, _) = drive_scheduled_local_task_execution(
+      tasks,
+      1,
+      authorize,
+      () => 0.0,
+      () => true,
+    ).unwrap()
+    assert_eq(acquired, [(0, 0)])
+    let actual = executed.rows().unwrap()
+    actual.sort()
+    assert_eq(actual, ["{\"id\":1}", "{\"id\":2}"])
+    Some(executed)
+  } else {
+    @row_source_host.check_row_input_compute_binding(capture, dag, 0).unwrap()
+    None
+  }
   assert_true(
     installed_managed_publication_limits(owner, prepared, 100000) is Some(_),
   )
@@ -319,6 +370,9 @@ test "whole input publication binds the same RowRun originals and one adopted in
     }
   }
   assert_true(retired)
+  if executed is Some(value) {
+    assert_true(value.close())
+  }
   assert_true(retire_installed_managed_run(owner) is Err(CleanupPending))
   @resources.return_preparation_body_borrow(holder).unwrap() |> ignore
   retire_installed_managed_run(owner).unwrap()

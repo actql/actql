@@ -45,6 +45,7 @@ async test "the original task scope stops selection after a consumer fails" {
         (original.prepare_original)(expected).map(plan => {
           plan.map(value => {
             ..value,
+            await_inputs: None,
             start_original: () => {
               started.push(value.index)
               (value.start_original)().map(task => {
