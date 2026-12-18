@@ -45,7 +45,7 @@ import {
   "actql/actql/execution_site" @site,
   "actql/actql/remote_credential" @credential,
   "actql/actql/connector_io/js_http_body" @js_http,
-  "actql/actql/platform_native/credential_resource" @credential_resource,
+  "actql/actql/platform_native/credential_resource",
   "actql/actql/platform_native/http_client" @physical_http,
   "actql/actql/remote_bundle" @bundle,
   "actql/actql/physical_manifest" @manifest,

@@ -317,7 +317,10 @@ pub fn NativeLocalJournalCapture::restore_operator_salesforce_effect_in_original
       prepare(retained, peak, raw) is Ok(_)
     }
     local_operator_http_effect_cursor(original.site.0, fund).bind(site_cursor => {
-      guard @salesforce_host.decode_salesforce_effect_site(site_cursor, policy.principal)
+      guard @salesforce_host.decode_salesforce_effect_site(
+          site_cursor,
+          policy.principal,
+        )
         is Some((site, _, _)) else {
         return Err(CustodyLost)
       }
@@ -437,12 +440,7 @@ fn bind_operator_salesforce_effect_http(
         Err(_) => return Err(AuthorizationDenied)
       }
       guard http.body is Some(body) else { return Err(CapacityExceeded) }
-      Ok({
-        operation: http.operation,
-        verb: http.verb,
-        path: http.path,
-        body,
-      })
+      Ok({ operation: http.operation, verb: http.verb, path: http.path, body, })
     },
   })
 }
