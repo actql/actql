@@ -68,7 +68,7 @@ extern "js" fn make_directory(path : String, mode : UInt32) -> Unit =
 extern "js" fn file_open_read(path : String) -> Int32 =
   #| path => {
   #|   const { openSync, constants: c } = process.getBuiltinModule('node:fs');
-  #|   return openSync(path, c.O_RDONLY | c.O_NOFOLLOW);
+  #|   return openSync(path, c.O_RDONLY | c.O_NOFOLLOW | c.O_NONBLOCK);
   #| }
 
 ///|

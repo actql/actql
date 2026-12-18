@@ -112,3 +112,46 @@ test "Local advisory lock returns the original when the physical port is install
   }
   assert_eq(refused_calls.val, 1)
 }
+
+///|
+test "Node restores private file generations and refuses a changed original descriptor" {
+  let path = new_root()
+  defer remove_root(path)
+  let primitives = node_local_filesystem()
+  let root = @filesystem.open_root_in_current_read_context_with_custody(
+    path,
+    128,
+    private_root=true,
+    primitives~,
+  ).unwrap()
+  defer root.close().unwrap()
+  let file = path + "/fixture-key"
+  let writer = (primitives.create_exclusive)(file, 0o600U).unwrap()
+  assert_eq((primitives.write_at)(writer, 0L, b"first", 0, 5).unwrap(), 5)
+  (primitives.close)(writer).unwrap()
+  let original = root
+    .adopt_private_file_projection("fixture-key")
+    .unwrap()
+    .export_original()
+    .unwrap()
+  assert_true(
+    @filesystem.private_file_projection_name_matches(original, "fixture-key"),
+  )
+  let restored = root.restore_private_file_projection(original).unwrap()
+  let reader = restored.open_reader_with_custody().unwrap()
+  assert_eq(reader.next(5).unwrap().bytes, b"first")
+  restored.check_reader(reader).unwrap()
+  reader.finish().unwrap()
+
+  let raced = restored.open_reader_with_custody().unwrap()
+  assert_eq(raced.next(5).unwrap().bytes, b"first")
+  (primitives.unlink)(file).unwrap()
+  let replacement = (primitives.create_exclusive)(file, 0o600U).unwrap()
+  assert_eq((primitives.write_at)(replacement, 0L, b"other", 0, 5).unwrap(), 5)
+  (primitives.close)(replacement).unwrap()
+  assert_true(restored.check_reader(raced) is Err(GenerationMismatch))
+  raced.close().unwrap()
+  assert_true(
+    root.restore_private_file_projection(original) is Err(GenerationMismatch),
+  )
+}
