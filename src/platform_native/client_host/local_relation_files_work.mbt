@@ -525,9 +525,13 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
           @rows.row_capture_source(capture)
           .map_err(issue => CaptureIdentity(issue))
           .bind(input => {
-            @local.complete_installed_whole_source_input(
-              managed, run, task, index, input,
-            ).map_err(issue => InstalledCapture(issue))
+            Ok(
+              @local.complete_installed_whole_source_input(
+                managed, run, task, index, input,
+              ),
+            ) catch {
+              issue => Err(InstalledCapture(issue))
+            }
           })
         _ => Err(Configuration)
       }
