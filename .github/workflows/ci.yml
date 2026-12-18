@@ -1173,28 +1173,13 @@ jobs:
           python: 'true'
       - name: Prepare the locked optional SDK image for the ordinary producer
         run: npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
-      - name: Require the exact successful same-attempt Local artifact
-        env:
-          ARTIFACT_ID: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
-          ARTIFACT_RUN_ID: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
-          ARTIFACT_RUN_ATTEMPT: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
-          ARTIFACT_SOURCE_SHA: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
-          EXPECTED_RUN_ID: ${{ github.run_id }}
-          EXPECTED_RUN_ATTEMPT: ${{ github.run_attempt }}
-          EXPECTED_SOURCE_SHA: ${{ github.sha }}
-        run: node scripts/native-cli-ci-artifact.mjs
-      - name: Download the exact Local artifact
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: ./.github/actions/stage-linux-local-runtime
         with:
-          artifact-ids: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
-          path: ${{ runner.temp }}/client-native-local
-          merge-multiple: true
-      - name: Stage the original Local Runtime for the Node package
-        env:
-          LOCAL_MANIFEST_SHA256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
-        run: >-
-          node scripts/stage-node-local-runtime.mjs "$RUNNER_TEMP/client-native-local/release"
-          "$LOCAL_MANIFEST_SHA256" linux-x64-gnu packages/local-node/_build/local-runtime
+          artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          artifact-run-id: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
+          artifact-run-attempt: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
+          artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
+          manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
       - name: Pack the Client packages once for these jobs
         run: node scripts/packed-client-packages.mjs "$RUNNER_TEMP/actql-client-packages"
       - name: Pack the optional provider from the same original source
@@ -2294,9 +2279,9 @@ jobs:
         # One installation of this job's exact tarballs covers ordinary Source
         # and composed Programs on Local/HTTPS; flags only narrow local probes.
         run: node scripts/test-packed-salesforce-source.mjs
-  # These source-backed checks need no packed artifact or other Client job.
+  # These source-backed checks use the same Native Local Runtime as the packages.
   client-salesforce:
-    needs: [select-targets]
+    needs: [select-targets, native-cli-linux-local]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -2307,13 +2292,25 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
         with:
           python: 'true'
+      - uses: ./.github/actions/stage-linux-local-runtime
+        with:
+          artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          artifact-run-id: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
+          artifact-run-attempt: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
+          artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
+          manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
       # Recovery imports source runtime bridges previously warmed by packing.
       # Rebuild them in this runner rather than sharing another job's _build.
       - name: Build private runtime prerequisites for recovery
         run: |
           node scripts/build-runtime-packages.mjs local-node
-          node scripts/stage-node-runtime.mjs platform_node/sqlite_scope connectors_builtin_node checkpoint_runtime_node \
-            connectors/github/host_node connectors/salesforce/host_node connectors/duckdb/host_node
+          node --input-type=module <<'JS'
+          import {execFileSync} from 'node:child_process';
+          import {localNodePackageInputs} from './scripts/local-node-package-inputs.mjs';
+          const {runtimePackages} = localNodePackageInputs(process.cwd());
+          execFileSync(process.execPath, ['scripts/stage-node-runtime.mjs', ...runtimePackages,
+            'connectors/salesforce/site_test'], {stdio: 'inherit'});
+          JS
           node --input-type=module -e "import {buildNodeDirectoryNative} from './scripts/build-node-directory-native.mjs'; buildNodeDirectoryNative()"
       - name: Test Salesforce Site Catalog and bounded query acquisition
         run: |
