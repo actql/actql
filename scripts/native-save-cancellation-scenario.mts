@@ -203,6 +203,7 @@ static ssize_t observe_write(int fd, const void *bytes, size_t size) {
     atomic_load(&stages) < target && lseek(fd, 0, SEEK_CUR) == 0 &&
     staging_file(fd, directory);
   errno = saved_errno;
+  if (watch && size > 1 && getenv("ACTQL_TEST_STAGING_PARTIAL")) size /= 2;
   ssize_t written = original(fd, bytes, size);
   if (watch && written > 0 && atomic_fetch_add(&stages, 1) + 1 == target) {
     rendezvous("ACTQL_TEST_STAGING_WRITTEN\n");
@@ -299,7 +300,8 @@ ssize_t pread(int fd, void *bytes, size_t size, off_t offset) {
 #endif
 `;
 
-async function observeNativeSave(project: string, environment: NodeJS.ProcessEnv, root: string) {
+async function observeNativeSave(project: string, environment: NodeJS.ProcessEnv, root: string,
+  payloadDirectory = join(project, '.actql', 'results'), partial = false) {
   const apple = process.platform === 'darwin';
   const library = join(root, basename(project) + '-staging' + (apple ? '.dylib' : '.so'));
   const compile = spawnSync('cc', ['-Wall', '-Wextra', '-Werror', ...(apple ? ['-dynamiclib'] : ['-shared', '-fPIC']),
@@ -307,13 +309,14 @@ async function observeNativeSave(project: string, environment: NodeJS.ProcessEnv
   {input: saveObserver, encoding: 'utf8', timeout: 20_000});
   assert.equal(compile.error, undefined, compile.stderr);
   assert.equal(compile.status, 0, compile.stderr);
-  const directory = await realpath(join(project, '.actql', 'results'));
+  const directory = await realpath(payloadDirectory);
   return (binary: string, args: readonly string[], afterSeal: boolean, beforeBinding = false,
     observeSealedReads = false) => stoppedNative(binary, args, project, {
     ...environment, [apple ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: library,
     ACTQL_TEST_STAGING_DIRECTORY: directory,
     ACTQL_TEST_BEFORE_BINDING_DIRECTORY: beforeBinding ? directory : undefined,
     ACTQL_TEST_STAGING_ORDINAL: afterSeal ? '2' : '1',
+    ACTQL_TEST_STAGING_PARTIAL: partial ? '1' : undefined,
     ACTQL_TEST_SEALED_DIRECTORY: observeSealedReads ? directory : undefined,
   }, true);
 }
@@ -321,7 +324,8 @@ async function observeNativeSave(project: string, environment: NodeJS.ProcessEnv
 // The marker is a rendezvous. The SQLite row, inode and partial size still
 // have to agree before the independent cancellation command can run.
 async function waitForStagedSave(db: DatabaseSync, project: string, original: ReturnType<typeof stoppedNative>,
-  existing: ReadonlySet<string>, deadline: number, afterSeal: boolean) {
+  existing: ReadonlySet<string>, deadline: number, afterSeal: boolean,
+  payloadDirectory = join(project, '.actql', 'results')) {
   while (!original.stderrText().includes('ACTQL_TEST_STAGING_WRITTEN\n') &&
       original.child.exitCode === null && original.child.signalCode === null && Date.now() < deadline) await pause(2);
   assert(original.stderrText().includes('ACTQL_TEST_STAGING_WRITTEN\n'),
@@ -333,7 +337,7 @@ async function waitForStagedSave(db: DatabaseSync, project: string, original: Re
       key: String(row.record_key), payload: JSON.parse(Buffer.from(asBody(row.body)).toString()) as Payload,
     }));
   const sealed = payloads.filter(candidate => candidate.payload.state === 'sealed')
-    .map(({key}) => ({key, path: join(project, '.actql', 'results', 'payload-' + key.slice(7))}));
+    .map(({key}) => ({key, path: join(payloadDirectory, 'payload-' + key.slice(7))}));
   assert.equal(sealed.length, afterSeal ? 1 : 0);
   const stages = db.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'publication_result_staging'")
     .all().filter(row => !existing.has(String(row.record_key)) && !sealed.some(result => result.key === row.record_key));
@@ -348,7 +352,7 @@ async function waitForStagedSave(db: DatabaseSync, project: string, original: Re
   const allocation = db.prepare("SELECT body FROM actql_records WHERE namespace = 'publication_payload_allocation' AND record_key = ?").get(key);
   assert(allocation);
   const [savedName, device, inode] = Buffer.from(asBody(allocation.body)).toString().split('|');
-  const area = join(project, '.actql', 'results', allocationName);
+  const area = join(payloadDirectory, allocationName);
   const directory = await stat(area, {bigint: true});
   assert.equal(savedName, allocationName);
   assert(directory.isDirectory() && device && inode && directory.dev === BigInt(device) && directory.ino === BigInt(inode));
@@ -508,9 +512,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
 import {join} from 'node:path';
-const [project, input, submission, mode] = process.argv.slice(1);
+const [project, sourceDirectory, payloadDirectory, input, submission, mode] = process.argv.slice(1);
 if (mode === 'produce') {
-  const payloadRoot = fs.realpathSync(join(project, '.actql', 'results')) + '/';
+  const payloadRoot = fs.realpathSync(payloadDirectory) + '/';
   const {openSync, writeSync} = fs;
   let payload;
   fs.openSync = (path, ...args) => {
@@ -520,6 +524,8 @@ if (mode === 'produce') {
     return descriptor;
   };
   fs.writeSync = (descriptor, ...args) => {
+    if (descriptor === payload && typeof args[2] === 'number' && args[2] > 1)
+      args[2] = Math.floor(args[2] / 2);
     const count = writeSync(descriptor, ...args);
     if (descriptor === payload && count > 0) {
       fs.writeSync = writeSync;
@@ -532,13 +538,13 @@ if (mode === 'produce') {
   syncBuiltinESMExports();
 }
 const {open} = await import('@actql/node');
-const client = await open({stateDir: join(project, '.actql'), durability: 'durable'});
+const client = await open({stateDir: project, durability: 'durable'});
 try {
-  const submissionPath = join(project, submission);
+  const submissionPath = join(sourceDirectory, submission);
   const submissionRef = mode === 'produce' ? client.newSubmission() :
     JSON.parse(fs.readFileSync(submissionPath, 'utf8'));
   if (mode === 'produce') fs.writeFileSync(submissionPath, JSON.stringify(submissionRef), {mode: 0o600, flag: 'wx'});
-  const execution = await client.startSource(fs.readFileSync(join(project, input), 'utf8'), {
+  const execution = await client.startSource(fs.readFileSync(join(sourceDirectory, input), 'utf8'), {
     format: 'json', submissionRef, attemptId: mode === 'produce' ? 'initial-save' : 'recover-save',
   });
   assert.equal(mode, 'replay', 'The original SDK save was allowed to finish');
@@ -550,52 +556,53 @@ try {
   await client.close();
 }`;
 
-export async function runInstalledSaveCancellationReplay({root, consumer, binary, environment, run}: {
+export async function runInstalledSaveCancellationReplay({root, consumer, binary, environment, prepare, run}: {
   root: string; consumer: string; binary: string; environment: NodeJS.ProcessEnv;
+  prepare: (producer: 'cli' | 'sdk') => Promise<{
+    root: string; sourceDirectory: string; journal: string; payloadDirectory: string; options: string[]; input: string;
+  }>;
   run: (args: readonly string[], cwd: string) => Promise<CommandResult>;
 }) {
   for (const producer of ['cli', 'sdk'] as const) {
-    const project = join(root, 'cancelled-save-from-' + producer);
-    const init = await run(['init', '--template', 'source-free', project], root);
-    assert.equal(init.signal, null, init.stderr);
-    assert.equal(init.code, 0, init.stderr);
-    const input = 'cancel-save.json', submission = 'submission.json', reference = 'run-reference.json';
-    const {program} = cancellationProgram(160, 1);
-    await writeFile(join(project, input), JSON.stringify(program), {mode: 0o600, flag: 'wx'});
-    const command = (args: readonly string[]) => run(args, project);
-    const runArgs = ['run', input, '--format', 'json', '--json', '--submission-ref-file', submission];
+    const {root: project, sourceDirectory, journal, payloadDirectory, options, input} = await prepare(producer);
+    const submission = 'submission.json', reference = 'run-reference.json';
+    const command = (args: readonly string[]) => run([...options, ...args], project);
+    const runArgs = ['run', '--program-file', input, '--format', 'json', '--json', '--submission-ref-file', submission];
     const sdkArgs = (mode: 'produce' | 'replay') => ['--input-type=module', '-e', sdkCancellationReplay,
-      project, input, submission, mode];
+      project, sourceDirectory, payloadDirectory, input, submission, mode];
     let owner;
     if (producer === 'cli') {
       const original = await command(['new-submission', '--request-id', 'cancelled-save']);
       assert.equal(original.code, 0, original.stderr);
-      await writeFile(join(project, submission), original.stdout, {mode: 0o600, flag: 'wx'});
-      const observe = await observeNativeSave(project, environment, root);
-      owner = observe(binary, [...runArgs, '--operation-attempt-id', 'initial-save'], false);
+      await writeFile(join(sourceDirectory, submission), original.stdout, {mode: 0o600, flag: 'wx'});
+      const observe = await observeNativeSave(project, environment, root, payloadDirectory, true);
+      owner = observe(binary, [...options, ...runArgs, '--operation-attempt-id', 'initial-save'], false);
     } else {
       owner = stoppedNative(process.execPath, sdkArgs('produce'), consumer, environment, true);
     }
-    const database = new DatabaseSync(join(project, '.actql', 'state', 'client.sqlite3'), {readOnly: true});
+    const database = new DatabaseSync(journal, {readOnly: true});
     try {
-      const staged = await waitForStagedSave(database, project, owner, new Set(), Date.now() + 30_000, false);
-      const lookup = ['--mode', 'local', 'lookup-submission', '--submission-ref-file', submission];
+      const staged = await waitForStagedSave(database, project, owner, new Set(), Date.now() + 30_000, false, payloadDirectory);
+      // The interrupted owner held the Local adoption lock. Its partial
+      // Save survives the process and the next CLI must acquire that lock.
+      assert.equal(owner.child.kill('SIGKILL'), true);
+      assert.equal((await owner.completed).signal, 'SIGKILL');
+      const lookup = ['lookup-submission', '--submission-ref-file', submission];
       const original = json(await command(lookup)) as Lookup;
-      await writeFile(join(project, reference), JSON.stringify(original.ref), {mode: 0o600, flag: 'wx'});
+      await writeFile(join(sourceDirectory, reference), JSON.stringify(original.ref), {mode: 0o600, flag: 'wx'});
       const selector = ['--submission-ref-file', submission, '--ref-file', reference];
-      const cancellation = json(await command(['--mode', 'local', 'cancel', ...selector,
+      const cancellation = json(await command(['cancel', ...selector,
         '--expected-revision', original.controlRevision, '--cancel-id', 'cancelled-save',
         '--operation-attempt-id', 'cancel-original-save']));
       assert.equal(cancellation.action, 'accepted');
       assert.deepEqual(cancellation.ref, original.ref);
-      assert.equal(owner.child.kill('SIGKILL'), true);
-      assert.equal((await owner.completed).signal, 'SIGKILL');
       const save = database.prepare("SELECT revision FROM actql_records WHERE namespace = 'client_cancellable_save' AND record_key = ?");
       assert(save.get(original.ref.runDefinitionCid), 'The cancelled Save must still need recovery');
-      const status = ['--mode', 'local', 'status', ...selector, '--json'];
+      const status = ['status', ...selector, '--json'];
       const before = json(await command(status));
       assert.equal(before.state.status, 'running');
       assert.equal(before.cancellation_requested, true);
+      assert.equal(BigInt(before.controlRevision), BigInt(original.controlRevision) + 1n);
       if (producer === 'cli') {
         const child = spawnSync(process.execPath, sdkArgs('replay'), {
           cwd: consumer, env: environment, encoding: 'utf8', timeout: 15_000,
@@ -612,7 +619,7 @@ export async function runInstalledSaveCancellationReplay({root, consumer, binary
       const final = json(await command(status));
       assert.deepEqual(final.ref, original.ref);
       assert.equal(final.state.status, 'cancelled');
-      assert.equal(final.controlRevision, cancellation.controlRevision);
+      assert.equal(final.controlRevision, before.controlRevision);
       assert.equal(save.get(original.ref.runDefinitionCid), undefined);
       assert.equal(database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'client_runs'").get()!.count, 1);
       assert.equal(database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()!.count, 0);

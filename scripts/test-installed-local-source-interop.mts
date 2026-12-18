@@ -95,8 +95,8 @@ try {
   }
 } finally { await client.close(); }`;
 
-async function fixture(name: string, {repeatedSourceAttempts, observedRows, fileSource = false}: {
-  repeatedSourceAttempts?: number; observedRows?: number; fileSource?: boolean;
+async function fixture(name: string, {repeatedSourceAttempts, observedRows, fileSource = false, cancellation = false}: {
+  repeatedSourceAttempts?: number; observedRows?: number; fileSource?: boolean; cancellation?: boolean;
 } = {}) {
   const root = join(scratch.path, name);
   const sourceDirectory = join(root, 'source');
@@ -162,7 +162,8 @@ async function fixture(name: string, {repeatedSourceAttempts, observedRows, file
   })) : sourceRefs.map((item, index) => permission(`read-source-${index}`, item.source_ref, 'read'));
   const entries = [permission('submit', 'run', ['publish', 'submit']), permission('run-read', 'run', 'read'),
     ...names.map((result, index) => permission(`read-result-${index}`, `result/${result}`, 'read')),
-    ...sourcePermissions];
+    ...sourcePermissions,
+    ...(cancellation ? [permission('cancel', 'run', 'cancel')] : [])];
   await writeFile(join(sourceDirectory, 'account.json'), JSON.stringify({
     version: 'actql-execution-account-config/0.1', account_id: 'operator',
     entries: entries.toSorted((left, right) => left.entry_id.localeCompare(right.entry_id))}));
@@ -193,7 +194,8 @@ async function fixture(name: string, {repeatedSourceAttempts, observedRows, file
   }
   const sourceFiles = files ? [filePayload] : Object.keys(selected.databaseRows).map(file => join(root, file));
   return {root, sourceDirectory, names, expected, sourceFiles, program, runtime,
-    journal: join(root, stateName, localSqliteFormat.storeLocation.journalDatabaseFile)};
+    journal: join(root, stateName, localSqliteFormat.storeLocation.journalDatabaseFile),
+    payloadDirectory: join(root, run.native.run.store_name)};
 }
 
 function child(args: string[], cwd: string, env: NodeJS.ProcessEnv, label: string, expectedStatus = 0) {
@@ -365,7 +367,7 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = fals
   } else {
     const original = cliCall('cli-new-failed-source-submission', ['new-submission', '--request-id', 'failed-acquisition']);
     await writeFile(submission, original.stdout);
-    const result = cliCall('cli-fail-acquisition', ['run', '--format', 'aql-json', '--json', '--program-file', basename(program),
+    const result = cliCall('cli-fail-acquisition', ['run', '--format', 'json', '--json', '--program-file', basename(program),
       '--submission-ref-file', basename(submission), '--operation-attempt-id', 'failed-acquisition'], 1);
     assert.match(result.stderr, fileSource
       ? /LocalOriginalSourceWorkUnavailable:source-(filesystem|unavailable)/u
@@ -385,9 +387,13 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = fals
       assert.equal(records.all('committed_result').length, 0);
       const runs = records.all('client_runs');
       assert.equal(runs.length, 1);
-      const original = String(runs[0].wire);
-      assert.equal(JSON.parse(original).physical_start_claimed, true);
-      return original;
+      const run = String(runs[0].wire);
+      assert.equal(JSON.parse(run).physical_start_claimed, true);
+      const submissions = records.all('client_submitted_intents');
+      assert.equal(submissions.length, 1);
+      const submission = String(submissions[0].wire);
+      assert.equal(JSON.parse(submission).phase, 'ready');
+      return {run, submission};
     } finally { database.close(); }
   }
   const original = failedOriginal();
@@ -395,7 +401,7 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = fals
   const replayed = sdkCall('resubmit-failed');
   assert.notEqual(replayed.pid, observed.pid);
   assert.deepEqual(JSON.parse(replayed.stdout), ref);
-  assert.equal(failedOriginal(), original);
+  assert.deepEqual(failedOriginal(), original);
 }
 
 async function checkDuckDBSources() {
@@ -440,6 +446,13 @@ async function checkCancelledSaveReplay() {
     platformFacts: {glibc: header.glibcVersionRuntime}, metadata, environment: process.env});
   await runInstalledSaveCancellationReplay({root: scratch.path, consumer,
     binary: join(platformPackage, 'bin/actql-native-client'), environment,
+    prepare: async producer => {
+      const {root, sourceDirectory, journal, payloadDirectory, program} =
+        await fixture('cancelled-save-from-' + producer, {cancellation: true});
+      const options = ['--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json'];
+      child([cli, ...options, 'adopt', '--json'], root, environment, 'adopt-cancelled-save');
+      return {root, sourceDirectory, journal, payloadDirectory, options, input: basename(program)};
+    },
     run: async (args, cwd) => {
       const step = child([cli, ...args], cwd, environment, 'cancelled-save-' + args[0]);
       return {code: step.status, signal: step.signal, stdout: step.stdout, stderr: step.stderr};
