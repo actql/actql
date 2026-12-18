@@ -2249,6 +2249,7 @@ pub fn NativeLocalReadPolicyBinding::authorize_read_request(Self, @run_publicati
 pub fn NativeLocalReadPolicyBinding::authorize_selected_result_lookup(Self, @run_publication_host.ClientRequestIdentity, @result_access.NativeResultAccessRequest, String) -> Result[Unit, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::authorize_table_output_at_start(Self, @run_publication_host.ClientRequestIdentity, @result_access.NativeResultAccessRequest, String) -> Result[Unit, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::close_file_output(Self) -> Result[Unit, NativeLocalReadBindingIssue]
+pub fn NativeLocalReadPolicyBinding::describe_saved_result_in_original_read(Self, NativeClientOriginalRunSelection, @publication_store.Store, String, @run_publication_host.ClientSavedResultReadRequest, String, @actql/actql/run_publication.CommittedPublicationLimits) -> Result[String, String]
 pub fn NativeLocalReadPolicyBinding::disclosure_parameters(Self) -> Result[NativeLocalReadDisclosureParameters, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::for_sdk_table(Self, NativeLocalRunPolicyBinding) -> Result[Self, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::installed_original_result_read_selected(Self) -> Bool

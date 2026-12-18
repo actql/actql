@@ -43,6 +43,7 @@ type HostPort = {
   clientInstalledLocalWait(lease: unknown, request: string, now: () => number, stopped: () => string,
     delay: (milliseconds: number) => Promise<boolean>): Promise<MoonResult<string, string>>;
   clientInstalledLocalDeliveryAttempt(lease: unknown, request: string, now: number): MoonResult<string>;
+  clientInstalledLocalDescribeResult(lease: unknown, request: string, now: number): MoonResult<string, string>;
   clientInstalledLocalRead(lease: unknown, request: string,
     write: (bytes: Uint8Array) => Promise<boolean>, finish: () => Promise<boolean>,
     now: () => number, cancelled: () => boolean): Promise<MoonResult<void>>;
@@ -203,6 +204,12 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalDeliveryAttempt(lease, JSON.stringify(request), Date.now());
           return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
+        }
+        if (operation === 'result-describe') {
+          signal?.throwIfAborted();
+          const reply = host.clientInstalledLocalDescribeResult(lease, JSON.stringify(request), Date.now());
+          if (reply.$tag === 0) throw new ClientError(reply._0);
+          return JSON.parse(reply._0);
         }
         throw new ClientError('ClientExecutionProfileUnsupported');
       },

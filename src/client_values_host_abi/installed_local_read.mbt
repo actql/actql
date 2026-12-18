@@ -141,12 +141,13 @@ fn InstalledLocalRuntime::prepare_saved_read(
   input : Json,
   now : Double,
   lookup~ : Bool = false,
+  format~ : String = "jsonl",
 ) -> Result[InstalledLocalSavedReadSelection, InstalledLocalRuntimeIssue] {
   guard installed_local_run_ref(input) is Some(run_ref) &&
     input is Object(fields) &&
     fields.get("resultName") is Some(String(name)) &&
     fields.get("attemptId") is Some(String(attempt)) &&
-    (lookup || fields.get("format") is Some(String("jsonl"))) else {
+    (lookup || fields.get("format") == Some(Json::string(format))) else {
     return Err(Adoption(InvalidInput))
   }
   journal
@@ -187,7 +188,7 @@ fn InstalledLocalRuntime::prepare_saved_read(
               purpose: parameters.purpose,
               result_name: name,
               attempt_id: attempt,
-              format: "jsonl",
+              format,
               chunk_bytes: 16384,
               max_output_bytes: None,
               limits: { wire_bytes: 65536, nodes: 8192, depth: 64, },
@@ -376,6 +377,79 @@ pub fn client_installed_local_delivery_attempt(
       .bind(value => value)
     })
   original.return_saved_read(read, reply)
+}
+
+///|
+#export_name("clientInstalledLocalDescribeResult")
+pub fn client_installed_local_describe_result(
+  lease : InstalledLocalSdkLease,
+  wire : String,
+  now : Double,
+) -> Result[String, String] {
+  guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
+    return Err("InvalidResultAccessClock")
+  }
+  let (journal, runtime, read, parsed) = match lease.begin_saved_read(wire) {
+    Ok(scope) => scope
+    Err(_) => return Err("ResultDescriptionUnavailable")
+  }
+  let original = lease.original
+  let reply = if parsed is Object(fields) &&
+    fields.get("format") is Some(String("json" | "jsonl" | "csv" as format)) &&
+    fields.get("maxWireBytes") is Some(Number(bytes, ..)) &&
+    fields.get("maxNodes") is Some(Number(nodes, ..)) &&
+    fields.get("maxDepth") is Some(Number(depth, ..)) &&
+    bytes >= 1.0 &&
+    bytes <= 1048576.0 &&
+    bytes == bytes.to_int().to_double() &&
+    nodes >= 1.0 &&
+    nodes <= 10000.0 &&
+    nodes == nodes.to_int().to_double() &&
+    depth >= 1.0 &&
+    depth <= 64.0 &&
+    depth == depth.to_int().to_double() {
+    original
+    .prepare_saved_read(read, journal, runtime, parsed, now, format~)
+    .map_err(issue => {
+      match issue {
+        Adoption(
+          Journal(AuthorizationDenied | ForeignRun | ChangedIntent)
+          | CustodyLost,
+        )
+        | SavedRead(Binding(AuthorizationDenied | Journal(AuthorizationDenied))) =>
+          "ResultAccessDenied"
+        _ => "ResultDescriptionUnavailable"
+      }
+    })
+    .bind(selected => {
+      journal
+      .with_original_read(
+        _ => {
+          selected.binding.describe_saved_result_in_original_read(
+            selected.original,
+            selected.store,
+            selected.namespace_id,
+            selected.request,
+            at,
+            {
+              wire_bytes: bytes.to_int(),
+              nodes: nodes.to_int(),
+              depth: depth.to_int(),
+            },
+          )
+        },
+        resume_result=Some(selected.binding),
+      )
+      .map_err(_ => "ResultDescriptionUnavailable")
+      .bind(value => value)
+    })
+  } else {
+    Err("InvalidResultAccessRequest")
+  }
+  let returned = original.return_saved_read(read, Ok(()))
+  reply.bind(value => {
+    returned.map(_ => value).map_err(_ => "ResultDescriptionUnavailable")
+  })
 }
 
 ///|

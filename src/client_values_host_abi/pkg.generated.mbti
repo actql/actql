@@ -74,6 +74,8 @@ pub fn client_installed_local_connect(InstalledLocalSdkLease, String, Double) ->
 
 pub fn client_installed_local_delivery_attempt(InstalledLocalSdkLease, String, Double) -> Result[String, InstalledLocalRuntimeIssue]
 
+pub fn client_installed_local_describe_result(InstalledLocalSdkLease, String, Double) -> Result[String, String]
+
 pub fn client_installed_local_inspect(InstalledLocalSdkLease, String) -> Result[String, String]
 
 pub fn client_installed_local_lookup_submission(InstalledLocalSdkLease, String, Double) -> Result[String, String]
