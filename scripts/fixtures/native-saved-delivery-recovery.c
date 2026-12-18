@@ -135,6 +135,7 @@ int32_t __wrap_sqlite_exec(sqlite3 *database, moonbit_bytes_t sql) {
     if (strcmp(getenv("ACTQL_TEST_PUBLICATION_COMMIT"), "before") == 0) {
       publication_commit_refused = true;
       observation("publication-commit", SQLITE_BUSY);
+      observation("publication-autocommit", sqlite3_get_autocommit(database));
       return SQLITE_BUSY;
     }
     int32_t reply = __real_sqlite_exec(database, sql);
