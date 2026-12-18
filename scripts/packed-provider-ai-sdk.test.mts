@@ -141,7 +141,8 @@ async function fixture(t: TestContext) {
   }
   for (const file of ['normal-openai-installed.fixture.mjs', 'normal-provider-diagnostics.fixture.mjs',
     'model-resource-cut.fixture.mjs', 'external-rest/conformance.mjs', 'direct-model-physical.fixture.mjs',
-    'adopted-direct-model.fixture.mjs', 'adopted-direct-model-observation.fixture.mjs']) {
+    'adopted-direct-model.fixture.mjs', 'adopted-direct-model-observation.fixture.mjs',
+    'adopted-registered-model-evidence.fixture.mjs', 'adopted-registered-model-project.mjs']) {
     await mkdir(join(repository, 'scripts/fixtures', file, '..'), {recursive: true});
     await copyFile(new URL('./fixtures/' + file, import.meta.url), join(repository, 'scripts/fixtures', file));
   }
@@ -896,5 +897,30 @@ test('registered HTTP failures preserve the selected status and settled original
       {failureJournal: {...cold.failureJournal, evidence: {}}}]) {
       assert.throws(() => checkCold({...cold, ...altered}), {code: 'ERR_ASSERTION'});
     }
+  }
+});
+
+test('adopted registered providers require the saved original accounting and a separate cold process', () => {
+  const cid = (digit: string) => 'sha256:' + digit.repeat(64);
+  for (const caseId of ['registered-project', 'registered-mixed']) {
+    const mixed = caseId === 'registered-mixed', count = mixed ? 2 : 1;
+    const providers = ['models/http', 'models/messages'];
+    const evidence = Array.from({length: count}, (_, index) =>
+      ({attemptCid: cid(String(index + 1)), rawCid: cid('3'), contentCid: cid('4'), tokens: [2, 3]}));
+    const shared = {registeredSdk: true, projectCredential: true, registeredEvidence: evidence,
+      firstCloseReturned: true, aliveScopedFD0: true, originalRunDefinitionCid: cid('5'),
+      ...(mixed ? {mixedProviders: providers} : {maxCalls: 1, usageMode: 'reported'})};
+    const fresh = {...shared, phase: caseId, calls: count, tasks: count, requests: count, projectTlsConnects: count,
+      originalModelStarts: count, ...(mixed ? {dispatchedProviders: providers} : {})};
+    const cold = {...shared, phase: 'cold', calls: 0, egressChecks: 0, projectTlsConnects: 0, originalModelStarts: 0,
+      originalSavedFirst: true, ...(mixed ? {dispatchedProviders: []} : {})};
+    checkPackedProviderObservation({caseId, phase: caseId, pid: 11, observation: fresh});
+    const observeCold = (observation: typeof cold, pid = 12) =>
+      checkPackedProviderObservation({caseId, phase: 'cold', originalPid: 11, pid, observation});
+    observeCold(cold);
+    assert.throws(() => observeCold(cold, 11));
+    assert.throws(() => observeCold({...cold, calls: 1}));
+    assert.throws(() => observeCold({...cold, registeredEvidence: []}));
+    assert.throws(() => observeCold({...cold, registeredEvidence: evidence.map(held => ({...held, tokens: [2, 0]}))}));
   }
 });

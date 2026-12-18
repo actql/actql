@@ -540,17 +540,29 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     }
     return;
   }
-  if (caseId === 'registered-mixed') {
-    assert.equal(value.registeredSdk, true); assert.equal(value.projectCredential, true);
-    assert.deepEqual(value.mixedProviders, ['models/http', 'models/messages']);
+  if (caseId === 'registered-project' || caseId === 'registered-mixed') {
+    const mixed = caseId === 'registered-mixed', calls = mixed ? 2 : 1;
+    assert.equal(value.registeredSdk, true);
+    assert.equal(value.projectCredential, true);
     assert.match(value.originalRunDefinitionCid as string, /^sha256:[0-9a-f]{64}$/u);
+    assert(Array.isArray(value.registeredEvidence));
+    assert.equal(value.registeredEvidence.length, calls);
+    assert.equal(new Set(value.registeredEvidence.map(attempt => attempt.attemptCid)).size, calls);
+    for (const attempt of value.registeredEvidence) {
+      assert.deepEqual(attempt.tokens, [2, 3]);
+      for (const field of ['attemptCid', 'rawCid', 'contentCid']) assert.match(attempt[field], /^sha256:[0-9a-f]{64}$/u);
+    }
+    if (mixed) assert.deepEqual(value.mixedProviders, ['models/http', 'models/messages']);
+    else assert.equal(value.maxCalls, 1);
     if (phase === 'cold') {
       assert.notEqual(pid, originalPid);
       for (const field of ['calls', 'egressChecks', 'projectTlsConnects', 'originalModelStarts']) assert.equal(value[field], 0);
-      assert.equal(value.originalSavedFirst, true); assert.deepEqual(value.dispatchedProviders, []);
+      assert.equal(value.originalSavedFirst, true);
+      if (mixed) assert.deepEqual(value.dispatchedProviders, []);
     } else {
-      for (const field of ['calls', 'tasks', 'requests', 'projectTlsConnects', 'originalModelStarts']) assert.equal(value[field], 2);
-      assert.deepEqual(value.dispatchedProviders, value.mixedProviders);
+      for (const field of ['calls', 'tasks', 'requests', 'projectTlsConnects', 'originalModelStarts']) assert.equal(value[field], calls);
+      if (mixed) assert.deepEqual(value.dispatchedProviders, value.mixedProviders);
+      else assert.equal(value.usageMode, 'reported');
     }
     return;
   }
@@ -690,10 +702,13 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
         ...(publicRegistry && 'publicPayload' in prepared ? {publicPayload: prepared.publicPayload} : {})});
       const checkpoint = registeredCheckpointCases.includes(id);
       const adoptedDirect = isAdoptedDirectModelCase(id);
+      const adoptedRegistered = id === 'registered-project' || id === 'registered-mixed';
       const fixtureName = adoptedDirect ? 'adopted-direct-model.fixture.mjs'
         : checkpoint ? 'registered-model-checkpoint.fixture.mjs' : 'normal-openai-installed.fixture.mjs';
       await copyFile(join(repository, 'scripts/fixtures', fixtureName), join(prepared.consumer, 'fixture.mjs'));
-      for (const helper of ['direct-model-physical.fixture.mjs', ...(adoptedDirect ? ['adopted-direct-model-observation.fixture.mjs'] : [])]) {
+      for (const helper of ['direct-model-physical.fixture.mjs',
+        ...(adoptedRegistered ? ['adopted-registered-model-evidence.fixture.mjs'] : []),
+        ...(adoptedDirect ? ['adopted-direct-model-observation.fixture.mjs'] : [])]) {
         await copyFile(join(repository, 'scripts/fixtures', helper), join(prepared.consumer, helper));
       }
       await copyFile(join(repository, 'scripts/fixtures/external-rest/conformance.mjs'),
@@ -718,7 +733,9 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
         try {
           const args = checkpoint ? ['fixture.mjs', phase, id] : ['fixture.mjs', phase];
           if (adoptedDirect) args.push(join(repository, 'scripts/fixtures/adopted-direct-model-project.mjs'), source.revision, id);
-          const phaseEnvironment = adoptedDirect ? {...env, ACTQL_TEST_NATIVE_LOCAL_CLI: process.env.ACTQL_TEST_NATIVE_LOCAL_CLI} : env;
+          if (adoptedRegistered) args.push(join(repository, 'scripts/fixtures/adopted-registered-model-project.mjs'), source.revision);
+          const phaseEnvironment = adoptedDirect || adoptedRegistered
+            ? {...env, ACTQL_TEST_NATIVE_LOCAL_CLI: process.env.ACTQL_TEST_NATIVE_LOCAL_CLI} : env;
           const actual = await run(process.execPath, args,
             {cwd: prepared.consumer, env: phaseEnvironment, name: phase, timeout: 120_000});
           const value = JSON.parse(actual.stdout.trim()) as Observation;
@@ -789,7 +806,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
               assert.deepEqual(value.directResult, originalDirectResult);
             }
           }
-          if (direct || id === 'registered-mixed' || id === 'registered-mistral' || id === registeredResponsesCase ||
+          if (direct || adoptedRegistered || id === 'registered-mistral' || id === registeredResponsesCase ||
               externalCases.includes(id) ||
               id === registeredCapabilityCase || Object.hasOwn(registeredTerminalFailures, id)) {
             if (phase === id) originalRunDefinitionCid = value.originalRunDefinitionCid;

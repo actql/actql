@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {createHook} from 'node:async_hooks';
 import {execFileSync} from 'node:child_process';
-import {createHash, generateKeyPairSync} from 'node:crypto';
+import {createHash, generateKeyPairSync, sign} from 'node:crypto';
 import {createRequire, registerHooks} from 'node:module';
 import {realpathSync} from 'node:fs';
 import type {AddressInfo} from 'node:net';
@@ -46,7 +46,8 @@ type RegisteringContext = {registeredSdkSelected(id: string): boolean; prepareBi
 type UsageAuthorization = Parameters<NonNullable<NonNullable<OpenOptions['installation']>['inferEvidence']>['authorizeCapture']>[0];
 type UsageCapture = {wires: Record<string,string>;original: {modelCallSlotCid: string;captureBundleCid: string}; attemptCid: string};
 type UsageReceipt = {manifest: {kind: string;status: string;items: {status: string}[]}};
-const phase = process.argv[2];
+const [phase, adoptedProvisioner, sourceSha] = process.argv.slice(2);
+const adoptedRegistered = adoptedProvisioner !== undefined;
 assert(['warm', 'cold', 'missing-key', 'project-key', 'rate-limit', 'usage-reported', 'usage-zero', 'usage-absent',
   'timeout-headers', 'timeout-body', 'timeout-call', 'registered-project', 'registered-too-late', 'registered-invalid',
   'registered-credential-reference', 'registered-credential-header', 'registered-anthropic',
@@ -167,8 +168,8 @@ if (failedAnswer === 'safety_rejected') {
 const responses = selection.provider === 'responses';
 const interruption = selection.interruption;
 assert([undefined, 'response-loss', 'entered-cancel'].includes(interruption));
-const trackOriginal = directHttp || capabilities || mixed || mistral || responses || external ||
-  outcomeFailure !== undefined || interruption !== undefined;
+const trackOriginal = !adoptedRegistered && (directHttp || capabilities || mixed || mistral || responses || external ||
+  outcomeFailure !== undefined || interruption !== undefined);
 const work = workflowWorkObservation({createObservation: createHostObservationConnection, trackOriginal});
 const diagnostic = normalProviderDiagnostics({phase, work, write: writeFile});
 assert.deepEqual(Object.keys(selection).sort(),
@@ -222,6 +223,10 @@ const route = (name: keyof typeof routeFixtures, providerId: string, index: numb
 const routes = [route(providerName, 'models/http', 0)];
 if (mixed) routes.push(route('anthropic', 'models/messages', 1));
 const selectedRoute = routes[0];
+if (adoptedRegistered) {
+  assert(sourceSha);
+  assert(phase === 'registered-project' || phase === 'registered-mixed' || phase === 'cold');
+}
 const deniedAlias = 'fixture-unsupported';
 const {credentialReference} = selectedRoute;
 const routesByHost = new Map(routes.map(original => [original.officialHost, original]));
@@ -397,6 +402,7 @@ async function awaitPeer(pending: Promise<unknown>, issue: string) {
 }
 let resourceCutBeforeSend: ReturnType<typeof readConfirmedModelResourceCut> | undefined;
 const schemas: unknown[] = [], dispatchedProviders = new Set(), connectedHosts = new Set();
+const receivedBodies: string[] = [];
 const server = createServer({cert: certificate, key: await readFile('provider.key')}, async (request, response) => {
   calls++;
   if (directHttp) resourceCutBeforeSend = readConfirmedModelResourceCut();
@@ -540,7 +546,8 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
       candidates: [{index: 0, finishReason: 'STOP',
       content: {role: 'model', parts: [{text: JSON.stringify(value)}]}}],
     usageMetadata: {promptTokenCount: 2, candidatesTokenCount: 2, thoughtsTokenCount: 1, totalTokenCount: 5}});
-    if (directHttp) originalDirectResponseCid = 'sha256:' + createHash('sha256').update(responseWire).digest('hex');
+    if (adoptedRegistered) receivedBodies.push('sha256:' + createHash('sha256').update(responseWire).digest('hex'));
+  if (directHttp) originalDirectResponseCid = 'sha256:' + createHash('sha256').update(responseWire).digest('hex');
     response.end(responseWire);
     return;
   }
@@ -764,10 +771,79 @@ const inferEvidence = usageMode === undefined ? undefined : {
   },
 };
 const modelTransport = directHttp ? configureDirectProvider(await import(providerModule!)) : registerSdkProviders;
-const openOptions = {stateDir: '.state', installation: {
-  llm: {transport: modelTransport}, authorization, observation: work.connection,
+const openOptions = {stateDir: '.state', installation: adoptedRegistered
+  ? {llm: {transport: modelTransport}, modelSdkRegistrations}
+  : {llm: {transport: modelTransport}, authorization, observation: work.connection,
   ...(directHttp ? {} : {modelSdkRegistrations}),
   ...(inferEvidence === undefined ? {} : {inferEvidence, resultDataPolicy: policy})}} as unknown as OpenOptions;
+if (adoptedRegistered && fresh) {
+  const tasks = await Promise.all(routes.map(async (route, index) => {
+    const expected = await readFile(index === 0 ? 'first.json' : 'second.json', 'utf8');
+    const document = JSON.parse(expected);
+    const registered = modelSdkRegistrations[index];
+    assert(registered.providerId === route.providerId && registered.routes.length === 1);
+    return {task: document.task, provider: route.providerId, selector: route.selector,
+      providerKind: route.name, credential: route.credentialReference, endpoint: registered.routes[0].endpoint,
+      adapterCid: registered.adapter.cid, sdk: {packageName: registered.sdk.packageName,
+        version: registered.sdk.version, lockCid: registered.lock.cid},
+      instructions: document.instructions, input: document.input, output: document.output};
+  }));
+  const provisionPlan = resolve('registered-project.fixture.json');
+  await writeFile(provisionPlan, JSON.stringify({tasks, resultNames: mixed ? mixedCases.map(item => item.stage) : ['answer'],
+    handling: fixtureHandling}), {mode: 0o600, flag: 'wx'});
+  execFileSync(process.execPath, [adoptedProvisioner!, resolve('.state'), resolve('provider.crt'), sourceSha!, provisionPlan],
+    {timeout: 30000, stdio: 'pipe'});
+}
+
+async function checkRegisteredProgram(client: Client, selected: Parameters<Client['check']>[0]) {
+  const checked = await client.check(selected, {kind: 'program', scope: 'bound_input'});
+  assert.equal((checked as {report: {verdict: string}}).report.verdict, 'verified', JSON.stringify(checked));
+  assert.deepEqual([calls, projectTlsConnects], [0, 0]);
+}
+
+async function approveRegisteredWork(client: Client, run: Run, count: number) {
+  const keyId = 'registered-model-reviewer-key', reviewerId = 'registered-model-reviewer';
+  const key = await readFile(resolve('.state/source', keyId + '.pem'));
+  const seen = new Set<string>();
+  const signal = AbortSignal.timeout(15000);
+  for (let index = 0; index < count; index++) {
+    let waiting = await run.wait({signal});
+    while (waiting.status === 'waiting_checkpoint' && seen.has(waiting.checkpoint!.id)) {
+      await waitFor(10, undefined, {signal});
+      waiting = await run.status();
+    }
+    if (waiting.status !== 'waiting_checkpoint') waiting = await run.wait({signal});
+    assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
+    const id = waiting.checkpoint!.id;
+    assert(!seen.has(id));
+    seen.add(id);
+    const {items} = await client.checkpoints({checkpointId: id});
+    assert.equal(items.length, 1);
+    const [checkpoint] = items;
+    assert.equal(checkpoint.kind, 'model_invocation');
+    assert.equal(checkpoint.checkpointCid, waiting.checkpoint!.checkpoint_cid);
+    assert(checkpoint.subject.kind === 'run_unit');
+    assert.equal(checkpoint.subject.runDefinitionCid, run.ref.runDefinitionCid);
+    if (index === 0) {
+      const wrong = generateKeyPairSync('ed25519').privateKey;
+      const refusal = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}],
+        {signer: {keyId, reviewerId, sign: bytes => sign(null, bytes, wrong)}});
+      assert.deepEqual(refusal.results.map(item => [item.status, item.status === 'invalid' ? item.reason : undefined]),
+        [['invalid', 'ResolutionAuthenticationFailed']]);
+      assert.deepEqual([calls, projectTlsConnects], [0, 0]);
+      assert.equal((await run.status()).status, 'waiting_checkpoint');
+    }
+    const approval = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}],
+      {signer: {keyId, reviewerId, sign: bytes => sign(null, bytes, key)}});
+    assert.deepEqual(approval.results.map(item => item.status), ['committed']);
+    assert.equal(approval.signed.length, 1);
+    const signed = JSON.parse(approval.signed[0].resolutionWire);
+    assert.deepEqual([signed.checkpoint_id, signed.checkpoint_cid, signed.run_definition_cid, signed.run_id],
+      [id, checkpoint.checkpointCid, run.ref.runDefinitionCid, checkpoint.subject.runId]);
+  }
+  return run.wait({until: 'terminal', signal});
+}
+
 async function startupModelJournalCounts() {
   const counts = {modelScopes: 0, modelAttempts: 0};
   await assertNoLegacyModelDatabases();
@@ -933,10 +1009,12 @@ try {
   if (fresh && mixed) {
     const submissionRef = client.newSubmission({nonce: 'installed-two-providers'});
     await writeFile('submission-0.json', JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
-    const run = await client.start(mixedProgram(), {submissionRef});
+    const selectedProgram = mixedProgram();
+    if (adoptedRegistered) await checkRegisteredProgram(client, selectedProgram);
+    const run = await client.start(selectedProgram, {submissionRef});
     await writeFile('run-0.json', JSON.stringify(run.ref), {flag: 'wx', mode: 0o600});
     originalRef = run.ref;
-    const waited = await run.wait();
+    const waited = adoptedRegistered ? await approveRegisteredWork(client, run, routes.length) : await run.wait();
     await diagnostic.terminal(0, waited);
     assert.equal(waited.status, 'succeeded');
     await checkMixedResults(run);
@@ -987,6 +1065,7 @@ try {
     if (outcomeFailure !== undefined) cases[0][2] = {id: 'original-text', outcome: 'failed:' + outcomeFailure, value: null};
     for (const [index, args, expected] of cases) {
       const selectedProgram = program(...args);
+      if (adoptedRegistered) await checkRegisteredProgram(client, selectedProgram);
       if (directHttp) {
         const checked: Awaited<ReturnType<Client['check']>> = await client.check(selectedProgram, {kind: 'program', scope: 'bound_input'});
         assert.equal((checked as {report: {verdict: string}}).report.verdict, 'verified');
@@ -1003,7 +1082,7 @@ try {
       if (denied) deniedRef = run.ref;
       else originalRef = run.ref;
       const wait = (): ReturnType<Run['wait']> => interruption === undefined ? run.wait() : run.wait({signal: AbortSignal.timeout(15000)});
-      const waited = (enteredCancel ? await observeEnteredCancellation({
+      const waited = (adoptedRegistered ? await approveRegisteredWork(client, run, 1) : enteredCancel ? await observeEnteredCancellation({
         awaitEntry: () => awaitPeer(enteredRequest.promise, 'OriginalEnteredRequestUnavailable'),
         wait,
         record: recordEnteredCancellation,
@@ -1077,7 +1156,7 @@ try {
     }
     assert.equal(calls, expectedSends);
     if (taskCount === 2 && !capabilities) assert.notDeepEqual(schemas[0], schemas[1]);
-    if (usageMode !== undefined && !externalDuplicate) {
+    if (!adoptedRegistered && usageMode !== undefined && !externalDuplicate) {
       // The optional copy must have actually completed, not merely a successful
       // Model Run or a provider spy reporting authored usage.
       assert.equal(usageCaptures, 1); assert.equal(usageAuthorizations, 1);
@@ -1090,7 +1169,7 @@ try {
   } else {
     const ref = JSON.parse(await readFile('run-0.json', 'utf8'));
     const run = await client.attach(ref);
-    if (trackOriginal) originalRef = ref;
+    if (trackOriginal || adoptedRegistered) originalRef = ref;
     if (externalDuplicate) await checkExternalRejectedRun(run, await run.status());
     else if (mixed) {
       await checkMixedResults(run);
@@ -1243,6 +1322,18 @@ if (directCompleteRefusal) {
   assert.equal(usageCaptures, 0);
   await assert.rejects(access('usage-receipt.json'), {code: 'ENOENT'});
 }
+const registeredEvidence = adoptedRegistered
+  ? (await import('./adopted-registered-model-evidence.fixture.mjs')).adoptedRegisteredEvidence(resolve('.state'), originalRef!.runDefinitionCid)
+  : undefined;
+if (registeredEvidence !== undefined) {
+  assert.equal(registeredEvidence.length, routes.length);
+  if (fresh) {
+    assert.deepEqual(registeredEvidence.map(value => value.contentCid).sort(), receivedBodies.sort());
+    await writeFile('registered-evidence.json', JSON.stringify(registeredEvidence), {flag: 'wx', mode: 0o600});
+  } else {
+    assert.deepEqual(registeredEvidence, JSON.parse(await readFile('registered-evidence.json', 'utf8')));
+  }
+}
 console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedFD0: true,
   ...(directHttp ? {} : {registeredSdk: true, projectTlsConnects, projectCredential: true}),
   ...(capabilities ? {capabilityRoutes: [selectedRoute.selector, deniedAlias], capabilityCredentialReads,
@@ -1254,6 +1345,8 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
   ...(retainedUnbound ? {missingBindingEvidence: missingBinding!, savedEgressChecks} : {}),
   ...(mixed ? {mixedProviders: routes.map(original => original.providerId),
     dispatchedProviders: [...dispatchedProviders].sort()} : {}),
+  ...(registeredEvidence === undefined ? {} : {registeredEvidence, originalModelStarts: fresh ? registeredEvidence.length : 0,
+    originalRunDefinitionCid: originalRef!.runDefinitionCid}),
   ...(trackOriginal ? {originalModelStarts: work.forOriginal(originalRef!).modelCallStarts,
     originalRunDefinitionCid: originalRef!.runDefinitionCid} : {}),
   ...(directHttp ? {directHttp, peerTcpAccepts, peerTlsHandshakes, peerSocketCloses, modelCredentialReads,
