@@ -46,11 +46,66 @@ let native_saved_restoration_control_bytes : Int64 = @execution.preparation_repr
 ).unwrap()
 
 ///|
+pub(all) enum NativeSavedEffectApprovalCaptureIssue {
+  CheckpointObservation(NativeLocalAdoptionIssue)
+  BeginRead(NativeLocalStoreOperationIssue)
+  Restore(NativeLocalAdoptionIssue)
+  ReturnRead(NativeLocalStoreOperationIssue)
+}
+
+///|
+/// Keep the original Store observation and Journal loan together. A failed
+/// restoration still returns the same loan before either caller can continue.
+pub fn NativeLocalSavedEffectReview::prepare_saved_approval_capture_in_original_read(
+  self : Self,
+  journal : NativeLocalStoreOperation,
+  now : () -> Double,
+  wire_limits : @checkpoint.WireLimits,
+  retain : (NativeSavedEffectApprovalCaptureIssue) -> Unit,
+) -> Result[@execution.ExecutionCapacity, NativeSavedEffectApprovalCaptureIssue] {
+  self
+  .observe_checkpoint_before_approval_read(journal)
+  .map_err(issue => CheckpointObservation(issue))
+  .bind(_ => {
+    journal.begin_captured_journal_read().map_err(issue => BeginRead(issue))
+  })
+  .bind(rows => {
+    let prepared = self
+      .prepare_approval_restoration_in_original_read(
+        rows.read_access(),
+        now(),
+        wire_limits,
+      )
+      .map_err(issue => Restore(issue))
+    if prepared is Err(issue) {
+      retain(issue)
+    }
+    let returned = journal
+      .finish_captured_journal_read()
+      .map_err(issue => ReturnRead(issue))
+    if returned is Err(issue) {
+      retain(issue)
+    }
+    prepared.bind(_ => returned)
+  })
+  .bind(_ => {
+    self
+    .finish_approval_capture_in_original_read(journal, now(), wire_limits)
+    .map_err(issue => {
+      match issue {
+        StoreOperationCapture(original) => Restore(original)
+        _ => ReturnRead(issue)
+      }
+    })
+  })
+}
+
+///|
 /// Retain the exact current-authorized packet before the original Read is
 /// suspended. This does not parse/check/compile a Program, sign or claim work.
 /// The complete conservative original recovery envelope is preserved; policy
 /// ceilings are not substituted for these actual retained wire lengths.
-pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
+fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
   self : NativeLocalSavedEffectReview,
   approval_rows : @sqlite.NativeStoreRead,
   now : Double,
@@ -464,7 +519,7 @@ fn NativeLocalSavedEffectReview::require_saved_capture_current(
 /// Complete the reference on the same entered Read after the first Journal
 /// flight returns. The Store read must finish before the Journal can check the
 /// original checkpoint again. Inline records skip this path.
-pub fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
+fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
   self : NativeLocalSavedEffectReview,
   journal : NativeLocalStoreOperation,
   now : Double,

@@ -2309,9 +2309,8 @@ pub fn NativeLocalSavedEffectReview::bind_initial_effect_reviewer(Self, NativeLo
 pub fn NativeLocalSavedEffectReview::complete_approval_restoration_in_original_read(Self, Double, @sqlite.NativeStoreRead) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(Self, @installed_arena_control.InstalledArenaNonModelWorkEntry, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientValuesRunMaterialsLimits, @run_publication_host.ClientEffectComputationLimits, @checkpoint_runtime.WireLimits, (@run_publication_host.ClientEffectCompilationConstructionInput) -> Result[Unit, @run_publication_host.ClientEffectRunMaterialsIssue], request_value_policies? : ((@program_check.EffectComputationCandidate) -> Result[Array[@program_check.HostRequestValuePolicyEvidence], @run_publication_host.ClientEffectComputationIssue])?, publication_required? : Bool) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalSavedEffectReview::display_preview_in_original_read(Self, Double, @checkpoint_runtime.WireLimits, String, String) -> Result[@canonical_json.CanonicalValue, NativeLocalAdoptionIssue]
-pub fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(Self, NativeLocalStoreOperation, Double, @checkpoint_runtime.WireLimits) -> Result[@execution_relation.ExecutionCapacity, NativeLocalStoreOperationIssue]
 pub fn NativeLocalSavedEffectReview::observe_checkpoint_before_approval_read(Self, NativeLocalStoreOperation) -> Result[Unit, NativeLocalAdoptionIssue]
-pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(Self, @sqlite.NativeStoreRead, Double, @checkpoint_runtime.WireLimits) -> Result[@execution_relation.ExecutionCapacity, NativeLocalAdoptionIssue]
+pub fn NativeLocalSavedEffectReview::prepare_saved_approval_capture_in_original_read(Self, NativeLocalStoreOperation, () -> Double, @checkpoint_runtime.WireLimits, (NativeSavedEffectApprovalCaptureIssue) -> Unit) -> Result[@execution_relation.ExecutionCapacity, NativeSavedEffectApprovalCaptureIssue]
 pub fn NativeLocalSavedEffectReview::prepare_saved_effect_file_entry_in_original_read(Self) -> Result[Unit, NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalSavedEffectReview::resolve_initial_in_original_read(Self, String, String) -> Result[NativeClientRunRecord, NativeLocalSavedEffectResolutionIssue]
 pub fn NativeLocalSavedEffectReview::resolve_initial_resume_in_original_read(Self, String) -> Result[(NativeClientRunRecord, NativeLocalEffectResumeOriginal), NativeLocalSavedEffectResolutionIssue]
@@ -2597,6 +2596,13 @@ pub(all) struct NativeRelationFileWholeSource {
   selection : @row_source.NativeRelationFileSelection
   limits : @row_source.NativeRelationFileLimits
   listing : @row_source.NativeRelationFileListingProvider?
+}
+
+pub(all) enum NativeSavedEffectApprovalCaptureIssue {
+  CheckpointObservation(NativeLocalAdoptionIssue)
+  BeginRead(NativeLocalStoreOperationIssue)
+  Restore(NativeLocalAdoptionIssue)
+  ReturnRead(NativeLocalStoreOperationIssue)
 }
 
 pub(all) enum NativeSavedResultCause {

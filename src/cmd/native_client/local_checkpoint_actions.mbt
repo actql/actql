@@ -250,53 +250,36 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
   let policy = @run_host.client_standard_effect_computation_limits()
   let compilation = policy.program.checking.compilation
   let sequence = @run_host.client_standard_values_sequence_limits()
-  local_host_result(review.observe_checkpoint_before_approval_read(journal))
-  |> ignore
-  let approval_rows = command_preparation_result(
-    journal
-    .begin_captured_journal_read()
-    .map_err(issue => CommandStoreOperation(issue)),
-  )
   let wire_limits : @checkpoint.WireLimits = {
     max_wire_bytes: native_mock_effect_record_bytes(installation),
     max_nodes: policy.effects.max_admission_nodes,
     max_depth: policy.effects.max_admission_depth,
   }
-  let capacity = review.prepare_approval_restoration_in_original_read(
-    approval_rows.read_access(),
-    @env.now().to_double(),
-    wire_limits,
-  )
-  // Preserve the constructor's primary before returning its original Read;
-  // a simultaneous return failure remains a separate cleanup obligation.
-  if capacity is Err(issue) {
-    self.retain_primary(CommandAdoption(issue))
-  }
-  let returned = journal.finish_captured_journal_read()
-  if returned is Err(issue) {
-    self.retain_primary(CommandStoreOperation(issue))
-  }
-  match (capacity, returned) {
-    (Ok(_), Ok(_)) => ()
-    (Err(issue), _) => {
-      self.retain_primary(CommandAdoption(issue))
-      stop("LocalCheckpointOriginalUnavailable")
+  let retain = fn(issue : @local_host.NativeSavedEffectApprovalCaptureIssue) {
+    match issue {
+      CheckpointObservation(original) | Restore(original) =>
+        self.retain_primary(CommandAdoption(original))
+      BeginRead(original) | ReturnRead(original) =>
+        self.retain_primary(CommandStoreOperation(original))
     }
-    (_, Err(_)) => stop("LocalCheckpointReadReturnUnavailable")
   }
   let capacity = match
-    review.finish_approval_capture_in_original_read(
+    review.prepare_saved_approval_capture_in_original_read(
       journal,
-      @env.now().to_double(),
+      () => @env.now().to_double(),
       wire_limits,
+      retain,
     ) {
     Ok(value) => value
-    Err(StoreOperationCapture(issue)) => {
-      self.retain_primary(CommandAdoption(issue))
+    Err(CheckpointObservation(issue)) => local_host_result(Err(issue))
+    Err(BeginRead(issue)) =>
+      command_preparation_result(Err(CommandStoreOperation(issue)))
+    Err(Restore(_) as issue) => {
+      retain(issue)
       stop("LocalCheckpointOriginalUnavailable")
     }
-    Err(issue) => {
-      self.retain_primary(CommandStoreOperation(issue))
+    Err(ReturnRead(_) as issue) => {
+      retain(issue)
       stop("LocalCheckpointReadReturnUnavailable")
     }
   }
