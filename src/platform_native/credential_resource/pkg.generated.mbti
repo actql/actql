@@ -4,6 +4,7 @@ package "actql/actql/platform_native/credential_resource"
 import {
   "actql/actql/checkpoint_runtime",
   "actql/actql/connector_io",
+  "actql/actql/effect_application",
   "actql/actql/platform_native/filesystem",
   "actql/actql/platform_native/http_client",
   "actql/actql/platform_native/publication_store",
@@ -48,6 +49,8 @@ pub fn install_native_credential_resource_service_with_initial_use_claim(@sqlite
 
 pub fn install_native_credential_resource_service_with_use_retention(@sqlite.Database, @http_client.Client, Array[NativeCredentialOperation], (NativeCredentialAuthorization) -> Bool, (@remote_credential.RemoteCredentialUse) -> Result[Unit, NativeCredentialResourceIssue]) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue]
 
+pub fn install_native_local_credential_exchange_service(@sqlite.Database, Array[NativeCredentialOperation], (NativeLocalCredentialAuthorization) -> Bool) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue]
+
 pub fn install_native_local_credential_resource_service(@sqlite.Database, @http_client.Client, Array[NativeCredentialOperation], (NativeLocalCredentialAuthorization) -> Bool) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue]
 
 pub fn install_native_local_preparation_credential_resource_service(@sqlite.Database, @http_client.Client, Array[NativeLocalPreparationCredentialInstallation], (NativeLocalPreparationCredentialAuthorization) -> Bool, raw_store? : NativeLocalPreparationRawStore?) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue]
@@ -55,6 +58,8 @@ pub fn install_native_local_preparation_credential_resource_service(@sqlite.Data
 pub fn native_local_signing_key_selection_allows_kind(NativeLocalSigningKeySelection, @checkpoint_runtime.CheckpointKind) -> Bool
 
 pub fn native_local_signing_key_selection_projection(NativeLocalSigningKeySelection) -> (Bool, @remote_credential.LocalSigningPurpose, String, String, String, String, String, String)
+
+pub async fn[Cause] observe_native_local_credential_exchange(NativeCredentialResourceService, @remote_credential.LocalCredentialGrant, String, @remote_credential.LocalCredentialScope, Bytes, () -> Bool, async (NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Cause]] noraise) -> Result[NativeCredentialResponse, @effect_application.EffectSendFailure[NativeLocalCredentialExchangeIssue[Cause]]] noraise
 
 pub fn prepare_native_local_initial_host_signing_history_candidate(@sqlite.Database, @remote_credential.LocalSigningCredentialGrant, access? : NativeLocalSigningHistoryReadAccess?) -> Result[NativeLocalSigningHistoryCandidate, NativeCredentialResourceIssue]
 
@@ -137,6 +142,7 @@ pub(all) struct NativeCredentialResponse {
   body : Bytes
   headers : Array[@connector_io.CredentialObservedHeader]
 }
+pub fn NativeCredentialResponse::http_receipt(Self) -> @connector_io.Receipt
 
 pub(all) struct NativeCredentialScope {
   principal : String
@@ -167,6 +173,26 @@ pub(all) struct NativeLocalCredentialAuthorization {
   scope : @remote_credential.LocalCredentialScope
   request : NativeCredentialRequest?
 }
+
+pub(all) enum NativeLocalCredentialExchangeIssue[Cause] {
+  CredentialExchangeOwner(NativeCredentialResourceIssue)
+  CredentialExchangePhysical(Cause)
+}
+
+pub(all) struct NativeLocalCredentialExchangeRequest {
+  use_cid : String
+  verb : @http_client.NativeHttpMethod
+  operation : String
+  max_request_bytes : Int32
+  url : String
+  path : String
+  body : Bytes
+  secret_path : String
+  expires_at_milliseconds : Int64
+  request_headers : @connector_io.CredentialRequestHeaders?
+  response_headers : @connector_io.CredentialResponseHeaderNames?
+}
+pub fn NativeLocalCredentialExchangeRequest::bounded_http_request(Self, Int32) -> @connector_io.Request
 
 pub(all) struct NativeLocalPreparationCredentialAuthorization {
   stage : String
@@ -220,5 +246,6 @@ pub(all) enum NativeLocalSigningKeySelectionIssue {
 }
 
 // Type aliases
+pub type NativeLocalCredentialExchange[Cause] = async (NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Cause]] noraise
 
 // Traits

@@ -87,7 +87,7 @@ pub(all) struct NativeCredentialUseStatus {
 ///|
 struct NativeCredentialResourceService {
   database : @sqlite.Database
-  client : @http.Client
+  client : @http.Client?
   operations : Array[NativeCredentialOperation]
   authorize : (NativeCredentialAuthorization) -> Bool
   authorize_local : ((NativeLocalCredentialAuthorization) -> Bool)?
@@ -397,7 +397,7 @@ fn record_credential_http_outcome(
 ///|
 fn install_native_credential_resource_service_with_clock(
   database : @sqlite.Database,
-  client : @http.Client,
+  client : @http.Client?,
   operations : Array[NativeCredentialOperation],
   authorize : (NativeCredentialAuthorization) -> Bool,
   clock : () -> Int64,
@@ -456,7 +456,7 @@ pub fn install_native_credential_resource_service(
 ) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue] {
   install_native_credential_resource_service_with_clock(
     database,
-    client,
+    Some(client),
     operations,
     authorize,
     fn() { @env.now().reinterpret_as_int64() },
@@ -624,6 +624,78 @@ fn call_native_credential_resource_owned_scope(
   body : Bytes,
   current : (() -> Bool)?,
 ) -> Result[NativeCredentialResponse, NativeCredentialResourceIssue] {
+  guard service.client is Some(client) else {
+    return Err(InvalidConfiguration)
+  }
+  let prepared = match prepare_native_credential_resource_owned_scope(
+    service, grant, use_id, scope, expected_path, verb, body, current,
+  ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let {
+    request, request_target, operation, expires_at, preparation_file, ..
+  } = prepared
+  let verb = request.verb
+  let transport = match preparation_file {
+    Some(original) =>
+      client.get_local_preparation(
+        operation.resource_origin + operation.path,
+        original,
+        expires_at,
+        request_target=Some(request_target),
+        request_headers=operation.request_headers,
+        response_headers=operation.response_headers,
+      )
+    None =>
+      client.request_bearer_file(
+        verb,
+        operation.resource_origin + operation.path,
+        @http.native_credential_request_headers(operation.request_headers, verb),
+        request.body,
+        operation.secret_path,
+        expires_at,
+        request_target=Some(request_target),
+        response_headers=operation.response_headers,
+      )
+  }
+  match transport {
+    Ok(response) =>
+      finish_native_credential_resource_response(service, prepared, response)
+    Err(issue) =>
+      finish_native_credential_resource_failure(service, prepared).bind(_ => Err(Transport(issue)))
+  }
+}
+
+///|
+// The same admitted request, claimed use and authorization evidence live for
+// exactly one physical operation. This carrier does not claim or renew a use.
+priv struct NativePreparedCredentialHttp {
+  grant : NativeOwnedCredentialGrant
+  grant_cid : String
+  credential_use : NativeOwnedCredentialUse
+  use_id : String
+  use_cid : String
+  scope : NativeOwnedCredentialScope
+  current : (() -> Bool)?
+  raw_custody : @publication.LocalPreparationRawCustody?
+  request : NativeCredentialRequest
+  request_target : @io.CredentialRequestTarget
+  operation : NativeCredentialOperation
+  expires_at : Int64
+  preparation_file : @filesystem.PrivateFileProjection?
+}
+
+fn prepare_native_credential_resource_owned_scope(
+  service : NativeCredentialResourceService,
+  grant : NativeOwnedCredentialGrant,
+  use_id : String,
+  scope : NativeOwnedCredentialScope,
+  expected_path : String?,
+  verb : @http.NativeHttpMethod,
+  body : Bytes,
+  current : (() -> Bool)?,
+) -> Result[NativePreparedCredentialHttp, NativeCredentialResourceIssue] {
   guard owned_operation_for(service, scope) is Some(operation) &&
     operation.verb == verb else {
     return Err(AccessDenied)
@@ -863,44 +935,35 @@ fn call_native_credential_resource_owned_scope(
     }
     return Err(AccessDenied)
   }
-  let transport = match preparation_file {
-    Some(original) =>
-      service.client.get_local_preparation(
-        operation.resource_origin + operation.path,
-        original,
-        expires_at,
-        request_target=Some(request_target),
-        request_headers=operation.request_headers,
-        response_headers=operation.response_headers,
-      )
-    None =>
-      service.client.request_bearer_file(
-        verb,
-        operation.resource_origin + operation.path,
-        @http.native_credential_request_headers(operation.request_headers, verb),
-        saved_body,
-        operation.secret_path,
-        expires_at,
-        request_target=Some(request_target),
-        response_headers=operation.response_headers,
-      )
-  }
-  let response = match transport {
-    Ok(value) => value
-    Err(issue) => {
-      if record_credential_http_outcome(
-          service,
-          grant_cid,
-          use_id,
-          http_method,
-          PossiblySent,
-        )
-        is Err(record_issue) {
-        return Err(record_issue)
-      }
-      return Err(Transport(issue))
-    }
-  }
+  Ok({
+    grant, grant_cid, credential_use, use_id, use_cid, scope, current,
+    raw_custody, request, request_target, operation, expires_at, preparation_file,
+  })
+}
+
+///|
+fn finish_native_credential_resource_failure(
+  service : NativeCredentialResourceService,
+  prepared : NativePreparedCredentialHttp,
+  evidence~ : @io.CredentialHttpEvidence = PossiblySent,
+) -> Result[Unit, NativeCredentialResourceIssue] {
+  record_credential_http_outcome(
+    service, prepared.grant_cid, prepared.use_id,
+    connector_http_method(prepared.request.verb), evidence,
+  ).map(_ => ())
+}
+
+///|
+fn finish_native_credential_resource_response(
+  service : NativeCredentialResourceService,
+  prepared : NativePreparedCredentialHttp,
+  response : @http.NativeHttpResponse,
+) -> Result[NativeCredentialResponse, NativeCredentialResourceIssue] {
+  let {
+    grant, grant_cid, credential_use, use_id, use_cid, scope, current, raw_custody, request, ..
+  } = prepared
+  let verb = request.verb
+  let http_method = connector_http_method(verb)
   if raw_custody is Some(custody) {
     // Preserve claimed until the same raw response is durable and readable.
     match custody.persist(response.status, response.body) {
@@ -938,7 +1001,7 @@ fn call_native_credential_resource_owned_scope(
         credential_use,
         scope,
         current.unwrap_or(() => true),
-        { ..request, body: Bytes::from_array(saved_body.to_array()), },
+        { ..request, body: Bytes::from_array(request.body.to_array()), },
         "http-return",
       )
   }

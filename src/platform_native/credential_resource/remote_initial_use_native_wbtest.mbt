@@ -10,7 +10,7 @@ test "Remote initial claim refusal consumes no ordinal and creates no nominal us
   let mut send_authorizations = 0
   let service = install_native_credential_resource_service_with_clock(
     database,
-    client,
+    Some(client),
     [
       {
         resource_origin: origin,
@@ -84,7 +84,7 @@ test "Remote original use replay skips initial claim and preserves unresolved cu
   let mut send_authorizations = 0
   let service = install_native_credential_resource_service_with_clock(
     database,
-    client,
+    Some(client),
     [
       {
         resource_origin: origin,
@@ -160,7 +160,7 @@ test "Remote initial claim cannot bypass current permission before use selection
   let mut retained = 0
   let service = install_native_credential_resource_service_with_clock(
     database,
-    client,
+    Some(client),
     [
       {
         resource_origin: origin,

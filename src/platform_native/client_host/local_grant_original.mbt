@@ -583,102 +583,127 @@ fn NativeLocalHostConnection::local_grant_custody(
 }
 
 ///|
-// Called only after trusted assembly admits the actual checked Provider
-// request and installation. It does not issue/use a grant or authorize I/O.
-// The current opaque resume claim is checked inside the same transaction as
-// immutable custody. Entered/unknown rows cannot receive a renewed grant here.
-// The original Resume claim/current/append path remains private until the
-// installed issuer supplies real custody. Unused does not authorize installation.
+// Keep the standalone Native caller on the same immutable storage operation.
 #warnings("-unused_value")
 fn NativeLocalCredentialIssuerBinding::retain_grant_original(
   self : NativeLocalCredentialIssuerBinding,
   original : NativeLocalGrantOriginal,
   claim : NativeClientEffectResumeClaim,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  self.host.journal.transaction(() => {
-    if self.require_current(self.host, original.operation_cid) is Err(_) {
+  let operations = standalone_journal_access(self.host.database)
+  self.host.journal.transaction_with_reads(
+    () => self.retain_grant_original_locked(original, claim, operations),
+    reads=Some(operations.reads),
+  )
+}
+
+///|
+// The locked part also accepts the existing original Effect dispatch Write.
+// The current opaque claim and retained row stay in that same Journal.
+fn NativeLocalCredentialIssuerBinding::retain_grant_original_locked(
+  self : NativeLocalCredentialIssuerBinding,
+  original : NativeLocalGrantOriginal,
+  claim : NativeClientEffectResumeClaim,
+  operations : NativeClientJournalOperationAccess,
+  capture~ : NativeLocalJournalCapture? = None,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let reads = Some(operations.reads)
+  if !physical_equal(self.host.database, operations.reads.database) ||
+    !self.host.journal.transaction_active {
+    return Err(CustodyLost)
+  }
+  let current : () -> Result[Unit, NativeClientRunJournalIssue] = () => {
+    if self.require_current(self.host, original.operation_cid, capture~)
+      is Err(_) {
       return Err(AuthorizationDenied)
     }
-    guard original.grant is ResumeGrant(grant) else {
-      return Err(AuthorizationDenied)
-    }
-    let scope = @credential.local_credential_grant_scope(grant)
-    let now = @env.now().reinterpret_as_int64()
-    let expected_grant = match
-      @credential.prepare_local_credential_grant(
-        self.selection.issuer_authority,
-        scope,
-        @values.timestamp_epoch_milliseconds(self.selection.expires_at).unwrap(),
-        self.selection.max_uses,
+    match
+      self.host.journal.effect_resume_fence_locked(
+        claim,
+        @env.now().reinterpret_as_int64(),
+        reads~,
       ) {
-      Ok(value) => value
-      Err(_) => return Err(ChangedIntent)
+      Ok(Current) => Ok(())
+      Ok(_) => Err(AuthorizationDenied)
+      Err(issue) => Err(issue)
     }
-    guard @credential.local_credential_grant_cid(expected_grant) ==
-      local_original_grant_cid(original.grant) &&
-      local_owned_grant_original(
-        self.crypto,
-        original.operation_id,
-        original.request,
-        original.issuer_selection_cid,
-        original.grant,
-      )
-      is Ok(exact) &&
-      exact.operation_cid == original.operation_cid &&
-      exact.intent == original.intent else {
-      return Err(ChangedIntent)
-    }
-    guard self.host.journal.effect_resume_fence_locked(claim, now)
-      is Ok(Current) &&
-      @host.client_request_identity_relation(original.request, claim.request)
-      is @host.SameRequest &&
-      scope.fence_intent_cid == claim.intent_id &&
-      scope.fence_claimant == claim.claim.claimant &&
-      scope.fence_generation == claim.claim.generation &&
-      scope.host_adoption_cid == self.host.adoption_cid &&
-      scope.authority_scope_cid == self.scope &&
-      scope.submission_scope_cid ==
-      @host.client_request_scope_cid(original.request) &&
-      scope.account_configuration_cid ==
-      self.host.session.configuration.configuration_cid() &&
-      scope.account_id == self.host.session.configuration.account_id() &&
-      scope.principal == self.principal &&
-      original.issuer_selection_cid == self.file.content_cid &&
-      local_original_grant_limits(original.grant) ==
-      (
-        self.selection.max_uses,
-        @values.timestamp_epoch_milliseconds(self.selection.expires_at).unwrap(),
-      ) else {
-      return Err(AuthorizationDenied)
-    }
-    let record = match self.host.journal.retained(original.request) {
-      Ok(Some(value)) => value
-      Ok(None) => return Err(CustodyLost)
-      Err(issue) => return Err(issue)
-    }
-    guard record.checkpoint is Some(checkpoint) else { return Err(CustodyLost) }
-    // A caller cannot create a fresh grant for a possibly-sent original row.
-    if checkpoint.effect_ledger.any(entry => {
-        entry.canonical_request_cid == scope.request_cid &&
-        @effect.effect_ledger_entry_state_code(entry) != 0
-      }) {
-      return Err(Checkpoint(NeedsOriginalContinuation))
-    }
-    self.append_grant_original_locked(original, () => {
-      if self.require_current(self.host, original.operation_cid) is Err(_) {
-        return Err(AuthorizationDenied)
-      }
-      match
-        self.host.journal.effect_resume_fence_locked(
-          claim,
-          @env.now().reinterpret_as_int64(),
-        ) {
-        Ok(Current) => Ok(())
-        Ok(_) => Err(AuthorizationDenied)
-        Err(issue) => Err(issue)
-      }
-    })
-  })
+  }
+  if self.require_current(self.host, original.operation_cid, capture~) is Err(_) {
+    return Err(AuthorizationDenied)
+  }
+  guard original.grant is ResumeGrant(grant) else {
+    return Err(AuthorizationDenied)
+  }
+  let scope = @credential.local_credential_grant_scope(grant)
+  let now = @env.now().reinterpret_as_int64()
+  let expected_grant = match
+    @credential.prepare_local_credential_grant(
+      self.selection.issuer_authority,
+      scope,
+      @values.timestamp_epoch_milliseconds(self.selection.expires_at).unwrap(),
+      self.selection.max_uses,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(ChangedIntent)
+  }
+  guard @credential.local_credential_grant_cid(expected_grant) ==
+    local_original_grant_cid(original.grant) &&
+    local_owned_grant_original(
+      self.crypto,
+      original.operation_id,
+      original.request,
+      original.issuer_selection_cid,
+      original.grant,
+    )
+    is Ok(exact) &&
+    exact.operation_cid == original.operation_cid &&
+    exact.intent == original.intent else {
+    return Err(ChangedIntent)
+  }
+  guard self.host.journal.effect_resume_fence_locked(claim, now, reads~)
+    is Ok(Current) &&
+    @host.client_request_identity_relation(original.request, claim.request)
+    is @host.SameRequest &&
+    scope.fence_intent_cid == claim.intent_id &&
+    scope.fence_claimant == claim.claim.claimant &&
+    scope.fence_generation == claim.claim.generation &&
+    scope.host_adoption_cid == self.host.adoption_cid &&
+    scope.authority_scope_cid == self.scope &&
+    scope.submission_scope_cid ==
+    @host.client_request_scope_cid(original.request) &&
+    scope.account_configuration_cid ==
+    self.host.session.configuration.configuration_cid() &&
+    scope.account_id == self.host.session.configuration.account_id() &&
+    scope.principal == self.principal &&
+    original.issuer_selection_cid == self.file.content_cid &&
+    local_original_grant_limits(original.grant) ==
+    (
+      self.selection.max_uses,
+      @values.timestamp_epoch_milliseconds(self.selection.expires_at).unwrap(),
+    ) else {
+    return Err(AuthorizationDenied)
+  }
+  let record = match self.host.journal.retained(original.request, reads~) {
+    Ok(Some(value)) => value
+    Ok(None) => return Err(CustodyLost)
+    Err(issue) => return Err(issue)
+  }
+  guard record.checkpoint is Some(checkpoint) else { return Err(CustodyLost) }
+  // A caller cannot create a fresh grant for a possibly-sent original row.
+  if checkpoint.effect_ledger.any(entry => {
+      entry.canonical_request_cid == scope.request_cid &&
+      @effect.effect_ledger_entry_state_code(entry) != 0
+    }) {
+    return Err(Checkpoint(NeedsOriginalContinuation))
+  }
+  append_local_owned_grant_original_locked(
+    self.host,
+    self.crypto,
+    original,
+    current,
+    capture~,
+    operations~,
+  )
 }
 
 ///|

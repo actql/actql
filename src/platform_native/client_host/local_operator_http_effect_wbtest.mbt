@@ -16,40 +16,6 @@ test "Operator HTTP Effect originals only use exact selected file paths" {
 }
 
 ///|
-test "Operator HTTP Effect references keep the exact adopted Account" {
-  let profile =
-    #|{"version":"actql-installed-salesforce-effect/0.1","connectorId":"salesforce","siteProfilePath":"/test/installed/source/site.json","publicationPath":"/test/installed/source/published.json","accountConfigurationWire":"{\"account\":\"original\"}","writes":[]}
-  let cursor = native_local_operator_settings_cursor(
-    None,
-    profile,
-    max_input_bytes=65536,
-    max_nodes=8192,
-  )
-  assert_eq(
-    local_operator_http_effect_file_references(
-      cursor, b"{\"account\":\"original\"}",
-    ),
-    Some(
-      (
-        "/test/installed/source/site.json", "/test/installed/source/published.json",
-      ),
-    ),
-  )
-  assert_eq(
-    local_operator_http_effect_file_references(
-      cursor, b"{\"account\":\"other\"}",
-    ),
-    None,
-  )
-  assert_eq(
-    local_operator_http_effect_file_references(
-      cursor, b"{\"account\": \"original\"}",
-    ),
-    None,
-  )
-}
-
-///|
 test "existing Operator adoption applies the same bound before reading HTTP originals" {
   let crypto = epoch_test_crypto()
   let required = [
@@ -89,6 +55,7 @@ test "only the configured Operator HTTP group contributes three original slots" 
     profile: "effect.json",
     site: "site.json",
     publication: "published.json",
+    issuer: None,
   }
   let usual = [
     "config.json", "environment.json", "runtime.json", "profile.json", "run.json",
@@ -118,6 +85,23 @@ test "only the configured Operator HTTP group contributes three original slots" 
       effect_http=Some({ ..expected, site: expected.profile, }),
     ),
   )
+  let with_issuer = { ..expected, issuer: Some("runtime.json"), }
+  assert_true(local_http_effect_files_selected(names, with_issuer))
+  assert_true(
+    local_adoption_configuration_count_supported(
+      names,
+      None,
+      effect_http=Some(with_issuer),
+    ),
+  )
+  for issuer in ["host.json", "unselected-issuer.json", expected.site] {
+    assert_false(
+      local_http_effect_files_selected(names, {
+        ..expected,
+        issuer: Some(issuer),
+      }),
+    )
+  }
   assert_true(
     @host.client_local_configuration_selection_limits(0, 0, http_effect=true)
     is Some((8192, 146, 4)),

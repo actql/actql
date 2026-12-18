@@ -45,8 +45,13 @@ pub(all) enum ClientEffectDispatchBatch[Changes] {
 
 ///|
 priv enum EffectRowDispatchTransition {
-  ClaimRow(@effect.EffectRowAction, @effect.EffectLedgerEntry)
+  ClaimRow(
+    @effect.EffectRowAction,
+    @effect.EffectLedgerEntry,
+    @effect.EffectLedgerEntry,
+  )
   KeepRow(@effect.EffectRowAction, @effect.EffectLedgerEntry)
+  RowNotAdmitted
 }
 
 ///|
@@ -74,16 +79,11 @@ pub fn client_plan_effect_row_dispatch(
       checkpoint.artifact.checkpoint.required_artifact_cid,
       { locator, key, basis, },
       prior,
+      admit_new,
     ) {
     Ok(KeepRow(_, entry)) => Ok(RetainEffectDispatch(entry))
-    Ok(ClaimRow(action, prepared)) => {
-      if !admit_new() {
-        return Ok(NoEffectDispatch)
-      }
-      let dispatching = match issue_effect_dispatch_successor(prepared) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
+    Ok(RowNotAdmitted) => Ok(NoEffectDispatch)
+    Ok(ClaimRow(action, prepared, dispatching)) => {
       let persist_prepared = action is @effect.PersistPrepared
       let count = if persist_prepared { 2 } else { 1 }
       if checkpoint.effect_ledger.length() + count > 128 {
@@ -106,6 +106,7 @@ fn effect_row_dispatch_transition(
   preview : String,
   claim : ClientEffectDispatchClaim,
   prior : @effect.EffectLedgerEntry?,
+  admit_new : () -> Bool,
 ) -> Result[EffectRowDispatchTransition, ClientEffectRowDispatchIssue] {
   let { locator, key, basis, } = claim
   guard claim.belongs_to(scope, preview) else {
@@ -147,7 +148,12 @@ fn effect_row_dispatch_transition(
     ) => return Ok(KeepRow(action, entry))
     _ => return Err(InvalidEffectDispatch)
   }
-  Ok(ClaimRow(action, prepared))
+  if !admit_new() {
+    return Ok(RowNotAdmitted)
+  }
+  issue_effect_dispatch_successor(prepared).map(dispatching => {
+    ClaimRow(action, prepared, dispatching)
+  })
 }
 
 ///|
@@ -162,8 +168,7 @@ fn issue_effect_dispatch_successor(
     limits.max_wire_bytes,
     limits.max_nodes,
     limits.max_depth,
-  )
-  .map_err(issue => EffectDispatchLedger(issue))
+  ).map_err(issue => EffectDispatchLedger(issue))
 }
 
 ///|
@@ -249,16 +254,14 @@ fn plan_prepared_effect_ledger_batch(
     if prior is None {
       return Err(InvalidEffectDispatch)
     }
-    match effect_row_dispatch_transition(scope, preview, claim, prior) {
-      Ok(ClaimRow(action, prepared)) => {
-        let dispatch = match issue_effect_dispatch_successor(prepared) {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
+    match
+      effect_row_dispatch_transition(scope, preview, claim, prior, () => true) {
+      Ok(ClaimRow(action, _, dispatch)) => {
         actions.push(action)
         dispatching.push(dispatch)
       }
       Ok(KeepRow(action, _)) => actions.push(action)
+      Ok(RowNotAdmitted) => return Err(InvalidEffectDispatch)
       Err(issue) => return Err(issue)
     }
   }

@@ -1,0 +1,52 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connector_io/js_http_body"
+
+import {
+  "actql/actql/connector_io",
+  "moonbitlang/core/async/js_async",
+}
+
+// Values
+pub async fn observe_guarded_js_original_http(@connector_io.Request, String, Int32, Int32, (String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[JsOriginalHttpTransport], () -> Bool, counted_headers? : @connector_io.CredentialResponseHeaderNames?) -> JsGuardedOriginalHttpObservation noraise
+
+pub async fn observe_js_original_http(@connector_io.Request, String, Int32, Int32, (String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[JsOriginalHttpTransport]) -> JsOriginalHttpObservation noraise
+
+// Errors
+
+// Types and methods
+pub(all) struct JsGuardedOriginalHttpObservation {
+  entered : Bool
+  observation : JsOriginalHttpObservation
+  response_headers : Array[@connector_io.CredentialObservedHeader]
+}
+
+pub(all) enum JsHttpBodyIssue {
+  JsHttpBodyTransport(Error)
+  JsHttpBodyInvalidChunk
+}
+
+#external
+pub type JsHttpBodyReader
+pub fn JsHttpBodyReader::http_body_read(Self) -> async (Int32) -> Result[Bytes?, JsHttpBodyIssue] noraise
+
+pub(all) enum JsOriginalHttpIssue {
+  InvalidOriginalHttpRequest
+  OriginalHttpTransport(Error)
+  OriginalHttpBody(@connector_io.HttpBodyReadIssue[JsHttpBodyIssue])
+}
+
+pub(all) struct JsOriginalHttpObservation {
+  received_body_bytes : Int64
+  stopped : Bool
+  cleanup_pending : JsOriginalHttpTransport?
+  result : Result[@connector_io.Receipt, JsOriginalHttpIssue]
+}
+
+#external
+pub type JsOriginalHttpTransport
+pub async fn JsOriginalHttpTransport::stop(Self) -> Bool noraise
+
+// Type aliases
+pub type JsPrepareOriginalHttp = (String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[JsOriginalHttpTransport]
+
+// Traits

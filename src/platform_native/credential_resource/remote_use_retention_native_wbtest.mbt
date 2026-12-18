@@ -38,7 +38,7 @@ test "Remote retention failure leaves the original claim unresolved and blocks s
   let mut send_authorizations = 0
   let service = install_native_credential_resource_service_with_clock(
     database,
-    client,
+    Some(client),
     [
       {
         resource_origin: origin,
@@ -95,7 +95,7 @@ test "Remote retention success cannot bypass the final current execution fence" 
   let mut calls = 0
   let service = install_native_credential_resource_service_with_clock(
     database,
-    client,
+    Some(client),
     [
       {
         resource_origin: origin,

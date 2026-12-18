@@ -2,6 +2,7 @@ supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/connector_io" @io,
+  "actql/actql/effect_application" @effect,
   "actql/actql/remote_credential" @credential,
   "actql/actql/checkpoint_runtime" @checkpoint,
   "actql/actql/decode_core" @decode,
@@ -21,10 +22,15 @@ import {
   "actql/actql/platform_native/sqlite/legacy_handle",
 } for "wbtest"
 
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
 options(
   link: { "native": { "cc": "./scripts/native-sqlite-link-driver.sh" } },
   targets: {
     "guarded_write_native_wbtest.mbt": [ "native" ],
+    "local_exchange_native_wbtest.mbt": [ "native" ],
     "remote_use_retention_native_wbtest.mbt": [ "native" ],
     "remote_initial_use_native_wbtest.mbt": [ "native" ],
     "local_signing_history_native_wbtest.mbt": [ "native" ],

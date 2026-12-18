@@ -26,7 +26,7 @@ pub fn install_native_credential_resource_service_with_initial_use_claim(
 ) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue] {
   install_native_credential_resource_service_with_clock(
     database,
-    client,
+    Some(client),
     operations,
     authorize,
     fn() { @env.now().reinterpret_as_int64() },

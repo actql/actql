@@ -6,9 +6,11 @@ import {
   "actql/actql/client_row_source_host",
   "actql/actql/connector_sdk",
   "actql/actql/connectors/salesforce/catalog",
+  "actql/actql/decode_core",
   "actql/actql/encode_core",
   "actql/actql/execution_relation",
   "actql/actql/query_planning",
+  "actql/actql/run_publication",
   "actql/actql/source_value",
   "moonbitlang/core/debug",
 }
@@ -17,6 +19,8 @@ import {
 pub fn accept_managed_query_page(ManagedQuery, String, Bytes) -> Result[@catalog.QueryPage, ManagedQueryIssue]
 
 pub fn cancel_managed_query(ManagedQuery) -> Bool
+
+pub fn decode_salesforce_effect_site(@decode_core.Cursor, String) -> (InstalledSalesforceSite, String, String)?
 
 pub fn effect_capture_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, @source_value.ParseLimits, @catalog.ListLimits, @catalog.DescribeLimits, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, recovery_input_bytes? : Int32, recovery_source_nodes? : Int32?, recovery_preflight? : Bool, named_source_geometry? : @source_value.JsonSourceGeometry?) -> Array[@execution_relation.ExecutionCapacity]?
 
@@ -80,11 +84,17 @@ pub fn recheck_installed_salesforce_input_projection(InstalledSalesforceDeclarat
 
 pub fn recheck_installed_salesforce_row_projection(InstalledSalesforceDeclaration, @client_row_source_host.RowAcquisition, @catalog.CatalogObservation, Int32) -> Result[@catalog.ReadProjection, InstalledSalesforceIssue]
 
+pub fn recover_effect_preview_single_write_request(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.WriteProjection, String, @catalog.WriteBodyLimits, @catalog.WriteRequestLimits, Int32, String, String) -> @catalog.SingleWriteRequest raise SalesforceEffectRequestRecoveryIssue
+
 pub fn recover_installed_salesforce_observation(InstalledSalesforceSite, String, String, String, String, Array[String], Array[Bytes?], Array[Int32], Array[String?], Array[String?], @catalog.DescribeLimits, Int32, String?) -> Result[@catalog.CatalogObservation, InstalledSalesforceIssue]
 
 pub fn restore_installed_salesforce_declaration(InstalledSalesforceSite, @catalog.CatalogObservation, String, String, @catalog.DeclarationLimits) -> Result[InstalledSalesforceDeclaration, InstalledSalesforceIssue]
 
 pub fn restore_installed_salesforce_resource_catalog(InstalledSalesforceSite, @catalog.CatalogObservation, String, String, @catalog.DeclarationLimits) -> Result[(InstalledSalesforceDeclaration, InstalledSalesforceResourceCatalog), InstalledSalesforceIssue]
+
+pub fn restore_salesforce_effect_publication(InstalledSalesforceSite, @decode_core.Cursor, @decode_core.Cursor, String, @catalog.DeclarationLimits, @catalog.DeclarationLimits, (@execution_relation.ExecutionCapacity) -> Bool) -> SalesforceEffectPublication raise SalesforceEffectPublicationIssue
+
+pub fn salesforce_effect_profile_references(@decode_core.Cursor, Bytes) -> (String, String)?
 
 pub fn salesforce_read_plan(SalesforceReadPreparation) -> @catalog.ReadProjection
 
@@ -98,7 +108,26 @@ pub fn salesforce_row_declaration(@catalog.StaticDeclaration) -> Result[@client_
 
 pub fn salesforce_source_evidence_members(@catalog.StaticDeclaration) -> (Array[String], Array[String]) raise @encode_core.EncodeFailure
 
+pub fn single_write_request_matches_preview_footprint(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.SingleWriteRequest, Int32) -> Bool raise SalesforceEffectRequestRecoveryIssue
+
+pub fn site_binding_matches(InstalledSalesforceSite, @catalog.CatalogObservationBinding) -> Bool
+
 // Errors
+pub(all) suberror SalesforceEffectPublicationIssue {
+  InvalidSalesforceEffectPublication
+  ForeignSalesforceEffectPublication
+  SalesforceEffectPublicationCapacity
+  SalesforceEffectEvidence(InstalledSalesforceIssue)
+  SalesforceEffectMapping(@catalog.ExecutionMappingIssue)
+}
+
+pub(all) suberror SalesforceEffectRequestRecoveryIssue {
+  InvalidPreviewRow
+  RecoveryRequest(@catalog.RecoveredWriteRequestIssue)
+  PreviewFootprint(@catalog.WriteCollectionRequestIssue)
+  RequestIdentity(@catalog.WriteRequestIssue)
+  ForeignRecoveredRequest
+}
 
 // Types and methods
 pub struct InstalledSalesforceDeclaration {
@@ -152,6 +181,15 @@ pub(all) enum ManagedQueryIssue {
   Closed
   Incomplete
 }
+
+pub struct SalesforceEffectPublication {
+  declaration : InstalledSalesforceDeclaration
+  environment_cid : String
+  mappings : Array[@catalog.ExecutionMapping]
+}
+pub fn SalesforceEffectPublication::environment_cid(Self) -> String
+pub fn SalesforceEffectPublication::mapping(Self, String, String) -> @catalog.ExecutionMapping?
+pub fn SalesforceEffectPublication::matches_environment(Self, @check_environment.WireEnvironment) -> Bool
 
 type SalesforceReadPreparation
 

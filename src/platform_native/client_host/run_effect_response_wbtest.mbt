@@ -752,8 +752,15 @@ async test "approved Effect reuses its original HTTP observation across reopen w
       issue => issue,
       retain_observation=Some(retain_observation),
     )
-    if refuse_observation || oversized_reply {
+    if refuse_observation {
       assert_true(first is Err(CapacityExceeded))
+    } else if oversized_reply {
+      assert_true(
+        first
+        is Ok(
+          @effect.Acquired(EffectHttpUncertain(@connector_http.BodyByteLimit)),
+        ),
+      )
     } else if proven_unsent {
       assert_true(
         first
@@ -767,7 +774,14 @@ async test "approved Effect reuses its original HTTP observation across reopen w
       assert_true(first is Ok(@effect.Acquired(EffectHttpResponseSaved)))
     } else {
       assert_true(
-        first is Ok(@effect.Acquired(EffectHttpUncertain("lost HTTP reply"))),
+        first
+        is Ok(
+          @effect.Acquired(
+            EffectHttpUncertain(
+              @connector_http.BodyTransport("lost HTTP reply"),
+            ),
+          ),
+        ),
       )
     }
     let cid = observed_dispatch.val.unwrap()

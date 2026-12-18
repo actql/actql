@@ -1,4 +1,19 @@
 ///|
+/// The shared HTTP receipt keeps the response values. The original response
+/// also carries header occurrence counts for singleton-header decisions.
+pub fn NativeCredentialResponse::http_receipt(self : Self) -> @io.Receipt {
+  {
+    use_cid: self.use_cid,
+    response: {
+      accepted: @io.http_status_succeeded(self.status),
+      status: self.status,
+      body: self.body,
+      headers: self.headers.map(header => (header.name, header.value)),
+    },
+  }
+}
+
+///|
 /// An explicit trusted Local Host installation over the same credential
 /// resource service, database, clock and use/outcome custody. It supplies no
 /// Remote authorization and cannot create a secret, grant or Run permission.
@@ -10,7 +25,7 @@ pub fn install_native_local_credential_resource_service(
 ) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue] {
   install_native_credential_resource_service_with_clock(
     database,
-    client,
+    Some(client),
     operations,
     _ => false,
     () => @env.now().reinterpret_as_int64(),
@@ -72,4 +87,172 @@ pub fn revoke_native_local_credential_grant(
     service,
     @credential.local_credential_grant_cid(grant),
   )
+}
+
+///|
+/// Open the same Local credential Owner for a supplied physical exchange.
+/// This does not select a Native HTTP library, claim a use or access a secret.
+pub fn install_native_local_credential_exchange_service(
+  database : @sqlite.Database,
+  operations : Array[NativeCredentialOperation],
+  authorize : (NativeLocalCredentialAuthorization) -> Bool,
+) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue] {
+  install_native_credential_resource_service_with_clock(
+    database,
+    None,
+    operations,
+    _ => false,
+    () => @env.now().reinterpret_as_int64(),
+    authorize_local=Some(authorize),
+  )
+}
+
+///|
+/// Only the physical values for one original credential use. The configured
+/// secret remains the installed adapter's responsibility.
+pub(all) struct NativeLocalCredentialExchangeRequest {
+  use_cid : String
+  verb : @http.NativeHttpMethod
+  operation : String
+  max_request_bytes : Int32
+  url : String
+  path : String
+  body : Bytes
+  secret_path : String
+  expires_at_milliseconds : Int64
+  request_headers : @io.CredentialRequestHeaders?
+  response_headers : @io.CredentialResponseHeaderNames?
+}
+
+///|
+/// Format the exact registered request in the common physical HTTP shape.
+pub fn NativeLocalCredentialExchangeRequest::bounded_http_request(
+  self : Self,
+  max_response_bytes : Int32,
+) -> @io.Request {
+  {
+    operation: self.operation,
+    verb: connector_http_method(self.verb),
+    path: self.path,
+    headers: @http.native_credential_request_headers(self.request_headers, self.verb)
+      .map(header => (header.name, header.value)),
+    response_headers: self.response_headers.map(names => names.names()).unwrap_or([]),
+    body: self.body,
+    max_request_bytes: self.max_request_bytes,
+    max_response_bytes,
+  }
+}
+
+///|
+pub(all) enum NativeLocalCredentialExchangeIssue[Cause] {
+  CredentialExchangeOwner(NativeCredentialResourceIssue)
+  CredentialExchangePhysical(Cause)
+}
+
+///|
+pub type NativeLocalCredentialExchange[Cause] = async (
+  NativeLocalCredentialExchangeRequest,
+  () -> Bool,
+) -> Result[@http.NativeHttpResponse, @effect.EffectSendFailure[Cause]] noraise
+
+///|
+/// Reuse the Native owner's original operation, durable use, authorization,
+/// outcome and disclosure. The awaited callback performs only one physical
+/// request and must check the supplied guard after resolving the secret.
+pub async fn[Cause] observe_native_local_credential_exchange(
+  service : NativeCredentialResourceService,
+  grant : @credential.LocalCredentialGrant,
+  use_id : String,
+  scope : @credential.LocalCredentialScope,
+  body : Bytes,
+  current : () -> Bool,
+  exchange : NativeLocalCredentialExchange[Cause],
+) -> Result[
+  NativeCredentialResponse,
+  @effect.EffectSendFailure[NativeLocalCredentialExchangeIssue[Cause]],
+] noraise {
+  guard owned_operation_for(service, LocalScope(scope)) is Some(configured) else {
+    return Err(@effect.DefinitelyNotSent(CredentialExchangeOwner(AccessDenied)))
+  }
+  let verb = configured.verb
+  let prepared = match
+    prepare_native_credential_resource_owned_scope(
+      service,
+      LocalGrant(grant),
+      use_id,
+      LocalScope(scope),
+      Some(scope.request_path),
+      verb,
+      body,
+      Some(current),
+    ) {
+    Ok(value) => value
+    Err(UseAlreadyClaimed) =>
+      return Err(
+        @effect.PossiblySent(CredentialExchangeOwner(UseAlreadyClaimed)),
+      )
+    Err(issue) =>
+      return Err(@effect.DefinitelyNotSent(CredentialExchangeOwner(issue)))
+  }
+  let original = prepared.request
+  let operation = prepared.operation
+  let request : NativeLocalCredentialExchangeRequest = {
+    use_cid: prepared.use_cid,
+    verb,
+    operation: operation.operation,
+    max_request_bytes: operation.max_request_bytes,
+    url: operation.resource_origin + operation.path,
+    path: operation.path,
+    body: Bytes::from_array(original.body.to_array()),
+    secret_path: operation.secret_path,
+    expires_at_milliseconds: prepared.expires_at,
+    request_headers: operation.request_headers,
+    response_headers: operation.response_headers,
+  }
+  let still_current = () => {
+    let permitted = authorize_owned_credential(service, prepared.scope, {
+        stage: "send",
+        grant_cid: prepared.grant_cid,
+        use_cid: Some(prepared.use_cid),
+        request: Some({
+          ..original,
+          body: Bytes::from_array(original.body.to_array()),
+        }),
+      }) &&
+      current()
+    permitted &&
+    observe_trusted_clock(service) is Ok(at) &&
+    native_credential_grant_revoked(service, prepared.grant_cid) is Ok(false) &&
+    read_owned_credential_use(service, prepared.grant, prepared.use_id)
+    is Ok(original) &&
+    owned_credential_use_cid(original) == prepared.use_cid &&
+    authorize_owned_credential_use(
+      prepared.credential_use,
+      at,
+      false,
+      prepared.scope,
+    )
+    is Ok(_)
+  }
+  match exchange(request, still_current) {
+    Ok(response) =>
+      finish_native_credential_resource_response(service, prepared, response).map_err(issue => @effect.PossiblySent(CredentialExchangeOwner(issue)))
+    Err(@effect.DefinitelyNotSent(cause)) =>
+      match
+        finish_native_credential_resource_failure(
+          service,
+          prepared,
+          evidence=@io.DefinitelyNotSent,
+        ) {
+        Ok(_) =>
+          Err(@effect.DefinitelyNotSent(CredentialExchangePhysical(cause)))
+        Err(issue) =>
+          Err(@effect.DefinitelyNotSent(CredentialExchangeOwner(issue)))
+      }
+    Err(@effect.PossiblySent(cause)) =>
+      match finish_native_credential_resource_failure(service, prepared) {
+        Ok(_) => Err(@effect.PossiblySent(CredentialExchangePhysical(cause)))
+        Err(issue) => Err(@effect.PossiblySent(CredentialExchangeOwner(issue)))
+      }
+  }
 }

@@ -59,7 +59,7 @@ test "Native guarded write checks execution authority after the final trusted cl
   let mut current = true
   let service = install_native_credential_resource_service_with_clock(
     database,
-    client,
+    Some(client),
     [
       {
         resource_origin: origin,
@@ -207,7 +207,7 @@ test "Native retained credential claim never repairs missing Local or Remote use
     let stages : Array[String] = []
     let service = install_native_credential_resource_service_with_clock(
       database,
-      client,
+      Some(client),
       [
         {
           resource_origin: origin,

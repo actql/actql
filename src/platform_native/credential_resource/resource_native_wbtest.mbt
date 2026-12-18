@@ -171,7 +171,7 @@ test "native credential resource consumes one durable scoped use" {
   let mut clock_now = expires_at - 1L
   let clock_service = install_native_credential_resource_service_with_clock(
     clock_database,
-    clock_client,
+    Some(clock_client),
     [
       {
         resource_origin: origin,
@@ -203,7 +203,7 @@ test "native credential resource consumes one durable scoped use" {
     .unwrap()
   let rollback_service = install_native_credential_resource_service_with_clock(
     rollback_database,
-    rollback_client,
+    Some(rollback_client),
     [
       {
         resource_origin: origin,
@@ -236,7 +236,7 @@ test "native credential resource consumes one durable scoped use" {
   clock_now = expires_at - 1L
   let expiry_service = install_native_credential_resource_service_with_clock(
     expiry_database,
-    expiry_client,
+    Some(expiry_client),
     [
       {
         resource_origin: origin,
@@ -277,7 +277,7 @@ test "native credential resource consumes one durable scoped use" {
     .unwrap()
   let exact_service = install_native_credential_resource_service_with_clock(
     exact_database,
-    exact_client,
+    Some(exact_client),
     [
       {
         resource_origin: origin,

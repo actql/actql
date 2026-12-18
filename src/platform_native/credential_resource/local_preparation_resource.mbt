@@ -28,7 +28,7 @@ pub fn install_native_local_preparation_credential_resource_service(
   }
   install_native_credential_resource_service_with_clock(
     database,
-    client,
+    Some(client),
     operations,
     _ => false,
     () => @env.now().reinterpret_as_int64(),

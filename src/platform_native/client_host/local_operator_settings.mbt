@@ -23,11 +23,13 @@ fn fund_operator_settings(
 
 ///|
 /// The three files named by one explicitly installed HTTP Effect. These
-/// locators are supplied by the adopted Operator configuration.
+/// locators are supplied by the adopted Operator configuration. The issuer
+/// must already be selected as an ordinary installation file.
 pub struct NativeLocalHttpEffectFiles {
   profile : String
   site : String
   publication : String
+  issuer : String?
 }
 
 ///|
@@ -441,21 +443,28 @@ pub fn admit_native_local_operator_settings(
       let selected = native_local_operator_settings_object(
         funding,
         value,
-        ["profile_file", "site_file", "publication_file"],
+        ["profile_file", "site_file", "publication_file", "issuer_file"],
         3,
         invalid,
       )
-      let profile = local_settings_text(selected, "profile_file")
-      let site = local_settings_text(selected, "site_file")
-      let publication = local_settings_text(selected, "publication_file")
-      if !local_http_effect_files_selected(installation_files, {
-          profile,
-          site,
-          publication,
-        }) {
+      let issuer = match @decode.lookup(selected, "issuer_file") {
+        None => None
+        Some(value) =>
+          match @decode.text(value) {
+            Ok(name) => Some(name)
+            Err(_) => operator_settings_stop(invalid)
+          }
+      }
+      let files : NativeLocalHttpEffectFiles = {
+        profile: local_settings_text(selected, "profile_file"),
+        site: local_settings_text(selected, "site_file"),
+        publication: local_settings_text(selected, "publication_file"),
+        issuer,
+      }
+      if !local_http_effect_files_selected(installation_files, files) {
         operator_settings_stop(invalid)
       }
-      Some({ profile, site, publication, })
+      Some(files)
     }
   }
   let settings : LocalHostSettings = {

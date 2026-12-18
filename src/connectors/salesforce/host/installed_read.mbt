@@ -65,7 +65,7 @@ pub fn installed_salesforce_site(
 }
 
 ///|
-fn site_binding_matches(
+pub fn site_binding_matches(
   site : InstalledSalesforceSite,
   binding : @catalog.CatalogObservationBinding,
 ) -> Bool {

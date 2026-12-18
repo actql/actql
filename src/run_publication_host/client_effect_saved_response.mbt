@@ -357,7 +357,7 @@ pub async fn[Ticket, Retained, Cause, Observed, Recorded, Issue] drive_client_ef
   record_response : async (Ticket, @http.Receipt) -> Result[Recorded, Issue] noraise,
   record_unsent : (Ticket, Cause) -> Recorded,
   record_unknown : async (Ticket) -> Result[Observed, Issue] noraise,
-  uncertain : (Observed, Cause) -> Recorded,
+  uncertain : (Observed, @http.HttpBodyReadIssue[Cause]) -> Recorded,
 ) -> Result[@effect.EffectSendClaim[Recorded, Retained], Issue] {
   if maximum_response_bytes < 1 ||
     maximum_response_bytes > CLIENT_EFFECT_SAVED_RESPONSE_BYTES {
@@ -368,12 +368,12 @@ pub async fn[Ticket, Retained, Cause, Observed, Recorded, Issue] drive_client_ef
     ticket => send(dispatch(ticket)),
     (ticket, reply) => {
       if reply.response.body.length() > maximum_response_bytes {
-        record_unknown(ticket).bind(_ => Err(capacity))
+        record_unknown(ticket).map(original => uncertain(original, @http.BodyByteLimit))
       } else {
         record_response(ticket, reply)
       }
     },
     (ticket, cause) => Ok(record_unsent(ticket, cause)),
-    (ticket, cause) => record_unknown(ticket).map(original => uncertain(original, cause)),
+    (ticket, cause) => record_unknown(ticket).map(original => uncertain(original, @http.BodyTransport(cause))),
   )
 }

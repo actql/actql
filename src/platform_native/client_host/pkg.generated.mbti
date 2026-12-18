@@ -12,7 +12,6 @@ import {
   "actql/actql/connector_io",
   "actql/actql/connector_sdk",
   "actql/actql/connectors/duckdb/adapter",
-  "actql/actql/connectors/duckdb/host",
   "actql/actql/connectors/duckdb/host_native",
   "actql/actql/connectors/duckdb/standard_host",
   "actql/actql/connectors/local",
@@ -576,7 +575,7 @@ type NativeClientEffectDispatchClaim
 pub(all) enum NativeClientEffectHttpObservation[Cause] {
   EffectHttpResponseSaved
   EffectHttpProvenUnsent(Cause)
-  EffectHttpUncertain(Cause)
+  EffectHttpUncertain(@connector_io.HttpBodyReadIssue[Cause])
 }
 
 type NativeClientEffectPreparationFence
@@ -1432,6 +1431,7 @@ pub fn NativeLocalEffectResumeOriginal::claim(Self, Int64) -> Result[NativeClien
 pub fn NativeLocalEffectResumeOriginal::claim_after_review_return(Self, Int64) -> Result[NativeClientEffectResumeAction, NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalEffectResumeOriginal::dispatch_row(Self, @actql/actql/run_publication.EffectPreviewIdentity, Int32, Int32, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis) -> Result[NativeClientEffectRowDispatchAction, NativeLocalInitialHostAttestationIssue]
 pub async fn[Cause] NativeLocalEffectResumeOriginal::drive_approved_effect_row_http(Self, @actql/actql/run_publication.EffectPreviewIdentity, Int32, Int32, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis, async (@effect_application.EffectLedgerEntry) -> Result[@connector_io.Receipt, @effect_application.EffectSendFailure[Cause]] noraise, Int32) -> Result[@effect_application.EffectSendClaim[NativeClientEffectHttpObservation[Cause], @effect_application.EffectLedgerEntry?], NativeLocalInitialHostAttestationIssue]
+pub async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_salesforce_http(Self, NativeLocalRunPolicyBinding, String, String, Int32, Int32, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis, @catalog.SingleWriteRequest, @catalog.CatalogObservation, Int32, Int32, @credential_resource.NativeCredentialOperation, async (@credential_resource.NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Cause]] noraise, Cause) -> Result[@effect_application.EffectSendClaim[NativeClientEffectHttpObservation[@credential_resource.NativeLocalCredentialExchangeIssue[Cause]], @effect_application.EffectLedgerEntry?], NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalEffectResumeOriginal::fence(Self) -> Result[NativeClientEffectResumeFence, NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalEffectResumeOriginal::install_saved_publication_service_in_original_read(Self, NativeLocalPublisherBinding, @publication_store.Store, String) -> Result[@actql/actql/platform_native/run_publication.NativeRunPublicationService, NativeLocalSavedEffectPublicationIssue]
 pub fn NativeLocalEffectResumeOriginal::prepare_application_file_request_in_original_read(Self, Int32, Int32, String, String, Int64, Int32, @checkpoint_runtime.WireLimits, ordered_key~ : Bool) -> Result[(String, String, String, String, String), NativeLocalInitialHostAttestationIssue]
@@ -1613,6 +1613,7 @@ pub struct NativeLocalHttpEffectFiles {
   profile : String
   site : String
   publication : String
+  issuer : String?
 }
 
 pub(all) enum NativeLocalInitialHostAttestationIssue {
@@ -1778,6 +1779,7 @@ pub fn NativeLocalJournalCapture::require_effect_start_in_original_read(Self, Na
 pub fn NativeLocalJournalCapture::require_effect_work_progress_in_original_read(Self, NativeClientWorkFirstStart, @run_publication_host.ClientRequestIdentity, () -> Bool) -> Result[Result[Unit, NativeClientSourceWorkIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::require_packaged_runtime_upgrade_in_original_read(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::resolve_result_policy_original_in_original_read(Self, String, String, @run_publication_host.ClientRequestIdentity, @publication_store.Store, @result_access.NativeResultReadFacts) -> Result[@actql/actql/run_publication.CapturedEffectDependencyBody, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::restore_operator_salesforce_effect_in_original_read(Self, NativeLocalRunPolicyBinding, String, String, @run_publication_host.ClientEffectRunMaterials) -> Result[@actql/actql/connectors/salesforce/host.SalesforceEffectPublication, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::restore_preparation_raw_reader_in_original_read(Self, String, String, NativeLocalPreparationGrantReference, @publication_store.Store, String) -> Result[NativeLocalPreparationRawReader, NativeLocalPreparationRawReadIssue]
 pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, Double, model_store? : (@publication_store.Store, String, NativeLocalStoreOperation)?) -> Result[Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::resume_original_read_after_preparation(Self) -> Result[Unit, NativeLocalAdoptionIssue]
@@ -1874,6 +1876,7 @@ pub struct NativeLocalOperatorHttpEffectOriginal {
   profile : (Bytes, String)
   site : (Bytes, String)
   publication : (Bytes, String)
+  issuer : String?
 }
 pub fn NativeLocalOperatorHttpEffectOriginal::run(Self) -> NativeClientOriginalRunSelection
 pub fn NativeLocalOperatorHttpEffectOriginal::selected_files(Self) -> ((Bytes, String), (Bytes, String), (Bytes, String))
@@ -2143,11 +2146,11 @@ pub(all) struct NativeLocalResidentSourceSettingsOriginal {
   additional : Array[(String, String)]
   settings : NativeLocalResidentSourceSettings
 }
-pub fn NativeLocalResidentSourceSettingsOriginal::cooperative_bindings(Self, String, async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool) -> @host.CooperativeSourceSettlement noraise, planning? : @client_local_host.InstalledDuckDBPlanning) -> Result[(@remote_resident_host.ResidentSourceComputeConfiguration, Array[NativeLocalCooperativeResidentSourceInstallation]), NativeClientSourceWorkIssue]
+pub fn NativeLocalResidentSourceSettingsOriginal::cooperative_bindings(Self, String, async (String, Int64, @adapter.TransportColumnLimits, @actql/actql/connectors/duckdb/host.CooperativePhysicalBounds, async (async (@actql/actql/connectors/duckdb/host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool) -> @actql/actql/connectors/duckdb/host.CooperativeSourceSettlement noraise, planning? : @client_local_host.InstalledDuckDBPlanning) -> Result[(@remote_resident_host.ResidentSourceComputeConfiguration, Array[NativeLocalCooperativeResidentSourceInstallation]), NativeClientSourceWorkIssue]
 
 pub(all) struct NativeLocalResidentWorkInputs[Failure] {
   prepare : (NativeLocalValuesRunDefinition, NativeLocalStoreOperation, @publication_store.Store) -> Result[NativeLocalResidentSourceEntry, Failure]
-  compute : (async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> @host.CooperativeComputeObservation noraise)?
+  compute : (async (Int64, @adapter.TransportColumnLimits, @actql/actql/connectors/duckdb/host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> @actql/actql/connectors/duckdb/host.CooperativeComputeObservation noraise)?
   original : NativeLocalResidentSourceRun
 }
 

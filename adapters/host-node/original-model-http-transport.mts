@@ -16,8 +16,9 @@ type PhysicalTransportTimeouts = Readonly<{
 type FixedResponseLimits = ReturnType<typeof fixedInferResponseLimits>;
 type CredentialBinding = Readonly<{reference: string; header: string; prefix: string; marker: string;
   maxBytes: number; missing: string; unavailable: string}>;
+type OriginalHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH';
 interface OriginalInstallation {
-  endpoint: string; origin: string; path: string;
+  endpoint: string; origin: string; path: string; method: OriginalHttpMethod;
   maxBytes: number; maxHeaderBytes: number; maxHeaders: number;
   limits: FixedResponseLimits; acquisition: PhysicalAcquisitionLimits;
   timeouts?: PhysicalTransportTimeouts;
@@ -35,7 +36,7 @@ interface OriginalReader {
   releaseLock(): void;
 }
 interface OriginalResponse {
-  status: number; headers: {get(name: string): string | null};
+  status: number; headers: {get(name: string): string | null; raw(name: string): readonly string[]};
   body: {getReader(): OriginalReader; cancel(): Promise<void>};
 }
 interface PhysicalTransport {
@@ -234,10 +235,13 @@ function snapshotRegisteredCredential(value: unknown, endpoint: string, protocol
 }
 
 export function createOriginalUndiciFetch({endpoint, requestLimits, responseLimits, physicalAcquisitionLimits,
-  transportTimeouts, registeredCredential}: {
+  transportTimeouts, registeredCredential, method = 'POST'}: {
   endpoint: string; requestLimits: RequestLimits; responseLimits: ResponseLimits; physicalAcquisitionLimits: unknown;
-  transportTimeouts?: unknown; registeredCredential?: unknown;
+  transportTimeouts?: unknown; registeredCredential?: unknown; method?: OriginalHttpMethod;
 }) {
+  if (method !== 'GET' && method !== 'POST' && method !== 'PUT' && method !== 'PATCH') {
+    throw issue('UndiciOriginalMethodUnavailable');
+  }
   const acquisition = fixedOriginalAcquisitionLimits(physicalAcquisitionLimits);
   const timeouts = fixedOriginalTransportTimeouts(transportTimeouts);
   const url = originalModelHttpEndpoint(endpoint, 'UndiciOriginalEndpointUnavailable', {allowHttp: true});
@@ -255,7 +259,7 @@ export function createOriginalUndiciFetch({endpoint, requestLimits, responseLimi
     throw issue('UndiciOriginalRequestNotPrepared');
   });
   const original: OriginalInstallation = {endpoint, origin: url.origin,
-    path: url.pathname, maxBytes, maxHeaderBytes, maxHeaders, limits, acquisition};
+    path: url.pathname, method, maxBytes, maxHeaderBytes, maxHeaders, limits, acquisition};
   if (timeouts !== undefined) original.timeouts = timeouts;
   if (credential !== undefined) original.credential = credential;
   installations.set(fetch, Object.freeze(original));
@@ -284,8 +288,10 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
     throw issue('UndiciOriginalDeadlineControllerUnavailable');
   }
   const limits = fixedInferResponseLimits(responseLimits);
-  if (input !== original.endpoint || init?.method !== 'POST' ||
-      typeof init.body !== 'string' || Buffer.byteLength(init.body) > original.maxBytes ||
+  const requestBody = init?.body;
+  const exactBody = original.method === 'GET' ? requestBody === undefined :
+    typeof requestBody === 'string' && Buffer.byteLength(requestBody) <= original.maxBytes;
+  if (input !== original.endpoint || init?.method !== original.method || !exactBody ||
       init.redirect !== 'error' || !(init.signal instanceof AbortSignal) ||
       !Array.isArray(init.headers) || init.headers.length > original.maxHeaders ||
       !sameResponseLimits(limits, original.limits)) {
@@ -440,7 +446,7 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
     : new Client(original.origin, {allowH2: false, pipelining: 0, connect,
       maxHeaderSize: limits.maxHeaderBytes, maxResponseSize: limits.maxBytes,
       headersTimeout: original.timeouts.headersMs, bodyTimeout: original.timeouts.bodyMs} as Client.Options);
-  let request: object | undefined = Object.freeze({path: original.path, method: 'POST',
+  let request: object | undefined = Object.freeze({path: original.path, method: original.method,
     headers: credentialIndex === undefined ? Object.freeze(headers) : headers, body: init.body, signal: init.signal,
     highWaterMark: limits.maxChunkBytes, idempotent: false});
   if (credentialIndex === undefined) headers = undefined;
@@ -557,6 +563,38 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
     : withOriginalCallDeadline(physical, controller!, original.timeouts.callMs);
 }
 
+// The adopted Model supplies its own credential loan and a transport selected
+// for the same endpoint. This port only translates the original HTTP request.
+export function bindOriginalUndiciRequestPort(fetch: unknown, endpoint: string,
+  responseLimits: ResponseLimits, controller: AbortController,
+  borrowHeader: () => readonly [string, string]) {
+  return async (method: string, path: string, names: string[], values: string[], body: string) => {
+    const headers = names.map((name, index) => [name, values[index]]);
+    headers.push([...borrowHeader()]);
+    const transport = prepareOriginalUndiciFetch(fetch, new URL(path, endpoint).href,
+      {method, body, redirect: 'error', signal: controller.signal, headers}, responseLimits, controller);
+    if (transport === undefined) throw issue('UndiciOriginalRequestNotPrepared');
+    return transport;
+  };
+}
+
+// The installed physical connector supplies its own credential resolution.
+// MoonBit checks original use authority after this port returns the transport.
+export function bindOriginalUndiciCredentialPort(fetch: unknown, responseLimits: ResponseLimits,
+  controller: AbortController, borrowHeader: (selection: string, expiresAtMs: number) =>
+    Promise<readonly [string, string]>) {
+  return async (url: string, selection: string, expiresAtMs: number, method: string,
+    names: string[], values: string[], body: string) => {
+    const headers = names.map((name, index) => [name, values[index]]);
+    headers.push([...(await borrowHeader(selection, expiresAtMs))]);
+    const transport = prepareOriginalUndiciFetch(fetch, url,
+      {method, body: method === 'GET' ? undefined : body, redirect: 'error', signal: controller.signal, headers},
+      responseLimits, controller);
+    if (transport === undefined) throw issue('UndiciOriginalRequestNotPrepared');
+    return transport;
+  };
+}
+
 // Only the explicitly configured physical Call allocates these controls. The
 // normal factory adds their Common quote to its original per-Task Model demand
 // before Plan/Scope admission. This wraps the SAME transport and controller;
@@ -602,6 +640,9 @@ function originalHeadersView(originalHeaders: Dispatcher.ResponseData['headers']
   return Object.freeze({get(name: string) {
     const value = originalHeaders[name.toLowerCase()];
     return value === undefined ? null : Array.isArray(value) ? value.join(', ') : value;
+  }, raw(name: string) {
+    const value = originalHeaders[name.toLowerCase()];
+    return value === undefined ? [] : Array.isArray(value) ? value : [value];
   }});
 }
 

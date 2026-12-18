@@ -1,0 +1,503 @@
+///|
+pub(all) suberror SalesforceEffectPublicationIssue {
+  InvalidSalesforceEffectPublication
+  ForeignSalesforceEffectPublication
+  SalesforceEffectPublicationCapacity
+  SalesforceEffectEvidence(InstalledSalesforceIssue)
+  SalesforceEffectMapping(@catalog.ExecutionMappingIssue)
+}
+
+///|
+/// Checked declaration and mappings restored from the adopted publication.
+/// This value carries no credential, authorization or right to dispatch.
+pub struct SalesforceEffectPublication {
+  declaration : InstalledSalesforceDeclaration
+  environment_cid : String
+  mappings : Array[@catalog.ExecutionMapping]
+}
+
+///|
+pub fn SalesforceEffectPublication::environment_cid(self : Self) -> String {
+  self.environment_cid
+}
+
+///|
+pub fn SalesforceEffectPublication::mapping(
+  self : Self,
+  reference : String,
+  cid : String,
+) -> @catalog.ExecutionMapping? {
+  self.mappings
+  .iter()
+  .find_first(mapping => {
+    mapping.mapping_ref == reference && mapping.mapping_cid == cid
+  })
+}
+
+///|
+/// The Program has already admitted its Check Environment. Prove that the
+/// reconstructed Catalog and Mappings are members of that same environment.
+pub fn SalesforceEffectPublication::matches_environment(
+  self : Self,
+  environment : @environment.WireEnvironment,
+) -> Bool {
+  @environment.cid(environment) == self.environment_cid &&
+  effect_environment_contains(
+    environment,
+    @environment.ConnectorCatalogs,
+    self.declaration.declaration.catalog,
+  ) &&
+  self.mappings.all(mapping => {
+    effect_environment_contains(
+      environment,
+      @environment.MappingContracts,
+      mapping.body,
+    )
+  })
+}
+
+///|
+fn effect_environment_contains(
+  environment : @environment.WireEnvironment,
+  section : @environment.Section,
+  body : String,
+) -> Bool {
+  guard @sha.text_hex(body) is Ok(digest) else { return false }
+  let cid = "sha256:" + digest
+  for index in 0..<@environment.member_count(environment, section) {
+    if @environment.member_at(environment, section, index) is Some(entry) &&
+      @environment.member_cid(entry) == cid {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn[A] require_effect_publication(
+  result : Result[A, @decode.Issue],
+) -> A raise SalesforceEffectPublicationIssue {
+  result.unwrap_or_else(() => raise InvalidSalesforceEffectPublication)
+}
+
+///|
+fn effect_publication_text(
+  fields : @decode.ObjectView,
+  field : String,
+) -> String raise SalesforceEffectPublicationIssue {
+  let value = require_effect_publication(
+    @decode.required(fields, field).bind(@decode.text),
+  )
+  guard !value.is_empty() else { raise InvalidSalesforceEffectPublication }
+  value
+}
+
+///|
+fn effect_publication_integer(
+  cursor : @decode.Cursor,
+) -> Int32 raise SalesforceEffectPublicationIssue {
+  let value = require_effect_publication(@decode.safe_integer(cursor))
+  guard value >= 0L && value <= 2147483647L else {
+    raise InvalidSalesforceEffectPublication
+  }
+  value.to_int()
+}
+
+///|
+fn effect_publication_texts(
+  cursor : @decode.Cursor,
+) -> Array[String] raise SalesforceEffectPublicationIssue {
+  require_effect_publication(@decode.elements(cursor)).map(value => {
+    require_effect_publication(@decode.text(value))
+  })
+}
+
+///|
+fn effect_publication_optional_text(
+  cursor : @decode.Cursor,
+) -> String? raise SalesforceEffectPublicationIssue {
+  if @decode.is_null(cursor) {
+    None
+  } else {
+    Some(require_effect_publication(@decode.text(cursor)))
+  }
+}
+
+///|
+fn effect_publication_binding(
+  cursor : @decode.Cursor,
+) -> @catalog.CatalogObservationBinding raise SalesforceEffectPublicationIssue {
+  let fields = require_effect_publication(
+    @decode.closed_object(cursor, [
+      "namespace_id", "principal", "environment", "connection_revision", "org_id",
+      "site_key", "site_generation", "connector_registration", "connector_revision",
+      "resource_origin", "run_invocation_cid", "dispatch_request_cid", "sync_occurrence",
+    ]),
+  )
+  {
+    namespace_id: effect_publication_text(fields, "namespace_id"),
+    principal: effect_publication_text(fields, "principal"),
+    environment: effect_publication_text(fields, "environment"),
+    connection_revision: effect_publication_text(fields, "connection_revision"),
+    org_id: effect_publication_text(fields, "org_id"),
+    site_key: effect_publication_text(fields, "site_key"),
+    site_generation: effect_publication_integer(
+      require_effect_publication(@decode.required(fields, "site_generation")),
+    ),
+    connector_registration: effect_publication_text(
+      fields, "connector_registration",
+    ),
+    connector_revision: effect_publication_text(fields, "connector_revision"),
+    resource_origin: effect_publication_text(fields, "resource_origin"),
+    run_invocation_cid: effect_publication_text(fields, "run_invocation_cid"),
+    dispatch_request_cid: effect_publication_text(
+      fields, "dispatch_request_cid",
+    ),
+    sync_occurrence: effect_publication_text(fields, "sync_occurrence"),
+  }
+}
+
+///|
+fn effect_publication_write(
+  cursor : @decode.Cursor,
+) -> (String, @catalog.ExecutionWrite) raise SalesforceEffectPublicationIssue {
+  let fields = require_effect_publication(
+    @decode.closed_object(cursor, [
+      "resource", "kind", "fields", "key", "sources",
+    ]),
+  )
+  let resource = effect_publication_text(fields, "resource")
+  let kind = effect_publication_text(fields, "kind")
+  let key = @decode.lookup(fields, "key")
+  let fields_wire = @decode.lookup(fields, "fields")
+  let sources = @decode.lookup(fields, "sources")
+  let write : @catalog.ExecutionWrite = match
+    (kind, fields_wire, key, sources) {
+    ("update", Some(wire), None, None) =>
+      UpdateById(effect_publication_texts(wire))
+    ("upsert", Some(wire), Some(key), None) =>
+      UpsertByExternalId(
+        require_effect_publication(@decode.text(key)),
+        effect_publication_texts(wire),
+      )
+    ("createFromResult", None, None, Some(wire)) =>
+      CreateFromResult(
+        require_effect_publication(@decode.elements(wire)).map(cursor => {
+          let source = require_effect_publication(
+            @decode.closed_object(cursor, ["target", "field", "nullBehavior"]),
+          )
+          {
+            target: effect_publication_text(source, "target"),
+            source: effect_publication_text(source, "field"),
+            null_behavior: effect_publication_text(source, "nullBehavior"),
+          }
+        }),
+      )
+    _ => raise InvalidSalesforceEffectPublication
+  }
+  let field_count = match write {
+    @catalog.CreateFromResult(sources) => sources.length()
+    @catalog.UpdateById(fields)
+    | @catalog.UpsertByExternalId(_, fields)
+    | @catalog.CreatePayload(fields) => fields.length()
+  }
+  guard field_count >= 1 && field_count <= 100 else {
+    raise InvalidSalesforceEffectPublication
+  }
+  (resource, write)
+}
+
+///|
+fn restore_effect_publication_declaration(
+  site : InstalledSalesforceSite,
+  source : @decode.Cursor,
+  connector_id : String,
+  resources : Array[String],
+  declaration_limits : @catalog.DeclarationLimits,
+  fund : (@execution.ExecutionCapacity) -> Bool,
+) -> (InstalledSalesforceDeclaration, Array[Int32], Int32) raise SalesforceEffectPublicationIssue {
+  let fields = require_effect_publication(
+    @decode.closed_object(source, [
+      "binding", "catalog_cid", "complete", "connector_id", "evidence", "observation_cid",
+      "resource_states", "resources", "version",
+    ]),
+  )
+  guard effect_publication_text(fields, "version") ==
+    "actql-salesforce-publication/0.1" &&
+    require_effect_publication(
+      @decode.required(fields, "complete").bind(@decode.boolean),
+    ) ==
+    false &&
+    effect_publication_text(fields, "connector_id") == connector_id &&
+    effect_publication_texts(
+      require_effect_publication(@decode.required(fields, "resources")),
+    ) ==
+    resources else {
+    raise ForeignSalesforceEffectPublication
+  }
+  let binding = effect_publication_binding(
+    require_effect_publication(@decode.required(fields, "binding")),
+  )
+  guard site_binding_matches(site, binding) else {
+    raise ForeignSalesforceEffectPublication
+  }
+  let evidence = require_effect_publication(
+    @decode.required(fields, "evidence").bind(cursor => {
+      @decode.closed_object(cursor, [
+        "version", "names", "outcomes", "describeBodyBase64", "describeUseCids",
+        "describeResponseSha256", "describeLimits", "maxObservationBytes", "observationJson",
+      ])
+    }),
+  )
+  guard effect_publication_text(evidence, "version") ==
+    "actql-salesforce-named-evidence/0.1" &&
+    effect_publication_texts(
+      require_effect_publication(@decode.required(evidence, "names")),
+    ) ==
+    resources else {
+    raise ForeignSalesforceEffectPublication
+  }
+  let outcomes = require_effect_publication(
+    @decode.required(evidence, "outcomes").bind(@decode.elements),
+  ).map(effect_publication_integer)
+  let uses = require_effect_publication(
+    @decode.required(evidence, "describeUseCids").bind(@decode.elements),
+  ).map(effect_publication_optional_text)
+  let digests = require_effect_publication(
+    @decode.required(evidence, "describeResponseSha256").bind(@decode.elements),
+  ).map(effect_publication_optional_text)
+  let encoded_bodies = require_effect_publication(
+    @decode.required(evidence, "describeBodyBase64").bind(@decode.elements),
+  ).map(effect_publication_optional_text)
+  let limits = require_effect_publication(
+    @decode.required(evidence, "describeLimits").bind(cursor => {
+      @decode.closed_object(cursor, [
+        "maxBytes", "maxNodes", "maxDepth", "maxFields", "maxNameUnits",
+      ])
+    }),
+  )
+  let limit = field => {
+    effect_publication_integer(
+      require_effect_publication(@decode.required(limits, field)),
+    )
+  }
+  let describe_limits : @catalog.DescribeLimits = {
+    max_bytes: limit("maxBytes"),
+    max_nodes: limit("maxNodes"),
+    max_depth: limit("maxDepth"),
+    max_fields: limit("maxFields"),
+    max_name_units: limit("maxNameUnits"),
+  }
+  let observation_wire = effect_publication_text(evidence, "observationJson")
+  let maximum = effect_publication_integer(
+    require_effect_publication(
+      @decode.required(evidence, "maxObservationBytes"),
+    ),
+  )
+  guard @scalar.utf8_length_within(observation_wire, maximum)
+    is Some(observation_bytes) else {
+    raise InvalidSalesforceEffectPublication
+  }
+  let name_lengths = resources.map(name => name.length())
+  let binding_units = observation_wire.length() +
+    site.namespace_id.length() +
+    site.principal.length() +
+    site.environment.length() +
+    site.connection_revision.length() +
+    site.org_id.length() +
+    site.site_key.length() +
+    site.resource_origin.length()
+  guard initialization_observation_construction_capacity(
+      encoded_bodies,
+      observation_wire.length(),
+      name_lengths,
+      binding_units,
+      connector_id.length(),
+      connector_revision.length(),
+      describe_limits,
+      observation_bytes,
+      declaration_limits,
+    )
+    is Some(quote) &&
+    fund(quote) else {
+    raise SalesforceEffectPublicationCapacity
+  }
+  let bodies = encoded_bodies.map(encoded => {
+    match encoded {
+      None => None
+      Some(value) => {
+        let body = @base64.decode(value[:]) catch {
+          _ => raise InvalidSalesforceEffectPublication
+        }
+        Some(body)
+      }
+    }
+  })
+  let observation = match
+    @catalog.recover_named_catalog_observation(
+      observation_wire, resources, bodies, outcomes, binding, uses, digests, describe_limits,
+      observation_bytes,
+    ) {
+    Ok(value) => value
+    Err(issue) => raise SalesforceEffectEvidence(Recovery(issue))
+  }
+  guard observation.cid == effect_publication_text(fields, "observation_cid") else {
+    raise ForeignSalesforceEffectPublication
+  }
+  guard initialization_declaration_construction_capacity(
+      @catalog.catalog_observation_construction_dimensions(observation),
+      observation_wire.length(),
+      name_lengths,
+      binding_units,
+      connector_id.length(),
+      connector_revision.length(),
+      describe_limits,
+      observation_bytes,
+      declaration_limits,
+    )
+    is Some(quote) &&
+    fund(quote) else {
+    raise SalesforceEffectPublicationCapacity
+  }
+  match
+    restore_installed_salesforce_declaration(
+      site,
+      observation,
+      connector_id,
+      effect_publication_text(fields, "catalog_cid"),
+      declaration_limits,
+    ) {
+    Ok(value) =>
+      (
+        value,
+        bodies.map(body => body.map(Bytes::length).unwrap_or(0)),
+        describe_limits.max_fields,
+      )
+    Err(issue) => raise SalesforceEffectEvidence(issue)
+  }
+}
+
+///|
+/// Restore the existing 0.1 publication against the installed Site and the
+/// profile's authored writes. The unchanged Catalog and Mapping owners
+/// reconstruct the checked facts from retained evidence, without provider I/O.
+pub fn restore_salesforce_effect_publication(
+  site : InstalledSalesforceSite,
+  profile : @decode.Cursor,
+  publication : @decode.Cursor,
+  expected_environment : String,
+  declaration_limits : @catalog.DeclarationLimits,
+  mapping_limits : @catalog.DeclarationLimits,
+  fund : (@execution.ExecutionCapacity) -> Bool,
+) -> SalesforceEffectPublication raise SalesforceEffectPublicationIssue {
+  let selected = require_effect_publication(
+    open_salesforce_effect_profile(profile),
+  )
+  let record = require_effect_publication(
+    @decode.closed_object(publication, [
+      "environment_cid", "mappings", "source", "version",
+    ]),
+  )
+  let environment_cid = effect_publication_text(record, "environment_cid")
+  guard effect_publication_text(selected, "version") ==
+    "actql-installed-salesforce-effect/0.1" &&
+    effect_publication_text(record, "version") ==
+    "actql-salesforce-effect-publication/0.1" &&
+    @publication.valid_contract_cid(environment_cid) &&
+    environment_cid == expected_environment else {
+    raise ForeignSalesforceEffectPublication
+  }
+  let writes = require_effect_publication(
+    @decode.required(selected, "writes").bind(@decode.elements),
+  )
+  let entries = require_effect_publication(
+    @decode.required(record, "mappings").bind(@decode.elements),
+  )
+  guard !writes.is_empty() &&
+    writes.length() <= 16 &&
+    entries.length() == writes.length() else {
+    raise InvalidSalesforceEffectPublication
+  }
+  let requests = writes.map(effect_publication_write)
+  let resources : Array[String] = []
+  for index, request in requests {
+    guard !requests[0:index].contains(request) else {
+      raise InvalidSalesforceEffectPublication
+    }
+    if !resources.contains(request.0) {
+      resources.push(request.0)
+    }
+  }
+  let connector_id = effect_publication_text(selected, "connectorId")
+  let (declaration, describe_bytes, max_fields) = restore_effect_publication_declaration(
+    site,
+    require_effect_publication(@decode.required(record, "source")),
+    connector_id,
+    resources,
+    declaration_limits,
+    fund,
+  )
+  let mappings = entries.mapi((index, cursor) => {
+    let entry = require_effect_publication(
+      @decode.closed_object(cursor, ["mapping_cid", "mapping_ref", "write"]),
+    )
+    let (resource, write) = requests[index]
+    guard effect_publication_write(
+        require_effect_publication(@decode.required(entry, "write")),
+      ) ==
+      (resource, write) else {
+      raise ForeignSalesforceEffectPublication
+    }
+    let (fields, sources, key) = match write {
+      @catalog.CreateFromResult(sources) => ([], sources, "")
+      @catalog.UpdateById(fields) => (fields, [], "")
+      @catalog.UpsertByExternalId(key, fields) => (fields, [], key)
+      @catalog.CreatePayload(fields) => (fields, [], "")
+    }
+    let source_units = sources
+      .iter()
+      .fold(init=0, (size, source) => {
+        size +
+        source.target.length() +
+        source.source.length() +
+        source.null_behavior.length()
+      })
+    let field_units = fields
+      .iter()
+      .fold(init=0, (size, field) => size + field.length())
+    guard resources.search(resource) is Some(resource_index) &&
+      execution_mapping_construction_capacity(
+        fields.length(),
+        field_units,
+        sources.length(),
+        source_units,
+        key.length(),
+        resource.length(),
+        connector_id.length(),
+        connector_revision.length(),
+        describe_bytes[resource_index],
+        max_fields,
+        mapping_limits,
+      )
+      is Some(quote) &&
+      fund(quote) else {
+      raise SalesforceEffectPublicationCapacity
+    }
+    let mapping = match
+      @catalog.prepare_execution_mapping(
+        declaration.declaration,
+        resource,
+        write,
+        mapping_limits,
+      ) {
+      Ok(value) => value
+      Err(issue) => raise SalesforceEffectMapping(issue)
+    }
+    guard mapping.mapping_cid == effect_publication_text(entry, "mapping_cid") &&
+      mapping.mapping_ref == effect_publication_text(entry, "mapping_ref") else {
+      raise ForeignSalesforceEffectPublication
+    }
+    mapping
+  })
+  { declaration, environment_cid, mappings, }
+}

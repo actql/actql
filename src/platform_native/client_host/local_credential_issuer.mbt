@@ -303,6 +303,32 @@ fn NativeLocalHostConnection::acquire_credential_issuer_with_read(
     Ok(value) => value
     Err(issue) => return Err(Adoption(issue))
   }
+  self
+  .read_credential_issuer_selection(file_name, principal, connection)
+  .bind(pair => {
+    self.bind_selected_credential_issuer(
+      crypto,
+      pair.0,
+      pair.1,
+      principal,
+      connection,
+      scope,
+      operation_cid,
+      capture~,
+    )
+  })
+}
+
+///|
+fn NativeLocalHostConnection::read_credential_issuer_selection(
+  self : NativeLocalHostConnection,
+  file_name : String,
+  principal : String,
+  connection : String,
+) -> Result[
+  (NativeLocalSelectedFile, NativeLocalCredentialIssuerSelection),
+  NativeLocalCredentialIssuerIssue,
+] {
   guard self.session.settings.files
     .iter()
     .find_first(file => file.name == file_name)
@@ -320,6 +346,24 @@ fn NativeLocalHostConnection::acquire_credential_issuer_with_read(
   if !selection.enabled {
     return Err(Disabled)
   }
+  Ok((file, selection))
+}
+
+///|
+fn NativeLocalHostConnection::bind_selected_credential_issuer(
+  self : NativeLocalHostConnection,
+  crypto : @crypto.Library,
+  file : NativeLocalSelectedFile,
+  selection : NativeLocalCredentialIssuerSelection,
+  principal : String,
+  connection : String,
+  scope : String,
+  operation_cid : String,
+  capture~ : NativeLocalJournalCapture? = None,
+) -> Result[
+  NativeLocalCredentialIssuerBinding,
+  NativeLocalCredentialIssuerIssue,
+] {
   let authorization = match
     @authorization.bind_dispatch_authorization(
       self.session.configuration,

@@ -74,6 +74,8 @@ pub fn http_status_succeeded(Int32) -> Bool
 
 pub fn http_transfer_sizes_are_complete(Int32, Int64, Int64, Int64) -> Bool
 
+pub async fn[Cause] observe_http_body(async (Int32) -> Result[Bytes?, Cause] noraise, Int32, Int32, Int32, fixed_chunks? : Bool) -> HttpBodyObservation[Cause] noraise
+
 pub fn reserved_credential_header(String) -> Bool
 
 pub fn rest_check_success_fields(@decode_core.ObjectView, String, String) -> Result[Unit, RestPageIssue]
@@ -207,6 +209,19 @@ pub(all) enum HttpAcquisitionEnd {
   NotStarted
   Stopped
   Unknown
+}
+
+pub(all) struct HttpBodyObservation[Cause] {
+  received_body_bytes : Int64
+  result : Result[Bytes, HttpBodyReadIssue[Cause]]
+}
+
+pub(all) enum HttpBodyReadIssue[Cause] {
+  InvalidBodyReadBounds
+  BodyByteLimit
+  BodyReadLimit
+  InvalidBodyRead
+  BodyTransport(Cause)
 }
 
 pub(all) enum HttpCompletion {
@@ -438,5 +453,7 @@ pub(all) enum WriteHttpObservation[Response, Issue] {
 
 // Type aliases
 pub type Http[Cause] = async (Request, Int32) -> Result[Receipt, Cause] noraise
+
+pub type HttpBodyRead[Cause] = async (Int32) -> Result[Bytes?, Cause] noraise
 
 // Traits
