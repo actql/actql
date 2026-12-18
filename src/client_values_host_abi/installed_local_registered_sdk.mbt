@@ -180,14 +180,9 @@ fn InstalledRegisteredSdk::bind_model_port(
         Ok(
           Some({
             wire_bytes: bytes.to_int64(),
-            invoke: async fn(use_cid, timeouts, ca, authorize) noraise {
+            invoke: async fn(use_cid, policy, ca, authorize) noraise {
               installed_registered_sdk_observation(
-                attempt,
-                use_cid,
-                timeouts,
-                selected.timeouts,
-                ca,
-                authorize,
+                attempt, use_cid, policy, ca, authorize,
               )
             },
             cancel: () => attempt.cancel(),
@@ -212,28 +207,19 @@ async fn installed_registered_sdk_observation(
   attempt : InstalledRegisteredSdkAttempt,
   use_cid : String,
   policy : @installed_host.NativeModelCooperativeHttpPolicy,
-  configured : (Int32, Int32, Int32, Int32),
   ca : Bytes,
   authorize : () -> Bool,
 ) -> @installed_host.NativeModelCooperativeHttpObservation noraise {
   let mut authorized = false
-  let (connect, headers, body, call) = configured
-  let call = Int32::min(call, policy.operation_timeout_ms)
+  let operation = policy.operation_timeout_ms
   let observed = attempt
-    .invoke(
-      ca,
-      Int32::min(connect, policy.connect_timeout_ms),
-      Int32::min(headers, call),
-      Int32::min(body, call),
-      call,
-      () => {
-        let allowed = authorize()
-        if allowed {
-          authorized = true
-        }
-        allowed
-      },
-    )
+    .invoke(ca, policy.connect_timeout_ms, operation, operation, operation, () => {
+      let allowed = authorize()
+      if allowed {
+        authorized = true
+      }
+      allowed
+    })
     .wait() catch {
       _ =>
         return {
@@ -283,7 +269,6 @@ pub struct InstalledRegisteredSdkSelection {
   task : @environment.NormalizedPublicModelTask
   sdk : @environment.ModelResponseProfileSDK
   build_artifact : String
-  timeouts : (Int32, Int32, Int32, Int32)
 }
 
 ///|
@@ -459,8 +444,7 @@ pub fn InstalledRegisteredSdk::select_model_in_original_read(
     guard descriptor is Object(registry) &&
       registry.get("providerId") == Some(Json::string(provider)) &&
       registry.get("routes") is Some(Array(routes)) &&
-      registry.get("transportTimeouts").bind(registered_sdk_timeouts)
-      is Some(timeouts) &&
+      registry.get("transportTimeouts").bind(registered_sdk_timeouts) is Some(_) &&
       registry.get("defaultSelector") is Some(String(default_alias)) else {
       return Err(CustodyLost)
     }
@@ -536,7 +520,6 @@ pub fn InstalledRegisteredSdk::select_model_in_original_read(
       task: normalized,
       sdk: { package_name, version, interface: "v4", lock_artifact_cid, },
       build_artifact,
-      timeouts,
     })
   })
 }

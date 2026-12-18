@@ -2907,7 +2907,6 @@ pub struct InstalledRegisteredSdkSelection {
   task : @check_environment.NormalizedPublicModelTask
   sdk : @check_environment.ModelResponseProfileSDK
   build_artifact : String
-  timeouts : (Int32, Int32, Int32, Int32)
 }
 
 type JsTaskKeys
