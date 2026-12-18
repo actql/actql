@@ -155,9 +155,8 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
     .return_business_to_original_read()
     .map(_ => retain(BusinessEntered(false)))
     .map_err(issue => refuse(BusinessReturn(issue)))
-  if returned is Ok(_) && stopped.val is Some(start) {
-    // The failed Run is available for later observation. This invocation
-    // still returns the original Work refusal, as Source publication does.
+  if returned is Ok(_) &&
+    stopped.val is Some(start) &&
     self.retain_original_work_failure_in_original_read(
       start,
       publisher,
@@ -165,7 +164,8 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       compiled,
       now(),
     )
-    |> ignore
+    is Ok(confirmed) {
+    return Ok(confirmed)
   }
   match saved.bind(value => returned.map(_ => value)) {
     Ok(Some((pending, terminal, evidence_entries))) =>
