@@ -246,6 +246,27 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_origi
 }
 
 ///|
+/// Authorize an ordinary CLI Model with its selected Whole File installation.
+pub fn NativeLocalJournalCapture::declared_file_model_approval_in_original_read(
+  self : Self,
+  settings : LocalHostSettings,
+  original : NativeLocalModelAuthorizationOriginal,
+  environment : @checked.CheckEnvironment,
+  source : NativeLocalDeclaredFileSourceOriginal,
+) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
+  guard settings.source_file == Some(source.name) &&
+    self.declared_file_source_current(source) else {
+    return Err(ModelAuthorizationSourceBindingRequired)
+  }
+  self.model_approval_on_selected_configuration(
+    settings,
+    original,
+    environment,
+    Some(source.body),
+  )
+}
+
+///|
 fn NativeLocalJournalCapture::model_approval_on_selected_configuration(
   self : Self,
   settings : LocalHostSettings,

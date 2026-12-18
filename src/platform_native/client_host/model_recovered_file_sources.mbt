@@ -33,19 +33,28 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   provider : (@execution.GeneratedSequence, @execution.GeneratedSequence?) -> @compute_local.ManagedProvider,
   retain_reads : (NativeLocalModelReadOwnership) -> Unit,
   retain_managed : (@local.ClientInstalledManagedRun) -> Unit,
+  declared_source~ : NativeLocalDeclaredFileSourceOriginal? = None,
 ) -> Result[
   @local.ClientInstalledManagedRun,
   NativeInstalledWholeModelResumeIssue,
 ] {
   let (principal, _) = request.subjects
   let operation = request.operation
-  journal
-  .adopted_sdk_source_in_original_read()
-  .map_err(issue => WholeModelAdoption(issue))
-  .bind(installation => {
-    guard installation is Some((DeclaredFile(source), _)) else {
-      return Err(WholeModelFile(RecoveredFileSelection))
-    }
+  let selected = match declared_source {
+    Some(source) => Ok(source)
+    None =>
+      journal
+      .adopted_sdk_source_in_original_read()
+      .map_err(issue => WholeModelAdoption(issue))
+      .bind(installation => {
+        match installation {
+          Some((DeclaredFile(source), _)) => Ok(source)
+          _ => Err(WholeModelFile(RecoveredFileSelection))
+        }
+      })
+  }
+  selected
+  .bind(source => {
     self
     .prepare_declarations(journal, source, principal, (retained, working) => {
       journal.fund_saved_result_read_metadata(retained, working)

@@ -159,9 +159,16 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           ) catch {
             ClientStop(message) => return Err(CommandApplication(message))
           }
-          capture.source_free_model_approval_in_original_read(
-            settings, authorization, environment,
-          )
+          match configuration.declared_file_source {
+            Some(source) =>
+              capture.declared_file_model_approval_in_original_read(
+                settings, authorization, environment, source,
+              )
+            None =>
+              capture.source_free_model_approval_in_original_read(
+                settings, authorization, environment,
+              )
+          }
         }
         approval.map_err(_ => {
           CommandApplication("LocalModelAuthorizationOriginalNotSelected")
@@ -189,6 +196,32 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       local_original_model_resume_issue,
       model_issue,
       operation_issue,
+      file_admission=Some((request, recovery, claim) => {
+        business.file
+        .admit_installed_whole_model_resume(
+          capture,
+          request,
+          recovery,
+          claim,
+          (prefix, suffix) => {
+            self.configured_native_model_provider(
+              business,
+              recovery.plan.graph,
+              recovery.plan.bounds,
+              0,
+              prefix,
+              suffix,
+            )
+          },
+          owner => business.model_run = Some({ owner, requirements: None, }),
+          managed => {
+            business.request_run = Some(managed)
+            business.request_parent = None
+          },
+          declared_source=configuration.declared_file_source,
+        )
+        .map_err(local_whole_model_resume_issue)
+      }),
     ),
   )
   let execution = match resumed {
@@ -199,33 +232,60 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   }
   let plan = execution.recovery.plan
   let definition = execution.recovery.original.definition
-  let publisher = host
-    .bind_original_run_publisher(
-      operation,
+  let publication = match
+    execution.prepare_publication(
+      host,
+      capture,
+      run_file,
+      selected.reference(),
+      installation.retention,
+      installation.result_payload_bytes,
+      claimant,
+      publisher => business.publication_publisher = Some(publisher),
+      sdk_policy=configuration.adopted_sdk().map(adopted => adopted.policy),
+    ) {
+    Ok(value) => value
+    Err(ResumePublisher(_)) => stop("LocalPublicationAuthorityUnavailable")
+    Err(ResumePublicationAuthoring) =>
+      stop("LocalValuesPublicationEvidenceUnavailable")
+    Err(ResumePublicationOccurrence(_)) => stop("LocalGenerationUnavailable")
+  }
+  let file = if business.file.model_recovery() is Some(_) {
+    guard business.model_run is Some(model) else {
+      stop("LocalOriginalModelPreparationUnavailable")
+    }
+    let (entry, generations) = self.prepare_selected_file_work_entry(
+      host,
+      capture,
       principal,
       connection,
-      selected.request(),
+      plan.materials.prepared,
+      plan.compiled,
       definition,
-      run_file,
-      store,
-      sdk_policy=configuration.adopted_sdk().map(adopted => adopted.policy),
+      selected.request(),
+      publication.publisher,
     )
-    .unwrap_or_else(() => stop("LocalPublicationAuthorityUnavailable"))
-  business.publication_publisher = Some(publisher)
-  let authoring = @run_host.prepared_client_authoring_context_evidence(
-    plan.materials.prepared,
-    plan.authoring,
-    65536,
-    8192,
-    64,
-  ).unwrap_or_else(() => stop("LocalValuesPublicationEvidenceUnavailable"))
-  let (publication_intent, occurrence) = publisher
-    .original_values_publication_intent(claimant, local_utc_now())
-    .unwrap_or_else(() => stop("LocalGenerationUnavailable"))
-
+    Some((entry, generations, model.owner))
+  } else {
+    None
+  }
   let driven = operation.with_original_business_async(
     async fn() noraise {
       business.active = true
+      if file is Some((entry, generations, reads)) {
+        return execution
+          .open_whole_file_work(
+            host,
+            business.file,
+            entry,
+            generations,
+            claimant,
+            reads,
+            installation.retention,
+            issue => self.retain_primary(CommandBusinessModel(issue)),
+          )
+          .map_err(local_file_open_failure_message)
+      }
       match
         execution.open_values_work(host, assets, () => @env.now().to_double(), opened => {
           match opened {
@@ -253,19 +313,8 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     Err(message) => stop(message)
   }
   business.active = false
-  let published = capture.publish_completed_original_model(
-    operation,
-    publisher,
-    selected.reference(),
-    { compiled: plan.compiled, definition, retention: installation.retention, },
+  let published = publication.publish(
     work,
-    execution.work,
-    plan.materials.compilation.infers,
-    result_policy,
-    installation.result_payload_bytes,
-    authoring,
-    publication_intent,
-    occurrence,
     stage => business.retain_original_values_publication_stage(stage, () => ()),
     issue => {
       self.retain_primary(CommandBusinessModel(issue))
@@ -276,6 +325,22 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   match published {
     Ok(saved) => saved.wire()
     Err(message) => stop(message)
+  }
+}
+
+///|
+fn local_whole_model_resume_issue(
+  issue : @local_host.NativeInstalledWholeModelResumeIssue,
+) -> LocalCommandPreparationIssue {
+  match issue {
+    WholeModelAdoption(cause) => CommandAdoption(cause)
+    WholeModelStore(cause) => CommandStoreOperation(cause)
+    WholeModelFile(RecoveredFileModel(RecoveredModelScopes(cause))) =>
+      CommandBusinessModelPlan(cause)
+    WholeModelFile(RecoveredFileModel(RecoveredModelModule(cause))) =>
+      CommandBusinessModelGraph(cause)
+    WholeModelFile(_) =>
+      CommandApplication("LocalOriginalModelFilePreparationUnavailable")
   }
 }
 

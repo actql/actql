@@ -1605,7 +1605,7 @@ pub struct NativeLocalFileRun {
   mut failure : NativeClientRelationFileWorkFailure?
   mut model_recovery : NativeRecoveredWholeModelFiles?
 }
-pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(Self, NativeLocalJournalCapture, NativeOriginalModelResumeRequest[Input], NativeOriginalModelHttpRecovery, NativeClaimedModelResume, (@execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun) -> Unit) -> Result[@client_local_host.ClientInstalledManagedRun, NativeInstalledWholeModelResumeIssue]
+pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(Self, NativeLocalJournalCapture, NativeOriginalModelResumeRequest[Input], NativeOriginalModelHttpRecovery, NativeClaimedModelResume, (@execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun) -> Unit, declared_source? : NativeLocalDeclaredFileSourceOriginal?) -> Result[@client_local_host.ClientInstalledManagedRun, NativeInstalledWholeModelResumeIssue]
 pub fn[Input, Providers] NativeLocalFileRun::admit_recovered_whole_model(Self, @client_local_host.ClientRequestPreparation[Input], Input, @run_publication_host.ClientRequestIdentity, @actql/actql/run_publication.PublicationContract, NativeSavedModelWorkPreparation[Providers], @client_local_host.ClientInstalledSequenceContracts, NativeClaimedModelResume, (@execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit) -> Result[@client_local_host.ClientInstalledManagedRun, NativeRecoveredWholeModelFileIssue]
 pub fn NativeLocalFileRun::cancel_unclaimed_entry(Self) -> Unit
 pub fn NativeLocalFileRun::close_after_execution(Self, @client_local_host.ClientInstalledManagedRun?, () -> Unit, before_entry? : () -> Bool) -> Bool
@@ -1835,6 +1835,7 @@ pub fn[Work, Issue] NativeLocalJournalCapture::claim_original_model_work(Self, N
 pub fn NativeLocalJournalCapture::close(Self) -> NativeLocalJournalCaptureReply
 pub fn NativeLocalJournalCapture::combined_cancellation_publication(Self, NativeClientSubmissionReference, String, String, Int64) -> Result[NativeClientCancellationPublication, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::configuration_in_original_read(Self) -> Result[@execution_authorization.AdmittedAccountConfiguration, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::declared_file_model_approval_in_original_read(Self, LocalHostSettings, NativeLocalModelAuthorizationOriginal, @program_check.CheckEnvironment, NativeLocalDeclaredFileSourceOriginal) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
 pub fn NativeLocalJournalCapture::declared_file_source_current(Self, NativeLocalDeclaredFileSourceOriginal) -> Bool
 pub fn NativeLocalJournalCapture::descriptor_cleanup_acknowledged(Self) -> Bool
 pub fn NativeLocalJournalCapture::finish_cancelled_local_values_in_original_read(Self, NativeLocalPublisherBinding, NativeClientSubmissionReference, @run_publication_host.ClientCompiledRun, model? : NativeClientMockModelWork?) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue]
@@ -2868,6 +2869,7 @@ pub struct NativeOriginalModelResumeExecution {
 }
 pub async fn NativeOriginalModelResumeExecution::open_values_work(Self, NativeLocalHostConnection, @run_publication_host.ClientLocalProductAssets, () -> Double, (Result[NativeClientValuesWork, NativeClientValuesWorkFailure]) -> Unit, yield_turn? : async () -> Bool noraise) -> Result[NativeCompletedOriginalModelWork, NativeClientValuesWorkFailure]? noraise
 pub async fn NativeOriginalModelResumeExecution::open_whole_file_work(Self, NativeLocalHostConnection, NativeLocalFileRun, NativeClientRelationFileWorkEntry, Array[String], String, NativeLocalModelReadOwnership, @actql/actql/run_publication.PublicationContract, (NativeClientMockModelIssue) -> Unit, yield_turn? : async () -> Bool noraise) -> Result[NativeCompletedOriginalModelWork, NativeClientSourceWorkIssue] noraise
+pub fn NativeOriginalModelResumeExecution::prepare_publication(Self, NativeLocalHostConnection, NativeLocalJournalCapture, String, NativeClientSubmissionReference, @actql/actql/run_publication.PublicationContract, Int64, String, (NativeLocalPublisherBinding) -> Unit, sdk_policy? : NativeLocalRunPolicyBinding?) -> Result[NativeResumedModelPublication, NativeResumedModelPublicationIssue]
 
 pub(all) enum NativeOriginalModelResumeIssue {
   ResumeJournal(NativeLocalAdoptionIssue)
@@ -2968,6 +2970,19 @@ pub(all) struct NativeRelationFileWholeSource {
   selection : @row_source.NativeRelationFileSelection
   limits : @row_source.NativeRelationFileLimits
   listing : @row_source.NativeRelationFileListingProvider?
+}
+
+pub struct NativeResumedModelPublication {
+  publisher : NativeLocalPublisherBinding
+  run : NativeLocalValuesRunDefinition
+  // private fields
+}
+pub fn[E] NativeResumedModelPublication::publish(Self, NativeCompletedOriginalModelWork, (NativeLocalValuesPublicationStage) -> Unit, (NativeClientMockModelIssue) -> E, (NativeLocalValuesExecutionPublicationIssue) -> E) -> Result[NativeClientSavedRunState, E]
+
+pub enum NativeResumedModelPublicationIssue {
+  ResumePublisher(NativeLocalPublisherBindingIssue)
+  ResumePublicationAuthoring
+  ResumePublicationOccurrence(NativeLocalPublisherBindingIssue)
 }
 
 pub(all) enum NativeSavedEffectApprovalCaptureIssue {

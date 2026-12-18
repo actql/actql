@@ -300,12 +300,14 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
         .map_err(issue => Submission(issue))
         .bind(resumed => {
           match resumed {
-            @installed_host.OriginalModelResumeReady(execution) => {
-              let plan = execution.recovery.plan
-              let saved = execution.recovery.original
+            @installed_host.OriginalModelResumeReady(execution) =>
               original
               .retain_model_publication(
-                host, selected, plan, saved, claimant, clock,
+                host,
+                journal,
+                selected.reference(),
+                execution,
+                claimant,
               )
               .bind(_ => {
                 original.prepare_scheduled_work(
@@ -314,7 +316,6 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
               })
               .map_err(issue => Submission(issue))
               .map(_ => resumed)
-            }
             @installed_host.OriginalModelResumeStopped(_) => Ok(resumed)
             @installed_host.OriginalModelResumeNotClaimed(reason) =>
               if reason is @host.ModelClaimNeedsObservation {

@@ -336,3 +336,123 @@ pub async fn NativeOriginalModelResumeExecution::open_whole_file_work(
   .map(_ => CompletedOriginalWholeModelFiles(file, generations))
   .map_err(failure => failure.issue())
 }
+
+///|
+pub enum NativeResumedModelPublicationIssue {
+  ResumePublisher(NativeLocalPublisherBindingIssue)
+  ResumePublicationAuthoring
+  ResumePublicationOccurrence(NativeLocalPublisherBindingIssue)
+}
+
+///|
+/// The original output and authority selected after an acknowledged claim.
+pub struct NativeResumedModelPublication {
+  publisher : NativeLocalPublisherBinding
+  run : NativeLocalValuesRunDefinition
+  priv journal : NativeLocalJournalCapture
+  priv operation : NativeLocalStoreOperation
+  priv reference : NativeClientSubmissionReference
+  priv model : NativeClientMockModelWork
+  priv graphs : Array[@host.ClientInferPlanGraph]
+  priv result_policy_cid : String
+  priv result_payload_bytes : Int64
+  priv authoring : @publication.RunEvidenceValue
+  priv intent : @native_publication.NativeRunPublicationIntent
+  priv occurrence : @native_publication.NativeRunPublicationOccurrence
+}
+
+///|
+pub fn NativeOriginalModelResumeExecution::prepare_publication(
+  self : Self,
+  host : NativeLocalHostConnection,
+  journal : NativeLocalJournalCapture,
+  installation_name : String,
+  reference : NativeClientSubmissionReference,
+  retention : @publication.PublicationContract,
+  result_payload_bytes : Int64,
+  attempt : String,
+  retain : (NativeLocalPublisherBinding) -> Unit,
+  sdk_policy~ : NativeLocalRunPolicyBinding? = None,
+) -> Result[NativeResumedModelPublication, NativeResumedModelPublicationIssue] {
+  let (principal, connection) = self.subjects
+  let plan = self.recovery.plan
+  let saved = self.recovery.original
+  host
+  .bind_original_run_publisher(
+    self.operation,
+    principal,
+    connection,
+    self.request,
+    saved.definition,
+    installation_name,
+    self.store,
+    sdk_policy~,
+  )
+  .map_err(issue => ResumePublisher(issue))
+  .bind(publisher => {
+    retain(publisher)
+    @host.prepared_client_authoring_context_evidence(
+      plan.materials.prepared,
+      plan.authoring,
+      65536,
+      8192,
+      64,
+    )
+    .map_err(_ => ResumePublicationAuthoring)
+    .bind(authoring => {
+      publisher
+      .original_values_publication_intent(attempt, (self.clock)())
+      .map_err(issue => ResumePublicationOccurrence(issue))
+      .map(pair => {
+        let (intent, occurrence) = pair
+        {
+          publisher,
+          journal,
+          reference,
+          run: {
+            compiled: plan.compiled,
+            definition: saved.definition,
+            retention,
+          },
+          operation: self.operation,
+          model: self.work,
+          graphs: plan.materials.compilation.infers,
+          result_policy_cid: @publication.captured_effect_dependency_body_cid(
+            saved.result_policy,
+          ),
+          result_payload_bytes,
+          authoring,
+          intent,
+          occurrence,
+        }
+      })
+    })
+  })
+}
+
+///|
+pub fn[E] NativeResumedModelPublication::publish(
+  self : Self,
+  work : NativeCompletedOriginalModelWork,
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
+  refuse_model : (NativeClientMockModelIssue) -> E,
+  refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
+) -> Result[NativeClientSavedRunState, E] {
+  self.journal.publish_completed_original_model(
+    self.operation,
+    self.publisher,
+    self.reference,
+    self.run,
+    work,
+    self.model,
+    self.graphs,
+    self.result_policy_cid,
+    self.result_payload_bytes,
+    self.authoring,
+    self.intent,
+    self.occurrence,
+    retain,
+    refuse_model,
+    refuse,
+  )
+}

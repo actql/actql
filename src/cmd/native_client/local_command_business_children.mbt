@@ -685,19 +685,47 @@ fn LocalCommandBusinessPreparation::prepare_file_work_entry(
   request : @run_host.ClientRequestIdentity,
   publisher : @local_host.NativeLocalPublisherBinding,
 ) -> (@local_host.NativeClientRelationFileWorkEntry, Array[String]) raise ClientStop {
-  guard self.original.business is Some(business) &&
+  guard self.file_source is Some(_) else {
+    stop("LocalBusinessOriginalUnavailable")
+  }
+  self.original.prepare_selected_file_work_entry(
+    self.host,
+    self.capture,
+    self.principal,
+    self.connection,
+    prepared,
+    compiled,
+    definition,
+    request,
+    publisher,
+  )
+}
+
+///|
+fn LocalCommandPreparationOriginal::prepare_selected_file_work_entry(
+  self : Self,
+  host : @local_host.NativeLocalHostConnection,
+  capture : @local_host.NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  prepared : @run_host.PreparedClientProgram,
+  compiled : @run_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  request : @run_host.ClientRequestIdentity,
+  publisher : @local_host.NativeLocalPublisherBinding,
+) -> (@local_host.NativeClientRelationFileWorkEntry, Array[String]) raise ClientStop {
+  guard self.business is Some(business) &&
     business.operation is Some(operation) &&
-    business.request_run is Some(managed) &&
-    self.file_source is Some(_) else {
+    business.request_run is Some(managed) else {
     stop("LocalBusinessOriginalUnavailable")
   }
   guard business.file.prepared_sources() is Some(sources) else {
     stop("LocalSourceReadCapacityUnavailable")
   }
-  let result = self.host.prepare_managed_file_work_entry(
+  let result = host.prepare_managed_file_work_entry(
     operation,
-    self.principal,
-    self.connection,
+    principal,
+    connection,
     request,
     prepared,
     compiled,
@@ -708,10 +736,10 @@ fn LocalCommandBusinessPreparation::prepare_file_work_entry(
     business.file,
     prepare_work => {
       try {
-        let backed = self.original.with_business_request(self.capture, () => {
+        let backed = self.with_business_request(capture, () => {
           let backed = prepare_work()
           if backed is Err(primary) {
-            self.original.retain_primary(CommandRetainedExecution(primary))
+            self.retain_primary(CommandRetainedExecution(primary))
           }
           backed
         })

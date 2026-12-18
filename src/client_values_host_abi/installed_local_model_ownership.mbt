@@ -10,7 +10,7 @@ priv struct InstalledLocalModelOwnership {
   mut reads : @installed_host.NativeLocalModelReadOwnership?
   mut issue : @installed_host.NativeClientMockModelIssue?
   mut ready : InstalledLocalModelDrive?
-  mut publication : InstalledLocalModelPublication?
+  mut publication : @installed_host.NativeResumedModelPublication?
 }
 
 ///|
