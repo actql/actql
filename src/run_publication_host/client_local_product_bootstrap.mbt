@@ -85,7 +85,7 @@ pub(all) struct ClientLocalProductSDKBootstrapOriginals {
   original : ClientLocalProductBootstrapOriginals
   profile : ClientLocalRunPolicyProfile
   read : @publication.LocalSDKResultReadSelection
-  file_read : String
+  file_read : String?
 }
 
 ///|
@@ -134,7 +134,7 @@ pub fn ClientLocalProductSDKBootstrapOriginals::source_files(
 ) -> Array[(String, Bytes)] {
   let roles = client_local_product_sdk_settings()
   let common = self.original.common
-  [
+  let files = [
     (roles.account, common.account),
     (roles.compute, @utf8.encode(self.original.compute)),
     (roles.environment, @utf8.encode(self.original.environment)),
@@ -149,9 +149,12 @@ pub fn ClientLocalProductSDKBootstrapOriginals::source_files(
       roles.sdk_read,
       @utf8.encode(@publication.local_sdk_result_read_selection_wire(self.read)),
     ),
-    (roles.file_read, @utf8.encode(self.file_read)),
-    (roles.store, common.store),
   ]
+  if self.file_read is Some(file_read) {
+    files.push((roles.file_read, @utf8.encode(file_read)))
+  }
+  files.push((roles.store, common.store))
+  files
 }
 
 ///|
@@ -655,13 +658,17 @@ fn product_sdk_bootstrap_originals(
     Ok(value) => value
     Err(_) => return Err(ConfigurationLimit)
   }
-  product_installed_read_original(
-    profile,
-    client_local_product_sdk_settings().compute,
-    Some(read),
-    "file",
-    "cli-file",
-  ).map(file_read => { original, profile, read, file_read, })
+  if scope is RequestedOriginal {
+    product_installed_read_original(
+      profile,
+      client_local_product_sdk_settings().compute,
+      Some(read),
+      "file",
+      "cli-file",
+    ).map(file_read => { original, profile, read, file_read: Some(file_read), })
+  } else {
+    Ok({ original, profile, read, file_read: None, })
+  }
 }
 
 ///|

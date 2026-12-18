@@ -135,6 +135,11 @@ fn verify_node_values_original_finite_policy(
     connection,
     ConfiguredHost,
   ).unwrap()
+  let names = installed_sdk.source_files().map(file => file.0)
+  assert_eq(names, [
+    "account.json", "compute.json", "environment.json", "result-policy.json", "retention-policy.json",
+    "retention.json", "run-policy-profile.json", "sdk-read.json", "store.json",
+  ])
   let (installed_store, installed_adoption) = install(
     installed_account, installed_bytes,
   )

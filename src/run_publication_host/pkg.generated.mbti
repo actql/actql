@@ -7290,7 +7290,7 @@ pub(all) struct ClientLocalProductSDKBootstrapOriginals {
   original : ClientLocalProductBootstrapOriginals
   profile : ClientLocalRunPolicyProfile
   read : @run_publication.LocalSDKResultReadSelection
-  file_read : String
+  file_read : String?
 }
 pub fn ClientLocalProductSDKBootstrapOriginals::source_files(Self) -> Array[(String, Bytes)]
 

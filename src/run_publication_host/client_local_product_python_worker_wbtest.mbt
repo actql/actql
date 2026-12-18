@@ -9,6 +9,7 @@ test "Python worker profile preserves its canonical Account and marked finite re
   let at = "2026-10-15T00:00:00.000Z"
   let old = client_local_product_bootstrap_originals(root, at).unwrap()
   let fresh = client_local_product_python_worker_bootstrap_originals(root, at).unwrap()
+  assert_false(fresh.source_files().any(file => file.0 == "file-read.json"))
   let wire = @utf8.decode(fresh.original.common.account)
   assert_eq(wire, python_worker_account_expected)
   assert_eq(
