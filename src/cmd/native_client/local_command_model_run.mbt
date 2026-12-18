@@ -200,36 +200,14 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
       )
     }
     let quantities = native_model_plan_quantities(model.graphs)
-    let scopes = if count == 1 {
-      [
-        self.original.require_model_plan(
-          @local_values.prepare_request_model_read_scope(
-            parent,
-            input,
-            plan,
-            quantity_limits=Some(quantities),
-          ),
-        ),
-      ]
-    } else {
-      self.original.require_model_plan(
-        @local_values.prepare_request_models_read_scopes(
-          parent,
-          input,
-          plan,
-          quantity_limits=Some(quantities),
-        ),
-      )
-    }
-    // Publish the Scope to cleanup before returning the input or switching
-    // from Request preparation to the managed Run.
-    business.model_run = Some({
-      owner: @local_host.native_local_model_read_ownership(
-        compiled,
-        definition,
-        model.graphs,
-        scopes,
+    let owner = self.original.require_model_plan(
+      @local_host.prepare_original_model_read_ownership(
+        parent, input, plan, compiled, definition, model.graphs, quantities,
       ),
+    )
+    // Retain the original Read owner before returning the Request body.
+    business.model_run = Some({
+      owner,
       requirements,
       whole_inputs: None,
     })
@@ -254,14 +232,7 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
       Err(_) => stop("LocalRequestBodyReturnPending")
       Ok(_) => business.request_body = None
     }
-    let run = self.original.require_model_plan(
-      @local_values.begin_request_model_managed_run(
-        parent,
-        request,
-        scopes[0],
-        scopes=if count == 1 { None } else { Some(scopes) },
-      ),
-    )
+    let run = self.original.require_model_plan(owner.begin_managed_run(parent, request))
     business.request_run = Some(run)
     business.request_parent = None
     business.request_initial = None

@@ -59,26 +59,30 @@ fn[T] LocalCommandBusinessPreparation::with_model_driver_read(
     }
     stop("LocalBusinessScopeUnavailable")
   }
-  let returned = operation.return_business_to_original_read()
-  if trace_dependency && returned is Err(issue) {
+  let observed = operation.with_original_model_step_read(
+    _ => {
+      let result = Ok(step()) catch { ClientStop(message) => Err(message) }
+      if result is Err(message) {
+        self.original.retain_primary(CommandApplication(message))
+      }
+      result
+    },
+    _ => {
+      business.active = false
+      Ok(())
+    },
+    () => business.active = true,
+  )
+  if trace_dependency && observed is Err(issue) {
     native_model_dependency_read_failure(
       13,
       10 + native_dependency_phase_reason(issue),
     )
   }
-  command_preparation_result(
-    returned.map_err(issue => CommandStoreOperation(issue)),
+  let (result, entered) = command_preparation_result(
+    observed.map_err(issue => CommandStoreOperation(issue)),
     stage=Some("model-step-read"),
   )
-  business.active = false
-  let result = Ok(step()) catch { ClientStop(message) => Err(message) }
-  if result is Err(message) {
-    self.original.retain_primary(CommandApplication(message))
-  }
-  // Retain attempted entry before the fallible operation. The receiver owns
-  // an interrupted return even when no business phase was restored.
-  business.active = true
-  let entered = operation.enter_business_from_original_read()
   if trace_dependency && entered is Err(issue) {
     native_model_dependency_read_failure(
       13,

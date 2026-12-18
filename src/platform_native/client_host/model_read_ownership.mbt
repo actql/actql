@@ -155,3 +155,39 @@ pub fn NativeLocalModelReadOwnership::scheduled_driver(
     driver(task, operations)
   }
 }
+
+///|
+/// Open the Model Read scopes under the same checked Request and keep the
+/// single and grouped cases on their original admission methods.
+pub fn[Input] prepare_original_model_read_ownership(
+  parent : @local.ClientRequestPreparation[Input],
+  input : Input,
+  plan : @local.ClientInstalledManagedModelPlan,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  graphs : Array[@host.ClientInferPlanGraph],
+  quantities : @resources.QuantityAmounts,
+) -> Result[NativeLocalModelReadOwnership, @local.ClientInstalledManagedRunIssue] {
+  let scopes = if graphs.length() == 1 {
+    @local.prepare_request_model_read_scope(parent, input, plan, quantity_limits=Some(quantities))
+    .map(scope => [scope])
+  } else {
+    @local.prepare_request_models_read_scopes(parent, input, plan, quantity_limits=Some(quantities))
+  }
+  scopes.map(scopes => native_local_model_read_ownership(compiled, definition, graphs, scopes))
+}
+
+///|
+pub fn[Input] NativeLocalModelReadOwnership::begin_managed_run(
+  self : Self,
+  parent : @local.ClientRequestPreparation[Input],
+  request : @host.ClientRequestIdentity,
+) -> Result[@local.ClientInstalledManagedRun, @local.ClientInstalledManagedRunIssue] {
+  guard self.scopes.get(0) is Some(first) else { return Err(ForeignOriginal) }
+  @local.begin_request_model_managed_run(
+    parent,
+    request,
+    first,
+    scopes=if self.scopes.length() == 1 { None } else { Some(self.scopes) },
+  )
+}

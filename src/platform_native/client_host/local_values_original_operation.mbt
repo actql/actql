@@ -489,12 +489,12 @@ pub async fn NativeLocalHostConnection::open_original_values_work(
   resumed_model~ : (NativeClaimedModelResume, String, () -> String)? = None,
   schedule_clock~ : () -> Double = () => 0.0,
   yield_turn~ : async () -> Bool noraise = () => true,
+  retain_opened~ : ((Result[NativeClientValuesWork, NativeClientValuesWorkFailure]) -> Unit)? = None,
 ) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure]? noraise {
   guard requirements.finalization_round_limit(prepared) is Some(rounds) else {
     return None
   }
-  Some(
-    self.open_original_values_work_with_rounds(
+  let opened = self.open_original_values_work_with_rounds(
       operation,
       principal,
       connection,
@@ -514,8 +514,11 @@ pub async fn NativeLocalHostConnection::open_original_values_work(
       resumed_model~,
       schedule_clock~,
       yield_turn~,
-    ),
   )
+  if retain_opened is Some(retain) {
+    retain(opened)
+  }
+  Some(opened)
 }
 
 ///|

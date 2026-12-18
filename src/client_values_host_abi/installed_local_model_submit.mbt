@@ -189,21 +189,13 @@ fn InstalledLocalSubmission::adopt_original_model_request(
           bounds.input.rows.metadata_entries,
         ).map_err(issue => Managed(issue)),
       )
-      let scope = require_installed_local_submission(
-        @client.prepare_request_model_read_scope(
-          parent,
-          input,
-          plan,
-          quantity_limits=Some(quantities),
+      let owner = require_installed_local_submission(
+        @installed_host.prepare_original_model_read_ownership(
+          parent, input, plan, run.compiled, run.definition, [graph], quantities,
         ).map_err(issue => Managed(issue)),
       )
       self.model.reads = Some({
-        original: @installed_host.native_local_model_read_ownership(
-          run.compiled,
-          run.definition,
-          [graph],
-          [scope],
-        ),
+        original: owner,
         settlement_limits: @model.model_call_settlement_export_limits(
           store_record_bytes.to_int(),
           bounds.model.max_work,
@@ -233,7 +225,7 @@ fn InstalledLocalSubmission::adopt_original_model_request(
       |> ignore
       self.body = None
       let managed = require_installed_local_submission(
-        @client.begin_request_model_managed_run(parent, request, scope).map_err(issue => {
+        owner.begin_managed_run(parent, request).map_err(issue => {
             Managed(issue)
           },
         ),
@@ -393,49 +385,49 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
     },
     () => (),
   )
-  if operation.enter_business_from_original_read() is Err(issue) {
-    return Err(StoreOperation(issue))
-  }
-  let result = match
-    host.open_original_values_work(
-      operation,
-      principal,
-      connection,
-      request,
-      prepared,
-      run.compiled,
-      run.definition,
-      contracts,
-      assets.values,
-      Some(assets.fragment),
-      assets.ordered,
-      requirements,
-      managed=Some(managed),
-      decision_store=Some(store),
-      scheduled_model=Some(model),
-      schedule_clock=now,
-    ) {
-    None => Err(InstalledLocalSubmissionIssue::UnsupportedProfile)
-    Some(Ok(completed)) => {
-      self.work = Some(completed)
-      Err(PublicationUnavailable)
-    }
-    Some(Err(stopped)) => {
-      self.work_failure = Some(stopped)
-      let observed = @installed_host.native_client_values_work_failure_issue(
-        stopped,
-      )
-      match (failure, observed) {
-        (Some(issue), _) => Err(issue)
-        (None, Execution(ModelApprovalPending(_))) => Ok(())
-        _ => Err(Work(observed))
+  operation.with_original_business_async(
+    async fn() noraise {
+      match
+        host.open_original_values_work(
+          operation,
+          principal,
+          connection,
+          request,
+          prepared,
+          run.compiled,
+          run.definition,
+          contracts,
+          assets.values,
+          Some(assets.fragment),
+          assets.ordered,
+          requirements,
+          managed=Some(managed),
+          decision_store=Some(store),
+          scheduled_model=Some(model),
+          schedule_clock=now,
+          retain_opened=Some(opened => {
+            match opened {
+              Ok(work) => self.work = Some(work)
+              Err(failure) => self.work_failure = Some(failure)
+            }
+          }),
+        ) {
+        None => Err(InstalledLocalSubmissionIssue::UnsupportedProfile)
+        Some(Ok(_)) => Err(PublicationUnavailable)
+        Some(Err(stopped)) => {
+          let observed = @installed_host.native_client_values_work_failure_issue(
+            stopped,
+          )
+          match (failure, observed) {
+            (Some(issue), _) => Err(issue)
+            (None, Execution(ModelApprovalPending(_))) => Ok(())
+            _ => Err(Work(observed))
+          }
+        }
       }
-    }
-  }
-  let returned = operation
-    .return_business_to_original_read()
-    .map_err(issue => StoreOperation(issue))
-  result.bind(_ => returned)
+    },
+    issue => StoreOperation(issue),
+  )
 }
 
 ///|

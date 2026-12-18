@@ -462,7 +462,7 @@ pub fn native_model_plan_quantities(
 ///|
 /// Prepare the saved Model's original read scopes under its retained Request.
 /// The caller must retain them for cleanup before opening the managed Work.
-pub fn[Input] prepare_native_recovered_model_read_scopes(
+fn[Input] prepare_native_recovered_model_read_scopes(
   owner : @local.ClientRequestPreparation[Input],
   input : Input,
   request : @host.ClientRequestIdentity,
@@ -491,6 +491,47 @@ pub fn[Input] prepare_native_recovered_model_read_scopes(
     bounds.input.rows.metadata_entries,
     quantity_limits=Some(quantities),
   )
+}
+
+///|
+pub(all) enum NativeRecoveredModelAdmissionIssue {
+  RecoveredModelQuantities
+  RecoveredModelScopes(@local.ClientInstalledManagedRunIssue)
+  RecoveredModelModule(@local.ClientRequestProgramPlanIssue)
+}
+
+///|
+/// Retain the recovered Model Reads before transferring the same original
+/// Request to the managed scheduler.
+pub fn[Input, Providers] admit_original_recovered_model_work(
+  parent : @local.ClientRequestPreparation[Input],
+  input : Input,
+  request : @host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  prepared : NativeSavedModelWorkPreparation[Providers],
+  contracts : @local.ClientInstalledSequenceContracts,
+  component : (@execution.GeneratedSequence, @execution.GeneratedSequence?) -> @compute_local.ManagedProvider,
+  retain_reads : (NativeLocalModelReadOwnership) -> Unit,
+) -> Result[(@local.ClientInstalledManagedRun, @local.ClientLocalRequirements), NativeRecoveredModelAdmissionIssue] {
+  let graphs = prepared.materials.compilation.infers
+  guard native_model_plan_quantities(graphs) is Some(quantities) else {
+    return Err(RecoveredModelQuantities)
+  }
+  prepare_native_recovered_model_read_scopes(
+    parent, input, request, definition, prepared.materials, prepared.compiled,
+    prepared.bounds, quantities,
+  ).map_err(issue => RecoveredModelScopes(issue)).bind(scopes => {
+    retain_reads(native_local_model_read_ownership(prepared.compiled, definition, graphs, scopes))
+    try {
+      Ok(@local.prepare_request_recovered_model_managed_run(
+        parent, input, request, definition, prepared.materials, prepared.compiled,
+        contracts, scopes, 1, native_local_request_provider_factory(),
+        (_, _, prefix, suffix) => component(prefix, suffix),
+      ))
+    } catch {
+      issue => Err(RecoveredModelModule(issue))
+    }
+  })
 }
 
 ///|

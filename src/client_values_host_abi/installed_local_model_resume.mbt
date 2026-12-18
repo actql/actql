@@ -349,6 +349,12 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_work(
       schedule_clock=now,
       yield_turn~,
       resumed_model=Some((claim, claimant, clock)),
+      retain_opened=Some(opened => {
+        match opened {
+          Ok(work) => submission.work = Some(work)
+          Err(failure) => submission.work_failure = Some(failure)
+        }
+      }),
     )
   })
   Ok(())
@@ -374,22 +380,14 @@ async fn InstalledLocalSdkLease::drive_original_model_resume_work(
     return Err(Adoption(OriginalResourceScopePending))
   }
   let driven = journal.with_original_read_async(_ => {
-    match operation.enter_business_from_original_read() {
-      Err(issue) => Err(StoreOperation(issue))
-      Ok(_) => {
-        let result = match ready(model, now, yield_turn) {
-          None => {
-            submission.model.ready = None
-            Err(InstalledLocalSubmissionIssue::UnsupportedProfile)
-          }
-          Some(Ok(work)) => {
-            submission.work = Some(work)
-            submission.model.ready = None
-            Ok(work)
-          }
-          Some(Err(failure)) => {
-            submission.work_failure = Some(failure)
-            submission.model.ready = None
+    operation.with_original_business_async(
+      async fn() noraise {
+        let result = ready(model, now, yield_turn)
+        submission.model.ready = None
+        match result {
+          None => Err(InstalledLocalSubmissionIssue::UnsupportedProfile)
+          Some(Ok(work)) => Ok(work)
+          Some(Err(failure)) =>
             match submission.model.issue {
               Some(issue) => Err(ModelWork(issue))
               None =>
@@ -401,14 +399,10 @@ async fn InstalledLocalSdkLease::drive_original_model_resume_work(
                   ),
                 )
             }
-          }
         }
-        let returned = operation
-          .return_business_to_original_read()
-          .map_err(issue => StoreOperation(issue))
-        result.bind(work => returned.map(_ => work))
-      }
-    }
+      },
+      issue => StoreOperation(issue),
+    )
   })
   driven
   .map_err(issue => Adoption(issue))
@@ -456,67 +450,44 @@ fn[Providers] InstalledLocalModelResumeOriginal::adopt_managed_model(
     self.installation.store_record_bytes <= 2147483647L else {
     return Err(Configuration)
   }
-  let graphs = prepared.materials.compilation.infers
-  guard @installed_host.native_model_plan_quantities(graphs) is Some(quantities) else {
-    return Err(PublicationUnavailable)
-  }
-  let request = selected.request()
   self.with_business_request(() => {
-    @installed_host.prepare_native_recovered_model_read_scopes(
+    @installed_host.admit_original_recovered_model_work(
       parent,
       self.input,
-      request,
+      selected.request(),
       saved.definition,
-      prepared.materials,
-      prepared.compiled,
-      prepared.bounds,
-      quantities,
+      prepared,
+      contracts,
+      (prefix, suffix) => {
+        submission.original_model_provider(
+          prepared.graph,
+          prepared.bounds,
+          prefix,
+          suffix,
+        )
+      },
+      original => {
+        submission.model.reads = Some({
+          original,
+          settlement_limits: @model.model_call_settlement_export_limits(
+            self.installation.store_record_bytes.to_int(),
+            prepared.bounds.model.max_work,
+          ),
+        })
+      },
     )
-    .map_err(issue => Managed(issue))
-    .bind(scopes => {
-      let reads : InstalledLocalModelReadOwnership = {
-        original: @installed_host.native_local_model_read_ownership(
-          prepared.compiled,
-          saved.definition,
-          graphs,
-          scopes,
-        ),
-        settlement_limits: @model.model_call_settlement_export_limits(
-          self.installation.store_record_bytes.to_int(),
-          prepared.bounds.model.max_work,
-        ),
+    .map_err(issue => {
+      match issue {
+        @installed_host.RecoveredModelQuantities => PublicationUnavailable
+        @installed_host.RecoveredModelScopes(issue) => Managed(issue)
+        @installed_host.RecoveredModelModule(issue) => Compilation(issue)
       }
-      submission.model.reads = Some(reads)
-      let configured = Ok(
-        @client.prepare_request_recovered_model_managed_run(
-          parent,
-          self.input,
-          request,
-          saved.definition,
-          prepared.materials,
-          prepared.compiled,
-          contracts,
-          scopes,
-          1,
-          @installed_host.native_local_request_provider_factory(),
-          (_, _, prefix, suffix) => {
-            submission.original_model_provider(
-              prepared.graph,
-              prepared.bounds,
-              prefix,
-              suffix,
-            )
-          },
-        ),
-      ) catch {
-        issue => Err(InstalledLocalSubmissionIssue::Compilation(issue))
-      }
-      configured.map(pair => {
-        let (managed, requirements) = pair
-        submission.managed = Some(managed)
-        submission.parent = None
-        requirements
-      })
+    })
+    .map(pair => {
+      let (managed, requirements) = pair
+      submission.managed = Some(managed)
+      submission.parent = None
+      requirements
     })
   })
 }
@@ -778,11 +749,7 @@ async fn InstalledLocalSdkLease::drive_retained_original_model_work(
               .enter_business_from_original_read()
               .map_err(operation_issue)
               .bind(_ => {
-                let result = step()
-                let returned = operation
-                  .return_business_to_original_read()
-                  .map_err(operation_issue)
-                result.bind(value => returned.map(_ => value))
+                operation.finish_original_business(step(), operation_issue)
               })
             },
             model_issue,

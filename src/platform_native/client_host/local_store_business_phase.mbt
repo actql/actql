@@ -189,3 +189,27 @@ fn NativeLocalStoreOperation::retire_source_execution_in_original_read(
 pub fn NativeLocalStoreOperation::source_execution_retired(self : Self) -> Bool {
   self.receiver.domain is StoreRunObservationDomain
 }
+
+///|
+/// A failed return never replaces the operation's original failure.
+pub fn[T, Issue] NativeLocalStoreOperation::finish_original_business(
+  self : Self,
+  result : Result[T, Issue],
+  issue : (NativeLocalStoreOperationIssue) -> Issue,
+) -> Result[T, Issue] {
+  let returned = self.return_business_to_original_read()
+  result.bind(value => returned.map(_ => value).map_err(issue))
+}
+
+///|
+/// Resume the same original Read even when its business action fails.
+pub async fn[T, Issue] NativeLocalStoreOperation::with_original_business_async(
+  self : Self,
+  action : async () -> Result[T, Issue] noraise,
+  issue : (NativeLocalStoreOperationIssue) -> Issue,
+) -> Result[T, Issue] noraise {
+  if self.enter_business_from_original_read() is Err(failure) {
+    return Err(issue(failure))
+  }
+  self.finish_original_business(action(), issue)
+}

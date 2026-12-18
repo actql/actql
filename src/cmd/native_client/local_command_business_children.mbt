@@ -94,17 +94,19 @@ async fn LocalCommandBusinessPreparation::open_values_work(
       managed=business.request_run,
       decision_store=business.store,
       scheduled_model~,
+      retain_opened=Some(opened => {
+        match opened {
+          Ok(work) => business.values_work = Some(work)
+          Err(failure) => business.values_failure = Some(failure)
+        }
+      }),
     ) {
-    Some(Ok(work)) => {
-      business.values_work = Some(work)
-      work
-    }
+    Some(Ok(work)) => work
     None => stop("LocalValuesExecutionProfileNotSupported")
     Some(Err(failure)) => {
       let issue = @local_host.native_client_values_work_failure_issue(failure)
       local_values_command_diagnostic(issue)
       local_values_failure_tags(issue, native_timing_amount)
-      business.values_failure = Some(failure)
       stop(
         local_values_capacity_message(
           "LocalOriginalValuesWorkUnavailable", issue,

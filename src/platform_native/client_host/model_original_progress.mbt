@@ -489,37 +489,49 @@ fn[T, Issue] NativeLocalStoreOperation::observe_original_model_status(
   observe : (NativeLocalJournalCapture) -> Result[T, Issue],
   map_issue : (NativeLocalStoreOperationIssue) -> Issue,
 ) -> Result[T, Issue] {
-  let operation = self
-  match operation.return_business_to_original_read() {
-    Err(issue) => return Err(map_issue(issue))
-    Ok(_) => ()
-  }
-  let capture = operation.receiver.capture
-  let current = capture
-    .suspend_original_read_for_preparation()
-    .bind(_ => {
-      guard capture.opening is JournalAcquired(host) &&
-        capture.original_resources is Some(resources) else {
-        return Err(OriginalResourceScopePending)
-      }
-      // A new SDK observer must verify the currently adopted origins, even
-      // though the waiting Model is still in its original public command.
-      resources.check_journal_current(host)
-    })
-  let current = current.bind(_ => {
-    capture.resume_original_read_after_preparation()
+  self.with_original_model_step_read(
+    observe,
+    capture => {
+      let current = capture.suspend_original_read_for_preparation().bind(_ => {
+        guard capture.opening is JournalAcquired(host) &&
+          capture.original_resources is Some(resources) else {
+          return Err(OriginalResourceScopePending)
+        }
+        // A reopened SDK must verify current adopted originals before use.
+        resources.check_journal_current(host)
+      }).bind(_ => capture.resume_original_read_after_preparation())
+      current.map_err(issue => {
+        if capture.read_operation_issue is None {
+          capture.read_operation_issue = Some(issue)
+        }
+        StoreOperationCapture(issue)
+      })
+    },
+    () => (),
+  ).map_err(map_issue).bind(pair => {
+    let (result, entered) = pair
+    result.bind(value => entered.map(_ => value).map_err(map_issue))
   })
-  let result = match current {
-    Ok(_) => observe(capture)
-    Err(issue) => {
-      if capture.read_operation_issue is None {
-        capture.read_operation_issue = Some(issue)
-      }
-      return Err(map_issue(StoreOperationCapture(issue)))
-    }
-  }
-  let returned = operation.enter_business_from_original_read()
-  result.bind(value => returned.map(_ => value).map_err(map_issue))
+}
+
+///|
+/// Return the existing business scope to its original Read for one Model
+/// step, then restore business. Keep a failed restoration separate from
+/// the result so both public entries can retain their original diagnostics.
+pub fn[T, Issue] NativeLocalStoreOperation::with_original_model_step_read(
+  self : Self,
+  step : (NativeLocalJournalCapture) -> Result[T, Issue],
+  prepare_read : (NativeLocalJournalCapture) -> Result[Unit, NativeLocalStoreOperationIssue],
+  reentering : () -> Unit,
+) -> Result[(Result[T, Issue], Result[Unit, NativeLocalStoreOperationIssue]), NativeLocalStoreOperationIssue] {
+  self.return_business_to_original_read().bind(_ => {
+    let capture = self.receiver.capture
+    prepare_read(capture).map(_ => {
+      let result = step(capture)
+      reentering()
+      (result, self.enter_business_from_original_read())
+    })
+  })
 }
 
 ///|
