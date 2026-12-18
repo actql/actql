@@ -928,7 +928,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     : selection === '--registered-authority-only' ? registeredAuthorityAcceptanceCases
     : selection === '--registered-http-failures-only' ? Object.keys(registeredHttpFailures) : undefined;
   process.exitCode = await runLocalCheck({root: fileURLToPath(new URL('../', import.meta.url)),
-    heavy: false, timeoutSeconds: 300, graceSeconds: 5,
+    // The direct lane runs twelve fresh installs and a separate cold process for each.
+    heavy: false, timeoutSeconds: selection === '--direct-only' ? 420 : 300, graceSeconds: 5,
     steps: [{name: 'Original normal provider, usage and timeout consumers', command: process.execPath,
       args: ['--input-type=module', '-e',
         "import {runPackedProviderAI} from './scripts/test-packed-provider-ai-sdk.mjs'; await runPackedProviderAI(process.argv[1], JSON.parse(process.argv[2]));",
