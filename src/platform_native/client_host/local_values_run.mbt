@@ -42,6 +42,7 @@ pub(all) enum NativeLocalCompiledRunIssue {
   RetentionUnavailable
   EffectCompilation
   CompiledRunUnavailable
+  SourceSerializationUnavailable
   ResultPolicyUnavailable
   DefinitionUnavailable
   SourceInstallationCapacity(@resources.LedgerIssue)
@@ -293,7 +294,23 @@ fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_pure
         clock: ports.clock,
         issue_time: ports.issue_time,
         compile: ports.compile,
-        adopt: ports.adopt,
+        adopt: run => {
+          (ports.adopt)(run).bind(managed => {
+            if result_policy is Source {
+              if @host.client_compiled_run_serialization(run.compiled)
+                is Some(_) {
+                return Err(
+                  CallbackFailed(
+                    (ports.refuse)(CompiledRun(SourceSerializationUnavailable)),
+                  ),
+                )
+              }
+              Ok(managed)
+            } else {
+              Ok(None)
+            }
+          })
+        },
         selection_current: None,
         refuse: issue => (ports.refuse)(CompiledRun(issue)),
       },
@@ -320,6 +337,13 @@ fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_pure
       (operation, store, _) => {
         if ports.before_publisher is Some(check) && check() is Err(issue) {
           return Err(issue)
+        }
+        if result_policy is OrdinaryValues(_, _) &&
+          (
+            selection.result_payload_bytes <= 0L ||
+            selection.result_payload_bytes > 2147483647L
+          ) {
+          return Err((ports.refuse)(Publication(Preparation(Limits))))
         }
         prepare(run, operation, store)
       },
@@ -471,15 +495,10 @@ pub(all) struct NativeLocalFileWorkInputs[Failure] {
 }
 
 ///|
-pub(all) enum NativeLocalSourceWorkInputs[Failure] {
-  ResidentWork(NativeLocalResidentWorkInputs[Failure])
-  FileWork(NativeLocalFileWorkInputs[Failure])
-}
-
-///|
 pub(all) struct NativeLocalPureRunInputs[Failure] {
   values : NativeLocalValuesWorkInputs[Failure]?
-  source : NativeLocalSourceWorkInputs[Failure]?
+  resident : NativeLocalResidentWorkInputs[Failure]?
+  file : NativeLocalFileWorkInputs[Failure]?
 }
 
 ///|
@@ -553,17 +572,15 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
   let (result_policy, prepare) = if @host.prepared_client_has_checked_sources(
       prepared,
     ) {
-    guard inputs.source is Some(source) else {
-      return Err((ports.refuse)(Publication(SourceGeometry)))
-    }
-    let prepare = match source {
-      ResidentWork(resident) =>
+    let prepare = match (inputs.resident, inputs.file) {
+      (Some(resident), None) =>
         (run, operation, store) => {
           (resident.prepare)(run, operation, store).map(entry => {
             NativeLocalPureWork::Resident(entry, resident)
           })
         }
-      FileWork(file) => (_, _, _) => Ok(NativeLocalPureWork::File(file))
+      (None, Some(file)) => (_, _, _) => Ok(NativeLocalPureWork::File(file))
+      _ => return Err((ports.refuse)(Publication(SourceGeometry)))
     }
     (NativeLocalCompiledRunPolicy::Source, prepare)
   } else {

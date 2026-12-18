@@ -821,7 +821,7 @@ async fn InstalledLocalSubmission::run_pure(
             }
           },
         }
-        (contracts, None, { values: Some(inputs), source: None, })
+        (contracts, None, { values: Some(inputs), resident: None, file: None, })
       }
       Resident(source) => {
         guard journal.managed_root_path_in_original_read() is Ok(Some(root)) else {
@@ -892,7 +892,7 @@ async fn InstalledLocalSubmission::run_pure(
               }
             })
           }),
-          { values: None, source: Some(ResidentWork(inputs)), },
+          { values: None, resident: Some(inputs), file: None, },
         )
       }
       File(normalization) => {
@@ -943,7 +943,7 @@ async fn InstalledLocalSubmission::run_pure(
             )
             .map_err(issue => FilePreparation(issue))
           }),
-          { values: None, source: Some(FileWork(inputs)), },
+          { values: None, resident: None, file: Some(inputs), },
         )
       }
     }
@@ -977,7 +977,7 @@ async fn InstalledLocalSubmission::run_pure(
       adopt: _ => {
         self
         .adopt_run(input, journal, contracts, request, prepare_capture)
-        .map(managed => prepare_capture.map(_ => managed))
+        .map(managed => Some(managed))
         .map_err(issue => {
           match issue {
             SourceInstallationCapacity(original) =>
@@ -1052,6 +1052,7 @@ async fn InstalledLocalSubmission::run_pure(
                 Journal(@installed_host.Journal(AuthorizationDenied))
               EffectCompilation
               | CompiledRunUnavailable
+              | SourceSerializationUnavailable
               | ResultPolicyUnavailable
               | DefinitionUnavailable => UnsupportedProfile
               RetentionUnavailable => PublicationUnavailable

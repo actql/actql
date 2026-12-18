@@ -1313,6 +1313,7 @@ pub(all) enum NativeLocalCompiledRunIssue {
   RetentionUnavailable
   EffectCompilation
   CompiledRunUnavailable
+  SourceSerializationUnavailable
   ResultPolicyUnavailable
   DefinitionUnavailable
   SourceInstallationCapacity(@physical_resources.LedgerIssue)
@@ -1955,7 +1956,8 @@ pub(all) enum NativeLocalPublisherBindingIssue {
 
 pub(all) struct NativeLocalPureRunInputs[Failure] {
   values : NativeLocalValuesWorkInputs[Failure]?
-  source : NativeLocalSourceWorkInputs[Failure]?
+  resident : NativeLocalResidentWorkInputs[Failure]?
+  file : NativeLocalFileWorkInputs[Failure]?
 }
 
 pub(all) enum NativeLocalReadBindingIssue {
@@ -2299,11 +2301,6 @@ pub(all) enum NativeLocalSourceSavePreparationIssue {
   ResultContexts(NativeClientSourcePublicationIssue)
   PublicationService(NativeClientSourcePublicationIssue)
   Prepare(NativeClientSourcePublicationIssue)
-}
-
-pub(all) enum NativeLocalSourceWorkInputs[Failure] {
-  ResidentWork(NativeLocalResidentWorkInputs[Failure])
-  FileWork(NativeLocalFileWorkInputs[Failure])
 }
 
 type NativeLocalStoreOperation
