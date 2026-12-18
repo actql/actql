@@ -393,7 +393,7 @@ function stableCommandInput(path: string,roots: CommandRoots): CommandShape {
     .sort((a,b)=>roots[b]!.length-roots[a]!.length)[0];
   const name=kind?relative(roots[kind]!,path).split(sep).join('/'):basename(path);
   if(kind==='directory')return {kind,name};
-  if(kind==='repository'&&(name==='toolchain.json'||name==='moon.mod'||
+  if(kind==='repository'&&(name==='toolchain.json'||name==='moon.mod'||name==='moon.work'||
     name==='scripts/produce-native-remote-scoped-runtime.py'||name==='scripts/native-command-runtime.json'||
     /^src\/cmd\/(?:native_runtime_bundle|native_remote_resident_site)\/initial_control_recipe(?:\.linux-x64)?\.json$/u.test(name)||
     /^src\/.+\.(?:mbt|pkg|c|h|inc)$/u.test(name)||
