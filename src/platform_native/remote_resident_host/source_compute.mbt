@@ -418,19 +418,19 @@ fn open_resident_source_compute_owned(
     Ok(value) => value
     Err(issue) => return reject_resident_source_compute(issue, () => true)
   }
-  if pending_acquisitions {
-    guard authorize_source is Some(authorize) else {
+  guard prepared is Effect(bound) else {
+    if pending_acquisitions && authorize_source is None {
       return reject_resident_source_compute(Unavailable, () => true)
     }
     let pending : ResidentPendingSources = {
       inputs: prepared_inputs.physical,
       occurrence,
-      authorize_source: authorize,
+      authorize_source: authorize_source.unwrap_or(_ => true),
       opened: [],
       acquiring: None,
       failed: None,
     }
-    return open_resident_captured_compute(
+    let opened = open_resident_captured_compute(
       prepared,
       configuration,
       [],
@@ -443,6 +443,31 @@ fn open_resident_source_compute_owned(
       pending_sources=Some(pending),
       selected_registration~,
     )
+    if pending_acquisitions {
+      return opened
+    }
+    // Direct Native callers can acquire before Compute. They start and return
+    // each Source through the same slots as the installed Local driver.
+    let owner = match opened {
+      Ok(owner) => owner
+      Err(failure) => return Err(failure)
+    }
+    for index in 0..<pending.inputs.length() {
+      let step = owner
+        .prepare_acquisition(index)
+        .bind(task => owner.complete_acquisition(index, task.acquire()))
+      if step is Err(issue) {
+        return reject_resident_source_compute(issue, () => {
+          // A direct open reports cleanup events once the capture was offered
+          // to its observer. Earlier refusals return physical cleanup only.
+          match issue {
+            ObservationUnrecorded(ProducerCaptured) => owner.close()
+            _ => owner.close_original(None)
+          }
+        })
+      }
+    }
+    return Ok(owner)
   }
   let opened : Array[ResidentOpenedSourceInput] = []
   for input in prepared_inputs.physical {
@@ -459,9 +484,8 @@ fn open_resident_source_compute_owned(
       return Err(issue)
     }
   }
-  finish_resident_source_acquisition(
-    prepared_inputs, prepared, configuration, opened, observe, effect_materials,
-    selected_registration,
+  finish_resident_effect_acquisition(
+    prepared_inputs, bound, configuration, opened, observe, effect_materials, selected_registration,
   )
 }
 
@@ -546,9 +570,9 @@ fn close_resident_source_inputs(
 }
 
 ///|
-fn finish_resident_source_acquisition(
+fn finish_resident_effect_acquisition(
   acquisition : ResidentSourceAcquisition,
-  prepared : ResidentSourceOwner,
+  bound : @host.PreparedClientEffectRun,
   configuration : ResidentSourceComputeConfiguration,
   opened : Array[ResidentOpenedSourceInput],
   observe : ((ResidentSourceComputeEvent) -> Bool)?,
@@ -563,20 +587,15 @@ fn finish_resident_source_acquisition(
 ] {
   let { ledger, dispatch_preparation, estimates, .. } = acquisition
   let close_sources = () => close_resident_source_inputs(opened)
-  let effect_source = match prepared {
-    Pure(_) => None
-    Effect(bound) => {
-      let first = opened[0].evidence
-      guard first.capture is NativeReceipt(capture) else {
-        return reject_resident_source_compute(UnsupportedGraph, close_sources)
-      }
-      Some({
-        bound,
-        owner: @host.prepared_client_effect_run_computation(bound),
-        requirement: first.requirement,
-        capture,
-      })
-    }
+  let first = opened[0].evidence
+  guard first.capture is NativeReceipt(capture) else {
+    return reject_resident_source_compute(UnsupportedGraph, close_sources)
+  }
+  let effect_source : ResidentEffectSourceCapture = {
+    bound,
+    owner: @host.prepared_client_effect_run_computation(bound),
+    requirement: first.requirement,
+    capture,
   }
   let captures = []
   let holdings = []
@@ -594,7 +613,7 @@ fn finish_resident_source_acquisition(
   }
   let owner = match
     open_resident_captured_compute(
-      prepared,
+      Effect(bound),
       configuration,
       captures,
       ledger,
@@ -606,7 +625,7 @@ fn finish_resident_source_acquisition(
       selected_registration~,
       acquired_sources=opened.map(value => value.evidence),
       effect_materials~,
-      effect_source~,
+      effect_source=Some(effect_source),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -938,6 +957,14 @@ fn resident_source_compute_cleanup_complete(
 /// A pending close never returns capacity and never restarts acquisition or
 /// Compute. The existing remote runtime decides the formal terminal state.
 pub fn ResidentSourceCompute::close(self : ResidentSourceCompute) -> Bool {
+  self.close_original(self.observe)
+}
+
+///|
+fn ResidentSourceCompute::close_original(
+  self : Self,
+  observe : ((ResidentSourceComputeEvent) -> Bool)?,
+) -> Bool {
   if self.released {
     return true
   }
@@ -946,7 +973,7 @@ pub fn ResidentSourceCompute::close(self : ResidentSourceCompute) -> Bool {
   match @duckdb_native.close_native_standard_strategy_run(self.compute) {
     Ok(true) => ()
     Ok(false) | Err(_) => {
-      if self.observe is Some(record) {
+      if observe is Some(record) {
         ignore(record(CleanupPending))
       }
       return false
@@ -960,7 +987,7 @@ pub fn ResidentSourceCompute::close(self : ResidentSourceCompute) -> Bool {
   }
   if !self.source_closed.val {
     if !(self.close_source)() {
-      if self.observe is Some(record) {
+      if observe is Some(record) {
         ignore(record(CleanupPending))
       }
       return false
@@ -969,7 +996,7 @@ pub fn ResidentSourceCompute::close(self : ResidentSourceCompute) -> Bool {
   }
   @strategy.refresh_captured_retention(self.run)
   if !resident_source_compute_cleanup_complete(self.run, self.effect_run) {
-    if self.observe is Some(record) {
+    if observe is Some(record) {
       ignore(record(CleanupPending))
     }
     return false
@@ -977,7 +1004,7 @@ pub fn ResidentSourceCompute::close(self : ResidentSourceCompute) -> Bool {
   // Missing completion evidence keeps this exact cleanup owner retryable even
   // when its physical resources are already gone. Never reopen acquisition or
   // return a successful close before the caller records that boundary.
-  if self.observe is Some(record) && !record(CleanupCompleted) {
+  if observe is Some(record) && !record(CleanupCompleted) {
     return false
   }
   self.released = true
@@ -1047,17 +1074,17 @@ fn open_resident_captured_compute(
   let opened : Result[
     (@strategy.CapturedDAG, @strategy.CapturedEffectRunDAG?),
     @host.ClientRunOpenIssue,
-  ] = match (prepared, captured, retained_input) {
-    (Pure(_), _, None) =>
+  ] = match (prepared, captured, retained_input, pending_sources) {
+    (Pure(_), [], None, Some(_)) =>
       @strategy.open_multi_captured_dag(
         graph,
-        captured,
+        [],
         ledger,
-        pending_acquisitions=pending_sources is Some(_),
+        pending_acquisitions=true,
       )
       .map(run => (run, None))
       .map_err(issue => Run(issue))
-    (Pure(_), [], Some((projection, output, wire_bytes))) =>
+    (Pure(_), [], Some((projection, output, wire_bytes)), None) =>
       @strategy.open_retained_task_dag(
         projection,
         output,
@@ -1066,7 +1093,7 @@ fn open_resident_captured_compute(
       )
       .map(run => (run, None))
       .map_err(issue => Run(issue))
-    (Effect(bound), [(_, source)], None) =>
+    (Effect(bound), [(_, source)], None, None) =>
       @strategy.open_captured_effect_run_dag(
         @host.prepared_client_effect_run_graph(bound),
         source,
@@ -1074,7 +1101,7 @@ fn open_resident_captured_compute(
       )
       .map(run => (@strategy.captured_effect_run_dag(run), Some(run)))
       .map_err(issue => Run(issue))
-    (Effect(bound), [], Some((projection, output, wire_bytes))) =>
+    (Effect(bound), [], Some((projection, output, wire_bytes)), None) =>
       @strategy.open_retained_effect_task_dag(
         @host.prepared_client_effect_run_graph(bound),
         projection,
