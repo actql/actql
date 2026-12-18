@@ -196,8 +196,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       match access.source {
         ManagedRelationFiles(_, inputs) => {
           let input = inputs[index]
-          let (read, _, acquisition, capacity) = match
-            @local.begin_installed_managed_capture_source_read(
+          let (read, acquisition, capacity) = match
+            @local.begin_installed_original_source_read(
               managed,
               prepared,
               request,
@@ -205,7 +205,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
               index,
             ) {
             Err(issue) => return refuse(InstalledRun(issue))
-            Ok(value) => value
+            Ok(OriginalQueryRead(read, _, acquisition, capacity)) =>
+              (read, acquisition, capacity)
+            Ok(_) => return refuse(Configuration)
           }
           reads.push(read)
           if !physical_equal(acquisition, input.acquisition) ||
@@ -220,7 +222,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         ManagedWholeRelationFiles(_, inputs) => {
           let input = inputs[index]
           let (read, original, acquisition, capacity) = match
-            @local.begin_installed_managed_whole_source_read_at(
+            @local.begin_installed_original_source_read(
               managed,
               prepared,
               request,
@@ -228,7 +230,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
               index,
             ) {
             Err(issue) => return refuse(InstalledRun(issue))
-            Ok(value) => value
+            Ok(OriginalWholeRead(read, original, acquisition, capacity)) =>
+              (read, original, acquisition, capacity)
+            Ok(_) => return refuse(Configuration)
           }
           reads.push(read)
           if !physical_equal(capacity, input.capacity) ||

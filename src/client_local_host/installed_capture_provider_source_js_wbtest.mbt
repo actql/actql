@@ -255,13 +255,36 @@ test "Pure provider read reuses the same Request Plan acquisition and crosses cu
     true
   })
   let before = calls.val
-  let (read, requirement, acquisition, capacity) = begin_installed_managed_capture_source_read(
+  let (stage, input, task) = installed_managed_source_occurrence(
     owner,
     plan.prepared,
     plan.request,
-    declaration,
     0,
   ).unwrap()
+  assert_true(
+    begin_installed_original_source_read(
+      owner,
+      plan.prepared,
+      plan.request,
+      declaration,
+      0,
+      coordinates=Some((stage, input + 1, task)),
+    )
+    is Ok(SourceOccurrenceMismatch),
+  )
+  assert_eq(calls.val, before)
+  assert_true(owner.reads[0] is None)
+  guard begin_installed_original_source_read(
+      owner,
+      plan.prepared,
+      plan.request,
+      declaration,
+      0,
+      coordinates=Some((stage, input, task)),
+    )
+    is Ok(OriginalQueryRead(read, requirement, acquisition, capacity)) else {
+    fail("expected the original Query read")
+  }
   assert_eq(calls.val - before, 1)
   assert_true(physical_equal(read, owner.reads[0].unwrap()))
   assert_true(physical_equal(requirement, plan.captures[0].requirement))

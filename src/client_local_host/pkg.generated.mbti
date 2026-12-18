@@ -203,6 +203,8 @@ pub fn begin_installed_managed_whole_source_read_at(ClientInstalledManagedRun, @
 
 pub fn begin_installed_managed_whole_source_read_on_ledger(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_row_source_host.RowDeclaration, ClientInstalledWholeSourceCapacity, @physical_resources.Ledger, Int64, Int64) -> Result[(ClientInstalledSourceRead, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition, ClientInstalledWholeSourceCapacity), ClientInstalledManagedRunIssue]
 
+pub fn begin_installed_original_source_read(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_row_source_host.RowDeclaration, Int32, coordinates? : (Int32, Int32, Int32)?) -> Result[ClientInstalledOriginalSourceRead, ClientInstalledManagedRunIssue]
+
 pub fn begin_installed_source_read(@physical_resources.ImportedChildLedger) -> Result[ClientInstalledSourceRead, ClientInstalledSourceReadIssue]
 
 pub fn[I] begin_preparation_owned_installed_capture_run(@physical_resources.NodePreparationAdmission[I], I, @physical_resources.PreparationCapacity[I, @run_publication_host.PreparedClientProgram], @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledManagedCapturePlan) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue]
@@ -2493,6 +2495,12 @@ type ClientInstalledManagedSerializationPreparation
 
 type ClientInstalledManagedSourceFreePreparation
 pub fn ClientInstalledManagedSourceFreePreparation::model_local_requirements(Self, @run_publication_host.PreparedClientProgram) -> ClientLocalRequirements?
+
+pub(all) enum ClientInstalledOriginalSourceRead {
+  OriginalQueryRead(ClientInstalledSourceRead, @query_planning.QueryRequirement, @client_row_source_host.RowAcquisition, ClientInstalledCaptureCapacity)
+  OriginalWholeRead(ClientInstalledSourceRead, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition, ClientInstalledWholeSourceCapacity)
+  SourceOccurrenceMismatch
+}
 
 pub(all) enum ClientInstalledPendingCaptureIssue {
   PendingCapturePlan
