@@ -19,11 +19,21 @@ pub(all) struct NativeRegisteredSdkPrepared {
 }
 
 ///|
+pub type NativeRegisteredSdkGeneration = (String, Double, Double, Int64, Int64?)
+
+///|
 pub type NativeRegisteredSdkPort = (
   @model.AdmittedStructuredModelProvider,
-  @model.ModelRequest,
   (String, String, String, String, String, String, String),
+  NativeRegisteredSdkGeneration,
 ) -> Result[NativeRegisteredSdkPreparation, @model.ModelExecutionIssue]
+
+///|
+/// Read the installed provider original and open only its selected physical port.
+pub(all) struct NativeRegisteredSdkPorts {
+  provider_original : (String) -> String?
+  model_port : (String, String, String, @environment.ModelResponseProfileLimits) -> NativeRegisteredSdkPort
+}
 
 ///|
 priv enum NativeModelCooperativeTransport {
@@ -222,12 +232,24 @@ fn NativeModelHttpInstallation::start_registered_model_preflight(
         .bind(result => {
           match result {
             None => Ok(None)
-            Some(input) =>
-              port(self.provider, request, input).map(physical => {
+            Some(input) => {
+              guard @environment.model_task_generation_config(request.task)
+                is Some(generation) else {
+                return Err(@model.InvalidProvider)
+              }
+              let policy = (
+                @environment.model_task_model_selector(request.task),
+                generation.temperature,
+                generation.top_p,
+                generation.max_output_tokens,
+                generation.seed_requested,
+              )
+              port(self.provider, input, policy).map(physical => {
                 child.val = Some(physical)
                 @model.retire_openai_chat_projection(projection)
                 None
               })
+            }
           }
         })
       },

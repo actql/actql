@@ -2892,22 +2892,9 @@ pub struct InstalledRegisteredSdk {
   provider_original : (String) -> String?
   prepare : (String, String, String, @model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String), (String, Double, Double, Int64, Int64?), @check_environment.ModelResponseProfileLimits) -> InstalledRegisteredSdkAttempt
 }
-pub fn InstalledRegisteredSdk::bind_model_original(Self, InstalledRegisteredSdkSelection, @check_environment.ModelResponseProfile, @check_environment.ModelResponseProfileInstallation, String, @check_environment.SingleAttemptModelDependencies) -> Result[@client_host.NativeRegisteredSdkModelRecovery, @client_host.NativeLocalAdoptionIssue]
-pub fn InstalledRegisteredSdk::select_model_in_original_read(Self, @client_host.NativeLocalJournalCapture, @check_environment.ModelTaskContract, @check_environment.ModelTaskLimits) -> Result[InstalledRegisteredSdkSelection, @client_host.NativeLocalAdoptionIssue]
 
 #external
 pub type InstalledRegisteredSdkAttempt
-
-pub struct InstalledRegisteredSdkSelection {
-  provider : String
-  credential : String
-  route : @model_execution.ResolvedStructuredModel
-  binding : @actql/actql/run_publication.RunEvidenceValue
-  configuration : String
-  task : @check_environment.NormalizedPublicModelTask
-  sdk : @check_environment.ModelResponseProfileSDK
-  build_artifact : String
-}
 
 type JsTaskKeys
 
