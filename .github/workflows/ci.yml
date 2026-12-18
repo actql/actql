@@ -80,7 +80,7 @@ jobs:
   select-targets:
     permissions:
       contents: read
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && github.event_name != 'push' }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     outputs:
@@ -1199,7 +1199,7 @@ jobs:
           retention-days: 7
   phase2-source-run:
     needs: [native-cli-linux-local]
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.native-cli-linux-local.result == 'success' }}
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/ci/phase2-source-integration' && needs.native-cli-linux-local.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -2405,8 +2405,7 @@ jobs:
   native-cli-linux-local:
     needs: [select-targets]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !cancelled() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe &&
-      ((github.event_name == 'push' && needs.select-targets.result == 'skipped') ||
-        (github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux && needs.select-targets.result == 'skipped') ||
+      ((github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux && needs.select-targets.result == 'skipped') ||
         (!inputs.native_shared_remote_linux && needs.select-targets.result == 'success' &&
           (needs.select-targets.outputs.profile == 'full' || needs.select-targets.outputs.python_native_acceptance == 'true' ||
             needs.select-targets.outputs.draft_python_native_cohorts == 'true'))) }}
@@ -2520,7 +2519,6 @@ jobs:
             ${{ runner.temp }}/actql-linux-component-archives/libssl3t64.deb
           key: ${{ steps.original-archive-cache.outputs.cache-primary-key }}
       - name: Prepare the verified Local HTTPS member
-        if: github.event_name != 'push'
         timeout-minutes: 25
         env:
           SHARED_REMOTE_LINUX: ${{ github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux }}
@@ -2543,12 +2541,9 @@ jobs:
           SHARED_REMOTE_LINUX: ${{ github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux }}
         run: |
           output="$RUNNER_TEMP/native-cli-linux-local"
-          http_member=()
-          if [ "$GITHUB_EVENT_NAME" != push ]; then
-            http_member=(--model-http-preparation "$output/model-http/preparation.json")
-            if [ "$SHARED_REMOTE_LINUX" = true ]; then
-              http_member=(--remote-http-preparation "$output/http/preparation.json")
-            fi
+          http_member=(--model-http-preparation "$output/model-http/preparation.json")
+          if [ "$SHARED_REMOTE_LINUX" = true ]; then
+            http_member=(--remote-http-preparation "$output/http/preparation.json")
           fi
           node scripts/produce-native-cli-linux-local.mjs \
             --source "$(git rev-parse HEAD)" --package-version 0.0.2 \
@@ -2569,13 +2564,12 @@ jobs:
           digest="$(sha256sum "$RUNNER_TEMP/native-cli-linux-local/release/release.json")"
           printf 'manifest-sha256=%s\n' "${digest%% *}" >> "$GITHUB_OUTPUT"
       - name: Test Native CLI recovery of the original saved delivery
-        if: github.event_name != 'push'
         timeout-minutes: 5
         env:
           C_INCLUDE_PATH: ${{ runner.temp }}/native-cli-linux-local/production/include
         run: node scripts/test-native-saved-delivery-recovery.mjs "$RUNNER_TEMP/native-cli-linux-local/production/artifact"
       - name: Require actual bounded Crypto allocator conformance
-        if: ${{ github.event_name != 'push' && !cancelled() && steps.local_cohort.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.local_cohort.outcome == 'success' }}
         timeout-minutes: 3
         run: |
           python3 scripts/test-native-crypto-allocator.py \
@@ -3031,7 +3025,7 @@ jobs:
     # A successful (or skipped) job under the required name can satisfy branch
     # protection. Never publish Draft-only evidence under that name.
     name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true && 'draft-preparation' || 'check' }}
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && github.event_name != 'push' }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux }}
     needs: [select-targets, preflight, lint, core, host, client, native-cli-installed, native-cli-linux-local, native-cli-linux-local-installed, native-cli-linux-local-mock, native, spec, proof-checks, pipeline-differential, native-macos, python-wheels, python-native-linux,
       native-separated-network, workers, connector-addition, duckdb-node, focused-tests, main-performance, health-quick, client-readme-packed, client-direct-model]
     runs-on: ubuntu-24.04

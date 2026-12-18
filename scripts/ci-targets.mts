@@ -619,10 +619,15 @@ async function main() {
   }
   if (process.env.GITHUB_EVENT_NAME === 'push') {
     const payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH!, 'utf8'));
-    assert.equal(payload.ref, 'refs/heads/main', 'Not a main push');
     assert.equal(payload.after, process.env.GITHUB_SHA, 'Different pushed revision');
-    try { changes = readPushChanges(payload, process.env.GITHUB_SHA!); }
-    catch (error) { failure = (error as Error).message; changes = {paths: []}; }
+    if (payload.ref === 'refs/heads/ci/phase2-source-integration') {
+      assert.equal(process.env.GITHUB_REF, payload.ref, 'Mismatched Source integration ref');
+      // A branch push verifies the entire candidate, even if its latest commit changes only prose.
+    } else {
+      assert.equal(payload.ref, 'refs/heads/main', 'Not a main push');
+      try { changes = readPushChanges(payload, process.env.GITHUB_SHA!); }
+      catch (error) { failure = (error as Error).message; changes = {paths: []}; }
+    }
   }
   if (process.argv[2] === 'documentation-candidate') {
     const required = !failure && ['pull_request', 'push'].includes(process.env.GITHUB_EVENT_NAME!) && draft !== true &&
