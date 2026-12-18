@@ -123,7 +123,6 @@ fn NativeClaimedModelResume::restore_pending_model_attempt(
         true,
         None,
         resumed_scope=Some(scope),
-        identity_original=Some(recorded.has_ordinal),
       ).bind(original => {
         let (call, attempt, authority) = original
         guard current() &&

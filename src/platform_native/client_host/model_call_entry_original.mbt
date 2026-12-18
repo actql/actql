@@ -300,16 +300,24 @@ fn NativeClientMockModelWork::persist_model_entry_original(
     }
     let checked_store = self.provider_role is PortableHttp(_)
     let store_writer = if checked_store { Some((4096, 8, 2)) } else { None }
-    let store_controls : @execution.PreparationRepresentationUnits? = if checked_store {
-      Some({
-        record_headers: 3L,
-        reference_slots: 8L,
-        scalar_words: 2L,
-        owned_utf16_units: 0L,
-        owned_wire_bytes: 0L,
-      })
-    } else {
-      None
+    let entry_controls : @execution.PreparationRepresentationUnits = {
+      record_headers: if checked_store {
+        7L
+      } else {
+        4L
+      },
+      reference_slots: if checked_store {
+        16L
+      } else {
+        8L
+      },
+      scalar_words: if checked_store {
+        7L
+      } else {
+        5L
+      },
+      owned_utf16_units: @model.MODEL_SCOPE_INDEX_CID_BYTES.to_int64() + 12L,
+      owned_wire_bytes: @model.MODEL_SCOPE_INDEX_CID_BYTES.to_int64(),
     }
     match
       capture.prepare_model_entry_construction(
@@ -317,7 +325,7 @@ fn NativeClientMockModelWork::persist_model_entry_original(
         nodes~,
         depth~,
         additional=store_writer,
-        additional_controls=store_controls,
+        additional_controls=Some(entry_controls),
       ) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
@@ -359,6 +367,11 @@ fn NativeClientMockModelWork::persist_model_entry_original(
     }
     let table = "client_model_call_originals"
     let key = @publication.run_evidence_value_identity(attempt)
+    let ordinal : @host.ClientJournalPhysicalMutation = {
+      target: @model.model_call_entry_journal_scope_ordinal_key(scope, slot),
+      expected_revision: None,
+      body: @utf8.encode(key),
+    }
     let dependent_original = if dependency is Some(_) {
       guard self.provider_role is PortableHttp(receiver) &&
         receiver.dependencies is Some(staged) &&
@@ -477,16 +490,15 @@ fn NativeClientMockModelWork::persist_model_entry_original(
         }
         // This is the selected invocation scope's finite journal byte bound,
         // not a namespace-wide history ceiling, memory grant or extra limit.
-        // Each checked single-attempt Slot has one Entry and one eventual
-        // settlement row. They share this SAME byte/object census; a later
-        // Slot cannot start before the preceding settlement was saved.
+        // Charge the ordinal with its Entry. The slot still contributes one
+        // Entry and one eventual settlement to the scope's object census.
         match
           grow_client_journal_key_capacity(
             host.database,
             table,
             scope,
             usage,
-            body.length().to_int64(),
+            body.length().to_int64() + ordinal.body.length().to_int64(),
             1L,
             capture.max_snapshot_bytes,
             count.to_int64() * 2L,
@@ -497,6 +509,9 @@ fn NativeClientMockModelWork::persist_model_entry_original(
           Err(issue) => return Err(Physical(issue))
         }
         insert_client_journal_value(host.database, table, key, body, operations)
+        .bind(_ => {
+          apply_client_journal_mutation(host.database, ordinal, operations)
+        })
         .map(_ => dependent_original)
         .map_err(issue => Physical(issue))
       },

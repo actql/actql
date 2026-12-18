@@ -296,7 +296,6 @@ fn read_native_saved_model_entry(
   referenced : Bool,
   expected_dependency : NativeModelEntryDependency?,
   resumed_scope~ : @publication.BoundModelInvocationScope? = None,
-  identity_original~ : Bool? = None,
 ) -> Result[
   (
     @publication.RunEvidenceValue,
@@ -325,11 +324,9 @@ fn read_native_saved_model_entry(
   }
   let entry_fields = original.fields
   let has_identity = original.shape == @model.IdentityModelCallEntry
-  guard identity_original is None || identity_original == Some(has_identity) else {
-    return Err(CustodyLost)
-  }
   if has_identity {
-    guard resumed_scope is Some(scope) &&
+    guard entry.length() <= @model.MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES &&
+      resumed_scope is Some(scope) &&
       @publication.model_invocation_scope_cid(scope) == scope_cid else {
       return Err(CustodyLost)
     }
@@ -612,7 +609,6 @@ fn read_native_model_settlement_in_snapshot(
       referenced,
       expected_dependency,
       resumed_scope~,
-      identity_original=Some(ordinal_entry),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

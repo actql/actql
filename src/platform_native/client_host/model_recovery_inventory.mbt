@@ -154,11 +154,6 @@ fn read_native_model_recovery_slot(
     None => None
   }
   let attempt = { cid: key, has_ordinal: extent is Some(_), }
-  let entry_maximum = if extent is Some(_) {
-    maximum.min(@model.MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES.to_int64())
-  } else {
-    maximum
-  }
   let settlement_maximum = if extent is Some(_) {
     maximum.min(@model.MODEL_CALL_SETTLEMENT_INDEX_BYTES.to_int64())
   } else {
@@ -166,7 +161,7 @@ fn read_native_model_recovery_slot(
   }
   @model.read_model_call_recovery_points(
     key,
-    entry_maximum,
+    maximum,
     settlement_maximum,
     extent is Some(_),
     point => {
