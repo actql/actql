@@ -105,6 +105,7 @@ struct NativeRelationFileCapture {
   limits : NativeRelationFileLimits
   mut declaration : @rows.RowDeclaration?
   mut acquisition : NativeRelationFileAcquisition?
+  root_primitives : @files.LocalRootPrimitives?
   mut content : NativeRelationFileContent?
   mut response_provider : NativeRelationFilePreparedProvider?
   mut run : @rows.RowRun?
@@ -493,6 +494,7 @@ pub fn prepare_native_managed_relation_file_query_capture(
   selection : NativeRelationFileSelection,
   limits : NativeRelationFileLimits,
   prepared_provider~ : NativeRelationFilePreparedProvider? = None,
+  root_primitives? : @files.LocalRootPrimitives,
 ) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
   if !file_capture_text(nonce, 128) ||
     !file_capture_selected_input_valid(selection, limits) ||
@@ -524,6 +526,7 @@ pub fn prepare_native_managed_relation_file_query_capture(
     selection,
     limits,
     prepared_provider~,
+    root_primitives?,
   )
 }
 
@@ -620,6 +623,7 @@ pub fn prepare_native_managed_relation_file_input_capture(
   selection : NativeRelationFileSelection,
   limits : NativeRelationFileLimits,
   prepared_provider~ : NativeRelationFilePreparedProvider? = None,
+  root_primitives? : @files.LocalRootPrimitives,
 ) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
   if prepared_provider is Some(original) &&
     (
@@ -655,6 +659,7 @@ pub fn prepare_native_managed_relation_file_input_capture(
     selection,
     limits,
     prepared_provider~,
+    root_primitives?,
   )
 }
 
@@ -670,6 +675,7 @@ pub fn prepare_native_managed_relation_file_listing_capture(
   selected : @local.ClientInstalledWholeSourceCapacity,
   provider : NativeRelationFileListingProvider,
   nonce : String,
+  root_primitives? : @files.LocalRootPrimitives,
 ) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
   let acquisition = @local.installed_whole_source_acquisition(selected)
   if !file_capture_text(nonce, 128) ||
@@ -702,6 +708,7 @@ pub fn prepare_native_managed_relation_file_listing_capture(
     provider.physical.selection,
     provider.physical.limits,
     prepared_provider=Some(provider.physical),
+    root_primitives?,
   )
 }
 
@@ -717,6 +724,7 @@ fn prepare_native_relation_file_capture_original(
   limits : NativeRelationFileLimits,
   prepared_provider~ : NativeRelationFilePreparedProvider? = None,
   content~ : NativeRelationFileContentInput? = None,
+  root_primitives? : @files.LocalRootPrimitives,
 ) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
   let listing = match original {
     ManagedFileListingAcquisition(_, _, _, _)
@@ -759,6 +767,7 @@ fn prepare_native_relation_file_capture_original(
     limits,
     declaration: Some(declaration),
     acquisition: Some(original),
+    root_primitives,
     content: content.map(input => native_relation_file_content(input)),
     response_provider: prepared_provider,
     run: None,
@@ -1042,6 +1051,7 @@ fn NativeRelationFileCapture::open_file(
     @files.open_root_in_current_read_context_with_custody(
       selection.directory,
       self.limits.diagnostic_ceiling,
+      primitives?=self.root_primitives,
     ) {
     Ok(root) => {
       self.root = Some(root)

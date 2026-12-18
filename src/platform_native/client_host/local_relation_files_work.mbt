@@ -244,6 +244,11 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
     Err(issue) => return refuse(OriginalOperation(issue))
     Ok(_) => ()
   }
+  // Borrow the filesystem already supplied by the adopted Local Host.
+  // Native can still open through the entered Read when it supplied no port.
+  let root_primitives = access.base.host.session.retained_product.bind(product => {
+    product.root_primitives
+  })
   let acquire = fn(
     index : Int32,
   ) -> Result[@rows.RowSourceCapture, NativeClientSourceWorkIssue] {
@@ -266,6 +271,7 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
           input.selection,
           input.limits,
           prepared_provider=Some(input.provider),
+          root_primitives?,
         )
       }
       ManagedWholeRelationFiles(_, inputs) => {
@@ -279,6 +285,7 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
               input.capacity,
               listing,
               occurrence,
+              root_primitives?,
             )
           None =>
             @row_file.prepare_native_managed_relation_file_input_capture(
@@ -292,6 +299,7 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
               input.selection,
               input.limits,
               prepared_provider=Some(input.provider),
+              root_primitives?,
             )
         }
       }
