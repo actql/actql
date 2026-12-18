@@ -15,8 +15,7 @@ fn NativeLocalRunPolicyBinding::current_in_original_read(
           @host.client_request_authority_scope_cid(original) == self.scope
         )
       ) &&
-      write.current(capture, self.principal, self.connection, self.scope) &&
-      capture.check_current_in_original_read() is Ok(_)
+      write.current(capture, self.principal, self.connection, self.scope)
   }
   capture.with_current_adoption_material_in_original_read((
     host,

@@ -27,6 +27,13 @@ pub fn NativeLocalRunPolicyBinding::subjects(self : Self) -> (String, String) {
 }
 
 ///|
+pub fn NativeLocalRunPolicyBinding::configured_https_write(
+  self : Self,
+) -> (String, NativeLocalConfiguredHttpsWrite)? {
+  self.https_write.map(write => (self.scope, write))
+}
+
+///|
 /// The portable installation and an operator configuration have different
 /// selected inputs. The portable driver consumes only its installed policy.
 pub fn NativeLocalRunPolicyBinding::is_sdk_product(self : Self) -> Bool {

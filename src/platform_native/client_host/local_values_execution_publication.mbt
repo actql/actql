@@ -110,6 +110,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       input.ordered_body,
       requirements,
       managed~,
+      publisher=Some(publisher),
       decision_store=Some(store),
     )
     guard opened is Some(opened) else { return Err(refuse(ValuesWork(None))) }

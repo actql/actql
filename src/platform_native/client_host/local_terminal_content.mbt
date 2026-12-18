@@ -78,6 +78,11 @@ pub fn NativeLocalPublisherBinding::open_terminal_content_work(
     principal: self.authority.principal,
     connection: self.authority.connection,
     request: self.request,
+    configured_https: if self.authority.purpose is WriteConfiguredHttps(_, _, _) {
+      Some(self.authority)
+    } else {
+      None
+    },
     primary: None,
   }
   let start = match access.claim() {

@@ -140,6 +140,7 @@ pub fn NativeLocalHostConnection::prepare_original_managed_relation_files_work_e
       principal,
       connection,
       request,
+      configured_https: None,
       primary: None,
     },
     source: ManagedRelationFiles(managed, sources),

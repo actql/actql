@@ -31,10 +31,19 @@ fn NativeLocalJournalCapture::runtime_binding_access(
     },
     read_allowed: (principal, connection) => {
       if https_authority is Some(authority) {
-        return authority.purpose is (ReadRunMaterials | ReadResultPolicy(_)) &&
-          authority.principal == principal &&
-          authority.connection == connection &&
-          authority.belongs_to_original_read(self)
+        if authority.principal != principal ||
+          authority.connection != connection ||
+          !authority.belongs_to_original_read(self) {
+          return false
+        }
+        // This predicate admits only Runtime originals. An installed Source
+        // submission can use them under its named write without RunRead.
+        return match authority.purpose {
+          ReadRunMaterials | ReadResultPolicy(_) => true
+          WriteConfiguredHttps(_, _, _) =>
+            authority.configured_https_write_current()
+          _ => false
+        }
       }
       self.operation_account(host, material, {
         principal,
@@ -183,6 +192,10 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
       capacity_policy~,
     )
   }
+  let https_authority = match https_authority {
+    Some(_) => https_authority
+    None => policy.https_write.map(write => write.authority)
+  }
   self.with_runtime_binding_access(
     (host, access, _) => {
       guard physical_equal(host, policy.host) &&
@@ -266,20 +279,24 @@ pub fn NativeLocalJournalCapture::runtime_submission_assets_in_original_read(
   reference : NativeClientSubmissionReference,
   preparation : NativeClientSubmittedPreparation,
   max_work : Int32,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[NativeLocalRuntimeSubmission, NativeLocalAdoptionIssue] {
-  self.with_runtime_binding_access((host, access, _) => {
-    guard host.packaged_runtime is Some(binding) &&
-      local_runtime_binding_current_with_access(binding, access) else {
-      return Err(CustodyLost)
-    }
-    if binding.pair is Some(_) {
-      return Err(UnsupportedPreparation)
-    }
-    // This exact existing branch performs no SQL, epoch or Runtime acquisition.
-    host.packaged_runtime_assets_for_submission(
-      reference, preparation, max_work,
-    )
-  })
+  self.with_runtime_binding_access(
+    (host, access, _) => {
+      guard host.packaged_runtime is Some(binding) &&
+        local_runtime_binding_current_with_access(binding, access) else {
+        return Err(CustodyLost)
+      }
+      if binding.pair is Some(_) {
+        return Err(UnsupportedPreparation)
+      }
+      // This exact existing branch performs no SQL, epoch or Runtime acquisition.
+      host.packaged_runtime_assets_for_submission(
+        reference, preparation, max_work,
+      )
+    },
+    https_authority=https_write.map(write => write.authority),
+  )
 }
 
 ///|

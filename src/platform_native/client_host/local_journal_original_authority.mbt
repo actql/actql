@@ -678,7 +678,11 @@ fn NativeLocalJournalCapture::original_submit_allowed(
   principal : String,
   connection : String,
   expected_scope : String,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[Bool, NativeLocalAdoptionIssue] {
+  if https_write is Some(write) {
+    return Ok(write.current(self, principal, connection, expected_scope))
+  }
   self.original_run_operation_allowed(
     host, material, principal, connection, expected_scope, "submit",
   )
@@ -739,16 +743,17 @@ pub fn NativeLocalJournalCapture::record_submitted_intent_in_original_read(
     material,
     operations,
   ) => {
-    let allowed = match https_write {
-      Some(write) => write.current(self, principal, connection, expected_scope)
-      None =>
-        match
-          self.original_submit_allowed(
-            host, material, principal, connection, expected_scope,
-          ) {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
+    let allowed = match
+      self.original_submit_allowed(
+        host,
+        material,
+        principal,
+        connection,
+        expected_scope,
+        https_write~,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
     }
     host.journal
     .record_submitted_intent_with_operations(

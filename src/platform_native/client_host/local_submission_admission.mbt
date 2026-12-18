@@ -98,13 +98,14 @@ pub fn NativeLocalJournalCapture::record_local_preparation_refusal_in_original_r
     let reference = expected.reference
     let scope = reference.epoch.authority_scope_cid
     let allowed = () => {
-      match policy.https_write {
-        Some(write) => Ok(write.current(self, principal, connection, scope))
-        None =>
-          self.original_submit_allowed(
-            host, material, principal, connection, scope,
-          )
-      }
+      self.original_submit_allowed(
+        host,
+        material,
+        principal,
+        connection,
+        scope,
+        https_write=policy.https_write,
+      )
     }
     match allowed() {
       Ok(true) => ()

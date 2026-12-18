@@ -134,6 +134,7 @@ pub fn[E] NativeLocalHostConnection::prepare_original_resident_source_work(
     principal,
     connection,
     request,
+    configured_https: None,
     primary: None,
   }
   guard @local.installed_managed_capture_duckdb_plan_original(

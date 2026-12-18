@@ -68,7 +68,8 @@ fn NativeLocalConfiguredHttpsWrite::current(
   self.authority.principal == principal &&
   self.authority.connection == connection &&
   self.authority.scope == scope &&
-  self.authority.belongs_to_original_read(capture)
+  self.authority.belongs_to_original_read(capture) &&
+  self.authority.configured_https_write_current()
 }
 
 ///|
