@@ -1,0 +1,19 @@
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {readFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {installedLocalRuntimeEnvironment} from '../../packages/native-cli/lib/local-runtime.mjs';
+
+export async function adoptNativeLocalForTest({runtime, directory, cwd, environment = process.env}: {
+  runtime: string; directory: string; cwd: string; environment?: NodeJS.ProcessEnv;
+}) {
+  const cli = environment.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(cli, 'The installed Local fixture needs its staged Native executable');
+  const {sourceSha, platform, localRuntime} = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+  const {header} = process.report.getReport() as {header: {glibcVersionRuntime?: string}};
+  const env = installedLocalRuntimeEnvironment({root: runtime,
+    expected: {sourceSha, platform, localRuntimeSha256: localRuntime.sha256},
+    metadata: localRuntime, platformFacts: {glibc: header.glibcVersionRuntime}, environment});
+  execFileSync(cli, ['--mode', 'local', '--state-dir', directory, 'adopt', '--json'],
+    {cwd, env, timeout: 15000});
+}

@@ -534,11 +534,11 @@ export function createSubmissionOperations(selected: SelectedConnection, confirm
     sql: (text, parameters, options) => sourceQuery(startSource, ClientError,
       retainQueryResult, retainQueryFailure, 'sql', text, parameters, options,
       sourcePreparation?.beforeResultRead, sourcePreparation?.assertResultReadCurrent,
-      captureQueryAdmission),
+      captureQueryAdmission, confirmed.mode === 'local'),
     aql: (text, parameters, options) => sourceQuery(startSource, ClientError,
       retainQueryResult, retainQueryFailure, 'aql-text', text, parameters, options,
       sourcePreparation?.beforeResultRead, sourcePreparation?.assertResultReadCurrent,
-      captureQueryAdmission),
+      captureQueryAdmission, confirmed.mode === 'local'),
     lookupSubmission: async (submissionRef, {signal} = {}) => {
       let owned;
       try {owned = freezeInput(snapshotClientRequest(submissionRef));}

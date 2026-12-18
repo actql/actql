@@ -1,5 +1,5 @@
 // One consumer of the current run's immutable normal tarballs. No pack/build
-// callback, checkout import, runtime overlay or optional Native dependency.
+// callback, runtime overlay or optional Native dependency in the consumer.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {copyFile, mkdir, realpath, writeFile} from 'node:fs/promises';
@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {CLIENT_PACKAGES, checkoutState, packedClientPackage, packedNpmCache} from './packed-client-packages.mjs';
 import {inventory, unpack} from './package-release.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
+import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
 
 export const supportedNodeCases = Object.freeze([
   {profile: 'sdk', version: '22.0.0'}, {profile: 'sdk', version: '26.13.0'},
@@ -48,6 +49,14 @@ export async function acceptSupportedNode({profile, version, parent}: {profile: 
     for (const entry of originals) assert.deepEqual(await inventory(join(consumer, 'node_modules/@actql', entry.name)), entry.files);
   };
   await audit();
+  if (profile === 'local') {
+    await adoptNativeLocalForTest({
+      runtime: join(consumer, 'node_modules/@actql/local-node/_build/local-runtime'),
+      directory: join(consumer, 'state'),
+      cwd: consumer,
+      environment: env,
+    });
+  }
   await copyFile(join(repository, 'scripts/fixtures/ci-supported-node.mjs'), join(consumer, 'acceptance.mjs'));
   console.log(run(process.execPath, ['acceptance.mjs', profile, version], 120000).trimEnd());
   await audit(); assert.deepEqual(checkoutState(repository), source);

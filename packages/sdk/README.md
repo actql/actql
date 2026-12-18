@@ -285,7 +285,9 @@ Omit `result` only for a Run with exactly one declared Result. Multiple or no
 Results yield `ResultSelectionRequired`; an absent selected name yields
 `UnknownResultName`. Selection never removes another Result, stage or Effect.
 A succeeded Run whose selected storage is unavailable or unknown yields
-`ResultUnavailable`, not a new execution.
+`ResultUnavailable` when awaiting the query itself. An explicit Local collection
+such as `.all()` can verify a pending Result through the original authorized
+delivery. This uses the same Run and Result reference.
 
 An Effect-only Program can declare `results: {}` when its Effects pass the
 common input, Mapping and Capability checks. Use `client.start(program)` or

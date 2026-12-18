@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
 import test from 'node:test';
-import {mkdtemp, readFile, realpath, rm} from 'node:fs/promises';
+import {mkdtemp, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
-import {installedLocalRuntimeEnvironment} from '../../packages/native-cli/lib/local-runtime.mjs';
+import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
 const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
 import {open} from '../../packages/node/index.mjs';
@@ -38,16 +37,8 @@ test('public status preserves the same original on cold rereads and refuses a ch
   t.after(async () => {
     try { await host?.close(); } finally { await rm(root, {recursive: true, force: true}); }
   });
-  const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
-  assert(cli, 'The Host test requires its staged Native Local executable');
   const artifact = fileURLToPath(new URL('../../packages/local-node/_build/local-runtime/artifact.json', import.meta.url));
-  const {sourceSha, platform, localRuntime} = JSON.parse(await readFile(artifact, 'utf8'));
-  const env = installedLocalRuntimeEnvironment({root: dirname(artifact),
-    expected: {sourceSha, platform, localRuntimeSha256: localRuntime.sha256},
-    metadata: localRuntime, platformFacts: {glibc: process.report.getReport().header.glibcVersionRuntime},
-    environment: process.env});
-  execFileSync(cli, ['--mode', 'local', '--state-dir', directory, 'adopt', '--json'],
-    {cwd: root, env, timeout: 10000});
+  await adoptNativeLocalForTest({runtime: dirname(artifact), directory, cwd: root});
   const exec = DatabaseSync.prototype.exec;
   let readOnly = false, reads = 0, writes = 0;
   t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
