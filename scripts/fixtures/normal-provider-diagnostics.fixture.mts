@@ -152,7 +152,7 @@ export async function observeEnteredCancellation<Value>({awaitEntry, wait, cance
 }
 
 export function normalProviderDiagnostics<Snapshot extends {complete?: boolean}>({phase, work, write}: {
-  phase: string; work: {snapshot(): Snapshot}; write(path: string, wire: string, options: {mode: number; flag?: string}): unknown;
+  phase: string; work?: {snapshot(): Snapshot}; write(path: string, wire: string, options: {mode: number; flag?: string}): unknown;
 }) {
   const terminals: {index: number; path: string}[] = [], requests: {method: string; path: string}[] = [];
   const failures: {name: string | null; code: string | null}[] = [], dispatchFailures: Record<string, unknown>[] = [];
@@ -168,7 +168,7 @@ export function normalProviderDiagnostics<Snapshot extends {complete?: boolean}>
     } catch (cause) {note(cause);}
   };
   const snapshot = () => {
-    try {return work.snapshot();}
+    try {return work?.snapshot();}
     catch (cause) {note(cause);return {complete: false, unavailable: true};}
   };
   return {
@@ -218,7 +218,7 @@ export function normalProviderDiagnostics<Snapshot extends {complete?: boolean}>
       const value = {phase, qualification: 'Instrumented caller diagnostics, not pristine timing or an internal physical ACK',
         terminals, dispatchFailures, http: {calls, requests}, work: snapshot(), firstClose, fd, cleanup, diagnosticFailures: failures};
       await put('normal-diagnostic.json', value, false);
-      return {value, complete: failures.length === 0 && value.work.complete === true};
+      return {value, complete: failures.length === 0 && (work === undefined || value.work?.complete === true)};
     },
   };
 }

@@ -179,7 +179,9 @@ assert([undefined, 'response-loss', 'entered-cancel'].includes(interruption));
 const trackOriginal = !adoptedRegistered && (directHttp || capabilities || mixed || mistral || responses || external ||
   outcomeFailure !== undefined || interruption !== undefined);
 const work = workflowWorkObservation({createObservation: createHostObservationConnection, trackOriginal});
-const diagnostic = normalProviderDiagnostics({phase, work, write: writeFile});
+// Adopted runs below require the original closed Journal attempts and Raw
+// responses. The Node observer belongs to the old execution path.
+const diagnostic = normalProviderDiagnostics({phase, ...(adoptedRegistered ? {} : {work}), write: writeFile});
 assert.deepEqual(Object.keys(selection).sort(),
   [...(selectedAnswerFault === undefined ? [] : ['answerFault']), ...(capabilities ? ['capabilities'] : []),
     ...(directCompleteRefusal ? ['directCompleteRefusal'] : []),
