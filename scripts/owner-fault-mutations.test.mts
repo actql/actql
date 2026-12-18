@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join, relative} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import test, {type TestContext} from 'node:test';
+import {linkedMoonJsSource} from './build-sdk-package.mjs';
+import {stagePreparedMoonDependencies} from './fixtures/prepared-moon-dependencies.mjs';
+import {stageNodeRuntime} from './stage-node-runtime.mjs';
 
 const sourceRoot = new URL('../adapters/host-common/', import.meta.url);
 test('a thrown physical commit cannot become a known unsent failure', t => {
@@ -21,6 +25,10 @@ test('a thrown physical commit cannot become a known unsent failure', t => {
       cpSync(new URL(`../src/${name}/`, import.meta.url), join(scratch, 'src', name), {recursive: true});
     }
     cpSync(new URL('../moon.mod', import.meta.url), join(scratch, 'moon.mod'));
+    const repository = fileURLToPath(new URL('../', import.meta.url));
+    const dependencies = stagePreparedMoonDependencies(repository, scratch);
+    const members = ['.', ...dependencies.map(({root}) => relative(scratch, root))];
+    writeFileSync(join(scratch, 'moon.work'), `members = ${JSON.stringify(members)}\n`);
     const transaction = join(source, 'transaction.mbt');
     const body = readFileSync(transaction, 'utf8');
     const knownBodyFailure = '!committing && inactive && !sqlite_has_cause(rollback_cause)';
@@ -28,9 +36,11 @@ test('a thrown physical commit cannot become a known unsent failure', t => {
     writeFileSync(transaction, body.replace(knownBodyFailure, 'inactive && !sqlite_has_cause(rollback_cause)'));
     const moon = process.env.MOON_HOME === undefined ? 'moon' : join(process.env.MOON_HOME, 'bin/moon');
     const linked = spawnSync(moon, ['build', '--target', 'js', '--release', '--frozen', '-j', '2',
-      'src/platform_node/sqlite_scope'], {cwd: scratch, encoding: 'utf8', timeout: 30_000});
+      '--output-json', 'src/platform_node/sqlite_scope'], {cwd: scratch, encoding: 'utf8', timeout: 30_000});
     assert.equal(linked.error, undefined);
     assert.equal(linked.status, 0, linked.stdout + linked.stderr);
+    const owner = 'platform_node/sqlite_scope';
+    stageNodeRuntime(owner, linkedMoonJsSource(linked.stdout, owner), scratch);
     for (const name of ['sqlite-transaction.mjs', 'sqlite-transaction.test.mjs']) {
       cpSync(new URL(name, sourceRoot), join(adapter, name));
     }
