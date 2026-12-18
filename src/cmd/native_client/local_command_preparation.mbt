@@ -107,7 +107,7 @@ priv struct LocalCommandPreparationOriginal {
   mut business_inventory_recorded : Bool
   mut run_observation : LocalCommandRunObservationOriginal?
   mut project : LocalProjectConfiguration?
-  mut declared_file_sources : @local_host.NativeLocalDeclaredFileSources?
+  file : @local_host.NativeLocalFileRun
   cancellation_recovery : Ref[String?]
   mut host : @initial_arena.InstalledArenaHost?
   mut backing_scope : @initial_arena.InstalledArenaBackingBorrow?
@@ -227,6 +227,7 @@ fn prepare_local_command_preparation_original(
     Err(issue) => return Err(CommandNativeStorage(issue))
     Ok(_) => ()
   }
+  let file = @local_host.NativeLocalFileRun::new()
   Ok({
     profile,
     native_storage,
@@ -235,7 +236,7 @@ fn prepare_local_command_preparation_original(
     business_inventory_recorded: false,
     run_observation: None,
     project: None,
-    declared_file_sources: None,
+    file,
     cancellation_recovery: Ref(None),
     business: business.map(candidate => {
       profile: candidate,
@@ -253,7 +254,7 @@ fn prepare_local_command_preparation_original(
       request_run: None,
       terminal_content_selected: false,
       terminal_content_custody: None,
-      file: @local_host.NativeLocalFileRun::new(),
+      file,
       resident_work: None,
       resident_failure: None,
       file_publication_failure: None,
@@ -1048,10 +1049,7 @@ fn LocalCommandPreparationOriginal::close_checked(
           self.outer_library = None
         }
         self.cleanup_stage = "project-originals"
-        if self.declared_file_sources is Some(sources) {
-          sources.retire()
-          self.declared_file_sources = None
-        }
+        self.file.retire_declarations()
         if self.project is Some(project) &&
           project.mock_declarations is Some(original) {
           match original.retire_originals() {

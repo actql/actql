@@ -182,6 +182,7 @@ fn InstalledLocalSubmission::close_work(
     if !self.file.close_work() {
       return Err(PublicationUnavailable)
     }
+    self.file.retire_declarations()
     if @installed_host.close_original_local_values_work(
         self.work,
         self.work_failure,

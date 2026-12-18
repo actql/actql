@@ -369,19 +369,20 @@ fn LocalCommandPreparationOriginal::close_business_execution(
       Ok(_) => business.execution = None
     }
   }
-  if business.request_run is Some(run) {
-    match @local_values.retire_installed_managed_run(run) {
-      Err(_) => return Err(CommandBusinessChildren)
-      Ok(_) => business.request_run = None
-    }
-  }
-  if business.request_parent is Some(parent) {
-    match @local_values.abort_request_preparation_after_cleanup(parent) {
-      Err(_) => return Err(CommandBusinessChildren)
-      Ok(_) => business.request_parent = None
-    }
-  }
-  if !business.file.close_entry_after_original_return() {
+  if !business.file.close_after_execution(
+      business.request_run,
+      () => business.request_run = None,
+      before_entry=() => {
+        guard business.request_parent is Some(parent) else { return true }
+        match @local_values.abort_request_preparation_after_cleanup(parent) {
+          Err(_) => false
+          Ok(_) => {
+            business.request_parent = None
+            true
+          }
+        }
+      },
+    ) {
     return Err(CommandBusinessChildren)
   }
   business.request_initial = None

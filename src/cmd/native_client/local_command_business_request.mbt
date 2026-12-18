@@ -177,7 +177,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
         intent,
         environment,
         publication,
-        verify_request_value_policy=match self.declared_file_sources {
+        verify_request_value_policy=match self.file.declared_sources() {
           Some(sources) =>
             Some(subject => sources.verify_request_value_policy(subject))
           None =>

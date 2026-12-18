@@ -419,7 +419,7 @@ fn LocalCommandPreparationOriginal::select_business_file_source(
   }
   // The same Request's next Plan phase binds each original checked subject
   // to the already prepared locator of this command.
-  if self.declared_file_sources is Some(sources) {
+  if self.file.declared_sources() is Some(sources) {
     return Some(Original(sources))
   }
   guard self.project is Some(project) &&

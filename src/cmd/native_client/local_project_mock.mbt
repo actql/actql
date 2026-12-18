@@ -613,7 +613,7 @@ fn local_command_project_environment(
   if original.closing || original.closed {
     stop("LocalBusinessOriginalUnavailable")
   }
-  let base = match original.declared_file_sources {
+  let base = match original.file.declared_sources() {
     None => base
     Some(sources) =>
       match

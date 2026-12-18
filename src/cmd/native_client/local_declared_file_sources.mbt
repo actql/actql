@@ -11,7 +11,7 @@ fn LocalCommandPreparationOriginal::prepare_declared_file_sources(
   guard !self.closing &&
     !self.closed &&
     self.primary is None &&
-    self.declared_file_sources is None &&
+    self.file.declared_sources() is None &&
     self.journal is Some(journal) &&
     physical_equal(journal, capture) &&
     self.journal_read_open &&
@@ -20,7 +20,8 @@ fn LocalCommandPreparationOriginal::prepare_declared_file_sources(
     stop("LocalDeclaredFileSourceOriginalUnavailable")
   }
   let mut funding_failure = None
-  let prepared = capture.prepare_declared_file_sources(
+  let prepared = self.file.prepare_declarations(
+    capture,
     original,
     configuration.settings.principal,
     (retained, working) => {
@@ -36,7 +37,7 @@ fn LocalCommandPreparationOriginal::prepare_declared_file_sources(
     },
   )
   match prepared {
-    Ok(sources) => self.declared_file_sources = Some(sources)
+    Ok(_) => ()
     Err(Funding) if funding_failure is Some(issue) => raise issue
     Err(issue) => local_command_file_preparation_failure(self, issue)
   }

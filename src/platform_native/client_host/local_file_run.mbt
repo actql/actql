@@ -24,13 +24,26 @@ pub fn NativeLocalFileRun::prepare_installation(
   guard installation is Some(DeclaredFile(original)) else {
     return Ok(environment)
   }
-  journal
-  .prepare_declared_file_sources(original, principal, (retained, working) => {
+  self
+  .prepare_declarations(journal, original, principal, (retained, working) => {
     journal.fund_saved_result_read_metadata(retained, working)
   })
-  .bind(declarations => {
+  .bind(declarations => declarations.prepare_check_environment(environment))
+}
+
+///|
+pub fn NativeLocalFileRun::prepare_declarations(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  original : NativeLocalDeclaredFileSourceOriginal,
+  principal : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue] {
+  journal
+  .prepare_declared_file_sources(original, principal, fund)
+  .map(declarations => {
     self.declarations = Some(declarations)
-    declarations.prepare_check_environment(environment)
+    declarations
   })
 }
 
@@ -133,17 +146,19 @@ pub fn NativeLocalFileRun::close_work(self : Self) -> Bool {
     self.failure = None
   }
   self.sources = None
-  if self.declarations is Some(declarations) {
-    declarations.retire()
-    self.declarations = None
-  }
   true
 }
 
 ///|
-pub fn NativeLocalFileRun::close_entry_after_original_return(
-  self : Self,
-) -> Bool {
+pub fn NativeLocalFileRun::retire_declarations(self : Self) -> Unit {
+  if self.declarations is Some(declarations) {
+    declarations.retire()
+    self.declarations = None
+  }
+}
+
+///|
+fn NativeLocalFileRun::close_entry_after_original_return(self : Self) -> Bool {
   guard self.entry is Some(entry) else { return true }
   if !entry.close_after_original_return() {
     return false
@@ -191,19 +206,17 @@ pub fn[I] NativeLocalFileRun::close_request_scope(
 }
 
 ///|
-fn NativeLocalFileRun::close_after_execution(
+pub fn NativeLocalFileRun::close_after_execution(
   self : Self,
   managed : @local.ClientInstalledManagedRun?,
   release_managed : () -> Unit,
+  before_entry~ : () -> Bool = () => true,
 ) -> Bool {
-  if !self.has_entry() {
-    return true
-  }
   if managed is Some(original) {
     if @local.retire_installed_managed_run(original) is Err(_) {
       return false
     }
     release_managed()
   }
-  self.close_entry_after_original_return()
+  before_entry() && self.close_entry_after_original_return()
 }

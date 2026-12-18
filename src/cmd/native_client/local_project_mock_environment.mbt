@@ -133,7 +133,7 @@ fn local_command_project_publication(
 ) -> (@source_publication.PreparedPublishedQueryEnvironment, String) raise ClientStop {
   if command_preparation_invocation.val is Some(original) {
     let mock = original.project.bind(project => project.mock_declarations)
-    if mock is Some(_) || original.declared_file_sources is Some(_) {
+    if mock is Some(_) || original.file.declared_sources() is Some(_) {
       if original.closing || original.closed {
         stop("LocalBusinessOriginalUnavailable")
       }
@@ -154,7 +154,7 @@ fn local_command_project_publication(
           is Ok(@authorization.Allow(_))
         }
       })
-      let result = match original.declared_file_sources {
+      let result = match original.file.declared_sources() {
         Some(sources) =>
           match sources.prepare_source_publication(environment, visible~) {
             Ok(result) => Ok(result)
