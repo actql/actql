@@ -278,6 +278,8 @@ pub fn native_local_effect_file_request_wire(String, String, @canonical_json.Can
 
 pub fn native_local_effect_request_identity(NativeClientSubmittedPreparation, String, String, submitted_input_cid? : String?) -> Result[@run_publication_host.ClientRequestIdentity, NativeLocalEffectCompilationIssue]
 
+pub fn native_local_effect_source_free_mock_create(@run_publication_host.ClientEffectAllowedRun) -> Bool
+
 pub fn native_local_file_check_environment(@program_check.CheckEnvironment, Array[LocalProjectMockSourceDeclaration], @json.Json?, before_admit? : () -> Unit) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
 
 pub fn native_local_file_listing(Array[LocalProjectMockFileSource]?, String, String) -> (LocalProjectMockSourceDeclaration, @row_source.NativeRelationFileListingProvider, LocalProjectMockFileBinding)?

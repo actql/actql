@@ -82,6 +82,14 @@ pub fn compile_native_local_effect(
     is EffectComputation(prepared) else {
     return Err(PreparationRequired)
   }
+  let allow_file_mutation = allow_file_mutation &&
+    (match infers {
+      [] => true
+      [graph] =>
+        @host.client_infer_occurrence_matches_effect(graph.occurrence, prepared) &&
+        @host.client_infer_occurrence_matches_plan(graph.occurrence, graph)
+      _ => false
+    })
   let normalization = match
     @host.issue_prepared_client_effect_selected_normalization(
       prepared,
@@ -220,4 +228,29 @@ pub fn prepare_native_local_effect_model_demand(
     bootstrap=Some((retained, execution)),
     publication=Some(combined),
   ).map_err(_ => Managed)
+}
+
+///|
+/// Select the existing source-free mock create shape from the checked plan.
+pub fn native_local_effect_source_free_mock_create(
+  allowed : @host.ClientEffectAllowedRun,
+) -> Bool {
+  let prepared = @host.client_effect_compilation_owner(allowed.compilation)
+  let candidate = @host.prepared_client_effect_computation_candidate(prepared)
+  let program = @checked.effect_program_static_checked_computation(candidate)
+  let headers = @checked.effect_program_static_headers(candidate)
+  @checked.unit_count(program) == 1 &&
+  @checked.unit_result_import_count(program, 0) == Some(0) &&
+  @checked.unit_import_cid_count(program, 0) == Some(0) &&
+  @host.client_effect_direct_acquisition_count(prepared, 100000) is Ok(0) &&
+  @host.prepared_client_effect_infer_count(prepared) == Some(0) &&
+  @strategy.graph_source_free_inputs_complete(
+    @strategy.checked_effect_computation_graph(
+      @host.prepared_client_effect_computation_graph(prepared),
+    ),
+  ) &&
+  @host.prepared_client_effect_serialization_occurrences(prepared).is_empty() &&
+  @syntax.effect_header_count(headers) == 1 &&
+  @syntax.effect_header_at(headers, 0) is Some(header) &&
+  @syntax.effect_header_kind(header) == "create"
 }

@@ -48,31 +48,9 @@ fn LocalEffectFirstCompilation::matches_model_work_before_store(
 
 ///|
 fn LocalEffectFirstCompilation::is_mock_values_create(self : Self) -> Bool {
-  if !self._retained_models.is_empty() || !self._retained_sources.is_empty() {
-    return false
-  }
-  let prepared = @run_host.client_effect_compilation_owner(
-    self.allowed.compilation,
-  )
-  let candidate = @run_host.prepared_client_effect_computation_candidate(
-    prepared,
-  )
-  let program = @checked.effect_program_static_checked_computation(candidate)
-  let headers = @checked.effect_program_static_headers(candidate)
-  @checked.unit_count(program) == 1 &&
-  @checked.unit_result_import_count(program, 0) == Some(0) &&
-  @checked.unit_import_cid_count(program, 0) == Some(0) &&
-  @run_host.client_effect_direct_acquisition_count(prepared, 100000) is Ok(0) &&
-  @run_host.prepared_client_effect_infer_count(prepared) == Some(0) &&
-  @strategy.graph_source_free_inputs_complete(
-    @strategy.checked_effect_computation_graph(
-      @run_host.prepared_client_effect_computation_graph(prepared),
-    ),
-  ) &&
-  @run_host.prepared_client_effect_serialization_occurrences(prepared).is_empty() &&
-  @syntax.effect_header_count(headers) == 1 &&
-  @syntax.effect_header_at(headers, 0) is Some(header) &&
-  @syntax.effect_header_kind(header) == "create"
+  self._retained_models.is_empty() &&
+  self._retained_sources.is_empty() &&
+  @local_host.native_local_effect_source_free_mock_create(self.allowed)
 }
 
 ///|
@@ -130,23 +108,10 @@ fn local_effect_first_compilation(
   request~ : @run_host.ClientRequestIdentity? = None,
   source_inputs~ : Array[LocalProjectMockEffectSourceInput] = [],
 ) -> LocalEffectFirstCompilation raise ClientStop {
-  guard @local_host.native_client_submitted_preparation(preparation)
-    is EffectComputation(prepared) else {
-    stop("LocalEffectPreparationRequired")
-  }
-  // The Project caller has already retained the checked File inputs. A Model
-  // is orthogonal to Mapping normalization, but its compiler graph must be the
-  // same admitted occurrence and original Plan selected on this Request.
   let allow_file_mutation = !source_inputs.is_empty() &&
     (match (models, infers) {
       ([], []) => true
-      ([selected], [graph]) =>
-        physical_equal(selected.graph, graph) &&
-        @run_host.client_infer_occurrence_matches_effect(
-          graph.occurrence,
-          prepared,
-        ) &&
-        @run_host.client_infer_occurrence_matches_plan(graph.occurrence, graph)
+      ([selected], [graph]) => physical_equal(selected.graph, graph)
       _ => false
     })
   let compiled = local_effect_compilation_result(
