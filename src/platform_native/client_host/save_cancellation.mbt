@@ -399,12 +399,13 @@ fn NativeClientSubmittedIntentRecord::with_cancelled_save_recovery(
   self : Self,
   run : NativeClientRunRecord?,
 ) -> Self {
-  {
-    ..self,
-    needs_cancelled_save_recovery: run
+  let pending = run
     .map(value => self.cancelled_save_definition(value) is Some(_))
-    .unwrap_or(false),
+    .unwrap_or(false)
+  if pending == self.needs_cancelled_save_recovery {
+    return self
   }
+  { ..self, needs_cancelled_save_recovery: pending, }
 }
 
 ///|

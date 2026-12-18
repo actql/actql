@@ -313,9 +313,17 @@ test "installed submission requires the current Account even with the exact orig
     let host = allowed.original_host().unwrap()
     let source = host.session.source_root
     let name = host.session.source_name
+    // Allocate the replacement while the original inode is still live.
+    let replacement = source
+      .create_writer(
+        name + ".stage",
+        policy_reuse_account_original.length().to_int64(),
+      )
+      .unwrap()
+    replacement.append(policy_reuse_account_original).unwrap()
     source.reclaim_generation(name, host.session.source_generation).unwrap()
-    local_adoption_write(source, name, policy_reuse_account_original).unwrap()
-    |> ignore
+    let generation = replacement.seal(name).unwrap()
+    assert_false(generation == host.session.source_generation)
     let after_replacement = allowed.with_original_read(_ => {
       allowed.lookup_submitted_intent_in_original_read(
         "operator", "cli", scope, reference, 1003.0,
