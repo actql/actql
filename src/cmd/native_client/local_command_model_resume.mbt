@@ -174,12 +174,12 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           CommandApplication("LocalModelAuthorizationOriginalNotSelected")
         })
       },
-      (plan, prefix, suffix) => {
+      (plan, index, prefix, suffix) => {
         self.configured_native_model_provider(
           business,
-          plan.graph,
-          plan.bounds,
-          0,
+          plan.materials.compilation.infers[index],
+          plan.bounds[index],
+          index,
           prefix,
           suffix,
         )
@@ -206,8 +206,8 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           (prefix, suffix) => {
             self.configured_native_model_provider(
               business,
-              recovery.plan.graph,
-              recovery.plan.bounds,
+              recovery.plan.materials.compilation.infers[0],
+              recovery.plan.bounds[0],
               0,
               prefix,
               suffix,
@@ -313,6 +313,9 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     Err(message) => stop(message)
   }
   business.active = false
+  if work is @local_host.WaitingOriginalModel(wire) {
+    return wire
+  }
   let published = publication.publish(
     work,
     stage => business.retain_original_values_publication_stage(stage, () => ()),

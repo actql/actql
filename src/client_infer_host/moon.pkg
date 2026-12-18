@@ -13,7 +13,6 @@ import {
   "actql/actql/model_execution" @model,
   "actql/actql/execution_relation" @relation,
   "actql/actql/run_publication_host" @publication_host,
-  "actql/actql/checkpoint_runtime" @checkpoint,
   "actql/actql/physical_strategy_host" @strategy,
   "actql/actql/check_environment" @environment,
   "actql/actql/bounded_execution" @bounded,

@@ -42,6 +42,9 @@ fn InstalledLocalSdkLease::publish_original_model_work(
     submission.model.publication is Some(publication) else {
     return Err(Submission(Configuration))
   }
+  if work is @installed_host.WaitingOriginalModel(_) {
+    return Ok(())
+  }
   journal
   .with_original_read(_ => {
     publication.publish(

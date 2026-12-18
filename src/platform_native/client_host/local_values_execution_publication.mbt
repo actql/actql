@@ -202,6 +202,7 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   refuse_model : (NativeClientMockModelIssue) -> E,
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
+  models~ : Array[NativeClientMockModelWork]? = None,
 ) -> Result[NativeClientSavedRunState, E] {
   guard result_payload_bytes > 0L && result_payload_bytes <= 2147483647L else {
     return Err(refuse(Preparation(Limits)))
@@ -211,7 +212,7 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
   }
   retain(BusinessEntered(true))
   let observed = model
-    .finish_model_run_observation([model], graphs)
+    .finish_model_run_observation(models.unwrap_or([model]), graphs)
     .map_err(refuse_model)
     .bind(_ => {
       work
@@ -275,13 +276,28 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model(
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   refuse_model : (NativeClientMockModelIssue) -> E,
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
+  models~ : Array[NativeClientMockModelWork]? = None,
 ) -> Result[NativeClientSavedRunState, E] {
   match work {
+    WaitingOriginalModel(_) => Err(refuse(TerminalMissing))
     CompletedOriginalModelValues(values) =>
       self.publish_completed_original_model_values(
-        operation, publisher, reference, run, values, model, graphs, result_policy_cid,
-        result_payload_bytes, authoring, intent, occurrence, retain, refuse_model,
+        operation,
+        publisher,
+        reference,
+        run,
+        values,
+        model,
+        graphs,
+        result_policy_cid,
+        result_payload_bytes,
+        authoring,
+        intent,
+        occurrence,
+        retain,
+        refuse_model,
         refuse,
+        models~,
       )
     CompletedOriginalWholeModelFiles(file, generations) =>
       self.publish_completed_original_model_file(

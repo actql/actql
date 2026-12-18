@@ -197,7 +197,7 @@ pub fn prepare_native_client_resumed_model_http_work(
     namespace_id,
     current_time,
     output_receivers,
-    Some({ claim, connection, }),
+    Some({ claim, connection, mode: ClaimedModel, }),
   )
 }
 

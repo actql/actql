@@ -110,7 +110,7 @@ fn NativeLocalJournalCapture::finish_recovered_model_stop(
       }
       read_native_model_recovery_inventory(
         claim.original.input.scope,
-        authority,
+        Some(authority),
         queries,
         operations,
         self.max_snapshot_bytes,
@@ -349,8 +349,7 @@ pub struct NativeSavedModelWorkPreparation[Providers] {
   materials : @host.ClientTaskRunMaterials
   authoring : @host.ClientAuthoringContextPreparation
   compiled : @host.ClientCompiledRun
-  graph : @host.ClientInferPlanGraph
-  bounds : @infer.Limits
+  bounds : Array[@infer.Limits]
   preparation : NativeClientSubmittedPreparation
   providers : Providers
 }
@@ -381,8 +380,8 @@ pub fn[Input] prepare_native_saved_model_request(
 }
 
 ///|
-/// Select the original compiler inputs and the one supported saved Model
-/// graph under the adopted result policy. Installed callers supply their
+/// Select the original compiler inputs and saved Model graphs under the
+/// adopted result policy. Installed callers supply their
 /// original Request scope and Provider port, which this does not start.
 pub fn[Providers, Issue] prepare_native_saved_model_work(
   saved : @host.ClientModelResumePreparationOriginal,
@@ -397,6 +396,7 @@ pub fn[Providers, Issue] prepare_native_saved_model_work(
     Issue,
   ],
   providers : (Array[@host.ClientInferPlanGraph]) -> Result[Providers, Issue],
+  fund_bounds : (Int32) -> Bool,
   issue : (NativeSavedModelWorkIssue) -> Issue,
 ) -> Result[NativeSavedModelWorkPreparation[Providers], Issue] {
   guard @publication.captured_effect_dependency_body_cid(saved.result_policy) ==
@@ -406,20 +406,24 @@ pub fn[Providers, Issue] prepare_native_saved_model_work(
   compile().bind(original => {
     let (materials, authoring, compiled) = original
     let graphs = materials.compilation.infers
-    guard graphs is [graph] else {
+    guard !graphs.is_empty() && fund_bounds(graphs.length()) else {
       return Err(issue(SavedModelGraphUnavailable))
     }
     providers(graphs).bind(installed => {
       native_saved_model_command_preparation(saved, selected, compiled)
       .map_err(cause => issue(SavedModelRequest(cause)))
       .bind(preparation => {
-        @infer.prepared_composed_bounds(graph.occurrence, graph)
-        .map_err(cause => issue(SavedModelBounds(cause)))
-        .map(bounds => {
+        let bounds = Array(capacity=graphs.length())
+        for graph in graphs {
+          match @infer.prepared_composed_bounds(graph.occurrence, graph) {
+            Ok(limits) => bounds.push(limits)
+            Err(cause) => return Err(issue(SavedModelBounds(cause)))
+          }
+        }
+        Ok({
           materials,
           authoring,
           compiled,
-          graph,
           bounds,
           preparation,
           providers: installed,
@@ -447,6 +451,7 @@ pub type NativeOriginalModelHttpRecoveryPlan = NativeSavedModelWorkPreparation[
 pub struct NativeOriginalModelHttpRecovery {
   plan : NativeOriginalModelHttpRecoveryPlan
   original : @host.ClientModelResumePreparationOriginal
+  approval : NativeLocalModelApproval
 }
 
 ///|
@@ -494,20 +499,65 @@ pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_orig
         )
         .map_err(transport_issue)
       },
+      count => {
+        guard @execution.preparation_array_representation(
+            1L,
+            count.to_int64(),
+            true,
+          )
+          is Some(array) else {
+          return false
+        }
+        let bound = @infer.prepared_composed_bounds_construction()
+        let n = count.to_int64()
+        self.prepare_model_entry_construction(
+          None,
+          additional_controls=Some({
+            record_headers: array.record_headers + n * bound.record_headers,
+            reference_slots: array.reference_slots + n * bound.reference_slots,
+            scalar_words: array.scalar_words + n * bound.scalar_words,
+            owned_utf16_units: array.owned_utf16_units +
+            n * bound.owned_utf16_units,
+            owned_wire_bytes: array.owned_wire_bytes +
+            n * bound.owned_wire_bytes,
+          }),
+        )
+        is Ok(_)
+      },
       preparation_issue,
     ).map(plan => {
       compiled: plan.compiled,
       installed: approved.binding,
       providers: plan.providers.1,
       claimant,
-      work: { plan, original: saved, },
+      work: { plan, original: saved, approval: approved, },
     })
   })
 }
 
 ///|
-/// Attach the acknowledged claim to its selected HTTP and Store originals.
-pub fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read(
+/// Bind the scheduler slot to the actual invocation scope carried by the
+/// acknowledged lease. The compiled order alone cannot select the approved Work.
+fn[Providers] NativeSavedModelWorkPreparation::claimed_occurrence(
+  self : NativeSavedModelWorkPreparation[Providers],
+  claim : NativeClaimedModelResume,
+) -> (Int32, @host.ClientInferPlanGraph, @infer.Limits)? {
+  let scope = @publication.model_invocation_scope_boundary(
+    claim.original.input.scope,
+  )
+  for index, graph in self.materials.compilation.infers {
+    if @host.client_infer_occurrence_coordinates(graph.occurrence).0.to_int64() ==
+      scope.task_index {
+      return self.bounds.get(index).map(bounds => (index, graph, bounds))
+    }
+  }
+  None
+}
+
+///|
+/// Attach each checked Model occurrence to the same acknowledged Run. Only
+/// the occurrence selected by the current claim can open a physical call.
+fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read(
   self : Self,
   runtime : NativeLocalPackagedRuntime,
   plan : NativeOriginalModelHttpRecoveryPlan,
@@ -519,38 +569,94 @@ pub fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_
   connection : String,
   namespace_id : String,
   clock : () -> String,
+  retain : (NativeClientMockModelWork) -> Unit,
   cooperative~ : NativeModelCooperativeHttp? = None,
-) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue] {
-  guard plan.providers.0 is [selected] else { return Err(ForeignOriginal) }
-  let installed = match selected {
-    SavedPortableModel(execution) =>
-      self
-      .admit_saved_model_http_installation_in_original_read(
-        runtime,
-        execution,
-        plan.graph.occurrence,
-        @host.client_local_model_task_limits().bodies,
-        cooperative~,
-      )
-      .map_err(issue => NativeClientMockModelIssue::Transport(issue))
-    SavedRegisteredModel(installation) => Ok(installation)
+) -> Result[
+  (Int32, Array[NativeClientMockModelWork]),
+  NativeClientMockModelIssue,
+] {
+  guard claim.permits_entry &&
+    plan.claimed_occurrence(claim) is Some((active, graph, _)) &&
+    @publication.model_invocation_scope_boundary(claim.original.input.scope).inference_barrier_cid ==
+    @host.client_infer_plan_graph_barrier_cid(graph) else {
+    return Err(ForeignOriginal)
   }
-  installed.bind(installation => {
-    prepare_native_client_resumed_model_http_work(
-      claim,
+  let graphs = plan.materials.compilation.infers
+  let installations = Array(capacity=graphs.length())
+  for index, graph in graphs {
+    guard plan.providers.0.get(index) is Some(selector) else {
+      return Err(ForeignOriginal)
+    }
+    let selected = match selector {
+      SavedPortableModel(execution) =>
+        self
+        .admit_saved_model_http_installation_in_original_read(
+          runtime,
+          execution,
+          graph.occurrence,
+          @host.client_local_model_task_limits().bodies,
+          cooperative~,
+        )
+        .map_err(issue => NativeClientMockModelIssue::Transport(issue))
+      SavedRegisteredModel(installation) => Ok(installation)
+    }
+    match selected {
+      Ok(installation) => installations.push(installation)
+      Err(issue) => return Err(issue)
+    }
+  }
+  let works = Array(capacity=graphs.length())
+  for index, graph in graphs {
+    guard plan.bounds.get(index) is Some(bounds) else {
+      return Err(ForeignOriginal)
+    }
+    let mode = if index == active {
+      ClaimedModel
+    } else if index < active {
+      let (task, _, _) = @host.client_infer_occurrence_coordinates(
+        graph.occurrence,
+      )
+      guard claim.original.preceding
+        .iter()
+        .find_first(previous => {
+          @publication.model_invocation_scope_boundary(previous.input.scope).task_index ==
+          task.to_int64()
+        })
+        is Some(previous) else {
+        return Err(ForeignOriginal)
+      }
+      SettledPredecessor(previous)
+    } else {
+      WaitingSuccessor
+    }
+    let attached = prepare_owned_native_client_model_http_work(
       operation,
+      claim.original.request,
       plan.compiled,
       definition,
-      plan.graph,
-      installation,
+      graph,
+      installations[index],
       store,
-      plan.bounds,
+      bounds,
       principal,
       connection,
       namespace_id,
       clock,
+      Some(installations),
+      Some({ claim, connection, mode, }),
     )
-  })
+    match attached {
+      Ok(work) => {
+        retain(work)
+        if mode is WaitingSuccessor && !work.enable_model_waiting() {
+          return Err(ForeignOriginal)
+        }
+        works.push(work)
+      }
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok((active, works))
 }
 
 ///|
@@ -601,12 +707,38 @@ fn[Input] prepare_native_recovered_model_read_scopes(
   definition : @publication.PublicationContract,
   materials : @host.ClientTaskRunMaterials,
   compiled : @host.ClientCompiledRun,
-  bounds : @infer.Limits,
+  bounds : Array[@infer.Limits],
   quantities : @resources.QuantityAmounts,
 ) -> Result[
   Array[@host.ClientModelReadScope],
   @local.ClientInstalledManagedRunIssue,
 ] {
+  guard bounds.get(0) is Some(first) else { return Err(ForeignOriginal) }
+  let retained = Array(capacity=bounds.length())
+  let execution = Array(capacity=bounds.length())
+  let mut ledger = first.model.ledger
+  let mut reservations = 0L
+  let mut holdings = 0L
+  let mut delegations = 0L
+  for index, limits in bounds {
+    if index > 0 {
+      guard @resources.add_ledger_limits(ledger, limits.model.ledger)
+        is Some(next) else {
+        return Err(InsufficientCapacity)
+      }
+      ledger = next
+    }
+    retained.push(limits.mapping.logical.max_live_value_bytes)
+    execution.push(limits.identity.wire.max_bytes.to_int64())
+    reservations += limits.input.rows.operation_entries.to_int64()
+    holdings += limits.input.rows.retained_entries.to_int64()
+    delegations += limits.input.rows.metadata_entries.to_int64()
+  }
+  guard reservations <= 2147483647L &&
+    holdings <= 2147483647L &&
+    delegations <= 2147483647L else {
+    return Err(InsufficientCapacity)
+  }
   @local.prepare_request_model_recovery_read_scopes(
     owner,
     input,
@@ -615,12 +747,12 @@ fn[Input] prepare_native_recovered_model_read_scopes(
     materials.prepared,
     compiled,
     materials.compilation.infers,
-    bounds.model.ledger,
-    [bounds.mapping.logical.max_live_value_bytes],
-    [bounds.identity.wire.max_bytes.to_int64()],
-    bounds.input.rows.operation_entries,
-    bounds.input.rows.retained_entries,
-    bounds.input.rows.metadata_entries,
+    ledger,
+    retained,
+    execution,
+    reservations.to_int(),
+    holdings.to_int(),
+    delegations.to_int(),
     quantity_limits=Some(quantities),
   )
 }
@@ -642,7 +774,11 @@ pub fn[Input, Providers] admit_original_recovered_model_work(
   definition : @publication.PublicationContract,
   prepared : NativeSavedModelWorkPreparation[Providers],
   contracts : @local.ClientInstalledSequenceContracts,
-  component : (@execution.GeneratedSequence, @execution.GeneratedSequence?) -> @compute_local.ManagedProvider,
+  component : (
+    Int32,
+    @execution.GeneratedSequence,
+    @execution.GeneratedSequence?,
+  ) -> @compute_local.ManagedProvider,
   retain_reads : (NativeLocalModelReadOwnership) -> Unit,
 ) -> Result[
   (@local.ClientInstalledManagedRun, @local.ClientLocalRequirements),
@@ -684,7 +820,7 @@ pub fn[Input, Providers] admit_original_recovered_model_work(
         scopes,
         1,
         native_local_request_provider_factory(),
-        (_, _, prefix, suffix) => component(prefix, suffix),
+        (index, _, prefix, suffix) => component(index, prefix, suffix),
       ),
     ) catch {
       issue => Err(RecoveredModelModule(issue))
@@ -1416,6 +1552,36 @@ pub fn NativeClaimedModelResume::authorize_send_in_original_read(
 priv struct NativeModelWorkResumption {
   claim : NativeClaimedModelResume
   connection : String
+  mode : NativeModelResumptionMode
+}
+
+///|
+priv enum NativeModelResumptionMode {
+  ClaimedModel
+  SettledPredecessor(NativeCompletedModelScope)
+  WaitingSuccessor
+}
+
+///|
+fn NativeModelWorkResumption::input(
+  self : Self,
+) -> @host.ClientModelResumeInputOriginal? {
+  match self.mode {
+    ClaimedModel => Some(self.claim.original.input)
+    SettledPredecessor(previous) => Some(previous.input)
+    WaitingSuccessor => None
+  }
+}
+
+///|
+fn NativeModelWorkResumption::inventory(
+  self : Self,
+) -> NativeModelRecoveryInventory? {
+  match self.mode {
+    ClaimedModel => Some(self.claim.original.inventory)
+    SettledPredecessor(previous) => Some(previous.inventory)
+    WaitingSuccessor => None
+  }
 }
 
 ///|

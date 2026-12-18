@@ -31,6 +31,7 @@ pub(all) struct NativeOriginalModelResumeRequest[Input] {
 pub struct NativeOriginalModelResumeExecution {
   recovery : NativeOriginalModelHttpRecovery
   work : NativeClientMockModelWork
+  priv works : Array[NativeClientMockModelWork]
   priv claim : NativeClaimedModelResume
   priv managed : @local.ClientInstalledManagedRun
   priv requirements : @local.ClientLocalRequirements?
@@ -64,6 +65,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
   approval : () -> Result[NativeLocalModelApproval, Issue],
   provider : (
     NativeOriginalModelHttpRecoveryPlan,
+    Int32,
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @compute_local.ManagedProvider,
@@ -153,6 +155,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
     }
     let plan = recovery.plan
     let definition = recovery.original.definition
+    let read_owner : Ref[NativeLocalModelReadOwnership?] = Ref(None)
     let admitted = if @host.prepared_client_has_checked_sources(
         plan.materials.prepared,
       ) {
@@ -175,8 +178,11 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
             definition,
             plan,
             request.contracts,
-            (prefix, suffix) => provider(plan, prefix, suffix),
-            retain_reads,
+            (index, prefix, suffix) => provider(plan, index, prefix, suffix),
+            reads => {
+              read_owner.val = Some(reads)
+              retain_reads(reads)
+            },
           )
           .map_err(cause => issue(ResumeAdmission(cause)))
           .map(pair => {
@@ -218,11 +224,13 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
         connection,
         request.namespace_id,
         request.clock,
+        retain_work,
         cooperative~,
       )
       .map_err(cause => issue(ResumeWork(cause)))
-      .map(work => {
-        retain_work(work)
+      .bind(pair => {
+        let (active, works) = pair
+        let work = works[active]
         let wait = () => {
           if work.provider_role is PortableHttp(http) &&
             http.installation.cooperative is Some(_) {
@@ -252,7 +260,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
         }
         let limits = @model.model_call_settlement_export_limits(
           request.store_record_bytes.to_int(),
-          plan.bounds.model.max_work,
+          work._retained_limits.model.max_work,
         )
         let terminal : Ref[NativeResumedModelPublication?] = Ref(None)
         let driver = work.original_model_resume_driver(
@@ -273,22 +281,51 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
             }
           },
         )
-        OriginalModelResumeReady({
-          recovery,
-          claim,
-          managed,
-          requirements,
-          work,
-          driver,
-          operation,
-          store,
-          request: selected.request(),
-          subjects: request.subjects,
-          namespace_id: request.namespace_id,
-          contracts: request.contracts,
-          clock: request.clock,
-          terminal,
-        })
+        let driver = if works.length() == 1 {
+          driver
+        } else {
+          guard read_owner.val is Some(reads) else {
+            return Err(issue(ResumeFileUnavailable))
+          }
+          match
+            self.original_resumed_model_group_driver(
+              reads,
+              works,
+              active,
+              driver,
+              selected,
+              claim,
+              recovery.approval,
+              operation,
+              store,
+              request.subjects,
+              request.clock,
+              model_issue,
+              operation_issue,
+            ) {
+            Ok(value) => value
+            Err(cause) => return Err(issue(ResumeWork(cause)))
+          }
+        }
+        Ok(
+          OriginalModelResumeReady({
+            recovery,
+            claim,
+            managed,
+            requirements,
+            work,
+            works,
+            driver,
+            operation,
+            store,
+            request: selected.request(),
+            subjects: request.subjects,
+            namespace_id: request.namespace_id,
+            contracts: request.contracts,
+            clock: request.clock,
+            terminal,
+          }),
+        )
       })
     })
   })
@@ -332,11 +369,19 @@ pub async fn NativeOriginalModelResumeExecution::open_values_work(
     resumed_model=Some((self.claim, self.namespace_id, self.clock)),
     retain_opened=Some(retain_opened),
   )
-  .map(opened => opened.map(work => CompletedOriginalModelValues(work)))
+  .map(opened => {
+    match opened {
+      Ok(work) => Ok(CompletedOriginalModelValues(work))
+      Err(failure) if failure.issue is Execution(ModelApprovalPending(wire)) =>
+        Ok(WaitingOriginalModel(wire))
+      Err(failure) => Err(failure)
+    }
+  })
 }
 
 ///|
 pub enum NativeCompletedOriginalModelWork {
+  WaitingOriginalModel(String)
   CompletedOriginalModelValues(NativeClientValuesWork)
   CompletedOriginalWholeModelFiles(NativeLocalFileRun, Array[String])
 }
@@ -391,6 +436,7 @@ pub struct NativeResumedModelPublication {
   priv operation : NativeLocalStoreOperation
   priv reference : NativeClientSubmissionReference
   priv model : NativeClientMockModelWork
+  priv models : Array[NativeClientMockModelWork]
   priv graphs : Array[@host.ClientInferPlanGraph]
   priv result_policy_cid : String
   priv result_payload_bytes : Int64
@@ -459,6 +505,7 @@ pub fn NativeOriginalModelResumeExecution::prepare_publication(
           },
           operation: self.operation,
           model: self.work,
+          models: self.works,
           graphs: plan.materials.compilation.infers,
           result_policy_cid: @publication.captured_effect_dependency_body_cid(
             saved.result_policy,
@@ -529,5 +576,6 @@ pub fn[E] NativeResumedModelPublication::publish(
     retain,
     refuse_model,
     refuse,
+    models=Some(self.models),
   )
 }

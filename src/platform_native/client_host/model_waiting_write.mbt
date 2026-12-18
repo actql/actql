@@ -2,7 +2,7 @@
 /// The retained successors of one waiting Write. The borrowed Store already
 /// staged its rows; the complete plan is for lost COMMIT confirmation.
 priv struct NativeStagedModelWaiting {
-  checkpoint : @host.ClientModelWaitingCheckpointWrite
+  projection : @host.ClientCheckpointWaitingProjection
   exact_successors : @host.ClientJournalPhysicalWritePlan
 }
 
@@ -37,14 +37,21 @@ fn NativeClientMockModelWork::save_original_model_waiting(
   installed_limits : @host.ClientModelCheckpointLimits,
   installed_binding : @checkpoint.ResumeBinding,
   source_captures : Array[@publication_store.NativeModelWaitingSourceCapture],
+  previous~ : NativeClaimedModelResume? = None,
 ) -> Result[
   (@host.ClientCheckpointWaitingProjection, NativeLocalAdoptionIssue?),
   NativeModelWaitingSaveIssue,
 ] {
   self
   .commit_model_waiting_in_original_read(
-    submitted, store, control_connection, authorities, installed_limits, installed_binding,
+    submitted,
+    store,
+    control_connection,
+    authorities,
+    installed_limits,
+    installed_binding,
     source_captures,
+    previous~,
   )
   .map_err(issue => WaitingWrite(issue))
   .bind(outcome => {
@@ -67,6 +74,7 @@ fn NativeClientMockModelWork::commit_model_waiting_in_original_read(
   installed_limits : @host.ClientModelCheckpointLimits,
   installed_binding : @checkpoint.ResumeBinding,
   source_captures : Array[@publication_store.NativeModelWaitingSourceCapture],
+  previous~ : NativeClaimedModelResume? = None,
 ) -> Result[NativeModelWaitingCommit, NativeClientMockModelIssue] {
   let fund = (bytes, nodes, depth) => {
     self.capture.prepare_model_entry_construction(
@@ -140,11 +148,11 @@ fn NativeClientMockModelWork::commit_model_waiting_in_original_read(
           self
           .stage_model_waiting_in_original_write(
             original, store, queries, borrowed, installed_binding, at, current, fund,
-            fund_checkpoint, fund_physical,
+            fund_checkpoint, fund_physical, previous,
           )
           .map(staged => {
             attempted = Some({ database: host.database, staged, })
-            staged.checkpoint.projection()
+            staged.projection
           })
         }) {
         Ok(projection) => {
@@ -218,13 +226,7 @@ pub fn NativeModelWaitingWriteAttempt::confirm(
   store
   .observe_journal_plan_commit(self.database, self.staged.exact_successors)
   .map_err(issue => NativeClientMockModelIssue::Store(issue))
-  .map(confirmed => {
-    if confirmed {
-      Some(self.staged.checkpoint.projection())
-    } else {
-      None
-    }
-  })
+  .map(confirmed => if confirmed { Some(self.staged.projection) } else { None })
 }
 
 ///|
@@ -243,6 +245,7 @@ fn NativeClientMockModelWork::stage_model_waiting_in_original_write(
   fund : (Int32, Int32, Int32) -> Bool,
   fund_checkpoint : () -> Bool,
   fund_physical : (Int64) -> Bool,
+  previous : NativeClaimedModelResume?,
 ) -> Result[NativeStagedModelWaiting, NativeClientRunJournalIssue] {
   guard queries.write_host is Some(host) &&
     host.journal.transaction_active &&
@@ -267,27 +270,37 @@ fn NativeClientMockModelWork::stage_model_waiting_in_original_write(
   guard operations.construction is OriginalConstruction(fund_encode) else {
     return Err(CapacityExceeded)
   }
-  let waiting = match
-    self.plan_model_waiting_write(
-      original,
-      { key: run_key, revision: predecessor.revision, body: predecessor.body, },
-      installed_binding,
-      at,
-      current,
-      fund_decode,
-      fund,
-      fund_checkpoint,
-      fund_encode,
-    ) {
-    Ok(value) => value
-    Err(NotCurrent) => return Err(AuthorizationDenied)
-    Err(Waiting(@host.Expired)) => return Err(Checkpoint(Expired))
-    Err(_) => return Err(CustodyLost)
+  let before : @host.ClientJournalPhysicalRow = {
+    key: run_key,
+    revision: predecessor.revision,
+    body: predecessor.body,
   }
-  let (run_guard, successors) = @host.client_model_waiting_checkpoint_storage(
-    waiting,
-  )
-  if queries.match_journal_plan_guards([run_guard]) is Err(issue) {
+  let (projection, guards, successors) = if previous is Some(claim) {
+    let (projection, plan) = match
+      self.plan_replacement_model_waiting(
+        original, before, reads, store, claim, installed_binding, at, fund, fund_decode,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    (projection, plan.guards, Array::from_iter(plan.mutations.iter()))
+  } else {
+    let waiting = match
+      self.plan_model_waiting_write(
+        original, before, installed_binding, at, current, fund_decode, fund, fund_checkpoint,
+        fund_encode,
+      ) {
+      Ok(value) => value
+      Err(NotCurrent) => return Err(AuthorizationDenied)
+      Err(Waiting(@host.Expired)) => return Err(Checkpoint(Expired))
+      Err(_) => return Err(CustodyLost)
+    }
+    let (run_guard, successors) = @host.client_model_waiting_checkpoint_storage(
+      waiting,
+    )
+    (waiting.projection(), [run_guard], successors)
+  }
+  if queries.match_journal_plan_guards(guards) is Err(issue) {
     return Err(native_model_waiting_stage_issue(issue))
   }
   let receipt = original.input.receipt
@@ -353,13 +366,100 @@ fn NativeClientMockModelWork::stage_model_waiting_in_original_write(
       successors.push(holding)
     }
     {
-      checkpoint: waiting,
+      projection,
       exact_successors: {
-        guards: [run_guard],
+        guards,
         mutations: FixedArray::from_array(successors),
         exact_replacement: None,
       },
     }
+  })
+}
+
+///|
+fn NativeClientMockModelWork::plan_replacement_model_waiting(
+  self : Self,
+  original : NativeModelWaitingOriginal,
+  before : @host.ClientJournalPhysicalRow,
+  reads : NativeClientJournalReadAccess,
+  store : @publication_store.Store,
+  previous : NativeClaimedModelResume,
+  installed_binding : @checkpoint.ResumeBinding,
+  at : String,
+  fund : (Int32, Int32, Int32) -> Bool,
+  fund_decode : (@host.ClientRunJournalConstruction) -> Result[
+    Unit,
+    @host.ClientJournalDecodingIssue,
+  ],
+) -> Result[
+  (
+    @host.ClientCheckpointWaitingProjection,
+    @host.ClientJournalPhysicalWritePlan,
+  ),
+  NativeClientRunJournalIssue,
+] {
+  let binding = @host.client_model_checkpoint_resume_binding(
+    self.compiled,
+    installed_binding,
+  )
+  let artifact = original.checkpoint.artifact
+  guard previous.permits_entry &&
+    @values.timestamp_epoch_milliseconds(at) is Some(now) &&
+    @checkpoint.bind_model_checkpoint(
+      artifact,
+      original.scope,
+      original.checkpoint.review,
+    )
+    is Ok(_) else {
+    return Err(CustodyLost)
+  }
+  let locator_key = @host.client_checkpoint_locator_key(
+    @host.client_request_authority_scope_cid(self.request),
+    previous.selected.checkpoint_id(),
+  )
+  let row = match
+    (reads.read_bounded)(
+      "client_checkpoint_id_index",
+      locator_key,
+      @host.CLIENT_CHECKPOINT_LOCATOR_BYTES.to_int64(),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Physical(issue))
+  }
+  let store_binding = match
+    run_observation_store_binding(store, self.namespace_id) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let replacement = match
+    @host.prepare_client_checkpoint_replacement(
+      before,
+      { key: locator_key, revision: row.revision, body: row.body, },
+      previous.lease.claim,
+      binding,
+      store_binding,
+      now,
+      artifact,
+      at,
+      fund,
+      fund_decode,
+      effect_authorization=Some(original.authorization),
+      model_lease=Some(previous.lease),
+    ) {
+    Ok(value) => value
+    Err(ReplacementCapacityExceeded) => return Err(CapacityExceeded)
+    Err(ReplacementLeaseEnded) => return Err(Checkpoint(Expired))
+    Err(_) => return Err(CustodyLost)
+  }
+  replacement
+  .write_plan(now)
+  .map_err(_ => {
+    NativeClientRunJournalIssue::Checkpoint(
+      NativeClientCheckpointIssue::Expired,
+    )
+  })
+  .map(plan => {
+    (@host.client_checkpoint_waiting_projection(replacement.next), plan)
   })
 }
 

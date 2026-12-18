@@ -180,11 +180,10 @@ fn NativeClientMockModelWork::matches_model_call_journal_run(
           // The shared cold constructor checked the original Source scope.
           // The resulting bound Model scope must still be the approved scope.
           return resumed.claim.matches_run(record) &&
+            resumed.input() is Some(input) &&
             self.scope is Some(scope) &&
             @publication.model_invocation_scope_cid(scope) ==
-            @publication.model_invocation_scope_cid(
-              resumed.claim.original.input.scope,
-            )
+            @publication.model_invocation_scope_cid(input.scope)
         None if record.checkpoint is Some(_) => return false
         None => ()
       }

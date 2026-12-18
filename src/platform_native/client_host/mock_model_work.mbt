@@ -296,6 +296,7 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
       return Err(ForeignOriginal)
     }
     if self.resumption is Some(resumed) &&
+      resumed.mode is ClaimedModel &&
       self.provider_role is PortableHttp(http) {
       mock_model_require(
         resumed.claim
@@ -364,7 +365,7 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
           None
         }
         let action = match (self.resumption, current) {
-          (Some(resumed), Some(account)) =>
+          (Some(resumed), Some(account)) if resumed.mode is ClaimedModel =>
             match resumed.claim.authorize_current_entry(record, account, at) {
               Ok(value) => Some(value)
               Err(_) if (
@@ -374,6 +375,8 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
                 resumed.claim.owns_recorded_model_response(record, at) => None
               Err(issue) => return Err(Journal(issue))
             }
+          (Some(resumed), _) if !physical &&
+            resumed.claim.owns_recorded_model_response(record, at) => None
           (None, _) if record.checkpoint is None => None
           _ => return Err(Journal(ForeignRun))
         }
@@ -391,9 +394,8 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
     if self.closing || self.closed || self.advancing != under_advance {
       return Err(ForeignOriginal)
     }
-    if self.resumption is Some(resumed) &&
-      self.restored_model_entries <
-      resumed.claim.original.inventory.inventory.entered_slots &&
+    if self.resumption.bind(resumed => resumed.inventory()) is Some(inventory) &&
+      self.restored_model_entries < inventory.inventory.entered_slots &&
       self.prepared is Some(prepared) {
       mock_model_require(self.restore_resumed_model_history(prepared))
       if self.closing || self.closed || self.advancing != under_advance {
@@ -583,18 +585,16 @@ fn NativeClientMockModelWork::open_original_model(
       }
       prefix
     }
-    let opened = match self.resumption {
-      Some(resumed) => {
+    let opened = match self.resumption.bind(resumed => resumed.input()) {
+      Some(input) => {
         guard sources is None && inputs.is_empty() && prior_input_work == 0L else {
           return Err(ForeignOriginal)
         }
-        let original = resumed.claim.original
-        @infer.start_original_approved_composed(
+        @infer.start_original_retained_composed(
           self.graph,
           input_sequence,
           self._retained_provider,
-          original.input,
-          original.grant,
+          input,
           @host.client_request_authority_scope_cid(self.request),
           () => !self.closing && !self.closed,
           self._retained_limits,
@@ -666,8 +666,8 @@ fn NativeClientMockModelWork::open_original_model(
         NativeClientMockModelIssue::Binding(issue)
       }),
     )
-    if self.resumption is Some(resumed) {
-      let mask = resumed.claim.original.inventory.inventory.send_mask()
+    if self.resumption.bind(resumed => resumed.inventory()) is Some(inventory) {
+      let mask = inventory.inventory.send_mask()
       mock_model_require(
         @infer.restrict_model_send_slots(
           active,
@@ -911,11 +911,9 @@ fn NativeClientMockModelWork::bind_prepared(
     mock_model_require(
       self.bind_model_output_dependency_scope(call_scope, bound),
     )
-    if self.resumption is Some(resumed) &&
+    if self.resumption.bind(resumed => resumed.input()) is Some(input) &&
       @publication.model_invocation_scope_cid(bound) !=
-      @publication.model_invocation_scope_cid(
-        resumed.claim.original.input.scope,
-      ) {
+      @publication.model_invocation_scope_cid(input.scope) {
       return Err(ForeignOriginal)
     }
     self.scope = Some(bound)

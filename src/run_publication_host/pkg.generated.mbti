@@ -3955,6 +3955,8 @@ pub fn[E] read_client_request_cancellation_target(String, String, String, (Strin
 
 pub fn[E] read_client_request_lookup_deadline(String, String, String, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E) -> Result[(String, String)?, E]
 
+pub fn read_client_retained_model_input(Bytes, String, ClientModelCapturedInputReceipt, () -> Bool) -> Result[ClientModelResumeInputOriginal, ClientCheckpointJournalIssue]
+
 pub fn[E] read_client_retained_run_journal(ClientRequestIdentity, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E) -> Result[ClientRetainedRunJournalRow?, ClientRunJournalAppendIssue[E]]
 
 pub fn[E] read_client_run_execution_attempts(ClientRequestIdentity, @run_publication.PublicationContract, Int32, Int32, Int32, (String, String) -> Result[ClientJournalPhysicalHeader?, E], (ClientJournalPhysicalKey, Int64) -> Result[ClientJournalPhysicalRow?, E]) -> Result[Array[ClientRunExecutionDecision], ClientRunExecutionDecisionReadIssue[E]]

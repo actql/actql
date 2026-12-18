@@ -12,6 +12,7 @@ pub fn NativeClientMockModelWork::original_model_wait_driver(
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   confirmation_issue : (NativeLocalAdoptionIssue) -> @local.LocalValuesExecutionIssue,
   file_work~ : () -> NativeClientRelationFileWork? = () => None,
+  previous~ : NativeClaimedModelResume? = None,
 ) -> @local.LocalScheduledModelDriver {
   self.original_scheduled_model_driver(
     step => {
@@ -47,6 +48,7 @@ pub fn NativeClientMockModelWork::original_model_wait_driver(
               approval.limits,
               approval.binding,
               source_captures,
+              previous~,
             ) {
             Ok((projection, returned)) => {
               if returned is Some(issue) {
@@ -107,4 +109,87 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
   }
   let drivers = works.map(bind)
   Ok(self.scheduled_driver(index => drivers.get(index)))
+}
+
+///|
+fn NativeLocalJournalCapture::original_resumed_model_group_driver(
+  self : Self,
+  reads : NativeLocalModelReadOwnership,
+  works : Array[NativeClientMockModelWork],
+  active : Int32,
+  driver : @local.LocalScheduledModelDriver,
+  selected : NativeLocalCheckpointSelection,
+  claim : NativeClaimedModelResume,
+  approval : NativeLocalModelApproval,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  subjects : (String, String),
+  clock : () -> String,
+  model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
+  operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
+) -> Result[@local.LocalScheduledModelDriver, NativeClientMockModelIssue] {
+  let (principal, connection) = subjects
+  let submitted = if active + 1 < works.length() {
+    match
+      claim.with_recorded_model_run(self, principal, connection, clock, (
+        _,
+        queries,
+        _,
+        _,
+      ) => {
+        guard queries.write_host is Some(host) else { return Err(CustodyLost) }
+        host.journal
+        .retained_submission_with_run(
+          selected.reference(),
+          reads=Some(queries.access()),
+        )
+        .bind(original => {
+          guard original is Some((intent, _)) else { return Err(CustodyLost) }
+          Ok(intent)
+        })
+      }) {
+      Ok(intent) => Some(intent)
+      Err(issue) => return Err(Original(issue))
+    }
+  } else {
+    None
+  }
+  let drivers = Array(capacity=works.length())
+  for index, work in works {
+    if index == active {
+      drivers.push(driver)
+    } else if index < active {
+      drivers.push(
+        work.original_scheduled_model_driver(
+          step => {
+            work.with_scheduled_model_original_read(
+              operation,
+              () => step().map_err(model_issue),
+              operation_issue,
+            )
+          },
+          () => Err(@local.Fenced),
+          () => Err(@local.Fenced),
+          () => Ok(@local.ModelYield),
+          () => (),
+        ),
+      )
+    } else {
+      guard submitted is Some(submitted) else { return Err(ForeignOriginal) }
+      drivers.push(
+        work.original_model_wait_driver(
+          operation,
+          store,
+          submitted,
+          connection,
+          approval,
+          model_issue,
+          operation_issue,
+          issue => model_issue(Original(issue)),
+          previous=Some(claim),
+        ),
+      )
+    }
+  }
+  Ok(reads.scheduled_driver(index => drivers.get(index)))
 }

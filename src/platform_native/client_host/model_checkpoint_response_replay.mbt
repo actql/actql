@@ -24,8 +24,17 @@ fn NativeClaimedModelResume::restore_recorded_model_response(
   slot : Int32,
   require_raw : Bool,
   clock : () -> String,
+  original~ : NativeCompletedModelScope? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
-  guard self.matches_prepared_response_scope(prepared) else {
+  let scope = original
+    .map(value => value.input.scope)
+    .unwrap_or(self.original.input.scope)
+  let inventory = original
+    .map(value => value.inventory)
+    .unwrap_or(self.original.inventory)
+  guard @model.prepared_model_scope(prepared) is Some(prepared_scope) &&
+    @publication.model_invocation_scope_cid(prepared_scope) ==
+    @publication.model_invocation_scope_cid(scope) else {
     return Err(ForeignOriginal)
   }
   let mut held = None
@@ -37,7 +46,8 @@ fn NativeClaimedModelResume::restore_recorded_model_response(
     (record, queries, current, at) => {
       capture
       .read_resumed_model_response_locked(
-        self, record, store, namespace_id, slot, require_raw, at, queries, current,
+        self, record, store, namespace_id, scope, inventory, slot, require_raw, at,
+        queries, current,
       )
       .map(response => held = Some(response))
     },
@@ -233,14 +243,15 @@ fn NativeLocalJournalCapture::read_resumed_model_response_locked(
   run : NativeClientRunRecord,
   store : @publication_store.Store,
   namespace_id : String,
+  scope : @publication.BoundModelInvocationScope,
+  inventory : NativeModelRecoveryInventory,
   slot : Int32,
   require_raw : Bool,
   at : String,
   queries : NativeLocalJournalReadQueries,
   current : () -> Bool,
 ) -> Result[NativeRecordedModelResponse, NativeClientRunJournalIssue] {
-  let slots = resumed.original.inventory.slots
-  let scope = resumed.original.input.scope
+  let slots = inventory.slots
   guard current() &&
     slot >= 0 &&
     slot < slots.length() &&
@@ -270,6 +281,7 @@ fn NativeLocalJournalCapture::read_resumed_model_response_locked(
       ResumeSettlement({
         lease: resumed.lease,
         grant: resumed.original.grant,
+        scope,
         slot,
         attempt,
         require_raw,
@@ -483,7 +495,13 @@ fn NativeClientMockModelWork::restore_resumed_model_history(
     self.provider_role is PortableHttp(work) else {
     return Err(ForeignOriginal)
   }
-  let inventory = resumed.claim.original.inventory
+  guard resumed.inventory() is Some(inventory) else {
+    return Err(ForeignOriginal)
+  }
+  let preceding = match resumed.mode {
+    SettledPredecessor(previous) => Some(previous)
+    _ => None
+  }
   for slot in self.restored_model_entries..<inventory.inventory.entered_slots {
     let restored = match inventory.slots[slot] {
       Settled(_) =>
@@ -497,8 +515,9 @@ fn NativeClientMockModelWork::restore_resumed_model_history(
           slot,
           self.requires_model_output_dependencies(),
           self.current_time,
+          original=preceding,
         )
-      Pending(_) =>
+      Pending(_) if preceding is None =>
         resumed.claim.restore_pending_model_attempt(
           self.capture,
           self.principal,
@@ -507,7 +526,7 @@ fn NativeClientMockModelWork::restore_resumed_model_history(
           slot,
           self.current_time,
         )
-      Untouched => Err(ForeignOriginal)
+      Pending(_) | Untouched => Err(ForeignOriginal)
     }
     if restored is Err(issue) {
       return Err(issue)

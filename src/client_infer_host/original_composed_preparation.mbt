@@ -226,15 +226,13 @@ pub fn[R : @input.ClientInferRetainedRows] start_original_restored_composed_rows
 }
 
 ///|
-/// Restore an approved composed input from its retained rows and historical
-/// acquisition scope. The receiver owns the live claim; preparation opens
-/// neither a Source provider nor a Model send gate.
-pub fn start_original_approved_composed(
+/// Reopen an authenticated fixed input on the existing Model Read scope.
+/// This constructor supplies no permission to enter a Model call.
+pub fn start_original_retained_composed(
   plan : @publication_host.ClientInferPlanGraph,
   sequence : @relation.GeneratedSequence,
   provider : @model.ModelProvider,
   input : @publication_host.ClientModelResumeInputOriginal,
-  grant : @checkpoint.ModelInvocationGrant,
   authority_scope_cid : String,
   custody_available : () -> Bool,
   limits : Limits,
@@ -248,10 +246,7 @@ pub fn start_original_approved_composed(
   reference_issuer? : @admitted.ReferenceIssuer,
   input_body_read~ : @publication_host.ClientModelReadPreparation? = None,
 ) -> Result[Execution, Issue] {
-  let scope = @checkpoint.model_invocation_grant_scope(grant)
-  guard @publication.model_invocation_scope_cid(scope) ==
-    @publication.model_invocation_scope_cid(input.scope) &&
-    input.receipt.run_definition_cid ==
+  guard input.receipt.run_definition_cid ==
     @publication.publication_contract_identity(definition) else {
     return Err(CallScope(ForeignInput))
   }

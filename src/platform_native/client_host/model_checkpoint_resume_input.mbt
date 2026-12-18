@@ -7,6 +7,13 @@ priv struct NativeModelCheckpointResumeInput {
   input : @host.ClientModelResumeInputOriginal
   source_captures : Array[Bytes]
   inventory : NativeModelRecoveryInventory
+  preceding : Array[NativeCompletedModelScope]
+}
+
+///|
+priv struct NativeCompletedModelScope {
+  input : @host.ClientModelResumeInputOriginal
+  inventory : NativeModelRecoveryInventory
 }
 
 ///|
@@ -43,7 +50,7 @@ fn read_native_model_checkpoint_resume_input(
         with_saved_model_read(store, operations.publication_read, read => {
           read_native_model_checkpoint_holding(
             read, artifact, limits, crypto, key, at, current, fund, fund_physical,
-          )
+          ).map(pair => (pair.0, (pair.1.0, pair.1.1, key)))
         })
       })
     },
@@ -57,31 +64,158 @@ fn read_native_model_checkpoint_resume_input(
     },
   )
   .bind(pair => {
-    let (grant, (input, source_captures)) = pair
+    let (grant, (input, source_captures, key)) = pair
     guard current() &&
       original.model_recovery_authority_cid(grant, compiled) is Ok(authority) else {
       return Err(CustodyLost)
     }
     read_native_model_recovery_inventory(
       input.scope,
-      authority,
+      Some(authority),
       queries,
       operations,
       maximum,
       fund,
     ).bind(inventory => {
-      if current() {
-        Ok({
-          request: original.request,
-          grant,
-          input,
-          source_captures,
-          inventory,
-        })
-      } else {
-        Err(AuthorizationDenied)
-      }
+      read_completed_model_scopes(
+        compiled, input, store, queries, operations, crypto, key, maximum, current,
+        fund, fund_physical,
+      ).bind(preceding => {
+        if current() {
+          Ok({
+            request: original.request,
+            grant,
+            input,
+            source_captures,
+            inventory,
+            preceding,
+          })
+        } else {
+          Err(AuthorizationDenied)
+        }
+      })
     })
+  })
+}
+
+///|
+/// Restore completed predecessors from the exact Run's captured-input index
+/// and its already settled Entry ordinals. This Read cannot grant dispatch.
+fn read_completed_model_scopes(
+  compiled : @host.ClientCompiledRun,
+  input : @host.ClientModelResumeInputOriginal,
+  store : @publication_store.Store,
+  queries : NativeLocalJournalReadQueries,
+  operations : NativeClientJournalOperationAccess,
+  crypto : @crypto.Library,
+  key : Bytes,
+  maximum : Int64,
+  current : () -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
+  fund_physical : (Int64) -> Bool,
+) -> Result[Array[NativeCompletedModelScope], NativeClientRunJournalIssue] {
+  guard compiled.compilation is @host.Tasks(compilation) &&
+    compilation.infers.length() > 1 else {
+    return Ok([])
+  }
+  let active = @publication.model_invocation_scope_boundary(input.scope).task_index
+  let preceding = Map([], capacity=compilation.infers.length())
+  for graph in compilation.infers {
+    let (task, _, _) = @host.client_infer_occurrence_coordinates(
+      graph.occurrence,
+    )
+    if task.to_int64() < active {
+      preceding[task.to_int64()] = @host.client_infer_plan_graph_barrier_cid(
+        graph,
+      )
+    }
+  }
+  if preceding.is_empty() {
+    return Ok([])
+  }
+  let receipt = input.receipt
+  let reads = operations.reads
+  let row = match
+    (reads.read_bounded)(
+      "client_model_call_scopes",
+      receipt.run_definition_cid,
+      @model.MODEL_SCOPE_INDEX_MAX_BYTES.to_int64(),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Physical(issue))
+  }
+  let active_scope = @publication.model_invocation_scope_cid(input.scope)
+  guard @model.read_model_scope_index(row.revision, row.body) is Some(index) &&
+    index.length() == preceding.length() + 1 &&
+    fund(row.body.length(), index.length() * 4, 2) else {
+    return Err(CustodyLost)
+  }
+  let previous = with_saved_model_read(store, operations.publication_read, read => {
+    let owned = Array(capacity=preceding.length())
+    let mut retained = 0L
+    for location in index {
+      if location.scope_cid == active_scope {
+        if location.input_cid != receipt.cid {
+          return Err(CustodyLost)
+        }
+        continue
+      }
+      if !current() {
+        return Err(AuthorizationDenied)
+      }
+      let original = { ..receipt, cid: location.input_cid, }
+      let bytes = match
+        read.read_model_captured_input(original, crypto, key, bytes => {
+          fund_physical(retained + bytes)
+        }) {
+        Ok(value) => value
+        Err(issue) => return Err(PublicationObservation(issue))
+      }
+      let size = bytes.length()
+      guard fund(size, size.min(100000), 64) &&
+        @host.read_client_retained_model_input(
+          bytes,
+          location.scope_cid,
+          original,
+          current,
+        )
+        is Ok(saved) else {
+        return Err(CustodyLost)
+      }
+      let task = @publication.model_invocation_scope_boundary(saved.scope)
+      guard preceding.get(task.task_index) == Some(task.inference_barrier_cid) else {
+        return Err(CustodyLost)
+      }
+      preceding.remove(task.task_index)
+      retained += size.to_int64()
+      owned.push(saved)
+    }
+    if preceding.is_empty() {
+      Ok(owned)
+    } else {
+      Err(CustodyLost)
+    }
+  })
+  previous.bind(previous => {
+    let completed = Array(capacity=previous.length())
+    for saved in previous {
+      match
+        read_native_model_recovery_inventory(
+          saved.scope,
+          None,
+          queries,
+          operations,
+          maximum,
+          fund,
+        ) {
+        Ok(inventory) if !inventory.inventory.unresolved &&
+          inventory.inventory.entered_slots == inventory.inventory.slots =>
+          completed.push({ input: saved, inventory, })
+        Ok(_) => return Err(CustodyLost)
+        Err(issue) => return Err(issue)
+      }
+    }
+    Ok(completed)
   })
 }
 

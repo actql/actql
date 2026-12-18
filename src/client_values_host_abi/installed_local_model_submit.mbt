@@ -21,8 +21,12 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   let has_file_sources = @host.prepared_client_has_checked_sources(prepared)
   guard self.parent is Some(parent) &&
     self.body is Some(body) &&
-    (!has_file_sources || self.file.declared_sources() is Some(_)) &&
-    @host.prepared_client_composed_infer_count(prepared) is Some(1) else {
+    @host.prepared_client_composed_infer_count(prepared) is Some(count) &&
+    count > 0 &&
+    (
+      !has_file_sources ||
+      (count == 1 && self.file.declared_sources() is Some(_))
+    ) else {
     return Err(UnsupportedProfile)
   }
   let approval = journal

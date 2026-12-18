@@ -24,7 +24,7 @@ pub struct NativeModelRecoveryInventory {
 /// Capacity and attempt keys are observed in that same snapshot.
 fn read_native_model_recovery_inventory(
   scope : @publication.BoundModelInvocationScope,
-  authority_cid : String,
+  authority_cid : String?,
   queries : NativeLocalJournalReadQueries,
   operations : NativeClientJournalOperationAccess,
   maximum : Int64,
@@ -32,7 +32,7 @@ fn read_native_model_recovery_inventory(
 ) -> Result[NativeModelRecoveryInventory, NativeClientRunJournalIssue] {
   let scope_cid = @publication.model_invocation_scope_cid(scope)
   let count = @publication.model_invocation_scope_slot_count(scope)
-  guard @publication.valid_contract_cid(authority_cid) &&
+  guard authority_cid.map(@publication.valid_contract_cid).unwrap_or(true) &&
     maximum > 0L &&
     maximum < 2147483519L &&
     fund(count, count, 2) &&
@@ -51,30 +51,15 @@ fn read_native_model_recovery_inventory(
   )
   let mut failure = None
   let result = @model.model_call_recovery_inventory(count, quota, slot => {
-    guard @model.model_recovery_attempt(scope, slot, authority_cid)
-      is Ok(attempt) else {
-      return Err(@model.ForeignOriginal)
-    }
-    let key = @publication.run_evidence_value_identity(attempt)
-    match
-      read_native_model_recovery_slot(
-        key,
-        maximum,
-        point => queries.physical_header(@host.ReadKey(point)),
-        ordinal=Some(() => {
-          let target = @model.model_call_entry_journal_ordinal_key(scope, slot)
-          match
-            (operations.reads.read_bounded)(
-              target.namespace_name,
-              target.key,
-              @model.MODEL_SCOPE_INDEX_CID_BYTES.to_int64(),
-            ) {
-            Ok(row) => Ok(Some(row))
-            Err(@sqlite.NotFound) => Ok(None)
-            Err(issue) => Err(Physical(issue))
-          }
-        }),
-      ) {
+    let observed = read_native_model_scope_recovery_slot(
+      scope,
+      slot,
+      authority_cid,
+      maximum,
+      queries,
+      operations.reads,
+    )
+    match observed {
       Err(issue) => {
         failure = Some(issue)
         Err(@model.ForeignOriginal)
@@ -94,6 +79,50 @@ fn read_native_model_recovery_inventory(
     Ok(inventory) => Ok({ inventory, slots, })
     Err(_) => Err(failure.unwrap_or(CustodyLost))
   }
+}
+
+///|
+fn read_native_model_scope_recovery_slot(
+  scope : @publication.BoundModelInvocationScope,
+  slot : Int32,
+  authority_cid : String?,
+  maximum : Int64,
+  queries : NativeLocalJournalReadQueries,
+  reads : NativeClientJournalReadAccess,
+) -> Result[(NativeRecoveredModelSlot, Int64), NativeClientRunJournalIssue] {
+  let target = @model.model_call_entry_journal_ordinal_key(scope, slot)
+  let ordinal = match
+    (reads.read_bounded)(
+      target.namespace_name,
+      target.key,
+      @model.MODEL_SCOPE_INDEX_CID_BYTES.to_int64(),
+    ) {
+    Ok(row) => Some(row)
+    Err(@sqlite.NotFound) => None
+    Err(issue) => return Err(Physical(issue))
+  }
+  let key = match authority_cid {
+    Some(authority) => {
+      guard @model.model_recovery_attempt(scope, slot, authority) is Ok(attempt) else {
+        return Err(CustodyLost)
+      }
+      @publication.run_evidence_value_identity(attempt)
+    }
+    None => {
+      guard ordinal is Some(row) &&
+        @model.read_model_call_recovery_ordinal(row.revision, row.body)
+        is Ok(attempt) else {
+        return Err(CustodyLost)
+      }
+      attempt
+    }
+  }
+  read_native_model_recovery_slot(
+    key,
+    maximum,
+    point => queries.physical_header(@host.ReadKey(point)),
+    ordinal=Some(() => Ok(ordinal)),
+  )
 }
 
 ///|

@@ -252,11 +252,11 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
             .adopted_sdk_model_recovery_approval_in_original_read()
             .map_err(issue => ModelApproval(issue))
           },
-          (plan, prefix, suffix) => {
+          (plan, index, prefix, suffix) => {
             submission.original_model_provider(
-              plan.graph,
-              plan.bounds,
-              0,
+              plan.materials.compilation.infers[index],
+              plan.bounds[index],
+              index,
               prefix,
               suffix,
             )
@@ -296,8 +296,8 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
               claim,
               (prefix, suffix) => {
                 submission.original_model_provider(
-                  recovery.plan.graph,
-                  recovery.plan.bounds,
+                  recovery.plan.materials.compilation.infers[0],
+                  recovery.plan.bounds[0],
                   0,
                   prefix,
                   suffix,

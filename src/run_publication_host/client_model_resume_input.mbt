@@ -145,6 +145,21 @@ pub fn read_client_captured_model_input_scope(
 }
 
 ///|
+/// Restore the fixed input from an authenticated captured-input holding.
+/// The caller selects the exact Run and scope in its original Journal Read.
+pub fn read_client_retained_model_input(
+  bytes : Bytes,
+  scope_cid : String,
+  receipt : ClientModelCapturedInputReceipt,
+  current : () -> Bool,
+) -> Result[ClientModelResumeInputOriginal, ClientCheckpointJournalIssue] {
+  decode_client_captured_model_input_scope(bytes, scope_cid, receipt).bind(pair => {
+    let (snapshot, scope) = pair
+    read_client_fixed_model_input(snapshot, scope, receipt, current)
+  })
+}
+
+///|
 fn decode_client_captured_model_input_scope(
   bytes : Bytes,
   scope_cid : String,
