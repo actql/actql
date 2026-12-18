@@ -272,39 +272,10 @@ fn NativeLocalSigningAccountBinding::require_current_in_original_open(
   self : Self,
   queries : NativeLocalJournalReadQueries,
 ) -> Result[Unit, NativeLocalSigningAccountIssue] {
-  let (_, _, principal, connection, _, _, _, _) = @credential_resource.native_local_signing_key_selection_projection(
-    self.selection,
-  )
-  guard self.host.signing_account_in_original_open(queries) is Ok(account) &&
-    account.account_id() == self.account_id &&
-    account.configuration_cid() == self.account_configuration_cid &&
-    @host.client_local_authority_scope_body(
-      account,
-      self.host.adoption_cid,
-      principal,
-      connection,
-    )
-    is Ok(scope) &&
-    local_adoption_digest(self.crypto, scope) is Ok(cid) &&
-    cid == self.scope &&
-    self.host.session.selected_configuration(self.file.name) is Ok(body) &&
-    body == self.file.body else {
-    return Err(SigningUnavailable)
-  }
-  let allows = tuple => {
-    @authorization.evaluate_account(account, tuple) is @authorization.Allow(_)
-  }
-  self.check_current_role(allows, reviewer => {
-    reviewer.reviewer.enabled &&
-    self.host.session.selected_configuration(reviewer.file) is Ok(body) &&
-    body == reviewer.original_bytes &&
-    allows({
-      principal: reviewer.reviewer.principal,
-      connection: reviewer.reviewer.connection,
-      resource: "run",
-      operation: "resolve",
-    })
-  })
+  self.host
+  .signing_account_in_original_open(queries)
+  .map_err(_ => SigningUnavailable)
+  .bind(account => self.require_account_selection_current(account))
 }
 
 ///|

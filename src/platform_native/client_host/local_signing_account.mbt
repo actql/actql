@@ -21,29 +21,40 @@ pub(all) enum NativeLocalSigningAccountIssue {
 }
 
 ///|
-fn NativeLocalSigningAccountBinding::original_current(
+fn NativeLocalSigningAccountBinding::require_account_selection_current(
   self : NativeLocalSigningAccountBinding,
-) -> Bool {
-  let (enabled, _, principal, connection, _, _, _, _) = @credential_resource.native_local_signing_key_selection_projection(
+  account : @authorization.AdmittedAccountConfiguration,
+) -> Result[Unit, NativeLocalSigningAccountIssue] {
+  let (enabled, _, _, _, _, _, _, _) = @credential_resource.native_local_signing_key_selection_projection(
     self.selection,
   )
-  if !enabled ||
-    !@credential_resource.native_local_signing_key_selection_allows_kind(
+  // The scope was derived from this Host, Account CID and immutable selection
+  // when the binding was created. Use the already observed Account for the role.
+  guard enabled &&
+    @credential_resource.native_local_signing_key_selection_allows_kind(
       self.selection,
       self.kind,
-    ) ||
-    !(self.host.selected_configuration(self.file.name) is Ok(bytes) &&
-    bytes == self.file.body) {
-    return false
+    ) &&
+    account.account_id() == self.account_id &&
+    account.configuration_cid() == self.account_configuration_cid &&
+    self.host.session.selected_configuration(self.file.name) is Ok(bytes) &&
+    bytes == self.file.body else {
+    return Err(SigningUnavailable)
   }
-  if !(self.host.authority_scope_cid(principal, connection, self.crypto)
-    is Ok(scope) &&
-    scope == self.scope) {
-    return false
+  let allows = tuple => {
+    @authorization.evaluate_account(account, tuple) is @authorization.Allow(_)
   }
-  self.host.configuration() is Ok(configuration) &&
-  configuration.account_id() == self.account_id &&
-  configuration.configuration_cid() == self.account_configuration_cid
+  self.check_current_role(allows, reviewer => {
+    reviewer.reviewer.enabled &&
+    self.host.session.selected_configuration(reviewer.file) is Ok(body) &&
+    body == reviewer.original_bytes &&
+    allows({
+      principal: reviewer.reviewer.principal,
+      connection: reviewer.reviewer.connection,
+      resource: "run",
+      operation: "resolve",
+    })
+  })
 }
 
 ///|
@@ -54,22 +65,10 @@ fn NativeLocalSigningAccountBinding::original_current(
 pub fn NativeLocalSigningAccountBinding::require_current_account(
   self : NativeLocalSigningAccountBinding,
 ) -> Result[Unit, NativeLocalSigningAccountIssue] {
-  if !self.original_current() {
-    return Err(SigningUnavailable)
-  }
-  self
-  .check_current_role(
-    tuple => self.host.authorize(tuple) is Ok(@authorization.Allow(_)),
-    reviewer => reviewer.current(),
-  )
-  .bind(_ => {
-    // A configuration replacement cannot keep this old selection alive.
-    if self.original_current() && self.host.check_binding() is Ok(_) {
-      Ok(())
-    } else {
-      Err(SigningUnavailable)
-    }
-  })
+  self.host
+  .adopted_current_material()
+  .map_err(_ => SigningUnavailable)
+  .bind(material => self.require_account_selection_current(material.account))
 }
 
 ///|

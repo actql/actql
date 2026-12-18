@@ -50,7 +50,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   now : () -> String,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
-) -> Result[NativeClientSavedRunState, E] noraise {
+) -> Result[(NativeClientSavedRunState, E?), E] noraise {
   let { compiled, definition, retention, } = run
   let { result_payload_bytes, attempt, request, .. } = selection
   let reference = selection.original.reference
@@ -157,6 +157,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
     .map(_ => retain(BusinessEntered(false)))
     .map_err(issue => refuse(BusinessReturn(issue)))
   if returned is Ok(_) &&
+    saved is Err(work_issue) &&
     stopped.val is Some(start) &&
     self.retain_original_work_failure_in_original_read(
       start,
@@ -166,7 +167,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       now(),
     )
     is Ok(confirmed) {
-    return Ok(confirmed)
+    return Ok((confirmed, Some(work_issue)))
   }
   match saved.bind(value => returned.map(_ => value)) {
     Ok(Some((pending, terminal, evidence_entries))) =>
@@ -174,10 +175,12 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       .finish_original_pure_publication(
         publisher, reference, compiled, pending, terminal, evidence_entries, retain,
       )
+      .map(value => (value, None))
       .map_err(refuse)
     Ok(None) =>
       self
       .finish_original_pure_cancelled(publisher, reference, compiled)
+      .map(value => (value, None))
       .map_err(refuse)
     Err(issue) => Err(issue)
   }
