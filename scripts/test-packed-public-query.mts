@@ -12,6 +12,7 @@ import {verifyNativeCliRelease} from './native-cli-release.mjs';
 import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
 import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 import {exercisePackedInferSource} from './packed-infer-source-acceptance.mjs';
+import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
 import {graphPublicHostCases, graphPublicHostPattern} from './fixtures/graph-host-cases.mjs';
 import {validatePackedPublicQueryArguments} from './packed-public-query-options.mjs';
 import {selectAcceptanceTimeout} from './fixtures/packed-query-transport-owner.mjs';
@@ -795,6 +796,8 @@ if (process.argv.includes('--infer-source-only') ||
 // These obligations belong to the portable CI part; Native has its own complete
 // public campaign below and must not repeat the portable cases.
 if (ciPart !== 'native' && portableExtras) {
+await adoptNativeLocalForTest({runtime: join(root, 'node_modules/@actql/local-node/_build/local-runtime'),
+  directory: join(root, 'actql-state'), environment: runtimeEnvironment});
 console.log(run('bash', ['-eu', '-c', quickstart.run], root, runtimeEnvironment).trimEnd());
 assert.equal(await readFile(join(root, 'answer.jsonl'), 'utf8'), quickstart.expected);
 console.log(run(process.execPath, ['readme-acceptance.mjs'], root,

@@ -419,7 +419,9 @@ try {
 }
 ```
 
-Run it:
+With the [Local Native CLI](cli.md) from the same build, initialize the state
+once by running `actql --mode local --state-dir actql-state adopt --json` in
+this directory. Then run the Client:
 
 ```bash
 node quickstart.mjs
