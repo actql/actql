@@ -908,10 +908,19 @@ pub fn native_saved_model_command_preparation(
   compiled : @host.ClientCompiledRun,
 ) -> Result[NativeClientSubmittedPreparation, NativeClientRunJournalIssue] {
   let intent_cid = @host.client_submitted_intent_cid(original.intent)
+  // Source-free admission binds the checked Program and parameters with the
+  // existing no-input identity. Captured Sources bind the submitted intent.
+  let caller_input = if @host.prepared_client_has_checked_sources(
+      compiled.owner,
+    ) {
+    intent_cid
+  } else {
+    @host.source_free_caller_input_intent_cid()
+  }
   guard selected.checkpoint_kind() == @checkpoint.ModelInvocation &&
     @host.client_request_identity_relation(selected.request(), original.request)
     is @host.SameRequest &&
-    @host.client_request_input_cid(selected.request()) == intent_cid &&
+    @host.client_request_input_cid(selected.request()) == caller_input &&
     selected.run_definition_cid() ==
     @publication.publication_contract_identity(original.definition) &&
     original.effect is None &&
