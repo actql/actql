@@ -295,7 +295,6 @@ fn InstalledLocalSubmission::prepare(
   contracts : @client.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
   source : @installed_host.NativeLocalSourceInstallation?,
-  portable : Bool,
   limits : @resources.LedgerLimits,
   values_max_rows : Int32?,
   source_free_max_work : Int32?,
@@ -370,7 +369,6 @@ fn InstalledLocalSubmission::prepare(
             program,
             source,
             normalization,
-            portable,
             contracts,
             assets,
             limits,
@@ -1264,14 +1262,11 @@ async fn submit_installed_local(
       let configured = original.retained.bind(owner => {
         owner.operator_model_http_installations()
       })
-      let selection = require_installed_local_submission(
+      let (source, environment) = require_installed_local_submission(
         journal
         .adopted_sdk_request_environment_in_original_read(policy, assets)
         .map_err(issue => Journal(issue)),
       )
-      guard selection is Some((source, environment)) else {
-        return Err(UnsupportedProfile)
-      }
       let environment = require_installed_local_submission(
         submission.file
         .prepare_installation(journal, source, principal, environment)
@@ -1288,7 +1283,6 @@ async fn submit_installed_local(
         contracts,
         assets,
         source,
-        policy.is_sdk_product(),
         original.request_limits,
         original.values_max_rows,
         original.source_free_max_work,

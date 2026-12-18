@@ -135,7 +135,7 @@ pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(
 pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
   self : NativeLocalJournalCapture,
 ) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
-  if self.retained_operator_settings() is Some((settings, _)) {
+  if self.retained_operator_settings() is Some((settings, _, _)) {
     guard settings.run_policy_profile_file is Some(profile) &&
       settings.read_file is Some(read) &&
       settings.run_file is Some(run) else {
@@ -185,7 +185,7 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
 ///|
 fn NativeLocalJournalCapture::retained_operator_settings(
   self : Self,
-) -> (LocalHostSettings, String)? {
+) -> (LocalHostSettings, String, String)? {
   match self.opening {
     JournalAcquired(host) =>
       host.session.retained_product.bind(original => original.operator_settings)

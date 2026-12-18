@@ -321,12 +321,8 @@ pub fn client_installed_local_check(
       return Err("ClientConnectionDenied")
     }
     guard runtime.installed_assets() is Ok((assets, _)) &&
-      journal.adopted_sdk_request_environment_in_original_read(
-        policy,
-        assets,
-        allow_unconfigured_operator=true,
-      )
-      is Ok(Some((_, environment))) else {
+      journal.adopted_sdk_request_environment_in_original_read(policy, assets)
+      is Ok((_, environment)) else {
       return Err("ClientHostFailure")
     }
     let publication_wire = "{\"environmentCid\":\"" +

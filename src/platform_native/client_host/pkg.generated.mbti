@@ -1643,7 +1643,7 @@ pub fn NativeLocalFileRun::release_returned_store(Self) -> Unit
 pub fn NativeLocalFileRun::retain_work(Self, Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure]) -> Unit
 pub fn NativeLocalFileRun::retire_declarations(Self) -> Unit
 pub fn NativeLocalFileRun::retire_model_publication(Self) -> Bool
-pub fn NativeLocalFileRun::select_installed_run_inputs(Self, @run_publication_host.PreparedClientProgram, NativeLocalSourceInstallation?, @run_publication_host.ClientLocalNormalization?, Bool, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @physical_resources.LedgerLimits, source_free_max_work? : Int32?) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue]
+pub fn NativeLocalFileRun::select_installed_run_inputs(Self, @run_publication_host.PreparedClientProgram, NativeLocalSourceInstallation?, @run_publication_host.ClientLocalNormalization?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @physical_resources.LedgerLimits, source_free_max_work? : Int32?) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue]
 
 pub(all) struct NativeLocalFileWorkInputs[Failure] {
   prepare : (NativeLocalValuesRunDefinition, NativeLocalPublisherBinding) -> Result[(NativeClientRelationFileWorkEntry, Array[String]), Failure]
@@ -1827,10 +1827,9 @@ pub fn NativeLocalJournalCapture::admit_run_read_in_original_read(Self, String, 
 pub fn NativeLocalJournalCapture::admit_saved_model_http_installation_in_original_read(Self, NativeLocalPackagedRuntime, NativeModelHttpExecution, @run_publication_host.ClientInferOccurrence, @check_environment.Limits, cooperative? : (async (@model_execution.ModelOriginalHttpUse, @filesystem.PrivateFileProjection, NativeModelCooperativeHttpPolicy, Bytes, () -> Bool) -> NativeModelCooperativeHttpObservation noraise)?) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::adopt_model_http_configurations_in_original_read(Self, Array[NativeModelHttpConfiguration]) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_authorization_in_original_read(Self) -> Result[(LocalHostSettings, NativeLocalModelAuthorizationOriginal)?, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::adopted_sdk_model_environment_in_original_read(Self) -> Result[@program_check.CheckEnvironment, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_original_read(Self) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_original_read(Self, @program_check.CheckEnvironment, Bool) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
-pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_read(Self, NativeLocalRunPolicyBinding, @run_publication_host.ClientLocalProductAssets, allow_unconfigured_operator? : Bool) -> Result[(NativeLocalSourceInstallation?, @program_check.CheckEnvironment)?, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_read(Self, NativeLocalRunPolicyBinding, @run_publication_host.ClientLocalProductAssets) -> Result[(NativeLocalSourceInstallation?, @program_check.CheckEnvironment), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(Self) -> Result[(NativeLocalSourceInstallation, @program_check.CheckEnvironment)?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::answer_registered_model_checkpoint(Self, NativeLocalCheckpointSelection, NativeLocalModelAuthorizationOriginal, String, String, String, @publication_store.Store, String?, Bool) -> Result[@run_publication_host.ClientConfiguredCheckpointReply, NativeLocalRegisteredModelAnswerIssue]
 pub fn NativeLocalJournalCapture::authority_scope_cid_in_original_read(Self, String, String) -> Result[String, NativeLocalAdoptionIssue]

@@ -844,51 +844,6 @@ fn[T] require_native_model_provider_original(
 }
 
 ///|
-/// Resolve the Model check environment from the installed Operator selection.
-/// The same selection is used for submit and for a cold continuation.
-pub fn NativeLocalJournalCapture::adopted_sdk_model_environment_in_original_read(
-  self : Self,
-) -> Result[@checked.CheckEnvironment, NativeLocalAdoptionIssue] {
-  guard self.opening is JournalAcquired(host) &&
-    host.session.retained_product is Some(owner) &&
-    owner.settings is Some((_, @host.OperatorProduct(settings_name))) &&
-    owner.operator_settings is Some((_, environment_name)) else {
-    return Err(CustodyLost)
-  }
-  self
-  .selected_configuration_in_original_read(settings_name)
-  .bind(body => {
-    let units = body.length().to_int64()
-    guard native_model_http_configuration_parse(body.length(), 65536, 4096, 16)
-      is Some(parser) else {
-      return Err(ConfigurationLimit)
-    }
-    self
-    .with_current_adoption_material_in_original_read((_, _, operations) => {
-      fund_native_model_http_configuration(
-        operations,
-        {
-          record_headers: 3L,
-          reference_slots: 2L,
-          scalar_words: 0L,
-          owned_utf16_units: units,
-          owned_wire_bytes: 0L,
-        },
-        { ..parser, owned_utf16_units: parser.owned_utf16_units + units, },
-      )
-    })
-    .bind(_ => {
-      let text = @utf8.decode(body) catch { _ => return Err(Encoding) }
-      let (name, evidence) = native_local_check_environment_selection(text) catch {
-        _ => return Err(CustodyLost)
-      }
-      guard name == environment_name else { return Err(SourceChanged) }
-      self.read_adopted_sdk_check_environment_in_original_read(name, evidence)
-    })
-  })
-}
-
-///|
 /// A saved Run cannot supply its own current ResumeBinding.
 pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_original_read(
   self : Self,
@@ -902,7 +857,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
     }
     if settings.source_file is None {
       return self
-        .adopted_sdk_model_environment_in_original_read()
+        .adopted_operator_environment_in_original_read()
         .map_err(issue => ModelAuthorizationAdoption(issue))
         .bind(environment => {
           self.source_free_model_approval_in_original_read(

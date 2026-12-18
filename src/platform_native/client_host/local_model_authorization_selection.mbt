@@ -119,7 +119,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_authorization_in_original_re
   (LocalHostSettings, NativeLocalModelAuthorizationOriginal)?,
   NativeLocalAdoptionIssue,
 ] {
-  guard self.retained_operator_settings() is Some((settings, _)) &&
+  guard self.retained_operator_settings() is Some((settings, _, _)) &&
     settings.model_authorization_file is Some(file) else {
     return Ok(None)
   }

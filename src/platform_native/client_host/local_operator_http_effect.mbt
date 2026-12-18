@@ -115,7 +115,7 @@ pub fn NativeLocalJournalCapture::read_adopted_operator_http_effect_in_original_
   profile_path : String,
 ) -> Result[NativeLocalOperatorHttpEffectOriginal, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((host, _, operations) => {
-    guard self.retained_operator_settings() is Some((settings, _)) &&
+    guard self.retained_operator_settings() is Some((settings, _, _)) &&
       settings.effect_http_installation is Some(effect) &&
       settings.principal == policy.principal &&
       settings.connection == policy.connection &&

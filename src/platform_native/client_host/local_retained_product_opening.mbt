@@ -29,8 +29,8 @@ struct NativeLocalRetainedProductOpening {
   mut db_failure : @sqlite.NativeSqliteOpenFailure?
   mut settings : (Bytes, @host.ClientLocalRetainedProductSettings)?
   mut operator_host : NativeLocalOperatorHostCapture?
-  mut operator_settings : (LocalHostSettings, String)?
-  mut operator_source : (NativeLocalSourceInstallation, String)?
+  mut operator_settings : (LocalHostSettings, String, String)?
+  mut operator_source : NativeLocalSourceInstallation?
   mut sdk_adoption_started : Bool
 }
 
@@ -356,7 +356,7 @@ pub fn NativeLocalRetainedProductOpening::matches_sdk_source_profile(
   self : Self,
   requested : String,
 ) -> Bool {
-  guard self.operator_source is Some((source, _)) else { return false }
+  guard self.operator_source is Some(source) else { return false }
   let (name, _) = source.original_configuration()
   requested == name || requested == "./" + name
 }
@@ -387,9 +387,10 @@ priv struct NativeLocalRetainedOperatorSelection {
   input : NativeLocalExistingAdoptionInput
   settings : LocalHostSettings
   environment : String
+  environment_evidence : String
   body : Bytes
   host : NativeLocalOperatorHostOriginal?
-  source : (NativeLocalSourceInstallation, String)?
+  source : NativeLocalSourceInstallation?
   model_configurations : Array[NativeLocalModelConfigurationSelection]?
   model_authorization : NativeLocalModelAuthorizationOriginal?
 }
@@ -497,12 +498,7 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
         let (original, _) = retained_product_value(
           local_adoption_read(root, file, 65536L, prepare~),
         )
-        Some(
-          (
-            admit_native_local_source_original(file, original, funding?),
-            evidence,
-          ),
-        )
+        Some(admit_native_local_source_original(file, original, funding?))
       }
     }
     let input = retained_product_value(
@@ -532,6 +528,7 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
       input,
       settings,
       environment,
+      environment_evidence: evidence,
       body,
       host: operator_host,
       source,
@@ -609,7 +606,7 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
     }
     retain(adoption)
     let resident = match operator.bind(value => value.source) {
-      Some((Resident(resident), _)) => Some(resident)
+      Some(Resident(resident)) => Some(resident)
       _ => None
     }
     if adoption
@@ -644,7 +641,7 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
           Ok(_) => return Err(SourceChanged)
           Err(issue) => return Err(issue)
         }
-        if selection.source is Some((source, _)) {
+        if selection.source is Some(source) {
           let (name, bytes) = source.original_configuration()
           match session.selected_configuration(name) {
             Ok(original) if original == bytes => ()
@@ -661,7 +658,9 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
           }
         }
         let settings = selection.settings
-        self.operator_settings = Some((settings, selection.environment))
+        self.operator_settings = Some(
+          (settings, selection.environment, selection.environment_evidence),
+        )
         self.operator_source = selection.source
         (settings.ttl_ms, settings.record_limit, settings.snapshot_bytes)
       }

@@ -148,7 +148,7 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
   policy : NativeLocalRunPolicyBinding,
   capacity_policy~ : Json? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  if self.retained_operator_settings() is Some((settings, environment)) {
+  if self.retained_operator_settings() is Some((settings, environment, _)) {
     guard settings.run_file is Some(run) &&
       self.opening is JournalAcquired(host) &&
       physical_equal(host, policy.host) else {
@@ -271,8 +271,8 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
 ] {
   guard self.opening is JournalAcquired(host) &&
     host.session.retained_product is Some(owner) &&
-    owner.operator_source is Some((source, evidence)) &&
-    owner.operator_settings is Some((_, name)) else {
+    owner.operator_source is Some(source) &&
+    owner.operator_settings is Some((_, name, evidence)) else {
     return Ok(None)
   }
   let (source_name, source_body) = source.original_configuration()
@@ -290,36 +290,24 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
 
 ///|
 /// Resolve the installed Request's checking environment under its original Read.
-/// Static checks may use the packaged environment on an unconfigured Operator.
 pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_read(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   assets : @host.ClientLocalProductAssets,
-  allow_unconfigured_operator~ : Bool = false,
 ) -> Result[
-  (NativeLocalSourceInstallation?, @checked.CheckEnvironment)?,
+  (NativeLocalSourceInstallation?, @checked.CheckEnvironment),
   NativeLocalAdoptionIssue,
 ] {
   self
   .adopted_sdk_source_in_original_read()
   .bind(original => {
     if original is Some((source, environment)) {
-      return Ok(Some((Some(source), environment)))
+      return Ok((Some(source), environment))
     }
     if !policy.is_sdk_product() {
-      guard self.opening is JournalAcquired(host) &&
-        host.session.retained_product is Some(owner) else {
-        return Err(CustodyLost)
-      }
-      if owner.operator_model_http_installations() is Some(_) ||
-        owner.operator_registered_model_installations() is Some(_) {
-        return self
-          .adopted_sdk_model_environment_in_original_read()
-          .map(environment => Some((None, environment)))
-      }
-      if !allow_unconfigured_operator {
-        return Ok(None)
-      }
+      return self
+        .adopted_operator_environment_in_original_read()
+        .map(environment => (None, environment))
     }
     let descriptor = @json.parse(assets.environment) catch {
       _ => return Err(Encoding)
@@ -330,8 +318,19 @@ pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_re
       is Some(environment) else {
       return Err(Encoding)
     }
-    Ok(Some((None, environment)))
+    Ok((None, environment))
   })
+}
+
+///|
+/// Lend the adopted Operator environment for checking, submission and recovery.
+fn NativeLocalJournalCapture::adopted_operator_environment_in_original_read(
+  self : Self,
+) -> Result[@checked.CheckEnvironment, NativeLocalAdoptionIssue] {
+  guard self.retained_operator_settings() is Some((_, name, evidence)) else {
+    return Err(CustodyLost)
+  }
+  self.read_adopted_sdk_check_environment_in_original_read(name, evidence)
 }
 
 ///|

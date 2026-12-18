@@ -548,7 +548,6 @@ pub fn NativeLocalFileRun::select_installed_run_inputs(
   prepared : @host.PreparedClientProgram,
   source : NativeLocalSourceInstallation?,
   normalization : @host.ClientLocalNormalization?,
-  portable : Bool,
   contracts : @local.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
   limits : @resources.LedgerLimits,
@@ -570,7 +569,7 @@ pub fn NativeLocalFileRun::select_installed_run_inputs(
       None => Err(Unsupported)
     }
   }
-  guard portable && native_client_local_values_profile_supported(prepared) else {
+  guard native_client_local_values_profile_supported(prepared) else {
     return Err(Unsupported)
   }
   @local.prepare_bounded_source_free_runtime_requirements(
