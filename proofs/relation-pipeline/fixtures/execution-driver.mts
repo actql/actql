@@ -17,6 +17,7 @@ const modules = ['proofs/relation-pipeline/execute.mjs', 'proofs/relation-pipeli
   'proofs/relation-pipeline/take.mjs', 'proofs/bounded-session/build-artifacts.mjs',
   'proofs/bounded-session/native-command.mjs',
   'adapters/host-node/ordinary-node-resource-runtime.cjs',
+  'scripts/fixtures/prepared-moon-dependencies.mjs',
   'scripts/owned-scratch.mts', 'tsconfig.base.json', 'tsconfig.tooling.json',
   'scripts/owned-scratch.mjs', 'scripts/ar', 'toolchain.json'];
 
@@ -102,6 +103,11 @@ export function minimalRepository(t: TestContext): string {
   put(root, 'src/query_integration/source.mbt', '// pristine source\n');
   put(root, 'src/query_integration/exact-bytes.dat', Buffer.from([0, 13, 10, 127, 128, 255]));
   put(root, 'moon.mod', 'name = "execution-fixture"\n');
+  put(root, 'moon.work', 'members = [".", "./packages/sqlite-binding"]\n');
+  put(root, 'packages/sqlite-binding/moon.mod', 'name = "actql/sqlite_binding"\n');
+  put(root, 'packages/sqlite-binding/src/database.mbt', '// local binding source\n');
+  put(root, '.mooncakes/mizchi/sqlite/moon.mod', 'name = "mizchi/sqlite"\n');
+  put(root, '.mooncakes/moonbitlang/x/moon.mod', 'name = "moonbitlang/x"\n');
   put(root, 'package.json', '{"type":"module"}\n');
   put(root, 'package-lock.json', '{}\n');
   put(root, '.github/workflows/ci.yml', 'name: fixture\n');

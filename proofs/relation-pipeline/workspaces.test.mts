@@ -65,6 +65,13 @@ for (const workspace of [workspaces.pristine, workspaces.mutable]) {
     assert.deepEqual(readFileSync(join(workspace.root, path)), readFileSync(join(root, path)), path);
     assert.notEqual(statSync(join(workspace.root, path)).ino, statSync(join(root, path)).ino, 'sources must not be hard links');
   }
+  assert(source.sources['moon.work']);
+  assert(source.sources['packages/sqlite-binding/src/database.mbt']);
+  for (const dependency of ['mizchi/sqlite', 'moonbitlang/x']) {
+    const path = '.mooncakes/' + dependency + '/moon.mod';
+    assert.deepEqual(readFileSync(join(workspace.root, path)), readFileSync(join(root, path)), path);
+    assert.notEqual(statSync(join(workspace.root, path)).ino, statSync(join(root, path)).ino);
+  }
   for (const directory of ['_build', '.artifacts', 'node_modules']) assert.equal(existsSync(join(workspace.root, directory)), false);
   assert.equal(statSync(join(workspace.root, 'scripts/native-cxx-link-driver.sh')).mode & 0o777, 0o755);
   mkdirSync(join(workspace.root, '_build'));

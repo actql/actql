@@ -9,11 +9,12 @@ import type { BinaryLike } from 'node:crypto';
 type Snapshot = { sources: Record<string, string>; digest: string };
 
 export const hash = (value: BinaryLike): string => createHash('sha256').update(value).digest('hex');
-export const snapshotDirectories: readonly string[] = Object.freeze(['src', 'vendor']);
+export const snapshotDirectories: readonly string[] = Object.freeze(['src', 'vendor', 'packages/sqlite-binding/src']);
 // Build and test-runtime inputs outside the source directories that a
 // materialized workspace also needs. Missing members are skipped.
 export const snapshotFiles: readonly string[] = Object.freeze(['scripts/native-cxx-link-driver.sh', 'scripts/ar',
-  'toolchain.json', 'moon.mod', 'package.json', 'package-lock.json', 'docs/spec/language.md', 'docs/spec/execution.md',
+  'toolchain.json', 'moon.mod', 'moon.work', 'packages/sqlite-binding/moon.mod', 'package.json', 'package-lock.json',
+  'docs/spec/language.md', 'docs/spec/execution.md',
   'scripts/owned-scratch.mjs', 'adapters/host-node/ordinary-node-resource-runtime.cjs']);
 const generatedFixture = 'src/query_integration/relation_pipeline_batch_wbtest.mbt';
 

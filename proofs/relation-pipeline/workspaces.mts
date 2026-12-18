@@ -4,6 +4,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSy
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Stats } from 'node:fs';
+import { stagePreparedMoonDependencies } from '../../scripts/fixtures/prepared-moon-dependencies.mjs';
 import { createOwnedScratch } from '../../scripts/owned-scratch.mjs';
 import { hash, snapshot, snapshotDirectories } from './inventory.mjs';
 
@@ -75,7 +76,14 @@ export async function mutationWorkspaces(root: string): Promise<MutationWorkspac
   const materialize = <Role extends 'pristine' | 'mutable'>(role: Role): WorkspaceIdentity<Role> => {
     const directory = join(scratch.path, role);
     mkdirSync(directory);
+    // Keep the original moon.work member path and give each workspace its
+    // own copy of the prepared, pinned dependencies.
+    const packages = join(directory, 'packages');
+    mkdirSync(packages);
+    stagePreparedMoonDependencies(root, packages, join(directory, '.mooncakes'));
     for (const [path, expected] of Object.entries(source.sources)) {
+      // The staged binding's source is checked with the rest of the snapshot.
+      if (path.startsWith('packages/sqlite-binding/')) continue;
       assert(!path.split('/').some(part => part === '..' || part === '.') && !path.startsWith('/'), 'Invalid snapshot path');
       const from = join(root, path);
       assert(lstatSync(from).isFile() && !lstatSync(from).isSymbolicLink(), 'Non-regular workspace input');
