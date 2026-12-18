@@ -123,8 +123,11 @@ initial empty captured Artifact set through the shared MoonBit Run owner, durabl
 records the request, executes the real Local Site, commits formal publication,
 and serves Result rows in process. A repeated request ID with the same intent
 attaches to the retained Run; changed intent is rejected. A reserved dispatch
-is reconciled and never automatically recomputed. For a Local Run with DuckDB inputs, select the DuckDB installation through the
-adopted operator configuration. All input reads require current authority.
+is reconciled and never automatically recomputed. For Local Runs with DuckDB
+or declared File inputs, select the Source installation in the adopted operator
+configuration and open that installation directory. The CLI and SDK use the
+same checked Run and serve named Results from the same retained publication.
+All input reads require current authority.
 
 The HTTP Host can select independently published Sources with
 `sourceProfilePath` or `sourceProfilePaths`. This plural option accepts 2–128 absolute, distinct profile paths and
