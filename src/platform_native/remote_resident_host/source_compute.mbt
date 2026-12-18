@@ -650,33 +650,6 @@ pub fn ResidentSourceCompute::install_execution_recorder(
 }
 
 ///|
-/// Return the original index of the next task the captured graph may run.
-/// A blocked graph only reports completion after each Compute task has finished.
-pub fn ResidentSourceCompute::next_compute_task(
-  self : Self,
-) -> Result[Int32?, ResidentSourceComputeIssue] {
-  if self.stopping {
-    return Err(Unavailable)
-  }
-  let graph = @strategy.captured_dag_graph(self.run)
-  if @strategy.next_captured_task(self.run) is Some(task) {
-    guard @strategy.graph_task_original_index(graph, task) is Some(original) else {
-      return Err(Unavailable)
-    }
-    return Ok(Some(original))
-  }
-  for
-    task in @strategy.captured_compute_first_task(self.run)..<@strategy.graph_task_count(
-      graph,
-    ) {
-    if !@strategy.captured_task_completed(self.run, task) {
-      return Err(Unavailable)
-    }
-  }
-  Ok(None)
-}
-
-///|
 /// Borrow the original graph; the Local task driver owns its scheduling and
 /// uses the captured graph's positions, which may differ from Program indexes.
 pub fn ResidentSourceCompute::execution_graph(

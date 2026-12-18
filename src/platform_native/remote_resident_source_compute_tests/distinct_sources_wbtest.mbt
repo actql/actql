@@ -207,54 +207,59 @@ async fn check_resident_distinct_sources(
   if pending {
     assert_eq(authorization_checks, [])
     assert_eq(owner.usage().attempts, 0)
-    let run = owner.execution_graph()
-    let waits : Array[(Int32, Int32?, Int32)] = []
-    let resumes : Array[(Int32, Int32?, Int32)] = []
-    let scope = @local.open_local_cooperative_task_scope(
-      run,
-      () => true,
-      index => {
-        if index < @strategy.captured_compute_first_task(run) {
-          let task = match owner.prepare_acquisition(index) {
-            Ok(value) => value
-            Err(_) => return Err(Fenced)
-          }
-          let acquired = task.acquire_cooperative()
-          waits.push(
-            (index, @strategy.next_captured_task(run), owner.usage().attempts),
-          )
-          @async.pause()
-          resumes.push(
-            (index, @strategy.next_captured_task(run), owner.usage().attempts),
-          )
-          owner
-          .complete_acquisition(index, acquired)
-          .map_err(_ => @local.Fenced)
-        } else {
-          owner.execute_task(index).map(record).map_err(_ => @local.Fenced)
+  } else {
+    assert_eq(owner.usage().attempts, 2)
+  }
+  let run = owner.execution_graph()
+  let waits : Array[(Int32, Int32?, Int32)] = []
+  let resumes : Array[(Int32, Int32?, Int32)] = []
+  let scope = @local.open_local_cooperative_task_scope(
+    run,
+    () => true,
+    index => {
+      if index < @strategy.captured_compute_first_task(run) {
+        let task = match owner.prepare_acquisition(index) {
+          Ok(value) => value
+          Err(_) => return Err(Fenced)
         }
-      },
-      () => (),
-      () => owner.close(),
-    )
-    let authorize_task : async (Int32) -> Result[Unit, Unit] noraise = _ => {
-      Ok(())
-    }
-    @local.drive_scheduled_local_task_execution(
-      scope,
-      1024,
-      authorize_task,
-      () => 0.0,
-      () => true,
-    ).unwrap()
-    |> ignore
+        let acquired = task.acquire_cooperative()
+        waits.push(
+          (index, @strategy.next_captured_task(run), owner.usage().attempts),
+        )
+        @async.pause()
+        resumes.push(
+          (index, @strategy.next_captured_task(run), owner.usage().attempts),
+        )
+        owner.complete_acquisition(index, acquired).map_err(_ => @local.Fenced)
+      } else {
+        guard @strategy.graph_task_original_index(
+            @strategy.captured_dag_graph(run),
+            index,
+          )
+          is Some(task) else {
+          return Err(@local.UnsupportedGraph)
+        }
+        owner.execute_task(task).map(record).map_err(_ => @local.Fenced)
+      }
+    },
+    () => (),
+    () => owner.close(),
+  )
+  let authorize_task : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
+  @local.drive_scheduled_local_task_execution(
+    scope,
+    1024,
+    authorize_task,
+    () => 0.0,
+    () => true,
+  ).unwrap()
+  |> ignore
+  if pending {
     assert_eq(waits, [(0, Some(0), 1), (1, Some(1), 2)])
     assert_eq(resumes, waits)
   } else {
-    assert_eq(owner.usage().attempts, 2)
-    while owner.next_compute_task().unwrap() is Some(task) {
-      record(owner.execute_task(task).unwrap())
-    }
+    assert_eq(waits, [])
+    assert_eq(resumes, [])
   }
   check_resident_distinct_authorization(
     authorization_checks,
