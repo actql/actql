@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
-import {copyFile, readFile, realpath} from 'node:fs/promises';
+import {copyFile, mkdir, readFile, realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {basename, dirname, join, resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {admitInstalledLocalRuntime, localRuntimeHash} from '../packages/native-cli/lib/local-runtime.mjs';
-import {projectInitialAdoptionArguments, scaffoldProject} from '../packages/native-cli/lib/project-scaffold.mjs';
+import {admitInstalledLocalRuntime, localRuntimeHash, readLocalRuntimeMember} from '../packages/native-cli/lib/local-runtime.mjs';
+import {prepareNativeNumericOperator} from './test-native-cli-source-free-install.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 
@@ -34,7 +34,7 @@ assert.equal(moon_build_exit, 0);
 assert.equal(executable.sha256, binarySha256);
 assert.equal(executable.path, join(producer, 'emission/native/release/build/actql/actql/cmd/native_client/native_client.exe'));
 assert.equal(localRuntimeHash(await readFile(executable.path)), binarySha256);
-admitInstalledLocalRuntime({root: artifact, metadata: localRuntime,
+const runtime = admitInstalledLocalRuntime({root: artifact, metadata: localRuntime,
   expected: {sourceSha, platform, localRuntimeSha256: localRuntime.sha256}});
 
 const scratch = await createOwnedScratch({parent: await realpath(tmpdir()),
@@ -50,56 +50,73 @@ const runTool = (command: string, args: readonly string[]) =>
 const binary = join(scratch.path, 'native-saved-delivery-test');
 link[link.indexOf('-o') + 1] = binary;
 
-// Copy the two affected archives before relinking. The ordinary release
-// executable, archives, and selected runtime members stay sealed and intact.
-for (const [unit, replacements] of [
-  ['sqlite', [
-    ['actql_native_sqlite_database_commit', 'recovery_real_commit'],
-    ['actql_native_sqlite_lookup_start', 'recovery_real_lookup_start'],
-    ['actql_native_sqlite_lookup_stop', 'recovery_real_lookup_stop'],
-    ['actql_native_sqlite_record_write', 'recovery_real_record_write'],
-    ['actql_native_sqlite_database_fence_original_store', 'recovery_real_fence'],
-    ['actql_native_sqlite_record_cursor_open', 'recovery_real_cursor_open'],
-    ['actql_native_sqlite_record_cursor_bind_text', 'recovery_real_cursor_bind'],
-    ['actql_native_sqlite_record_cursor_integer', 'recovery_real_cursor_column'],
-    ['actql_native_sqlite_record_cursor_copy', 'recovery_real_cursor_copy'],
-    ['actql_native_sqlite_record_cursor_finish', 'recovery_real_cursor_finish'],
-  ]],
-  ['filesystem', [
-    ['actql_native_filesystem_create_writer', 'recovery_real_writer'],
-    ['actql_native_filesystem_write_staging_once', 'recovery_real_write'],
-  ]],
-] as const) {
-  const selected = commands.filter(command => command.includes('-c') &&
-    command.some(arg => resolve(repository, arg) === join(repository, `src/platform_native/${unit}/${unit}_stub.c`)));
-  assert.equal(selected.length, 1, `Select the ordinary ${unit} compiler arguments`);
-  const [cc, ...args] = selected[0];
-  const originalObject = output(selected[0])!;
-  const archive = join(dirname(originalObject), `lib${unit}.a`);
-  assert(link.includes(archive), `Select the original ${unit} archive in the CLI link`);
-  const testArchive = join(scratch.path, basename(archive));
-  await copyFile(archive, testArchive);
-  runTool('ar', ['-d', testArchive, basename(originalObject)]);
-  const object = join(scratch.path, basename(originalObject));
-  args[args.indexOf('-o') + 1] = object;
-  runTool(cc, [...args, ...replacements.map(([from, to]) => `-D${from}=${to}`)]);
-  link.splice(link.indexOf(archive), 1, object, testArchive);
-}
+// Keep the release link and pinned journal library. Wrap the fixed binding's
+// transaction, point-read and bind calls in this test executable.
+const filesystem = join(repository, 'src/platform_native/filesystem/filesystem_stub.c');
+const selected = commands.filter(command => command.includes('-c') &&
+  command.some(arg => resolve(repository, arg) === filesystem));
+assert.equal(selected.length, 1, 'Select the ordinary filesystem compiler arguments');
+const [cc, ...args] = selected[0];
+const originalObject = output(selected[0])!;
+const archive = join(dirname(originalObject), 'libfilesystem.a');
+assert(link.includes(archive), 'Select the original filesystem archive in the CLI link');
+const testArchive = join(scratch.path, basename(archive));
+await copyFile(archive, testArchive);
+runTool('ar', ['-d', testArchive, basename(originalObject)]);
+const object = join(scratch.path, basename(originalObject));
+args[args.indexOf('-o') + 1] = object;
+runTool(cc, [...args, '-Dactql_native_filesystem_create_writer=recovery_real_writer',
+  '-Dactql_native_filesystem_write_staging_once=recovery_real_write']);
+link.splice(link.indexOf(archive), 1, object, testArchive);
+const fixture = join(repository, 'scripts/fixtures/native-saved-delivery-recovery.c');
 const observation = join(scratch.path, 'saved-delivery-observation.o');
-runTool(compiler, ['-std=c11', '-Wall', '-Wextra', '-Werror', '-c',
-  join(repository, 'scripts/fixtures/native-saved-delivery-recovery.c'), '-o', observation]);
-runTool(compiler, [...link.slice(1), observation]);
+const binding = commands.filter(command => command.includes('-c') &&
+  command.some(arg => resolve(repository, arg).endsWith('/mizchi/sqlite/stub.c')));
+assert.equal(binding.length, 1, 'Select the compiled fixed SQLite binding');
+const bindingArgs = binding[0].slice(1).flatMap((arg, index, parts) =>
+  arg === '-I' || arg === '-isystem' ? [arg, parts[index + 1]] :
+    arg.startsWith('-I') ? [arg] : []);
+runTool(compiler, [...bindingArgs, '-std=c11', '-Wall', '-Wextra', '-Werror', '-c',
+  fixture, '-o', observation]);
+runTool(compiler, [...link.slice(1), observation,
+  ...['sqlite_exec', 'sqlite_bind_text', 'sqlite_step', 'sqlite_finalize', 'sqlite_column_int64',
+    'sqlite_extended_errcode']
+    .map(symbol => '-Wl,--wrap=' + symbol)]);
 
 const environment = {PATH: '/usr/bin:/bin', LANG: 'C', HOME: scratch.path,
   ACTQL_NATIVE_LOCAL_RUNTIME: JSON.stringify({root: artifact, sourceSha, platform, manifestSha256: localRuntime.sha256})};
+const runtimeWire = await readFile(join(artifact, localRuntime.path), 'utf8');
+const members = Object.fromEntries(runtime.assets.map(member =>
+  [member.role, readLocalRuntimeMember(artifact, member, 65536).toString('utf8')]));
+assert(typeof members['result-policy'] === 'string');
+const assets = {...members, 'result-policy': members['result-policy']};
+const library = (role: 'sqlite' | 'crypto') => {
+  const member = runtime.libraries.find(value => value.role === role);
+  assert(member, role);
+  return join(artifact, member.path);
+};
+const libraries = {sqlite: library('sqlite'), crypto: library('crypto')};
+
+async function installProject(name: string) {
+  const directory = join(scratch.path, name);
+  const output = join(scratch.path, `${name}-output`);
+  const {configuration} = await prepareNativeNumericOperator({project: directory,
+    assets, libraries, runtimeWire, maxRows: 128, additionalResultNames: ['answer']});
+  cli(directory, [...configuration, 'adopt', '--initialize-signing', '--json']);
+  await copyFile(join(repository, 'packages/sdk/fixtures/values.json'), join(directory, 'values.json'));
+  await mkdir(output, {mode: 0o700});
+  return {directory, configuration, journal: join(directory, 'state/client.sqlite3'),
+    saved: join(output, 'saved.jsonl'), receipt: join(output, 'receipt.json')};
+}
+
 type Mode = 'recover' | 'foreign';
-function cli(project: string, args: readonly string[], fault?: Mode) {
+function cli(project: string, args: readonly string[], fault?: {mode: Mode; saved: string}) {
   const result = spawnSync(binary, args, {cwd: project, encoding: 'utf8', timeout: 30_000, env: fault === undefined
-    ? environment : {...environment, ACTQL_TEST_SAVED_DELIVERY_FILE: join(project, 'saved.jsonl'),
-      ACTQL_TEST_SAVED_DELIVERY_MODE: fault}});
+    ? environment : {...environment, ACTQL_TEST_SAVED_DELIVERY_FILE: fault.saved,
+      ACTQL_TEST_SAVED_DELIVERY_MODE: fault.mode}});
   assert.ifError(result.error);
   assert.equal(result.signal, null);
-  assert.equal(result.status, fault === 'foreign' ? 1 : 0, result.stderr);
+  assert.equal(result.status, fault?.mode === 'foreign' ? 1 : 0, result.stderr);
   return result;
 }
 
@@ -109,28 +126,27 @@ for (const [mode, title] of [
   ['foreign', 'Native CLI keeps CommitUnknown and returns no receipt for a different terminal row'],
 ] as const) {
   await test(title, async () => {
-    const project = scaffoldProject(join(scratch.path, mode));
-    cli(project.directory, projectInitialAdoptionArguments(project));
-    await copyFile(join(repository, 'packages/sdk/fixtures/values.json'), join(project.directory, 'values.json'));
-    const submitted = JSON.parse(cli(project.directory, ['run', 'values.json', '--format', 'json', '--json']).stdout);
+    const project = await installProject(mode);
+    const submitted = JSON.parse(cli(project.directory,
+      [...project.configuration, 'run', 'values.json', '--format', 'json', '--json']).stdout);
     assert.equal(submitted.status, 'succeeded');
-    const result = cli(project.directory, ['result', submitted.run_id, '--result', 'answer', '--format', 'jsonl',
-      '--output', 'saved.jsonl', '--receipt', 'receipt.json', '--json'], mode);
+    const result = cli(project.directory, [...project.configuration, 'result', submitted.run_id, '--result', 'answer', '--format', 'jsonl',
+      '--output', project.saved, '--receipt', project.receipt, '--json'], {mode, saved: project.saved});
     const report = JSON.parse(result.stdout);
     const events = [...result.stderr.matchAll(/^ACTQL_TEST_SAVED_DELIVERY (\S+) (-?\d+)$/gmu)];
     const observations = (name: string) => events.filter(event => event[1] === name).map(event => Number(event[2]));
-    const body = await readFile(join(project.directory, 'saved.jsonl'));
+    const body = await readFile(project.saved);
     assert.equal(body.toString(), '{"id":1}\n{"id":2}\n');
     assert.deepEqual(observations('writer'), [1]);
     assert.equal(observations('body-bytes').reduce((total, length) => total + length, 0), body.length);
-    assert.deepEqual(observations('commit'), [-3], 'The only terminal COMMIT lost its response');
-    assert.deepEqual(observations('lookup-start'), [-1, 0], 'The original read was retried after the first lookup failed');
+    assert.deepEqual(observations('commit'), [10], 'The only terminal COMMIT lost its response');
+    assert.deepEqual(observations('lookup-start'), [10, 0], 'The original read was retried after the first lookup failed');
     assert.equal(report.run.run_id, submitted.run_id);
     assert.equal(report.run.status, 'succeeded');
     assert.equal(report.deliveries.length, 1);
     const [delivery] = report.deliveries;
 
-    using database = new DatabaseSync(join(project.stateDirectory, 'state/client.sqlite3'), {readOnly: true});
+    using database = new DatabaseSync(project.journal, {readOnly: true});
     const rows = database.prepare("SELECT revision, body FROM actql_records WHERE namespace = 'delivery_record_head'").all();
     assert.equal(rows.length, 1);
     assert.equal(rows[0].revision, 1);
@@ -143,7 +159,7 @@ for (const [mode, title] of [
       assert.equal(delivery.status, 'delivered');
       assert.equal(delivery.receipt.result_delivery_receipt_cid, original.result_delivery_receipt_cid);
       assert.equal(delivery.receipt.delivered_sha256, localRuntimeHash(body));
-      assert.deepEqual(JSON.parse(await readFile(join(project.directory, 'receipt.json'), 'utf8')), delivery.receipt);
+      assert.deepEqual(JSON.parse(await readFile(project.receipt, 'utf8')), delivery.receipt);
     } else {
       assert.deepEqual(observations('foreign-revision'), [2]);
       assert.equal(report.delivery_status, 'pending');
@@ -151,7 +167,7 @@ for (const [mode, title] of [
       assert.equal(delivery.error.code, 'LocalResultDeliveryUnconfirmed');
       assert.match(delivery.error.message, /^LocalReadConfirmationUnknown attempt-id=.* lookup=delivery-attempt$/u);
       assert.equal(delivery.receipt, undefined);
-      await assert.rejects(readFile(join(project.directory, 'receipt.json')), {code: 'ENOENT'});
+      await assert.rejects(readFile(project.receipt), {code: 'ENOENT'});
     }
     passed++;
   });
@@ -161,10 +177,8 @@ for (const [mode, title] of [
   ['after', 'Native CLI compares the original publication on the fenced connection without returning a Run state ACK'],
 ] as const) {
   await test(title, async () => {
-    const project = scaffoldProject(join(scratch.path, `publication-${mode}`));
-    cli(project.directory, projectInitialAdoptionArguments(project));
-    await copyFile(join(repository, 'packages/sdk/fixtures/values.json'), join(project.directory, 'values.json'));
-    const result = spawnSync(binary, ['run', 'values.json', '--format', 'json', '--json'], {
+    const project = await installProject(`publication-${mode}`);
+    const result = spawnSync(binary, [...project.configuration, 'run', 'values.json', '--format', 'json', '--json'], {
       cwd: project.directory, encoding: 'utf8', timeout: 30_000,
       env: {...environment, ACTQL_TEST_PUBLICATION_COMMIT: mode},
     });
@@ -176,10 +190,10 @@ for (const [mode, title] of [
     const physical = [...result.stderr.matchAll(/^ACTQL_TEST_SAVED_DELIVERY publication-(\S+) (-?\d+)$/gmu)]
       .map(([, step, reply]) => [step, Number(reply)]);
     assert.deepEqual(physical, mode === 'before'
-      ? [['insert', 0], ['commit', -5], ['fence', 1]]
-      : [['insert', 0], ['commit', -3], ['fence', 1], ['lookup-start', 0],
-        ['result', 0], ['head', 0], ['lookup-stop', 0]]);
-    using database = new DatabaseSync(join(project.stateDirectory, 'state/client.sqlite3'), {readOnly: true});
+      ? [['insert', 101], ['commit', 5], ['rollback', 0]]
+      : [['insert', 101], ['commit', 10], ['lookup-start', 0],
+        ['result', 100], ['head', 100], ['lookup-stop', 0]]);
+    using database = new DatabaseSync(project.journal, {readOnly: true});
     const rows = database.prepare("SELECT namespace, revision FROM actql_records WHERE namespace IN ('committed_result', 'public_index') ORDER BY namespace").all();
     assert.deepEqual(rows.map(({namespace, revision}) => [namespace, revision]), mode === 'before'
       ? [] : [['committed_result', 0], ['public_index', 0]]);

@@ -1,137 +1,114 @@
-#include <stdint.h>
+#include <moonbit.h>
+#include <sqlite3.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 
-/* These wrappers link only into the test executable. Each real function is
- * the same original CLI implementation, compiled under a private name. */
-int32_t recovery_real_commit(void *);
-int32_t recovery_real_lookup_start(void *, int64_t);
-int32_t recovery_real_lookup_stop(void *, int64_t);
-void recovery_real_record_write(void *, unsigned char *, int32_t,
-    unsigned char *, int32_t, unsigned char *, int32_t, unsigned char *,
-    int32_t, int32_t, int64_t, int32_t, bool, int64_t *);
-void recovery_real_fence(void *);
-void actql_native_sqlite_test_fail_commit_after(void *, int32_t, int32_t);
-int32_t recovery_real_cursor_open(void *, unsigned char *, int32_t, int32_t);
-int32_t recovery_real_cursor_bind(void *, int32_t, unsigned char *, int32_t);
-int64_t recovery_real_cursor_column(void *, int32_t);
-int32_t recovery_real_cursor_copy(void *, int32_t, int32_t, int32_t);
-int32_t recovery_real_cursor_finish(void *);
+/* These wrappers are present only in the relinked test executable. */
+int32_t __real_sqlite_exec(sqlite3 *, moonbit_bytes_t);
+int32_t __real_sqlite_bind_text(sqlite3_stmt *, int32_t, moonbit_bytes_t);
+int32_t __real_sqlite_step(sqlite3_stmt *);
+int32_t __real_sqlite_extended_errcode(sqlite3 *);
+void __real_sqlite_finalize(sqlite3_stmt *);
+int64_t __real_sqlite_column_int64(sqlite3_stmt *, int32_t);
 void *recovery_real_writer(void *, unsigned char *, int32_t, int64_t);
 int32_t recovery_real_write(void *, unsigned char *, int32_t, int32_t);
-void actql_native_sqlite_test_fail_commit_reply(void *, int32_t);
-void actql_native_sqlite_test_lookup_fault(void *, int32_t);
 
-static void *terminal_database;
-static void *publication_database;
-static int publication_lookup;
+enum record_probe {
+  IGNORE_RECORD,
+  PUBLICATION_INSERT,
+  DELIVERY_TERMINAL,
+  PUBLICATION_RESULT,
+  PUBLICATION_HEAD,
+  DELIVERY_READ
+};
+
+static sqlite3 *publication_database;
+static sqlite3 *delivery_database;
+static bool publication_commit_injected;
+static bool publication_commit_refused;
+static bool delivery_commit_injected;
+static bool publication_lookup;
+static bool delivery_lookup_rejected;
+static sqlite3_stmt *observed_statement;
+static enum record_probe observed_record;
 static uintptr_t result_writer;
-static void *point_database;
-static const char *publication_point;
-static int32_t point_copy;
-static int foreign_revision;
 
 static void observation(const char *event, int32_t value) {
   fprintf(stderr, "ACTQL_TEST_SAVED_DELIVERY %s %d\n", event, value);
 }
 
-static int is_scope(const unsigned char *scope, int32_t length, const char *name) {
-  return (size_t)length == strlen(name) && memcmp(scope, name, (size_t)length) == 0;
+static bool same_bytes(moonbit_bytes_t bytes, const char *text) {
+  size_t length = strlen(text);
+  return (size_t)Moonbit_array_length(bytes) == length &&
+      memcmp(bytes, text, length) == 0;
 }
 
-void actql_native_sqlite_record_write(
-    void *database, unsigned char *sql, int32_t sql_length,
-    unsigned char *scope, int32_t scope_length, unsigned char *key, int32_t key_length,
-    unsigned char *body, int32_t body_length, int32_t body_slot, int64_t revision,
-    int32_t revision_slot, bool observe_insert_fault, int64_t *reply) {
-  recovery_real_record_write(database, sql, sql_length, scope, scope_length,
-    key, key_length, body, body_length, body_slot, revision, revision_slot, observe_insert_fault, reply);
-  const char *mode = getenv("ACTQL_TEST_PUBLICATION_COMMIT");
-  if (revision_slot == 0 && mode != NULL && is_scope(scope, scope_length, "public_index") &&
-      reply[0] == 101 && reply[1] == 0 && reply[2] == 1 && reply[4] == 0) {
-    if (publication_database == NULL) {
-      publication_database = database;
-      actql_native_sqlite_test_fail_commit_after(database, 0, strcmp(mode, "after") == 0);
-    }
-    observation("publication-insert", 0);
+static enum record_probe match_record(sqlite3_stmt *statement, moonbit_bytes_t scope) {
+  sqlite3 *database = sqlite3_db_handle(statement);
+  const char *sql = sqlite3_sql(statement);
+  if (sql == NULL) return IGNORE_RECORD;
+  if (getenv("ACTQL_TEST_PUBLICATION_COMMIT") != NULL &&
+      !publication_commit_injected && strncmp(sql, "INSERT INTO actql_records", 25) == 0 &&
+      same_bytes(scope, "public_index")) return PUBLICATION_INSERT;
+  if (result_writer != 0 && !delivery_commit_injected &&
+      strncmp(sql, "UPDATE actql_records", 20) == 0 &&
+      same_bytes(scope, "delivery_record_head")) return DELIVERY_TERMINAL;
+  if (strncmp(sql, "SELECT ", 7) != 0) return IGNORE_RECORD;
+  if (database == publication_database && publication_lookup) {
+    if (same_bytes(scope, "committed_result")) return PUBLICATION_RESULT;
+    if (same_bytes(scope, "public_index")) return PUBLICATION_HEAD;
   }
-}
-
-void actql_native_sqlite_database_fence_original_store(void *database) {
-  recovery_real_fence(database);
-  if (database == publication_database) observation("publication-fence", 1);
-}
-
-int32_t actql_native_sqlite_database_commit(void *database) {
-  const char *output = getenv("ACTQL_TEST_SAVED_DELIVERY_FILE");
-  struct stat actual;
-  if (output != NULL && terminal_database == NULL && result_writer != 0 &&
-      stat(output, &actual) == 0 && S_ISREG(actual.st_mode)) {
-    terminal_database = database;
-    actql_native_sqlite_test_fail_commit_reply(database, 1);
-    actql_native_sqlite_test_lookup_fault(database, 6);
-  }
-  int32_t reply = recovery_real_commit(database);
-  if (terminal_database != NULL) observation("commit", reply);
-  if (database == publication_database) observation("publication-commit", reply);
-  return reply;
-}
-
-int32_t actql_native_sqlite_lookup_start(void *database, int64_t generation) {
-  int32_t reply = recovery_real_lookup_start(database, generation);
-  if (terminal_database == database) observation("lookup-start", reply);
-  if (publication_database == database) {
-    publication_lookup = reply == 0;
-    observation("publication-lookup-start", reply);
-  }
-  return reply;
-}
-
-int32_t actql_native_sqlite_lookup_stop(void *database, int64_t generation) {
-  int32_t reply = recovery_real_lookup_stop(database, generation);
-  if (publication_database == database) {
-    publication_lookup = 0;
-    observation("publication-lookup-stop", reply);
-  }
-  return reply;
-}
-
-int32_t actql_native_sqlite_record_cursor_open(
-    void *database, unsigned char *sql, int32_t length, int32_t cache_slot) {
-  int32_t reply = recovery_real_cursor_open(database, sql, length, cache_slot);
-  if (reply == 0 && cache_slot == 1) {
-    point_database = database;
-    publication_point = NULL;
-    point_copy = -1;
-    foreign_revision = 0;
-  }
-  return reply;
-}
-
-int32_t actql_native_sqlite_record_cursor_bind_text(
-    void *database, int32_t slot, unsigned char *bytes, int32_t length) {
-  int32_t reply = recovery_real_cursor_bind(database, slot, bytes, length);
-  if (reply == 0 && point_database == database && slot == 1) {
-    if (publication_database == database && publication_lookup) {
-      if (is_scope(bytes, length, "committed_result")) publication_point = "publication-result";
-      if (is_scope(bytes, length, "public_index")) publication_point = "publication-head";
-    }
-    const char *mode = getenv("ACTQL_TEST_SAVED_DELIVERY_MODE");
-    foreign_revision = terminal_database == database &&
+  const char *mode = getenv("ACTQL_TEST_SAVED_DELIVERY_MODE");
+  if (database == delivery_database && delivery_commit_injected &&
       mode != NULL && strcmp(mode, "foreign") == 0 &&
-      is_scope(bytes, length, "delivery_record_head");
+      same_bytes(scope, "delivery_record_head")) return DELIVERY_READ;
+  return IGNORE_RECORD;
+}
+
+int32_t __wrap_sqlite_bind_text(sqlite3_stmt *statement, int32_t index, moonbit_bytes_t bytes) {
+  if (index == 1) {
+    observed_statement = statement;
+    observed_record = match_record(statement, bytes);
+  }
+  return __real_sqlite_bind_text(statement, index, bytes);
+}
+
+int32_t __wrap_sqlite_step(sqlite3_stmt *statement) {
+  int32_t reply = __real_sqlite_step(statement);
+  if (statement != observed_statement) return reply;
+  sqlite3 *database = sqlite3_db_handle(statement);
+  if (reply == SQLITE_DONE && sqlite3_changes(database) == 1) {
+    if (observed_record == PUBLICATION_INSERT) {
+      publication_database = database;
+      observation("publication-insert", reply);
+    } else if (observed_record == DELIVERY_TERMINAL) {
+      const char *path = getenv("ACTQL_TEST_SAVED_DELIVERY_FILE");
+      struct stat output;
+      if (path != NULL && stat(path, &output) == 0 && S_ISREG(output.st_mode))
+        delivery_database = database;
+    }
+  } else if (reply == SQLITE_ROW) {
+    if (observed_record == PUBLICATION_RESULT) observation("publication-result", reply);
+    if (observed_record == PUBLICATION_HEAD) observation("publication-head", reply);
   }
   return reply;
 }
 
-int64_t actql_native_sqlite_record_cursor_integer(void *database, int32_t column) {
-  int64_t value = recovery_real_cursor_column(database, column);
-  if (database == point_database && foreign_revision && column == 0) {
-    foreign_revision = 0;
-    if (value == 1) {
+void __wrap_sqlite_finalize(sqlite3_stmt *statement) {
+  if (statement == observed_statement) observed_statement = NULL;
+  __real_sqlite_finalize(statement);
+}
+
+int64_t __wrap_sqlite_column_int64(sqlite3_stmt *statement, int32_t column) {
+  int64_t value = __real_sqlite_column_int64(statement, column);
+  if (statement == observed_statement && observed_record == DELIVERY_READ && value == 1) {
+    const char *name = sqlite3_column_name(statement, column);
+    if (name != NULL && strcmp(name, "revision") == 0) {
+      observed_record = IGNORE_RECORD;
       observation("foreign-revision", 2);
       return 2;
     }
@@ -139,20 +116,52 @@ int64_t actql_native_sqlite_record_cursor_integer(void *database, int32_t column
   return value;
 }
 
-int32_t actql_native_sqlite_record_cursor_copy(
-    void *database, int32_t key_bytes, int32_t body_column, int32_t body_bytes) {
-  int32_t reply = recovery_real_cursor_copy(database, key_bytes, body_column, body_bytes);
-  if (database == point_database) point_copy = reply;
-  return reply;
+int32_t __wrap_sqlite_extended_errcode(sqlite3 *database) {
+  if (database == publication_database && publication_commit_refused) return SQLITE_BUSY;
+  return __real_sqlite_extended_errcode(database);
 }
 
-int32_t actql_native_sqlite_record_cursor_finish(void *database) {
-  int32_t reply = recovery_real_cursor_finish(database);
-  if (database == point_database) {
-    if (publication_point != NULL) observation(publication_point, reply == 0 ? point_copy : reply);
-    point_database = NULL;
-    publication_point = NULL;
-    foreign_revision = 0;
+int32_t __wrap_sqlite_exec(sqlite3 *database, moonbit_bytes_t sql) {
+  bool commit = same_bytes(sql, "COMMIT");
+  bool begin = same_bytes(sql, "BEGIN");
+  bool rollback = same_bytes(sql, "ROLLBACK");
+  if (database == delivery_database && begin && !delivery_lookup_rejected) {
+    delivery_lookup_rejected = true;
+    observation("lookup-start", SQLITE_IOERR);
+    return SQLITE_IOERR;
+  }
+  if (database == publication_database && commit && !publication_commit_injected) {
+    publication_commit_injected = true;
+    if (strcmp(getenv("ACTQL_TEST_PUBLICATION_COMMIT"), "before") == 0) {
+      publication_commit_refused = true;
+      observation("publication-commit", SQLITE_BUSY);
+      return SQLITE_BUSY;
+    }
+    int32_t reply = __real_sqlite_exec(database, sql);
+    reply = reply == SQLITE_OK ? SQLITE_IOERR : reply;
+    observation("publication-commit", reply);
+    return reply;
+  }
+  int32_t reply = __real_sqlite_exec(database, sql);
+  if (database == delivery_database && commit) {
+    if (!delivery_commit_injected) {
+      delivery_commit_injected = true;
+      reply = reply == SQLITE_OK ? SQLITE_IOERR : reply;
+    }
+    observation("commit", reply);
+  }
+  if (database == delivery_database && begin) observation("lookup-start", reply);
+  if (database == publication_database) {
+    if (commit) observation("publication-commit", reply);
+    if (begin) {
+      publication_lookup = reply == SQLITE_OK;
+      observation("publication-lookup-start", reply);
+    }
+    if (rollback) {
+      observation(publication_lookup ? "publication-lookup-stop" : "publication-rollback", reply);
+      publication_lookup = false;
+      publication_commit_refused = false;
+    }
   }
   return reply;
 }
