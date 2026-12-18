@@ -1199,7 +1199,7 @@ jobs:
           retention-days: 7
   phase2-source-run:
     needs: [native-cli-linux-local]
-    if: github.event_name == 'push'
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.native-cli-linux-local.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -1231,9 +1231,10 @@ jobs:
         run: >-
           node scripts/stage-node-local-runtime.mjs "$RUNNER_TEMP/client-native-local/release"
           "$LOCAL_MANIFEST_SHA256" linux-x64-gnu packages/local-node/_build/local-runtime
-      - name: Pack and exercise the shared Source Run through the installed CLI and SDK
+      - name: Pack and install the matching CLI and SDK
+        id: install
         run: |
-          if git grep -n -E 'local_execute_original_publish_resident_source|open_cooperative_resident_source_compute' -- src/cmd/native_client src/platform_native/client_host src/platform_native/remote_resident_host; then
+          if git grep -n -E 'local_execute_original_publish_(resident|file)_source|open_cooperative_resident_source_compute|open_original_whole_relation_file_source_work' -- src/cmd/native_client src/platform_native/client_host src/platform_native/remote_resident_host; then
             exit 1
           fi
           packages="$RUNNER_TEMP/phase2-source-packages"
@@ -1245,9 +1246,19 @@ jobs:
           version="$(node -p 'require("./adapters/connectors/duckdb/node/package.json").dependencies["@duckdb/node-api"]')"
           npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
             "$packages"/*.tgz "$release"/*.tgz "@duckdb/node-api@$version"
+      - name: Exercise shared DuckDB Source Runs through the installed CLI and SDK
+        run: |
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
           node scripts/test-installed-local-source-interop.mjs "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
             "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so"
+      - name: Exercise the original installed File Source queries through the CLI
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          export ACTQL_TEST_NATIVE_CLIENT_LAUNCHER="$consumer/node_modules/actql/bin/actql.mjs"
+          export ACTQL_TEST_NATIVE_CLIENT_BINARY="$consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
+          node --test scripts/test-native-file-source-queries.test.mjs
 
   # Ready PRs must exercise the README consumers on the same ordinary tars.
   # This is functional once per variant/Node, independent of speed profiles.
