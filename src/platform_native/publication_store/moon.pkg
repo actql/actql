@@ -47,11 +47,6 @@ import {
   "actql/actql/physical_resources" @resources,
 }
 
-#cfg(target="js")
-import {
-  "actql/actql/platform_node/local_filesystem" @node_local,
-} for "wbtest"
-
 #cfg(target="native")
 import {
   "actql/actql/platform_native/sqlite/legacy_handle",
