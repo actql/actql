@@ -107,8 +107,7 @@ test('preflight remains mandatory at the final gate without delaying independent
         assert.equal(enabled({...dispatch, ...refusal}), false);
     } else if (name === 'client-packages') {
       const condition = jobs[name].if.slice(3, -3)
-        .replace(/needs\.([a-z-]+)/gu, (_, job) => `needs[${JSON.stringify(job)}]`)
-        .replace(/\.local-release-ready\b/gu, "['local-release-ready']");
+        .replace(/needs\.([a-z-]+)/gu, (_, job) => `needs[${JSON.stringify(job)}]`);
       const integration = 'refs/heads/ci/phase2-source-integration';
       const enabled = ({event = 'push', ref = integration, native = 'success', ready = 'true',
         selected = 'success', profile = 'full', stopped = false, privateRepo = false} = {}) => runInNewContext(condition, {

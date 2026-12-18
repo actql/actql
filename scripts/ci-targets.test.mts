@@ -1270,7 +1270,8 @@ test('every heavy primitive is selected as one complete job and lint/spec always
     assert.equal(scheduled(name, {'select-targets': {outputs: {profile: 'maintenance', targets: '["js"]', macos: 'false'}},
       lint: {result: 'success'}, 'core-js': {result: 'skipped'}}), false);
     assert.equal(scheduled(name, {...full, lint: {result: 'success'}, 'core-js': {result: 'success'},
-      'native-cli-linux-local': {result: 'success'}, 'native-cli-installed': {result: 'success'}}), true, name);
+      'native-cli-linux-local': {result: 'success', outputs: {'local-release-ready': 'true'}},
+      'native-cli-installed': {result: 'success'}}), true, name);
     assert.equal(scheduled(name, {'select-targets': {outputs: {profile: '', targets: '[]', macos: 'true'}},
       lint: {result: 'success'}, 'core-js': {result: 'skipped'}}), false);
   }
