@@ -6826,9 +6826,14 @@ fn Store::close_in_scope(
         }
       }
     } else if self.deferred_publication_close {
-      // Return this connection only after its original transaction and any
-      // lookup child have stopped. Leave all durable staging to recovery.
-      if !(self.database.transaction_state()
+      // This Store still holds the original connection under its cleanup
+      // scope. Stop a fenced transaction before returning the loan. Durable
+      // staging and the outcome of COMMIT remain for reconciliation.
+      if self.database.transaction_fenced() {
+        if self.database.rollback_journal_write() is Err(_) {
+          return Err(CleanupPending)
+        }
+      } else if !(self.database.transaction_state()
         is Ok(@sqlite.NoActiveSqliteTransaction)) {
         return Err(CleanupPending)
       }

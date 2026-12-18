@@ -190,13 +190,13 @@ for (const [mode, title] of [
     const physical = [...result.stderr.matchAll(/^ACTQL_TEST_SAVED_DELIVERY publication-(\S+) (-?\d+)$/gmu)]
       .map(([, step, reply]) => [step, Number(reply)]);
     assert.deepEqual(physical, mode === 'before'
-      ? [['insert', 101], ['commit', 5], ['autocommit', 0]]
+      ? [['insert', 101], ['commit', 5], ['autocommit', 0], ['rollback', 0]]
       : [['insert', 101], ['commit', 10], ['lookup-start', 0],
         ['result', 100], ['head', 100], ['lookup-stop', 0]]);
     using database = new DatabaseSync(project.journal, {readOnly: mode === 'after'});
     if (mode === 'before') {
-      // The refused COMMIT fences the active connection. A new connection
-      // must be able to enter a Write after the CLI exits.
+      // After the original Store returns the fenced Write, a cold connection
+      // must be able to enter its own Write.
       database.exec('PRAGMA busy_timeout = 0; BEGIN IMMEDIATE; ROLLBACK');
     }
     const rows = database.prepare("SELECT namespace, revision FROM actql_records WHERE namespace IN ('committed_result', 'public_index') ORDER BY namespace").all();
