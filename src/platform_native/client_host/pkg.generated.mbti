@@ -1040,6 +1040,7 @@ pub fn NativeClientSavedRunState::cancellation_requested(Self) -> Bool
 pub fn NativeClientSavedRunState::control_revision(Self) -> Int64
 pub fn NativeClientSavedRunState::has_published_manifest(Self) -> Bool
 pub fn NativeClientSavedRunState::is_original_checkpoint(Self) -> Bool
+pub fn NativeClientSavedRunState::is_unpublished_terminal(Self) -> Bool
 pub fn NativeClientSavedRunState::wire(Self) -> String
 
 pub(all) enum NativeClientSavedRunStateIssue {

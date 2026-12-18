@@ -42,6 +42,12 @@ pub fn NativeClientSavedRunState::has_published_manifest(self : Self) -> Bool {
 }
 
 ///|
+/// An authenticated terminal without an original Result manifest.
+pub fn NativeClientSavedRunState::is_unpublished_terminal(self : Self) -> Bool {
+  self.original is Some(original) && original.is_unpublished_terminal()
+}
+
+///|
 pub(all) enum NativeClientSavedRunStateIssue {
   Unavailable
   ModelProofRequired

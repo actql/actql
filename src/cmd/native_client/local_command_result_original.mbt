@@ -154,6 +154,9 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
   // State restoration selected and authenticated this exact original already.
   // No callback or mutation intervenes; consume it without another indexed
   // identity transaction or comparing reconstructed copies of the same fields.
+  if saved.state().is_unpublished_terminal() {
+    stop("LocalResultPublicationUnavailable")
+  }
   let original = saved.original()
   let policy = match adopted {
     Some(original) => original.policy
