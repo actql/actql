@@ -312,10 +312,12 @@ async function checkRepeatedAcquisitions(producer: 'sdk' | 'cli', attempts: 1 | 
   } finally { database.close(); }
 }
 
-async function checkFailedAcquisition(producer: 'sdk' | 'cli') {
-  const {root, sourceDirectory, names, program, runtime, journal, sourceFiles} = await fixture(`${producer}-failed-acquisition`);
-  const [first, unavailable] = sourceFiles;
-  assert(first && unavailable);
+async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = false) {
+  const name = `${producer}-${fileSource ? 'file' : 'duckdb'}-failed-acquisition`;
+  const {root, sourceDirectory, names, program, runtime, journal, sourceFiles} =
+    await fixture(name, undefined, false, fileSource);
+  const unavailable = sourceFiles.at(-1);
+  assert(unavailable);
   const submission = join(sourceDirectory, 'submission.json');
   const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
   const cliCall = (label: string, args: string[], status?: number) =>
@@ -332,10 +334,12 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli') {
     await writeFile(submission, original.stdout);
     const result = cliCall('cli-fail-acquisition', ['run', '--format', 'aql-json', '--json', '--program-file', basename(program),
       '--submission-ref-file', basename(submission), '--operation-attempt-id', 'failed-acquisition'], 1);
-    assert.match(result.stderr, /LocalSourceWorkUnavailable:acquisition/u);
+    assert.match(result.stderr, fileSource
+      ? /LocalOriginalSourceWorkUnavailable:source-(filesystem|unavailable)/u
+      : /LocalSourceWorkUnavailable:acquisition/u);
     submitPid = result.pid;
   }
-  await rename(first, first + '.withheld');
+  for (const path of sourceFiles.slice(0, -1)) await rename(path, path + '.withheld');
   const observed = sdkCall('failed-run-status');
   assert.notEqual(observed.pid, submitPid);
   const ref: RunReference = JSON.parse(observed.stdout);
@@ -351,7 +355,7 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli') {
   } finally { database.close(); }
 }
 
-try {
+async function checkDuckDBSources() {
   const native = await cross('cli');
   const sdk = await cross('sdk');
   assert.deepEqual(sdk.logical, native.logical);
@@ -365,10 +369,20 @@ try {
     await checkRepeatedAcquisitions(producer, 1);
     await checkFailedAcquisition(producer);
   }
+  return {native, sdk, sourceAttemptLimit: {cli: true, sdk: true}};
+}
+
+async function checkFileSources() {
   const nativeFile = await cross('cli', {fileSource: true});
   const sdkFile = await cross('sdk', {fileSource: true});
   assert.deepEqual(sdkFile.logical, nativeFile.logical);
   assert.deepEqual(sdkFile.progress, nativeFile.progress);
+  await checkFailedAcquisition('cli', true);
+  await checkFailedAcquisition('sdk', true);
+  return {nativeFile, sdkFile};
+}
+
+async function checkCancelledSaveReplay() {
   const metadata = artifact.localRuntime;
   assert(metadata);
   const {header} = process.report.getReport() as {header: {glibcVersionRuntime?: string}};
@@ -381,9 +395,19 @@ try {
       const step = child([cli, ...args], cwd, environment, 'cancelled-save-' + args[0]);
       return {code: step.status, signal: step.signal, stdout: step.stdout, stderr: step.stderr};
     }});
-  const comparison = {sourceSha, native, sdk, nativeFile, sdkFile, sourceAttemptLimit: {cli: true, sdk: true}};
+}
+
+try {
+  const checks = await Promise.allSettled([checkDuckDBSources(), checkFileSources(), checkCancelledSaveReplay()]);
+  const failures = checks.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+  const [duckdb, file] = checks;
+  const comparison = {sourceSha,
+    ...(duckdb.status === 'fulfilled' ? duckdb.value : {}),
+    ...(file.status === 'fulfilled' ? file.value : {}),
+  };
   report.push(comparison);
   console.log(JSON.stringify(comparison));
+  if (failures.length > 0) throw new AggregateError(failures, 'Installed Local interoperability failed');
   scratch.passed();
 } finally {
   await writeFile(join(scratch.path, 'report.json'), JSON.stringify(report, null, 2) + '\n');
