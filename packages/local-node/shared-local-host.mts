@@ -40,7 +40,8 @@ type HostPort = {
   clientInstalledLocalCheck(lease: unknown, request: unknown): MoonResult<string, string>;
   clientInstalledLocalSubmit(lease: unknown, request: string, now: number,
     read: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBRead']>,
-    compute: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBCompute']>): Promise<MoonResult<string>>;
+    compute: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBCompute']>,
+    yieldTurn: () => Promise<boolean>): Promise<MoonResult<string>>;
   clientInstalledLocalLookupSubmission(lease: unknown, request: string, now: number): MoonResult<string, string>;
   clientInstalledLocalAttach(lease: unknown, request: string): MoonResult<string>;
   clientInstalledLocalStatus(lease: unknown, request: string, now: number): MoonResult<string>;
@@ -141,7 +142,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
     if (options.length !== 0) throw new ClientError('InvalidConnectionOptions');
     const lease = requireHostReply(host.clientAcquireInstalledLocalSdk(original, ownedByClient), 'ClientConnectionDenied');
     const lifetime = new AbortController();
-    const yieldTurn = () => sleep(0, true, {signal: lifetime.signal}).catch(() => false);
+    const yieldTurn = (signal = lifetime.signal) => sleep(0, true, {signal}).catch(() => false);
     let maxRowBytes: number;
     const port: Parameters<typeof connectInProcess>[1] = {
       async perform(operation, request, signal) {
@@ -161,7 +162,8 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
             limits => async (...args) =>
               (await load()).bindCooperativeDuckDBRead(JSON.parse(limits), pending)(...args),
             limits => async (...args) =>
-              (await load()).bindCooperativeDuckDBCompute(JSON.parse(limits), pending)(...args));
+              (await load()).bindCooperativeDuckDBCompute(JSON.parse(limits), pending)(...args),
+            () => yieldTurn(pending));
           return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
         }
         if (operation === 'check') {

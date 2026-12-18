@@ -148,6 +148,7 @@ async fn InstalledLocalSubmission::run_original_file_model_to_checkpoint(
   work : @installed_host.NativeClientMockModelWork,
   retention : @publication.PublicationContract,
   failure : () -> InstalledLocalSubmissionIssue?,
+  yield_turn : async () -> Bool noraise,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] noraise {
   let opened = self.file.drive_original_whole_model(
     host,
@@ -161,14 +162,16 @@ async fn InstalledLocalSubmission::run_original_file_model_to_checkpoint(
     work,
     retention,
     issue => if self.model.issue is None { self.model.issue = Some(issue) },
+    yield_turn~,
   )
-  match (failure(), opened) {
-    (Some(issue), _) => Err(issue)
-    (None, Err(stopped)) =>
+  match (failure(), self.model.issue, opened) {
+    (Some(issue), _, _) => Err(issue)
+    (None, Some(issue), Err(_)) => Err(ModelWork(issue))
+    (None, None, Err(stopped)) =>
       match stopped.issue() {
         LocalExecution(ModelApprovalPending(_)) => Ok(())
         issue => Err(SourceWork(issue))
       }
-    (None, Ok(_)) => Err(PublicationUnavailable)
+    (None, _, Ok(_)) => Err(PublicationUnavailable)
   }
 }

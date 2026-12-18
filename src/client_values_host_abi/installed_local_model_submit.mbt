@@ -237,6 +237,7 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
   contracts : @client.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
   now : () -> Double,
+  yield_turn : async () -> Bool noraise,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] noraise {
   guard self.managed is Some(managed) && self.model.work.is_empty() else {
     return Err(Configuration)
@@ -302,6 +303,7 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
           work,
           run.retention,
           () => failure,
+          yield_turn,
         )
       }
       guard requirements is Some(requirements) else {
@@ -325,6 +327,7 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
           decision_store=Some(store),
           scheduled_model=Some(model),
           schedule_clock=now,
+          yield_turn~,
           retain_opened=Some(opened => {
             match opened {
               Ok(work) => self.work = Some(work)
@@ -338,9 +341,10 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
           let observed = @installed_host.native_client_values_work_failure_issue(
             stopped,
           )
-          match (failure, observed) {
-            (Some(issue), _) => Err(issue)
-            (None, Execution(ModelApprovalPending(_))) => Ok(())
+          match (failure, self.model.issue, observed) {
+            (Some(issue), _, _) => Err(issue)
+            (None, Some(issue), _) => Err(ModelWork(issue))
+            (None, None, Execution(ModelApprovalPending(_))) => Ok(())
             _ => Err(Work(observed))
           }
         }
@@ -369,6 +373,7 @@ async fn InstalledLocalSubmission::run_original_model_submit(
     String,
     InstalledLocalSubmissionIssue,
   ],
+  yield_turn : async () -> Bool noraise,
 ) -> Result[String, InstalledLocalSubmissionIssue] noraise {
   let request = selection.request
   let result_policy = "sha256:" + @sha.hex(@utf8.encode(assets.result_policy))
@@ -474,6 +479,7 @@ async fn InstalledLocalSubmission::run_original_model_submit(
     contracts,
     assets,
     ports.clock,
+    yield_turn,
   )
   .bind(_ => {
     installed_local_ready_reply(

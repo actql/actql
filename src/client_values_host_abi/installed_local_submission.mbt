@@ -689,6 +689,7 @@ async fn InstalledLocalSubmission::run_pure(
   environment : @checked.CheckEnvironment,
   configured : ArrayView[@installed_host.LocalModelHttpInstallationSettings]?,
   physical : InstalledLocalSourcePorts,
+  yield_turn : async () -> Bool noraise,
   scope : String,
   now : Double,
 ) -> Result[String, InstalledLocalSubmissionIssue] noraise {
@@ -1111,6 +1112,7 @@ async fn InstalledLocalSubmission::run_pure(
         contracts,
         runtime_assets.0,
         ports,
+        yield_turn,
       )
     }
     let result = journal.run_original_local_work(
@@ -1182,9 +1184,12 @@ pub fn client_installed_local_submit(
   now : Double,
   read : @duckdb_node.NodeInstalledCooperativeSourceRead,
   compute : @duckdb_node.NodeInstalledCooperativeCompute,
+  yield_turn : () -> @js_async.Promise[Bool],
 ) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]] {
   @js_async.Promise::from_async(() => {
-    submit_installed_local(lease, wire, now, { read, compute, })
+    submit_installed_local(lease, wire, now, { read, compute, }, () => {
+      await_installed_local_turn(yield_turn)
+    })
   })
 }
 
@@ -1194,6 +1199,7 @@ async fn submit_installed_local(
   wire : String,
   now : Double,
   physical : InstalledLocalSourcePorts,
+  yield_turn : async () -> Bool noraise,
 ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
   let original = lease.original
   guard lease.connection.is_open() &&
@@ -1313,6 +1319,7 @@ async fn submit_installed_local(
         environment,
         configured,
         physical,
+        yield_turn,
         scope,
         now,
       )

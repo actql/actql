@@ -137,6 +137,16 @@ fn InstalledLocalSdkLease::handoff_original_model_target(
 }
 
 ///|
+async fn await_installed_local_turn(
+  yield_turn : () -> @js_async.Promise[Bool],
+) -> Bool noraise {
+  match @publication_js.observe_js_operation(yield_turn) {
+    Ok(advanced) => advanced
+    Err(_) => false
+  }
+}
+
+///|
 async fn InstalledLocalSdkLease::drive_original_model_target(
   self : Self,
   submission : InstalledLocalSubmission,
@@ -149,10 +159,7 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
     return Err(Adoption(OriginalResourceScopePending))
   }
   let driven = self.drive_retained_original_model_work(submission, now, () => {
-    match @publication_js.observe_js_operation(yield_turn) {
-      Ok(advanced) => advanced
-      Err(_) => false
-    }
+    await_installed_local_turn(yield_turn)
   })
   let published = driven.bind(work => {
     self.publish_original_model_work(submission, work)
