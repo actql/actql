@@ -1148,7 +1148,7 @@ jobs:
   # Share only clean-checkout tarballs and their source/digest manifest.
   # Consumers retain fresh installs and private target/native build outputs.
   client-packages:
-    needs: [select-targets]
+    needs: [select-targets, native-cli-linux-local]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -1170,6 +1170,28 @@ jobs:
           python: 'true'
       - name: Prepare the locked optional SDK image for the ordinary producer
         run: npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
+      - name: Require the exact successful same-attempt Local artifact
+        env:
+          ARTIFACT_ID: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          ARTIFACT_RUN_ID: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
+          ARTIFACT_RUN_ATTEMPT: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
+          ARTIFACT_SOURCE_SHA: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
+          EXPECTED_RUN_ID: ${{ github.run_id }}
+          EXPECTED_RUN_ATTEMPT: ${{ github.run_attempt }}
+          EXPECTED_SOURCE_SHA: ${{ github.sha }}
+        run: node scripts/native-cli-ci-artifact.mjs
+      - name: Download the exact Local artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          path: ${{ runner.temp }}/client-native-local
+          merge-multiple: true
+      - name: Stage the original Local Runtime for the Node package
+        env:
+          LOCAL_MANIFEST_SHA256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
+        run: >-
+          node scripts/stage-node-local-runtime.mjs "$RUNNER_TEMP/client-native-local/release"
+          "$LOCAL_MANIFEST_SHA256" linux-x64-gnu packages/local-node/_build/local-runtime
       - name: Pack the Client packages once for these jobs
         run: node scripts/packed-client-packages.mjs "$RUNNER_TEMP/actql-client-packages"
       - name: Pack the optional provider from the same original source
@@ -1198,49 +1220,39 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   phase2-source-run:
-    needs: [native-cli-linux-local]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/ci/phase2-source-integration' && needs.native-cli-linux-local.result == 'success' }}
+    needs: [client-packages, native-cli-linux-local]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/ci/phase2-source-integration' && needs.client-packages.result == 'success' && needs.native-cli-linux-local.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-toolchain
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          python: 'true'
-      - name: Require the exact successful same-attempt Local artifact
-        env:
-          ARTIFACT_ID: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
-          ARTIFACT_RUN_ID: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
-          ARTIFACT_RUN_ATTEMPT: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
-          ARTIFACT_SOURCE_SHA: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
-          EXPECTED_RUN_ID: ${{ github.run_id }}
-          EXPECTED_RUN_ATTEMPT: ${{ github.run_attempt }}
-          EXPECTED_SOURCE_SHA: ${{ github.sha }}
-        run: node scripts/native-cli-ci-artifact.mjs
-      - name: Download the exact Local artifact without rebuilding
+          node-version: 22.22.0
+      - uses: ./.github/actions/typescript-emit-cache
+      - run: npm ci
+      - name: Download the normal Client packages
+        uses: ./.github/actions/download-client-packages
+        with:
+          artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
+          path: ${{ runner.temp }}/phase2-source-packages
+      - name: Download the exact Local CLI packages
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           artifact-ids: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
           path: ${{ runner.temp }}/client-native-local
           merge-multiple: true
-      - name: Stage the original Local Runtime for the Node package
-        env:
-          LOCAL_MANIFEST_SHA256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
-        run: >-
-          node scripts/stage-node-local-runtime.mjs "$RUNNER_TEMP/client-native-local/release"
-          "$LOCAL_MANIFEST_SHA256" linux-x64-gnu packages/local-node/_build/local-runtime
-      - name: Pack and install the matching CLI and SDK
+      - name: Install the matching CLI and SDK
         id: install
         run: |
           if git grep -n -E 'local_execute_original_publish_(resident|file)_source|open_cooperative_resident_source_compute|open_original_whole_relation_file_source_work' -- src/cmd/native_client src/platform_native/client_host src/platform_native/remote_resident_host; then
             exit 1
           fi
-          packages="$RUNNER_TEMP/phase2-source-packages"
+          packages="$ACTQL_PACKED_CLIENT_PACKAGES"
           consumer="$RUNNER_TEMP/phase2-source-consumer"
           release="$RUNNER_TEMP/client-native-local/release"
-          node scripts/packed-client-packages.mjs "$packages"
           mkdir "$consumer"
           printf '%s\n' '{"private":true,"type":"module"}' > "$consumer/package.json"
           version="$(node -p 'require("./adapters/connectors/duckdb/node/package.json").dependencies["@duckdb/node-api"]')"
