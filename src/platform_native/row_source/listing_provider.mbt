@@ -100,8 +100,7 @@ fn file_listing_provider_capacity(
     @execution.compose_preparation_representation([raw, listing])
     is Some(document) &&
     @execution.preparation_representation_cost(document) is Some(bytes) &&
-    @files.native_filesystem_read_layout() is Some(layout) &&
-    file_capture_transport_capacity(physical.selection, limits, layout)
+    local_file_read_transport_capacity(physical.selection, limits)
     is Some(transport) &&
     @execution.checked_preparation_add_product(bytes, transport, 1L)
     is Some(total) &&

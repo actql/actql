@@ -272,6 +272,49 @@ fn file_capture_transport_capacity(
 }
 
 ///|
+#cfg(target="native")
+fn local_file_read_transport_capacity(
+  selection : NativeRelationFileSelection,
+  limits : NativeRelationFileLimits,
+  measured_transport_bytes~ : Int32? = None,
+) -> Int64? {
+  @files.native_filesystem_read_layout().bind(layout => {
+    file_capture_transport_capacity(
+      selection,
+      limits,
+      layout,
+      measured_transport_bytes~,
+    )
+  })
+}
+
+///|
+#cfg(target="js")
+fn local_file_read_transport_capacity(
+  selection : NativeRelationFileSelection,
+  limits : NativeRelationFileLimits,
+  measured_transport_bytes~ : Int32? = None,
+) -> Int64? {
+  let receive = measured_transport_bytes.unwrap_or(limits.page.max_bytes)
+  guard receive >= 0 && receive <= limits.page.max_bytes else { return None }
+  let path_units = selection.directory.length().to_int64() +
+    selection.name.length().to_int64() +
+    1L
+  // The Node Root retains its canonical path while a Reader owns a descriptor
+  // and generation. Include the overlapping stat and returned chunk records,
+  // the path and error views, and both the receive buffer and completed Bytes.
+  @execution.preparation_representation_cost({
+    record_headers: 20L,
+    reference_slots: 48L,
+    scalar_words: 48L,
+    owned_utf16_units: 4L * path_units +
+    6L * limits.diagnostic_ceiling.to_int64(),
+    owned_wire_bytes: 2L * receive.to_int64() +
+    2L * limits.chunk_bytes.to_int64(),
+  })
+}
+
+///|
 // Common owns parser/mapping/typed-projection geometry. Reserve the complete
 // transport/document overlap before Root construction or receiving bytes.
 // After whole-input construction, the original retirement fence can return
@@ -372,11 +415,9 @@ fn file_capture_provider_construction(
   }
   guard document is Some(document) &&
     @execution.preparation_representation_cost(document) is Some(document_bytes) &&
-    @files.native_filesystem_read_layout() is Some(layout) &&
-    file_capture_transport_capacity(
+    local_file_read_transport_capacity(
       selection,
       limits,
-      layout,
       measured_transport_bytes~,
     )
     is Some(transport) &&
