@@ -505,7 +505,19 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     return;
   }
   if (Object.hasOwn(registeredTerminalFailures, caseId)) {
-    assert.equal(value.terminalFailure, registeredTerminalFailures[caseId as keyof typeof registeredTerminalFailures]);
+    const failure = registeredTerminalFailures[caseId as keyof typeof registeredTerminalFailures];
+    assert.equal(value.terminalFailure, failure);
+    const evidence = value.registeredEvidence as {
+      attemptCid: string; slotCid: string; modelTaskCid: string; providerId: string; terminalFailure: string;
+      objects: {cid: string; byteCount: number}[];
+    }[];
+    assert.equal(evidence.length, 1);
+    const [entry] = evidence;
+    assert.deepEqual([entry.providerId, entry.terminalFailure], ['models/http', failure]);
+    for (const id of [entry.attemptCid, entry.slotCid, entry.modelTaskCid]) assert.match(id, /^sha256:[0-9a-f]{64}$/u);
+    assert.equal(entry.objects.length, 1);
+    assert.match(entry.objects[0].cid, /^sha256:[0-9a-f]{64}$/u);
+    assert(Number.isSafeInteger(entry.objects[0].byteCount) && entry.objects[0].byteCount > 0);
     assert.equal(value.registeredSdk, true);
     assert.equal(value.projectCredential, true);
     assert.equal(value.maxCalls, 1);
@@ -680,7 +692,8 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
         ...(publicRegistry && 'publicPayload' in prepared ? {publicPayload: prepared.publicPayload} : {})});
       const checkpoint = registeredCheckpointCases.includes(id);
       const adoptedDirect = isAdoptedDirectModelCase(id);
-      const adoptedRegistered = registeredProviderCases.includes(id) || externalCases.includes(id) || id === registeredCheckpointCase;
+      const adoptedRegistered = registeredProviderCases.includes(id) || externalCases.includes(id) ||
+        id === registeredCheckpointCase || Object.hasOwn(registeredTerminalFailures, id);
       const fixtureName = adoptedDirect ? 'adopted-direct-model.fixture.mjs'
         : checkpoint ? 'registered-model-checkpoint.fixture.mjs' : 'normal-openai-installed.fixture.mjs';
       await copyFile(join(repository, 'scripts/fixtures', fixtureName), join(prepared.consumer, 'fixture.mjs'));

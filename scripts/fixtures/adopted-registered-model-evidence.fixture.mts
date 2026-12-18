@@ -6,15 +6,15 @@ import {DatabaseSync} from 'node:sqlite';
 
 const cid = /^sha256:[0-9a-f]{64}$/u;
 type Leaf = {role: string; cid: string; holding_cid: string};
-type Observation = {attemptCid: string; modelTaskCid: string; providerId: string;
-  slotCid: string; rawCid: string; contentCid: string; tokens: number[];
-  objects: {cid: string; byteCount: number}[]};
+type Observation = {attemptCid: string; modelTaskCid: string; providerId: string; slotCid: string;
+  objects: {cid: string; byteCount: number}[]} &
+  ({rawCid: string; contentCid: string; tokens: number[]} | {terminalFailure: string});
 const json = (body: unknown) => {
   assert(body instanceof Uint8Array);
   return JSON.parse(Buffer.from(body).toString('utf8'));
 };
 
-export function adoptedRegisteredEvidence(project: string, definition: string) {
+export function adoptedRegisteredEvidence(project: string, definition: string, terminal = false) {
   const journal = new DatabaseSync(project + '/state/client.sqlite3', {readOnly: true});
   const key = readFileSync(project + '/state/private-evidence.key');
   try {
@@ -53,6 +53,16 @@ export function adoptedRegisteredEvidence(project: string, definition: string) {
         assert.equal(leaves.length, 1, role);
         return leaves[0];
       };
+      assert.match(original.model_task_cid, cid);
+      const identity = {attemptCid: attempt.record_key, modelTaskCid: original.model_task_cid,
+        providerId: original.provider_id, slotCid: original.slot_cid};
+      if (terminal) {
+        const savedOutcome = read(one('model_attempt_outcome'));
+        const outcome = JSON.parse(savedOutcome.text);
+        assert.deepEqual([outcome.attempt_cid, outcome.slot_cid], [identity.attemptCid, identity.slotCid]);
+        assert.equal(typeof outcome.failure, 'string');
+        return {...identity, terminalFailure: outcome.failure, objects: [savedOutcome.object]};
+      }
       const accounting = JSON.parse(read(one('model_attempt_accounting')).text);
       const invocationOriginal = read(one('model_invocation_evidence'));
       const invocation = JSON.parse(invocationOriginal.text);
@@ -76,10 +86,8 @@ export function adoptedRegisteredEvidence(project: string, definition: string) {
       assert.deepEqual([facts.self_cid, facts.attempt_cid, facts.content_cid, facts.byte_count,
         facts.http_status, facts.transport_eof],
       [rawCid, attempt.record_key, contentCid, bytes.length, 200, true]);
-      assert.match(original.model_task_cid, cid);
-      return {attemptCid: attempt.record_key, modelTaskCid: original.model_task_cid,
-        providerId: original.provider_id, slotCid: original.slot_cid, rawCid, contentCid,
-        tokens: [accounting.input_tokens, accounting.output_tokens], objects: [invocationOriginal.object, raw.object]};
+      return {...identity, rawCid, contentCid, tokens: [accounting.input_tokens, accounting.output_tokens],
+        objects: [invocationOriginal.object, raw.object]};
     });
   } finally {key.fill(0); journal.close();}
 }

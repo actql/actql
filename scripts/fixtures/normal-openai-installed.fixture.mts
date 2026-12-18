@@ -226,7 +226,8 @@ const selectedRoute = routes[0];
 if (adoptedRegistered) {
   assert(sourceSha);
   assert(['registered-project', 'registered-anthropic', 'registered-google', 'registered-mixed', 'registered-mistral',
-    'registered-openai-responses', 'registered-external', 'registered-external-double', 'cold'].includes(phase));
+    'registered-openai-responses', 'registered-external', 'registered-external-double', 'cold'].includes(phase) ||
+    failedAnswer !== undefined);
 }
 const deniedAlias = 'fixture-unsupported';
 const {credentialReference} = selectedRoute;
@@ -1331,12 +1332,19 @@ if (directCompleteRefusal) {
   await assert.rejects(access('usage-receipt.json'), {code: 'ENOENT'});
 }
 const registeredEvidence = adoptedRegistered
-  ? (await import('./adopted-registered-model-evidence.fixture.mjs')).adoptedRegisteredEvidence(resolve('.state'), originalRef!.runDefinitionCid)
+  ? (await import('./adopted-registered-model-evidence.fixture.mjs')).adoptedRegisteredEvidence(
+    resolve('.state'), originalRef!.runDefinitionCid, failedAnswer !== undefined)
   : undefined;
 if (registeredEvidence !== undefined) {
   assert.equal(registeredEvidence.length, externalDuplicate ? 0 : routes.length);
   if (fresh) {
-    assert.deepEqual(new Map(registeredEvidence.map(value => [value.providerId, value.contentCid])), receivedBodies);
+    if (failedAnswer === undefined) {
+      const originalBodies = registeredEvidence.map(value => {
+        assert('contentCid' in value);
+        return [value.providerId, value.contentCid] as const;
+      });
+      assert.deepEqual(new Map(originalBodies), receivedBodies);
+    }
     await writeFile('registered-evidence.json', JSON.stringify(registeredEvidence), {flag: 'wx', mode: 0o600});
   } else {
     assert.deepEqual(registeredEvidence, JSON.parse(await readFile('registered-evidence.json', 'utf8')));

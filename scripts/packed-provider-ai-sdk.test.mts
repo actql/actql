@@ -647,18 +647,24 @@ test('registered terminal failures require original Saved in a distinct zero-egr
     projectCredential: true, maxCalls: 1, originalRunDefinitionCid: 'sha256:' + 'd'.repeat(64)};
   for (const [caseId, terminalFailure] of [
     ['registered-length', 'truncated'], ['registered-refusal', 'refusal'],
+    ['registered-malformed-complete', 'schema_invalid'], ['registered-type-invalid', 'schema_invalid'],
     ['registered-openai-filter', 'safety_rejected'], ['registered-google-recitation', 'safety_rejected'],
     ['registered-google-blocklist', 'safety_rejected'],
   ]) {
-    const warm = {...shared, terminalFailure, phase: caseId, tasks: 1, requests: 1,
+    const point = 'sha256:' + 'a'.repeat(64);
+    const registeredEvidence = [{providerId: 'models/http', terminalFailure, attemptCid: point, slotCid: point,
+      modelTaskCid: point, objects: [{cid: point, byteCount: 128}]}];
+    const warm = {...shared, terminalFailure, registeredEvidence, phase: caseId, tasks: 1, requests: 1,
       calls: 1, projectTlsConnects: 1, originalModelStarts: 1};
-    const cold = {...shared, terminalFailure, phase: 'cold', calls: 0, projectTlsConnects: 0,
+    const cold = {...shared, terminalFailure, registeredEvidence, phase: 'cold', calls: 0, projectTlsConnects: 0,
       originalModelStarts: 0, egressChecks: 0, originalSavedFirst: true};
     checkPackedProviderObservation({caseId, phase: caseId, pid: 1, observation: warm});
     checkPackedProviderObservation({caseId, phase: 'cold', pid: 2, originalPid: 1, observation: cold});
     for (const [pid, observation] of [[1, cold], [2, {...cold, originalSavedFirst: false}],
       [2, {...cold, originalModelStarts: 1}], [2, {...cold, egressChecks: 1}],
-      [2, {...cold, terminalFailure: 'schema_invalid'}]] satisfies readonly FailureVariant[]) {
+      [2, {...cold, terminalFailure: 'unexpected_outcome'}],
+      [2, {...cold, registeredEvidence: [{...registeredEvidence[0], terminalFailure: 'unexpected_outcome'}]}],
+      [2, {...cold, registeredEvidence: []}]] satisfies readonly FailureVariant[]) {
       assert.throws(() => checkPackedProviderObservation({caseId, phase: 'cold', pid, originalPid: 1, observation}));
     }
   }

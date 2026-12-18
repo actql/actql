@@ -590,6 +590,7 @@ try {
       assert.equal(registeredEvidence.length, park ? 0 : 1);
       if (!park) {
         const [saved] = registeredEvidence;
+        assert('contentCid' in saved);
         assert.deepEqual([saved.modelTaskCid, saved.providerId, saved.tokens], [taskCid, providerId, [2, 3]]);
         if (approve) assert.equal(saved.contentCid, postedContentCid);
         const row = journal.prepare(`SELECT body FROM actql_records
