@@ -115,11 +115,14 @@ pub fn PrivateFileProjection::open_reader_with_custody(
 }
 
 ///|
-/// Verify the original descriptor and path together after a bounded read.
+/// Verify that a bounded read consumed the entire original descriptor and path.
 pub fn PrivateFileProjection::check_reader(
   self : Self,
   reader : Reader,
 ) -> Result[Unit, NativeFilesystemIssue] {
+  guard reader.position == self.observation.stat.size else {
+    return Err(IncompleteRead)
+  }
   self.observation.root
   .private_ownership()
   .bind(_ => self.observation.check_reader(reader))

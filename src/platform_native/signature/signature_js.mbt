@@ -3,6 +3,7 @@ struct Library {
   primitives : LocalCryptoPrimitives
   mut closing : Bool
   mut active_hashes : Int32
+  mut active_signatures : Int32
 }
 
 ///|
@@ -18,7 +19,7 @@ struct Sha256Hasher {
 fn bind_local_crypto_backend(
   primitives : LocalCryptoPrimitives,
 ) -> Result[Library, NativeSignatureIssue] {
-  Ok({ primitives, closing: false, active_hashes: 0, })
+  Ok({ primitives, closing: false, active_hashes: 0, active_signatures: 0, })
 }
 
 ///|
@@ -37,7 +38,7 @@ pub fn Library::close_checked(
   self : Library,
 ) -> Result[Unit, NativeSignatureIssue] {
   self.closing = true
-  if self.active_hashes == 0 {
+  if self.active_hashes == 0 && self.active_signatures == 0 {
     Ok(())
   } else {
     Err(CleanupPending)

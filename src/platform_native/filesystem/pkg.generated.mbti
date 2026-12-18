@@ -21,6 +21,12 @@ pub fn open_root_in_current_read_context_with_custody(String, Int32, private_roo
 
 pub fn open_root_with_custody(String, diagnostic_ceiling? : Int32?) -> Result[Root, NativeRootOpenFailure]
 
+pub fn private_file_projection_name_matches(Bytes, String) -> Bool
+
+pub fn private_file_projection_same_file(Bytes, Bytes) -> Bool?
+
+pub fn private_file_projection_same_root_and_file(Bytes, Bytes) -> Bool?
+
 pub fn read_effective_account_name(Int32, (Bytes) -> Int32) -> String?
 
 // Errors
@@ -125,7 +131,9 @@ pub fn NativeWriterOpenFailure::issue(Self) -> NativeFilesystemIssue
 pub fn NativeWriterOpenFailure::retry_cleanup(Self) -> Result[Unit, NativeFilesystemIssue]
 
 type PrivateFileProjection
+pub fn PrivateFileProjection::check_reader(Self, Reader) -> Result[Unit, NativeFilesystemIssue]
 pub fn PrivateFileProjection::export_original(Self) -> Result[Bytes, NativeFilesystemIssue]
+pub fn PrivateFileProjection::open_reader_with_custody(Self) -> Result[Reader, NativeReaderOpenFailure]
 
 type Reader
 pub fn Reader::close(Self) -> Result[Unit, NativeFilesystemIssue]

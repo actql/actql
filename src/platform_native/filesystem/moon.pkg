@@ -52,7 +52,6 @@ options(
     "managed_advisory_lock_js.mbt": [ "js" ],
     "managed_observation_js.mbt": [ "js" ],
     "managed_writer_js.mbt": [ "js" ],
-    "object_name.mbt": [ "native", "js" ],
     "file_reclamation_native.mbt": [ "native" ],
     "file_reclamation_native_wbtest.mbt": [ "native" ],
     "writer_cleanup_native.mbt": [ "native" ],

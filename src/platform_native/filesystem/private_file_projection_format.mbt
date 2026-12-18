@@ -110,3 +110,21 @@ pub fn private_file_projection_same_root_and_file(
     left.fields[3] == right.fields[3],
   )
 }
+
+///|
+/// The mechanism that lends a managed descriptor belongs to the Node backend.
+#cfg(not(target="js"))
+pub fn PrivateFileProjection::open_reader_with_custody(
+  _self : Self,
+) -> Result[Reader, NativeReaderOpenFailure] {
+  Err({ original_issue: UnsupportedTarget, reader: None, })
+}
+
+///|
+#cfg(not(target="js"))
+pub fn PrivateFileProjection::check_reader(
+  _self : Self,
+  _reader : Reader,
+) -> Result[Unit, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}

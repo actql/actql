@@ -71,12 +71,17 @@ fn project_node_ed25519_public_key(
   decode_node_ed25519_public_key(pem).bind(key => {
     observe_local_io(() => key.spki_der())
     .map_err(_ => @signature.Verification("public key projection failed"))
-    .bind(der => {
-      guard der.length() == 44 &&
-        der[:12] == b"\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00"[:] else {
-        return Err(Verification("public key projection failed"))
-      }
-      Ok(der[12:].to_owned())
-    })
+    .bind(node_ed25519_public_der_raw32)
   })
+}
+
+///|
+fn node_ed25519_public_der_raw32(
+  der : Bytes,
+) -> Result[Bytes, @signature.NativeSignatureIssue] {
+  guard der.length() == 44 &&
+    der[:12] == b"\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00"[:] else {
+    return Err(Verification("public key projection failed"))
+  }
+  Ok(der[12:].to_owned())
 }
