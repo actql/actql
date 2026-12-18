@@ -366,12 +366,22 @@ test "actual Native Request executes more than100 rows and64KiB on its original 
       fail("actual Request initializer pending")
   }
   let run = submitted_request_native_work(arena, physical, initial, input)
+  let cleanup = NativeLocalFileRun::new()
+  let mut retained = Some(run)
+  let mut releases = 0
+  let release = () => {
+    retained = None
+    releases += 1
+  }
+  assert_false(cleanup.close_after_execution(retained, release))
+  assert_true(retained is Some(original) && physical_equal(original, run))
   arena
   .close_domain_retained_execution(physical)
   .native_request_stage("Native Request stage 29")
-  @local.retire_installed_managed_run(run).native_request_stage(
-    "Native Request stage 30",
-  )
+  assert_true(cleanup.close_after_execution(retained, release))
+  assert_true(retained is None)
+  assert_true(cleanup.close_after_execution(retained, release))
+  assert_eq(releases, 1)
   arena
   .close_domain_after_owner_ack(domain)
   .native_request_stage("Native Request stage 31")
