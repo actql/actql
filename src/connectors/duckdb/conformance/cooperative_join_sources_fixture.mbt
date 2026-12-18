@@ -184,7 +184,7 @@ pub fn cooperative_join_sources_fixture(
       index => {
         let task = @strategy.graph_task_original_index(graph, index).unwrap()
         let result = if index < first_compute {
-          match owner.prepare_acquisition(index, task) {
+          match owner.prepare_acquisition(index) {
             Ok(operation) => {
               let acquired = operation.acquire_cooperative()
               owner.complete_acquisition(index, acquired)

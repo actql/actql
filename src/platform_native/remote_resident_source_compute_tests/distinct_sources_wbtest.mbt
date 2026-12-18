@@ -215,8 +215,7 @@ async fn check_resident_distinct_sources(
       () => true,
       index => {
         if index < @strategy.captured_compute_first_task(run) {
-          let original = @strategy.graph_task_original_index(graph, index).unwrap()
-          let task = match owner.prepare_acquisition(index, original) {
+          let task = match owner.prepare_acquisition(index) {
             Ok(value) => value
             Err(_) => return Err(Fenced)
           }
