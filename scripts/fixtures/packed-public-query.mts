@@ -136,7 +136,7 @@ import {analyticOffsetSuccesses, analyticOffsetRefusals}
   from './analytic-offset-source-input.mjs';
 // Copied unchanged into the external tarball installation by the driver.
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
@@ -148,6 +148,17 @@ import {exerciseUnaliasedColumnOrigins} from './unaliased-column-origin.mjs';
 import {exerciseGraphArgumentChecks, graphArgumentCheckInventory, graphArgumentNoExecution,
   requireGraphArgumentCheckReport} from './graph-argument-check.mjs';
 const journal = observePackedQueryJournal();
+const adoptedLocalDirectories = new Set<string>();
+function adoptLocalQueryDirectory(directory: string) {
+  if (adoptedLocalDirectories.has(directory)) return;
+  const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  const runtime = process.env.ACTQL_TEST_QUERY_ADOPTION_RUNTIME;
+  assert(cli && runtime, 'Packed Local needs its same-version Native adopter');
+  execFileSync(cli, ['--mode', 'local', '--state-dir', directory, 'adopt', '--json'], {
+    env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}, timeout: 15000,
+  });
+  adoptedLocalDirectories.add(directory);
+}
 const [{connect}, publicCheckSdk, {openInstalledRemoteHttpHost}] = await Promise.all([
   import('@actql/node'), import('@actql/sdk'), import('@actql/local-node/http-host'),
 ]);
@@ -1169,6 +1180,7 @@ async function exercisePackedGraphArgumentChecks(mode: Mode) {
         accountConfigurationWire: canonical(account)}), {flag: 'wx'});
       const installation = {directory, sourceProfilePath: profile, hostCapacityPolicy};
       if (mode === 'local') {
+        adoptLocalQueryDirectory(directory);
         clients[name] = await connect({mode: 'local', owner: 'local', durability: 'durable', installation});
         cleanup.push(() => clients[name].close());
       } else {
@@ -1266,8 +1278,11 @@ async function exercisePublicCheck(options: Extract<NodeConnectionOptions, {mode
   console.log(`packed public check ${options.mode} passed`);
   } finally { await client.close(); }
 }
-if (transport === undefined || transport === 'local') await exercisePublicCheck({mode: 'local', owner: 'local', durability: 'durable',
-  installation: {directory: localDirectory, sourceProfilePath, hostCapacityPolicy}}, localDirectory);
+if (transport === undefined || transport === 'local') {
+  adoptLocalQueryDirectory(localDirectory);
+  await exercisePublicCheck({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory: localDirectory, sourceProfilePath, hostCapacityPolicy}}, localDirectory);
+}
 // Extend the same public harness; no second lifecycle/fault matrix. Each
 // physical spelling has independently authored rows and its own explicit Host.
 async function exerciseExactPhysicalTargets() {
@@ -1298,6 +1313,7 @@ async function exerciseExactPhysicalTargets() {
             {name: 'id', contract: {type: 'number', nullable: false}},
             {name: 'amount', contract: {type: 'number', nullable: true}},
           ]};
+        adoptLocalQueryDirectory(directory);
         await exercisePublicQueryInput(connect, options, {
           requestPrefix: 'exact-local', observe: observe(directory),
           successes: [fixture], refusals: []});
@@ -1430,6 +1446,7 @@ try {
 try {
 for (const [index, cohort] of cohorts.entries()) {
   const directory = cohortDirectory(localDirectory, cohortIndexes[index]);
+  adoptLocalQueryDirectory(directory);
   const authorization = graphRemainingOperationsOnly || inputStageResultOnly || typedSubscriptOnly
     ? createRetainedGraphAuthorization() : undefined;
   const physicalDispatches: string[] = [];

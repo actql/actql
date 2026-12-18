@@ -201,11 +201,13 @@ test('exact physical HTTPS targets forward only their authored Run and Result ob
   const targets = nodes.find(node => node.type === 'VariableDeclarator' && node.id.name === 'exactTargetPairs')!.init;
   const exactTargetPairs = Function(`return (${source.slice(targets.start, targets.end)});`)();
   const files = new Map(), installed = new Map(), opened: HostOptions[] = [], calls: QueryInvocation[] = [];
+  const adoptions: string[] = [];
   let hostCloses = 0, serverCloses = 0;
   const baseProfile = {original: 'source-profile'};
   const ports = {
     assert, exactTargetPairs, sourceProfilePath: 'source.json', hostCapacityPolicy: {original: 'capacity'},
     resolve: (path: string) => path,
+    adoptLocalQueryDirectory(directory: string) {adoptions.push(directory);},
     async readFile(path: string) {return path === 'source.json' ? JSON.stringify(baseProfile) : 'fixture-TLS';},
     async writeFile(path: string, bytes: string) {files.set(path, JSON.parse(bytes));},
     observe: () => () => ({original: 'no-provider-I/O'}),
@@ -256,6 +258,7 @@ test('exact physical HTTPS targets forward only their authored Run and Result ob
   assert.equal(hostCloses, 4);
   assert.equal(serverCloses, 4);
   assert.equal(calls.length, 8);
+  assert.deepEqual(adoptions, ['exact-table-local-0', 'exact-table-local-1', 'exact-schema-local-0', 'exact-schema-local-1']);
   assert.equal(installed.size, 0, 'every retained original Host lease must be closed');
   assert.deepEqual(calls.map(({input}) => input.successes[0].expected), [
     [{id: 101, amount: 11}], [{id: 101, amount: 11}],
@@ -1231,20 +1234,22 @@ test('canonical query launcher forwards one selected envelope to deadline and co
   };
   visit(syntax as unknown as SyntaxNode);
   assert.equal(declarations.length, 2);
-  const invoke = Function('run', 'process', 'root', 'runtimeEnvironment', 'acceptanceTimeout', 'Date', 'portablePart', 'ciPart',
+  const invoke = Function('run', 'process', 'root', 'runtimeEnvironment', 'acceptanceTimeout', 'Date', 'portablePart', 'ciPart', 'adoptionRuntime',
     declarations.map(node => source.slice(node.start, node.end)).join('\n'));
   for (const portablePart of [undefined, 1, 2, 3]) for (const environment of [{}, {ACTQL_TEST_QUERY_TIMEOUT_MS: '1800000'}]) {
     const selected = selectAcceptanceTimeout(environment);
     const calls: LaunchArguments[] = [];
     invoke((...args: LaunchArguments) => { calls.push(args); return ''; },
       {execPath: process.execPath, argv: []}, 'owned-consumer', {original: 'unchanged'}, selected,
-      {now: () => 1000}, portablePart, portablePart === undefined ? undefined : `portable-${portablePart}`);
+      {now: () => 1000}, portablePart, portablePart === undefined ? undefined : `portable-${portablePart}`,
+      'selected Native runtime');
     assert.equal(calls.length, 1);
     const [command, args, root, passed, timeout] = calls[0];
     assert.equal(command, process.execPath);
     assert.deepEqual(args, ['packed-query-transports.mjs']);
     assert.equal(root, 'owned-consumer');
     assert.equal(passed!.original, 'unchanged');
+    assert.equal(passed!.ACTQL_TEST_QUERY_ADOPTION_RUNTIME, 'selected Native runtime');
     assert.equal(passed!.ACTQL_TEST_QUERY_TIMEOUT_MS, String(selected));
     assert.equal(passed!.ACTQL_TEST_QUERY_DEADLINE, String(1000 + selected));
     assert.equal(passed!.ACTQL_TEST_QUERY_EXPECT_FULL_CORPUS, '1');

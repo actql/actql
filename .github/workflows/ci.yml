@@ -2222,7 +2222,7 @@ jobs:
         if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
         run: npm run check:packed-embedded-checkpoint
       - name: Stage the Native adopter for packed Model and Quickstart tests
-        if: ${{ (matrix.group == 'infer' || matrix.query-part == 'portable-1') && !cancelled() && steps.client-inputs.outcome == 'success' }}
+        if: ${{ (matrix.group == 'infer' || startsWith(matrix.query-part, 'portable-')) && !cancelled() && steps.client-inputs.outcome == 'success' }}
         uses: ./.github/actions/stage-linux-local-runtime
         with:
           artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
