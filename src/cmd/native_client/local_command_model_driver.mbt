@@ -302,7 +302,9 @@ fn LocalCommandPreparationOriginal::configured_model_wait_driver(
   guard configuration.model_authorization is Some(authorization) else {
     return None
   }
-  guard business.model_work is [work] && business.store is Some(store) else {
+  guard business.model_work.length() == 1 &&
+    business.model_run is Some(model) &&
+    business.store is Some(store) else {
     stop("LocalOriginalModelDecisionUnavailable")
   }
   let approval = selection.capture
@@ -312,11 +314,9 @@ fn LocalCommandPreparationOriginal::configured_model_wait_driver(
       selection.environment,
     )
     .unwrap_or_else(() => stop("LocalModelAuthorizationOriginalNotSelected"))
-  if !work.enable_model_waiting() {
-    stop("LocalOriginalModelDecisionUnavailable")
-  }
-  Some(
-    work.original_model_wait_driver(
+  match
+    model.owner.original_model_group_wait_driver(
+      business.model_work,
       operation,
       store,
       accepted,
@@ -334,7 +334,11 @@ fn LocalCommandPreparationOriginal::configured_model_wait_driver(
         self.retain_primary(CommandAdoption(issue))
         @local_values.Fenced
       },
-      file_work=() => business.model_run.bind(model => model.owner.file_work()),
-    ),
-  )
+    ) {
+    Ok(driver) => Some(driver)
+    Err(issue) => {
+      self.retain_primary(CommandBusinessModel(issue))
+      stop("LocalOriginalModelDecisionUnavailable")
+    }
+  }
 }

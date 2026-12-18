@@ -258,10 +258,6 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
     Ok(_) => ()
     Err(issue) => return Err(ModelWork(issue))
   }
-  guard self.model.work.get(0) is Some(work) else { return Err(Configuration) }
-  if !work.enable_model_waiting() {
-    return Err(ModelWork(ForeignOriginal))
-  }
   let mut failure = None
   let retain_issue = issue => {
     if failure is None {
@@ -269,21 +265,27 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
     }
     @client.Fenced
   }
-  let model = work.original_model_wait_driver(
-    operation,
-    store,
-    accepted,
-    connection,
-    original.approval,
-    issue => retain_issue(ModelWork(issue)),
-    issue => retain_issue(StoreOperation(issue)),
-    issue => retain_issue(Journal(issue)),
-    file_work=() => self.model.reads.bind(reads => reads.file_work()),
-  )
+  let model = match
+    reads.original_model_group_wait_driver(
+      self.model.work,
+      operation,
+      store,
+      accepted,
+      connection,
+      original.approval,
+      issue => retain_issue(ModelWork(issue)),
+      issue => retain_issue(StoreOperation(issue)),
+      issue => retain_issue(Journal(issue)),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(ModelWork(issue))
+  }
   operation.with_original_business_async(
     async fn() noraise {
       if file_entry is Some(entry) {
-        guard self.model.reads is Some(reads) else { return Err(Configuration) }
+        guard self.model.work.get(0) is Some(work) else {
+          return Err(Configuration)
+        }
         return self.run_original_file_model_to_checkpoint(
           host,
           operation,

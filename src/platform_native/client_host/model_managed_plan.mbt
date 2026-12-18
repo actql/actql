@@ -119,3 +119,48 @@ pub fn[Input] NativeLocalModelCompilationPlan::prepare_managed_model_plan(
       )
   }
 }
+
+///|
+/// Bind each checked compiler component to the Work owned by its DAG slot.
+pub fn NativeLocalModelCompilationPlan::managed_provider_factories(
+  self : Self,
+  works : () -> Array[NativeClientMockModelWork],
+  reads : () -> NativeLocalModelReadOwnership?,
+  issue : (NativeClientMockModelIssue) -> Unit,
+) -> (
+  Int32,
+  ((
+    @execution.ExecutionCapacity,
+    @execution.GeneratedSequence,
+    @execution.GeneratedSequence?,
+  ) -> @compute_local.ManagedProvider)?,
+  ((
+    Int32,
+    @execution.ExecutionCapacity,
+    @execution.GeneratedSequence,
+    @execution.GeneratedSequence?,
+  ) -> @compute_local.ManagedProvider)?,
+) {
+  let component = (index, prefix, suffix) => {
+    native_original_managed_model_provider(
+      self.graphs[index],
+      self.bounds[index],
+      index,
+      prefix,
+      suffix,
+      () => works().get(index),
+      reads,
+      issue,
+      group=Some(works),
+    )
+  }
+  if self.graphs.length() == 1 {
+    (1, Some((_, prefix, suffix) => component(0, prefix, suffix)), None)
+  } else {
+    (
+      0,
+      None,
+      Some((index, _, prefix, suffix) => component(index, prefix, suffix)),
+    )
+  }
+}

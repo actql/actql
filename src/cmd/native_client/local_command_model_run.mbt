@@ -33,36 +33,19 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
   compiled : @run_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
 ) -> @local_host.NativeLocalModelModule raise ClientStop {
-  let count = model.plan.graphs.length()
-  let component_factory = if count == 1 {
-    Some((_, prefix, suffix) => {
-      self.original.configured_native_model_provider(
-        business,
-        model.plan.graphs[0],
-        model.plan.bounds[0],
-        0,
-        prefix,
-        suffix,
-      )
-    })
-  } else {
-    None
-  }
-  let components_factory = if count > 1 {
-    Some((index, _, prefix, suffix) => {
-      self.original.configured_native_model_provider(
-        business,
-        model.plan.graphs[index],
-        model.plan.bounds[index],
-        index,
-        prefix,
-        suffix,
-      )
-    })
-  } else {
-    None
-  }
-  let providers = if count == 1 { 1 } else { 0 }
+  let (providers, component_factory, components_factory) = model.plan.managed_provider_factories(
+    () => business.model_work,
+    () => {
+      business.model_run.bind(model => {
+        if model.requirements is Some(_) || model.owner.has_whole_sources() {
+          Some(model.owner)
+        } else {
+          None
+        }
+      })
+    },
+    issue => self.original.retain_primary(CommandBusinessModel(issue)),
+  )
   match self.file_source {
     Some(sources) => {
       let selected = prepare_local_native_model_file_request_module(

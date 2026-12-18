@@ -13,10 +13,11 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
   InstalledLocalSubmissionIssue,
 ] {
   let plan = original.plan
-  let graph = plan.graphs[0]
-  let component_factory = Some((_, prefix, suffix) => {
-    self.original_model_provider(graph, plan.bounds[0], 0, prefix, suffix)
-  })
+  let (providers, component_factory, components_factory) = plan.managed_provider_factories(
+    () => self.model.work,
+    () => self.model.reads,
+    issue => if self.model.issue is None { self.model.issue = Some(issue) },
+  )
   if @host.prepared_client_has_checked_sources(prepared) {
     guard self.file.declared_sources() is Some(sources) else {
       return Err(UnsupportedProfile)
@@ -32,9 +33,9 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
       plan.compilation,
       sources,
       contracts,
-      1,
+      providers,
       component_factory,
-      None,
+      components_factory,
     )
     .map_err(issue => {
       match issue {
@@ -67,9 +68,10 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
       plan.compilation,
       contracts,
       true,
-      1,
+      providers,
       @installed_host.native_local_request_provider_factory(),
       component_factory~,
+      components_factory~,
     ) catch {
       issue => return Err(Compilation(issue))
     }
