@@ -468,7 +468,7 @@ async fn InstalledLocalSubmission::run_original_model_submit(
         host, journal, operation, publisher, principal, connection, request, prepared,
         run,
       ) {
-      Ok(entry) => Some(entry)
+      Ok((entry, _)) => Some(entry)
       Err(issue) => return Err(issue)
     }
   } else {
