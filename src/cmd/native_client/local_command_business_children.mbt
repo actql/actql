@@ -776,7 +776,7 @@ async fn LocalCommandBusinessPreparation::open_file_work(
     !self.original.closed
   }
   let retain_model_sources = business.model_run.map(model => {
-    sources => current(model) && model.owner.retain_whole_sources(sources)
+    (sources, work) => current(model) && model.owner.retain_whole_sources(sources, work)
   })
   let model_results = business.model_run.map(model => @local_host.NativeWholeModelResults::{
     scope: index => model.owner.scope(index),

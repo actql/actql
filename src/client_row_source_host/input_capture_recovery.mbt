@@ -36,6 +36,7 @@ pub fn row_input_capture_identity(
 pub fn export_row_input_original_read(
   acquisition : RowInputAcquisition,
   read : @execution.SuppliedRelationRead,
+  fund_rows~ : ((Int32, Int32) -> Bool)? = None,
 ) -> Result[RowOriginalCaptureExport, RowOriginalCaptureIssue] {
   let preparation = acquisition.preparation
   if !@execution.supplied_relation_read_matches_input(
@@ -50,6 +51,7 @@ pub fn export_row_input_original_read(
     preparation.limits.max_rows,
     preparation.limits.wire,
     row_input_capture_schema_limits(acquisition),
+    fund_rows~,
   )
 }
 

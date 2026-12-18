@@ -161,6 +161,7 @@ fn export_original_read_with_limits(
   max_rows : Int32,
   wire : @execution.RowWireLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,
+  fund_rows~ : ((Int32, Int32) -> Bool)? = None,
 ) -> Result[RowOriginalCaptureExport, RowOriginalCaptureIssue] {
   if !@execution.supplied_relation_read_available(read) ||
     @execution.supplied_relation_read_row_count(read) > max_rows {
@@ -176,6 +177,12 @@ fn export_original_read_with_limits(
     @execution.supplied_relation_read_rows_identity(read, wire) {
     Ok(value) => value
     Err(issue) => return Err(Wire(issue))
+  }
+  if fund_rows is Some(fund) {
+    let (bytes, _, row_count) = @execution.row_wire_usage(rows_identity)
+    if !fund(bytes, row_count) {
+      return Err(Unavailable)
+    }
   }
   let rows : Array[String] = []
   for row in 0..<@execution.supplied_relation_read_row_count(read) {

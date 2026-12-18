@@ -898,7 +898,9 @@ fn read_client_model_review_continuation_original(
   let source_captures = match @decode.lookup(fields, "source_captures") {
     None => []
     Some(captures) => {
-      guard @decode.elements(captures) is Ok(elements) else { return Err(InvalidMaterial) }
+      guard @decode.elements(captures) is Ok(elements) else {
+        return Err(InvalidMaterial)
+      }
       let cids = Array(capacity=elements.length())
       for entry in elements {
         guard @decode.text(entry) is Ok(cid) && valid_client_request_cid(cid) else {
@@ -922,7 +924,9 @@ pub fn ClientModelSavedReviewReference::storage_cid(
 ///|
 /// The Source snapshot addresses are authenticated by the same continuation
 /// CID as the fixed Model input, in the original File Work's occurrence order.
-pub fn ClientModelSavedReviewReference::source_captures(self : Self) -> ArrayView[String] {
+pub fn ClientModelSavedReviewReference::source_captures(
+  self : Self,
+) -> ArrayView[String] {
   self.source_captures[:]
 }
 
@@ -1088,7 +1092,7 @@ pub fn confirm_expired_client_model_review_original(
   at : String,
   fund : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
-) -> Result[Unit, ClientCheckpointJournalIssue] {
+) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue] {
   let artifact = checkpoint.artifact
   guard current() &&
     artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
@@ -1109,6 +1113,6 @@ pub fn confirm_expired_client_model_review_original(
   ).bind(original => {
     original
     .admit_saved_review_original(review, limits.max_wire_bytes, fund, current)
-    .map(_ => ())
+    .map(_ => original)
   })
 }

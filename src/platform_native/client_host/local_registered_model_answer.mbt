@@ -961,7 +961,7 @@ fn NativeLocalAdoptedModelHostAnswer::commit_registered_model_answer(
                       },
                       () => reviewer.installed.current(),
                     )
-                    is Ok(_)
+                    .to_option()
                   },
                 ) {
                 Ok(value) => value

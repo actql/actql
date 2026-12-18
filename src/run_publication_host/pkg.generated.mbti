@@ -2661,7 +2661,7 @@ pub fn[E] confirm_client_saved_submission_locator(ClientSavedSubmissionSnapshot,
 
 pub fn[E] confirm_client_unsent_effect_ledger_witness(ClientRequestIdentity, @run_publication.PublicationContract, ClientCheckpointJournalRecord, (String, String) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Unit, E]
 
-pub fn confirm_expired_client_model_review_original(ClientCheckpointJournalRecord, Bytes, Bytes, @checkpoint_runtime.WireLimits, String, (Int32, Int32, Int32) -> Bool, () -> Bool) -> Result[Unit, ClientCheckpointJournalIssue]
+pub fn confirm_expired_client_model_review_original(ClientCheckpointJournalRecord, Bytes, Bytes, @checkpoint_runtime.WireLimits, String, (Int32, Int32, Int32) -> Bool, () -> Bool) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue]
 
 pub fn consume_client_model_resource_invalidation(@physical_resources.OriginalResourceInvalidationRequest[ClientModelReadOrigin], @physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> Result[Unit, ClientModelReadPreparationIssue]
 

@@ -501,6 +501,7 @@ fn command_preparation_cleanup_cause(
         Transport(issue) =>
           command_preparation_cleanup_cause(CommandBusinessModelHttp(issue))
         Start(_) => "ModelStart"
+        SourceCapture(_) => "ModelSourceCapture"
         Review(_) => "EffectReview"
         Encoding => "ModelEncoding"
       }

@@ -68,6 +68,7 @@ pub(all) enum NativeClientMockModelIssue {
   Store(@publication_store.NativePublicationStoreIssue)
   Transport(NativeClientModelHttpIssue)
   Start(NativeClientSourceWorkIssue)
+  SourceCapture(@local.ClientSourceCaptureIssue)
   Review(NativeClientMockEffectReviewIssue)
   Encoding
 }

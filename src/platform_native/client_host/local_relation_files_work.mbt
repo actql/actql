@@ -56,7 +56,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   current_time : () -> String,
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
-  retain_model_sources~ : ((Array[@host.ClientInferComposedSources]) -> Bool)? = None,
+  retain_model_sources~ : ((Array[@host.ClientInferComposedSources], NativeClientRelationFileWork) -> Bool)? = None,
   model_results~ : NativeWholeModelResults? = None,
   yield_turn~ : async () -> Bool noraise = () => true,
 ) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] noraise {
@@ -458,7 +458,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     let model_failure = Ref(None)
     model_failure_holder = Some(model_failure)
     let start_model = admission.bind(sources => {
-      if !retain(sources) {
+      if !retain(sources, owner) {
         return Err(FileWorkSourceBinding)
       }
       let mut imports = 0L

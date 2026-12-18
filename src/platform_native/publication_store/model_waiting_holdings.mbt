@@ -236,19 +236,34 @@ pub fn NativePublicationRead::read_model_waiting_source_capture(
   key : Bytes,
   fund : (Int64) -> Bool,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
+  guard self.live else { return Err(InvalidConfiguration) }
+  self.store.read_model_waiting_source_original(
+    self.rows, original, occurrence, crypto, key, fund,
+  ).map(value => value.1)
+}
+
+///|
+fn Store::read_model_waiting_source_original(
+  self : Self,
+  rows : @sqlite.NativeStoreRead,
+  original : @run_host.ClientModelSavedReviewReference,
+  occurrence : Int32,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (Int64) -> Bool,
+) -> Result[(@sqlite.NativeJournalValue, Bytes), NativePublicationStoreIssue] {
   let captures = original.source_captures()
-  guard self.live &&
-    occurrence >= 0 && occurrence < captures.length() &&
+  guard occurrence >= 0 && occurrence < captures.length() &&
     @publication.source_capture_evidence_aad(captures[occurrence]) is Some(aad) else {
     return Err(InvalidConfiguration)
   }
   let (target, reservation) = model_waiting_source_target(original.artifact.checkpoint_cid, occurrence)
   let extent = @publication.SourceCapture
   let maximum = @publication.private_evidence_record_bytes(extent.limit(), extent~)
-    .unwrap().min(self.store.max_record_bytes).to_int64()
+    .unwrap().min(self.max_record_bytes).to_int64()
   read_model_waiting_envelope(
-    self.rows, target, reservation, crypto, key, aad, extent, maximum, fund,
-  ).map(value => value.1)
+    rows, target, reservation, crypto, key, aad, extent, maximum, fund,
+  )
 }
 
 ///|
@@ -375,7 +390,7 @@ pub fn Store::retire_expired_model_review_in_journal_write(
   crypto : @signature.Library,
   key : Bytes,
   fund : (Int64) -> Bool,
-  confirm : (Bytes, Bytes) -> Bool,
+  confirm : (Bytes, Bytes) -> @run_host.ClientModelSavedReviewReference?,
 ) -> Result[
   @run_host.ClientJournalPhysicalMutation,
   NativePublicationStoreIssue,
@@ -394,8 +409,23 @@ pub fn Store::retire_expired_model_review_in_journal_write(
   )
   .bind(originals => {
     let (row, continuation, review) = originals
-    if !confirm(continuation, review) {
+    guard confirm(continuation, review) is Some(original) else {
       return Err(StateCollision)
+    }
+    for index in 0..<original.source_captures().length() {
+      let (target, reservation) = model_waiting_source_target(artifact.checkpoint_cid, index)
+      let (row, _) = match self.read_model_waiting_source_original(
+        write.read_access(), original, index, crypto, key, fund,
+      ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      match remove_expired_review_original(
+        write, target.namespace_name, target.key, reservation, row,
+      ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
     }
     let (target, reservation, _, _) = WaitingReview.original(artifact)
     remove_expired_review_original(

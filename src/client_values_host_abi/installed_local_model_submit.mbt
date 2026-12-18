@@ -356,6 +356,7 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
     issue => retain_issue(ModelWork(issue)),
     issue => retain_issue(StoreOperation(issue)),
     issue => retain_issue(Journal(issue)),
+    file_work=() => self.model.reads.bind(reads => reads.original.file_work()),
   )
   operation.with_original_business_async(
     async fn() noraise {

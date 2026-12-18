@@ -197,7 +197,7 @@ pub fn ensure_row_run_response_transfer_capacity(RowRunResponseBorrow, Int64) ->
 
 pub fn export_query_row_original_read(@execution_relation.SuppliedRelationRead, @query_planning.QueryRequirement) -> Result[RowOriginalCaptureExport, RowOriginalCaptureIssue]
 
-pub fn export_row_input_original_read(RowInputAcquisition, @execution_relation.SuppliedRelationRead) -> Result[RowOriginalCaptureExport, RowOriginalCaptureIssue]
+pub fn export_row_input_original_read(RowInputAcquisition, @execution_relation.SuppliedRelationRead, fund_rows? : ((Int32, Int32) -> Bool)?) -> Result[RowOriginalCaptureExport, RowOriginalCaptureIssue]
 
 pub fn export_row_original_read(@execution_relation.SuppliedRelationRead) -> Result[RowOriginalCaptureExport, RowOriginalCaptureIssue]
 

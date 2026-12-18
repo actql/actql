@@ -11,6 +11,7 @@ pub fn NativeClientMockModelWork::original_model_wait_driver(
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   confirmation_issue : (NativeLocalAdoptionIssue) -> @local.LocalValuesExecutionIssue,
+  file_work~ : () -> NativeClientRelationFileWork? = () => None,
 ) -> @local.LocalScheduledModelDriver {
   self.original_scheduled_model_driver(
     step => {
@@ -35,6 +36,7 @@ pub fn NativeClientMockModelWork::original_model_wait_driver(
               approval.authorities,
               approval.limits,
               approval.binding,
+              file_work=file_work(),
             ) {
             Ok((projection, returned)) => {
               if returned is Some(issue) {

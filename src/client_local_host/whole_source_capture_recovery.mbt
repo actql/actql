@@ -23,6 +23,7 @@ pub fn export_client_whole_source_capture(
   source : @query.CapturedInputSource,
   capacity : ClientInstalledWholeSourceCapacity,
   binding : String,
+  fund_rows~ : ((Int32, Int32) -> Bool)? = None,
 ) -> Result[
   (Array[String], String, String, Array[String]),
   ClientSourceCaptureIssue,
@@ -36,7 +37,7 @@ pub fn export_client_whole_source_capture(
     return Err(BindingMismatch)
   }
   let exported = match
-    @row_source_host.export_row_input_original_read(capacity.acquisition, read) {
+    @row_source_host.export_row_input_original_read(capacity.acquisition, read, fund_rows~) {
     Ok(value) => value
     Err(issue) => return Err(Original(issue))
   }

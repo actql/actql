@@ -978,7 +978,7 @@ pub fn Store::retire_expired_model_review_in_journal_write(
   _crypto : @signature.Library,
   _key : Bytes,
   _fund : (Int64) -> Bool,
-  _confirm : (Bytes, Bytes) -> Bool,
+  _confirm : (Bytes, Bytes) -> @run_host.ClientModelSavedReviewReference?,
 ) -> Result[
   @run_host.ClientJournalPhysicalMutation,
   NativePublicationStoreIssue,
