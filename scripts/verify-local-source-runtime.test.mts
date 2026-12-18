@@ -46,5 +46,17 @@ test('source harness rejects a changed compiled/module hash during execution',()
   assertSourceRuntimeReceiptCurrent(receipt);
   writeFileSync(join(root,'runtime.js'),'changed');
   assert.throws(()=>assertSourceRuntimeReceiptCurrent(receipt),/SourceRuntimeChangedDuringTest:runtime.js/);
+  const path='packages/sqlite-binding/vendor/sqlite/example/target';
+  const alias=join(root,path);
+  mkdirSync(join(root,'packages/sqlite-binding/vendor/sqlite/example'),{recursive:true});
+  symlinkSync('_build',alias);
+  const sqliteReceipt={root,files:[{path,sha256:createHash('sha256').update('_build').digest('hex'),symlink:true as const}]};
+  assertSourceRuntimeReceiptCurrent(sqliteReceipt);
+  rmSync(alias);
+  symlinkSync('foreign-build',alias);
+  assert.throws(()=>assertSourceRuntimeReceiptCurrent(sqliteReceipt),/SourceRuntimeChangedDuringTest:.*target/);
+  rmSync(alias);
+  writeFileSync(alias,'_build');
+  assert.throws(()=>assertSourceRuntimeReceiptCurrent(sqliteReceipt),/SourceRuntimeChangedDuringTest:.*target/);
  }finally{rmSync(root,{recursive:true,force:true});}
 });

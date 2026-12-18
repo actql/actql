@@ -1,10 +1,10 @@
-import {readdirSync,realpathSync,readFileSync,writeFileSync,existsSync} from 'node:fs';
+import {readdirSync,realpathSync,readFileSync,readlinkSync,lstatSync,writeFileSync,existsSync} from 'node:fs';
 import {join,resolve,relative,sep} from 'node:path';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 
-type RuntimeFiles = {root: string; files: readonly {path: string; sha256: string}[]};
+type RuntimeFiles = {root: string; files: readonly {path: string; sha256: string; symlink?: true}[]};
 type RuntimeModel = RuntimeFiles & {nodeVersion: string; moonVersion: string; selectedRuntimes: number};
 
 export function verifyWorkspacePackageLinks(root: string) {
@@ -20,7 +20,10 @@ export function verifyWorkspacePackageLinks(root: string) {
 export function assertSourceRuntimeReceiptCurrent(receipt: RuntimeFiles) {
  verifyWorkspacePackageLinks(receipt.root);
  for(const item of receipt.files){
-  const actual=createHash('sha256').update(readFileSync(join(receipt.root,item.path))).digest('hex');
+  const path=join(receipt.root,item.path);
+  const symlink=lstatSync(path).isSymbolicLink();
+  if(symlink!==(item.symlink===true))throw new Error(`SourceRuntimeChangedDuringTest:${item.path}`);
+  const actual=createHash('sha256').update(symlink?readlinkSync(path):readFileSync(path)).digest('hex');
   if(actual!==item.sha256)throw new Error(`SourceRuntimeChangedDuringTest:${item.path}`);
  }
 }
@@ -62,8 +65,16 @@ export async function verifyLocalSourceRuntime(root: string, receiptPath?: strin
   for(const item of readdirSync(directory,{withFileTypes:true})){
    if(['node_modules','.git','_build'].includes(item.name))continue;
    const file=join(directory,item.name);
-   if(item.isSymbolicLink())throw new Error(`UnexpectedSourceSymlink:${file}`);
-   if(item.isDirectory())inventory(file);
+   if(item.isSymbolicLink()){
+    const path=relative(root,file).split(sep).join('/');
+    const target=readlinkSync(file);
+    // The pinned SQLite fork's two legacy build aliases point to excluded output.
+    if(target!=='_build'||![
+     'packages/sqlite-binding/vendor/sqlite/target',
+     'packages/sqlite-binding/vendor/sqlite/example/target',
+    ].includes(path))throw new Error(`UnexpectedSourceSymlink:${file}`);
+    records.push({path,sha256:createHash('sha256').update(target).digest('hex'),symlink:true});
+   } else if(item.isDirectory())inventory(file);
    else if(item.isFile())records.push({path:relative(root,file).split(sep).join('/'),sha256:digest(file)});
   }
  }
