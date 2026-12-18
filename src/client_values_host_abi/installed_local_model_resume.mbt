@@ -179,73 +179,40 @@ fn InstalledLocalSdkLease::open_original_model_resume_request(
 }
 
 ///|
-fn InstalledLocalModelResumeOriginal::compile(
+fn InstalledLocalSdkLease::handoff_retained_original_model(
   self : Self,
   selected : @installed_host.NativeLocalCheckpointSelection,
-  saved : @host.ClientModelResumePreparationOriginal,
-) -> Result[
-  (
-    @host.ClientTaskRunMaterials,
-    @host.ClientAuthoringContextPreparation,
-    @host.ClientCompiledRun,
-  ),
-  InstalledLocalSubmissionIssue,
-] {
-  guard self.submission.parent is Some(parent) else {
-    return Err(Configuration)
-  }
-  self.operation
-  .enter_business_from_original_read()
-  .map_err(issue => StoreOperation(issue))
-  .bind(_ => {
-    let restored = Ok(
-      @installed_host.prepare_native_saved_model_request(
-        parent,
-        self.input,
-        selected,
-        saved,
-      ),
-    ) catch {
-      @client.Preparation(issue) => Err(Request(issue))
-      _ => Err(PublicationUnavailable)
-    }
-    let returned = self.operation
-      .return_business_to_original_read()
-      .map_err(issue => StoreOperation(issue))
-    restored.bind(value => returned.map(_ => value))
-  })
-}
-
-///|
-// This is the common call made for an acknowledged answer and for a cold
-// selection. The receiver still owns its original submission on every error.
-fn[Work] InstalledLocalSdkLease::claim_original_model_resume_work(
-  self : Self,
-  selected : @installed_host.NativeLocalCheckpointSelection,
-  clock : () -> String,
-  prepare : (
-    InstalledLocalModelResumeOriginal,
-    @host.ClientModelResumePreparationOriginal,
-  ) -> Result[
-    @installed_host.NativeOriginalModelResumeSelection[Work],
-    InstalledLocalSubmissionIssue,
-  ],
-  handoff : (
-    @installed_host.NativeLocalHostConnection,
-    InstalledLocalModelResumeOriginal,
-    Work,
-    @installed_host.NativeClaimedModelResume,
-  ) -> Result[Unit, InstalledLocalSubmissionIssue],
+  now : () -> Double,
   observe_reconciliation : (InstalledLocalModelResumeOriginal) -> Result[
     Unit,
     InstalledLocalRuntimeIssue,
   ],
 ) -> Result[
-  @installed_host.NativeOriginalModelContinuation,
+  @installed_host.NativeOriginalModelResumeStart,
   InstalledLocalRuntimeIssue,
 ] {
-  guard self.original.journal is Some(journal) else {
-    return Err(Adoption(Closed))
+  guard self.original.runtime is Some(runtime) &&
+    self.original.journal is Some(journal) &&
+    self.original.retained is Some(retained) &&
+    retained.operator_model_http_installations() is Some(configured) &&
+    runtime.installed_assets() is Ok((assets, contracts)) else {
+    return Err(Submission(Environment))
+  }
+  let claimant = @host.generate_local_opaque_cid(
+    count => self.original.crypto.random_bytes(count),
+    nonce => Ok(@sha.hex(nonce)),
+  ).map_err(issue => Crypto(issue))
+  let claimant = match claimant {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let clock = () => {
+    let observed = now()
+    if observed.is_nan() || observed.is_inf() {
+      ""
+    } else {
+      @values.epoch_milliseconds_timestamp(observed.to_int64()).unwrap_or("")
+    }
   }
   let owner : Ref[InstalledLocalSubmission?] = Ref(None)
   let observed = journal
@@ -255,31 +222,83 @@ fn[Work] InstalledLocalSdkLease::claim_original_model_resume_work(
         owner.val = Some(submission)
       })
       .bind(original => {
-        let (principal, connection) = original.policy.subjects()
+        let submission = original.submission
+        guard submission.parent is Some(parent) else {
+          return Err(Submission(Configuration))
+        }
         journal
-        .claim_original_model_work(
+        .prepare_original_model_resume_driver(
+          runtime,
           selected,
-          principal,
-          connection,
-          original.installation.namespace_id,
-          original.store,
-          clock,
-          saved => prepare(original, saved),
-          issue => Journal(issue),
+          {
+            parent,
+            input: original.input,
+            operation: original.operation,
+            store: original.store,
+            subjects: original.policy.subjects(),
+            namespace_id: original.installation.namespace_id,
+            store_record_bytes: original.installation.store_record_bytes,
+            contracts,
+            result_policy: "sha256:" +
+            @sha.hex(@utf8.encode(assets.result_policy)),
+            installations: configured,
+            claimant,
+            clock,
+          },
+          () => {
+            journal
+            .adopted_sdk_model_recovery_approval_in_original_read()
+            .map_err(issue => ModelApproval(issue))
+          },
+          (plan, prefix, suffix) => {
+            submission.original_model_provider(
+              plan.graph,
+              plan.bounds,
+              prefix,
+              suffix,
+            )
+          },
+          reads => submission.model.reads = Some(reads),
+          (managed, _) => {
+            submission.managed = Some(managed)
+            submission.parent = None
+          },
+          work => submission.model.work = Some(work),
+          installed_model_resume_issue,
+          issue => {
+            if submission.model.issue is None {
+              submission.model.issue = Some(issue)
+            }
+            @client.Fenced
+          },
+          _ => @client.Fenced,
+          cooperative=self.original.model_http,
         )
         .map_err(issue => Submission(issue))
-        .bind(pair => {
-          let (work, continuation) = pair
-          match continuation {
-            @installed_host.RunOriginalModel(claim) =>
-              handoff(host, original, work, claim)
+        .bind(resumed => {
+          match resumed {
+            @installed_host.OriginalModelResumeReady(execution) => {
+              let plan = execution.recovery.plan
+              let saved = execution.recovery.original
+              original
+              .retain_model_publication(
+                host, selected, plan, saved, claimant, clock,
+              )
+              .bind(_ => {
+                original.prepare_scheduled_work(
+                  host, selected, execution, contracts, assets, claimant, clock,
+                )
+              })
               .map_err(issue => Submission(issue))
-              .map(_ => continuation)
-            @installed_host.OriginalModelNotClaimed(
-              @host.ModelClaimNeedsObservation,
-            ) => observe_reconciliation(original).map(_ => continuation)
-            @installed_host.StoppedOriginalModel(_)
-            | @installed_host.OriginalModelNotClaimed(_) => Ok(continuation)
+              .map(_ => resumed)
+            }
+            @installed_host.OriginalModelResumeStopped(_) => Ok(resumed)
+            @installed_host.OriginalModelResumeNotClaimed(reason) =>
+              if reason is @host.ModelClaimNeedsObservation {
+                observe_reconciliation(original).map(_ => resumed)
+              } else {
+                Ok(resumed)
+              }
           }
         })
       })
@@ -291,7 +310,7 @@ fn[Work] InstalledLocalSdkLease::claim_original_model_resume_work(
     physical_equal(submission, current) else {
     return observed
   }
-  if observed is Ok(@installed_host.RunOriginalModel(_)) &&
+  if observed is Ok(@installed_host.OriginalModelResumeReady(_)) &&
     submission.model.ready is Some(_) {
     return observed
   }
@@ -300,8 +319,9 @@ fn[Work] InstalledLocalSdkLease::claim_original_model_resume_work(
     self.original.submission = None
   }
   match observed {
-    Ok(@installed_host.RunOriginalModel(_)) => Err(Submission(Configuration))
-    _ => observed.bind(continuation => cleanup.map(_ => continuation))
+    Ok(@installed_host.OriginalModelResumeReady(_)) =>
+      Err(Submission(Configuration))
+    _ => observed.bind(resumed => cleanup.map(_ => resumed))
   }
 }
 
@@ -312,43 +332,36 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_work(
   self : Self,
   host : @installed_host.NativeLocalHostConnection,
   selected : @installed_host.NativeLocalCheckpointSelection,
-  claim : @installed_host.NativeClaimedModelResume,
-  definition : @publication.PublicationContract,
-  prepared : @host.PreparedClientProgram,
-  compiled : @host.ClientCompiledRun,
+  execution : @installed_host.NativeOriginalModelResumeExecution,
   contracts : @client.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
-  requirements : @client.ClientLocalRequirements,
   claimant : String,
   clock : () -> String,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] {
   let submission = self.submission
-  guard submission.managed is Some(managed) &&
-    submission.model.work is Some(_) &&
-    submission.model.ready is None else {
-    return Err(Configuration)
-  }
+  guard submission.model.ready is None else { return Err(Configuration) }
   let (principal, connection) = self.policy.subjects()
-  submission.model.ready = Some(async fn(model, now, yield_turn) noraise {
+  let plan = execution.recovery.plan
+  submission.model.ready = Some(async fn(now, yield_turn) noraise {
     host.open_original_values_work(
       self.operation,
       principal,
       connection,
       selected.request(),
-      prepared,
-      compiled,
-      definition,
+      plan.materials.prepared,
+      plan.compiled,
+      execution.recovery.original.definition,
       contracts,
       assets.values,
       Some(assets.fragment),
       assets.ordered,
-      requirements,
-      managed=Some(managed),
+      execution.requirements,
+      managed=Some(execution.managed),
       decision_store=Some(self.store),
-      scheduled_model=Some(model),
+      scheduled_model=Some(execution.driver),
       schedule_clock=now,
       yield_turn~,
-      resumed_model=Some((claim, claimant, clock)),
+      resumed_model=Some((execution.claim, claimant, clock)),
       retain_opened=Some(opened => {
         match opened {
           Ok(work) => submission.work = Some(work)
@@ -363,10 +376,9 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_work(
 ///|
 // Run asynchronously only after the synchronous handoff and Read return.
 // Close and status still find the original submission, Work and Store.
-async fn InstalledLocalSdkLease::drive_original_model_resume_work(
+async fn InstalledLocalSdkLease::drive_retained_original_model_work(
   self : Self,
   submission : InstalledLocalSubmission,
-  model : @client.LocalScheduledModelDriver,
   now : () -> Double,
   yield_turn : async () -> Bool noraise,
 ) -> Result[@installed_host.NativeClientValuesWork, InstalledLocalRuntimeIssue] noraise {
@@ -382,7 +394,7 @@ async fn InstalledLocalSdkLease::drive_original_model_resume_work(
   let driven = journal.with_original_read_async(_ => {
     operation.with_original_business_async(
       async fn() noraise {
-        let result = ready(model, now, yield_turn)
+        let result = ready(now, yield_turn)
         submission.model.ready = None
         match result {
           None => Err(InstalledLocalSubmissionIssue::UnsupportedProfile)
@@ -410,294 +422,25 @@ async fn InstalledLocalSdkLease::drive_original_model_resume_work(
 }
 
 ///|
-priv struct InstalledLocalModelReadOwnership {
-  original : @installed_host.NativeLocalModelReadOwnership
-  settlement_limits : @model.ModelCaptureExportLimits
-}
-
-///|
-fn[T] InstalledLocalModelResumeOriginal::with_business_request(
-  self : Self,
-  step : () -> Result[T, InstalledLocalSubmissionIssue],
-) -> Result[T, InstalledLocalSubmissionIssue] {
-  self.operation
-  .enter_business_from_original_read()
-  .map_err(issue => StoreOperation(issue))
-  .bind(_ => {
-    let result = step()
-    let returned = self.operation
-      .return_business_to_original_read()
-      .map_err(issue => StoreOperation(issue))
-    result.bind(value => returned.map(_ => value))
-  })
-}
-
-///|
-// The same Model scopes precede the managed module on CLI and SDK. The
-// submission remains the owner even if module construction or return fails.
-fn[Providers] InstalledLocalModelResumeOriginal::adopt_managed_model(
-  self : Self,
-  selected : @installed_host.NativeLocalCheckpointSelection,
-  saved : @host.ClientModelResumePreparationOriginal,
-  prepared : @installed_host.NativeSavedModelWorkPreparation[Providers],
-  contracts : @client.ClientInstalledSequenceContracts,
-) -> Result[@client.ClientLocalRequirements, InstalledLocalSubmissionIssue] {
-  let submission = self.submission
-  guard submission.parent is Some(parent) &&
-    submission.managed is None &&
-    submission.model.reads is None &&
-    self.installation.store_record_bytes > 0L &&
-    self.installation.store_record_bytes <= 2147483647L else {
-    return Err(Configuration)
+fn installed_model_resume_issue(
+  issue : @installed_host.NativeOriginalModelResumeIssue,
+) -> InstalledLocalSubmissionIssue {
+  match issue {
+    ResumeJournal(cause) => Journal(cause)
+    ResumeStore(cause) => StoreOperation(cause)
+    ResumeHttp(cause) => ModelWork(Transport(cause))
+    ResumeRequest(@client.Preparation(cause)) => Request(cause)
+    ResumeRequest(_)
+    | ResumeAdmission(@installed_host.RecoveredModelQuantities) =>
+      PublicationUnavailable
+    ResumePlan(@installed_host.SavedModelRequest(cause)) => Reference(cause)
+    ResumePlan(@installed_host.SavedModelBounds(cause)) =>
+      ModelWork(Model(cause))
+    ResumePlan(_) | ResumeStoreRecordLimit => Configuration
+    ResumeAdmission(@installed_host.RecoveredModelScopes(cause)) =>
+      Managed(cause)
+    ResumeAdmission(@installed_host.RecoveredModelModule(cause)) =>
+      Compilation(cause)
+    ResumeWork(cause) => ModelWork(cause)
   }
-  self.with_business_request(() => {
-    @installed_host.admit_original_recovered_model_work(
-      parent,
-      self.input,
-      selected.request(),
-      saved.definition,
-      prepared,
-      contracts,
-      (prefix, suffix) => {
-        submission.original_model_provider(
-          prepared.graph,
-          prepared.bounds,
-          prefix,
-          suffix,
-        )
-      },
-      original => {
-        submission.model.reads = Some({
-          original,
-          settlement_limits: @model.model_call_settlement_export_limits(
-            self.installation.store_record_bytes.to_int(),
-            prepared.bounds.model.max_work,
-          ),
-        })
-      },
-    )
-    .map_err(issue => {
-      match issue {
-        @installed_host.RecoveredModelQuantities => PublicationUnavailable
-        @installed_host.RecoveredModelScopes(issue) => Managed(issue)
-        @installed_host.RecoveredModelModule(issue) => Compilation(issue)
-      }
-    })
-    .map(pair => {
-      let (managed, requirements) = pair
-      submission.managed = Some(managed)
-      submission.parent = None
-      requirements
-    })
-  })
-}
-
-///|
-type InstalledLocalSavedModelPlan = @installed_host.NativeOriginalModelHttpRecoveryPlan
-
-///|
-// Answered and cold targets borrow the same adopted Provider and approval.
-// The caller installs a live Work only after the shared claim has excluded
-// the StopOnly and no-claim cases.
-fn InstalledLocalSdkLease::handoff_registered_original_model(
-  self : Self,
-  selected : @installed_host.NativeLocalCheckpointSelection,
-  now : () -> Double,
-  attach_work : (
-    InstalledLocalModelResumeOriginal,
-    InstalledLocalSavedModelPlan,
-    @publication.PublicationContract,
-    @installed_host.NativeClaimedModelResume,
-    () -> String,
-  ) -> Result[
-    @installed_host.NativeClientMockModelWork,
-    InstalledLocalSubmissionIssue,
-  ],
-  observe_reconciliation : (InstalledLocalModelResumeOriginal) -> Result[
-    Unit,
-    InstalledLocalRuntimeIssue,
-  ],
-) -> Result[
-  @installed_host.NativeOriginalModelContinuation,
-  InstalledLocalRuntimeIssue,
-] {
-  guard self.original.runtime is Some(runtime) &&
-    self.original.journal is Some(journal) &&
-    self.original.retained is Some(retained) &&
-    retained.operator_model_http_installations() is Some(configured) &&
-    runtime.installed_assets() is Ok((assets, contracts)) else {
-    return Err(Submission(Environment))
-  }
-  let result_policy = "sha256:" + @sha.hex(@utf8.encode(assets.result_policy))
-  let claimant = match
-    @host.generate_local_opaque_cid(
-      count => self.original.crypto.random_bytes(count),
-      nonce => Ok(@sha.hex(nonce)),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Crypto(issue))
-  }
-  let clock = () => {
-    let observed = now()
-    if observed.is_nan() || observed.is_inf() {
-      ""
-    } else {
-      @values.epoch_milliseconds_timestamp(observed.to_int64()).unwrap_or("")
-    }
-  }
-  self.claim_original_model_resume_work(
-    selected,
-    clock,
-    (original, saved) => {
-      journal.prepare_registered_model_resume_in_original_read(
-        saved,
-        selected,
-        result_policy,
-        configured,
-        claimant,
-        () => {
-          journal
-          .adopted_sdk_model_recovery_approval_in_original_read()
-          .map_err(issue => ModelApproval(issue))
-        },
-        () => original.compile(selected, saved),
-        issue => ModelWork(Transport(issue)),
-        issue => {
-          match issue {
-            SavedModelRequest(cause) => Reference(cause)
-            SavedModelBounds(cause) => ModelWork(Model(cause))
-            SavedModelResultPolicyChanged | SavedModelGraphUnavailable =>
-              Configuration
-          }
-        },
-      )
-    },
-    (host, original, retained, claim) => {
-      let plan = retained.plan
-      let saved = retained.original
-      original
-      .adopt_managed_model(selected, saved, plan, contracts)
-      .bind(requirements => {
-        attach_work(original, plan, saved.definition, claim, clock).bind(work => {
-          original.submission.model.work = Some(work)
-          original
-          .retain_model_publication(
-            host, selected, plan, saved, claimant, clock,
-          )
-          .bind(_ => {
-            original.prepare_scheduled_work(
-              host,
-              selected,
-              claim,
-              saved.definition,
-              plan.materials.prepared,
-              plan.compiled,
-              contracts,
-              assets,
-              requirements,
-              claimant,
-              clock,
-            )
-          })
-        })
-      })
-    },
-    observe_reconciliation,
-  )
-}
-
-///|
-fn InstalledLocalSdkLease::handoff_retained_original_model(
-  self : Self,
-  selected : @installed_host.NativeLocalCheckpointSelection,
-  now : () -> Double,
-  observe_reconciliation : (InstalledLocalModelResumeOriginal) -> Result[
-    Unit,
-    InstalledLocalRuntimeIssue,
-  ],
-) -> Result[
-  @installed_host.NativeOriginalModelContinuation,
-  InstalledLocalRuntimeIssue,
-] {
-  self.handoff_registered_original_model(
-    selected,
-    now,
-    (original, plan, definition, claim, clock) => {
-      self.attach_retained_original_model_work(
-        original, plan, definition, claim, clock,
-      )
-    },
-    observe_reconciliation,
-  )
-}
-
-///|
-// A cold claim attaches to its original Provider and Store. The installed
-// receiver is available only to the same Work after its Entry commits.
-fn InstalledLocalSdkLease::attach_retained_original_model_work(
-  self : Self,
-  original : InstalledLocalModelResumeOriginal,
-  plan : InstalledLocalSavedModelPlan,
-  definition : @publication.PublicationContract,
-  claim : @installed_host.NativeClaimedModelResume,
-  clock : () -> String,
-) -> Result[
-  @installed_host.NativeClientMockModelWork,
-  InstalledLocalSubmissionIssue,
-] {
-  guard self.original.runtime is Some(runtime) &&
-    self.original.journal is Some(journal) else {
-    return Err(Configuration)
-  }
-  let (principal, connection) = original.policy.subjects()
-  journal
-  .attach_original_model_http_resume_in_original_read(
-    runtime,
-    plan,
-    definition,
-    claim,
-    original.operation,
-    original.store,
-    principal,
-    connection,
-    original.installation.namespace_id,
-    clock,
-    cooperative=self.original.model_http,
-  )
-  .map_err(issue => ModelWork(issue))
-}
-
-///|
-// Retained replies and new transport responses use the same scheduled Model
-// Work and Store settlement.
-async fn InstalledLocalSdkLease::drive_retained_original_model_work(
-  self : Self,
-  submission : InstalledLocalSubmission,
-  now : () -> Double,
-  yield_turn : async () -> Bool noraise,
-) -> Result[@installed_host.NativeClientValuesWork, InstalledLocalRuntimeIssue] noraise {
-  guard submission.model.work is Some(work) &&
-    submission.model.reads is Some(reads) &&
-    submission.publication_store.operation is Some(operation) &&
-    submission.publication_store.store is Some(store) else {
-    return Err(Submission(Configuration))
-  }
-  let model_issue = issue => {
-    if submission.model.issue is None {
-      submission.model.issue = Some(issue)
-    }
-    @client.Fenced
-  }
-  let operation_issue = _ => @client.Fenced
-  let model = work.original_model_resume_driver(
-    operation,
-    store,
-    reads.settlement_limits,
-    () => {
-      work.wait_cooperative_model_http(operation, model_issue, operation_issue)
-    },
-    model_issue,
-    operation_issue,
-  )
-  self.drive_original_model_resume_work(submission, model, now, yield_turn)
 }

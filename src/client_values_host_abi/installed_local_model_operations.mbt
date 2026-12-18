@@ -122,10 +122,10 @@ fn InstalledLocalSdkLease::handoff_original_model_target(
 ) -> Result[InstalledLocalSubmission?, InstalledLocalRuntimeIssue] {
   match
     self.handoff_retained_original_model(selected, now, observe_reconciliation) {
-    Ok(@installed_host.RunOriginalModel(_)) => ()
+    Ok(@installed_host.OriginalModelResumeReady(_)) => ()
     Ok(
-      @installed_host.StoppedOriginalModel(_)
-      | @installed_host.OriginalModelNotClaimed(_),
+      @installed_host.OriginalModelResumeStopped(_)
+      | @installed_host.OriginalModelResumeNotClaimed(_),
     ) => return Ok(None)
     Err(issue) => return Err(issue)
   }

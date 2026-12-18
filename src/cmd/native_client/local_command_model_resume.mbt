@@ -124,122 +124,6 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   let configured = settings.model_http_installations.unwrap_or_else(() => {
     stop("LocalModelHttpInstallationRefused")
   })
-  let (recovery, continuation) = capture.claim_original_model_work(
-      selected,
-      principal,
-      connection,
-      installation.namespace_id,
-      store,
-      local_utc_now,
-      saved => {
-        capture.prepare_registered_model_resume_in_original_read(
-          saved,
-          selected,
-          result_policy,
-          configured[:],
-          claimant,
-          () => {
-            let approval = if configuration.adopted_sdk() is Some(_) {
-              capture.adopted_sdk_model_recovery_approval_in_original_read()
-            } else {
-              let environment = local_model_resume_environment(
-                capture, configuration,
-              ) catch {
-                ClientStop(message) => return Err(CommandApplication(message))
-              }
-              capture.source_free_model_approval_in_original_read(
-                settings, authorization, environment,
-              )
-            }
-            approval.map_err(_ => {
-              CommandApplication("LocalModelAuthorizationOriginalNotSelected")
-            })
-          },
-          () => {
-            Ok(
-              self.with_business_request(capture, () => {
-                @local_host.prepare_native_saved_model_request(
-                  parent, input, selected, saved,
-                ) catch {
-                  @local_values.Preparation(issue) => {
-                    self.retain_primary(CommandRequestPreparation(issue))
-                    stop("LocalOriginalModelPreparationUnavailable")
-                  }
-                  _ => stop("LocalOriginalModelPreparationUnavailable")
-                }
-              }),
-            ) catch {
-              ClientStop(message) => Err(CommandApplication(message))
-            }
-          },
-          issue => CommandBusinessModelHttp(issue),
-          _ => CommandApplication("LocalOriginalModelPreparationUnavailable"),
-        )
-      },
-      issue => CommandAdoption(issue),
-    )
-    |> command_preparation_result
-  let claim = match continuation {
-    @local_host.RunOriginalModel(claim) => claim
-    @local_host.StoppedOriginalModel(state) => return state
-    @local_host.OriginalModelNotClaimed(_) =>
-      stop("LocalOriginalModelClaimUnavailable")
-  }
-  let plan = recovery.plan
-  let definition = recovery.original.definition
-  let component = (prefix, suffix) => {
-    self.configured_native_model_provider(
-      business,
-      plan.graph,
-      plan.bounds,
-      0,
-      prefix,
-      suffix,
-    )
-  }
-  let requirements = self.with_business_request(capture, () => {
-    let (managed, requirements) = command_preparation_result(
-      @local_host.admit_original_recovered_model_work(
-        parent,
-        input,
-        selected.request(),
-        definition,
-        plan,
-        contracts,
-        component,
-        owner => business.model_run = Some({ owner, requirements: None, }),
-      ).map_err(issue => {
-        match issue {
-          @local_host.RecoveredModelScopes(cause) =>
-            CommandBusinessModelPlan(cause)
-          @local_host.RecoveredModelModule(cause) =>
-            CommandBusinessModelGraph(cause)
-          @local_host.RecoveredModelQuantities => CommandBusinessChildren
-        }
-      }),
-    )
-    if business.model_run is Some(model) {
-      business.model_run = Some({ ..model, requirements: Some(requirements), })
-    }
-    business.request_run = Some(managed)
-    business.request_parent = None
-    requirements
-  })
-  let model = self.require_model_step(
-    capture.attach_original_model_http_resume_in_original_read(
-      runtime,
-      plan,
-      definition,
-      claim,
-      operation,
-      store,
-      principal,
-      connection,
-      installation.namespace_id,
-      local_utc_now,
-    ),
-  )
-  business.model_work.push(model)
   let model_issue = issue => {
     self.retain_primary(CommandBusinessModel(issue))
     @local_values.Fenced
@@ -248,36 +132,76 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     self.retain_primary(CommandStoreOperation(issue))
     @local_values.Fenced
   }
-  let driver = model.original_model_resume_driver(
-    operation,
-    store,
-    @model.model_call_settlement_export_limits(
-      installation.store_record_bytes.to_int(),
-      plan.bounds.model.max_work,
-    ),
-    () => {
-      Ok(
-        @local_values.ModelAwaitPhysical(() => {
-          model.with_scheduled_model_original_read(
-            operation,
-            () => {
-              model.drive_native_model_http_step(
-                Some(runtime),
-                store,
-                model_issue,
-                model_issue,
-                model_issue,
-                missing_call=Some(() => model_issue(@local_host.ForeignOriginal)),
-              )
-            },
-            operation_issue,
+  let resumed = command_preparation_result(
+    capture.prepare_original_model_resume_driver(
+      runtime,
+      selected,
+      {
+        parent,
+        input,
+        operation,
+        store,
+        claimant,
+        contracts,
+        namespace_id: installation.namespace_id,
+        subjects: (principal, connection),
+        store_record_bytes: installation.store_record_bytes,
+        result_policy,
+        installations: configured[:],
+        clock: local_utc_now,
+      },
+      () => {
+        let approval = if configuration.adopted_sdk() is Some(_) {
+          capture.adopted_sdk_model_recovery_approval_in_original_read()
+        } else {
+          let environment = local_model_resume_environment(
+            capture, configuration,
+          ) catch {
+            ClientStop(message) => return Err(CommandApplication(message))
+          }
+          capture.source_free_model_approval_in_original_read(
+            settings, authorization, environment,
           )
-        }),
-      )
-    },
-    model_issue,
-    operation_issue,
+        }
+        approval.map_err(_ => {
+          CommandApplication("LocalModelAuthorizationOriginalNotSelected")
+        })
+      },
+      (plan, prefix, suffix) => {
+        self.configured_native_model_provider(
+          business,
+          plan.graph,
+          plan.bounds,
+          0,
+          prefix,
+          suffix,
+        )
+      },
+      owner => business.model_run = Some({ owner, requirements: None, }),
+      (managed, requirements) => {
+        if business.model_run is Some(model) {
+          business.model_run = Some({
+            ..model,
+            requirements: Some(requirements),
+          })
+        }
+        business.request_run = Some(managed)
+        business.request_parent = None
+      },
+      work => business.model_work.push(work),
+      local_original_model_resume_issue,
+      model_issue,
+      operation_issue,
+    ),
   )
+  let execution = match resumed {
+    @local_host.OriginalModelResumeReady(execution) => execution
+    @local_host.OriginalModelResumeStopped(state) => return state
+    @local_host.OriginalModelResumeNotClaimed(_) =>
+      stop("LocalOriginalModelClaimUnavailable")
+  }
+  let plan = execution.recovery.plan
+  let definition = execution.recovery.original.definition
   let publisher = host
     .bind_original_run_publisher(
       operation,
@@ -318,11 +242,11 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           assets.values,
           Some(assets.fragment),
           assets.ordered,
-          requirements,
-          managed=business.request_run,
+          execution.requirements,
+          managed=Some(execution.managed),
           decision_store=Some(store),
-          scheduled_model=Some(driver),
-          resumed_model=Some((claim, claimant, local_utc_now)),
+          scheduled_model=Some(execution.driver),
+          resumed_model=Some((execution.claim, claimant, local_utc_now)),
           schedule_clock=() => @env.now().to_double(),
           retain_opened=Some(opened => {
             match opened {
@@ -357,7 +281,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     selected.reference(),
     { compiled: plan.compiled, definition, retention: installation.retention, },
     work,
-    model,
+    execution.work,
     plan.materials.compilation.infers,
     result_policy,
     installation.result_payload_bytes,
@@ -374,6 +298,28 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   match published {
     Ok(saved) => saved.wire()
     Err(message) => stop(message)
+  }
+}
+
+///|
+fn local_original_model_resume_issue(
+  issue : @local_host.NativeOriginalModelResumeIssue,
+) -> LocalCommandPreparationIssue {
+  match issue {
+    ResumeJournal(cause) => CommandAdoption(cause)
+    ResumeStore(cause) => CommandStoreOperation(cause)
+    ResumeHttp(cause) => CommandBusinessModelHttp(cause)
+    ResumeRequest(@local_values.Preparation(cause)) =>
+      CommandRequestPreparation(cause)
+    ResumeAdmission(@local_host.RecoveredModelScopes(cause)) =>
+      CommandBusinessModelPlan(cause)
+    ResumeAdmission(@local_host.RecoveredModelModule(cause)) =>
+      CommandBusinessModelGraph(cause)
+    ResumeAdmission(@local_host.RecoveredModelQuantities) =>
+      CommandBusinessChildren
+    ResumeWork(cause) => CommandBusinessModel(cause)
+    ResumeRequest(_) | ResumePlan(_) | ResumeStoreRecordLimit =>
+      CommandApplication("LocalOriginalModelPreparationUnavailable")
   }
 }
 

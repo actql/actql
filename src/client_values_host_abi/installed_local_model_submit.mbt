@@ -130,7 +130,6 @@ fn InstalledLocalSubmission::adopt_original_model_request(
   request : @host.ClientRequestIdentity,
   run : @installed_host.NativeLocalValuesRunDefinition,
   contracts : @client.ClientInstalledSequenceContracts,
-  store_record_bytes : Int64,
 ) -> Result[
   (
     @client.ClientLocalRequirements,
@@ -141,8 +140,6 @@ fn InstalledLocalSubmission::adopt_original_model_request(
   guard self.parent is Some(parent) &&
     self.body is Some(body) &&
     self.managed is None &&
-    store_record_bytes > 0L &&
-    store_record_bytes <= 2147483647L &&
     @installed_host.native_model_plan_quantities([original.graph])
     is Some(quantities) else {
     return Err(Configuration)
@@ -200,13 +197,7 @@ fn InstalledLocalSubmission::adopt_original_model_request(
           quantities,
         ).map_err(issue => Managed(issue)),
       )
-      self.model.reads = Some({
-        original: owner,
-        settlement_limits: @model.model_call_settlement_export_limits(
-          store_record_bytes.to_int(),
-          bounds.model.max_work,
-        ),
-      })
+      self.model.reads = Some(owner)
       let material = @client.issue_request_model_run_materials(
         parent,
         input,
@@ -276,7 +267,7 @@ fn InstalledLocalSubmission::original_model_provider(
       guard self.model.reads is Some(reads) else {
         return Err(@infer.InvalidAdvance)
       }
-      reads.original
+      reads
       .open(0, work, prefix, suffix, inputs)
       .map_err(issue => {
         retain_issue(issue)
@@ -284,8 +275,7 @@ fn InstalledLocalSubmission::original_model_provider(
       })
     },
     active => {
-      self.model.reads is Some(reads) &&
-      reads.original.retain_completed(0, active)
+      self.model.reads is Some(reads) && reads.retain_completed(0, active)
     },
     retain_issue,
   )
@@ -410,7 +400,6 @@ async fn InstalledLocalSubmission::run_original_model_submit(
   host : @installed_host.NativeLocalHostConnection,
   journal : @installed_host.NativeLocalJournalCapture,
   policy : @installed_host.NativeLocalRunPolicyBinding,
-  installation : @client.ClientLocalRunInstallationData,
   prepared : @host.PreparedClientProgram,
   input : InstalledLocalSubmissionInput,
   submitted : InstalledLocalSubmissionReference,
@@ -444,14 +433,7 @@ async fn InstalledLocalSubmission::run_original_model_submit(
         adopt: run => {
           self
           .adopt_original_model_request(
-            journal,
-            input,
-            original,
-            prepared,
-            request,
-            run,
-            contracts,
-            installation.store_record_bytes,
+            journal, input, original, prepared, request, run, contracts,
           )
           .map_err(issue => @installed_host.CallbackFailed(issue))
           .map(value => {

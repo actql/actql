@@ -1103,7 +1103,6 @@ async fn InstalledLocalSubmission::run_pure(
         host,
         journal,
         policy,
-        installation,
         prepared,
         input,
         submitted,

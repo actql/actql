@@ -5,7 +5,6 @@ pkgtype(kind: "foreign_library")
 import {
   "actql/actql/connectors/local" @local_compute,
   "actql/actql/client_infer_host" @infer,
-  "actql/actql/model_execution" @model,
   "actql/actql/client_local_preparation" @local,
   "actql/actql/client_local_host" @client,
   "actql/actql/connectors/duckdb/host_node" @duckdb_node,

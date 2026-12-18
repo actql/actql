@@ -1,9 +1,5 @@
 ///|
-type InstalledLocalModelDrive = async (
-  @client.LocalScheduledModelDriver,
-  () -> Double,
-  async () -> Bool noraise,
-) -> Result[
+type InstalledLocalModelDrive = async (() -> Double, async () -> Bool noraise) -> Result[
   @installed_host.NativeClientValuesWork,
   @installed_host.NativeClientValuesWorkFailure,
 ]? noraise
@@ -11,7 +7,7 @@ type InstalledLocalModelDrive = async (
 ///|
 priv struct InstalledLocalModelOwnership {
   mut work : @installed_host.NativeClientMockModelWork?
-  mut reads : InstalledLocalModelReadOwnership?
+  mut reads : @installed_host.NativeLocalModelReadOwnership?
   mut issue : @installed_host.NativeClientMockModelIssue?
   mut ready : InstalledLocalModelDrive?
   mut publication : InstalledLocalModelPublication?
@@ -35,7 +31,7 @@ fn InstalledLocalModelOwnership::close_work(
   self.ready = None
   self.publication = None
   if self.reads is Some(reads) {
-    reads.original.release_completions()
+    reads.release_completions()
   }
   if self.work is Some(work) {
     match work.close() {
@@ -59,7 +55,7 @@ fn InstalledLocalModelOwnership::close_request(
       Ok(_) => ()
     }
   }
-  match reads.original.close() {
+  match reads.close() {
     Err(issue) => Err(ModelRead(issue))
     Ok(false) => Err(PublicationUnavailable)
     Ok(true) => {
