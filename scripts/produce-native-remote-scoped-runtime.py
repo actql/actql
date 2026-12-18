@@ -215,6 +215,15 @@ def under(path: Path, root: Path) -> bool:
     return path.is_absolute() and path.resolve().is_relative_to(root.resolve())
 
 
+def moon_command_arguments(line: str, moon_home: Path) -> list[str]:
+    """Resolve the toolchain path emitted by the selected Moon compiler."""
+    parts = [re.sub(r'\$(?:MOON_HOME|MOON_TOOLCHAIN_ROOT)(?=/|$)',
+                    lambda _: str(moon_home), part) for part in shlex.split(line)]
+    if any('$' in part for part in parts):
+        raise ValueError('Unresolved build placeholder')
+    return parts
+
+
 def selected_path_arguments(arguments: list[str], emission: Path,
                             drivers: tuple[Path, ...] = ()) -> list[str]:
     """Canonicalize only the selected emission and exact private drivers.
@@ -408,12 +417,9 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
     compile_runtime_objects: set[Path] = set()
     split_compile = split_final = legacy_archive = False
     for line in output.splitlines():
-        parts = shlex.split(line)
+        parts = moon_command_arguments(line, moon_home)
         if not parts:
             continue
-        parts = [p.replace('$MOON_HOME', str(moon_home)) for p in parts]
-        if any('$' in p for p in parts):
-            raise ValueError('Unresolved build placeholder')
         if any(p.split('=', 1)[0] in {prefix + define
                 for prefix in ('', '-D', '-U')
                 for define in (LOCAL_MEMORY_DEFINE, FILE_CUSTODY_DEFINE, SQLITE_CUSTODY_DEFINE, CRYPTO_CUSTODY_DEFINE)} for p in parts):
@@ -805,7 +811,7 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
                             pinned_sqlite_archive=pinned_sqlite)
     (destination / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
     originals = [selected_path_arguments(
-                    [p.replace('$MOON_HOME', str(moon_home)) for p in shlex.split(line)],
+                    moon_command_arguments(line, moon_home),
                     emission, (cc_driver, ar_driver))
                  for line in dry.splitlines() if line.strip()]
     c_steps = [{'original': before[1:], 'selected': after,

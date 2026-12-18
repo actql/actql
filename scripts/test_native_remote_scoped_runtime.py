@@ -67,6 +67,18 @@ class RemoteScopedComposition(unittest.TestCase):
                                    self.home, self.emission, self.stage, self.clang, self.sdk,
                                    source_sha=self.source, resident_control_header=self.header)
 
+    def test_pinned_moon_toolchain_placeholders_select_the_same_build_plan(self):
+        expected = self.plan()
+        for placeholder in ('$MOON_TOOLCHAIN_ROOT', '$MOON_HOME_EXTRA', '$OTHER'):
+            commands = [[arg.replace('$MOON_HOME', placeholder) for arg in command]
+                        for command in self.commands]
+            with self.subTest(placeholder=placeholder):
+                if placeholder == '$MOON_TOOLCHAIN_ROOT':
+                    self.assertEqual(self.plan(commands), expected)
+                else:
+                    with self.assertRaisesRegex(ValueError, 'Unresolved build placeholder'):
+                        self.plan(commands)
+
     def test_resident_entry_is_required_once_and_pinned_in_its_original_c_step(self):
         plan = self.plan()
         selected = [c for c in plan if any(x.startswith('-DACTQL_RESIDENT_INITIAL_CONTROL_HEADER=') for x in c)]
