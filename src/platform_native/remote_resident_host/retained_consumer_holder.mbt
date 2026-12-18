@@ -45,8 +45,7 @@ fn retained_consumer_input(
 ] {
   guard materials.compilation is @host.Tasks(compilation) &&
     resident_linear_task_index(materials, request) is Some(task) &&
-    task > 0 &&
-    resident_linear_task_index(materials, handoff.dispatch) == Some(task - 1) else {
+    task > 0 else {
     return Err(@output.InvalidBinding)
   }
   let edge = match
@@ -60,6 +59,11 @@ fn retained_consumer_input(
     ) {
     Ok(value) => value
     Err(_) => return Err(@output.InvalidBinding)
+  }
+  // Reject a different producer before opening its completed journal record.
+  if @remote.dispatch_request_task_scope(handoff.dispatch) !=
+    (edge.run_definition_cid, @host.client_task_fragment_node_id(edge.producer)) {
+    return Err(@output.InvalidBinding)
   }
   retained_consumer_input_from_edge(
     handoff, producer_journal, edge, request, binding, current, limits,
