@@ -8,6 +8,8 @@ const isSdkDependency = (name: string) => name === 'ai' || name === '@actql/prov
 
 export const adoptedDirectModelCases = [
   'direct-project', 'direct-response-loss', 'direct-partial-raw', 'direct-complete-refusal', 'direct-anthropic', 'direct-gemini',
+  'direct-anthropic-response-loss', 'direct-anthropic-rate-limit', 'direct-anthropic-complete-refusal',
+  'direct-gemini-response-loss', 'direct-gemini-rate-limit', 'direct-gemini-complete-refusal',
 ] as const;
 
 export function isAdoptedDirectModelCase(value: unknown): value is typeof adoptedDirectModelCases[number] {
@@ -47,11 +49,9 @@ const adoptedDirectModelProfiles = {
 } as const;
 
 export function adoptedDirectModelProfile(caseId: typeof adoptedDirectModelCases[number]) {
-  switch (caseId) {
-    case 'direct-anthropic': return adoptedDirectModelProfiles.anthropic;
-    case 'direct-gemini': return adoptedDirectModelProfiles.gemini;
-    default: return adoptedDirectModelProfiles.chat;
-  }
+  if (caseId.startsWith('direct-anthropic')) return adoptedDirectModelProfiles.anthropic;
+  if (caseId.startsWith('direct-gemini')) return adoptedDirectModelProfiles.gemini;
+  return adoptedDirectModelProfiles.chat;
 }
 
 export function checkAdoptedDirectModelRequest(profile: ReturnType<typeof adoptedDirectModelProfile>,

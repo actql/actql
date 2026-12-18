@@ -19,9 +19,11 @@ assert(isAdoptedDirectModelCase(caseId));
 const profile = adoptedDirectModelProfile(caseId);
 assert(phase === caseId || phase === 'cold');
 const fresh = phase === caseId, project = resolve('.state'), modules = resolve('node_modules');
-const responseLost = caseId === 'direct-response-loss';
+const responseLost = caseId.endsWith('-response-loss');
 const partial = caseId === 'direct-partial-raw';
-const refused = caseId === 'direct-complete-refusal';
+const rateLimited = caseId.endsWith('-rate-limit');
+const refused = rateLimited || caseId.endsWith('-complete-refusal');
+const refusalStatus = rateLimited ? 429 : 503;
 const unknown = responseLost || partial;
 const peerHost = responseLost ? '127.0.0.1' : 'localhost';
 const expectedStatus = unknown ? 'needs_reconciliation' : 'succeeded';
@@ -43,7 +45,7 @@ const task = {version: 'actql/0.1', id: 'installed-text',
     {infer: {contract: 'model-task:first.v1', key: 'id', input: {text: {field: 'text'}}}, as: 'inferred'}],
   results: {answer: {from: 'inferred', fields: ['id', 'outcome', 'value']}}}],
   results: {answer: {from: {stage: 'main', result: 'answer'}}}};
-const expectedRow = refused ? {id: 'original-text', outcome: 'failed:provider_error', value: null}
+const expectedRow = refused ? {id: 'original-text', outcome: rateLimited ? 'failed:rate_limit' : 'failed:provider_error', value: null}
   : {id: 'original-text', outcome: 'ok', value: {answer: true}};
 const text = {type: 'string', nullable: false};
 const columns = [{name: 'id', contract: text}, {name: 'outcome', contract: text},
@@ -79,7 +81,7 @@ const server = createServer({cert: await readFile('provider.crt'), key: await re
         response.write(directPartialResponseBody);
         // The configured transport deadline owns retirement of the stalled peer.
       } else if (refused) {
-        response.writeHead(503, {'content-type': 'text/plain', 'x-request-id': 'installed-1'});
+        response.writeHead(refusalStatus, {'content-type': 'text/plain', 'x-request-id': 'installed-1'});
         response.end(directProviderRefusalBody);
       } else {
         response.writeHead(200, {'content-type': 'application/json', 'x-request-id': 'installed-1'});

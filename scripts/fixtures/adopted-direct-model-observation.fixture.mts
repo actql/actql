@@ -65,8 +65,10 @@ export function readAdoptedDirectModel(project: string, ref: Reference, observed
     assert(outcome?.body instanceof Uint8Array);
     assert.equal(Buffer.from(outcome.body).toString('utf8').split('\n')[0], 'succeeded');
     const recorded = exact.get('client_model_call_settlements', attempt.self_cid);
-    const unknown = observed === 'direct-response-loss' || observed === 'direct-partial-raw';
-    const refused = observed === 'direct-complete-refusal';
+    const lost = observed.endsWith('-response-loss');
+    const unknown = lost || observed === 'direct-partial-raw';
+    const rateLimited = observed.endsWith('-rate-limit');
+    const refused = rateLimited || observed.endsWith('-complete-refusal');
     const journal = {runId: definition.run_id as string, scopeCid, slotCid: attempt.slot_cid as string,
       attemptCid: attempt.self_cid as string, state: recorded === undefined
         ? observed === 'before-response' ? 'Entered' : 'EnteredUnknown'
@@ -74,7 +76,7 @@ export function readAdoptedDirectModel(project: string, ref: Reference, observed
     const holdingCid = cid(JSON.stringify({attempt: 1, attempt_cid: journal.attemptCid, phase: 'entered',
       role: 'model_raw_response', run_definition_cid: ref.runDefinitionCid, scope_cid: scopeCid,
       slot_cid: journal.slotCid, store_authority_cid: authority, version: 'actql-model-scoped-private-holding/0.1'}));
-    if (observed === 'before-response' || observed === 'direct-response-loss') {
+    if (observed === 'before-response' || lost) {
       assert.equal(recorded, undefined, 'An unanswered Call must not have a settlement');
       assert.equal(exact.get('model_evidence_custody', holdingCid), undefined, 'An unanswered Call has no Raw response');
       return {journal};
@@ -140,7 +142,7 @@ export function readAdoptedDirectModel(project: string, ref: Reference, observed
           const failure = one('model_attempt_outcome');
           const outcome = JSON.parse(read(failure.holding_cid, failure.role, failure.cid).text);
           assert.deepEqual([outcome.attempt_cid, outcome.category, outcome.failure],
-            [journal.attemptCid, 'provider_failure', 'provider_error']);
+            [journal.attemptCid, 'provider_failure', rateLimited ? 'rate_limit' : 'provider_error']);
           const raw = one('model_raw_response');
           rawCid = raw.cid;
           const link = read(raw.holding_cid, 'model_raw_response_descriptor', raw.cid);
@@ -174,7 +176,7 @@ export function readAdoptedDirectModel(project: string, ref: Reference, observed
       assert.deepEqual([facts.self_cid, facts.attempt_cid, facts.scope_cid, facts.slot_cid, facts.run_definition_cid,
         facts.store_authority_cid, facts.http_status, facts.transport_eof, facts.content_cid, facts.byte_count],
       [entered.identity, journal.attemptCid, scopeCid, journal.slotCid, ref.runDefinitionCid, authority,
-        unknown || refused ? 503 : 200, !unknown, cid(expectedBody), Buffer.byteLength(expectedBody)]);
+        rateLimited ? 429 : unknown || refused ? 503 : 200, !unknown, cid(expectedBody), Buffer.byteLength(expectedBody)]);
       // An unsettled capture owns one sealed object containing both the
       // authenticated descriptor and the exact observed response bytes.
       return {journal, usage, raw: {holdingCid, descriptorCid: entered.identity, contentCid: facts.content_cid,

@@ -247,14 +247,14 @@ test('optional usage consumers retain separate fresh installations and warm shar
   assert.equal(result.preparations.length, f.preparations.length);
 });
 
-function directObservation(caseId: string, phase: string) {
+function directObservation(caseId: typeof adoptedDirectModelCases[number], phase: string) {
   const cold = phase === 'cold';
-  const lost = caseId === 'direct-response-loss';
+  const lost = caseId.endsWith('-response-loss');
   const partial = caseId === 'direct-partial-raw';
   const unknown = lost || partial;
-  const refusal = caseId === 'direct-complete-refusal';
-  const adopted = isAdoptedDirectModelCase(caseId);
-  const response = refusal ? directProviderRefusalBody : adopted ? adoptedDirectModelProfile(caseId).response : undefined;
+  const rateLimited = caseId.endsWith('-rate-limit');
+  const refusal = rateLimited || caseId.endsWith('-complete-refusal');
+  const response = refusal ? directProviderRefusalBody : adoptedDirectModelProfile(caseId).response;
   const count = cold ? 0 : 1;
   const resolved = !cold && !lost ? 1 : 0;
   const originalRunDefinitionCid = 'sha256:' + (lost ? '1' : partial ? '0' : '2').repeat(64);
@@ -265,9 +265,9 @@ function directObservation(caseId: string, phase: string) {
     columns: [{name: 'id', contract: text}, {name: 'outcome', contract: text},
       {name: 'value', contract: {type: 'object', nullable: true, additional_properties: false,
         fields: {answer: {type: 'boolean', nullable: false}}}}],
-    rows: [refusal ? {id: 'original-text', outcome: 'failed:provider_error', value: null}
+    rows: [refusal ? {id: 'original-text', outcome: rateLimited ? 'failed:rate_limit' : 'failed:provider_error', value: null}
       : {id: 'original-text', outcome: 'ok', value: {answer: true}}]};
-  return {phase, directHttp: true, ...(adopted ? {adoptedProject: true} : {}),
+  return {phase, directHttp: true, adoptedProject: true,
     calls: count, peerTcpAccepts: count, peerTlsHandshakes: count,
     peerSocketCloses: count, modelCredentialReads: count, originalModelStarts: count,
     directDnsStarted: resolved, directDnsCompleted: resolved, peerServerName: resolved === 1 ? 'localhost' : null,
@@ -278,16 +278,16 @@ function directObservation(caseId: string, phase: string) {
     ...(unknown ? {directResultRefusal: 'ResultAccessDenied',
       ...(!cold ? {directPeerClosedBeforeFirstClose: true} : {})} : {directResult}),
     ...(lost ? {directRawAbsent: true} : {}),
-    directJournal: {runId: adopted ? 'sha256:' + '8'.repeat(64) : '98765432-4321-1234-abcd-1234567890ab',
+    directJournal: {runId: 'sha256:' + '8'.repeat(64),
       scopeCid: 'sha256:' + '6'.repeat(64), slotCid: 'sha256:' + '7'.repeat(64),
       attemptCid: 'sha256:' + (lost ? '8' : partial ? 'a' : '9').repeat(64), state: unknown ? 'EnteredUnknown' : refusal ? 'SavedFailure' : 'SavedSuccess'},
     ...(!lost ? {directRaw: {
       holdingCid: 'sha256:' + 'a'.repeat(64),
       descriptorCid: 'sha256:' + (partial ? 'b' : '4').repeat(64),
       contentCid: partial ? 'sha256:0e94b5b974cd7b4cab7cf2729e6996ad87ac3e3c8c5897b3300297549518a4c1'
-        : response === undefined ? 'sha256:' + 'c'.repeat(64) : 'sha256:' + createHash('sha256').update(response).digest('hex'),
-      byteCount: partial ? 8 : response === undefined ? 234 : Buffer.byteLength(response),
-      httpStatus: partial || refusal ? 503 : 200, transportEof: !partial,
+        : 'sha256:' + createHash('sha256').update(response).digest('hex'),
+      byteCount: partial ? 8 : Buffer.byteLength(response),
+      httpStatus: rateLimited ? 429 : partial || refusal ? 503 : 200, transportEof: !partial,
       objectCids: ['sha256:' + 'd'.repeat(64), ...(partial ? [] : ['sha256:' + 'e'.repeat(64)])],
     }} : {}),
     ...(refusal ? {usageCaptures: 0} : {}),
@@ -320,6 +320,7 @@ test('direct HTTPS reuses the standard Client tarballs and pairs each cold proce
     assert.equal(cmd, process.execPath);
     assert.equal(args[0], 'fixture.mjs');
     const phase = args[1], caseId = basename(dirname(options!.cwd!)), pid = 70001 + child.length;
+    assert(isAdoptedDirectModelCase(caseId));
     const observation = directObservation(caseId, phase);
     assert.deepEqual(args.slice(2),
       [join(f.repository, 'scripts/fixtures/adopted-direct-model-project.mjs'), f.source.sha, caseId]);
@@ -401,7 +402,7 @@ test('direct HTTPS evidence refuses missing Raw or retirement, cold credentials 
     ['direct-partial-raw', 'direct-partial-raw', {directPeerClosedBeforeFirstClose: undefined}],
     ['direct-partial-raw', 'cold', {directRaw: directObservation('direct-project', 'cold').directRaw}],
     ['direct-partial-raw', 'cold', {directRaw: undefined}],
-  ] satisfies readonly (readonly [string, string, Observation])[]) {
+  ] satisfies readonly (readonly [typeof adoptedDirectModelCases[number], string, Observation])[]) {
     const observation = directObservation(caseId, phase);
     const selected = {caseId, phase, originalPid: 1, pid: 2};
     checkPackedProviderObservation({...selected, observation});

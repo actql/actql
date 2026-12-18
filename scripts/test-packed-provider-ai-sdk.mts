@@ -86,9 +86,7 @@ const registeredRefusalCases = Object.freeze([
   'registered-credential-reference', 'registered-credential-header',
   ...Object.keys(registeredBindingRefusals),
 ]);
-const directProviderCases: readonly string[] = Object.freeze([...adoptedDirectModelCases,
-  'direct-anthropic-response-loss', 'direct-anthropic-rate-limit', 'direct-anthropic-complete-refusal',
-  'direct-gemini-response-loss', 'direct-gemini-rate-limit', 'direct-gemini-complete-refusal']);
+const directProviderCases: readonly string[] = adoptedDirectModelCases;
 export const registeredProviderAcceptanceCases = Object.freeze([
   ...registeredProviderCases, 'registered-length', 'registered-refusal',
   'registered-malformed-complete', 'registered-type-invalid', ...registeredRefusalCases,
@@ -301,7 +299,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     return;
   }
   assert.equal(value.firstCloseReturned, true); assert.equal(value.aliveScopedFD0, true);
-  if (directProviderCases.includes(caseId)) {
+  if (isAdoptedDirectModelCase(caseId)) {
     const cold = phase === 'cold';
     const responseLost = caseId.endsWith('-response-loss');
     const incompleteRaw = caseId === 'direct-partial-raw';
@@ -309,8 +307,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     const completeRefusal = rateLimited || caseId.endsWith('-complete-refusal');
     const unknown = responseLost || incompleteRaw;
     assert.equal(value.directHttp, true);
-    const adopted = isAdoptedDirectModelCase(caseId);
-    if (adopted) assert.equal(value.adoptedProject, true);
+    assert.equal(value.adoptedProject, true);
     assert.equal(value.registeredSdk, undefined);
     if (completeRefusal) assert.equal(value.usageCaptures, 0);
     const dependencyClosure = value.directDependencyClosure as Readonly<{packages: number; sha256: string}>;
@@ -323,8 +320,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert(journal !== null && typeof journal === 'object' && !Array.isArray(journal));
     const original = journal as Readonly<{runId: string; scopeCid: string; slotCid: string; attemptCid: string; state: string}>;
     assert.deepEqual(Object.keys(original).sort(), ['attemptCid', 'runId', 'scopeCid', 'slotCid', 'state']);
-    assert.match(original.runId, adopted
-      ? /^sha256:[0-9a-f]{64}$/u : /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u);
+    assert.match(original.runId, /^sha256:[0-9a-f]{64}$/u);
     for (const cid of [original.scopeCid, original.slotCid, original.attemptCid]) assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
     assert.equal(original.state, unknown ? 'EnteredUnknown' : completeRefusal ? 'SavedFailure' : 'SavedSuccess');
     assert.equal(value.directResultRefusal, unknown ? 'ResultAccessDenied' : undefined);
@@ -356,7 +352,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       assert.equal(raw.transportEof, !incompleteRaw);
       // A Native partial response keeps the authenticated descriptor and
       // payload in one sealed holding, with no settled evidence object.
-      const objects = adopted && incompleteRaw ? 1 : 2;
+      const objects = incompleteRaw ? 1 : 2;
       assert.equal(raw.objectCids.length, objects);
       assert.equal(new Set(raw.objectCids).size, objects);
       for (const cid of [raw.holdingCid, raw.descriptorCid, raw.contentCid, ...raw.objectCids]) {
@@ -370,11 +366,9 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
         assert.equal(raw.contentCid, 'sha256:' + createHash('sha256').update(directProviderRefusalBody).digest('hex'));
       } else {
         if (!cold) assert.equal(raw.descriptorCid, value.originalRawArtifactCid);
-        if (adopted) {
-          const expected = adoptedDirectModelProfile(caseId).response;
-          assert.equal(raw.byteCount, Buffer.byteLength(expected));
-          assert.equal(raw.contentCid, 'sha256:' + createHash('sha256').update(expected).digest('hex'));
-        }
+        const expected = adoptedDirectModelProfile(caseId).response;
+        assert.equal(raw.byteCount, Buffer.byteLength(expected));
+        assert.equal(raw.contentCid, 'sha256:' + createHash('sha256').update(expected).digest('hex'));
       }
     }
     const resolved = !cold && !responseLost ? 1 : 0;
