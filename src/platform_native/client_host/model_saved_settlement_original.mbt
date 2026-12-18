@@ -10,7 +10,7 @@ priv struct NativeSavedModelSettlement {
   accounting_cid : String
   outcome_cid : String
   capture_cid : String
-  raw_cid : String
+  raw_cid : String?
   attachment_cid : String?
   success : NativeSavedModelSuccessLeaves?
 }
@@ -43,6 +43,7 @@ priv struct NativeSavedModelResumeSettlement {
   grant : @checkpoint.ModelInvocationGrant
   slot : Int32
   attempt : NativeRecoveredModelAttempt
+  require_raw : Bool
   at : String
 }
 
@@ -622,14 +623,17 @@ fn read_native_model_settlement_in_snapshot(
     settlement_original.read_location(index, store_authority, slot_cid)
   }
   let resume_location = if resuming { read_location(5) } else { None }
-  let raw_index = match selection {
-    SavedFailure(_, _) if count == 7 || count == 8 => 5
+  let (raw_index, attachment_index) = match selection {
+    SavedFailure(_, _) if count == 7 || count == 8 =>
+      (Some(5), if count == 8 { Some(6) } else { None })
     DependentSuccess(_, expected) if slot == expected.slot &&
       scope_cid == expected.scope_cid &&
-      (count == 8 || count == 9) => 6
+      (count == 8 || count == 9) =>
+      (Some(6), if count == 9 { Some(7) } else { None })
     ReferencedSuccess(scope, (original, _, _, _)) if slot == original &&
       scope_cid == scope &&
-      (count == 8 || count == 9) => 6
+      (count == 8 || count == 9) =>
+      (Some(6), if count == 9 { Some(7) } else { None })
     ResumeSettlement(recorded) if slot == recorded.slot &&
       scope_cid ==
       @publication.model_invocation_scope_cid(
@@ -637,9 +641,21 @@ fn read_native_model_settlement_in_snapshot(
       ) =>
       match resume_location {
         Some(location) if location.role == "model_raw_response" &&
-          (count == 7 || count == 8) => 5
-        Some(location) if location.role == "model_invocation_evidence" &&
-          (count == 8 || count == 9) => 6
+          (count == 7 || count == 8) =>
+          (Some(5), if count == 8 { Some(6) } else { None })
+        Some(location) if location.role == "model_invocation_evidence" =>
+          match read_location(6) {
+            Some(raw) if raw.role == "model_raw_response" &&
+              (count == 8 || count == 9) =>
+              (Some(6), if count == 9 { Some(7) } else { None })
+            Some(bundle) if !recorded.require_raw &&
+              count == 7 &&
+              bundle.role == "model_capture_bundle" => (None, None)
+            Some(attachment) if !recorded.require_raw &&
+              count == 8 &&
+              attachment.role == "model_attachment_admission" => (None, Some(6))
+            _ => return Err(CustodyLost)
+          }
         _ => return Err(CustodyLost)
       }
     _ => return Err(CustodyLost)
@@ -654,9 +670,9 @@ fn read_native_model_settlement_in_snapshot(
       roles[index]
     } else if index == count - 1 {
       "model_capture_bundle"
-    } else if index == raw_index {
+    } else if raw_index == Some(index) {
       "model_raw_response"
-    } else if index > raw_index {
+    } else if attachment_index == Some(index) {
       "model_attachment_admission"
     } else {
       "model_invocation_evidence"
@@ -674,15 +690,15 @@ fn read_native_model_settlement_in_snapshot(
   guard selected[0] == attempt_cid && selected[3] == authority_cid else {
     return Err(CustodyLost)
   }
-  let raw_cid = selected[raw_index]
+  let raw_cid = raw_index.map(index => selected[index])
   let success = match selection {
-    SavedFailure(_, expected) if raw_cid == expected => None
+    SavedFailure(_, expected) if raw_cid == Some(expected) => None
     DependentSuccess(_, expected) if selected[5] == expected.observation_cid =>
       Some({ observation_cid: selected[5], bundle_cid: selected[count - 1], })
-    ReferencedSuccess(_, (_, _, raw, bundle)) if raw_cid == raw &&
+    ReferencedSuccess(_, (_, _, raw, bundle)) if raw_cid == Some(raw) &&
       selected[count - 1] == bundle =>
       Some({ observation_cid: selected[5], bundle_cid: bundle, })
-    ResumeSettlement(_) if raw_index == 5 => None
+    ResumeSettlement(_) if raw_index == Some(5) => None
     ResumeSettlement(_) =>
       Some({ observation_cid: selected[5], bundle_cid: selected[count - 1], })
     _ => return Err(CustodyLost)
@@ -697,11 +713,7 @@ fn read_native_model_settlement_in_snapshot(
     outcome_cid: selected[2],
     capture_cid: selected[4],
     raw_cid,
-    attachment_cid: if raw_index + 2 < count {
-      Some(selected[raw_index + 1])
-    } else {
-      None
-    },
+    attachment_cid: attachment_index.map(index => selected[index]),
     success,
   })
 }

@@ -22,6 +22,7 @@ fn NativeClaimedModelResume::restore_recorded_model_response(
   namespace_id : String,
   prepared : @model.ModelPreparedCallSet,
   slot : Int32,
+  require_raw : Bool,
   clock : () -> String,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   guard self.matches_prepared_response_scope(prepared) else {
@@ -36,7 +37,7 @@ fn NativeClaimedModelResume::restore_recorded_model_response(
     (record, queries, current, at) => {
       capture
       .read_resumed_model_response_locked(
-        self, record, store, namespace_id, slot, at, queries, current,
+        self, record, store, namespace_id, slot, require_raw, at, queries, current,
       )
       .map(response => held = Some(response))
     },
@@ -233,6 +234,7 @@ fn NativeLocalJournalCapture::read_resumed_model_response_locked(
   store : @publication_store.Store,
   namespace_id : String,
   slot : Int32,
+  require_raw : Bool,
   at : String,
   queries : NativeLocalJournalReadQueries,
   current : () -> Bool,
@@ -270,6 +272,7 @@ fn NativeLocalJournalCapture::read_resumed_model_response_locked(
         grant: resumed.original.grant,
         slot,
         attempt,
+        require_raw,
         at,
       }),
       self.max_snapshot_bytes,
@@ -396,9 +399,10 @@ fn NativeLocalJournalCapture::read_resumed_model_response(
   let success = match original.success {
     Some(success) => success
     None => {
+      guard original.raw_cid is Some(raw) else { return Err(CustodyLost) }
       let locator = (
         @publication.run_evidence_value_identity(original.attempt),
-        original.raw_cid,
+        raw,
       )
       return @publication.bind_retained_model_http_failure(
           definition,
@@ -417,7 +421,10 @@ fn NativeLocalJournalCapture::read_resumed_model_response(
     }
   }
   let observation = leaves[3]
-  guard @publication.verify_retained_model_http_success(
+  // Core's restore binds the authenticated Entry and attempt evidence. A
+  // terminal-only call has no retained Raw descriptor to authenticate here.
+  let checked = if original.raw_cid is Some(_) {
+    @publication.verify_retained_model_http_success(
       definition,
       original.scope_cid,
       store_authority,
@@ -429,9 +436,10 @@ fn NativeLocalJournalCapture::read_resumed_model_response(
       observation,
       leaves[4],
     )
-    is Ok(_) else {
-    return Err(CustodyLost)
+  } else {
+    @publication.verify_model_slot_success_observation(bound, observation)
   }
+  guard checked is Ok(_) else { return Err(CustodyLost) }
   let maximum = Int64::min(self.max_snapshot_bytes, 1048576L).to_int()
   let limits = @model.model_call_settlement_export_limits(maximum, maximum)
   self
@@ -487,6 +495,7 @@ fn NativeClientMockModelWork::restore_resumed_model_history(
           self.namespace_id,
           prepared,
           slot,
+          self.requires_model_output_dependencies(),
           self.current_time,
         )
       Pending(_) =>

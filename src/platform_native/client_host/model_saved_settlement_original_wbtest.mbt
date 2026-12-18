@@ -169,7 +169,7 @@ test "saved Model failure Journal points bind the original Entry and selected se
   }
   let locator = (first.0, first.1)
   let selected = select(store, locator, cap).unwrap()
-  assert_eq(selected.raw_cid, first.1)
+  assert_eq(selected.raw_cid, Some(first.1))
   assert_eq(@publication.run_evidence_value_identity(selected.attempt), first.0)
   assert_eq(calls, [
     "fenced",
@@ -310,7 +310,7 @@ test "dependent Model success Journal points select the exact originating slot a
   }
   let requested = DependentSuccess(first.0, exact)
   let selected = select(store, requested, first_cap).unwrap()
-  assert_eq(selected.raw_cid, first.1)
+  assert_eq(selected.raw_cid, Some(first.1))
   assert_eq(selected.success.unwrap().observation_cid, observation_cid)
   assert_eq(selected.success.unwrap().bundle_cid, "sha256:" + "c".repeat(64))
   let limits = @model.model_call_settlement_export_limits(1048576, 100000)
@@ -407,7 +407,7 @@ test "dependent Model success Journal points select the exact originating slot a
       }),
       adjacent_cap,
     ).unwrap().raw_cid,
-    adjacent.1,
+    Some(adjacent.1),
   )
   assert_true(
     select(
@@ -456,7 +456,7 @@ test "dependent Model success Journal points select the exact originating slot a
   })
   assert_eq(
     select(store, dependent_selection, dependent_cap).unwrap().raw_cid,
-    dependent.1,
+    Some(dependent.1),
   )
   assert_true(
     select(store, dependent_selection, dependent_cap - 1L)
@@ -531,7 +531,7 @@ test "dependent Model success Journal points select the exact originating slot a
   )
   assert_eq(
     select(store, from_prior_model, dependent_cap).unwrap().raw_cid,
-    dependent.1,
+    Some(dependent.1),
   )
   let extent = dependent.2.length().to_int64()
   let digest = "sha256:" + @sha.hex(dependent.2)

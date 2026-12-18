@@ -198,7 +198,9 @@ fn NativeLocalJournalCapture::read_saved_model_leaves(
       (Invocation, "model_invocation_evidence", success.observation_cid),
     )
   }
-  targets.push((RawDescriptor, "model_raw_response", original.raw_cid))
+  if original.raw_cid is Some(raw) {
+    targets.push((RawDescriptor, "model_raw_response", raw))
+  }
   let leaves = []
   for (role, kind, cid) in targets {
     if current() is Err(issue) {
@@ -695,11 +697,12 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
     Err(@model.Ledger(_) | @model.WorkLimit) => return Err(CapacityExceeded)
     Err(_) => return Err(CustodyLost)
   }
+  guard original.raw_cid is Some(raw) else { return Err(CustodyLost) }
   Ok(
     (
       slot,
       @publication.run_evidence_value_identity(attempt),
-      original.raw_cid,
+      raw,
       success.bundle_cid,
     ),
   )
