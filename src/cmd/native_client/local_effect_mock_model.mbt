@@ -268,38 +268,36 @@ fn LocalCommandBusinessPreparation::settle_original_model_step(
   installation : LocalRunInstallation,
   model_max_work : Int32,
 ) -> Unit raise ClientStop {
-  self.original.require_model_step(
-    work.fund_settlement_export_in_original_read(),
-  )
-  self.original.with_business_request(self.capture, () => {
-    self.original.require_model_step(
-      work.prepare_settlement_export(
-        @model.model_call_settlement_export_limits(
-          native_mock_effect_record_bytes(installation),
-          model_max_work,
-        ),
-      ),
-    )
-  })
-  let mut exported = false
-  while !exported {
-    exported = self.original.with_business_request(self.capture, () => {
-      match work.advance_settlement_export() {
-        Ok(value) => value
-        Err(issue) => {
-          self.original.retain_primary(CommandBusinessModel(issue))
-          stop("LocalOriginalModelSettlementExportUnavailable")
-        }
+  let settle = work.settle_original_model_step(
+    store,
+    @model.model_call_settlement_export_limits(
+      native_mock_effect_record_bytes(installation),
+      model_max_work,
+    ),
+    step => {
+      Ok(
+        self.original.with_business_request(self.capture, () => {
+          match step() {
+            Ok(value) => value
+            Err(message) => stop(message)
+          }
+        }),
+      ) catch {
+        ClientStop(message) => Err(message)
       }
-    })
-  }
-  self.original.require_model_step(
-    work.persist_settlement_evidence_in_original_read(store),
+    },
+    issue => {
+      self.original.retain_primary(CommandBusinessModel(issue))
+      "LocalOriginalModelExecutionUnavailable"
+    },
+    issue => {
+      self.original.retain_primary(CommandBusinessModel(issue))
+      "LocalOriginalModelSettlementExportUnavailable"
+    },
   )
-  self.original.require_model_step(work.commit_settlement_in_original_read())
-  self.original.with_business_request(self.capture, () => {
-    self.original.require_model_step(work.acknowledge_saved_settlement())
-  })
+  if settle is Err(message) {
+    stop(message)
+  }
 }
 
 ///|
