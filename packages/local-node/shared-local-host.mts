@@ -32,7 +32,8 @@ type HostPort = {
   clientInstalledLocalStatus(lease: unknown, request: string, now: number): MoonResult<string>;
   clientInstalledLocalInspect(lease: unknown, request: string): MoonResult<string, string>;
   clientInstalledLocalRunPlan(lease: unknown, request: string): MoonResult<string, string>;
-  clientLookupInstalledLocalCheckpoint(lease: unknown, checkpointId: string, now: number): MoonResult<string>;
+  clientInstalledLocalCheckpoints(lease: unknown, after: string, limit: number,
+    checkpointId: string, now: number): MoonResult<string>;
   clientInstalledLocalCheckpointReview(lease: unknown, checkpointCid: string,
     maxBytes: number, now: number): MoonResult<string, string>;
   clientInstalledLocalResolve(lease: unknown, items: readonly WireResolveItem[], now: () => number,
@@ -153,9 +154,10 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           if (reply.$tag === 0) throw new ClientError(reply._0);
           return JSON.parse(reply._0);
         }
-        if (operation === 'checkpoints' && 'checkpointId' in request && request.checkpointId !== undefined) {
+        if (operation === 'checkpoints' && 'after' in request && 'limit' in request) {
           signal?.throwIfAborted();
-          const reply = host.clientLookupInstalledLocalCheckpoint(lease, request.checkpointId, Date.now());
+          const reply = host.clientInstalledLocalCheckpoints(lease, request.after, request.limit,
+            request.checkpointId ?? '', Date.now());
           return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
         }
         if (operation === 'checkpoint-review' && 'checkpointCid' in request && 'maxBytes' in request) {

@@ -156,9 +156,11 @@ fn client_resolve_installed_local_model_checkpoint(
 }
 
 ///|
-#export_name("clientLookupInstalledLocalCheckpoint")
-pub fn client_lookup_installed_local_checkpoint(
+#export_name("clientInstalledLocalCheckpoints")
+pub fn client_installed_local_checkpoints(
   lease : InstalledLocalSdkLease,
+  after : String,
+  limit : Int32,
   checkpoint_id : String,
   now : Double,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
@@ -173,13 +175,19 @@ pub fn client_lookup_installed_local_checkpoint(
     let (principal, connection) = policy.subjects()
     work.with_store(original, runtime, journal, installation, store => {
       journal
-      .lookup_pending_checkpoint_summary_in_original_read(
+      .read_pending_checkpoint_summaries_in_original_read(
         principal,
         connection,
         installation.namespace_id,
-        checkpoint_id,
         store,
         now,
+        after,
+        limit,
+        if checkpoint_id.is_empty() {
+          None
+        } else {
+          Some(checkpoint_id)
+        },
       )
       .map_err(issue => Adoption(issue))
     })

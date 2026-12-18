@@ -1613,6 +1613,16 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_eq(change.guards[0].row.body, claimed_row.body)
   assert_eq(change.mutations.length(), 4)
   let pending = change.mutations[3]
+  assert_eq(
+    client_pending_checkpoint_locator_key(pending.body),
+    Some(cp_location.key),
+  )
+  assert_true(
+    client_pending_checkpoint_locator_key(
+      b"[[],[\"client_task_run_materials\",\"foreign\"]]",
+    )
+    is None,
+  )
   let exact_cursor = at + "|" + artifact.checkpoint_cid
   let prefix_cursor = at[0:at.length() - 1].to_owned() +
     "|" +

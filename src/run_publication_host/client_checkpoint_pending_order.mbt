@@ -427,6 +427,32 @@ pub fn client_checkpoint_pending_insert(
 }
 
 ///|
+/// Select the locator from the bounded pointer. The original Run must still
+/// reproduce the entire pointer before the page can return any metadata.
+pub fn client_pending_checkpoint_locator_key(body : Bytes) -> String? {
+  guard @source.parse_json_bytes_preserving(body, {
+      max_input_bytes: 4096,
+      max_nodes: 24,
+      max_depth: 3,
+    })
+    is Ok(source) &&
+    @decode.admit(source, {
+      max_nodes: 24,
+      max_depth: 3,
+      max_string_bytes: 4096,
+      max_total_string_bytes: 4096,
+    })
+    is Ok(cursor) &&
+    @decode.elements(cursor) is Ok(targets) &&
+    targets.length() >= 2 &&
+    @decode.elements(targets[1]) is Ok([namespace_name, key]) &&
+    @decode.text(namespace_name) is Ok("client_checkpoint_id_index") else {
+    return None
+  }
+  @decode.text(key).to_option()
+}
+
+///|
 /// The existing waiting validators join these same records. An ordered
 /// index entry selects that join and supplies no separate authority.
 fn client_checkpoint_pending_run_targets(
