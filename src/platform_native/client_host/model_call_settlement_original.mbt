@@ -56,7 +56,7 @@ pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
         }
         // Actual immutable strings plus closed punctuation/longest Int.
         // A canonical holding/semantic digest has exactly 71 ASCII units.
-        let fixed = "{\"attempt_cid\":\"\",\"entry_digest\":\"\",\"request_scope_cid\":\"\",\"run_definition_cid\":\"\",\"scope_cid\":\"\",\"store_binding\":\"\",\"slot\":2147483647,\"evidence\":[],\"version\":\"actql-native-model-call-settlement-original/0.1\"}"
+        let fixed = "{\"attempt_cid\":\"\",\"entry_digest\":\"\",\"request_scope_cid\":\"\",\"run_definition_cid\":\"\",\"scope_cid\":\"\",\"settled_at\":\"\",\"store_binding\":\"\",\"slot\":2147483647,\"evidence\":[],\"version\":\"actql-native-model-call-settlement-original/0.1\"}"
           .length()
           .to_int64()
         let mut units = saved.attempt_cid.length().to_int64() +
@@ -73,7 +73,9 @@ pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
             .to_int64() +
             142L
         }
+        // The observed UTC timestamp occupies 24 ASCII bytes.
         let syntax = fixed +
+          24L +
           saved.leaves.length().to_int64() *
           "{\"cid\":\"\",\"holding_cid\":\"\",\"role\":\"\"},"
           .length()
@@ -122,40 +124,24 @@ pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
         if entry.body != expected_entry {
           return Err(Journal(CustodyLost))
         }
-        let body = match
-          @model.encode_model_call_settlement_index(
-            self.request,
-            self.definition,
-            saved.slot,
-            saved.scope_cid,
-            saved.slot_cid,
-            saved.attempt_cid,
-            authority,
-            binding,
-            "sha256:" + @sha.hex(entry.body),
-            saved.leaves,
-            bound.to_int(),
-          ) {
-          Ok(value) => value
-          Err(@model.ForeignOriginal) => return Err(Journal(ForeignRun))
-          Err(@model.Limit) => return Err(Journal(CapacityExceeded))
-          Err(@model.Encoding) => return Err(Journal(Encoding))
-        }
         let committed = host.journal.with_model_clocked_write(
-          self.resumption.map(_ => self.current_time),
+          Some(self.current_time),
           operations.reads,
-          resumed_at => {
+          settled_at => {
+            guard settled_at is Some(at) &&
+              @values.timestamp_epoch_milliseconds(at) is Some(_) else {
+              return Err(CustodyLost)
+            }
             let record = match
               host.journal.retained(self.request, reads=Some(operations.reads)) {
               Ok(Some(value)) => value
               Ok(None) => return Err(CustodyLost)
               Err(issue) => return Err(issue)
             }
-            let owns_recorded = match (self.resumption, resumed_at) {
-              (Some(resumed), Some(at)) =>
+            let owns_recorded = match self.resumption {
+              Some(resumed) =>
                 resumed.claim.owns_recorded_model_response(record, at)
-              (None, _) => record.checkpoint is None
-              _ => false
+              None => record.checkpoint is None
             }
             if !self.matches_model_call_journal_run(record) ||
               !owns_recorded ||
@@ -195,6 +181,26 @@ pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
             if @model.model_call_predecessor_rows(saved.slot, true, recovered) !=
               Some(usage.reserved_objects) {
               return Err(CustodyLost)
+            }
+            let body = match
+              @model.encode_model_call_settlement_index(
+                self.request,
+                self.definition,
+                saved.slot,
+                saved.scope_cid,
+                saved.slot_cid,
+                saved.attempt_cid,
+                authority,
+                binding,
+                "sha256:" + @sha.hex(entry.body),
+                saved.leaves,
+                bound.to_int(),
+                settled_at=Some(at),
+              ) {
+              Ok(value) => value
+              Err(@model.ForeignOriginal) => return Err(ForeignRun)
+              Err(@model.Limit) => return Err(CapacityExceeded)
+              Err(@model.Encoding) => return Err(Encoding)
             }
             match
               grow_client_journal_key_capacity(

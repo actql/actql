@@ -584,11 +584,11 @@ fn read_native_model_settlement_in_snapshot(
     is Ok(settlement_original) else {
     return Err(CustodyLost)
   }
-  let expected_identity = match selection {
+  let ordinal_entry = match selection {
     ResumeSettlement(recorded) => recorded.attempt.has_ordinal
     _ => false
   }
-  guard expected_identity == (settlement_original.settled_at is Some(_)) &&
+  guard (!ordinal_entry || settlement_original.settled_at is Some(_)) &&
     settlement_original.location_count() is Some(count) &&
     count >= 7 &&
     count <= 9 else {
@@ -612,7 +612,7 @@ fn read_native_model_settlement_in_snapshot(
       referenced,
       expected_dependency,
       resumed_scope~,
-      identity_original=Some(expected_identity),
+      identity_original=Some(ordinal_entry),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

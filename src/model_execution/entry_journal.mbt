@@ -214,8 +214,8 @@ pub fn encode_model_call_settlement_journal(
 
 ///|
 /// Encode the same settlement index and holding identities for both local
-/// callers. The installed timestamped index supplies its admitted time;
-/// the existing native index omits it. Only the writer that needs holdings
+/// callers. Current writers supply their admitted settlement time; older
+/// Native records omit it. Only the writer that needs holdings
 /// for staging collects them.
 pub fn encode_model_call_settlement_index(
   request : @publication_host.ClientRequestIdentity,

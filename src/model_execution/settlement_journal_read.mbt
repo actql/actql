@@ -26,8 +26,8 @@ pub struct ModelCallSettlementIndexOriginal {
 }
 
 ///|
-/// Admit the complete settlement envelope. The identity-bearing writer
-/// recorded a timestamp; the original Native envelope has no timestamp.
+/// Admit the complete settlement envelope, including the original time
+/// observed by current writers. Previously saved Native envelopes may omit it.
 fn read_model_call_settlement_wire_fields(
   cursor : @decode.Cursor,
 ) -> Result[(@decode.ObjectView, String?), ModelCallEntryJournalIssue] {
