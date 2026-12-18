@@ -330,10 +330,9 @@ async fn check_whole_source_publication_fixture(pending~ : Bool) -> Unit {
           return Err(UnsupportedGraph)
         }
         acquired.push((task, occurrence))
-        complete_installed_pending_source_capture(
-          owner, dag, task, occurrence, capture,
-        ).map_err(_ => MissingOutput)
+        Ok(capture)
       },
+      _ => MissingOutput,
     ).unwrap()
     let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
     let (executed, _) = drive_scheduled_local_task_execution(

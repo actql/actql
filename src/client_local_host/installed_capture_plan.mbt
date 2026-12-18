@@ -780,7 +780,7 @@ pub(all) enum ClientInstalledPendingCaptureIssue {
 ///|
 /// Accept the received RowRun at the installed plan's selected slot. Query
 /// transfers its holding to the task. Whole retains the same RowRun owner.
-pub fn complete_installed_pending_source_capture(
+fn complete_installed_pending_source_capture(
   owner : ClientInstalledManagedRun,
   run : @strategy.CapturedDAG,
   task : Int32,

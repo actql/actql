@@ -449,7 +449,8 @@ fn execute_local_tasks_guarded(
 
 ///|
 /// The common task scope selects both the acquisition and the Compute that
-/// can consume it. The installed physical port receives only that occurrence.
+/// can consume it. The physical port lends the original capture. Completion
+/// always uses the task selected by this scope and the open capture plan.
 pub fn prepare_installed_pending_source_scope(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
@@ -458,7 +459,12 @@ pub fn prepare_installed_pending_source_scope(
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
-  acquire : async (Int32, Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise,
+  acquire : async (Int32, Int32) -> Result[
+    @row_source_host.RowSourceCapture,
+    LocalValuesExecutionIssue,
+  ] noraise,
+  refuse_capture : (ClientInstalledPendingCaptureIssue) -> LocalValuesExecutionIssue,
+  capture_received~ : (() -> Result[Unit, LocalValuesExecutionIssue])? = None,
   cleanup_ready~ : (() -> Bool)? = None,
   on_first_compute_yield~ : (() -> Unit)? = None,
 ) -> Result[
@@ -476,6 +482,20 @@ pub fn prepare_installed_pending_source_scope(
     physical_equal(plan.graph, @strategy.captured_dag_graph(run)) else {
     return Err(failed_local_values_execution(UnsupportedGraph))
   }
+  let receive = async fn(task, occurrence) noraise {
+    acquire(task, occurrence).bind(capture => {
+      complete_installed_pending_source_capture(
+        owner, run, task, occurrence, capture,
+      )
+      .map_err(refuse_capture)
+      .bind(_ => {
+        match capture_received {
+          Some(record) => record()
+          None => Ok(())
+        }
+      })
+    })
+  }
   let whole = !plan.whole_sources.is_empty()
   let wait_whole_task = if whole {
     guard plan.direct_occurrences is Some(direct) else {
@@ -488,7 +508,7 @@ pub fn prepare_installed_pending_source_scope(
           )
           is Some((_, _, receiving_task)) &&
           receiving_task == task {
-          match acquire(task, occurrence) {
+          match receive(task, occurrence) {
             Ok(_) => ()
             Err(issue) => return Err(issue)
           }
@@ -507,7 +527,7 @@ pub fn prepare_installed_pending_source_scope(
     first=@strategy.graph_captured_prefix(plan.graph),
     whole_source=if whole { Some(plan) } else { None },
     captured_source=if whole { None } else { Some(plan) },
-    acquire_prefix=if whole { None } else { Some(task => acquire(task, task)) },
+    acquire_prefix=if whole { None } else { Some(task => receive(task, task)) },
     cleanup_ready~,
     on_first_compute_yield~,
     wait_whole_task~,

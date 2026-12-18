@@ -1036,15 +1036,9 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
       if refuse_right && occurrence == 1 {
         return Err(Fenced)
       }
-      let original = try! (value.acquire)(occurrence)
-      complete_installed_pending_source_capture(
-        value.owner,
-        run,
-        task,
-        occurrence,
-        original,
-      ).map_err(_ => MissingOutput)
+      Ok(try! (value.acquire)(occurrence))
     },
+    _ => MissingOutput,
   ).unwrap()
   assert_true(value.captures.is_empty())
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = task => {
