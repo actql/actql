@@ -75,78 +75,90 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
     Ok(value) => value
     Err(issue) => return Err(refuse(Generation(issue)))
   }
-  let return_original_read = () => {
-    operation
-    .return_business_to_original_read()
-    .map(_ => retain(BusinessEntered(false)))
-    .map_err(issue => refuse(BusinessReturn(issue)))
-  }
   retain(BusinessEntered(true))
   if operation.enter_business_from_original_read() is Err(issue) {
     return Err(refuse(BusinessEntry(issue)))
   }
-  let managed = match (input.borrow_managed)() {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  async fn prepare_save() -> Result[
+    (
+      @native_publication.NativePreparedCapturedRunPublication,
+      NativeAtomicValuesTerminal,
+      Int32,
+    )?,
+    E,
+  ] noraise {
+    let managed = match (input.borrow_managed)() {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard input.requirements is Some(requirements) else {
+      return Err(refuse(ValuesWork(None)))
+    }
+    let (principal, connection) = policy.subjects()
+    let opened = host.open_original_values_work(
+      operation,
+      principal,
+      connection,
+      request,
+      prepared,
+      compiled,
+      definition,
+      input.installed_contracts,
+      input.values_body,
+      input.fragment_body,
+      input.ordered_body,
+      requirements,
+      managed~,
+      decision_store=Some(store),
+    )
+    guard opened is Some(opened) else { return Err(refuse(ValuesWork(None))) }
+    (input.retain_work)(opened)
+    let work = match opened {
+      Ok(value) => value
+      Err(issue) =>
+        return Err(
+          refuse(
+            ValuesWork(Some(native_client_values_work_failure_issue(issue))),
+          ),
+        )
+    }
+    match
+      work.prepare_original_values_publication(
+        publisher,
+        reference,
+        contexts,
+        authoring,
+        intent,
+        occurrence,
+        result_payload_bytes.to_int(),
+        retain_service=Some(service => retain(RetainedService(service))),
+      ) {
+      Ok((pending, terminal, evidence_entries)) => {
+        retain(PreparedSave(pending))
+        Ok(Some((pending, terminal, evidence_entries)))
+      }
+      Err(issue) if issue.save_was_cancelled() => Ok(None)
+      Err(issue) => Err(refuse(Preparation(issue)))
+    }
   }
-  guard input.requirements is Some(requirements) else {
-    return Err(refuse(ValuesWork(None)))
-  }
-  let (principal, connection) = policy.subjects()
-  let opened = host.open_original_values_work(
-    operation,
-    principal,
-    connection,
-    request,
-    prepared,
-    compiled,
-    definition,
-    input.installed_contracts,
-    input.values_body,
-    input.fragment_body,
-    input.ordered_body,
-    requirements,
-    managed~,
-    decision_store=Some(store),
-  )
-  guard opened is Some(opened) else { return Err(refuse(ValuesWork(None))) }
-  (input.retain_work)(opened)
-  let work = match opened {
-    Ok(value) => value
-    Err(issue) =>
-      return Err(
-        refuse(ValuesWork(Some(native_client_values_work_failure_issue(issue)))),
+  let saved = prepare_save()
+  let returned = operation
+    .return_business_to_original_read()
+    .map(_ => retain(BusinessEntered(false)))
+    .map_err(issue => refuse(BusinessReturn(issue)))
+  match saved.bind(value => returned.map(_ => value)) {
+    Ok(Some((pending, terminal, evidence_entries))) =>
+      self
+      .finish_original_pure_publication(
+        publisher, reference, compiled, pending, terminal, evidence_entries, retain,
       )
+      .map_err(refuse)
+    Ok(None) =>
+      self
+      .finish_original_pure_cancelled(publisher, reference, compiled)
+      .map_err(refuse)
+    Err(issue) => Err(issue)
   }
-  let (pending, terminal, evidence_entries) = match
-    work.prepare_original_values_publication(
-      publisher,
-      reference,
-      contexts,
-      authoring,
-      intent,
-      occurrence,
-      result_payload_bytes.to_int(),
-      retain_service=Some(service => retain(RetainedService(service))),
-    ) {
-    Ok(value) => value
-    Err(issue) if issue.save_was_cancelled() =>
-      return return_original_read().bind(_ => {
-        self
-        .finish_original_pure_cancelled(publisher, reference, compiled)
-        .map_err(refuse)
-      })
-    Err(issue) => return Err(refuse(Preparation(issue)))
-  }
-  retain(PreparedSave(pending))
-  if return_original_read() is Err(issue) {
-    return Err(issue)
-  }
-  self
-  .finish_original_pure_publication(
-    publisher, reference, compiled, pending, terminal, evidence_entries, retain,
-  )
-  .map_err(refuse)
 }
 
 ///|
