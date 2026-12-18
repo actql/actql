@@ -517,11 +517,11 @@ test "Native Effect dispatch retains its grant only with the new original row" {
   assert_true(
     record_dispatch({
       ..original,
-      compare_exchange: (namespace, key, revision, body) => {
-        if namespace == "client_effect_custody" {
+      compare_exchange: (namespace_name, key, revision, body) => {
+        if namespace_name == "client_effect_custody" {
           Err(@sqlite.Collision)
         } else {
-          (original.compare_exchange)(namespace, key, revision, body)
+          (original.compare_exchange)(namespace_name, key, revision, body)
         }
       },
     })

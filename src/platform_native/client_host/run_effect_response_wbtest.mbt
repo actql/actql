@@ -13,6 +13,7 @@ fn response_test_dispatch(
 }
 
 ///|
+#cfg(target="native")
 fn response_test_dispatch_in(
   database : @sqlite.Database,
 ) -> (
@@ -413,6 +414,7 @@ test "approved HTTP response confirms a lost Write reply on the original fenced 
       true,
       65536L,
     ).unwrap()
+    initialize_test_pinned_journal_catalog(database)
     let (_, journal, _, _, dispatch) = response_test_dispatch_in(database)
     let store = @publication_store.open_original_local_store_with_custody(
       @publication_store.CombinedJournal(
@@ -654,6 +656,7 @@ test "Native response custody rejects unattached rows and cannot bootstrap over 
 }
 
 ///|
+#cfg(target="native")
 async test "approved Effect reuses its original HTTP observation across reopen without a second send" {
   for
     (
@@ -859,6 +862,7 @@ async test "approved Effect reuses its original HTTP observation across reopen w
 }
 
 ///|
+#cfg(target="native")
 async test "approved Effect does not send when returning the dispatch read fails" {
   let database = epoch_test_database("client-approved-effect-http-read-return")
   let (journal, request, _) = resume_test_approved(database)
