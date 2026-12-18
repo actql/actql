@@ -903,7 +903,8 @@ test('registered HTTP failures preserve the selected status and settled original
 
 test('adopted registered providers require the saved original accounting and a separate cold process', () => {
   const cid = (digit: string) => 'sha256:' + digit.repeat(64);
-  for (const caseId of ['registered-project', 'registered-mixed']) {
+  for (const caseId of ['registered-project', 'registered-anthropic', 'registered-google', 'registered-mixed',
+    'registered-mistral', 'registered-openai-responses']) {
     const mixed = caseId === 'registered-mixed', count = mixed ? 2 : 1;
     const providers = ['models/http', 'models/messages'];
     const evidence = Array.from({length: count}, (_, index) =>

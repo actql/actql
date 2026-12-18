@@ -534,7 +534,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     }
     return;
   }
-  if (caseId === 'registered-project' || caseId === 'registered-mixed') {
+  if (registeredProviderCases.includes(caseId)) {
     const mixed = caseId === 'registered-mixed', calls = mixed ? 2 : 1;
     assert.equal(value.registeredSdk, true);
     assert.equal(value.projectCredential, true);
@@ -563,17 +563,13 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     }
     return;
   }
-  const singleReported = caseId === 'project-key' || registeredProviderCases.includes(caseId);
+  const singleReported = caseId === 'project-key';
   if (caseId === 'usage-reported' || singleReported) {
     assert.equal(value.maxCalls, 1);
   }
   assert.equal(value.registeredSdk, true);
   assert.equal(value.projectCredential, true);
   assert.equal(value.projectTlsConnects, phase === 'cold' || phase === 'missing-key' ? 0 : phase === 'warm' ? 2 : 1);
-  if (caseId === 'registered-mistral' || caseId === registeredResponsesCase) {
-    assert.equal(value.originalModelStarts, phase === 'cold' ? 0 : 1);
-    assert.match(value.originalRunDefinitionCid as string, /^sha256:[0-9a-f]{64}$/u);
-  }
   if (phase === 'warm') {
     assert.equal(value.tasks, 2); assert.equal(value.requests, 2); assert.equal(value.calls, 2);
   } else if (phase === 'cold') {
@@ -699,7 +695,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
         ...(publicRegistry && 'publicPayload' in prepared ? {publicPayload: prepared.publicPayload} : {})});
       const checkpoint = registeredCheckpointCases.includes(id);
       const adoptedDirect = isAdoptedDirectModelCase(id);
-      const adoptedRegistered = id === 'registered-project' || id === 'registered-mixed';
+      const adoptedRegistered = registeredProviderCases.includes(id);
       const fixtureName = adoptedDirect ? 'adopted-direct-model.fixture.mjs'
         : checkpoint ? 'registered-model-checkpoint.fixture.mjs' : 'normal-openai-installed.fixture.mjs';
       await copyFile(join(repository, 'scripts/fixtures', fixtureName), join(prepared.consumer, 'fixture.mjs'));
@@ -803,7 +799,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
               assert.deepEqual(value.directResult, originalDirectResult);
             }
           }
-          if (direct || adoptedRegistered || id === 'registered-mistral' || id === registeredResponsesCase ||
+          if (direct || adoptedRegistered ||
               externalCases.includes(id) ||
               id === registeredCapabilityCase || Object.hasOwn(registeredTerminalFailures, id)) {
             if (phase === id) originalRunDefinitionCid = value.originalRunDefinitionCid;

@@ -17,6 +17,8 @@ type Task = Readonly<{
   providerKind: string;
   credential: string;
   endpoint: string;
+  apiMode?: string;
+  sampling?: Readonly<{temperature: number; topP: number}>;
   adapterCid: string;
   sdk: Readonly<{packageName: string; version: string; lockCid: string}>;
   instructions: string;
@@ -53,7 +55,8 @@ export function registeredTaskOriginals(task: Task, handling: Handling, template
   const body = {schema: 'actql.model_task/0.1', task_id: task.task, version: task.task,
     connector_id: task.provider, authored_model_selector: task.selector, task_kind: 'structured_generate',
     input_contract: input, input_schema_cid: cid(input), output_contract: output, output_schema_cid: cid(output),
-    prompt_template_cid: prompt.self_cid, generation_config: {max_output_tokens: 100, temperature: 0, top_p: 1},
+    prompt_template_cid: prompt.self_cid, generation_config: {max_output_tokens: 100,
+      temperature: task.sampling?.temperature ?? 0, top_p: task.sampling?.topP ?? 1},
     max_items: 2, tool_policy: 'none', retrieval_policy: 'none', streaming: false,
     data_handling: {...handling.body, contract_cid: handling.cid}};
   const normalized = {...body, contract_cid: cid(body)};
@@ -64,7 +67,7 @@ export function registeredTaskOriginals(task: Task, handling: Handling, template
     backoff_contract_cid: backoff.self_cid, max_attempts_per_slot: 1, max_total_attempts: 2,
     max_total_cost_units: 0, max_total_duration_ms: 6000, max_total_wire_bytes: 262144,
     max_total_token_reservation: 2048, media_input_contracts: {}, default_publication: 'outcomes'});
-  const codec = 'actql/registered-sdk-output';
+  const codec = task.apiMode === 'responses' ? 'actql/openai-responses-envelope' : 'actql/registered-sdk-output';
   const profile = seal({version: 'actql-model-response-profile/0.1',
     adapter: {builder_id: 'actql/registered-sdk', builder_revision: '1', codec_id: codec,
       codec_revision: '1', build_artifact_cid: task.adapterCid, port_abi: 'model-physical-port/1',

@@ -225,7 +225,8 @@ if (mixed) routes.push(route('anthropic', 'models/messages', 1));
 const selectedRoute = routes[0];
 if (adoptedRegistered) {
   assert(sourceSha);
-  assert(phase === 'registered-project' || phase === 'registered-mixed' || phase === 'cold');
+  assert(['registered-project', 'registered-anthropic', 'registered-google', 'registered-mixed', 'registered-mistral',
+    'registered-openai-responses', 'cold'].includes(phase));
 }
 const deniedAlias = 'fixture-unsupported';
 const {credentialReference} = selectedRoute;
@@ -501,8 +502,16 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
   response.setHeader('content-type', 'application/json');
   response.setHeader('x-request-id', 'installed-' + calls);
 
+  const endSuccessfulResponse = (responseWire: string) => {
+    if (adoptedRegistered) {
+      receivedBodies.set(original.providerId, 'sha256:' + createHash('sha256').update(responseWire).digest('hex'));
+    }
+    if (directHttp) originalDirectResponseCid = 'sha256:' + createHash('sha256').update(responseWire).digest('hex');
+    response.end(responseWire);
+  };
+
   if (responses) {
-    response.end(JSON.stringify({id: 'installed-' + calls, model: resolvedModelId, status: 'completed',
+    endSuccessfulResponse(JSON.stringify({id: 'installed-' + calls, model: resolvedModelId, status: 'completed',
       output: [{type: 'message', id: 'message-' + calls, role: 'assistant',
         content: [{type: 'output_text', text: JSON.stringify(value), annotations: []}]}],
       usage: {input_tokens: 2, output_tokens: 3, total_tokens: 5}}));
@@ -546,8 +555,7 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
       candidates: [{index: 0, finishReason: 'STOP',
       content: {role: 'model', parts: [{text: JSON.stringify(value)}]}}],
     usageMetadata: {promptTokenCount: 2, candidatesTokenCount: 2, thoughtsTokenCount: 1, totalTokenCount: 5}});
-    if (directHttp) originalDirectResponseCid = 'sha256:' + createHash('sha256').update(responseWire).digest('hex');
-    response.end(responseWire);
+    endSuccessfulResponse(responseWire);
     return;
   }
   if (selection.answerFault === 'malformed') {
@@ -577,11 +585,7 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
     ...(usageMode === 'absent' ? {} : {usage: usageMode === 'zero'
       ? {prompt_tokens: 0, completion_tokens: 0, total_tokens: 0}
       : {prompt_tokens: 2, completion_tokens: 3, total_tokens: 5}})});
-  if (adoptedRegistered) {
-    receivedBodies.set(original.providerId, 'sha256:' + createHash('sha256').update(responseWire).digest('hex'));
-  }
-  if (directHttp) originalDirectResponseCid = 'sha256:' + createHash('sha256').update(responseWire).digest('hex');
-  response.end(responseWire);
+  endSuccessfulResponse(responseWire);
 });
 let externalTcp = 0;
 if (externalDuplicate) server.on('connection', () => {externalTcp++;});
@@ -635,6 +639,7 @@ function configureDirectProvider({createHttpChatProvider}: Pick<typeof import('.
     dataHandlingContractWire: JSON.stringify(fixtureHandling), rawPolicies: {...rawPolicies, data: original(data)}});
 }
 const dataHandlingContractWire = JSON.stringify(fixtureHandling);
+const responsesSampling = Object.freeze({temperature: 0.25, topP: 0.5});
 let bindingProjections = 0;
 async function registerSdkProviders(runtime: unknown, context: RegisteringContext) {
   for (const original of routes) assert.equal(context.registeredSdkSelected(original.providerId), true);
@@ -643,7 +648,7 @@ async function registerSdkProviders(runtime: unknown, context: RegisteringContex
   if (!mixed) {
     const register = provider.createRegisteredSdkProvider({...providerOptions, providerId: selectedRoute.providerId,
       ...(responses ? {modelGeneration: Object.freeze([Object.freeze({selector: selectedRoute.selector,
-        temperature: 0.25, topP: 0.5, maxOutputTokens: 80, taskMaxOutputTokens: 100})])} : {}),
+        ...responsesSampling, maxOutputTokens: 80, taskMaxOutputTokens: 100})])} : {}),
       dataHandlingContractWire});
     if (!bindingRefusal) return register(runtime, context);
     // Supply one invalid DATA projection to the ordinary funded constructor.
@@ -786,6 +791,7 @@ if (adoptedRegistered && fresh) {
     assert(registered.providerId === route.providerId && registered.routes.length === 1);
     return {task: document.task, provider: route.providerId, selector: route.selector,
       providerKind: route.name, credential: route.credentialReference, endpoint: registered.routes[0].endpoint,
+      apiMode: route.apiMode, ...(route.apiMode === 'responses' ? {sampling: responsesSampling} : {}),
       adapterCid: registered.adapter.cid, sdk: {packageName: registered.sdk.packageName,
         version: registered.sdk.version, lockCid: registered.lock.cid},
       instructions: document.instructions, input: document.input, output: document.output};
