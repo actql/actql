@@ -22,14 +22,16 @@ export async function cancellationCase(waiting = false) {
   let pending: Promise<void>;
   if (waiting) {
     const wait = new Promise<void>(resolve => { resume = resolve; });
+    const entered = Promise.withResolvers<void>();
     const entries = installStrategyContributions(moon,setup,checked as SynchronousResultCheck,{});
     const first: Parameters<typeof withScopedStrategy>[2][number] = entries[0];
     pending = withScopedStrategy(setup,runtimeCore(moon),[
-      {...first, beforeNext: async () => { prepared++; await wait; },
+      {...first, beforeNext: async () => { prepared++; entered.resolve(); await wait; },
         finish: async () => { finished++; await first.finish?.(); }},
       {registration:{}, beforeNext: () => { prepared++; },
         run: () => { throw new Error('Unexpected dispatch'); }, finish: () => { finished++; }},
     ],consume,abort.signal);
+    await Promise.race([entered.promise, pending.catch(() => undefined)]);
   } else pending = host.withCapturedStrategy(setup,consume,abort.signal);
   abort.abort('cancel before dispatch');
   resume?.();

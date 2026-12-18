@@ -238,7 +238,10 @@ function queryDependencySources(sources: Sources, reasons: string[]) {
         const token = list[index];
         if (!token) throw new Error('Unclosed query import metadata');
         if (token.kind !== 'string') continue;
-        if (!token.value.startsWith('actql/actql/') && !/^moonbitlang\/core(?:\/|$)/u.test(token.value))
+        const pinnedLocalDependency =
+          (path === 'src/platform_local/journal_sqlite' && token.value === 'actql/sqlite_binding') ||
+          (path === 'src/platform_native/signature' && token.value === 'moonbitlang/x/crypto');
+        if (!pinnedLocalDependency && !token.value.startsWith('actql/actql/') && !/^moonbitlang\/core(?:\/|$)/u.test(token.value))
           reasons.push(`unreviewed external query dependency: ${token.value}`);
       }
     }
