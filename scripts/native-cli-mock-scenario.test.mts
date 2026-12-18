@@ -220,7 +220,8 @@ test('Native nullable Mock harness checks exact Mapping refusal, original Previe
       let stdout = '';
       if (command === '--mode') {
         projects.add(cwd);
-        assert.deepEqual(args.slice(-2), ['adopt', '--initialize-signing']);
+        assert.deepEqual(args, ['--mode', 'local', '--config', join(cwd, 'actql.config.json'),
+          '--state-dir', join(cwd, '.actql'), 'adopt']);
         assert.equal(await readFile(target, 'utf8'), nullable.before);
         const catalog = JSON.parse(await readFile(join(cwd, 'mock/catalog.json'), 'utf8'));
         const [write] = catalog.connections.salesforce.writes;
@@ -330,7 +331,7 @@ test('installed Native shared-file selection preserves its own original Run and 
       let stdout = '';
       if (args[0] === '--mode') {
         assert.deepEqual(args, ['--mode', 'local', '--config', join(cwd, 'actql.config.json'),
-          '--state-dir', join(cwd, '.actql'), 'adopt', '--initialize-signing']);
+          '--state-dir', join(cwd, '.actql'), 'adopt']);
         assert.equal(await readFile(file, 'utf8'), fixture.before);
       } else if (args[0] === 'run') {
         assert.deepEqual(args, ['run', fixture.programFile, '--format', 'aql-json', '--stop-before', 'commit', '--json']);

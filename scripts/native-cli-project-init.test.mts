@@ -31,7 +31,7 @@ test('init forwards one explicit operator Host path unchanged to the original Na
   assert.deepEqual(projectInitialAdoptionArguments({configuration: '/owned/project/actql.config.json',
     stateDirectory: '/owned/project/.actql'}, (selection as InitSelection).hostConfiguration),
   ['--host-config', './operator/host.json', '--mode', 'local', '--config', '/owned/project/actql.config.json',
-    '--state-dir', '/owned/project/.actql', 'adopt', '--initialize-signing']);
+    '--state-dir', '/owned/project/.actql', 'adopt']);
   for (const args of [['--host-config'], ['--host-config='], ['--host-config', '--force'],
     ['--host-config', 'a', '--host-config', 'b'], ['--host-config', 'nul\0file']]) {
     assert.throws(() => projectInitArguments(['init', ...args]), {code: 'ACTQL_E_INIT_ARGUMENTS'});
@@ -143,7 +143,7 @@ test('installed init dispatcher forwards the original Host selector without read
   const project = await realpath(join(f.cwd, 'project'));
   assert.deepEqual(JSON.parse(result.stdout).args,
     ['--host-config', host, '--mode', 'local', '--config', join(project, 'actql.config.json'),
-      '--state-dir', join(project, '.actql'), 'adopt', '--initialize-signing']);
+      '--state-dir', join(project, '.actql'), 'adopt']);
   assert.deepEqual(await readdir(f.cwd), ['project']);
   // This synthetic process observes dispatch only. Native still owns creation,
   // current/custody, Account admission, signer selection and all physical ACKs.
@@ -177,12 +177,12 @@ test('init rejects unknown options, multiple targets and duplicate or incomplete
   assert.throws(() => projectInitArguments(['init', '--template', 'other']), {code: 'ACTQL_E_TEMPLATE'});
 });
 
-test('prepared init requests the original Native initial-signing path without changing paths or supplying authority', () => {
+test('prepared init requests Native adoption using the original paths and leaves signing to that adoption', () => {
   const project = Object.freeze({configuration: '/owned/project/actql.config.json',
     stateDirectory: '/owned/project/.actql'});
   const args = projectInitialAdoptionArguments(project);
   assert.deepEqual(args, ['--mode', 'local', '--config', '/owned/project/actql.config.json',
-    '--state-dir', '/owned/project/.actql', 'adopt', '--initialize-signing']);
+    '--state-dir', '/owned/project/.actql', 'adopt']);
   assert(Object.isFrozen(args));
   assert.deepEqual(project, {configuration: '/owned/project/actql.config.json',
     stateDirectory: '/owned/project/.actql'});
@@ -340,7 +340,7 @@ test('available runtime metadata preserves Native adoption dispatch and retains 
   const observed = JSON.parse(result.stdout);
   const canonicalProject = await realpath(project);
   assert.deepEqual(observed.args, ['--mode', 'local', '--config', join(canonicalProject, 'actql.config.json'),
-    '--state-dir', join(canonicalProject, '.actql'), 'adopt', '--initialize-signing']);
+    '--state-dir', join(canonicalProject, '.actql'), 'adopt']);
   assert.deepEqual(JSON.parse(observed.runtime), {root: await realpath(f.native), sourceSha: f.expected.sourceSha,
     platform: installedPlatform, manifestSha256: f.expected.localRuntimeSha256});
   assert.deepEqual(await readdir(project), ['actql.config.json', 'connectors.json', 'mock', 'model-tasks.json']);
@@ -488,7 +488,7 @@ test('installed init silences only private query timings and preserves adoption 
   assert.equal(observed.timings, '1');
   const canonicalProject = await realpath(join(f.cwd, 'project'));
   assert.deepEqual(observed.args, ['--mode', 'local', '--config', join(canonicalProject, 'actql.config.json'),
-    '--state-dir', join(canonicalProject, '.actql'), 'adopt', '--initialize-signing']);
+    '--state-dir', join(canonicalProject, '.actql'), 'adopt']);
   const envelope = nativeLauncherEnvelope(result.stderr, 'required');
   assert.equal(envelope.native, 'original adoption diagnostics\n');
   assert.equal(envelope.timing!.units, 'nanoseconds');

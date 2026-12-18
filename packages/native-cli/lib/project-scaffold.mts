@@ -116,9 +116,8 @@ export function scaffoldProject(directory: string, template?: string) {
     stateDirectory: join(root, '.actql'), files: Object.freeze(created)});
 }
 
-// This private argv selection requests explicit initial creation; the Native
-// session must independently prove exclusive first initialization. It supplies
-// no fresh-state witness, default signer, grant or permission itself.
+// Forward the original installation paths. Native adoption owns initial
+// creation and the signing material required by the selected installation.
 export function projectInitialAdoptionArguments(
   project: Pick<ReturnType<typeof scaffoldProject>, 'configuration' | 'stateDirectory'>,
   hostConfiguration?: string,
