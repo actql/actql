@@ -138,21 +138,25 @@ pub fn ClientLocalProductSDKBootstrapOriginals::source_files(
     (roles.account, common.account),
     (roles.compute, @utf8.encode(self.original.compute)),
     (roles.environment, @utf8.encode(self.original.environment)),
-    (roles.result_policy, common.result_policy),
-    (roles.retention_policy, common.retention_policy),
-    (roles.retention, common.retention_dependencies),
-    (
-      roles.profile,
-      @utf8.encode(client_local_run_policy_profile_wire(self.profile)),
-    ),
-    (
-      roles.sdk_read,
-      @utf8.encode(@publication.local_sdk_result_read_selection_wire(self.read)),
-    ),
   ]
   if self.file_read is Some(file_read) {
     files.push((roles.file_read, @utf8.encode(file_read)))
   }
+  files.push((roles.result_policy, common.result_policy))
+  files.push((roles.retention_policy, common.retention_policy))
+  files.push((roles.retention, common.retention_dependencies))
+  files.push(
+    (
+      roles.profile,
+      @utf8.encode(client_local_run_policy_profile_wire(self.profile)),
+    ),
+  )
+  files.push(
+    (
+      roles.sdk_read,
+      @utf8.encode(@publication.local_sdk_result_read_selection_wire(self.read)),
+    ),
+  )
   files.push((roles.store, common.store))
   files
 }
