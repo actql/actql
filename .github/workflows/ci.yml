@@ -2221,6 +2221,16 @@ jobs:
       - name: Test packed Embedded Local preparation refusal
         if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
         run: npm run check:packed-embedded-checkpoint
+      - name: Stage the Native adopter for packed Model and Quickstart tests
+        if: ${{ (matrix.group == 'infer' || matrix.query-part == 'portable-1') && !cancelled() && steps.client-inputs.outcome == 'success' }}
+        uses: ./.github/actions/stage-linux-local-runtime
+        with:
+          artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          artifact-run-id: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
+          artifact-run-attempt: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
+          artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
+          manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
+          test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
       - name: Test packed single INFER capture and replay
         if: ${{ matrix.group == 'infer' && !cancelled() && steps.client-inputs.outcome == 'success' }}
         id: packed-infer
@@ -2255,6 +2265,8 @@ jobs:
         if: ${{ matrix.group == 'infer' && !cancelled() && steps.client-inputs.outcome == 'success' }}
         id: packed-registered-external-provider
         timeout-minutes: 6
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: |
           test "${ACTQL_PACKED_CLIENT_PACKAGES:-}" = "$RUNNER_TEMP/actql-client-packages"
           node scripts/test-packed-provider-ai-sdk.mjs "$RUNNER_TEMP/packed-registered-external-provider" --registered-external-only
@@ -2271,16 +2283,6 @@ jobs:
             ${{ runner.temp }}/packed-registered-external-provider/cases/registered-external/consumer/usage-receipt.json
           if-no-files-found: error
           retention-days: 7
-      - name: Stage the Native adopter for the packed Quickstart
-        if: ${{ matrix.query-part == 'portable-1' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        uses: ./.github/actions/stage-linux-local-runtime
-        with:
-          artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
-          artifact-run-id: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
-          artifact-run-attempt: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
-          artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
-          manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
-          test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
       - name: Test raw public SQL and Pipe through packed Local and HTTP
         if: ${{ (matrix.group == 'query-portable-1' || matrix.group == 'query-portable-2' || matrix.group == 'query-portable-3') && !cancelled() && steps.client-inputs.outcome == 'success' }}
         id: packed-query
