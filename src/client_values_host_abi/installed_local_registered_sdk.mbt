@@ -15,7 +15,7 @@ pub type InstalledRegisteredSdkPrepare = (
   (String, String, String, String, String, String, String),
   (String, Double, Double, Int64, Int64?),
   @environment.ModelResponseProfileLimits,
-) -> InstalledRegisteredSdkAttempt?
+) -> InstalledRegisteredSdkAttempt
 
 ///|
 pub struct InstalledRegisteredSdk {
@@ -65,6 +65,10 @@ pub fn client_installed_local_registered_sdk_route_matches(
     endpoint,
   })
 }
+
+///|
+// The physical callback returns a JavaScript handle or undefined.
+extern "js" fn InstalledRegisteredSdkAttempt::is_missing(self : Self) -> Bool = "value => value === undefined"
 
 ///|
 extern "js" fn InstalledRegisteredSdkAttempt::poll(self : Self) -> Int32 =
@@ -156,16 +160,16 @@ fn InstalledRegisteredSdk::bind_model_port(
       generation.max_output_tokens,
       generation.seed_requested,
     )
-    guard (self.prepare)(
-        selected.provider,
-        selected.route.selector,
-        selected.credential,
-        admitted,
-        projection,
-        policy,
-        limits,
-      )
-      is Some(attempt) else {
+    let attempt = (self.prepare)(
+      selected.provider,
+      selected.route.selector,
+      selected.credential,
+      admitted,
+      projection,
+      policy,
+      limits,
+    )
+    if attempt.is_missing() {
       return Err(@model.InvalidProvider)
     }
     Ok({
