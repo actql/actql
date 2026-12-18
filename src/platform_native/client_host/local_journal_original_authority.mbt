@@ -732,18 +732,23 @@ pub fn NativeLocalJournalCapture::record_submitted_intent_in_original_read(
   reference : NativeClientSubmissionReference,
   intent : @host.ClientSubmittedIntent,
   now : Double,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
     material,
     operations,
   ) => {
-    let allowed = match
-      self.original_submit_allowed(
-        host, material, principal, connection, expected_scope,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
+    let allowed = match https_write {
+      Some(write) => write.current(self, principal, connection, expected_scope)
+      None =>
+        match
+          self.original_submit_allowed(
+            host, material, principal, connection, expected_scope,
+          ) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
     }
     host.journal
     .record_submitted_intent_with_operations(

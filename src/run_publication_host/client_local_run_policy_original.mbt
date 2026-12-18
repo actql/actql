@@ -37,6 +37,15 @@ fn local_run_policy_original_cid(text : String) -> Bool {
 }
 
 ///|
+/// The Run identity has a fixed lifetime. Result availability and deletion
+/// are separate deadlines selected by the original installed profile.
+pub fn client_local_run_definition_until(issued_at : String) -> String? {
+  @values.timestamp_epoch_milliseconds(issued_at).bind(at => {
+    @values.epoch_milliseconds_timestamp(at + 86400000L)
+  })
+}
+
+///|
 fn local_run_policy_original_intervals(
   profile : ClientLocalRunPolicyProfile,
   retention : @publication.PublicationContract,
@@ -45,8 +54,7 @@ fn local_run_policy_original_intervals(
 ) -> Bool {
   guard client_local_run_policy_retention_deadlines(profile, issued_at)
     is Some((available, deletion, extension, metadata)) &&
-    @values.timestamp_epoch_milliseconds(issued_at) is Some(at) &&
-    @values.epoch_milliseconds_timestamp(at + 86400000L) is Some(valid_until) &&
+    client_local_run_definition_until(issued_at) is Some(valid_until) &&
     @publication.publication_contract_name(retention) ==
     "result_retention_policy" &&
     @publication.result_retention_intervals_valid(retention) &&

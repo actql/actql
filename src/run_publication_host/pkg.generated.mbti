@@ -1693,6 +1693,8 @@ pub fn client_local_retained_journal_initialization_interrupted(@execution_autho
 
 pub fn client_local_retained_product_manifest_files(Bytes) -> Result[Array[(String, String)], ClientLocalOriginalCodecIssue]
 
+pub fn client_local_run_definition_until(String) -> String?
+
 pub let client_local_run_explanation_facts_limit : Int32
 
 pub fn client_local_run_explanation_facts_point(String) -> ClientJournalPhysicalKey

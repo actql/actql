@@ -62,12 +62,7 @@ fn open_local_source_authority_test_journal(
 
 ///|
 #cfg(target="js")
-fn open_fixed_account_test_journal(
-  path : String,
-  account : String,
-  crypto : @crypto.Library,
-  root_opening : NativeLocalAdoptionRootOpening,
-) -> (NativeLocalJournalCapture, () -> Unit) {
+fn open_fixed_test_read_resources() -> @arena.InstalledArenaPinnedLocalRead {
   let mib = 1048576L
   let limits = @local.client_local_preparation_initial_limits(
     @local.client_local_resource_policy(),
@@ -82,7 +77,7 @@ fn open_fixed_account_test_journal(
   let (host_limits, journal_limits) = @arena.installed_local_host_journal_limits(
     host_bytes, journal_bytes,
   )
-  let scoped = @arena.open_installed_arena_pinned_local_read(
+  @arena.open_installed_arena_pinned_local_read(
     "a".repeat(40),
     Bytes::make(32, 1),
     {
@@ -99,6 +94,17 @@ fn open_fixed_account_test_journal(
       consumer_execution: read_extent,
     },
   ).unwrap()
+}
+
+///|
+#cfg(target="js")
+fn open_fixed_account_test_journal(
+  path : String,
+  account : String,
+  crypto : @crypto.Library,
+  root_opening : NativeLocalAdoptionRootOpening,
+) -> (NativeLocalJournalCapture, () -> Unit) {
+  let scoped = open_fixed_test_read_resources()
   let (arena_host, read, resources) = scoped.originals().unwrap()
   let adoption = prepare_local_existing_adoption_capture(
     {

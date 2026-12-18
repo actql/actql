@@ -7,6 +7,17 @@ fn NativeLocalRunPolicyBinding::current_in_original_read(
   request : @host.ClientRequestIdentity?,
   new_submission : Bool,
 ) -> Bool {
+  if self.https_write is Some(write) && new_submission {
+    return (
+        request is None ||
+        (
+          request is Some(original) &&
+          @host.client_request_authority_scope_cid(original) == self.scope
+        )
+      ) &&
+      write.current(capture, self.principal, self.connection, self.scope) &&
+      capture.check_current_in_original_read() is Ok(_)
+  }
   capture.with_current_adoption_material_in_original_read((
     host,
     material,
@@ -203,6 +214,29 @@ pub fn NativeLocalJournalCapture::bind_configured_https_read_policy_in_original_
     authority.belongs_to_original_read(self) else {
     return Err(Journal(AuthorizationDenied))
   }
+  self.bind_configured_https_policy_in_original_read(authority)
+}
+
+///|
+/// A checked HTTPS write uses the same admitted profile, retention and Store
+/// as the read path. Its current authority cannot be used for Result access.
+pub fn NativeLocalJournalCapture::bind_configured_https_write_policy_in_original_read(
+  self : Self,
+  write : NativeLocalConfiguredHttpsWrite,
+) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
+  guard write.authority.belongs_to_original_read(self) else {
+    return Err(Journal(AuthorizationDenied))
+  }
+  self
+  .bind_configured_https_policy_in_original_read(write.authority)
+  .map(policy => { ..policy, https_write: Some(write), })
+}
+
+///|
+fn NativeLocalJournalCapture::bind_configured_https_policy_in_original_read(
+  self : Self,
+  authority : NativeLocalPolicyAuthority,
+) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((host, _, operations) => {
     let roles = @host.client_local_product_sdk_settings()
     host
@@ -279,6 +313,11 @@ pub fn NativeLocalJournalCapture::prepare_run_policy_in_original_read(
     if !physical_equal(host, binding.host) {
       return Err(CustodyLost)
     }
+    // The original named write can observe its own submission during
+    // preparation. This predicate cannot be used by a public Run lookup.
+    let current_submission = () => {
+      binding.current_in_original_read(self, Some(request), true)
+    }
     binding
     .prepare_submission_policy_with_operations(
       reference,
@@ -286,8 +325,12 @@ pub fn NativeLocalJournalCapture::prepare_run_policy_in_original_read(
       request,
       observed_at,
       now,
-      () => binding.current_in_original_read(self, Some(request), false),
-      () => binding.current_in_original_read(self, Some(request), true),
+      if binding.https_write is Some(_) {
+        current_submission
+      } else {
+        () => binding.current_in_original_read(self, Some(request), false)
+      },
+      current_submission,
       operations~,
     )
     .map_err(issue => Journal(issue))
@@ -310,7 +353,7 @@ pub fn NativeLocalRunPolicyPreparation::compiled_run_preparation(
     Pending(retention, issued_at) =>
       if @publication.result_retention_interval_state(retention, issued_at)
         is Ok("available") &&
-        @publication.result_retention_available_until(retention) is Ok(until) {
+        @host.client_local_run_definition_until(issued_at) is Some(until) {
         PrepareCompiledRun(retention, issued_at, until)
       } else {
         RetentionUnavailable

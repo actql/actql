@@ -1,0 +1,161 @@
+///|
+#cfg(target="js")
+test "configured HTTPS records a named write only in its authorized original Read" {
+  let (parent, _, _) = product_staging_test_roots()
+  let path = parent + "/configured"
+  let principal = "operator"
+  let connection = "actql-remote-host"
+  let scope = @host.client_configured_host_scope_cid(
+    path,
+    principal,
+    None,
+    None,
+  )
+  let account =
+    #|{"version":"actql-execution-account-config/0.1","account_id":"configured-fixture","entries":[{"entry_id":"write","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["actql-remote-host"]},"resource":{"any_of":["selected-realization"]},"operation":{"any_of":["write"]},"exclusions":[]}]}
+  let account = @utf8.encode(account)
+  let filesystem = @node_filesystem.node_local_filesystem()
+  let resources = open_fixed_test_read_resources()
+  let (host, read, pair) = resources.originals().unwrap()
+  let opening = prepare_native_local_retained_product_opening(
+    path,
+    4096,
+    host,
+    pair,
+    read,
+    epoch_test_crypto(),
+    0L,
+    journal_open=@local_journal.open_configured_https_host_journal,
+    root_primitives=filesystem,
+    shared=true,
+  )
+  let retained = Ref(None)
+  let (journal, _) = opening
+    .open_initial_configured_https_journal(
+      parent,
+      "configured",
+      principal,
+      connection,
+      scope,
+      account,
+      "1970-01-01T00:00:01.000Z",
+      604800000.0,
+      1000,
+      67108864L,
+      67108864L,
+      filesystem.read_effective_account,
+      adoption => retained.val = Some(adoption),
+    )
+    .unwrap()
+  defer {
+    opening.close(sdk_adoption?=retained.val).unwrap()
+    resources.close().unwrap()
+  }
+  let intent = @host.prepare_client_submitted_intent(
+    "{\"kind\":\"program\",\"input\":" +
+    preparation_values_document() +
+    ",\"parameters\":null}",
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  let (write, refused, did_deny_read, did_deny_other, stored, accepted) = journal
+    .with_original_read(_ => {
+      let did_deny_read = journal.admit_configured_https_run_read_in_original_read(
+          principal, account,
+        )
+        is Err(RunReadDenied)
+      let did_deny_other = journal.admit_configured_https_write_in_original_read(
+          principal, account, "another-realization",
+        )
+        is Err(ConfiguredHttpsWriteDecision(@authorization.Deny(_)))
+      let (_, epoch) = journal
+        .issue_configured_https_epoch_in_original_read(
+          principal, account, 1000.0,
+        )
+        .unwrap()
+      let reference = prepare_native_client_submission_reference(epoch, "write").unwrap()
+      let refused = prepare_native_client_submission_reference(epoch, "refused").unwrap()
+      let write = journal
+        .admit_configured_https_write_in_original_read(
+          principal, account, "selected-realization",
+        )
+        .unwrap()
+      let stored = journal.record_submitted_intent_in_original_read(
+        principal,
+        connection,
+        scope,
+        reference,
+        intent,
+        1001.0,
+        https_write=Some(write),
+      )
+      let (_, preparation, request, compiled, _) = submitted_run_test_input(
+        reference,
+        "write",
+        scope~,
+      ) catch {
+        _ => abort("configured HTTPS fixture could not prepare the original")
+      }
+      let binding = journal
+        .bind_configured_https_write_policy_in_original_read(write)
+        .unwrap()
+      let prepared = journal.prepare_run_policy_in_original_read(
+        binding, reference, preparation, request, "1970-01-01T00:00:01.002Z", 1002.0,
+      )
+      guard prepared.map(
+          NativeLocalRunPolicyPreparation::compiled_run_preparation,
+        )
+        is Ok(PrepareCompiledRun(retention, issued_at, valid_until)) else {
+        abort("configured HTTPS write did not prepare the original lifetime")
+      }
+      let definition = @host.issue_client_compiled_run_definition(
+        compiled, "local", "write", issued_at, valid_until,
+      ).unwrap()
+      let accepted = journal.accept_local_compiled_run_in_original_read(
+        binding,
+        reference,
+        preparation,
+        request,
+        compiled,
+        definition,
+        retention,
+        issued_at,
+        () => 1003.0,
+      )
+      (write, refused, did_deny_read, did_deny_other, stored, accepted)
+    })
+    .unwrap()
+  assert_true(did_deny_read)
+  assert_true(did_deny_other)
+  let stored = stored.unwrap()
+  assert_true(native_local_submission_record_phase(stored) is AwaitingAdmission)
+  assert_eq(native_client_submitted_intent_revision(stored), 0L)
+  assert_true(accepted is Ok(AcceptedCompiledRun(_)))
+  let (stale, absent) = journal
+    .with_original_read(_ => {
+      let stale = journal.record_submitted_intent_in_original_read(
+        principal,
+        connection,
+        scope,
+        refused,
+        intent,
+        1004.0,
+        https_write=Some(write),
+      )
+      let absent = journal
+        .with_original_journal_queries((owner, queries) => {
+          Ok(
+            owner.journal.retained_submission(
+              refused,
+              reads=Some(queries.access()),
+            ),
+          )
+        })
+        .unwrap()
+      (stale, absent)
+    })
+    .unwrap()
+  assert_true(stale is Err(Journal(AuthorizationDenied)))
+  assert_true(absent is Ok(None))
+}
