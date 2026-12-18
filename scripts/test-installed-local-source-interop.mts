@@ -415,6 +415,16 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = fals
   assert.notEqual(replayed.pid, observed.pid);
   assert.deepEqual(JSON.parse(replayed.stdout), ref);
   assert.deepEqual(failedOriginal(), original);
+  const cliReplay = cliCall('cli-resubmit-failed', ['run', '--format', 'json', '--json',
+    '--program-file', basename(program), '--submission-ref-file', basename(submission),
+    '--operation-attempt-id', 'replay-failed-acquisition']);
+  assert.notEqual(cliReplay.pid, submitPid);
+  assert.notEqual(cliReplay.pid, replayed.pid);
+  const recovered = JSON.parse(cliReplay.stdout);
+  const originalState = JSON.parse(JSON.parse(original.run).state);
+  assert.equal(recovered.run_id, originalState.run_id);
+  assert.equal(recovered.status, 'failed');
+  assert.deepEqual(failedOriginal(), original);
 }
 
 async function checkDuckDBSources() {
