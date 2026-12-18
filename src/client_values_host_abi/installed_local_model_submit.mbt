@@ -211,31 +211,15 @@ fn InstalledLocalSubmission::original_model_provider(
   prefix : @execution.GeneratedSequence,
   suffix : @execution.GeneratedSequence?,
 ) -> @local_compute.ManagedProvider {
-  let retain_issue = issue => {
-    if self.model.issue is None {
-      self.model.issue = Some(issue)
-    }
-  }
   @installed_host.native_original_managed_model_provider(
     graph,
     bounds,
+    0,
     prefix,
+    suffix,
     () => self.model.work,
-    (work, inputs) => {
-      guard self.model.reads is Some(reads) else {
-        return Err(@infer.InvalidAdvance)
-      }
-      reads
-      .open(0, work, prefix, suffix, inputs)
-      .map_err(issue => {
-        retain_issue(issue)
-        @infer.InvalidAdvance
-      })
-    },
-    active => {
-      self.model.reads is Some(reads) && reads.retain_completed(0, active)
-    },
-    retain_issue,
+    () => self.model.reads,
+    issue => if self.model.issue is None { self.model.issue = Some(issue) },
   )
 }
 

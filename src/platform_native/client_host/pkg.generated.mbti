@@ -324,7 +324,7 @@ pub fn native_model_http_output_policies_match(NativeLocalJournalCapture, Array[
 
 pub fn native_model_plan_quantities(Array[@run_publication_host.ClientInferPlanGraph]) -> @physical_resources.QuantityAmounts?
 
-pub fn native_original_managed_model_provider(@run_publication_host.ClientInferPlanGraph, @client_infer_host.Limits, @execution_relation.GeneratedSequence, () -> NativeClientMockModelWork?, (NativeClientMockModelWork, Array[@local.ManagedProviderInput]) -> Result[@client_infer_host.Execution, @client_infer_host.Issue], (@client_infer_host.Execution) -> Bool, (NativeClientMockModelIssue) -> Unit) -> @local.ManagedProvider
+pub fn native_original_managed_model_provider(@run_publication_host.ClientInferPlanGraph, @client_infer_host.Limits, Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?, () -> NativeClientMockModelWork?, () -> NativeLocalModelReadOwnership?, (NativeClientMockModelIssue) -> Unit, group? : (() -> Array[NativeClientMockModelWork])?) -> @local.ManagedProvider
 
 pub fn native_relation_file_entries_read_raw_bytes(Int32) -> Int64?
 

@@ -10,36 +10,23 @@ fn LocalCommandPreparationOriginal::configured_native_model_provider(
   prefix : @execution.GeneratedSequence,
   suffix : @execution.GeneratedSequence?,
 ) -> @local_compute.ManagedProvider {
-  let retain_issue = issue => self.retain_primary(CommandBusinessModel(issue))
   @local_host.native_original_managed_model_provider(
     graph,
     limits,
+    index,
     prefix,
+    suffix,
     () => business.model_work.get(index),
-    (work, inputs) => {
-      guard business.model_run is Some(model) &&
-        physical_equal(model.owner.graphs()[index], graph) &&
-        (model.requirements is Some(_) || model.owner.has_whole_sources()) else {
-        return Err(@infer.InvalidAdvance)
-      }
-      model.owner
-      .open(
-        index,
-        work,
-        prefix,
-        suffix,
-        inputs,
-        works=Some(business.model_work),
-      )
-      .map_err(issue => {
-        retain_issue(issue)
-        @infer.InvalidAdvance
+    () => {
+      business.model_run.bind(model => {
+        if model.requirements is Some(_) || model.owner.has_whole_sources() {
+          Some(model.owner)
+        } else {
+          None
+        }
       })
     },
-    active => {
-      business.model_run is Some(model) &&
-      model.owner.retain_completed(index, active)
-    },
-    retain_issue,
+    issue => self.retain_primary(CommandBusinessModel(issue)),
+    group=Some(() => business.model_work),
   )
 }

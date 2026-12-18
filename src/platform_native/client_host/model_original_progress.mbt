@@ -126,14 +126,13 @@ fn[Issue] drive_original_model_progress(
 pub fn native_original_managed_model_provider(
   graph : @host.ClientInferPlanGraph,
   limits : @infer.Limits,
+  index : Int32,
   prefix : @execution.GeneratedSequence,
+  suffix : @execution.GeneratedSequence?,
   current_work : () -> NativeClientMockModelWork?,
-  open : (NativeClientMockModelWork, Array[@compute_local.ManagedProviderInput]) -> Result[
-    @infer.Execution,
-    @infer.Issue,
-  ],
-  retain_completed : (@infer.Execution) -> Bool,
+  current_reads : () -> NativeLocalModelReadOwnership?,
   retain_issue : (NativeClientMockModelIssue) -> Unit,
+  group~ : (() -> Array[NativeClientMockModelWork])? = None,
 ) -> @compute_local.ManagedProvider {
   let compute_issue = issue => {
     retain_issue(issue)
@@ -143,13 +142,23 @@ pub fn native_original_managed_model_provider(
     graph.occurrence,
     limits,
     inputs => {
-      guard current_work() is Some(work) else {
+      guard current_work() is Some(work) &&
+        current_reads() is Some(reads) &&
+        reads.graphs.get(index) is Some(original) &&
+        physical_equal(original, graph) else {
         return Err(@infer.InvalidAdvance)
       }
-      open(work, inputs)
+      reads
+      .open(index, work, prefix, suffix, inputs, works=group.map(get => get()))
+      .map_err(issue => {
+        retain_issue(issue)
+        @infer.InvalidAdvance
+      })
     },
     _ => @connector.ComputeUnsupported,
-    retain_completed~,
+    retain_completed=active => {
+      current_reads() is Some(reads) && reads.retain_completed(index, active)
+    },
     allow_cleanup=_ => current_work() is None,
     input_prefix=Some(prefix),
     host_await_io=true,
