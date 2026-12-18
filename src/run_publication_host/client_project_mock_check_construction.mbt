@@ -218,7 +218,7 @@ fn[T] project_check_assembly_inventory(
 // The original lexical preflight observes the completed canonical wire
 // before its actual reader. The member and root widths use upper quantities
 // of this SAME input. No second parser or typed Environment is constructed.
-fn mock_check_wire_geometry(
+fn project_wire_admission_geometry(
   wire : String,
 ) -> @environment.WireAdmissionConstructionGeometry? {
   let limits : @source.ParseLimits = {
@@ -241,7 +241,7 @@ fn mock_check_wire_geometry(
     fields: shape.fields,
     objects: shape.objects,
     arrays: shape.arrays,
-    root_fields: 12,
+    root_fields: shape.fields.min(12),
     max_fields: shape.fields,
     key_utf16_units: shape.quoted_raw_utf16_units,
     max_key_utf16_units: shape.longest_quoted_raw_utf16,
@@ -259,7 +259,7 @@ pub fn mock_project_check_admission_inventory(
   environment : String,
   publication : String,
 ) -> @execution.PreparationRepresentationUnits? {
-  guard mock_check_wire_geometry(environment) is Some(shape) &&
+  guard project_wire_admission_geometry(environment) is Some(shape) &&
     @environment.wire_admission_construction_extent(shape) is Some(checked) &&
     client_project_admission_geometry(publication, 4000000, max_nodes=400000)
     is Some((pbytes, pnodes, _)) &&
@@ -306,7 +306,7 @@ pub fn mock_project_check_retained_inventory(
     Some(_) => task_inventory
     None => @environment.empty_model_tasks_retained_extent(wire)
   }
-  guard mock_check_wire_geometry(body) is Some(shape) &&
+  guard project_wire_admission_geometry(body) is Some(shape) &&
     @environment.wire_admission_retained_extent(shape) is Some(index) &&
     tasks is Some(tasks) else {
     return None

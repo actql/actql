@@ -1,47 +1,9 @@
 ///|
-// The original lexical preflight observes the completed canonical wire
-// before its actual reader. The member and root widths use upper quantities
-// of this SAME input. No second parser or typed Environment is constructed.
-fn project_model_environment_wire_geometry(
-  wire : String,
-) -> @environment.WireAdmissionConstructionGeometry? {
-  let limits : @source.ParseLimits = {
-    max_input_bytes: 4000000,
-    max_nodes: 400000,
-    max_depth: 64,
-  }
-  guard @source.start_json_source_preflight(wire, limits) is Ok(preflight) else {
-    return None
-  }
-  defer @source.cancel_json_source_preflight(preflight)
-  guard @source.advance_json_source_preflight(preflight, wire.length() + 1)
-    is Ok(JsonSourceReady(shape, ..)) else {
-    return None
-  }
-  Some({
-    bytes: shape.input_bytes,
-    nodes: shape.node_upper,
-    depth: shape.depth_upper,
-    fields: shape.fields,
-    objects: shape.objects,
-    arrays: shape.arrays,
-    root_fields: 12,
-    max_fields: shape.fields,
-    key_utf16_units: shape.quoted_raw_utf16_units,
-    max_key_utf16_units: shape.longest_quoted_raw_utf16,
-    members: shape.node_upper,
-    snapshots: shape.node_upper,
-    catalogs: shape.node_upper,
-    manifest_entries: shape.node_upper,
-  })
-}
-
-///|
 /// Quote the original bounded reader for the assembled Project body.
 pub fn client_project_model_environment_read_inventory(
   body : String,
 ) -> @execution.PreparationRepresentationUnits? {
-  guard project_model_environment_wire_geometry(body) is Some(shape) &&
+  guard project_wire_admission_geometry(body) is Some(shape) &&
     @environment.wire_admission_construction_extent(shape) is Some(wire) else {
     return None
   }

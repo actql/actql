@@ -100,3 +100,15 @@ test "Project original geometry admits complete empty declarations past the form
   assert_true(selected.has_connectors_file())
   assert_true(selected.has_model_tasks_file())
 }
+
+///|
+test "Project original geometry funds the two-field Model project before admission" {
+  let wire =
+    #|{"model_tasks":"./model-tasks.json","version":"actql-config/0.1"}
+  let quote = client_project_model_environment_read_inventory(wire).unwrap()
+  assert_true(@execution.preparation_representation_cost(quote) is Some(_))
+  assert_eq(
+    admit_client_project_configuration(wire).unwrap().model_tasks_file(),
+    Some("./model-tasks.json"),
+  )
+}
