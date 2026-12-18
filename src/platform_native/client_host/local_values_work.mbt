@@ -398,7 +398,12 @@ fn prepare_native_client_local_values_work(
   }
   if (original_access, decision_store) is (Some(access), Some(store)) &&
     store.uses_combined_publication() &&
-    !access.install_execution_decision_recorder(run, definition, store) {
+    !access.install_execution_decision_recorder(
+      run,
+      definition,
+      store,
+      resumption=resumed,
+    ) {
     return Err(values_unstarted_failure(run, original_access, Configuration))
   }
   let tasks = @local.open_source_free_local_tasks_guarded(

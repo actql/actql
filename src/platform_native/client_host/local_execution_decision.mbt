@@ -8,7 +8,16 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
   definition : @publication.PublicationContract,
   store : @publication_store.Store,
   source~ : NativeLocalWorkSourceOriginal = SourceFree,
+  resumption~ : NativeResumedValuesStart? = None,
 ) -> Bool {
+  let attempt = match resumption {
+    None => 1
+    Some(start) => {
+      let generation = start.claim.lease.claim.generation
+      guard generation >= 1L && generation < 2147483647L else { return false }
+      1 + generation.to_int()
+    }
+  }
   let original_steps : Ref[Array[Array[@host.ClientAttemptOriginalStep]]?] = Ref(
     None,
   )
@@ -34,8 +43,8 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
             let mut observation = None
             // Match inside SQLite under the same Write fence, without copying
             // the unchanged Run body into the caller's arena again.
-            let unchanged = match observed_run.val {
-              Some((prior, _)) =>
+            let unchanged = match (resumption, observed_run.val) {
+              (None, Some((prior, _))) =>
                 match
                   (operations.matches_row)(
                     "client_runs",
@@ -44,7 +53,7 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
                   Ok(matches) => matches
                   Err(issue) => return Err(Physical(issue))
                 }
-              None => false
+              _ => false
             }
             let parent = if unchanged && observed_run.val is Some((prior, _)) {
               prior
@@ -62,9 +71,20 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
                     Ok(value) => value
                     Err(issue) => return Err(issue)
                   }
+                  // A resumed placement belongs to the existing claim, not
+                  // to a new first-start or to any other checkpoint.
+                  let current_start = match resumption {
+                    None => record.checkpoint is None
+                    Some(start) =>
+                      record.publication_binding == Some(start.binding) &&
+                      start.claim.owns_recorded_model_response(
+                        record,
+                        (start.clock)(),
+                      )
+                  }
                   guard record.physical_start_claimed &&
                     !record.cancellation_requested() &&
-                    record.checkpoint is None &&
+                    current_start &&
                     @publication.publication_contract_identity(
                       record.definition,
                     ) ==
@@ -150,7 +170,7 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
             let wire = match
               @host.client_managed_execution_attempt_wire(
                 task,
-                1,
+                attempt,
                 decision,
                 ids[:],
                 bytes,
