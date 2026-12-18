@@ -347,48 +347,15 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
     }
     @client.Fenced
   }
-  let model = work.original_scheduled_model_driver(
-    step => {
-      work.with_scheduled_model_original_read(
-        operation,
-        () => step().map_err(issue => retain_issue(ModelWork(issue))),
-        issue => retain_issue(StoreOperation(issue)),
-      )
-    },
-    () => Err(@client.Fenced),
-    () => Err(@client.Fenced),
-    () => {
-      work
-      .with_scheduled_model_original_read(
-        operation,
-        () => {
-          let approval = original.approval
-          match
-            work.save_original_model_waiting(
-              accepted,
-              store,
-              connection,
-              approval.authorities,
-              approval.limits,
-              approval.binding,
-            ) {
-            Ok((projection, returned)) => {
-              if returned is Some(issue) {
-                retain_issue(Journal(issue)) |> ignore
-              }
-              Ok(projection.2.wire)
-            }
-            Err(@installed_host.WaitingWrite(issue)) =>
-              Err(retain_issue(ModelWork(issue)))
-            Err(@installed_host.WaitingConfirmation(issue)) =>
-              Err(retain_issue(Journal(issue)))
-          }
-        },
-        issue => retain_issue(StoreOperation(issue)),
-      )
-      .bind(wire => Err(@client.ModelApprovalPending(wire)))
-    },
-    () => (),
+  let model = work.original_model_wait_driver(
+    operation,
+    store,
+    accepted,
+    connection,
+    original.approval,
+    issue => retain_issue(ModelWork(issue)),
+    issue => retain_issue(StoreOperation(issue)),
+    issue => retain_issue(Journal(issue)),
   )
   operation.with_original_business_async(
     async fn() noraise {

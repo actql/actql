@@ -309,39 +309,31 @@ fn LocalCommandBusinessPreparation::drive_original_model_io(
   store : @local_store.Store,
   require_call~ : Bool = false,
 ) -> Unit raise ClientStop {
-  let entered = match work.entered_model_http_call(self.original.runtime) {
-    Ok(value) => value
-    Err(issue) => {
+  let transport_unavailable = "LocalOriginalModelTransportUnavailable"
+  let result = work.drive_native_model_http_step(
+    self.original.runtime,
+    store,
+    issue => {
       self.original.retain_primary(CommandBusinessModel(issue))
-      stop("LocalOriginalModelTransportUnavailable")
-    }
-  }
-  guard entered is Some(call) else {
-    if require_call {
-      stop("LocalOriginalModelTransportUnavailable")
-    }
-    return
-  }
-  match work.drive_http_in_original_read(call) {
-    Ok(false) => return
-    Ok(true) => ()
-    Err(issue) => {
+      transport_unavailable
+    },
+    issue => {
       self.original.retain_primary(CommandBusinessModel(issue))
-      stop("LocalOriginalModelTransportUnavailable")
-    }
-  }
-  let raw = match work.prepare_http_raw_in_original_read(call, store) {
-    Ok(value) => value
-    Err(issue) => {
+      "LocalOriginalModelRawUnavailable"
+    },
+    issue => {
       self.original.retain_primary(CommandBusinessModel(issue))
-      stop("LocalOriginalModelRawUnavailable")
-    }
-  }
-  // The Call already retains this child even after a failed Store scope
-  // return. Neither this step nor later cleanup reacquires it.
-  self.original.require_model_step(
-    work.save_http_raw_in_original_read(call, raw),
+      "LocalOriginalModelExecutionUnavailable"
+    },
+    missing_call=if require_call {
+      Some(() => transport_unavailable)
+    } else {
+      None
+    },
   )
+  if result is Err(message) {
+    stop(message)
+  }
 }
 
 ///|

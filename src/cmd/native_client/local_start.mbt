@@ -611,7 +611,8 @@ async fn local_submission_start(
       ModelValues(model, result_policy_cid, payload_limit) =>
         local_execute_original_publish_model_values(
           business, settings, run, compiled, definition, prepared, request, reference,
-          attempt, owner, operation, publisher, model, result_policy_cid, payload_limit,
+          attempt, owner, operation, publisher, model, record, result_policy_cid,
+          payload_limit,
         )
       ModelFile(model) =>
         local_execute_original_publish_model_file(

@@ -150,40 +150,10 @@ async fn local_run_pure(
         }
       },
       retain: stage => {
-        match stage {
-          BoundPublisher(publisher) =>
-            business.publication_publisher = Some(publisher)
-          ResultContexts(contexts) =>
-            business.publication_results = Some(contexts)
-          BusinessEntered(entered) => business.active = entered
-          RetainedService(service) =>
-            business._retained_publication_service = Some(service)
-          PreparedSave(pending) => business.publication_pending = Some(pending)
-          CommitEntered => {
-            native_timing_begin(4)
-            commit_timed.val = true
-            business.publication_attempted = true
-          }
-          CommitObserved(acknowledgement) =>
-            match acknowledgement {
-              Published(value) => {
-                business.publication_result = Some(value)
-                native_publication_commit_race_barrier()
-              }
-              RecordedIndexOnly(value) =>
-                business.publication_result = Some(value)
-              SaveCancellationConfirmed => {
-                business.publication_attempted = false
-                business.publication_pending = None
-              }
-              SaveCancellationCleanupPending =>
-                business.publication_attempted = false
-              SaveOutcomeUnconfirmed(issue) =>
-                business._retained_publication_commit_failure = Some(issue)
-            }
-          ObservedReceipt(receipt) =>
-            business.run_receipt_original = Some(FreshRunReceipt(receipt))
-        }
+        business.retain_original_values_publication_stage(stage, () => {
+          native_timing_begin(4)
+          commit_timed.val = true
+        })
       },
       finish: (_, saved) => Ok(saved.wire()),
       refuse: issue => {
@@ -387,6 +357,7 @@ async fn local_execute_original_publish_model_values(
   operation : @local_host.NativeLocalStoreOperation,
   publisher : @local_host.NativeLocalPublisherBinding,
   model : LocalCommandModelRun,
+  accepted : @local_host.NativeClientSubmittedIntentRecord,
   result_policy_cid : String,
   payload_limit : Int32,
 ) -> String raise ClientStop {
@@ -408,15 +379,35 @@ async fn local_execute_original_publish_model_values(
     started_at: now,
     committed_at: now,
   }
+  let model_wait_driver = selection.original.configured_model_wait_driver(
+    selection, business, operation, accepted,
+  )
   // The original execution was admitted before epoch/Run admission. Record
   // this attempt before suspending the parent; Err never proves non-entry.
   business.active = true
   operation
   .enter_business_from_original_read()
   .unwrap_or_else(() => stop("LocalBusinessScopeUnavailable"))
-  let work = selection.open_values_work(
-    run, compiled, definition, request, reference,
-  )
+  let work = match
+    selection.open_values_work(
+      run,
+      compiled,
+      definition,
+      request,
+      reference,
+      model_wait_driver~,
+    ) {
+    Ok(value) => value
+    Err(waiting) => {
+      command_preparation_result(
+        operation
+        .return_business_to_original_read()
+        .map_err(issue => CommandStoreOperation(issue)),
+      )
+      business.active = false
+      return waiting
+    }
+  }
   guard business.model_work.get(0) is Some(leader) else {
     stop("LocalOriginalModelUnavailable")
   }
@@ -656,4 +647,42 @@ fn local_finish_original_cancelled_save(
   )
   .unwrap_or_else(() => stop("LocalCancellationNeedsReconciliation"))
   .wire()
+}
+
+///|
+fn LocalCommandBusinessOriginal::retain_original_values_publication_stage(
+  business : Self,
+  stage : @local_host.NativeLocalValuesPublicationStage,
+  commit_timing : () -> Unit,
+) -> Unit {
+  match stage {
+    BoundPublisher(publisher) =>
+      business.publication_publisher = Some(publisher)
+    ResultContexts(contexts) => business.publication_results = Some(contexts)
+    BusinessEntered(entered) => business.active = entered
+    RetainedService(service) =>
+      business._retained_publication_service = Some(service)
+    PreparedSave(pending) => business.publication_pending = Some(pending)
+    CommitEntered => {
+      commit_timing()
+      business.publication_attempted = true
+    }
+    CommitObserved(acknowledgement) =>
+      match acknowledgement {
+        Published(value) => {
+          business.publication_result = Some(value)
+          native_publication_commit_race_barrier()
+        }
+        RecordedIndexOnly(value) => business.publication_result = Some(value)
+        SaveCancellationConfirmed => {
+          business.publication_attempted = false
+          business.publication_pending = None
+        }
+        SaveCancellationCleanupPending => business.publication_attempted = false
+        SaveOutcomeUnconfirmed(issue) =>
+          business._retained_publication_commit_failure = Some(issue)
+      }
+    ObservedReceipt(receipt) =>
+      business.run_receipt_original = Some(FreshRunReceipt(receipt))
+  }
 }

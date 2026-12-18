@@ -294,3 +294,51 @@ fn LocalCommandBusinessPreparation::observe_configured_model_terminal(
     command_preparation_diagnostic.val = RuntimeModelTerminalFailure(verified)
   }
 }
+
+///|
+fn LocalCommandPreparationOriginal::configured_model_wait_driver(
+  self : Self,
+  selection : LocalCommandBusinessPreparation,
+  business : LocalCommandBusinessOriginal,
+  operation : @local_host.NativeLocalStoreOperation,
+  accepted : @local_host.NativeClientSubmittedIntentRecord,
+) -> @local_values.LocalScheduledModelDriver? raise ClientStop {
+  let configuration = selection.configuration
+  guard configuration.model_authorization is Some(authorization) else {
+    return None
+  }
+  guard business.model_work is [work] && business.store is Some(store) else {
+    stop("LocalOriginalModelDecisionUnavailable")
+  }
+  let approval = selection.capture
+    .source_free_model_approval_in_original_read(
+      configuration.settings,
+      authorization,
+      selection.environment,
+    )
+    .unwrap_or_else(() => stop("LocalModelAuthorizationOriginalNotSelected"))
+  if !work.enable_model_waiting() {
+    stop("LocalOriginalModelDecisionUnavailable")
+  }
+  Some(
+    work.original_model_wait_driver(
+      operation,
+      store,
+      accepted,
+      selection.connection,
+      approval,
+      issue => {
+        self.retain_primary(CommandBusinessModel(issue))
+        @local_values.Fenced
+      },
+      issue => {
+        self.retain_primary(CommandStoreOperation(issue))
+        @local_values.Fenced
+      },
+      issue => {
+        self.retain_primary(CommandAdoption(issue))
+        @local_values.Fenced
+      },
+    ),
+  )
+}

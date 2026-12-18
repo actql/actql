@@ -422,6 +422,115 @@ pub fn[Providers, Issue] prepare_native_saved_model_work(
 }
 
 ///|
+pub type NativeOriginalModelHttpRecoveryPlan = NativeSavedModelWorkPreparation[
+  (
+    Array[NativeModelHttpExecution],
+    FixedArray[@host.ClientModelProviderSelection],
+  ),
+]
+
+///|
+pub struct NativeOriginalModelHttpRecovery {
+  plan : NativeOriginalModelHttpRecoveryPlan
+  original : @host.ClientModelResumePreparationOriginal
+}
+
+///|
+/// Prepare the exact saved Work and its current provider binding before either
+/// Local frontend can claim the continuation.
+pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_original_read(
+  self : Self,
+  saved : @host.ClientModelResumePreparationOriginal,
+  selected : NativeLocalCheckpointSelection,
+  result_policy_cid : String,
+  configured : ArrayView[LocalModelHttpInstallationSettings],
+  claimant : String,
+  approval : () -> Result[NativeLocalModelApproval, Issue],
+  compile : () -> Result[
+    (
+      @host.ClientTaskRunMaterials,
+      @host.ClientAuthoringContextPreparation,
+      @host.ClientCompiledRun,
+    ),
+    Issue,
+  ],
+  transport_issue : (NativeClientModelHttpIssue) -> Issue,
+  preparation_issue : (NativeSavedModelWorkIssue) -> Issue,
+) -> Result[
+  NativeOriginalModelResumeSelection[NativeOriginalModelHttpRecovery],
+  Issue,
+] {
+  approval().bind(approved => {
+    prepare_native_saved_model_work(
+      saved,
+      selected,
+      result_policy_cid,
+      compile,
+      graphs => {
+        self
+        .prepare_model_http_recovery_originals_in_original_read(
+          configured,
+          graphs,
+          @host.client_local_model_task_limits(),
+        )
+        .map_err(transport_issue)
+      },
+      preparation_issue,
+    ).map(plan => {
+      compiled: plan.compiled,
+      installed: approved.binding,
+      providers: plan.providers.1,
+      claimant,
+      work: { plan, original: saved, },
+    })
+  })
+}
+
+///|
+/// Attach the acknowledged claim to its selected HTTP and Store originals.
+pub fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+  plan : NativeOriginalModelHttpRecoveryPlan,
+  definition : @publication.PublicationContract,
+  claim : NativeClaimedModelResume,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  clock : () -> String,
+  cooperative~ : NativeModelCooperativeHttp? = None,
+) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue] {
+  guard plan.providers.0 is [execution] else { return Err(ForeignOriginal) }
+  self
+  .admit_saved_model_http_installation_in_original_read(
+    runtime,
+    execution,
+    plan.graph.occurrence,
+    @host.client_local_model_task_limits().bodies,
+    cooperative~,
+  )
+  .map_err(issue => Transport(issue))
+  .bind(installation => {
+    prepare_native_client_resumed_model_http_work(
+      claim,
+      operation,
+      plan.compiled,
+      definition,
+      plan.graph,
+      installation,
+      store,
+      plan.bounds,
+      principal,
+      connection,
+      namespace_id,
+      clock,
+    )
+  })
+}
+
+///|
 /// Reserve the installed Model totals against each exact contract. The
 /// individual attempts still use their own cumulative and per-call guards.
 pub fn native_model_plan_quantities(

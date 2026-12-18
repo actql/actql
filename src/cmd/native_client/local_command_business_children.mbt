@@ -54,7 +54,8 @@ async fn LocalCommandBusinessPreparation::open_values_work(
   definition : @publication.PublicationContract,
   request : @run_host.ClientRequestIdentity,
   reference : @local_host.NativeClientSubmissionReference,
-) -> @local_host.NativeClientValuesWork raise ClientStop {
+  model_wait_driver~ : @local_values.LocalScheduledModelDriver? = None,
+) -> Result[@local_host.NativeClientValuesWork, String] raise ClientStop {
   guard self.original.business is Some(business) &&
     business.operation is Some(operation) &&
     business.values_work is None &&
@@ -71,9 +72,13 @@ async fn LocalCommandBusinessPreparation::open_values_work(
     Some(model) => model.requirements
     None => self.requirements
   }).unwrap_or_else(() => stop("LocalValuesExecutionProfileNotSupported"))
-  let scheduled_model = business.model_run.map(model => {
-    self.configured_model_task_driver(business, model, run, reference)
-  })
+  let scheduled_model = match model_wait_driver {
+    Some(_) => model_wait_driver
+    None =>
+      business.model_run.map(model => {
+        self.configured_model_task_driver(business, model, run, reference)
+      })
+  }
   let installed = run.source_free.unwrap_or_else(() => {
     stop("LocalValuesInstallationRequired")
   })
@@ -101,10 +106,13 @@ async fn LocalCommandBusinessPreparation::open_values_work(
         }
       }),
     ) {
-    Some(Ok(work)) => work
+    Some(Ok(work)) => Ok(work)
     None => stop("LocalValuesExecutionProfileNotSupported")
     Some(Err(failure)) => {
       let issue = @local_host.native_client_values_work_failure_issue(failure)
+      if issue is Execution(ModelApprovalPending(wire)) {
+        return Err(wire)
+      }
       local_values_command_diagnostic(issue)
       local_values_failure_tags(issue, native_timing_amount)
       stop(

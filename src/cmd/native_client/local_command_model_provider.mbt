@@ -4,13 +4,12 @@
 fn LocalCommandPreparationOriginal::configured_native_model_provider(
   self : Self,
   business : LocalCommandBusinessOriginal,
-  selection : LocalCommandModelCompilation,
+  graph : @run_host.ClientInferPlanGraph,
+  limits : @infer.Limits,
   index : Int32,
   prefix : @execution.GeneratedSequence,
   suffix : @execution.GeneratedSequence?,
 ) -> @local_compute.ManagedProvider {
-  let limits = selection.bounds[index]
-  let graph = selection.graphs[index]
   let retain_issue = issue => self.retain_primary(CommandBusinessModel(issue))
   @local_host.native_original_managed_model_provider(
     graph,

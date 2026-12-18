@@ -6,13 +6,13 @@ fn LocalCommandPreparationOriginal::prepare_business_request_capacity(
   self : LocalCommandPreparationOriginal,
   capture : @local_host.NativeLocalJournalCapture,
   input : LocalCommandBusinessInput,
+  saved_model~ : Bool = false,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   guard self.host is Some(host) &&
     self.journal is Some(journal) &&
     physical_equal(journal, capture) &&
     self.journal_read_open &&
     self.business is Some(business) &&
-    business.profile.kind == SourceFreeCompute &&
     business.selected_profile is None &&
     business.domain is None &&
     business.execution is None &&
@@ -26,6 +26,11 @@ fn LocalCommandPreparationOriginal::prepare_business_request_capacity(
   let maximum = business.profile.limits
   // This is the pre-existing installer ceiling, not inferred Program demand.
   // The SAME Request reservation grows within it before each constructor.
+  let selected_profile = match (saved_model, business.profile.kind) {
+    (false, SourceFreeCompute) => business.profile
+    (true, SavedEffectApply) => { ..business.profile, kind: SourceFreeCompute, }
+    _ => return Err(CommandUnavailable)
+  }
   let selected = maximum
   business.request_input = Some(input)
   if selected.retained_bytes > 9223372036854775807L - selected.execution_bytes {
@@ -50,7 +55,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request_capacity(
     return Err(CommandUnavailable)
   }
   // Select the immutable facility before any physical attempt.
-  business.selected_profile = Some(business.profile)
+  business.selected_profile = Some(selected_profile)
   native_timing_amount(53, maximum.retained_bytes)
   native_timing_amount(54, maximum.execution_bytes)
   native_timing_amount(55, selected.retained_bytes)

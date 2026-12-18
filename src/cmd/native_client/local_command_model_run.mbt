@@ -45,7 +45,12 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
   let component_factory = if count == 1 {
     Some((_, prefix, suffix) => {
       self.original.configured_native_model_provider(
-        business, model, 0, prefix, suffix,
+        business,
+        model.graphs[0],
+        model.bounds[0],
+        0,
+        prefix,
+        suffix,
       )
     })
   } else {
@@ -54,7 +59,12 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
   let components_factory = if count > 1 {
     Some((index, _, prefix, suffix) => {
       self.original.configured_native_model_provider(
-        business, model, index, prefix, suffix,
+        business,
+        model.graphs[index],
+        model.bounds[index],
+        index,
+        prefix,
+        suffix,
       )
     })
   } else {

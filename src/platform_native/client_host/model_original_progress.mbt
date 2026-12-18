@@ -336,6 +336,96 @@ pub fn[T, Issue] NativeClientMockModelWork::with_scheduled_model_original_read(
 }
 
 ///|
+/// Convert the resumed Model's original step, bounded settlement, and physical
+/// wait into the same scheduler driver. Only the physical wait is supplied by
+/// the installed runtime.
+pub fn NativeClientMockModelWork::original_model_resume_driver(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  limits : @model.ModelCaptureExportLimits,
+  wait : () -> Result[
+    @local.LocalScheduledModelStep,
+    @local.LocalValuesExecutionIssue,
+  ],
+  model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
+  operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
+) -> @local.LocalScheduledModelDriver {
+  self.original_scheduled_model_driver(
+    step => {
+      self.with_scheduled_model_original_read(
+        operation,
+        () => step().map_err(model_issue),
+        operation_issue,
+      )
+    },
+    () => {
+      self.with_scheduled_model_original_read(
+        operation,
+        () => {
+          self.settle_original_model_step(
+            store,
+            limits,
+            step => {
+              operation
+              .enter_business_from_original_read()
+              .map_err(operation_issue)
+              .bind(_ => {
+                operation.finish_original_business(step(), operation_issue)
+              })
+            },
+            model_issue,
+            model_issue,
+          )
+        },
+        operation_issue,
+      )
+    },
+    wait,
+    () => Err(@local.Fenced),
+    () => (),
+  )
+}
+
+///|
+/// Advance the selected native HTTP use and preserve its original raw receipt.
+pub fn[Issue] NativeClientMockModelWork::drive_native_model_http_step(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime?,
+  store : @publication_store.Store,
+  transport_issue : (NativeClientMockModelIssue) -> Issue,
+  raw_issue : (NativeClientMockModelIssue) -> Issue,
+  save_issue : (NativeClientMockModelIssue) -> Issue,
+  missing_call~ : (() -> Issue)? = None,
+) -> Result[Unit, Issue] {
+  self
+  .entered_model_http_call(runtime)
+  .map_err(transport_issue)
+  .bind(entered => {
+    guard entered is Some(call) else {
+      return match missing_call {
+        Some(issue) => Err(issue())
+        None => Ok(())
+      }
+    }
+    self
+    .drive_http_in_original_read(call)
+    .map_err(transport_issue)
+    .bind(finished => {
+      if !finished {
+        return Ok(())
+      }
+      self
+      .prepare_http_raw_in_original_read(call, store)
+      .map_err(raw_issue)
+      .bind(raw => {
+        self.save_http_raw_in_original_read(call, raw).map_err(save_issue)
+      })
+    })
+  })
+}
+
+///|
 /// The original Model policy projects transport configuration for this use.
 /// It does not give the receiver permission to open the credential.
 pub(all) struct NativeModelCooperativeHttpPolicy {

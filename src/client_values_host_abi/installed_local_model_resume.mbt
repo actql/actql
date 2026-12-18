@@ -493,18 +493,7 @@ fn[Providers] InstalledLocalModelResumeOriginal::adopt_managed_model(
 }
 
 ///|
-type InstalledLocalSavedModelPlan = @installed_host.NativeSavedModelWorkPreparation[
-  (
-    Array[@installed_host.NativeModelHttpExecution],
-    FixedArray[@host.ClientModelProviderSelection],
-  ),
-]
-
-///|
-priv struct InstalledLocalModelResumeWorkPlan {
-  plan : InstalledLocalSavedModelPlan
-  original : @host.ClientModelResumePreparationOriginal
-}
+type InstalledLocalSavedModelPlan = @installed_host.NativeOriginalModelHttpRecoveryPlan
 
 ///|
 // Answered and cold targets borrow the same adopted Provider and approval.
@@ -560,46 +549,28 @@ fn InstalledLocalSdkLease::handoff_registered_original_model(
     selected,
     clock,
     (original, saved) => {
-      journal
-      .adopted_sdk_model_recovery_approval_in_original_read()
-      .map_err(issue => ModelApproval(issue))
-      .bind(approval => {
-        @installed_host.prepare_native_saved_model_work(
-          saved,
-          selected,
-          result_policy,
-          () => original.compile(selected, saved),
-          graphs => {
-            journal
-            .prepare_model_http_recovery_originals_in_original_read(
-              configured,
-              graphs,
-              @host.client_local_model_task_limits(),
-            )
-            .map_err(issue => ModelWork(Transport(issue)))
-          },
-          issue => {
-            match issue {
-              SavedModelRequest(cause) => Reference(cause)
-              SavedModelBounds(cause) => ModelWork(Model(cause))
-              SavedModelResultPolicyChanged | SavedModelGraphUnavailable =>
-                Configuration
-            }
-          },
-        ).map(plan => {
-          let work : InstalledLocalModelResumeWorkPlan = {
-            plan,
-            original: saved,
+      journal.prepare_registered_model_resume_in_original_read(
+        saved,
+        selected,
+        result_policy,
+        configured,
+        claimant,
+        () => {
+          journal
+          .adopted_sdk_model_recovery_approval_in_original_read()
+          .map_err(issue => ModelApproval(issue))
+        },
+        () => original.compile(selected, saved),
+        issue => ModelWork(Transport(issue)),
+        issue => {
+          match issue {
+            SavedModelRequest(cause) => Reference(cause)
+            SavedModelBounds(cause) => ModelWork(Model(cause))
+            SavedModelResultPolicyChanged | SavedModelGraphUnavailable =>
+              Configuration
           }
-          {
-            compiled: plan.compiled,
-            installed: approval.binding,
-            providers: plan.providers.1,
-            claimant,
-            work,
-          }
-        })
-      })
+        },
+      )
     },
     (host, original, retained, claim) => {
       let plan = retained.plan
@@ -675,36 +646,25 @@ fn InstalledLocalSdkLease::attach_retained_original_model_work(
   InstalledLocalSubmissionIssue,
 ] {
   guard self.original.runtime is Some(runtime) &&
-    self.original.journal is Some(journal) &&
-    plan.providers.0 is [execution] else {
+    self.original.journal is Some(journal) else {
     return Err(Configuration)
   }
   let (principal, connection) = original.policy.subjects()
   journal
-  .admit_saved_model_http_installation_in_original_read(
+  .attach_original_model_http_resume_in_original_read(
     runtime,
-    execution,
-    plan.graph.occurrence,
-    @host.client_local_model_task_limits().bodies,
+    plan,
+    definition,
+    claim,
+    original.operation,
+    original.store,
+    principal,
+    connection,
+    original.installation.namespace_id,
+    clock,
     cooperative=self.original.model_http,
   )
-  .map_err(issue => ModelWork(Transport(issue)))
-  .bind(installation => {
-    @installed_host.prepare_native_client_resumed_model_http_work(
-      claim,
-      original.operation,
-      plan.compiled,
-      definition,
-      plan.graph,
-      installation,
-      original.store,
-      plan.bounds,
-      principal,
-      connection,
-      original.installation.namespace_id,
-      clock,
-    ).map_err(issue => ModelWork(issue))
-  })
+  .map_err(issue => ModelWork(issue))
 }
 
 ///|
@@ -729,41 +689,15 @@ async fn InstalledLocalSdkLease::drive_retained_original_model_work(
     @client.Fenced
   }
   let operation_issue = _ => @client.Fenced
-  let model = work.original_scheduled_model_driver(
-    step => {
-      work.with_scheduled_model_original_read(
-        operation,
-        () => step().map_err(model_issue),
-        operation_issue,
-      )
-    },
-    () => {
-      work.with_scheduled_model_original_read(
-        operation,
-        () => {
-          work.settle_original_model_step(
-            store,
-            reads.settlement_limits,
-            step => {
-              operation
-              .enter_business_from_original_read()
-              .map_err(operation_issue)
-              .bind(_ => {
-                operation.finish_original_business(step(), operation_issue)
-              })
-            },
-            model_issue,
-            model_issue,
-          )
-        },
-        operation_issue,
-      )
-    },
+  let model = work.original_model_resume_driver(
+    operation,
+    store,
+    reads.settlement_limits,
     () => {
       work.wait_cooperative_model_http(operation, model_issue, operation_issue)
     },
-    () => Err(@client.Fenced),
-    () => (),
+    model_issue,
+    operation_issue,
   )
   self.drive_original_model_resume_work(submission, model, now, yield_turn)
 }

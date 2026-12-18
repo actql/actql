@@ -966,6 +966,9 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
       }
     })
   }
+  let model_resume : Ref[@local_host.NativeLocalCheckpointSelection?] = Ref(
+    None,
+  )
   let raw_return : Ref[LocalCommandPreparationRawReturn?]? = if operation ==
     "lookup-preparation-raw" {
     Some(Ref(None))
@@ -1135,18 +1138,12 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
             )
           }
         } else if operation == "approve" || operation == "reject" {
-          local_checkpoint_answer_by_id(
-            host,
-            settings,
-            crypto,
-            operation,
-            child,
-            capture=Some(capture),
-            prepared=Some((self, configuration)),
+          self.answer_checkpoint_by_id_in_original_read(
+            capture, configuration, operation, child, model_resume,
           )
         } else if operation == "reconcile" {
           self.reconcile_saved_file_by_ref(
-            capture, configuration, input_root, child,
+            capture, configuration, input_root, child, model_resume,
           )
         } else {
           let runtime = self.runtime.unwrap()
@@ -1213,6 +1210,12 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     }
     pending.val = None
     self.finish_preparation_raw_return(original)
+  }
+  if model_resume.val is Some(selected) {
+    command_preparation_result(self.close_run_observation())
+    return self.resume_original_model(
+      configuration, selected, input_root, operation, child,
+    )
   }
   reply
 }

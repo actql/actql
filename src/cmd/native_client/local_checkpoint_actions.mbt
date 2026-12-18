@@ -19,71 +19,127 @@ fn local_checkpoint_action_selected(
 ///|
 // The exact public selector reaches only the original Host-owned Checkpoint.
 // No caller-supplied body, resolution ID, key, Boolean or signature is accepted.
-fn local_checkpoint_answer_by_id(
-  host : @local_host.NativeLocalHostConnection,
-  settings : LocalHostSettings,
-  crypto : @local_crypto.Library,
+fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+  configuration : LocalCommandConfiguration,
   operation : String,
   child : @argparse.Matches,
-  capture~ : @local_host.NativeLocalJournalCapture? = None,
-  prepared~ : (LocalCommandPreparationOriginal, LocalCommandConfiguration)? = None,
+  model_resume : Ref[@local_host.NativeLocalCheckpointSelection?],
 ) -> String raise ClientStop {
-  if operation != "approve" && operation != "reject" {
-    stop("InvalidCheckpointAction")
-  }
-  // A named signer never falls back to the initialized machine key. Both
-  // plain approve and --wait execute the SAME backed saved continuation;
-  // no asynchronous replacement Run or Model re-execution is introduced.
-  if optional(child, "signer") is Some(_) {
-    stop("LocalConfiguredCheckpointSignerUnavailable")
-  }
   if operation != "approve" && child.flags.get("wait").unwrap_or(false) {
     stop("LocalCheckpointContinuationUnavailable")
   }
+  let settings = configuration.settings
   let id = required(child, "checkpoint-id")
-  let lookup = match capture {
-    Some(original) => {
-      guard original.original_host() is Some(actual) &&
-        physical_equal(actual, host) else {
-        stop("LocalCheckpointReadUnavailable")
-      }
-      local_host_result(
-        original.lookup_original_checkpoint_by_id_in_original_read(
-          settings.principal,
-          settings.connection,
-          id,
-          @env.now().to_double(),
-        ),
-      )
-    }
-    None =>
-      host.lookup_original_checkpoint_by_id(
-        crypto,
-        settings.principal,
-        settings.connection,
-        id,
-        @env.now().to_double(),
-      )
-  }
+  let lookup = local_host_result(
+    capture.lookup_original_checkpoint_by_id_in_original_read(
+      settings.principal,
+      settings.connection,
+      id,
+      @env.now().to_double(),
+    ),
+  )
   let selected = match lookup {
     Ok(Some(value)) => value
     Ok(None) => stop("LocalOriginalCheckpointUnavailable")
     Err(_) => stop("LocalCheckpointReadUnavailable")
   }
-  if selected.checkpoint_id() != id {
-    stop("LocalOriginalCheckpointUnavailable")
+  let signer = optional(child, "signer")
+  if selected.checkpoint_kind() == @checkpoint.ModelInvocation {
+    return self.answer_model_checkpoint_in_original_read(
+      capture,
+      configuration,
+      selected,
+      signer,
+      operation == "approve",
+      model_resume,
+    )
   }
-  guard capture is Some(original) &&
-    prepared is Some((preparation, configuration)) else {
-    stop("LocalCheckpointReadUnavailable")
+  if signer is Some(_) {
+    stop("LocalConfiguredCheckpointSignerUnavailable")
   }
-  preparation.restore_checkpoint_review(
-    original,
+  self.restore_checkpoint_review(
+    capture,
     configuration,
     selected,
     bind_project_writes=operation == "approve",
   )
-  preparation.resolve_checkpoint_review(original, configuration, operation)
+  self.resolve_checkpoint_review(capture, configuration, operation)
+}
+
+///|
+fn LocalCommandPreparationOriginal::answer_model_checkpoint_in_original_read(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+  configuration : LocalCommandConfiguration,
+  selected : @local_host.NativeLocalCheckpointSelection,
+  signer : String?,
+  approve : Bool,
+  model_resume : Ref[@local_host.NativeLocalCheckpointSelection?],
+) -> String raise ClientStop {
+  guard configuration.model_authorization is Some(authorization) &&
+    self.run_observation is Some(observation) &&
+    self.host is Some(host) &&
+    self.pair is Some(pair) else {
+    stop("LocalModelAuthorizationOriginalNotSelected")
+  }
+  let (run, managed) = local_original_model_store_selection(
+    capture, configuration,
+  )
+  let library = host
+    .borrow_local_host_sqlite(pair)
+    .unwrap_or_else(() => stop("LocalCheckpointReadUnavailable"))
+  let store = self.open_run_observation_store(library, managed, run)
+  let settings = configuration.settings
+  let answered = observation.operation.with_original_checkpoint_read(
+    _ => {
+      capture
+      .answer_registered_model_checkpoint(
+        selected,
+        authorization,
+        settings.principal,
+        settings.connection,
+        run.namespace_id,
+        store,
+        signer,
+        approve,
+      )
+      .map_err(issue => {
+        match issue {
+          @local_host.RegisteredModelAnswerOriginal(original)
+          | @local_host.RegisteredModelAnswerCommitUnconfirmed(original) =>
+            self.retain_primary(CommandAdoption(original))
+          _ => ()
+        }
+        "LocalCheckpointResolutionUnavailable"
+      })
+    },
+    _ => "LocalCheckpointReadUnavailable",
+    issue => {
+      self.retain_primary(CommandStoreOperation(issue))
+      "LocalCheckpointReadReturnUnavailable"
+    },
+  )
+  let answer = match answered {
+    Ok(value) => value
+    Err(message) => stop(message)
+  }
+  let (_, continuation) = local_host_result(
+    selected.project_configured_answer(answer),
+  )
+  model_resume.val = continuation
+  if continuation is Some(_) {
+    return ""
+  }
+  match answer {
+    @run_host.CommittedCheckpointAnswer(decision) => decision.state.wire
+    @run_host.DuplicateCheckpointAnswer(_, _, _, _, _, _) =>
+      stop("LocalCheckpointAlreadyAnswered")
+    @run_host.ConflictingCheckpointAnswer =>
+      stop("LocalCheckpointAnswerConflict")
+    @run_host.ExpiredCheckpointAnswer => stop("LocalCheckpointExpired")
+  }
 }
 
 ///|
@@ -95,6 +151,7 @@ fn LocalCommandPreparationOriginal::reconcile_saved_file_by_ref(
   configuration : LocalCommandConfiguration,
   input_root : String,
   child : @argparse.Matches,
+  model_resume : Ref[@local_host.NativeLocalCheckpointSelection?],
 ) -> String raise ClientStop {
   let reference = json_file(input_root, required(child, "ref-file"), 4096L)
   guard wire_run_ref_shape(reference) &&
@@ -128,6 +185,10 @@ fn LocalCommandPreparationOriginal::reconcile_saved_file_by_ref(
       @env.now().to_double(),
     ),
   )
+  if selected.checkpoint_kind() == @checkpoint.ModelInvocation {
+    model_resume.val = Some(selected)
+    return ""
+  }
   guard selected.checkpoint_kind() == @checkpoint.EffectSet else {
     stop(local_host_issue(Journal(ForeignRun)))
   }
