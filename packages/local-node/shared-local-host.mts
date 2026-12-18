@@ -103,6 +103,10 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
     artifact, directory, homedir(), selected._0, io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeLocalJournal),
     'LocalHostOpeningUnavailable');
   try {
+    if (!host.clientInstallLocalModelHttp(original, async (...args) => {
+      const transport: ModelHttp = await import(modelHttp.href);
+      return transport.prepareInstalledModelHttp(...args);
+    })) throw new ClientError('LocalHostOpeningUnavailable');
     if (host.clientInstalledLocalRegisteredSdkSelected(selected._0)) {
       const loader: RegisteredSdk = await import(registeredSdk.href);
       const registrations = Object.getOwnPropertyDescriptor(options.installation!, 'modelSdkRegistrations')!.value;
@@ -124,10 +128,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
             });
           } catch {return undefined;}
         })) throw new ClientError('LocalHostOpeningUnavailable');
-    } else if (!host.clientInstallLocalModelHttp(original, async (...args) => {
-      const transport: ModelHttp = await import(modelHttp.href);
-      return transport.prepareInstalledModelHttp(...args);
-    })) throw new ClientError('LocalHostOpeningUnavailable');
+    }
   } catch (error) {
     requireHostReply(host.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
     throw error;
