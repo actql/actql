@@ -595,6 +595,8 @@ pub fn client_cancellation_observation_fields(@json.Json, @json.Json, String, Cl
 
 pub fn client_cancellation_pending_effect_target(ClientLocalSavedRunOriginal, ClientRunCancellationAction) -> (String, String, String, String)?
 
+pub fn client_cancellation_references(ClientCancellationIdentity) -> (@json.Json, @json.Json)
+
 pub fn[E] client_cancellation_rejection_wire(ClientCancellationIdentity, String, ClientCancellationJournalOperationIssue[E]) -> String?
 
 pub fn client_cancellation_unknown_lookup_wire(String, String, String, String, Int32) -> String

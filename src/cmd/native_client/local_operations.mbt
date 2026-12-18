@@ -210,183 +210,6 @@ fn local_require_same_run_reference(
 }
 
 ///|
-priv struct LocalCancellationSelection {
-  request : @run_host.ClientRequestIdentity
-  submission : @local_host.NativeClientSubmissionReference
-  reference : Json
-  cancel_ref : Json
-  scope : String
-  namespace_id : String
-  cancel_id : String
-  revision : Int32
-}
-
-///|
-// This is Host glue around the original admission and cancellation Owner.
-// A selection is neither a new execution nor an authorization capability.
-fn local_cancellation_selection(
-  host : @local_host.NativeLocalHostConnection,
-  settings : LocalHostSettings,
-  crypto : @local_crypto.Library,
-  input_root : String,
-  child : @argparse.Matches,
-  capture~ : @local_host.NativeLocalJournalCapture? = None,
-) -> LocalCancellationSelection raise ClientStop {
-  let scope = local_host_result(
-    match capture {
-      None =>
-        host.authority_scope_cid(
-          settings.principal,
-          settings.connection,
-          crypto,
-        )
-      Some(original) =>
-        original.authority_scope_cid_in_original_read(
-          settings.principal,
-          settings.connection,
-        )
-    },
-  )
-  let current = () => {
-    local_run_operation_allowed(
-      host,
-      settings,
-      crypto,
-      scope,
-      "cancel",
-      capture~,
-    )
-  }
-  if !current() {
-    stop("LocalCancellationAuthorizationDenied")
-  }
-  let selected = local_original_run_selection(
-    host,
-    input_root,
-    child,
-    scope,
-    current,
-    capture~,
-    selected_settings=Some(settings),
-  )
-  guard selected.reference is Object(original) else {
-    stop("LocalOriginalRunUnavailable")
-  }
-  let cancel_id = required(child, "cancel-id")
-  let revision = cancellation_revision(required(child, "expected-revision"))
-  let cancel_fields : Map[String, Json] = Map([])
-  for key, value in original {
-    cancel_fields[key] = value
-  }
-  cancel_fields["cancelId"] = Json::string(cancel_id)
-  cancel_fields["expectedRevision"] = Json::number(revision.to_double())
-  let cancel_ref = Json::object(cancel_fields)
-  if !wire_cancellation_ref_shape(cancel_ref) {
-    stop("InvalidCancellationRef")
-  }
-  {
-    request: selected.request,
-    submission: selected.submission,
-    reference: selected.reference,
-    cancel_ref,
-    scope,
-    namespace_id: selected.namespace_id,
-    cancel_id,
-    revision,
-  }
-}
-
-///|
-fn local_cancellation_record_fields(
-  selection : LocalCancellationSelection,
-  kind : String,
-  observed : @local_host.NativeClientCancellationRecord?,
-) -> Map[String, Json] {
-  @run_host.client_cancellation_observation_fields(
-    selection.reference,
-    selection.cancel_ref,
-    kind,
-    observed,
-  )
-}
-
-///|
-// Lookup observes only original operation custody. It never opens the Store,
-// sends cancellation, refreshes the control revision or replays any Provider.
-fn local_cancellation_lookup(
-  host : @local_host.NativeLocalHostConnection,
-  settings : LocalHostSettings,
-  crypto : @local_crypto.Library,
-  input_root : String,
-  child : @argparse.Matches,
-  capture~ : @local_host.NativeLocalJournalCapture? = None,
-) -> String raise ClientStop {
-  let selected = local_cancellation_selection(
-    host,
-    settings,
-    crypto,
-    input_root,
-    child,
-    capture~,
-  )
-  let current = () => {
-    local_run_operation_allowed(
-      host,
-      settings,
-      crypto,
-      selected.scope,
-      "cancel",
-      capture~,
-    )
-  }
-  let result = match capture {
-    Some(original) =>
-      match
-        original.lookup_cancellation_in_original_read(
-          settings.principal,
-          settings.connection,
-          selected.scope,
-          selected.request,
-          selected.namespace_id,
-          selected.cancel_id,
-          selected.revision,
-        ) {
-        Ok(value) => Ok(value)
-        Err(@local_host.Journal(issue)) => Err(issue)
-        Err(_) => stop("LocalCancellationLookupUnavailable")
-      }
-    None => {
-      let journal = local_host_result(host.run_journal())
-      journal.lookup_cancellation(
-        selected.request,
-        selected.namespace_id,
-        selected.cancel_id,
-        selected.revision,
-        current,
-      )
-    }
-  }
-  let observed = match result {
-    Ok(UnresolvedCancellationHistory) => None
-    Ok(OriginalCancellation(value)) => Some(value)
-    Err(CancellationOperation(_)) => stop("LocalCancellationIntentConflict")
-    Err(AuthorizationDenied) => stop("LocalCancellationAuthorizationDenied")
-    _ => stop("LocalCancellationLookupUnavailable")
-  }
-  if capture is None && !current() {
-    stop("LocalCancellationAuthorizationDenied")
-  }
-  encode_request_json(
-    Json::object(
-      local_cancellation_record_fields(
-        selected, "local_cancellation_lookup", observed,
-      ),
-    ),
-    4096,
-  )
-}
-
-///|
 fn local_cancellation_unknown(reference : String) -> String {
   "LocalCancellationUnknown cancel-ref=" +
   reference +
@@ -394,57 +217,16 @@ fn local_cancellation_unknown(reference : String) -> String {
 }
 
 ///|
-// Open the original Store descriptors and use its adopted Journal only.
-// Missing formats or a changed installation cannot initialize state.
-fn local_cancellation_operation(
+// Open the selected CLI Store with the existing original root receiver.
+fn LocalCommandPreparationOriginal::open_cancellation_store(
+  owner : Self,
   host : @local_host.NativeLocalHostConnection,
-  settings : LocalHostSettings,
-  crypto : @local_crypto.Library,
-  input_root : String,
-  child : @argparse.Matches,
-  prepared~ : (
-    LocalCommandPreparationOriginal,
-    LocalCommandConfiguration,
-    @local_host.NativeLocalJournalCapture,
-  ),
-) -> String raise ClientStop {
-  let (owner, configuration, original) = prepared
-  let capture = Some(original)
-  let selected = local_cancellation_selection(
-    host,
-    settings,
-    crypto,
-    input_root,
-    child,
-    capture~,
-  )
-  let invocation = Json::object(
-    Map([
-      ("operation", Json::string("cancel")),
-      ("attemptId", Json::string(required(child, "operation-attempt-id"))),
-    ]),
-  )
-  if !wire_operation_attempt_ref_shape(invocation) {
-    stop("InvalidOperationAttemptReference")
-  }
-  let current = () => {
-    local_run_operation_allowed(
-      host,
-      settings,
-      crypto,
-      selected.scope,
-      "cancel",
-      capture~,
-    )
-  }
-  if !current() {
-    stop("LocalCancellationAuthorizationDenied")
-  }
+  original : @local_host.NativeLocalJournalCapture,
+  configuration : LocalCommandConfiguration,
+  namespace_id : String,
+) -> (String, Int64) raise ClientStop {
   let (run, managed) = owner.select_captured_reference_store(
-    host,
-    original,
-    configuration,
-    selected.namespace_id,
+    host, original, configuration, namespace_id,
   )
   guard owner.run_observation is Some(observation) &&
     !observation.attempted &&
@@ -483,60 +265,143 @@ fn local_cancellation_operation(
     is Ok(_) else {
     stop("LocalOriginalStoreUnavailable")
   }
-  let reply = {
-    let publication = local_host_result(
-      original.combined_cancellation_publication(
-        selected.submission,
-        run.store_authority_cid,
-        selected.namespace_id,
-        run.store_record_bytes,
-      ),
-    )
-    // Keep the exact submitted operation key before the transaction. If its
-    // outcome or a later close is lost, recovery observes this same key only.
-    let reference_wire = encode_request_json(selected.cancel_ref, 4096)
-    command_preparation_result(
-      owner.retain_cancellation_recovery(original, reference_wire),
-    )
-    let result = match
-      original.cancel_operation_in_original_read(
-        settings.principal,
-        settings.connection,
-        selected.scope,
-        selected.request,
-        selected.namespace_id,
-        selected.cancel_id,
-        selected.revision,
-        publication,
-      ) {
-      Ok(value) => Ok(value)
-      Err(@local_host.Journal(issue)) => Err(issue)
-      Err(_) => stop("LocalCancellationRecordUnconfirmed")
-    }
-    let recorded = match result {
-      Ok(value) => value
-      Err(CancellationOperation(RevisionConflict)) =>
-        stop("LocalCancellationControlRevisionConflict")
-      Err(CancellationOperation(ChangedIntent)) | Err(ChangedIntent) =>
-        stop("LocalCancellationIntentConflict")
-      Err(AuthorizationDenied) => stop("LocalCancellationAuthorizationDenied")
-      _ => stop("LocalCancellationRecordUnconfirmed")
-    }
-    if !current() {
-      stop("LocalCancellationAuthorizationDenied")
-    }
-    let fields = local_cancellation_record_fields(
-      selected,
-      "local_cancellation_operation",
-      Some(recorded),
-    )
-    // Correlation only: the original-operation record is durable. This field
-    // does not claim an independent durable invocation refusal certificate.
-    fields["invocationRef"] = invocation
-    encode_request_json(Json::object(fields), 4096)
+  (run.store_authority_cid, run.store_record_bytes)
+}
+
+///|
+fn local_cancellation_operation(
+  owner : LocalCommandPreparationOriginal,
+  host : @local_host.NativeLocalHostConnection,
+  settings : LocalHostSettings,
+  crypto : @local_crypto.Library,
+  input_root : String,
+  child : @argparse.Matches,
+  configuration : LocalCommandConfiguration,
+  original : @local_host.NativeLocalJournalCapture,
+  record : Bool,
+) -> String raise ClientStop {
+  let submission = @local_host.admit_native_client_submission_reference(
+    text_file(input_root, required(child, "submission-ref-file"), 4096L),
+  ).unwrap_or_else(() => stop("InvalidSubmissionRef"))
+  let supplied = json_file(input_root, required(child, "ref-file"), 4096L)
+  guard wire_run_ref_shape(supplied) && supplied is Object(fields) else {
+    stop("LocalOriginalRunReferenceMismatch")
   }
-  if !current() {
-    stop("LocalCancellationAuthorizationDenied")
+  let scope = local_host_result(
+    original.authority_scope_cid_in_original_read(
+      settings.principal,
+      settings.connection,
+    ),
+  )
+  if json_text(fields, "authorityScopeCid") != Some(scope) {
+    stop("LocalOriginalRunReferenceMismatch")
   }
-  reply
+  let attempt_id = if record {
+    Some(required(child, "operation-attempt-id"))
+  } else {
+    None
+  }
+  let request : @local_host.NativeRetainedCancellationRequest = {
+    namespace_id: json_text(fields, "namespaceId").unwrap(),
+    scope,
+    definition_cid: json_text(fields, "runDefinitionCid").unwrap(),
+    cancel_id: required(child, "cancel-id"),
+    expected_revision: cancellation_revision(
+      required(child, "expected-revision"),
+    ),
+    attempt_id,
+  }
+  let result = original.retained_cancellation_in_original_read(
+    (settings.principal, settings.connection),
+    SubmittedCancellationRun(submission, @env.now().to_double()),
+    request,
+    () => {
+      Ok(
+        owner.open_cancellation_store(
+          host,
+          original,
+          configuration,
+          request.namespace_id,
+        ),
+      ) catch {
+        ClientStop(message) => Err(message)
+      }
+    },
+    identity => {
+      let (_, reference) = @run_host.client_cancellation_references(identity)
+      try {
+        let wire = encode_request_json(reference, 4096)
+        command_preparation_result(
+          owner.retain_cancellation_recovery(original, wire),
+        )
+        Ok(())
+      } catch {
+        ClientStop(message) => Err(message)
+      }
+    },
+    (identity, observed) => {
+      let observed = match observed {
+        Ok(UnresolvedCancellationHistory) => None
+        Ok(OriginalCancellation(value)) => Some(value)
+        Err(issue) => return Err(local_cancellation_issue(issue, record))
+      }
+      if record &&
+        !local_run_operation_allowed(
+          host,
+          settings,
+          crypto,
+          scope,
+          "cancel",
+          capture=Some(original),
+        ) {
+        return Err("LocalCancellationAuthorizationDenied")
+      }
+      let (reference, cancel_ref) = @run_host.client_cancellation_references(
+        identity,
+      )
+      let kind = if record {
+        "local_cancellation_operation"
+      } else {
+        "local_cancellation_lookup"
+      }
+      let fields = @run_host.client_cancellation_observation_fields(
+        reference, cancel_ref, kind, observed,
+      )
+      if attempt_id is Some(attempt) {
+        fields["invocationRef"] = Json::object(
+          Map([
+            ("operation", Json::string("cancel")),
+            ("attemptId", Json::string(attempt)),
+          ]),
+        )
+      }
+      Ok(encode_request_json(Json::object(fields), 4096)) catch {
+        ClientStop(message) => Err(message)
+      }
+    },
+    issue => local_cancellation_issue(issue, record),
+  )
+  match result {
+    Ok(value) => value
+    Err(message) => stop(message)
+  }
+}
+
+///|
+fn local_cancellation_issue(
+  issue : @local_host.NativeLocalAdoptionIssue,
+  record : Bool,
+) -> String {
+  match issue {
+    InvalidInput => "InvalidOperationAttemptReference"
+    Journal(CancellationIdentity(_)) => "InvalidCancellationRef"
+    Journal(ForeignRun) => "LocalOriginalRunReferenceMismatch"
+    Journal(AuthorizationDenied) => "LocalCancellationAuthorizationDenied"
+    Journal(CancellationOperation(RevisionConflict)) if record =>
+      "LocalCancellationControlRevisionConflict"
+    Journal(CancellationOperation(_)) | Journal(ChangedIntent) =>
+      "LocalCancellationIntentConflict"
+    _ if record => "LocalCancellationRecordUnconfirmed"
+    _ => "LocalCancellationLookupUnavailable"
+  }
 }

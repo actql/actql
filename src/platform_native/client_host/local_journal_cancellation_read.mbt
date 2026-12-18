@@ -65,7 +65,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_for_cancellation_in_origi
 ///|
 /// Observe only the same immutable cancellation record. It performs no Store
 /// action, stop, retry, revision refresh or new execution admission.
-pub fn NativeLocalJournalCapture::lookup_cancellation_in_original_read(
+fn NativeLocalJournalCapture::lookup_cancellation_in_original_read(
   self : NativeLocalJournalCapture,
   principal : String,
   connection : String,
@@ -117,7 +117,7 @@ pub fn NativeLocalJournalCapture::lookup_cancellation_in_original_read(
 /// Record through the same Journal transaction and original Store observer.
 /// This retains the existing cancellation Owner, immutable intent, current
 /// fences and lost-COMMIT uncertainty. A record is never physical stop ACK.
-pub fn NativeLocalJournalCapture::cancel_operation_in_original_read(
+fn NativeLocalJournalCapture::cancel_operation_in_original_read(
   self : NativeLocalJournalCapture,
   principal : String,
   connection : String,
@@ -163,30 +163,82 @@ pub fn NativeLocalJournalCapture::cancel_operation_in_original_read(
 }
 
 ///|
-/// Cancel or observe the same retained Run through the combined Journal.
-/// The invocation identifier selects only the wire reply, never a new Run.
-pub fn NativeLocalJournalCapture::retained_sdk_cancellation_in_original_read(
+pub(all) enum NativeRetainedCancellationRun {
+  AdoptedCancellationRun(NativeLocalRunPolicyBinding)
+  SubmittedCancellationRun(NativeClientSubmissionReference, Double)
+}
+
+///|
+pub(all) struct NativeRetainedCancellationRequest {
+  namespace_id : String
+  scope : String
+  definition_cid : String
+  cancel_id : String
+  expected_revision : Int32
+  attempt_id : String?
+}
+
+///|
+/// The original Journal selects and prepares one Cancel operation. The
+/// caller supplies its Store opening and projects the acknowledged outcome.
+pub fn[T, Issue] NativeLocalJournalCapture::retained_cancellation_in_original_read(
   self : Self,
-  policy : NativeLocalRunPolicyBinding,
-  namespace_id : String,
-  scope : String,
-  definition_cid : String,
-  cancel_id : String,
-  expected_revision : Int32,
-  attempt_id : String?,
-) -> Result[String, NativeLocalAdoptionIssue] {
+  subjects : (String, String),
+  locator : NativeRetainedCancellationRun,
+  request : NativeRetainedCancellationRequest,
+  open_store : () -> Result[(String, Int64), Issue],
+  retain : (@host.ClientCancellationIdentity) -> Result[Unit, Issue],
+  project : (
+    @host.ClientCancellationIdentity,
+    Result[NativeClientCancellationLookup, NativeLocalAdoptionIssue],
+  ) -> Result[T, Issue],
+  issue : (NativeLocalAdoptionIssue) -> Issue,
+) -> Result[T, Issue] {
+  let {
+    namespace_id,
+    scope,
+    definition_cid,
+    cancel_id,
+    expected_revision,
+    attempt_id,
+  } = request
   if attempt_id is Some(value) && !@host.valid_client_cancellation_text(value) {
-    return Err(InvalidInput)
+    return Err(issue(InvalidInput))
   }
-  guard policy.sdk_publication_store() is Some(installation) else {
-    return Err(CustodyLost)
+  let (principal, connection) = subjects
+  let selected = match locator {
+    AdoptedCancellationRun(policy) =>
+      self
+      .lookup_retained_sdk_run_for_operation(
+        policy, namespace_id, scope, definition_cid, "cancel",
+      )
+      .map(pair => pair.0)
+    SubmittedCancellationRun(reference, now) =>
+      self
+      .lookup_submitted_run_for_cancellation_in_original_read(
+        principal, connection, scope, reference, now,
+      )
+      .map(pair => {
+        let (admission, run) = pair
+        {
+          reference,
+          request: native_client_submitted_run_request(admission),
+          definition: run.definition,
+          scope,
+        }
+      })
   }
-  let (original, _) = match
-    self.lookup_retained_sdk_run_for_operation(
-      policy, namespace_id, scope, definition_cid, "cancel",
-    ) {
-    Err(issue) => return Err(issue)
+  let original = match selected {
     Ok(value) => value
+    Err(cause) => return Err(issue(cause))
+  }
+  if @publication.publication_contract_identity(original.definition()) !=
+    definition_cid ||
+    @publication.publication_contract_run_definition_scope(
+      original.definition(),
+    ) !=
+    Some(namespace_id) {
+    return Err(issue(Journal(ForeignRun)))
   }
   let identity = match
     @host.prepare_client_cancellation_identity(
@@ -196,13 +248,13 @@ pub fn NativeLocalJournalCapture::retained_sdk_cancellation_in_original_read(
       original.definition(),
       expected_revision,
     ) {
-    Err(issue) => return Err(Journal(CancellationIdentity(issue)))
+    Err(cause) => return Err(issue(Journal(CancellationIdentity(cause))))
     Ok(value) => value
   }
-  let (principal, connection) = policy.subjects()
-  guard attempt_id is Some(attempt) else {
-    return self
-      .lookup_cancellation_in_original_read(
+  if attempt_id is None {
+    return project(
+      identity,
+      self.lookup_cancellation_in_original_read(
         principal,
         connection,
         scope,
@@ -210,64 +262,87 @@ pub fn NativeLocalJournalCapture::retained_sdk_cancellation_in_original_read(
         namespace_id,
         cancel_id,
         expected_revision,
-      )
-      .bind(lookup => {
-        match lookup {
-          UnresolvedCancellationHistory =>
-            Ok(
-              @host.client_cancellation_unknown_lookup_wire(
-                namespace_id, scope, definition_cid, cancel_id, expected_revision,
-              ),
-            )
-          OriginalCancellation(record) =>
-            match @host.client_cancellation_lookup_wire(record) {
-              Some(reply) => Ok(reply)
-              None => Err(Encoding)
-            }
-        }
-      })
+      ),
+    )
   }
-  self
-  .combined_cancellation_publication(
-    original.reference(),
-    installation.store_authority_cid,
-    installation.namespace_id,
-    installation.store_record_bytes,
-  )
-  .bind(publication => {
-    match
-      self.cancel_operation_in_original_read(
-        principal,
-        connection,
-        scope,
-        original.request(),
-        namespace_id,
-        cancel_id,
-        expected_revision,
-        publication,
-      ) {
-      Ok(record) =>
-        match @host.client_cancellation_attempt_wire(record, attempt) {
-          Some(reply) => Ok(reply)
-          None => Err(Encoding)
-        }
-      Err(Journal(issue) as failure) => {
-        let reason : @host.ClientCancellationJournalOperationIssue[
-          NativeClientRunJournalIssue,
-        ] = match issue {
-          CapacityExceeded => @host.CapacityExceeded
-          AuthorizationDenied => @host.AuthorizationDenied
-          ChangedIntent => @host.ChangedIntent
-          CancellationOperation(original) => @host.Operation(original)
-          _ => return Err(failure)
-        }
-        match
-          @host.client_cancellation_rejection_wire(identity, attempt, reason) {
-          Some(reply) => Ok(reply)
-          None => Err(failure)
-        }
-      }
-      Err(issue) => Err(issue)
-    }
+  open_store()
+  .bind(pair => {
+    let (authority, record_bytes) = pair
+    self
+    .combined_cancellation_publication(
+      original.reference(),
+      authority,
+      namespace_id,
+      record_bytes,
+    )
+    .map_err(issue)
   })
+  .bind(publication => {
+    retain(identity).bind(_ => {
+      project(
+        identity,
+        self
+        .cancel_operation_in_original_read(
+          principal,
+          connection,
+          scope,
+          original.request(),
+          namespace_id,
+          cancel_id,
+          expected_revision,
+          publication,
+        )
+        .map(record => OriginalCancellation(record)),
+      )
+    })
+  })
+}
+
+///|
+/// Render the public SDK operation reply from the common cancellation record.
+pub fn retained_cancellation_reply(
+  request : NativeRetainedCancellationRequest,
+  identity : @host.ClientCancellationIdentity,
+  observed : Result[NativeClientCancellationLookup, NativeLocalAdoptionIssue],
+) -> Result[String, NativeLocalAdoptionIssue] {
+  match (request.attempt_id, observed) {
+    (None, Ok(UnresolvedCancellationHistory)) =>
+      Ok(
+        @host.client_cancellation_unknown_lookup_wire(
+          request.namespace_id,
+          request.scope,
+          request.definition_cid,
+          request.cancel_id,
+          request.expected_revision,
+        ),
+      )
+    (None, Ok(OriginalCancellation(record))) =>
+      match @host.client_cancellation_lookup_wire(record) {
+        Some(reply) => Ok(reply)
+        None => Err(Encoding)
+      }
+    (Some(attempt), Ok(OriginalCancellation(record))) =>
+      match @host.client_cancellation_attempt_wire(record, attempt) {
+        Some(reply) => Ok(reply)
+        None => Err(Encoding)
+      }
+    (Some(attempt), Err(Journal(cause) as failure)) => {
+      let reason : @host.ClientCancellationJournalOperationIssue[
+        NativeClientRunJournalIssue,
+      ] = match cause {
+        CapacityExceeded => @host.CapacityExceeded
+        AuthorizationDenied => @host.AuthorizationDenied
+        ChangedIntent => @host.ChangedIntent
+        CancellationOperation(original) => @host.Operation(original)
+        _ => return Err(failure)
+      }
+      match
+        @host.client_cancellation_rejection_wire(identity, attempt, reason) {
+        Some(reply) => Ok(reply)
+        None => Err(failure)
+      }
+    }
+    (_, Err(issue)) => Err(issue)
+    (Some(_), Ok(UnresolvedCancellationHistory)) => Err(CustodyLost)
+  }
 }

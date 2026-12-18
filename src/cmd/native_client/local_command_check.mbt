@@ -1099,23 +1099,17 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
             child,
             capture=Some(capture),
           )
-        } else if operation == "lookup-cancellation" {
-          local_cancellation_lookup(
-            host,
-            settings,
-            crypto,
-            input_root,
-            child,
-            capture=Some(capture),
-          )
-        } else if operation == "cancel" {
+        } else if operation == "lookup-cancellation" || operation == "cancel" {
           local_cancellation_operation(
+            self,
             host,
             settings,
             crypto,
             input_root,
             child,
-            prepared=(self, configuration, capture),
+            configuration,
+            capture,
+            operation == "cancel",
           )
         } else if operation == "explain" {
           if optional(child, "run") is Some(_) {

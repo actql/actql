@@ -109,7 +109,7 @@ pub fn client_cancellation_lookup_wire(
 }
 
 ///|
-fn retained_cancellation_references(
+pub fn client_cancellation_references(
   identity : ClientCancellationIdentity,
 ) -> (Json, Json) {
   let run_ref : Map[String, Json] = {
@@ -127,7 +127,7 @@ fn retained_cancellation_references(
 fn cancellation_unknown_lookup_wire(
   identity : ClientCancellationIdentity,
 ) -> String {
-  let (_, cancel_ref) = retained_cancellation_references(identity)
+  let (_, cancel_ref) = client_cancellation_references(identity)
   let view : Json = { "kind": "unknown", "cancelRef": cancel_ref }
   view.stringify()
 }
@@ -213,7 +213,7 @@ pub fn read_retained_client_cancellation_lookup_wire(
   guard intent_cid == client_cancellation_intent_cid(identity) else {
     return None
   }
-  let (run_ref, cancel_ref) = retained_cancellation_references(identity)
+  let (run_ref, cancel_ref) = client_cancellation_references(identity)
   try {
     match (outcome_wire, outcome_cid) {
       (None, None) => Some(cancellation_unknown_lookup_wire(identity))
@@ -309,7 +309,7 @@ pub fn client_retained_cancellation_write_advances(
 pub fn encode_client_retained_cancellation_write(
   plan : ClientRetainedCancellationWrite,
 ) -> (String, String)? {
-  let (run_ref, cancel_ref) = retained_cancellation_references(plan.identity)
+  let (run_ref, cancel_ref) = client_cancellation_references(plan.identity)
   let wire = retained_cancellation_receipt_wire(
     run_ref,
     cancel_ref,

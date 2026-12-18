@@ -30,19 +30,34 @@ pub fn client_installed_local_cancellation(
   } else {
     None
   }
+  let request : @installed_host.NativeRetainedCancellationRequest = {
+    namespace_id: reference.namespace_id,
+    scope: reference.scope,
+    definition_cid: reference.definition_cid,
+    cancel_id,
+    expected_revision: revision.to_int(),
+    attempt_id: attempt,
+  }
   journal
   .with_original_read(_ => {
     journal
     .bind_adopted_sdk_run_policy_in_original_read()
     .bind(policy => {
-      journal.retained_sdk_cancellation_in_original_read(
-        policy,
-        reference.namespace_id,
-        reference.scope,
-        reference.definition_cid,
-        cancel_id,
-        revision.to_int(),
-        attempt,
+      journal.retained_cancellation_in_original_read(
+        policy.subjects(),
+        AdoptedCancellationRun(policy),
+        request,
+        () => {
+          guard policy.sdk_publication_store() is Some(store) else {
+            return Err(@installed_host.CustodyLost)
+          }
+          Ok((store.store_authority_cid, store.store_record_bytes))
+        },
+        _ => Ok(()),
+        (identity, result) => {
+          @installed_host.retained_cancellation_reply(request, identity, result)
+        },
+        issue => issue,
       )
     })
   })
