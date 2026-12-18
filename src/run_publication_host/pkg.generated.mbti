@@ -3533,7 +3533,7 @@ pub fn prepare_client_model_waiting_checkpoint_body(ClientRequestIdentity, Clien
 
 pub fn prepare_client_model_waiting_checkpoint_write(ClientRequestIdentity, ClientCompiledRun, @run_publication.PublicationContract, ClientJournalPhysicalRow, @checkpoint_runtime.SealedCheckpoint, @run_publication.BoundModelInvocationScope, @run_publication.RunEvidenceValue, @checkpoint_runtime.ResumeBinding, String, () -> Bool, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Bool, () -> Bool, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], authorization? : ClientEffectCheckpointAuthorization?, require_recovery_materials? : Bool) -> Result[ClientModelWaitingCheckpointWrite, ClientModelWaitingCheckpointIssue]
 
-pub fn prepare_client_model_waiting_material(@run_publication.BoundModelInvocationScope, @run_publication.RunEvidenceValue, String, String, String, Int32, (Int32, Int32, Int32) -> Bool) -> Result[ClientPreparedModelWaitingMaterial, ClientModelWaitingCheckpointIssue]
+pub fn prepare_client_model_waiting_material(@run_publication.BoundModelInvocationScope, @run_publication.RunEvidenceValue, String, String, String, Int32, (Int32, Int32, Int32) -> Bool, source_captures? : ArrayView[String]) -> Result[ClientPreparedModelWaitingMaterial, ClientModelWaitingCheckpointIssue]
 
 pub fn prepare_client_native_product_placement(ClientNativeProductMembers, ClientNativeProductMembers, String, String) -> Result[ClientNativeProductPlacement, ClientNativeLocalRuntimeIssue]
 
@@ -7843,12 +7843,14 @@ pub struct ClientModelSavedReviewReference {
   artifact : @checkpoint_runtime.SealedCheckpoint
   review_storage_cid : String
   continuation_wire : String
+  // private fields
 }
 pub fn ClientModelSavedReviewReference::bind_review(Self, @run_publication.BoundModelInvocationScope, Bytes, Int32, (Int32, Int32, Int32) -> Bool, String, () -> Bool) -> Result[(@checkpoint_runtime.ModelCheckpointBinding, @run_publication.RunEvidenceValue), ClientCheckpointJournalIssue]
 pub fn ClientModelSavedReviewReference::captured_input(Self) -> Result[(ClientModelCapturedInputReceipt, Bytes), ClientCheckpointJournalIssue]
 pub fn ClientModelSavedReviewReference::confirm_public_review(Self, Bytes, Int32, (Int32, Int32, Int32) -> Bool, String, () -> Bool) -> Result[String, ClientCheckpointJournalIssue]
 pub fn ClientModelSavedReviewReference::confirm_review(Self, @run_publication.BoundModelInvocationScope, Bytes, Int32, (Int32, Int32, Int32) -> Bool, String, () -> Bool) -> Result[Bytes, ClientCheckpointJournalIssue]
 pub fn[Input] ClientModelSavedReviewReference::read_fixed_input(Self, () -> Bytes, Int32, (Int32, Int32, Int32) -> Bool, String, () -> Bool, (ClientModelCapturedInputReceipt, Bytes) -> Result[Bytes, ClientCheckpointJournalIssue], (@json.Json, @run_publication.BoundModelInvocationScope, ClientModelCapturedInputReceipt, Bytes) -> Result[Input, ClientCheckpointJournalIssue]) -> Result[(@checkpoint_runtime.ModelCheckpointBinding, @run_publication.RunEvidenceValue, ClientModelCapturedInputReceipt, Input), ClientCheckpointJournalIssue]
+pub fn ClientModelSavedReviewReference::source_captures(Self) -> ArrayView[String]
 pub fn ClientModelSavedReviewReference::storage_cid(Self) -> String
 
 pub(all) enum ClientModelWaitingCheckpointIssue {
