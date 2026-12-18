@@ -931,6 +931,11 @@ test('the original client check succeeds only when every producer and acceptance
     }
   }
   assert.equal(run(script, {RESULTS: '{}'}).status, 1);
+  for (const result of ['success', 'failure', 'cancelled', 'skipped', undefined]) {
+    const candidate = {...results, 'phase2-source-run': {result}};
+    assert.equal(run(script, {RESULTS: JSON.stringify(candidate), SOURCE_REQUIRED: 'true'}).status,
+      result === 'success' ? 0 : 1);
+  }
 });
 
 test('local commands remain available for each independently retryable group', () => {

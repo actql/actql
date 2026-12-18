@@ -105,6 +105,28 @@ test('preflight remains mandatory at the final gate without delaying independent
       for (const refusal of [{manual: false}, {result: 'failure'}, {result: 'cancelled'},
         {cancelled: true}, {privateRepo: true}])
         assert.equal(enabled({...dispatch, ...refusal}), false);
+    } else if (name === 'client-packages') {
+      const condition = jobs[name].if.slice(3, -3)
+        .replace(/needs\.([a-z-]+)/gu, (_, job) => `needs[${JSON.stringify(job)}]`)
+        .replace(/\.local-release-ready\b/gu, "['local-release-ready']");
+      const integration = 'refs/heads/ci/phase2-source-integration';
+      const enabled = ({event = 'push', ref = integration, native = 'success', ready = 'true',
+        selected = 'success', profile = 'full', stopped = false, privateRepo = false} = {}) => runInNewContext(condition, {
+        github: {event_name: event, ref, event: {repository: {
+          visibility: privateRepo ? 'private' : 'public', private: privateRepo,
+        }}},
+        needs: {'select-targets': {result: selected, outputs: {profile}},
+          'native-cli-linux-local': {result: native, outputs: {'local-release-ready': ready}}},
+        inputs: {}, cancelled: () => stopped, toJSON: JSON.stringify,
+      }, {timeout: 100});
+      assert.equal(enabled(), true);
+      assert.equal(enabled({native: 'failure'}), true);
+      assert.equal(enabled({ref: 'refs/heads/main', native: 'failure'}), false);
+      assert.equal(enabled({event: 'pull_request', native: 'failure'}), false);
+      for (const refusal of [{ready: 'false'}, {ready: ''}, {stopped: true}, {native: 'cancelled'},
+        {native: 'skipped'}, {selected: 'failure'}, {profile: 'draft'}, {privateRepo: true}]) {
+        assert.equal(enabled(refusal), false);
+      }
     } else assert(!/always\(|failure\(|cancelled\(/u.test(jobs[name].if), `${name} must retain implicit success()`);
   }
   for (const [name, job] of Object.entries(jobs)) {
