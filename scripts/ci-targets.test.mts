@@ -1248,13 +1248,15 @@ test('the gate requires the selected differential pipeline run', () => {
   }
 });
 test('aggregate workflow expressions run on mixed failures and skip only wholly unselected families', () => {
-  for (const [name, groups] of [['client', ['client-packages', 'client-supported-versions', 'client-distribution', 'client-distribution-callers', 'client-distribution-packed', 'native-cli-installed', 'client-packed', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce', 'client-model-packed']]] as const) {
-    const skipped = Object.fromEntries(groups.map(group => [group, {result: 'skipped'}]));
+  for (const [name, groups] of [['client', ['client-packages', 'client-supported-versions', 'client-distribution', 'client-distribution-callers', 'client-distribution-packed', 'native-cli-installed', 'client-packed', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce', 'client-model-packed', 'phase2-source-run']]] as const) {
+    const select = (profile: string) => ({'select-targets': {result: 'success', outputs: {profile}}});
+    const skipped = {...select('tooling'), ...Object.fromEntries(groups.map(group => [group, {result: 'skipped'}]))};
     assert.equal(scheduled(name, skipped), false);
+    assert.equal(scheduled(name, {...skipped, ...select('full')}), true);
     for (const group of groups) for (const result of ['success', 'failure', 'cancelled', undefined]) {
       assert.equal(scheduled(name, {...skipped, [group]: {result}}), true, `${name}/${group}/${result}`);
     }
-    assert.equal(scheduled(name, Object.fromEntries(groups.map(group => [group, {result: 'success'}]))), true);
+    assert.equal(scheduled(name, {...select('full'), ...Object.fromEntries(groups.map(group => [group, {result: 'success'}]))}), true);
     assert.equal(scheduled(name, skipped, {performance_matrix: true}), false);
   }
 });
@@ -2402,9 +2404,9 @@ test('a tooling selection cannot name a path outside its roots or another event'
 });
 
 test('the workflow starts exactly the tooling jobs for the tooling profile', () => {
-  // Every producer succeeded, so only the profile can keep a job from starting.
+  // The aggregate receives the actual skipped product outcomes on a tooling run.
   const needs = (profile: string): GateNeeds => ({
-    ...Object.fromEntries(Object.keys(jobs).map(name => [name, {result: 'success', outputs: {}}])),
+    ...Object.fromEntries(Object.keys(jobs).map(name => [name, {result: 'skipped', outputs: {}}])),
     'select-targets': {result: 'success', outputs: {profile, deep_proofs: 'true',
       targets: '["js"]', macos: 'false', python_wheels: 'false'}}});
   let product = 0;

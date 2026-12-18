@@ -4,6 +4,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {open} from '../../packages/node/index.mjs';
+import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
 
 function program(expr: unknown) {
   return {version:'actql/0.1',id:'null-context',stages:[{id:'main',inputs:{},steps:[
@@ -12,7 +13,9 @@ function program(expr: unknown) {
   results:{answer:{from:{stage:'main',result:'rows'}}}};
 }
 test('immediate NULL comparisons and predicates and signed source zero execute through Local', async () => {
-  const directory=await mkdtemp(join(tmpdir(),'actql-null-context-'));
+  const testRoot=await mkdtemp(join(tmpdir(),'actql-null-context-'));
+  const directory = join(testRoot, 'state');
+  await adoptNativeLocalForTest({directory});
   const client=await open({stateDir:directory});
   try {
     for (const [expression,value] of [
@@ -34,5 +37,5 @@ test('immediate NULL comparisons and predicates and signed source zero execute t
     }
     await assert.rejects(client.sql('SELECT NULL = NULL AS v').all());
     assert.deepEqual(await client.sql('SELECT 7 AS v').all(),[{v:7}]);
-  } finally {await client.close();await rm(directory,{recursive:true,force:true});}
+  } finally {await client.close();await rm(testRoot,{recursive:true,force:true});}
 });

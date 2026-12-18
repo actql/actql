@@ -4,11 +4,14 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {open} from '../../packages/node/index.mjs';
+import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
 import {groupedCountCapacityProgram, groupedCountCapacityRows}
   from '../../scripts/fixtures/relation-count-capacity.mjs';
 
 test('public Local publishes scalar count groups within its unchanged capacity policy', async () => {
-  const stateDir = await mkdtemp(join(tmpdir(), 'actql-grouped-count-capacity-'));
+  const testRoot = await mkdtemp(join(tmpdir(), 'actql-grouped-count-capacity-'));
+  const stateDir = join(testRoot, 'state');
+  await adoptNativeLocalForTest({directory: stateDir});
   const db = await open({stateDir});
   const input = 'FROM (SELECT 1 AS x UNION ALL SELECT 1 AS x UNION ALL SELECT 2 AS x)';
   try {
@@ -24,15 +27,17 @@ test('public Local publishes scalar count groups within its unchanged capacity p
     }
   } finally {
     await db.close();
-    await rm(stateDir, {recursive: true, force: true});
+    await rm(testRoot, {recursive: true, force: true});
   }
 });
 
 
 test('public Local counts all and non-null rows across 5,000 grouped inputs', async () => {
-  const stateDir = await mkdtemp(join(tmpdir(), 'actql-grouped-count-index-'));
+  const testRoot = await mkdtemp(join(tmpdir(), 'actql-grouped-count-index-'));
+  const stateDir = join(testRoot, 'state');
   let db: Awaited<ReturnType<typeof open>> | undefined;
   try {
+    await adoptNativeLocalForTest({directory: stateDir});
     db = await open({stateDir});
     const run = await db.start(groupedCountCapacityProgram());
     const state = await run.wait({signal: AbortSignal.timeout(20_000)});
@@ -44,6 +49,6 @@ test('public Local counts all and non-null rows across 5,000 grouped inputs', as
     assert.deepEqual(await saved.result('answer').all(), groupedCountCapacityRows);
   } finally {
     try {await db?.close();}
-    finally {await rm(stateDir, {recursive: true, force: true});}
+    finally {await rm(testRoot, {recursive: true, force: true});}
   }
 });

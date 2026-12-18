@@ -4,15 +4,18 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {open} from '../../packages/node/index.mjs';
+import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
 
 type LocalClient = Awaited<ReturnType<typeof open>>;
 type Reopen = () => Promise<LocalClient>;
 async function session(body: (db: LocalClient, reopen: Reopen) => Promise<void>) {
-  const stateDir = await mkdtemp(join(tmpdir(), 'actql-public-text-time-'));
+  const testRoot = await mkdtemp(join(tmpdir(), 'actql-public-text-time-'));
+  const stateDir = join(testRoot, 'state');
+  await adoptNativeLocalForTest({directory: stateDir});
   let db = await open({stateDir});
   try { await body(db, async () => {
     await db.close(); db = await open({stateDir}); return db;
-  }); } finally { await db.close(); await rm(stateDir, {recursive:true,force:true}); }
+  }); } finally { await db.close(); await rm(testRoot, {recursive:true,force:true}); }
 }
 const scalar = (db: LocalClient, ...args: Parameters<LocalClient['sql']>) => db.sql(...args).all();
 const stringOptions = {parameterDeclarations: {s: {type:'string',nullable:false}}};

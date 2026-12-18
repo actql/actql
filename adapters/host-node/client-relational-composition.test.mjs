@@ -5,10 +5,13 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {open} from '../../packages/node/index.mjs';
+import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
 
 // Expected rows are independent scalar/bag calculations, not engine snapshots.
 test('source-free scalar compositions use checked value capacity without changing semantics', async () => {
-  const stateDir = await mkdtemp(join(tmpdir(), 'actql-relational-composition-'));
+  const testRoot = await mkdtemp(join(tmpdir(), 'actql-relational-composition-'));
+  const stateDir = join(testRoot, 'state');
+  await adoptNativeLocalForTest({directory: stateDir});
   const db = await open({stateDir});
   try {
     assert.deepEqual(await db.sql('SELECT x FROM (SELECT 3 AS x UNION ALL SELECT 1 AS x UNION ALL SELECT 2 AS x) ORDER BY x LIMIT 1 OFFSET 1').all(), [{x: 2}]);
@@ -19,12 +22,14 @@ test('source-free scalar compositions use checked value capacity without changin
     assert.deepEqual(await db.sql('SELECT 1 AS healthy').all(), [{healthy: 1}]);
   } finally {
     await db.close();
-    await rm(stateDir, {recursive: true, force: true});
+    await rm(testRoot, {recursive: true, force: true});
   }
 });
 
 test('scalar capacity counts row containers, both join ports, repeated ports and cumulative steps', async () => {
-  const stateDir = await mkdtemp(join(tmpdir(), 'actql-relational-capacity-'));
+  const testRoot = await mkdtemp(join(tmpdir(), 'actql-relational-capacity-'));
+  const stateDir = join(testRoot, 'state');
+  await adoptNativeLocalForTest({directory: stateDir});
   const db = await open({stateDir});
   const type = {type: 'number', nullable: false};
   async function execute(steps, expected) {
@@ -55,7 +60,7 @@ test('scalar capacity counts row containers, both join ports, repeated ports and
     }
   } finally {
     await db.close();
-    await rm(stateDir, {recursive: true, force: true});
+    await rm(testRoot, {recursive: true, force: true});
   }
 });
 
@@ -76,7 +81,9 @@ function cleanupJoinFixture(n,duplicate=false,composed=false){
 // Regression: the 32-row duplicate join produces 64 rows, crossing the
 // original completed-output scratch retirement quantum before grouping.
 for (const n of [31,32,50]) test(`completed JOIN scratch retirement preserves composed result: ${n}`, async () => {
-  const stateDir=await mkdtemp(join(tmpdir(),'actql-join-retirement-'));
+  const testRoot=await mkdtemp(join(tmpdir(),'actql-join-retirement-'));
+  const stateDir = join(testRoot, 'state');
+  await adoptNativeLocalForTest({directory: stateDir});
   let db=await open({stateDir});
   const {program,expected}=cleanupJoinFixture(n,true,true);
   try {
@@ -89,7 +96,7 @@ for (const n of [31,32,50]) test(`completed JOIN scratch retirement preserves co
     await db.close();db=await open({stateDir});
     const attached=await db.attach(ref);
     assert.deepEqual(await attached.result('answer').all(),expected);
-  } finally {await db.close();await rm(stateDir,{recursive:true,force:true});}
+  } finally {await db.close();await rm(testRoot,{recursive:true,force:true});}
 });
 
 
