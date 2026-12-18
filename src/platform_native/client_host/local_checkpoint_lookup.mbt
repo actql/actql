@@ -256,12 +256,13 @@ fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata_with_operatio
 
 ///|
 priv enum NativeLocalOwnedEffectCheckpoint {
+  ResumeCheckpoint(NativeLocalEffectResumeOriginal)
   DispatchCheckpoint(NativeClientEffectDispatchClaim)
   PublicationCheckpoint(NativeLocalPublisherBinding)
 }
 
 ///|
-// Only a retained dispatch or original publisher can join this same Journal's
+// An original resume, dispatch or publisher can join its Journal's
 // transaction. Ordinary lookup/reentry stays refused. Account, epoch, original
 // Submission/Run and current Checkpoint remain actual, never supplied as DATA.
 fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transaction(
@@ -274,13 +275,25 @@ fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transac
   request : @host.ClientRequestIdentity,
   now : Double,
   operations : NativeClientJournalOperationAccess,
-  capture : NativeLocalJournalCapture,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[
   NativeClientOriginalCheckpointMetadata?,
   NativeClientOriginalCheckpointLookupIssue,
 ] {
   let journal = self.journal
   let publication = match original {
+    ResumeCheckpoint(owner) => {
+      if !physical_equal(self, owner.host) ||
+        owner.request != request ||
+        owner.reference.wire != reference.wire ||
+        !owner.prepared ||
+        !owner.attempted ||
+        owner.retired ||
+        journal.publication_read_locked {
+        return Err(Journal(Checkpoint(InvalidMaterial)))
+      }
+      None
+    }
     DispatchCheckpoint(dispatch) => {
       if !physical_equal(journal, dispatch.journal) ||
         dispatch.request != request ||
@@ -314,24 +327,32 @@ fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transac
       connection,
       request,
       ReadRunMaterials,
-      capture=Some(capture),
+      capture~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
   let allowed = authority.current_for(journal, request)
-  match
-    self.epoch.verify_epoch_in_journal_transaction(
-      journal,
-      reference.epoch,
-      authority.scope,
-      allowed,
-      now,
-      operations,
-      publication~,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Journal(Epoch(issue)))
+  if original is ResumeCheckpoint(_) {
+    // The resume has already authenticated this exact reference before
+    // BEGIN. Refresh the Account inside the Write without advancing its epoch.
+    if !allowed {
+      return Err(Journal(AuthorizationDenied))
+    }
+  } else {
+    match
+      self.epoch.verify_epoch_in_journal_transaction(
+        journal,
+        reference.epoch,
+        authority.scope,
+        allowed,
+        now,
+        operations,
+        publication~,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(Journal(Epoch(issue)))
+    }
   }
   let submitted = match
     journal.retained_submission(reference, reads=Some(operations.reads)) {
@@ -351,6 +372,15 @@ fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transac
     NativeClientRunJournalIssue,
   ] {
     match original {
+      ResumeCheckpoint(_) =>
+        journal
+        .retained(request, reads=Some(operations.reads))
+        .bind(record => {
+          match record {
+            Some(value) => Ok(value)
+            None => Err(CustodyLost)
+          }
+        })
       DispatchCheckpoint(dispatch) =>
         journal.require_effect_dispatch_locked(dispatch)
       PublicationCheckpoint(publisher) => {

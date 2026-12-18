@@ -330,6 +330,7 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
 ///|
 fn NativeLocalEffectResumeOriginal::authority_current(
   self : NativeLocalEffectResumeOriginal,
+  resume_write~ : Bool = false,
   dispatch~ : NativeClientEffectDispatchClaim? = None,
   publication~ : NativeLocalPublisherBinding? = None,
 ) -> Bool {
@@ -351,6 +352,12 @@ fn NativeLocalEffectResumeOriginal::authority_current(
   }
   // Current Client Read, Reviewer registration and adopted Host key are
   // independent. Signing-use permission is not renewed for continuation.
+  let owned = match (dispatch, publication) {
+    (Some(original), None) => Some(DispatchCheckpoint(original))
+    (None, Some(original)) => Some(PublicationCheckpoint(original))
+    (None, None) if resume_write => Some(ResumeCheckpoint(self))
+    _ => None
+  }
   let metadata = if subject is SavedSigningSubject(read) {
     // Carry the same original Read through the continuation too. The paired
     // key/Reviewer checks above and terminal subject check below stay fresh;
@@ -385,11 +392,6 @@ fn NativeLocalEffectResumeOriginal::authority_current(
           configuration.configuration_cid() == self.authentication.policy_cid else {
           return Err(CustodyLost)
         }
-        let owned = match (dispatch, publication) {
-          (Some(original), None) => Some(DispatchCheckpoint(original))
-          (None, Some(original)) => Some(PublicationCheckpoint(original))
-          _ => None
-        }
         if self.host.journal.transaction_active && owned is Some(original) {
           return Ok(
             host.lookup_effect_checkpoint_metadata_in_owned_transaction(
@@ -401,7 +403,7 @@ fn NativeLocalEffectResumeOriginal::authority_current(
               self.request,
               @env.now().to_double(),
               operations,
-              read.owner.capture,
+              capture=Some(read.owner.capture),
             ),
           )
         }
@@ -442,14 +444,29 @@ fn NativeLocalEffectResumeOriginal::authority_current(
       configuration.configuration_cid() == self.authentication.policy_cid else {
       return false
     }
-    self.host.lookup_submitted_checkpoint_metadata(
-      self.crypto,
-      self.principal,
-      self.connection,
-      self.reference,
-      self.request,
-      @env.now().to_double(),
-    )
+    if resume_write &&
+      self.host.journal.transaction_active &&
+      owned is Some(original) {
+      self.host.lookup_effect_checkpoint_metadata_in_owned_transaction(
+        original,
+        self.crypto,
+        self.principal,
+        self.connection,
+        self.reference,
+        self.request,
+        @env.now().to_double(),
+        standalone_journal_access(self.host.database),
+      )
+    } else {
+      self.host.lookup_submitted_checkpoint_metadata(
+        self.crypto,
+        self.principal,
+        self.connection,
+        self.reference,
+        self.request,
+        @env.now().to_double(),
+      )
+    }
   }
   guard metadata is Ok(Some(actual)) &&
     actual.checkpoint_cid == checkpoint.artifact.checkpoint_cid &&
@@ -718,7 +735,7 @@ fn NativeLocalEffectResumeOriginal::claim_in_original_journal(
     key.public_key.cid(),
     lease_ms,
     binding,
-    () => self.authority_current(),
+    () => self.authority_current(resume_write=true),
     () => {
       let now = @env.now().reinterpret_as_int64()
       (@values.epoch_milliseconds_timestamp(now).unwrap_or(""), now)
@@ -763,7 +780,7 @@ fn NativeLocalEffectResumeOriginal::dispatch_in_original_journal(
     locator,
     key,
     basis,
-    () => self.authority_current(),
+    () => self.authority_current(resume_write=true),
     () => @env.now().reinterpret_as_int64(),
     operations,
   )
