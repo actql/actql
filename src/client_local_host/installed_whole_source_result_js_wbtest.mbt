@@ -23,7 +23,7 @@ fn whole_source_result_publication_fixture(
     "SELECT SUM(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS total, AVG(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS average FROM snowflake.usage_30d"
   } else if producer_result {
     (
-      #|{"version":"actql/0.1","id":"whole-source-plan","stages":[{"id":"read","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}}},{"id":"final","inputs":{"prior":{"result":{"stage":"read","result":"out"}}},"steps":[{"from":"prior","select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}}}],"results":{"out":{"from":{"stage":"final","result":"out"}}}}
+      #|{"version":"actql/0.1","id":"whole-source-plan","stages":[{"id":"read","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"derive":{"copy":"id"},"as":"selected"}],"results":{"out":{"from":"selected","fields":["id","copy"]}}},{"id":"final","inputs":{"prior":{"result":{"stage":"read","result":"out"}}},"steps":[{"from":"prior","select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}}}],"results":{"out":{"from":{"stage":"final","result":"out"}}}}
     )
   } else if filtered_rows {
     (
@@ -1356,7 +1356,7 @@ fn book_whole_fixture_producer_capacity(
 }
 
 ///|
-test "installed Whole receiver consumes one funded original producer Result before dispatch" {
+test "installed Whole receiver consumes a wider funded producer Result before dispatch" {
   whole_source_result_publication_fixture(
     false,
     native_geometry=true,
