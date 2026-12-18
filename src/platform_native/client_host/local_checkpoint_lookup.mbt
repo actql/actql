@@ -128,6 +128,7 @@ fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata_with_operatio
   now : Double,
   operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
+  resuming_only~ : Bool = false,
 ) -> Result[
   NativeClientOriginalCheckpointMetadata?,
   NativeClientOriginalCheckpointLookupIssue,
@@ -178,8 +179,13 @@ fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata_with_operatio
     if run_definition_cid != admission.run_definition_cid {
       return Err(ForeignRun)
     }
+    // The original terminal metadata ends resumption. Retain the checkpoint
+    // itself for authenticated inspection and duplicate answers.
     match record.checkpoint {
       None => Ok(None)
+      Some(checkpoint) if resuming_only &&
+        checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+        original.run_state_original is Some(_) => Ok(None)
       Some(checkpoint) =>
         Ok(
           Some({

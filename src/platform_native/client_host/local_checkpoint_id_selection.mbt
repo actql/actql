@@ -145,12 +145,14 @@ pub fn NativeLocalJournalCapture::lookup_resuming_checkpoint_for_run_in_original
         now,
         operations~,
         capture=Some(self),
+        resuming_only=true,
       ) {
       Ok(Some(selected)) if selected.run_definition_cid == definition_cid &&
         selected.checkpoint_cid == checkpoint_cid &&
         @host.client_request_identity_relation(selected.request, request) ==
         @host.SameRequest &&
         current() => Ok(selected)
+      Ok(None) => Err(Journal(ForeignRun))
       Ok(_) => Err(Journal(CustodyLost))
       Err(issue) => Err(Journal(issue))
     }
@@ -189,6 +191,7 @@ fn NativeLocalHostConnection::lookup_original_checkpoint_by_id_with_operations(
   now : Double,
   operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
+  resuming_only~ : Bool = false,
 ) -> Result[NativeLocalCheckpointSelection?, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   if id.is_empty() || id.length() > 65536 {
@@ -267,8 +270,10 @@ fn NativeLocalHostConnection::lookup_original_checkpoint_by_id_with_operations(
       now,
       operations~,
       capture~,
+      resuming_only~,
     ) {
     Ok(Some(value)) => value
+    Ok(None) if resuming_only => return Ok(None)
     Err(Journal(issue)) => return Err(issue)
     _ => return Err(CustodyLost)
   }
