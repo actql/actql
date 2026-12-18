@@ -142,9 +142,9 @@ pub fn prepare_deferred_model_input(
   }
   let submission = @canonical.from_source(
     data,
-    maximum,
     100000,
     64,
+    bytes,
     data_keys=true,
   ) catch {
     _ => return Err(InvalidDescriptor)
