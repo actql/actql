@@ -461,12 +461,12 @@ pub fn client_installed_local_read(
   finish_sink : () -> @js_async.Promise[Bool],
   now : () -> Double,
   cancelled : () -> Bool,
-) -> @js_async.Promise[Result[Unit, InstalledLocalRuntimeIssue]] {
+) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
     let original = lease.original
     let (journal, runtime, read, parsed) = match lease.begin_saved_read(wire) {
       Ok(scope) => scope
-      Err(issue) => return Err(issue)
+      Err(issue) => return Err(("ResultReadFailed", issue))
     }
     let reply = match
       original.prepare_saved_read(read, journal, runtime, parsed, now()) {
@@ -476,7 +476,23 @@ pub fn client_installed_local_read(
         )
       Err(issue) => Err(issue)
     }
-    original.return_saved_read(read, reply)
+    original
+    .return_saved_read(read, reply)
+    .map_err(issue => {
+      let code = match issue {
+        Adoption(Journal(AuthorizationDenied))
+        | SavedRead(
+          Binding(
+            AuthorizationDenied
+            | Journal(AuthorizationDenied)
+            | Adoption(Journal(PublicationObservation(RecoveryRequired))),
+          )
+          | Result(SavedResultAccessDenied),
+        ) => "ResultAccessDenied"
+        _ => "ResultReadFailed"
+      }
+      (code, issue)
+    })
   })
 }
 

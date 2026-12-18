@@ -916,7 +916,7 @@ pub struct ModelOriginalHttpUse {
 pub fn ModelOriginalHttpUse::authorize_invoke(Self, final_gate? : () -> Bool) -> Result[Unit, ModelPhysicalDispatchReadIssue]
 pub fn ModelOriginalHttpUse::matches_entry(Self, ModelCallEntry) -> Bool
 pub fn ModelOriginalHttpUse::observe_missing_response(Self, Bool) -> Result[ModelPhysicalCallPoll, ModelRawCaptureSaveIssue]
-pub fn ModelOriginalHttpUse::observe_raw_receipt(Self, @connector_io.Receipt, String, (Bytes) -> Bytes) -> Result[(ModelPhysicalCall, ModelRawCaptureSave), ModelRawCaptureSaveIssue]
+pub fn ModelOriginalHttpUse::observe_raw_receipt(Self, @connector_io.Receipt, String, (Bytes) -> Bytes, transport_eof? : Bool) -> Result[(ModelPhysicalCall, ModelRawCaptureSave), ModelRawCaptureSaveIssue]
 
 pub struct ModelOutcomeRead {
   owner : ModelExecution

@@ -45,8 +45,25 @@ fn NativeClientMockModelWork::closed_http_unknown_observed(self : Self) -> Bool 
     self.active is Some(active) &&
     @infer.execution_stopped(active) &&
     @infer.unknown_calls(active) &&
-    self.provider_role is PortableHttp(http) &&
-    http.installation.runtime.model_http_load is Some(Ok(loaded)) &&
+    self.provider_role is PortableHttp(http) else {
+    return false
+  }
+  if http.installation.cooperative is Some(_) {
+    return http.cooperative_calls
+      .iter()
+      .any(selected => {
+        selected is Some(call) &&
+        call.entry is Some(original) &&
+        physical_equal(original, entry) &&
+        call.io is Stopped &&
+        call.raw is None &&
+        (
+          call.outcome is Some(@model.PhysicalUnknown(_)) ||
+          (call.interrupted_response && call.outcome is Some(_))
+        )
+      })
+  }
+  guard http.installation.runtime.model_http_load is Some(Ok(loaded)) &&
     !loaded.stopping else {
     return false
   }
@@ -264,6 +281,16 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
             Ok(value) => value
             Err(_) => return Err(CustodyLost)
           }
+          guard run.revision >= 0L && run.revision <= 2147483647L else {
+            return Err(CustodyLost)
+          }
+          let control : @publication.RunControlFacts = {
+            revision: run.revision.to_int(),
+            cancellation_requested: run.cancellation_requested(),
+            physically_unstarted: false,
+            pre_dispatch_failure_confirmed: false,
+            physical_close_confirmed: true,
+          }
           match
             journal.retain_run_state_locked(
               original,
@@ -274,6 +301,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
               operations~,
               model_failure=proof,
               model_unknown~,
+              control=Some(control),
             ) {
             Ok(_) if current() => Ok(proof)
             Ok(_) => Err(AuthorizationDenied)

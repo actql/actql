@@ -350,6 +350,7 @@ pub fn NativeClientMockModelWork::original_model_resume_driver(
   ],
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
+  observe_terminal : () -> Unit,
 ) -> @local.LocalScheduledModelDriver {
   self.original_scheduled_model_driver(
     step => {
@@ -383,7 +384,7 @@ pub fn NativeClientMockModelWork::original_model_resume_driver(
     },
     wait,
     () => Err(@local.Fenced),
-    () => (),
+    observe_terminal,
   )
 }
 
@@ -516,6 +517,7 @@ pub fn[Issue] NativeClientMockModelWork::save_waiting_cooperative_model_http_rec
   operation : NativeLocalStoreOperation,
   physical : @model.ModelOriginalHttpUse,
   receipt : @connector_io.Receipt,
+  transport_eof : Bool,
   retain : (NativeClientModelRawCapture) -> Unit,
   map_issue : (NativeClientMockModelIssue) -> Issue,
   map_operation : (NativeLocalStoreOperationIssue) -> Issue,
@@ -525,7 +527,7 @@ pub fn[Issue] NativeClientMockModelWork::save_waiting_cooperative_model_http_rec
     physical,
     () => {
       self.save_cooperative_model_http_receipt_in_original_read(
-        physical, receipt, retain,
+        physical, receipt, transport_eof, retain,
       )
     },
     map_issue,

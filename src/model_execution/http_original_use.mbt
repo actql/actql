@@ -111,6 +111,7 @@ pub fn ModelOriginalHttpUse::observe_raw_receipt(
   receipt : @io.Receipt,
   observed_at : String,
   digest : (Bytes) -> Bytes,
+  transport_eof~ : Bool = true,
 ) -> Result[(ModelPhysicalCall, ModelRawCaptureSave), ModelRawCaptureSaveIssue] {
   let call = self.call
   guard self.invoke is InvokeAuthorized &&
@@ -130,7 +131,7 @@ pub fn ModelOriginalHttpUse::observe_raw_receipt(
     self.raw,
     response.body,
     response.status,
-    true,
+    transport_eof,
     observed_at,
     digest,
   ).map(raw => (call, raw))

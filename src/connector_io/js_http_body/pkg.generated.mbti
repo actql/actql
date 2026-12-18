@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub async fn observe_guarded_js_original_http(@connector_io.Request, String, Int32, Int32, (String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[JsOriginalHttpTransport], () -> Bool, counted_headers? : @connector_io.CredentialResponseHeaderNames?) -> JsGuardedOriginalHttpObservation noraise
+pub async fn observe_guarded_js_original_http(@connector_io.Request, String, Int32, Int32, (String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[JsOriginalHttpTransport], () -> Bool, counted_headers? : @connector_io.CredentialResponseHeaderNames?, capture_interrupted? : Bool) -> JsGuardedOriginalHttpObservation noraise
 
 pub async fn observe_js_original_http(@connector_io.Request, String, Int32, Int32, (String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[JsOriginalHttpTransport]) -> JsOriginalHttpObservation noraise
 
@@ -18,6 +18,7 @@ pub(all) struct JsGuardedOriginalHttpObservation {
   entered : Bool
   observation : JsOriginalHttpObservation
   response_headers : Array[@connector_io.CredentialObservedHeader]
+  interrupted_response : @connector_io.Receipt?
 }
 
 pub(all) enum JsHttpBodyIssue {

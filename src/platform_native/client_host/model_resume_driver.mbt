@@ -42,6 +42,7 @@ pub struct NativeOriginalModelResumeExecution {
   priv namespace_id : String
   priv contracts : @local.ClientInstalledSequenceContracts
   priv clock : () -> String
+  priv terminal : Ref[NativeResumedModelPublication?]
 }
 
 ///|
@@ -186,6 +187,23 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
     }
     admitted.bind(pair => {
       let (managed, requirements) = pair
+      match
+        self.prepare_model_entry_construction(
+          None,
+          additional_controls=Some({
+            // The driver retains the publication cell, its optional value,
+            // and the failure observer for the same Work.
+            record_headers: 3L,
+            reference_slots: 8L,
+            scalar_words: 0L,
+            owned_utf16_units: 0L,
+            owned_wire_bytes: 0L,
+          }),
+          retain_output=true,
+        ) {
+        Ok(_) => ()
+        Err(cause) => return Err(issue(ResumeWork(Original(cause))))
+      }
       self
       .attach_original_model_http_resume_in_original_read(
         runtime,
@@ -233,8 +251,24 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
           request.store_record_bytes.to_int(),
           plan.bounds.model.max_work,
         )
+        let terminal : Ref[NativeResumedModelPublication?] = Ref(None)
         let driver = work.original_model_resume_driver(
-          operation, store, limits, wait, model_issue, operation_issue,
+          operation,
+          store,
+          limits,
+          wait,
+          model_issue,
+          operation_issue,
+          () => {
+            if terminal.val is Some(publication) {
+              publication.observe_terminal(
+                request.clock,
+                connection,
+                model_issue,
+                operation_issue,
+              )
+            }
+          },
         )
         OriginalModelResumeReady({
           recovery,
@@ -250,6 +284,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
           namespace_id: request.namespace_id,
           contracts: request.contracts,
           clock: request.clock,
+          terminal,
         })
       })
     })
@@ -410,7 +445,7 @@ pub fn NativeOriginalModelResumeExecution::prepare_publication(
       .map_err(issue => ResumePublicationOccurrence(issue))
       .map(pair => {
         let (intent, occurrence) = pair
-        {
+        let original = {
           publisher,
           journal,
           reference,
@@ -430,9 +465,41 @@ pub fn NativeOriginalModelResumeExecution::prepare_publication(
           intent,
           occurrence,
         }
+        self.terminal.val = Some(original)
+        original
       })
     })
   })
+}
+
+///|
+/// Record a confirmed transport outcome while the resumed scheduler still
+/// owns the same Work, Store and publication Read.
+fn NativeResumedModelPublication::observe_terminal(
+  self : Self,
+  clock : () -> String,
+  connection : String,
+  model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
+  operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
+) -> Unit {
+  let at = clock()
+  guard @values.timestamp_epoch_milliseconds(at) is Some(now) else { return }
+  self.model.observe_original_http_terminal(
+    Some(self.publisher),
+    self.reference,
+    connection,
+    () => at,
+    () => now.to_double(),
+    issue => ignore(model_issue(issue)),
+    observe => {
+      self.model.with_scheduled_model_original_read(
+        self.operation,
+        () => observe().map_err(issue => model_issue(Original(issue))),
+        operation_issue,
+      )
+    },
+  )
+  |> ignore
 }
 
 ///|

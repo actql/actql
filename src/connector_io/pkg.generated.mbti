@@ -74,7 +74,7 @@ pub fn http_status_succeeded(Int32) -> Bool
 
 pub fn http_transfer_sizes_are_complete(Int32, Int64, Int64, Int64) -> Bool
 
-pub async fn[Cause] observe_http_body(async (Int32) -> Result[Bytes?, Cause] noraise, Int32, Int32, Int32, fixed_chunks? : Bool) -> HttpBodyObservation[Cause] noraise
+pub async fn[Cause] observe_http_body(async (Int32) -> Result[Bytes?, Cause] noraise, Int32, Int32, Int32, fixed_chunks? : Bool, capture_interrupted? : Bool) -> HttpBodyObservation[Cause] noraise
 
 pub fn reserved_credential_header(String) -> Bool
 
@@ -213,6 +213,7 @@ pub(all) enum HttpAcquisitionEnd {
 
 pub(all) struct HttpBodyObservation[Cause] {
   received_body_bytes : Int64
+  interrupted_body : Bytes?
   result : Result[Bytes, HttpBodyReadIssue[Cause]]
 }
 

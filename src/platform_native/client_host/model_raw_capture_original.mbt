@@ -334,6 +334,7 @@ fn NativeClientMockModelWork::save_cooperative_model_http_receipt_in_original_re
   self : Self,
   physical : @model.ModelOriginalHttpUse,
   receipt : @connector_io.Receipt,
+  transport_eof : Bool,
   retain : (NativeClientModelRawCapture) -> Unit,
 ) -> Result[@model.ModelPhysicalCallPoll, NativeClientMockModelIssue] {
   guard self.provider_role is PortableHttp(http) &&
@@ -342,7 +343,7 @@ fn NativeClientMockModelWork::save_cooperative_model_http_receipt_in_original_re
   }
   let bytes = receipt.response.body
   physical
-  .observe_raw_receipt(receipt, at, @sha.digest)
+  .observe_raw_receipt(receipt, at, @sha.digest, transport_eof~)
   .map_err(issue => Transport(Raw(issue)))
   .bind(pair => {
     let (call, view) = pair

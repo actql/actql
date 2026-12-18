@@ -2,6 +2,7 @@
 pub(all) struct NativeModelCooperativeHttpObservation {
   entered : Bool
   receipt : @connector_io.Receipt?
+  transport_eof : Bool
   stop_pending : (async () -> Bool noraise)?
 }
 
@@ -32,9 +33,11 @@ priv struct NativeModelCooperativeCall {
   credential : @filesystem.PrivateFileProjection
   port : NativeModelCooperativeHttp
   mut call : @model.ModelPhysicalCall?
+  mut entry : @model.ModelCallEntry?
   mut io : NativeModelCooperativeIo
   mut cancelled : Bool
   mut outcome : @model.ModelPhysicalCallPoll?
+  mut interrupted_response : Bool
   mut raw : NativeClientModelRawCapture?
 }
 
@@ -58,9 +61,11 @@ fn prepare_cooperative_model_http_call(
   guard installation.capture.original_resources is Some(resources) &&
     resources.read.physical_copy_buffer_extent(maximum) is Some(block) &&
     @execution.preparation_representation_cost({
-      record_headers: 14L,
-      reference_slots: 36L,
-      scalar_words: 15L,
+      // Keep the original Entry option and interruption flag through stop.
+      // A partial receipt uses the same response body buffer as a full one.
+      record_headers: 15L,
+      reference_slots: 38L,
+      scalar_words: 17L,
       owned_utf16_units: 0L,
       owned_wire_bytes: maximum + 1L,
     })
@@ -76,9 +81,11 @@ fn prepare_cooperative_model_http_call(
       credential,
       port,
       call: None,
+      entry: None,
       io: NotStarted,
       cancelled: false,
       outcome: None,
+      interrupted_response: false,
       raw: None,
     }
     plan.attempted = true
@@ -112,6 +119,7 @@ fn NativeModelCooperativeCall::register(
     _ => self.stopped(),
   )
   self.call = call
+  self.entry = call.map(_ => entry)
   call
 }
 
@@ -235,6 +243,7 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
         operation,
         physical,
         receipt,
+        observed.transport_eof,
         raw => call.raw = Some(raw),
         model_issue,
         operation_issue,
@@ -246,6 +255,8 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
   }
   outcome.map(value => {
     call.outcome = Some(value)
+    call.interrupted_response = observed.receipt is Some(_) &&
+      !observed.transport_eof
     call.raw = None
   })
 }

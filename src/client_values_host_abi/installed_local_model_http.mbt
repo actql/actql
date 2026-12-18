@@ -41,6 +41,7 @@ fn bind_installed_local_model_http(
     let refused : @installed_host.NativeModelCooperativeHttpObservation = {
       entered: false,
       receipt: None,
+      transport_eof: false,
       stop_pending: None,
     }
     let reader = match credential.open_reader_with_custody() {
@@ -90,10 +91,16 @@ fn bind_installed_local_model_http(
         )
       },
       current,
+      capture_interrupted=true,
     )
+    let (receipt, transport_eof) = match observed.observation.result {
+      Ok(original) => (Some(original), true)
+      Err(_) => (observed.interrupted_response, false)
+    }
     {
       entered: observed.entered,
-      receipt: observed.observation.result.to_option(),
+      receipt,
+      transport_eof,
       stop_pending: observed.observation.cleanup_pending.map(transport => {
         async fn() noraise { transport.stop() }
       }),

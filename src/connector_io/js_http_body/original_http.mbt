@@ -120,6 +120,7 @@ pub(all) struct JsGuardedOriginalHttpObservation {
   entered : Bool
   observation : JsOriginalHttpObservation
   response_headers : Array[@http.CredentialObservedHeader]
+  interrupted_response : @http.Receipt?
 }
 
 ///|
@@ -134,6 +135,7 @@ pub async fn observe_guarded_js_original_http(
   prepare : JsPrepareOriginalHttp,
   current : () -> Bool,
   counted_headers~ : @http.CredentialResponseHeaderNames? = None,
+  capture_interrupted~ : Bool = false,
 ) -> JsGuardedOriginalHttpObservation noraise {
   let invalid = {
     received_body_bytes: 0L,
@@ -145,6 +147,7 @@ pub async fn observe_guarded_js_original_http(
     entered: false,
     observation: invalid,
     response_headers: [],
+    interrupted_response: None,
   }
   if request.body.length() > request.max_request_bytes ||
     request.max_response_bytes < 1 ||
@@ -185,6 +188,7 @@ pub async fn observe_guarded_js_original_http(
   }
   let mut counted : Array[@http.CredentialObservedHeader] = []
   let mut received_body_bytes = 0L
+  let mut interrupted_response : @http.Receipt? = None
   let result : Result[@http.Receipt, JsOriginalHttpIssue] = try {
     let response = transport.invoke().wait()
     let reader = response.reader().wait()
@@ -205,8 +209,21 @@ pub async fn observe_guarded_js_original_http(
       chunk_extent,
       max_reads,
       fixed_chunks=true,
+      capture_interrupted~,
     )
     received_body_bytes = observed.received_body_bytes
+    interrupted_response = observed.interrupted_body.map(body => {
+      let status = response.status()
+      {
+        use_cid,
+        response: {
+          accepted: @http.http_status_succeeded(status),
+          status,
+          headers: [],
+          body,
+        },
+      }
+    })
     reader.release().wait()
     match observed.result {
       Err(issue) => Err(OriginalHttpBody(issue))
@@ -254,6 +271,7 @@ pub async fn observe_guarded_js_original_http(
   {
     entered: true,
     response_headers: counted,
+    interrupted_response,
     observation: {
       received_body_bytes,
       stopped,
