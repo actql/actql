@@ -23,6 +23,7 @@ interface OriginalInstallation {
   limits: FixedResponseLimits; acquisition: PhysicalAcquisitionLimits;
   timeouts?: PhysicalTransportTimeouts;
   credential?: CredentialBinding;
+  certificateAuthority?: Buffer;
 }
 interface Acquisition {
   reads: number; backingBytes: number; backings: WeakSet<object> | undefined; refused: boolean;
@@ -90,6 +91,10 @@ export function fixedOriginalAcquisitionLimits(value: unknown): Readonly<Physica
   acquisitionSnapshots.add(snapshot);
   return snapshot;
 }
+
+export const standardOriginalModelAcquisitionLimits = fixedOriginalAcquisitionLimits({
+  maxPlaintextBytes: 131072, maxBorrowedBackingBytes: 262144, maxReads: 256,
+});
 
 // Optional explicit physical phase/idle settings and total request/read clock.
 // Immutable Host DATA, never quantity observation or a dispatch grant.
@@ -235,9 +240,10 @@ function snapshotRegisteredCredential(value: unknown, endpoint: string, protocol
 }
 
 export function createOriginalUndiciFetch({endpoint, requestLimits, responseLimits, physicalAcquisitionLimits,
-  transportTimeouts, registeredCredential, method = 'POST'}: {
+  transportTimeouts, registeredCredential, certificateAuthority, method = 'POST'}: {
   endpoint: string; requestLimits: RequestLimits; responseLimits: ResponseLimits; physicalAcquisitionLimits: unknown;
-  transportTimeouts?: unknown; registeredCredential?: unknown; method?: OriginalHttpMethod;
+  transportTimeouts?: unknown; registeredCredential?: unknown; certificateAuthority?: Buffer;
+  method?: OriginalHttpMethod;
 }) {
   if (method !== 'GET' && method !== 'POST' && method !== 'PUT' && method !== 'PATCH') {
     throw issue('UndiciOriginalMethodUnavailable');
@@ -245,6 +251,10 @@ export function createOriginalUndiciFetch({endpoint, requestLimits, responseLimi
   const acquisition = fixedOriginalAcquisitionLimits(physicalAcquisitionLimits);
   const timeouts = fixedOriginalTransportTimeouts(transportTimeouts);
   const url = originalModelHttpEndpoint(endpoint, 'UndiciOriginalEndpointUnavailable', {allowHttp: true});
+  if (certificateAuthority !== undefined &&
+      (url.protocol !== 'https:' || !Buffer.isBuffer(certificateAuthority) || certificateAuthority.length === 0)) {
+    throw issue('UndiciOriginalTlsAuthorityUnavailable');
+  }
   const credential = registeredCredential === undefined ? undefined :
     snapshotRegisteredCredential(registeredCredential, endpoint, url.protocol);
   const {maxBytes, maxHeaderBytes, maxHeaders} = requestLimits ?? {};
@@ -262,6 +272,7 @@ export function createOriginalUndiciFetch({endpoint, requestLimits, responseLimi
     path: url.pathname, method, maxBytes, maxHeaderBytes, maxHeaders, limits, acquisition};
   if (timeouts !== undefined) original.timeouts = timeouts;
   if (credential !== undefined) original.credential = credential;
+  if (certificateAuthority !== undefined) original.certificateAuthority = certificateAuthority;
   installations.set(fetch, Object.freeze(original));
   return fetch;
 }
@@ -414,9 +425,11 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
       throw error;
     }
   };
-  const connector = (original.timeouts === undefined
-    ? buildConnector({allowH2: false, maxCachedSessions: 0, onread, lookup} as buildConnector.BuildOptions)
-    : buildConnector({allowH2: false, maxCachedSessions: 0, onread, lookup, timeout: original.timeouts.connectMs} as buildConnector.BuildOptions)) as unknown as OriginalConnector;
+  const connector = buildConnector({
+    allowH2: false, maxCachedSessions: 0, onread, lookup,
+    ...(original.timeouts === undefined ? {} : {timeout: original.timeouts.connectMs}),
+    ...(original.certificateAuthority === undefined ? {} : {ca: original.certificateAuthority}),
+  } as buildConnector.BuildOptions) as unknown as OriginalConnector;
   const connect = (options: buildConnector.Options, callback: (error: Error | null, socket?: Socket | null) => void) => {
     if (connecting) { callback(issue('UndiciOriginalReconnectRefused')); return; }
     connecting = true;
@@ -561,6 +574,29 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
     : Object.freeze({invoke, cleanup, bindCredential});
   return original.timeouts?.callMs === undefined ? physical
     : withOriginalCallDeadline(physical, controller!, original.timeouts.callMs);
+}
+
+// The common Host has already selected and funded the TLS authority and
+// assembled the request. Preparing this one Call does not start its transport.
+export async function prepareInstalledModelHttp(
+  ca: Uint8Array, connectMs: number, operationMs: number, maxRequestBytes: number,
+  maxResponseBytes: number, maxChunkBytes: number, maxChunks: number, maxHeaderBytes: number,
+  observedHeaders: string[], method: string, endpoint: string, names: string[], values: string[], body: string,
+) {
+  if (method !== 'POST' || names.length !== values.length) throw issue('UndiciOriginalRequestMismatch');
+  const responseLimits = {maxBytes: maxResponseBytes, maxChunkBytes, maxChunks, maxHeaderBytes, observedHeaders};
+  const controller = new AbortController();
+  const installed = createOriginalUndiciFetch({
+    endpoint, method, requestLimits: {maxBytes: maxRequestBytes, maxHeaderBytes, maxHeaders: 32},
+    responseLimits, physicalAcquisitionLimits: standardOriginalModelAcquisitionLimits,
+    transportTimeouts: {connectMs, headersMs: operationMs, bodyMs: operationMs, callMs: operationMs},
+    certificateAuthority: Buffer.from(ca.buffer, ca.byteOffset, ca.byteLength),
+  });
+  const transport = prepareOriginalUndiciFetch(installed, endpoint, {
+    method, body, redirect: 'error', signal: controller.signal, headers: names.map((name, index) => [name, values[index]]),
+  }, responseLimits, controller);
+  if (transport === undefined) throw issue('UndiciOriginalRequestNotPrepared');
+  return transport;
 }
 
 // The adopted Model supplies its own credential loan and a transport selected

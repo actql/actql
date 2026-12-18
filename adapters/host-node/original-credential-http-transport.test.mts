@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {openHttpsExchangeFixture} from '../site-node/https-exchange-fixture.mjs';
-import {bindOriginalUndiciCredentialPort, createOriginalUndiciFetch} from './original-model-http-transport.mjs';
+import {bindOriginalUndiciCredentialPort, createOriginalUndiciFetch, prepareInstalledModelHttp}
+  from './original-model-http-transport.mjs';
 
 test('the original credential transport sends the exact installed PATCH once', async t => {
   const path = '/services/data/v66.0/sobjects/Test_Record__c/001000000000001';
@@ -10,9 +10,6 @@ test('the original credential transport sends the exact installed PATCH once', a
     method: 'PATCH', pathname: path,
     handle: () => ({status: 200, headers: {'retry-after': '2'}, body: '{"saved":true}'}),
   }]});
-  const defaults = getCACertificates('default');
-  setDefaultCACertificates([...defaults, fixture.ca.toString('utf8')]);
-  t.after(() => setDefaultCACertificates(defaults));
   const endpoint = fixture.origin + path;
   const limits = {
     maxBytes: 512, maxChunkBytes: 512, maxChunks: 4,
@@ -20,6 +17,7 @@ test('the original credential transport sends the exact installed PATCH once', a
   };
   const selected = createOriginalUndiciFetch({
     endpoint, method: 'PATCH', requestLimits: {maxBytes: 64, maxHeaderBytes: 4096, maxHeaders: 16},
+    certificateAuthority: fixture.ca,
     responseLimits: limits,
     physicalAcquisitionLimits: {
       maxPlaintextBytes: 65536, maxBorrowedBackingBytes: 131072, maxReads: 64,
@@ -58,4 +56,34 @@ test('the original credential transport sends the exact installed PATCH once', a
   }
   assert.deepEqual(fixture.seen().map(call => [call.method, call.pathname, call.body, call.authorized]),
     [['PATCH', path, body, true]]);
+});
+
+test('the installed Model transport uses its supplied CA and sends only after invoke', async t => {
+  const pathname = '/v1/chat/completions';
+  const fixture = await openHttpsExchangeFixture(t, {routes: [{
+    method: 'POST', pathname, handle: () => ({status: 204, body: ''}),
+  }]});
+  const other = await openHttpsExchangeFixture(t);
+  const body = '{"model":"selected"}';
+  const prepare = (ca: Buffer) => prepareInstalledModelHttp(
+    ca, 1000, 3000, 64, 512, 512, 4, 8192, [],
+    'POST', fixture.origin + pathname, ['authorization', 'content-type'],
+    ['Bearer loopback-only', 'application/json'], body,
+  );
+  const refused = await prepare(other.ca);
+  try {
+    await assert.rejects(refused.invoke());
+    assert.deepEqual(fixture.seen(), []);
+  } finally {
+    assert.equal(await refused.cleanup(), true);
+  }
+  const call = await prepare(fixture.ca);
+  assert.deepEqual(fixture.seen(), []);
+  try {
+    assert.equal((await call.invoke()).status, 204);
+  } finally {
+    assert.equal(await call.cleanup(), true);
+  }
+  assert.deepEqual(fixture.seen().map(request => [request.method, request.pathname, request.body, request.authorized]),
+    [['POST', pathname, body, true]]);
 });

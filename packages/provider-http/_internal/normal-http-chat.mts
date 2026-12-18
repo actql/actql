@@ -1,5 +1,6 @@
 import {types} from 'node:util';
-import {createOriginalUndiciFetch, fixedOriginalTransportTimeouts, originalModelHttpEndpoint, prepareOriginalUndiciFetch}
+import {createOriginalUndiciFetch, fixedOriginalTransportTimeouts, originalModelHttpEndpoint, prepareOriginalUndiciFetch,
+  standardOriginalModelAcquisitionLimits as physicalAcquisitionLimits}
   from '@actql/local-node/_internal/model-http-transport';
 import {runtimeTupleFromFields, runtimeUnboxedReferenceOption} from './compiler-binding.generated.mjs';
 import {createInstalledPreparedHttpChatRegistration} from './installed-http-chat.mjs';
@@ -52,7 +53,6 @@ const responseLimits = Object.freeze({maxBytes: physical.response_bytes, maxChun
   maxChunks: physical.chunks, maxHeaderBytes: physical.header_bytes, observedHeaders: ['content-type', 'x-request-id']});
 const projectionLimits = Object.freeze({maxBytes: physical.request_bytes, maxNodes: physical.parse_nodes,
   maxDepth: physical.parse_depth, maxFrames: 4096, maxWork: physical.parse_work});
-const physicalAcquisitionLimits = Object.freeze({maxPlaintextBytes: 131072, maxBorrowedBackingBytes: 262144, maxReads: 256});
 
 function readData(value: unknown, required: readonly string[], optional: readonly string[] = []) {
   if (value === null || typeof value !== 'object' || Array.isArray(value) || types.isProxy(value)) fail(invalid);
