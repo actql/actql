@@ -2,6 +2,7 @@
 pub(all) enum NativeLocalRegisteredModelAnswerIssue {
   RegisteredModelAnswerNotFound
   RegisteredModelAnswerCancelled
+  RegisteredModelAnswerInvalidProof
   RegisteredModelAnswerUnavailable
   RegisteredModelAnswerOriginal(NativeLocalAdoptionIssue)
   RegisteredModelAnswerCommitUnconfirmed(NativeLocalAdoptionIssue)
@@ -445,6 +446,7 @@ fn NativeLocalRegisteredModelReview::verify_registered_model_reviewer_answer(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let invalid_proof = Ref(false)
   challenge
   .verified(current, (key_id, preimage, signature) => {
     key_id == registration.key_id &&
@@ -453,10 +455,17 @@ fn NativeLocalRegisteredModelReview::verify_registered_model_reviewer_answer(
       registration.public_key_pem,
       preimage,
       signature,
+      invalid_proof,
     )
   })
   .map(verified => { materials, verified, })
-  .map_err(_ => RegisteredModelAnswerUnavailable)
+  .map_err(_ => {
+    if invalid_proof.val {
+      RegisteredModelAnswerInvalidProof
+    } else {
+      RegisteredModelAnswerUnavailable
+    }
+  })
 }
 
 ///|
@@ -520,13 +529,21 @@ fn verify_registered_model_reviewer_proof(
   public_key_pem : String,
   preimage : String,
   signature : String,
+  invalid_proof : Ref[Bool],
 ) -> Bool {
   let transport = signature
     .replace_all(old="+", new="-")
     .replace_all(old="/", new="_")
     .replace_all(old="=", new="")
-  crypto.verify_ed25519(public_key_pem, @utf8.encode(preimage), transport) ==
-  Ok(true)
+  match
+    crypto.verify_ed25519(public_key_pem, @utf8.encode(preimage), transport) {
+    Ok(true) => true
+    Ok(false) => {
+      invalid_proof.val = true
+      false
+    }
+    Err(_) => false
+  }
 }
 
 ///|
@@ -1407,6 +1424,7 @@ fn NativeLocalJournalCapture::observe_recorded_model_answer(
     is Ok(host_preimage) else {
     return Err(RegisteredModelAnswerUnavailable)
   }
+  let invalid_proof = Ref(false)
   self
   .with_original_journal_queries((host, queries) => {
     if !reviewer.current() || !physical_equal(reviewer.host, host) {
@@ -1538,6 +1556,7 @@ fn NativeLocalJournalCapture::observe_recorded_model_answer(
                 reviewer.reviewer.public_key_pem,
                 preimage,
                 signature,
+                invalid_proof,
               )
             })
             is Ok(value) &&
@@ -1631,5 +1650,12 @@ fn NativeLocalJournalCapture::observe_recorded_model_answer(
       )
     })
   })
-  .map_err(issue => RegisteredModelAnswerOriginal(issue))
+  .map_err(issue => {
+    if invalid_proof.val &&
+      issue is NativeLocalAdoptionIssue::Journal(AuthorizationDenied) {
+      RegisteredModelAnswerInvalidProof
+    } else {
+      RegisteredModelAnswerOriginal(issue)
+    }
+  })
 }

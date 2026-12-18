@@ -256,6 +256,14 @@ test "missing and cancelled Model targets have no unconfirmed answer acknowledge
   let acknowledged = Ref(false)
   assert_true(
     installed_model_checkpoint_answer_read_reply(
+      Err(@installed_host.RegisteredModelAnswerInvalidProof),
+      acknowledged,
+    )
+    is Err(CheckpointAnswer(@installed_host.RegisteredModelAnswerInvalidProof)),
+  )
+  assert_false(acknowledged.val)
+  assert_true(
+    installed_model_checkpoint_answer_read_reply(
       Err(@installed_host.RegisteredModelAnswerNotFound),
       acknowledged,
     )

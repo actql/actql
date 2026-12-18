@@ -2260,6 +2260,7 @@ pub(all) enum NativeLocalReadSink {
 pub(all) enum NativeLocalRegisteredModelAnswerIssue {
   RegisteredModelAnswerNotFound
   RegisteredModelAnswerCancelled
+  RegisteredModelAnswerInvalidProof
   RegisteredModelAnswerUnavailable
   RegisteredModelAnswerOriginal(NativeLocalAdoptionIssue)
   RegisteredModelAnswerCommitUnconfirmed(NativeLocalAdoptionIssue)

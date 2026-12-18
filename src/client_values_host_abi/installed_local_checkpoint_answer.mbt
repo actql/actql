@@ -376,6 +376,12 @@ fn answer_selected_model_checkpoint(
           checkpoint_cid, "CheckpointNotFound",
         ),
       )
+    Err(CheckpointAnswer(@installed_host.RegisteredModelAnswerInvalidProof)) =>
+      return Ok(
+        refused_installed_model_checkpoint_answer(
+          checkpoint_cid, "ResolutionAuthenticationFailed",
+        ),
+      )
     Err(CheckpointAnswer(@installed_host.RegisteredModelAnswerCancelled)) =>
       return Ok(
         refused_installed_model_checkpoint_answer(
