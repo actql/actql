@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {inspect, oracle, program, type Case, type Oracle, type Registry, type State} from './engine.mjs';
 import { baseRegistry, registry as reviewedRegistry } from './registry.mjs';
 import { registrations } from './obligations.mjs';
+import { fixtureArtifactPrefix } from './fixture.mjs';
 type Projection = readonly Readonly<{input: string; output: string}>[];
 type ProjectingRegistration = Registration & Readonly<{
   projection?: (state: State, args: Case['steps'][number]['args']) => Projection;
@@ -117,7 +118,7 @@ export function validate(report: PipelineReport, registry: Registry): ReviewedPi
     assert.deepEqual(run.command, ['moon', 'test', 'src/query_integration/relation_pipeline_batch_wbtest.mbt', '--target', report.target, '--deny-warn']);
     assert(Object.keys(run.artifacts).length > 0);
     for (const [path, digest] of Object.entries(run.artifacts)) {
-      assert(path.startsWith(`_build/${report.target}/debug/test/query_integration/`));
+      assert(path.startsWith(fixtureArtifactPrefix(report.target)));
       assert.match(digest, /^[0-9a-f]{64}$/);
     }
     for (const entry of run.cases) {

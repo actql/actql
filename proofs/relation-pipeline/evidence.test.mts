@@ -39,7 +39,7 @@ function fixture() {
   });
   const receipt = { target: 'js', correspondence: true, compiler: 'unit-test-only',
     exit: 0, command: ['moon', 'test', 'src/query_integration/relation_pipeline_batch_wbtest.mbt', '--target', 'js', '--deny-warn'],
-    artifacts: { '_build/js/debug/test/query_integration/unit.js': 'a'.repeat(64) },
+    artifacts: { '_build/js/debug/test/actql/actql/query_integration/unit.js': 'a'.repeat(64) },
     cases: entries };
   const report = { target: 'js', registry: baseRegistry.map(d => d.name), toolchain: { moonc: 'unit-test-only' },
     caseCount: cases.length, obligations: coverage(cases, baseRegistry, registrations),

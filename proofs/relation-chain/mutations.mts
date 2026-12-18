@@ -65,7 +65,7 @@ const hasRetirement = selected.some(row => retirementCases.some(candidate => can
 const normals: {phase: 'before' | 'after'; command: string[]; count: number; milliseconds: number;
   sourceDigest: string; artifacts: ReturnType<typeof capture>}[] = [];
 function capture(id: string) {
-  const observed = artifacts(root, 'js', 'connectors/local');
+  const observed = artifacts(root, 'js', 'actql/actql/connectors/local');
   const saved = join(directory, 'retirement-artifacts', id);
   mkdirSync(saved, {recursive: true});
   return Object.entries(observed).map(([path, digest]) => {

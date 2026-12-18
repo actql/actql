@@ -36,7 +36,7 @@ const targetBinding = fixture.split('#cfg(target="' + target + '")')[1]?.split('
 const buildIdentity = /ACTQL_PIPELINE_BUILD:([0-9a-f]{64})/.exec(targetBinding ?? '')?.[1];
 assert(buildIdentity, 'the real fixture must compile an identity marker');
 const extension = { js: 'js', wasm: 'wasm', native: 'exe' }[target];
-const binaryPath = join('_build', target, 'debug/test/query_integration', 'observation.' + extension);
+const binaryPath = join('_build', target, 'debug/test/actql/actql/query_integration', 'observation.' + extension);
 const event = { cwd: process.cwd(), target, args, inputs, buildIdentity, binaryPath,
   mode: settings.mode ?? 'normal', compiled: false };
 const log = () => appendFileSync(process.env.ACTQL_TEST_EXECUTION_CALLS, JSON.stringify(event) + '\n');

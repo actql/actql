@@ -9,6 +9,9 @@ export type ExecutionTarget = 'js' | 'wasm' | 'native';
 export type PipelineProgram = { source: string; steps: string };
 
 export const fixturePath = 'src/query_integration/relation_pipeline_batch_wbtest.mbt';
+export const fixturePackage = 'actql/actql/query_integration';
+export const fixtureArtifactPrefix = (target: ExecutionTarget): string =>
+  `_build/${target}/debug/test/${fixturePackage}/`;
 export const executionCommand = (target: ExecutionTarget, jobs?: number): string[] => {
   assert(jobs === undefined || (Number.isSafeInteger(jobs) && jobs > 0), 'Invalid execution jobs');
   return ['moon', 'test', fixturePath, '--target', target,

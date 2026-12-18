@@ -9,7 +9,7 @@ import type { BinaryLike } from 'node:crypto';
 import type { Stats } from 'node:fs';
 import { program, type Case, type Registry } from './engine.mjs';
 import { artifacts } from '../bounded-session/build-artifacts.mjs';
-import { body, boundFixture, executionCommand, fixturePath, payload, inputVariable } from './fixture.mjs';
+import { body, boundFixture, executionCommand, fixtureArtifactPrefix, fixturePackage, fixturePath, payload, inputVariable } from './fixture.mjs';
 import type { ExecutionTarget, PipelineProgram } from './fixture.mjs';
 import assert from 'node:assert/strict';
 import { stageProofNodeRuntime, workspaceIdentity } from './workspaces.mjs';
@@ -267,7 +267,7 @@ export function createExecutor(workspace: WorkspaceIdentity = workspaceIdentity(
       timing?.phase('priorArtifacts');
       if (prior?.buildIdentity === buildIdentity) {
         if (timing !== undefined) timing.counts.priorArtifactChecks++;
-        assert.deepEqual(artifacts(workspaceRoot, target, 'query_integration'), prior.artifacts,
+        assert.deepEqual(artifacts(workspaceRoot, target, fixturePackage), prior.artifacts,
           'Previously built execution artifacts changed');
       }
       timing?.phase('inputEvidenceIO');
@@ -326,7 +326,7 @@ export function createExecutor(workspace: WorkspaceIdentity = workspaceIdentity(
       timing?.phase('workspaceAfter');
       if (workspace.check().digest !== source.digest) throw new Error('Source changed during generated execution');
       timing?.phase('finalArtifacts');
-      const actualArtifacts: ArtifactDigests = artifacts(workspaceRoot, target, 'query_integration');
+      const actualArtifacts: ArtifactDigests = artifacts(workspaceRoot, target, fixturePackage);
       if (prior?.buildIdentity === buildIdentity) assert.deepEqual(actualArtifacts, prior.artifacts, 'Unchanged-source execution artifacts changed');
       built.set(target, { buildIdentity, artifacts: actualArtifacts });
       if (timing !== undefined) timing.counts.finalArtifactFiles = Object.keys(actualArtifacts).length;
@@ -335,7 +335,7 @@ export function createExecutor(workspace: WorkspaceIdentity = workspaceIdentity(
       if (label === 'normal') {
         mkdirSync(join(directory, 'final-artifacts', target), { recursive: true });
         for (const [path, expected] of Object.entries(actualArtifacts)) {
-          const suffix = path.slice(`_build/${target}/debug/test/query_integration/`.length);
+          const suffix = path.slice(fixtureArtifactPrefix(target).length);
           const archive = `.artifacts/relation-pipeline/final-artifacts/${target}/${suffix}`;
           mkdirSync(dirname(join(root, archive)), { recursive: true });
           copyFileSync(join(workspaceRoot, path), join(root, archive));

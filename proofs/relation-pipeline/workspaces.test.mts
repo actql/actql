@@ -53,7 +53,7 @@ workspaces.passed();
 test('materialization copies exact source bytes and executable mode without dirty outputs or shared builds', t => {
   const root = minimalRepository(t);
   const result = runDriver<{ evidence: WorkspaceEvidence }>(root, String.raw`
-for (const path of ['_build/js/debug/test/query_integration/dirty.js', '.artifacts/old-result.json', 'node_modules/dirty/index.js']) {
+for (const path of ['_build/js/debug/test/actql/actql/query_integration/dirty.js', '.artifacts/old-result.json', 'node_modules/dirty/index.js']) {
   mkdirSync(dirname(join(root, path)), { recursive: true });
   writeFileSync(join(root, path), 'do not copy this');
 }
@@ -94,7 +94,7 @@ workspaces.passed();
   const report = successful(result)!;
   assert.equal(existsSync(dirname(report.evidence.pristine.root)), false);
   assert.match(result.stdout, /relation-pipeline workspaces: removed/);
-  assert.equal(readFileSync(join(root, '_build/js/debug/test/query_integration/dirty.js'), 'utf8'), 'do not copy this');
+  assert.equal(readFileSync(join(root, '_build/js/debug/test/actql/actql/query_integration/dirty.js'), 'utf8'), 'do not copy this');
   assert.equal(readFileSync(join(root, '.artifacts/old-result.json'), 'utf8'), 'do not copy this');
   assert.equal(readFileSync(join(root, 'node_modules/dirty/index.js'), 'utf8'), 'do not copy this');
 });
