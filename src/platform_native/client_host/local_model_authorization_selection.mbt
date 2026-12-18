@@ -209,6 +209,38 @@ pub fn NativeLocalJournalCapture::source_free_model_approval_in_original_read(
 }
 
 ///|
+/// Use the already checked SDK environment and the installed Model authority.
+/// A Whole Run binds the current declared File configuration under this Read.
+pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_original_read(
+  self : Self,
+  environment : @checked.CheckEnvironment,
+  has_file_sources : Bool,
+) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
+  self
+  .adopted_sdk_model_authorization_in_original_read()
+  .map_err(issue => ModelAuthorizationAdoption(issue))
+  .bind(original => {
+    guard original is Some((settings, authorization)) else {
+      return Err(ModelAuthorizationOriginalChanged)
+    }
+    match (has_file_sources, settings.source_file) {
+      (false, None) =>
+        self.source_free_model_approval_in_original_read(settings, authorization, environment)
+      (true, Some(name)) =>
+        self
+        .selected_configuration_in_original_read(name)
+        .map_err(issue => ModelAuthorizationAdoption(issue))
+        .bind(body => {
+          self.model_approval_on_selected_configuration(
+            settings, authorization, environment, Some(body),
+          )
+        })
+      _ => Err(ModelAuthorizationSourceBindingRequired)
+    }
+  })
+}
+
+///|
 fn NativeLocalJournalCapture::model_approval_on_selected_configuration(
   self : Self,
   settings : LocalHostSettings,
