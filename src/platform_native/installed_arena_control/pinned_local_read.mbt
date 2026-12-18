@@ -85,19 +85,22 @@ pub fn installed_local_host_journal_limits(
 }
 
 ///|
-/// Add the original provisioning attempt and the same declared Request
-/// budget to an installed Host. Closing and reentering never refill it.
+/// Fund sequential requests on the installed SDK Host using the same number
+/// of allowances as the installed Read. Only the cumulative counters grow.
+/// Each request still borrows the same single execution extent and limits.
 pub fn installed_local_request_host_limits(
   host : @resources.LedgerLimits,
   request : @resources.LedgerLimits,
   host_execution : Int64,
 ) -> @resources.LedgerLimits {
+  let (_, request_scopes, _) = installed_local_host_read_attempts()
   {
     ..host,
-    planning_work: host.planning_work + request.planning_work,
-    attempts: host.attempts + 1 + request.attempts,
+    planning_work: host.planning_work + request_scopes * request.planning_work,
+    attempts: host.attempts + request_scopes * (1 + request.attempts),
     holdings: host.holdings + request.holdings,
-    transfer_bytes: host.transfer_bytes + request.transfer_bytes,
+    transfer_bytes: host.transfer_bytes +
+    request_scopes.to_int64() * request.transfer_bytes,
     execution_bytes: host_execution,
   }
 }

@@ -25,6 +25,7 @@ struct NativeBackedExecutionLoan[T, C] {
   accounting : @resources.BackedExecutionDelegation[NativeHostBootstrap[T], C]
   physical : PhysicalRegionLoan?
   mut physical_returned : Bool
+  mut final_request_usage : @resources.LedgerUsage?
   mut settled : Bool
   mut view : NativeBackedExecutionView[T, C]?
   mut map_attempted : Bool
@@ -200,6 +201,7 @@ fn[T, C] NativeHostBootstrap::lend_region_original(
     accounting,
     physical,
     physical_returned: false,
+    final_request_usage: None,
     settled: false,
     view: None,
     map_attempted: false,
@@ -289,7 +291,11 @@ pub fn[T, C] NativeHostBootstrap::settle_backed_region_after_owner_ack(
       self,
       child,
       loan.accounting,
-      final_usage,
+      if final_usage is None {
+        loan.final_request_usage
+      } else {
+        final_usage
+      },
     ) {
     Err(issue) => Err(Accounting(issue))
     Ok(_) => {

@@ -438,7 +438,12 @@ fn[T, C, I] NativeHostBootstrap::close_backed_preparation_original(
     }
     match @resources.report_backed_initialization_cleanup_usage(initial) {
       Err(issue) => return Err(Child(issue))
-      Ok(_) => state.reported = true
+      Ok(_) => {
+        record.domain.view.loan.final_request_usage = Some(
+          @resources.ledger_usage(ledger),
+        )
+        state.reported = true
+      }
     }
   }
   if !record.retired {
