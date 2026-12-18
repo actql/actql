@@ -1622,7 +1622,9 @@ jobs:
         id: distribution-adapters
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/build-local-node-adapters.mjs
+        run: |
+          node scripts/build-local-node-adapters.mjs
+          node scripts/stage-node-runtime.mjs connectors_builtin_node
       - name: Check publication wire freshness
         id: distribution-publication-wire-check
         env:
@@ -1964,7 +1966,9 @@ jobs:
         id: distribution-adapters
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/build-local-node-adapters.mjs
+        run: |
+          node scripts/build-local-node-adapters.mjs
+          node scripts/stage-node-runtime.mjs connectors_builtin_node
       - name: Check publication wire freshness
         id: distribution-publication-wire-check
         env:
