@@ -79,7 +79,13 @@ fn[I] prepare_local_native_model_file_request_module(
     stop("LocalModelHttpSourcePlanUnavailable")
   }
   let (sources, capacities, transport, executing) = local_native_whole_file_inputs(
-    control, prepared, declarations, listings, contracts, direct, originals,
+    Some(control),
+    prepared,
+    declarations,
+    listings,
+    contracts,
+    direct,
+    originals,
   )
   let module_result = Ok(
     @local_values.prepare_request_model_capture_module(
@@ -140,10 +146,7 @@ fn[I] prepare_local_native_file_request_module(
   contracts : @local_values.ClientInstalledSequenceContracts,
   assets : @run_host.ClientLocalProductAssets,
   bodies : (String, String)?,
-) -> (
-  @local_values.ClientInstalledWholeSourceCapacity?,
-  LocalCommandFileSources,
-) raise ClientStop {
+) -> LocalCommandFileSources raise ClientStop {
   let selected = match
     @local_values.prepare_request_native_file_source_inputs(
       parent, input, request, bodies,
@@ -163,44 +166,20 @@ fn[I] prepare_local_native_file_request_module(
     }
   }
   let (protocols, direct) = match selected {
-    @local_values.WholeSourceInputs(direct, originals) => {
-      if originals.length() == 1 {
-        let source = originals[0]
-        let source_input = @sourceviews.mode_input(
-          @sourceviews.source_acquisition_mode(source),
-        )
-        if @compiler_environment.source_request_file_listing(
-            @sourceviews.selected_contract(source_input),
-          )
-          is None {
-          let subject = @sourceviews.declaration(source_input)
-          let (declaration, row) = local_command_file_row(
-            declarations,
-            subject.connector,
-            subject.resource,
-          )
-          let capacity = prepare_local_native_whole_file_request_module(
-            parent,
-            input,
-            prepared,
-            request,
-            source,
-            declaration._retained_declaration,
-            row,
-            contracts,
-            assets,
-          )
-          return (Some(capacity), Whole(declaration, row))
-        }
-      }
-      return (
-        None,
-        prepare_local_native_whole_files_request_module(
-          control, parent, input, prepared, request, declarations, listings, contracts,
-          assets, direct, originals,
-        ),
+    @local_values.WholeSourceInputs(direct, originals) =>
+      return prepare_local_native_whole_files_request_module(
+        parent,
+        input,
+        prepared,
+        request,
+        declarations,
+        listings,
+        contracts,
+        assets,
+        direct,
+        originals,
+        control=Some(control),
       )
-    }
     @local_values.QuerySourceInputs(protocols, direct) => (protocols, direct)
     @local_values.MissingQueryContracts =>
       stop("LocalQueryContractsNotInstalled")
@@ -234,7 +213,7 @@ fn[I] prepare_local_native_file_request_module(
     "LocalSourcePlanUnavailable",
     control=Some(control),
   )
-  (None, Query(sources))
+  Query(sources)
 }
 
 ///|

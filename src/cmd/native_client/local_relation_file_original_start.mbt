@@ -2,7 +2,7 @@
 // The selected caller retains every original child before a fallible call.
 // The outer command closes them after its borrowed callback returns; an
 // application exception must not run Store/Compute cleanup in the wrong scope.
-fn local_execute_original_publish_file_source(
+fn local_execute_original_publish_model_file(
   selection : LocalCommandBusinessPreparation,
   settings : LocalHostSettings,
   run : LocalRunInstallation,

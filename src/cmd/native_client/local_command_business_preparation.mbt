@@ -4,7 +4,6 @@ priv enum LocalCommandFileSources {
     Array[LocalProjectMockSourceDeclaration],
     Array[LocalProjectMockFileSource]?,
   )
-  Whole(LocalProjectMockSourceDeclaration, LocalProjectMockRowBinding)
   Query(Array[@local_host.NativeRelationFileQuerySource])
   WholeSet(Array[@local_host.NativeRelationFileWholeSource])
 }

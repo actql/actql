@@ -53,6 +53,8 @@ async fn local_run_pure(
     stop("LocalBusinessOriginalUnavailable")
   }
   let resident = selection.resident_selected
+  let file = selection.file_source is Some(_)
+  let source = resident || file
   let installation_name = settings.run_file.unwrap_or_else(() => {
     stop("LocalRunInstallationRequired")
   })
@@ -105,7 +107,12 @@ async fn local_run_pure(
             }
             stop("LocalSourceCaptureCapacityUnavailable")
           }
-          Ok(if resident { business.request_run } else { None })
+          if source &&
+            @run_host.client_compiled_run_serialization(admitted.compiled)
+            is Some(_) {
+            stop("LocalSerializationExecutionUnavailable")
+          }
+          Ok(if source { business.request_run } else { None })
         } catch {
           ClientStop(_) as issue => Err(issue)
         }
@@ -145,7 +152,7 @@ async fn local_run_pure(
           return Err(ClientStop("LocalBusinessOriginalUnavailable"))
         }
         try {
-          if !resident {
+          if !source {
             local_values_publication_payload_limit(run) |> ignore
           }
           Ok(())
@@ -201,7 +208,7 @@ async fn local_run_pure(
             local_compiled_run_failure(
               selection,
               original,
-              ordinary_values=!resident,
+              ordinary_values=!source,
             )
           Authority => ClientStop("LocalSubmissionAuthorizationDenied")
           RetainPolicy(original) =>
@@ -274,7 +281,7 @@ async fn local_run_pure(
                   selection.environment,
                 ) => "LocalRunStateUnavailable"
               SourceGeometry => "LocalSourcePublicationLimit"
-              SourceWork(Open(original, _) | Work(original)) =>
+              SourceWork(Open(original, _) | Work(original)) if resident =>
                 local_resident_source_failure(original)
               SourceWork(original) => local_file_open_failure_message(original)
               SourceSave(ResultContexts(Retention(_))) =>
@@ -300,32 +307,60 @@ async fn local_run_pure(
     },
     {
       source: if resident {
-        Some({
-          prepare: (accepted, operation, store) => {
-            Ok(
-              selection.prepare_resident_source_entry(
-                business,
-                settings,
-                request,
-                prepared,
-                accepted,
-                operation,
-                store,
-                selection.configuration.settings.state_parent,
-              ),
-            ) catch {
-              ClientStop(_) as issue => Err(issue)
-            }
-          },
-          compute: None,
-          retain_work: opened => {
-            match opened {
-              Ok(work) => business.resident_work = Some(work)
-              Err(Open(_, cleanup)) => business.resident_failure = Some(cleanup)
-              Err(_) => ()
-            }
-          },
-        })
+        Some(
+          ResidentWork({
+            prepare: (accepted, operation, store) => {
+              Ok(
+                selection.prepare_resident_source_entry(
+                  business,
+                  settings,
+                  request,
+                  prepared,
+                  accepted,
+                  operation,
+                  store,
+                  selection.configuration.settings.state_parent,
+                ),
+              ) catch {
+                ClientStop(_) as issue => Err(issue)
+              }
+            },
+            compute: None,
+            retain_work: opened => {
+              match opened {
+                Ok(work) => business.resident_work = Some(work)
+                Err(Open(_, cleanup)) =>
+                  business.resident_failure = Some(cleanup)
+                Err(_) => ()
+              }
+            },
+          }),
+        )
+      } else if file && selection.normalization is Some(normalization) {
+        Some(
+          FileWork({
+            normalization,
+            prepare: (accepted, publisher) => {
+              Ok(
+                selection.prepare_file_work_entry(
+                  prepared,
+                  accepted.compiled,
+                  accepted.definition,
+                  request,
+                  publisher,
+                ),
+              ) catch {
+                ClientStop(_) as issue => Err(issue)
+              }
+            },
+            retain_work: opened => {
+              match opened {
+                Ok(work) => business.file_work = Some(work)
+                Err(failure) => business.file_failure = Some(failure)
+              }
+            },
+          }),
+        )
       } else {
         None
       },

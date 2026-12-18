@@ -419,7 +419,7 @@ pub(all) struct NativeLocalValuesWorkInputs[Failure] {
 
 ///|
 /// The installed Source capability supplies physical work and retains its handles.
-pub(all) struct NativeLocalSourceWorkInputs[Failure] {
+pub(all) struct NativeLocalResidentWorkInputs[Failure] {
   prepare : (
     NativeLocalValuesRunDefinition,
     NativeLocalStoreOperation,
@@ -427,6 +427,24 @@ pub(all) struct NativeLocalSourceWorkInputs[Failure] {
   ) -> Result[NativeLocalResidentSourceEntry, Failure]
   compute : @resident.ResidentCooperativeCompute?
   retain_work : (Result[NativeClientSourceWork, NativeClientSourceWorkIssue]) -> Unit
+}
+
+///|
+pub(all) struct NativeLocalFileWorkInputs[Failure] {
+  prepare : (NativeLocalValuesRunDefinition, NativeLocalPublisherBinding) -> Result[
+    (NativeClientRelationFileWorkEntry, Array[String]),
+    Failure,
+  ]
+  normalization : @host.ClientLocalNormalization
+  retain_work : (
+    Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure],
+  ) -> Unit
+}
+
+///|
+pub(all) enum NativeLocalSourceWorkInputs[Failure] {
+  ResidentWork(NativeLocalResidentWorkInputs[Failure])
+  FileWork(NativeLocalFileWorkInputs[Failure])
 }
 
 ///|
@@ -438,7 +456,11 @@ pub(all) struct NativeLocalPureRunInputs[Failure] {
 ///|
 priv enum NativeLocalPureWork[Failure] {
   Values(NativeLocalValuesWorkInputs[Failure])
-  Source(NativeLocalResidentSourceEntry, NativeLocalSourceWorkInputs[Failure])
+  Resident(
+    NativeLocalResidentSourceEntry,
+    NativeLocalResidentWorkInputs[Failure],
+  )
+  File(NativeLocalFileWorkInputs[Failure])
 }
 
 ///|
@@ -457,10 +479,14 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
     guard inputs.source is Some(source) else {
       return Err((ports.refuse)(Publication(SourceGeometry)))
     }
-    let prepare = (run, operation, store) => {
-      (source.prepare)(run, operation, store).map(entry => {
-        NativeLocalPureWork::Source(entry, source)
-      })
+    let prepare = match source {
+      ResidentWork(resident) =>
+        (run, operation, store) => {
+          (resident.prepare)(run, operation, store).map(entry => {
+            NativeLocalPureWork::Resident(entry, resident)
+          })
+        }
+      FileWork(file) => (_, _, _) => Ok(NativeLocalPureWork::File(file))
     }
     (NativeLocalCompiledRunPolicy::Source, prepare)
   } else {
@@ -499,7 +525,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         ports.retain,
         issue => (ports.refuse)(Publication(issue)),
       )
-    Source(entry, source) => {
+    Resident(entry, source) => {
       let authoring = match (ports.authoring)() {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -518,6 +544,33 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         ports.publication_time,
         source.compute,
         source.retain_work,
+        ports.retain,
+      )
+      .map_err(issue => (ports.refuse)(Publication(issue)))
+    }
+    File(file) => {
+      let authoring = match (ports.authoring)() {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let (entry, generations) = match (file.prepare)(run, publisher) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      self
+      .publish_original_local_file(
+        host,
+        entry,
+        run,
+        operation,
+        store,
+        publisher,
+        selection,
+        file.normalization,
+        generations,
+        authoring,
+        ports.publication_time,
+        file.retain_work,
         ports.retain,
       )
       .map_err(issue => (ports.refuse)(Publication(issue)))

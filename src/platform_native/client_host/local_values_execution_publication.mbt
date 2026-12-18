@@ -328,15 +328,15 @@ fn NativeLocalSourcePublicationAttempt::prepare(
 ///|
 fn NativeLocalJournalCapture::finish_original_local_source(
   self : Self,
-  staged : NativeLocalSourcePublicationAttempt,
   saved : Result[
-    @native_publication.NativePreparedCapturedRunPublication,
+    (@native_publication.NativePreparedCapturedRunPublication, Int32),
     NativeLocalValuesExecutionPublicationIssue,
   ],
   run : NativeLocalValuesRunDefinition,
   operation : NativeLocalStoreOperation,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
+  terminal : NativeAtomicValuesTerminal,
   now : () -> String,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   stopped_source : (
@@ -378,22 +378,42 @@ fn NativeLocalJournalCapture::finish_original_local_source(
       |> ignore
     }
   }
+  self.finish_original_local_source_save(
+    saved,
+    publisher,
+    reference,
+    run.compiled,
+    terminal,
+    retain,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::finish_original_local_source_save(
+  self : Self,
+  saved : Result[
+    (@native_publication.NativePreparedCapturedRunPublication, Int32),
+    NativeLocalValuesExecutionPublicationIssue,
+  ],
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  compiled : @host.ClientCompiledRun,
+  terminal : NativeAtomicValuesTerminal,
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
+) -> Result[
+  NativeClientSavedRunState,
+  NativeLocalValuesExecutionPublicationIssue,
+] {
   match saved {
-    Ok(pending) =>
+    Ok((pending, evidence_entries)) =>
       self.finish_original_pure_publication(
-        publisher,
-        reference,
-        run.compiled,
-        pending,
-        staged.terminal,
-        staged.evidence_entries,
-        retain,
+        publisher, reference, compiled, pending, terminal, evidence_entries, retain,
       )
     Err(
       SourceSave(
         Prepare(CapturedPublication(Prepare(Output(_, SaveCancelled)))),
       ),
-    ) => self.finish_original_pure_cancelled(publisher, reference, run.compiled)
+    ) => self.finish_original_pure_cancelled(publisher, reference, compiled)
     Err(issue) => Err(issue)
   }
 }
@@ -449,6 +469,169 @@ pub async fn NativeLocalJournalCapture::publish_original_local_source(
       }
   }
   self.finish_original_local_source(
-    staged, saved, run, operation, publisher, reference, now, retain, stopped_source,
+    saved.map(pending => (pending, staged.evidence_entries)),
+    run,
+    operation,
+    publisher,
+    reference,
+    staged.terminal,
+    now,
+    retain,
+    stopped_source,
   )
+}
+
+///|
+fn NativeLocalJournalCapture::publish_original_local_file(
+  self : Self,
+  host : NativeLocalHostConnection,
+  entry : NativeClientRelationFileWorkEntry,
+  run : NativeLocalValuesRunDefinition,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  publisher : NativeLocalPublisherBinding,
+  selection : NativeLocalValuesRunSelection,
+  normalization : @host.ClientLocalNormalization,
+  generations : Array[String],
+  authoring : @publication.RunEvidenceValue,
+  now : () -> String,
+  retain_work : (
+    Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure],
+  ) -> Unit,
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
+) -> Result[
+  NativeClientSavedRunState,
+  NativeLocalValuesExecutionPublicationIssue,
+] {
+  let (intent, occurrence) = match
+    publisher.original_pure_publication_intent(selection.attempt, now()) {
+    Ok(value) => value
+    Err(issue) => return Err(Generation(issue))
+  }
+  let terminal = publisher.atomic_values_terminal(selection.reference)
+  retain(BusinessEntered(true))
+  if operation.enter_business_from_original_read() is Err(issue) {
+    return Err(BusinessEntry(issue))
+  }
+  let opened = host.open_original_managed_relation_files_source_work(
+    operation,
+    entry,
+    selection.attempt,
+    16,
+    100000,
+    now,
+    decision_store=Some(store),
+  )
+  let stopped_source = match opened {
+    Ok(_) => None
+    Err(failure) => failure.take_closed_acquisition()
+  }
+  if stopped_source is None {
+    retain_work(opened)
+  }
+  let saved = opened
+    .map_err(failure => SourceWork(failure.issue()))
+    .bind(work => {
+      guard selection.result_payload_bytes > 0L &&
+        selection.result_payload_bytes <= 2147483647L &&
+        work.publication_limits(selection.result_payload_bytes.to_int())
+        is Some((_, limits)) &&
+        work.publication_entry_limits() is Some((_, evidence_entries)) else {
+        return Err(SourceGeometry)
+      }
+      work
+      .prepare_original_local_file_publication(
+        publisher,
+        terminal,
+        normalization,
+        run,
+        generations,
+        selection.result_payload_bytes,
+        authoring,
+        intent,
+        occurrence,
+        limits,
+        retain,
+      )
+      .map(value => (value, evidence_entries))
+    })
+  self.finish_original_local_source(
+    saved,
+    run,
+    operation,
+    publisher,
+    selection.reference,
+    terminal,
+    now,
+    retain,
+    stopped_source,
+  )
+}
+
+///|
+fn NativeClientRelationFileWork::prepare_original_local_file_publication(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  terminal : NativeAtomicValuesTerminal,
+  normalization : @host.ClientLocalNormalization,
+  run : NativeLocalValuesRunDefinition,
+  generations : Array[String],
+  maximum_payload : Int64,
+  authoring : @publication.RunEvidenceValue,
+  intent : @native_publication.NativeRunPublicationIntent,
+  occurrence : @native_publication.NativeRunPublicationOccurrence,
+  limits : @host.PublicationOutputExportLimits,
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
+) -> Result[
+  @native_publication.NativePreparedCapturedRunPublication,
+  NativeLocalValuesExecutionPublicationIssue,
+] {
+  let (_, _, _, _, input, policy) = match
+    self.publication_invocation(65536, 8192, 64) {
+    Ok(value) => value
+    Err(issue) => return Err(SourceWork(issue))
+  }
+  let results = match
+    original_source_result_contexts(
+      run.compiled,
+      run.definition,
+      run.retention,
+      policy,
+      input,
+      intent,
+      generations[:],
+      maximum_payload,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(SourceSave(ResultContexts(issue)))
+  }
+  retain(ResultContexts(results))
+  let service = match
+    self.install_publication_service(
+      publisher.store,
+      publisher.namespace_id,
+      _ => publisher.current(),
+      65536,
+      8192,
+      64,
+      request_authorize=Some((context, facts) => {
+        publisher.authorize_request(context, facts)
+      }),
+      terminal=Some(terminal),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(SourceSave(PublicationService(issue)))
+  }
+  retain(RetainedService(service))
+  match
+    self.prepare_local_publication(
+      service, results, normalization, authoring, intent, occurrence, limits, 65536,
+      8192, 64,
+    ) {
+    Ok(value) => {
+      retain(PreparedSave(value))
+      Ok(value)
+    }
+    Err(issue) => Err(SourceSave(Prepare(issue)))
+  }
 }

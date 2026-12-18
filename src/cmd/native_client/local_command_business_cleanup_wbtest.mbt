@@ -74,7 +74,6 @@ test "Business child cleanup retries the same failed physical entry after origin
     file_work: None,
     file_failure: None,
     file_publication_failure: None,
-    file_capacity: None,
     request_retiring: false,
     model_work: [],
     effect_model: None,

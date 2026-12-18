@@ -676,7 +676,6 @@ fn LocalCommandPreparationOriginal::close_business_request_children(
     }
     // Source preparation DATA is retained by this same caller only until its
     // logical children finish. Do not root it through physical C retirement.
-    business.file_capacity = None
     // Logical cleanup intentionally stays pending until this SAME Native
     // initializer has observed its separate physical retirement and report.
     // The Native close below still refuses any outstanding live reservation.
@@ -723,13 +722,6 @@ fn LocalCommandBusinessPreparation::prepare_file_work_entry(
     stop("LocalBusinessOriginalUnavailable")
   }
   let read_capacity = (match selected_sources {
-    Whole(_, row) =>
-      @local_host.native_relation_whole_file_entry_read_capacity(
-        row._retained_selection,
-        row.limits,
-        row.provider,
-        graph,
-      )
     Query(sources) =>
       @local_host.native_relation_files_entry_read_capacity(sources, graph)
     WholeSet(sources) =>
@@ -756,7 +748,6 @@ fn LocalCommandBusinessPreparation::prepare_file_work_entry(
     1L,
   ).unwrap_or_else(() => stop("LocalSourceReadCapacityUnavailable"))
   let source_count = match selected_sources {
-    Whole(_, _) => 1
     Query(sources) => sources.length()
     WholeSet(sources) => sources.length()
     Original(_, _) => 0
@@ -779,13 +770,6 @@ fn LocalCommandBusinessPreparation::prepare_file_work_entry(
   // permission is issued by backing alone.
   {
     let work_capacity = (match selected_sources {
-      Whole(_, row) =>
-        @local_host.native_relation_whole_file_work_control_capacity(
-          row._retained_selection,
-          row.limits,
-          row.provider,
-          graph,
-        )
       Query(sources) =>
         @local_host.native_relation_files_work_control_capacity(sources, graph)
       WholeSet(sources) =>
@@ -828,26 +812,6 @@ fn LocalCommandBusinessPreparation::prepare_file_work_entry(
     )
   }
   let outcome = (match selected_sources {
-    Whole(declaration, row) => {
-      guard business.file_capacity is Some(capacity) else {
-        stop("LocalBusinessOriginalUnavailable")
-      }
-      self.host.prepare_original_whole_relation_file_work_entry(
-        operation,
-        self.principal,
-        self.connection,
-        request,
-        prepared,
-        compiled,
-        definition,
-        declaration._retained_declaration,
-        managed,
-        capacity,
-        row.provider,
-        row._retained_selection,
-        row.limits,
-      )
-    }
     Query(sources) =>
       self.host.prepare_original_managed_relation_files_work_entry(
         operation,
@@ -912,16 +876,6 @@ fn LocalCommandBusinessPreparation::open_file_work(
     stop("LocalBusinessOriginalUnavailable")
   }
   let opened = match self.file_source {
-    Some(Whole(_, _)) if business.model_run is None =>
-      self.host.open_original_whole_relation_file_source_work(
-        operation,
-        entry,
-        occurrence,
-        16,
-        100000,
-        local_utc_now,
-        decision_store=business.store,
-      )
     Some(Query(_) | WholeSet(_)) => {
       let scheduled_model = business.model_run.map(model => {
         self.configured_model_task_driver(business, model, run, reference)

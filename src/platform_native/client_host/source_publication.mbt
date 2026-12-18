@@ -123,7 +123,32 @@ pub fn NativeClientSourceWork::prepare_local_result_contexts(
     Ok(value) => value
     Err(issue) => return Err(Work(issue))
   }
-  let policy = original.data_policy_cid
+  original_source_result_contexts(
+    self.compiled,
+    self.definition,
+    original_retention,
+    original.data_policy_cid,
+    original.input_relation_cids,
+    intent,
+    generations,
+    max_payload_bytes,
+  )
+}
+
+///|
+fn original_source_result_contexts(
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  original_retention : @publication.PublicationContract,
+  policy : String,
+  input_relation_cids : Array[String],
+  intent : @native_publication.NativeRunPublicationIntent,
+  generations : ArrayView[String],
+  max_payload_bytes : Int64,
+) -> Result[
+  Array[@native_publication.NativeCapturedResultPublicationContext],
+  NativeClientSourcePublicationIssue,
+] {
   let retention = match
     @publication.issue_result_retention_for_data_policy(
       original_retention, policy, 8192, 64, 8,
@@ -132,9 +157,9 @@ pub fn NativeClientSourceWork::prepare_local_result_contexts(
     Err(issue) => return Err(Retention(issue))
   }
   let computation = @publication.publication_contract_identity(
-    @host.client_compiled_run_plan(self.compiled),
+    @host.client_compiled_run_plan(compiled),
   )
-  let scope = @publication.publication_contract_identity(self.definition)
+  let scope = @publication.publication_contract_identity(definition)
   let results : Array[
     @native_publication.NativeCapturedResultPublicationContext,
   ] = []
@@ -142,7 +167,7 @@ pub fn NativeClientSourceWork::prepare_local_result_contexts(
     results.push({
       retention,
       computation_contract_cid: computation,
-      input_relation_cids: original.input_relation_cids,
+      input_relation_cids,
       scope_cid: scope,
       effective_data_policy_cid: policy,
       store_authority_cid: intent.publication_target_cid,

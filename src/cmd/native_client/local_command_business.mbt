@@ -64,7 +64,6 @@ priv struct LocalCommandBusinessOriginal {
   mut file_work : @local_host.NativeClientRelationFileWork?
   mut file_failure : @local_host.NativeClientRelationFileWorkFailure?
   mut file_publication_failure : @local_host.NativeClientSourcePublicationIssue?
-  mut file_capacity : @local_values.ClientInstalledWholeSourceCapacity?
   mut request_retiring : Bool
   mut operation : @local_host.NativeLocalStoreOperation?
   mut model_work : Array[@local_host.NativeClientMockModelWork]

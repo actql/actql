@@ -765,15 +765,17 @@ pub fn complete_installed_whole_source_input(
   task : Int32,
   occurrence : Int32,
   source : @query.CapturedInputSource,
-) -> Result[Unit, @strategy.RunIssue] {
+) -> Result[Unit, ClientInstalledCaptureHostIssue] {
   guard owner.captured_preparation is Some(plan) &&
     owner.source_free_captured is Some(original) &&
     physical_equal(original, run) &&
     plan.whole_sources.get(occurrence) is Some(input) &&
     @query.captured_source_matches_input_acquisition(source, input.original) else {
-    return Err(ForeignCapture)
+    return Err(Run(ForeignCapture))
   }
-  @strategy.complete_captured_source_input(run, task, source)
+  @strategy.complete_captured_source_input(run, task, source).map_err(issue => {
+    Run(issue)
+  })
 }
 
 ///|

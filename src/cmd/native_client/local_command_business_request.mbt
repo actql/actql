@@ -372,11 +372,10 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
     let run = match self.file_source {
       Some(Original(declarations, listings)) => {
         guard @local_host.native_client_submitted_preparation(self.preparation)
-          is Computation(prepared) &&
-          business.file_capacity is None else {
+          is Computation(prepared) else {
           stop("LocalBusinessOriginalUnavailable")
         }
-        let (capacity, sources) = prepare_local_native_file_request_module(
+        let sources = prepare_local_native_file_request_module(
           self.original,
           parent,
           input,
@@ -388,7 +387,6 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
           self.assets,
           query_contracts,
         )
-        business.file_capacity = capacity
         self.file_source = Some(sources)
         if business.request_body is Some(holder) {
           @local_host.return_native_client_submitted_request_body(holder).unwrap_or_else(() => {
@@ -403,8 +401,7 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
           },
         )
       }
-      Some(Whole(_, _) | Query(_) | WholeSet(_)) =>
-        stop("LocalBusinessOriginalUnavailable")
+      Some(Query(_) | WholeSet(_)) => stop("LocalBusinessOriginalUnavailable")
       None if self.resident_selected =>
         match self.adopt_resident_request_run(parent, input, request) {
           Ok(value) => value
@@ -667,63 +664,4 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
     }
     first
   })
-}
-
-///|
-// Consume the SAME precompiled Request and nominal identity. Route selection
-// precedes its real constructor; a Query refusal can never become Whole.
-// Original provider/Plan/module construction must remain on this same backed
-// input. No second check/compiler, default limits, Node admission or Root exists.
-fn[I] prepare_local_native_whole_file_request_module(
-  parent : @local_values.ClientRequestPreparation[I],
-  input : I,
-  prepared : @run_host.PreparedClientProgram,
-  request : @run_host.ClientRequestIdentity,
-  source : @sourceviews.SourceAcquisition,
-  declaration : @row_host.RowDeclaration,
-  row : LocalProjectMockRowBinding,
-  contracts : @local_values.ClientInstalledSequenceContracts,
-  assets : @run_host.ClientLocalProductAssets,
-) -> @local_values.ClientInstalledWholeSourceCapacity raise ClientStop {
-  let page = row.limits.page
-  let capacity = native_capture_inputs_result(
-    @local_values.collect_request_native_capture_inputs(
-      parent,
-      input,
-      prepared,
-      () => {
-        Ok(
-          @local_values.prepare_installed_whole_source_capacity(
-            prepared,
-            source,
-            declaration,
-            contracts,
-            @local_values.installed_row_input_policy(
-              page.max_rows,
-              page.max_bytes,
-              page.max_nodes,
-              page.max_depth,
-              page.max_rows,
-            ),
-            Some(row.provider.capacity()),
-          ).unwrap_or_else(() => stop("LocalSourceCapacityUnavailable")),
-        ) catch {
-          issue => Err(issue)
-        }
-      },
-    ),
-  )
-  prepare_native_installed_capture_module(
-    parent,
-    input,
-    prepared,
-    request,
-    @local_values.CaptureWholeInputs([capacity]),
-    [page.max_bytes.to_int64()],
-    [page.max_bytes.to_int64()],
-    contracts,
-    assets,
-    "LocalSourcePlanUnavailable",
-  )
-  capacity
 }

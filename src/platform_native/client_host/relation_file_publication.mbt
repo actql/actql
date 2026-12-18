@@ -216,6 +216,7 @@ pub fn NativeClientRelationFileWork::install_publication_service(
     @publication.PublicationRequestContext,
     @native_publication.NativeRunPublicationAuthorization,
   ) -> Bool)? = None,
+  terminal~ : NativeAtomicValuesTerminal? = None,
 ) -> Result[
   @native_publication.NativeRunPublicationService,
   NativeClientSourcePublicationIssue,
@@ -247,6 +248,7 @@ pub fn NativeClientRelationFileWork::install_publication_service(
         independent,
         borrowed,
         atomic_publication=store.uses_combined_publication(),
+        terminal~,
       )
     }),
   ).map_err(issue => {

@@ -2088,18 +2088,25 @@ fn native_pure_file_capture_plan(
   // Exercise the actual CLI module constructor, preserving its SAME original
   // parent/input/assets and the already compiled artifact above. This remains
   // a physical Request component, not Journal/Source IO/normal acceptance.
-  let capacity = prepare_local_native_whole_file_request_module(
+  let direct = @run_host.select_client_direct_acquisition_occurrences(
+    prepared, 100000,
+  ).native_file_route_value("select the original checked Source occurrence")
+  let module = prepare_local_native_whole_files_request_module(
     facility.parent,
     facility.input,
     prepared,
     request,
-    source,
-    selected._retained_declaration,
-    row,
+    original.sources,
+    None,
     contracts,
     assets,
+    direct,
+    [source],
   )
-  (capacity, selected._retained_declaration, transport, artifact)
+  guard module is WholeSet([binding]) else {
+    fail("the installed Whole plan must retain the selected File Source")
+  }
+  (binding.capacity, selected._retained_declaration, transport, artifact)
 }
 
 ///|

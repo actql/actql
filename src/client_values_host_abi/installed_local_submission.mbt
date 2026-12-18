@@ -789,7 +789,7 @@ async fn InstalledLocalSubmission::run_pure(
           )
           .map_err(issue => SourceWork(issue)),
         )
-        let inputs : @installed_host.NativeLocalSourceWorkInputs[
+        let inputs : @installed_host.NativeLocalResidentWorkInputs[
           InstalledLocalSubmissionIssue,
         ] = {
           prepare: (run, operation, _) => {
@@ -825,7 +825,7 @@ async fn InstalledLocalSubmission::run_pure(
         (
           source.settings.installed_contracts,
           Some((source.settings, installations)),
-          { values: None, source: Some(inputs), },
+          { values: None, source: Some(ResidentWork(inputs)), },
         )
       }
     }

@@ -30,7 +30,6 @@ fn local_command_file_listing(
 // Query construction. Preserve each original stage/input; no task/index
 // equality, Query failure fallback, Source reparse or new permission exists.
 fn[I] prepare_local_native_whole_files_request_module(
-  control : LocalCommandPreparationOriginal,
   parent : @local_values.ClientRequestPreparation[I],
   input : I,
   prepared : @run_host.PreparedClientProgram,
@@ -41,6 +40,7 @@ fn[I] prepare_local_native_whole_files_request_module(
   assets : @run_host.ClientLocalProductAssets,
   direct : @run_host.ClientDirectAcquisitionOccurrences,
   originals : Array[@sourceviews.SourceAcquisition],
+  control~ : LocalCommandPreparationOriginal? = None,
 ) -> LocalCommandFileSources raise ClientStop {
   let (sources, capacities, transport, executing) = native_capture_inputs_result(
     @local_values.collect_request_native_capture_inputs(
@@ -69,7 +69,7 @@ fn[I] prepare_local_native_whole_files_request_module(
     contracts,
     assets,
     "LocalSourceWholePlanUnavailable",
-    control=Some(control),
+    control~,
   )
   WholeSet(sources)
 }
@@ -78,7 +78,7 @@ fn[I] prepare_local_native_whole_files_request_module(
 // Both File plans use the original Request's quoted Source vectors and the
 // same Project locators. The caller owns their one later Plan constructor.
 fn local_native_whole_file_inputs(
-  control : LocalCommandPreparationOriginal,
+  control : LocalCommandPreparationOriginal?,
   prepared : @run_host.PreparedClientProgram,
   declarations : Array[LocalProjectMockSourceDeclaration],
   listings : Array[LocalProjectMockFileSource]?,
@@ -140,8 +140,7 @@ fn local_native_whole_file_inputs(
       Some(value) => value.capacity()
       None => provider.capacity()
     }
-    let capacity = local_command_query_preparation_result(
-      control,
+    let capacity = match
       @local_values.prepare_installed_whole_source_capacity(
         prepared,
         source,
@@ -155,9 +154,15 @@ fn local_native_whole_file_inputs(
           page.max_rows,
         ),
         Some(provider_capacity),
-      ).map_err(issue => CommandBusinessQueryCapture(issue)),
-      "LocalSourceWholeCapacityUnavailable",
-    )
+      ) {
+      Ok(value) => value
+      Err(issue) => {
+        if control is Some(owner) {
+          owner.retain_primary(CommandBusinessQueryCapture(issue))
+        }
+        stop("LocalSourceWholeCapacityUnavailable")
+      }
+    }
     capacities.push(capacity)
     sources.push({
       declaration: declaration._retained_declaration,

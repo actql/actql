@@ -707,7 +707,7 @@ pub(all) enum NativeClientPreparationIssue {
 type NativeClientRelationFileWork
 pub fn NativeClientRelationFileWork::bind_model_publication(Self, NativeClientMockModelWork) -> Result[Unit, NativeClientSourcePublicationIssue]
 pub fn NativeClientRelationFileWork::close(Self) -> Bool
-pub fn NativeClientRelationFileWork::install_publication_service(Self, @publication_store.Store, String, (@actql/actql/platform_native/run_publication.NativeRunPublicationAuthorization) -> Bool, Int32, Int32, Int32, request_authorize? : ((@actql/actql/run_publication.PublicationRequestContext, @actql/actql/platform_native/run_publication.NativeRunPublicationAuthorization) -> Bool)?) -> Result[@actql/actql/platform_native/run_publication.NativeRunPublicationService, NativeClientSourcePublicationIssue]
+pub fn NativeClientRelationFileWork::install_publication_service(Self, @publication_store.Store, String, (@actql/actql/platform_native/run_publication.NativeRunPublicationAuthorization) -> Bool, Int32, Int32, Int32, request_authorize? : ((@actql/actql/run_publication.PublicationRequestContext, @actql/actql/platform_native/run_publication.NativeRunPublicationAuthorization) -> Bool)?, terminal? : NativeAtomicValuesTerminal?) -> Result[@actql/actql/platform_native/run_publication.NativeRunPublicationService, NativeClientSourcePublicationIssue]
 pub fn NativeClientRelationFileWork::prepare_local_publication(Self, @actql/actql/platform_native/run_publication.NativeRunPublicationService, Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext], @run_publication_host.ClientLocalNormalization, @actql/actql/run_publication.RunEvidenceValue, @actql/actql/platform_native/run_publication.NativeRunPublicationIntent, @actql/actql/platform_native/run_publication.NativeRunPublicationOccurrence, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32, model_leader? : NativeClientMockModelWork?) -> Result[@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, NativeClientSourcePublicationIssue]
 pub fn NativeClientRelationFileWork::prepare_result_exports(Self, @run_publication_host.PublicationOutputExportLimits) -> Result[Array[@run_publication_host.PublicationOutputExport], NativeClientSourceWorkIssue]
 pub fn NativeClientRelationFileWork::publication_entry_limits(Self) -> (Int32, Int32)?
@@ -1295,6 +1295,12 @@ pub(all) struct NativeLocalExistingAdoptionInput {
   managed_root_path : String?
 }
 
+pub(all) struct NativeLocalFileWorkInputs[Failure] {
+  prepare : (NativeLocalValuesRunDefinition, NativeLocalPublisherBinding) -> Result[(NativeClientRelationFileWorkEntry, Array[String]), Failure]
+  normalization : @run_publication_host.ClientLocalNormalization
+  retain_work : (Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure]) -> Unit
+}
+
 type NativeLocalHostConnection
 pub fn NativeLocalHostConnection::accept_submitted_effect_material_original(Self, @signature.Library, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectIssuedNormalizationMaterials, Double, source_free_run_file? : String?) -> Result[NativeClientSubmittedIntentRecord, NativeClientSubmittedEffectMaterialsIssue]
 pub fn NativeLocalHostConnection::acquire_credential_issuer(Self, @signature.Library, String, String, String, String) -> Result[NativeLocalCredentialIssuerBinding, NativeLocalCredentialIssuerIssue]
@@ -1860,6 +1866,12 @@ pub(all) struct NativeLocalResidentSourceSettingsOriginal {
 }
 pub fn NativeLocalResidentSourceSettingsOriginal::cooperative_bindings(Self, String, async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool) -> @host.CooperativeSourceSettlement noraise, planning? : @client_local_host.InstalledDuckDBPlanning) -> Result[(@remote_resident_host.ResidentSourceComputeConfiguration, Array[NativeLocalCooperativeResidentSourceInstallation]), NativeClientSourceWorkIssue]
 
+pub(all) struct NativeLocalResidentWorkInputs[Failure] {
+  prepare : (NativeLocalValuesRunDefinition, NativeLocalStoreOperation, @publication_store.Store) -> Result[NativeLocalResidentSourceEntry, Failure]
+  compute : (async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> @host.CooperativeComputeObservation noraise)?
+  retain_work : (Result[NativeClientSourceWork, NativeClientSourceWorkIssue]) -> Unit
+}
+
 type NativeLocalRetainedProductOpening
 pub fn NativeLocalRetainedProductOpening::close(Self, sdk_adoption? : NativeLocalAdoptionCapture) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalRetainedProductOpening::metadata_retained(Self) -> Int64
@@ -2070,10 +2082,9 @@ pub(all) enum NativeLocalSourceSavePreparationIssue {
   Prepare(NativeClientSourcePublicationIssue)
 }
 
-pub(all) struct NativeLocalSourceWorkInputs[Failure] {
-  prepare : (NativeLocalValuesRunDefinition, NativeLocalStoreOperation, @publication_store.Store) -> Result[NativeLocalResidentSourceEntry, Failure]
-  compute : (async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> @host.CooperativeComputeObservation noraise)?
-  retain_work : (Result[NativeClientSourceWork, NativeClientSourceWorkIssue]) -> Unit
+pub(all) enum NativeLocalSourceWorkInputs[Failure] {
+  ResidentWork(NativeLocalResidentWorkInputs[Failure])
+  FileWork(NativeLocalFileWorkInputs[Failure])
 }
 
 type NativeLocalStoreOperation

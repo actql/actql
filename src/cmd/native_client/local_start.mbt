@@ -379,8 +379,10 @@ async fn local_submission_start(
       business=Some(business),
     ).unwrap_or_else(() => stop("LocalRunPolicyOriginalUnavailable"))
     if model is None &&
-      (source_free || business.resident_selected) &&
-      local_terminal_serialization_occurrence(prepared) is None {
+      (
+        original_file ||
+        local_terminal_serialization_occurrence(prepared) is None
+      ) {
       return local_run_pure(
         business, settings, sqlite, policy_binding, run, prepared, request, reference,
         original, attempt, observe_original,
@@ -629,7 +631,7 @@ async fn local_submission_start(
           attempt, owner, operation, publisher, model, result_policy_cid, payload_limit,
         )
       FileSource =>
-        local_execute_original_publish_file_source(
+        local_execute_original_publish_model_file(
           business, settings, run, compiled, definition, prepared, request, reference,
           attempt, store, owner, operation, publisher,
         )
