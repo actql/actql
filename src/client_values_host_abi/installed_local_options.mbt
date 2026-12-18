@@ -196,7 +196,7 @@ pub fn client_admit_installed_local_options(
       "installation" => {
         let installation = installed_local_option_own(options, key)
         guard installed_local_option_is_record(installation) else {
-          return Err(unsupported_installed_local_option(key))
+          return Err(("InvalidInstalledHostOptions", key))
         }
         for field in installed_local_option_keys(installation) {
           let value = installed_local_option_own(installation, field)

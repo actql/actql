@@ -84,6 +84,16 @@ test "installed Local rejects settings without a product consumer" {
 
 ///|
 test "installed Local validates connection settings before opening the Host" {
+  assert_true(
+    client_admit_installed_local_options(
+      local_options_fixture(
+        (
+          #|{"mode":"local","installation":[]}
+        ),
+      ),
+    )
+    is Err(("InvalidInstalledHostOptions", "installation")),
+  )
   for
     (wire, field) in [
       (
