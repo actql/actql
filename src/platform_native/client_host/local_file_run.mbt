@@ -6,11 +6,12 @@ pub struct NativeLocalFileRun {
   mut entry : NativeClientRelationFileWorkEntry?
   mut work : NativeClientRelationFileWork?
   mut failure : NativeClientRelationFileWorkFailure?
+  mut model_recovery : NativeRecoveredWholeModelFiles?
 }
 
 ///|
 pub fn NativeLocalFileRun::new() -> Self {
-  { declarations: None, sources: None, entry: None, work: None, failure: None, }
+  { declarations: None, sources: None, entry: None, work: None, failure: None, model_recovery: None, }
 }
 
 ///|
@@ -101,6 +102,11 @@ pub fn NativeLocalFileRun::prepared_sources(
 }
 
 ///|
+pub fn NativeLocalFileRun::model_recovery(self : Self) -> NativeRecoveredWholeModelFiles? {
+  self.model_recovery
+}
+
+///|
 pub fn NativeLocalFileRun::has_work(self : Self) -> Bool {
   self.work is Some(_) || self.failure is Some(_)
 }
@@ -166,6 +172,7 @@ pub fn NativeLocalFileRun::close_work(self : Self) -> Bool {
     self.failure = None
   }
   self.sources = None
+  self.model_recovery = None
   true
 }
 

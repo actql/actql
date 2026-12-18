@@ -1,0 +1,44 @@
+///|
+/// Fund the inspected saved snapshot and its private cursor on the original
+/// Request before decoding. The receiving Source allocation remains separate.
+pub fn[I] reserve_request_model_recovery_snapshot(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  request : @publication_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+) -> Result[Unit, ClientRequestPreparationIssue] {
+  match request_model_recovery_ledger(owner, input, request, definition) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  guard program_artifact_parse_layout((bytes, nodes, depth)) is Some(geometry) &&
+    @execution.preparation_representation_cost(geometry.value) is Some(retained) &&
+    @execution.preparation_representation_cost(geometry.temporary)
+    is Some(scratch) else {
+    return Err(Policy)
+  }
+  let (r, e) = match
+    @resources.preparation_capacity_working_extents(owner.capacity, input) {
+    Err(issue) => return Err(Capacity(issue))
+    Ok(value) => value
+  }
+  guard @execution.checked_preparation_add_product(r, retained, 1L)
+    is Some(next_r) &&
+    @execution.checked_preparation_add_product(next_r, scratch, 1L)
+    is Some(next_e) else {
+    return Err(Policy)
+  }
+  owner.phase = Selecting
+  defer {
+    owner.phase = ModelRecovery
+  }
+  @resources.reserve_working_preparation_phase(
+    owner.capacity,
+    input,
+    next_r,
+    Int64::max(e, next_e),
+  ).map_err(issue => Capacity(issue))
+}

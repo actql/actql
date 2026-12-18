@@ -391,6 +391,7 @@ fn NativeLocalValuesOriginalAccess::admit_resumed_model_values_start(
   store : @publication_store.Store,
   namespace_id : String,
   clock : () -> String,
+  source~ : NativeLocalWorkSourceOriginal = SourceFree,
 ) -> Result[NativeResumedValuesStart, NativeClientValuesWorkIssue] {
   guard claim.permits_entry &&
     @host.client_request_identity_relation(self.request, claim.original.request) ==
@@ -427,7 +428,7 @@ fn NativeLocalValuesOriginalAccess::admit_resumed_model_values_start(
       .map_err(issue => NativeClientValuesWorkIssue::Journal(issue))
       .map(_ => { journal: self.host.journal, claim, binding, clock, })
     })
-  })
+  }, source~)
 }
 
 ///|

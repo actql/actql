@@ -1,6 +1,7 @@
 ///|
 priv enum NativeRelationFileSources {
   Single(@row_file.NativeRelationFileCapture)
+  RestoredWhole(Array[@local.ClientAccountedSourceCapture], Array[@local.ClientWholeSourceSnapshot])
   Managed(
     Array[@row_file.NativeRelationFileCapture],
     Array[@local.ClientInstalledSourceRead],
@@ -558,6 +559,7 @@ fn NativeClientRelationFileWork::close_children(self : Self) -> Bool {
   ports_closed &&
   (match self.source {
     Single(source) => source.close() is Ok(true)
+    RestoredWhole(sources, _) => close_recovered_whole_file_captures(sources)
     Managed(sources, reads) =>
       close_managed_relation_file_sources(sources, reads) &&
       (match self.access.source {
