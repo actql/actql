@@ -246,7 +246,9 @@ test('Program publication registers replay from the original export and issued a
 function localDeclarations(path: string, names: readonly string[]) {
   const text = readFileSync(new URL(path, import.meta.url), 'utf8');
   const selected = [];
-  for (const node of parse(text, {ecmaVersion:'latest',sourceType:'module'}).body) {
+  for (const statement of parse(text, {ecmaVersion:'latest',sourceType:'module'}).body) {
+    const node = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
+    if (!node) continue;
     if (node.type === 'VariableDeclaration' &&
         node.declarations.some(item => item.id.type === 'Identifier' && names.includes(item.id.name)) ||
         node.type === 'FunctionDeclaration' && node.id !== null && names.includes(node.id.name)) {
@@ -256,8 +258,9 @@ function localDeclarations(path: string, names: readonly string[]) {
   assert.equal(selected.length, names.length);
   return selected.join('\n');
 }
-const managedLocalSource = localDeclarations('../local-node/strategy-bundle.mjs', [
-  'yieldToHost', 'managedWorkQuantum', 'managedFinalizationQuantum',
+const managedLocalSource = localDeclarations('./task-observation.mjs', ['yieldToHost']) + '\n' +
+  localDeclarations('../local-node/strategy-bundle.mjs', [
+  'managedWorkQuantum', 'managedFinalizationQuantum',
   'validateManagedAdvance', 'stopBoundedExecution',
   'runManagedExecution', 'runManagedFinalization',
 ]);

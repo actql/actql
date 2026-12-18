@@ -61,8 +61,10 @@ test('Core JS fixtures resolve from the generated test directory to the current 
 test('metadata child regressions use the existing prepared Site gate with a bounded nonzero named selection', () => {
   const pkg = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as PackageManifest);
   const prepared = pkg.scripts['prepare:remote-site-runtime'];
-  assert(prepared.includes('src/connectors_builtin_node'));
-  assert(prepared.includes('src/connectors/hubspot/host_node'));
+  const owners = prepared.split(' && ')[0].split(' ');
+  assert.deepEqual(owners.slice(0, 2), ['node', 'scripts/stage-node-runtime.mjs']);
+  assert(owners.includes('connectors_builtin_node'));
+  assert(owners.includes('connectors/hubspot/host_node'));
   const commands = pkg.scripts['test:remote-site-runtime'].split(' && ');
   assert(commands.some(command => command.startsWith('node --test ') &&
     command.includes('adapters/connectors/hubspot/test/hubspot-managed-sequence.test.mjs') &&

@@ -946,7 +946,7 @@ jobs:
         if: ${{ !cancelled() && steps.host-toolchain.outcome == 'success' }}
         run: |
           node scripts/stage-node-runtime.mjs --local-package
-          node scripts/build-sdk-package.mjs --prepare
+          node scripts/build-sdk-package.mjs --prepare-core-js
           node scripts/build-node-directory-native.mjs
       - name: Test the Local SQLite catalog and pending Content index
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}

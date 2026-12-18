@@ -53,7 +53,8 @@ const completedAdvance = <Result extends Readonly<{$tag: number}>,>(run: () => R
     ? {$tag: 1, _0: {complete: true, progress: 0n, work: 0n}} : result;
 };
 
-const siteControl = createExecutionSiteControlFixture();
+const siteControl = {...createExecutionSiteControlFixture(),
+  openHostCleanup: Reflect.get(portableRuntime, 'strategyHostOpenCleanup')};
 const ok = (value?: unknown) => ({$tag: 1, _0: value});
 const failed = (value: unknown) => ({$tag: 0, _0: value});
 function installed(consume: ReadBody['consume'], completionFailure?: unknown, options: FixtureOptions = {}) {
