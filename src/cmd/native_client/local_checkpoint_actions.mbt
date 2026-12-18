@@ -251,25 +251,16 @@ fn LocalCommandPreparationOriginal::restore_checkpoint_review(
     .unwrap_or_else(() => stop("LocalCheckpointReadUnavailable"))
   let store = self.open_run_observation_store(sqlite, managed, installation)
   local_host_result(
-    capture.recover_expired_effect_review_in_original_read(
-      store,
-      installation.namespace_id,
-      @env.now().reinterpret_as_int64(),
-      selected,
-    ),
-  )
-  |> ignore
-  let reader = local_host_result(
-    capture.prepare_saved_effect_review(
+    capture.restore_saved_effect_review_in_original_read(
       store,
       selected,
       settings.principal,
       settings.connection,
       installation.namespace_id,
+      () => @env.now().to_double(),
+      review => observation.saved_effect_review = Some(review),
     ),
   )
-  observation.saved_effect_review = Some(reader)
-  local_host_result(reader.restore_in_original_read(@env.now().to_double()))
   |> ignore
 }
 

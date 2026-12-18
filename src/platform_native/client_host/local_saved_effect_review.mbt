@@ -97,6 +97,37 @@ pub fn NativeLocalJournalCapture::prepare_saved_effect_review(
 }
 
 ///|
+/// Recover expiry and restore the original Effect review in the same Read.
+/// The caller keeps the review before any fallible restoration or Read return.
+pub fn NativeLocalJournalCapture::restore_saved_effect_review_in_original_read(
+  self : Self,
+  store : @publication_store.Store,
+  selected : NativeLocalCheckpointSelection,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  now : () -> Double,
+  retain : (NativeLocalSavedEffectReview) -> Unit,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self
+  .recover_expired_effect_review_in_original_read(
+    store,
+    namespace_id,
+    now().to_int64(),
+    selected,
+  )
+  .bind(_ => {
+    self.prepare_saved_effect_review(
+      store, selected, principal, connection, namespace_id,
+    )
+  })
+  .bind(review => {
+    retain(review)
+    review.restore_in_original_read(now())
+  })
+}
+
+///|
 // A retained observer never turns a declined/failed restoration into another
 // constructor attempt. The caller keeps the receiver across that failure.
 pub fn NativeLocalSavedEffectReview::restore_in_original_read(
