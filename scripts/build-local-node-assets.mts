@@ -1,7 +1,7 @@
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {buildSync} from 'esbuild';
+import {buildSync, transformSync} from 'esbuild';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {adaptSharedHostRuntime} from '../adapters/workers/moon-runtime.mjs';
 
@@ -27,20 +27,23 @@ export function buildLocalNodeAssets({root = repository, inputs = localNodePacka
     }
   }
   for (const {name, source} of files) {
-  const built = name === 'client_values_host_abi/client_values_host_abi.js'
-    ? Buffer.from(adaptSharedHostRuntime(readFileSync(source, 'utf8')))
-    : buildSync({entryPoints: [source],
-    bundle: true, minify: true, write: false, format: 'esm',
-    platform: 'node', target: 'node22'}).outputFiles[0].contents;
-  const destination = join(packageRoot, name);
-  if (check) {
-    if (!readFileSync(destination).equals(built)) {
-      throw new Error(`StaleLocalNodeAsset:${name}`);
+    // Keep the audited shared ABI within the selected startup image budget.
+    const built = name === 'client_values_host_abi/client_values_host_abi.js'
+      ? Buffer.from(transformSync(adaptSharedHostRuntime(readFileSync(source, 'utf8')), {
+        loader: 'js', format: 'esm', target: 'node22', minifyWhitespace: true, legalComments: 'inline',
+      }).code)
+      : buildSync({entryPoints: [source],
+        bundle: true, minify: true, write: false, format: 'esm',
+        platform: 'node', target: 'node22'}).outputFiles[0].contents;
+    const destination = join(packageRoot, name);
+    if (check) {
+      if (!readFileSync(destination).equals(built)) {
+        throw new Error(`StaleLocalNodeAsset:${name}`);
+      }
+    } else {
+      mkdirSync(join(destination, '..'), {recursive: true});
+      writeFileSync(destination, built);
     }
-  } else {
-    mkdirSync(join(destination, '..'), {recursive: true});
-    writeFileSync(destination, built);
-  }
   }
 }
 
