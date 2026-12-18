@@ -11,8 +11,10 @@ const singular: HostInstallation = {sourceProfilePath: '/profiles/one.json'};
 const absent: HostInstallation = {};
 // @ts-expect-error Local adopts the Source selection from its directory.
 void connect({mode: 'local', owner: 'local', installation: {sourceProfilePaths: paths}});
-// @ts-expect-error Local open has no inline Source profile selection.
-void openLocalHost({mode: 'local', installation: {sourceProfilePath: '/profiles/one.json'}});
+// A text reference identifies the Source already adopted by this Host.
+void openLocalHost({mode: 'local', installation: {sourceProfilePath: 'source-installation.json'}});
+// @ts-expect-error A supplied configuration cannot replace the adopted Source.
+void openLocalHost({mode: 'local', installation: {sourceProfilePath: {table: 'records'}}});
 // @ts-expect-error The plural entry does not replace the existing singular entry.
 const one: SourceProfilePaths = ['/profiles/one.json'];
 // @ts-expect-error Omit Source options to install no Source.
