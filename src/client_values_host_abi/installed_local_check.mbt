@@ -212,7 +212,12 @@ fn InstalledLocalCheckWork::run(
       { bootstrap_retained: 1048576L, bootstrap_execution: 1048576L, },
     )
     is Ok((_, initial)) &&
-    @client.begin_backed_request_preparation(initial, input, policy)
+    @client.begin_backed_request_preparation(
+      initial,
+      input,
+      policy,
+      memory=Some((limits.retained_bytes, limits.execution_bytes)),
+    )
     is Ok(parent) else {
     return Err("ClientHostFailure")
   }

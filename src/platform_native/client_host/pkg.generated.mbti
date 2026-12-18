@@ -124,7 +124,7 @@ pub fn[I] check_native_client_request_source_read(@installed_arena_control.Insta
 
 pub fn check_native_client_submission_journal_capacity(NativeClientPreparation, NativeClientSubmissionReference, @run_publication_host.ClientSubmittedIntent) -> Result[Unit, @run_publication_host.ClientJournalEncodingIssue]
 
-pub fn[I] check_native_client_submitted_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?) -> Result[Unit, NativeClientSubmittedPreparationIssue]
+pub fn[I] check_native_client_submitted_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?, values_max_rows? : Int32?) -> Result[Unit, NativeClientSubmittedPreparationIssue]
 
 pub fn close_native_local_packaged_runtime_reply(NativeLocalPackagedRuntime) -> NativeLocalPackagedRuntimeReply
 
@@ -392,7 +392,7 @@ pub fn prepare_native_client_submitted_program(@run_publication_host.ClientSubmi
 
 pub fn prepare_native_client_submitted_request(@client_local_host.ClientRequestPreparation[@run_publication_host.ClientSubmittedIntent], @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment) -> Result[(NativeClientSubmittedPreparation, NativeClientSubmittedRequestBody), NativeClientSubmittedPreparationIssue]
 
-pub fn[I] prepare_native_client_submitted_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?, before_program_borrow? : (() -> Result[Unit, NativeClientSubmittedPreparationIssue])?) -> Result[(NativeClientSubmittedPreparation, NativeClientSubmittedRequestBody), NativeClientSubmittedPreparationIssue]
+pub fn[I] prepare_native_client_submitted_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?, values_max_rows? : Int32?, before_program_borrow? : (() -> Result[Unit, NativeClientSubmittedPreparationIssue])?) -> Result[(NativeClientSubmittedPreparation, NativeClientSubmittedRequestBody), NativeClientSubmittedPreparationIssue]
 
 pub fn prepare_native_local_effect_model_demand(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientEffectCompilation, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @client_infer_host.Limits) -> Result[@client_local_host.ClientInstalledEffectModelDemand, NativeLocalEffectModelDemandIssue]
 

@@ -104,6 +104,7 @@ pub fn[I] prepare_native_client_submitted_request_input(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   verify_request_value_policy~ : ((String) -> String?)? = None,
+  values_max_rows~ : Int32? = None,
   before_program_borrow~ : (() -> Result[
     Unit,
     NativeClientSubmittedPreparationIssue,
@@ -120,6 +121,7 @@ pub fn[I] prepare_native_client_submitted_request_input(
       environment,
       publication,
       verify_request_value_policy~,
+      values_max_rows~,
     ) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -198,6 +200,7 @@ pub fn[I] check_native_client_submitted_request_input(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   verify_request_value_policy~ : ((String) -> String?)? = None,
+  values_max_rows~ : Int32? = None,
 ) -> Result[Unit, NativeClientSubmittedPreparationIssue] {
   let program_limits = match
     @local.check_request_retained_submitted_intent(
@@ -207,6 +210,7 @@ pub fn[I] check_native_client_submitted_request_input(
       environment,
       publication,
       public_primary=true,
+      values_max_rows~,
     ) {
     Ok(limits) => limits
     Err(InvalidInput) => return Err(InvalidSubmittedInput)

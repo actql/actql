@@ -117,27 +117,6 @@ pub fn client_local_preparation_initial_limits(
 }
 
 ///|
-/// Select the adopted Local Request limits within the installed Host envelope.
-pub fn client_local_adopted_request_limits(
-  memory : (Int64, Int64)?,
-) -> @resources.LedgerLimits? {
-  let policy = client_local_resource_policy()
-  match memory {
-    None => client_local_preparation_initial_limits(policy)
-    Some((retained, execution)) =>
-      if retained > policy.retained_bytes || execution > policy.execution_bytes {
-        None
-      } else {
-        client_local_preparation_initial_limits(
-          policy,
-          retained_bytes=Some(retained),
-          execution_bytes=Some(execution),
-        )
-      }
-  }
-}
-
-///|
 // Installed source-free Compute work policy. This is a finite counter limit,
 // not physical backing, currentness, permission or a replacement Ledger.
 fn client_local_source_free_max_work(selected : Int32?) -> Int32? {

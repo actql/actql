@@ -93,6 +93,7 @@ pub fn[I] check_request_retained_submitted_intent(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   public_primary~ : Bool,
+  values_max_rows~ : Int32? = None,
 ) -> Result[
   @publication_host.ClientProgramPreparationLimits,
   ClientRequestRetainedIntentIssue,
@@ -107,6 +108,7 @@ pub fn[I] check_request_retained_submitted_intent(
     environment,
     publication,
     public_primary~,
+    values_max_rows~,
   )
 }
 
@@ -120,6 +122,7 @@ pub fn[I] check_request_owned_submitted_intent(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   public_primary~ : Bool,
+  values_max_rows~ : Int32? = None,
 ) -> Result[
   @publication_host.ClientProgramPreparationLimits,
   ClientRequestRetainedIntentIssue,
@@ -155,6 +158,7 @@ pub fn[I] check_request_owned_submitted_intent(
   } else {
     @publication_host.client_standard_program_preparation_limits()
   }
+  let program_limits = { ..program_limits, values_max_rows, }
   let supplied = (reader.field)(source, "parameters")
   let supplied = if (reader.kind)(supplied) == 0 {
     None

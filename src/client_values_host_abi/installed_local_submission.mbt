@@ -297,6 +297,7 @@ fn InstalledLocalSubmission::prepare(
   source : @installed_host.NativeLocalSourceInstallation?,
   portable : Bool,
   limits : @resources.LedgerLimits,
+  values_max_rows : Int32?,
 ) -> Result[
   (
     @installed_host.NativeClientSubmittedPreparation,
@@ -340,6 +341,7 @@ fn InstalledLocalSubmission::prepare(
         verify_request_value_policy=file_sources.map(sources => {
           subject => sources.verify_request_value_policy(subject)
         }),
+        values_max_rows~,
         before_program_borrow=Some(() => {
           @installed_host.prepare_native_local_request_authoring(parent, input).map(result => {
               normalization = Some(result.0)
@@ -1275,6 +1277,7 @@ async fn submit_installed_local(
         source,
         policy.is_sdk_product(),
         original.request_limits,
+        original.values_max_rows,
       )
       if prepared is Err(_) {
         require_installed_local_submission(submission.close_request())
@@ -1403,9 +1406,12 @@ fn InstalledLocalSubmission::begin_request_preparation(
   })
   .map_err(issue => RequestScope(issue))
   .bind(pair => {
-    @client.begin_backed_request_preparation(pair.1, input, policy).map_err(issue => {
-      Request(issue)
-    })
+    @client.begin_backed_request_preparation(
+      pair.1,
+      input,
+      policy,
+      memory=Some((limits.retained_bytes, limits.execution_bytes)),
+    ).map_err(issue => Request(issue))
   })
   .map(parent => {
     self.parent = Some(parent)

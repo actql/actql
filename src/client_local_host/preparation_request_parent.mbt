@@ -433,8 +433,14 @@ fn[I] begin_request_preparation_original(
   input : I,
   policy : ClientLocalResourcePolicy,
   recovered~ : @resources.LedgerContinuationState? = None,
+  memory~ : (Int64, Int64)? = None,
 ) -> Result[ClientRequestPreparation[I], ClientRequestPreparationIssue] {
-  guard client_local_preparation_initial_limits(policy) is Some(expected) &&
+  guard client_local_preparation_initial_limits(
+      policy,
+      retained_bytes=memory.map(pair => pair.0),
+      execution_bytes=memory.map(pair => pair.1),
+    )
+    is Some(expected) &&
     client_request_preparation_control_capacity(policy)
     is Some((retained, execution)) else {
     return Err(Policy)
@@ -1036,10 +1042,12 @@ pub fn[I] begin_backed_request_preparation(
   initial : @resources.BackedPreparationAdmission[I],
   input : I,
   policy : ClientLocalResourcePolicy,
+  memory~ : (Int64, Int64)? = None,
 ) -> Result[ClientRequestPreparation[I], ClientRequestPreparationIssue] {
   begin_request_preparation_original(
     BackedRequestInitial(initial),
     input,
     policy,
+    memory~,
   )
 }

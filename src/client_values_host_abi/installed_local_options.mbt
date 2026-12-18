@@ -117,6 +117,7 @@ pub(all) struct InstalledLocalOptionsSelection {
   source_profile : String?
   capacity_policy : Json?
   request_limits : @resources.LedgerLimits
+  values_max_rows : Int32?
 }
 
 ///|
@@ -133,6 +134,7 @@ pub fn client_admit_installed_local_options(
   let mut memory = None
   let mut source_profile = None
   let mut capacity_policy = None
+  let mut values_max_rows = None
   for key in installed_local_option_keys(options) {
     match key {
       "mode" | "owner" => ()
@@ -190,6 +192,15 @@ pub fn client_admit_installed_local_options(
               }
               capacity_policy = Some(policy)
             }
+            "valuesMaxRows" => {
+              let count = installed_local_option_integer(value)
+              guard count > 0.0 && count <= 2147483647.0 else {
+                return Err(
+                  ("InvalidLocalValuesRowLimit", "installation.valuesMaxRows"),
+                )
+              }
+              values_max_rows = Some(count.to_int())
+            }
             "requestMemory" => {
               guard installed_local_option_memory(value) is Some(pair) else {
                 return Err(
@@ -210,9 +221,19 @@ pub fn client_admit_installed_local_options(
       _ => return Err(unsupported_installed_local_option(key))
     }
   }
-  guard @client.client_local_adopted_request_limits(memory)
+  guard @client.client_local_preparation_initial_limits(
+      @client.client_local_resource_policy(),
+      retained_bytes=memory.map(pair => pair.0),
+      execution_bytes=memory.map(pair => pair.1),
+    )
     is Some(request_limits) else {
     return Err(("InvalidInstalledRequestMemory", "installation.requestMemory"))
   }
-  Ok({ profile, source_profile, capacity_policy, request_limits, })
+  Ok({
+    profile,
+    source_profile,
+    capacity_policy,
+    request_limits,
+    values_max_rows,
+  })
 }
