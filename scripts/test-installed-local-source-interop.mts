@@ -203,6 +203,20 @@ function child(args: string[], cwd: string, env: NodeJS.ProcessEnv, label: strin
   return value;
 }
 
+function inspectSourceEvidence(journal: string) {
+  const database = new DatabaseSync(journal, {readOnly: true});
+  try {
+    const rows = database.prepare(`SELECT CAST(body AS TEXT) AS wire FROM actql_records
+      WHERE namespace = 'publication_contract'
+      AND json_extract(CAST(body AS TEXT), '$.version') = 'actql-run-receipt/0.1'`).all();
+    assert.equal(rows.length, 1, 'One committed Run receipt owns both Source acquisitions');
+    const receipt: {source_evidence_cids: string[]} = JSON.parse(String(rows[0].wire));
+    assert.equal(receipt.source_evidence_cids.length, 2);
+    assert.equal(new Set(receipt.source_evidence_cids).size, 2, 'Each occurrence retains its own Source evidence');
+    return receipt.source_evidence_cids;
+  } finally { database.close(); }
+}
+
 async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false}: {
   observedRows?: number; fileSource?: boolean;
 }) {
@@ -234,6 +248,7 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false}
   assert.match(ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
   const committed = inspectCommittedSourceRun(journal);
   const manifest = inspectNamedResultManifest(journal, ref.runDefinitionCid);
+  const sources = inspectSourceEvidence(journal);
   for (const path of [program, ...sourceFiles])
     await rename(path, path + '.withheld');
   const {run_id: runId} = JSON.parse(JSON.parse(committed).state);
@@ -275,6 +290,7 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false}
   }
   assert.equal(inspectCommittedSourceRun(journal), committed);
   assert.deepEqual(inspectNamedResultManifest(journal, ref.runDefinitionCid), manifest);
+  assert.deepEqual(inspectSourceEvidence(journal), sources);
   return {ref, logical, rows, progress, manifestCid: manifest.result_manifest_cid};
 }
 
@@ -309,7 +325,11 @@ async function checkRepeatedAcquisitions(producer: 'sdk' | 'cli', attempts: 1 | 
       assert.equal(observed.ref, undefined);
     }
   }
-  if (allowed) { inspectCommittedSourceRun(journal); return; }
+  if (allowed) {
+    inspectCommittedSourceRun(journal);
+    inspectSourceEvidence(journal);
+    return;
+  }
   const database = new DatabaseSync(journal, {readOnly: true});
   try {
     const records = database.prepare('SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = ?');
