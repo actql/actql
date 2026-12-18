@@ -665,6 +665,7 @@ async fn InstalledLocalSubmission::run_pure(
   host : @installed_host.NativeLocalHostConnection,
   journal : @installed_host.NativeLocalJournalCapture,
   runtime : @installed_host.NativeLocalPackagedRuntime,
+  owner : InstalledLocalRuntime,
   root_primitives : @local_filesystem.LocalRootPrimitives,
   runtime_assets : (
     @host.ClientLocalProductAssets,
@@ -789,15 +790,13 @@ async fn InstalledLocalSubmission::run_pure(
       })
     }
     let model = if selected is None {
-      guard configured is Some(configured) else {
-        return Err(UnsupportedProfile)
-      }
       Some(
         require_installed_local_submission(
           self.prepare_original_model_request(
             journal,
             runtime,
-            configured,
+            owner,
+            configured.unwrap_or([][:]),
             environment,
             input,
             prepared,
@@ -1292,6 +1291,7 @@ async fn submit_installed_local(
         host,
         journal,
         runtime,
+        original,
         original.root_primitives,
         (assets, contracts),
         policy,

@@ -168,7 +168,7 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
           parent,
           input,
           occurrence,
-          execution,
+          execution.execution_contract(),
           contracts,
           if index == 0 {
             count

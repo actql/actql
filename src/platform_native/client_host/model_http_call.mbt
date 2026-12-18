@@ -422,24 +422,12 @@ pub fn NativeLocalJournalCapture::read_model_http_configuration_in_original_read
       is Ok(defaults) else {
       return Err(CustodyLost)
     }
-    guard native_model_http_profile_construction(response_file.body, bodies)
-      is Some((profile_retained, profile_working)) else {
-      return Err(ConfigurationLimit)
-    }
-    if fund_native_model_http_configuration(
-        operations, profile_retained, profile_working,
-      )
-      is Err(issue) {
-      return Err(issue)
-    }
-    guard @environment.read_model_response_profile(
-        response_file.body,
-        response_profile_cid,
-        limits.bodies,
-        limits.max_work,
-      )
-      is Ok(response) else {
-      return Err(CustodyLost)
+    let response = match
+      read_original_model_response_profile(
+        response_file, response_profile_cid, limits, operations,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
     }
     Ok({
       capture: self,
@@ -456,6 +444,28 @@ pub fn NativeLocalJournalCapture::read_model_http_configuration_in_original_read
     })
   })
   .map_err(issue => NativeClientModelHttpIssue::Original(issue))
+}
+
+///|
+fn read_original_model_response_profile(
+  file : NativeLocalSelectedFile,
+  cid : String,
+  limits : @environment.ModelTaskLimits,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[@environment.ModelResponseProfile, NativeLocalAdoptionIssue] {
+  let bodies = limits.bodies
+  guard native_model_http_profile_construction(file.body, bodies)
+    is Some((retained, working)) else {
+    return Err(ConfigurationLimit)
+  }
+  fund_native_model_http_configuration(operations, retained, working).bind(_ => {
+    @environment.read_model_response_profile(
+      file.body,
+      cid,
+      bodies,
+      limits.max_work,
+    ).map_err(_ => CustodyLost)
+  })
 }
 
 ///|
@@ -584,85 +594,103 @@ pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(
       is Some(materials) else {
       return Err(CustodyLost)
     }
-    let bodies = limits.bodies
-    guard native_model_http_configuration_parse(
-        materials.body.length(),
-        bodies.max_bytes,
-        bodies.max_nodes,
-        bodies.max_depth,
-      )
-      is Some(bundle_peak) else {
-      return Err(ConfigurationLimit)
-    }
-    if fund_native_model_http_configuration(
-        operations,
-        {
-          record_headers: 0L,
-          reference_slots: 0L,
-          scalar_words: 0L,
-          owned_utf16_units: 0L,
-          owned_wire_bytes: 0L,
-        },
-        bundle_peak,
-      )
-      is Err(issue) {
-      return Err(issue)
-    }
-    guard @model.read_portable_model_http_execution_wires(
-        materials.body,
-        bodies,
-      )
-      is Some((cid, execution, prompt, retry, backoff)) else {
-      return Err(CustodyLost)
-    }
-    guard native_model_http_execution_construction(
-        [execution, prompt, retry, backoff],
-        materials.body.length(),
-        bodies,
-      )
-      is Some((retained, working)) else {
-      return Err(ConfigurationLimit)
-    }
-    if fund_native_model_http_configuration(operations, retained, working)
-      is Err(issue) {
-      return Err(issue)
-    }
-    Ok(
-      @host.read_client_infer_occurrence_model_execution(
-        occurrence,
-        @utf8.encode(execution),
-        cid,
-        bodies,
-        limits.max_work,
-      )
-      .map_err(issue => NativeClientModelHttpIssue::Execution(issue))
-      .bind(contract => {
-        @host.client_model_recovery_execution_contract(contract, saved).map_err(issue => {
-            NativeClientModelHttpIssue::Execution(issue)
-          },
-        )
+    read_original_model_execution_materials(
+      materials, occurrence, limits, operations, saved,
+    ).map(result => {
+      result.map(pair => {
+        let (contract, dependencies) = pair
+        { configuration, occurrence, contract, dependencies, }
       })
-      .bind(contract => {
-        @environment.read_single_attempt_model_dependencies(
-          contract,
-          Some(@utf8.encode(prompt)),
-          Some(@utf8.encode(retry)),
-          Some(@utf8.encode(backoff)),
-          bodies,
-          limits.max_work,
-        )
-        .map_err(issue => NativeClientModelHttpIssue::Dependencies(issue))
-        .map(dependencies => {
-          configuration,
-          occurrence,
-          contract,
-          dependencies,
-        })
-      }),
-    )
+    })
   })
   .map_err(issue => NativeClientModelHttpIssue::Original(issue))
   .bind(value => value)
+}
+
+///|
+fn read_original_model_execution_materials(
+  materials : NativeLocalSelectedFile,
+  occurrence : @host.ClientInferOccurrence,
+  limits : @environment.ModelTaskLimits,
+  operations : NativeClientJournalOperationAccess,
+  saved : @environment.ModelExecutionContract?,
+) -> Result[
+  Result[
+    (
+      @environment.ModelExecutionContract,
+      @environment.SingleAttemptModelDependencies,
+    ),
+    NativeClientModelHttpIssue,
+  ],
+  NativeLocalAdoptionIssue,
+] {
+  let bodies = limits.bodies
+  guard native_model_http_configuration_parse(
+      materials.body.length(),
+      bodies.max_bytes,
+      bodies.max_nodes,
+      bodies.max_depth,
+    )
+    is Some(bundle_peak) else {
+    return Err(ConfigurationLimit)
+  }
+  if fund_native_model_http_configuration(
+      operations,
+      {
+        record_headers: 0L,
+        reference_slots: 0L,
+        scalar_words: 0L,
+        owned_utf16_units: 0L,
+        owned_wire_bytes: 0L,
+      },
+      bundle_peak,
+    )
+    is Err(issue) {
+    return Err(issue)
+  }
+  guard @model.read_portable_model_http_execution_wires(materials.body, bodies)
+    is Some((cid, execution, prompt, retry, backoff)) else {
+    return Err(CustodyLost)
+  }
+  guard native_model_http_execution_construction(
+      [execution, prompt, retry, backoff],
+      materials.body.length(),
+      bodies,
+    )
+    is Some((retained, working)) else {
+    return Err(ConfigurationLimit)
+  }
+  if fund_native_model_http_configuration(operations, retained, working)
+    is Err(issue) {
+    return Err(issue)
+  }
+  Ok(
+    @host.read_client_infer_occurrence_model_execution(
+      occurrence,
+      @utf8.encode(execution),
+      cid,
+      bodies,
+      limits.max_work,
+    )
+    .map_err(issue => NativeClientModelHttpIssue::Execution(issue))
+    .bind(contract => {
+      @host.client_model_recovery_execution_contract(contract, saved).map_err(issue => {
+        NativeClientModelHttpIssue::Execution(issue)
+      })
+    })
+    .bind(contract => {
+      @environment.read_single_attempt_model_dependencies(
+        contract,
+        Some(@utf8.encode(prompt)),
+        Some(@utf8.encode(retry)),
+        Some(@utf8.encode(backoff)),
+        bodies,
+        limits.max_work,
+      )
+      .map_err(issue => NativeClientModelHttpIssue::Dependencies(issue))
+      .map(dependencies => (contract, dependencies))
+    }),
+  )
 }
 
 ///|

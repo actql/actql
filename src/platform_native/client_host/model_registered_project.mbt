@@ -194,3 +194,69 @@ pub fn NativeLocalRegisteredProjectTask::normalize(
     limits,
   )
 }
+
+///|
+/// Selected from the current adopted Project and the original checked Task.
+pub struct NativeLocalRegisteredModelMaterials {
+  response : @environment.ModelResponseProfile
+  execution : @environment.ModelExecutionContract
+  dependencies : @environment.SingleAttemptModelDependencies
+  policy_file : String
+}
+
+///|
+/// Select the funded profile and execution files for the exact Task and provider.
+pub fn NativeLocalJournalCapture::read_registered_model_materials_in_original_read(
+  self : Self,
+  occurrence : @host.ClientInferOccurrence,
+  provider : String,
+  limits : @environment.ModelTaskLimits,
+  saved~ : @environment.ModelExecutionContract? = None,
+) -> Result[NativeLocalRegisteredModelMaterials, NativeClientModelHttpIssue] {
+  guard @host.client_infer_occurrence_original_task(occurrence) is Some(task) &&
+    @environment.model_task_connector(task) == provider else {
+    return Err(ForeignOriginal)
+  }
+  let (task_id, _, _) = @environment.model_task_identity(task)
+  self
+  .with_current_adoption_material_in_original_read((host, _, operations) => {
+    guard host.session.retained_product is Some(owner) &&
+      owner.operator_registered_model_installations() is Some(models) &&
+      models
+      .iter()
+      .find_first(model => {
+        model.task_id == task_id && model.provider_id == provider
+      })
+      is Some(model) else {
+      return Err(CustodyLost)
+    }
+    let files = host.session.settings.files
+    guard files.iter().find_first(file => file.name == model.response_profile)
+      is Some(response_file) &&
+      files.iter().find_first(file => file.name == model.execution_file)
+      is Some(materials) else {
+      return Err(CustodyLost)
+    }
+    let policy_file = model.policy_file
+    let response = match
+      read_original_model_response_profile(
+        response_file,
+        model.response_profile_cid,
+        limits,
+        operations,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    read_original_model_execution_materials(
+      materials, occurrence, limits, operations, saved,
+    ).map(result => {
+      result.map(pair => {
+        let (execution, dependencies) = pair
+        { response, execution, dependencies, policy_file, }
+      })
+    })
+  })
+  .map_err(issue => NativeClientModelHttpIssue::Original(issue))
+  .bind(result => result)
+}

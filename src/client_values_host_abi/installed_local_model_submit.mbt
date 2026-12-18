@@ -15,6 +15,7 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
   runtime : @installed_host.NativeLocalPackagedRuntime,
+  owner : InstalledLocalRuntime,
   configured : ArrayView[@installed_host.LocalModelHttpInstallationSettings],
   environment : @checked.CheckEnvironment,
   input : InstalledLocalSubmissionInput,
@@ -57,14 +58,33 @@ fn InstalledLocalSubmission::prepare_original_model_request(
       })
     })
     selected.bind(occurrence => {
-      journal
-      .prepare_native_model_occurrence_in_original_read(
-        runtime,
-        configured,
-        occurrence,
-        @host.client_local_model_task_limits(),
-      )
-      .map_err(issue => ModelWork(Transport(issue)))
+      let limits = @host.client_local_model_task_limits()
+      owner
+      .prepare_registered_model_materials(occurrence, limits)
+      .bind(registered => {
+        match registered {
+          Some((contract, recovery)) =>
+            journal
+            .admit_registered_sdk_model_in_original_read(
+              runtime,
+              occurrence,
+              contract,
+              recovery.dependencies,
+              recovery.original,
+              limits.bodies,
+              recovery.port,
+            )
+            .map_err(issue => ModelWork(Transport(issue)))
+            .map(installation => (contract, installation))
+          None =>
+            journal
+            .prepare_native_model_occurrence_in_original_read(
+              runtime, configured, occurrence, limits,
+            )
+            .map_err(issue => ModelWork(Transport(issue)))
+            .map(pair => (pair.0.execution_contract(), pair.1))
+        }
+      })
       .bind(selected => {
         let (execution, installation) = selected
         let checked = self.with_request_preparation(journal, () => {

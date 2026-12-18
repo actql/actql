@@ -428,7 +428,7 @@ pub fn prepare_native_local_values_submission_identity(@run_publication_host.Pre
 
 pub fn[I] prepare_native_local_whole_files_request_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalDeclaredFileSources, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition]) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue]
 
-pub fn[Input] prepare_native_model_request_graph(@client_local_host.ClientRequestPreparation[Input], Input, @run_publication_host.ClientInferOccurrence, NativeModelHttpExecution, @client_local_host.ClientInstalledSequenceContracts, Int32, Bool) -> Result[(@run_publication_host.ClientInferPlanGraph, @client_infer_host.Limits), NativeModelRequestGraphIssue]
+pub fn[Input] prepare_native_model_request_graph(@client_local_host.ClientRequestPreparation[Input], Input, @run_publication_host.ClientInferOccurrence, @check_environment.ModelExecutionContract, @client_local_host.ClientInstalledSequenceContracts, Int32, Bool) -> Result[(@run_publication_host.ClientInferPlanGraph, @client_infer_host.Limits), NativeModelRequestGraphIssue]
 
 pub fn[Input] prepare_native_saved_model_request(@client_local_host.ClientRequestPreparation[Input], Input, NativeLocalCheckpointSelection, @run_publication_host.ClientModelResumePreparationOriginal) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation, @run_publication_host.ClientCompiledRun) raise @client_local_host.ClientRequestModelRecoveryMaterialsIssue
 
@@ -1912,6 +1912,7 @@ pub fn NativeLocalJournalCapture::read_model_resume_recovery_page_in_original_re
 pub fn NativeLocalJournalCapture::read_original_model_http_configurations(Self, ArrayView[LocalModelHttpInstallationSettings], @check_environment.ModelTaskLimits) -> Result[Array[NativeModelHttpConfiguration], NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::read_original_model_resume_intent_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String) -> Result[@run_publication_host.ClientSubmittedIntent, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::read_pending_checkpoint_summaries_in_original_read(Self, String, String, String, @publication_store.Store, Double, String, Int32, String?) -> Result[String, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::read_registered_model_materials_in_original_read(Self, @run_publication_host.ClientInferOccurrence, String, @check_environment.ModelTaskLimits, saved? : @check_environment.ModelExecutionContract?) -> Result[NativeLocalRegisteredModelMaterials, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::read_registered_model_project_in_original_read(Self) -> Result[NativeLocalRegisteredModelProject, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::read_saved_submission_original_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, Double) -> Result[Result[@run_publication_host.ClientSavedSubmissionSnapshot?, NativeClientRunJournalIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::record_checked_local_submission(Self, String, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientSubmittedIntent, () -> Double, selection_current? : (() -> Bool)?) -> Result[NativeClientSubmittedIntentRecord, NativeLocalSubmissionRecordIssue]
@@ -2317,6 +2318,13 @@ pub(all) enum NativeLocalRegisteredModelAnswerIssue {
   RegisteredModelAnswerProof(NativeLocalReviewerProofMaterialsIssue)
   RegisteredModelAnswerIssuer(NativeLocalReviewerSigningGrantIssue)
   RegisteredModelAnswerSigning(NativeLocalInitialResolutionSigningIssue)
+}
+
+pub struct NativeLocalRegisteredModelMaterials {
+  response : @check_environment.ModelResponseProfile
+  execution : @check_environment.ModelExecutionContract
+  dependencies : @check_environment.SingleAttemptModelDependencies
+  policy_file : String
 }
 
 pub struct NativeLocalRegisteredModelProject {

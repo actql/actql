@@ -602,3 +602,65 @@ pub fn InstalledRegisteredSdk::bind_model_original(
     port: Some(self.bind_model_port(selected, response)),
   })
 }
+
+///|
+fn InstalledLocalRuntime::prepare_registered_model_materials(
+  self : Self,
+  occurrence : @host.ClientInferOccurrence,
+  limits : @environment.ModelTaskLimits,
+  saved~ : @environment.ModelExecutionContract? = None,
+) -> Result[
+  (
+    @environment.ModelExecutionContract,
+    @installed_host.NativeRegisteredSdkModelRecovery,
+  )?,
+  InstalledLocalSubmissionIssue,
+] {
+  guard self.journal is Some(journal) else { return Err(Configuration) }
+  self
+  .select_registered_model_in_original_read(occurrence, limits)
+  .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+  .bind(selected => {
+    guard selected is Some((sdk, original)) else { return Ok(None) }
+    journal
+    .read_registered_model_materials_in_original_read(
+      occurrence,
+      original.provider,
+      limits,
+      saved~,
+    )
+    .map_err(issue => ModelWork(Transport(issue)))
+    .bind(materials => {
+      let codec = if original.route.api_mode == "responses" {
+        "actql/openai-responses-envelope"
+      } else {
+        "actql/registered-sdk-output"
+      }
+      let profile : @environment.ModelResponseProfileInstallation = {
+        builder_id: "actql/registered-sdk",
+        builder_revision: "1",
+        codec_id: codec,
+        codec_revision: "1",
+        build_artifact_cid: original.build_artifact,
+        sdk: Some(original.sdk),
+        endpoint: original.route.endpoint,
+        http_method: "POST",
+        streaming: false,
+        validator_id: codec,
+        validator_revision: "1",
+        validator_artifact_cid: original.build_artifact,
+        completion_basis: "generation_finish",
+      }
+      sdk
+      .bind_model_original(
+        original,
+        materials.response,
+        profile,
+        materials.policy_file,
+        materials.dependencies,
+      )
+      .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+      .map(registered => Some((materials.execution, registered)))
+    })
+  })
+}
