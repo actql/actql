@@ -65,9 +65,9 @@ function fixture(t: TestContext, host = 'globalThis.actualHostImageValue="origin
     const preload = join(directory, 'preload.cjs'), entry = join(directory, 'entry.mjs');
     const selector = ordinary ? 'captureOrdinaryInitialControlPackageCustody' : 'captureInitialControlPackageCustody';
     writeFileSync(preload, [before,
-      'const {readVerifiedSdkImages,'+selector+'}=require('+JSON.stringify(custody)+');',
+      'const {readVerifiedSdkImages,readVerifiedSdkPreparation,'+selector+'}=require('+JSON.stringify(custody)+');',
       'const root='+JSON.stringify(root)+', inventory='+JSON.stringify(selected)+';',
-      'globalThis.readVerifiedSdkImages=readVerifiedSdkImages;',
+      'globalThis.readVerifiedSdkImages=readVerifiedSdkImages;globalThis.readVerifiedSdkPreparation=readVerifiedSdkPreparation;',
       'globalThis.packageImageCustody='+selector+'(inventory,root,'+JSON.stringify(entry)+
         ','+(JSON.stringify(publicEntry) ?? 'undefined')+','+(JSON.stringify(sdkSelection) ?? 'undefined')+');',
       afterCapture,
@@ -611,7 +611,8 @@ test('a selected ordinary SDK must use the same original Undici root as Local', 
     'package.json': JSON.stringify({name: adapterName, version: '1.0.0', type: 'module', main: './index.mjs',
       dependencies: {undici: '7.30.0', [sdkName]: '1.0.0'},
       peerDependencies: {'@actql/local-node': '1.0.0'}}),
-    'index.mjs': 'export {}',
+    'index.mjs': 'export {prepareSharedRegisteredSdkCall as selectedPhysicalPort} from "./_internal/shared-registered-call.mjs";',
+    '_internal/shared-registered-call.mjs': 'export function prepareSharedRegisteredSdkCall(){return "owned-physical-port";}',
     'adapter.mjs': 'import {createRequire} from "node:module";const originalRequire=createRequire(import.meta.url);' +
       'export function original(){return originalRequire("@actql/local-node/_internal/model-http-transport");}',
     'npm-shrinkwrap.json': '{}',
@@ -622,6 +623,7 @@ test('a selected ordinary SDK must use the same original Undici root as Local', 
   };
   function images(root: string, originals: Record<string, string>) {
     return Object.entries(originals).map(([path, bytes]) => {
+      mkdirSync(dirname(join(root, path)), {recursive: true});
       writeFileSync(join(root, path), bytes);
       return fact(path, Buffer.from(bytes));
     });
@@ -630,8 +632,8 @@ test('a selected ordinary SDK must use the same original Undici root as Local', 
   const select = (packageName: string, original: ImageFact) => ({
     packageName, version: '1.0.0', path: original.path, cid: 'sha256:' + original.sha256,
   });
-  const selection = [{adapter: select(adapterName, adapterImages[2]), sdk: select(sdkName, sdkImages[1]),
-    lock: select(adapterName, adapterImages[3])}];
+  const selection = [{adapter: select(adapterName, adapterImages[3]), sdk: select(sdkName, sdkImages[1]),
+    lock: select(adapterName, adapterImages[4])}];
   const include = (inventory: FixtureInventory, separateRoot = false) => {
     let index = undici.include(inventory);
     if (separateRoot) index = inventory.packages.push({...inventory.packages[index]}) - 1;
@@ -649,6 +651,10 @@ test('a selected ordinary SDK must use the same original Undici root as Local', 
     'import {createRequire} from "node:module";',
     'assert.equal(sdkOriginal.sdk.sdkOriginal, true);',
     'assert.equal(sdkOriginal.adapter.original(), createRequire(import.meta.url)("@actql/local-node/_internal/model-http-transport"));',
+    'const physical=readVerifiedSdkPreparation(packageImageCustody);',
+    'assert.equal(physical,(await import("@actql/provider-ai-sdk")).selectedPhysicalPort);',
+    'assert.equal(physical(),"owned-physical-port");',
+    'assert.throws(()=>readVerifiedSdkPreparation({}),{code:"InitialControlSdkImageUnavailable"});',
     'packageImageCustody.assertCurrent();',
   ].join('\n');
   for (const duplicate of [false, true]) {
