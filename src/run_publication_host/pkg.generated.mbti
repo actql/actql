@@ -3929,7 +3929,7 @@ pub fn read_client_logical_task_boundary(ClientStructuralExplanationOriginal, Cl
 
 pub fn read_client_model_provider_defaults(String, String, String, String, @check_environment.Limits, Int32) -> Result[ClientModelProviderDefaults, ClientModelProviderDefaultsIssue]
 
-pub fn read_client_model_resume_input(@checkpoint_runtime.SealedCheckpoint, Bytes, Bytes, @checkpoint_runtime.WireLimits, String, () -> Bool, (Int32, Int32, Int32) -> Bool, (ClientModelCapturedInputReceipt, Bytes) -> Result[Bytes, ClientCheckpointJournalIssue]) -> Result[(@checkpoint_runtime.ModelCheckpointBinding, ClientModelResumeInputOriginal), ClientCheckpointJournalIssue]
+pub fn read_client_model_resume_input(@checkpoint_runtime.SealedCheckpoint, Bytes, Bytes, @checkpoint_runtime.WireLimits, String, () -> Bool, (Int32, Int32, Int32) -> Bool, (ClientModelCapturedInputReceipt, Bytes) -> Result[Bytes, ClientCheckpointJournalIssue]) -> Result[(@checkpoint_runtime.ModelCheckpointBinding, ClientModelResumeInputOriginal, ClientModelSavedReviewReference), ClientCheckpointJournalIssue]
 
 pub fn read_client_native_product_identity(String) -> Result[ClientNativeProductIdentity, ClientNativeLocalRuntimeIssue]
 

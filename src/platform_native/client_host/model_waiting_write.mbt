@@ -36,13 +36,22 @@ pub fn NativeClientMockModelWork::save_original_model_waiting(
   authorities : Array[@checkpoint.ReviewerAuthority],
   installed_limits : @host.ClientModelCheckpointLimits,
   installed_binding : @checkpoint.ResumeBinding,
+  source_captures~ : ArrayView[
+    @publication_store.NativeModelWaitingSourceCapture,
+  ] = [],
 ) -> Result[
   (@host.ClientCheckpointWaitingProjection, NativeLocalAdoptionIssue?),
   NativeModelWaitingSaveIssue,
 ] {
   self
   .commit_model_waiting_in_original_read(
-    submitted, store, control_connection, authorities, installed_limits, installed_binding,
+    submitted,
+    store,
+    control_connection,
+    authorities,
+    installed_limits,
+    installed_binding,
+    source_captures~,
   )
   .map_err(issue => WaitingWrite(issue))
   .bind(outcome => {
@@ -64,6 +73,9 @@ pub fn NativeClientMockModelWork::commit_model_waiting_in_original_read(
   authorities : Array[@checkpoint.ReviewerAuthority],
   installed_limits : @host.ClientModelCheckpointLimits,
   installed_binding : @checkpoint.ResumeBinding,
+  source_captures~ : ArrayView[
+    @publication_store.NativeModelWaitingSourceCapture,
+  ] = [],
 ) -> Result[NativeModelWaitingCommit, NativeClientMockModelIssue] {
   let fund = (bytes, nodes, depth) => {
     self.capture.prepare_model_entry_construction(
@@ -81,7 +93,7 @@ pub fn NativeClientMockModelWork::commit_model_waiting_in_original_read(
   let fund_physical = bytes => self.capture.fund_model_waiting_store(bytes)
   let original = match
     self.prepare_waiting_in_original_read(
-      submitted, authorities, installed_limits, fund,
+      submitted, authorities, installed_limits, fund, source_captures,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -327,6 +339,7 @@ fn NativeClientMockModelWork::stage_model_waiting_in_original_write(
       self.capture.crypto,
       key,
       fund_physical,
+      sources=original.source_captures,
     ) {
     Ok(value) => value
     Err(issue) => return Err(PublicationObservation(issue))

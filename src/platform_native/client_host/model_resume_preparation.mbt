@@ -20,6 +20,14 @@ pub struct NativeClaimedModelResume {
 }
 
 ///|
+/// Captures copied on the original Read before the acknowledged lease.
+pub fn NativeClaimedModelResume::source_captures(
+  self : Self,
+) -> ArrayView[Bytes] {
+  self.original.source_captures[:]
+}
+
+///|
 pub enum NativeModelResumeReadiness {
   NativeModelReady(NativeClaimedModelResume)
   NativeModelStopOnly(NativeClaimedModelResume)

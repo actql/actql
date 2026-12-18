@@ -1012,10 +1012,24 @@ pub fn Store::stage_model_waiting_holdings_in_journal_write(
   _crypto : @signature.Library,
   _key : Bytes,
   _fund : (Int64) -> Bool,
+  sources~ : ArrayView[NativeModelWaitingSourceCapture] = [],
 ) -> Result[
   Array[@run_host.ClientJournalPhysicalMutation],
   NativePublicationStoreIssue,
 ] {
+  ignore(sources)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NativePublicationRead::read_model_waiting_source_capture(
+  _self : Self,
+  _original : @run_host.ClientModelSavedReviewReference,
+  _occurrence : Int32,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (Int64) -> Bool,
+) -> Result[Bytes, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 

@@ -26,7 +26,11 @@ pub fn read_client_model_resume_input(
     ClientCheckpointJournalIssue,
   ],
 ) -> Result[
-  (@checkpoint.ModelCheckpointBinding, ClientModelResumeInputOriginal),
+  (
+    @checkpoint.ModelCheckpointBinding,
+    ClientModelResumeInputOriginal,
+    ClientModelSavedReviewReference,
+  ),
   ClientCheckpointJournalIssue,
 ] {
   admit_client_model_review_continuation(
@@ -70,7 +74,7 @@ pub fn read_client_model_resume_input(
         read_client_fixed_model_input(snapshot, scope, receipt, current)
       },
     )
-    .map(result => (result.0, result.3))
+    .map(result => (result.0, result.3, original))
   })
 }
 

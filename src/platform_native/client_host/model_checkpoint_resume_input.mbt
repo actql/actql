@@ -5,6 +5,7 @@ priv struct NativeModelCheckpointResumeInput {
   request : @host.ClientRequestIdentity
   grant : @checkpoint.ModelInvocationGrant
   input : @host.ClientModelResumeInputOriginal
+  source_captures : Array[Bytes]
   inventory : NativeModelRecoveryInventory
 }
 
@@ -56,7 +57,7 @@ fn read_native_model_checkpoint_resume_input(
     },
   )
   .bind(pair => {
-    let (grant, input) = pair
+    let (grant, (input, source_captures)) = pair
     guard current() &&
       original.model_recovery_authority_cid(grant, compiled) is Ok(authority) else {
       return Err(CustodyLost)
@@ -70,7 +71,7 @@ fn read_native_model_checkpoint_resume_input(
       fund,
     ).bind(inventory => {
       if current() {
-        Ok({ request: original.request, grant, input, inventory, })
+        Ok({ request: original.request, grant, input, source_captures, inventory, })
       } else {
         Err(AuthorizationDenied)
       }
@@ -90,7 +91,7 @@ fn read_native_model_checkpoint_holding(
   fund : (Int32, Int32, Int32) -> Bool,
   fund_physical : (Int64) -> Bool,
 ) -> Result[
-  (@checkpoint.ModelCheckpointBinding, @host.ClientModelResumeInputOriginal),
+  (@checkpoint.ModelCheckpointBinding, (@host.ClientModelResumeInputOriginal, Array[Bytes])),
   NativeClientRunJournalIssue,
 ] {
   read
@@ -119,7 +120,23 @@ fn read_native_model_checkpoint_holding(
           }
         },
       ) {
-      Ok(input) => Ok(input)
+      Ok((binding, input, source_original)) => {
+        let mut retained = 0L
+        let source_captures = []
+        for occurrence in 0..<source_original.source_captures().length() {
+          match read.read_model_waiting_source_capture(
+            source_original, occurrence, crypto, key,
+            bytes => fund_physical(retained + bytes),
+          ) {
+            Ok(body) => {
+              retained += body.length().to_int64()
+              source_captures.push(body)
+            }
+            Err(issue) => return Err(PublicationObservation(issue))
+          }
+        }
+        Ok((binding, (input, source_captures)))
+      }
       Err(_) =>
         Err(
           failed

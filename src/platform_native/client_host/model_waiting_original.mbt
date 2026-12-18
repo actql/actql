@@ -6,6 +6,9 @@ priv struct NativeModelWaitingOriginal {
   authorization : @host.ClientEffectCheckpointAuthorization
   input : @infer.DeferredModelInput
   checkpoint : @host.ClientPreparedModelWaitingMaterial
+  source_captures : ArrayView[
+    @publication_store.NativeModelWaitingSourceCapture,
+  ]
 }
 
 ///|
@@ -41,6 +44,9 @@ fn NativeClientMockModelWork::prepare_waiting_in_original_read(
   authorities : Array[@checkpoint.ReviewerAuthority],
   installed_limits : @host.ClientModelCheckpointLimits,
   fund : (Int32, Int32, Int32) -> Bool,
+  source_captures : ArrayView[
+    @publication_store.NativeModelWaitingSourceCapture,
+  ],
 ) -> Result[NativeModelWaitingOriginal, NativeClientMockModelIssue] {
   if !self.awaiting_model_approval() {
     return Err(ForeignOriginal)
@@ -89,6 +95,7 @@ fn NativeClientMockModelWork::prepare_waiting_in_original_read(
       Ok(value) => value
       Err(issue) => return Err(Model(@infer.Input(@local.RetainedInput(issue))))
     }
+    let cids = source_captures.map(source => source.cid)
     @host.prepare_client_model_waiting_material(
       scope,
       review,
@@ -97,9 +104,16 @@ fn NativeClientMockModelWork::prepare_waiting_in_original_read(
       expires_at,
       installed_limits.max_review_bytes(),
       fund,
+      source_captures=cids[:],
     )
     .map_err(_ => NativeClientMockModelIssue::ForeignOriginal)
-    .map(checkpoint => { scope, authorization, input: fixed, checkpoint, })
+    .map(checkpoint => {
+      scope,
+      authorization,
+      input: fixed,
+      checkpoint,
+      source_captures,
+    })
   })
 }
 
