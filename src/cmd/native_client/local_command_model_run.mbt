@@ -10,9 +10,6 @@ priv struct LocalCommandModelRun {
   reads : Array[@run_host.ClientModelReadPreparation?]
   completions : Array[@infer.OutputUse?]
   mut whole_inputs : LocalCommandWholeModelInputs?
-  approval : LocalCommandInstalledModelApproval?
-  mut resumed : @local_host.NativeClaimedModelResume?
-  mut submitted : @local_host.NativeClientSubmittedIntentRecord?
 }
 
 ///|
@@ -149,7 +146,6 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
   request : @run_host.ClientRequestIdentity,
   compiled : @run_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-  approval~ : LocalCommandInstalledModelApproval? = None,
 ) -> @run_host.ClientLocalNodeInferFirstWriteMaterials raise ClientStop {
   guard self.original.business is Some(business) &&
     self.original.host is Some(host) &&
@@ -255,9 +251,6 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
       reads: Array::make(count, None),
       completions: Array::make(count, None),
       whole_inputs: None,
-      approval,
-      resumed: None,
-      submitted: None,
     })
     business.model_work = Array(capacity=count)
     let material = @local_values.issue_request_model_run_materials(

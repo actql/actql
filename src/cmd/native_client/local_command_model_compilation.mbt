@@ -88,37 +88,6 @@ fn LocalCommandPreparationOriginal::select_model_http_execution_in_original_read
 }
 
 ///|
-fn LocalCommandPreparationOriginal::admit_configured_model_http_installation(
-  self : Self,
-  capture : @local_host.NativeLocalJournalCapture,
-  runtime : @local_host.NativeLocalPackagedRuntime,
-  execution : @local_host.NativeModelHttpExecution,
-  occurrence : @run_host.ClientInferOccurrence,
-  limits : @compiler_environment.Limits,
-) -> @local_host.NativeModelHttpInstallation raise ClientStop {
-  match
-    capture.admit_model_http_installation_in_original_read(
-      runtime,
-      execution,
-      occurrence,
-      limits,
-      self.profile.diagnostic_ceiling,
-    ) {
-    Ok(value) => value
-    Err(issue) => {
-      self.retain_primary(CommandBusinessModelHttp(issue))
-      match issue {
-        Egress(ClassificationDenied) =>
-          stop("LocalModelHttpEgressClassificationDenied")
-        Egress(UnknownClassification) =>
-          stop("LocalModelHttpEgressUnknownClassification")
-        _ => stop("LocalModelHttpInstallationRefused")
-      }
-    }
-  }
-}
-
-///|
 fn LocalCommandPreparationOriginal::prepare_model_compilation(
   self : Self,
   capture : @local_host.NativeLocalJournalCapture,

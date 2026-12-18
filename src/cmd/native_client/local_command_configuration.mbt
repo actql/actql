@@ -35,33 +35,6 @@ fn local_model_authorization_original(
 }
 
 ///|
-type LocalCommandInstalledModelApproval = @local_host.NativeLocalModelApproval
-
-///|
-fn LocalCommandConfiguration::source_free_model_approval_in_original_read(
-  self : Self,
-  capture : @local_host.NativeLocalJournalCapture,
-  environment : @checked.CheckEnvironment,
-) -> LocalCommandInstalledModelApproval? raise ClientStop {
-  guard self.model_authorization is Some(original) else { return None }
-  match
-    capture.source_free_model_approval_in_original_read(
-      self.settings,
-      original,
-      environment,
-    ) {
-    Ok(value) => Some(value)
-    Err(ModelAuthorizationOriginalChanged) =>
-      stop("LocalModelAuthorizationOriginalChanged")
-    Err(ModelAuthorizationSourceBindingRequired) =>
-      stop("LocalModelAuthorizationSourceBindingRequired")
-    Err(ModelAuthorizationBindingUnavailable) =>
-      stop("LocalModelAuthorizationBindingUnavailable")
-    Err(ModelAuthorizationAdoption(issue)) => stop(local_host_issue(issue))
-  }
-}
-
-///|
 fn LocalCommandConfiguration::declared_file_source_current(
   self : Self,
   capture : @local_host.NativeLocalJournalCapture,
