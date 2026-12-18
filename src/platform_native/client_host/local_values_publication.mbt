@@ -314,6 +314,19 @@ pub fn NativeLocalPublisherBinding::original_values_result_contexts(
   Array[@native_publication.NativeCapturedResultPublicationContext],
   NativeLocalPublisherBindingIssue,
 ] {
+  // The reader re-derives this envelope from the admitted Run retention and
+  // the retained Model data policy. Save that same envelope at publication.
+  let retention = if @host.client_compiled_run_has_infers(compiled) {
+    match
+      @publication.issue_result_retention_for_data_policy(
+        retention, policy_cid, 8192, 64, 8,
+      ) {
+      Ok(value) => value
+      Err(_) => return Err(InvalidOriginal)
+    }
+  } else {
+    retention
+  }
   let contexts : Array[
     @native_publication.NativeCapturedResultPublicationContext,
   ] = []
