@@ -196,3 +196,21 @@ fn[Material] prepare_client_local_node_task_material_rows(
   let rows = chunks.map(chunk => (chunk.0, @utf8.encode(chunk.1)))
   Ok((captured, rows))
 }
+
+///|
+/// Lend the paid bytes to the original Run's acceptance Write. Both Local
+/// backends stage these same Task material chunks and the same policy/CID.
+/// The journal receiver still owns the absence checks and the Run CAS.
+pub fn ClientLocalNodeInferFirstWriteMaterials::journal_inputs(
+  self : Self,
+  request : ClientRequestIdentity,
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+) -> (String, String, ArrayView[(String, Bytes)])? {
+  guard physical_equal(self.original.request, request) &&
+    physical_equal(self.original.compiled, compiled) &&
+    physical_equal(self.original.definition, definition) else {
+    return None
+  }
+  Some((self.publication_policy, self.cid, self.rows[:]))
+}

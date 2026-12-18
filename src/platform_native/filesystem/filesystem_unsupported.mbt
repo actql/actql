@@ -340,3 +340,43 @@ pub fn Root::acquire_exclusive_lock_with_custody(
 pub fn Lock::close_checked(_self : Lock) -> Result[Unit, NativeFilesystemIssue] {
   Err(UnsupportedTarget)
 }
+
+///|
+#cfg(not(target="js"))
+pub fn Root::create_file_writer_with_custody(
+  _self : Root,
+  _staging_name : String,
+  _max_bytes : Int64,
+) -> Result[Writer, NativeWriterOpenFailure] {
+  Err({ original_issue: UnsupportedTarget, writer: None, })
+}
+
+///|
+#cfg(not(target="js"))
+pub fn Writer::link_staging_retaining_name(
+  _self : Writer,
+  _target : Root,
+  _name : String,
+) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+#cfg(not(target="js"))
+pub fn Root::reclaim_file_generation(
+  _self : Root,
+  _name : String,
+  _generation : NativeFileGeneration,
+) -> Result[Unit, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+#cfg(not(target="js"))
+pub fn[E] Root::scan_file_names(
+  _self : Root,
+  _maximum : Int64,
+  _visit : (String) -> Result[Unit, E],
+) -> Result[Result[Unit, E], NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}

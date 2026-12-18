@@ -16,6 +16,48 @@ pub struct ModelHttpChatProjection {
 }
 
 ///|
+/// Admit the adopted portable Provider before selecting a physical credential
+/// or opening an HTTP client. Both runtimes use the exact same profile, Task,
+/// dependency and route checks.
+pub fn admit_original_model_http_provider(
+  implementation : ModelProvider,
+  binding : @publication.RunEvidenceValue,
+  configuration_wire : String,
+  resolved : ResolvedStructuredModel,
+  response : @environment.ModelResponseProfile,
+  execution : @environment.ModelExecutionContract,
+  dependencies : @environment.SingleAttemptModelDependencies,
+  installation : @environment.ModelResponseProfileInstallation,
+) -> AdmittedStructuredModelProvider? {
+  guard @environment.check_model_response_profile_binding(
+      response,
+      @environment.model_execution_task(execution),
+      installation,
+      None,
+    )
+    is Ok(_) &&
+    register_structured_model_capability(
+      implementation, binding, configuration_wire, resolved, response, true, true,
+    )
+    is Ok(capability) &&
+    admit_structured_model_provider(
+      capability,
+      resolved,
+      execution,
+      dependencies,
+      installation,
+      (_, prompt) => {
+        @environment.model_openai_chat_instructions(prompt) is Some(_)
+      },
+    )
+    is Ok(provider) &&
+    model_http_chat_installation_matches(provider, installation) else {
+    return None
+  }
+  Some(provider)
+}
+
+///|
 /// Verify the precise portable route against the already admitted provider.
 /// The Native installer separately retains its physical Runtime and Read.
 pub fn model_http_chat_installation_matches(
@@ -171,24 +213,31 @@ pub fn model_http_original_credential_reference(
   provider : AdmittedStructuredModelProvider,
   configuration_wire : String,
 ) -> String? {
+  match model_http_original_credential(provider, configuration_wire) {
+    Some(@publication_host.PrivateFile(reference)) => Some(reference)
+    _ => None
+  }
+}
+
+///|
+fn model_http_original_credential(
+  provider : AdmittedStructuredModelProvider,
+  configuration_wire : String,
+) -> @publication_host.ClientModelHttpCredential? {
   let selected = provider.capability
   if selected.resolved.adapter_kind != "portable-http" ||
     portable_generation_http_mode(selected.resolved.api_mode) is None {
     return None
   }
-  match
-    @publication_host.select_client_model_http_credential(
-      selected.binding,
-      configuration_wire,
-      selected.provider.provider_id,
-      selected.resolved.selector,
-      selected.resolved.model_id,
-      selected.resolved.api_mode,
-      selected.resolved.endpoint,
-    ) {
-    Some(@publication_host.PrivateFile(reference)) => Some(reference)
-    _ => None
-  }
+  @publication_host.select_client_model_http_credential(
+    selected.binding,
+    configuration_wire,
+    selected.provider.provider_id,
+    selected.resolved.selector,
+    selected.resolved.model_id,
+    selected.resolved.api_mode,
+    selected.resolved.endpoint,
+  )
 }
 
 ///|
@@ -336,13 +385,25 @@ fn portable_chat_projection_issue(
 }
 
 ///|
-/// Verify the actual durable scope before late dispatch callbacks. Even two
-/// admitted selections with the same Task and Profile can name another model.
-pub fn check_prepared_model_http_chat_dispatch_current(
+/// Admit one handoff from the durable original Entry to the installed
+/// transport. The handoff is not evidence of any network activity.
+pub fn begin_prepared_model_http_chat_dispatch(
   call : ModelPhysicalCall,
   original : PreparedModelHttpChatRequest,
   raw : @publication_host.ClientModelRawCaptureRegistration,
 ) -> Result[Unit, ModelPhysicalDispatchReadIssue] {
+  take_prepared_model_http_chat_dispatch_entry(call, original, raw).map(_ => ())
+}
+
+///|
+fn take_prepared_model_http_chat_dispatch_entry(
+  call : ModelPhysicalCall,
+  original : PreparedModelHttpChatRequest,
+  raw : @publication_host.ClientModelRawCaptureRegistration,
+) -> Result[ModelCallEntry, ModelPhysicalDispatchReadIssue] {
+  if call.has_issued_http_start() {
+    return Err(Dispatch(CallEntryRefused))
+  }
   let capability = original.provider.capability
   let request = original.request
   guard call.original_binding is Some(binding) &&
@@ -364,5 +425,11 @@ pub fn check_prepared_model_http_chat_dispatch_current(
     request,
     capability.profile,
     raw,
-  )
+  ).bind(_ => {
+    // The currentness callback can reenter before it returns.
+    if !call.issue_http_start() {
+      return Err(Dispatch(CallEntryRefused))
+    }
+    Ok(entry)
+  })
 }

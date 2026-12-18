@@ -353,6 +353,8 @@ pub fn ledger_usage_has_pending_resources(LedgerUsage) -> Bool
 
 pub fn ledger_usage_values(LedgerUsage) -> FixedArray[Int64]
 
+pub fn limit_execution_delegation(Ledger, LedgerLimits) -> LedgerLimits
+
 pub fn managed_allocator_geometry() -> (Int64, Int64, Int64, Int64, Int64)?
 
 pub fn managed_byte_buffer_placement(Int64) -> Int64

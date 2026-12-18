@@ -153,17 +153,32 @@ fn local_initial_signing_issue_storage_locked(
     return Err(InitialStorageJournal(CustodyLost))
   }
   let claimed = match
-    @credential_resource.claim_native_local_original_signing_use_in_transaction(
-      host.database,
-      grant,
-      scope,
-      sampled_at,
-    ) {
+    claim_local_reviewer_signing_use_locked(host, grant, scope, sampled_at) {
     Ok(value) => value
-    Err(issue) => return Err(InitialStorageCredential(issue))
+    Err(issue) => return Err(issue)
   }
   match current() {
     Ok(_) => Ok(InitialStorageClaim(original, claimed))
     Err(issue) => Err(InitialStorageJournal(issue))
   }
+}
+
+///|
+// The original issuer/operation has already been admitted by the caller.
+// Use the single Reviewer claim for both initialized and registered keys.
+fn claim_local_reviewer_signing_use_locked(
+  host : NativeLocalHostConnection,
+  grant : @credential.LocalSigningCredentialGrant,
+  scope : @credential.LocalSigningCredentialScope,
+  sampled_at : Int64,
+) -> Result[
+  @credential.LocalSigningCredentialUse,
+  NativeLocalInitialSigningStorageIssue,
+] {
+  @credential_resource.claim_native_local_original_signing_use_in_transaction(
+    host.database,
+    grant,
+    scope,
+    sampled_at,
+  ).map_err(issue => InitialStorageCredential(issue))
 }

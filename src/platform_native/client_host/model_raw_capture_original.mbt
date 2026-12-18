@@ -14,6 +14,7 @@ priv enum NativeModelRawCapturePhase {
   StoreAttempted
   StoreConfirmed
   ReceiptReady
+  DecodeAttempted
 }
 
 ///|
@@ -26,6 +27,7 @@ struct NativeClientModelRawCapture {
   definition : @publication.PublicationContract
   binding : String
   view : @model.ModelRawCaptureSave
+  bytes : Bytes
   mut child : @publication_store.ModelEvidenceCustody?
   mut phase : NativeModelRawCapturePhase
 }
@@ -94,12 +96,10 @@ fn NativeLocalJournalCapture::prepare_model_raw_capture_in_original_read(
   store : @publication_store.Store,
   view : @model.ModelRawCaptureSave,
   bytes : Bytes,
-  call : NativeClientModelHttpCall,
+  call : @model.ModelPhysicalCall,
+  retain : (NativeClientModelRawCapture) -> Unit,
 ) -> Result[NativeClientModelRawCapture, NativeClientModelRawIssue] {
-  guard physical_equal(call.capture, self) &&
-    call.raw is Some(original) &&
-    physical_equal(view, original) &&
-    call.raw_store is None &&
+  guard view.belongs_to_call(call) &&
     @model.model_raw_capture_save_matches_run(view, compiled, definition) else {
     return Err(ForeignOriginal)
   }
@@ -122,7 +122,7 @@ fn NativeLocalJournalCapture::prepare_model_raw_capture_in_original_read(
         // The receiver, retain closure (code plus two captures) and the two
         // optional aliases stay live through the original Store return.
         record_headers: 4L,
-        reference_slots: 13L,
+        reference_slots: 14L,
         scalar_words: 1L,
         owned_utf16_units: 0L,
         owned_wire_bytes: 0L,
@@ -180,13 +180,14 @@ fn NativeLocalJournalCapture::prepare_model_raw_capture_in_original_read(
     definition,
     binding,
     view,
+    bytes,
     child: None,
     phase: Prepared,
   }
   store
   .prepare_model_raw_evidence_custody(original, bytes, self.crypto, key, retain=child => {
     raw.child = Some(child)
-    call.raw_store = Some(raw)
+    retain(raw)
   })
   .map_err(issue => NativeClientModelRawIssue::Store(issue))
   .map(_ => raw)
@@ -262,7 +263,7 @@ fn NativeClientModelRawCapture::persist_in_original_read(
 fn NativeClientModelRawCapture::acknowledge_saved(
   self : NativeClientModelRawCapture,
 ) -> Result[@model.ModelSavedRawReceipt, NativeClientModelRawIssue] {
-  if self.phase != ReceiptReady {
+  if self.phase != DecodeAttempted {
     return Err(ForeignOriginal)
   }
   match @model.acknowledge_saved_model_raw_capture(self.view) {
@@ -276,4 +277,99 @@ fn NativeClientModelRawCapture::acknowledge_saved(
       Ok(receipt)
     }
   }
+}
+
+///|
+/// Decode only this Store child's confirmed original body. The transport
+/// determines stop and measured transfer independently of Store readback.
+fn NativeClientModelRawCapture::decode_saved_chat(
+  self : Self,
+  uploaded : Int64,
+  downloaded : Int64,
+  transport_current : () -> Bool,
+) -> Result[@model.ModelPhysicalCallPoll, NativeClientModelHttpIssue] {
+  guard self.phase is ReceiptReady else { return Err(ForeignOriginal) }
+  let units = self.bytes.length().to_int64()
+  // The pinned decoder fills one UInt16 array then presents its backing as a
+  // String. Admit the poll and Raw views that coexist with the Store receipt.
+  guard @resources.managed_text_reference_placement(units) is Some(text) &&
+    @execution.preparation_representation_cost({
+      record_headers: 9L,
+      reference_slots: 21L,
+      scalar_words: 8L,
+      owned_utf16_units: units + 1L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(decoded) else {
+    return Err(Original(ConfigurationLimit))
+  }
+  self.phase = DecodeAttempted
+  if self.capture.fund_model_http_material_in_original_read(
+      decoded,
+      Int64::max(text, @resources.managed_byte_buffer_placement(40L)),
+    )
+    is Err(issue) {
+    return Err(issue)
+  }
+  let receipt = match self.acknowledge_saved() {
+    Ok(value) => value
+    Err(issue) => return Err(RawStore(issue))
+  }
+  if !transport_current() {
+    return Err(ForeignOriginal)
+  }
+  if self.capture.check_original_read_lifetime() is Err(issue) {
+    return Err(Original(issue))
+  }
+  @model.model_saved_http_chat_outcome(
+    receipt,
+    self.bytes,
+    uploaded,
+    downloaded,
+  ).map_err(issue => Raw(issue))
+}
+
+///|
+fn NativeClientMockModelWork::save_cooperative_model_http_receipt_in_original_read(
+  self : Self,
+  physical : @model.ModelOriginalHttpUse,
+  receipt : @connector_io.Receipt,
+  retain : (NativeClientModelRawCapture) -> Unit,
+) -> Result[@model.ModelPhysicalCallPoll, NativeClientMockModelIssue] {
+  guard self.provider_role is PortableHttp(http) &&
+    self.observation_time is Some(at) else {
+    return Err(ForeignOriginal)
+  }
+  let bytes = receipt.response.body
+  physical
+  .observe_raw_receipt(receipt, at, @sha.digest)
+  .map_err(issue => Transport(Raw(issue)))
+  .bind(pair => {
+    let (call, view) = pair
+    self.capture
+    .prepare_model_raw_capture_in_original_read(
+      self.request,
+      self.compiled,
+      self.definition,
+      self.namespace_id,
+      http.store,
+      view,
+      bytes,
+      call,
+      retain,
+    )
+    .map_err(issue => Transport(RawStore(issue)))
+  })
+  .bind(raw => {
+    raw
+    .persist_in_original_read()
+    .map_err(issue => Transport(RawStore(issue)))
+    .bind(_ => {
+      raw
+      .decode_saved_chat(-1L, bytes.length().to_int64(), () => {
+        !self.closing && !self.closed
+      })
+      .map_err(issue => Transport(issue))
+    })
+  })
 }

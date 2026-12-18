@@ -41,10 +41,8 @@ fn local_initial_host_attestation_current_locked(
   }
   // Account callbacks cannot retire the retained paired subject and leave a
   // stale successful tuple. This terminal read invokes no callbacks.
-  guard reviewer.subject.original_subject_after_current()
-    is Ok((invocation, unit)) &&
-    invocation == reviewer.scope.run_invocation_cid &&
-    unit == reviewer.scope.unit_definition_cid else {
+  guard reviewer.subject.original_subject_after_current() is Ok(signing_subject) &&
+    signing_subject == reviewer.scope.subject else {
     return Err(AuthorizationDenied)
   }
   Ok(())
@@ -349,7 +347,7 @@ fn NativeLocalAuthenticatedEffectReviewer::prepare_initial_host_attestation_with
                   reads~,
                 )
               },
-              host_prepared=Some(wire),
+              host_prepared=Some(InitializedHostAnswer(wire)),
               capture=account.original.reviewer.original_read.map(value => {
                 value.0
               }),

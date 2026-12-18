@@ -513,12 +513,16 @@ fn NativeLocalJournalCapture::prepare_private_store_layouts_construction(
   count : Int32,
   layout_at : (Int32) -> @publication_store.PrivateEvidenceCustodyConstruction?,
   additional_retained~ : Int64 = 0L,
+  initial_workspace~ : Int64 = 0L,
+  initial_block~ : Int64 = 0L,
 ) -> Result[Int64, NativeClientMockModelIssue] {
   guard self.original_resources is Some(original) &&
     !original.interrupted &&
     original.active_phase is Some(@arena.HostRead) &&
     count >= 0 &&
-    additional_retained >= 0L else {
+    additional_retained >= 0L &&
+    initial_workspace >= 0L &&
+    initial_block >= 0L else {
     return Err(ForeignOriginal)
   }
   guard original.read.physical_copy_buffer_extent(32L) is Some(key_extent) else {
@@ -527,12 +531,19 @@ fn NativeLocalJournalCapture::prepare_private_store_layouts_construction(
   let n = count.to_int64()
   let vector = @execution.preparation_array_representation(1L, n, true).unwrap()
   // The original derived key remains beside all per-child key copies.
-  let mut retained = @execution.preparation_representation_cost(vector).unwrap() +
-    key_extent +
-    additional_retained
-  let mut workspace = 0L
-  let mut contiguous = @resources.managed_reference_array_placement(
-    12L + 3L * n,
+  let inventory = @execution.preparation_representation_cost(vector).unwrap() +
+    key_extent
+  guard @execution.checked_preparation_add_product(
+      inventory, additional_retained, 1L,
+    )
+    is Some(funded) else {
+    return Err(Encoding)
+  }
+  let mut retained = funded
+  let mut workspace = initial_workspace
+  let mut contiguous = Int64::max(
+    initial_block,
+    @resources.managed_reference_array_placement(12L + 3L * n),
   )
   for index in 0..<count {
     guard layout_at(index) is Some(layout) &&

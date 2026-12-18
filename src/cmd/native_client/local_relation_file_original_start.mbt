@@ -51,7 +51,10 @@ fn local_execute_original_publish_model_file(
     stop("LocalOriginalModelUnavailable")
   }
   selection.original.require_model_step(
-    leader.prepare_model_run_observation(business.model_work, model.graphs),
+    leader.prepare_model_run_observation(
+      business.model_work,
+      model.owner.graphs(),
+    ),
   )
   while !selection.original.require_model_step(leader.advance_observation()) {
 

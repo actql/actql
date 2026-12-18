@@ -313,6 +313,7 @@ fn read_local_installation_projection(
   packet : Bytes,
   capture~ : NativeLocalJournalCapture? = None,
   reads~ : NativeClientJournalReadAccess? = None,
+  scope_in_read~ : ((String, String) -> Result[String, NativeLocalAdoptionIssue])? = None,
 ) -> Result[Bytes, NativeLocalAdoptionIssue] {
   try {
     let payload = read_local_installation_authenticated_payload(
@@ -332,6 +333,7 @@ fn read_local_installation_projection(
           file,
           payload,
           capture~,
+          scope_in_read~,
         )
     }
     let fields = local_adoption_fields(payload, [
@@ -370,6 +372,7 @@ fn NativeLocalHostConnection::installation_custody(
   self : NativeLocalHostConnection,
   capture~ : NativeLocalJournalCapture? = None,
   operations~ : NativeClientJournalOperationAccess,
+  scope_in_read~ : ((String, String) -> Result[String, NativeLocalAdoptionIssue])? = None,
 ) -> Result[(Int32, Int64), NativeLocalAdoptionIssue] {
   let database = self.database
   let reads = Some(operations.reads)
@@ -452,6 +455,7 @@ fn NativeLocalHostConnection::installation_custody(
           row.body,
           capture~,
           reads~,
+          scope_in_read~,
         )
         .map_err(issue => LocalInstallationAdoptionStop(issue))
         .unwrap_or_error()

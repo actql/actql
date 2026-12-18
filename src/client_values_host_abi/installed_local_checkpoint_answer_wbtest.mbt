@@ -1,0 +1,297 @@
+///|
+test "acknowledged checkpoint replies survive an original Work refusal" {
+  let calls : Array[String] = []
+  let mut handed_off = false
+  let result = run_checkpoint_answer_batch(
+    ["approved first", "duplicate", "approved last"],
+    item => {
+      if handed_off {
+        return Err(Adoption(OriginalResourceScopePending))
+      }
+      calls.push("returned " + item)
+      if item == "duplicate" {
+        Ok(("original duplicate wire", None))
+      } else {
+        Ok((item + " wire", Some(item + " Run")))
+      }
+    },
+    targets => {
+      handed_off = true
+      calls.push("entered " + targets.join(", "))
+      Err(Adoption(CustodyLost))
+    },
+  )
+  assert_true(
+    result is Ok(replies) &&
+    replies ==
+    ["approved first wire", "original duplicate wire", "approved last wire"],
+  )
+  assert_eq(calls, [
+    "returned approved first", "returned duplicate", "returned approved last", "entered approved first Run, approved last Run",
+  ])
+}
+
+///|
+async test "acknowledged Model targets enter in order after the prior Work returns" {
+  let events : Array[String] = []
+  let held : Ref[String?] = Ref(None)
+  let started = start_acknowledged_model_targets(
+      ["first", "second", "third", "fourth"],
+      target => {
+        guard held.val is None else {
+          return Err(Adoption(OriginalResourceScopePending))
+        }
+        events.push("handoff " + target)
+        held.val = Some(target)
+        Ok(Some(target))
+      },
+      target => {
+        guard held.val == Some(target) else { return false }
+        events.push("drive " + target)
+        if target == "third" {
+          return false
+        }
+        held.val = None
+        events.push("return " + target)
+        true
+      },
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(events.get(0), Some("handoff first"))
+  started.wait()
+  assert_eq(events, [
+    "handoff first", "drive first", "return first", "handoff second", "drive second",
+    "return second", "handoff third", "drive third",
+  ])
+  assert_eq(held.val, Some("third"))
+}
+
+///|
+test "the installed resolution response preserves the original ordered replies" {
+  let replies = [
+    @host.client_checkpoint_resolution_decision_wire(
+      "first",
+      "committed",
+      @checkpoint.Approved,
+      "resolution",
+    ),
+    @host.client_checkpoint_resolution_refusal_wire(
+      "second", "invalid", "CheckpointNotFound",
+    ),
+    @host.client_checkpoint_resolution_decision_wire(
+      "third",
+      "duplicate",
+      @checkpoint.Rejected,
+      "previous-resolution",
+    ),
+  ]
+  let wire = installed_checkpoint_resolution_batch_wire(replies)
+  assert_eq(@json.parse(wire), {
+    "results": [
+      {
+        "checkpointCid": "first",
+        "status": "committed",
+        "decision": "approved",
+        "resolutionCid": "resolution",
+      },
+      {
+        "checkpointCid": "second",
+        "status": "invalid",
+        "reason": "CheckpointNotFound",
+      },
+      {
+        "checkpointCid": "third",
+        "status": "duplicate",
+        "decision": "rejected",
+        "resolutionCid": "previous-resolution",
+      },
+    ],
+  })
+}
+
+///|
+test "an unreturned checkpoint answer cannot enter original Work" {
+  let mut entered = 0
+  let result = run_checkpoint_answer_batch(
+    [()],
+    _ => {
+      Err(
+        installed_checkpoint_answer_failure(
+          Adoption(OriginalResourceScopePending),
+          true,
+        ),
+      )
+    },
+    fn(_ : Array[Unit]) {
+      entered += 1
+      Ok(())
+    },
+  )
+  guard result is Err(issue) else { fail("the answer loan did not return") }
+  assert_true(
+    issue is CheckpointAnswerUnconfirmed(Adoption(OriginalResourceScopePending)),
+  )
+  assert_eq(
+    installed_checkpoint_resolution_failure_code(issue),
+    "ClientTransportUnknown",
+  )
+  assert_eq(entered, 0)
+}
+
+///|
+test "a definite refusal before the first answer keeps its failure class" {
+  let mut entered = 0
+  let result = run_checkpoint_answer_batch(
+    [()],
+    _ => Err(installed_checkpoint_answer_failure(Adoption(CustodyLost), false)),
+    fn(_ : Array[Unit]) {
+      entered += 1
+      Ok(())
+    },
+  )
+  guard result is Err(issue) else { fail("no answer was admitted") }
+  assert_true(issue is Adoption(CustodyLost))
+  assert_eq(
+    installed_checkpoint_resolution_failure_code(issue),
+    "ClientHostFailure",
+  )
+  assert_eq(entered, 0)
+}
+
+///|
+test "a later unreturned answer preserves an earlier decision for signed replay" {
+  let mut saved = false
+  let mut writes = 0
+  let mut transfers = 0
+  let answer = item => {
+    if item == "later" {
+      return Err(Adoption(OriginalResourceScopePending))
+    }
+    if saved {
+      return Ok(("duplicate original decision wire", Some("original Run")))
+    }
+    saved = true
+    writes += 1
+    Ok(("committed original decision wire", Some("original Run")))
+  }
+  let failure = run_checkpoint_answer_batch(["first", "later"], answer, _ => {
+    transfers += 1
+    Ok(())
+  })
+  assert_true(
+    failure
+    is Err(CheckpointAnswerUnconfirmed(Adoption(OriginalResourceScopePending))),
+  )
+  assert_true(saved)
+  assert_eq(writes, 1)
+  assert_eq(transfers, 0)
+  let received : Array[String] = []
+  let repeated = run_checkpoint_answer_batch(["first"], answer, targets => {
+    received.append(targets)
+    Ok(())
+  })
+  assert_true(
+    repeated is Ok(replies) && replies == ["duplicate original decision wire"],
+  )
+  assert_eq(writes, 1)
+  assert_eq(received, ["original Run"])
+}
+
+///|
+test "missing and malformed Model answers retain their own results in the batch" {
+  let calls : Array[String] = []
+  let mut writes = 0
+  let mut starts = 0
+  let result = run_checkpoint_answer_batch(
+    ["missing", "malformed", "later"],
+    cid => {
+      calls.push(cid)
+      if cid == "later" {
+        return Ok(("later acknowledged wire", None))
+      }
+      let selection = if cid == "missing" {
+        Ok(None)
+      } else {
+        Err(@installed_host.NativeLocalAdoptionIssue::InvalidInput)
+      }
+      answer_selected_model_checkpoint(cid, selection, _ => {
+        writes += 1
+        Err(Adoption(CustodyLost))
+      }).map(reply => (reply.wire, reply.target))
+    },
+    _ => {
+      starts += 1
+      Ok(())
+    },
+  )
+  guard result is Ok(replies) else { fail("batch unexpectedly failed") }
+  assert_eq(replies, [
+    @host.client_checkpoint_resolution_refusal_wire(
+      "missing", "invalid", "CheckpointNotFound",
+    ),
+    @host.client_checkpoint_resolution_refusal_wire(
+      "malformed", "invalid", "InvalidResolution",
+    ),
+    "later acknowledged wire",
+  ])
+  assert_eq(calls, ["missing", "malformed", "later"])
+  assert_eq(writes, 0)
+  assert_eq(starts, 0)
+}
+
+///|
+test "Model answer selection preserves original custody failures" {
+  let mut writes = 0
+  let result = answer_selected_model_checkpoint("original", Err(CustodyLost), _ => {
+    writes += 1
+    Err(Adoption(InvalidInput))
+  })
+  assert_true(result is Err(Adoption(CustodyLost)))
+  assert_eq(writes, 0)
+}
+
+///|
+test "missing and cancelled Model targets have no unconfirmed answer acknowledgement" {
+  let acknowledged = Ref(false)
+  assert_true(
+    installed_model_checkpoint_answer_read_reply(
+      Err(@installed_host.RegisteredModelAnswerNotFound),
+      acknowledged,
+    )
+    is Err(CheckpointAnswer(@installed_host.RegisteredModelAnswerNotFound)),
+  )
+  assert_false(acknowledged.val)
+  assert_true(
+    installed_model_checkpoint_answer_read_reply(
+      Err(@installed_host.RegisteredModelAnswerCancelled),
+      acknowledged,
+    )
+    is Err(CheckpointAnswer(@installed_host.RegisteredModelAnswerCancelled)),
+  )
+  assert_false(acknowledged.val)
+  assert_true(
+    installed_model_checkpoint_answer_read_reply(
+      Err(@installed_host.RegisteredModelAnswerOriginal(CustodyLost)),
+      acknowledged,
+    )
+    is Err(
+      CheckpointAnswer(
+        @installed_host.RegisteredModelAnswerOriginal(CustodyLost),
+      ),
+    ),
+  )
+  assert_false(acknowledged.val)
+  assert_true(
+    installed_model_checkpoint_answer_read_reply(
+      Err(@installed_host.RegisteredModelAnswerCommitUnconfirmed(CustodyLost)),
+      acknowledged,
+    )
+    is Err(
+      CheckpointAnswer(
+        @installed_host.RegisteredModelAnswerCommitUnconfirmed(CustodyLost),
+      ),
+    ),
+  )
+  assert_true(acknowledged.val)
+}

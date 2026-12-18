@@ -5,12 +5,32 @@
 priv enum NativeLocalOriginalEffectApprovalScope {
   ResidentApproval(@resident.ResidentOriginalEffectApprovalScope)
   SavedApproval(NativeLocalSavedEffectReview)
+  ModelApproval(NativeLocalModelSigningOriginal)
 }
 
 ///|
 priv enum NativeLocalOriginalEffectSigningSubjectRead {
   ResidentSigningSubject(@resident.ResidentOriginalEffectSigningSubjectRead)
   SavedSigningSubject(NativeLocalSavedEffectSigningSubjectRead)
+  ModelSigningSubject(NativeLocalModelSigningOriginal)
+}
+
+///|
+priv struct NativeLocalModelSigningOriginal {
+  capture : NativeLocalJournalCapture
+  selection : NativeLocalCheckpointSelection
+  binding : @checkpoint.ModelCheckpointBinding
+}
+
+///|
+fn NativeLocalOriginalEffectApprovalScope::capture(
+  self : Self,
+) -> NativeLocalJournalCapture? {
+  match self {
+    ResidentApproval(_) => None
+    SavedApproval(value) => Some(value.capture)
+    ModelApproval(value) => Some(value.capture)
+  }
 }
 
 ///|
@@ -36,6 +56,22 @@ fn NativeLocalOriginalEffectApprovalScope::current_for(
         checkpoint_cid,
         @env.now().to_double(),
       )
+    ModelApproval(original) => {
+      let admitted = original.binding.checkpoint()
+      guard original.capture.original_host() is Some(_) &&
+        original.selection.checkpoint_kind() == @checkpoint.ModelInvocation &&
+        @host.client_request_identity_relation(
+          original.selection.request(),
+          request,
+        ) ==
+        @host.SameRequest &&
+        original.selection.run_definition_cid() == run_definition_cid &&
+        original.selection.checkpoint_cid() == checkpoint_cid &&
+        admitted.checkpoint_cid == checkpoint_cid else {
+        return None
+      }
+      Some(@host.client_request_authority_scope_cid(request))
+    }
   }
 }
 
@@ -70,6 +106,13 @@ fn NativeLocalOriginalEffectApprovalScope::read_original_signing_subject_for(
       }
       Ok(SavedSigningSubject({ owner, original, }))
     }
+    ModelApproval(original) =>
+      if self.current_for(request, run_definition_cid, checkpoint_cid)
+        is Some(_) {
+        Ok(ModelSigningSubject(original))
+      } else {
+        Err(ReviewerUnavailable)
+      }
   }
 }
 
@@ -78,20 +121,44 @@ fn NativeLocalOriginalEffectApprovalScope::read_original_signing_subject_for(
 // restore, reread, recapture or renew any retired backing or physical owner.
 fn NativeLocalOriginalEffectSigningSubjectRead::original_subject_after_current(
   self : NativeLocalOriginalEffectSigningSubjectRead,
-) -> Result[(String, String), NativeLocalEffectReviewerBindingIssue] {
+) -> Result[
+  @credential.LocalSigningCredentialSubject,
+  NativeLocalEffectReviewerBindingIssue,
+] {
   match self {
     ResidentSigningSubject(original) =>
       original
       .original_subject_after_current()
+      .map(pair => {
+        let (invocation, unit) = pair
+        @credential.RunInvocationSigningSubject(
+          run_invocation_cid=invocation,
+          unit_definition_cid=unit,
+        )
+      })
       .map_err(_ => ReviewerUnavailable)
     SavedSigningSubject(read) => {
       if !read.owner.saved_approval_original_live(read.original) {
         return Err(ReviewerUnavailable)
       }
       Ok(
-        (
-          @publication.publication_contract_identity(read.original.invocation),
-          read.original.unit_definition_cid,
+        @credential.RunInvocationSigningSubject(
+          run_invocation_cid=@publication.publication_contract_identity(
+            read.original.invocation,
+          ),
+          unit_definition_cid=read.original.unit_definition_cid,
+        ),
+      )
+    }
+    ModelSigningSubject(original) => {
+      guard original.capture.original_host() is Some(_) else {
+        return Err(ReviewerUnavailable)
+      }
+      let (prepared_invocation_cid, model_invocation_scope_cid) = original.binding.signing_target()
+      Ok(
+        @credential.ModelApprovalSigningSubject(
+          prepared_invocation_cid~,
+          model_invocation_scope_cid~,
         ),
       )
     }

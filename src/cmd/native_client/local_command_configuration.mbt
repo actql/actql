@@ -12,6 +12,26 @@ priv struct LocalCommandConfiguration {
   run_original : LocalCommandRunInstallationOriginal?
   declared_file_source : @local_host.NativeLocalDeclaredFileSourceOriginal?
   resident_source : @local_host.NativeLocalResidentSourceSettingsOriginal?
+  model_authorization : @local_host.NativeLocalModelAuthorizationOriginal?
+}
+
+///|
+fn local_model_authorization_original(
+  root : String,
+  settings : LocalHostSettings,
+) -> @local_host.NativeLocalModelAuthorizationOriginal? raise ClientStop {
+  guard settings.model_authorization_file is Some(name) else { return None }
+  let wire = text_file(root, name, 65536L)
+  let failure = Ref(None)
+  let original = @local_host.prepare_native_local_model_authorization_original(
+    settings,
+    wire,
+    local_operator_settings_funding(failure),
+  ) catch {
+    @local_host.NativeLocalOperatorSettingsIssue(issue) =>
+      local_operator_settings_failure(failure, issue)
+  }
+  Some(original)
 }
 
 ///|

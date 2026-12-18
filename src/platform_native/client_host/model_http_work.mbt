@@ -22,6 +22,7 @@ priv struct NativeClientModelHttpWork {
   installation : NativeModelHttpInstallation
   store : @publication_store.Store
   plans : Array[NativeClientModelHttpPlan?]
+  cooperative_calls : Array[NativeModelCooperativeCall?]
   output_used : Bool
   mut registration : @host.ClientModelRawCaptureRegistration?
   mut dependencies : NativeRetainedModelDependencies?
@@ -44,6 +45,115 @@ pub fn prepare_native_client_model_http_work(
   namespace_id : String,
   current_time : () -> String,
   output_receivers~ : Array[NativeModelHttpInstallation]? = None,
+  resumed~ : NativeClaimedModelResume? = None,
+) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue] {
+  if resumed is Some(claim) {
+    guard @host.client_request_identity_relation(
+        request,
+        claim.original.request,
+      )
+      is @host.SameRequest else {
+      return Err(ForeignOriginal)
+    }
+    return prepare_native_client_resumed_model_http_work(
+      claim,
+      operation,
+      compiled,
+      definition,
+      graph,
+      installation,
+      store,
+      limits,
+      principal,
+      connection,
+      namespace_id,
+      current_time,
+      output_receivers~,
+    )
+  }
+  prepare_owned_native_client_model_http_work(
+    operation,
+    request,
+    compiled,
+    definition,
+    graph,
+    installation,
+    store,
+    limits,
+    principal,
+    connection,
+    namespace_id,
+    current_time,
+    output_receivers,
+    None,
+  )
+}
+
+///|
+/// Attach the same HTTP Work to the original Run after its checked claim ACK.
+/// This constructor does not enter an attempt or allocate an HTTP Client.
+pub fn prepare_native_client_resumed_model_http_work(
+  claim : NativeClaimedModelResume,
+  operation : NativeLocalStoreOperation,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  graph : @host.ClientInferPlanGraph,
+  installation : NativeModelHttpInstallation,
+  store : @publication_store.Store,
+  limits : @infer.Limits,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  current_time : () -> String,
+  output_receivers~ : Array[NativeModelHttpInstallation]? = None,
+) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue] {
+  let scope = @publication.model_invocation_scope_boundary(
+    claim.original.input.scope,
+  )
+  guard claim.permits_entry &&
+    scope.principal == principal &&
+    claim.original.input.receipt.run_definition_cid ==
+    @publication.publication_contract_identity(definition) &&
+    scope.task_index ==
+    @host.client_infer_occurrence_coordinates(graph.occurrence).0.to_int64() &&
+    scope.inference_barrier_cid ==
+    @host.client_infer_plan_graph_barrier_cid(graph) else {
+    return Err(ForeignOriginal)
+  }
+  prepare_owned_native_client_model_http_work(
+    operation,
+    claim.original.request,
+    compiled,
+    definition,
+    graph,
+    installation,
+    store,
+    limits,
+    principal,
+    connection,
+    namespace_id,
+    current_time,
+    output_receivers,
+    Some({ claim, connection, }),
+  )
+}
+
+///|
+fn prepare_owned_native_client_model_http_work(
+  operation : NativeLocalStoreOperation,
+  request : @host.ClientRequestIdentity,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  graph : @host.ClientInferPlanGraph,
+  installation : NativeModelHttpInstallation,
+  store : @publication_store.Store,
+  limits : @infer.Limits,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  current_time : () -> String,
+  output_receivers : Array[NativeModelHttpInstallation]?,
+  resumption : NativeModelWorkResumption?,
 ) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue] {
   let capture = operation.receiver.capture
   let execution = @host.client_infer_plan_graph_execution_contract(graph)
@@ -81,28 +191,57 @@ pub fn prepare_native_client_model_http_work(
     Err(issue) => return Err(Original(Journal(issue)))
   }
   let effect = compiled.compilation is @host.Effects(_)
-  match
-    capture.with_local_effect_start_authority(
-      request,
-      principal,
-      connection,
-      () => true,
-      None,
-      (journal, operations, current) => {
-        journal
-        .require_unstarted_model_work_run(
-          request,
-          definition,
+  let authorized = match resumption {
+    Some(resumed) => {
+      let at = current_time()
+      capture.with_current_adoption_material_in_original_read((
+        host,
+        material,
+        operations,
+      ) => {
+        host.journal
+        .require_resumed_model_work_run(
+          resumed.claim,
           binding,
-          effect,
           operations.reads,
-          current,
+          () => {
+            capture.operation_scope(
+              host,
+              material,
+              principal,
+              resumed.connection,
+            )
+            is Ok(scope) &&
+            scope == @host.client_request_authority_scope_cid(request)
+          },
+          at,
         )
         .map_err(issue => Journal(issue))
-      },
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Original(issue))
+      })
+    }
+    None =>
+      capture.with_local_effect_start_authority(
+        request,
+        principal,
+        connection,
+        () => true,
+        None,
+        (journal, operations, current) => {
+          journal
+          .require_unstarted_model_work_run(
+            request,
+            definition,
+            binding,
+            effect,
+            operations.reads,
+            current,
+          )
+          .map_err(issue => Journal(issue))
+        },
+      )
+  }
+  if authorized is Err(issue) {
+    return Err(Original(issue))
   }
   guard operation.sqlite_original() is Ok(current) &&
     physical_equal(original, current) &&
@@ -113,9 +252,10 @@ pub fn prepare_native_client_model_http_work(
     Ok(_) => ()
     Err(issue) => return Err(Store(issue))
   }
+  let slot_arrays = if installation.cooperative is Some(_) { 2L } else { 1L }
   guard @execution.preparation_array_representation(
-      1L,
-      limits.model.max_items.to_int64(),
+      slot_arrays,
+      slot_arrays * limits.model.max_items.to_int64(),
       true,
     )
     is Some(array) &&
@@ -124,7 +264,7 @@ pub fn prepare_native_client_model_http_work(
       {
         ..array,
         record_headers: array.record_headers + 1L,
-        reference_slots: array.reference_slots + 5L,
+        reference_slots: array.reference_slots + 6L,
         scalar_words: array.scalar_words + 1L,
       },
     ])
@@ -150,6 +290,11 @@ pub fn prepare_native_client_model_http_work(
     installation,
     store,
     plans: Array::make(limits.model.max_items, None),
+    cooperative_calls: if installation.cooperative is Some(_) {
+      Array::make(limits.model.max_items, None)
+    } else {
+      []
+    },
     output_used: output_receivers
     .map(receivers => {
       native_model_http_output_is_used(installation, graph, receivers)
@@ -159,8 +304,18 @@ pub fn prepare_native_client_model_http_work(
     dependencies: None,
   })
   prepare_native_client_model_work(
-    capture, request, compiled, definition, graph, role, provider, limits, principal,
-    namespace_id, current_time,
+    capture,
+    request,
+    compiled,
+    definition,
+    graph,
+    role,
+    provider,
+    limits,
+    principal,
+    namespace_id,
+    current_time,
+    resumption~,
   )
 }
 
@@ -195,6 +350,31 @@ fn NativeClientRunJournal::require_unstarted_model_work_run(
   }
   if !current() {
     return Err(AuthorizationDenied)
+  }
+  self.recheck_model_run_cut(request, reads)
+}
+
+///|
+fn NativeClientRunJournal::require_resumed_model_work_run(
+  self : Self,
+  claim : NativeClaimedModelResume,
+  binding : String,
+  reads : NativeClientJournalReadAccess,
+  current : () -> Bool,
+  at : String,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let request = claim.original.request
+  guard current() else { return Err(AuthorizationDenied) }
+  let run = match self.retained(request, reads=Some(reads)) {
+    Ok(Some(record)) => record
+    Ok(None) => return Err(ForeignRun)
+    Err(issue) => return Err(issue)
+  }
+  guard claim.owns_recorded_model_response(run, at) &&
+    !run.cancellation_requested() &&
+    run.publication_binding == Some(binding) &&
+    current() else {
+    return Err(ForeignRun)
   }
   self.recheck_model_run_cut(request, reads)
 }
@@ -320,6 +500,16 @@ fn NativeClientMockModelWork::prepare_http_entry_in_original_read(
       work
       .raw_registration(self, scope, dispatch, account, at)
       .bind(registration => {
+        if work.installation.cooperative is Some((port, configuration)) {
+          return prepare_cooperative_model_http_call(
+              plan, registration, port, configuration,
+            )
+            .map_err(issue => Transport(issue))
+            .map(call => {
+              work.cooperative_calls[slot] = Some(call)
+              work.plans[slot] = None
+            })
+        }
         let policy = work.installation.run_policy
         self.capture
         .prepare_model_http_call_in_original_read(

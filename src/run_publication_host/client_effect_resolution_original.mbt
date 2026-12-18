@@ -137,6 +137,156 @@ pub(all) enum ClientEffectClosedAnswer {
 }
 
 ///|
+/// The shared answer progression returns a target only for the retained
+/// original decision. A target still needs its own current resume claim.
+pub(all) enum ClientConfiguredCheckpointReply {
+  CommittedCheckpointAnswer(ClientEffectResolutionJournalDecision)
+  DuplicateCheckpointAnswer(
+    @checkpoint.ResolutionDecision,
+    String,
+    String,
+    (String, String)?,
+    (String, String)?,
+    (String, String)?,
+  )
+  ConflictingCheckpointAnswer
+  ExpiredCheckpointAnswer
+}
+
+///|
+/// The acknowledged Model answer may hand the same Checkpoint and Run to
+/// the resume owner. Returning these identities does not acquire a claim.
+pub fn ClientConfiguredCheckpointReply::model_resume_target(
+  self : Self,
+) -> (String, String)? {
+  match self {
+    CommittedCheckpointAnswer(decision) if decision.checkpoint_kind ==
+      @checkpoint.ModelInvocation &&
+      decision.verified.decision == @checkpoint.Approved &&
+      decision.verified.resume_intent_id is Some(_) &&
+      decision.state.status == @publication.Resuming =>
+      Some(
+        (
+          decision.checkpoint_id,
+          @publication.publication_contract_identity(decision.definition),
+        ),
+      )
+    DuplicateCheckpointAnswer(@checkpoint.Approved, _, _, _, target, _) =>
+      target
+    _ => None
+  }
+}
+
+///|
+/// Project the committed or recovered decision to the existing Client wire.
+pub fn client_checkpoint_resolution_decision_wire(
+  checkpoint_cid : String,
+  status : String,
+  decision : @checkpoint.ResolutionDecision,
+  resolution_cid : String,
+) -> String {
+  let disposition = if decision == @checkpoint.Approved {
+    "approved"
+  } else {
+    "rejected"
+  }
+  (
+    {
+      "checkpointCid": Json(checkpoint_cid),
+      "status": Json(status),
+      "decision": Json(disposition),
+      "resolutionCid": Json(resolution_cid),
+    } : Json).stringify()
+}
+
+///|
+pub fn client_checkpoint_resolution_refusal_wire(
+  checkpoint_cid : String,
+  status : String,
+  reason : String,
+) -> String {
+  (
+    {
+      "checkpointCid": Json(checkpoint_cid),
+      "status": Json(status),
+      "reason": Json(reason),
+    } : Json).stringify()
+}
+
+///|
+/// Preserve the requested identity and the original decision receipt. A
+/// mismatched committed or retained receipt cannot acknowledge this item.
+pub fn ClientConfiguredCheckpointReply::client_resolution_wire(
+  self : Self,
+  checkpoint_cid : String,
+) -> String? {
+  match self {
+    CommittedCheckpointAnswer(answer) if answer.verified.checkpoint_cid ==
+      checkpoint_cid =>
+      Some(
+        client_checkpoint_resolution_decision_wire(
+          checkpoint_cid,
+          "committed",
+          answer.verified.decision,
+          answer.verified.resolution_cid,
+        ),
+      )
+    DuplicateCheckpointAnswer(decision, checkpoint, resolution, _, _, _) if checkpoint ==
+      checkpoint_cid =>
+      Some(
+        client_checkpoint_resolution_decision_wire(
+          checkpoint_cid, "duplicate", decision, resolution,
+        ),
+      )
+    ConflictingCheckpointAnswer =>
+      Some(
+        client_checkpoint_resolution_refusal_wire(
+          checkpoint_cid, "conflicting", "CheckpointResolutionConflict",
+        ),
+      )
+    ExpiredCheckpointAnswer =>
+      Some(
+        client_checkpoint_resolution_refusal_wire(
+          checkpoint_cid, "expired", "CheckpointExpired",
+        ),
+      )
+    _ => None
+  }
+}
+
+///|
+/// Choose between acknowledging the retained decision and applying the
+/// existing original Write. The supplied Write owns the physical transaction
+/// and returns only after COMMIT or a typed failure.
+pub fn[E] ClientEffectResolutionAttestationOriginal::finish_configured_answer(
+  self : Self,
+  write : (Self) -> Result[ClientConfiguredEffectAnswer, E],
+) -> Result[ClientConfiguredCheckpointReply, E] {
+  match self.closed_answer() {
+    Some(RepeatAnswer(decision, checkpoint, resolution)) =>
+      Ok(
+        DuplicateCheckpointAnswer(
+          decision,
+          checkpoint,
+          resolution,
+          self.pending_approved_resume(),
+          self.pending_model_resume(),
+          self.pending_read_resume(),
+        ),
+      )
+    Some(ConflictingAnswer) => Ok(ConflictingCheckpointAnswer)
+    Some(ExpiredAnswer) => Ok(ExpiredCheckpointAnswer)
+    None =>
+      write(self).map(answer => {
+        match answer {
+          AnswerDecision(decision) => CommittedCheckpointAnswer(decision)
+          CloseExpiredCheckpoint => ExpiredCheckpointAnswer
+        }
+      })
+  }
+}
+
+///|
 fn admit_waiting_checkpoint_resolution(
   original : ClientCheckpointJournalRecord,
   signed : @checkpoint.CheckpointResolutionProofInput,
@@ -454,6 +604,30 @@ fn ClientEffectResolutionAttestationOriginal::admitted_answer(
     AdmittedAnswer(answer) => Some(answer)
     AnswerToClosedModel(_) => None
   }
+}
+
+///|
+/// The prepared Host attestation and the exact Model scope jointly admitted by
+/// the original Reviewer proof. Only the common answer path creates it.
+pub struct ClientConfiguredModelHostAnswerOriginal {
+  admitted : @checkpoint.AdmittedResolution
+  priv binding : @checkpoint.ModelCheckpointBinding
+}
+
+///|
+pub fn ClientConfiguredModelHostAnswerOriginal::signing_target(
+  self : Self,
+) -> (String, String) {
+  self.binding.signing_target()
+}
+
+///|
+/// Lend the original Model answer for the independent registered Host signer.
+pub fn ClientEffectResolutionAttestationOriginal::prepared_model_host_answer(
+  self : Self,
+) -> ClientConfiguredModelHostAnswerOriginal? {
+  guard self.original is ConfiguredModel(_, binding) else { return None }
+  self.admitted_answer().map(admitted => { admitted, binding, })
 }
 
 ///|
@@ -985,7 +1159,7 @@ pub fn ClientCheckpointReviewOriginal::prepare_exit(
   (ClientJournalPhysicalWritePlan, ClientJournalPhysicalExactRow)?,
   ClientEffectResolutionOriginalIssue,
 ] {
-  guard self.waiting_original() is Some((run, checkpoint, submission)) else {
+  guard self.waiting_original() is Some((run, checkpoint, _) as original) else {
     return Ok(None)
   }
   let ready = if run.cancellation_requested() {
@@ -996,49 +1170,74 @@ pub fn ClientCheckpointReviewOriginal::prepare_exit(
   match ready {
     Ok(false) => Ok(None)
     Err(_) => Err(InvalidOriginal)
-    Ok(true) => {
-      let limits = client_checkpoint_journal_limits()
-      let (before, body) = match
-        expire_waiting_checkpoint(
-          run, checkpoint, submission, at, limits, before_decode, before_encode,
-        ) {
-        Ok(next) => next
-        Err(issue) => return Err(issue)
-      }
-      let guards = match self {
-        EffectReview(PendingEffect(waiting)) =>
-          effect_waiting_guards(waiting, before)
-        SourceReadReview(PendingEffect(waiting)) =>
-          checkpoint_waiting_guards(
-            run,
-            checkpoint,
-            submission,
-            before,
-            waiting_revision=client_saved_submission_run_row(waiting.submission).map(row => {
-                row.revision
-              },
-            ),
-          )
-        ModelReview(waiting) =>
-          checkpoint_waiting_guards(
-            run,
-            checkpoint,
-            submission,
-            before,
-            waiting_revision=Some(waiting.waiting_revision),
-          ).map(rows => {
-            FixedArray::from_array(
-              rows.iter().concat(waiting.cancellation_guards.iter()).collect(),
-            )
-          })
-        _ => None
-      }
-      guard guards is Some(checked) else { return Err(InvalidOriginal) }
-      configured_checkpoint_pending_order(run, checkpoint).map(pending => {
-        Some((effect_run_checkpoint_plan(before, body, checked), pending))
-      })
-    }
+    Ok(true) =>
+      self
+      .plan_waiting_exit(
+        original,
+        at,
+        client_checkpoint_journal_limits(),
+        before_decode,
+        before_encode,
+      )
+      .map(exit => Some(exit))
   }
+}
+
+///|
+/// Use the same Run successor, locator and pending row when a waiting
+/// Checkpoint exits in either recovery or a configured answer Write.
+fn ClientCheckpointReviewOriginal::plan_waiting_exit(
+  self : Self,
+  original : (
+    ClientRunJournalEncoding,
+    ClientCheckpointJournalRecord,
+    ClientSavedSubmissionSnapshot,
+  ),
+  at : String,
+  limits : @checkpoint.WireLimits,
+  before_decode : (ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[
+  (ClientJournalPhysicalWritePlan, ClientJournalPhysicalExactRow),
+  ClientEffectResolutionOriginalIssue,
+] {
+  let (run, checkpoint, submission) = original
+  let (before, body) = match
+    expire_waiting_checkpoint(
+      run, checkpoint, submission, at, limits, before_decode, before_encode,
+    ) {
+    Ok(next) => next
+    Err(issue) => return Err(issue)
+  }
+  let guards = match self {
+    EffectReview(PendingEffect(waiting)) =>
+      effect_waiting_guards(waiting, before)
+    SourceReadReview(PendingEffect(_)) | TargetReadReview(PendingEffect(_)) =>
+      checkpoint_waiting_guards(run, checkpoint, submission, before)
+    ModelReview(waiting) =>
+      checkpoint_waiting_guards(
+        run,
+        checkpoint,
+        submission,
+        before,
+        waiting_revision=Some(waiting.waiting_revision),
+      ).map(rows => {
+        FixedArray::from_array(
+          rows.iter().concat(waiting.cancellation_guards.iter()).collect(),
+        )
+      })
+    _ => None
+  }
+  guard guards is Some(checked) else { return Err(InvalidOriginal) }
+  configured_checkpoint_pending_order(run, checkpoint).map(pending => {
+    (effect_run_checkpoint_plan(before, body, checked), pending)
+  })
 }
 
 ///|
@@ -1071,31 +1270,43 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_configured_journal_dec
   ClientEffectResolutionOriginalIssue,
 ] {
   guard !(self.original is LocalReview(_)) &&
-    self.original.active() is Some((run, checkpoint, submission)) else {
+    self.original.active() is Some((_, checkpoint, _) as original) else {
     return Err(InvalidOriginal)
   }
-  let next = match
-    @checkpoint.checkpoint_expired_at(checkpoint.artifact, commit_at) {
-    Ok(false) =>
-      self
-      .build_journal_decision(
-        host_key,
-        signature,
-        limits,
-        Some(before_decode),
-        Some(before_encode),
-      )
-      .map(decision => {
-        (AnswerDecision(decision), decision.before, decision.body)
-      })
-    Ok(true) =>
-      expire_waiting_checkpoint(
-        run, checkpoint, submission, commit_at, limits, before_decode, before_encode,
-      ).map(row => (CloseExpiredCheckpoint, row.0, row.1))
-    Err(_) => Err(InvalidOriginal)
+  match @checkpoint.checkpoint_expired_at(checkpoint.artifact, commit_at) {
+    Ok(false) => ()
+    Ok(true) => {
+      let review : ClientCheckpointReviewOriginal = match self.original {
+        ConfiguredWaiting(waiting) => EffectReview(PendingEffect(waiting))
+        ConfiguredReadWaiting(waiting) =>
+          if is_source_read_checkpoint_id(
+              checkpoint.artifact.checkpoint.checkpoint_id,
+            ) {
+            SourceReadReview(PendingEffect(waiting))
+          } else {
+            TargetReadReview(PendingEffect(waiting))
+          }
+        ConfiguredModel(waiting, _) => ModelReview(waiting)
+        _ => return Err(InvalidOriginal)
+      }
+      return review
+        .plan_waiting_exit(
+          original, commit_at, limits, before_decode, before_encode,
+        )
+        .map(exit => (CloseExpiredCheckpoint, exit.0))
+    }
+    Err(_) => return Err(InvalidOriginal)
   }
-  next.bind(next => {
-    let (answer, before, body) = next
+  self
+  .build_journal_decision(
+    host_key,
+    signature,
+    limits,
+    Some(before_decode),
+    Some(before_encode),
+  )
+  .bind(decision => {
+    let { before, body, .. } = decision
     let guards = match self.original {
       ConfiguredWaiting(waiting) => effect_waiting_guards(waiting, before)
       ConfiguredReadWaiting(waiting) =>
@@ -1115,7 +1326,12 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_configured_journal_dec
       _ => None
     }
     guard guards is Some(guards) else { return Err(InvalidOriginal) }
-    Ok((answer, effect_run_checkpoint_plan(before, body, guards)))
+    Ok(
+      (
+        AnswerDecision(decision),
+        effect_run_checkpoint_plan(before, body, guards),
+      ),
+    )
   })
 }
 
@@ -1274,29 +1490,20 @@ pub fn ClientEffectResolutionJournalDecision::prepare_resume_claim(
     intent.generation == 0L else {
     return Err(InvalidOriginal)
   }
-  let action = match
-    @checkpoint.decide_effect_resume_claim(
-      intent,
+  let (claim, expires, successor) = match
+    checkpoint.reserve_effect_resume(
       claimant,
       now_ms,
       lease_ms,
-      checkpoint.binding,
       current,
-      checkpoint.settlement_only || run.cancellation_requested(),
+      run.cancellation_requested(),
     ) {
-    Ok(value) => value
+    Ok(EffectResumeReserved(claim, expires, successor)) =>
+      (claim, expires, successor)
+    Ok(EffectResumeReservationBusy | EffectResumeReservationCompleted) =>
+      return Err(InvalidOriginal)
     Err(issue) => return Err(Resume(issue))
   }
-  let (generation, expires, settlement_only) = match action {
-    @checkpoint.ClaimIntent(generation, expires) => (generation, expires, false)
-    @checkpoint.ClaimSettlement(generation, expires) =>
-      (generation, expires, true)
-    _ => return Err(InvalidOriginal)
-  }
-  let claim : @checkpoint.ResumeClaim = { claimant, generation, }
-  let successor = effect_resume_claimed_checkpoint(
-    checkpoint, claim, expires, settlement_only,
-  )
   guard encode_effect_checkpoint_on_run(
       run, policy, observation, successor, before_encode,
     )
@@ -1310,8 +1517,63 @@ pub fn ClientEffectResolutionJournalDecision::prepare_resume_claim(
     claim,
     verified: self.verified,
     lease_expires_ms: expires,
-    settlement_only,
+    settlement_only: successor.settlement_only,
   })
+}
+
+///|
+pub(all) enum ClientEffectResumeReservation {
+  EffectResumeReserved(
+    @checkpoint.ResumeClaim,
+    Int64,
+    ClientCheckpointJournalRecord,
+  )
+  EffectResumeReservationBusy
+  EffectResumeReservationCompleted
+}
+
+///|
+/// Compute the next checkpoint for the caller's current Run row. The caller
+/// still owns the exact revision check, the Write and its acknowledgement.
+pub fn ClientCheckpointJournalRecord::reserve_effect_resume(
+  self : Self,
+  claimant : String,
+  now_ms : Int64,
+  lease_ms : Int64,
+  binding : @checkpoint.ResumeBinding,
+  cancelled : Bool,
+) -> Result[ClientEffectResumeReservation, @checkpoint.ResumeIssue] {
+  guard self.resume_intent is Some(intent) else {
+    return Err(@checkpoint.InvalidIntent)
+  }
+  let (generation, expires, settlement_only) = match
+    @checkpoint.decide_effect_resume_claim(
+      intent,
+      claimant,
+      now_ms,
+      lease_ms,
+      self.binding,
+      binding,
+      self.settlement_only || cancelled,
+    ) {
+    Ok(@checkpoint.ClaimIntent(generation, expires)) =>
+      (generation, expires, false)
+    Ok(@checkpoint.ClaimSettlement(generation, expires)) =>
+      (generation, expires, true)
+    Ok(@checkpoint.ClaimBusy) => return Ok(EffectResumeReservationBusy)
+    Ok(@checkpoint.ClaimCompleted) =>
+      return Ok(EffectResumeReservationCompleted)
+    Ok(@checkpoint.ClaimInvalidated(_)) => return Err(@checkpoint.InvalidIntent)
+    Err(issue) => return Err(issue)
+  }
+  let claim : @checkpoint.ResumeClaim = { claimant, generation, }
+  Ok(
+    EffectResumeReserved(
+      claim,
+      expires,
+      effect_resume_claimed_checkpoint(self, claim, expires, settlement_only),
+    ),
+  )
 }
 
 ///|
@@ -1377,35 +1639,26 @@ pub fn ClientEffectClosedOriginal::prepare_resume(
   let (run, policy, observation) = decoded
   guard checkpoint.effect_authorization is Some(_) &&
     checkpoint.resume_intent_id is Some(intent_id) &&
-    checkpoint.resume_intent is Some(intent) else {
+    checkpoint.resume_intent is Some(_) else {
     return Err(InvalidOriginal)
   }
-  let (generation, expires, settlement_only) = match
-    @checkpoint.decide_effect_resume_claim(
-      intent,
+  let (claim, expires, successor) = match
+    checkpoint.reserve_effect_resume(
       claimant,
       now_ms,
       lease_ms,
-      checkpoint.binding,
       current,
-      checkpoint.settlement_only || run.cancellation_requested(),
+      run.cancellation_requested(),
     ) {
-    Ok(@checkpoint.ClaimBusy) => return Ok(EffectResumeBusy)
-    Ok(@checkpoint.ClaimCompleted) => return Ok(EffectResumeCompleted)
-    Ok(@checkpoint.ClaimIntent(generation, expires)) =>
-      (generation, expires, false)
-    Ok(@checkpoint.ClaimSettlement(generation, expires)) =>
-      (generation, expires, true)
-    Ok(@checkpoint.ClaimInvalidated(_)) => return Err(InvalidOriginal)
+    Ok(EffectResumeReservationBusy) => return Ok(EffectResumeBusy)
+    Ok(EffectResumeReservationCompleted) => return Ok(EffectResumeCompleted)
+    Ok(EffectResumeReserved(claim, expires, successor)) =>
+      (claim, expires, successor)
     Err(issue) => return Err(Resume(issue))
   }
   if checkpoint.state.status != @publication.Resuming {
     return Err(InvalidOriginal)
   }
-  let claim : @checkpoint.ResumeClaim = { claimant, generation, }
-  let successor = effect_resume_claimed_checkpoint(
-    checkpoint, claim, expires, settlement_only,
-  )
   encode_effect_checkpoint_on_run(
     run,
     policy,
@@ -1419,7 +1672,7 @@ pub fn ClientEffectClosedOriginal::prepare_resume(
       intent_id,
       checkpoint: checkpoint.artifact,
       lease_expires_ms: expires,
-      settlement_only,
+      settlement_only: successor.settlement_only,
       write: effect_run_checkpoint_plan(row, body, [
         { namespace_name: "client_runs", row, },
       ]),

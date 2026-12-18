@@ -488,41 +488,21 @@ fn native_mock_effect_managed_plan(
   let compiled = first.model_compiled.unwrap_or_else(() => {
     stop("LocalOriginalEffectPlanUnavailable")
   })
-  // Read ONLY the already retained selected bounds. These are the same
-  // existing read/bootstrap fields projected by the common consumer bridge;
-  // no Node-specific physical layout or spare Model allowance is inferred.
-  let retained = limits.mapping.logical.max_live_value_bytes
-  let execution = limits.identity.wire.max_bytes.to_int64()
-  let publication = @local_host.native_client_effect_model_publication_capacity(
-    limits,
-  ).unwrap_or_else(() => {
-    stop("LocalOriginalModelPublicationCapacityUnavailable")
-  })
-  let suffix = @local_values.retained_effect_local_tasks_control_capacity(
-    @strategy.checked_effect_computation_graph(
-      @run_host.prepared_client_effect_computation_graph(prepared),
-    ),
-  ).unwrap_or_else(() => stop("LocalOriginalEffectCapacityUnavailable"))
-  let publication = @execution.add_execution_capacity(publication, suffix).unwrap_or_else(() => {
-      stop("LocalOriginalEffectCapacityUnavailable")
-    },
-  )
-  let model = @local_values.prepare_installed_effect_model_demand(
-    prepared,
-    compiled,
-    first.allowed.compilation,
-    first.definition,
-    selected.graph.occurrence,
-    selected.graph,
-    limits.model.ledger,
-    retained,
-    execution,
-    limits.input.rows.operation_entries,
-    limits.input.rows.retained_entries,
-    limits.input.rows.metadata_entries,
-    bootstrap=Some((retained, execution)),
-    publication=Some(publication),
-  ).unwrap_or_else(() => stop("LocalOriginalEffectPlanUnavailable"))
+  let model = match
+    @local_host.prepare_native_local_effect_model_demand(
+      prepared,
+      compiled,
+      first.allowed.compilation,
+      first.definition,
+      selected.graph,
+      limits,
+    ) {
+    Ok(demand) => demand
+    Err(PublicationCapacity) =>
+      stop("LocalOriginalModelPublicationCapacityUnavailable")
+    Err(ExecutionCapacity) => stop("LocalOriginalEffectCapacityUnavailable")
+    Err(Managed) => stop("LocalOriginalEffectPlanUnavailable")
+  }
   native_mock_effect_source_plan(
     prepared,
     first,

@@ -15,6 +15,151 @@ pub struct ModelCallSettlementJournalOriginal {
 }
 
 ///|
+/// A bounded index tied to one original Entry, Request, and Store.
+pub struct ModelCallSettlementIndexOriginal {
+  slot : Int32
+  scope_cid : String
+  settled_at : String?
+  priv entry_cid : String
+  priv definition : @publication.PublicationContract
+  priv evidence : @decode.Cursor
+}
+
+///|
+/// Admit the complete settlement envelope. The identity-bearing writer
+/// recorded a timestamp; the original Native envelope has no timestamp.
+fn read_model_call_settlement_wire_fields(
+  cursor : @decode.Cursor,
+) -> Result[(@decode.ObjectView, String?), ModelCallEntryJournalIssue] {
+  guard @decode.open_object(cursor) is Ok(fields) &&
+    @decode.object_length(cursor) is Some(count) &&
+    [
+      "attempt_cid", "entry_digest", "evidence", "request_scope_cid", "run_definition_cid",
+      "scope_cid", "slot", "store_binding", "version",
+    ].all(name => @decode.lookup(fields, name) is Some(_)) else {
+    return Err(ForeignOriginal)
+  }
+  match (count, @decode.lookup(fields, "settled_at")) {
+    (9, None) => Ok((fields, None))
+    (10, Some(time)) if @decode.text(time) is Ok(at) &&
+      @admitted.timestamp_epoch_milliseconds(at) is Some(_) =>
+      Ok((fields, Some(at)))
+    _ => Err(ForeignOriginal)
+  }
+}
+
+///|
+/// Bind the admitted index to the exact Entry, Request and Store before a
+/// caller uses any of its holding locations. Each installed reader admits
+/// its closed record before passing its fields here.
+fn model_call_settlement_index_matches_entry(
+  fields : @decode.ObjectView,
+  request : @publication_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  binding : String,
+  attempt_cid : String,
+  entry : Bytes,
+) -> Bool {
+  model_entry_field(fields, "version") ==
+  Some("actql-native-model-call-settlement-original/0.1") &&
+  model_entry_field(fields, "request_scope_cid") ==
+  Some(@publication_host.client_request_scope_cid(request)) &&
+  model_entry_field(fields, "run_definition_cid") ==
+  Some(@publication.publication_contract_identity(definition)) &&
+  model_entry_field(fields, "store_binding") == Some(binding) &&
+  model_entry_field(fields, "attempt_cid") == Some(attempt_cid) &&
+  model_entry_field(fields, "entry_digest") == Some("sha256:" + @sha.hex(entry))
+}
+
+///|
+/// Select the slot and evidence only after the same stored Entry, Request,
+/// and Store binding match. Both index formats use this original lookup.
+pub fn read_model_call_settlement_index(
+  cursor : @decode.Cursor,
+  request : @publication_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  store_binding : String,
+  attempt_cid : String,
+  entry : Bytes,
+) -> Result[ModelCallSettlementIndexOriginal, ModelCallEntryJournalIssue] {
+  guard read_model_call_settlement_wire_fields(cursor)
+    is Ok((fields, settled_at)) &&
+    @decode.lookup(fields, "slot") is Some(ordinal) &&
+    @decode.int32(ordinal) is Ok(slot) &&
+    slot >= 0 &&
+    model_entry_field(fields, "scope_cid") is Some(scope_cid) &&
+    @publication.valid_contract_cid(scope_cid) &&
+    @decode.lookup(fields, "evidence") is Some(evidence) &&
+    model_call_settlement_index_matches_entry(
+      fields, request, definition, store_binding, attempt_cid, entry,
+    ) else {
+    return Err(ForeignOriginal)
+  }
+  Ok({
+    slot,
+    scope_cid,
+    settled_at,
+    entry_cid: attempt_cid,
+    definition,
+    evidence,
+  })
+}
+
+///|
+pub fn ModelCallSettlementIndexOriginal::location_count(self : Self) -> Int32? {
+  @decode.array_length(self.evidence)
+}
+
+///|
+/// Derive one exact holding after the caller admits the original slot.
+pub fn ModelCallSettlementIndexOriginal::read_location(
+  self : Self,
+  index : Int32,
+  authority : String,
+  slot_cid : String,
+) -> ModelCallSettlementEvidenceLocation? {
+  read_model_call_settlement_evidence_location(
+    self.evidence,
+    index,
+    self.definition,
+    authority,
+    self.scope_cid,
+    slot_cid,
+    self.entry_cid,
+  ).map(location => {
+    let (role, cid, holding_cid) = location
+    { role, cid, holding_cid, }
+  })
+}
+
+///|
+/// Derive the exact locations after the caller admits the original slot.
+pub fn ModelCallSettlementIndexOriginal::read_locations(
+  self : Self,
+  authority : String,
+  slot_cid : String,
+  minimum : Int32,
+  maximum : Int32,
+) -> Result[
+  FixedArray[ModelCallSettlementEvidenceLocation],
+  ModelCallEntryJournalIssue,
+] {
+  guard self.location_count() is Some(count) &&
+    count >= minimum &&
+    count <= maximum else {
+    return Err(ForeignOriginal)
+  }
+  let locations = Array(capacity=count)
+  for index in 0..<count {
+    guard self.read_location(index, authority, slot_cid) is Some(location) else {
+      return Err(ForeignOriginal)
+    }
+    locations.push(location)
+  }
+  Ok(FixedArray::from_array(locations))
+}
+
+///|
 /// Project the identity after the installed reader has verified the Entry and
 /// authenticated the referenced evidence. The one-attempt journal never
 /// authorizes a retry from this projection.
@@ -74,6 +219,35 @@ pub struct SavedModelCallSettlement {
 }
 
 ///|
+/// Read one retained evidence location under the original Store, Scope and
+/// attempt. This identifies a holding; the Store still authenticates its
+/// bytes before the response can be reused.
+fn read_model_call_settlement_evidence_location(
+  evidence : @decode.Cursor,
+  index : Int32,
+  definition : @publication.PublicationContract,
+  store_authority : String,
+  scope_cid : String,
+  slot_cid : String,
+  attempt_cid : String,
+) -> (String, String, String)? {
+  guard @decode.element_at(evidence, index) is Some(item) &&
+    @decode.closed_object(item, ["cid", "holding_cid", "role"]) is Ok(location) &&
+    model_entry_field(location, "role") is Some(role) &&
+    model_entry_field(location, "cid") is Some(cid) &&
+    @publication.valid_contract_cid(cid) &&
+    @publication.model_scoped_private_holding_cid(
+      definition, store_authority, scope_cid, slot_cid, attempt_cid, 1, "settled",
+      role,
+    )
+    is Some(holding_cid) &&
+    model_entry_field(location, "holding_cid") == Some(holding_cid) else {
+    return None
+  }
+  Some((role, cid, holding_cid))
+}
+
+///|
 /// The index selects holdings bound to this Entry and its original Publisher.
 /// The caller authenticates the referenced bodies before using them.
 pub fn read_model_call_settlement_original(
@@ -126,63 +300,23 @@ pub fn read_model_call_settlement_original(
       max_total_string_bytes: bytes,
     })
     is Ok(cursor) &&
-    @decode.closed_object(cursor, [
-      "attempt_cid", "entry_digest", "evidence", "request_scope_cid", "run_definition_cid",
-      "scope_cid", "settled_at", "slot", "store_binding", "version",
-    ])
-    is Ok(fields) &&
-    model_entry_field(fields, "settled_at") is Some(settled_at) &&
-    @admitted.timestamp_epoch_milliseconds(settled_at) is Some(_) &&
-    @decode.lookup(fields, "slot") is Some(ordinal) &&
-    @decode.int32(ordinal) == Ok(slot) &&
-    @decode.lookup(fields, "evidence") is Some(evidence) &&
-    @decode.array_length(evidence) is Some(count) &&
-    count >= 4 &&
-    count <= 8 else {
+    read_model_call_settlement_index(
+      cursor,
+      request,
+      definition,
+      binding,
+      entry.key,
+      entry.body,
+    )
+    is Ok(original) &&
+    original.settled_at is Some(settled_at) &&
+    original.slot == slot &&
+    original.scope_cid == scope_cid else {
     return Err(ForeignOriginal)
   }
-  for
-    (field, expected) in [
-      ("version", "actql-native-model-call-settlement-original/0.1"),
-      ("attempt_cid", entry.key),
-      ("entry_digest", "sha256:" + @sha.hex(entry.body)),
-      ("request_scope_cid", @publication_host.client_request_scope_cid(request)),
-      (
-        "run_definition_cid",
-        @publication.publication_contract_identity(definition),
-      ),
-      ("scope_cid", scope_cid),
-      ("store_binding", binding),
-    ] {
-    if model_entry_field(fields, field) != Some(expected) {
-      return Err(ForeignOriginal)
-    }
-  }
-  let locations = Array(capacity=count)
-  for index in 0..<count {
-    guard @decode.element_at(evidence, index) is Some(item) &&
-      @decode.closed_object(item, ["cid", "holding_cid", "role"])
-      is Ok(location) &&
-      model_entry_field(location, "role") is Some(role) &&
-      model_entry_field(location, "cid") is Some(cid) &&
-      @publication.valid_contract_cid(cid) &&
-      @publication.model_scoped_private_holding_cid(
-        definition,
-        authority,
-        scope_cid,
-        slot_cid,
-        entry.key,
-        1,
-        "settled",
-        role,
-      )
-      is Some(holding_cid) &&
-      model_entry_field(location, "holding_cid") == Some(holding_cid) else {
-      return Err(ForeignOriginal)
-    }
-    locations.push({ role, cid, holding_cid, })
-  }
-  Ok({ settled_at, locations: FixedArray::from_array(locations), })
+  original
+  .read_locations(authority, slot_cid, 4, 8)
+  .map(locations => { settled_at, locations, })
 }
 
 ///|

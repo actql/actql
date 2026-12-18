@@ -78,6 +78,7 @@ pub fn NativeLocalHostConnection::install_initial_effect_reviewer(
       reviewer_id: principal,
       public_key_pem: original.public_key_pem,
     },
+    checkpoint_kind: @checkpoint.EffectSet,
     initial_original: Some(original),
   }
   if !installed.current() || original.require_current() is Err(_) {

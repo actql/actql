@@ -382,6 +382,82 @@ static void actql_census_unconfirmed(
     root->census_cleanup_error);
 }
 
+int32_t actql_native_filesystem_open_directory_stream(
+  actql_native_filesystem_root *root
+) {
+  if (root == NULL || root->fd < 0 || root->census_stream != NULL ||
+      (root->census_descriptor_acquired &&
+       !root->census_descriptor_close_consumed)) return -1;
+  if (root->census_cleanup_unconfirmed || root->namespace_cleanup_unconfirmed) {
+    actql_replace_bounded_error(&root->error, root->diagnostic_ceiling,
+      root->census_cleanup_unconfirmed ? root->census_cleanup_error : root->namespace_cleanup_error);
+    return 3;
+  }
+  int descriptor = openat(root->fd, ".",
+    O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+  if (descriptor < 0) {
+    actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling,
+      "open directory stream", errno);
+    return -1;
+  }
+  DIR *stream = fdopendir(descriptor);
+  if (stream == NULL) {
+    int open_error = errno;
+    if (close(descriptor) != 0) {
+      actql_census_unconfirmed(root, "close rejected directory stream", errno);
+      return 3;
+    }
+    actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling,
+      "construct directory stream", open_error);
+    return -1;
+  }
+  root->census_stream = stream;
+  return 0;
+}
+
+int32_t actql_native_filesystem_read_directory_name(
+  actql_native_filesystem_root *root,
+  moonbit_bytes_t name,
+  int32_t capacity
+) {
+  if (root == NULL || root->census_stream == NULL || capacity <= 0) return -1;
+  while (true) {
+    errno = 0;
+    struct dirent *entry = readdir(root->census_stream);
+    if (entry == NULL) {
+      if (errno == 0) return 0;
+      actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling,
+        "read directory name", errno);
+      return -1;
+    }
+    if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
+      continue;
+    size_t length = strlen(entry->d_name);
+    if (length == 0 || length > (size_t)capacity) return -2;
+    memcpy(name, entry->d_name, length);
+    return (int32_t)length;
+  }
+}
+
+int32_t actql_native_filesystem_close_directory_stream(
+  actql_native_filesystem_root *root
+) {
+  if (root == NULL || root->census_stream == NULL) return -1;
+  DIR *stream = root->census_stream;
+  root->census_stream = NULL;
+  int closed = closedir(stream), close_error = errno;
+  if (root->test_census_close_failures > 0) {
+    root->test_census_close_failures--;
+    closed = -1; close_error = EIO;
+  }
+  if (closed != 0) {
+    // The call may have consumed the stream regardless of the returned status.
+    actql_census_unconfirmed(root, "close directory stream", close_error);
+    return 3;
+  }
+  return 0;
+}
+
 // Compare only immediate names and kinds at the same opened directory. Named
 // namespace, member bytes/mode/hash and current authority are separate facts.
 int32_t actql_native_filesystem_directory_census(
@@ -407,27 +483,12 @@ int32_t actql_native_filesystem_directory_census(
   if (count != 0 && seen == NULL) return 2;
   // Opening dot relative to the pinned Root preserves its own directory
   // position. It does not adopt another Root or follow a namespace symlink.
-  int descriptor = openat(root->fd, ".",
-    O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-  if (descriptor < 0) {
+  int32_t opened = actql_native_filesystem_open_directory_stream(root);
+  if (opened != 0) {
     free(seen);
-    actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling,
-      "open directory census", errno);
-    return -1;
+    return opened;
   }
-  DIR *stream = fdopendir(descriptor);
-  if (stream == NULL) {
-    int open_error = errno;
-    free(seen);
-    if (close(descriptor) != 0) {
-      actql_census_unconfirmed(root, "close rejected directory census", errno);
-      return 3;
-    }
-    actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling,
-      "construct directory census", open_error);
-    return -1;
-  }
-  root->census_stream = stream;
+  DIR *stream = root->census_stream;
   int32_t result = 0, observed = 0;
   while (true) {
     errno = 0;
@@ -486,19 +547,8 @@ int32_t actql_native_filesystem_directory_census(
 #endif
   }
   free(seen);
-  root->census_stream = NULL;
-  int closed = closedir(stream), close_error = errno;
-  if (root->test_census_close_failures > 0) {
-    root->test_census_close_failures--;
-    closed = -1; close_error = EIO;
-  }
-  if (closed != 0) {
-    // closedir may have consumed its stream; never retry through a potentially
-    // reused descriptor or freed DIR pointer. Keep Unknown on this same Root.
-    actql_census_unconfirmed(root, "close directory census", close_error);
-    return 3;
-  }
-  return result;
+  int32_t closed = actql_native_filesystem_close_directory_stream(root);
+  return closed == 0 ? result : closed;
 }
 
 #include "command_directory_census.inc"
@@ -1850,11 +1900,12 @@ int32_t actql_native_filesystem_test_lock_consumed_unknown(
   return 1;
 }
 
-void *actql_native_filesystem_create_writer(
+static void *actql_create_rooted_writer(
   actql_native_filesystem_root *root,
   moonbit_bytes_t name,
   int32_t length,
-  int64_t max_bytes
+  int64_t max_bytes,
+  bool ordinary
 ) {
   actql_native_filesystem_writer *writer = moonbit_make_external_object(
     actql_native_filesystem_writer_finalize,
@@ -1876,7 +1927,10 @@ void *actql_native_filesystem_create_writer(
       writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "staging name allocation failed");
     return writer;
   }
-  if (!actql_valid_name(writer->staging_name, (size_t)length)) {
+  bool name_valid = ordinary
+    ? actql_valid_file_component(writer->staging_name, (size_t)length)
+    : actql_valid_name(writer->staging_name, (size_t)length);
+  if (!name_valid) {
     actql_replace_bounded_error(&writer->error,
       writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "invalid staging name");
     return writer;
@@ -1923,6 +1977,24 @@ void *actql_native_filesystem_create_writer(
   writer->staging_present = true;
   writer->ready = true;
   return writer;
+}
+
+void *actql_native_filesystem_create_writer(
+  actql_native_filesystem_root *root,
+  moonbit_bytes_t name,
+  int32_t length,
+  int64_t max_bytes
+) {
+  return actql_create_rooted_writer(root, name, length, max_bytes, false);
+}
+
+void *actql_native_filesystem_create_file_writer(
+  actql_native_filesystem_root *root,
+  moonbit_bytes_t name,
+  int32_t length,
+  int64_t max_bytes
+) {
+  return actql_create_rooted_writer(root, name, length, max_bytes, true);
 }
 
 int32_t actql_native_filesystem_writer_ready(

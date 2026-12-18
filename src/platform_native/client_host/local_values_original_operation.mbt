@@ -380,18 +380,87 @@ fn NativeLocalValuesOriginalAccess::require_start_current(
 }
 
 ///|
+/// Reuse the same Store binding and recorded claim as the resumed Model Work.
+/// This closed Read does not write another first-start or renew a claim.
+fn NativeLocalValuesOriginalAccess::admit_resumed_model_values_start(
+  self : Self,
+  claim : NativeClaimedModelResume,
+  store : @publication_store.Store,
+  namespace_id : String,
+  clock : () -> String,
+) -> Result[NativeResumedValuesStart, NativeClientValuesWorkIssue] {
+  guard claim.permits_entry &&
+    @host.client_request_identity_relation(self.request, claim.original.request) ==
+    @host.SameRequest &&
+    self.operation.sqlite_original() is Ok(original) &&
+    store.matches_original_operation(original) else {
+    return Err(Start(NeedsOriginalReconciliation))
+  }
+  self.in_original_read((operations, current) => {
+    let at = clock()
+    let capture = self.operation.receiver.capture
+    capture
+    .prepare_model_entry_construction(Some(4096), nodes=8, depth=2)
+    .map_err(issue => {
+      NativeClientValuesWorkIssue::OriginalOperation(
+        None,
+        StoreOperationCapture(issue),
+      )
+    })
+    .bind(_ => {
+      run_observation_store_binding(store, namespace_id).map_err(issue => {
+        NativeClientValuesWorkIssue::Journal(issue)
+      })
+    })
+    .bind(binding => {
+      self.host.journal
+      .require_resumed_model_work_run(
+        claim,
+        binding,
+        operations.reads,
+        current,
+        at,
+      )
+      .map_err(issue => NativeClientValuesWorkIssue::Journal(issue))
+      .map(_ => { journal: self.host.journal, claim, binding, clock, })
+    })
+  })
+}
+
+///|
+fn NativeLocalValuesOriginalAccess::require_resumed_values_current(
+  self : Self,
+  start : NativeResumedValuesStart,
+) -> Result[Unit, NativeClientValuesWorkIssue] {
+  self.in_original_read((operations, current) => {
+    let at = (start.clock)()
+    self.host.journal
+    .require_resumed_model_work_run(
+      start.claim,
+      start.binding,
+      operations.reads,
+      current,
+      at,
+    )
+    .map_err(issue => NativeClientValuesWorkIssue::Journal(issue))
+  })
+}
+
+///|
 fn values_original_current(
   access : NativeLocalValuesOriginalAccess?,
-  start : NativeClientWorkFirstStart,
-  journal : NativeClientRunJournal,
-  request : @host.ClientRequestIdentity,
+  start : NativeValuesWorkStart,
   current : () -> Bool,
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
-  match access {
-    Some(original) => original.require_start_current(start)
-    None =>
+  match (access, start) {
+    (Some(original), FirstValuesStart(start)) =>
+      original.require_start_current(start)
+    (Some(original), ResumedModelValuesStart(start)) =>
+      original.require_resumed_values_current(start)
+    (None, ResumedModelValuesStart(_)) => Err(Configuration)
+    (None, FirstValuesStart(start)) =>
       start
-      .require_current(journal, request, current)
+      .require_current(start.journal, start.request, current)
       .map_err(issue => Start(issue))
   }
 }
@@ -417,30 +486,41 @@ pub async fn NativeLocalHostConnection::open_original_values_work(
   managed~ : @local.ClientInstalledManagedRun? = None,
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
+  resumed_model~ : (NativeClaimedModelResume, String, () -> String)? = None,
+  schedule_clock~ : () -> Double = () => 0.0,
+  yield_turn~ : async () -> Bool noraise = () => true,
+  retain_opened~ : ((
+    Result[NativeClientValuesWork, NativeClientValuesWorkFailure],
+  ) -> Unit)? = None,
 ) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure]? noraise {
   guard requirements.finalization_round_limit(prepared) is Some(rounds) else {
     return None
   }
-  Some(
-    self.open_original_values_work_with_rounds(
-      operation,
-      principal,
-      connection,
-      request,
-      prepared,
-      compiled,
-      definition,
-      installed_contracts,
-      values_body,
-      fragment_body,
-      ordered_body,
-      rounds,
-      requirements=Some(requirements),
-      managed~,
-      decision_store~,
-      scheduled_model~,
-    ),
+  let opened = self.open_original_values_work_with_rounds(
+    operation,
+    principal,
+    connection,
+    request,
+    prepared,
+    compiled,
+    definition,
+    installed_contracts,
+    values_body,
+    fragment_body,
+    ordered_body,
+    rounds,
+    requirements=Some(requirements),
+    managed~,
+    decision_store~,
+    scheduled_model~,
+    resumed_model~,
+    schedule_clock~,
+    yield_turn~,
   )
+  if retain_opened is Some(retain) {
+    retain(opened)
+  }
+  Some(opened)
 }
 
 ///|
@@ -462,6 +542,9 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
   managed~ : @local.ClientInstalledManagedRun? = None,
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
+  resumed_model~ : (NativeClaimedModelResume, String, () -> String)? = None,
+  schedule_clock~ : () -> Double = () => 0.0,
+  yield_turn~ : async () -> Bool noraise = () => true,
 ) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure] noraise {
   let receiver = operation.receiver
   guard receiver.domain is StoreBusinessDomain(execution) else {
@@ -529,6 +612,7 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
     managed~,
     decision_store~,
     scheduled_model~,
+    resumed_model~,
   )
   match prepared {
     Ok(original_tasks) => {
@@ -539,8 +623,8 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
         original_tasks.tasks,
         1024,
         _ => Ok(()),
-        () => 0.0,
-        () => true,
+        schedule_clock,
+        yield_turn,
       )
       original_tasks.finish(
         progress.map(value => value.0).map_err(issue => issue.0),

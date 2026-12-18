@@ -33,6 +33,7 @@ struct NativeLocalJournalCapture {
   library : @sqlite.Library?
   original_resources : NativeLocalJournalOriginalResources?
   command_preparation_journal : Bool
+  signing_installations : Array[NativeLocalSigningInstallationSelection]
   initial_signing : (
     NativeLocalInitialSigningMaterial,
     @host.ClientLocalSigningBootstrapPolicy,
@@ -88,6 +89,7 @@ pub fn prepare_native_local_journal_capture(
     library: Some(library),
     original_resources: None,
     command_preparation_journal: false,
+    signing_installations: [],
     initial_signing: None,
     read_operation: @host.client_journal_read_operation_idle(),
     read_material: None,

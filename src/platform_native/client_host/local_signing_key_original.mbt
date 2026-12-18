@@ -81,10 +81,15 @@ fn read_local_signing_installation_projection(
   file : NativeLocalSelectedFile,
   payload : Bytes,
   capture~ : NativeLocalJournalCapture? = None,
+  scope_in_read~ : ((String, String) -> Result[String, NativeLocalAdoptionIssue])? = None,
 ) -> Result[Bytes, NativeLocalAdoptionIssue] {
-  read_local_signing_installation_record(host, file, payload, capture~).map(record => {
-    record.0
-  })
+  read_local_signing_installation_record(
+    host,
+    file,
+    payload,
+    capture~,
+    scope_in_read~,
+  ).map(record => record.0)
 }
 
 ///|
@@ -93,6 +98,7 @@ fn read_local_signing_installation_record(
   file : NativeLocalSelectedFile,
   payload : Bytes,
   capture~ : NativeLocalJournalCapture? = None,
+  scope_in_read~ : ((String, String) -> Result[String, NativeLocalAdoptionIssue])? = None,
 ) -> Result[
   (Bytes, @credential.LocalSigningPublicKey?),
   NativeLocalAdoptionIssue,
@@ -111,7 +117,16 @@ fn read_local_signing_installation_record(
     selection,
   )
   let scope = match
-    host.authority_scope_cid(principal, connection, host.epoch.crypto, capture~) {
+    (match scope_in_read {
+      Some(scope) => scope(principal, connection)
+      None =>
+        host.authority_scope_cid(
+          principal,
+          connection,
+          host.epoch.crypto,
+          capture~,
+        )
+    }) {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
@@ -144,6 +159,7 @@ fn NativeLocalHostConnection::require_distinct_signing_key_locked(
   original : Bytes,
   capture~ : NativeLocalJournalCapture? = None,
   reads~ : NativeClientJournalReadAccess? = None,
+  scope_in_read~ : ((String, String) -> Result[String, NativeLocalAdoptionIssue])? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let own_wire = @utf8.decode(own_file.body) catch {
     _ => return Err(CustodyLost)
@@ -219,7 +235,14 @@ fn NativeLocalHostConnection::require_distinct_signing_key_locked(
       return Err(CustodyLost)
     }
     let other = match
-      read_local_installation_projection(self, file, row.body, capture~, reads~) {
+      read_local_installation_projection(
+        self,
+        file,
+        row.body,
+        capture~,
+        reads~,
+        scope_in_read~,
+      ) {
       Ok(value) => value
       Err(_) => return Err(CustodyLost)
     }
@@ -311,151 +334,189 @@ pub fn NativeLocalSigningAccountBinding::restore_signing_key_original(
 fn NativeLocalSigningAccountBinding::signing_key_original(
   self : NativeLocalSigningAccountBinding,
   capture : Bool,
+  in_original_open~ : NativeLocalJournalReadQueries? = None,
 ) -> Result[NativeLocalSigningKeyOriginal, NativeLocalSigningOriginalIssue] {
+  let database = self.host.database
+  let operations = match in_original_open {
+    None => standalone_journal_access(database)
+    Some(queries) => queries.operation_access()
+  }
+  let reads = Some(operations.reads)
+  let scope_in_read = in_original_open.map(queries => {
+    (principal, connection) => {
+      self.host.signing_scope_in_original_open(queries, principal, connection)
+    }
+  })
+  let current = () => {
+    match in_original_open {
+      None => self.require_current_account()
+      Some(queries) => self.require_current_in_original_open(queries)
+    }
+  }
   try {
     local_signing_original_value(
-      self.require_current_account().map_err(issue => SigningAccount(issue)),
+      current().map_err(issue => SigningAccount(issue)),
     )
     let (_, _, principal, connection, _, _, private_key_file, _) = @credential_resource.native_local_signing_key_selection_projection(
       self.selection,
     )
-    guard self.host.authority_scope_cid(
-        principal,
-        connection,
-        self.host.epoch.crypto,
-      )
-      is Ok(scope) &&
-      scope == self.scope else {
+    let scope = match scope_in_read {
+      None =>
+        self.host.authority_scope_cid(
+          principal,
+          connection,
+          self.host.epoch.crypto,
+        )
+      Some(scope) => scope(principal, connection)
+    }
+    guard scope is Ok(scope) && scope == self.scope else {
       return Err(SigningOriginalUnavailable)
     }
     let (exported, public_key) = local_signing_original_value(
       self.host.journal
-      .transaction(() => {
-        try {
-          local_signing_installation_value(
-            self.require_current_account().map_err(_ => AuthorizationDenied),
-          )
-          let (count, revision) = local_signing_installation_value(
-            self.host
-            .installation_custody(
-              operations=standalone_journal_access(self.host.database),
+      .transaction_with_reads(
+        () => {
+          try {
+            local_signing_installation_value(
+              current().map_err(_ => AuthorizationDenied),
             )
-            .map_err(_ => CustodyLost),
-          )
-          let original = match
-            self.host.database.read(
-              "client_local_installation_originals",
-              self.file.name,
-            ) {
-            Ok(row) => {
-              if row.revision != 0L {
-                return Err(CustodyLost)
-              }
-              let payload = local_signing_installation_value(
-                read_local_installation_authenticated_payload(
-                  self.host,
-                  row.body,
-                ).map_err(_ => CustodyLost),
-              )
-              local_signing_installation_value(
-                read_local_signing_installation_record(
-                  self.host,
-                  self.file,
-                  payload,
-                ).map_err(_ => CustodyLost),
-              )
-            }
-            Err(@sqlite.NotFound) => {
-              if !capture || count >= 8 {
-                return Err(CustodyLost)
-              }
-              // Same existing settings reservation, before projection export/copy.
-              if !local_signing_installation_value(
-                  self.host.database
-                  .reserve_capacity_in_transaction(
-                    "client_local_settings",
-                    "installation:" + self.file.name,
-                    8192L,
-                    1L,
-                    65536L,
-                    8L,
-                  )
-                  .map_err(issue => Physical(issue)),
-                ) {
-                return Err(CustodyLost)
-              }
-              let projection = local_signing_installation_value(
-                self.host.session.source_root
-                .adopt_private_file_projection(private_key_file)
-                .map_err(_ => CustodyLost),
-              )
-              let original = local_signing_installation_value(
-                projection.export_original().map_err(_ => CustodyLost),
-              )
-              local_signing_installation_value(
-                self.host.require_distinct_signing_key_locked(
-                  self.file,
-                  original,
-                ),
-              )
-              let public_key = local_signing_installation_value(
-                self.prepare_public_key_original(),
-              )
-              let payload = local_signing_installation_value(
-                local_signing_installation_payload(self, original, public_key).map_err(_ => {
-                    Encoding
-                  },
-                ),
-              )
-              let packet = local_signing_installation_value(
-                local_installation_packet(self.host, payload).map_err(_ => {
-                  Encoding
-                }),
-              )
-              local_signing_installation_value(
-                self.require_current_account().map_err(_ => AuthorizationDenied),
-              )
-              local_signing_installation_value(
-                self.host.database
-                .insert(
-                  "client_local_installation_originals",
-                  self.file.name,
-                  packet,
+            let (count, revision) = local_signing_installation_value(
+              self.host
+              .installation_custody(operations~, scope_in_read~)
+              .map_err(_ => CustodyLost),
+            )
+            let original = match
+              read_client_journal_value(
+                database,
+                "client_local_installation_originals",
+                self.file.name,
+                reads,
+              ) {
+              Ok(row) => {
+                if row.revision != 0L {
+                  return Err(CustodyLost)
+                }
+                let payload = local_signing_installation_value(
+                  read_local_installation_authenticated_payload(
+                    self.host,
+                    row.body,
+                    reads~,
+                  ).map_err(_ => CustodyLost),
                 )
-                .map_err(issue => Physical(issue)),
-              )
-              |> ignore
-              local_signing_installation_value(
-                self.host.database
-                .compare_exchange(
-                  "client_local_installation_custody",
-                  "issued",
-                  revision,
-                  @utf8.encode((count + 1).to_string()),
+                local_signing_installation_value(
+                  read_local_signing_installation_record(
+                    self.host,
+                    self.file,
+                    payload,
+                    scope_in_read~,
+                  ).map_err(_ => CustodyLost),
                 )
-                .map_err(issue => Physical(issue)),
-              )
-              |> ignore
-              (original, Some(public_key))
+              }
+              Err(@sqlite.NotFound) => {
+                if !capture || count >= 8 {
+                  return Err(CustodyLost)
+                }
+                if operations.construction is OriginalConstruction(prepare) &&
+                  prepare(4096, 24, 2) is Err(_) {
+                  return Err(CapacityExceeded)
+                }
+                // Same existing settings reservation, before projection export/copy.
+                if !local_signing_installation_value(
+                    reserve_client_journal_capacity(
+                      database,
+                      "client_local_settings",
+                      "installation:" + self.file.name,
+                      8192L,
+                      1L,
+                      65536L,
+                      8L,
+                      operations,
+                    ).map_err(issue => Physical(issue)),
+                  ) {
+                  return Err(CustodyLost)
+                }
+                let projection = local_signing_installation_value(
+                  self.host.session.source_root
+                  .adopt_private_file_projection(private_key_file)
+                  .map_err(_ => CustodyLost),
+                )
+                let original = local_signing_installation_value(
+                  projection.export_original().map_err(_ => CustodyLost),
+                )
+                local_signing_installation_value(
+                  self.host.require_distinct_signing_key_locked(
+                    self.file,
+                    original,
+                    reads~,
+                    scope_in_read~,
+                  ),
+                )
+                let public_key = local_signing_installation_value(
+                  self.prepare_public_key_original(current),
+                )
+                let payload = local_signing_installation_value(
+                  local_signing_installation_payload(self, original, public_key).map_err(_ => {
+                      Encoding
+                    },
+                  ),
+                )
+                let packet = local_signing_installation_value(
+                  local_installation_packet(self.host, payload, reads~).map_err(_ => {
+                      Encoding
+                    },
+                  ),
+                )
+                local_signing_installation_value(
+                  current().map_err(_ => AuthorizationDenied),
+                )
+                local_signing_installation_value(
+                  insert_client_journal_value(
+                    database,
+                    "client_local_installation_originals",
+                    self.file.name,
+                    packet,
+                    operations,
+                  ).map_err(issue => Physical(issue)),
+                )
+                |> ignore
+                local_signing_installation_value(
+                  compare_exchange_client_journal_value(
+                    database,
+                    "client_local_installation_custody",
+                    "issued",
+                    revision,
+                    @utf8.encode((count + 1).to_string()),
+                    operations,
+                  ).map_err(issue => Physical(issue)),
+                )
+                |> ignore
+                (original, Some(public_key))
+              }
+              Err(issue) => return Err(Physical(issue))
             }
-            Err(issue) => return Err(Physical(issue))
+            let (projection, _) = original
+            local_signing_installation_value(
+              self.host.require_distinct_signing_key_locked(
+                self.file,
+                projection,
+                reads~,
+                scope_in_read~,
+              ),
+            )
+            local_signing_installation_value(
+              current().map_err(_ => AuthorizationDenied),
+            )
+            Ok(original)
+          } catch {
+            LocalInstallationJournalStop(issue) => Err(issue)
           }
-          let (projection, _) = original
-          local_signing_installation_value(
-            self.host.require_distinct_signing_key_locked(self.file, projection),
-          )
-          local_signing_installation_value(
-            self.require_current_account().map_err(_ => AuthorizationDenied),
-          )
-          Ok(original)
-        } catch {
-          LocalInstallationJournalStop(issue) => Err(issue)
-        }
-      })
+        },
+        reads=if in_original_open is Some(_) { reads } else { None },
+      )
       .map_err(issue => SigningJournal(issue)),
     )
     local_signing_original_value(
-      self.require_current_account().map_err(issue => SigningAccount(issue)),
+      current().map_err(issue => SigningAccount(issue)),
     )
     // A legacy authenticated projection remains valid historical custody, but
     // lacks this operational public identity. Never backfill or recapture it.
@@ -473,7 +534,7 @@ fn NativeLocalSigningAccountBinding::signing_key_original(
       }),
     )
     local_signing_original_value(
-      self.require_current_account().map_err(issue => SigningAccount(issue)),
+      current().map_err(issue => SigningAccount(issue)),
     )
     Ok({ account: self, projection, exported, generation_cid, public_key, })
   } catch {

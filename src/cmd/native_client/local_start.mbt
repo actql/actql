@@ -389,6 +389,9 @@ async fn local_submission_start(
     } else {
       Source
     }
+    let infer_materials : Ref[
+      @run_host.ClientLocalNodeInferFirstWriteMaterials?,
+    ] = Ref(None)
     let (accepted, record) = match
       capture.prepare_and_accept_original_local_run(
         policy_binding,
@@ -418,11 +421,13 @@ async fn local_submission_start(
             try {
               match model {
                 Some(model) =>
-                  business.prepare_model_run(
-                    model,
-                    request,
-                    issued.compiled,
-                    issued.definition,
+                  infer_materials.val = Some(
+                    business.prepare_model_run(
+                      model,
+                      request,
+                      issued.compiled,
+                      issued.definition,
+                    ),
                   )
                 None =>
                   match
@@ -454,6 +459,7 @@ async fn local_submission_start(
             local_compiled_run_failure(business, issue, ordinary_values=false)
           },
         },
+        infer_materials=() => infer_materials.val,
       ) {
       Ok(None) => return observe_original()
       Ok(Some(value)) => value

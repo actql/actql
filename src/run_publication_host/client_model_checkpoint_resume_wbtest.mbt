@@ -1,0 +1,342 @@
+///|
+test "Model resume reads input only for the selected original persisted approval" {
+  let (allowed, definition, effect) = checkpoint_binding_fixture()
+  let limits = @checkpoint.installed_checkpoint_wire_limits()
+  let artifact = @checkpoint.seal_checkpoint(
+    {
+      ..effect,
+      phase: @checkpoint.Preflight,
+      kind: @checkpoint.ModelInvocation,
+      requirements: [@checkpoint.InvocationScopeApproved],
+    },
+    limits,
+  ).unwrap()
+  let request = prepare_client_effect_request_identity(
+    allowed.compilation.owner,
+    "sha256:" + "a".repeat(64),
+    "model-resume-request",
+    source_free_caller_input_intent_cid(),
+  ).unwrap()
+  fn state(status) {
+    @checkpoint.admit_run_state_wire(
+      @checkpoint.issue_lifecycle_run_state(
+        "original-run",
+        status,
+        effect.created_at,
+        [],
+        limits,
+      ).unwrap(),
+      limits,
+    ).unwrap()
+  }
+  let checkpoint : ClientCheckpointJournalRecord = {
+    artifact,
+    declared_results: [],
+    unknown_effects: [],
+    updated_at: effect.created_at,
+    state: state(@publication.Resuming),
+    resolution_cid: None,
+    verified_wire: Some("fixture-persisted-answer"),
+    resume_intent_id: None,
+    resume_intent: None,
+    source_read_entered_generation: None,
+    settlement_only: false,
+    effect_ledger: [],
+    binding: {
+      authorization_context_cid: "sha256:" + "4".repeat(64),
+      environment_binding_cid: "sha256:" + "5".repeat(64),
+    },
+    effect_authorization: None,
+  }
+  let original : ClientClosedModelCheckpointOriginal = {
+    request,
+    checkpoint,
+    approval: None,
+    current: None,
+  }
+  let run_cid = @publication.publication_contract_identity(definition)
+  let reads = Ref(0)
+  let selected_original = Ref(false)
+  fn open(
+    original : ClientClosedModelCheckpointOriginal,
+    checkpoint_cid : String,
+    definition_cid : String,
+  ) -> Result[(@checkpoint.ModelInvocationGrant, Unit), String] {
+    original.read_approved_input(
+      checkpoint_cid,
+      definition_cid,
+      effect.created_at,
+      (selected, selected_limits) => {
+        selected_original.val = selected == artifact &&
+          selected_limits == limits
+        reads.val += 1
+        Err("saved input unavailable")
+      },
+      "foreign original",
+      _ => "invalid approval",
+    )
+  }
+  assert_true(
+    open(original, "sha256:" + "6".repeat(64), run_cid)
+    is Err("foreign original"),
+  )
+  assert_true(
+    open(original, artifact.checkpoint_cid, "sha256:" + "7".repeat(64))
+    is Err("foreign original"),
+  )
+  for
+    altered in [
+      { ..checkpoint, state: state(@publication.Cancelled), },
+      { ..checkpoint, verified_wire: None, },
+    ] {
+    assert_true(
+      open(
+        { ..original, checkpoint: altered, },
+        artifact.checkpoint_cid,
+        run_cid,
+      )
+      is Err("foreign original"),
+    )
+  }
+  assert_eq(reads.val, 0)
+  assert_true(
+    open(original, artifact.checkpoint_cid, run_cid)
+    is Err("saved input unavailable"),
+  )
+  assert_eq(reads.val, 1)
+  assert_true(selected_original.val)
+}
+
+///|
+test "a renewed Model claim crosses its original sixty-second lease without extending approval" {
+  let (allowed, definition, effect) = checkpoint_binding_fixture()
+  let limits = @checkpoint.installed_checkpoint_wire_limits()
+  let artifact = @checkpoint.seal_checkpoint(
+    {
+      ..effect,
+      phase: @checkpoint.Preflight,
+      kind: @checkpoint.ModelInvocation,
+      requirements: [@checkpoint.InvocationScopeApproved],
+    },
+    limits,
+  ).unwrap()
+  let request = prepare_client_effect_request_identity(
+    allowed.compilation.owner,
+    "sha256:" + "a".repeat(64),
+    "model-lease-request",
+    source_free_caller_input_intent_cid(),
+  ).unwrap()
+  let issued_at = effect.created_at
+  let start = @values.timestamp_epoch_milliseconds(issued_at).unwrap()
+  let approval_deadline = @values.epoch_milliseconds_timestamp(start + 75000L).unwrap()
+  let proof = "{\"approval_evidence\":{\"compatibility_approval\":{\"claim\":\"invocation_scope_approved\",\"expires_at\":\"" +
+    approval_deadline +
+    "\"},\"kind\":\"model_invocation\"},\"resolution\":{\"checkpoint_cid\":\"" +
+    artifact.checkpoint_cid +
+    "\",\"decision\":\"approved\",\"resolution_cid\":\"sha256:" +
+    "7".repeat(64) +
+    "\"},\"verified_reviewer_id\":\"reviewer\",\"version\":\"actql-verified-checkpoint-resolution/0.1\"}"
+  let proof_cid = "sha256:" + @sha.text_hex(proof).unwrap()
+  let proof = proof.replace(
+    old="\"verified_reviewer_id\"",
+    new="\"verified_resolution_cid\":\"" +
+      proof_cid +
+      "\",\"verified_reviewer_id\"",
+  )
+  let approval = @checkpoint.resumed_approval(proof, limits).unwrap()
+  let claim : @checkpoint.ResumeClaim = {
+    claimant: "original-model-host",
+    generation: 3L,
+  }
+  let lease : ClientModelResumeLease = {
+    claim,
+    intent_id: "sha256:" + "6".repeat(64),
+    lease_expires_ms: start + 60000L,
+    checkpoint_cid: artifact.checkpoint_cid,
+    scope_cid: artifact.checkpoint.required_artifact_cid,
+    resolution_cid: approval.resolution_cid,
+    verified_resolution_cid: proof_cid,
+    grant_expires_ms: start + 75000L,
+  }
+  let checkpoint : ClientCheckpointJournalRecord = {
+    artifact,
+    declared_results: [],
+    unknown_effects: [],
+    updated_at: issued_at,
+    state: @checkpoint.admit_run_state_wire(
+      @checkpoint.issue_lifecycle_run_state(
+        "original-run",
+        @publication.Resuming,
+        issued_at,
+        [],
+        limits,
+      ).unwrap(),
+      limits,
+    ).unwrap(),
+    resolution_cid: Some(approval.resolution_cid),
+    verified_wire: Some(proof),
+    resume_intent_id: Some(lease.intent_id),
+    resume_intent: Some({
+      state: @checkpoint.ResumeClaimed,
+      claimant: claim.claimant,
+      generation: claim.generation,
+      lease_expires_ms: lease.lease_expires_ms,
+    }),
+    source_read_entered_generation: None,
+    settlement_only: false,
+    effect_ledger: [],
+    binding: {
+      authorization_context_cid: "sha256:" + "4".repeat(64),
+      environment_binding_cid: "sha256:" + "5".repeat(64),
+    },
+    effect_authorization: None,
+  }
+  let run : ClientRunJournalEncoding = {
+    request,
+    definition,
+    dispatch_reserved: true,
+    physical_start_claimed: true,
+    cancellation_head: None,
+    publication_binding: None,
+    publication_policy_originals: None,
+    effect_material_originals: None,
+    task_materials_cid: None,
+    checkpoint: None,
+    debug_park: None,
+  }
+  let before = {
+    key: client_request_scope_cid(request),
+    revision: 5L,
+    body: client_run_journal_row_body(run).unwrap(),
+  }
+  let original : ClientClosedModelCheckpointOriginal = {
+    request,
+    checkpoint,
+    approval: Some(approval),
+    current: Some((before, (run, None, None))),
+  }
+  let fund = (_, _, _) => Ok(())
+  assert_true(
+    original.renew_resume(lease, start + 60000L, 60000L, fund)
+    is Err(InvalidOriginal),
+  )
+  let renewed = original
+    .renew_resume(lease, start + 20000L, 60000L, fund)
+    .unwrap()
+  let renew_guard = renewed.guards[0].row
+  assert_eq(
+    (renew_guard.key, renew_guard.revision, renew_guard.body),
+    (before.key, before.revision, before.body),
+  )
+  assert_eq(renewed.mutations[0].target.namespace_name, "client_runs")
+  let next = decode_client_run_journal_row(renewed.mutations[0].body).unwrap()
+  guard @json.parse(next.checkpoint.unwrap()) is Object(fields) &&
+    fields.get("checkpoint") is Some(String(checkpoint_wire)) &&
+    fields.get("verified_wire") is Some(String(verified_wire)) &&
+    fields.get("resume_intent") is Some(String(intent_wire)) else {
+    fail("renewed Run must retain its original Checkpoint and approval")
+  }
+  let intent = decode_client_checkpoint_resume_row(
+    intent_wire,
+    checkpoint.binding,
+  ).unwrap()
+  let updated = { ..checkpoint, resume_intent: Some(intent), }
+  assert_eq(checkpoint_wire, artifact.wire)
+  assert_eq(verified_wire, proof)
+  assert_eq(updated.resume_intent.unwrap().lease_expires_ms, start + 80000L)
+  assert_eq(
+    updated.recoverable_model_resume(),
+    Some(
+      (@publication.publication_contract_identity(definition), start + 80000L),
+    ),
+  )
+  assert_false(
+    lease.matches_current_claim(
+      checkpoint,
+      approval,
+      lease.scope_cid,
+      start + 61000L,
+    ),
+  )
+  assert_true(
+    lease.matches_current_claim(
+      updated,
+      approval,
+      lease.scope_cid,
+      start + 61000L,
+    ),
+  )
+  assert_false(
+    lease.matches_current_claim(
+      updated,
+      approval,
+      lease.scope_cid,
+      start + 75000L,
+    ),
+  )
+  assert_true(lease.matches_resume_fence(updated, approval, start + 75000L))
+  assert_false(
+    { ..lease, claim: { ..claim, generation: 2L, }, }.matches_resume_fence(
+      updated,
+      approval,
+      start + 61000L,
+    ),
+  )
+
+  let during_original_io = @values.epoch_milliseconds_timestamp(start + 61000L).unwrap()
+  let recovered = { ..original, checkpoint: updated, }
+  let read : (String, String) -> Result[ClientJournalPhysicalRow?, Unit] = (
+    _,
+    _,
+  ) => Ok(None)
+  assert_true(
+    recovered.prepare_resume_stop_observation(
+      lease,
+      during_original_io,
+      false,
+      read,
+      (),
+      fund,
+      evidence=RecoveredWithoutStopAcknowledgement,
+    )
+    is Ok(None),
+  )
+  let (stopped, wire) = recovered
+    .prepare_resume_stop_observation(
+      lease,
+      during_original_io,
+      true,
+      read,
+      (),
+      fund,
+      evidence=RecoveredWithoutStopAcknowledgement,
+    )
+    .unwrap()
+    .unwrap()
+  let stop_guard = stopped.guards[0].row
+  assert_eq(
+    (stop_guard.key, stop_guard.revision, stop_guard.body),
+    (before.key, before.revision, before.body),
+  )
+  let stopped_run = decode_client_run_journal_row(stopped.mutations[0].body).unwrap()
+  guard @json.parse(stopped_run.checkpoint.unwrap()) is Object(fields) &&
+    fields.get("state") is Some(String(stored_wire)) &&
+    fields.get("resume_intent") is Some(String(stopped_intent_wire)) else {
+    fail("the stop outcome must come from the exact Run successor")
+  }
+  assert_eq(stored_wire, wire)
+  let (stopped_intent, _) = decode_client_checkpoint_resume_row_for_state(
+    stopped_intent_wire,
+    checkpoint.binding,
+    true,
+  ).unwrap()
+  assert_true(stopped_intent.state is @checkpoint.ResumeCompleted)
+  assert_eq(stopped_intent.generation, claim.generation)
+  let state = @checkpoint.admit_run_state_wire(wire, limits).unwrap()
+  assert_eq(state.run_id, "original-run")
+  assert_true(state.status is @publication.NeedsReconciliation)
+  assert_true(
+    { ..updated, state, resume_intent: Some(stopped_intent), }.recoverable_model_resume()
+    is None,
+  )
+}

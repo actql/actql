@@ -374,7 +374,7 @@ fn NativeClientRunJournal::read_effect_row_response(
 pub(all) enum NativeClientEffectHttpObservation[Cause] {
   EffectHttpResponseSaved
   EffectHttpProvenUnsent(Cause)
-  EffectHttpUncertain(@connector_http.HttpBodyReadIssue[Cause])
+  EffectHttpUncertain(@connector_io.HttpBodyReadIssue[Cause])
 }
 
 ///|

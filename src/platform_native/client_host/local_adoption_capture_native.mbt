@@ -78,6 +78,7 @@ struct NativeLocalAdoptionCapture {
   input : NativeLocalExistingAdoptionInput
   model_configurations : Array[NativeLocalModelConfigurationSelection]?
   effect_http : NativeLocalHttpEffectFiles?
+  model_authorization : NativeLocalModelAuthorizationOriginal?
   crypto : @crypto.Library
   root_opening : NativeLocalAdoptionRootOpening
   existing_only : Bool
@@ -103,6 +104,7 @@ fn prepare_local_existing_adoption_capture(
   existing_only~ : Bool = true,
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
   effect_http~ : NativeLocalHttpEffectFiles? = None,
+  model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
   // Reuse the existing configuration limit before copying caller-owned DATA.
@@ -111,6 +113,7 @@ fn prepare_local_existing_adoption_capture(
       input.configuration_files,
       model_configurations,
       effect_http~,
+      model_authorization~,
     ) {
     return Err(ConfigurationLimit)
   }
@@ -142,6 +145,7 @@ fn prepare_local_existing_adoption_capture(
     input: snapshot,
     model_configurations: model_configurations.map(models => models.copy()),
     effect_http,
+    model_authorization,
     crypto,
     root_opening,
     existing_only,
@@ -173,6 +177,7 @@ pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(
   root_primitives? : @filesystem.LocalRootPrimitives,
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
   effect_http~ : NativeLocalHttpEffectFiles? = None,
+  model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
   prepare_local_existing_adoption_capture(
@@ -181,6 +186,7 @@ pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(
     CurrentOriginalReadRoots(diagnostic_ceiling, root_primitives),
     model_configurations~,
     effect_http~,
+    model_authorization~,
     construction~,
   )
 }
@@ -196,6 +202,7 @@ pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(
   root_primitives? : @filesystem.LocalRootPrimitives,
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
   effect_http~ : NativeLocalHttpEffectFiles? = None,
+  model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
   prepare_local_existing_adoption_capture(
@@ -204,6 +211,7 @@ pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(
     CurrentOriginalReadRoots(diagnostic_ceiling, root_primitives),
     model_configurations~,
     effect_http~,
+    model_authorization~,
     construction~,
     existing_only=false,
   )
@@ -269,6 +277,7 @@ pub fn NativeLocalAdoptionCapture::open(
         configuration_files=self.input.configuration_files,
         model_configurations=self.model_configurations,
         effect_http=self.effect_http,
+        model_authorization=self.model_authorization,
         managed_root_path=self.input.managed_root_path,
         existing_only=self.existing_only,
         custody=Some(self.original),
@@ -366,6 +375,7 @@ pub fn NativeLocalAdoptionCapture::capture_journal_with_original_resources(
   max_snapshot_bytes : Int64,
   max_retained_intent_bytes~ : Int64 = 67108864L,
   metadata_retained~ : Int64 = 0L,
+  signing_installations~ : Array[NativeLocalSigningInstallationSelection] = [],
 ) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
   self.capture_original_journal_resources(
     host,
@@ -378,6 +388,7 @@ pub fn NativeLocalAdoptionCapture::capture_journal_with_original_resources(
     None,
     max_retained_intent_bytes~,
     metadata_retained~,
+    signing_installations~,
   )
 }
 
@@ -395,6 +406,7 @@ pub fn NativeLocalAdoptionCapture::capture_command_journal_with_original_resourc
   max_snapshot_bytes : Int64,
   max_retained_intent_bytes~ : Int64 = 67108864L,
   metadata_retained~ : Int64 = 0L,
+  signing_installations~ : Array[NativeLocalSigningInstallationSelection] = [],
 ) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
   self.capture_original_journal_resources(
     host,
@@ -407,6 +419,7 @@ pub fn NativeLocalAdoptionCapture::capture_command_journal_with_original_resourc
     None,
     max_retained_intent_bytes~,
     metadata_retained~,
+    signing_installations~,
   )
 }
 
@@ -426,6 +439,7 @@ fn NativeLocalAdoptionCapture::capture_original_journal_resources(
   )?,
   max_retained_intent_bytes~ : Int64 = 67108864L,
   metadata_retained~ : Int64 = 0L,
+  signing_installations~ : Array[NativeLocalSigningInstallationSelection] = [],
 ) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
   let session = match self.journal_capture_session() {
     Err(issue) => return Err(issue)
@@ -443,7 +457,12 @@ fn NativeLocalAdoptionCapture::capture_original_journal_resources(
     max_retained_intent_bytes~,
     metadata_retained~,
   )
-  let journal = { ..prepared, command_preparation_journal, initial_signing, }
+  let journal = {
+    ..prepared,
+    command_preparation_journal,
+    initial_signing,
+    signing_installations,
+  }
   self.journal = Some(journal)
   Ok(journal)
 }
@@ -494,6 +513,7 @@ pub fn NativeLocalAdoptionCapture::capture_initial_command_journal_with_original
   max_snapshot_bytes : Int64,
   max_retained_intent_bytes~ : Int64 = 67108864L,
   metadata_retained~ : Int64 = 0L,
+  signing_installations~ : Array[NativeLocalSigningInstallationSelection] = [],
 ) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
   self.capture_original_journal_resources(
     host,
@@ -506,6 +526,7 @@ pub fn NativeLocalAdoptionCapture::capture_initial_command_journal_with_original
     Some((material, policy)),
     max_retained_intent_bytes~,
     metadata_retained~,
+    signing_installations~,
   )
 }
 

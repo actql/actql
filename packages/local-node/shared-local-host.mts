@@ -6,9 +6,11 @@ import {resolve} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {ClientError} from '@actql/sdk';
 import {connectInProcess} from '@actql/sdk/host-port';
+import type {WireResolveItem} from '@actql/client-wire';
 
 type DuckDB = typeof import('../../adapters/connectors/duckdb/node/native-runtime.mjs');
 type DuckDBHost = Awaited<ReturnType<DuckDB['loadDuckDBNativeRuntime']>>['host'];
+type ModelHttp = typeof import('../../adapters/host-node/original-model-http-transport.mjs');
 
 type Options = Parameters<typeof import('./index.d.ts').connect>[0];
 type MoonResult<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
@@ -16,6 +18,7 @@ type HostPort = {
   clientAdmitInstalledLocalOptions(options: unknown): MoonResult<unknown, Readonly<{_0: string; _1: string}>>;
   clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
     profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown): MoonResult<unknown>;
+  clientInstallLocalModelHttp(host: unknown, prepare: ModelHttp['prepareInstalledModelHttp']): boolean;
   clientCloseInstalledLocalRuntime(host: unknown): MoonResult<unknown>;
   clientAcquireInstalledLocalSdk(host: unknown, ownsRuntime: boolean): MoonResult<unknown>;
   clientSealInstalledLocalSdk(lease: unknown): void;
@@ -29,6 +32,11 @@ type HostPort = {
   clientInstalledLocalStatus(lease: unknown, request: string, now: number): MoonResult<string>;
   clientInstalledLocalInspect(lease: unknown, request: string): MoonResult<string, string>;
   clientInstalledLocalRunPlan(lease: unknown, request: string): MoonResult<string, string>;
+  clientLookupInstalledLocalCheckpoint(lease: unknown, checkpointId: string, now: number): MoonResult<string>;
+  clientInstalledLocalResolve(lease: unknown, items: readonly WireResolveItem[], now: () => number,
+    yieldTurn: () => Promise<boolean>): MoonResult<string, string>;
+  clientInstalledLocalReconcile(lease: unknown, request: string, now: () => number,
+    yieldTurn: () => Promise<boolean>): Promise<MoonResult<string>>;
   clientInstalledLocalWait(lease: unknown, request: string, now: () => number, stopped: () => string,
     delay: (milliseconds: number) => Promise<boolean>): Promise<MoonResult<string, string>>;
   clientInstalledLocalDeliveryAttempt(lease: unknown, request: string, now: number): MoonResult<string>;
@@ -56,6 +64,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
   const disk = new URL('./_build/js/release/build/platform_node/local_filesystem/local_filesystem.js',
     import.meta.url);
   const frames = new URL('./adapters/host-node/in-process-result.mjs', import.meta.url);
+  const modelHttp = new URL('./adapters/host-node/original-model-http-transport.mjs', import.meta.url);
   const duckdb = new URL('./adapters/connectors/duckdb/node/native-runtime.mjs', import.meta.url);
   const {instantiate}: {instantiate: (inputs: {hashSeed: number}) => HostPort} = await import(core.href);
   const host = instantiate({hashSeed: randomBytes(4).readInt32LE()});
@@ -72,6 +81,13 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
   const original = requireHostReply(host.clientOpenInstalledLocalSdk(fileURLToPath(runtime).replace(/\/$/u, ''),
     artifact, directory, homedir(), selected._0, io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeLocalJournal),
     'LocalHostOpeningUnavailable');
+  if (!host.clientInstallLocalModelHttp(original, async (...args) => {
+    const transport: ModelHttp = await import(modelHttp.href);
+    return transport.prepareInstalledModelHttp(...args);
+  })) {
+    requireHostReply(host.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
+    throw new ClientError('LocalHostOpeningUnavailable');
+  }
   const {mode, runtime: executionRuntime, durability, consentRefs} = options;
   const connectionOptions = {mode, owner: 'local' as const, runtime: executionRuntime, durability, consentRefs};
   function closeHost() {
@@ -82,6 +98,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
     if (options.length !== 0) throw new ClientError('InvalidConnectionOptions');
     const lease = requireHostReply(host.clientAcquireInstalledLocalSdk(original, ownedByClient), 'ClientConnectionDenied');
     const lifetime = new AbortController();
+    const yieldTurn = () => sleep(0, true, {signal: lifetime.signal}).catch(() => false);
     let maxRowBytes: number;
     const port: Parameters<typeof connectInProcess>[1] = {
       async perform(operation, request, signal) {
@@ -133,6 +150,22 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
             host.clientInstalledLocalRunPlan(lease, wire);
           if (reply.$tag === 0) throw new ClientError(reply._0);
           return JSON.parse(reply._0);
+        }
+        if (operation === 'checkpoints' && 'checkpointId' in request && request.checkpointId !== undefined) {
+          signal?.throwIfAborted();
+          const reply = host.clientLookupInstalledLocalCheckpoint(lease, request.checkpointId, Date.now());
+          return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
+        }
+        if (operation === 'resolve' && 'items' in request) {
+          signal?.throwIfAborted();
+          const reply = host.clientInstalledLocalResolve(lease, request.items, Date.now, yieldTurn);
+          if (reply.$tag === 0) throw new ClientError(reply._0);
+          return JSON.parse(reply._0);
+        }
+        if (operation === 'reconcile') {
+          signal?.throwIfAborted();
+          const reply = await host.clientInstalledLocalReconcile(lease, JSON.stringify(request), Date.now, yieldTurn);
+          return JSON.parse(requireHostReply(reply, 'RunStateObservationUnavailable'));
         }
         if (operation === 'wait') {
           const pending = signal === undefined ? lifetime.signal : AbortSignal.any([signal, lifetime.signal]);

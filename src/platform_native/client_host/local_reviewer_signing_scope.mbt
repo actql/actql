@@ -120,7 +120,7 @@ fn NativeLocalReviewerProofMaterials::prepare_signing_scope_with_original_subjec
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  let (invocation, unit) = match subject.original_subject_after_current() {
+  let signing_subject = match subject.original_subject_after_current() {
     Err(_) => return Err(ProofUnavailable)
     Ok(value) => value
   }
@@ -151,9 +151,8 @@ fn NativeLocalReviewerProofMaterials::prepare_signing_scope_with_original_subjec
     request_cid: request,
     request_scope_cid: logical_scope,
     run_definition_cid: self.reviewer.original.run_definition_cid,
-    run_invocation_cid: invocation,
     submission_scope_cid: submission,
-    unit_definition_cid: unit,
+    subject: signing_subject,
     purpose: @credential.ReviewerProof,
   }
   // Every field was derived from these SAME current originals; there is no
@@ -165,8 +164,7 @@ fn NativeLocalReviewerProofMaterials::prepare_signing_scope_with_original_subjec
     Ok(_) => ()
   }
   match subject.original_subject_after_current() {
-    Ok((after_invocation, after_unit)) if after_invocation == invocation &&
-      after_unit == unit => Ok((scope, subject))
+    Ok(confirmed) if confirmed == signing_subject => Ok((scope, subject))
     Ok(_) | Err(_) => Err(ProofUnavailable)
   }
 }

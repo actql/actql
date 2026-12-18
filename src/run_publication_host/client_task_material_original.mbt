@@ -306,6 +306,32 @@ pub fn client_task_material_read_keys(key : String) -> Array[String] {
 }
 
 ///|
+/// Check the original Run's material slots before either Local backend writes
+/// the initial Run. The final slot proves absence and holds no chunk.
+pub fn[E] check_client_first_task_material_slots(
+  run_key : String,
+  rows : ArrayView[(String, Bytes)],
+  absent : (String, String) -> Result[Bool, E],
+  custody_lost : E,
+) -> Result[Unit, ClientRunJournalAppendIssue[E]] {
+  let keys = client_task_material_read_keys(run_key)
+  if rows.is_empty() || rows.length() >= keys.length() {
+    return Err(ForeignRun)
+  }
+  for index, key in keys {
+    if index < rows.length() && rows[index].0 != key {
+      return Err(ForeignRun)
+    }
+    match absent("client_task_run_materials", key) {
+      Ok(true) => ()
+      Ok(false) => return Err(Observation(custody_lost))
+      Err(issue) => return Err(Observation(issue))
+    }
+  }
+  Ok(())
+}
+
+///|
 // Admit the exact key, revision and body in ordinal order, including when
 // the physical supplier fetched the requested rows together.
 fn[Plan, E] read_task_material_original_slots(

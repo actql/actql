@@ -23,7 +23,7 @@ import {
   "actql/actql/physical_operations/file_seal",
 }
 
-#cfg(target="native")
+#cfg(any(target="native", target="js"))
 import {
   "actql/actql/physical_operations/file_reclamation",
 }
@@ -52,8 +52,10 @@ options(
     "managed_advisory_lock_js.mbt": [ "js" ],
     "managed_observation_js.mbt": [ "js" ],
     "managed_writer_js.mbt": [ "js" ],
+    "file_reclamation.mbt": [ "native", "js" ],
     "file_reclamation_native.mbt": [ "native" ],
     "file_reclamation_native_wbtest.mbt": [ "native" ],
+    "file_reclamation_js_wbtest.mbt": [ "js" ],
     "writer_cleanup_native.mbt": [ "native" ],
     "ordinary_file_native.mbt": [ "native" ],
     "ordinary_file_unsupported.mbt": [ "not", "native" ],

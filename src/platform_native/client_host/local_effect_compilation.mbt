@@ -153,3 +153,56 @@ pub fn compile_native_local_effect(
   }
   Ok({ request, allowed, definition, issued, model_compiled, })
 }
+
+///|
+pub(all) enum NativeLocalEffectModelDemandIssue {
+  PublicationCapacity
+  ExecutionCapacity
+  Managed
+}
+
+///|
+/// Reserve the Model and its remaining Effect tasks from the selected bounds.
+pub fn prepare_native_local_effect_model_demand(
+  prepared : @host.PreparedClientEffectComputation,
+  compiled : @host.ClientCompiledRun,
+  effect : @host.ClientEffectCompilation,
+  definition : @publication.PublicationContract,
+  graph : @host.ClientInferPlanGraph,
+  limits : @infer.Limits,
+) -> Result[
+  @local.ClientInstalledEffectModelDemand,
+  NativeLocalEffectModelDemandIssue,
+] {
+  let retained = limits.mapping.logical.max_live_value_bytes
+  let execution = limits.identity.wire.max_bytes.to_int64()
+  guard native_client_effect_model_publication_capacity(limits)
+    is Some(publication) else {
+    return Err(PublicationCapacity)
+  }
+  guard @local.retained_effect_local_tasks_control_capacity(
+      @strategy.checked_effect_computation_graph(
+        @host.prepared_client_effect_computation_graph(prepared),
+      ),
+    )
+    is Some(suffix) &&
+    @execution.add_execution_capacity(publication, suffix) is Some(combined) else {
+    return Err(ExecutionCapacity)
+  }
+  @local.prepare_installed_effect_model_demand(
+    prepared,
+    compiled,
+    effect,
+    definition,
+    graph.occurrence,
+    graph,
+    limits.model.ledger,
+    retained,
+    execution,
+    limits.input.rows.operation_entries,
+    limits.input.rows.retained_entries,
+    limits.input.rows.metadata_entries,
+    bootstrap=Some((retained, execution)),
+    publication=Some(combined),
+  ).map_err(_ => Managed)
+}

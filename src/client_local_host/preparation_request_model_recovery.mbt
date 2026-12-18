@@ -176,7 +176,7 @@ pub fn[I] request_model_recovery_ledger(
 
 ///|
 /// Bind the journal-restored compiler's complete Model set to the original
-/// recovery Request census. No module, compiler, ledger or Run is recreated.
+/// recovery Request census. No recovered_module, compiler, ledger or Run is recreated.
 /// The caller retains the complete returned Scope array before any callback.
 pub fn[I] prepare_request_model_recovery_read_scopes(
   owner : ClientRequestPreparation[I],
@@ -359,6 +359,217 @@ pub fn[I] prepare_request_model_recovery_read_scopes(
     owner.program_domain_quote = None
   }
   result
+}
+
+///|
+/// Transfer the recovered source-free Plan to the existing managed scheduler.
+/// The restored Program, scopes and recovered_module must share this original Request's
+/// capacity and Ledger. No Source or Model is executed during this transfer.
+pub fn[I] prepare_request_recovered_model_managed_run(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  request : @publication_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  materials : @publication_host.ClientTaskRunMaterials,
+  compiled : @publication_host.ClientCompiledRun,
+  contracts : ClientInstalledSequenceContracts,
+  scopes : Array[@publication_host.ClientModelReadScope],
+  installed_providers : Int32,
+  provider_factory : (@execution.ExecutionCapacity) -> Array[
+    @local.ManagedProvider,
+  ],
+  component_factory : (
+    Int32,
+    @execution.ExecutionCapacity,
+    @execution.GeneratedSequence,
+    @execution.GeneratedSequence?,
+  ) -> @local.ManagedProvider,
+) -> (ClientInstalledManagedRun, ClientLocalRequirements) raise ClientRequestProgramPlanIssue {
+  let prepared = materials.prepared
+  let compilation = materials.compilation
+  let graphs = compilation.infers
+  let dag = @publication_host.prepared_client_graph(prepared)
+  guard owner.phase == ModelRecovery &&
+    owner.input is Some(original_input) &&
+    physical_equal(original_input, input) &&
+    owner.program_domain_compilation_inputs
+    is Some(RequestModelRecovery(original_request, original_definition)) &&
+    physical_equal(original_request, request) &&
+    physical_equal(original_definition, definition) &&
+    owner.program_authoring is Some(authoring) &&
+    physical_equal(authoring.original, prepared) &&
+    authoring.result is Some(Ok(_)) &&
+    owner.program_capacity is None &&
+    owner.effect_capacity is None &&
+    owner.program_source_free is None &&
+    @strategy.graph_captured_prefix(dag) == 0 &&
+    @strategy.graph_source_free_inputs_complete(dag) &&
+    graphs.length() > 0 &&
+    scopes.length() == graphs.length() &&
+    @publication_host.client_compiled_run_matches_tasks(
+      compiled, prepared, compilation,
+    ) &&
+    @publication_host.check_client_compiled_run_definition(compiled, definition)
+    is Ok(_) else {
+    raise Preparation(ForeignOriginal)
+  }
+  let inventory = match
+    @resources.preparation_capacity_inventory_original(owner.capacity, input) {
+    Err(issue) => raise Preparation(Capacity(issue))
+    Ok(value) => value
+  }
+  let matching_scopes = if scopes.length() == 1 {
+    @publication_host.client_model_read_scope_original_inventory(
+      scopes[0],
+      owner.ledger,
+      inventory,
+    ) &&
+    @publication_host.client_model_read_scope_live(
+      scopes[0],
+      compiled,
+      definition,
+      graphs[0],
+    )
+  } else {
+    @publication_host.client_model_read_scopes_match_originals(
+      scopes,
+      compiled,
+      definition,
+      owner.ledger,
+      inventory,
+    )
+  }
+  guard matching_scopes else { raise Preparation(ForeignOriginal) }
+  // Each recovered prefix and suffix uses the original lowering and a copy
+  // of its working construction envelope. Price the saved material, not a
+  // synthetic input or a second reservation.
+  let mut sequences = 1L
+  for graph in graphs {
+    guard graph.serialization is None else { raise Installed(Unsupported) }
+    sequences += model_component_sequence_count(graph)
+  }
+  let tasks = @strategy.graph_task_count(dag)
+  guard request_model_provider_count(installed_providers, graphs.length())
+    is Some(provider_count) &&
+    sequences <= 2147483647L &&
+    request_model_module_container_bytes(
+      tasks,
+      0,
+      provider_count,
+      input_segments=(sequences - 1L).to_int(),
+      model_components=graphs.length(),
+    )
+    is Some(containers) &&
+    @execution.checked_preparation_add_product(
+      0L,
+      materials.retained_input.materials_wire.length().to_int64() * 3L,
+      sequences,
+    )
+    is Some(units) &&
+    request_model_recovery_capacity(units, 0) is Some(layout) &&
+    @execution.checked_preparation_add_product(
+      containers,
+      @execution.execution_capacity_retained_bytes(layout),
+      1L,
+    )
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(
+      containers,
+      @execution.execution_capacity_execution_bytes(layout),
+      1L,
+    )
+    is Some(execution) else {
+    raise Preparation(Policy)
+  }
+  let capacity = owner.capacity
+  let (base_r, base_e) = match
+    @resources.preparation_capacity_working_extents(capacity, input) {
+    Err(issue) => raise Preparation(Capacity(issue))
+    Ok(extents) => extents
+  }
+  guard @execution.checked_preparation_add_product(base_r, retained, 1L)
+    is Some(total_r) &&
+    @execution.checked_preparation_add_product(base_e, execution, 1L)
+    is Some(total_e) else {
+    raise Preparation(Policy)
+  }
+  owner.phase = Selecting
+  defer (if owner.phase == Selecting { owner.phase = ProgramBodyFailed })
+  let current_original = () => {
+    owner.phase == Selecting &&
+    owner.input is Some(original) &&
+    physical_equal(original, input) &&
+    physical_equal(owner.capacity, capacity) &&
+    owner.program_source_free is None
+  }
+  match
+    @resources.reserve_working_preparation_phase(
+      capacity, input, total_r, total_e,
+    ) {
+    Err(issue) => raise Preparation(Capacity(issue))
+    Ok(_) => ()
+  }
+  guard current_original() else { raise Preparation(ForeignOriginal) }
+  let components = Array(capacity=graphs.length())
+  for graph in graphs {
+    components.push(
+      lower_request_model_component(prepared, request, graph, contracts, None),
+    )
+  }
+  let recovered_module = match
+    prepare_installed_mock_model_source_free_with_contracts(
+      prepared,
+      compilation,
+      contracts,
+      contracts.original.values_body,
+      contracts.original.fragment_body,
+      contracts.original.ordered_body,
+      retained_output=true,
+      provider_factory=extent => {
+        let providers = provider_factory(extent)
+        for index, component in components {
+          providers.push(
+            component_factory(index, extent, component.0, component.1),
+          )
+        }
+        providers
+      },
+    ) {
+    Err(issue) => raise Installed(issue)
+    Ok(value) => value
+  }
+  guard recovered_module.model_local_requirements(prepared)
+    is Some(requirements) else {
+    raise Installed(Unsupported)
+  }
+  guard current_original() else { raise Preparation(ForeignOriginal) }
+  let continued = match
+    @resources.continue_preparation_capacity(capacity, input) {
+    Err(issue) => raise Preparation(Capacity(issue))
+    Ok(value) => value
+  }
+  owner.program_capacity = Some(continued)
+  owner.compiled_program = Some(prepared)
+  owner.program_source_free = Some(recovered_module)
+  owner.phase = ProgramPlanReserved
+  match
+    complete_request_program_preparation_owned(owner, input, recovered_module) {
+    Err(issue) => raise Preparation(issue)
+    Ok(_) => ()
+  }
+  match
+    adopt_request_model_managed_work(
+      owner,
+      input,
+      continued,
+      prepared,
+      request,
+      Some(recovered_module),
+      None,
+    ) {
+    Err(issue) => raise Installed(issue)
+    Ok(work) => (work, requirements)
+  }
 }
 
 ///|
@@ -680,6 +891,110 @@ pub suberror ClientRequestModelRecoveryMaterialsIssue {
   Authoring(ClientRequestAuthoringIssue)
   Materials(@publication_host.ClientTaskRunMaterialsIssue)
   Compilation(@publication_host.ClientCompiledRunIssue)
+}
+
+///|
+/// Existing installed limits for Model recovery on either backend. The
+/// original Request still reserves its measured body and compiler work.
+pub fn client_installed_model_recovery_materials_limits() -> @publication_host.ClientValuesRunMaterialsLimits {
+  {
+    preparation: @publication_host.client_standard_program_preparation_limits(),
+    sequence: @publication_host.client_standard_values_sequence_limits(),
+    max_sequence_steps: 1000,
+    max_sequence_work: 10000,
+    max_evidence_bytes: 1000000,
+    max_evidence_nodes: 100000,
+    max_evidence_depth: 100,
+  }
+}
+
+///|
+/// Quote the same retained material, policy and Run wire for every installed
+/// backend. The caller supplies the reservation on the original Request.
+pub fn[T] reserve_client_model_recovery_original_bodies(
+  material : () -> String,
+  policy : () -> String,
+  definition : () -> String,
+  reserve : (Int32, (Int32) -> String, Int32) -> T,
+) -> T {
+  reserve(
+    3,
+    index => {
+      match index {
+        0 => material()
+        1 => policy()
+        _ => definition()
+      }
+    },
+    4,
+  )
+}
+
+///|
+/// Restore an ordinary Model's compiler, authoring and policy from the same
+/// retained Run. No current Program, Source or external call participates.
+pub fn[I] prepare_installed_saved_model_recovery(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  request : @publication_host.ClientRequestIdentity,
+  definition_cid : String,
+  original : @publication_host.ClientModelResumePreparationOriginal,
+  expressions : @context.ExpressionProfiles,
+  operations : @context.PureOperationProfiles,
+  manifests : @publication_host.ClientCompilationManifests,
+) -> (
+  @publication_host.ClientTaskRunMaterials,
+  @publication_host.ClientAuthoringContextPreparation,
+  @publication_host.ClientCompiledRun,
+) raise ClientRequestModelRecoveryMaterialsIssue {
+  let definition = original.definition
+  guard original.effect is None &&
+    @publication.publication_contract_identity(definition) == definition_cid else {
+    raise Preparation(ForeignOriginal)
+  }
+  let policy = original.result_policy
+  let policy_wire = @publication.captured_effect_dependency_body_json(policy)
+  match
+    reserve_client_model_recovery_original_bodies(
+      () => original.materials_wire,
+      () => policy_wire,
+      () => @publication.publication_contract_json(definition),
+      (count, at, containers) => {
+        reserve_request_model_recovery_materials(
+          owner, input, request, definition, count, at, containers,
+        )
+      },
+    ) {
+    Ok(_) => ()
+    Err(issue) => raise Preparation(issue)
+  }
+  let (materials, authoring) = admit_request_model_recovery_materials(
+    owner,
+    input,
+    request,
+    definition,
+    original.materials_wire,
+    expressions,
+    operations,
+    manifests,
+    client_installed_model_recovery_materials_limits(),
+  )
+  let compiled = match
+    @publication_host.client_task_run_materials_compiled_original(materials).bind(compiled => {
+        @publication_host.with_client_infer_result_policy(
+          compiled,
+          @publication.captured_effect_dependency_body_cid(policy),
+          policy_wire,
+          65536,
+          8192,
+          64,
+        )
+      },
+    ) {
+    Ok(value) => value
+    Err(issue) => raise Compilation(issue)
+  }
+  (materials, authoring, compiled)
 }
 
 ///|

@@ -1,0 +1,509 @@
+///|
+/// Authenticated response leaves and the original retained capture. The
+/// borrower returns the Store and Journal before offering them to Core.
+priv struct NativeRecordedModelResponse {
+  slot : Int32
+  capture : @publication.RunEvidenceValue
+  proof : @model.ModelAttemptRecords
+  bundle : @publication.ModelCaptureBundleRead?
+  attachment : @publication.RunEvidenceValue?
+}
+
+///|
+/// Restore one settled call into the same original prepared Model scope.
+/// The physical reads return before Core replaces the slot; no Entry is made
+/// and the provider is never called by this operation.
+fn NativeClaimedModelResume::restore_recorded_model_response(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  store : @publication_store.Store,
+  namespace_id : String,
+  prepared : @model.ModelPreparedCallSet,
+  slot : Int32,
+  clock : () -> String,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  guard self.matches_prepared_response_scope(prepared) else {
+    return Err(ForeignOriginal)
+  }
+  let mut held = None
+  let returned = self.with_recorded_model_run(
+    capture,
+    principal,
+    connection,
+    clock,
+    (record, queries, current, at) => {
+      capture
+      .read_resumed_model_response_locked(
+        self, record, store, namespace_id, slot, at, queries, current,
+      )
+      .map(response => held = Some(response))
+    },
+  )
+  match (returned, held) {
+    (Ok(_), Some(response)) =>
+      response.restore(prepared).map_err(issue => Capture(issue))
+    (Err(issue), response) => {
+      if response is Some(response) {
+        response.release()
+      }
+      Err(Original(issue))
+    }
+    _ => Err(ForeignOriginal)
+  }
+}
+
+///|
+/// Restore an entered attempt without a response into a prepared call set.
+/// The Entry must still be present, and no settlement may have appeared since
+/// the approved inventory. This operation cannot grant a fresh send.
+fn NativeClaimedModelResume::restore_pending_model_attempt(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  prepared : @model.ModelPreparedCallSet,
+  slot : Int32,
+  clock : () -> String,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  let slots = self.original.inventory.slots
+  let scope = self.original.input.scope
+  guard self.matches_prepared_response_scope(prepared) &&
+    slot >= 0 &&
+    slot < slots.length() &&
+    slots[slot] is Pending(recorded) &&
+    @publication.model_invocation_scope_slot(scope, slot)
+    is Some((expected_call, _, _)) else {
+    return Err(ForeignOriginal)
+  }
+  let attempt_cid = recorded.cid
+  let scope_cid = @publication.model_invocation_scope_cid(scope)
+  self
+  .with_recorded_model_run(capture, principal, connection, clock, (
+    record,
+    queries,
+    current,
+    _,
+  ) => {
+    let maximum = capture.max_snapshot_bytes
+    let reads = queries.operation_access().reads
+    match
+      queries.physical_header(
+        @host.ReadKey({
+          namespace_name: "client_model_call_settlements",
+          key: attempt_cid,
+        }),
+      ) {
+      Ok(None) => ()
+      Ok(Some(_)) => return Err(CustodyLost)
+      Err(issue) => return Err(Physical(issue))
+    }
+    read_native_saved_model_row(
+      reads, "client_model_call_originals", attempt_cid, maximum,
+    ).bind(body => {
+      read_native_saved_model_entry(
+        record,
+        reads,
+        body,
+        attempt_cid,
+        scope_cid,
+        slot,
+        true,
+        None,
+        resumed_scope=Some(scope),
+        identity_original=Some(recorded.has_ordinal),
+      ).bind(original => {
+        let (call, attempt, authority) = original
+        guard current() &&
+          @publication.run_evidence_value_identity(call) == expected_call else {
+          return Err(CustodyLost)
+        }
+        Ok((attempt, authority))
+      })
+    })
+  })
+  .map_err(issue => NativeClientMockModelIssue::Original(issue))
+  .bind(pair => {
+    let (attempt, authority) = pair
+    @model.restore_prepared_model_unknown(prepared, slot, attempt, authority).map_err(issue => {
+        NativeClientMockModelIssue::Capture(issue)
+      },
+    )
+  })
+}
+
+///|
+fn NativeClaimedModelResume::matches_prepared_response_scope(
+  self : Self,
+  prepared : @model.ModelPreparedCallSet,
+) -> Bool {
+  @model.prepared_model_scope(prepared) is Some(scope) &&
+  @publication.model_invocation_scope_cid(scope) ==
+  @publication.model_invocation_scope_cid(self.original.input.scope)
+}
+
+///|
+fn[T] NativeClaimedModelResume::with_recorded_model_run(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  clock : () -> String,
+  consume : (
+    NativeClientRunRecord,
+    NativeLocalJournalReadQueries,
+    () -> Bool,
+    String,
+  ) -> Result[T, NativeClientRunJournalIssue],
+) -> Result[T, NativeLocalAdoptionIssue] {
+  let request = self.original.request
+  let authority_scope = @host.client_request_authority_scope_cid(request)
+  capture.with_original_journal_queries((host, queries) => {
+    let material = match
+      capture.current_original_adoption_material(host, queries) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let current = () => {
+      capture.original_run_operation_allowed(
+        host, material, principal, connection, authority_scope, "read",
+      )
+      is Ok(true)
+    }
+    let reads = queries.access()
+    match host.journal.check_transaction_context(reads=Some(reads)) {
+      Ok(_) => ()
+      Err(issue) => return Err(Journal(issue))
+    }
+    queries.with_original_journal_snapshot(reads, () => {
+      // Use the same time for the Run fence and its settlement lookup.
+      let at = clock()
+      if !current() {
+        return Err(Journal(AuthorizationDenied))
+      }
+      let record = match host.journal.retained(request, reads=Some(reads)) {
+        Ok(Some(run)) => run
+        Ok(None) => return Err(Journal(CustodyLost))
+        Err(issue) => return Err(Journal(issue))
+      }
+      guard self.owns_recorded_model_response(record, at) else {
+        return Err(Journal(CustodyLost))
+      }
+      host.journal
+      .recheck_model_run_cut(request, reads)
+      .bind(_ => consume(record, queries, current, at))
+      .map_err(issue => Journal(issue))
+    })
+  })
+}
+
+///|
+fn NativeRecordedModelResponse::restore(
+  self : Self,
+  prepared : @model.ModelPreparedCallSet,
+) -> Result[Unit, @model.ModelExecutionIssue] {
+  defer self.release()
+  @model.restore_prepared_model_call(
+    prepared,
+    self.slot,
+    self.capture,
+    self.proof,
+    self.bundle,
+    self.attachment,
+    settlement=@model.ConfirmedSettlement,
+  )
+}
+
+///|
+fn NativeRecordedModelResponse::release(self : Self) -> Unit {
+  if self.bundle is Some(bundle) {
+    @publication.release_model_capture_bundle_read(bundle) |> ignore
+  }
+}
+
+///|
+/// Load a recorded response under the current claim. The Raw
+/// descriptor and retained capture identify the completed HTTP exchange;
+/// the provider body is neither opened nor submitted again.
+fn NativeLocalJournalCapture::read_resumed_model_response_locked(
+  self : Self,
+  resumed : NativeClaimedModelResume,
+  run : NativeClientRunRecord,
+  store : @publication_store.Store,
+  namespace_id : String,
+  slot : Int32,
+  at : String,
+  queries : NativeLocalJournalReadQueries,
+  current : () -> Bool,
+) -> Result[NativeRecordedModelResponse, NativeClientRunJournalIssue] {
+  let slots = resumed.original.inventory.slots
+  let scope = resumed.original.input.scope
+  guard current() &&
+    slot >= 0 &&
+    slot < slots.length() &&
+    slots[slot] is Settled(attempt) &&
+    queries.write_host is Some(host) &&
+    @publication.publication_contract_identity(run.definition) ==
+    resumed.original.input.receipt.run_definition_cid else {
+    return Err(CustodyLost)
+  }
+  let operations = queries.operation_access()
+  let reads = operations.reads
+  let (binding, store_authority) = match
+    prepare_saved_model_store_binding(
+      store,
+      namespace_id,
+      reads,
+      queries.original.read,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let original = match
+    read_native_model_settlement_in_snapshot(
+      run,
+      binding,
+      store_authority,
+      ResumeSettlement({
+        lease: resumed.lease,
+        grant: resumed.original.grant,
+        slot,
+        attempt,
+        at,
+      }),
+      self.max_snapshot_bytes,
+      reads,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @publication.model_invocation_scope_slot(scope, slot)
+    is Some((expected, _, _)) &&
+    original.slot_cid == expected else {
+    return Err(CustodyLost)
+  }
+  let key = match self.read_saved_model_evidence_key(host, reads) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let mut held = None
+  let returned = with_saved_model_read(store, operations.publication_read, read => {
+    self
+    .read_resumed_model_response(
+      read,
+      queries.original,
+      run.definition,
+      store_authority,
+      original,
+      slot,
+      key,
+      reads,
+      current,
+    )
+    .map(response => held = Some(response))
+  })
+  match (returned, held) {
+    (Ok(_), Some(response)) if current() => Ok(response)
+    (result, response) => {
+      if response is Some(response) {
+        response.release()
+      }
+      match result {
+        Ok(_) => Err(AuthorizationDenied)
+        Err(issue) => Err(issue)
+      }
+    }
+  }
+}
+
+///|
+fn NativeLocalJournalCapture::read_resumed_model_response(
+  self : Self,
+  read : @publication_store.NativePublicationRead,
+  resources : NativeLocalJournalOriginalResources,
+  definition : @publication.PublicationContract,
+  store_authority : String,
+  original : NativeSavedModelSettlement,
+  slot : Int32,
+  key : Bytes,
+  reads : NativeClientJournalReadAccess,
+  current : () -> Bool,
+) -> Result[NativeRecordedModelResponse, NativeClientRunJournalIssue] {
+  let leaves = match
+    self.read_saved_model_leaves(
+      resources,
+      read,
+      definition,
+      original,
+      key,
+      reads,
+      () => {
+        if current() {
+          read
+          .retained_data_current()
+          .map_err(issue => PublicationObservation(issue))
+        } else {
+          Err(AuthorizationDenied)
+        }
+      },
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let accounting = leaves[0]
+  let outcome = leaves[1]
+  let capture = leaves[2]
+  guard @publication.bind_model_slot_capture(original.call, capture)
+    is Ok(bound) else {
+    return Err(CustodyLost)
+  }
+  let attachment = if original.attachment_cid is Some(cid) {
+    let value = self
+      .read_saved_model_store_leaf(
+        resources,
+        read,
+        definition,
+        original,
+        Attachment,
+        cid,
+        key,
+      )
+      .bind(wire => {
+        admit_native_saved_model_leaf(reads, wire, "model_attachment_admission")
+      })
+    match value {
+      Ok(value) if @publication.run_evidence_value_identity(value) == cid =>
+        Some(value)
+      Ok(_) => return Err(CustodyLost)
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    None
+  }
+  let response : NativeRecordedModelResponse = {
+    slot,
+    capture,
+    proof: {
+      attempt: original.attempt,
+      accounting,
+      outcome,
+      authority: original.authority,
+    },
+    bundle: None,
+    attachment,
+  }
+  let success = match original.success {
+    Some(success) => success
+    None => {
+      let locator = (
+        @publication.run_evidence_value_identity(original.attempt),
+        original.raw_cid,
+      )
+      return @publication.bind_retained_model_http_failure(
+          definition,
+          original.scope_cid,
+          store_authority,
+          locator,
+          bound,
+          original.attempt,
+          accounting,
+          outcome,
+          original.authority,
+          leaves[3],
+        )
+        .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
+        .map(_ => response)
+    }
+  }
+  let observation = leaves[3]
+  guard @publication.verify_retained_model_http_success(
+      definition,
+      original.scope_cid,
+      store_authority,
+      bound,
+      original.attempt,
+      accounting,
+      outcome,
+      original.authority,
+      observation,
+      leaves[4],
+    )
+    is Ok(_) else {
+    return Err(CustodyLost)
+  }
+  let maximum = Int64::min(self.max_snapshot_bytes, 1048576L).to_int()
+  let limits = @model.model_call_settlement_export_limits(maximum, maximum)
+  self
+  .read_saved_model_store_leaf(
+    resources,
+    read,
+    definition,
+    original,
+    CaptureBundle(maximum),
+    success.bundle_cid,
+    key,
+  )
+  .bind(wire => {
+    read_native_saved_model_capture_bundle(
+      reads,
+      wire,
+      success.bundle_cid,
+      limits,
+    ).bind(bundle => {
+      guard @publication.verify_model_slot_capture_bundle([bound], bundle)
+        is Ok(_) &&
+        @publication.model_capture_bundle_record(bundle, 0) is Ok(record) &&
+        @publication.run_evidence_value_identity(record.evidence) ==
+        @publication.run_evidence_value_identity(observation) else {
+        @publication.release_model_capture_bundle_read(bundle) |> ignore
+        return Err(CustodyLost)
+      }
+      Ok({ ..response, bundle: Some(bundle), })
+    })
+  })
+}
+
+///|
+// The normal Work pauses after binding its prepared scope. Restore only the
+// Entry prefix already observed by the claimed Read before another Core step.
+fn NativeClientMockModelWork::restore_resumed_model_history(
+  self : Self,
+  prepared : @model.ModelPreparedCallSet,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  guard self.resumption is Some(resumed) &&
+    self.provider_role is PortableHttp(work) else {
+    return Err(ForeignOriginal)
+  }
+  let inventory = resumed.claim.original.inventory
+  for slot in self.restored_model_entries..<inventory.inventory.entered_slots {
+    let restored = match inventory.slots[slot] {
+      Settled(_) =>
+        resumed.claim.restore_recorded_model_response(
+          self.capture,
+          self.principal,
+          resumed.connection,
+          work.store,
+          self.namespace_id,
+          prepared,
+          slot,
+          self.current_time,
+        )
+      Pending(_) =>
+        resumed.claim.restore_pending_model_attempt(
+          self.capture,
+          self.principal,
+          resumed.connection,
+          prepared,
+          slot,
+          self.current_time,
+        )
+      Untouched => Err(ForeignOriginal)
+    }
+    if restored is Err(issue) {
+      return Err(issue)
+    }
+    self.restored_model_entries = slot + 1
+  }
+  Ok(())
+}

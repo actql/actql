@@ -16,8 +16,7 @@ pub fn salesforce_effect_profile_references(
   profile : @decode.Cursor,
   source_account : Bytes,
 ) -> (String, String)? {
-  guard open_salesforce_effect_profile(profile)
-    is Ok(fields) &&
+  guard open_salesforce_effect_profile(profile) is Ok(fields) &&
     @decode.lookup(fields, "version").bind(value => {
       @decode.text(value).to_option()
     }) ==

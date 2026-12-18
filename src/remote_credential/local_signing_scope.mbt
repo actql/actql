@@ -10,6 +10,21 @@ pub(all) enum LocalSigningPurpose {
 }
 
 ///|
+/// Model preflight binds a prepared invocation before a RunInvocation exists.
+/// Other Checkpoint kinds retain their original invocation and unit identities.
+#derive(Eq, Debug)
+pub(all) enum LocalSigningCredentialSubject {
+  RunInvocationSigningSubject(
+    run_invocation_cid~ : String,
+    unit_definition_cid~ : String,
+  )
+  ModelApprovalSigningSubject(
+    prepared_invocation_cid~ : String,
+    model_invocation_scope_cid~ : String,
+  )
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) struct LocalSigningCredentialScope {
   account_configuration_cid : String
@@ -29,9 +44,8 @@ pub(all) struct LocalSigningCredentialScope {
   request_cid : String
   request_scope_cid : String
   run_definition_cid : String
-  run_invocation_cid : String
   submission_scope_cid : String
-  unit_definition_cid : String
+  subject : LocalSigningCredentialSubject
   purpose : LocalSigningPurpose
 }
 
@@ -54,6 +68,19 @@ fn local_signing_purpose_text(purpose : LocalSigningPurpose) -> String {
 
 ///|
 fn valid_local_signing_scope(scope : LocalSigningCredentialScope) -> Bool {
+  let valid_subject = match scope.subject {
+    RunInvocationSigningSubject(run_invocation_cid~, unit_definition_cid~) =>
+      scope.checkpoint_kind != @checkpoint.ModelInvocation &&
+      valid_cid(run_invocation_cid) &&
+      valid_cid(unit_definition_cid)
+    ModelApprovalSigningSubject(
+      prepared_invocation_cid~,
+      model_invocation_scope_cid~,
+    ) =>
+      scope.checkpoint_kind == @checkpoint.ModelInvocation &&
+      valid_cid(prepared_invocation_cid) &&
+      valid_cid(model_invocation_scope_cid)
+  }
   valid_cid(scope.account_configuration_cid) &&
   valid_cid(scope.authority_scope_cid) &&
   valid_cid(scope.checkpoint_cid) &&
@@ -64,9 +91,8 @@ fn valid_local_signing_scope(scope : LocalSigningCredentialScope) -> Bool {
   valid_cid(scope.request_cid) &&
   valid_cid(scope.request_scope_cid) &&
   valid_cid(scope.run_definition_cid) &&
-  valid_cid(scope.run_invocation_cid) &&
   valid_cid(scope.submission_scope_cid) &&
-  valid_cid(scope.unit_definition_cid) &&
+  valid_subject &&
   valid_cid(scope.preimage) &&
   bounded_text(scope.account_id, 512) &&
   bounded_text(scope.attempt_id, 256) &&
@@ -115,8 +141,18 @@ fn local_signing_credential_grant_body(
     @encode.string_value(writer, grant.scope.key_public_key_cid)
     @encode.ordered_key(writer, "max_uses")
     @encode.number_value(writer, grant.max_uses.to_double())
+    if grant.scope.subject
+      is ModelApprovalSigningSubject(model_invocation_scope_cid~, ..) {
+      @encode.ordered_key(writer, "model_invocation_scope_cid")
+      @encode.string_value(writer, model_invocation_scope_cid)
+    }
     @encode.ordered_key(writer, "preimage")
     @encode.string_value(writer, grant.scope.preimage)
+    if grant.scope.subject
+      is ModelApprovalSigningSubject(prepared_invocation_cid~, ..) {
+      @encode.ordered_key(writer, "prepared_invocation_cid")
+      @encode.string_value(writer, prepared_invocation_cid)
+    }
     @encode.ordered_key(writer, "principal")
     @encode.string_value(writer, grant.scope.principal)
     @encode.ordered_key(writer, "purpose")
@@ -130,12 +166,18 @@ fn local_signing_credential_grant_body(
     @encode.string_value(writer, grant.scope.request_scope_cid)
     @encode.ordered_key(writer, "run_definition_cid")
     @encode.string_value(writer, grant.scope.run_definition_cid)
-    @encode.ordered_key(writer, "run_invocation_cid")
-    @encode.string_value(writer, grant.scope.run_invocation_cid)
+    if grant.scope.subject
+      is RunInvocationSigningSubject(run_invocation_cid~, ..) {
+      @encode.ordered_key(writer, "run_invocation_cid")
+      @encode.string_value(writer, run_invocation_cid)
+    }
     @encode.ordered_key(writer, "submission_scope_cid")
     @encode.string_value(writer, grant.scope.submission_scope_cid)
-    @encode.ordered_key(writer, "unit_definition_cid")
-    @encode.string_value(writer, grant.scope.unit_definition_cid)
+    if grant.scope.subject
+      is RunInvocationSigningSubject(unit_definition_cid~, ..) {
+      @encode.ordered_key(writer, "unit_definition_cid")
+      @encode.string_value(writer, unit_definition_cid)
+    }
     @encode.ordered_key(writer, "version")
     @encode.string_value(writer, "actql-local-signing-credential-grant/0.1")
     @encode.end_object(writer)
@@ -243,30 +285,52 @@ pub fn admit_local_signing_credential_grant_json(
         max_total_string_bytes: 32768,
       }),
     )
-    let object = credential_decoded(
-      @decode.closed_object(cursor, [
-        "account_configuration_cid", "account_id", "attempt_id", "authority_scope_cid",
-        "checkpoint_cid", "checkpoint_id", "checkpoint_kind", "expires_unix_ms",
-        "host_adoption_cid", "issuer_authority", "key_configuration_cid", "key_generation_cid",
-        "key_id", "key_public_key_cid", "max_uses", "preimage", "principal", "purpose",
-        "request_cid", "request_scope_cid", "run_definition_cid", "run_invocation_cid",
-        "submission_scope_cid", "unit_definition_cid", "version",
-      ]),
-    )
-    if credential_text(object, "version") !=
+    let opened = credential_decoded(@decode.open_object(cursor))
+    if credential_text(opened, "version") !=
       "actql-local-signing-credential-grant/0.1" {
       return Err(InvalidCredentialGrant)
+    }
+    guard @checkpoint.parse_checkpoint_kind(
+        credential_text(opened, "checkpoint_kind"),
+      )
+      is Some(checkpoint_kind) else {
+      return Err(InvalidCredentialGrant)
+    }
+    let model = checkpoint_kind == @checkpoint.ModelInvocation
+    let subject_fields = if model {
+      ["model_invocation_scope_cid", "prepared_invocation_cid"]
+    } else {
+      ["run_invocation_cid", "unit_definition_cid"]
+    }
+    let common_fields = [
+      "account_configuration_cid", "account_id", "attempt_id", "authority_scope_cid",
+      "checkpoint_cid", "checkpoint_id", "checkpoint_kind", "expires_unix_ms", "host_adoption_cid",
+      "issuer_authority", "key_configuration_cid", "key_generation_cid", "key_id",
+      "key_public_key_cid", "max_uses", "preimage", "principal", "purpose", "request_cid",
+      "request_scope_cid", "run_definition_cid", "submission_scope_cid", "version",
+    ]
+    let object = credential_decoded(
+      @decode.closed_object(cursor, common_fields + subject_fields),
+    )
+    let subject = if model {
+      ModelApprovalSigningSubject(
+        prepared_invocation_cid=credential_text(
+          object, "prepared_invocation_cid",
+        ),
+        model_invocation_scope_cid=credential_text(
+          object, "model_invocation_scope_cid",
+        ),
+      )
+    } else {
+      RunInvocationSigningSubject(
+        run_invocation_cid=credential_text(object, "run_invocation_cid"),
+        unit_definition_cid=credential_text(object, "unit_definition_cid"),
+      )
     }
     let purpose = match credential_text(object, "purpose") {
       "reviewer_proof" => ReviewerProof
       "host_attestation" => HostAttestation
       _ => return Err(InvalidCredentialGrant)
-    }
-    guard @checkpoint.parse_checkpoint_kind(
-        credential_text(object, "checkpoint_kind"),
-      )
-      is Some(checkpoint_kind) else {
-      return Err(InvalidCredentialGrant)
     }
     let scope : LocalSigningCredentialScope = {
       account_configuration_cid: credential_text(
@@ -288,9 +352,8 @@ pub fn admit_local_signing_credential_grant_json(
       request_cid: credential_text(object, "request_cid"),
       request_scope_cid: credential_text(object, "request_scope_cid"),
       run_definition_cid: credential_text(object, "run_definition_cid"),
-      run_invocation_cid: credential_text(object, "run_invocation_cid"),
       submission_scope_cid: credential_text(object, "submission_scope_cid"),
-      unit_definition_cid: credential_text(object, "unit_definition_cid"),
+      subject,
       purpose,
     }
     let grant = match

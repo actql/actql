@@ -106,6 +106,8 @@ pub fn parse_run_status(String) -> @run_publication.RunOutcomeStatus?
 
 pub fn prepare_effect_approval_proof(SealedCheckpoint, String, String, WireLimits) -> Result[PreparedEffectApprovalProof, ResolutionIssue]
 
+pub fn prepare_model_approval_proof(ModelCheckpointBinding, String, WireLimits) -> Result[PreparedModelApprovalProof, ResolutionIssue]
+
 pub fn prepare_resolution_proof(SealedCheckpoint, String, WireLimits) -> Result[PreparedResolutionProof, ResolutionIssue]
 
 pub fn prepare_waiting_run_state_body(SealedCheckpoint, String, Array[String], WireLimits) -> Result[String, RunStateWireIssue]
@@ -150,11 +152,15 @@ pub fn seal_immediate_resolution(ImmediateAdmittedResolution, String, String, Wi
 
 pub fn seal_prepared_effect_approval_proof(PreparedEffectApprovalProof, String, String) -> Result[(String, String), ResolutionIssue]
 
+pub fn seal_prepared_model_approval_proof(PreparedModelApprovalProof, String, String) -> Result[(String, String), ResolutionIssue]
+
 pub fn seal_prepared_resolution_proof(PreparedResolutionProof, String, String) -> Result[String, ResolutionIssue]
 
 pub fn seal_verified_resolution(AdmittedResolution, String, String, WireLimits) -> Result[VerifiedResolution, ResolutionIssue]
 
 pub fn signed_resolution_from_verified(String, WireLimits) -> Result[String, ResolutionIssue]
+
+pub fn stored_checkpoint_decision_reviewer(String, WireLimits) -> Result[ReviewerAuthority, ResolutionIssue]
 
 pub fn verified_resolution_attestation_preimage(String, WireLimits) -> Result[String, ResolutionIssue]
 
@@ -175,6 +181,7 @@ pub struct AdmittedResolution {
   // private fields
 }
 pub fn AdmittedResolution::approval_proof_materials(Self, WireLimits) -> Result[(String, String, String)?, ResolutionIssue]
+pub fn AdmittedResolution::prepared_verified_at(Self) -> String
 pub fn AdmittedResolution::prepared_wire(Self, WireLimits) -> Result[String, ResolutionIssue]
 
 pub struct ApprovalVerificationInput {
@@ -267,6 +274,7 @@ pub struct CheckpointResolutionProofInput {
 pub fn CheckpointResolutionProofInput::admit(Self, SealedCheckpoint, String?, HostAuthentication, Array[ReviewerAuthority], String, model_binding? : ModelCheckpointBinding) -> Result[AdmittedResolution, ResolutionIssue]
 pub fn CheckpointResolutionProofInput::checkpoint_reference(Self) -> (String, String)?
 pub fn CheckpointResolutionProofInput::closed_model_proof(Self, SealedCheckpoint, String?, HostAuthentication, Array[ReviewerAuthority], String, String?) -> Result[ClosedModelAnswerProof, ResolutionIssue]
+pub fn CheckpointResolutionProofInput::prepare_original(Self, SealedCheckpoint) -> Result[PreparedResolutionProof, ResolutionIssue]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CheckpointSubject {
@@ -329,6 +337,9 @@ pub struct ImmediateResolution {
 pub struct ModelCheckpointBinding {
   // private fields
 }
+pub fn ModelCheckpointBinding::approval_deadline(Self) -> String
+pub fn ModelCheckpointBinding::checkpoint(Self) -> SealedCheckpoint
+pub fn ModelCheckpointBinding::signing_target(Self) -> (String, String)
 
 pub struct ModelInvocationGrant {
   // private fields
@@ -343,6 +354,12 @@ type PreparedEffectApprovalProof
 pub fn PreparedEffectApprovalProof::actor(Self) -> String
 pub fn PreparedEffectApprovalProof::checkpoint(Self) -> SealedCheckpoint
 pub fn PreparedEffectApprovalProof::preimage(Self) -> String
+
+type PreparedModelApprovalProof
+pub fn PreparedModelApprovalProof::actor(Self) -> String
+pub fn PreparedModelApprovalProof::checkpoint(Self) -> SealedCheckpoint
+pub fn PreparedModelApprovalProof::preimage(Self) -> String
+pub fn PreparedModelApprovalProof::signing_target(Self) -> (String, String)
 
 type PreparedResolutionProof
 pub fn PreparedResolutionProof::actor(Self) -> String

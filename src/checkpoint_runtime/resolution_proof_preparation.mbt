@@ -28,6 +28,37 @@ pub fn prepare_resolution_proof(
     Some(value) => value
     None => return Err(ResolutionInvalidWire)
   }
+  prepare_parsed_resolution_proof(checkpoint, value, limits)
+}
+
+///|
+/// Bind already-signed input to the same unsigned Resolution original used
+/// by local signing. This only projects its body; it cannot authenticate the
+/// supplied Reviewer proof or grant a signing use.
+pub fn CheckpointResolutionProofInput::prepare_original(
+  self : Self,
+  checkpoint : SealedCheckpoint,
+) -> Result[PreparedResolutionProof, ResolutionIssue] {
+  try {
+    if !self_cid(self.value, "resolution_cid", self.limits) {
+      return Err(ResolutionIdentityMismatch)
+    }
+    guard @json.object_without_field(self.value, "resolution_cid") is Some(body) &&
+      @json.object_without_field(body, "proof") is Some(body) else {
+      return Err(ResolutionInvalidWire)
+    }
+    prepare_parsed_resolution_proof(checkpoint, body, self.limits)
+  } catch {
+    ResolutionFailed(issue) => Err(issue)
+  }
+}
+
+///|
+fn prepare_parsed_resolution_proof(
+  checkpoint : SealedCheckpoint,
+  value : @json.CanonicalValue,
+  limits : WireLimits,
+) -> Result[PreparedResolutionProof, ResolutionIssue] {
   try {
     resolution_shape(
       value,

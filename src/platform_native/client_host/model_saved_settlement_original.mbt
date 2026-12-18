@@ -11,6 +11,7 @@ priv struct NativeSavedModelSettlement {
   outcome_cid : String
   capture_cid : String
   raw_cid : String
+  attachment_cid : String?
   success : NativeSavedModelSuccessLeaves?
 }
 
@@ -33,6 +34,16 @@ priv enum NativeSavedModelSettlementSelection {
   SavedFailure(String, String) // exact Attempt and Raw from terminal status
   DependentSuccess(String, NativeSavedModelSuccessSelection)
   ReferencedSuccess(String, NativeCompletedModelDependencySlot) // producer Scope and exact slot identities
+  ResumeSettlement(NativeSavedModelResumeSettlement)
+}
+
+///|
+priv struct NativeSavedModelResumeSettlement {
+  lease : @host.ClientModelResumeLease
+  grant : @checkpoint.ModelInvocationGrant
+  slot : Int32
+  attempt : NativeRecoveredModelAttempt
+  at : String
 }
 
 ///|
@@ -116,6 +127,18 @@ fn parse_native_saved_model_object(
   nodes : Int32,
   depth : Int32,
 ) -> Result[@decode.ObjectView, NativeClientRunJournalIssue] {
+  parse_native_saved_model_cursor(reads, body, nodes, depth).bind(cursor => {
+    @decode.closed_object(cursor, names).map_err(_ => CustodyLost)
+  })
+}
+
+///|
+fn parse_native_saved_model_cursor(
+  reads : NativeClientJournalReadAccess,
+  body : Bytes,
+  nodes : Int32,
+  depth : Int32,
+) -> Result[@decode.Cursor, NativeClientRunJournalIssue] {
   let bytes = body.length()
   match fund_native_saved_model_parse(reads, bytes, nodes, depth) {
     Ok(_) => ()
@@ -133,11 +156,10 @@ fn parse_native_saved_model_object(
       max_string_bytes: bytes,
       max_total_string_bytes: bytes,
     })
-    is Ok(cursor) &&
-    @decode.closed_object(cursor, names) is Ok(fields) else {
+    is Ok(cursor) else {
     return Err(CustodyLost)
   }
-  Ok(fields)
+  Ok(cursor)
 }
 
 ///|
@@ -260,87 +282,28 @@ fn read_native_saved_model_row(
 }
 
 ///|
-// The enclosing status reader owns authorization and a live Store Read.
-// Both points stay in the original Journal transaction. Success is selected
-// from the actual producing Attempt and its original successful observation;
-// a retained failure locator cannot select success evidence.
-fn NativeClientRunJournal::read_saved_model_settlement_locked(
-  self : NativeClientRunJournal,
+// Check the same original Entry whether a response has settled or its outcome
+// is still unknown. The saved Scope is required even for a Pending Entry.
+fn read_native_saved_model_entry(
   run : NativeClientRunRecord,
-  binding : String,
-  store_authority : String,
-  selection : NativeSavedModelSettlementSelection,
-  max_bytes : Int64,
   reads : NativeClientJournalReadAccess,
-) -> Result[NativeSavedModelSettlement, NativeClientRunJournalIssue] {
-  let (attempt_cid, selection_valid) = match selection {
-    SavedFailure(attempt, raw) => (attempt, saved_effect_capture_cid_valid(raw))
-    DependentSuccess(attempt, expected) =>
-      (
-        attempt,
-        expected.slot >= 0 &&
-        saved_effect_capture_cid_valid(expected.scope_cid) &&
-        saved_effect_capture_cid_valid(expected.observation_cid),
-      )
-    ReferencedSuccess(scope, (slot, attempt, raw, bundle)) =>
-      (
-        attempt,
-        slot >= 0 &&
-        saved_effect_capture_cid_valid(scope) &&
-        saved_effect_capture_cid_valid(raw) &&
-        saved_effect_capture_cid_valid(bundle),
-      )
-  }
-  guard self.transaction_active &&
-    physical_equal(self.database, reads.database) &&
-    run.dispatch_reserved &&
-    run.physical_start_claimed &&
-    run.checkpoint is None &&
-    run.publication_binding == Some(binding) &&
-    selection_valid &&
-    saved_effect_capture_cid_valid(attempt_cid) &&
-    saved_effect_capture_cid_valid(store_authority) &&
-    max_bytes > 0L &&
-    max_bytes < 2147483519L else {
-    return Err(CustodyLost)
-  }
-  let entry = match
-    read_native_saved_model_row(
-      reads, "client_model_call_originals", attempt_cid, max_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let remaining = max_bytes - entry.length().to_int64()
-  if remaining <= 0L {
-    return Err(CapacityExceeded)
-  }
-  let settlement = match
-    read_native_saved_model_row(
-      reads, "client_model_call_settlements", attempt_cid, remaining,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
+  entry : Bytes,
+  attempt_cid : String,
+  scope_cid : String,
+  slot : Int32,
+  referenced : Bool,
+  expected_dependency : NativeModelEntryDependency?,
+  resumed_scope~ : @publication.BoundModelInvocationScope? = None,
+  identity_original~ : Bool? = None,
+) -> Result[
+  (
+    @publication.RunEvidenceValue,
+    @publication.RunEvidenceValue,
+    @publication.RunEvidenceValue,
+  ),
+  NativeClientRunJournalIssue,
+] {
   let definition = run.definition
-  let definition_cid = @publication.publication_contract_identity(definition)
-  let request_cid = @host.client_request_scope_cid(run.request)
-  let expected_dependency = match selection {
-    DependentSuccess(_, original) => original.dependency
-    _ => None
-  }
-  let referenced = selection is ReferencedSuccess(_, _)
-  let entry_names = if referenced || expected_dependency is Some(_) {
-    [
-      "attempt", "authority", "call", "dependency", "request_scope_cid", "run_definition_cid",
-      "slot", "version",
-    ]
-  } else {
-    [
-      "attempt", "authority", "call", "request_scope_cid", "run_definition_cid",
-      "slot", "version",
-    ]
-  }
   guard native_model_entry_dependency_geometry(expected_dependency)
     is Some((_, expected_nodes, expected_depth)) else {
     return Err(CapacityExceeded)
@@ -350,12 +313,58 @@ fn NativeClientRunJournal::read_saved_model_settlement_locked(
   } else {
     (expected_nodes, expected_depth)
   }
-  let entry_fields = match
-    parse_native_saved_model_object(
-      reads, entry, entry_names, entry_nodes, entry_depth,
-    ) {
+  let cursor = match
+    parse_native_saved_model_cursor(reads, entry, entry_nodes, entry_depth) {
     Ok(value) => value
     Err(issue) => return Err(issue)
+  }
+  guard @model.read_model_call_entry_wire_fields(cursor) is Ok(original) else {
+    return Err(CustodyLost)
+  }
+  let entry_fields = original.fields
+  let has_identity = original.shape == @model.IdentityModelCallEntry
+  guard identity_original is None || identity_original == Some(has_identity) else {
+    return Err(CustodyLost)
+  }
+  if has_identity {
+    guard resumed_scope is Some(scope) &&
+      @publication.model_invocation_scope_cid(scope) == scope_cid else {
+      return Err(CustodyLost)
+    }
+    let fund = bytes => {
+      fund_native_saved_model_construction(
+        reads,
+        bytes,
+        bytes,
+        @sqlite.publication_construction_block_bound(256, 256, entry.length()),
+      )
+      is Ok(_)
+    }
+    return @model.read_saved_model_call_entry_fields(
+        scope,
+        slot,
+        run.request,
+        attempt_cid,
+        original,
+        fund,
+      )
+      .map_err(issue => {
+        match issue {
+          @model.Limit => CapacityExceeded
+          _ => CustodyLost
+        }
+      })
+      .bind(saved => {
+        match
+          @model.read_saved_model_response_admission(saved, scope, slot, fund) {
+          Ok(_) => ()
+          Err(@model.Limit) => return Err(CapacityExceeded)
+          Err(_) => return Err(CustodyLost)
+        }
+        read_native_saved_model_entry_leaf(
+          reads, entry_fields, "call", "model_call_slot",
+        ).map(call => (call, saved.attempt, saved.authority))
+      })
   }
   let dependency = if referenced {
     match
@@ -384,50 +393,16 @@ fn NativeClientRunJournal::read_saved_model_settlement_locked(
   } else {
     native_plain_model_entry_version
   }
-  let settled_fields = match
-    parse_native_saved_model_object(
-      reads,
-      settlement,
-      [
-        "attempt_cid", "entry_digest", "request_scope_cid", "run_definition_cid",
-        "scope_cid", "store_binding", "version", "slot", "evidence",
-      ],
-      48,
-      4,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
   guard epoch_text(entry_fields, "version") == Some(entry_version) &&
-    epoch_text(settled_fields, "version") ==
-    Some("actql-native-model-call-settlement-original/0.1") &&
-    epoch_text(entry_fields, "request_scope_cid") == Some(request_cid) &&
-    epoch_text(settled_fields, "request_scope_cid") == Some(request_cid) &&
-    epoch_text(entry_fields, "run_definition_cid") == Some(definition_cid) &&
-    epoch_text(settled_fields, "run_definition_cid") == Some(definition_cid) &&
-    epoch_text(settled_fields, "store_binding") == Some(binding) &&
-    epoch_text(settled_fields, "attempt_cid") == Some(attempt_cid) &&
-    epoch_text(settled_fields, "entry_digest") is Some(entry_digest) &&
-    epoch_text(settled_fields, "scope_cid") is Some(scope_cid) &&
+    epoch_text(entry_fields, "request_scope_cid") ==
+    Some(@host.client_request_scope_cid(run.request)) &&
+    epoch_text(entry_fields, "run_definition_cid") ==
+    Some(@publication.publication_contract_identity(definition)) &&
     @decode.lookup(entry_fields, "slot") is Some(entry_slot) &&
-    @decode.int32(entry_slot) is Ok(slot) &&
-    slot >= 0 &&
-    @decode.lookup(settled_fields, "slot") is Some(settled_slot) &&
-    @decode.int32(settled_slot) is Ok(other_slot) &&
-    other_slot == slot &&
-    @decode.lookup(settled_fields, "evidence") is Some(leaves) &&
-    @decode.array_length(leaves) is Some(count) else {
+    @decode.int32(entry_slot) is Ok(observed_slot) &&
+    observed_slot == slot &&
+    slot >= 0 else {
     return Err(CustodyLost)
-  }
-  let raw_index = match selection {
-    SavedFailure(_, _) if count == 7 || count == 8 => 5
-    DependentSuccess(_, expected) if slot == expected.slot &&
-      scope_cid == expected.scope_cid &&
-      (count == 8 || count == 9) => 6
-    ReferencedSuccess(scope, (original, _, _, _)) if slot == original &&
-      scope_cid == scope &&
-      (count == 8 || count == 9) => 6
-    _ => return Err(CustodyLost)
   }
   let call = match
     read_native_saved_model_entry_leaf(
@@ -480,19 +455,194 @@ fn NativeClientRunJournal::read_saved_model_settlement_locked(
       _ => return Err(CustodyLost)
     }
   }
-  let slot_cid = @publication.run_evidence_value_identity(call)
-  let authority_cid = @publication.run_evidence_value_identity(authority)
   match fund_native_saved_model_selection(reads) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  guard entry_digest == "sha256:" + @sha.hex(entry) &&
-    @publication.run_evidence_value_identity(attempt) == attempt_cid &&
+  guard @publication.run_evidence_value_identity(attempt) == attempt_cid &&
     @publication.check_retained_model_call_entry_scope(
       definition, scope_cid, call, attempt, authority,
     )
     is Ok(_) else {
     return Err(CustodyLost)
+  }
+  Ok((call, attempt, authority))
+}
+
+///|
+// The enclosing status reader owns authorization and a live Store Read.
+// Both points stay in the original Journal transaction. Success is selected
+// from the actual producing Attempt and its original successful observation;
+// a retained failure locator cannot select success evidence.
+fn NativeClientRunJournal::read_saved_model_settlement_locked(
+  self : NativeClientRunJournal,
+  run : NativeClientRunRecord,
+  binding : String,
+  store_authority : String,
+  selection : NativeSavedModelSettlementSelection,
+  max_bytes : Int64,
+  reads : NativeClientJournalReadAccess,
+) -> Result[NativeSavedModelSettlement, NativeClientRunJournalIssue] {
+  guard self.transaction_active && physical_equal(self.database, reads.database) else {
+    return Err(CustodyLost)
+  }
+  read_native_model_settlement_in_snapshot(
+    run, binding, store_authority, selection, max_bytes, reads,
+  )
+}
+
+///|
+/// Read one settled call from the caller's entered Journal snapshot. A
+/// response replay can use a deferred Read without reserving a writer.
+fn read_native_model_settlement_in_snapshot(
+  run : NativeClientRunRecord,
+  binding : String,
+  store_authority : String,
+  selection : NativeSavedModelSettlementSelection,
+  max_bytes : Int64,
+  reads : NativeClientJournalReadAccess,
+) -> Result[NativeSavedModelSettlement, NativeClientRunJournalIssue] {
+  let (attempt_cid, selection_valid) = match selection {
+    SavedFailure(attempt, raw) => (attempt, saved_effect_capture_cid_valid(raw))
+    DependentSuccess(attempt, expected) =>
+      (
+        attempt,
+        expected.slot >= 0 &&
+        saved_effect_capture_cid_valid(expected.scope_cid) &&
+        saved_effect_capture_cid_valid(expected.observation_cid),
+      )
+    ReferencedSuccess(scope, (slot, attempt, raw, bundle)) =>
+      (
+        attempt,
+        slot >= 0 &&
+        saved_effect_capture_cid_valid(scope) &&
+        saved_effect_capture_cid_valid(raw) &&
+        saved_effect_capture_cid_valid(bundle),
+      )
+    ResumeSettlement(recorded) =>
+      (
+        recorded.attempt.cid,
+        recorded.slot >= 0 &&
+        run.checkpoint is Some(checkpoint) &&
+        recorded.lease.observes_saved_model_response(
+          checkpoint,
+          recorded.grant,
+          recorded.at,
+        ),
+      )
+  }
+  let resuming = selection is ResumeSettlement(_)
+  guard run.dispatch_reserved &&
+    run.physical_start_claimed &&
+    (resuming || run.checkpoint is None) &&
+    run.publication_binding == Some(binding) &&
+    selection_valid &&
+    saved_effect_capture_cid_valid(attempt_cid) &&
+    saved_effect_capture_cid_valid(store_authority) &&
+    max_bytes > 0L &&
+    max_bytes < 2147483519L else {
+    return Err(CustodyLost)
+  }
+  let entry = match
+    read_native_saved_model_row(
+      reads, "client_model_call_originals", attempt_cid, max_bytes,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let remaining = max_bytes - entry.length().to_int64()
+  if remaining <= 0L {
+    return Err(CapacityExceeded)
+  }
+  let settlement = match
+    read_native_saved_model_row(
+      reads, "client_model_call_settlements", attempt_cid, remaining,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let definition = run.definition
+  let expected_dependency = match selection {
+    DependentSuccess(_, original) => original.dependency
+    _ => None
+  }
+  let referenced = resuming || selection is ReferencedSuccess(_, _)
+  let settlement_cursor = match
+    parse_native_saved_model_cursor(reads, settlement, 48, 4) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @model.read_model_call_settlement_index(
+      settlement_cursor,
+      run.request,
+      definition,
+      binding,
+      attempt_cid,
+      entry,
+    )
+    is Ok(settlement_original) else {
+    return Err(CustodyLost)
+  }
+  let expected_identity = match selection {
+    ResumeSettlement(recorded) => recorded.attempt.has_ordinal
+    _ => false
+  }
+  guard expected_identity == (settlement_original.settled_at is Some(_)) &&
+    settlement_original.location_count() is Some(count) &&
+    count >= 7 &&
+    count <= 9 else {
+    return Err(CustodyLost)
+  }
+  let slot = settlement_original.slot
+  let scope_cid = settlement_original.scope_cid
+  let resumed_scope = match selection {
+    ResumeSettlement(recorded) =>
+      Some(@checkpoint.model_invocation_grant_scope(recorded.grant))
+    _ => None
+  }
+  let (call, attempt, authority) = match
+    read_native_saved_model_entry(
+      run,
+      reads,
+      entry,
+      attempt_cid,
+      scope_cid,
+      slot,
+      referenced,
+      expected_dependency,
+      resumed_scope~,
+      identity_original=Some(expected_identity),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let slot_cid = @publication.run_evidence_value_identity(call)
+  let authority_cid = @publication.run_evidence_value_identity(authority)
+  let read_location = index => {
+    settlement_original.read_location(index, store_authority, slot_cid)
+  }
+  let resume_location = if resuming { read_location(5) } else { None }
+  let raw_index = match selection {
+    SavedFailure(_, _) if count == 7 || count == 8 => 5
+    DependentSuccess(_, expected) if slot == expected.slot &&
+      scope_cid == expected.scope_cid &&
+      (count == 8 || count == 9) => 6
+    ReferencedSuccess(scope, (original, _, _, _)) if slot == original &&
+      scope_cid == scope &&
+      (count == 8 || count == 9) => 6
+    ResumeSettlement(recorded) if slot == recorded.slot &&
+      scope_cid ==
+      @publication.model_invocation_scope_cid(
+        @checkpoint.model_invocation_grant_scope(recorded.grant),
+      ) =>
+      match resume_location {
+        Some(location) if location.role == "model_raw_response" &&
+          (count == 7 || count == 8) => 5
+        Some(location) if location.role == "model_invocation_evidence" &&
+          (count == 8 || count == 9) => 6
+        _ => return Err(CustodyLost)
+      }
+    _ => return Err(CustodyLost)
   }
   let selected : Array[String] = Array(capacity=count)
   let roles = [
@@ -511,20 +661,15 @@ fn NativeClientRunJournal::read_saved_model_settlement_locked(
     } else {
       "model_invocation_evidence"
     }
-    guard @decode.element_at(leaves, index) is Some(leaf) &&
-      @decode.closed_object(leaf, ["cid", "holding_cid", "role"]) is Ok(fields) &&
-      epoch_text(fields, "role") == Some(role) &&
-      epoch_text(fields, "cid") is Some(cid) &&
-      saved_effect_capture_cid_valid(cid) &&
-      @publication.model_scoped_private_holding_cid(
-        definition, store_authority, scope_cid, slot_cid, attempt_cid, 1, "settled",
-        role,
-      )
-      is Some(holding) &&
-      epoch_text(fields, "holding_cid") == Some(holding) else {
+    let location = if resuming && index == 5 {
+      resume_location
+    } else {
+      read_location(index)
+    }
+    guard location is Some(location) && location.role == role else {
       return Err(CustodyLost)
     }
-    selected.push(cid)
+    selected.push(location.cid)
   }
   guard selected[0] == attempt_cid && selected[3] == authority_cid else {
     return Err(CustodyLost)
@@ -537,6 +682,9 @@ fn NativeClientRunJournal::read_saved_model_settlement_locked(
     ReferencedSuccess(_, (_, _, raw, bundle)) if raw_cid == raw &&
       selected[count - 1] == bundle =>
       Some({ observation_cid: selected[5], bundle_cid: bundle, })
+    ResumeSettlement(_) if raw_index == 5 => None
+    ResumeSettlement(_) =>
+      Some({ observation_cid: selected[5], bundle_cid: selected[count - 1], })
     _ => return Err(CustodyLost)
   }
   Ok({
@@ -549,6 +697,11 @@ fn NativeClientRunJournal::read_saved_model_settlement_locked(
     outcome_cid: selected[2],
     capture_cid: selected[4],
     raw_cid,
+    attachment_cid: if raw_index + 2 < count {
+      Some(selected[raw_index + 1])
+    } else {
+      None
+    },
     success,
   })
 }

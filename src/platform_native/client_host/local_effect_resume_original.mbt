@@ -82,6 +82,13 @@ pub fn NativeLocalInitialHostAttestationSigning::prepare_effect_resume_original(
     checkpoint.artifact.checkpoint_cid != preparation.scope.checkpoint_cid {
     return Err(HostAttestationUnavailable)
   }
+  guard preparation.scope.subject
+    is @credential.RunInvocationSigningSubject(
+      run_invocation_cid~,
+      unit_definition_cid~,
+    ) else {
+    return Err(HostAttestationUnavailable)
+  }
   // The current original already backed the preceding signer/commit. Add this
   // view, optional/result/authority array and callback/clock/claim controls
   // before constructing them. The already admitted record/verified wire are
@@ -120,8 +127,8 @@ pub fn NativeLocalInitialHostAttestationSigning::prepare_effect_resume_original(
     authentication: preparation.authenticated.authentication,
     registration: preparation.authenticated.registration,
     record,
-    invocation_cid: preparation.scope.run_invocation_cid,
-    unit_definition_cid: preparation.scope.unit_definition_cid,
+    invocation_cid: run_invocation_cid,
+    unit_definition_cid,
     settlement_only: false,
     subject: Some(preparation.reviewer_current.subject),
     host_key: Some(preparation.account.original),
@@ -338,9 +345,15 @@ fn NativeLocalEffectResumeOriginal::authority_current(
     !self.host.closed &&
     !self.host.journal.fenced &&
     self.subject is Some(subject) &&
-    subject.original_subject_after_current() is Ok((invocation, unit)) &&
-    invocation == self.invocation_cid &&
-    unit == self.unit_definition_cid &&
+    subject.original_subject_after_current()
+    is Ok(
+      @credential.RunInvocationSigningSubject(
+        run_invocation_cid~,
+        unit_definition_cid~,
+      ),
+    ) &&
+    run_invocation_cid == self.invocation_cid &&
+    unit_definition_cid == self.unit_definition_cid &&
     self.host_key is Some(key) &&
     key.require_current() is Ok(_) &&
     self.installed.current() &&
@@ -473,9 +486,15 @@ fn NativeLocalEffectResumeOriginal::authority_current(
     actual.run_definition_cid ==
     @publication.publication_contract_identity(self.record.definition) &&
     !self.retired &&
-    subject.original_subject_after_current() is Ok((invocation, unit)) &&
-    invocation == self.invocation_cid &&
-    unit == self.unit_definition_cid else {
+    subject.original_subject_after_current()
+    is Ok(
+      @credential.RunInvocationSigningSubject(
+        run_invocation_cid~,
+        unit_definition_cid~,
+      ),
+    ) &&
+    run_invocation_cid == self.invocation_cid &&
+    unit_definition_cid == self.unit_definition_cid else {
     return false
   }
   // Mutable revisions belong to the Journal's claim/fence, not the old
@@ -509,7 +528,7 @@ fn[T] NativeLocalEffectResumeOriginal::with_approved_effect_read(
       .map_err(issue => HostAttestationOriginal(issue))
       .bind(result => result)
     Some(ResidentSigningSubject(_)) => work()
-    None => Err(HostAttestationUnavailable)
+    Some(ModelSigningSubject(_)) | None => Err(HostAttestationUnavailable)
   }
 }
 

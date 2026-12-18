@@ -1421,6 +1421,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
     @local_host.NativeLocalModelConfigurationSelection,
   ]? = None,
   effect_http~ : @local_host.NativeLocalHttpEffectFiles? = None,
+  model_authorization~ : @local_host.NativeLocalModelAuthorizationOriginal? = None,
   retained_sdk_read~ : Bool = false,
   resident_source~ : @local_host.NativeLocalRuntimeSourceOriginal? = None,
   additional_resident_sources~ : Array[(String, String)] = [],
@@ -1449,6 +1450,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         self.profile.diagnostic_ceiling,
         model_configurations~,
         effect_http~,
+        model_authorization~,
         construction~,
       )
     } else {
@@ -1458,6 +1460,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         self.profile.diagnostic_ceiling,
         model_configurations~,
         effect_http~,
+        model_authorization~,
         construction~,
       )
     }
@@ -1512,6 +1515,9 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
 fn LocalCommandPreparationOriginal::prepare_adopted_journal(
   self : LocalCommandPreparationOriginal,
   options : LocalInitialSigningAdoptionOptions,
+  signing_installations~ : Array[
+    @local_host.NativeLocalSigningInstallationSelection,
+  ] = [],
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   if !self.phase_open ||
     self.closing ||
@@ -1559,6 +1565,7 @@ fn LocalCommandPreparationOriginal::prepare_adopted_journal(
           options.max_records,
           options.max_snapshot_bytes,
           metadata_retained=self.metadata_retained,
+          signing_installations~,
         )
         .map_err(issue => CommandCapture(issue)),
       )
@@ -1573,6 +1580,7 @@ fn LocalCommandPreparationOriginal::prepare_adopted_journal(
           options.max_records,
           options.max_snapshot_bytes,
           metadata_retained=self.metadata_retained,
+          signing_installations~,
         )
         .map_err(issue => CommandCapture(issue)),
       )

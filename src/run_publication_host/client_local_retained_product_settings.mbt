@@ -29,6 +29,7 @@ fn local_product_manifest_names(
       model_files,
       bindings,
       http_effect=true,
+      model_signing_files=CLIENT_LOCAL_MODEL_SIGNING_FILE_LIMIT,
     )
     is Some((bytes, nodes, depth)) else {
     return Err(ConfigurationLimit)
@@ -56,7 +57,7 @@ fn local_product_manifest_names(
   }
   guard @decode.lookup(object, "files") is Some(files) &&
     @decode.elements(files) is Ok(files) &&
-    files.length() <= 14 + model_files &&
+    files.length() <= 14 + model_files + CLIENT_LOCAL_MODEL_SIGNING_FILE_LIMIT &&
     @decode.lookup(object, "version") is Some(version) &&
     @decode.text(version) is Ok(version) &&
     version == CLIENT_LOCAL_SETTINGS_MANIFEST_VERSION else {

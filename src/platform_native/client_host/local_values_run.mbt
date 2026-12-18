@@ -127,6 +127,9 @@ pub fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run
   prepared : @host.PreparedClientProgram,
   selection : NativeLocalCompiledRunSelection,
   ports : NativeLocalCompiledRunPorts[Failure],
+  infer_materials~ : () -> @host.ClientLocalNodeInferFirstWriteMaterials? = () => {
+    None
+  },
 ) -> Result[
   (NativeLocalValuesRunDefinition, NativeClientSubmittedIntentRecord)?,
   Failure,
@@ -234,6 +237,7 @@ pub fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run
       issued_at,
       ports.clock,
       managed~,
+      infer_materials=infer_materials(),
     ) {
     Ok(ObserveWinningRun) => Ok(None)
     Ok(AcceptedCompiledRun(accepted)) => Ok(Some((run, accepted)))
@@ -418,24 +422,18 @@ pub fn[Context, Work, Failure] NativeLocalJournalCapture::prepare_accepted_local
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard install_native_client_cancellation_publication(
-      store,
-      selection.namespace_id,
-      65536,
-      8192,
-      64,
-    )
-    is Ok(cancellation) else {
-    return Err(refuse(CancellationInstallation))
-  }
-  if self.bind_installed_publication_in_original_read(
+  match
+    self.bind_original_cancellation_publication(
       principal,
       connection,
       selection.request,
-      cancellation,
-    )
-    is Err(issue) {
-    return Err(refuse(CancellationBinding(issue)))
+      store,
+      selection.namespace_id,
+      65536,
+    ) {
+    Ok(_) => ()
+    Err(Installation(_)) => return Err(refuse(CancellationInstallation))
+    Err(Binding(issue)) => return Err(refuse(CancellationBinding(issue)))
   }
   let work = match before_publisher(operation, store, context) {
     Ok(value) => value

@@ -135,6 +135,24 @@ pub fn NativeClientMockModelWork::prepare_model_run_observation(
 }
 
 ///|
+/// Issue the original observations for the completed Model Work.
+pub fn NativeClientMockModelWork::finish_model_run_observation(
+  self : Self,
+  works : Array[NativeClientMockModelWork],
+  plans : Array[@host.ClientInferPlanGraph],
+) -> Result[Unit, NativeClientMockModelIssue] {
+  try {
+    mock_model_require(self.prepare_model_run_observation(works, plans))
+    while !mock_model_require(self.advance_observation()) {
+
+    }
+    Ok(())
+  } catch {
+    NativeMockModelStop(issue) => Err(issue)
+  }
+}
+
+///|
 /// Advance only the original flat evidence issuer, never the Model/provider.
 pub fn NativeClientMockModelWork::advance_observation(
   self : Self,

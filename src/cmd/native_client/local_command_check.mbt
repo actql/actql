@@ -773,15 +773,10 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
         .unwrap_or([]),
       initialization=@local_host.WithOperationCustody,
       effect_http=settings.effect_http_installation,
-      model_configurations=settings.model_http_installations.map(models => {
-        models.map(selected => {
-          provider_id: selected.provider_id,
-          files: selected.files,
-          execution: selected.execution_file,
-          policy: selected.policy_file,
-          limits: local_project_mock_task_limits().bodies,
-        })
-      }),
+      model_configurations=settings.selected_model_configurations(
+        local_project_mock_task_limits().bodies,
+      ),
+      model_authorization=configuration.model_authorization,
     ),
     stage=Some("adoption-open"),
   )
@@ -809,13 +804,18 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     ) ||
     (self.initial_product_selected && settings.initial_host_signing is Some(_))
   command_preparation_result(
-    self.prepare_adopted_journal({
-      initialize_signing,
-      ttl_ms: settings.ttl_ms,
-      max_records: settings.record_limit,
-      max_snapshot_bytes: settings.snapshot_bytes,
-      initial_host_signing: settings.initial_host_signing,
-    }),
+    self.prepare_adopted_journal(
+      {
+        initialize_signing,
+        ttl_ms: settings.ttl_ms,
+        max_records: settings.record_limit,
+        max_snapshot_bytes: settings.snapshot_bytes,
+        initial_host_signing: settings.initial_host_signing,
+      },
+      signing_installations=configuration.model_authorization
+        .map(original => original.signing_installations())
+        .unwrap_or([]),
+    ),
     stage=Some("journal-open"),
   )
   |> ignore
@@ -1507,6 +1507,8 @@ fn local_file_open_failure_message(
       "LocalOriginalSourceWorkUnavailable:read-cleanup-pending"
     InstalledRead(_) => "LocalOriginalSourceWorkUnavailable:read"
     InstalledCapture(_) => "LocalOriginalSourceWorkUnavailable:capture-host"
+    LocalExecution(ModelApprovalPending(_)) =>
+      "LocalOriginalSourceWorkUnavailable:model-approval-pending"
     LocalExecution(InvalidLimits) =>
       "LocalOriginalSourceWorkUnavailable:compute-invalid-limits"
     LocalExecution(Fenced) =>

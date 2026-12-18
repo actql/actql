@@ -1,15 +1,17 @@
 ///|
-// Two existing Reviewer artifacts share the same original subject/key/use
+// Typed Reviewer artifacts share the same original subject/key/use
 // Owner. Neither arm accepts arbitrary bytes or substitutes another preimage.
 priv enum NativeLocalReviewerOriginalProof {
   ResolutionOriginal(@checkpoint.PreparedResolutionProof)
   ApprovalOriginal(@checkpoint.PreparedEffectApprovalProof)
+  ModelApprovalOriginal(@checkpoint.PreparedModelApprovalProof)
 }
 
 ///|
 priv enum NativeLocalReviewerOriginalProofKind {
   ResolutionOriginalKind
   ApprovalOriginalKind
+  ModelApprovalOriginalKind(@checkpoint.ModelCheckpointBinding)
 }
 
 ///|
@@ -19,6 +21,7 @@ fn NativeLocalReviewerOriginalProof::checkpoint(
   match self {
     ResolutionOriginal(value) => value.checkpoint()
     ApprovalOriginal(value) => value.checkpoint()
+    ModelApprovalOriginal(value) => value.checkpoint()
   }
 }
 
@@ -29,6 +32,7 @@ fn NativeLocalReviewerOriginalProof::actor(
   match self {
     ResolutionOriginal(value) => value.actor()
     ApprovalOriginal(value) => value.actor()
+    ModelApprovalOriginal(value) => value.actor()
   }
 }
 
@@ -39,6 +43,7 @@ fn NativeLocalReviewerOriginalProof::preimage(
   match self {
     ResolutionOriginal(value) => value.preimage()
     ApprovalOriginal(value) => value.preimage()
+    ModelApprovalOriginal(value) => value.preimage()
   }
 }
 
@@ -48,7 +53,7 @@ fn NativeLocalReviewerOriginalProof::decision(
 ) -> @checkpoint.ResolutionDecision {
   match self {
     ResolutionOriginal(value) => value.decision()
-    ApprovalOriginal(_) => @checkpoint.Approved
+    ApprovalOriginal(_) | ModelApprovalOriginal(_) => @checkpoint.Approved
   }
 }
 
@@ -64,6 +69,11 @@ fn NativeLocalReviewerOriginalProof::seal(
     ApprovalOriginal(value) =>
       @checkpoint.seal_prepared_effect_approval_proof(value, key_id, signature).map(value => {
           value.0
+        },
+      )
+    ModelApprovalOriginal(value) =>
+      @checkpoint.seal_prepared_model_approval_proof(value, key_id, signature).map(signed => {
+          signed.0
         },
       )
   }
@@ -87,5 +97,27 @@ pub fn NativeLocalInitialReviewerSigningKey::prepare_approval_proof_materials(
     unsigned_wire,
     limits,
     ApprovalOriginalKind,
+  )
+}
+
+///|
+fn NativeLocalSigningKeyOriginal::prepare_model_approval_proof_materials(
+  self : Self,
+  reviewer : NativeLocalEffectReviewerBinding,
+  unsigned_wire : String,
+  limits : @checkpoint.WireLimits,
+) -> Result[
+  NativeLocalReviewerProofMaterials,
+  NativeLocalReviewerProofMaterialsIssue,
+] {
+  guard reviewer.approval_scope is ModelApproval(original) else {
+    return Err(ProofUnavailable)
+  }
+  prepare_local_reviewer_original_proof_materials(
+    ConfiguredReviewerKey(self),
+    reviewer,
+    unsigned_wire,
+    limits,
+    ModelApprovalOriginalKind(original.binding),
   )
 }

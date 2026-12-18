@@ -47,8 +47,9 @@ fn local_values_publication_policy(
   }
   let lookup = match work.original_access {
     None =>
-      work.start.journal
-      .lookup(work.start.request, (work.current)())
+      work.start
+      .journal()
+      .lookup(work.start.request(), (work.current)())
       .map_err(issue => NativeClientValuesPublicationIssue::Policy(issue))
     Some(access) =>
       access
@@ -65,7 +66,7 @@ fn local_values_publication_policy(
       work.prepared,
       work.compiled,
       record,
-      work.start.journal,
+      work.start.journal(),
     ) {
     Err(issue) => return Err(Policy(issue))
     Ok(value) => value
@@ -174,8 +175,8 @@ pub fn NativeClientValuesWork::install_publication_service(
       })
   }
   install_native_client_work_publication_service(
-    self.start.journal,
-    self.start.request,
+    self.start.journal(),
+    self.start.request(),
     self.definition,
     self.current,
     () => self.require_current(),
@@ -210,7 +211,7 @@ pub fn NativeClientValuesWork::bind_model_publication(
     self.publication_invocation is None &&
     leader.publication_inputs is None &&
     leader.provider_role is PortableHttp(_) &&
-    physical_equal(leader.request, self.start.request) &&
+    physical_equal(leader.request, self.start.request()) &&
     physical_equal(leader.compiled, self.compiled) &&
     physical_equal(leader.definition, self.definition) &&
     leader.observation is Some(issued) else {
@@ -475,7 +476,7 @@ pub fn NativeClientValuesWork::prepare_local_publication(
     }
     Some(leader) => {
       guard self.publication_invocation is Some((observation, invocation)) &&
-        physical_equal(leader.request, self.start.request) &&
+        physical_equal(leader.request, self.start.request()) &&
         physical_equal(leader.compiled, self.compiled) &&
         physical_equal(leader.definition, self.definition) &&
         leader.observation_original()
@@ -491,7 +492,7 @@ pub fn NativeClientValuesWork::prepare_local_publication(
   if !local_values_publication_context_matches(
       self.compiled,
       self.definition,
-      self.start.request,
+      self.start.request(),
       policy_cid,
       input_cids,
       results,

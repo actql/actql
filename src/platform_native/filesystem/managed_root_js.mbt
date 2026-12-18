@@ -1,4 +1,11 @@
 ///|
+priv enum LocalDirectoryScan {
+  ScanIdle
+  ScanActive
+  ScanCloseUnconfirmed(NativeFilesystemIssue)
+}
+
+///|
 struct Root {
   primitives : LocalRootPrimitives
   path : String
@@ -7,6 +14,7 @@ struct Root {
   original : NativeFileOwnership
   mut directory_lock_attempted : Bool
   mut directory_lock : Lock?
+  mut directory_scan : LocalDirectoryScan
   mut closed : Bool
 }
 
@@ -85,6 +93,7 @@ fn open_installed_root(
       original,
       directory_lock_attempted: false,
       directory_lock: None,
+      directory_scan: ScanIdle,
       closed: false,
     })
   })
@@ -119,6 +128,9 @@ fn Root::observe_ownership(
   self : Root,
   require_private : Bool,
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
+  if self.directory_scan is ScanCloseUnconfirmed(issue) {
+    return Err(issue)
+  }
   guard !self.closed else { return Err(GenerationMismatch) }
   observe_local_directory(self.primitives, self.path, require_private).bind(observed => {
     if observed == self.original {
@@ -151,13 +163,58 @@ pub fn Root::require_current_original_read(
 }
 
 ///|
+pub fn[E] Root::scan_file_names(
+  self : Root,
+  maximum : Int64,
+  visit : (String) -> Result[Unit, E],
+) -> Result[Result[Unit, E], NativeFilesystemIssue] {
+  guard maximum >= 0L else { return Err(InvalidLimit) }
+  match self.directory_scan {
+    ScanIdle => ()
+    ScanActive => return Err(Cleanup("directory scan is still active"))
+    ScanCloseUnconfirmed(issue) => return Err(issue)
+  }
+  self
+  .require_current_original_read()
+  .bind(_ => (self.primitives.open_directory)(self.path))
+  .bind(stream => {
+    self.directory_scan = ScanActive
+    let scanned = self
+      .require_current_original_read()
+      .bind(_ => {
+        visit_file_name_stream(
+          maximum,
+          () => (stream.read_name)().map(bytes => bytes.map(name => name[:])),
+          visit,
+        )
+      })
+    match (stream.close)() {
+      Ok(_) => {
+        self.directory_scan = ScanIdle
+        scanned
+      }
+      Err(issue) => {
+        self.directory_scan = ScanCloseUnconfirmed(issue)
+        Err(issue)
+      }
+    }
+  })
+}
+
+///|
 pub fn Root::close(self : Root) -> Result[Unit, NativeFilesystemIssue] {
+  guard !(self.directory_scan is ScanActive) else {
+    return Err(Cleanup("directory scan is still active"))
+  }
   self.closed = true
   if self.directory_lock is Some(lock) {
     match lock.close_checked() {
       Err(issue) => return Err(issue)
       Ok(_) => self.directory_lock = None
     }
+  }
+  if self.directory_scan is ScanCloseUnconfirmed(issue) {
+    return Err(issue)
   }
   Ok(())
 }
@@ -194,6 +251,7 @@ pub fn Root::open_child_with_custody(
       original,
       directory_lock_attempted: false,
       directory_lock: None,
+      directory_scan: ScanIdle,
       closed: false,
     })
   })

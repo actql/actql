@@ -11,79 +11,37 @@ fn LocalCommandPreparationOriginal::configured_native_model_provider(
 ) -> @local_compute.ManagedProvider {
   let limits = selection.bounds[index]
   let graph = selection.graphs[index]
-  @infer.composed_local_provider(
-    graph.occurrence,
+  let retain_issue = issue => self.retain_primary(CommandBusinessModel(issue))
+  @local_host.native_original_managed_model_provider(
+    graph,
     limits,
-    inputs => {
+    prefix,
+    () => business.model_work.get(index),
+    (work, inputs) => {
       guard business.model_run is Some(model) &&
-        business.model_work.get(index) is Some(work) &&
-        physical_equal(model.graphs[index], graph) else {
+        physical_equal(model.owner.graphs()[index], graph) else {
         return Err(@infer.InvalidAdvance)
       }
-      let opened = model.open_model_component(
+      model
+      .open_model_component(
         index,
         work,
         business.model_work,
-        limits,
         prefix,
         suffix,
         inputs,
       )
-      match opened {
-        Err(issue) => {
-          self.retain_primary(CommandBusinessModel(issue))
-          Err(@infer.InvalidAdvance)
-        }
-        Ok(value) => Ok(value)
-      }
+      .map_err(issue => {
+        retain_issue(issue)
+        @infer.InvalidAdvance
+      })
     },
-    _ => @compute_sdk.ComputeUnsupported,
-    retain_completed=active => {
-      guard business.model_run is Some(model) &&
-        model.completions[index] is None &&
-        @infer.acquire_output(active) is Some(held) else {
-        return false
-      }
-      model.completions[index] = Some(held)
-      true
+    active => {
+      business.model_run is Some(model) &&
+      model.owner.retain_completed(index, active)
     },
-    allow_cleanup=_ => business.model_work.get(index) is None,
-    input_prefix=Some(
-      // The original command retains Work and closes it before its Read.
-      // Local must not independently reclaim a live Model/Store continuation.
-      prefix,
-    ),
-    host_await_io=true,
-    original_step=Some(
-      (
-        active => {
-          guard business.model_work.get(index) is Some(work) else {
-            return Err(@compute_sdk.ComputeUnsupported)
-          }
-          self.require_managed_model_step(work.enter_managed_model_step(active))
-        },
-        (active, advanced) => {
-          guard business.model_work.get(index) is Some(work) else {
-            return Err(@compute_sdk.ComputeUnsupported)
-          }
-          self.require_managed_model_step(
-            work.leave_managed_model_step(active, advanced),
-          )
-        },
-      ),
-    ),
+    retain_issue,
   )
-}
-
-///|
-fn LocalCommandPreparationOriginal::require_managed_model_step(
-  self : Self,
-  result : Result[Unit, @local_host.NativeClientMockModelIssue],
-) -> Result[Unit, @compute_sdk.FixedComputeIssue] {
-  result.map_err(issue => {
-    self.retain_primary(CommandBusinessModel(issue))
-    @compute_sdk.ComputeUnsupported
-  })
 }
 
 ///|
@@ -92,13 +50,12 @@ fn LocalCommandModelRun::open_model_component(
   index : Int32,
   work : @local_host.NativeClientMockModelWork,
   works : Array[@local_host.NativeClientMockModelWork],
-  limits : @infer.Limits,
   prefix : @execution.GeneratedSequence,
   suffix : @execution.GeneratedSequence?,
   inputs : Array[@local_compute.ManagedProviderInput],
 ) -> Result[@infer.Execution, @local_host.NativeClientMockModelIssue] {
   let sources = self.whole_inputs.bind(values => values.sources.get(index))
-  let graph = self.graphs[index]
+  let graph = self.owner.graphs()[index]
   let (task, _, _) = @run_host.client_infer_occurrence_coordinates(
     graph.occurrence,
   )
@@ -115,7 +72,7 @@ fn LocalCommandModelRun::open_model_component(
     match
       work.check_model_output_dependency_ports(
         works,
-        self.completions,
+        self.owner.completions(),
         bindings,
       ) {
       Ok(_) => ()
@@ -140,51 +97,11 @@ fn LocalCommandModelRun::open_model_component(
   } else {
     None
   }
-  guard self.reads[index] is None &&
-    (self.requirements is Some(_) || sources is Some(_)) else {
+  guard self.requirements is Some(_) || sources is Some(_) else {
     return Err(ForeignOriginal)
   }
-  let scope = self.scopes[index]
-  let retained = limits.mapping.logical.max_live_value_bytes
-  let execution = limits.identity.wire.max_bytes.to_int64()
-  let read = match
-    @run_host.prepare_client_model_read(scope, retained, execution) {
-    Err(issue) =>
-      return Err(
-        @local_host.Model(@infer.OriginalCapacity(@run_host.Read(issue))),
-      )
-    Ok(value) => value
-  }
-  self.reads[index] = Some(read)
-  @run_host.claim_client_model_read_preparation(
-    read,
-    self.compiled,
-    self.definition,
-    graph,
-    retained,
-    execution,
-  )
-  .map_err(issue => {
-    @local_host.NativeClientMockModelIssue::Model(
-      @infer.OriginalCapacity(@run_host.Read(issue)),
-    )
-  })
-  .bind(consumer => {
-    work.open(
-      prefix,
-      consumer,
-      retained,
-      execution,
-      retained,
-      execution,
-      sources~,
-      input_body_read=Some(read),
-      inputs~,
-      compiled_prefix=true,
-      compiled_suffix=suffix,
-    )
-  })
-  .bind(_ => work.borrow_opened_original_model())
+  self.owner
+  .open(index, work, prefix, suffix, inputs, sources~)
   .bind(active => {
     if bindings is Some((original, bindings)) {
       for (slot, artifact, manifest, _, _) in bindings {

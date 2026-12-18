@@ -462,6 +462,7 @@ pub fn NativePublicationRead::model_settlement_restore_construction(
     Capture => "model_slot_capture"
     RawDescriptor => "model_raw_response"
     Invocation => "model_invocation_evidence"
+    Attachment => "model_attachment_admission"
     CaptureBundle(_) => "model_capture_bundle"
   }
   let (aad_role, max_wire) = match role {

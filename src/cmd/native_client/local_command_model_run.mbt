@@ -2,13 +2,8 @@
 // Keep the exact original Scope inventory on the existing command until the
 // Request and its Model reads acknowledge retirement.
 priv struct LocalCommandModelRun {
-  compiled : @run_host.ClientCompiledRun
-  definition : @publication.PublicationContract
-  graphs : Array[@run_host.ClientInferPlanGraph]
+  owner : @local_host.NativeLocalModelReadOwnership
   requirements : @local_values.ClientLocalRequirements?
-  scopes : Array[@run_host.ClientModelReadScope]
-  reads : Array[@run_host.ClientModelReadPreparation?]
-  completions : Array[@infer.OutputUse?]
   mut whole_inputs : LocalCommandWholeModelInputs?
 }
 
@@ -26,52 +21,6 @@ priv enum LocalCommandModelModule {
     @local_values.ClientInstalledManagedSourceFreePreparation,
   )
   FileModelModule(@local_values.ClientInstalledManagedCapturePlan)
-}
-
-///|
-fn LocalCommandModelRun::finish_scopes(
-  self : Self,
-) -> Result[Bool, @run_host.ClientModelReadPreparationIssue] {
-  for index, scope in self.scopes {
-    if self.reads[index] is Some(read) {
-      match
-        @run_host.stop_client_model_read_checked(
-          scope,
-          read,
-          self.compiled,
-          self.definition,
-          self.graphs[index],
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
-      }
-      match
-        @run_host.settle_client_model_read_checked(
-          read,
-          self.compiled,
-          self.definition,
-          self.graphs[index],
-          true,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(_) => self.reads[index] = None
-      }
-    }
-    match
-      @run_host.finish_client_model_read_scope(
-        scope,
-        self.compiled,
-        self.definition,
-        self.graphs[index],
-        true,
-      ) {
-      Err(issue) => return Err(issue)
-      Ok(true) => return Ok(true)
-      // For a group this stays false until every member has finished.
-      Ok(false) => ()
-    }
-  }
-  Ok(false)
 }
 
 ///|
@@ -178,8 +127,10 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
   request : @run_host.ClientRequestIdentity,
   compiled : @run_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-) -> Unit raise ClientStop {
+) -> @run_host.ClientLocalNodeInferFirstWriteMaterials raise ClientStop {
   guard self.original.business is Some(business) &&
+    self.original.host is Some(host) &&
+    business.execution is Some(execution) &&
     business.request_parent is Some(parent) &&
     business.request_input is Some(input) &&
     business.request_body is Some(body) &&
@@ -249,40 +200,28 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
       )
     }
     let quantities = native_model_plan_quantities(model.graphs)
-    let scopes = if count == 1 {
-      [
-        self.original.require_model_plan(
-          @local_values.prepare_request_model_read_scope(
-            parent,
-            input,
-            plan,
-            quantity_limits=Some(quantities),
-          ),
-        ),
-      ]
-    } else {
-      self.original.require_model_plan(
-        @local_values.prepare_request_models_read_scopes(
-          parent,
-          input,
-          plan,
-          quantity_limits=Some(quantities),
-        ),
-      )
-    }
-    // Publish the Scope to cleanup before returning the input or switching
-    // from Request preparation to the managed Run.
-    business.model_run = Some({
-      compiled,
-      definition,
-      graphs: model.graphs,
-      requirements,
-      scopes,
-      reads: Array::make(count, None),
-      completions: Array::make(count, None),
-      whole_inputs: None,
-    })
+    let owner = self.original.require_model_plan(
+      @local_host.prepare_original_model_read_ownership(
+        parent,
+        input,
+        plan,
+        compiled,
+        definition,
+        model.graphs,
+        quantities,
+      ),
+    )
+    // Retain the original Read owner before returning the Request body.
+    business.model_run = Some({ owner, requirements, whole_inputs: None, })
     business.model_work = Array(capacity=count)
+    let material = @local_values.issue_request_model_run_materials(
+      parent, input, request, compiled, definition,
+    ) catch {
+      issue => {
+        self.original.retain_primary(CommandBusinessModelGraph(issue))
+        stop("LocalOriginalModelPreparationUnavailable")
+      }
+    }
     match
       @local_values.complete_request_model_preparation(parent, input, plan) {
       Err(issue) => {
@@ -296,18 +235,26 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
       Ok(_) => business.request_body = None
     }
     let run = self.original.require_model_plan(
-      @local_values.begin_request_model_managed_run(
-        parent,
-        request,
-        scopes[0],
-        scopes=if count == 1 { None } else { Some(scopes) },
-      ),
+      owner.begin_managed_run(parent, request),
     )
     business.request_run = Some(run)
     business.request_parent = None
     business.request_initial = None
     business.request_input = None
     business.request_intent = None
+    @local_values.prepare_installed_node_infer_journal_materials(
+      run,
+      model.program,
+      request,
+      material,
+      () => {
+        business.active &&
+        !self.original.closing &&
+        !self.original.closed &&
+        self.original.primary is None &&
+        host.require_domain_retained_execution_current(execution) is Ok(_)
+      },
+    ).unwrap_or_else(() => stop("LocalOriginalModelPreparationUnavailable"))
   })
 }
 
@@ -391,40 +338,7 @@ fn LocalCommandBusinessPreparation::prepare_model_group_plan(
 fn native_model_plan_quantities(
   graphs : Array[@run_host.ClientInferPlanGraph],
 ) -> @initial_resources.QuantityAmounts raise ClientStop {
-  let mut tokens = 0L
-  let mut cost_units = 0L
-  let mut duration_ms = 0L
-  for graph in graphs {
-    let execution = @run_host.client_infer_plan_graph_execution_contract(graph)
-    guard @execution.checked_preparation_add_product(
-        tokens,
-        @compiler_environment.model_execution_ceiling(
-          execution,
-          TotalTokenReservation,
-        ),
-        1L,
-      )
-      is Some(t) &&
-      @execution.checked_preparation_add_product(
-        cost_units,
-        @compiler_environment.model_execution_ceiling(execution, TotalCostUnits),
-        1L,
-      )
-      is Some(c) &&
-      @execution.checked_preparation_add_product(
-        duration_ms,
-        @compiler_environment.model_execution_ceiling(
-          execution,
-          TotalDurationMs,
-        ),
-        1L,
-      )
-      is Some(d) else {
-      stop("LocalOriginalModelBoundsUnavailable")
-    }
-    tokens = t
-    cost_units = c
-    duration_ms = d
-  }
-  { tokens, cost_units, duration_ms, }
+  @local_host.native_model_plan_quantities(graphs).unwrap_or_else(() => {
+    stop("LocalOriginalModelBoundsUnavailable")
+  })
 }

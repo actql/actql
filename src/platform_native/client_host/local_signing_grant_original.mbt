@@ -138,7 +138,12 @@ fn NativeLocalHostConnection::check_signing_grant_original_locked(
     return Err(CustodyLost)
   }
   let row = match
-    self.database.read("client_local_installation_originals", key_file.name) {
+    read_client_journal_value(
+      self.database,
+      "client_local_installation_originals",
+      key_file.name,
+      reads,
+    ) {
     Ok(value) if value.revision == 0L => value
     Ok(_) => return Err(CustodyLost)
     Err(issue) => return Err(Physical(issue))

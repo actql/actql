@@ -1,4 +1,25 @@
 ///|
+#cfg(any(target="native", target="js"))
+fn check_writer_creation_input(
+  name : String,
+  max_bytes : Int64,
+  ordinary : Bool,
+) -> Result[Unit, NativeWriterOpenFailure] {
+  let valid = if ordinary {
+    valid_file_component(name)
+  } else {
+    valid_object_name(name)
+  }
+  if !valid {
+    Err({ original_issue: InvalidName, writer: None, })
+  } else if max_bytes < 0L {
+    Err({ original_issue: InvalidLimit, writer: None, })
+  } else {
+    Ok(())
+  }
+}
+
+///|
 fn valid_object_name(name : String) -> Bool {
   if name.length() == 0 || name.length() > 128 || name == "." || name == ".." {
     return false

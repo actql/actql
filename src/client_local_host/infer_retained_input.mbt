@@ -51,6 +51,28 @@ pub impl ClientInferRetainedRows for FixedArray[String] with fn copy_infer_retai
 }
 
 ///|
+pub impl ClientInferRetainedRows for ReadOnlyArray[String] with fn infer_retained_row_count(
+  self,
+) {
+  self.length()
+}
+
+///|
+pub impl ClientInferRetainedRows for ReadOnlyArray[String] with fn infer_retained_row_at(
+  self,
+  index,
+) {
+  self[index]
+}
+
+///|
+pub impl ClientInferRetainedRows for ReadOnlyArray[String] with fn copy_infer_retained_rows(
+  self,
+) {
+  Array::from_iter(self.iter())
+}
+
+///|
 /// A bounded view of the exact pre-INFER completion. Exported bytes describe
 /// the completed occurrence but do not prove durable Store custody.
 pub struct ClientInferRetainedInputExport {

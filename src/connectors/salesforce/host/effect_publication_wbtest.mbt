@@ -113,9 +113,7 @@ test "Operator HTTP Effect references keep the exact adopted Account" {
     #|{"version":"actql-installed-salesforce-effect/0.1","connectorId":"salesforce","siteProfilePath":"/test/installed/source/site.json","publicationPath":"/test/installed/source/published.json","accountConfigurationWire":"{\"account\":\"original\"}","writes":[]}
   let cursor = test_effect_publication_cursor(profile)
   assert_eq(
-    salesforce_effect_profile_references(
-      cursor, b"{\"account\":\"original\"}",
-    ),
+    salesforce_effect_profile_references(cursor, b"{\"account\":\"original\"}"),
     Some(
       (
         "/test/installed/source/site.json", "/test/installed/source/published.json",
@@ -123,15 +121,11 @@ test "Operator HTTP Effect references keep the exact adopted Account" {
     ),
   )
   assert_eq(
-    salesforce_effect_profile_references(
-      cursor, b"{\"account\":\"other\"}",
-    ),
+    salesforce_effect_profile_references(cursor, b"{\"account\":\"other\"}"),
     None,
   )
   assert_eq(
-    salesforce_effect_profile_references(
-      cursor, b"{\"account\": \"original\"}",
-    ),
+    salesforce_effect_profile_references(cursor, b"{\"account\": \"original\"}"),
     None,
   )
 }

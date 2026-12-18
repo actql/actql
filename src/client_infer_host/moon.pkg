@@ -13,6 +13,7 @@ import {
   "actql/actql/model_execution" @model,
   "actql/actql/execution_relation" @relation,
   "actql/actql/run_publication_host" @publication_host,
+  "actql/actql/checkpoint_runtime" @checkpoint,
   "actql/actql/physical_strategy_host" @strategy,
   "actql/actql/check_environment" @environment,
   "actql/actql/bounded_execution" @bounded,
@@ -22,6 +23,8 @@ import {
   "actql/actql/source_value" @source,
   "actql/actql/decode_core" @decode,
   "actql/actql/value_admission" @admitted,
+  "actql/actql/canonical_json" @canonical,
+  "moonbitlang/core/encoding/utf8",
 }
 
 import {
@@ -29,13 +32,10 @@ import {
   "actql/actql/connectors/local/driver" @local_driver,
   "actql/actql/physical_host_dispatch" @host_driver,
   "actql/actql/connectors_builtin_node" @node_fixture,
-  "actql/actql/checkpoint_runtime" @checkpoint,
   "actql/actql/value_admission" @admitted,
   "actql/actql/execution_authorization" @authorization,
-  "actql/actql/canonical_json" @canonical,
   "actql/actql/physical_resources" @resources,
   "moonbitlang/core/json",
   "moonbitlang/core/debug",
-  "moonbitlang/core/encoding/utf8",
   "actql/actql/connectors/mock/model" @mock_model,
 } for "wbtest"

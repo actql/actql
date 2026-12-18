@@ -88,8 +88,9 @@ fn local_signing_installation_fields(
 // identity. This does not read a private key or prove public/private pairing.
 fn NativeLocalSigningAccountBinding::prepare_public_key_original(
   self : NativeLocalSigningAccountBinding,
+  current : () -> Result[Unit, NativeLocalSigningAccountIssue],
 ) -> Result[@credential.LocalSigningPublicKey, NativeClientRunJournalIssue] {
-  if self.require_current_account() is Err(_) {
+  if current() is Err(_) {
     return Err(AuthorizationDenied)
   }
   let (_, _, _, _, _, _, _, pem) = @credential_resource.native_local_signing_key_selection_projection(
@@ -103,7 +104,7 @@ fn NativeLocalSigningAccountBinding::prepare_public_key_original(
     Ok(value) => value
     Err(_) => return Err(Encoding)
   }
-  if self.require_current_account() is Err(_) {
+  if current() is Err(_) {
     return Err(AuthorizationDenied)
   }
   Ok(original)

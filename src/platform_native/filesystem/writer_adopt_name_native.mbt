@@ -141,3 +141,61 @@ pub fn Writer::adopt_name(
     },
   )
 }
+
+///|
+/// Publish an exclusive link while retaining the original staging name for
+/// recovery. Reclamation of either name is the caller's responsibility.
+pub fn Writer::link_staging_retaining_name(
+  self : Writer,
+  target : Root,
+  name : String,
+) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
+  guard valid_file_component(name) else { return Err(InvalidName) }
+  let state = replacement_writer_state_ffi(self, target)
+  guard root_ready_ffi(target) && (state & 0x77U) == 7U else {
+    return Err(WriterClosed)
+  }
+  let generation = NativeFileGeneration::{
+    device: writer_device_ffi(self),
+    inode: writer_inode_ffi(self),
+    size: self.written(),
+  }
+  let observed = FixedArray::make(4, 0UL)
+  let encoded = @utf8.encode(name + "\u{0000}")
+  link_retaining_staging(
+    () => {
+      self
+      .check_seal_generation(
+        (generation.device, generation.inode, generation.size),
+        observed,
+        writer_stat_staging_once_ffi(self, observed),
+        b"inspect staging file\x00",
+        b"staging file generation changed\x00",
+      )
+      .bind(_ => {
+        self.seal_os_result(
+          b"sync staging file\x00",
+          writer_sync_staging_once_ffi(self),
+        )
+      })
+    },
+    () => self.close_retaining_files(),
+    () => {
+      let linked = link_adopted_name_once_ffi(self, target, encoded)
+      if linked == filesystem_existing_errno_ffi() {
+        return Err(Conflict)
+      }
+      self.seal_os_result(b"link retained staging file\x00", linked)
+    },
+    () => {
+      self.check_seal_generation(
+        (generation.device, generation.inode, generation.size),
+        observed,
+        stat_reclaim_name_once_ffi(target, encoded, observed),
+        b"inspect linked staging file\x00",
+        b"linked file generation changed\x00",
+      )
+    },
+    () => target.sync_directory(),
+  ).map(_ => generation)
+}

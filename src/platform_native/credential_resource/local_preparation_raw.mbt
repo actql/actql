@@ -30,7 +30,8 @@ fn prepare_original_raw_custody(
 ] {
   match (grant, credential_use) {
     (PreparationGrant(original_grant), PreparationUse(original_use)) => {
-      guard service.preparation_raw_store is Some(raw) && service.client is Some(client) else {
+      guard service.preparation_raw_store is Some(raw) &&
+        service.client is Some(client) else {
         return Err(InvalidConfiguration)
       }
       raw.store

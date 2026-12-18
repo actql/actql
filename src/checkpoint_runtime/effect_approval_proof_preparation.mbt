@@ -82,18 +82,32 @@ pub fn seal_prepared_effect_approval_proof(
   key_id : String,
   signature : String,
 ) -> Result[(String, String), ResolutionIssue] {
+  seal_prepared_approval_evidence(
+    prepared.checkpoint,
+    prepared.body,
+    key_id,
+    signature,
+    "attestation_cid",
+    prepared.limits,
+  )
+}
+
+///|
+fn seal_prepared_approval_evidence(
+  artifact : SealedCheckpoint,
+  body : @json.CanonicalValue,
+  key_id : String,
+  signature : String,
+  identity_field : String,
+  limits : WireLimits,
+) -> Result[(String, String), ResolutionIssue] {
   let approval = match
     seal_prepared_reviewer_proof_body(
-      prepared.body,
-      key_id,
-      signature,
-      "attestation_cid",
-      prepared.limits,
+      body, key_id, signature, identity_field, limits,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let artifact = prepared.checkpoint
   let evidence = match
     canonical_of(
       Json::object({
@@ -105,13 +119,12 @@ pub fn seal_prepared_effect_approval_proof(
         ),
         "compatibility_approval": to_json(approval),
       }),
-      prepared.limits,
+      limits,
     ) {
     Some(value) => value
     None => return Err(ResolutionEncoding)
   }
-  match
-    (wire_of(evidence, prepared.limits), cid_of(evidence, prepared.limits)) {
+  match (wire_of(evidence, limits), cid_of(evidence, limits)) {
     (Some(wire), Some(cid)) => Ok((wire, cid))
     _ => Err(ResolutionEncoding)
   }

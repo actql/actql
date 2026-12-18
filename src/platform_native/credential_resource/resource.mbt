@@ -624,18 +624,15 @@ fn call_native_credential_resource_owned_scope(
   body : Bytes,
   current : (() -> Bool)?,
 ) -> Result[NativeCredentialResponse, NativeCredentialResourceIssue] {
-  guard service.client is Some(client) else {
-    return Err(InvalidConfiguration)
-  }
-  let prepared = match prepare_native_credential_resource_owned_scope(
-    service, grant, use_id, scope, expected_path, verb, body, current,
-  ) {
+  guard service.client is Some(client) else { return Err(InvalidConfiguration) }
+  let prepared = match
+    prepare_native_credential_resource_owned_scope(
+      service, grant, use_id, scope, expected_path, verb, body, current,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let {
-    request, request_target, operation, expires_at, preparation_file, ..
-  } = prepared
+  let { request, request_target, operation, expires_at, preparation_file, .. } = prepared
   let verb = request.verb
   let transport = match preparation_file {
     Some(original) =>
@@ -663,7 +660,9 @@ fn call_native_credential_resource_owned_scope(
     Ok(response) =>
       finish_native_credential_resource_response(service, prepared, response)
     Err(issue) =>
-      finish_native_credential_resource_failure(service, prepared).bind(_ => Err(Transport(issue)))
+      finish_native_credential_resource_failure(service, prepared).bind(_ => {
+        Err(Transport(issue))
+      })
   }
 }
 
@@ -686,6 +685,7 @@ priv struct NativePreparedCredentialHttp {
   preparation_file : @filesystem.PrivateFileProjection?
 }
 
+///|
 fn prepare_native_credential_resource_owned_scope(
   service : NativeCredentialResourceService,
   grant : NativeOwnedCredentialGrant,
@@ -936,8 +936,19 @@ fn prepare_native_credential_resource_owned_scope(
     return Err(AccessDenied)
   }
   Ok({
-    grant, grant_cid, credential_use, use_id, use_cid, scope, current,
-    raw_custody, request, request_target, operation, expires_at, preparation_file,
+    grant,
+    grant_cid,
+    credential_use,
+    use_id,
+    use_cid,
+    scope,
+    current,
+    raw_custody,
+    request,
+    request_target,
+    operation,
+    expires_at,
+    preparation_file,
   })
 }
 
@@ -948,8 +959,11 @@ fn finish_native_credential_resource_failure(
   evidence~ : @io.CredentialHttpEvidence = PossiblySent,
 ) -> Result[Unit, NativeCredentialResourceIssue] {
   record_credential_http_outcome(
-    service, prepared.grant_cid, prepared.use_id,
-    connector_http_method(prepared.request.verb), evidence,
+    service,
+    prepared.grant_cid,
+    prepared.use_id,
+    connector_http_method(prepared.request.verb),
+    evidence,
   ).map(_ => ())
 }
 
@@ -960,7 +974,16 @@ fn finish_native_credential_resource_response(
   response : @http.NativeHttpResponse,
 ) -> Result[NativeCredentialResponse, NativeCredentialResourceIssue] {
   let {
-    grant, grant_cid, credential_use, use_id, use_cid, scope, current, raw_custody, request, ..
+    grant,
+    grant_cid,
+    credential_use,
+    use_id,
+    use_cid,
+    scope,
+    current,
+    raw_custody,
+    request,
+    ..
   } = prepared
   let verb = request.verb
   let http_method = connector_http_method(verb)

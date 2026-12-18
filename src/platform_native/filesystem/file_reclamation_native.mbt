@@ -19,15 +19,11 @@ extern "C" fn record_reclaim_error_ffi(
 ) -> Unit = "actql_native_filesystem_record_reclaim_error"
 
 ///|
-/// Durably removes one exact committed generation. A missing name is
-/// idempotent success, while a replacement generation is never removed.
-pub fn Root::reclaim_generation(
+fn Root::reclaim_named_generation(
   self : Root,
   name : String,
   generation : NativeFileGeneration,
 ) -> Result[Unit, NativeFilesystemIssue] {
-  guard valid_object_name(name) else { return Err(InvalidName) }
-  guard generation.size >= 0L else { return Err(GenerationMismatch) }
   let failure = () => Cleanup(decode_diagnostic_message(root_error_ffi(self)))
   guard root_ready_ffi(self) else { return Err(failure()) }
   let encoded = @utf8.encode(name + "\u{0000}")

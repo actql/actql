@@ -134,9 +134,13 @@ pub fn NativeLocalCredentialExchangeRequest::bounded_http_request(
     operation: self.operation,
     verb: connector_http_method(self.verb),
     path: self.path,
-    headers: @http.native_credential_request_headers(self.request_headers, self.verb)
-      .map(header => (header.name, header.value)),
-    response_headers: self.response_headers.map(names => names.names()).unwrap_or([]),
+    headers: @http.native_credential_request_headers(
+      self.request_headers,
+      self.verb,
+    ).map(header => (header.name, header.value)),
+    response_headers: self.response_headers
+    .map(names => names.names())
+    .unwrap_or([]),
     body: self.body,
     max_request_bytes: self.max_request_bytes,
     max_response_bytes,
@@ -236,7 +240,10 @@ pub async fn[Cause] observe_native_local_credential_exchange(
   }
   match exchange(request, still_current) {
     Ok(response) =>
-      finish_native_credential_resource_response(service, prepared, response).map_err(issue => @effect.PossiblySent(CredentialExchangeOwner(issue)))
+      finish_native_credential_resource_response(service, prepared, response).map_err(issue => {
+          @effect.PossiblySent(CredentialExchangeOwner(issue))
+        },
+      )
     Err(@effect.DefinitelyNotSent(cause)) =>
       match
         finish_native_credential_resource_failure(

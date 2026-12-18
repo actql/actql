@@ -47,32 +47,24 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_store(
     stage=Some("effect-store-activation"),
   )
   let store = self.open_store(library, managed, installation)
-  let publication = match
-    @local_host.install_native_client_cancellation_publication(
-      store,
-      installation.namespace_id,
-      native_mock_effect_record_bytes(installation),
-      8192,
-      64,
-    ) {
-    Ok(value) => value
-    Err(issue) => {
-      self.original.retain_primary(
-        CommandBusinessEffectAcceptance(@local_host.Journal(issue)),
-      )
-      stop("LocalPublicationBindingUnavailable")
-    }
-  }
   match
-    self.capture.bind_installed_publication_in_original_read(
+    self.capture.bind_original_cancellation_publication(
       self.principal,
       self.connection,
       state.first.request,
-      publication,
+      store,
+      installation.namespace_id,
+      native_mock_effect_record_bytes(installation),
     ) {
     Ok(_) => ()
     Err(issue) => {
-      self.original.retain_primary(CommandAdoption(issue))
+      self.original.retain_primary(
+        match issue {
+          Installation(issue) =>
+            CommandBusinessEffectAcceptance(@local_host.Journal(issue))
+          Binding(issue) => CommandAdoption(issue)
+        },
+      )
       stop("LocalPublicationBindingUnavailable")
     }
   }

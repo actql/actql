@@ -30,6 +30,7 @@ priv struct InstalledLocalSubmission {
   mut work_failure : @installed_host.NativeClientValuesWorkFailure?
   resident : @installed_host.NativeLocalResidentSourceRun
   file : @installed_host.NativeLocalFileRun
+  model : InstalledLocalModelOwnership
   mut pending : @local_publication.NativePreparedCapturedRunPublication?
   mut preparation_failure : @installed_host.NativeClientValuesPublicationIssue?
   mut contexts : Array[
@@ -57,6 +58,9 @@ pub(all) enum InstalledLocalSubmissionIssue {
   Publisher(@installed_host.NativeLocalPublisherBindingIssue)
   Work(@installed_host.NativeClientValuesWorkIssue)
   SourceWork(@installed_host.NativeClientSourceWorkIssue)
+  ModelWork(@installed_host.NativeClientMockModelIssue)
+  ModelApproval(@installed_host.NativeLocalModelApprovalIssue)
+  ModelRead(@host.ClientModelReadPreparationIssue)
   SourceSave(@installed_host.NativeLocalSourceSavePreparationIssue)
   SourcePlan(@client.ClientRequestCapturePlanIssue)
   FilePreparation(@installed_host.NativeLocalFilePreparationIssue)
@@ -155,13 +159,15 @@ fn InstalledLocalSubmission::close_work(
         self.work is Some(_) ||
         self.work_failure is Some(_) ||
         self.resident.has_work() ||
-        self.file.has_work()
+        self.file.has_work() ||
+        self.model.has_work()
       ) {
       require_installed_local_submission(
         self.scope.enter().map_err(issue => RequestScope(issue)),
       )
       self.entered = true
     }
+    require_installed_local_submission(self.model.close_work())
     if !self.resident.close_work() {
       return Err(PublicationUnavailable)
     }
@@ -201,6 +207,7 @@ fn InstalledLocalSubmission::close_request(
 ) -> Result[Unit, InstalledLocalSubmissionIssue] {
   try {
     if self.entered {
+      require_installed_local_submission(self.model.close_request(self.managed))
       if self.body is Some(body) {
         require_installed_local_submission(
           @installed_host.return_native_client_submitted_request_body(body).map_err(issue => {
@@ -286,7 +293,7 @@ fn InstalledLocalSubmission::prepare(
   (
     @installed_host.NativeClientSubmittedPreparation,
     @host.ClientAuthoringContextPreparation,
-    @installed_host.NativeLocalInstalledPureInputs,
+    @installed_host.NativeLocalInstalledPureInputs?,
   ),
   InstalledLocalSubmissionIssue,
 ] {
@@ -357,19 +364,27 @@ fn InstalledLocalSubmission::prepare(
       authoring is Some(authoring) else {
       return Err(UnsupportedProfile)
     }
-    let selected = require_installed_local_submission(
-      self.file
-      .select_installed_run_inputs(
-        program, source, normalization, portable, contracts, assets, limits,
+    let selected = if @host.prepared_client_composed_infer_count(program)
+      is Some(count) &&
+      count > 0 {
+      None
+    } else {
+      Some(
+        require_installed_local_submission(
+          self.file
+          .select_installed_run_inputs(
+            program, source, normalization, portable, contracts, assets, limits,
+          )
+          .map_err(issue => {
+            match issue {
+              Unsupported => UnsupportedProfile
+              Capacity(issue) => Capacity(issue)
+              Unavailable => PublicationUnavailable
+            }
+          }),
+        ),
       )
-      .map_err(issue => {
-        match issue {
-          Unsupported => UnsupportedProfile
-          Capacity(issue) => Capacity(issue)
-          Unavailable => PublicationUnavailable
-        }
-      }),
-    )
+    }
     require_installed_local_submission(
       self.scope.leave().map_err(issue => RequestScope(issue)),
     )
@@ -668,7 +683,9 @@ async fn InstalledLocalSubmission::run_pure(
   submitted : InstalledLocalSubmissionReference,
   preparation : @installed_host.NativeClientSubmittedPreparation,
   authoring : @host.ClientAuthoringContextPreparation,
-  selected : @installed_host.NativeLocalInstalledPureInputs,
+  selected : @installed_host.NativeLocalInstalledPureInputs?,
+  environment : @checked.CheckEnvironment,
+  configured : ArrayView[@installed_host.LocalModelHttpInstallationSettings]?,
   physical : InstalledLocalSourcePorts,
   scope : String,
   now : Double,
@@ -778,6 +795,26 @@ async fn InstalledLocalSubmission::run_pure(
         }
       })
     }
+    let model = if selected is None {
+      guard configured is Some(configured) else {
+        return Err(UnsupportedProfile)
+      }
+      Some(
+        require_installed_local_submission(
+          self.prepare_original_model_request(
+            journal,
+            runtime,
+            configured,
+            environment,
+            input,
+            prepared,
+            runtime_assets.1,
+          ),
+        ),
+      )
+    } else {
+      None
+    }
     let prepared_inputs : (
       @client.ClientInstalledSequenceContracts,
       ((@client.ClientRequestPreparation[InstalledLocalSubmissionInput]) -> Result[
@@ -786,7 +823,9 @@ async fn InstalledLocalSubmission::run_pure(
       ])?,
       @installed_host.NativeLocalPureRunInputs[InstalledLocalSubmissionIssue],
     ) = match selected {
-      Values(requirements) => {
+      None =>
+        (runtime_assets.1, None, { values: None, resident: None, file: None, })
+      Some(Values(requirements)) => {
         let (assets, contracts) = match
           journal.runtime_submission_assets_in_original_read(
             reference, preparation, 1000,
@@ -822,7 +861,7 @@ async fn InstalledLocalSubmission::run_pure(
         }
         (contracts, None, { values: Some(inputs), resident: None, file: None, })
       }
-      Resident(source) => {
+      Some(Resident(source)) => {
         guard journal.managed_root_path_in_original_read() is Ok(Some(root)) else {
           return Err(Environment)
         }
@@ -888,7 +927,7 @@ async fn InstalledLocalSubmission::run_pure(
           { values: None, resident: Some(inputs), file: None, },
         )
       }
-      File(_, normalization) => {
+      Some(File(_, normalization)) => {
         let (assets, contracts) = runtime_assets
         let query_contracts = require_installed_local_submission(
           runtime.query_contract_assets().map_err(_ => Environment),
@@ -1059,6 +1098,22 @@ async fn InstalledLocalSubmission::run_pure(
         }
       },
     }
+    if model is Some(model) {
+      return self.run_original_model_submit(
+        host,
+        journal,
+        policy,
+        installation,
+        prepared,
+        input,
+        submitted,
+        selection,
+        model,
+        contracts,
+        runtime_assets.0,
+        ports,
+      )
+    }
     let result = journal.run_original_local_work(
       host, policy, prepared, selection, ports, inputs,
     )
@@ -1186,6 +1241,9 @@ async fn submit_installed_local(
       guard runtime.installed_assets() is Ok((assets, contracts)) else {
         return Err(Environment)
       }
+      let configured = original.retained.bind(owner => {
+        owner.operator_model_http_installations()
+      })
       let (source, environment) = match
         journal.adopted_sdk_source_in_original_read() {
         Ok(Some((source, environment))) => (Some(source), environment)
@@ -1204,6 +1262,15 @@ async fn submit_installed_local(
           }
           (None, environment)
         }
+        Ok(None) if configured is Some(_) =>
+          (
+            None,
+            require_installed_local_submission(
+              journal
+              .adopted_sdk_model_environment_in_original_read()
+              .map_err(issue => Journal(issue)),
+            ),
+          )
         Ok(None) => return Err(UnsupportedProfile)
         Err(issue) => return Err(Journal(issue))
       }
@@ -1223,6 +1290,7 @@ async fn submit_installed_local(
         work_failure: None,
         resident: @installed_host.NativeLocalResidentSourceRun::new(),
         file: @installed_host.NativeLocalFileRun::new(),
+        model: installed_local_model_ownership(),
         pending: None,
         preparation_failure: None,
         contexts: None,
@@ -1268,6 +1336,8 @@ async fn submit_installed_local(
         preparation,
         authoring,
         selected,
+        environment,
+        configured,
         physical,
         scope,
         now,
@@ -1290,4 +1360,74 @@ async fn submit_installed_local(
     }
   }
   reply
+}
+
+///|
+fn InstalledLocalSubmission::begin_request_preparation(
+  self : Self,
+  input : InstalledLocalSubmissionInput,
+  policy : @client.ClientLocalResourcePolicy,
+  limits : @resources.LedgerLimits,
+) -> Result[
+  @client.ClientRequestPreparation[InstalledLocalSubmissionInput],
+  InstalledLocalSubmissionIssue,
+] {
+  self.scope
+  .acquire(limits.retained_bytes + limits.execution_bytes, limits, {
+    bootstrap_retained: 1048576L,
+    bootstrap_execution: 1048576L,
+  })
+  .map_err(issue => RequestScope(issue))
+  .bind(pair => {
+    @client.begin_backed_request_preparation(pair.1, input, policy).map_err(issue => {
+      Request(issue)
+    })
+  })
+  .map(parent => {
+    self.parent = Some(parent)
+    parent
+  })
+}
+
+///|
+fn new_installed_local_submission(
+  connection : @host.ClientLocalConnectionLease,
+  request_scope : @installed_arena.InstalledLocalRequestScope[
+    InstalledLocalSubmissionInput,
+  ],
+) -> InstalledLocalSubmission {
+  {
+    connection,
+    scope: request_scope,
+    parent: None,
+    body: None,
+    entered: false,
+    publication_store: local_store_access(),
+    managed: None,
+    model: installed_local_model_ownership(),
+    resident: @installed_host.NativeLocalResidentSourceRun::new(),
+    file: @installed_host.NativeLocalFileRun::new(),
+    work: None,
+    work_failure: None,
+    pending: None,
+    preparation_failure: None,
+    contexts: None,
+  }
+}
+
+///|
+fn InstalledLocalSubmission::retain_publication_stage(
+  self : Self,
+  stage : @installed_host.NativeLocalValuesPublicationStage,
+) -> Unit {
+  match stage {
+    ResultContexts(contexts) => self.contexts = Some(contexts)
+    PreparedSave(pending) => self.pending = Some(pending)
+    CommitObserved(
+      Published(_)
+      | RecordedIndexOnly(_)
+      | SaveCancellationConfirmed,
+    ) => self.pending = None
+    _ => ()
+  }
 }

@@ -12,6 +12,52 @@ fn model_entry_field(fields : @decode.ObjectView, key : String) -> String? {
 }
 
 ///|
+/// The retained Entry formats share a version string. The complete set of
+/// fields selects the reader, before any caller can recover a response.
+#derive(Eq, Debug)
+pub(all) enum ModelCallEntryWireShape {
+  OriginalModelCallEntry
+  DependentModelCallEntry
+  IdentityModelCallEntry
+}
+
+///|
+pub struct ModelCallEntryWireOriginal {
+  fields : @decode.ObjectView
+  shape : ModelCallEntryWireShape
+}
+
+///|
+pub fn read_model_call_entry_wire_fields(
+  cursor : @decode.Cursor,
+) -> Result[ModelCallEntryWireOriginal, ModelCallEntryJournalIssue] {
+  guard @decode.open_object(cursor) is Ok(fields) &&
+    @decode.object_length(cursor) is Some(count) &&
+    [
+      "attempt", "authority", "call", "request_scope_cid", "run_definition_cid",
+      "slot", "version",
+    ].all(name => @decode.lookup(fields, name) is Some(_)) else {
+    return Err(ForeignOriginal)
+  }
+  let id = @decode.lookup(fields, "entry_identity_cid")
+  let wire = @decode.lookup(fields, "entry_identity_wire")
+  let dependency = @decode.lookup(fields, "dependency")
+  let version = model_entry_field(fields, "version")
+  match (id, wire, dependency, count) {
+    (None, None, None, 7) if version ==
+      Some("actql-native-model-call-original/0.1") =>
+      Ok({ fields, shape: OriginalModelCallEntry, })
+    (None, None, Some(_), 8) if version ==
+      Some("actql-native-dependent-model-call-original/0.1") =>
+      Ok({ fields, shape: DependentModelCallEntry, })
+    (Some(_), Some(_), None, 9) if version ==
+      Some("actql-native-model-call-original/0.1") =>
+      Ok({ fields, shape: IdentityModelCallEntry, })
+    _ => Err(ForeignOriginal)
+  }
+}
+
+///|
 fn quote_model_entry_leaf(wire : String) -> (Int64, Int64)? {
   @scalar.utf8_length_within(wire, 16384).bind(bytes => {
     quote_model_journal_evidence(bytes, 256, 8)
@@ -95,7 +141,6 @@ pub fn read_saved_model_call_entry(
     fund(working) else {
     return Err(Limit)
   }
-  let (_, definition_cid, _) = @publication.model_invocation_scope_run(scope)
   guard @source.parse_json_bytes_preserving(row.body, {
       max_input_bytes: bytes,
       max_nodes: 16,
@@ -109,14 +154,36 @@ pub fn read_saved_model_call_entry(
       max_total_string_bytes: bytes,
     })
     is Ok(cursor) &&
-    @decode.closed_object(cursor, [
-      "attempt", "authority", "call", "entry_identity_cid", "entry_identity_wire",
-      "request_scope_cid", "run_definition_cid", "slot", "version",
-    ])
-    is Ok(fields) &&
-    model_entry_field(fields, "version") ==
-    Some("actql-native-model-call-original/0.1") &&
-    model_entry_field(fields, "request_scope_cid") ==
+    read_model_call_entry_wire_fields(cursor) is Ok(original) else {
+    return Err(ForeignOriginal)
+  }
+  read_saved_model_call_entry_fields(
+    scope,
+    slot,
+    request,
+    row.key,
+    original,
+    fund,
+  )
+}
+
+///|
+/// Bind the identity-bearing Entry already selected by the shared closed
+/// reader. The caller provides the expected ordinal and its original scope.
+pub fn read_saved_model_call_entry_fields(
+  scope : @publication.BoundModelInvocationScope,
+  slot : Int32,
+  request : @publication_host.ClientRequestIdentity,
+  attempt_cid : String,
+  original : ModelCallEntryWireOriginal,
+  fund : (Int64) -> Bool,
+) -> Result[SavedModelCallEntry, ModelCallEntryJournalIssue] {
+  guard original.shape == IdentityModelCallEntry else {
+    return Err(ForeignOriginal)
+  }
+  let fields = original.fields
+  let (_, definition_cid, _) = @publication.model_invocation_scope_run(scope)
+  guard model_entry_field(fields, "request_scope_cid") ==
     Some(@publication_host.client_request_scope_cid(request)) &&
     model_entry_field(fields, "run_definition_cid") == Some(definition_cid) &&
     @decode.lookup(fields, "slot") is Some(ordinal) &&
@@ -145,7 +212,7 @@ pub fn read_saved_model_call_entry(
       "model_dispatch_authority", authority_wire, 16384, 256, 8,
     )
     is Ok(authority) &&
-    @publication.run_evidence_value_identity(attempt) == row.key &&
+    @publication.run_evidence_value_identity(attempt) == attempt_cid &&
     @publication.run_evidence_value_json(attempt) == attempt_wire &&
     @publication.run_evidence_value_json(authority) == authority_wire &&
     @publication.check_model_invocation_entry_original(

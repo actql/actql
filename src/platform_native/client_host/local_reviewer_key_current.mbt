@@ -8,6 +8,7 @@ fn local_reviewer_signing_registration_matches(
   selected : @effect_resolution.NativeEffectReviewerSelection,
   installed : NativeLocalEffectReviewerSelection,
   registration : @effect_resolution.NativeEffectReviewerRegistration,
+  kind~ : @checkpoint.CheckpointKind = @checkpoint.EffectSet,
 ) -> Bool {
   let (enabled, purpose, principal, connection, _, key_id, _, public_key) = @credential_resource.native_local_signing_key_selection_projection(
     selection,
@@ -15,8 +16,7 @@ fn local_reviewer_signing_registration_matches(
   enabled &&
   purpose == @credential.ReviewerProof &&
   @credential_resource.native_local_signing_key_selection_allows_kind(
-    selection,
-    @checkpoint.EffectSet,
+    selection, kind,
   ) &&
   installed.enabled &&
   principal == installed.principal &&
@@ -48,7 +48,7 @@ pub fn NativeLocalSigningKeyOriginal::read_current_reviewer(
 ] {
   let account = self.account
   guard physical_equal(account.host, binding.host) &&
-    account.kind == @checkpoint.EffectSet &&
+    account.kind == binding.installed.checkpoint_kind &&
     account.reviewer is Some(installed) &&
     installed.initial_original is None &&
     binding.installed.initial_original is None &&
@@ -75,6 +75,7 @@ pub fn NativeLocalSigningKeyOriginal::read_current_reviewer(
       selected,
       installed.reviewer,
       registration,
+      kind=account.kind,
     ) {
     return Err(SigningOriginalUnavailable)
   }

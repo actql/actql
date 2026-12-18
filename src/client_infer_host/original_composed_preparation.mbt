@@ -226,6 +226,72 @@ pub fn[R : @input.ClientInferRetainedRows] start_original_restored_composed_rows
 }
 
 ///|
+/// Restore an approved composed input from its retained rows and historical
+/// acquisition scope. The receiver owns the live claim; preparation opens
+/// neither a Source provider nor a Model send gate.
+pub fn start_original_approved_composed(
+  plan : @publication_host.ClientInferPlanGraph,
+  sequence : @relation.GeneratedSequence,
+  provider : @model.ModelProvider,
+  input : @publication_host.ClientModelResumeInputOriginal,
+  grant : @checkpoint.ModelInvocationGrant,
+  authority_scope_cid : String,
+  custody_available : () -> Bool,
+  limits : Limits,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  consumer : @publication_host.ClientModelReadConsumer,
+  read_retained_bytes : Int64,
+  read_execution_bytes : Int64,
+  model_retained_bytes : Int64,
+  model_execution_bytes : Int64,
+  reference_issuer? : @admitted.ReferenceIssuer,
+  input_body_read~ : @publication_host.ClientModelReadPreparation? = None,
+) -> Result[Execution, Issue] {
+  let scope = @checkpoint.model_invocation_grant_scope(grant)
+  guard @publication.model_invocation_scope_cid(scope) ==
+    @publication.model_invocation_scope_cid(input.scope) &&
+    input.receipt.run_definition_cid ==
+    @publication.publication_contract_identity(definition) else {
+    return Err(CallScope(ForeignInput))
+  }
+  let occurrence = plan.occurrence
+  @publication_host.read_client_infer_saved_call_scope(
+    compiled,
+    definition,
+    occurrence,
+    plan,
+    input.call_scope_snapshot_wire,
+    authority_scope_cid,
+    custody_available,
+  )
+  .map_err(issue => CallScope(issue))
+  .bind(saved_scope => {
+    start_original_restored_composed_rows(
+      occurrence,
+      plan,
+      sequence,
+      provider,
+      input.input_binding,
+      input.descriptor_wire,
+      input.rows,
+      custody_available,
+      saved_scope,
+      limits,
+      compiled,
+      definition,
+      consumer,
+      read_retained_bytes,
+      read_execution_bytes,
+      model_retained_bytes,
+      model_execution_bytes,
+      reference_issuer?,
+      input_body_read~,
+    )
+  })
+}
+
+///|
 /// Observe the same opened Whole Model on its original composed Run. The
 /// constructor already validated the complete Source tuple before claiming
 /// the Read. This immutable comparison is safe inside the Journal cut.

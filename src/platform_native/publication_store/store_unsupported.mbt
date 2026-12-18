@@ -938,3 +938,83 @@ pub fn Store::confirm_cancelled_save_before_allocation(
 ) -> Result[Bool, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
+
+///|
+pub fn NativePublicationRead::read_model_captured_input(
+  _self : Self,
+  _receipt : @run_host.ClientModelCapturedInputReceipt,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (Int64) -> Bool,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NativePublicationRead::read_model_waiting_holdings(
+  _self : NativePublicationRead,
+  _artifact : @checkpoint.SealedCheckpoint,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (Int64) -> Bool,
+) -> Result[(Bytes, Bytes), NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::recover_model_evidence_before_journal_write(
+  _self : Store,
+  _write : @sqlite.NativeStoreWrite,
+  _fund : (Int64) -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::retire_expired_model_review_in_journal_write(
+  _self : Store,
+  _write : @sqlite.NativeStoreWrite,
+  _artifact : @checkpoint.SealedCheckpoint,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (Int64) -> Bool,
+  _confirm : (Bytes, Bytes) -> Bool,
+) -> Result[
+  @run_host.ClientJournalPhysicalMutation,
+  NativePublicationStoreIssue,
+] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::stage_model_captured_input_in_journal_write(
+  _self : Store,
+  _write : @sqlite.NativeStoreWrite,
+  _receipt : @run_host.ClientModelCapturedInputReceipt,
+  _body : Bytes,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (Int64) -> Bool,
+) -> Result[
+  @run_host.ClientJournalPhysicalMutation,
+  NativePublicationStoreIssue,
+] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::stage_model_waiting_holdings_in_journal_write(
+  _self : Store,
+  _write : @sqlite.NativeStoreWrite,
+  _artifact : @checkpoint.SealedCheckpoint,
+  _review : @publication.RunEvidenceValue,
+  _continuation : Bytes,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (Int64) -> Bool,
+) -> Result[
+  Array[@run_host.ClientJournalPhysicalMutation],
+  NativePublicationStoreIssue,
+] {
+  Err(UnsupportedTarget)
+}

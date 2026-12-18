@@ -47,6 +47,11 @@ struct Store {
 priv enum NativePayloadVerificationCleanup {
   Open(@filesystem.NativeReaderOpenFailure)
   Reader(@filesystem.Reader)
+  RootOpen(@filesystem.NativeRootOpenFailure)
+  Child(
+    @filesystem.Root,
+    (() -> Result[Unit, @filesystem.NativeFilesystemIssue])?,
+  )
 }
 
 ///|

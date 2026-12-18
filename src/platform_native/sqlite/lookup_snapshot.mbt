@@ -203,12 +203,14 @@ pub fn NativeLookupRead::matches_exact_record(
   body : Bytes,
 ) -> Result[Bool, NativeSqliteIssue] {
   if self.database is Pinned(journal) {
-    return self.require_current().bind(_ => {
-      let matched = (journal.connection.match_exact_rows)([
-        { namespace_name: scope, row: { key, revision, body } },
-      ])
-      self.require_current().bind(_ => matched)
-    })
+    return self
+      .require_current()
+      .bind(_ => {
+        let matched = (journal.connection.match_exact_rows)([
+          { namespace_name: scope, row: { key, revision, body, }, },
+        ])
+        self.require_current().bind(_ => matched)
+      })
   }
   match self.read_with_body_limit(scope, key, body.length().to_int64()) {
     Ok(row) => Ok(row.revision == revision && row.body == body)

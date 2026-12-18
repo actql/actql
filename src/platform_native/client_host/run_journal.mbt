@@ -515,7 +515,9 @@ fn run_journal_custody(
       Ok({
         request: record.request,
         definition: record.definition,
-        checkpoint: record.checkpoint.map(value => value.effect_ledger),
+        checkpoint: record
+        .effect_witness_checkpoint()
+        .map(value => value.effect_ledger),
         cancellation_head: record.cancellation_head,
         task_materials_cid: match record.effect_material_originals {
           Some(wire) =>
@@ -1173,6 +1175,8 @@ fn NativeClientRunJournal::bind_run_locked(
   definition : @publication.PublicationContract,
   run_observation_originals~ : String? = None,
   observation_original~ : NativeClientStoredRunObservation? = None,
+  task_materials_cid~ : String? = None,
+  publication_policy_originals~ : String? = None,
   operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   if observation_original is Some(original) &&
@@ -1211,9 +1215,9 @@ fn NativeClientRunJournal::bind_run_locked(
     physical_start_claimed: false,
     cancellation_head: None,
     publication_binding: None,
-    publication_policy_originals: None,
+    publication_policy_originals,
     effect_material_originals: None,
-    task_materials_cid: None,
+    task_materials_cid,
     debug_park: None,
     local_run_policy_originals: None,
     run_observation_originals,
@@ -1229,6 +1233,8 @@ fn NativeClientRunJournal::bind_run_locked(
       definition,
       issuance,
       run_observation_originals~,
+      task_materials_cid~,
+      publication_policy_originals~,
       before_construction=submitted_encode_construction(
         self.database,
         operations,

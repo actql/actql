@@ -1,0 +1,1270 @@
+///|
+/// A prepared claim still needs the Journal owner's acknowledgement. The
+/// inputs and attempt inventory have already returned their Store loan.
+pub struct NativePreparedModelResume {
+  priv capture : NativeLocalJournalCapture
+  priv transition : @host.ClientModelResumeTransition
+  priv original : NativeModelCheckpointResumeInput
+  priv selected : NativeLocalCheckpointSelection
+  priv lease_ms : Int64
+}
+
+///|
+pub struct NativeClaimedModelResume {
+  priv permits_entry : Bool
+  priv lease : @host.ClientModelResumeLease
+  priv original : NativeModelCheckpointResumeInput
+  priv selected : NativeLocalCheckpointSelection
+  priv lease_ms : Int64
+  priv mut acknowledged_expiry_ms : Int64
+}
+
+///|
+pub enum NativeModelResumeReadiness {
+  NativeModelReady(NativeClaimedModelResume)
+  NativeModelStopOnly(NativeClaimedModelResume)
+  NativeModelNotClaimed(@host.ClientModelResumeClaim)
+}
+
+///|
+pub enum NativeOriginalModelContinuation {
+  RunOriginalModel(NativeClaimedModelResume)
+  StoppedOriginalModel(String)
+  OriginalModelNotClaimed(@host.ClientModelResumeClaim)
+}
+
+///|
+/// Resolve the acknowledged claim before opening the original Model Work.
+/// A recovered stop uses the existing unresolved Entry evidence. It cannot
+/// imply that the old process acknowledged physical shutdown.
+fn NativeLocalJournalCapture::continue_original_model_resume(
+  self : Self,
+  readiness : NativeModelResumeReadiness,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  store : @publication_store.Store,
+  compiled : @host.ClientCompiledRun,
+  clock : () -> String,
+) -> Result[NativeOriginalModelContinuation, NativeLocalAdoptionIssue] {
+  match readiness {
+    NativeModelReady(claim) => Ok(RunOriginalModel(claim))
+    NativeModelNotClaimed(reason) => Ok(OriginalModelNotClaimed(reason))
+    NativeModelStopOnly(claim) =>
+      self.finish_recovered_model_stop(
+        claim, principal, connection, namespace_id, store, compiled, clock,
+      )
+  }
+}
+
+///|
+fn NativeLocalJournalCapture::finish_recovered_model_stop(
+  self : Self,
+  claim : NativeClaimedModelResume,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  store : @publication_store.Store,
+  compiled : @host.ClientCompiledRun,
+  clock : () -> String,
+) -> Result[NativeOriginalModelContinuation, NativeLocalAdoptionIssue] {
+  let selected = claim.selected
+  guard !claim.permits_entry &&
+    @host.client_request_identity_relation(
+      claim.original.request,
+      selected.request(),
+    )
+    is @host.SameRequest &&
+    selected.run_definition_cid() ==
+    claim.original.input.receipt.run_definition_cid else {
+    return Err(CustodyLost)
+  }
+  let (fund, fund_body) = self.original_model_resume_read_funding()
+  let plan = self.with_model_checkpoint_original_in_original_read(
+    selected,
+    principal,
+    connection,
+    namespace_id,
+    store,
+    fund,
+    fund_body,
+    (checkpoint, queries, current, _) => {
+      guard checkpoint is @host.ClosedModelReview(original) &&
+        current() &&
+        queries.write_host is Some(host) &&
+        original.model_recovery_authority_cid(claim.original.grant, compiled)
+        is Ok(authority) else {
+        return Err(CustodyLost)
+      }
+      let operations = queries.operation_access()
+      guard operations.construction is OriginalConstruction(encode) else {
+        return Err(CapacityExceeded)
+      }
+      read_native_model_recovery_inventory(
+        claim.original.input.scope,
+        authority,
+        queries,
+        operations,
+        self.max_snapshot_bytes,
+        (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
+      ).bind(inventory => {
+        original
+        .prepare_resume_stop_observation(
+          claim.lease,
+          clock(),
+          inventory.inventory.unresolved,
+          (table, key) => {
+            client_journal_read(
+              host.database,
+              table,
+              key,
+              reads=Some(operations.reads),
+            )
+          },
+          NativeClientRunJournalIssue::CustodyLost,
+          encode,
+          evidence=@host.RecoveredWithoutStopAcknowledgement,
+        )
+        .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
+      })
+    },
+  )
+  plan.bind(value => {
+    guard value is Some((plan, state)) else {
+      return Ok(OriginalModelNotClaimed(@host.ModelClaimNeedsObservation))
+    }
+    self
+    .commit_original_model_resume_update(
+      selected.request(),
+      principal,
+      connection,
+      plan,
+      () => {
+        guard @values.timestamp_epoch_milliseconds(clock()) is Some(now) &&
+          now < claim.lease.lease_expires_ms else {
+          return Err(CustodyLost)
+        }
+        Ok(())
+      },
+    )
+    .map(_ => StoppedOriginalModel(state))
+  })
+}
+
+///|
+/// Keep the original generation while its own Work is active. A renewed
+/// lease does not change the grant or let another operation use this claim.
+fn NativeClaimedModelResume::renew_if_due(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  store : @publication_store.Store,
+  at : String,
+  clock : () -> String,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard self.permits_entry &&
+    @values.timestamp_epoch_milliseconds(at) is Some(now) else {
+    return Err(CustodyLost)
+  }
+  let previous_expiry = self.acknowledged_expiry_ms
+  if now < self.renew_after_ms() ||
+    !@checkpoint.model_invocation_grant_current(self.original.grant, at) {
+    return Ok(())
+  }
+  let (fund, fund_body) = capture.original_model_resume_read_funding()
+  capture
+  .with_model_checkpoint_original_in_original_read(
+    self.selected,
+    principal,
+    connection,
+    namespace_id,
+    store,
+    fund,
+    fund_body,
+    (checkpoint, queries, current, _) => {
+      guard checkpoint is @host.ClosedModelReview(original) &&
+        current() &&
+        queries.operation_access().construction is OriginalConstruction(encode) else {
+        return Err(CustodyLost)
+      }
+      original
+      .renew_resume(self.lease, now, self.lease_ms, encode)
+      .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
+    },
+  )
+  .bind(plan => {
+    capture
+    .commit_original_model_resume_update(
+      self.original.request,
+      principal,
+      connection,
+      plan,
+      () => {
+        let current_at = clock()
+        guard @values.timestamp_epoch_milliseconds(current_at)
+          is Some(current_ms) &&
+          current_ms >= now &&
+          current_ms < previous_expiry &&
+          @checkpoint.model_invocation_grant_current(
+            self.original.grant,
+            current_at,
+          ) else {
+          return Err(CustodyLost)
+        }
+        Ok(())
+      },
+    )
+    .map(_ => self.acknowledged_expiry_ms = now + self.lease_ms)
+  })
+}
+
+///|
+fn NativeClaimedModelResume::renew_after_ms(self : Self) -> Int64 {
+  let interval = Int64::max(1L, self.lease_ms / 3L)
+  self.acknowledged_expiry_ms - self.lease_ms + interval
+}
+
+///|
+/// The caller can wake the same pending physical use at this time and enter
+/// the original Model step again. Pending I/O stays with its existing owner.
+pub fn NativeClientMockModelWork::original_model_renew_after_ms(
+  self : Self,
+) -> Int64? {
+  guard self.resumption is Some(resumed) &&
+    self.observation_time is Some(at) &&
+    @checkpoint.model_invocation_grant_current(resumed.claim.original.grant, at) else {
+    return None
+  }
+  Some(resumed.claim.renew_after_ms())
+}
+
+///|
+fn NativeLocalJournalCapture::commit_original_model_resume_update(
+  self : Self,
+  request : @host.ClientRequestIdentity,
+  principal : String,
+  connection : String,
+  plan : @host.ClientJournalPhysicalWritePlan,
+  check_clock : () -> Result[Unit, NativeClientRunJournalIssue],
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let scope = @host.client_request_authority_scope_cid(request)
+  self
+  .with_current_adoption_material_in_original_read((host, material, _) => {
+    Ok((host, material))
+  })
+  .bind(value => {
+    let (host, material) = value
+    match
+      compare_exchange_native_journal_plan(
+        write => write(self),
+        plan,
+        () => {
+          check_clock().bind(_ => {
+            match
+              self.original_run_operation_allowed(
+                host, material, principal, connection, scope, "read",
+              ) {
+              Ok(true) => Ok(())
+              Ok(false) => Err(AuthorizationDenied)
+              Err(Journal(issue)) => Err(issue)
+              Err(Epoch(issue)) => Err(Epoch(issue))
+              Err(Physical(issue)) => Err(Physical(issue))
+              Err(_) => Err(CustodyLost)
+            }
+          })
+        },
+        issue => NativeLocalAdoptionIssue::Journal(issue),
+        issue => Some(issue),
+      ) {
+      @host.Committed(_) => Ok(())
+      @host.Conflict(issue)
+      | @host.DefinitelyNotCommitted(issue)
+      | @host.Unavailable(issue) => Err(issue)
+      @host.OutcomeUnknown(_, issue) => Err(model_claim_commit_unknown(issue))
+    }
+  })
+}
+
+///|
+/// Fund the codecs and Store reads from the original Host Read. Acquiring
+/// either allowance does not borrow another Journal or Store transaction.
+fn NativeLocalJournalCapture::original_model_resume_read_funding(
+  self : Self,
+) -> (
+  (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue],
+  (Int64) -> Result[Unit, NativeClientRunJournalIssue],
+) {
+  (
+    (bytes, nodes, depth) => {
+      self
+      .prepare_model_entry_construction(
+        Some(bytes),
+        nodes~,
+        depth~,
+        retain_output=true,
+      )
+      .map_err(_ => CapacityExceeded)
+    },
+    bytes => {
+      if self.fund_model_waiting_store(bytes) {
+        Ok(())
+      } else {
+        Err(CapacityExceeded)
+      }
+    },
+  )
+}
+
+///|
+/// The installed caller attaches the already selected compiler and provider
+/// originals to its own Work. The claim remains owned by the Host.
+pub(all) struct NativeOriginalModelResumeSelection[Work] {
+  compiled : @host.ClientCompiledRun
+  installed : @checkpoint.ResumeBinding
+  providers : FixedArray[@host.ClientModelProviderSelection]
+  claimant : String
+  work : Work
+}
+
+///|
+pub enum NativeSavedModelWorkIssue {
+  SavedModelResultPolicyChanged
+  SavedModelGraphUnavailable
+  SavedModelRequest(NativeClientRunJournalIssue)
+  SavedModelBounds(@infer.Issue)
+}
+
+///|
+pub struct NativeSavedModelWorkPreparation[Providers] {
+  materials : @host.ClientTaskRunMaterials
+  authoring : @host.ClientAuthoringContextPreparation
+  compiled : @host.ClientCompiledRun
+  graph : @host.ClientInferPlanGraph
+  bounds : @infer.Limits
+  preparation : NativeClientSubmittedPreparation
+  providers : Providers
+}
+
+///|
+/// Restore the compiler inputs under the installed Model's original Request.
+/// The caller owns the Request loan and must return it before claiming the Run.
+pub fn[Input] prepare_native_saved_model_request(
+  owner : @local.ClientRequestPreparation[Input],
+  input : Input,
+  selected : NativeLocalCheckpointSelection,
+  saved : @host.ClientModelResumePreparationOriginal,
+) -> (
+  @host.ClientTaskRunMaterials,
+  @host.ClientAuthoringContextPreparation,
+  @host.ClientCompiledRun,
+) raise @local.ClientRequestModelRecoveryMaterialsIssue {
+  @local.prepare_installed_saved_model_recovery(
+    owner,
+    input,
+    selected.request(),
+    selected.run_definition_cid(),
+    saved,
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+    native_local_request_compilation_manifests(),
+  )
+}
+
+///|
+/// Select the original compiler inputs and the one supported saved Model
+/// graph under the adopted result policy. Installed callers supply their
+/// original Request scope and Provider port, which this does not start.
+pub fn[Providers, Issue] prepare_native_saved_model_work(
+  saved : @host.ClientModelResumePreparationOriginal,
+  selected : NativeLocalCheckpointSelection,
+  result_policy_cid : String,
+  compile : () -> Result[
+    (
+      @host.ClientTaskRunMaterials,
+      @host.ClientAuthoringContextPreparation,
+      @host.ClientCompiledRun,
+    ),
+    Issue,
+  ],
+  providers : (Array[@host.ClientInferPlanGraph]) -> Result[Providers, Issue],
+  issue : (NativeSavedModelWorkIssue) -> Issue,
+) -> Result[NativeSavedModelWorkPreparation[Providers], Issue] {
+  guard @publication.captured_effect_dependency_body_cid(saved.result_policy) ==
+    result_policy_cid else {
+    return Err(issue(SavedModelResultPolicyChanged))
+  }
+  compile().bind(original => {
+    let (materials, authoring, compiled) = original
+    let graphs = materials.compilation.infers
+    guard graphs is [graph] else {
+      return Err(issue(SavedModelGraphUnavailable))
+    }
+    providers(graphs).bind(installed => {
+      native_saved_model_command_preparation(saved, selected, compiled)
+      .map_err(cause => issue(SavedModelRequest(cause)))
+      .bind(preparation => {
+        @infer.prepared_composed_bounds(graph.occurrence, graph)
+        .map_err(cause => issue(SavedModelBounds(cause)))
+        .map(bounds => {
+          materials,
+          authoring,
+          compiled,
+          graph,
+          bounds,
+          preparation,
+          providers: installed,
+        })
+      })
+    })
+  })
+}
+
+///|
+/// Reserve the installed Model totals against each exact contract. The
+/// individual attempts still use their own cumulative and per-call guards.
+pub fn native_model_plan_quantities(
+  graphs : Array[@host.ClientInferPlanGraph],
+) -> @resources.QuantityAmounts? {
+  let mut tokens = 0L
+  let mut cost_units = 0L
+  let mut duration_ms = 0L
+  for graph in graphs {
+    let execution = @host.client_infer_plan_graph_execution_contract(graph)
+    guard @execution.checked_preparation_add_product(
+        tokens,
+        @environment.model_execution_ceiling(execution, TotalTokenReservation),
+        1L,
+      )
+      is Some(t) &&
+      @execution.checked_preparation_add_product(
+        cost_units,
+        @environment.model_execution_ceiling(execution, TotalCostUnits),
+        1L,
+      )
+      is Some(c) &&
+      @execution.checked_preparation_add_product(
+        duration_ms,
+        @environment.model_execution_ceiling(execution, TotalDurationMs),
+        1L,
+      )
+      is Some(d) else {
+      return None
+    }
+    tokens = t
+    cost_units = c
+    duration_ms = d
+  }
+  Some({ tokens, cost_units, duration_ms, })
+}
+
+///|
+/// Prepare the saved Model's original read scopes under its retained Request.
+/// The caller must retain them for cleanup before opening the managed Work.
+fn[Input] prepare_native_recovered_model_read_scopes(
+  owner : @local.ClientRequestPreparation[Input],
+  input : Input,
+  request : @host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  materials : @host.ClientTaskRunMaterials,
+  compiled : @host.ClientCompiledRun,
+  bounds : @infer.Limits,
+  quantities : @resources.QuantityAmounts,
+) -> Result[
+  Array[@host.ClientModelReadScope],
+  @local.ClientInstalledManagedRunIssue,
+] {
+  @local.prepare_request_model_recovery_read_scopes(
+    owner,
+    input,
+    request,
+    definition,
+    materials.prepared,
+    compiled,
+    materials.compilation.infers,
+    bounds.model.ledger,
+    [bounds.mapping.logical.max_live_value_bytes],
+    [bounds.identity.wire.max_bytes.to_int64()],
+    bounds.input.rows.operation_entries,
+    bounds.input.rows.retained_entries,
+    bounds.input.rows.metadata_entries,
+    quantity_limits=Some(quantities),
+  )
+}
+
+///|
+pub(all) enum NativeRecoveredModelAdmissionIssue {
+  RecoveredModelQuantities
+  RecoveredModelScopes(@local.ClientInstalledManagedRunIssue)
+  RecoveredModelModule(@local.ClientRequestProgramPlanIssue)
+}
+
+///|
+/// Retain the recovered Model Reads before transferring the same original
+/// Request to the managed scheduler.
+pub fn[Input, Providers] admit_original_recovered_model_work(
+  parent : @local.ClientRequestPreparation[Input],
+  input : Input,
+  request : @host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  prepared : NativeSavedModelWorkPreparation[Providers],
+  contracts : @local.ClientInstalledSequenceContracts,
+  component : (@execution.GeneratedSequence, @execution.GeneratedSequence?) -> @compute_local.ManagedProvider,
+  retain_reads : (NativeLocalModelReadOwnership) -> Unit,
+) -> Result[
+  (@local.ClientInstalledManagedRun, @local.ClientLocalRequirements),
+  NativeRecoveredModelAdmissionIssue,
+] {
+  let graphs = prepared.materials.compilation.infers
+  guard native_model_plan_quantities(graphs) is Some(quantities) else {
+    return Err(RecoveredModelQuantities)
+  }
+  prepare_native_recovered_model_read_scopes(
+    parent,
+    input,
+    request,
+    definition,
+    prepared.materials,
+    prepared.compiled,
+    prepared.bounds,
+    quantities,
+  )
+  .map_err(issue => RecoveredModelScopes(issue))
+  .bind(scopes => {
+    retain_reads(
+      native_local_model_read_ownership(
+        prepared.compiled,
+        definition,
+        graphs,
+        scopes,
+      ),
+    )
+    Ok(
+      @local.prepare_request_recovered_model_managed_run(
+        parent,
+        input,
+        request,
+        definition,
+        prepared.materials,
+        prepared.compiled,
+        contracts,
+        scopes,
+        1,
+        native_local_request_provider_factory(),
+        (_, _, prefix, suffix) => component(prefix, suffix),
+      ),
+    ) catch {
+      issue => Err(RecoveredModelModule(issue))
+    }
+  })
+}
+
+///|
+priv suberror NativeModelProviderOriginalRefused {
+  NativeModelProviderOriginalRefused(NativeClientModelHttpIssue)
+}
+
+///|
+fn[T] require_native_model_provider_original(
+  result : Result[T, NativeClientModelHttpIssue],
+) -> T raise NativeModelProviderOriginalRefused {
+  match result {
+    Ok(value) => value
+    Err(issue) => raise NativeModelProviderOriginalRefused(issue)
+  }
+}
+
+///|
+/// Resolve the Model check environment from the installed Operator selection.
+/// The same selection is used for submit and for a cold continuation.
+pub fn NativeLocalJournalCapture::adopted_sdk_model_environment_in_original_read(
+  self : Self,
+) -> Result[@checked.CheckEnvironment, NativeLocalAdoptionIssue] {
+  guard self.opening is JournalAcquired(host) &&
+    host.session.retained_product is Some(owner) &&
+    owner.settings is Some((_, @host.OperatorProduct(settings_name))) &&
+    owner.operator_settings is Some((_, environment_name)) else {
+    return Err(CustodyLost)
+  }
+  self
+  .selected_configuration_in_original_read(settings_name)
+  .bind(body => {
+    let units = body.length().to_int64()
+    guard native_model_http_configuration_parse(body.length(), 65536, 4096, 16)
+      is Some(parser) else {
+      return Err(ConfigurationLimit)
+    }
+    self
+    .with_current_adoption_material_in_original_read((_, _, operations) => {
+      fund_native_model_http_configuration(
+        operations,
+        {
+          record_headers: 3L,
+          reference_slots: 2L,
+          scalar_words: 0L,
+          owned_utf16_units: units,
+          owned_wire_bytes: 0L,
+        },
+        { ..parser, owned_utf16_units: parser.owned_utf16_units + units, },
+      )
+    })
+    .bind(_ => {
+      let text = @utf8.decode(body) catch { _ => return Err(Encoding) }
+      let (name, evidence) = native_local_check_environment_selection(text) catch {
+        _ => return Err(CustodyLost)
+      }
+      guard name == environment_name else { return Err(SourceChanged) }
+      self.read_adopted_sdk_check_environment_in_original_read(name, evidence)
+    })
+  })
+}
+
+///|
+/// A saved Run cannot supply its own current ResumeBinding.
+pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_original_read(
+  self : Self,
+) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
+  self
+  .adopted_sdk_model_environment_in_original_read()
+  .map_err(issue => ModelAuthorizationAdoption(issue))
+  .bind(environment => {
+    self
+    .adopted_sdk_model_authorization_in_original_read()
+    .map_err(issue => ModelAuthorizationAdoption(issue))
+    .bind(original => {
+      guard original is Some((settings, authorization)) else {
+        return Err(ModelAuthorizationOriginalChanged)
+      }
+      self.source_free_model_approval_in_original_read(
+        settings, authorization, environment,
+      )
+    })
+  })
+}
+
+///|
+/// Compare the saved Graph with the adopted Provider originals before claim.
+/// An entered attempt can reach the shared stop decision even when this
+/// receiver has no transport or cannot borrow the original credential.
+pub fn NativeLocalJournalCapture::prepare_model_http_recovery_originals_in_original_read(
+  self : Self,
+  settings : ArrayView[LocalModelHttpInstallationSettings],
+  graphs : Array[@host.ClientInferPlanGraph],
+  limits : @environment.ModelTaskLimits,
+) -> Result[
+  (
+    Array[NativeModelHttpExecution],
+    FixedArray[@host.ClientModelProviderSelection],
+  ),
+  NativeClientModelHttpIssue,
+] {
+  guard !settings.is_empty() && !graphs.is_empty() else {
+    return Err(ForeignOriginal)
+  }
+  let count = settings.length().to_int64()
+  let graph_count = graphs.length().to_int64()
+  let layout : @execution.PreparationRepresentationUnits = {
+    record_headers: 6L + count + graph_count,
+    reference_slots: 3L + 3L * count + 4L * graph_count,
+    scalar_words: 6L + graph_count,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }
+  self
+  .with_current_adoption_material_in_original_read((_, _, operations) => {
+    fund_native_model_http_configuration(operations, layout, layout)
+  })
+  .map_err(issue => NativeClientModelHttpIssue::Original(issue))
+  .bind(_ => {
+    try {
+      let configured = settings.map(selected => {
+        require_native_model_provider_original(
+          self.read_model_http_configuration_in_original_read(
+            selected.files,
+            selected.provider_id,
+            selected.response_profile_cid,
+            limits,
+            execution_file=selected.execution_file,
+            policy_file=selected.policy_file,
+          ),
+        )
+      })
+      let originals = Array::make(configured.length(), None)
+      Ok(
+        @host.prepare_client_model_resume_provider_candidates(graphs, graph => {
+          guard select_native_model_http_configuration(
+              graph.occurrence,
+              configured,
+            )
+            is Some(index) else {
+            raise NativeModelProviderOriginalRefused(ForeignOriginal)
+          }
+          let original = originals[index]
+          let execution = require_native_model_provider_original(
+            self.prepare_model_http_execution_in_original_read(
+              configured[index],
+              graph.occurrence,
+              limits,
+              original~,
+              saved=Some(
+                @host.client_infer_plan_graph_execution_contract(graph),
+              ),
+            ),
+          )
+          if original is None {
+            originals[index] = Some(execution)
+          }
+          let binding = require_native_model_provider_original(
+            execution.resume_provider_original(self, graph),
+          )
+          (execution, binding)
+        }),
+      )
+    } catch {
+      NativeModelProviderOriginalRefused(issue) => Err(issue)
+    }
+  })
+}
+
+///|
+/// Reuse the original Read and Store for installed Model answer and recovery.
+/// Prepare the existing Work from the authenticated saved input and resolve
+/// the acknowledged claim. A stop-only claim is handled before the Work can
+/// start; only RunOriginalModel carries a lease for execution.
+pub fn[Work, Issue] NativeLocalJournalCapture::claim_original_model_work(
+  self : Self,
+  selected : NativeLocalCheckpointSelection,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  store : @publication_store.Store,
+  clock : () -> String,
+  prepare : (@host.ClientModelResumePreparationOriginal) -> Result[
+    NativeOriginalModelResumeSelection[Work],
+    Issue,
+  ],
+  issue : (NativeLocalAdoptionIssue) -> Issue,
+  lease_ms~ : Int64 = 60000L,
+) -> Result[(Work, NativeOriginalModelContinuation), Issue] {
+  let (fund, fund_body) = self.original_model_resume_read_funding()
+  self
+  .read_model_resume_preparation_in_original_read(
+    selected, principal, connection, namespace_id, store, fund, fund_body,
+  )
+  .map_err(issue)
+  .bind(prepare)
+  .bind(original => {
+    self
+    .prepare_approved_model_resume_in_original_read(
+      selected,
+      principal,
+      connection,
+      namespace_id,
+      store,
+      original.compiled,
+      original.installed,
+      original.providers,
+      original.claimant,
+      lease_ms,
+      clock,
+      fund,
+      fund_body,
+    )
+    .bind(transition => {
+      transition.commit_in_original_read(self, principal, connection, clock)
+    })
+    .bind(readiness => {
+      self.continue_original_model_resume(
+        readiness,
+        principal,
+        connection,
+        namespace_id,
+        store,
+        original.compiled,
+        clock,
+      )
+    })
+    .map_err(issue)
+    .map(continuation => (original.work, continuation))
+  })
+}
+
+///|
+/// Bind the existing command's execution input to an authenticated Model
+/// resume selection. This does not admit a submission or authorize a send.
+pub fn native_saved_model_command_preparation(
+  original : @host.ClientModelResumePreparationOriginal,
+  selected : NativeLocalCheckpointSelection,
+  compiled : @host.ClientCompiledRun,
+) -> Result[NativeClientSubmittedPreparation, NativeClientRunJournalIssue] {
+  let intent_cid = @host.client_submitted_intent_cid(original.intent)
+  guard selected.checkpoint_kind() == @checkpoint.ModelInvocation &&
+    @host.client_request_identity_relation(selected.request(), original.request)
+    is @host.SameRequest &&
+    @host.client_request_input_cid(selected.request()) == intent_cid &&
+    selected.run_definition_cid() ==
+    @publication.publication_contract_identity(original.definition) &&
+    original.effect is None &&
+    compiled.compilation is @host.Tasks(_) &&
+    @host.client_compiled_run_has_infers(compiled) &&
+    @host.check_client_compiled_run_definition(compiled, original.definition)
+    is Ok(_) else {
+    return Err(ForeignRun)
+  }
+  Ok({
+    intent_cid,
+    preparation: Computation(compiled.owner),
+    lowered_effect_query: false,
+  })
+}
+
+///|
+/// Read the original submitted intent for the resumed Work's request scope.
+/// The same RunRead guards the Submission and Checkpoint in one snapshot.
+/// Opening the Store, restoring inputs and claiming the Run happen later.
+pub fn NativeLocalJournalCapture::read_original_model_resume_intent_in_original_read(
+  self : Self,
+  selected : NativeLocalCheckpointSelection,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+) -> Result[@host.ClientSubmittedIntent, NativeLocalAdoptionIssue] {
+  self.with_original_journal_queries((host, queries) => {
+    let material = match
+      self.current_original_adoption_material(host, queries) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let scope = @host.client_request_authority_scope_cid(selected.request())
+    let current = () => {
+      self
+      .original_run_operation_allowed(
+        host, material, principal, connection, scope, "read",
+      )
+      .bind(allowed => {
+        if allowed {
+          Ok(())
+        } else {
+          Err(Journal(AuthorizationDenied))
+        }
+      })
+    }
+    let reads = queries.access()
+    queries.with_original_journal_snapshot(reads, () => {
+      current()
+      .bind(_ => {
+        host.journal
+        .model_resume_intent_locked(host.epoch, selected, namespace_id, reads)
+        .map_err(issue => Journal(issue))
+      })
+      .bind(intent => current().map(_ => intent))
+    })
+  })
+}
+
+///|
+fn NativeClientRunJournal::model_resume_intent_locked(
+  self : Self,
+  epoch : NativeClientEpochAuthority,
+  selected : NativeLocalCheckpointSelection,
+  namespace_id : String,
+  reads : NativeClientJournalReadAccess,
+) -> Result[@host.ClientSubmittedIntent, NativeClientRunJournalIssue] {
+  guard selected.checkpoint_kind() == @checkpoint.ModelInvocation else {
+    return Err(ForeignRun)
+  }
+  let request = selected.request()
+  let scope = @host.client_request_authority_scope_cid(request)
+  let reference = selected.reference()
+  self
+  .verify_submission_locked(epoch, reference, scope, true, reads=Some(reads))
+  .bind(_ => self.retained_submission_with_run(reference, reads=Some(reads)))
+  .bind(original => {
+    guard original is Some((submission, Some(run))) &&
+      @host.client_request_identity_relation(request, run.request)
+      is @host.SameRequest &&
+      @publication.publication_contract_identity(run.definition) ==
+      selected.run_definition_cid() &&
+      @publication.run_definition_namespace(run.definition) ==
+      Some(namespace_id) &&
+      run.checkpoint is Some(checkpoint) &&
+      checkpoint.recoverable_model_resume() is Some((definition_cid, _)) &&
+      definition_cid == selected.run_definition_cid() &&
+      checkpoint.artifact.checkpoint_cid == selected.checkpoint_cid() &&
+      checkpoint.artifact.checkpoint.checkpoint_id == selected.checkpoint_id() else {
+      return Err(ForeignRun)
+    }
+    Ok(submission.intent)
+  })
+}
+
+///|
+/// Select the exact saved compiler inputs before constructing the Model Work.
+/// This returns only the existing retained materials and policy. Model input,
+/// send admission and the resume claim are selected independently.
+pub fn NativeLocalJournalCapture::read_model_resume_preparation_in_original_read(
+  self : Self,
+  selected : NativeLocalCheckpointSelection,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  store : @publication_store.Store,
+  fund : (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue],
+  fund_task_read : (Int64) -> Result[Unit, NativeClientRunJournalIssue],
+) -> Result[
+  @host.ClientModelResumePreparationOriginal,
+  NativeLocalAdoptionIssue,
+] {
+  self.with_model_checkpoint_original_in_original_read(
+    selected,
+    principal,
+    connection,
+    namespace_id,
+    store,
+    fund,
+    fund_task_read,
+    (checkpoint, queries, current, _) => {
+      guard checkpoint is @host.ClosedModelReview(original) &&
+        @host.client_model_checkpoint_review_matches(
+          checkpoint,
+          selected.checkpoint_id(),
+          selected.checkpoint_cid(),
+          selected.run_definition_cid(),
+        ) &&
+        queries.write_host is Some(host) &&
+        current() else {
+        return Err(CustodyLost)
+      }
+      let reads = queries.access()
+      original.read_preparation(
+        namespace_id,
+        @host.client_request_authority_scope_cid(original.request),
+        (table, key) => {
+          if !current() {
+            return Err(AuthorizationDenied)
+          }
+          client_journal_read(host.database, table, key, reads=Some(reads))
+        },
+        CustodyLost,
+        fund_task_read,
+      )
+    },
+  )
+}
+
+///|
+/// Select the original approval and compute its claim from the same Read as
+/// the input and attempt census. Return the Read before writing the claim.
+pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read(
+  self : Self,
+  selected : NativeLocalCheckpointSelection,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  store : @publication_store.Store,
+  compiled : @host.ClientCompiledRun,
+  installed : @checkpoint.ResumeBinding,
+  providers : FixedArray[@host.ClientModelProviderSelection],
+  claimant : String,
+  lease_ms : Int64,
+  clock : () -> String,
+  fund : (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue],
+  fund_task_read : (Int64) -> Result[Unit, NativeClientRunJournalIssue],
+) -> Result[NativePreparedModelResume, NativeLocalAdoptionIssue] {
+  self.with_model_checkpoint_original_in_original_read(
+    selected,
+    principal,
+    connection,
+    namespace_id,
+    store,
+    fund,
+    fund_task_read,
+    (checkpoint, queries, current, read_key) => {
+      guard checkpoint is @host.ClosedModelReview(original) else {
+        return Err(CustodyLost)
+      }
+      let at = clock()
+      let mut funding_issue = None
+      let observe_funding = (result : Result[Unit, NativeClientRunJournalIssue]) => {
+        match result {
+          Ok(_) => true
+          Err(issue) => {
+            funding_issue = Some(issue)
+            false
+          }
+        }
+      }
+      let material = match
+        read_native_model_checkpoint_resume_input(
+          original,
+          selected.checkpoint_cid(),
+          selected.run_definition_cid(),
+          compiled,
+          store,
+          queries,
+          self.crypto,
+          read_key,
+          at,
+          self.max_snapshot_bytes,
+          current,
+          (bytes, nodes, depth) => observe_funding(fund(bytes, nodes, depth)),
+          bytes => observe_funding(fund_task_read(bytes)),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(funding_issue.unwrap_or(issue))
+      }
+      guard queries.operation_access().construction
+        is OriginalConstruction(encode) else {
+        return Err(CapacityExceeded)
+      }
+      original
+      .prepare_resume(
+        material.grant,
+        installed,
+        claimant,
+        lease_ms,
+        at,
+        () => material.inventory.inventory.entered_slots > 0,
+        () => material.inventory.inventory.unresolved,
+        providers,
+        encode,
+      )
+      .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
+      .map(transition => {
+        capture: self,
+        transition,
+        original: material,
+        selected,
+        lease_ms,
+      })
+    },
+  )
+}
+
+///|
+/// Carry the original input forward only on an acknowledged claim. Keep the
+/// settlement-only outcome distinct from a lease that may enter Model work.
+pub fn[Issue] NativePreparedModelResume::commit(
+  self : Self,
+  with_read : (
+    (NativeLocalJournalCapture) -> Result[
+      NativeJournalCommitReceipt,
+      NativeLocalAdoptionIssue,
+    ],
+  ) -> Result[NativeJournalCommitReceipt, Issue],
+  current : () -> Result[Unit, NativeClientRunJournalIssue],
+  clock : () -> String,
+  commit_issue : (NativeClientRunJournalIssue) -> Issue,
+  unknown : (Issue?) -> Issue,
+) -> Result[NativeModelResumeReadiness, Issue] {
+  // The original Read prepared the exact CAS. Its approval and the lease it
+  // proposes must still be live when the Journal reaches the Write.
+  fn current_in_write() -> Result[Unit, NativeClientRunJournalIssue] {
+    let at = clock()
+    guard @checkpoint.model_invocation_grant_current(self.original.grant, at) else {
+      return Err(Checkpoint(Expired))
+    }
+    match self.transition.claim {
+      @host.ModelClaimed(lease) | @host.ModelClaimedForStop(lease) => {
+        guard @values.timestamp_epoch_milliseconds(at) is Some(now) &&
+          now < lease.lease_expires_ms else {
+          return Err(CustodyLost)
+        }
+      }
+      _ => ()
+    }
+    current()
+  }
+  commit_native_model_resume_claim(
+    self.transition,
+    write => {
+      with_read(capture => {
+        if !physical_equal(capture, self.capture) {
+          return Err(CustodyLost)
+        }
+        write(capture)
+      })
+    },
+    current_in_write,
+    commit_issue,
+    unknown,
+  ).map(claim => {
+    match claim {
+      @host.ModelClaimed(lease) =>
+        NativeModelReady({
+          lease,
+          original: self.original,
+          permits_entry: true,
+          selected: self.selected,
+          lease_ms: self.lease_ms,
+          acknowledged_expiry_ms: lease.lease_expires_ms,
+        })
+      @host.ModelClaimedForStop(lease) =>
+        NativeModelStopOnly({
+          lease,
+          original: self.original,
+          permits_entry: false,
+          selected: self.selected,
+          lease_ms: self.lease_ms,
+          acknowledged_expiry_ms: lease.lease_expires_ms,
+        })
+      other => NativeModelNotClaimed(other)
+    }
+  })
+}
+
+///|
+/// Apply the prepared claim using the current original connection and Account.
+/// A lease leaves the Journal only after its Write and the borrowed Read
+/// both return. The caller still owns the surrounding Host Read.
+pub fn NativePreparedModelResume::commit_in_original_read(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  clock : () -> String,
+) -> Result[NativeModelResumeReadiness, NativeLocalAdoptionIssue] {
+  guard physical_equal(self.capture, capture) else { return Err(CustodyLost) }
+  let scope = @host.client_request_authority_scope_cid(self.original.request)
+  // Return the original Journal loan before the compare-exchange borrows
+  // its Write. Currentness and Account still run inside that Write.
+  let admitted = capture.with_current_adoption_material_in_original_read((
+    host,
+    material,
+    _,
+  ) => Ok((host, material)))
+  admitted.bind(value => {
+    let (host, material) = value
+    self.commit(
+      write => write(capture),
+      () => {
+        match
+          capture.original_run_operation_allowed(
+            host, material, principal, connection, scope, "read",
+          ) {
+          Ok(true) => Ok(())
+          Ok(false) => Err(NativeClientRunJournalIssue::AuthorizationDenied)
+          Err(Journal(issue)) => Err(issue)
+          Err(Epoch(issue)) => Err(NativeClientRunJournalIssue::Epoch(issue))
+          Err(Physical(issue)) =>
+            Err(NativeClientRunJournalIssue::Physical(issue))
+          Err(_) => Err(NativeClientRunJournalIssue::CustodyLost)
+        }
+      },
+      clock,
+      issue => NativeLocalAdoptionIssue::Journal(issue),
+      model_claim_commit_unknown,
+    )
+  })
+}
+
+///|
+// Keep the actual return error when the claim Write reached its Commit. A
+// failed borrow return cannot be treated as proof that the claim is absent.
+fn model_claim_commit_unknown(
+  cause : NativeLocalAdoptionIssue?,
+) -> NativeLocalAdoptionIssue {
+  match cause {
+    None => TransactionUnknown
+    Some(issue) if issue.requires_transaction_reconciliation() => issue
+    Some(issue) =>
+      JournalStepFailed(ScopeStep(@sqlite.Commit, issue, None), None)
+  }
+}
+
+///|
+/// Authorize entry preparation from the committed claim and the current
+/// Account. The pre-claim Read is gone, and this action is separate from
+/// acknowledgement of any Model Entry.
+pub fn NativeClaimedModelResume::authorize_send_in_original_read(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  clock : () -> String,
+) -> Result[@authorization.RuntimeAction, NativeLocalAdoptionIssue] {
+  guard self.permits_entry else { return Err(Journal(AuthorizationDenied)) }
+  let request = self.original.request
+  capture.with_current_adoption_material_in_original_read((
+    host,
+    material,
+    operations,
+  ) => {
+    let reads = operations.reads
+    host.journal
+    .transaction_with_reads(
+      () => {
+        let at = clock()
+        guard capture.operation_scope(host, material, principal, connection)
+          is Ok(scope) &&
+          scope == @host.client_request_authority_scope_cid(request) else {
+          return Err(AuthorizationDenied)
+        }
+        let record = match host.journal.retained(request, reads=Some(reads)) {
+          Ok(Some(record)) => record
+          Ok(None) => return Err(CustodyLost)
+          Err(issue) => return Err(issue)
+        }
+        guard @host.client_local_adopted_current_account(
+            material,
+            host.database,
+          )
+          is Ok(account) else {
+          return Err(AuthorizationDenied)
+        }
+        self.authorize_current_entry(record, account, at)
+      },
+      reads=Some(reads),
+    )
+    .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+  })
+}
+
+///|
+priv struct NativeModelWorkResumption {
+  claim : NativeClaimedModelResume
+  connection : String
+}
+
+///|
+fn NativeClaimedModelResume::matches_run(
+  self : Self,
+  record : NativeClientRunRecord,
+) -> Bool {
+  record.dispatch_reserved &&
+  record.physical_start_claimed &&
+  @host.client_request_identity_relation(record.request, self.original.request) ==
+  @host.SameRequest &&
+  @publication.publication_contract_identity(record.definition) ==
+  self.original.input.receipt.run_definition_cid
+}
+
+///|
+fn NativeClaimedModelResume::authorize_current_entry(
+  self : Self,
+  record : NativeClientRunRecord,
+  account : @authorization.AdmittedAccountConfiguration,
+  at : String,
+) -> Result[@authorization.RuntimeAction, NativeClientRunJournalIssue] {
+  guard self.permits_entry &&
+    self.matches_run(record) &&
+    !record.cancellation_requested() &&
+    record.checkpoint is Some(checkpoint) else {
+    return Err(AuthorizationDenied)
+  }
+  self.lease
+  .authorize_observed_model_resume(checkpoint, self.original.grant, account, at)
+  .map_err(_ => AuthorizationDenied)
+}
+
+///|
+fn NativeClaimedModelResume::owns_recorded_model_response(
+  self : Self,
+  run : NativeClientRunRecord,
+  at : String,
+) -> Bool {
+  self.matches_run(run) &&
+  run.checkpoint is Some(checkpoint) &&
+  self.lease.observes_saved_model_response(checkpoint, self.original.grant, at)
+}

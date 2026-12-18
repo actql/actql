@@ -194,8 +194,45 @@ pub fn encode_model_call_settlement_journal(
   guard @admitted.epoch_milliseconds_timestamp(settled_at) is Some(at) else {
     return Err(ForeignOriginal)
   }
+  let holdings = Array(capacity=leaves.length())
+  encode_model_call_settlement_index(
+    request,
+    definition,
+    slot,
+    scope_cid,
+    slot_cid,
+    attempt_cid,
+    authority,
+    binding,
+    entry_digest,
+    leaves,
+    maximum,
+    settled_at=Some(at),
+    collect=(holding, original) => holdings.push((holding, original)),
+  ).map(body => { body, holdings, })
+}
+
+///|
+/// Encode the same settlement index and holding identities for both local
+/// callers. The installed timestamped index supplies its admitted time;
+/// the existing native index omits it. Only the writer that needs holdings
+/// for staging collects them.
+pub fn encode_model_call_settlement_index(
+  request : @publication_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  slot : Int32,
+  scope_cid : String,
+  slot_cid : String,
+  attempt_cid : String,
+  authority : String,
+  binding : String,
+  entry_digest : String,
+  leaves : Array[@publication.RunEvidenceValue],
+  maximum : Int32,
+  settled_at~ : String? = None,
+  collect~ : (String, @publication.RunEvidenceValue) -> Unit = (_, _) => (),
+) -> Result[Bytes, ModelCallEntryJournalIssue] {
   try {
-    let holdings = Array(capacity=leaves.length())
     let writer = @encode.writer(maximum, 48, 4)
     @encode.begin_object(writer)
     @encode.key(writer, "attempt_cid")
@@ -214,8 +251,10 @@ pub fn encode_model_call_settlement_journal(
     )
     @encode.key(writer, "scope_cid")
     @encode.string_value(writer, scope_cid)
-    @encode.key(writer, "settled_at")
-    @encode.string_value(writer, at)
+    if settled_at is Some(at) {
+      @encode.key(writer, "settled_at")
+      @encode.string_value(writer, at)
+    }
     @encode.key(writer, "store_binding")
     @encode.string_value(writer, binding)
     @encode.key(writer, "version")
@@ -235,7 +274,7 @@ pub fn encode_model_call_settlement_journal(
         is Some(holding) else {
         return Err(ForeignOriginal)
       }
-      holdings.push((holding, original))
+      collect(holding, original)
       @encode.begin_object(writer)
       @encode.key(writer, "cid")
       @encode.string_value(
@@ -250,7 +289,7 @@ pub fn encode_model_call_settlement_journal(
     }
     @encode.end_array(writer)
     @encode.end_object(writer)
-    Ok({ body: @utf8.encode(@encode.finish(writer)), holdings, })
+    Ok(@utf8.encode(@encode.finish(writer)))
   } catch {
     @encode.OutputLimit => Err(Limit)
     _ => Err(Encoding)

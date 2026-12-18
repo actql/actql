@@ -383,7 +383,6 @@ fn NativeClientRunJournal::resolve_effect_checkpoint_with_operations(
     Ok(value) => value
     Err(issue) => return Err(Checkpoint(Signature(issue)))
   }
-  let updated_at = now()
   if !current() {
     return Err(AuthorizationDenied)
   }
@@ -401,6 +400,7 @@ fn NativeClientRunJournal::resolve_effect_checkpoint_with_operations(
       guard record.checkpoint is Some(checkpoint) else {
         return Err(Checkpoint(InvalidMaterial))
       }
+      let updated_at = now()
       match
         checkpoint.prepare_verified_answer(
           verified,

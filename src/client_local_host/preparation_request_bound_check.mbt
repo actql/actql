@@ -28,9 +28,19 @@ pub fn[I] project_local_bound_check(
   declarations : String?,
   observation : LocalBoundCheckObservation,
 ) -> Result[String, LocalBoundCheckIssue] {
-  let { publication_wire, reference, revision, declarations_revision,
-    parameters_revision, correlation } = observation
-  let kind = if format == @frontend.Json || format == @frontend.Yaml { "program" } else { "text" }
+  let {
+    publication_wire,
+    reference,
+    revision,
+    declarations_revision,
+    parameters_revision,
+    correlation,
+  } = observation
+  let kind = if format == @frontend.Json || format == @frontend.Yaml {
+    "program"
+  } else {
+    "text"
+  }
   let (bytes, declaration_bytes, parameter_bytes) = (
     @utf8.encode(document).length(),
     declarations.map(body => @utf8.encode(body).length()).unwrap_or(0),
@@ -53,11 +63,7 @@ pub fn[I] project_local_bound_check(
         correlation,
         None,
         original_parameters=parameters,
-        original_document=if kind == "program" {
-          Some(document)
-        } else {
-          None
-        },
+        original_document=if kind == "program" { Some(document) } else { None },
         document_format=if format == @frontend.Yaml {
           @syntax.Yaml
         } else {
@@ -79,9 +85,8 @@ pub fn[I] project_local_bound_check(
           Some(@local_preparation.OriginalDeclarationInput(value))
         Preparation(Parameters(value)) =>
           Some(@local_preparation.OriginalParametersIssue(value))
-        Preparation(
-          ProgramJson(Syntax(value)),
-        ) => Some(@local_preparation.OriginalProgramIssue(value))
+        Preparation(ProgramJson(Syntax(value))) =>
+          Some(@local_preparation.OriginalProgramIssue(value))
         Publication(
           @source_publication.Publication(@source_publication.Declarations),
         ) => Some(@local_preparation.OriginalDeclarationsIssue)
@@ -89,39 +94,38 @@ pub fn[I] project_local_bound_check(
       }
       match input_issue {
         Some(value) => {
-          match reserve_request_native_static_observation(
-            owner,
-            original,
-            publication_wire,
-            document.length().to_int64() +
-            parameters
-            .map(body => body.length().to_int64())
-            .unwrap_or(0L) +
-            declarations
-            .map(body => body.length().to_int64())
-            .unwrap_or(0L),
-          ) {
+          match
+            reserve_request_native_static_observation(
+              owner,
+              original,
+              publication_wire,
+              document.length().to_int64() +
+              parameters.map(body => body.length().to_int64()).unwrap_or(0L) +
+              declarations.map(body => body.length().to_int64()).unwrap_or(0L),
+            ) {
             Err(issue) => return Err(Capacity(issue))
             Ok(_) => ()
           }
-          Ok(@local_preparation.client_program_project_original_input_issue(
-            value,
-            document,
-            if format == @frontend.Yaml {
-              @syntax.Yaml
-            } else {
-              @syntax.Json
-            },
-            reference,
-            revision,
-            bytes,
-            declarations_revision,
-            declaration_bytes,
-            parameters_revision,
-            parameter_bytes,
-            correlation,
-            structured_program=kind == "program",
-          ))
+          Ok(
+            @local_preparation.client_program_project_original_input_issue(
+              value,
+              document,
+              if format == @frontend.Yaml {
+                @syntax.Yaml
+              } else {
+                @syntax.Json
+              },
+              reference,
+              revision,
+              bytes,
+              declarations_revision,
+              declaration_bytes,
+              parameters_revision,
+              parameter_bytes,
+              correlation,
+              structured_program=kind == "program",
+            ),
+          )
         }
         None =>
           project_request_check_outcome(
@@ -177,15 +181,23 @@ pub fn[I] project_local_template_check(
   observation : LocalBoundCheckObservation,
 ) -> Result[String, ClientRequestPreparationIssue] {
   let limits = @publication_host.client_standard_program_preparation_limits().checking.input
-  let entered = reserve_request_native_document_read(owner, original, document, limits)
-  if entered is Err(issue) { return Err(issue) }
+  let entered = reserve_request_native_document_read(
+    owner, original, document, limits,
+  )
+  if entered is Err(issue) {
+    return Err(issue)
+  }
   owner.phase = Open
   if declarations is Some(body) {
     let (source, tree) = @source_publication.source_publication_input_limits()
     let admitted = reserve_request_native_document_read(owner, original, body, {
-      source, tree, max_stages: 0,
+      source,
+      tree,
+      max_stages: 0,
     })
-    if admitted is Err(issue) { return Err(issue) }
+    if admitted is Err(issue) {
+      return Err(issue)
+    }
     owner.phase = Open
   }
   let observed = reserve_request_native_static_observation(
@@ -193,7 +205,7 @@ pub fn[I] project_local_template_check(
     original,
     observation.publication_wire,
     document.length().to_int64() +
-      declarations.map(body => body.length().to_int64()).unwrap_or(0L),
+    declarations.map(body => body.length().to_int64()).unwrap_or(0L),
   )
   observed.map(_ => {
     if format == @frontend.Json {
@@ -212,7 +224,11 @@ pub fn[I] project_local_template_check(
     } else {
       @local_preparation.client_program_check_source(
         document,
-        if format == @frontend.Sql { "sql" } else { "aql-text" },
+        if format == @frontend.Sql {
+          "sql"
+        } else {
+          "aql-text"
+        },
         environment,
         observation.publication_wire,
         declarations,

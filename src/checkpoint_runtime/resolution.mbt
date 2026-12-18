@@ -297,6 +297,23 @@ pub struct StoredCheckpointDecision {
 }
 
 ///|
+/// Identity data from the stored, verified decision. The Host must still
+/// authenticate the exact stored wire and select current Reviewer authority.
+pub fn stored_checkpoint_decision_reviewer(
+  wire : String,
+  limits : WireLimits,
+) -> Result[ReviewerAuthority, ResolutionIssue] {
+  guard parse_wire(wire, limits) is Some(value) &&
+    @json.object_field(value, "resolution") is Some(resolution) &&
+    @json.object_field(resolution, "proof") is Some(proof) &&
+    string_field(resolution, "actor") is Some(reviewer_id) &&
+    string_field(proof, "key_id") is Some(key_id) else {
+    return Err(ResolutionInvalidWire)
+  }
+  Ok({ reviewer_id, key_id, })
+}
+
+///|
 pub fn inspect_stored_checkpoint_decision(
   wire : String,
   limits : WireLimits,
@@ -578,6 +595,52 @@ fn check_effect_approval_subject(
 }
 
 ///|
+// Model and Run Scope approvals use the same wire and claim law before and
+// after the actual Reviewer proof is attached.
+fn check_run_scope_approval_subject(
+  approval : @json.CanonicalValue,
+  request : CheckpointRequest,
+  model_prepared : String?,
+  limits : WireLimits,
+  signed~ : Bool,
+) -> Unit raise ResolutionFailure {
+  let nested = "approval_evidence.compatibility_approval."
+  let fields = if signed {
+    run_scope_approval_fields()
+  } else {
+    run_scope_approval_fields().filter(field => {
+      field != "proof" && field != "run_scope_approval_cid"
+    })
+  }
+  resolution_shape(approval, fields, [], nested)
+  if string_field(approval, "version") != Some("actql-run-scope-approval/0.1") {
+    raise ResolutionFailed(ResolutionInvalidField(nested + "version"))
+  }
+  if string_field(approval, "claim") != Some("invocation_scope_approved") {
+    raise ResolutionFailed(ResolutionInvalidField(nested + "claim"))
+  }
+  let prepared = cid_field(approval, "prepared_invocation_cid", nested)
+  if request.kind == ModelInvocation {
+    guard model_prepared is Some(expected) else {
+      raise ResolutionFailed(EvidenceMismatch("model_checkpoint_binding"))
+    }
+    if prepared != expected {
+      raise ResolutionFailed(EvidenceMismatch("prepared_invocation_cid"))
+    }
+  }
+  if request.kind == RunScope && prepared != request.required_artifact_cid {
+    raise ResolutionFailed(EvidenceMismatch("prepared_invocation_cid"))
+  }
+  let expires = time_field(approval, "expires_at", nested)
+  if expires <= time_field(approval, "approved_at", nested) {
+    raise ResolutionFailed(EvidenceMismatch("expires_at"))
+  }
+  if signed && !self_cid(approval, "run_scope_approval_cid", limits) {
+    raise ResolutionFailed(EvidenceMismatch("run_scope_approval_cid"))
+  }
+}
+
+///|
 /// Approved Resolution Evidence: closed shape, exact hash, and bindings to the
 /// same Checkpoint, review projection, required artifact, reviewer, and every
 /// requirement claim carried by the Checkpoint.
@@ -626,35 +689,14 @@ fn check_evidence(
         limits,
         signed=true,
       )
-    _ => {
-      resolution_shape(approval, run_scope_approval_fields(), [], nested)
-      if string_field(approval, "version") !=
-        Some("actql-run-scope-approval/0.1") {
-        raise ResolutionFailed(ResolutionInvalidField(nested + "version"))
-      }
-      if string_field(approval, "claim") != Some("invocation_scope_approved") {
-        raise ResolutionFailed(ResolutionInvalidField(nested + "claim"))
-      }
-      let prepared = cid_field(approval, "prepared_invocation_cid", nested)
-      if request.kind == ModelInvocation {
-        guard model_prepared is Some(expected) else {
-          raise ResolutionFailed(EvidenceMismatch("model_checkpoint_binding"))
-        }
-        if prepared != expected {
-          raise ResolutionFailed(EvidenceMismatch("prepared_invocation_cid"))
-        }
-      }
-      if request.kind == RunScope && prepared != request.required_artifact_cid {
-        raise ResolutionFailed(EvidenceMismatch("prepared_invocation_cid"))
-      }
-      let expires = time_field(approval, "expires_at", nested)
-      if expires <= time_field(approval, "approved_at", nested) {
-        raise ResolutionFailed(EvidenceMismatch("expires_at"))
-      }
-      if !self_cid(approval, "run_scope_approval_cid", limits) {
-        raise ResolutionFailed(EvidenceMismatch("run_scope_approval_cid"))
-      }
-    }
+    _ =>
+      check_run_scope_approval_subject(
+        approval,
+        request,
+        model_prepared,
+        limits,
+        signed=true,
+      )
   }
   check_approval_review_projection(approval, request, nested)
   if text_of(approval, "approver", nested) != actor {

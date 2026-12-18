@@ -23,6 +23,8 @@ struct InstalledLocalRuntime {
   mut submission : InstalledLocalSubmission?
   mut saved_read : InstalledLocalSavedRead?
   mut static_check : InstalledLocalCheckWork?
+  mut checkpoint_answer : InstalledLocalCheckpointAnswerWork?
+  mut model_http : @installed_host.NativeModelCooperativeHttp?
   mut check_context_key : Bytes?
 }
 
@@ -36,6 +38,8 @@ pub(all) enum InstalledLocalRuntimeIssue {
   Submission(InstalledLocalSubmissionIssue)
   SavedRead(InstalledLocalSavedReadIssue)
   SavedState(@installed_host.NativeClientSavedRunStateIssue)
+  CheckpointAnswer(@installed_host.NativeLocalRegisteredModelAnswerIssue)
+  CheckpointAnswerUnconfirmed(InstalledLocalRuntimeIssue)
 }
 
 ///|
@@ -78,6 +82,8 @@ pub fn client_open_installed_local_runtime(
       submission: None,
       saved_read: None,
       static_check: None,
+      checkpoint_answer: None,
+      model_http: None,
       check_context_key: None,
     }
   }
@@ -152,6 +158,7 @@ fn InstalledLocalRuntime::open(
       adoption => self.adoption = Some(adoption),
       operator_home=selection.operator_home,
       require_mock=selection.profile_selection is AdoptedMockInstallation,
+      model_http_limits=Some(@host.client_local_model_task_limits().bodies),
     ) {
     Err(issue) => Err(Journal(issue))
     Ok(journal) => {
@@ -172,7 +179,7 @@ pub fn client_close_installed_local_runtime(
   if original.saved_read is Some(_) {
     return Err(SavedRead(ReadPending))
   }
-  if original.static_check is Some(_) {
+  if original.static_check is Some(_) || original.checkpoint_answer is Some(_) {
     return Err(Adoption(OriginalResourceScopePending))
   }
   if original.submission is Some(submission) {

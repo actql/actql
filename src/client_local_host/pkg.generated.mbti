@@ -421,6 +421,8 @@ pub fn client_infer_retained_input_export_rows_fixed(ClientInferRetainedInputExp
 
 pub fn client_infer_retained_input_facts_capacity(@execution_relation.RetainedReadmissionFacts, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn client_installed_model_recovery_materials_limits() -> @run_publication_host.ClientValuesRunMaterialsLimits
+
 pub fn client_keyed_local_join_capacity(ClientKeyedJoinPreparation) -> @execution_relation.ExecutionCapacity
 
 pub fn client_local_adaptive_search_limits() -> @physical_strategy_host.SearchLimits
@@ -1355,6 +1357,8 @@ pub fn prepare_installed_node_infer_journal_materials(ClientInstalledManagedRun,
 
 pub fn prepare_installed_original_composed_keyed_host_input_left(ClientInstalledManagedRun, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowCapturedInput], @physical_strategy_host.CapturedEffectRunDAG, Int32, Int32) -> Result[@run_publication_host.ClientKeyedLeftRead?, @run_publication_host.ClientKeyedRequestIssue]
 
+pub fn[I] prepare_installed_saved_model_recovery(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, String, @run_publication_host.ClientModelResumePreparationOriginal, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation, @run_publication_host.ClientCompiledRun) raise ClientRequestModelRecoveryMaterialsIssue
+
 pub fn prepare_installed_sequence_contracts(String, String, String?, String?) -> Result[ClientInstalledSequenceContracts, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowDeclaration, ClientInstalledSequenceContracts, @client_row_source_host.RowInputLimits, @execution_relation.ExecutionCapacity?, serialization? : @run_publication_host.ClientSerializationPlanGraph?, listing_report? : @execution_relation.ExecutionCapacity?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
@@ -1548,6 +1552,8 @@ pub fn[I] prepare_request_program_json_preparation(ClientRequestPreparation[I], 
 pub fn[I] prepare_request_program_module_body(ClientRequestPreparation[I], I, ClientInstalledSequenceContracts, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], source_free_max_work? : Int32?, invocation? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?, runtime_compilation_limits? : @run_publication_host.ClientPureCompilationLimits?) -> Unit raise ClientRequestProgramPlanIssue
 
 pub fn[I] prepare_request_program_normalization(ClientRequestPreparation[I], I) -> @run_publication_host.ClientLocalNormalization raise ClientRequestNormalizationIssue
+
+pub fn[I] prepare_request_recovered_model_managed_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientCompiledRun, ClientInstalledSequenceContracts, Array[@run_publication_host.ClientModelReadScope], Int32, (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], (Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider) -> (ClientInstalledManagedRun, ClientLocalRequirements) raise ClientRequestProgramPlanIssue
 
 pub fn[I] prepare_request_serialization_compilation(ClientRequestPreparation[I], I, @run_publication_host.ClientSerializationPlanGraph, ClientInstalledSequenceContracts, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits) -> @run_publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue
 
@@ -1806,6 +1812,8 @@ pub fn[I] request_source_input_parts(ClientRequestPreparation[I], I) -> Result[(
 pub fn[I] request_submitted_intent_original(ClientRequestPreparation[I], I) -> @run_publication_host.ClientSubmittedIntent?
 
 pub fn require_installed_effect_operation_response_headers(ClientInstalledEffectOperationBorrow, Array[String], Int32) -> Result[Unit, ClientInstalledManagedRunIssue]
+
+pub fn[T] reserve_client_model_recovery_original_bodies(() -> String, () -> String, () -> String, (Int32, (Int32) -> String, Int32) -> T) -> T
 
 pub fn reserve_installed_effect_capture_decoded(ClientInstalledEffectCaptureRecovery, String) -> Result[Unit, ClientInstalledManagedRunIssue]
 
@@ -3221,6 +3229,7 @@ pub struct LocalValuesExecutionFailure {
 }
 
 pub(all) enum LocalValuesExecutionIssue {
+  ModelApprovalPending(String)
   InvalidLimits
   Fenced
   UnsupportedGraph
@@ -3290,4 +3299,5 @@ pub trait ClientInferRetainedRows {
   fn copy_infer_retained_rows(Self) -> Array[String]
 }
 pub impl ClientInferRetainedRows for FixedArray[String]
+pub impl ClientInferRetainedRows for ReadOnlyArray[String]
 pub impl ClientInferRetainedRows for Array[String]

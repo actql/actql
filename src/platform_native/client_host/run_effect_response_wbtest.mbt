@@ -758,7 +758,7 @@ async test "approved Effect reuses its original HTTP observation across reopen w
       assert_true(
         first
         is Ok(
-          @effect.Acquired(EffectHttpUncertain(@connector_http.BodyByteLimit)),
+          @effect.Acquired(EffectHttpUncertain(@connector_io.BodyByteLimit)),
         ),
       )
     } else if proven_unsent {
@@ -777,9 +777,7 @@ async test "approved Effect reuses its original HTTP observation across reopen w
         first
         is Ok(
           @effect.Acquired(
-            EffectHttpUncertain(
-              @connector_http.BodyTransport("lost HTTP reply"),
-            ),
+            EffectHttpUncertain(@connector_io.BodyTransport("lost HTTP reply")),
           ),
         ),
       )

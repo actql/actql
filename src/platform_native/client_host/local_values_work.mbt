@@ -3,7 +3,7 @@
 /// This holds their original cleanup responsibility; it introduces no Run,
 /// scheduler, approval, Source, publication receipt or read grant of its own.
 struct NativeClientValuesWork {
-  start : NativeClientWorkFirstStart
+  start : NativeValuesWorkStart
   prepared : @host.PreparedClientProgram
   compiled : @host.ClientCompiledRun
   definition : @publication.PublicationContract
@@ -19,6 +19,36 @@ struct NativeClientValuesWork {
     @publication.PublicationContract,
   )?
   mut publication : @local.ClientProgramPublication?
+}
+
+///|
+priv enum NativeValuesWorkStart {
+  FirstValuesStart(NativeClientWorkFirstStart)
+  ResumedModelValuesStart(NativeResumedValuesStart)
+}
+
+///|
+priv struct NativeResumedValuesStart {
+  journal : NativeClientRunJournal
+  claim : NativeClaimedModelResume
+  binding : String
+  clock : () -> String
+}
+
+///|
+fn NativeValuesWorkStart::journal(self : Self) -> NativeClientRunJournal {
+  match self {
+    FirstValuesStart(start) => start.journal
+    ResumedModelValuesStart(start) => start.journal
+  }
+}
+
+///|
+fn NativeValuesWorkStart::request(self : Self) -> @host.ClientRequestIdentity {
+  match self {
+    FirstValuesStart(start) => start.request
+    ResumedModelValuesStart(start) => start.claim.original.request
+  }
 }
 
 ///|
@@ -152,7 +182,10 @@ fn NativeLocalPreparedValuesTasks::finish(
       )
       let failed_start = if issue
         is Execution(Driver(Configuration(Execution(Rows(_, RowLimit))))) {
-        Some(self.work.start)
+        match self.work.start {
+          FirstValuesStart(start) => Some(start)
+          ResumedModelValuesStart(_) => None
+        }
       } else {
         None
       }
@@ -191,6 +224,7 @@ fn prepare_native_client_local_values_work(
   managed~ : @local.ClientInstalledManagedRun? = None,
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
+  resumed_model~ : (NativeClaimedModelResume, String, () -> String)? = None,
 ) -> Result[NativeLocalPreparedValuesTasks, NativeClientValuesWorkFailure] {
   if !current() {
     return Err(
@@ -224,12 +258,33 @@ fn prepare_native_client_local_values_work(
   }
   // The existing acceptance transaction must already own this exact Run.
   // Unresolved history cannot be repaired by installing a supplied definition.
-  let retained = match original_access {
-    Some(access) => access.lookup()
-    None => journal.lookup(request, current()).map_err(issue => Journal(issue))
-  }
-  match retained {
-    Ok(Retained(record)) => {
+  let resumed = match resumed_model {
+    Some((claim, namespace_id, clock)) => {
+      guard original_access is Some(access) && decision_store is Some(store) else {
+        return Err(local_values_work_failure(Configuration))
+      }
+      match
+        access.admit_resumed_model_values_start(
+          claim, store, namespace_id, clock,
+        ) {
+        Ok(value) => Some(value)
+        Err(issue) => return Err(local_values_work_failure(issue))
+      }
+    }
+    None => {
+      let retained = match original_access {
+        Some(access) => access.lookup()
+        None =>
+          journal.lookup(request, current()).map_err(issue => Journal(issue))
+      }
+      if retained is Err(issue) {
+        return Err(local_values_work_failure(issue))
+      }
+      guard retained is Ok(Retained(record)) else {
+        return Err(
+          local_values_work_failure(Start(NeedsOriginalReconciliation)),
+        )
+      }
       if @publication.publication_contract_identity(record.definition) !=
         @publication.publication_contract_identity(definition) {
         return Err(local_values_work_failure(Journal(ForeignRun)))
@@ -241,10 +296,8 @@ fn prepare_native_client_local_values_work(
           local_values_work_failure(Start(NeedsOriginalReconciliation)),
         )
       }
+      None
     }
-    Ok(UnresolvedHistory) =>
-      return Err(local_values_work_failure(Start(NeedsOriginalReconciliation)))
-    Err(issue) => return Err(local_values_work_failure(issue))
   }
   let normalization = match
     @host.issue_prepared_client_local_normalization(prepared) {
@@ -326,13 +379,17 @@ fn prepare_native_client_local_values_work(
       ),
     )
   }
-  let claimed = match original_access {
-    Some(access) => access.claim()
-    None =>
-      claim_native_client_retained_work_first_start(journal, request, current).map_err(issue => {
-          Start(issue)
-        },
-      )
+  let claimed = match (resumed, original_access) {
+    (Some(start), Some(access)) =>
+      access
+      .require_resumed_values_current(start)
+      .map(_ => ResumedModelValuesStart(start))
+    (Some(_), None) => Err(Configuration)
+    (None, Some(access)) => access.claim().map(start => FirstValuesStart(start))
+    (None, None) =>
+      claim_native_client_retained_work_first_start(journal, request, current)
+      .map_err(issue => NativeClientValuesWorkIssue::Start(issue))
+      .map(start => FirstValuesStart(start))
   }
   let start = match claimed {
     Ok(value) => value
@@ -354,8 +411,7 @@ fn prepare_native_client_local_values_work(
         None => true
       }
       entered &&
-      values_original_current(original_access, start, journal, request, current)
-      is Ok(_)
+      values_original_current(original_access, start, current) is Ok(_)
     },
     scheduled_model~,
     cleanup_ready=original_access.map(access => () => access.cleanup_entered()),
@@ -451,8 +507,10 @@ fn NativeClientValuesWork::require_current(
   self : NativeClientValuesWork,
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
   match
-    self.start.journal.validate_prepared_run_binding(
-      self.start.request,
+    self.start
+    .journal()
+    .validate_prepared_run_binding(
+      self.start.request(),
       self.prepared,
       self.compiled,
       self.definition,
@@ -460,13 +518,7 @@ fn NativeClientValuesWork::require_current(
     Ok(_) => ()
     Err(issue) => return Err(Journal(issue))
   }
-  values_original_current(
-    self.original_access,
-    self.start,
-    self.start.journal,
-    self.start.request,
-    self.current,
-  )
+  values_original_current(self.original_access, self.start, self.current)
 }
 
 ///|

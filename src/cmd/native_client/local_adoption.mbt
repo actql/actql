@@ -148,6 +148,7 @@ async fn execute_native_local_adoption(
   // The operator selects installation originals separately from submitted
   // Program data. Their bytes and generations join the same adoption intent;
   // naming a file installs no Source, Policy, credential or execution grant.
+  let model_authorization = local_model_authorization_original(root, settings)
   if settings.model_http_installations is Some(models) {
     let installed = settings.installation_files
     let host_file = settings.initial_host_signing is Some(_) ||
@@ -155,9 +156,12 @@ async fn execute_native_local_adoption(
     let add_host = settings.initial_host_signing is Some(_) &&
       !installed.contains("host.json")
     let count = installed.length() + 2 + (if add_host { 1 } else { 0 })
+    let model_signing_files = model_authorization
+      .map(original => original.separately_counted_file_count())
+      .unwrap_or(0)
     let allowed = Int32::min(
       @run_host.client_local_model_configuration_file_limit(models.length()),
-      count - (if host_file { 1 } else { 0 }),
+      count - model_signing_files - (if host_file { 1 } else { 0 }),
     )
     if !@run_host.client_local_configuration_file_count_supported(
         count,
@@ -165,6 +169,7 @@ async fn execute_native_local_adoption(
         allowed,
         models.length(),
         http_effect=settings.effect_http_installation is Some(_),
+        model_signing_files~,
       ) {
       stop("LocalModelHttpConfigurationLimit")
     }
@@ -245,7 +250,11 @@ async fn execute_native_local_adoption(
   let additional : Array[(String, Bytes)] = []
   for
     selected in [
-      selected_source, selected_run, selected_read, selected_reviewer,
+      selected_source,
+      selected_run,
+      selected_read,
+      selected_reviewer,
+      model_authorization.map(original => original.selected_file()),
     ] {
     if selected is Some(value) {
       additional.push(value)
@@ -264,6 +273,7 @@ async fn execute_native_local_adoption(
       run_original,
       declared_file_source,
       resident_source,
+      model_authorization,
     },
     selected_files,
     additional,

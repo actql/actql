@@ -4,6 +4,7 @@ package "actql/actql/client_infer_host"
 import {
   "actql/actql/bounded_execution",
   "actql/actql/check_environment",
+  "actql/actql/checkpoint_runtime",
   "actql/actql/client_local_host",
   "actql/actql/connector_sdk",
   "actql/actql/connectors/local",
@@ -292,6 +293,8 @@ pub fn prepare_call_settlement_journal_write(Execution, ModelCallSettlementOrigi
 
 pub fn prepare_call_settlement_original(Execution, @model_execution.ModelPreparedCallSet) -> Result[ModelCallSettlementOriginal, ModelCallSettlementOriginalIssue]
 
+pub fn prepare_deferred_model_input(Execution, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientSubmittedIntent, (Int32, Int32, Int32) -> Bool) -> Result[DeferredModelInput, @client_local_host.ClientInferRetainedInputIssue]
+
 pub fn prepare_original_infer_capture_usage(Execution, @model_execution.OriginalModelPublicationCapacity, @model_execution.VerifiedModelCapture, Int64, Int64) -> Result[(Int64, Int64), Issue]
 
 pub fn prepare_original_model_current_state_writer(Execution, @run_publication_host.ClientModelReadScope, @physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin], Int32, Int32, Int32) -> Result[OriginalModelCurrentStateWriter, @physical_resources.OriginalStateWriteIssue]
@@ -372,6 +375,8 @@ pub fn start_keyed(@run_publication_host.ClientInferOccurrence, @run_publication
 
 pub fn start_observation_issuance(Execution, @physical_resources.Ledger, ObservationIssuanceLimits, generations? : Array[@run_publication_host.ClientSerializationGeneration]) -> Result[ObservationIssuance, Issue]
 
+pub fn start_original_approved_composed(@run_publication_host.ClientInferPlanGraph, @execution_relation.GeneratedSequence, @model_execution.ModelProvider, @run_publication_host.ClientModelResumeInputOriginal, @checkpoint_runtime.ModelInvocationGrant, String, () -> Bool, Limits, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientModelReadConsumer, Int64, Int64, Int64, Int64, reference_issuer? : @value_admission.ReferenceIssuer, input_body_read? : @run_publication_host.ClientModelReadPreparation?) -> Result[Execution, Issue]
+
 pub fn start_original_composed(@run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, @execution_relation.GeneratedSequence, Array[@local.ManagedProviderInput], @model_execution.ModelProvider, Limits, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientModelReadConsumer, Int64, Int64, Int64, Int64, sources? : @run_publication_host.ClientInferComposedSources?, input_body_read? : @run_publication_host.ClientModelReadPreparation?, prior_input_work? : Int64) -> Result[Execution, Issue]
 
 pub fn start_original_generated(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientSerializationGeneration, @run_publication_host.ClientInferPlanGraph, @model_execution.ModelProvider, Limits, @run_publication.PublicationContract, @run_publication_host.ClientModelReadConsumer, Int64, Int64, Int64, Int64) -> Result[Execution, Issue]
@@ -429,6 +434,13 @@ pub fn unknown_calls(Execution) -> Bool
 // Errors
 
 // Types and methods
+pub struct DeferredModelInput {
+  input_export : @client_local_host.ClientInferRetainedInputExport
+  receipt : @run_publication_host.ClientModelCapturedInputReceipt
+  body : Bytes
+  continuation_wire : String
+}
+
 pub struct Execution {
   prepared : @run_publication_host.PreparedClientProgram?
   occurrence : @run_publication_host.ClientInferOccurrence

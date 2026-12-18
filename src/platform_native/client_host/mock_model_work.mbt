@@ -16,11 +16,15 @@ struct NativeClientMockModelWork {
   principal : String
   namespace_id : String
   current_time : () -> String
+  mut resumption : NativeModelWorkResumption?
+  mut resume_authorization : @authorization.RuntimeAction?
+  mut restored_model_entries : Int32
   mut first_start : NativeClientWorkFirstStart?
   mut active : @infer.Execution?
   mut prepared : @model.ModelPreparedCallSet?
   mut admission : @host.ClientInferDispatchAdmission?
   mut scope : @publication.BoundModelInvocationScope?
+  mut model_waiting_enabled : Bool
   mut account : @authorization.AdmittedAccountConfiguration?
   mut observation_time : String?
   mut entry : @model.ModelCallEntry?
@@ -43,6 +47,7 @@ struct NativeClientMockModelWork {
   mut lookup_entries : Array[NativeMockLookupJournalEntry]?
   mut open_attempted : Bool
   mut advancing : Bool
+  mut waiting_for_original_io : Bool
   mut closing : Bool
   mut closed : Bool
 }
@@ -115,6 +120,7 @@ fn prepare_native_client_model_work(
   principal : String,
   namespace_id : String,
   current_time : () -> String,
+  resumption~ : NativeModelWorkResumption? = None,
 ) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue] {
   if principal.is_empty() ||
     namespace_id.is_empty() ||
@@ -144,11 +150,15 @@ fn prepare_native_client_model_work(
     principal,
     namespace_id,
     current_time,
+    resumption,
+    resume_authorization: None,
+    restored_model_entries: 0,
     first_start: None,
     active: None,
     prepared: None,
     admission: None,
     scope: None,
+    model_waiting_enabled: false,
     account: None,
     observation_time: None,
     entry: None,
@@ -171,6 +181,7 @@ fn prepare_native_client_model_work(
     lookup_entries: Some([]),
     open_attempted: false,
     advancing: false,
+    waiting_for_original_io: false,
     closing: false,
     closed: false,
   })
@@ -183,7 +194,8 @@ pub fn NativeClientMockModelWork::claim_start_in_original_read(
   self : Self,
   connection : String,
 ) -> Result[Unit, NativeClientMockModelIssue] {
-  if self.first_start is Some(_) ||
+  if self.resumption is Some(_) ||
+    self.first_start is Some(_) ||
     self.open_attempted ||
     self.closing ||
     self.closed {
@@ -265,6 +277,7 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
   self : Self,
   physical~ : Bool,
   under_advance~ : Bool = false,
+  waiting_submission~ : NativeClientSubmittedIntentRecord? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   try {
     if self.closing ||
@@ -274,25 +287,54 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
       return Err(ForeignOriginal)
     }
     self.account = None
+    self.resume_authorization = None
     self.observation_time = None
     // The clock may reenter. Observe the physical originals AFTER it returns.
     let at = (self.current_time)()
     if self.closing || self.closed || self.advancing != under_advance {
       return Err(ForeignOriginal)
     }
+    if self.resumption is Some(resumed) &&
+      self.provider_role is PortableHttp(http) {
+      mock_model_require(
+        resumed.claim
+        .renew_if_due(
+          self.capture,
+          self.principal,
+          resumed.connection,
+          self.namespace_id,
+          http.store,
+          at,
+          self.current_time,
+        )
+        .map_err(issue => NativeClientMockModelIssue::Original(issue)),
+      )
+    }
     // Portable HTTP steps also borrow the Account for Raw and dependent
     // evidence. Those checks are separate from prepared send authorization.
-    let observe_account = physical ||
+    let observe_account = self.resumption is Some(_) ||
+      physical ||
       self.provider_role is PortableHttp(_) ||
       !(self.prepared is Some(prepared) &&
       @model.prepared_model_send_authorized(prepared))
-    let account = mock_model_require(
+    let (account, resumed_action) = mock_model_require(
       self.capture
       .with_current_adoption_material_in_original_read((
         host,
         material,
         operations,
       ) => {
+        if self.resumption is Some(resumed) &&
+          !(self.capture.operation_scope(
+            host,
+            material,
+            self.principal,
+            resumed.connection,
+          )
+          is Ok(scope) &&
+          scope == @host.client_request_authority_scope_cid(self.request)) {
+          return Err(Journal(AuthorizationDenied))
+        }
         let record = match
           host.journal.retained(self.request, reads=Some(operations.reads)) {
           Ok(Some(value)) => value
@@ -302,10 +344,14 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
         if !record.dispatch_reserved ||
           !record.physical_start_claimed ||
           record.cancellation_requested() ||
-          record.checkpoint is Some(_) ||
+          (self.resumption is None && record.checkpoint is Some(_)) ||
           @publication.publication_contract_identity(record.definition) !=
           @publication.publication_contract_identity(self.definition) {
           return Err(Journal(ForeignRun))
+        }
+        if waiting_submission is Some(original) &&
+          !original.owns_model_waiting_run(record) {
+          return Err(Journal(CustodyLost))
         }
         let current = if observe_account {
           match
@@ -316,13 +362,27 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
         } else {
           None
         }
+        let action = match (self.resumption, current) {
+          (Some(resumed), Some(account)) =>
+            match resumed.claim.authorize_current_entry(record, account, at) {
+              Ok(value) => Some(value)
+              Err(_) if (
+                  self.entry_recorded ||
+                  resumed.claim.original.inventory.inventory.entered_slots > 0
+                ) &&
+                resumed.claim.owns_recorded_model_response(record, at) => None
+              Err(issue) => return Err(Journal(issue))
+            }
+          (None, _) if record.checkpoint is None => None
+          _ => return Err(Journal(ForeignRun))
+        }
         if physical {
           host.journal
           .recheck_model_run_cut(self.request, operations.reads)
           .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
-          .map(_ => current)
+          .map(_ => (current, action))
         } else {
-          Ok(current)
+          Ok((current, action))
         }
       })
       .map_err(issue => NativeClientMockModelIssue::Original(issue)),
@@ -330,7 +390,17 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
     if self.closing || self.closed || self.advancing != under_advance {
       return Err(ForeignOriginal)
     }
+    if self.resumption is Some(resumed) &&
+      self.restored_model_entries <
+      resumed.claim.original.inventory.inventory.entered_slots &&
+      self.prepared is Some(prepared) {
+      mock_model_require(self.restore_resumed_model_history(prepared))
+      if self.closing || self.closed || self.advancing != under_advance {
+        return Err(ForeignOriginal)
+      }
+    }
     self.account = account
+    self.resume_authorization = resumed_action
     self.observation_time = Some(at)
     Ok(())
   } catch {
@@ -342,6 +412,57 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
 /// Enter the already claimed same-Run read consumer. Every constructor stays
 /// in the original Model frame. A failed open cannot start again or invent a
 /// replacement read; its installing caller retires that same partial Scope.
+pub fn NativeClientMockModelWork::open_with_original_model_scope(
+  self : Self,
+  scope : @host.ClientModelReadScope,
+  prefix : @execution.GeneratedSequence,
+  suffix : @execution.GeneratedSequence?,
+  inputs : Array[@compute_local.ManagedProviderInput],
+  retain_read : (@host.ClientModelReadPreparation) -> Unit,
+  sources~ : @host.ClientInferComposedSources? = None,
+) -> Result[@infer.Execution, NativeClientMockModelIssue] {
+  let retained = self._retained_limits.mapping.logical.max_live_value_bytes
+  let execution = self._retained_limits.identity.wire.max_bytes.to_int64()
+  let read = match @host.prepare_client_model_read(scope, retained, execution) {
+    Ok(value) => value
+    Err(issue) => return Err(Model(@infer.OriginalCapacity(@host.Read(issue))))
+  }
+  // Publish the exact borrow before either Claim or Work can fail so the
+  // installing Scope's existing cleanup can release it.
+  retain_read(read)
+  @host.claim_client_model_read_preparation(
+    read,
+    self.compiled,
+    self.definition,
+    self.graph,
+    retained,
+    execution,
+  )
+  .map_err(issue => {
+    NativeClientMockModelIssue::Model(
+      @infer.OriginalCapacity(@host.Read(issue)),
+    )
+  })
+  .bind(consumer => {
+    self.open(
+      prefix,
+      consumer,
+      retained,
+      execution,
+      retained,
+      execution,
+      sources~,
+      input_body_read=Some(read),
+      inputs~,
+      compiled_prefix=true,
+      compiled_suffix=suffix,
+    )
+  })
+  .bind(_ => self.borrow_opened_original_model())
+}
+
+///|
+/// Open the Model using the consumer retained by its owning scope.
 pub fn NativeClientMockModelWork::open(
   self : Self,
   sequence : @execution.GeneratedSequence,
@@ -356,6 +477,73 @@ pub fn NativeClientMockModelWork::open(
   prior_input_work~ : Int64 = 0L,
   compiled_prefix~ : Bool = false,
   compiled_suffix~ : @execution.GeneratedSequence? = None,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  self.open_original_model(
+    sequence,
+    consumer,
+    read_retained_bytes,
+    read_execution_bytes,
+    model_retained_bytes,
+    model_execution_bytes,
+    sources,
+    input_body_read,
+    inputs,
+    prior_input_work,
+    compiled_prefix,
+    compiled_suffix,
+    None,
+  )
+}
+
+///|
+/// Open the stored input of an acknowledged Model claim. No live Source
+/// provider is supplied; a retained Reference can use its existing issuer.
+pub fn NativeClientMockModelWork::open_approved(
+  self : Self,
+  prefix : @execution.GeneratedSequence,
+  suffix : @execution.GeneratedSequence?,
+  consumer : @host.ClientModelReadConsumer,
+  read_retained_bytes : Int64,
+  read_execution_bytes : Int64,
+  model_retained_bytes : Int64,
+  model_execution_bytes : Int64,
+  input_body_read~ : @host.ClientModelReadPreparation? = None,
+  reference_issuer? : @values.ReferenceIssuer,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  guard self.resumption is Some(_) else { return Err(ForeignOriginal) }
+  self.open_original_model(
+    prefix,
+    consumer,
+    read_retained_bytes,
+    read_execution_bytes,
+    model_retained_bytes,
+    model_execution_bytes,
+    None,
+    input_body_read,
+    [],
+    0L,
+    true,
+    suffix,
+    reference_issuer,
+  )
+}
+
+///|
+fn NativeClientMockModelWork::open_original_model(
+  self : Self,
+  sequence : @execution.GeneratedSequence,
+  consumer : @host.ClientModelReadConsumer,
+  read_retained_bytes : Int64,
+  read_execution_bytes : Int64,
+  model_retained_bytes : Int64,
+  model_execution_bytes : Int64,
+  sources : @host.ClientInferComposedSources?,
+  input_body_read : @host.ClientModelReadPreparation?,
+  inputs : Array[@compute_local.ManagedProviderInput],
+  prior_input_work : Int64,
+  compiled_prefix : Bool,
+  compiled_suffix : @execution.GeneratedSequence?,
+  reference_issuer : @values.ReferenceIssuer?,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   try {
     if self.open_attempted ||
@@ -394,25 +582,54 @@ pub fn NativeClientMockModelWork::open(
       }
       prefix
     }
+    let opened = match self.resumption {
+      Some(resumed) => {
+        guard sources is None && inputs.is_empty() && prior_input_work == 0L else {
+          return Err(ForeignOriginal)
+        }
+        let original = resumed.claim.original
+        @infer.start_original_approved_composed(
+          self.graph,
+          input_sequence,
+          self._retained_provider,
+          original.input,
+          original.grant,
+          @host.client_request_authority_scope_cid(self.request),
+          () => !self.closing && !self.closed,
+          self._retained_limits,
+          self.compiled,
+          self.definition,
+          consumer,
+          read_retained_bytes,
+          read_execution_bytes,
+          model_retained_bytes,
+          model_execution_bytes,
+          reference_issuer?,
+          input_body_read~,
+        )
+      }
+      None =>
+        @infer.start_original_composed(
+          self.graph.occurrence,
+          self.graph,
+          input_sequence,
+          inputs,
+          self._retained_provider,
+          self._retained_limits,
+          self.compiled,
+          self.definition,
+          consumer,
+          read_retained_bytes,
+          read_execution_bytes,
+          model_retained_bytes,
+          model_execution_bytes,
+          sources~,
+          input_body_read~,
+          prior_input_work~,
+        )
+    }
     let active = mock_model_require(
-      @infer.start_original_composed(
-        self.graph.occurrence,
-        self.graph,
-        input_sequence,
-        inputs,
-        self._retained_provider,
-        self._retained_limits,
-        self.compiled,
-        self.definition,
-        consumer,
-        read_retained_bytes,
-        read_execution_bytes,
-        model_retained_bytes,
-        model_execution_bytes,
-        sources~,
-        input_body_read~,
-        prior_input_work~,
-      ).map_err(issue => NativeClientMockModelIssue::Model(issue)),
+      opened.map_err(issue => NativeClientMockModelIssue::Model(issue)),
     )
     self.active = Some(active)
     guard @host.client_infer_occurrence_output_step(self.graph.occurrence)
@@ -448,6 +665,15 @@ pub fn NativeClientMockModelWork::open(
         NativeClientMockModelIssue::Binding(issue)
       }),
     )
+    if self.resumption is Some(resumed) {
+      let mask = resumed.claim.original.inventory.inventory.send_mask()
+      mock_model_require(
+        @infer.restrict_model_send_slots(
+          active,
+          Array::makei(mask.length(), slot => mask[slot]),
+        ).map_err(issue => NativeClientMockModelIssue::Binding(issue)),
+      )
+    }
     let execution = @host.client_infer_plan_graph_execution_contract(self.graph)
     let task = @environment.model_execution_task(execution)
     let region = @environment.model_task_region_at(task, 0).unwrap_or("")
@@ -619,7 +845,9 @@ fn NativeClientMockModelWork::bind_prepared(
       operation: "infer",
     })
     let entry = match outcome {
-      @authorization.Allow(entry) => entry
+      @authorization.Allow(entry) if self.resumption is None => entry
+      @authorization.Delegate(original) if self.model_waiting_enabled ||
+        self.resumption is Some(_) => original.entry_id
       _ => return Err(Account(outcome))
     }
     let provider = match self.provider_role {
@@ -682,7 +910,20 @@ fn NativeClientMockModelWork::bind_prepared(
     mock_model_require(
       self.bind_model_output_dependency_scope(call_scope, bound),
     )
+    if self.resumption is Some(resumed) &&
+      @publication.model_invocation_scope_cid(bound) !=
+      @publication.model_invocation_scope_cid(
+        resumed.claim.original.input.scope,
+      ) {
+      return Err(ForeignOriginal)
+    }
     self.scope = Some(bound)
+    // An initial Delegate can only retain the wait. A resumed Delegate with
+    // expired send authority may still restore a recorded response.
+    if outcome is @authorization.Delegate(_) &&
+      self.resume_authorization is None {
+      return Ok(())
+    }
     let admission = mock_model_require(
       @host.issue_client_infer_dispatch_admission(
         self.compiled,
@@ -691,12 +932,14 @@ fn NativeClientMockModelWork::bind_prepared(
         self.principal,
         at,
         model_scope=Some(bound),
+        delegated_action=self.resume_authorization,
         observe_clock=self.current_time,
         observe_current=() => {
           // Entered Raw custody keeps its own current observation after a
           // successful task retires the staged input. Only dispatch needs
           // the still-installed Reader.
-          if !self.model_output_dependency_scope_current() {
+          if (self.resumption is Some(_) && self.resume_authorization is None) ||
+            !self.model_output_dependency_scope_current() {
             return Err(@host.ForeignRun)
           }
           self
@@ -880,6 +1123,7 @@ fn[T] NativeClientMockModelWork::with_observed_step(
 fn NativeClientMockModelWork::release_observed_step(self : Self) -> Unit {
   self.advancing = false
   self.account = None
+  self.resume_authorization = None
   self.observation_time = None
 }
 
@@ -1111,6 +1355,7 @@ pub fn NativeClientMockModelWork::close(
     self.closing = true
     self.settlement_raw_funding = None
     self.account = None
+    self.resume_authorization = None
     self.observation_time = None
     match self.close_effect_review() {
       Err(issue) => return Err(issue)
@@ -1134,6 +1379,8 @@ pub fn NativeClientMockModelWork::close(
         }
         self.lookup_entries = None
         self.first_start = None
+        self.resumption = None
+        self.restored_model_entries = 0
         self.closed = true
         Ok(true)
       }
@@ -1220,6 +1467,8 @@ pub fn NativeClientMockModelWork::close(
         self.entry = None
         self.settlement = None
         self.first_start = None
+        self.resumption = None
+        self.restored_model_entries = 0
         self.closed = true
         Ok(true)
       }
@@ -1250,10 +1499,10 @@ fn[T] mock_model_require(
 /// this through the SAME Request before preparing this existing Native Work.
 pub fn native_client_mock_model_work_construction() -> @execution.PreparationRepresentationUnits {
   {
-    // Include the selected provider arm and explicit pre-entry refusal bit.
-    record_headers: 13L,
-    reference_slots: 58L,
-    scalar_words: 20L,
+    // Include the provider arm, pre-entry refusal and physical wait state.
+    record_headers: 15L,
+    reference_slots: 64L,
+    scalar_words: 23L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }

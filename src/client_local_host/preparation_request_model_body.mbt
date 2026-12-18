@@ -1055,6 +1055,33 @@ pub fn[I] begin_request_model_managed_run(
   }) else {
     return Err(ForeignOriginal)
   }
+  adopt_request_model_managed_work(
+    owner,
+    input,
+    capacity,
+    prepared,
+    request,
+    plan.source_free,
+    plan.captured,
+  )
+}
+
+///|
+// Transfer the selected Model Work and its original census after body
+// completion. The same owner retires both the warm and the recovered Request.
+fn[I] adopt_request_model_managed_work(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  capacity : @resources.PreparationCapacity[
+    I,
+    @publication_host.PreparedClientProgram,
+  ],
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  source_free : ClientInstalledManagedSourceFreePreparation?,
+  captured : ClientInstalledManagedCapturePlan?,
+) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue] {
+  let content = owner.program_content
   owner.phase = Selecting
   let result = adopt_preparation_owned_pure_plan(
     owner.initial,
@@ -1062,8 +1089,8 @@ pub fn[I] begin_request_model_managed_run(
     capacity,
     prepared,
     request,
-    plan.source_free,
-    plan.captured,
+    source_free,
+    captured,
   )
   match result {
     Err(issue) => {

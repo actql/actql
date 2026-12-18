@@ -39,6 +39,7 @@ fn local_reviewer_proof_snapshot(
   request : @host.ClientRequestIdentity,
   expected_run : String,
   expected_checkpoint : String,
+  checkpoint_kind~ : @checkpoint.CheckpointKind = @checkpoint.EffectSet,
 ) -> Result[NativeLocalReviewerProofSnapshot, NativeClientRunJournalIssue] {
   if journal.operation_active && journal.operation_record is Some(_) {
     match journal.check_transaction_context() {
@@ -55,7 +56,11 @@ fn local_reviewer_proof_snapshot(
       @host.client_request_identity_relation(record.request, request) ==
       @host.SameRequest {
       return local_reviewer_proof_snapshot_from_admitted_record(
-        record, request, expected_run, expected_checkpoint,
+        record,
+        request,
+        expected_run,
+        expected_checkpoint,
+        checkpoint_kind~,
       ).map_err(issue => {
         journal.invalidate_operation_record()
         issue
@@ -64,7 +69,11 @@ fn local_reviewer_proof_snapshot(
   }
   journal.transaction(() => {
     local_reviewer_proof_snapshot_locked(
-      journal, request, expected_run, expected_checkpoint,
+      journal,
+      request,
+      expected_run,
+      expected_checkpoint,
+      checkpoint_kind~,
     )
   })
 }
@@ -78,6 +87,7 @@ fn local_reviewer_proof_snapshot_locked(
   expected_run : String,
   expected_checkpoint : String,
   reads~ : NativeClientJournalReadAccess? = None,
+  checkpoint_kind~ : @checkpoint.CheckpointKind = @checkpoint.EffectSet,
 ) -> Result[NativeLocalReviewerProofSnapshot, NativeClientRunJournalIssue] {
   // Cold retained reads admit the complete checkpoint in read_checkpoint_record;
   // the existing operation/transaction slot reuses only that admitted record,
@@ -89,7 +99,11 @@ fn local_reviewer_proof_snapshot_locked(
     Err(issue) => return Err(issue)
   }
   local_reviewer_proof_snapshot_from_admitted_record(
-    record, request, expected_run, expected_checkpoint,
+    record,
+    request,
+    expected_run,
+    expected_checkpoint,
+    checkpoint_kind~,
   )
 }
 
@@ -101,6 +115,7 @@ fn local_reviewer_proof_snapshot_from_admitted_record(
   request : @host.ClientRequestIdentity,
   expected_run : String,
   expected_checkpoint : String,
+  checkpoint_kind~ : @checkpoint.CheckpointKind = @checkpoint.EffectSet,
 ) -> Result[NativeLocalReviewerProofSnapshot, NativeClientRunJournalIssue] {
   if @host.client_request_identity_relation(record.request, request) !=
     @host.SameRequest ||
@@ -113,7 +128,7 @@ fn local_reviewer_proof_snapshot_from_admitted_record(
   }
   guard @publication.run_definition_run_id(record.definition) is Ok(run_id) &&
     checkpoint.artifact.checkpoint_cid == expected_checkpoint &&
-    checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+    checkpoint.artifact.checkpoint.kind == checkpoint_kind &&
     checkpoint.artifact.checkpoint.run_id() == Some(run_id) &&
     checkpoint.artifact.checkpoint.run_definition_cid() == Some(expected_run) &&
     checkpoint.state.run_id == run_id else {
@@ -183,6 +198,50 @@ fn prepare_local_reviewer_original_proof_materials(
   NativeLocalReviewerProofMaterials,
   NativeLocalReviewerProofMaterialsIssue,
 ] {
+  prepare_local_reviewer_materials(key, reviewer, (original, registration) => {
+    match kind {
+      ResolutionOriginalKind =>
+        @checkpoint.prepare_resolution_proof(original, unsigned_wire, limits)
+        .map(value => ResolutionOriginal(value))
+        .map_err(issue => ProofBody(issue))
+      ApprovalOriginalKind =>
+        @checkpoint.prepare_effect_approval_proof(
+          original,
+          unsigned_wire,
+          registration.approval_authority_scope_cid,
+          limits,
+        )
+        .map(value => ApprovalOriginal(value))
+        .map_err(issue => ProofBody(issue))
+      ModelApprovalOriginalKind(binding) =>
+        match
+          @checkpoint.prepare_model_approval_proof(
+            binding, unsigned_wire, limits,
+          ) {
+          Ok(value) if value.checkpoint() == original =>
+            Ok(ModelApprovalOriginal(value))
+          Ok(_) => Err(ProofUnavailable)
+          Err(issue) => Err(ProofBody(issue))
+        }
+    }
+  })
+}
+
+///|
+fn prepare_local_reviewer_materials(
+  key : NativeLocalReviewerProofKey,
+  reviewer : NativeLocalEffectReviewerBinding,
+  prepare : (
+    @checkpoint.SealedCheckpoint,
+    @effect_resolution.NativeEffectReviewerRegistration,
+  ) -> Result[
+    NativeLocalReviewerOriginalProof,
+    NativeLocalReviewerProofMaterialsIssue,
+  ],
+) -> Result[
+  NativeLocalReviewerProofMaterials,
+  NativeLocalReviewerProofMaterialsIssue,
+] {
   let registration = match key.read_current_reviewer(reviewer) {
     Ok(value) => value
     Err(issue) => return Err(ProofKey(issue))
@@ -193,32 +252,14 @@ fn prepare_local_reviewer_original_proof_materials(
       reviewer.request,
       reviewer.original.run_definition_cid,
       reviewer.original.checkpoint_cid,
+      checkpoint_kind=reviewer.installed.checkpoint_kind,
     ) {
     Ok(value) => value
     Err(issue) => return Err(ProofOriginal(issue))
   }
-  let proof = match kind {
-    ResolutionOriginalKind =>
-      match
-        @checkpoint.prepare_resolution_proof(
-          original.artifact,
-          unsigned_wire,
-          limits,
-        ) {
-        Ok(value) => ResolutionOriginal(value)
-        Err(issue) => return Err(ProofBody(issue))
-      }
-    ApprovalOriginalKind =>
-      match
-        @checkpoint.prepare_effect_approval_proof(
-          original.artifact,
-          unsigned_wire,
-          registration.approval_authority_scope_cid,
-          limits,
-        ) {
-        Ok(value) => ApprovalOriginal(value)
-        Err(issue) => return Err(ProofBody(issue))
-      }
+  let proof = match prepare(original.artifact, registration) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   if proof.actor() != registration.reviewer_id {
     return Err(ProofUnavailable)
@@ -256,6 +297,7 @@ pub fn NativeLocalReviewerProofMaterials::require_current(
       reviewer.request,
       reviewer.original.run_definition_cid,
       reviewer.original.checkpoint_cid,
+      checkpoint_kind=reviewer.installed.checkpoint_kind,
     ) {
     Ok(value) => value
     Err(issue) => return Err(ProofOriginal(issue))

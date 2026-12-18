@@ -27,7 +27,7 @@ fn NativeLocalReviewerProofMaterials::read_original_reviewer_signing_subject_aft
     Ok(value) => value
     Err(_) => return Err(ProofUnavailable)
   }
-  let (invocation, unit) = match read.original_subject_after_current() {
+  let signing_subject = match read.original_subject_after_current() {
     Ok(value) => value
     Err(_) => return Err(ProofUnavailable)
   }
@@ -43,8 +43,7 @@ fn NativeLocalReviewerProofMaterials::read_original_reviewer_signing_subject_aft
     scope.request_cid == request &&
     scope.request_scope_cid == logical_scope &&
     scope.submission_scope_cid == submission &&
-    scope.run_invocation_cid == invocation &&
-    scope.unit_definition_cid == unit &&
+    scope.subject == signing_subject &&
     scope.run_definition_cid == self.reviewer.original.run_definition_cid &&
     scope.checkpoint_cid == checkpoint.checkpoint_cid &&
     scope.checkpoint_id == checkpoint.checkpoint.checkpoint_id &&
@@ -58,9 +57,7 @@ fn NativeLocalReviewerProofMaterials::read_original_reviewer_signing_subject_aft
   // check, including on a subject mismatch. It neither recaptures originals
   // nor acquires signing permission, a grant or a renewed reservation.
   match read.original_subject_after_current() {
-    Ok((after_invocation, after_unit)) if same_subject &&
-      after_invocation == invocation &&
-      after_unit == unit => Ok(read)
+    Ok(confirmed) if same_subject && confirmed == signing_subject => Ok(read)
     Ok(_) | Err(_) => Err(ProofUnavailable)
   }
 }

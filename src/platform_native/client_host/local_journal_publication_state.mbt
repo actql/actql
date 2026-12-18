@@ -1,4 +1,34 @@
 ///|
+pub(all) enum NativeLocalCancellationPublicationIssue {
+  Installation(NativeClientRunJournalIssue)
+  Binding(NativeLocalAdoptionIssue)
+}
+
+///|
+/// Select cancellation for the original Run on its already opened Store.
+pub fn NativeLocalJournalCapture::bind_original_cancellation_publication(
+  self : Self,
+  principal : String,
+  connection : String,
+  request : @host.ClientRequestIdentity,
+  store : @publication_store.Store,
+  namespace_id : String,
+  max_wire_bytes : Int32,
+) -> Result[Unit, NativeLocalCancellationPublicationIssue] {
+  install_native_client_cancellation_publication(
+    store, namespace_id, max_wire_bytes, 8192, 64,
+  )
+  .map_err(issue => NativeLocalCancellationPublicationIssue::Installation(issue))
+  .bind(publication => {
+    self
+    .bind_installed_publication_in_original_read(
+      principal, connection, request, publication,
+    )
+    .map_err(issue => NativeLocalCancellationPublicationIssue::Binding(issue))
+  })
+}
+
+///|
 /// Bind only the original admitted Run under the same captured Submit Account
 /// and actual Journal transaction, before first start. No Store/read grant is
 /// issued and a different retained binding is not replaced.

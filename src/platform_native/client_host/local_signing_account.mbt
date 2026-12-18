@@ -57,6 +57,27 @@ pub fn NativeLocalSigningAccountBinding::require_current_account(
   if !self.original_current() {
     return Err(SigningUnavailable)
   }
+  self
+  .check_current_role(
+    tuple => self.host.authorize(tuple) is Ok(@authorization.Allow(_)),
+    reviewer => reviewer.current(),
+  )
+  .bind(_ => {
+    // A configuration replacement cannot keep this old selection alive.
+    if self.original_current() && self.host.check_binding() is Ok(_) {
+      Ok(())
+    } else {
+      Err(SigningUnavailable)
+    }
+  })
+}
+
+///|
+fn NativeLocalSigningAccountBinding::check_current_role(
+  self : Self,
+  allows : (@authorization.AccessTuple) -> Bool,
+  reviewer_current : (NativeLocalInstalledEffectReviewer) -> Bool,
+) -> Result[Unit, NativeLocalSigningAccountIssue] {
   let (_, purpose, principal, connection, resource, key_id, _, public_key_pem) = @credential_resource.native_local_signing_key_selection_projection(
     self.selection,
   )
@@ -65,30 +86,21 @@ pub fn NativeLocalSigningAccountBinding::require_current_account(
       guard self.reviewer is Some(reviewer) &&
         reviewer.initial_original is None &&
         physical_equal(reviewer.host, self.host) &&
+        (reviewer.checkpoint_kind == @checkpoint.ModelInvocation) ==
+        (self.kind == @checkpoint.ModelInvocation) &&
         reviewer.reviewer.principal == principal &&
         reviewer.reviewer.connection == connection &&
         reviewer.reviewer.key_id == key_id &&
         reviewer.reviewer.public_key_pem == public_key_pem &&
-        reviewer.current() else {
+        reviewer_current(reviewer) else {
         return Err(SigningUnavailable)
       }
     }
     @credential.HostAttestation =>
       if self.reviewer is Some(_) ||
-        !(self.host.authorize({
-          principal,
-          connection,
-          resource,
-          operation: "sign",
-        })
-        is Ok(@authorization.Allow(_))) {
+        !allows({ principal, connection, resource, operation: "sign", }) {
         return Err(SigningUnavailable)
       }
-  }
-  // Every decision is surrounded by current physical/configuration checks.
-  // A configuration replacement cannot keep this old resource selection alive.
-  if !self.original_current() || self.host.check_binding() is Err(_) {
-    return Err(SigningUnavailable)
   }
   Ok(())
 }
@@ -113,6 +125,33 @@ pub fn NativeLocalHostConnection::acquire_signing_key_account(
     bytes == file.body else {
     return Err(SigningUnavailable)
   }
+  self
+  .select_signing_key_account(
+    crypto,
+    file,
+    kind,
+    reviewer,
+    (principal, connection) => {
+      self.authority_scope_cid(principal, connection, crypto)
+    },
+    () => self.configuration(),
+  )
+  .bind(binding => binding.require_current_account().map(_ => binding))
+}
+
+///|
+fn NativeLocalHostConnection::select_signing_key_account(
+  self : Self,
+  crypto : @crypto.Library,
+  file : NativeLocalSelectedFile,
+  kind : @checkpoint.CheckpointKind,
+  reviewer : NativeLocalInstalledEffectReviewer?,
+  read_scope : (String, String) -> Result[String, NativeLocalAdoptionIssue],
+  read_configuration : () -> Result[
+    @authorization.AdmittedAccountConfiguration,
+    NativeLocalAdoptionIssue,
+  ],
+) -> Result[NativeLocalSigningAccountBinding, NativeLocalSigningAccountIssue] {
   let wire = @utf8.decode(file.body) catch {
     _ => return Err(SigningUnavailable)
   }
@@ -131,15 +170,15 @@ pub fn NativeLocalHostConnection::acquire_signing_key_account(
     self.session.settings.files.any(file => file.name == private_key_file) {
     return Err(SigningUnavailable)
   }
-  let scope = match self.authority_scope_cid(principal, connection, crypto) {
+  let scope = match read_scope(principal, connection) {
     Ok(value) => value
     Err(_) => return Err(SigningUnavailable)
   }
-  let configuration = match self.configuration() {
+  let configuration = match read_configuration() {
     Ok(value) => value
     Err(_) => return Err(SigningUnavailable)
   }
-  let binding : NativeLocalSigningAccountBinding = {
+  Ok({
     host: self,
     crypto,
     file,
@@ -149,6 +188,5 @@ pub fn NativeLocalHostConnection::acquire_signing_key_account(
     account_configuration_cid: configuration.configuration_cid(),
     reviewer,
     kind,
-  }
-  binding.require_current_account().map(_ => binding)
+  })
 }

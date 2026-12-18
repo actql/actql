@@ -10,6 +10,7 @@ fn NativeLocalJournalCapture::prepare_model_entry_construction(
   depth~ : Int32 = 2,
   additional~ : (Int32, Int32, Int32)? = None,
   additional_controls~ : @execution.PreparationRepresentationUnits? = None,
+  retain_output~ : Bool = false,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard !self.closing &&
     self.original_resources is Some(original) &&
@@ -68,14 +69,27 @@ fn NativeLocalJournalCapture::prepare_model_entry_construction(
       (r, e, Int64::max(raw, bytes))
     }
   }
+  let (total_retained, total_execution) = if retain_output {
+    let overlap = original.metadata_retained
+    guard @execution.checked_preparation_add_product(overlap, retained, 1L)
+      is Some(total_retained) &&
+      @execution.checked_preparation_add_product(overlap, execution, 1L)
+      is Some(total_execution) else {
+      return Err(ConfigurationLimit)
+    }
+    (total_retained, total_execution)
+  } else {
+    (retained, execution)
+  }
   original.host
   .prepare_domain_original_read_construction(
     original.read,
-    retained,
-    execution,
+    total_retained,
+    total_execution,
     raw,
   )
   .map_err(issue => OriginalResources(@arena.Read(issue)))
+  .map(_ => if retain_output { original.metadata_retained = total_retained })
 }
 
 ///|
@@ -157,10 +171,22 @@ fn NativeClientMockModelWork::matches_model_call_journal_run(
   match self.provider_role {
     Mock(_) => record.effect_material_originals is Some(_)
     PortableHttp(_) => {
-      guard record.checkpoint is None &&
-        record.publication_policy_originals is Some(_) &&
+      guard record.publication_policy_originals is Some(_) &&
         record.publication_binding is Some(_) else {
         return false
+      }
+      match self.resumption {
+        Some(resumed) =>
+          // The shared cold constructor checked the original Source scope.
+          // The resulting bound Model scope must still be the approved scope.
+          return resumed.claim.matches_run(record) &&
+            self.scope is Some(scope) &&
+            @publication.model_invocation_scope_cid(scope) ==
+            @publication.model_invocation_scope_cid(
+              resumed.claim.original.input.scope,
+            )
+        None if record.checkpoint is Some(_) => return false
+        None => ()
       }
       let effect = record.effect_material_originals is Some(_)
       let compilation = match self.compiled.compilation {
@@ -357,8 +383,19 @@ fn NativeClientMockModelWork::persist_model_entry_original(
       None
     }
     host.journal
-    .transaction_with_reads(
-      () => {
+    .with_model_clocked_write(
+      self.resumption.map(_ => self.current_time),
+      operations.reads,
+      resume_at => {
+        // The clock was sampled after BEGIN. It may reenter, so validate the
+        // active Work and read the current Run and Account after it returns.
+        guard !self.closing &&
+          !self.closed &&
+          !self.advancing &&
+          self.entry is Some(original) &&
+          physical_equal(entry, original) else {
+          return Err(ForeignRun)
+        }
         let record = match
           host.journal.retained(request, reads=Some(operations.reads)) {
           Ok(Some(value)) => value
@@ -371,12 +408,38 @@ fn NativeClientMockModelWork::persist_model_entry_original(
             expected_store is Some(binding) &&
             record.publication_binding != Some(binding)
           ) ||
-          record.checkpoint is Some(_) ||
           (
             self.provider_role is PortableHttp(_) &&
             record.cancellation_requested()
           ) {
           return Err(ForeignRun)
+        }
+        match (self.resumption, resume_at) {
+          (Some(resumed), Some(at)) => {
+            guard self.restored_model_entries ==
+              resumed.claim.original.inventory.inventory.entered_slots &&
+              capture.operation_scope(
+                host,
+                material,
+                self.principal,
+                resumed.connection,
+              )
+              is Ok(scope_cid) &&
+              scope_cid == @host.client_request_authority_scope_cid(request) &&
+              @host.client_local_adopted_current_account(
+                material,
+                host.database,
+              )
+              is Ok(account) else {
+              return Err(AuthorizationDenied)
+            }
+            match resumed.claim.authorize_current_entry(record, account, at) {
+              Ok(_) => ()
+              Err(issue) => return Err(issue)
+            }
+          }
+          (None, _) if record.checkpoint is None => ()
+          _ => return Err(ForeignRun)
         }
         if dependency is Some(_) {
           match host.journal.recheck_model_run_cut(request, operations.reads) {
@@ -404,10 +467,12 @@ fn NativeClientMockModelWork::persist_model_entry_original(
           Err(@sqlite.NotFound) => return Err(CustodyLost)
           Err(issue) => return Err(Physical(issue))
         }
-        // The original Model component enters its finite slots in order.
-        // Lost counters, another entry for a past slot and reentry cannot renew
-        // consumed calls or recreate accounting from absent metadata.
-        if usage.reserved_objects != slot.to_int64() * 2L ||
+        let recovered = self.resumption.map(resumed => {
+          resumed.claim.original.inventory.inventory
+        })
+        // A recovered unanswered Entry still consumes its slot and one row.
+        if @model.model_call_predecessor_rows(slot, false, recovered) !=
+          Some(usage.reserved_objects) ||
           usage.reserved_objects >= count.to_int64() * 2L {
           return Err(CustodyLost)
         }
@@ -436,7 +501,6 @@ fn NativeClientMockModelWork::persist_model_entry_original(
         .map(_ => dependent_original)
         .map_err(issue => Physical(issue))
       },
-      reads=Some(operations.reads),
     )
     .map_err(issue => Journal(issue))
   })
@@ -445,4 +509,19 @@ fn NativeClientMockModelWork::persist_model_entry_original(
       staged.entered = Some(proof)
     }
   })
+}
+
+///|
+// Waiting and Entry may wait for BEGIN. Their expiry checks use the time
+// observed inside that Write, before reading the Run and Account.
+fn[T] NativeClientRunJournal::with_model_clocked_write(
+  self : Self,
+  clock : (() -> String)?,
+  reads : NativeClientJournalReadAccess,
+  stage : (String?) -> Result[T, NativeClientRunJournalIssue],
+) -> Result[T, NativeClientRunJournalIssue] {
+  self.transaction_with_reads(
+    () => stage(clock.map(now => now())),
+    reads=Some(reads),
+  )
 }

@@ -9,6 +9,28 @@ pub struct ModelCheckpointBinding {
 }
 
 ///|
+pub fn ModelCheckpointBinding::checkpoint(self : Self) -> SealedCheckpoint {
+  self.checkpoint
+}
+
+///|
+pub fn ModelCheckpointBinding::approval_deadline(self : Self) -> String {
+  let scope_deadline = @publication.model_invocation_scope_valid_until(
+    self.scope,
+  )
+  let review_deadline = if self.review_expires_at < scope_deadline {
+    self.review_expires_at
+  } else {
+    scope_deadline
+  }
+  if review_deadline < self.checkpoint.checkpoint.expires_at {
+    review_deadline
+  } else {
+    self.checkpoint.checkpoint.expires_at
+  }
+}
+
+///|
 pub fn bind_model_checkpoint(
   checkpoint : SealedCheckpoint,
   scope : @publication.BoundModelInvocationScope,

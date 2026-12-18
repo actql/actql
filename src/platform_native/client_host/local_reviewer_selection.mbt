@@ -59,6 +59,23 @@ fn local_reviewer_text(
 pub fn admit_native_local_effect_reviewer_selection(
   wire : String,
 ) -> Result[NativeLocalEffectReviewerSelection, NativeLocalEffectReviewerIssue] {
+  admit_native_local_reviewer_selection(wire, "effect_reviewer")
+}
+
+///|
+/// An explicitly installed Model reviewer uses the same public registration
+/// data. The selected key must independently allow ModelInvocation.
+pub fn admit_native_local_model_reviewer_selection(
+  wire : String,
+) -> Result[NativeLocalEffectReviewerSelection, NativeLocalEffectReviewerIssue] {
+  admit_native_local_reviewer_selection(wire, "model_reviewer")
+}
+
+///|
+fn admit_native_local_reviewer_selection(
+  wire : String,
+  field : String,
+) -> Result[NativeLocalEffectReviewerSelection, NativeLocalEffectReviewerIssue] {
   if @utf8.encode(wire).length() > 8192 {
     return Err(ReviewerSelectionLimitExceeded)
   }
@@ -89,12 +106,12 @@ pub fn admit_native_local_effect_reviewer_selection(
     let native = local_reviewer_decoded(
       @decode.closed_object(
         local_reviewer_decoded(@decode.required(root, "native")),
-        ["effect_reviewer"],
+        [field],
       ),
     )
     let fields = local_reviewer_decoded(
       @decode.closed_object(
-        local_reviewer_decoded(@decode.required(native, "effect_reviewer")),
+        local_reviewer_decoded(@decode.required(native, field)),
         [
           "enabled", "principal", "connection", "key_id", "reviewer_id", "public_key_pem",
         ],

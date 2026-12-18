@@ -4,8 +4,10 @@
 struct NativeLocalCheckpointSelection {
   reference : NativeClientSubmissionReference
   request : @host.ClientRequestIdentity
+  run_definition_cid : String
   checkpoint_id : String
   checkpoint_cid : String
+  kind : @checkpoint.CheckpointKind
 }
 
 ///|
@@ -23,6 +25,14 @@ pub fn NativeLocalCheckpointSelection::request(
 }
 
 ///|
+/// Exact Run identity selected by the authenticated submission.
+pub fn NativeLocalCheckpointSelection::run_definition_cid(
+  self : NativeLocalCheckpointSelection,
+) -> String {
+  self.run_definition_cid
+}
+
+///|
 pub fn NativeLocalCheckpointSelection::checkpoint_id(
   self : NativeLocalCheckpointSelection,
 ) -> String {
@@ -37,9 +47,17 @@ pub fn NativeLocalCheckpointSelection::checkpoint_cid(
 }
 
 ///|
-/// Join an original Run reference to its retained Checkpoint through the
-/// current scoped definition index and exact original Submission/Checkpoint.
-pub fn NativeLocalJournalCapture::lookup_effect_checkpoint_for_run_in_original_read(
+/// Classify the exact sealed Checkpoint already selected by the Host.
+pub fn NativeLocalCheckpointSelection::checkpoint_kind(
+  self : NativeLocalCheckpointSelection,
+) -> @checkpoint.CheckpointKind {
+  self.kind
+}
+
+///|
+/// Join an original Run reference to its retained, resuming Checkpoint
+/// through the current scoped definition index and original Submission.
+pub fn NativeLocalJournalCapture::lookup_resuming_checkpoint_for_run_in_original_read(
   self : Self,
   principal : String,
   connection : String,
@@ -97,7 +115,10 @@ pub fn NativeLocalJournalCapture::lookup_effect_checkpoint_for_run_in_original_r
             @publication.publication_contract_identity(original.definition) ==
             definition_cid &&
             original.checkpoint is Some(checkpoint) &&
-            checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+            (
+              checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet ||
+              checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation
+            ) &&
             checkpoint.state.status == @publication.Resuming &&
             current() else {
             return Err(ForeignRun)
@@ -125,7 +146,8 @@ pub fn NativeLocalJournalCapture::lookup_effect_checkpoint_for_run_in_original_r
         operations~,
         capture=Some(self),
       ) {
-      Ok(Some(selected)) if selected.checkpoint_cid == checkpoint_cid &&
+      Ok(Some(selected)) if selected.run_definition_cid == definition_cid &&
+        selected.checkpoint_cid == checkpoint_cid &&
         @host.client_request_identity_relation(selected.request, request) ==
         @host.SameRequest &&
         current() => Ok(selected)
@@ -273,7 +295,9 @@ fn NativeLocalHostConnection::lookup_original_checkpoint_by_id_with_operations(
           Ok(None) => return Err(CustodyLost)
           Err(issue) => return Err(issue)
         }
-        guard record.checkpoint is Some(checkpoint) &&
+        guard @publication.publication_contract_identity(record.definition) ==
+          original.run_definition_cid &&
+          record.checkpoint is Some(checkpoint) &&
           checkpoint.artifact.checkpoint_cid == original.checkpoint_cid else {
           return Err(CustodyLost)
         }
@@ -283,8 +307,10 @@ fn NativeLocalHostConnection::lookup_original_checkpoint_by_id_with_operations(
         Ok({
           reference,
           request,
+          run_definition_cid: original.run_definition_cid,
           checkpoint_id: id,
           checkpoint_cid: original.checkpoint_cid,
+          kind: checkpoint.artifact.checkpoint.kind,
         })
       },
       reads~,
@@ -293,4 +319,41 @@ fn NativeLocalHostConnection::lookup_original_checkpoint_by_id_with_operations(
     Err(issue) => return Err(issue)
   }
   Ok(Some(selected))
+}
+
+///|
+/// Project an acknowledged answer and, for a Model decision, the original
+/// target eligible for the existing resume claim.
+pub fn NativeLocalCheckpointSelection::project_configured_answer(
+  self : Self,
+  reply : @host.ClientConfiguredCheckpointReply,
+) -> Result[(String, NativeLocalCheckpointSelection?), NativeLocalAdoptionIssue] {
+  guard reply.client_resolution_wire(self.checkpoint_cid) is Some(wire) else {
+    return Err(CustodyLost)
+  }
+  match reply.model_resume_target() {
+    None => Ok((wire, None))
+    Some((id, run)) if self.kind == @checkpoint.ModelInvocation &&
+      id == self.checkpoint_id &&
+      run == self.run_definition_cid => Ok((wire, Some(self)))
+    Some(_) => Err(CustodyLost)
+  }
+}
+
+///|
+/// Borrow the existing captured checkpoint Read for either answer kind.
+pub fn[T, Issue] NativeLocalStoreOperation::with_original_checkpoint_read(
+  self : Self,
+  perform : (@sqlite.NativeStoreRead) -> Result[T, Issue],
+  map_open_issue : (NativeLocalStoreOperationIssue) -> Issue,
+  map_return_issue : (NativeLocalStoreOperationIssue) -> Issue,
+) -> Result[T, Issue] {
+  self
+  .begin_captured_journal_read()
+  .map_err(map_open_issue)
+  .bind(read => {
+    let result = perform(read.read_access())
+    let returned = self.finish_captured_journal_read().map_err(map_return_issue)
+    result.bind(value => returned.map(_ => value))
+  })
 }

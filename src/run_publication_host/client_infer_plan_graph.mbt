@@ -1155,3 +1155,18 @@ pub fn client_infer_plan_program_cid(value : ClientInferPlanGraph) -> String {
 pub fn client_infer_plan_parameters_cid(value : ClientInferPlanGraph) -> String {
   prepared_client_identity(value.owner).parameter_values_cid
 }
+
+///|
+/// Compare the installed execution with the saved Graph before attaching the
+/// physical provider to that exact Graph object.
+pub fn client_model_recovery_execution_contract(
+  installed : @environment.ModelExecutionContract,
+  saved : @environment.ModelExecutionContract?,
+) -> Result[@environment.ModelExecutionContract, ClientInferPlanGraphIssue] {
+  match saved {
+    None => Ok(installed)
+    Some(original) if @environment.model_execution_cid(installed) ==
+      @environment.model_execution_cid(original) => Ok(original)
+    Some(_) => Err(ForeignExecution)
+  }
+}

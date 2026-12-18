@@ -115,9 +115,11 @@ fn NativeLocalHostConnection::check_initial_host_attestation_grant_after_submiss
   guard fields.public_key.raw32() is Ok(host_key) &&
     reviewer.public_key.raw32() is Ok(reviewer_key) &&
     host_key != reviewer_key &&
-    fields.exported.length() > 106 &&
-    reviewer.exported.length() > 106 &&
-    fields.exported[26:42].to_owned() != reviewer.exported[26:42].to_owned() else {
+    @filesystem.private_file_projection_same_file(
+      fields.exported,
+      reviewer.exported,
+    ) ==
+    Some(false) else {
     return Err(CustodyLost)
   }
   if self.require_initial_signing_separation(reviewer) is Err(_) ||
@@ -136,15 +138,84 @@ fn local_initial_host_prepared_key(
 }
 
 ///|
+priv enum NativeLocalHostPreparationKind {
+  InitializedHostPreparation
+  RegisteredModelHostPreparation
+}
+
+///|
+fn local_host_preparation_kind(
+  original : NativeLocalGrantOriginal,
+) -> NativeLocalHostPreparationKind? {
+  guard original.grant is SigningGrant(grant) else { return None }
+  let scope = @credential.local_signing_credential_grant_scope(grant)
+  if scope.purpose != @credential.HostAttestation {
+    return None
+  }
+  if original.initial_issue is Some(_) {
+    return Some(InitializedHostPreparation)
+  }
+  if scope.checkpoint_kind == @checkpoint.ModelInvocation &&
+    scope.subject is @credential.ModelApprovalSigningSubject(..) {
+    return Some(RegisteredModelHostPreparation)
+  }
+  None
+}
+
+///|
+priv enum NativeLocalPreparedHostAnswer {
+  InitializedHostAnswer(String)
+  RegisteredModelHostAnswer(@host.ClientConfiguredModelHostAnswerOriginal)
+}
+
+///|
+fn local_host_prepared_packet(
+  host : NativeLocalHostConnection,
+  original : NativeLocalGrantOriginal,
+  prepared : NativeLocalPreparedHostAnswer,
+) -> Result[Bytes, NativeClientRunJournalIssue] {
+  match (local_host_preparation_kind(original), prepared) {
+    (Some(InitializedHostPreparation), InitializedHostAnswer(wire)) =>
+      local_initial_host_prepared_body(host, original, wire)
+    (Some(RegisteredModelHostPreparation), RegisteredModelHostAnswer(prepared)) => {
+      let admitted = prepared.admitted
+      let (prepared_invocation_cid, model_invocation_scope_cid) = prepared.signing_target()
+      guard original.grant is SigningGrant(grant) else {
+        return Err(ChangedIntent)
+      }
+      let scope = @credential.local_signing_credential_grant_scope(grant)
+      guard scope.subject ==
+        @credential.ModelApprovalSigningSubject(
+          prepared_invocation_cid~,
+          model_invocation_scope_cid~,
+        ) &&
+        admitted.checkpoint_cid == scope.checkpoint_cid &&
+        admitted.attestation_preimage == scope.preimage &&
+        admitted.prepared_wire(native_checkpoint_limits()) is Ok(wire) else {
+        return Err(ChangedIntent)
+      }
+      local_initial_host_prepared_body(
+        host,
+        original,
+        wire,
+        registered_verified_at=Some(admitted.prepared_verified_at()),
+      )
+    }
+    _ => Err(ChangedIntent)
+  }
+}
+
+///|
 // Validate exact canonical body/time correspondence only. The original Core
 // admission and actual current role gate remain the enclosing caller's duty.
 fn local_initial_host_prepared_body(
   host : NativeLocalHostConnection,
   original : NativeLocalGrantOriginal,
   wire : String,
+  registered_verified_at~ : String? = None,
 ) -> Result[Bytes, NativeClientRunJournalIssue] {
   guard original.grant is SigningGrant(grant) &&
-    original.initial_issue is Some(_) else {
+    local_host_preparation_kind(original) is Some(kind) else {
     return Err(CustodyLost)
   }
   let scope = @credential.local_signing_credential_grant_scope(grant)
@@ -155,20 +226,30 @@ fn local_initial_host_prepared_body(
   if body.length() > 65536 {
     return Err(CapacityExceeded)
   }
-  let control = match
-    host.database.read("client_local_installation_custody", "host") {
-    Ok(value) if value.revision == 0L => value
-    _ => return Err(CustodyLost)
-  }
-  let fields = match
-    read_local_initial_host_signing_control(host, control.body) {
-    Ok(value) => value
-    _ => return Err(CustodyLost)
-  }
-  let metadata = match
-    read_local_initial_signing_issue_record(host, original, fields) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let expected_at = match kind {
+    RegisteredModelHostPreparation => registered_verified_at
+    InitializedHostPreparation => {
+      let control = match
+        host.database.read("client_local_installation_custody", "host") {
+        Ok(value) if value.revision == 0L => value
+        _ => return Err(CustodyLost)
+      }
+      let fields = match
+        read_local_initial_host_signing_control(host, control.body) {
+        Ok(value) => value
+        _ => return Err(CustodyLost)
+      }
+      let metadata = match
+        read_local_initial_signing_issue_record(host, original, fields) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      guard @values.epoch_milliseconds_timestamp(metadata.sampled_at)
+        is Some(at) else {
+        return Err(CustodyLost)
+      }
+      Some(at)
+    }
   }
   let limits = native_checkpoint_limits()
   let node = match
@@ -190,8 +271,8 @@ fn local_initial_host_prepared_body(
     )
     guard @canonical.object_field(value, "verified_at")
       is Some(String(verified_at)) &&
-      @values.epoch_milliseconds_timestamp(metadata.sampled_at) ==
-      Some(verified_at) &&
+      @values.timestamp_epoch_milliseconds(verified_at) is Some(_) &&
+      (expected_at is None || expected_at == Some(verified_at)) &&
       @canonical.stringify_value(
         value,
         limits.max_wire_bytes,
@@ -218,6 +299,16 @@ fn local_initial_host_prepared_locked(
   if !host.journal.transaction_active || host.journal.fenced {
     return Err(Fenced)
   }
+  read_local_host_prepared_in_original_snapshot(host, original, reads)
+}
+
+///|
+// The caller already owns the same physical Journal snapshot.
+fn read_local_host_prepared_in_original_snapshot(
+  host : NativeLocalHostConnection,
+  original : NativeLocalGrantOriginal,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[Bytes, NativeClientRunJournalIssue] {
   let row = match
     read_client_journal_value(
       host.database,

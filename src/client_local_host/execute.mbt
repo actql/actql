@@ -51,6 +51,9 @@ pub fn local_whole_task_preparation_matches(
 
 ///|
 pub(all) enum LocalValuesExecutionIssue {
+  /// Return this occurrence to its cleanup after the Run's waiting write is
+  /// confirmed. The caller returns that Run's existing public state wire.
+  ModelApprovalPending(String)
   InvalidLimits
   Fenced
   UnsupportedGraph

@@ -104,6 +104,7 @@ fn effect_finite_cli_host(
     reviewer_file: None,
     initial_host_signing: None,
     model_http_installations: None,
+    model_authorization_file: None,
     effect_http_installation: None,
   }
   let wire = @utf8.decode(
