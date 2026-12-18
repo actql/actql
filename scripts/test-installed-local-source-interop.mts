@@ -89,9 +89,14 @@ try {
     const ref = JSON.parse(await readFile(reference, 'utf8'));
     const execution = await client.attach(ref);
     assert.deepEqual(execution.ref, ref);
-    const rows = {};
-    for (const name of JSON.parse(names)) rows[name] = await execution.result(name).all();
-    console.log(JSON.stringify({ref, pid: process.pid, rows}));
+    if (action === 'read-plan') {
+      console.log(JSON.stringify(await execution.plan()));
+    } else {
+      assert.equal(action, 'read');
+      const rows = {};
+      for (const name of JSON.parse(names)) rows[name] = await execution.result(name).all();
+      console.log(JSON.stringify({ref, pid: process.pid, rows}));
+    }
   }
 } finally { await client.close(); }`;
 
@@ -260,10 +265,18 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false}
   const explained = cliCall('cold-explain', ['explain', '--run', runId, '--json']);
   assert.notEqual(explained.pid, submitPid);
   const explanation = JSON.parse(explained.stdout) as {
+    run_ref: RunReference;
     plan_view: {logical_map: {steps: {step_id: string; key: {stage_ordinal: number}}[]}};
     execution_attempts: {task: number; attempt: number; logical_step_ids: string[];
       candidates: {registration: string; state: string}[]}[];
   };
+  const sdkPlan = sdkCall('read-plan');
+  assert.notEqual(sdkPlan.pid, submitPid);
+  const savedPlan = JSON.parse(sdkPlan.stdout) as typeof explanation;
+  assert.deepEqual(savedPlan.run_ref, ref);
+  assert.deepEqual(savedPlan.run_ref, explanation.run_ref);
+  assert.deepEqual(savedPlan.plan_view, explanation.plan_view);
+  assert.deepEqual(savedPlan.execution_attempts, explanation.execution_attempts);
   const stages = new Map(explanation.plan_view.logical_map.steps.map(step => [step.step_id, step.key.stage_ordinal]));
   const progress = explanation.execution_attempts.map(({task, attempt, logical_step_ids, candidates}) => {
     assert.equal(attempt, 1, `Task ${task} runs once`);
