@@ -134,6 +134,7 @@ fn LocalJournalSqlite::step_row(
   self : LocalJournalSqlite,
   statement : @sqlite.Statement,
 ) -> Result[Bool, LocalJournalSqliteIssue] {
+  local_journal_timing_count(2) // sqlite_step_calls
   if statement.step() {
     return Ok(true)
   }
