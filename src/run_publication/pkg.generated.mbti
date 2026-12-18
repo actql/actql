@@ -232,6 +232,8 @@ pub fn bound_content_generation_reference_reissuer(BoundContentGeneration) -> @v
 
 pub fn bound_content_generation_value(BoundContentGeneration) -> RunEvidenceValue?
 
+pub fn bound_model_scope_original_wire(BoundModelInvocationScope, Int32, (Int32, Int32, Int32) -> Bool) -> Result[String, RunEvidenceValueIssue]
+
 pub fn bound_model_slot_capture_outcome(BoundModelSlotCapture) -> String?
 
 pub fn bound_model_slot_capture_value(BoundModelSlotCapture) -> RunEvidenceValue
@@ -718,6 +720,8 @@ pub fn effectful_publication_construction_inventory(Bool, Array[PublicationContr
 
 pub fn effectful_publication_measurement_construction_inventory(Int32) -> EffectPreviewIdentityConstructionInventory?
 
+pub fn emit_bound_model_scope_originals(BoundModelInvocationScope, String, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
+
 pub fn emit_content_serialization_options(ContentSerializationProfile, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
 pub fn empty_initial_input_artifact_set_cid() -> String
@@ -1030,6 +1034,8 @@ pub fn model_capture_record_text(ModelCaptureRecordRead, String) -> String?
 
 pub fn model_capture_record_tokens(ModelCaptureRecordRead) -> (Int64, Int64)?
 
+pub fn model_fixed_input_binding(BoundModelInvocationScope) -> Result[String, RunEvidenceValueIssue]
+
 pub fn model_http_failure_diagnostic(BoundModelHttpFailure) -> (String, String)
 
 pub fn model_http_failure_evidence_identity(BoundModelHttpFailure) -> (String, String)
@@ -1061,6 +1067,8 @@ pub fn model_invocation_scope_provider_cid(BoundModelInvocationScope) -> String
 pub fn model_invocation_scope_run(BoundModelInvocationScope) -> (String, String, String)
 
 pub fn model_invocation_scope_slot(BoundModelInvocationScope, Int32) -> (String, String, String)?
+
+pub fn model_invocation_scope_slot_count(BoundModelInvocationScope) -> Int32
 
 pub fn model_invocation_scope_slots(BoundModelInvocationScope) -> Array[String]
 
@@ -1295,6 +1303,8 @@ pub fn project_effect_review_projection(EffectPreviewIdentity, String, String, A
 pub fn project_interactive_legacy_state(String, Int32, Int32, Int32) -> Result[String, RunControlReadIssue]
 
 pub fn[Reply] project_local_debug_resume_reply(String, Double, LocalDebugResumeCompletion, () -> Unit, () -> Reply?, (String) -> Reply, Int32, Int32, Int32) -> Result[Reply, LocalDebugResumeReplyIssue]
+
+pub fn project_model_invocation_review(BoundModelInvocationScope, Int32, Int32, Int32, fund? : ((Int32, Int32, Int32) -> Bool)?) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 
 pub fn project_public_index_read(PublicationContract) -> Result[PublicIndexRead, DeliveryIssuanceIssue]
 

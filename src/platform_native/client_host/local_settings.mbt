@@ -34,12 +34,23 @@ fn local_adoption_configuration_count_supported(
   names : Array[String],
   models : Array[NativeLocalModelConfigurationSelection]?,
   effect_http~ : NativeLocalHttpEffectFiles? = None,
+  model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
 ) -> Bool {
   if effect_http is Some(effect) &&
     !local_http_effect_files_selected(names, effect) {
     return false
   }
   let host = names.contains("host.json")
+  let model_signing_files = if models is Some(_) {
+    local_model_signing_configuration_count(
+      names,
+      model_authorization,
+      [],
+      effect_http,
+    )
+  } else {
+    0
+  }
   let allowed = match models {
     None => 0
     Some(models) => {
@@ -56,7 +67,7 @@ fn local_adoption_configuration_count_supported(
       }
       Int32::min(
         @host.client_local_model_configuration_file_limit(models.length()),
-        names.length() - (if host { 1 } else { 0 }),
+        names.length() - model_signing_files - (if host { 1 } else { 0 }),
       )
     }
   }
@@ -66,7 +77,31 @@ fn local_adoption_configuration_count_supported(
     allowed,
     models.map(values => values.length()).unwrap_or(0),
     http_effect=effect_http is Some(_),
+    model_signing_files~,
   )
+}
+
+///|
+fn local_model_signing_configuration_count(
+  names : Array[String],
+  authorization : NativeLocalModelAuthorizationOriginal?,
+  http_files : Array[String],
+  effect_http : NativeLocalHttpEffectFiles?,
+) -> Int32 {
+  guard authorization is Some(original) &&
+    original.separately_counted_files.all(file => {
+      names.contains(file) &&
+      !http_files.contains(file) &&
+      !(effect_http is Some(effect) &&
+      (
+        file == effect.profile ||
+        file == effect.site ||
+        file == effect.publication
+      ))
+    }) else {
+    return 0
+  }
+  original.separately_counted_files.length()
 }
 
 ///|
@@ -284,12 +319,14 @@ fn quote_local_configuration_manifest(
   model_files : Int32,
   model_bindings : Int32,
   http_effect : Bool,
+  model_signing_files : Int32,
   prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
 ) -> Bool {
   guard @host.client_local_configuration_selection_limits(
       model_files,
       model_bindings,
       http_effect~,
+      model_signing_files~,
     )
     is Some((bytes, nodes, depth)) &&
     @encode.text_writer_construction_inventory(bytes, nodes, depth)
@@ -354,12 +391,14 @@ fn select_native_local_configuration(
   operator_host~ : NativeLocalOperatorHostOriginal? = None,
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
   effect_http~ : NativeLocalHttpEffectFiles? = None,
+  model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalConfigurationSelection, NativeLocalAdoptionIssue] {
   if !local_adoption_configuration_count_supported(
       names,
       model_configurations,
       effect_http~,
+      model_authorization~,
     ) {
     return Err(ConfigurationLimit)
   }
@@ -399,8 +438,8 @@ fn select_native_local_configuration(
   let loaded = model_configurations.map(models => {
     Array(capacity=2 * models.length())
   })
-  let model_files = match (model_configurations, loaded, file_construction) {
-    (None, None, _) => 0
+  let http_files = match (model_configurations, loaded, file_construction) {
+    (None, None, _) => []
     (Some(models), Some(loaded), Some(prepare)) => {
       let selected = Array(
         capacity=Int32::min(
@@ -428,18 +467,30 @@ fn select_native_local_configuration(
         }) {
         return Err(InvalidInput)
       }
-      if !@host.client_local_configuration_file_count_supported(
-          names.length(),
-          names.contains("host.json"),
-          selected.length(),
-          models.length(),
-          http_effect=effect_http is Some(_),
-        ) {
-        return Err(ConfigurationLimit)
-      }
-      selected.length()
+      selected
     }
     _ => return Err(ConfigurationLimit)
+  }
+  let model_files = http_files.length()
+  let model_bindings = model_configurations
+    .map(values => values.length())
+    .unwrap_or(0)
+  let model_signing_files = if model_bindings > 0 {
+    local_model_signing_configuration_count(
+      names, model_authorization, http_files, effect_http,
+    )
+  } else {
+    0
+  }
+  if !@host.client_local_configuration_file_count_supported(
+      names.length(),
+      names.contains("host.json"),
+      model_files,
+      model_bindings,
+      http_effect=effect_http is Some(_),
+      model_signing_files~,
+    ) {
+    return Err(ConfigurationLimit)
   }
   let files = Array(capacity=names.length())
   for name in names {
@@ -474,6 +525,13 @@ fn select_native_local_configuration(
     }
     files.push(file)
   }
+  if model_signing_files > 0 && model_authorization is Some(original) {
+    guard files.iter().find_first(file => file.name == original.name)
+      is Some(file) &&
+      file.body == original.body else {
+      return Err(SourceChanged)
+    }
+  }
   let managed = match managed_path {
     None => None
     Some(path) => {
@@ -495,15 +553,13 @@ fn select_native_local_configuration(
       Some({ path, root, ownership, })
     }
   }
-  let model_bindings = model_configurations
-    .map(values => values.length())
-    .unwrap_or(0)
   if file_construction is Some(prepare) &&
     !quote_local_configuration_manifest(
       files.length(),
       model_files,
       model_bindings,
       effect_http is Some(_),
+      model_signing_files,
       prepare,
     ) {
     return Err(ConfigurationLimit)
@@ -520,6 +576,7 @@ fn select_native_local_configuration(
       model_files~,
       model_bindings~,
       http_effect=effect_http is Some(_),
+      model_signing_files~,
     ) {
     Ok(value) => value
     Err(@host.ConfigurationLimit) => return Err(ConfigurationLimit)

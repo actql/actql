@@ -8,7 +8,7 @@ fn append_local_owned_grant_original_locked(
   original : NativeLocalGrantOriginal,
   current : () -> Result[Unit, NativeClientRunJournalIssue],
   target~ : NativeLocalPreparationOriginalTarget? = None,
-  host_prepared~ : String? = None,
+  host_prepared~ : NativeLocalPreparedHostAnswer? = None,
   resolution_proof~ : @checkpoint.PreparedResolutionProof? = None,
   capture~ : NativeLocalJournalCapture? = None,
   operations~ : NativeClientJournalOperationAccess,
@@ -111,22 +111,15 @@ fn append_local_owned_grant_original_locked(
   }
   let prepared_packet = match host_prepared {
     None => None
-    Some(wire) =>
-      match local_initial_host_prepared_body(grant_host, original, wire) {
+    Some(prepared) =>
+      match local_host_prepared_packet(grant_host, original, prepared) {
         Ok(value) => Some(value)
         Err(issue) => return Err(issue)
       }
   }
-  // Every initial Host grant has one complete immutable preparation, even
-  // before use. Other grant purposes cannot acquire a prepared-wrapper row.
-  let initial_host = match original.grant {
-    SigningGrant(grant) =>
-      original.initial_issue is Some(_) &&
-      @credential.local_signing_credential_grant_scope(grant).purpose ==
-      @credential.HostAttestation
-    _ => false
-  }
-  if initial_host != (prepared_packet is Some(_)) {
+  // The typed Host grant must retain exactly one complete preparation.
+  if (local_host_preparation_kind(original) is Some(_)) !=
+    (prepared_packet is Some(_)) {
     return Err(ChangedIntent)
   }
   let target_packet = match target {

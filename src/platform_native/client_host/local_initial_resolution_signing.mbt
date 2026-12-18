@@ -9,14 +9,23 @@ pub(all) enum NativeLocalInitialResolutionSigningIssue {
 }
 
 ///|
+priv enum NativeLocalReviewerSigningOrigin {
+  InitializedReviewerSigning(NativeLocalInitialReviewerSigningKey, Int64?)
+  RegisteredReviewerSigning(
+    NativeLocalReviewerSigningGrantAcknowledgement,
+    NativeLocalJournalCapture,
+  )
+  RegisteredHostSigning(NativeLocalAdoptedModelHostAnswer)
+}
+
+///|
 /// One retained signing phase in the original Local Host, not an approval or
 /// Host attestation Owner. The Host keeps this same physical receiver through
 /// partial failure/close, before its database and Root can be acknowledged.
 struct NativeLocalInitialResolutionSigning {
   materials : NativeLocalReviewerProofMaterials
-  key : NativeLocalInitialReviewerSigningKey
+  origin : NativeLocalReviewerSigningOrigin
   scope : @credential.LocalSigningCredentialScope
-  earlier_valid_until : Int64?
   physical : @crypto.OriginalKeySigningAttempt
   mut entered : Bool
   mut closed : Bool
@@ -25,6 +34,48 @@ struct NativeLocalInitialResolutionSigning {
     @credential.LocalSigningCredentialUse,
   )?
   mut signature : String?
+}
+
+///|
+fn NativeLocalReviewerSigningOrigin::capture(
+  self : Self,
+) -> NativeLocalJournalCapture? {
+  match self {
+    InitializedReviewerSigning(key, _) =>
+      key.original.original_read.map(value => value.0)
+    RegisteredReviewerSigning(_, capture) => Some(capture)
+    RegisteredHostSigning(answer) => Some(answer.capture)
+  }
+}
+
+///|
+fn NativeLocalReviewerSigningOrigin::check_callback_current(
+  self : Self,
+) -> Result[Unit, NativeLocalInitialResolutionSigningIssue] {
+  match self {
+    InitializedReviewerSigning(key, _) =>
+      key.original
+      .check_callback_current()
+      .map_err(issue => OriginalSigningOriginal(issue))
+    RegisteredReviewerSigning(acknowledgement, _) =>
+      acknowledgement.operation.key
+      .require_current_key()
+      .map_err(issue => OriginalSigningProof(ProofKey(issue)))
+    RegisteredHostSigning(answer) =>
+      answer.key
+      .require_current_key()
+      .map_err(issue => OriginalSigningProof(ProofKey(issue)))
+  }
+}
+
+///|
+fn NativeLocalReviewerSigningOrigin::host_answer(
+  self : Self,
+) -> @checkpoint.AdmittedResolution? {
+  match self {
+    RegisteredHostSigning(answer) => Some(answer.admitted)
+    _ => None
+  }
 }
 
 ///|
@@ -144,11 +195,25 @@ fn NativeLocalReviewerProofMaterials::prepare_initial_original_signing(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
+  let origin = InitializedReviewerSigning(current.key, earlier_valid_until)
+  let original = self.retain_original_signer(origin, scope, physical)
+  original
+  .refresh_current(InitializedSigningCurrent(current))
+  .map(_ => original)
+}
+
+///|
+fn NativeLocalReviewerProofMaterials::retain_original_signer(
+  self : NativeLocalReviewerProofMaterials,
+  origin : NativeLocalReviewerSigningOrigin,
+  scope : @credential.LocalSigningCredentialScope,
+  physical : @crypto.OriginalKeySigningAttempt,
+) -> NativeLocalInitialResolutionSigning {
+  let host = self.reviewer.host
   let original : NativeLocalInitialResolutionSigning = {
     materials: self,
-    key: current.key,
+    origin,
     scope,
-    earlier_valid_until,
     physical,
     entered: false,
     closed: false,
@@ -158,7 +223,67 @@ fn NativeLocalReviewerProofMaterials::prepare_initial_original_signing(
   // Retain before any subsequent current callback. Failure cannot leave an
   // unowned Library child or make Host.close skip this same physical duty.
   host.reviewer_signing_attempt = Some(original)
-  original.refresh_current(current).map(_ => original)
+  original
+}
+
+///|
+/// Prepare the same retained Reviewer signer from an explicitly adopted Model
+/// grant. The calling Host still owns the answer and discards this signer
+/// before entering the acknowledged continuation.
+fn NativeLocalReviewerSigningGrantAcknowledgement::prepare_registered_signing(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+) -> Result[
+  NativeLocalInitialResolutionSigning,
+  NativeLocalInitialResolutionSigningIssue,
+] {
+  let operation = self.operation
+  guard operation.original.grant is SigningGrant(grant) else {
+    return Err(OriginalSigningUnavailable)
+  }
+  let scope = @credential.local_signing_credential_grant_scope(grant)
+  let current = match self.registered_signing_current(capture, scope, None) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  prepare_registered_original_signer(
+    RegisteredReviewerSigning(self, capture),
+    current,
+  )
+}
+
+///|
+fn prepare_registered_original_signer(
+  origin : NativeLocalReviewerSigningOrigin,
+  current : NativeLocalRegisteredSigningCurrent,
+) -> Result[
+  NativeLocalInitialResolutionSigning,
+  NativeLocalInitialResolutionSigningIssue,
+] {
+  let materials = current.materials
+  let host = materials.reviewer.host
+  if host.reviewer_signing_attempt is Some(previous) && !previous.closed {
+    return Err(OriginalSigningUnavailable)
+  }
+  let public_key = match current.key.public_key.raw32() {
+    Ok(value) => value
+    Err(_) => return Err(OriginalSigningUnavailable)
+  }
+  let physical = match
+    current.key.account.crypto.prepare_original_key_signing_attempt(
+      current.key.projection,
+      public_key,
+      @utf8.encode(current.scope.preimage),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(OriginalSigningPhysical(issue))
+  }
+  let original = materials.retain_original_signer(
+    origin,
+    current.scope,
+    physical,
+  )
+  original.refresh_current(RegisteredSigningCurrent(current)).map(_ => original)
 }
 
 ///|
@@ -193,7 +318,7 @@ fn NativeLocalInitialResolutionSigning::require_original_frame(
     Err(issue) => return Err(OriginalSigningPhysical(issue))
     Ok(_) => ()
   }
-  let host = self.key.original.host
+  let host = self.materials.reviewer.host
   guard !self.closed &&
     !host.closed &&
     host.reviewer_signing_attempt is Some(actual) &&
@@ -207,18 +332,28 @@ fn NativeLocalInitialResolutionSigning::require_original_frame(
 fn NativeLocalInitialResolutionSigning::require_current(
   self : NativeLocalInitialResolutionSigning,
 ) -> Result[
-  NativeLocalInitialSigningCurrent,
+  NativeLocalReviewerSigningCurrent,
   NativeLocalInitialResolutionSigningIssue,
 ] {
   match self.require_original_frame() {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let current = match
-    self.materials.initial_signing_current(
-      self.scope,
-      original_use=self.original_use,
-    ) {
+  let current = match self.origin {
+    InitializedReviewerSigning(_, _) =>
+      self.materials
+      .initial_signing_current(self.scope, original_use=self.original_use)
+      .map(value => InitializedSigningCurrent(value))
+    RegisteredReviewerSigning(acknowledgement, capture) =>
+      acknowledgement
+      .registered_signing_current(capture, self.scope, self.original_use)
+      .map(value => RegisteredSigningCurrent(value))
+    RegisteredHostSigning(answer) =>
+      answer
+      .registered_signing_current(self.scope, self.original_use)
+      .map(value => RegisteredSigningCurrent(value))
+  }
+  let current = match current {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
@@ -235,9 +370,9 @@ fn NativeLocalInitialResolutionSigning::require_current(
 // This view is neither a cached Allow nor a replacement signing/cleanup owner.
 fn NativeLocalInitialResolutionSigning::refresh_current(
   self : NativeLocalInitialResolutionSigning,
-  current : NativeLocalInitialSigningCurrent,
+  current : NativeLocalReviewerSigningCurrent,
 ) -> Result[
-  NativeLocalInitialSigningCurrent,
+  NativeLocalReviewerSigningCurrent,
   NativeLocalInitialResolutionSigningIssue,
 ] {
   match self.require_original_frame() {
@@ -252,15 +387,14 @@ fn NativeLocalInitialResolutionSigning::refresh_current(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  guard current.subject.original_subject_after_current()
-    is Ok((invocation, unit)) &&
-    invocation == self.scope.run_invocation_cid &&
-    unit == self.scope.unit_definition_cid else {
+  guard current.subject().original_subject_after_current()
+    is Ok(signing_subject) &&
+    signing_subject == self.scope.subject else {
     return Err(OriginalSigningUnavailable)
   }
   // Only the same acknowledged claim assigns original_use. An unknown COMMIT
   // returns before reaching this continuation; no tentative use can sign.
-  Ok({ ..current, original_use: self.original_use, })
+  Ok(current.with_original_use(self.original_use))
 }
 
 ///|
@@ -283,7 +417,7 @@ pub fn NativeLocalInitialResolutionSigning::sign_candidate_once(
 pub fn NativeLocalInitialResolutionSigning::sign_approval_evidence_once(
   self : NativeLocalInitialResolutionSigning,
 ) -> Result[(String, String), NativeLocalInitialResolutionSigningIssue] {
-  guard self.materials.proof is ApprovalOriginal(_) else {
+  guard self.materials.proof is (ApprovalOriginal(_) | ModelApprovalOriginal(_)) else {
     return Err(OriginalSigningUnavailable)
   }
   let wire = match self.sign_original_once() {
@@ -292,7 +426,7 @@ pub fn NativeLocalInitialResolutionSigning::sign_approval_evidence_once(
   }
   match
     local_adoption_digest(
-      self.key.original.host.epoch.crypto,
+      self.materials.reviewer.host.epoch.crypto,
       @utf8.encode(wire),
     ) {
     Ok(cid) => Ok((wire, cid))
@@ -328,10 +462,10 @@ fn NativeLocalInitialResolutionSigning::with_original_signing_journal(
   self : NativeLocalInitialResolutionSigning,
   signing : Bool,
 ) -> Result[String, NativeLocalInitialResolutionSigningIssue] {
-  match self.key.original.original_read {
+  match self.origin.capture() {
     None => {
       let operations = standalone_journal_access(
-        self.key.original.host.database,
+        self.materials.reviewer.host.database,
       )
       if signing {
         self.sign_original_entered_with_operations(operations)
@@ -339,7 +473,7 @@ fn NativeLocalInitialResolutionSigning::with_original_signing_journal(
         self.original_wire_with_operations(operations)
       }
     }
-    Some((capture, _)) => {
+    Some(capture) => {
       if self.materials.reviewer.approval_scope is SavedApproval(saved) &&
         !physical_equal(saved.capture, capture) {
         return Err(OriginalSigningUnavailable)
@@ -363,7 +497,7 @@ fn NativeLocalInitialResolutionSigning::with_original_signing_journal(
         _material,
         operations,
       ) => {
-        guard physical_equal(host, self.key.original.host) &&
+        guard physical_equal(host, self.materials.reviewer.host) &&
           physical_equal(host.database, operations.reads.database) else {
           return Err(CustodyLost)
         }
@@ -397,65 +531,12 @@ fn NativeLocalInitialResolutionSigning::sign_original_entered_with_operations(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  let host = self.key.original.host
-  let primary : Ref[NativeLocalInitialResolutionSigningIssue?] = Ref(None)
-  let retained_signature : Ref[String?] = Ref(None)
-  let stored = host.journal.transaction_with_reads(
-    () => {
-      let result = match
-        local_initial_signing_issue_storage_locked(
-          self.key,
-          self.materials.reviewer.request,
-          self.scope,
-          self.scope.attempt_id,
-          self.earlier_valid_until,
-          () => @env.now().reinterpret_as_int64(),
-          () => current.require_locked(reads~),
-          operations~,
-          resolution_proof=match self.materials.proof {
-            ResolutionOriginal(proof) => Some(proof)
-            ApprovalOriginal(_) => None
-          },
-        ) {
-        Err(InitialStorageJournal(issue)) => return Err(issue)
-        Err(InitialStorageCredential(issue)) => {
-          primary.val = Some(OriginalSigningCredential(issue))
-          return Err(CustodyLost)
-        }
-        Ok(value) => value
-      }
-      match result {
-        InitialStorageClaim(original, signing_use) =>
-          self.original_use = Some((original, signing_use))
-        InitialStorageHistory(original, history) => {
-          // A claimed/Unknown/Failed tag or absent/corrupt signature never signs
-          // again. Even Succeeded must have this exact authenticated original.
-          if history.observed_outcome() != @credential_resource.Succeeded {
-            return Err(CustodyLost)
-          }
-          let signing_use = history.original_use()
-          let signature = match
-            local_initial_resolution_signature_locked(
-              host,
-              original,
-              signing_use,
-              reads~,
-            ) {
-            Err(issue) => return Err(issue)
-            Ok(value) => value
-          }
-          self.original_use = Some((original, signing_use))
-          retained_signature.val = Some(signature)
-        }
-      }
-      current.require_locked(reads~)
-    },
-    reads~,
-  )
-  match stored {
-    Err(CustodyLost) if primary.val is Some(issue) => return Err(issue)
-    Err(issue) => return Err(OriginalSigningJournal(issue))
-    Ok(_) => ()
+  let host = self.materials.reviewer.host
+  let host_answer = self.origin.host_answer()
+  let retained_signature = match
+    self.claim_or_restore_original_signature(current, operations) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
   }
   // No tentative claim/use from an unknown COMMIT can reach the signer. Full
   // subject/current callbacks run again after the actual confirmed TX.
@@ -466,9 +547,9 @@ fn NativeLocalInitialResolutionSigning::sign_original_entered_with_operations(
   // All fallible/current callbacks have finished. Check the actual claimed
   // Credential and its live expiry/revocation in a fresh original snapshot,
   // then enter the no-user-callback physical signer directly.
-  if retained_signature.val is None {
-    match self.key.original.check_callback_current() {
-      Err(issue) => return Err(OriginalSigningOriginal(issue))
+  if retained_signature is None {
+    match self.origin.check_callback_current() {
+      Err(issue) => return Err(issue)
       Ok(_) => ()
     }
   }
@@ -480,7 +561,7 @@ fn NativeLocalInitialResolutionSigning::sign_original_entered_with_operations(
     Err(issue) => return Err(OriginalSigningJournal(issue))
     Ok(_) => ()
   }
-  match retained_signature.val {
+  match retained_signature {
     Some(signature) => self.signature = Some(signature)
     None => {
       let transport = match self.physical.sign_once() {
@@ -490,8 +571,8 @@ fn NativeLocalInitialResolutionSigning::sign_original_entered_with_operations(
           return Err(OriginalSigningPhysical(issue))
         Ok(value) => value
       }
-      match self.key.original.check_callback_current() {
-        Err(issue) => return Err(OriginalSigningOriginal(issue))
+      match self.origin.check_callback_current() {
+        Err(issue) => return Err(issue)
         Ok(_) => ()
       }
       let signature = match
@@ -520,15 +601,20 @@ fn NativeLocalInitialResolutionSigning::sign_original_entered_with_operations(
                 signing_use,
                 signature,
                 operations~,
-                capture=self.key.original.original_read.map(value => value.0),
-                prepared=match self.materials.proof {
-                  ResolutionOriginal(proof) => Some(proof)
-                  ApprovalOriginal(_) => None
+                capture=self.origin.capture(),
+                prepared=match (host_answer, self.materials.proof) {
+                  (None, ResolutionOriginal(proof)) => Some(proof)
+                  _ => None
                 },
                 approval=match self.materials.proof {
                   ApprovalOriginal(proof) => Some(proof)
-                  ResolutionOriginal(_) => None
+                  ResolutionOriginal(_) | ModelApprovalOriginal(_) => None
                 },
+                model_approval=match self.materials.proof {
+                  ModelApprovalOriginal(proof) => Some(proof)
+                  ResolutionOriginal(_) | ApprovalOriginal(_) => None
+                },
+                attested=host_answer,
               ) {
               Err(issue) => return Err(issue)
               Ok(_) => ()
@@ -547,6 +633,99 @@ fn NativeLocalInitialResolutionSigning::sign_original_entered_with_operations(
     Ok(value) => value
   }
   self.original_wire_in_current(current, operations~)
+}
+
+///|
+// A claim or a retained signature can leave this boundary only after the
+// original Journal confirms its transaction. The signer is never called here.
+fn NativeLocalInitialResolutionSigning::claim_or_restore_original_signature(
+  self : NativeLocalInitialResolutionSigning,
+  current : NativeLocalReviewerSigningCurrent,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[String?, NativeLocalInitialResolutionSigningIssue] {
+  let host = self.materials.reviewer.host
+  let reads = Some(operations.reads)
+  let primary : Ref[NativeLocalInitialResolutionSigningIssue?] = Ref(None)
+  let stored = host.journal.transaction_with_reads(
+    () => {
+      let acquired = match self.origin {
+        InitializedReviewerSigning(key, earlier_valid_until) =>
+          local_initial_signing_issue_storage_locked(
+            key,
+            self.materials.reviewer.request,
+            self.scope,
+            self.scope.attempt_id,
+            earlier_valid_until,
+            () => @env.now().reinterpret_as_int64(),
+            () => current.require_locked(reads~),
+            operations~,
+            resolution_proof=match self.materials.proof {
+              ResolutionOriginal(proof) => Some(proof)
+              ApprovalOriginal(_) | ModelApprovalOriginal(_) => None
+            },
+          )
+        RegisteredReviewerSigning(acknowledgement, capture) =>
+          claim_registered_original_signing_locked(
+            capture,
+            acknowledgement.operation.original,
+            self.scope,
+            () => current.require_locked(reads~),
+            operations,
+          )
+        RegisteredHostSigning(answer) =>
+          claim_registered_original_signing_locked(
+            answer.capture,
+            answer.original,
+            self.scope,
+            () => current.require_locked(reads~),
+            operations,
+          )
+      }
+      let result = match acquired {
+        Err(InitialStorageJournal(issue)) => return Err(issue)
+        Err(InitialStorageCredential(issue)) => {
+          primary.val = Some(OriginalSigningCredential(issue))
+          return Err(CustodyLost)
+        }
+        Ok(value) => value
+      }
+      let (original_use, retained_signature) = match result {
+        InitialStorageClaim(original, signing_use) =>
+          ((original, signing_use), None)
+        InitialStorageHistory(original, history) => {
+          // A claimed/Unknown/Failed tag or absent/corrupt signature never signs
+          // again. Even Succeeded must have this exact authenticated original.
+          if history.observed_outcome() != @credential_resource.Succeeded {
+            return Err(CustodyLost)
+          }
+          let signing_use = history.original_use()
+          let signature = match
+            local_initial_resolution_signature_locked(
+              host,
+              original,
+              signing_use,
+              reads~,
+            ) {
+            Err(issue) => return Err(issue)
+            Ok(value) => value
+          }
+          ((original, signing_use), Some(signature))
+        }
+      }
+      current
+      .require_locked(reads~)
+      .map(_ => (original_use, retained_signature))
+    },
+    reads~,
+  )
+  match stored {
+    Err(CustodyLost) if primary.val is Some(issue) => return Err(issue)
+    Err(issue) => return Err(OriginalSigningJournal(issue))
+    Ok((original_use, retained_signature)) => {
+      self.original_use = Some(original_use)
+      Ok(retained_signature)
+    }
+  }
 }
 
 ///|
@@ -583,16 +762,16 @@ fn NativeLocalInitialResolutionSigning::original_wire_with_operations(
 ///|
 fn NativeLocalInitialResolutionSigning::original_wire_in_current(
   self : NativeLocalInitialResolutionSigning,
-  current : NativeLocalInitialSigningCurrent,
+  current : NativeLocalReviewerSigningCurrent,
   operations~ : NativeClientJournalOperationAccess,
 ) -> Result[String, NativeLocalInitialResolutionSigningIssue] {
   let reads = Some(operations.reads)
   guard self.signature is Some(signature) &&
     self.original_use is Some((original, signing_use)) &&
-    original.grant is SigningGrant(grant) else {
+    original.grant is SigningGrant(_) else {
     return Err(OriginalSigningUnavailable)
   }
-  let host = self.key.original.host
+  let host = self.materials.reviewer.host
   let retained : Ref[String?] = Ref(None)
   match
     host.journal.transaction_with_reads(
@@ -602,9 +781,10 @@ fn NativeLocalInitialResolutionSigning::original_wire_in_current(
           Ok(_) => ()
         }
         let history = match
-          @credential_resource.prepare_native_local_original_signing_history_candidate(
-            host.database,
-            grant,
+          local_initial_signing_original_history_locked(
+            host,
+            original,
+            operations~,
           ) {
           Err(_) => return Err(CustodyLost)
           Ok(value) if value.observed_outcome() ==
@@ -634,7 +814,17 @@ fn NativeLocalInitialResolutionSigning::original_wire_in_current(
     Err(issue) => return Err(OriginalSigningJournal(issue))
     Ok(_) => ()
   }
-  let wire = match self.materials.proof.seal(self.scope.key_id, signature) {
+  let sealed_result = match self.origin.host_answer() {
+    Some(admitted) =>
+      @checkpoint.seal_verified_resolution(
+        admitted,
+        self.scope.key_id,
+        signature,
+        native_checkpoint_limits(),
+      ).map(value => value.wire)
+    None => self.materials.proof.seal(self.scope.key_id, signature)
+  }
+  let wire = match sealed_result {
     Err(_) => return Err(OriginalSigningUnavailable)
     Ok(value) => value
   }

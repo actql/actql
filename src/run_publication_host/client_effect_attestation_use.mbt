@@ -131,9 +131,11 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_use(
     request_cid: client_request_intent_cid(request),
     request_scope_cid: client_request_scope_cid(request),
     run_definition_cid: definition_id,
-    run_invocation_cid: review.reference.preview.invocation_cid,
     submission_scope_cid: submission_id,
-    unit_definition_cid: unit_id,
+    subject: @credential.RunInvocationSigningSubject(
+      run_invocation_cid=review.reference.preview.invocation_cid,
+      unit_definition_cid=unit_id,
+    ),
     purpose: @credential.HostAttestation,
   }
   let policy = client_local_default_signing_bootstrap_policy()

@@ -1,0 +1,268 @@
+///|
+#external
+pub type JsOriginalHttpTransport
+
+///|
+#external
+priv type JsOriginalHttpResponse
+
+///|
+#external
+priv type JsOriginalHttpReader
+
+///|
+#external
+priv type JsOriginalHttpChunk
+
+///|
+pub type JsPrepareOriginalHttp = (
+  String,
+  String,
+  FixedArray[String],
+  FixedArray[String],
+  String,
+) -> @js_async.Promise[JsOriginalHttpTransport]
+
+///|
+pub(all) enum JsOriginalHttpIssue {
+  InvalidOriginalHttpRequest
+  OriginalHttpTransport(Error)
+  OriginalHttpBody(@http.HttpBodyReadIssue[JsHttpBodyIssue])
+}
+
+///|
+pub(all) struct JsOriginalHttpObservation {
+  received_body_bytes : Int64
+  stopped : Bool
+  cleanup_pending : JsOriginalHttpTransport?
+  result : Result[@http.Receipt, JsOriginalHttpIssue]
+}
+
+///|
+extern "js" fn JsOriginalHttpTransport::invoke(
+  self : Self,
+) -> @js_async.Promise[JsOriginalHttpResponse] = "async port => port.invoke()"
+
+///|
+extern "js" fn JsOriginalHttpTransport::cleanup(
+  self : Self,
+) -> @js_async.Promise[Bool] = "async port => port.cleanup()"
+
+///|
+pub async fn JsOriginalHttpTransport::stop(self : Self) -> Bool noraise {
+  self.cleanup().wait() catch {
+    _ => false
+  }
+}
+
+///|
+extern "js" fn JsOriginalHttpResponse::status(self : Self) -> Int32 = "response => response.status"
+
+///|
+extern "js" fn JsOriginalHttpResponse::header(
+  self : Self,
+  name : String,
+) -> String? = "(response, name) => response.headers.get(name) ?? undefined"
+
+///|
+extern "js" fn JsOriginalHttpResponse::header_values(
+  self : Self,
+  name : String,
+) -> FixedArray[String] = "(response, name) => response.headers.raw(name)"
+
+///|
+extern "js" fn JsOriginalHttpResponse::reader(
+  self : Self,
+) -> @js_async.Promise[JsOriginalHttpReader] = "async response => response.body.getReader()"
+
+///|
+extern "js" fn JsOriginalHttpReader::read(
+  self : Self,
+) -> @js_async.Promise[JsOriginalHttpChunk] = "async reader => reader.read()"
+
+///|
+extern "js" fn JsOriginalHttpReader::release(
+  self : Self,
+) -> @js_async.Promise[Unit] = "async reader => reader.releaseLock()"
+
+///|
+extern "js" fn JsOriginalHttpChunk::done(self : Self) -> Bool = "chunk => chunk.done === true"
+
+///|
+extern "js" fn JsOriginalHttpChunk::bytes(self : Self) -> Bytes? = "chunk => chunk.value instanceof Uint8Array ? chunk.value : undefined"
+
+///|
+/// The caller lends the original authorized Request and use only after its
+/// send authority and capacity have been confirmed. Node prepares one
+/// physical transport from that Request and owns the actual shutdown ACK.
+/// The response result is independent of that ACK. Only the original
+/// transport is retained when cleanup remains pending.
+pub async fn observe_js_original_http(
+  request : @http.Request,
+  use_cid : String,
+  chunk_extent : Int32,
+  max_reads : Int32,
+  prepare : JsPrepareOriginalHttp,
+) -> JsOriginalHttpObservation noraise {
+  observe_guarded_js_original_http(
+    request,
+    use_cid,
+    chunk_extent,
+    max_reads,
+    prepare,
+    () => true,
+  ).observation
+}
+
+///|
+/// Physical entry and the received result are independent of cleanup.
+pub(all) struct JsGuardedOriginalHttpObservation {
+  entered : Bool
+  observation : JsOriginalHttpObservation
+  response_headers : Array[@http.CredentialObservedHeader]
+}
+
+///|
+/// Recheck the original caller's authority after transport preparation and
+/// before invoking the physical operation. Both entry points share the same
+/// bounded response reader and return the original cleanup handle.
+pub async fn observe_guarded_js_original_http(
+  request : @http.Request,
+  use_cid : String,
+  chunk_extent : Int32,
+  max_reads : Int32,
+  prepare : JsPrepareOriginalHttp,
+  current : () -> Bool,
+  counted_headers~ : @http.CredentialResponseHeaderNames? = None,
+) -> JsGuardedOriginalHttpObservation noraise {
+  let invalid = {
+    received_body_bytes: 0L,
+    stopped: true,
+    cleanup_pending: None,
+    result: Err(InvalidOriginalHttpRequest),
+  }
+  let before_entry = {
+    entered: false,
+    observation: invalid,
+    response_headers: [],
+  }
+  if request.body.length() > request.max_request_bytes ||
+    request.max_response_bytes < 1 ||
+    chunk_extent < 1 ||
+    max_reads < 1 {
+    return before_entry
+  }
+  let body = @utf8.decode(request.body) catch { _ => return before_entry }
+  let names = FixedArray::from_array(request.headers.map(header => header.0))
+  let values = FixedArray::from_array(request.headers.map(header => header.1))
+  let transport = prepare(
+    request.verb.name(),
+    request.path,
+    names,
+    values,
+    body,
+  ).wait() catch {
+    cause =>
+      return {
+        ..before_entry,
+        observation: { ..invalid, result: Err(OriginalHttpTransport(cause)), },
+      }
+  }
+  if !current() {
+    let stopped = transport.stop()
+    return {
+      ..before_entry,
+      observation: {
+        ..invalid,
+        stopped,
+        cleanup_pending: if stopped {
+          None
+        } else {
+          Some(transport)
+        },
+      },
+    }
+  }
+  let mut counted : Array[@http.CredentialObservedHeader] = []
+  let mut received_body_bytes = 0L
+  let result : Result[@http.Receipt, JsOriginalHttpIssue] = try {
+    let response = transport.invoke().wait()
+    let reader = response.reader().wait()
+    let observed = @http.observe_http_body(
+      _ => {
+        let chunk = reader.read().wait() catch {
+            cause => return Err(JsHttpBodyTransport(cause))
+          }
+        if chunk.done() {
+          Ok(None)
+        } else if chunk.bytes() is Some(bytes) {
+          Ok(Some(bytes))
+        } else {
+          Err(JsHttpBodyInvalidChunk)
+        }
+      },
+      request.max_response_bytes,
+      chunk_extent,
+      max_reads,
+      fixed_chunks=true,
+    )
+    received_body_bytes = observed.received_body_bytes
+    reader.release().wait()
+    match observed.result {
+      Err(issue) => Err(OriginalHttpBody(issue))
+      Ok(body) => {
+        let status = response.status()
+        let headers = match counted_headers {
+          Some(declaration) => {
+            let values : Array[(String, String)] = []
+            for name in declaration.names() {
+              for value in response.header_values(name) {
+                values.push((name, value))
+              }
+            }
+            guard declaration.observe_fields(values) is Some(items) else {
+              raise Failure::Failure(
+                "original response headers exceeded their declared bounds",
+              )
+            }
+            counted = items
+            items.map(item => (item.name, item.value))
+          }
+          None =>
+            request.response_headers
+            .iter()
+            .filter_map(name => {
+              response.header(name).map(value => (name, value))
+            })
+            .collect()
+        }
+        Ok({
+          use_cid,
+          response: {
+            accepted: @http.http_status_succeeded(status),
+            status,
+            headers,
+            body,
+          },
+        })
+      }
+    }
+  } catch {
+    cause => Err(OriginalHttpTransport(cause))
+  }
+  let stopped = transport.stop()
+  {
+    entered: true,
+    response_headers: counted,
+    observation: {
+      received_body_bytes,
+      stopped,
+      cleanup_pending: if stopped {
+        None
+      } else {
+        Some(transport)
+      },
+      result,
+    },
+  }
+}

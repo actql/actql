@@ -160,11 +160,12 @@ fn NativeClientRunJournal::checkpoint_request_by_id_locked(
   if !self.transaction_active {
     return Err(CustodyLost)
   }
+  let key = checkpoint_id_index_key(scope, id)
   let row = match
     read_client_journal_value(
       self.database,
       "client_checkpoint_id_index",
-      checkpoint_id_index_key(scope, id),
+      key,
       reads,
     ) {
     Ok(value) => value
@@ -174,9 +175,19 @@ fn NativeClientRunJournal::checkpoint_request_by_id_locked(
   if row.revision != 0L {
     return Err(CustodyLost)
   }
-  let (request, retained_id, cid) = match read_checkpoint_id_index(row.body) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let common = @host.decode_client_checkpoint_locator({
+    key,
+    revision: row.revision,
+    body: row.body,
+  })
+  let (request, retained_id, cid) = match common {
+    Ok(location) =>
+      (location.request, location.checkpoint_id, location.checkpoint_cid)
+    Err(_) =>
+      match read_checkpoint_id_index(row.body) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
   }
   if retained_id != id ||
     @host.client_request_authority_scope_cid(request) != scope {
@@ -189,9 +200,23 @@ fn NativeClientRunJournal::checkpoint_request_by_id_locked(
   }
   guard record.checkpoint is Some(checkpoint) &&
     checkpoint.artifact.checkpoint.checkpoint_id == id &&
-    checkpoint.artifact.checkpoint_cid == cid &&
-    checkpoint_id_index_body(record.request, checkpoint.artifact) is Ok(body) &&
-    body == row.body else {
+    checkpoint.artifact.checkpoint_cid == cid else {
+    return Err(CustodyLost)
+  }
+  let matches = match (checkpoint.artifact.checkpoint.kind, common) {
+    (@checkpoint.ModelInvocation, Ok(location)) =>
+      location.matches_active(
+        row.body,
+        record.request,
+        checkpoint.artifact,
+        record.revision,
+      )
+    (@checkpoint.ModelInvocation, Err(_)) | (_, Ok(_)) => false
+    (_, Err(_)) =>
+      checkpoint_id_index_body(record.request, checkpoint.artifact) is Ok(body) &&
+      body == row.body
+  }
+  if !matches {
     return Err(CustodyLost)
   }
   Ok(Some(record.request))

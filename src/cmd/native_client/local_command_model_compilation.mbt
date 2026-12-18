@@ -56,22 +56,14 @@ fn LocalCommandPreparationOriginal::select_model_http_execution_in_original_read
   configurations : Array[@local_host.NativeModelHttpConfiguration],
   original_executions : Array[@local_host.NativeModelHttpExecution?],
   limits : @compiler_environment.ModelTaskLimits,
+  saved~ : @compiler_environment.ModelExecutionContract? = None,
 ) -> @local_host.NativeModelHttpExecution raise ClientStop {
-  guard @run_host.client_infer_occurrence_model_task_cid(occurrence)
-    is Some(task_cid) else {
+  guard @run_host.client_infer_occurrence_model_task_cid(occurrence) is Some(_) else {
     stop("LocalOriginalModelUnavailable")
   }
-  let mut binding = None
-  for position, candidate in configurations {
-    if candidate.task_cid() == task_cid {
-      if binding is Some(_) {
-        self.retain_primary(CommandBusinessModelHttp(ForeignOriginal))
-        stop("LocalModelHttpInstallationRefused")
-      }
-      binding = Some(position)
-    }
-  }
-  let binding = binding.unwrap_or_else(() => {
+  let binding = @local_host.select_native_model_http_configuration(
+    occurrence, configurations,
+  ).unwrap_or_else(() => {
     self.retain_primary(CommandBusinessModelHttp(ForeignOriginal))
     stop("LocalModelHttpInstallationRefused")
   })
@@ -81,6 +73,7 @@ fn LocalCommandPreparationOriginal::select_model_http_execution_in_original_read
       occurrence,
       limits,
       original=original_executions[binding],
+      saved~,
     ) {
     Ok(value) => value
     Err(issue) => {
@@ -92,6 +85,37 @@ fn LocalCommandPreparationOriginal::select_model_http_execution_in_original_read
     original_executions[binding] = Some(execution)
   }
   execution
+}
+
+///|
+fn LocalCommandPreparationOriginal::admit_configured_model_http_installation(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+  runtime : @local_host.NativeLocalPackagedRuntime,
+  execution : @local_host.NativeModelHttpExecution,
+  occurrence : @run_host.ClientInferOccurrence,
+  limits : @compiler_environment.Limits,
+) -> @local_host.NativeModelHttpInstallation raise ClientStop {
+  match
+    capture.admit_model_http_installation_in_original_read(
+      runtime,
+      execution,
+      occurrence,
+      limits,
+      self.profile.diagnostic_ceiling,
+    ) {
+    Ok(value) => value
+    Err(issue) => {
+      self.retain_primary(CommandBusinessModelHttp(issue))
+      match issue {
+        Egress(ClassificationDenied) =>
+          stop("LocalModelHttpEgressClassificationDenied")
+        Egress(UnknownClassification) =>
+          stop("LocalModelHttpEgressUnknownClassification")
+        _ => stop("LocalModelHttpInstallationRefused")
+      }
+    }
+  }
 }
 
 ///|
@@ -155,7 +179,6 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
       })
     None => self.read_model_http_configurations(capture, installations, limits)
   }
-  let compilation_limits = @run_host.client_standard_pure_compilation_limits()
   let has_source = @run_host.prepared_client_has_checked_sources(prepared)
   let mut selected = None
   // Keep one first execution original per selected configuration. A
@@ -195,28 +218,31 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
       }
     }
     self.with_business_request(capture, () => {
-      let caller_material = native_model_compilation_storage(
-        if index == 0 {
-          count
-        } else {
-          0
-        },
-        has_source,
-      )
-      let graph = @local_values.prepare_request_model_graph(
-        parent,
-        input,
-        occurrence,
-        execution.execution_contract(),
-        contracts,
-        manifests=native_request_manifests,
-        compilation_limits~,
-        caller_material=Some(caller_material),
-      ) catch {
-        issue => {
+      let (graph, limits) = match
+        @local_host.prepare_native_model_request_graph(
+          parent,
+          input,
+          occurrence,
+          execution,
+          contracts,
+          if index == 0 {
+            count
+          } else {
+            0
+          },
+          has_source,
+        ) {
+        Ok(value) => value
+        Err(@local_host.GraphPlan(issue)) => {
           self.retain_primary(CommandBusinessModelGraph(issue))
           stop("LocalOriginalModelGraphUnavailable")
         }
+        Err(@local_host.GraphBounds(issue)) => {
+          self.retain_primary(CommandBusinessModel(@local_host.Model(issue)))
+          stop("LocalOriginalModelBoundsUnavailable")
+        }
+        Err(@local_host.GraphCapacity) =>
+          stop("LocalOriginalModelBoundsUnavailable")
       }
       if selected is None {
         selected = Some(
@@ -224,13 +250,6 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
         )
       }
       let (graphs, providers, bounds) = selected.unwrap()
-      let limits = match @infer.prepared_composed_bounds(occurrence, graph) {
-        Ok(value) => value
-        Err(issue) => {
-          self.retain_primary(CommandBusinessModel(@local_host.Model(issue)))
-          stop("LocalOriginalModelBoundsUnavailable")
-        }
-      }
       graphs.push(graph)
       providers.push(installed)
       bounds.push(limits)
@@ -246,48 +265,22 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
     stop("LocalModelHttpInstallationRefused")
   }
   self.with_business_request(capture, () => {
-    let result = if count == 1 {
-      Ok(
-        @local_values.prepare_request_model_compilation(
-          parent,
-          input,
-          graphs[0],
-          contracts,
-          manifests=native_request_manifests,
-          compilation_limits~,
-        ),
-      ) catch {
-        issue => Err(issue)
-      }
-    } else {
-      Ok(
-        @local_values.prepare_request_models_compilation(
-          parent,
-          input,
-          graphs,
-          contracts,
-          manifests=native_request_manifests,
-          compilation_limits~,
-        ),
-      ) catch {
-        issue => Err(issue)
-      }
-    }
-    match result {
-      Ok(compilation) =>
-        Some({
-          program: prepared,
-          compilation,
-          occurrences,
-          graphs,
-          bounds,
-          installations: providers,
-        })
-      Err(issue) => {
+    let compilation = @local_host.compile_native_model_request(
+      parent, input, graphs, contracts,
+    ) catch {
+      issue => {
         self.retain_primary(CommandBusinessModelGraph(issue))
         stop("LocalOriginalModelCompilationUnavailable")
       }
     }
+    Some({
+      program: prepared,
+      compilation,
+      occurrences,
+      graphs,
+      bounds,
+      installations: providers,
+    })
   })
 }
 
@@ -301,60 +294,4 @@ fn LocalCommandBusinessPreparation::configured_model_compilation(
     stop("LocalBusinessOriginalUnavailable")
   }
   Some(model)
-}
-
-///|
-// Fund the selected Native arrays and caller records before the first Graph
-// returns. Each member separately funds the real Common bounds selection.
-fn native_model_compilation_storage(
-  count : Int32,
-  has_source : Bool,
-) -> @execution.PreparationRepresentationUnits raise ClientStop {
-  let bounds = @infer.prepared_composed_bounds_construction()
-  if count == 0 {
-    return bounds
-  }
-  let arrays = @execution.preparation_array_representation(
-    if count == 1 {
-      8L
-    } else {
-      7L
-    },
-    7L * count.to_int64() + (if count == 1 { 1L } else { 0L }),
-    true,
-  ).unwrap_or_else(() => stop("LocalOriginalModelBoundsUnavailable"))
-  @execution.compose_preparation_representation([
-    bounds,
-    arrays,
-    {
-      // Compilation holder, member-selection tuple, Run Scope holder,
-      // quantity record and their optional carriers. The grouped adoption
-      // also passes the original Scope array in an optional argument. Each
-      // provider owns open/retain/cleanup and two step callbacks, their tuple
-      // and optional carriers, a retained Read slot and one OutputUse.
-      // The configured Result limits retain the exact Plan, capacity, limits
-      // and simultaneous extent pair. The Work vector and the simultaneous
-      // publication constructor's original execution vector are funded above.
-      // The task driver and physical cleanup callbacks coexist with one
-      // synchronous Read-side action and its returned result. Whole File
-      // adds the evidence receiver/map callbacks and retained Scope reference.
-      // The publication handoff also retains its selected leader, the
-      // Result Context builder's Read callback (compiled, definition,
-      // publisher, installation, policy and inputs), and its scope return
-      // result alongside the same issued pair and arrays.
-      // Selected module case and optional requirements are live through Plan
-      // selection. File selection also has a module/source pair and case.
-      record_headers: 32L +
-      11L * count.to_int64() +
-      (if has_source { 5L } else { 0L }),
-      reference_slots: 75L +
-      24L * count.to_int64() +
-      (if has_source { 8L } else { 0L }),
-      scalar_words: 19L +
-      6L * count.to_int64() +
-      (if has_source { 2L } else { 0L }),
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-  ]).unwrap_or_else(() => stop("LocalOriginalModelBoundsUnavailable"))
 }

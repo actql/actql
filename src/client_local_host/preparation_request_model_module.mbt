@@ -415,18 +415,8 @@ fn[I] construct_request_model_input(
   contracts : ClientInstalledSequenceContracts,
   query_time : @publication_host.ClientQueryTimePreparation?,
 ) -> (@execution.GeneratedSequence, @execution.GeneratedSequence?) raise ClientRequestProgramPlanIssue {
-  let mut input_prefix = None
-  let mut input_suffix = None
-  if graph.serialization is Some(_) {
-    raise Installed(Unsupported)
-  }
-  let input_calls = if @publication_host.client_infer_occurrence_terminal(
-      graph.occurrence,
-    ) {
-    1L
-  } else {
-    2L
-  }
+  guard graph.serialization is None else { raise Installed(Unsupported) }
+  let input_calls = model_component_sequence_count(graph)
   guard owner.program_data is Some(data) &&
     program_check_data_extent_cost(data) is Some(variable) &&
     @execution.checked_preparation_add_product(0L, variable, input_calls)
@@ -434,8 +424,31 @@ fn[I] construct_request_model_input(
     raise Preparation(Policy)
   }
   reserve_request_domain_graph_construction(owner, input, prepared, bytes)
-  // The actual Model input and suffix precede their one deferred
-  // provider. They replace the legacy early lowering, not its originals.
+  lower_request_model_component(prepared, request, graph, contracts, query_time)
+}
+
+///|
+fn model_component_sequence_count(
+  graph : @publication_host.ClientInferPlanGraph,
+) -> Int64 {
+  if @publication_host.client_infer_occurrence_terminal(graph.occurrence) {
+    1L
+  } else {
+    2L
+  }
+}
+
+///|
+// After funding, fresh and recovered Work lower the same original component.
+fn lower_request_model_component(
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  graph : @publication_host.ClientInferPlanGraph,
+  contracts : ClientInstalledSequenceContracts,
+  query_time : @publication_host.ClientQueryTimePreparation?,
+) -> (@execution.GeneratedSequence, @execution.GeneratedSequence?) raise ClientRequestProgramPlanIssue {
+  guard graph.serialization is None else { raise Installed(Unsupported) }
+  let input_calls = model_component_sequence_count(graph)
   let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
     graph.occurrence,
   )
@@ -456,8 +469,7 @@ fn[I] construct_request_model_input(
   guard prefix.get(0) is Some(original_prefix) else {
     raise Installed(Unsupported)
   }
-  input_prefix = Some(original_prefix)
-  if input_calls == 2L {
+  let input_suffix = if input_calls == 2L {
     let suffix = match
       prepare_client_local_sequences_owned(
         Pure(prepared),
@@ -475,10 +487,11 @@ fn[I] construct_request_model_input(
     guard suffix.get(0) is Some(original_suffix) else {
       raise Installed(Unsupported)
     }
-    input_suffix = Some(original_suffix)
+    Some(original_suffix)
+  } else {
+    None
   }
-  guard input_prefix is Some(prefix) else { raise Installed(Unsupported) }
-  (prefix, input_suffix)
+  (original_prefix, input_suffix)
 }
 
 ///|

@@ -5,6 +5,7 @@ import {
   "actql/actql/bounded_execution",
   "actql/actql/canonical_json",
   "actql/actql/check_environment",
+  "actql/actql/connector_io",
   "actql/actql/connectors/llm/wire",
   "actql/actql/connectors/mock/model",
   "actql/actql/decode_core",
@@ -47,6 +48,8 @@ pub fn admit_model_call_settlement_bundle(ModelCaptureExport, ModelCallSettlemen
 
 pub fn admit_model_provider(ModelProvider, @check_environment.ModelExecutionContract, @check_environment.SingleAttemptModelDependencies, (@check_environment.ModelTaskContract, @check_environment.ModelDependency) -> Bool) -> Result[AdmittedModelProvider, ModelProviderAdmissionIssue]
 
+pub fn admit_original_model_http_provider(ModelProvider, @run_publication.RunEvidenceValue, String, ResolvedStructuredModel, @check_environment.ModelResponseProfile, @check_environment.ModelExecutionContract, @check_environment.SingleAttemptModelDependencies, @check_environment.ModelResponseProfileInstallation) -> AdmittedStructuredModelProvider?
+
 pub fn admit_original_model_mock_provider(ModelMockInstallation, @check_environment.ModelExecutionContract, @check_environment.SingleAttemptModelDependencies) -> Result[AdmittedModelProvider, ModelProviderAdmissionIssue]
 
 pub fn admit_saved_sdk_report_metadata(@check_environment.ModelResponseProfile, String, String) -> @canonical_json.CanonicalValue?
@@ -87,6 +90,8 @@ pub fn begin_model_call_entry_persistence(ModelCallEntry, ModelPreparedCallSet, 
 
 pub fn begin_original_model_usage_publication(ModelExecution, OriginalModelPublicationCapacity, VerifiedModelCapture, Int64, Int64, Int32) -> Result[ModelUsagePublication, ModelExecutionIssue]
 
+pub fn begin_prepared_model_http_chat_dispatch(ModelPhysicalCall, PreparedModelHttpChatRequest, @run_publication_host.ClientModelRawCaptureRegistration) -> Result[Unit, ModelPhysicalDispatchReadIssue]
+
 pub fn bind_admitted_structured_model_provider(StructuredModelCapability, AdmittedModelProvider, @check_environment.ModelResponseProfileInstallation) -> Result[AdmittedStructuredModelProvider, StructuredModelCapabilityIssue]
 
 pub fn bind_original_model_mock_answers(ModelMockInstallation, @model.ModelMockAnswers) -> Result[Unit, ModelMockInstallationIssue]
@@ -117,8 +122,6 @@ pub fn check_model_physical_call_dispatch_current(ModelPhysicalCall, ModelReques
 
 pub fn check_original_model_http_chat_preflight_capacity(OriginalModelStartup, AdmittedStructuredModelProvider, Int64, Int64) -> Result[Unit, ModelExecutionIssue]
 
-pub fn check_prepared_model_http_chat_dispatch_current(ModelPhysicalCall, PreparedModelHttpChatRequest, @run_publication_host.ClientModelRawCaptureRegistration) -> Result[Unit, ModelPhysicalDispatchReadIssue]
-
 pub fn cleanup_model_capture_export(ModelCaptureExport) -> Result[Bool, ModelExecutionIssue]
 
 pub fn cleanup_model_execution(ModelExecution) -> Result[Bool, ModelExecutionIssue]
@@ -132,6 +135,8 @@ pub fn cleanup_original_model_startup(OriginalModelStartup) -> Result[Bool, Mode
 pub fn complete_model_output(ModelOutputPreparation) -> Result[@execution_relation.CompletedOutput, ModelExecutionIssue]
 
 pub fn encode_model_call_entry_journal(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, Int32) -> Result[Bytes, ModelCallEntryJournalIssue]
+
+pub fn encode_model_call_settlement_index(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, String, String, String, String, String, String, Array[@run_publication.RunEvidenceValue], Int32, settled_at? : String?, collect? : (String, @run_publication.RunEvidenceValue) -> Unit) -> Result[Bytes, ModelCallEntryJournalIssue]
 
 pub fn encode_model_call_settlement_journal(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, String, String, String, String, String, String, Array[@run_publication.RunEvidenceValue], Int64, Int32) -> Result[ModelCallSettlementJournalRecord, ModelCallEntryJournalIssue]
 
@@ -190,6 +195,10 @@ pub fn model_call_entry_originals(ModelCallEntry) -> (Int32, String, String, Str
 pub fn model_call_entry_persistence(ModelCallEntry, ModelPreparedCallSet, () -> ModelEntryPersistenceObservation) -> ModelCallEntryPersistence?
 
 pub fn model_call_entry_persistence_originals(ModelCallEntry, ModelPreparedCallSet, @run_publication_host.ClientInferDispatchAdmission) -> (Int32, Int32, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.BoundModelInvocationScope)?
+
+pub fn model_call_predecessor_rows(Int32, Bool, ModelCallRecoveryInventory?) -> Int64?
+
+pub fn model_call_recovery_inventory(Int32, (Int64, Int64)?, (Int32) -> Result[(Bool?, Int64), ModelCallEntryJournalIssue]) -> Result[ModelCallRecoveryInventory, ModelCallEntryJournalIssue]
 
 pub fn model_call_settlement(ModelExecution) -> ModelCallSettlement?
 
@@ -309,6 +318,10 @@ pub fn model_raw_capture_save_originals(ModelRawCaptureSave) -> Array[@run_publi
 
 pub fn model_raw_capture_save_portable_input(ModelRawCaptureSave, ModelPhysicalCall, Bytes, Int32) -> Result[(Bytes, Bytes), ModelRawCaptureSaveIssue]
 
+pub fn model_recovery_attempt(@run_publication.BoundModelInvocationScope, Int32, String) -> Result[@run_publication.RunEvidenceValue, ModelExecutionIssue]
+
+pub fn model_saved_http_chat_outcome(ModelSavedRawReceipt, Bytes, Int64, Int64) -> Result[ModelPhysicalCallPoll, ModelRawCaptureSaveIssue]
+
 pub fn model_saved_raw_chat_response(ModelSavedRawReceipt, String, @canonical_json.CanonicalValue?) -> Result[ModelPhysicalChatResponse, ModelRawCaptureSaveIssue]
 
 pub fn model_saved_raw_receipt_matches(ModelSavedRawReceipt, ModelPhysicalCall, @run_publication.RunEvidenceValue) -> Bool
@@ -391,11 +404,13 @@ pub fn portable_generation_http_profile_mode(@check_environment.ModelResponsePro
 
 pub fn portable_model_http_configuration_construction_extent(Int32, Int32, Int32, Int32, normalize_keys? : Bool) -> @execution_relation.PreparationRepresentationUnits?
 
-pub fn portable_model_saved_chat_response(ModelRawCaptureSave, ModelPhysicalCall, Bytes, Int32) -> Result[(ModelSavedRawReceipt, ModelPhysicalCallPoll), ModelRawCaptureSaveIssue]
+pub fn portable_model_saved_http_outcome(ModelRawCaptureSave, ModelPhysicalCall, Bytes, Int32, Int64, Int64) -> Result[ModelPhysicalCallPoll, ModelRawCaptureSaveIssue]
 
 pub fn prepare_model_call_entry_journal_write(ModelCallEntry, ModelPreparedCallSet, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientJournalPhysicalRow, (@run_publication_host.ClientRunJournalConstruction) -> Result[Unit, @run_publication_host.ClientJournalDecodingIssue], (@run_publication_host.ClientJournalPhysicalKey) -> Bool, (Int32) -> Bool, resume_claim? : (@run_publication_host.ClientModelResumeLease, Int64)?) -> Result[ModelCallEntryJournalWrite?, ModelCallEntryJournalIssue]
 
 pub fn prepare_model_http_chat_request(AdmittedStructuredModelProvider, ModelRequest, @check_environment.ModelResponseProfileInstallation, Int32) -> Result[PreparedModelHttpChatRequest, OpenAIChatProjectionIssue]
+
+pub fn prepare_model_original_http_use(ModelPhysicalCall, PreparedModelHttpChatRequest, @run_publication_host.ClientModelRawCaptureRegistration) -> Result[ModelOriginalHttpUse, ModelPhysicalDispatchReadIssue]
 
 pub fn prepare_model_raw_capture_save(ModelPhysicalCall, @run_publication_host.ClientModelRawCaptureRegistration, @run_publication.RunEvidenceValue) -> Result[ModelRawCaptureSave, ModelRawCaptureSaveIssue]
 
@@ -459,6 +474,14 @@ pub fn quote_model_journal_capture_bundle(Int32, Int32, Int32) -> (Int64, Int64)
 
 pub fn quote_model_journal_evidence(Int32, Int32, Int32) -> (Int64, Int64)?
 
+pub fn read_model_call_entry_wire_fields(@decode_core.Cursor) -> Result[ModelCallEntryWireOriginal, ModelCallEntryJournalIssue]
+
+pub fn read_model_call_recovery_ordinal(Int64, Bytes) -> Result[String, ModelCallEntryJournalIssue]
+
+pub fn[E] read_model_call_recovery_points(String, Int64, Int64, Bool, (@run_publication_host.ClientJournalPhysicalKey) -> Result[@run_publication_host.ClientJournalPhysicalHeader?, E], E) -> Result[(Bool?, Int64), E]
+
+pub fn read_model_call_settlement_index(@decode_core.Cursor, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, String, Bytes) -> Result[ModelCallSettlementIndexOriginal, ModelCallEntryJournalIssue]
+
 pub fn read_model_call_settlement_original(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication.BoundModelInvocationScope, Int32, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, (Int64) -> Bool) -> Result[ModelCallSettlementJournalOriginal, ModelCallEntryJournalIssue]
 
 pub fn read_model_scope_index(Int64, Bytes) -> Array[ModelScopeIndexLocation]?
@@ -472,6 +495,8 @@ pub fn read_portable_model_http_chat_file_route(Bytes, String, String, String, S
 pub fn read_portable_model_http_execution_wires(Bytes, @check_environment.Limits) -> (String, String, String, String, String)?
 
 pub fn read_saved_model_call_entry(@run_publication.BoundModelInvocationScope, Int32, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientJournalPhysicalRow, (Int64) -> Bool) -> Result[SavedModelCallEntry, ModelCallEntryJournalIssue]
+
+pub fn read_saved_model_call_entry_fields(@run_publication.BoundModelInvocationScope, Int32, @run_publication_host.ClientRequestIdentity, String, ModelCallEntryWireOriginal, (Int64) -> Bool) -> Result[SavedModelCallEntry, ModelCallEntryJournalIssue]
 
 pub fn read_saved_model_response_admission(SavedModelCallEntry, @run_publication.BoundModelInvocationScope, Int32, (Int64) -> Bool) -> Result[SavedModelResponseAdmission, ModelCallEntryJournalIssue]
 
@@ -652,6 +677,26 @@ pub struct ModelCallEntryPersistence {
   mut refused : Bool
 }
 
+pub struct ModelCallEntryWireOriginal {
+  fields : @decode_core.ObjectView
+  shape : ModelCallEntryWireShape
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ModelCallEntryWireShape {
+  OriginalModelCallEntry
+  DependentModelCallEntry
+  IdentityModelCallEntry
+}
+
+pub struct ModelCallRecoveryInventory {
+  slots : Int32
+  entered_slots : Int32
+  unresolved : Bool
+  observed_rows : Int64
+}
+pub fn ModelCallRecoveryInventory::send_mask(Self) -> FixedArray[Bool]
+
 pub struct ModelCallSettlement {
   owner : ModelExecution
   progress : ModelSlotProgress
@@ -663,6 +708,16 @@ pub struct ModelCallSettlementEvidenceLocation {
   cid : String
   holding_cid : String
 }
+
+pub struct ModelCallSettlementIndexOriginal {
+  slot : Int32
+  scope_cid : String
+  settled_at : String?
+  // private fields
+}
+pub fn ModelCallSettlementIndexOriginal::location_count(Self) -> Int32?
+pub fn ModelCallSettlementIndexOriginal::read_location(Self, Int32, String, String) -> ModelCallSettlementEvidenceLocation?
+pub fn ModelCallSettlementIndexOriginal::read_locations(Self, String, String, Int32, Int32) -> Result[FixedArray[ModelCallSettlementEvidenceLocation], ModelCallEntryJournalIssue]
 
 pub struct ModelCallSettlementJournalOriginal {
   settled_at : String
@@ -848,6 +903,21 @@ pub(all) struct ModelObservationVerificationLimits {
 
 type ModelObservationVerificationState
 
+pub struct ModelOriginalHttpUse {
+  use_cid : String
+  request : @connector_io.Request
+  chunk_extent : Int32
+  chunk_count : Int32
+  max_header_bytes : Int32
+  credential_header : String
+  credential_prefix : String
+  // private fields
+}
+pub fn ModelOriginalHttpUse::authorize_invoke(Self, final_gate? : () -> Bool) -> Result[Unit, ModelPhysicalDispatchReadIssue]
+pub fn ModelOriginalHttpUse::matches_entry(Self, ModelCallEntry) -> Bool
+pub fn ModelOriginalHttpUse::observe_missing_response(Self, Bool) -> Result[ModelPhysicalCallPoll, ModelRawCaptureSaveIssue]
+pub fn ModelOriginalHttpUse::observe_raw_receipt(Self, @connector_io.Receipt, String, (Bytes) -> Bytes) -> Result[(ModelPhysicalCall, ModelRawCaptureSave), ModelRawCaptureSaveIssue]
+
 pub struct ModelOutcomeRead {
   owner : ModelExecution
   mut released : Bool
@@ -999,6 +1069,7 @@ pub(all) struct ModelQuantityCapacity {
 pub struct ModelRawCaptureSave {
   // private fields
 }
+pub fn ModelRawCaptureSave::belongs_to_call(Self, ModelPhysicalCall) -> Bool
 
 pub(all) enum ModelRawCaptureSaveIssue {
   ForeignCall

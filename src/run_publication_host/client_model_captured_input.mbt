@@ -198,3 +198,11 @@ pub fn ClientModelCapturedInputReceipt::aad(self : Self) -> Bytes? {
   }
   @publication.private_evidence_aad("captured_input", self.cid)
 }
+
+///|
+pub fn client_model_captured_input_key(
+  definition_cid : String,
+  input_cid : String,
+) -> String {
+  "captured-input:" + definition_cid + ":" + input_cid
+}

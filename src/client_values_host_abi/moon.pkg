@@ -3,6 +3,10 @@ supported_targets = "js"
 pkgtype(kind: "foreign_library")
 
 import {
+  "actql/actql/connectors/local" @local_compute,
+  "actql/actql/client_infer_host" @infer,
+  "actql/actql/model_execution" @model,
+  "actql/actql/connector_io/js_http_body" @js_http,
   "actql/actql/client_local_preparation" @local,
   "actql/actql/client_local_host" @client,
   "actql/actql/connectors/duckdb/host_node" @duckdb_node,
@@ -54,3 +58,7 @@ import {
   "actql/actql/execution_authorization" @authorization,
   "moonbitlang/core/debug",
 }
+
+import {
+  "moonbitlang/core/async",
+} for "wbtest"

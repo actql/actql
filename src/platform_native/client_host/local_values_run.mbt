@@ -127,6 +127,9 @@ pub fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run
   prepared : @host.PreparedClientProgram,
   selection : NativeLocalCompiledRunSelection,
   ports : NativeLocalCompiledRunPorts[Failure],
+  infer_materials~ : () -> @host.ClientLocalNodeInferFirstWriteMaterials? = () => {
+    None
+  },
 ) -> Result[
   (NativeLocalValuesRunDefinition, NativeClientSubmittedIntentRecord)?,
   Failure,
@@ -234,6 +237,7 @@ pub fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run
       issued_at,
       ports.clock,
       managed~,
+      infer_materials=infer_materials(),
     ) {
     Ok(ObserveWinningRun) => Ok(None)
     Ok(AcceptedCompiledRun(accepted)) => Ok(Some((run, accepted)))

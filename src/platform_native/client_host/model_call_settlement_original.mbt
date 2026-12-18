@@ -1,78 +1,4 @@
 ///|
-// Exact metadata only. Response bytes and their admitted proof leaves remain
-// in the existing encrypted Store. This journal row is neither a new outcome
-// issuer nor permission to repeat a missing or unresolved physical call.
-fn native_model_settlement_body(
-  work : NativeClientMockModelWork,
-  saved : NativeMockModelSettlement,
-  authority : String,
-  binding : String,
-  entry_digest : String,
-  maximum : Int32,
-) -> Result[Bytes, NativeClientRunJournalIssue] {
-  try {
-    let writer = @encode.writer(maximum, 48, 4)
-    @encode.begin_object(writer)
-    @encode.key(writer, "attempt_cid")
-    @encode.string_value(writer, saved.attempt_cid)
-    @encode.key(writer, "entry_digest")
-    @encode.string_value(writer, entry_digest)
-    @encode.key(writer, "request_scope_cid")
-    @encode.string_value(writer, @host.client_request_scope_cid(work.request))
-    @encode.key(writer, "run_definition_cid")
-    @encode.string_value(
-      writer,
-      @publication.publication_contract_identity(work.definition),
-    )
-    @encode.key(writer, "scope_cid")
-    @encode.string_value(writer, saved.scope_cid)
-    @encode.key(writer, "store_binding")
-    @encode.string_value(writer, binding)
-    @encode.key(writer, "version")
-    @encode.string_value(
-      writer, "actql-native-model-call-settlement-original/0.1",
-    )
-    @encode.key(writer, "slot")
-    @encode.number_value(writer, saved.slot.to_double())
-    @encode.key(writer, "evidence")
-    @encode.begin_array(writer)
-    for original in saved.leaves {
-      let role = @publication.run_evidence_value_name(original)
-      guard @publication.model_scoped_private_holding_cid(
-          work.definition,
-          authority,
-          saved.scope_cid,
-          saved.slot_cid,
-          saved.attempt_cid,
-          1,
-          "settled",
-          role,
-        )
-        is Some(holding) else {
-        return Err(ForeignRun)
-      }
-      @encode.begin_object(writer)
-      @encode.key(writer, "cid")
-      @encode.string_value(
-        writer,
-        @publication.run_evidence_value_identity(original),
-      )
-      @encode.key(writer, "holding_cid")
-      @encode.string_value(writer, holding)
-      @encode.key(writer, "role")
-      @encode.string_value(writer, role)
-      @encode.end_object(writer)
-    }
-    @encode.end_array(writer)
-    @encode.end_object(writer)
-    Ok(@utf8.encode(@encode.finish(writer)))
-  } catch {
-    @encode.OutputLimit => Err(CapacityExceeded)
-    _ => Err(Encoding)
-  }
-}
-
-///|
 /// Commit only after every original proof/response cell has confirmed. Keep
 /// this original attempt sticky and the known COMMIT BEFORE returning Read;
 /// a later current/return failure cannot erase that historical observation.
@@ -197,27 +123,42 @@ pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
           return Err(Journal(CustodyLost))
         }
         let body = match
-          native_model_settlement_body(
-            self,
-            saved,
+          @model.encode_model_call_settlement_index(
+            self.request,
+            self.definition,
+            saved.slot,
+            saved.scope_cid,
+            saved.slot_cid,
+            saved.attempt_cid,
             authority,
             binding,
             "sha256:" + @sha.hex(entry.body),
+            saved.leaves,
             bound.to_int(),
           ) {
           Ok(value) => value
-          Err(issue) => return Err(Journal(issue))
+          Err(@model.ForeignOriginal) => return Err(Journal(ForeignRun))
+          Err(@model.Limit) => return Err(Journal(CapacityExceeded))
+          Err(@model.Encoding) => return Err(Journal(Encoding))
         }
-        let committed = host.journal.transaction_with_reads(
-          () => {
+        let committed = host.journal.with_model_clocked_write(
+          self.resumption.map(_ => self.current_time),
+          operations.reads,
+          resumed_at => {
             let record = match
               host.journal.retained(self.request, reads=Some(operations.reads)) {
               Ok(Some(value)) => value
               Ok(None) => return Err(CustodyLost)
               Err(issue) => return Err(issue)
             }
+            let owns_recorded = match (self.resumption, resumed_at) {
+              (Some(resumed), Some(at)) =>
+                resumed.claim.owns_recorded_model_response(record, at)
+              (None, _) => record.checkpoint is None
+              _ => false
+            }
             if !self.matches_model_call_journal_run(record) ||
-              record.checkpoint is Some(_) ||
+              !owns_recorded ||
               record.publication_binding != Some(binding) {
               return Err(ForeignRun)
             }
@@ -248,7 +189,11 @@ pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
               Err(@sqlite.NotFound) => return Err(CustodyLost)
               Err(issue) => return Err(Physical(issue))
             }
-            if usage.reserved_objects != saved.slot.to_int64() * 2L + 1L {
+            let recovered = self.resumption.map(resumed => {
+              resumed.claim.original.inventory.inventory
+            })
+            if @model.model_call_predecessor_rows(saved.slot, true, recovered) !=
+              Some(usage.reserved_objects) {
               return Err(CustodyLost)
             }
             match
@@ -277,7 +222,6 @@ pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
             .map(_ => ())
             .map_err(issue => Physical(issue))
           },
-          reads=Some(operations.reads),
         )
         match committed {
           Ok(_) => {

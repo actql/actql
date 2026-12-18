@@ -50,8 +50,7 @@ fn NativeLocalReviewerSigningGrantOperation::require_current(
   // follows the same original references' terminal lifetime comparison.
   let scope = @credential.local_signing_credential_grant_scope(grant)
   match self.subject.original_subject_after_current() {
-    Ok((invocation, unit)) if invocation == scope.run_invocation_cid &&
-      unit == scope.unit_definition_cid => Ok(())
+    Ok(signing_subject) if signing_subject == scope.subject => Ok(())
     _ => Err(SigningGrantUnavailable)
   }
 }
@@ -145,6 +144,8 @@ pub fn NativeLocalReviewerProofMaterials::prepare_signing_grant_operation(
 fn NativeLocalReviewerSigningGrantOperation::require_current_locked(
   self : NativeLocalReviewerSigningGrantOperation,
   issuer : NativeLocalCredentialIssuerBinding,
+  capture~ : NativeLocalJournalCapture? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let materials = self.materials
   let key = self.key
@@ -162,7 +163,7 @@ fn NativeLocalReviewerSigningGrantOperation::require_current_locked(
     return Err(AuthorizationDenied)
   }
   let scope = @credential.local_signing_credential_grant_scope(grant)
-  match issuer.require_current(host, self.original.operation_cid) {
+  match issuer.require_current(host, self.original.operation_cid, capture~) {
     Ok(_) => ()
     Err(_) => return Err(AuthorizationDenied)
   }
@@ -174,6 +175,8 @@ fn NativeLocalReviewerSigningGrantOperation::require_current_locked(
       materials.reviewer.connection,
       self.original.request,
       ReadRunMaterials,
+      capture~,
+      fresh_account=capture is Some(_),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -188,6 +191,7 @@ fn NativeLocalReviewerSigningGrantOperation::require_current_locked(
       grant,
       self.original.request,
       scope.run_definition_cid,
+      reads~,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -198,6 +202,8 @@ fn NativeLocalReviewerSigningGrantOperation::require_current_locked(
       self.original.request,
       scope.run_definition_cid,
       scope.checkpoint_cid,
+      reads~,
+      checkpoint_kind=scope.checkpoint_kind,
     ) {
     Ok(actual) if actual == materials.original => ()
     Ok(_) => return Err(Checkpoint(StaleRevision))
@@ -206,7 +212,7 @@ fn NativeLocalReviewerSigningGrantOperation::require_current_locked(
   // These are only the same original facts, not a new Local eligibility rule.
   // Common Checkpoint/Resolution admission retains its own cancellation,
   // settlement and Effect-unknown semantics independently of grant adoption.
-  match issuer.require_current(host, self.original.operation_cid) {
+  match issuer.require_current(host, self.original.operation_cid, capture~) {
     Ok(_) => ()
     Err(_) => return Err(AuthorizationDenied)
   }
@@ -221,8 +227,7 @@ fn NativeLocalReviewerSigningGrantOperation::require_current_locked(
     _ => return Err(CustodyLost)
   }
   match self.subject.original_subject_after_current() {
-    Ok((invocation, unit)) if invocation == scope.run_invocation_cid &&
-      unit == scope.unit_definition_cid => Ok(())
+    Ok(signing_subject) if signing_subject == scope.subject => Ok(())
     _ => Err(CustodyLost)
   }
 }
@@ -290,8 +295,7 @@ fn NativeLocalHostConnection::same_signing_operation_locked(
           saved.key_id == scope.key_id &&
           saved.key_configuration_cid == scope.key_configuration_cid &&
           saved.key_generation_cid == scope.key_generation_cid &&
-          saved.run_invocation_cid == scope.run_invocation_cid &&
-          saved.unit_definition_cid == scope.unit_definition_cid &&
+          saved.subject == scope.subject &&
           saved.request_cid == scope.request_cid &&
           saved.principal == scope.principal &&
           saved.authority_scope_cid == scope.authority_scope_cid else {
@@ -335,7 +339,8 @@ fn NativeLocalHostConnection::same_signing_operation_locked(
 ///|
 /// Explicit adoption only, after original preparation. Separate current issuer
 /// Account issue authorization is obtained for this exact immutable intent.
-/// No start/approve/resume operation calls it implicitly, and no use is claimed.
+/// The registered Model signer selects its original capture before this call.
+/// No signing use is claimed here.
 pub fn NativeLocalReviewerSigningGrantOperation::adopt(
   self : NativeLocalReviewerSigningGrantOperation,
   issuer_principal : String,
@@ -349,13 +354,18 @@ pub fn NativeLocalReviewerSigningGrantOperation::adopt(
     Err(issue) => return Err(issue)
   }
   let host = self.key.account.host
+  let capture = match self.materials.reviewer.approval_scope {
+    ModelApproval(model) => Some(model.capture)
+    _ => None
+  }
   let issuer = match
-    host.acquire_credential_issuer(
+    host.acquire_credential_issuer_with_read(
       self.key.account.crypto,
       self.issuer_file.name,
       issuer_principal,
       issuer_connection,
       self.original.operation_cid,
+      capture~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(SigningGrantIssuer(issue))
@@ -364,17 +374,55 @@ pub fn NativeLocalReviewerSigningGrantOperation::adopt(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let saved = host.journal.transaction(() => {
-    match self.require_current_locked(issuer) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-    issuer.append_owned_grant_original_locked(self.original, () => {
-      self.require_current_locked(issuer)
-    })
-  })
+  let saved = match capture {
+    None =>
+      host.journal.transaction(() => {
+        let current = () => self.require_current_locked(issuer)
+        current().bind(_ => {
+          issuer.append_owned_grant_original_locked(self.original, current)
+        })
+      })
+    Some(original) =>
+      original
+      .with_current_adoption_material_in_original_read((actual, _, operations) => {
+        if !physical_equal(host, actual) {
+          return Err(Journal(ForeignRun))
+        }
+        let reads = Some(operations.reads)
+        let current = () => {
+          self.require_current_locked(issuer, capture~, reads~)
+        }
+        host.journal
+        .transaction_with_reads(
+          () => {
+            current().bind(_ => {
+              append_local_owned_grant_original_locked(
+                host,
+                issuer.crypto,
+                self.original,
+                current,
+                capture~,
+                operations~,
+              )
+            })
+          },
+          reads~,
+        )
+        .map_err(issue => Journal(issue))
+      })
+      .map_err(issue => {
+        match issue {
+          Journal(issue) => issue
+          _ => CustodyLost
+        }
+      })
+  }
   let after = self.require_current()
-  let issuer_after = issuer.require_current(host, self.original.operation_cid)
+  let issuer_after = issuer.require_current(
+    host,
+    self.original.operation_cid,
+    capture~,
+  )
   if saved is Err(issue) && issue.requires_transaction_reconciliation() {
     return Err(SigningGrantJournal(issue))
   }
@@ -398,8 +446,7 @@ pub fn NativeLocalReviewerSigningGrantOperation::adopt(
     _ => return Err(SigningGrantUnavailable)
   }
   match self.subject.original_subject_after_current() {
-    Ok((invocation, unit)) if invocation == scope.run_invocation_cid &&
-      unit == scope.unit_definition_cid => ()
+    Ok(signing_subject) if signing_subject == scope.subject => ()
     _ => return Err(SigningGrantUnavailable)
   }
   match saved {
@@ -423,4 +470,74 @@ pub fn NativeLocalReviewerSigningGrantAcknowledgement::grant_cid(
   self : NativeLocalReviewerSigningGrantAcknowledgement,
 ) -> String {
   local_original_grant_cid(self.operation.original.grant)
+}
+
+///|
+// Claim only the exact already adopted grant. Issuing authority and a new
+// grant identifier are never selected inside the signing transaction.
+fn claim_registered_original_signing_locked(
+  capture : NativeLocalJournalCapture,
+  expected : NativeLocalGrantOriginal,
+  scope : @credential.LocalSigningCredentialScope,
+  current : () -> Result[Unit, NativeClientRunJournalIssue],
+  operations : NativeClientJournalOperationAccess,
+) -> Result[
+  NativeLocalInitialSigningStorageResult,
+  NativeLocalInitialSigningStorageIssue,
+] {
+  guard capture.original_host() is Some(host) else {
+    return Err(InitialStorageJournal(CustodyLost))
+  }
+  if !host.journal.transaction_active || host.journal.fenced {
+    return Err(InitialStorageJournal(Fenced))
+  }
+  match current() {
+    Ok(_) => ()
+    Err(issue) => return Err(InitialStorageJournal(issue))
+  }
+  let original = match
+    host.lookup_local_grant_original_locked(
+      host.epoch.crypto,
+      expected,
+      capture=Some(capture),
+      operations~,
+    ) {
+    Ok(Some(value)) => value
+    Ok(None) => return Err(InitialStorageJournal(CustodyLost))
+    Err(issue) => return Err(InitialStorageJournal(issue))
+  }
+  guard original.initial_issue is None &&
+    original.grant is SigningGrant(grant) &&
+    @credential.local_signing_credential_grant_scope(grant) == scope &&
+    scope.checkpoint_kind == @checkpoint.ModelInvocation &&
+    scope.subject is @credential.ModelApprovalSigningSubject(..) else {
+    return Err(InitialStorageJournal(ChangedIntent))
+  }
+  let now = @env.now().reinterpret_as_int64()
+  let claimed = match scope.purpose {
+    @credential.ReviewerProof =>
+      claim_local_reviewer_signing_use_locked(host, grant, scope, now)
+    @credential.HostAttestation =>
+      @credential_resource.claim_native_local_initial_host_signing_use_in_transaction(
+        host.database,
+        grant,
+        scope,
+        now,
+      ).map_err(issue => InitialStorageCredential(issue))
+  }
+  let entered = match claimed {
+    Ok(value) => InitialStorageClaim(original, value)
+    Err(InitialStorageCredential(@credential_resource.UseAlreadyClaimed)) =>
+      match
+        local_initial_signing_original_history_locked(
+          host,
+          original,
+          operations~,
+        ) {
+        Ok(value) => InitialStorageHistory(original, value)
+        Err(issue) => return Err(InitialStorageCredential(issue))
+      }
+    Err(issue) => return Err(issue)
+  }
+  current().map(_ => entered).map_err(issue => InitialStorageJournal(issue))
 }

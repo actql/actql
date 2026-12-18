@@ -1,0 +1,11 @@
+supported_targets = "js"
+
+import {
+  "actql/actql/connector_io" @http,
+  "moonbitlang/core/async/js_async",
+  "moonbitlang/core/encoding/utf8",
+}
+
+import {
+  "moonbitlang/core/async",
+} for "wbtest"

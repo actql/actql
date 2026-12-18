@@ -58,7 +58,11 @@ fn NativeLocalAdoptionSession::check_signing_installation_selections(
         let text = @utf8.decode(reviewer_file.body) catch {
           _ => return Err(Encoding)
         }
-        guard admit_native_local_effect_reviewer_selection(text) is Ok(reviewer) &&
+        guard admit_native_local_checkpoint_reviewer_selection(
+            text,
+            selection.checkpoint_kind,
+          )
+          is Ok(reviewer) &&
           reviewer.enabled &&
           reviewer.principal == principal &&
           reviewer.connection == connection &&
@@ -96,37 +100,211 @@ fn NativeLocalHostConnection::bootstrap_signing_originals(
   crypto : @crypto.Library,
   selections : Array[NativeLocalSigningInstallationSelection],
   first : Bool,
+  in_original_open~ : NativeLocalJournalReadQueries? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   for selection in selections {
     let reviewer = match selection.reviewer_configuration_file {
       None => None
-      Some(name) =>
-        match self.install_effect_reviewer(configuration_file=Some(name)) {
+      Some(name) => {
+        let selected = match in_original_open {
+          None =>
+            self.install_checkpoint_reviewer(
+              selection.checkpoint_kind,
+              Some(name),
+            )
+          Some(_) =>
+            match self.session.selected_configuration(name) {
+              Ok(body) =>
+                self.selected_checkpoint_reviewer(
+                  selection.checkpoint_kind,
+                  name,
+                  body,
+                )
+              Err(_) => Err(ReviewerUnavailable)
+            }
+        }
+        match selected {
           Ok(value) => Some(value)
           Err(_) => return Err(CustodyLost)
         }
+      }
     }
-    let account = match
-      self.acquire_signing_key_account(
-        crypto,
-        selection.key_configuration_file,
-        selection.checkpoint_kind,
-        reviewer~,
-      ) {
+    let result = match in_original_open {
+      None =>
+        self.acquire_signing_key_account(
+          crypto,
+          selection.key_configuration_file,
+          selection.checkpoint_kind,
+          reviewer~,
+        )
+      Some(queries) =>
+        self.select_signing_account_in_original_open(
+          queries, crypto, selection, reviewer,
+        )
+    }
+    let account = match result {
       Ok(value) => value
       Err(_) => return Err(CustodyLost)
     }
-    let original = if first {
-      account.capture_signing_key_original()
-    } else {
-      account.restore_signing_key_original()
-    }
+    let original = account.signing_key_original(first, in_original_open~)
     match original {
       Ok(_) => ()
       Err(issue) => return Err(signing_bootstrap_issue(issue))
     }
   }
   Ok(())
+}
+
+///|
+// The caller owns the open's retained Read/SQLite pair and first-marker
+// decision. Scope every physical query through that pair, including COMMIT
+// and rollback. Failed restoration never makes an installation eligible.
+fn NativeLocalHostConnection::bootstrap_signing_originals_in_original_open(
+  self : Self,
+  original : NativeLocalJournalOriginalResources,
+  crypto : @crypto.Library,
+  selections : Array[NativeLocalSigningInstallationSelection],
+  first : Bool,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self.session
+  .check_signing_installation_selections(selections)
+  .bind(_ => {
+    if selections.is_empty() {
+      return Ok(())
+    }
+    original.bootstrap_read_stage(self.database, crypto, (queries, _) => {
+      self.bootstrap_signing_originals(
+        crypto,
+        selections,
+        first,
+        in_original_open=Some(queries),
+      )
+    })
+  })
+}
+
+///|
+fn NativeLocalHostConnection::signing_account_in_original_open(
+  self : Self,
+  queries : NativeLocalJournalReadQueries,
+) -> Result[
+  @authorization.AdmittedAccountConfiguration,
+  NativeLocalAdoptionIssue,
+] {
+  let original = queries.original
+  guard physical_equal(self.database, queries.database) &&
+    !self.closed &&
+    !original.interrupted &&
+    original.active_phase is Some(@arena.HostRead) else {
+    return Err(OriginalResourceScopePending)
+  }
+  let settings = self.session.settings
+  self.session
+  .require_current_original_read_roots()
+  .bind(_ => {
+    self.session.check_original(
+      construction=Some(value => original.prepare_account_construction(value)),
+    )
+  })
+  .bind(_ => self.check_database_file_original())
+  .bind(_ => {
+    queries.check_retained_configuration(settings, Some(settings.manifest))
+  })
+  .bind(_ => {
+    self
+    .current_adoption_material_with_reads(
+      () => Ok(()),
+      reads=Some(queries.access()),
+    )
+    .map(_ => self.session.configuration)
+  })
+}
+
+///|
+fn NativeLocalHostConnection::signing_scope_in_original_open(
+  self : Self,
+  queries : NativeLocalJournalReadQueries,
+  principal : String,
+  connection : String,
+) -> Result[String, NativeLocalAdoptionIssue] {
+  self
+  .signing_account_in_original_open(queries)
+  .bind(account => {
+    @host.client_local_authority_scope_body(
+      account,
+      self.adoption_cid,
+      principal,
+      connection,
+    )
+    .map_err(issue => local_current_material_issue(@host.Scope(issue)))
+    .bind(body => local_adoption_digest(self.epoch.crypto, body))
+  })
+}
+
+///|
+fn NativeLocalHostConnection::select_signing_account_in_original_open(
+  self : Self,
+  queries : NativeLocalJournalReadQueries,
+  crypto : @crypto.Library,
+  selection : NativeLocalSigningInstallationSelection,
+  reviewer : NativeLocalInstalledEffectReviewer?,
+) -> Result[NativeLocalSigningAccountBinding, NativeLocalSigningAccountIssue] {
+  guard self.session.settings.files
+    .iter()
+    .find_first(file => file.name == selection.key_configuration_file)
+    is Some(file) else {
+    return Err(SigningUnavailable)
+  }
+  self.select_signing_key_account(
+    crypto,
+    file,
+    selection.checkpoint_kind,
+    reviewer,
+    (principal, connection) => {
+      self.signing_scope_in_original_open(queries, principal, connection)
+    },
+    () => self.signing_account_in_original_open(queries),
+  )
+}
+
+///|
+fn NativeLocalSigningAccountBinding::require_current_in_original_open(
+  self : Self,
+  queries : NativeLocalJournalReadQueries,
+) -> Result[Unit, NativeLocalSigningAccountIssue] {
+  let (_, _, principal, connection, _, _, _, _) = @credential_resource.native_local_signing_key_selection_projection(
+    self.selection,
+  )
+  guard self.host.signing_account_in_original_open(queries) is Ok(account) &&
+    account.account_id() == self.account_id &&
+    account.configuration_cid() == self.account_configuration_cid &&
+    @host.client_local_authority_scope_body(
+      account,
+      self.host.adoption_cid,
+      principal,
+      connection,
+    )
+    is Ok(scope) &&
+    local_adoption_digest(self.crypto, scope) is Ok(cid) &&
+    cid == self.scope &&
+    self.host.session.selected_configuration(self.file.name) is Ok(body) &&
+    body == self.file.body else {
+    return Err(SigningUnavailable)
+  }
+  let allows = tuple => {
+    @authorization.evaluate_account(account, tuple) is @authorization.Allow(_)
+  }
+  self.check_current_role(allows, reviewer => {
+    reviewer.reviewer.enabled &&
+    self.host.session.selected_configuration(reviewer.file) is Ok(body) &&
+    body == reviewer.original_bytes &&
+    allows({
+      principal: reviewer.reviewer.principal,
+      connection: reviewer.reviewer.connection,
+      resource: "run",
+      operation: "resolve",
+    })
+  })
 }
 
 ///|

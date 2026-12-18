@@ -124,10 +124,16 @@ pub fn[I] InstalledLocalRequestScope::acquire(
       host.enter_backing_borrow_scope(backing).map_err(issue => Host(issue)),
     )
     self.backing_entered = true
+    let selected = require_local_request_scope(
+      host
+      .original_backing()
+      .bind(backing => backing.limit_request_delegation(host, limits))
+      .map_err(issue => Host(issue)),
+    )
     let domain = match
       require_local_request_scope(
         host
-        .prepare_domain_in_process(backing, bytes, limits)
+        .prepare_domain_in_process(backing, bytes, selected)
         .map_err(issue => Domain(issue)),
       ) {
       PreparedDomain(domain) => domain

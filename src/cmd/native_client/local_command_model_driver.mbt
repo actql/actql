@@ -281,33 +281,22 @@ fn LocalCommandBusinessPreparation::observe_configured_model_terminal(
   work : @local_host.NativeClientMockModelWork,
   reference : @local_host.NativeClientSubmissionReference,
 ) -> Unit {
-  let unknown = work.closed_http_unknown_observed()
-  guard (unknown || work.closed_http_failure_observed()) &&
-    business.publication_publisher is Some(publisher) else {
-    return
-  }
-  if unknown {
-    self.original.retain_primary(
-      CommandBusinessModel(Model(@infer.Model(@model.UnknownCalls))),
-    )
-  }
-  // A failed metadata save cannot replace the original execution failure or
-  // discharge the existing scope/Journal cleanup.
-  let proof = self.with_model_driver_read(business, () => {
-    work
-    .retain_http_terminal_in_original_read(
-      publisher,
-      reference,
-      self.connection,
-      local_utc_now(),
-      @env.now().to_double(),
-    )
-    .to_option()
-    .bind(value => value)
-  }) catch {
-    ClientStop(_) => None
-  }
-  if proof is Some(verified) {
+  let proof = work.observe_original_http_terminal(
+    business.publication_publisher,
+    reference,
+    self.connection,
+    local_utc_now,
+    () => @env.now().to_double(),
+    issue => self.original.retain_primary(CommandBusinessModel(issue)),
+    observe => {
+      self.with_model_driver_read(business, () => {
+        observe().to_option().bind(value => value)
+      }) catch {
+        ClientStop(_) => None
+      }
+    },
+  )
+  if proof is Some(Some(verified)) {
     command_preparation_diagnostic.val = RuntimeModelTerminalFailure(verified)
   }
 }

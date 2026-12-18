@@ -317,6 +317,7 @@ fn NativeClientRunJournal::accept_original_submitted_run(
   effect_material_originals~ : String? = None,
   effect_material_chunks~ : Array[(String, String)] = [],
   publication_policy_originals~ : String? = None,
+  task_materials~ : (String, ArrayView[(String, Bytes)])? = None,
   local_run_policy_original~ : @host.ClientLocalRunPolicyOriginal? = None,
   run_observation_originals~ : @host.ClientRunObservationOriginals? = None,
   run_plan_original~ : NativeClientCapturedRunPlan? = None,
@@ -324,6 +325,13 @@ fn NativeClientRunJournal::accept_original_submitted_run(
   operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
+  if task_materials is Some(_) &&
+    (
+      publication_policy_originals is None ||
+      effect_material_originals is Some(_)
+    ) {
+    return Err(CustodyLost)
+  }
   if publication_policy_originals is Some(wire) {
     if current_fence is None {
       return Err(AuthorizationDenied)
@@ -484,6 +492,39 @@ fn NativeClientRunJournal::accept_original_submitted_run(
           Err(issue) => return Err(issue)
         }
       }
+      let first_task = if original.run_admission is None {
+        task_materials
+      } else {
+        None
+      }
+      if first_task is Some((_, chunks)) {
+        // Retained history goes through the Run's existing custody reader.
+        // Only a first admission may write the bounded material slots.
+        match
+          @host.check_client_first_task_material_slots(
+            @host.client_request_scope_cid(request),
+            chunks,
+            (table, key) => {
+              match (operations.reads.read_bounded)(table, key, 0L) {
+                Err(@sqlite.NotFound) => Ok(true)
+                Ok(_) | Err(@sqlite.BodyTooLarge) => Ok(false)
+                Err(issue) => Err(NativeClientRunJournalIssue::Physical(issue))
+              }
+            },
+            NativeClientRunJournalIssue::CustodyLost,
+          ) {
+          Ok(_) => ()
+          Err(@host.Observation(issue)) => return Err(issue)
+          Err(_) => return Err(CustodyLost)
+        }
+        for (key, body) in chunks {
+          match (operations.insert)("client_task_run_materials", key, body) {
+            Ok(0L) => ()
+            Ok(_) => return Err(CustodyLost)
+            Err(issue) => return Err(Physical(issue))
+          }
+        }
+      }
       let run = match
         self.bind_run_locked(
           request,
@@ -496,6 +537,12 @@ fn NativeClientRunJournal::accept_original_submitted_run(
           },
           observation_original=if original.run_admission is None {
             stored_observation
+          } else {
+            None
+          },
+          task_materials_cid=first_task.map(material => material.0),
+          publication_policy_originals=if first_task is Some(_) {
+            publication_policy_originals
           } else {
             None
           },
@@ -551,6 +598,10 @@ fn NativeClientRunJournal::accept_original_submitted_run(
           // add a policy selected from the current installation after the fact.
           return Err(CustodyLost)
         }
+        if task_materials is Some((cid, _)) &&
+          run.task_materials_cid != Some(cid) {
+          return Err(CustodyLost)
+        }
         if current_fence is Some(current) && !current() {
           return Err(AuthorizationDenied)
         }
@@ -600,9 +651,8 @@ fn NativeClientRunJournal::accept_original_submitted_run(
           }
         }
       }
-      let run = match publication_policy_originals {
-        None => run
-        Some(packet) => {
+      let run = match (publication_policy_originals, first_task) {
+        (Some(packet), None) => {
           if current_fence is Some(current) && !current() {
             return Err(AuthorizationDenied)
           }
@@ -615,6 +665,7 @@ fn NativeClientRunJournal::accept_original_submitted_run(
             Err(issue) => return Err(issue)
           }
         }
+        _ => run
       }
       let run_admission : NativeClientSubmittedRunAdmission = {
         request,

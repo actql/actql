@@ -275,46 +275,57 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
       return Err(SourceChanged)
     }
     self
-    .selected_configuration_in_original_read(name)
-    .bind(body => {
-      let utf16 = body.length().to_int64() * 2L
-      if !self.fund_saved_result_read_metadata(utf16, utf16) {
-        return Err(ConfigurationLimit)
-      }
-      let text = @utf8.decode(body) catch { _ => return Err(Encoding) }
-      guard @host.client_project_model_environment_read_inventory(text).bind(
-          @execution.preparation_representation_cost,
-        )
-        is Some(bytes) &&
-        self.fund_saved_result_read_metadata(bytes, bytes) else {
-        return Err(ConfigurationLimit)
-      }
-      guard @host.admit_client_check_environment_wire(text, evidence)
-        is Some(wire) else {
-        return Err(CustodyLost)
-      }
-      guard @environment.model_tasks_admission_construction_extent(wire).bind(extent => {
-          @execution.preparation_representation_cost(
-            native_model_http_metadata_units(extent),
-          )
-        })
-        is Some(task_bytes) &&
+    .read_adopted_sdk_check_environment_in_original_read(name, evidence)
+    .map(environment => Some((source, environment)))
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::read_adopted_sdk_check_environment_in_original_read(
+  self : Self,
+  name : String,
+  evidence : String,
+) -> Result[@checked.CheckEnvironment, NativeLocalAdoptionIssue] {
+  self
+  .selected_configuration_in_original_read(name)
+  .bind(body => {
+    let utf16 = body.length().to_int64() * 2L
+    if !self.fund_saved_result_read_metadata(utf16, utf16) {
+      return Err(ConfigurationLimit)
+    }
+    let text = @utf8.decode(body) catch { _ => return Err(Encoding) }
+    guard @host.client_project_model_environment_read_inventory(text).bind(
+        @execution.preparation_representation_cost,
+      )
+      is Some(bytes) &&
+      self.fund_saved_result_read_metadata(bytes, bytes) else {
+      return Err(ConfigurationLimit)
+    }
+    guard @host.admit_client_check_environment_wire(text, evidence)
+      is Some(wire) else {
+      return Err(CustodyLost)
+    }
+    guard @environment.model_tasks_admission_construction_extent(wire).bind(extent => {
         @execution.preparation_representation_cost(
-          native_model_http_metadata_units(
-            @host.client_check_environment_wrapper_construction_extent(true),
-          ),
+          native_model_http_metadata_units(extent),
         )
-        is Some(wrapper_bytes) &&
-        self.fund_saved_result_read_metadata(
-          task_bytes + wrapper_bytes,
-          task_bytes + wrapper_bytes,
-        ) else {
-        return Err(ConfigurationLimit)
-      }
-      match @host.admit_local_relation_check_environment_from_wire(wire) {
-        Some(environment) => Ok(Some((source, environment)))
-        None => Err(CustodyLost)
-      }
-    })
+      })
+      is Some(task_bytes) &&
+      @execution.preparation_representation_cost(
+        native_model_http_metadata_units(
+          @host.client_check_environment_wrapper_construction_extent(true),
+        ),
+      )
+      is Some(wrapper_bytes) &&
+      self.fund_saved_result_read_metadata(
+        task_bytes + wrapper_bytes,
+        task_bytes + wrapper_bytes,
+      ) else {
+      return Err(ConfigurationLimit)
+    }
+    match @host.admit_local_relation_check_environment_from_wire(wire) {
+      Some(environment) => Ok(environment)
+      None => Err(CustodyLost)
+    }
   })
 }

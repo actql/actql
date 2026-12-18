@@ -1,9 +1,42 @@
 ///|
+/// Observe the physical terminal once on the original Work. Its writer runs
+/// under the returned publication Read and rechecks the original evidence.
+/// Unknown survives a failure to write its public observation.
+pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
+  self : Self,
+  publisher : NativeLocalPublisherBinding?,
+  reference : NativeClientSubmissionReference,
+  connection : String,
+  clock : () -> String,
+  now : () -> Double,
+  retain_issue : (NativeClientMockModelIssue) -> Unit,
+  with_read : (
+    () -> Result[@publication.BoundModelHttpFailure?, NativeLocalAdoptionIssue],
+  ) -> T,
+) -> T? {
+  guard publisher is Some(publisher) else { return None }
+  if self.closed_http_unknown_observed() {
+    retain_issue(Model(@infer.Model(@model.UnknownCalls)))
+  } else if !self.closed_http_failure_observed() {
+    return None
+  }
+  Some(
+    with_read(() => {
+      self.retain_http_terminal_in_original_read(
+        publisher,
+        reference,
+        connection,
+        clock(),
+        now(),
+      )
+    }),
+  )
+}
+
+///|
 // Read only the entered transport retained by this Work. A reserved Run,
 // missing response row or accepted cancellation is insufficient evidence.
-pub fn NativeClientMockModelWork::closed_http_unknown_observed(
-  self : Self,
-) -> Bool {
+fn NativeClientMockModelWork::closed_http_unknown_observed(self : Self) -> Bool {
   guard !self.closing &&
     !self.closed &&
     !self.advancing &&
@@ -39,9 +72,7 @@ pub fn NativeClientMockModelWork::closed_http_unknown_observed(
 ///|
 /// Confirm retirement of the original acknowledged strict failure. The
 /// terminal writer must also recheck the retained Run/Store and typed proof.
-pub fn NativeClientMockModelWork::closed_http_failure_observed(
-  self : Self,
-) -> Bool {
+fn NativeClientMockModelWork::closed_http_failure_observed(self : Self) -> Bool {
   !self.closing &&
   !self.closed &&
   !self.advancing &&
@@ -60,7 +91,7 @@ pub fn NativeClientMockModelWork::closed_http_failure_observed(
 /// Save the original unpublished portable HTTP observation. A reported
 /// failure needs both the original settlement ACK and physical retirement.
 /// Unknown keeps the entered-call evidence without a settlement.
-pub fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
+fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
   self : Self,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,

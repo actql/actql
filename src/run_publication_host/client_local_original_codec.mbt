@@ -107,6 +107,9 @@ pub fn client_local_model_configuration_file_limit(bindings : Int32) -> Int32 {
 }
 
 ///|
+const CLIENT_LOCAL_MODEL_SIGNING_FILE_LIMIT : Int32 = 5
+
+///|
 /// Restrict the ordinary inventory independently of the checked Model
 /// selection. One separately selected Host file keeps its existing slot.
 pub fn client_local_configuration_file_count_supported(
@@ -115,17 +118,22 @@ pub fn client_local_configuration_file_count_supported(
   model_files : Int32,
   model_bindings : Int32,
   http_effect~ : Bool = false,
+  model_signing_files~ : Int32 = 0,
 ) -> Bool {
   if count < 0 ||
     client_local_configuration_selection_limits(
       model_files,
       model_bindings,
       http_effect~,
+      model_signing_files~,
     )
     is None {
     return false
   }
-  let ordinary = count - model_files - (if http_effect { 3 } else { 0 })
+  let ordinary = count -
+    model_files -
+    model_signing_files -
+    (if http_effect { 3 } else { 0 })
   ordinary >= (if includes_host { 1 } else { 0 }) &&
   ordinary <= (if includes_host { 11 } else { 10 })
 }
@@ -136,14 +144,26 @@ pub fn client_local_configuration_selection_limits(
   model_files : Int32,
   model_bindings : Int32,
   http_effect~ : Bool = false,
+  model_signing_files~ : Int32 = 0,
 ) -> (Int32, Int32, Int32)? {
   if model_bindings < 0 ||
     model_bindings > client_local_model_configuration_limit() ||
     model_files < 0 ||
-    model_files > client_local_model_configuration_file_limit(model_bindings) {
+    model_files > client_local_model_configuration_file_limit(model_bindings) ||
+    model_signing_files < 0 ||
+    model_signing_files > CLIENT_LOCAL_MODEL_SIGNING_FILE_LIMIT ||
+    (model_signing_files > 0 && model_bindings == 0) {
     None
   } else {
-    Some((8192, 128 + 6 * model_files + (if http_effect { 18 } else { 0 }), 4))
+    Some(
+      (
+        8192,
+        128 +
+        6 * (model_files + model_signing_files) +
+        (if http_effect { 18 } else { 0 }),
+        4,
+      ),
+    )
   }
 }
 
@@ -157,6 +177,7 @@ pub fn client_local_configuration_selection_body(
   model_files~ : Int32 = 0,
   model_bindings~ : Int32 = 0,
   http_effect~ : Bool = false,
+  model_signing_files~ : Int32 = 0,
 ) -> Result[Bytes, ClientLocalOriginalCodecIssue] {
   if !client_local_configuration_file_count_supported(
       files.length(),
@@ -164,6 +185,7 @@ pub fn client_local_configuration_selection_body(
       model_files,
       model_bindings,
       http_effect~,
+      model_signing_files~,
     ) {
     return Err(ConfigurationLimit)
   }
@@ -171,6 +193,7 @@ pub fn client_local_configuration_selection_body(
       model_files,
       model_bindings,
       http_effect~,
+      model_signing_files~,
     )
     is Some((bytes, nodes, depth)) else {
     return Err(ConfigurationLimit)
@@ -279,6 +302,7 @@ pub fn prepare_client_local_journal_settings_original(
   model_files~ : Int32 = 0,
   model_bindings~ : Int32 = 0,
   http_effect~ : Bool = false,
+  model_signing_files~ : Int32 = 0,
 ) -> Result[ClientLocalJournalSettingsOriginal, ClientLocalOriginalCodecIssue] {
   for index in 1..<files.length() {
     if files[index - 1].description.name.lexical_compare(
@@ -294,6 +318,7 @@ pub fn prepare_client_local_journal_settings_original(
     model_files~,
     model_bindings~,
     http_effect~,
+    model_signing_files~,
   ).map(manifest => { manifest, files: files.copy(), })
 }
 

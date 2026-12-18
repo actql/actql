@@ -12,6 +12,53 @@ priv struct LocalCommandConfiguration {
   run_original : LocalCommandRunInstallationOriginal?
   declared_file_source : @local_host.NativeLocalDeclaredFileSourceOriginal?
   resident_source : @local_host.NativeLocalResidentSourceSettingsOriginal?
+  model_authorization : @local_host.NativeLocalModelAuthorizationOriginal?
+}
+
+///|
+fn local_model_authorization_original(
+  root : String,
+  settings : LocalHostSettings,
+) -> @local_host.NativeLocalModelAuthorizationOriginal? raise ClientStop {
+  guard settings.model_authorization_file is Some(name) else { return None }
+  let wire = text_file(root, name, 65536L)
+  let failure = Ref(None)
+  let original = @local_host.prepare_native_local_model_authorization_original(
+    settings,
+    wire,
+    local_operator_settings_funding(failure),
+  ) catch {
+    @local_host.NativeLocalOperatorSettingsIssue(issue) =>
+      local_operator_settings_failure(failure, issue)
+  }
+  Some(original)
+}
+
+///|
+type LocalCommandInstalledModelApproval = @local_host.NativeLocalModelApproval
+
+///|
+fn LocalCommandConfiguration::source_free_model_approval_in_original_read(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+  environment : @checked.CheckEnvironment,
+) -> LocalCommandInstalledModelApproval? raise ClientStop {
+  guard self.model_authorization is Some(original) else { return None }
+  match
+    capture.source_free_model_approval_in_original_read(
+      self.settings,
+      original,
+      environment,
+    ) {
+    Ok(value) => Some(value)
+    Err(ModelAuthorizationOriginalChanged) =>
+      stop("LocalModelAuthorizationOriginalChanged")
+    Err(ModelAuthorizationSourceBindingRequired) =>
+      stop("LocalModelAuthorizationSourceBindingRequired")
+    Err(ModelAuthorizationBindingUnavailable) =>
+      stop("LocalModelAuthorizationBindingUnavailable")
+    Err(ModelAuthorizationAdoption(issue)) => stop(local_host_issue(issue))
+  }
 }
 
 ///|

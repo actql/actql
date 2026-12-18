@@ -76,9 +76,8 @@ fn NativeLocalInitialHostAttestationPreparation::require_current_locked(
     Err(issue) => return Err(issue)
   }
   guard self.reviewer_current.subject.original_subject_after_current()
-    is Ok((invocation, unit)) &&
-    invocation == self.scope.run_invocation_cid &&
-    unit == self.scope.unit_definition_cid else {
+    is Ok(signing_subject) &&
+    signing_subject == self.scope.subject else {
     return Err(AuthorizationDenied)
   }
   Ok(())
@@ -252,9 +251,8 @@ fn NativeLocalInitialHostAttestationSigning::require_use_locked(
     Ok(_) => ()
   }
   guard preparation.reviewer_current.subject.original_subject_after_current()
-    is Ok((invocation, unit)) &&
-    invocation == preparation.scope.run_invocation_cid &&
-    unit == preparation.scope.unit_definition_cid else {
+    is Ok(signing_subject) &&
+    signing_subject == preparation.scope.subject else {
     return Err(AuthorizationDenied)
   }
   Ok(())

@@ -18,6 +18,27 @@ fn installed_local_run_ref(request : Json) -> InstalledLocalRunRef? {
 }
 
 ///|
+fn installed_local_adopted_run_policy(
+  journal : @installed_host.NativeLocalJournalCapture,
+) -> Result[
+  (
+    @installed_host.NativeLocalRunPolicyBinding,
+    @client.ClientLocalRunInstallationData,
+  ),
+  InstalledLocalRuntimeIssue,
+] {
+  journal
+  .bind_adopted_sdk_run_policy_in_original_read()
+  .map_err(issue => Adoption(issue))
+  .bind(policy => {
+    guard policy.sdk_publication_store() is Some(installation) else {
+      return Err(Adoption(CustodyLost))
+    }
+    Ok((policy, installation))
+  })
+}
+
+///|
 fn installed_local_adopted_run(
   journal : @installed_host.NativeLocalJournalCapture,
   reference : InstalledLocalRunRef,
@@ -30,13 +51,8 @@ fn installed_local_adopted_run(
   ),
   InstalledLocalRuntimeIssue,
 ] {
-  journal
-  .bind_adopted_sdk_run_policy_in_original_read()
-  .map_err(issue => Adoption(issue))
-  .bind(policy => {
-    guard policy.sdk_publication_store() is Some(installation) else {
-      return Err(Adoption(CustodyLost))
-    }
+  installed_local_adopted_run_policy(journal).bind(selected => {
+    let (policy, installation) = selected
     journal
     .lookup_retained_sdk_run_in_original_read(
       policy,
@@ -330,6 +346,12 @@ pub fn client_close_installed_local_sdk(
       }
       original.static_check = None
     }
+    if original.checkpoint_answer is Some(answer) &&
+      physical_equal(answer.connection, lease.connection) {
+      if original.close_checkpoint_answer() is Err(issue) {
+        return Err(issue)
+      }
+    }
     if original.saved_read is Some(read) &&
       physical_equal(read.connection, lease.connection) {
       if read.running {
@@ -348,7 +370,8 @@ pub fn client_close_installed_local_sdk(
     }
     if original.submission is Some(submission) &&
       physical_equal(submission.connection, lease.connection) {
-      match submission.close() {
+      let returned = submission.finish_original_model_transport()
+      match returned.bind(_ => submission.close()) {
         Err(issue) => return Err(Submission(issue))
         Ok(_) => original.submission = None
       }

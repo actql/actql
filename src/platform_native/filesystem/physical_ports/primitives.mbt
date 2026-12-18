@@ -21,6 +21,15 @@ pub(all) struct LocalFilesystemPrimitives[Issue] {
   unlink : (String) -> Result[Unit, Issue]
   mkdir : (String, UInt32) -> Result[Unit, Issue]
   rmdir : (String) -> Result[Bool, Issue]
+  open_directory : (String) -> Result[LocalDirectoryStream[Issue], Issue]
   effective_user : UInt32
+  private_file_platform : Byte
   read_effective_account : (Bytes) -> Int32
+}
+
+///|
+/// One installed directory stream, held by the caller until close returns.
+pub(all) struct LocalDirectoryStream[Issue] {
+  read_name : () -> Result[Bytes?, Issue]
+  close : () -> Result[Unit, Issue]
 }

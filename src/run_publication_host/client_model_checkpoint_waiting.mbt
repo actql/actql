@@ -77,6 +77,7 @@ pub fn prepare_client_model_waiting_checkpoint_write(
     ClientJournalEncodingIssue,
   ],
   authorization~ : ClientEffectCheckpointAuthorization? = None,
+  require_recovery_materials~ : Bool = false,
 ) -> Result[
   ClientModelWaitingCheckpointWrite,
   ClientModelWaitingCheckpointIssue,
@@ -119,6 +120,16 @@ pub fn prepare_client_model_waiting_checkpoint_write(
     run.checkpoint is None &&
     (compiled.compilation is Effects(_)) ==
     (run.effect_material_originals is Some(_)) else {
+    return Err(ForeignOriginal)
+  }
+  // Native returns this Checkpoint only once the original Run can supply
+  // its compiler input to a new process. Effect-backed Models retain the
+  // same compiler input in their already accepted Effect materials.
+  if require_recovery_materials &&
+    (
+      run.publication_policy_originals is None ||
+      (run.task_materials_cid is None && run.effect_material_originals is None)
+    ) {
     return Err(ForeignOriginal)
   }
   // The same compiled identity must also be present in the exact physical Run
@@ -821,11 +832,26 @@ pub fn admit_client_model_review_continuation(
   observed_at : String,
   current : () -> Bool,
 ) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue] {
+  guard current() &&
+    @checkpoint.checkpoint_expired_at(artifact, observed_at) is Ok(false) else {
+    return Err(InvalidMaterial)
+  }
+  read_client_model_review_continuation_original(
+    artifact, bytes, max_bytes, fund, current,
+  )
+}
+
+///|
+fn read_client_model_review_continuation_original(
+  artifact : @checkpoint.SealedCheckpoint,
+  bytes : Bytes,
+  max_bytes : Int32,
+  fund : (Int32, Int32, Int32) -> Bool,
+  current : () -> Bool,
+) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue] {
   let checkpoint = artifact.checkpoint
   let extent = bytes.length()
-  guard current() &&
-    checkpoint.kind == @checkpoint.ModelInvocation &&
-    @checkpoint.checkpoint_expired_at(artifact, observed_at) is Ok(false) &&
+  guard checkpoint.kind == @checkpoint.ModelInvocation &&
     max_bytes > 0 &&
     max_bytes <= 1048576 &&
     extent > 0 &&
@@ -988,11 +1014,24 @@ fn ClientModelSavedReviewReference::admit_public_review(
   observed_at : String,
   current : () -> Bool,
 ) -> Result[@publication.RunEvidenceValue, ClientCheckpointJournalIssue] {
+  guard current() &&
+    @checkpoint.checkpoint_expired_at(self.artifact, observed_at) is Ok(false) else {
+    return Err(InvalidMaterial)
+  }
+  self.admit_saved_review_original(bytes, max_bytes, fund, current)
+}
+
+///|
+fn ClientModelSavedReviewReference::admit_saved_review_original(
+  self : Self,
+  bytes : Bytes,
+  max_bytes : Int32,
+  fund : (Int32, Int32, Int32) -> Bool,
+  current : () -> Bool,
+) -> Result[@publication.RunEvidenceValue, ClientCheckpointJournalIssue] {
   let artifact = self.artifact
   let extent = bytes.length()
-  guard current() &&
-    @checkpoint.checkpoint_expired_at(artifact, observed_at) is Ok(false) &&
-    max_bytes > 0 &&
+  guard max_bytes > 0 &&
     max_bytes <= 1048576 &&
     extent > 0 &&
     extent <= max_bytes &&
@@ -1013,4 +1052,41 @@ fn ClientModelSavedReviewReference::admit_public_review(
     return Err(InvalidMaterial)
   }
   Ok(review)
+}
+
+///|
+/// Authenticate the stored Model Review and continuation for retirement from
+/// the exact unanswered waiting row. This opening cannot issue a Review, an
+/// invocation grant, or a lease for the expired Checkpoint.
+pub fn confirm_expired_client_model_review_original(
+  checkpoint : ClientCheckpointJournalRecord,
+  continuation : Bytes,
+  review : Bytes,
+  limits : @checkpoint.WireLimits,
+  at : String,
+  fund : (Int32, Int32, Int32) -> Bool,
+  current : () -> Bool,
+) -> Result[Unit, ClientCheckpointJournalIssue] {
+  let artifact = checkpoint.artifact
+  guard current() &&
+    artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+    checkpoint.state.status == @publication.WaitingCheckpoint &&
+    checkpoint.resolution_cid is None &&
+    checkpoint.verified_wire is None &&
+    checkpoint.resume_intent_id is None &&
+    checkpoint.resume_intent is None &&
+    @checkpoint.checkpoint_expired_at(artifact, at) is Ok(true) else {
+    return Err(InvalidMaterial)
+  }
+  read_client_model_review_continuation_original(
+    artifact,
+    continuation,
+    limits.max_wire_bytes,
+    fund,
+    current,
+  ).bind(original => {
+    original
+    .admit_saved_review_original(review, limits.max_wire_bytes, fund, current)
+    .map(_ => ())
+  })
 }

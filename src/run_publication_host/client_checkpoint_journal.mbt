@@ -57,7 +57,7 @@ pub(all) enum ClientCheckpointJournalIssue {
 }
 
 ///|
-fn ClientCheckpointJournalRecord::is_unapproved_cancellation(
+pub fn ClientCheckpointJournalRecord::is_unapproved_cancellation(
   self : Self,
 ) -> Bool {
   self.state.status == Cancelled &&

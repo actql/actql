@@ -17,6 +17,40 @@ struct ExecutionDelegation {
 }
 
 ///|
+/// Narrow a request's count and transfer quotas to the original parent's
+/// remaining allowance. The physical owner still admits its requested bytes.
+pub fn limit_execution_delegation(
+  ledger : Ledger,
+  requested : LedgerLimits,
+) -> LedgerLimits {
+  let available = ledger_admission_limits(ledger)
+  let usage = ledger_usage(ledger)
+  let remaining_attempts = available.attempts -
+    usage.attempts -
+    usage.reserved_attempts
+  let remaining_transfer = available.transfer_bytes -
+    usage.transferred_bytes -
+    usage.uncertain_transfer_bytes -
+    usage.reserved_transfer_bytes
+  {
+    ..requested,
+    planning_work: Int32::min(
+      requested.planning_work,
+      available.planning_work - usage.planning_work,
+    ),
+    attempts: Int32::min(
+      requested.attempts,
+      Int32::max(0, remaining_attempts - 1),
+    ),
+    holdings: Int32::min(
+      requested.holdings,
+      available.holdings - usage.holdings,
+    ),
+    transfer_bytes: Int64::min(requested.transfer_bytes, remaining_transfer),
+  }
+}
+
+///|
 pub fn reserve_execution_delegation(
   ledger : Ledger,
   limits : LedgerLimits,

@@ -34,6 +34,148 @@ pub fn model_call_entry_journal_capacity_target(
 }
 
 ///|
+pub struct ModelCallRecoveryInventory {
+  slots : Int32
+  entered_slots : Int32
+  unresolved : Bool
+  observed_rows : Int64
+}
+
+///|
+/// Decode the exact ordinal row selected on the original Journal Read. An
+/// absent row is not proof of non-entry; the enclosing scope still needs
+/// its verified attempt prefix and exact reservation.
+pub fn read_model_call_recovery_ordinal(
+  revision : Int64,
+  body : Bytes,
+) -> Result[String, ModelCallEntryJournalIssue] {
+  guard revision == 0L && body.length() == MODEL_SCOPE_INDEX_CID_BYTES else {
+    return Err(ForeignOriginal)
+  }
+  let attempt = @utf8.decode(body) catch { _ => return Err(ForeignOriginal) }
+  if @publication.valid_contract_cid(attempt) {
+    Ok(attempt)
+  } else {
+    Err(ForeignOriginal)
+  }
+}
+
+///|
+/// Observe the Entry and response for the same attempt on its original Read.
+/// None means both points are absent. False keeps an entered attempt unresolved.
+/// An ordinal already pointing at the attempt requires its Entry to exist.
+pub fn[E] read_model_call_recovery_points(
+  attempt_cid : String,
+  max_entry_bytes : Int64,
+  max_settlement_bytes : Int64,
+  entry_required : Bool,
+  read : (@publication_host.ClientJournalPhysicalKey) -> Result[
+    @publication_host.ClientJournalPhysicalHeader?,
+    E,
+  ],
+  invalid : E,
+) -> Result[(Bool?, Int64), E] {
+  let entry = read({
+    namespace_name: "client_model_call_originals",
+    key: attempt_cid,
+  })
+  let entry_bytes = match entry {
+    Ok(None) if !entry_required => 0L
+    Ok(Some(row)) if row.key == attempt_cid &&
+      row.revision == 0L &&
+      row.body_bytes > 0L &&
+      row.body_bytes <= max_entry_bytes => row.body_bytes
+    Ok(_) => return Err(invalid)
+    Err(issue) => return Err(issue)
+  }
+  match
+    read({ namespace_name: "client_model_call_settlements", key: attempt_cid, }) {
+    Ok(None) if entry_bytes == 0L => Ok((None, 0L))
+    Ok(None) => Ok((Some(false), entry_bytes))
+    Ok(Some(row)) if entry_bytes > 0L &&
+      row.key == attempt_cid &&
+      row.revision == 0L &&
+      row.body_bytes > 0L &&
+      row.body_bytes <= max_settlement_bytes &&
+      row.body_bytes <= 9223372036854775807L - entry_bytes =>
+      Ok((Some(true), entry_bytes + row.body_bytes))
+    Ok(_) => Err(invalid)
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
+/// Verify the original Scope's reservation and the recorded call prefix in
+/// the same snapshot. The adapter reports the charged extent of each call.
+pub fn model_call_recovery_inventory(
+  count : Int32,
+  reservation : (Int64, Int64)?,
+  observe_slot : (Int32) -> Result[(Bool?, Int64), ModelCallEntryJournalIssue],
+) -> Result[ModelCallRecoveryInventory, ModelCallEntryJournalIssue] {
+  let (reserved_bytes, reserved_rows) = match reservation {
+    None => (0L, 0L)
+    Some((bytes, rows)) if bytes > 0L && rows > 0L => (bytes, rows)
+    Some(_) => return Err(ForeignOriginal)
+  }
+  guard count >= 0 && reserved_rows <= count.to_int64() * 2L else {
+    return Err(ForeignOriginal)
+  }
+  let mut entered_slots = 0
+  let mut observed = 0L
+  let mut remaining_bytes = reserved_bytes
+  let mut unresolved = false
+  for slot in 0..<count {
+    match observe_slot(slot) {
+      Ok((None, 0L)) => ()
+      Ok((Some(settled), bytes)) => {
+        if slot != entered_slots || bytes <= 0L || bytes > remaining_bytes {
+          return Err(ForeignOriginal)
+        }
+        entered_slots += 1
+        observed += if settled { 2L } else { 1L }
+        remaining_bytes -= bytes
+        unresolved = unresolved || !settled
+      }
+      Ok(_) => return Err(ForeignOriginal)
+      Err(issue) => return Err(issue)
+    }
+  }
+  if observed != reserved_rows || remaining_bytes != 0L {
+    return Err(ForeignOriginal)
+  }
+  Ok({ slots: count, entered_slots, unresolved, observed_rows: observed, })
+}
+
+///|
+/// A candidate has no durable Entry in this verified prefix. The original
+/// Entry Write still has to admit the call before physical dispatch.
+pub fn ModelCallRecoveryInventory::send_mask(self : Self) -> FixedArray[Bool] {
+  FixedArray::makei(self.slots, slot => slot >= self.entered_slots)
+}
+
+///|
+/// A recovered prefix contributes exactly the original Entry and settlement
+/// rows. Every newly executed predecessor contributes both rows.
+pub fn model_call_predecessor_rows(
+  slot : Int32,
+  settling : Bool,
+  recovered : ModelCallRecoveryInventory?,
+) -> Int64? {
+  guard slot >= 0 else { return None }
+  let phase = if settling { 1L } else { 0L }
+  match recovered {
+    None => Some(slot.to_int64() * 2L + phase)
+    Some(prefix) if slot >= prefix.entered_slots && slot < prefix.slots =>
+      Some(
+        prefix.observed_rows +
+        (slot - prefix.entered_slots).to_int64() * 2L +
+        phase,
+      )
+    Some(_) => None
+  }
+}
+
+///|
 /// A preceding unanswered Entry contributes one row to the same reservation.
 /// The original Write checks the prefix whenever execution restored an unknown Entry.
 pub fn model_call_entry_journal_capacity_successor(

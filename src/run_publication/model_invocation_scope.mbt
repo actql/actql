@@ -274,6 +274,13 @@ pub fn model_invocation_scope_slots(
 }
 
 ///|
+pub fn model_invocation_scope_slot_count(
+  value : BoundModelInvocationScope,
+) -> Int32 {
+  value.slots.length()
+}
+
+///|
 pub fn model_invocation_scope_boundary(
   value : BoundModelInvocationScope,
 ) -> ModelInvocationBoundary {

@@ -313,10 +313,15 @@ pub(all) struct LocalSigningCredentialScope {
   request_cid : String
   request_scope_cid : String
   run_definition_cid : String
-  run_invocation_cid : String
   submission_scope_cid : String
-  unit_definition_cid : String
+  subject : LocalSigningCredentialSubject
   purpose : LocalSigningPurpose
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LocalSigningCredentialSubject {
+  RunInvocationSigningSubject(run_invocation_cid~ : String, unit_definition_cid~ : String)
+  ModelApprovalSigningSubject(prepared_invocation_cid~ : String, model_invocation_scope_cid~ : String)
 }
 
 type LocalSigningCredentialUse

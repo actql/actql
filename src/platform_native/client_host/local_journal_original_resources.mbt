@@ -66,6 +66,7 @@ pub fn prepare_native_local_journal_capture_with_original_resources(
       ),
     ),
     command_preparation_journal: false,
+    signing_installations: [],
     initial_signing: None,
     read_operation: @host.client_journal_read_operation_idle(),
     read_material: None,
@@ -473,9 +474,12 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     Ok(_) => ()
   }
   match
-    original.stage(@arena.HostRead, fn() {
-      connected.bootstrap_signing_originals(self.crypto, [], first)
-    }) {
+    connected.bootstrap_signing_originals_in_original_open(
+      original,
+      self.crypto,
+      self.signing_installations,
+      first,
+    ) {
     Err(issue) => Err(issue)
     Ok(_) => Ok(connected)
   }

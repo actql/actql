@@ -15,3 +15,9 @@ pub fn AdmittedResolution::prepared_wire(
     None => Err(ResolutionEncoding)
   }
 }
+
+///|
+/// The verification time authenticated by this admitted unsigned wrapper.
+pub fn AdmittedResolution::prepared_verified_at(self : Self) -> String {
+  string_field(self.body, "verified_at").unwrap()
+}

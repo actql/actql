@@ -31,6 +31,7 @@ struct NativeLocalInstalledEffectReviewer {
   file : String
   original_bytes : Bytes
   reviewer : NativeLocalEffectReviewerSelection
+  checkpoint_kind : @checkpoint.CheckpointKind
   initial_original : NativeLocalInitialSigningOriginal?
 }
 
@@ -55,11 +56,35 @@ fn NativeLocalInstalledEffectReviewer::matches_registration(
 }
 
 ///|
+fn admit_native_local_checkpoint_reviewer_selection(
+  wire : String,
+  kind : @checkpoint.CheckpointKind,
+) -> Result[NativeLocalEffectReviewerSelection, NativeLocalEffectReviewerIssue] {
+  match kind {
+    @checkpoint.ModelInvocation =>
+      admit_native_local_model_reviewer_selection(wire)
+    _ => admit_native_local_effect_reviewer_selection(wire)
+  }
+}
+
+///|
 /// Explicitly select one already-adopted original. No file means no Reviewer;
 /// issuer installation and submit permission never enable this registration.
 pub fn NativeLocalHostConnection::install_effect_reviewer(
   self : NativeLocalHostConnection,
   configuration_file~ : String? = None,
+) -> Result[
+  NativeLocalInstalledEffectReviewer,
+  NativeLocalEffectReviewerBindingIssue,
+] {
+  self.install_checkpoint_reviewer(@checkpoint.EffectSet, configuration_file)
+}
+
+///|
+fn NativeLocalHostConnection::install_checkpoint_reviewer(
+  self : NativeLocalHostConnection,
+  kind : @checkpoint.CheckpointKind,
+  configuration_file : String?,
 ) -> Result[
   NativeLocalInstalledEffectReviewer,
   NativeLocalEffectReviewerBindingIssue,
@@ -71,25 +96,48 @@ pub fn NativeLocalHostConnection::install_effect_reviewer(
     Ok(value) => value
     Err(_) => return Err(ReviewerUnavailable)
   }
+  self
+  .selected_checkpoint_reviewer(kind, file, bytes)
+  .bind(value => {
+    if value.current() {
+      Ok(value)
+    } else {
+      Err(ReviewerUnavailable)
+    }
+  })
+}
+
+///|
+fn NativeLocalHostConnection::selected_checkpoint_reviewer(
+  self : Self,
+  kind : @checkpoint.CheckpointKind,
+  file : String,
+  bytes : Bytes,
+) -> Result[
+  NativeLocalInstalledEffectReviewer,
+  NativeLocalEffectReviewerBindingIssue,
+] {
   let wire = @utf8.decode(bytes) catch {
     _ => return Err(ReviewerSelection(InvalidReviewerSelection))
   }
-  let reviewer = match admit_native_local_effect_reviewer_selection(wire) {
+  let reviewer = match
+    admit_native_local_checkpoint_reviewer_selection(wire, kind) {
     Ok(value) if value.enabled => value
     Ok(_) => return Err(ReviewerUnavailable)
     Err(issue) => return Err(ReviewerSelection(issue))
   }
-  let value : NativeLocalInstalledEffectReviewer = {
+  Ok({
     host: self,
     file,
     original_bytes: bytes,
     reviewer,
+    checkpoint_kind: if kind == @checkpoint.ModelInvocation {
+      @checkpoint.ModelInvocation
+    } else {
+      @checkpoint.EffectSet
+    },
     initial_original: None,
-  }
-  if !value.current() {
-    return Err(ReviewerUnavailable)
-  }
-  Ok(value)
+  })
 }
 
 ///|
@@ -234,10 +282,25 @@ fn NativeLocalHostConnection::bind_selected_effect_reviewer(
   NativeLocalEffectReviewerBinding,
   NativeLocalEffectReviewerBindingIssue,
 ] {
-  if !physical_equal(self, installed.host) || !installed.current() {
+  let kind = if approval_scope is ModelApproval(_) {
+    @checkpoint.ModelInvocation
+  } else {
+    @checkpoint.EffectSet
+  }
+  if installed.checkpoint_kind != kind ||
+    !physical_equal(self, installed.host) ||
+    !installed.current() {
     return Err(ReviewerUnavailable)
   }
-  let original = match
+  let observed = if approval_scope is ModelApproval(model) {
+    model.capture.lookup_submitted_checkpoint_metadata_in_original_read(
+      principal,
+      connection,
+      reference,
+      request,
+      now(),
+    )
+  } else {
     self.lookup_submitted_checkpoint_metadata(
       crypto,
       principal,
@@ -245,7 +308,9 @@ fn NativeLocalHostConnection::bind_selected_effect_reviewer(
       reference,
       request,
       now(),
-    ) {
+    )
+  }
+  let original = match observed {
     Ok(Some(value)) => value
     Ok(None) => return Err(ReviewerUnavailable)
     Err(issue) => return Err(ReviewerOriginal(issue))
@@ -288,11 +353,11 @@ fn NativeLocalEffectReviewerBinding::original_current(
     original.check_callback_current() is Err(_) {
     return false
   }
-  if self.approval_scope is SavedApproval(saved) {
+  if self.approval_scope.capture() is Some(capture) {
     // The clock is a callback; enter the actual current Read only AFTER it.
     // The same typed query route retains invalidation and SQL return duties.
     return match
-      saved.capture.with_current_adoption_material_in_original_read((
+      capture.with_current_adoption_material_in_original_read((
         host,
         _material,
         operations,
@@ -309,7 +374,7 @@ fn NativeLocalEffectReviewerBinding::original_current(
             self.request,
             now,
             operations~,
-            capture=Some(saved.capture),
+            capture=Some(capture),
           ),
         )
       }) {
@@ -352,9 +417,9 @@ fn NativeLocalEffectReviewerBinding::read_current(
     !self.original_current() {
     return None
   }
-  let (context, policy) = if self.approval_scope is SavedApproval(saved) {
+  let (context, policy) = if self.approval_scope.capture() is Some(capture) {
     match
-      saved.capture.with_current_adoption_material_in_original_read((
+      capture.with_current_adoption_material_in_original_read((
         host,
         material,
         _,
@@ -363,7 +428,7 @@ fn NativeLocalEffectReviewerBinding::read_current(
           return Err(CustodyLost)
         }
         let context = match
-          saved.capture.operation_scope(
+          capture.operation_scope(
             host,
             material,
             self.installed.reviewer.principal,
@@ -408,10 +473,10 @@ fn NativeLocalEffectReviewerBinding::read_current(
   if !self.original_current() || !self.installed.current() {
     return None
   }
-  let terminal = match self.approval_scope {
-    SavedApproval(saved) =>
-      self.installed.terminal_saved_host_current(self.host, saved.capture)
-    ResidentApproval(_) => self.host.check_binding()
+  let terminal = match self.approval_scope.capture() {
+    Some(capture) =>
+      self.installed.terminal_saved_host_current(self.host, capture)
+    None => self.host.check_binding()
   }
   if terminal is Err(_) {
     return None

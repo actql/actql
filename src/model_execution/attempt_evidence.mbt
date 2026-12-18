@@ -56,24 +56,51 @@ fn start_model_attempt(
     return Err(Authorization(issue))
   }
   let authority = @publication_host.client_infer_dispatch_authority(admission)
+  seal_model_call_attempt(
+    request.slot_cid,
+    @publication_host.client_infer_dispatch_run_cid(admission),
+    @environment.model_task_identity(state.task).2,
+    request.fixed_request_cid,
+    @publication.run_evidence_value_identity(authority),
+    @environment.model_task_connector(state.task),
+  ).map(attempt => {
+    attempt,
+    call,
+    authority,
+    reservation: state.quantity_capacity.map(capacity => capacity.per_attempt),
+    input_tokens: None,
+    output_tokens: None,
+    category: "result_unknown",
+    failure: Some("result_unknown"),
+    work: 0,
+    response_cid: None,
+    output_cid: None,
+    response_issuer: None,
+    evidence: None,
+  })
+}
+
+///|
+fn seal_model_call_attempt(
+  slot_cid : String,
+  definition_cid : String,
+  task_cid : String,
+  fixed_request_cid : String,
+  authority_cid : String,
+  provider : String,
+) -> Result[@publication.RunEvidenceValue, ModelExecutionIssue] {
   try {
     let writer = @encode.writer(16384, 256, 8)
     @encode.begin_object(writer)
     for
       (name, value) in [
         ("version", "actql-model-call-attempt/0.1"),
-        ("slot_cid", request.slot_cid),
-        (
-          "run_definition_cid",
-          @publication_host.client_infer_dispatch_run_cid(admission),
-        ),
-        ("model_task_cid", @environment.model_task_identity(state.task).2),
-        ("fixed_request_cid", request.fixed_request_cid),
-        (
-          "authority_evidence_cid",
-          @publication.run_evidence_value_identity(authority),
-        ),
-        ("provider_id", @environment.model_task_connector(state.task)),
+        ("slot_cid", slot_cid),
+        ("run_definition_cid", definition_cid),
+        ("model_task_cid", task_cid),
+        ("fixed_request_cid", fixed_request_cid),
+        ("authority_evidence_cid", authority_cid),
+        ("provider_id", provider),
       ] {
       @encode.key(writer, name)
       @encode.string_value(writer, value)
@@ -82,35 +109,41 @@ fn start_model_attempt(
     // This provider has no retry path; another Run has a distinct definition.
     @encode.number_value(writer, 1)
     @encode.end_object(writer)
-    let attempt = match
-      @publication.seal_run_evidence_value(
-        "model_call_attempt",
-        @encode.finish(writer),
-        16384,
-        256,
-        8,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(InvocationEvidence(issue))
-    }
-    Ok({
-      attempt,
-      call,
-      authority,
-      reservation: state.quantity_capacity.map(capacity => capacity.per_attempt),
-      input_tokens: None,
-      output_tokens: None,
-      category: "result_unknown",
-      failure: Some("result_unknown"),
-      work: 0,
-      response_cid: None,
-      output_cid: None,
-      response_issuer: None,
-      evidence: None,
-    })
+    @publication.seal_run_evidence_value(
+      "model_call_attempt",
+      @encode.finish(writer),
+      16384,
+      256,
+      8,
+    ).map_err(issue => InvocationEvidence(issue))
   } catch {
     _ => Err(OutputIdentity)
   }
+}
+
+///|
+/// Address the original single-attempt Entry on a backend keyed by attempt
+/// CID. The reconstructed locator does not prove presence, absence, or
+/// permission to resend; those facts require the original Journal Read.
+pub fn model_recovery_attempt(
+  scope : @publication.BoundModelInvocationScope,
+  slot : Int32,
+  authority_cid : String,
+) -> Result[@publication.RunEvidenceValue, ModelExecutionIssue] {
+  let (_, definition_cid, _) = @publication.model_invocation_scope_run(scope)
+  guard @publication.valid_contract_cid(authority_cid) &&
+    @publication.model_invocation_scope_slot(scope, slot)
+    is Some((id, task, fixed)) else {
+    return Err(OutputIdentity)
+  }
+  seal_model_call_attempt(
+    id,
+    definition_cid,
+    task,
+    fixed,
+    authority_cid,
+    @publication.model_invocation_scope_boundary(scope).connection,
+  )
 }
 
 ///|

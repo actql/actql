@@ -71,7 +71,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
     Err(issue) => return Err(issue)
   }
   let (intent, occurrence) = match
-    publisher.original_pure_publication_intent(attempt, now()) {
+    publisher.original_values_publication_intent(attempt, now()) {
     Ok(value) => value
     Err(issue) => return Err(refuse(Generation(issue)))
   }
@@ -183,7 +183,81 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
 }
 
 ///|
-fn NativeLocalPublisherBinding::original_pure_publication_intent(
+/// Publish the scheduled Model's original Values result using the same
+/// prepared save and terminal acknowledgement as ordinary Local execution.
+pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  run : NativeLocalValuesRunDefinition,
+  work : NativeClientValuesWork,
+  model : NativeClientMockModelWork,
+  graphs : Array[@host.ClientInferPlanGraph],
+  result_policy_cid : String,
+  result_payload_bytes : Int64,
+  authoring : @publication.RunEvidenceValue,
+  intent : @native_publication.NativeRunPublicationIntent,
+  occurrence : @native_publication.NativeRunPublicationOccurrence,
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
+  refuse_model : (NativeClientMockModelIssue) -> E,
+  refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
+) -> Result[NativeClientSavedRunState, E] {
+  guard result_payload_bytes > 0L && result_payload_bytes <= 2147483647L else {
+    return Err(refuse(Preparation(Limits)))
+  }
+  if operation.enter_business_from_original_read() is Err(issue) {
+    return Err(refuse(BusinessEntry(issue)))
+  }
+  retain(BusinessEntered(true))
+  let observed = model
+    .finish_model_run_observation([model], graphs)
+    .map_err(refuse_model)
+    .bind(_ => {
+      work
+      .bind_model_publication(model)
+      .map_err(issue => refuse(Preparation(Invocation(issue))))
+    })
+  let returned = operation
+    .return_business_to_original_read()
+    .map(_ => retain(BusinessEntered(false)))
+    .map_err(issue => refuse(BusinessReturn(issue)))
+  let inputs = match observed.bind(value => returned.map(_ => value)) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let contexts = match
+    publisher.original_values_result_contexts(
+      run.compiled,
+      run.retention,
+      result_policy_cid,
+      inputs,
+      result_payload_bytes,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(refuse(Generation(issue)))
+  }
+  retain(ResultContexts(contexts))
+  if operation.enter_business_from_original_read() is Err(issue) {
+    return Err(refuse(BusinessEntry(issue)))
+  }
+  retain(BusinessEntered(true))
+  self.finish_original_local_values(
+    { contexts, authoring, intent, occurrence, },
+    work,
+    operation,
+    publisher,
+    reference,
+    run.compiled,
+    result_payload_bytes,
+    retain,
+    refuse,
+    model=Some(model),
+  )
+}
+
+///|
+pub fn NativeLocalPublisherBinding::original_values_publication_intent(
   self : Self,
   attempt : String,
   now : String,
@@ -221,13 +295,17 @@ fn NativeLocalJournalCapture::finish_original_pure_cancelled(
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
+  model~ : NativeClientMockModelWork? = None,
 ) -> Result[
   NativeClientSavedRunState,
   NativeLocalValuesExecutionPublicationIssue,
 ] {
   self
   .finish_cancelled_local_values_in_original_read(
-    publisher, reference, compiled,
+    publisher,
+    reference,
+    compiled,
+    model~,
   )
   .map_err(issue => CancelledTerminal(issue))
 }
@@ -242,6 +320,7 @@ fn NativeLocalJournalCapture::finish_original_pure_publication(
   terminal : NativeAtomicValuesTerminal,
   evidence_entries : Int32,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
+  model~ : NativeClientMockModelWork? = None,
 ) -> Result[
   NativeClientSavedRunState,
   NativeLocalValuesExecutionPublicationIssue,
@@ -261,7 +340,12 @@ fn NativeLocalJournalCapture::finish_original_pure_publication(
       }
     RecordedIndexOnly(_) => Err(ConfirmedIndexOnly)
     SaveCancellationConfirmed =>
-      self.finish_original_pure_cancelled(publisher, reference, compiled)
+      self.finish_original_pure_cancelled(
+        publisher,
+        reference,
+        compiled,
+        model~,
+      )
     SaveCancellationCleanupPending => Err(CancelUnconfirmed)
     SaveOutcomeUnconfirmed(issue) => Err(Commit(issue))
   }
@@ -304,7 +388,7 @@ fn prepare_original_resident_source_publication(
     return Err(SourceGeometry)
   }
   let (intent, occurrence) = match
-    publisher.original_pure_publication_intent(attempt, now()) {
+    publisher.original_values_publication_intent(attempt, now()) {
     Ok(value) => value
     Err(issue) => return Err(Generation(issue))
   }
@@ -677,4 +761,86 @@ fn NativeClientRelationFileWork::prepare_original_local_file_publication(
     }
     Err(issue) => Err(SourceSave(Prepare(issue)))
   }
+}
+
+///|
+priv struct NativeLocalValuesPublicationAttempt {
+  contexts : Array[@native_publication.NativeCapturedResultPublicationContext]
+  authoring : @publication.RunEvidenceValue
+  intent : @native_publication.NativeRunPublicationIntent
+  occurrence : @native_publication.NativeRunPublicationOccurrence
+}
+
+///|
+fn[E] NativeLocalJournalCapture::finish_original_local_values(
+  self : Self,
+  staged : NativeLocalValuesPublicationAttempt,
+  work : NativeClientValuesWork,
+  operation : NativeLocalStoreOperation,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  compiled : @host.ClientCompiledRun,
+  result_payload_bytes : Int64,
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
+  refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
+  model~ : NativeClientMockModelWork? = None,
+) -> Result[NativeClientSavedRunState, E] {
+  let return_original_read = () => {
+    operation
+    .return_business_to_original_read()
+    .map(_ => retain(BusinessEntered(false)))
+    .map_err(issue => refuse(BusinessReturn(issue)))
+  }
+  let (pending, terminal, evidence_entries) = match
+    work.prepare_original_values_publication(
+      publisher,
+      reference,
+      staged.contexts,
+      staged.authoring,
+      staged.intent,
+      staged.occurrence,
+      result_payload_bytes.to_int(),
+      model_leader=model,
+      retain_service=Some(service => retain(RetainedService(service))),
+    ) {
+    Ok(value) => value
+    Err(issue) if issue.save_was_cancelled() =>
+      return return_original_read().bind(_ => {
+        self
+        .finish_original_pure_cancelled(publisher, reference, compiled, model~)
+        .map_err(refuse)
+      })
+    Err(issue) => return Err(refuse(Preparation(issue)))
+  }
+  retain(PreparedSave(pending))
+  if return_original_read() is Err(issue) {
+    return Err(issue)
+  }
+  self
+  .finish_original_pure_publication(
+    publisher,
+    reference,
+    compiled,
+    pending,
+    terminal,
+    evidence_entries,
+    retain,
+    model~,
+  )
+  .map_err(refuse)
+}
+
+///|
+fn NativeLocalPublisherBinding::original_pure_publication_intent(
+  self : Self,
+  attempt : String,
+  now : String,
+) -> Result[
+  (
+    @native_publication.NativeRunPublicationIntent,
+    @native_publication.NativeRunPublicationOccurrence,
+  ),
+  NativeLocalPublisherBindingIssue,
+] {
+  self.original_values_publication_intent(attempt, now)
 }

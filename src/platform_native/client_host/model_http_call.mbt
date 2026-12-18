@@ -40,7 +40,6 @@ struct NativeClientModelHttpCall {
   mut response : @http.NativeHttpResponse?
   mut raw : @model.ModelRawCaptureSave?
   mut raw_store : NativeClientModelRawCapture?
-  mut decode_attempted : Bool
   mut outcome : @model.ModelPhysicalCallPoll?
 }
 
@@ -54,9 +53,10 @@ struct NativeModelHttpInstallation {
   provider : @model.AdmittedStructuredModelProvider
   response : @environment.ModelResponseProfile
   profile : @environment.ModelResponseProfileInstallation
-  post_headers : @http.ProjectedJsonPostHeaders
-  credential : @filesystem.PrivateFileProjection
+  post_headers : @http.ProjectedJsonPostHeaders?
+  credential : @filesystem.PrivateFileProjection?
   run_policy : NativeModelHttpRunPolicy
+  cooperative : (NativeModelCooperativeHttp, NativeModelHttpConfiguration)?
 }
 
 ///|
@@ -83,6 +83,34 @@ pub fn NativeModelHttpExecution::execution_contract(
   self : Self,
 ) -> @environment.ModelExecutionContract {
   self.contract
+}
+
+///|
+/// Borrow the Provider binding of the same adopted configuration. A resumed
+/// claim can compare it before choosing whether any transport is needed.
+fn NativeModelHttpExecution::resume_provider_original(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  graph : @host.ClientInferPlanGraph,
+) -> Result[@publication.RunEvidenceValue, NativeClientModelHttpIssue] {
+  guard physical_equal(self.configuration.capture, capture) &&
+    physical_equal(self.occurrence, graph.occurrence) &&
+    physical_equal(
+      self.contract,
+      @host.client_infer_plan_graph_execution_contract(graph),
+    ) else {
+    return Err(ForeignOriginal)
+  }
+  capture
+  .with_current_adoption_material_in_original_read((host, _, _) => {
+    guard physical_equal(host.session.settings, self.configuration.settings) else {
+      return Err(CustodyLost)
+    }
+    Ok(
+      @host.client_model_provider_defaults_binding(self.configuration.defaults),
+    )
+  })
+  .map_err(issue => Original(issue))
 }
 
 ///|
@@ -153,6 +181,7 @@ pub fn NativeModelHttpConfiguration::matches_project_task(
 fn NativeLocalJournalCapture::require_model_http_runtime_in_original_read(
   self : NativeLocalJournalCapture,
   runtime : NativeLocalPackagedRuntime,
+  transport~ : Bool = true,
 ) -> Result[Unit, NativeClientModelHttpIssue] {
   if self.check_original_read_lifetime() is Err(issue) {
     return Err(Original(issue))
@@ -167,7 +196,7 @@ fn NativeLocalJournalCapture::require_model_http_runtime_in_original_read(
     !runtime.closed else {
     return Err(ForeignOriginal)
   }
-  if runtime.command_model_http_member is None {
+  if transport && runtime.command_model_http_member is None {
     return Err(Library(Unavailable))
   }
   Ok(())
@@ -496,6 +525,7 @@ pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(
   occurrence : @host.ClientInferOccurrence,
   limits : @environment.ModelTaskLimits,
   original~ : NativeModelHttpExecution? = None,
+  saved~ : @environment.ModelExecutionContract? = None,
 ) -> Result[NativeModelHttpExecution, NativeClientModelHttpIssue] {
   guard physical_equal(configuration.capture, self) &&
     @host.client_infer_occurrence_model_task_cid(occurrence) ==
@@ -542,7 +572,11 @@ pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(
       if self.check_original_read_lifetime() is Err(issue) {
         return Err(issue)
       }
-      return Ok(Ok({ ..original, occurrence, }))
+      return Ok(
+        @host.client_model_recovery_execution_contract(original.contract, saved)
+        .map_err(issue => NativeClientModelHttpIssue::Execution(issue))
+        .map(contract => { ..original, occurrence, contract, }),
+      )
     }
     guard configuration.settings.files
       .iter()
@@ -603,6 +637,12 @@ pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(
       )
       .map_err(issue => NativeClientModelHttpIssue::Execution(issue))
       .bind(contract => {
+        @host.client_model_recovery_execution_contract(contract, saved).map_err(issue => {
+            NativeClientModelHttpIssue::Execution(issue)
+          },
+        )
+      })
+      .bind(contract => {
         @environment.read_single_attempt_model_dependencies(
           contract,
           Some(@utf8.encode(prompt)),
@@ -623,6 +663,26 @@ pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(
   })
   .map_err(issue => NativeClientModelHttpIssue::Original(issue))
   .bind(value => value)
+}
+
+///|
+/// Select exactly one adopted configuration for the original occurrence.
+pub fn select_native_model_http_configuration(
+  occurrence : @host.ClientInferOccurrence,
+  configurations : Array[NativeModelHttpConfiguration],
+) -> Int32? {
+  guard @host.client_infer_occurrence_model_task_cid(occurrence)
+    is Some(task_cid) else {
+    return None
+  }
+  let mut selected = None
+  for index, candidate in configurations {
+    if candidate.task_cid() == task_cid {
+      guard selected is None else { return None }
+      selected = Some(index)
+    }
+  }
+  selected
 }
 
 ///|
@@ -658,6 +718,39 @@ fn native_model_http_installation_profile(
 }
 
 ///|
+fn NativeLocalHostConnection::check_saved_model_installation_original_locked(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  configuration : NativeLocalSelectedFile,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard capture.opening is JournalAcquired(host) &&
+    physical_equal(host, self) &&
+    physical_equal(operations.reads.database, self.database) else {
+    return Err(CustodyLost)
+  }
+  // The custody inventory authenticates the selected settings rows under
+  // this same transaction. A replay needs its original record, not a new
+  // private file projection or any operation on that file.
+  self
+  .installation_custody(capture=Some(capture), operations~)
+  .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
+  .bind(_ => {
+    guard read_client_journal_value(
+        self.database,
+        "client_local_installation_originals",
+        configuration.name,
+        Some(operations.reads),
+      )
+      is Ok(row) &&
+      row.revision == 0L else {
+      return Err(CustodyLost)
+    }
+    Ok(())
+  })
+}
+
+///|
 /// Join the exact admitted configuration and checked execution to the
 /// command's Runtime. Load the selected library only after successful Model
 /// admission and restore its original private file projection without opening
@@ -670,14 +763,59 @@ pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read
   limits : @environment.Limits,
   diagnostic_ceiling : Int32,
 ) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue] {
+  guard diagnostic_ceiling > 0 else { return Err(ForeignOriginal) }
+  self.admit_model_http_original_in_original_read(
+    runtime,
+    prepared,
+    occurrence,
+    limits,
+    Some(diagnostic_ceiling),
+    None,
+  )
+}
+
+///|
+/// Admit the same Provider and codec to read retained Model evidence. This
+/// admission cannot open a transport or record a fresh Model Entry.
+pub fn NativeLocalJournalCapture::admit_saved_model_http_installation_in_original_read(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+  prepared : NativeModelHttpExecution,
+  occurrence : @host.ClientInferOccurrence,
+  limits : @environment.Limits,
+  cooperative~ : NativeModelCooperativeHttp? = None,
+) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue] {
+  self.admit_model_http_original_in_original_read(
+    runtime,
+    prepared,
+    occurrence,
+    limits,
+    None,
+    cooperative,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::admit_model_http_original_in_original_read(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+  prepared : NativeModelHttpExecution,
+  occurrence : @host.ClientInferOccurrence,
+  limits : @environment.Limits,
+  diagnostic_ceiling : Int32?,
+  cooperative : NativeModelCooperativeHttp?,
+) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue] {
   let configuration = prepared.configuration
   let execution = prepared.contract
   if !physical_equal(configuration.capture, self) ||
-    !physical_equal(prepared.occurrence, occurrence) ||
-    diagnostic_ceiling <= 0 {
+    !physical_equal(prepared.occurrence, occurrence) {
     return Err(ForeignOriginal)
   }
-  if self.require_model_http_runtime_in_original_read(runtime) is Err(issue) {
+  if self.require_model_http_runtime_in_original_read(
+      runtime,
+      transport=diagnostic_ceiling is Some(_),
+    )
+    is Err(issue) {
     return Err(issue)
   }
   guard runtime.selection is Some((_, _, _, manifest_sha256)) else {
@@ -735,30 +873,18 @@ pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read
       resolved.endpoint,
       mode,
     )
-    guard @environment.check_model_response_profile_binding(
-        response,
-        task,
-        profile,
-        None,
-      )
-      is Ok(_) &&
-      @model.install_async_model_provider(connection) is Ok(implementation) &&
-      @model.register_structured_model_capability(
-        implementation, binding, wire, resolved, response, true, true,
-      )
-      is Ok(capability) &&
-      @model.admit_structured_model_provider(
-        capability,
+    guard @model.install_async_model_provider(connection) is Ok(implementation) &&
+      @model.admit_original_model_http_provider(
+        implementation,
+        binding,
+        wire,
         resolved,
+        response,
         execution,
         prepared.dependencies,
         profile,
-        (_, prompt) => {
-          @environment.model_openai_chat_instructions(prompt) is Some(_)
-        },
       )
-      is Ok(provider) &&
-      @model.model_http_chat_installation_matches(provider, profile) &&
+      is Some(provider) &&
       @model.model_http_original_credential_reference(provider, wire)
       is Some(reference) &&
       reference == "file:" + selected.credential_file else {
@@ -777,15 +903,35 @@ pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read
     host.journal
     .transaction_with_reads(
       () => {
-        host.installation_original_locked(
-          configuration.setting,
-          configuration.provider_file,
-          selected,
-          false,
-          () => self.check_original_read_lifetime().map_err(_ => CustodyLost),
-          capture=Some(self),
-          operations~,
-        )
+        let current = () => {
+          self
+          .check_original_read_lifetime()
+          .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
+        }
+        if diagnostic_ceiling is Some(_) {
+          host
+          .installation_original_locked(
+            configuration.setting,
+            configuration.provider_file,
+            selected,
+            false,
+            current,
+            capture=Some(self),
+            operations~,
+          )
+          .map(credential => Some(credential))
+        } else {
+          current()
+          .bind(_ => {
+            host.check_saved_model_installation_original_locked(
+              self,
+              configuration.setting,
+              operations,
+            )
+          })
+          .bind(_ => current())
+          .map(_ => None)
+        }
       },
       reads=Some(operations.reads),
     )
@@ -803,6 +949,7 @@ pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read
         post_headers: native_model_http_post_headers(mode),
         credential,
         run_policy,
+        cooperative: cooperative.map(port => (port, configuration)),
       })
     })
   })
@@ -811,6 +958,9 @@ pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read
     result.map_err(issue => NativeClientModelHttpIssue::Egress(issue))
   })
   .bind(installation => {
+    guard diagnostic_ceiling is Some(diagnostic_ceiling) else {
+      return Ok(installation)
+    }
     // The journal's same Read is still entered. The Runtime borrows this
     // frame, owns the first load result and keeps partial loads for close.
     runtime
@@ -822,6 +972,40 @@ pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read
       .map(_ => installation)
     })
   })
+}
+
+///|
+fn NativeLocalJournalCapture::restore_cooperative_model_credential(
+  self : Self,
+  configuration : NativeModelHttpConfiguration,
+) -> Result[@filesystem.PrivateFileProjection, NativeClientModelHttpIssue] {
+  guard physical_equal(configuration.capture, self) else {
+    return Err(ForeignOriginal)
+  }
+  self
+  .with_current_adoption_material_in_original_read((host, _, operations) => {
+    host.journal
+    .transaction_with_reads(
+      () => {
+        host.installation_original_locked(
+          configuration.setting,
+          configuration.provider_file,
+          configuration.selected,
+          false,
+          () => {
+            self
+            .check_original_read_lifetime()
+            .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
+          },
+          capture=Some(self),
+          operations~,
+        )
+      },
+      reads=Some(operations.reads),
+    )
+    .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+  })
+  .map_err(issue => Original(issue))
 }
 
 ///|
@@ -851,7 +1035,7 @@ struct NativeClientModelHttpPlan {
   original : @model.PreparedModelHttpChatRequest
   installation : NativeModelHttpInstallation
   mut attempted : Bool
-  mut call : NativeClientModelHttpCall?
+  mut start : ((@model.ModelCallEntry) -> @model.ModelPhysicalCall?)?
 }
 
 ///|
@@ -880,17 +1064,17 @@ fn prepare_native_model_http_plan(
     original: prepared,
     installation,
     attempted: false,
-    call: None,
+    start: None,
   }
   @model.prepared_model_http_chat_plan(
     prepared,
     installation.profile,
     quantities,
     entry => {
-      guard handoff.call is Some(call) else { return None }
-      let started = call.start_for_entry(entry)
+      guard handoff.start is Some(start) else { return None }
+      let started = start(entry)
       if started is Some(_) {
-        handoff.call = None
+        handoff.start = None
       }
       started
     },
@@ -968,6 +1152,10 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(
   guard physical_equal(installation.capture, self) && !handoff.attempted else {
     return Err(ForeignOriginal)
   }
+  guard installation.credential is Some(credential) &&
+    installation.post_headers is Some(post_headers) else {
+    return Err(Library(Unavailable))
+  }
   let loaded = match
     self.require_loaded_model_http_in_original_read(installation.runtime) {
     Ok(value) => value
@@ -1021,8 +1209,8 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(
       prepared: handoff.original,
       raw_registration,
       endpoint,
-      post_headers: installation.post_headers,
-      credential: installation.credential,
+      post_headers,
+      credential,
       expires_at,
       wire,
       original: None,
@@ -1038,7 +1226,6 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(
       response: None,
       raw: None,
       raw_store: None,
-      decode_attempted: false,
       outcome: None,
     }
     loaded.calls = Some(call)
@@ -1049,7 +1236,7 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(
       ) {
       Ok(client) => {
         call.client = Some(client)
-        handoff.call = Some(call)
+        handoff.start = Some(entry => call.start_for_entry(entry))
         Ok(call)
       }
       Err(@http.RefusedBeforeAcquisition(issue)) => Err(Http(issue))
@@ -1126,34 +1313,34 @@ fn NativeClientModelHttpCall::start_for_entry(
 ///|
 fn prepare_native_model_http_post_headers(
   mode : @model.PortableGenerationHttp,
-) -> @http.ProjectedJsonPostHeaders {
+) -> @http.ProjectedJsonPostHeaders? {
   let headers = mode.headers()
   @http.projected_json_post_headers(
     headers.credential_name(),
     headers.credential_prefix(),
     headers.provider_header(),
-  ).unwrap()
+  )
 }
 
 ///|
-let native_model_http_chat_post_headers : @http.ProjectedJsonPostHeaders = prepare_native_model_http_post_headers(
+let native_model_http_chat_post_headers : @http.ProjectedJsonPostHeaders? = prepare_native_model_http_post_headers(
   @model.ChatCompletions,
 )
 
 ///|
-let native_model_http_anthropic_post_headers : @http.ProjectedJsonPostHeaders = prepare_native_model_http_post_headers(
+let native_model_http_anthropic_post_headers : @http.ProjectedJsonPostHeaders? = prepare_native_model_http_post_headers(
   @model.AnthropicMessages,
 )
 
 ///|
-let native_model_http_gemini_post_headers : @http.ProjectedJsonPostHeaders = prepare_native_model_http_post_headers(
+let native_model_http_gemini_post_headers : @http.ProjectedJsonPostHeaders? = prepare_native_model_http_post_headers(
   @model.GeminiGenerateContent,
 )
 
 ///|
 fn native_model_http_post_headers(
   mode : @model.PortableGenerationHttp,
-) -> @http.ProjectedJsonPostHeaders {
+) -> @http.ProjectedJsonPostHeaders? {
   match mode {
     @model.ChatCompletions => native_model_http_chat_post_headers
     @model.AnthropicMessages => native_model_http_anthropic_post_headers
@@ -1167,7 +1354,7 @@ fn NativeClientModelHttpCall::start_in_original_read(
   call : @model.ModelPhysicalCall,
   client : @http.Client,
 ) -> Result[Unit, NativeClientModelHttpIssue] {
-  @model.check_prepared_model_http_chat_dispatch_current(
+  @model.begin_prepared_model_http_chat_dispatch(
     call,
     self.prepared,
     self.raw_registration,
@@ -1460,6 +1647,7 @@ fn NativeClientModelHttpCall::prepare_raw_save_in_original_read(
     !self.advancing &&
     self.client is None &&
     self.raw is None &&
+    self.raw_store is None &&
     self.original is Some(call) &&
     self.response is Some(response) &&
     self.outcome is None else {
@@ -1492,7 +1680,8 @@ fn NativeClientModelHttpCall::prepare_raw_save_in_original_read(
     store,
     raw,
     response.body,
-    self,
+    call,
+    child => self.raw_store = Some(child),
   )
   .map_err(issue => RawStore(issue))
 }
@@ -1506,11 +1695,10 @@ fn NativeClientModelHttpCall::adopt_saved_chat(
 ) -> Result[Unit, NativeClientModelHttpIssue] {
   guard !self.cancelled &&
     !self.advancing &&
-    !self.decode_attempted &&
     self.client is None &&
     self.original is Some(_) &&
     self.raw is Some(raw) &&
-    self.response is Some(response) &&
+    self.response is Some(_) &&
     self.outcome is None &&
     saved.phase is ReceiptReady &&
     physical_equal(saved.capture, self.capture) &&
@@ -1521,75 +1709,16 @@ fn NativeClientModelHttpCall::adopt_saved_chat(
   defer {
     self.advancing = false
   }
-  let units = response.body.length().to_int64()
-  // The pinned decoder fills one UInt16 array then presents its backing as a
-  // String. Also reserve the measured poll and the Raw fact/binding views
-  // that coexist when Core accepts the original Store receipt.
-  guard @resources.managed_text_reference_placement(units) is Some(text) &&
-    @execution.preparation_representation_cost({
-      record_headers: 9L,
-      // The exact Chat carrier retains one authenticated failure observation.
-      reference_slots: 21L,
-      scalar_words: 8L,
-      owned_utf16_units: units + 1L,
-      owned_wire_bytes: 0L,
-    })
-    is Some(decoded) else {
-    return Err(Original(ConfigurationLimit))
+  match
+    saved.decode_saved_chat(self.transfer_sizes[0], self.transfer_sizes[1], () => {
+      !self.cancelled
+    }) {
+    Ok(outcome) => self.outcome = Some(outcome)
+    Err(issue) => return Err(issue)
   }
-  self.decode_attempted = true
-  if self.capture.fund_model_http_material_in_original_read(
-      decoded,
-      Int64::max(text, @resources.managed_byte_buffer_placement(40L)),
-    )
-    is Err(issue) {
-    return Err(issue)
-  }
-  let receipt = match saved.acknowledge_saved() {
-    Ok(value) => value
-    Err(issue) => return Err(RawStore(issue))
-  }
-  if self.cancelled {
-    return Err(ForeignOriginal)
-  }
-  if self.capture.check_original_read_lifetime() is Err(issue) {
-    return Err(Original(issue))
-  }
-  let body = @utf8.decode(response.body, ignore_bom=true) catch {
-    _ => {
-      // The original Raw was confirmed even when the provider used
-      // non-UTF8. An observed complete HTTP reply still has a known outcome.
-      let failure = @model.model_http_rejected_response_failure(response.status)
-      self.outcome = Some(
-        @model.PhysicalMeasuredHttp(
-          receipt,
-          self.transfer_sizes[0],
-          self.transfer_sizes[1],
-          @model.PhysicalRejected(failure, {
-            input_tokens: None,
-            output_tokens: None,
-          }),
-        ),
-      )
-      self.response = None
-      self.raw = None
-      return Ok(())
-    }
-  }
-  @model.model_saved_raw_chat_response(receipt, body, None)
-  .map(value => {
-    self.outcome = Some(
-      @model.PhysicalMeasuredHttp(
-        receipt,
-        self.transfer_sizes[0],
-        self.transfer_sizes[1],
-        @model.PhysicalChatResponse(value),
-      ),
-    )
-    // The Store owns the confirmed bytes. The checked response now owns its
-    // separate decoded text and exact receipt.
-    self.response = None
-    self.raw = None
-  })
-  .map_err(issue => Raw(issue))
+  // The Store owns the confirmed bytes. The classified response uses the
+  // same receipt, including when its bytes could not be decoded.
+  self.response = None
+  self.raw = None
+  Ok(())
 }

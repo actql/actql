@@ -58,6 +58,19 @@ fn local_initial_resolution_result_locked(
   if !host.journal.transaction_active || host.journal.fenced {
     return Err(Fenced)
   }
+  read_local_signing_result_in_original_snapshot(
+    host, original, signing_use, reads,
+  )
+}
+
+///|
+// The caller already owns the same physical Journal snapshot.
+fn read_local_signing_result_in_original_snapshot(
+  host : NativeLocalHostConnection,
+  original : NativeLocalGrantOriginal,
+  signing_use : @credential.LocalSigningCredentialUse,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[(String, String?), NativeClientRunJournalIssue] {
   let row = match
     read_client_journal_value(
       host.database,
@@ -125,6 +138,18 @@ fn local_initial_resolution_result_locked(
       Some(wire)
     }
   }
+  if local_host_preparation_kind(original)
+    is Some(RegisteredModelHostPreparation) {
+    guard candidate is Some(wire) &&
+      original.grant is SigningGrant(grant) &&
+      @checkpoint.verified_resolution_attestation_preimage(
+        wire,
+        native_checkpoint_limits(),
+      ) ==
+      Ok(@credential.local_signing_credential_grant_scope(grant).preimage) else {
+      return Err(CustodyLost)
+    }
+  }
   Ok((fields[4], candidate))
 }
 
@@ -139,6 +164,7 @@ fn store_local_initial_resolution_signature_locked(
   signature : String,
   prepared~ : @checkpoint.PreparedResolutionProof? = None,
   approval~ : @checkpoint.PreparedEffectApprovalProof? = None,
+  model_approval~ : @checkpoint.PreparedModelApprovalProof? = None,
   attested~ : @checkpoint.AdmittedResolution? = None,
   attested_limits~ : @checkpoint.WireLimits = native_checkpoint_limits(),
   capture~ : NativeLocalJournalCapture? = None,
@@ -204,7 +230,8 @@ fn store_local_initial_resolution_signature_locked(
     Some(admitted) => {
       if prepared is Some(_) ||
         approval is Some(_) ||
-        original.initial_issue is None ||
+        model_approval is Some(_) ||
+        local_host_preparation_kind(original) is None ||
         scope.purpose != @credential.HostAttestation ||
         scope.preimage != admitted.attestation_preimage ||
         scope.checkpoint_cid != admitted.checkpoint_cid {
@@ -230,6 +257,38 @@ fn store_local_initial_resolution_signature_locked(
         Err(_) => return Err(Encoding)
       }
       Some(@utf8.encode(verified.wire))
+    }
+  }
+  let candidate = match model_approval {
+    None => candidate
+    Some(proof) => {
+      let (prepared_invocation_cid, model_invocation_scope_cid) = proof.signing_target()
+      if candidate is Some(_) ||
+        scope.purpose != @credential.ReviewerProof ||
+        scope.checkpoint_kind != @checkpoint.ModelInvocation ||
+        scope.checkpoint_cid != proof.checkpoint().checkpoint_cid ||
+        scope.preimage != proof.preimage() ||
+        scope.subject !=
+        @credential.ModelApprovalSigningSubject(
+          prepared_invocation_cid~,
+          model_invocation_scope_cid~,
+        ) {
+        return Err(ChangedIntent)
+      }
+      let wire = match
+        @checkpoint.seal_prepared_model_approval_proof(
+          proof,
+          scope.key_id,
+          signature,
+        ) {
+        Ok((value, _)) => value
+        Err(_) => return Err(Encoding)
+      }
+      let bytes = @utf8.encode(wire)
+      if bytes.length() > native_checkpoint_limits().max_wire_bytes {
+        return Err(CapacityExceeded)
+      }
+      Some(bytes)
     }
   }
   let candidate_cid = match candidate {

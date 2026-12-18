@@ -1,4 +1,20 @@
 ///|
+/// Intake limits for the original Local Project's Model declarations. These
+/// bounds cover document reading and parsing before provider admission.
+pub fn client_local_model_task_limits() -> @environment.ModelTaskLimits {
+  {
+    bodies: {
+      max_bytes: 65536,
+      max_nodes: 4096,
+      max_depth: 16,
+      max_members: 4096,
+    },
+    contracts: { max_nodes: 4096, max_depth: 16, max_text_bytes: 65536, },
+    max_work: 1000000,
+  }
+}
+
+///|
 /// Original project/Task DATA correspondence. Provider installation/currentness
 /// and physical policy/funding remain with their existing Owners.
 struct ClientProjectModelTaskSelection {

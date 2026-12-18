@@ -120,7 +120,7 @@ fn LocalCommandPreparationOriginal::reconcile_saved_file_by_ref(
   }
   let settings = configuration.settings
   let selected = local_host_result(
-    capture.lookup_effect_checkpoint_for_run_in_original_read(
+    capture.lookup_resuming_checkpoint_for_run_in_original_read(
       settings.principal,
       settings.connection,
       scope,
@@ -128,6 +128,9 @@ fn LocalCommandPreparationOriginal::reconcile_saved_file_by_ref(
       @env.now().to_double(),
     ),
   )
+  guard selected.checkpoint_kind() == @checkpoint.EffectSet else {
+    stop(local_host_issue(Journal(ForeignRun)))
+  }
   self.restore_checkpoint_review(
     capture,
     configuration,

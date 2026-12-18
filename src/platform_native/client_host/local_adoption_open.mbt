@@ -11,6 +11,7 @@ fn begin_native_local_host_adoption_original(
   configuration_files~ : Array[String] = [],
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
   effect_http~ : NativeLocalHttpEffectFiles? = None,
+  model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
   managed_root_path~ : String? = None,
   existing_only~ : Bool = false,
   custody~ : NativeLocalAdoptionOpenFailure? = None,
@@ -186,6 +187,7 @@ fn begin_native_local_host_adoption_original(
       operator_host~,
       model_configurations~,
       effect_http~,
+      model_authorization~,
       construction~,
     )
   }

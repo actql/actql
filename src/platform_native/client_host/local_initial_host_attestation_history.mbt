@@ -21,7 +21,7 @@ fn local_initial_signing_original_history_locked(
   )
   if @credential.local_signing_credential_grant_scope(grant).purpose ==
     @credential.HostAttestation {
-    if original.initial_issue is None {
+    if local_host_preparation_kind(original) is None {
       return Err(@credential_resource.InvalidConfiguration)
     }
     @credential_resource.prepare_native_local_initial_host_signing_history_candidate(

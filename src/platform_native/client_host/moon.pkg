@@ -14,6 +14,7 @@ import {
   "actql/actql/connectors/mock/model" @mock_model,
   "actql/actql/connectors/mock/review" @mock_review,
   "actql/actql/connector_sdk" @connector,
+  "actql/actql/connector_io",
   "actql/actql/client_source_publication" @source_publication,
   "actql/actql/client_row_source_host" @rows,
   "actql/actql/execution_query",

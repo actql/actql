@@ -1,0 +1,395 @@
+///|
+// This owns only the loan and cleanup for the same SDK connection. The
+// registered Host owns authority, signatures, and the answer Write.
+priv struct InstalledLocalCheckpointAnswerWork {
+  connection : @host.ClientLocalConnectionLease
+  publication_store : InstalledLocalStoreAccess
+}
+
+///|
+/// The exact original target may enter the Model driver only after the
+/// answer ACK and after its Store and Journal Read have been returned.
+priv struct InstalledLocalCheckpointAnswer {
+  wire : String
+  target : @installed_host.NativeLocalCheckpointSelection?
+}
+
+///|
+// The existing SDK envelope passes the original signed bytes unchanged.
+pub(all) struct InstalledLocalSignedCheckpointItem {
+  checkpointCid : String
+  resolutionWire : String
+  approvalEvidenceWire : String
+}
+
+///|
+// The SDK admits the bounded batch before invoking the bridge. The entire
+// batch returns its Journal and Store loans before Work may take ownership.
+fn resolve_installed_local_model_checkpoint_batch(
+  lease : InstalledLocalSdkLease,
+  items : FixedArray[InstalledLocalSignedCheckpointItem],
+  now : () -> Double,
+  enter_work : (Array[@installed_host.NativeLocalCheckpointSelection]) -> Result[
+    Unit,
+    InstalledLocalRuntimeIssue,
+  ],
+) -> Result[String, String] {
+  run_checkpoint_answer_batch(
+    items,
+    item => {
+      client_resolve_installed_local_model_checkpoint(
+        lease,
+        item.checkpointCid,
+        item.resolutionWire,
+        item.approvalEvidenceWire,
+        now(),
+      ).map(answer => (answer.wire, answer.target))
+    },
+    enter_work,
+  )
+  .map(installed_checkpoint_resolution_batch_wire)
+  .map_err(installed_checkpoint_resolution_failure_code)
+}
+
+///|
+// The SDK attaches the original signed items to ResolutionUnknown.
+fn installed_checkpoint_resolution_failure_code(
+  issue : InstalledLocalRuntimeIssue,
+) -> String {
+  if issue is CheckpointAnswerUnconfirmed(_) {
+    "ClientTransportUnknown"
+  } else {
+    "ClientHostFailure"
+  }
+}
+
+///|
+// Each item is already a JSON object emitted by the original Host.
+fn installed_checkpoint_resolution_batch_wire(
+  replies : Array[String],
+) -> String {
+  "{\"results\":[" + replies.join(",") + "]}"
+}
+
+///|
+fn[Item, Target] run_checkpoint_answer_batch(
+  items : FixedArray[Item],
+  answer_and_return : (Item) -> Result[
+    (String, Target?),
+    InstalledLocalRuntimeIssue,
+  ],
+  enter_work : (Array[Target]) -> Result[Unit, InstalledLocalRuntimeIssue],
+) -> Result[Array[String], InstalledLocalRuntimeIssue] {
+  let replies = Array(capacity=items.length())
+  let targets = Array(capacity=items.length())
+  for item in items {
+    let (wire, target) = match answer_and_return(item) {
+      Ok(value) => value
+      Err(issue) =>
+        return Err(
+          installed_checkpoint_answer_failure(issue, !replies.is_empty()),
+        )
+    }
+    replies.push(wire)
+    if target is Some(target) {
+      targets.push(target)
+    }
+  }
+  if !targets.is_empty() {
+    // Hand off the whole ordered set once, with no wait for physical Work.
+    // Refusal cannot change the replies already acknowledged by the Journal.
+    enter_work(targets) |> ignore
+  }
+  Ok(replies)
+}
+
+///|
+fn installed_checkpoint_answer_failure(
+  issue : InstalledLocalRuntimeIssue,
+  may_have_answered : Bool,
+) -> InstalledLocalRuntimeIssue {
+  if issue is CheckpointAnswerUnconfirmed(_) {
+    issue
+  } else if may_have_answered {
+    CheckpointAnswerUnconfirmed(issue)
+  } else {
+    issue
+  }
+}
+
+///|
+fn InstalledLocalRuntime::close_checkpoint_answer(
+  self : Self,
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  match self.checkpoint_answer {
+    None => Ok(())
+    Some(work) =>
+      work.publication_store
+      .close()
+      .map_err(issue => Submission(issue))
+      .map(_ => self.checkpoint_answer = None)
+  }
+}
+
+///|
+fn client_resolve_installed_local_model_checkpoint(
+  lease : InstalledLocalSdkLease,
+  checkpoint_cid : String,
+  resolution_wire : String,
+  approval_wire : String,
+  now : Double,
+) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] {
+  let approval = if approval_wire.is_empty() {
+    None
+  } else {
+    Some(approval_wire)
+  }
+  let may_have_answered = Ref(false)
+  with_installed_local_checkpoint_work(lease, (original, work, journal, runtime) => {
+    resolve_installed_local_model_checkpoint_in_original_read(
+      original, work, journal, runtime, checkpoint_cid, resolution_wire, approval,
+      now, may_have_answered,
+    )
+  }).map_err(issue => {
+    installed_checkpoint_answer_failure(issue, may_have_answered.val)
+  })
+}
+
+///|
+#export_name("clientLookupInstalledLocalCheckpoint")
+pub fn client_lookup_installed_local_checkpoint(
+  lease : InstalledLocalSdkLease,
+  checkpoint_id : String,
+  now : Double,
+) -> Result[String, InstalledLocalRuntimeIssue] {
+  with_installed_local_checkpoint_work(lease, (original, work, journal, runtime) => {
+    let policy = match journal.bind_adopted_sdk_run_policy_in_original_read() {
+      Ok(value) => value
+      Err(issue) => return Err(Adoption(issue))
+    }
+    guard policy.sdk_publication_store() is Some(installation) else {
+      return Err(Adoption(CustodyLost))
+    }
+    let (principal, connection) = policy.subjects()
+    work.with_store(original, runtime, journal, installation, store => {
+      journal
+      .lookup_pending_checkpoint_summary_in_original_read(
+        principal,
+        connection,
+        installation.namespace_id,
+        checkpoint_id,
+        store,
+        now,
+      )
+      .map_err(issue => Adoption(issue))
+    })
+  })
+}
+
+///|
+fn[T] with_installed_local_checkpoint_work(
+  lease : InstalledLocalSdkLease,
+  perform : (
+    InstalledLocalRuntime,
+    InstalledLocalCheckpointAnswerWork,
+    @installed_host.NativeLocalJournalCapture,
+    @installed_host.NativeLocalPackagedRuntime,
+  ) -> Result[T, InstalledLocalRuntimeIssue],
+) -> Result[T, InstalledLocalRuntimeIssue] {
+  let original = lease.original
+  guard lease.connection.is_open() &&
+    original.journal is Some(journal) &&
+    original.runtime is Some(runtime) &&
+    original.submission is None &&
+    original.saved_read is None &&
+    original.checkpoint_answer is None else {
+    return Err(Adoption(OriginalResourceScopePending))
+  }
+  let work = {
+    connection: lease.connection,
+    publication_store: local_store_access(),
+  }
+  original.checkpoint_answer = Some(work)
+  let reply = journal
+    .with_original_read(_ => perform(original, work, journal, runtime))
+    .map_err(issue => Adoption(issue))
+    .bind(value => value)
+  let returned = original.close_checkpoint_answer()
+  match reply {
+    Err(issue) => Err(issue)
+    Ok(value) => returned.map(_ => value)
+  }
+}
+
+///|
+fn resolve_installed_local_model_checkpoint_in_original_read(
+  original : InstalledLocalRuntime,
+  work : InstalledLocalCheckpointAnswerWork,
+  journal : @installed_host.NativeLocalJournalCapture,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  checkpoint_cid : String,
+  resolution_wire : String,
+  approval_wire : String?,
+  now : Double,
+  may_have_answered : Ref[Bool],
+) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] {
+  let policy = match journal.bind_adopted_sdk_run_policy_in_original_read() {
+    Ok(value) => value
+    Err(issue) => return Err(Adoption(issue))
+  }
+  let (principal, connection) = policy.subjects()
+  guard policy.sdk_publication_store() is Some(installation) else {
+    return Err(Adoption(CustodyLost))
+  }
+  let authorization = match
+    journal.adopted_sdk_model_authorization_in_original_read() {
+    Ok(Some((settings, authorization))) if settings.principal == principal &&
+      settings.connection == connection => authorization
+    Ok(_) => return Err(Adoption(CustodyLost))
+    Err(issue) => return Err(Adoption(issue))
+  }
+  answer_selected_model_checkpoint(
+    checkpoint_cid,
+    journal.select_signed_model_checkpoint_in_original_read(
+      principal, connection, checkpoint_cid, resolution_wire, now,
+    ),
+    selected => {
+      work.with_store(original, runtime, journal, installation, store => {
+        let answer = journal.resolve_signed_model_checkpoint(
+          selected,
+          authorization,
+          principal,
+          connection,
+          installation.namespace_id,
+          store,
+          resolution_wire,
+          approval_wire,
+        )
+        installed_model_checkpoint_answer_read_reply(answer, may_have_answered)
+      })
+    },
+  )
+}
+
+///|
+fn installed_model_checkpoint_answer_read_reply(
+  answer : Result[
+    @host.ClientConfiguredCheckpointReply,
+    @installed_host.NativeLocalRegisteredModelAnswerIssue,
+  ],
+  may_have_answered : Ref[Bool],
+) -> Result[@host.ClientConfiguredCheckpointReply, InstalledLocalRuntimeIssue] {
+  match answer {
+    Ok(reply) => {
+      may_have_answered.val = true
+      Ok(reply)
+    }
+    Err(@installed_host.RegisteredModelAnswerCommitUnconfirmed(_) as issue) => {
+      may_have_answered.val = true
+      Err(CheckpointAnswer(issue))
+    }
+    Err(issue) => Err(CheckpointAnswer(issue))
+  }
+}
+
+///|
+fn answer_selected_model_checkpoint(
+  checkpoint_cid : String,
+  selection : Result[
+    @installed_host.NativeLocalCheckpointSelection?,
+    @installed_host.NativeLocalAdoptionIssue,
+  ],
+  answer : (@installed_host.NativeLocalCheckpointSelection) -> Result[
+    @host.ClientConfiguredCheckpointReply,
+    InstalledLocalRuntimeIssue,
+  ],
+) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] {
+  let selected = match selection {
+    Ok(Some(selected)) => selected
+    Ok(None) =>
+      return Ok(
+        refused_installed_model_checkpoint_answer(
+          checkpoint_cid, "CheckpointNotFound",
+        ),
+      )
+    Err(InvalidInput) =>
+      return Ok(
+        refused_installed_model_checkpoint_answer(
+          checkpoint_cid, "InvalidResolution",
+        ),
+      )
+    Err(issue) => return Err(Adoption(issue))
+  }
+  let reply = match answer(selected) {
+    Ok(reply) => reply
+    Err(CheckpointAnswer(@installed_host.RegisteredModelAnswerNotFound)) =>
+      return Ok(
+        refused_installed_model_checkpoint_answer(
+          checkpoint_cid, "CheckpointNotFound",
+        ),
+      )
+    Err(CheckpointAnswer(@installed_host.RegisteredModelAnswerCancelled)) =>
+      return Ok(
+        refused_installed_model_checkpoint_answer(
+          checkpoint_cid, "InvalidResolution",
+        ),
+      )
+    Err(issue) => return Err(issue)
+  }
+  guard reply.client_resolution_wire(checkpoint_cid) is Some(wire) else {
+    return Err(Adoption(CustodyLost))
+  }
+  let target = match reply.model_resume_target() {
+    Some((id, run)) if id == selected.checkpoint_id() &&
+      run == selected.run_definition_cid() => Some(selected)
+    Some(_) => return Err(Adoption(CustodyLost))
+    None => None
+  }
+  Ok({ wire, target, })
+}
+
+///|
+fn refused_installed_model_checkpoint_answer(
+  checkpoint_cid : String,
+  reason : String,
+) -> InstalledLocalCheckpointAnswer {
+  {
+    wire: @host.client_checkpoint_resolution_refusal_wire(
+      checkpoint_cid, "invalid", reason,
+    ),
+    target: None,
+  }
+}
+
+///|
+fn[T] InstalledLocalCheckpointAnswerWork::with_store(
+  self : Self,
+  original : InstalledLocalRuntime,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  journal : @installed_host.NativeLocalJournalCapture,
+  installation : @client.ClientLocalRunInstallationData,
+  perform : (@local_store.Store) -> Result[T, InstalledLocalRuntimeIssue],
+) -> Result[T, InstalledLocalRuntimeIssue] {
+  let store = match
+    self.publication_store.open(
+      runtime,
+      journal,
+      installation,
+      original.root_primitives,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Submission(issue))
+  }
+  guard self.publication_store.operation is Some(operation) else {
+    return Err(Adoption(CustodyLost))
+  }
+  match operation.begin_captured_journal_read() {
+    Ok(_) => ()
+    Err(issue) => return Err(Submission(StoreOperation(issue)))
+  }
+  let result = perform(store)
+  let returned = operation.finish_captured_journal_read()
+  result.bind(value => {
+    returned.map_err(issue => Submission(StoreOperation(issue))).map(_ => value)
+  })
+}

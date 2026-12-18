@@ -351,6 +351,16 @@ pub fn NativeLocalRetainedProductOpening::metadata_retained(
 }
 
 ///|
+/// Borrow the Model settings selected during the retained Operator opening.
+pub fn NativeLocalRetainedProductOpening::operator_model_http_installations(
+  self : NativeLocalRetainedProductOpening,
+) -> ArrayView[LocalModelHttpInstallationSettings]? {
+  self.operator_settings.bind(selected => {
+    selected.0.model_http_installations.map(installations => installations[:])
+  })
+}
+
+///|
 priv struct NativeLocalRetainedOperatorSelection {
   input : NativeLocalExistingAdoptionInput
   settings : LocalHostSettings
@@ -358,6 +368,24 @@ priv struct NativeLocalRetainedOperatorSelection {
   body : Bytes
   host : NativeLocalOperatorHostOriginal?
   source : (NativeLocalSourceInstallation, String)?
+  model_configurations : Array[NativeLocalModelConfigurationSelection]?
+  model_authorization : NativeLocalModelAuthorizationOriginal?
+}
+
+///|
+// Only an installed Model-capable SDK drive can select these originals.
+// Operator data does not select the drive or grant Reviewer authority.
+fn retained_operator_model_authorization_file(
+  settings : LocalHostSettings,
+  model_http_limits : @environment.Limits?,
+) -> Result[String?, NativeLocalAdoptionIssue] {
+  guard settings.model_http_installations is Some(_) else { return Ok(None) }
+  guard model_http_limits is Some(_) &&
+    settings.model_authorization_file is Some(file) &&
+    settings.installation_files.contains(file) else {
+    return Err(Journal(UnsupportedPreparation))
+  }
+  Ok(Some(file))
 }
 
 ///|
@@ -365,6 +393,7 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
   self : Self,
   name : String,
   operator_home : String,
+  model_http_limits : @environment.Limits?,
 ) -> Result[NativeLocalRetainedOperatorSelection, NativeLocalAdoptionIssue] {
   guard self.acquisition.source_root is Some(root) else {
     return Err(CustodyLost)
@@ -399,11 +428,45 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
       max_nodes=8192,
     )
     let settings = admit_native_local_operator_settings(cursor, funding~)
-    guard settings.model_http_installations is None else {
-      return Err(Journal(UnsupportedPreparation))
-    }
+    let model_file = retained_product_value(
+      retained_operator_model_authorization_file(settings, model_http_limits),
+    )
     let (environment, evidence) = native_local_check_environment_selection(wire)
     let files = settings.selected_configuration_names(name, environment)
+    let (model_configurations, model_authorization) = match model_file {
+      None => (None, None)
+      Some(file) => {
+        guard model_http_limits is Some(limits) &&
+          settings.model_http_installations is Some(installed) else {
+          return Err(Journal(UnsupportedPreparation))
+        }
+        let count = installed.length().to_int64()
+        let inventory = {
+          ..local_account_construction_zero,
+          record_headers: 2L + count,
+          reference_slots: 2L + 6L * count,
+        }
+        guard resources.prepare_account_construction({
+          retained: inventory,
+          execution: inventory,
+        }) else {
+          return Err(ConfigurationLimit)
+        }
+        let (original, _) = retained_product_value(
+          local_adoption_read(root, file, 65536L, prepare~),
+        )
+        (
+          settings.selected_model_configurations(limits),
+          Some(
+            prepare_native_local_model_authorization_original(
+              settings,
+              @utf8.decode(original),
+              funding,
+            ),
+          ),
+        )
+      }
+    }
     let source = match settings.source_file {
       None => None
       Some(file) => {
@@ -442,7 +505,16 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
     } else {
       None
     }
-    Ok({ input, settings, environment, body, host: operator_host, source, })
+    Ok({
+      input,
+      settings,
+      environment,
+      body,
+      host: operator_host,
+      source,
+      model_configurations,
+      model_authorization,
+    })
   } catch {
     RetainedProductOpeningStop(issue) => Err(issue)
     NativeLocalOperatorSettingsIssue(_) => Err(CustodyLost)
@@ -459,6 +531,7 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
   retain : (NativeLocalAdoptionCapture) -> Unit,
   operator_home~ : String = "",
   require_mock~ : Bool = false,
+  model_http_limits~ : @environment.Limits? = None,
 ) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
   guard !self.sdk_adoption_started && self.settings is Some((_, role)) else {
     return Err(AdoptionOriginal(UninstalledBootstrapProfile))
@@ -479,7 +552,8 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
     })
     let operator = match role {
       @host.OperatorProduct(name) =>
-        match self.select_operator_adoption(name, operator_home) {
+        match
+          self.select_operator_adoption(name, operator_home, model_http_limits) {
           Ok(value) => Some(value)
           Err(issue) => return Err(issue)
         }
@@ -504,6 +578,8 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
           value.settings.effect_http_installation
         }),
         construction~,
+        model_configurations=operator.bind(value => value.model_configurations),
+        model_authorization=operator.bind(value => value.model_authorization),
       ) {
       Ok(adoption) => adoption
       Err(issue) => return Err(issue)
@@ -553,6 +629,14 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
             Err(issue) => return Err(issue)
           }
         }
+        if selection.model_authorization is Some(authorization) {
+          let (file, body) = authorization.selected_file()
+          match session.selected_configuration(file) {
+            Ok(original) if original == body => ()
+            Ok(_) => return Err(SourceChanged)
+            Err(issue) => return Err(issue)
+          }
+        }
         let settings = selection.settings
         self.operator_settings = Some((settings, selection.environment))
         self.operator_source = selection.source
@@ -574,6 +658,10 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
         records,
         bytes,
         metadata_retained=resources.metadata_retained,
+        signing_installations=operator
+          .bind(value => value.model_authorization)
+          .map(value => value.signing_installations())
+          .unwrap_or([]),
       ),
     )
   })

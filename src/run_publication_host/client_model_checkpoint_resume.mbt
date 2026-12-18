@@ -12,10 +12,94 @@ pub struct ClientClosedModelCheckpointOriginal {
 }
 
 ///|
+/// Identify the journal's existing recoverable Model continuation. The time
+/// selects when to consider the Run again. The original claim still owns
+/// authorization, currentness, and any decision to enter an attempt.
+pub fn ClientCheckpointJournalRecord::recoverable_model_resume(
+  self : Self,
+) -> (String, Int64)? {
+  let artifact = self.artifact
+  guard artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+    self.state.status == @publication.Resuming &&
+    self.resume_intent is Some(intent) &&
+    intent.state != @checkpoint.ResumeCompleted &&
+    artifact.checkpoint.subject is @checkpoint.RunUnit(run_definition_cid~, ..) else {
+    return None
+  }
+  Some((run_definition_cid, intent.lease_expires_ms))
+}
+
+///|
+/// Select Model state only for the same sealed Checkpoint and Run definition.
+pub fn client_model_checkpoint_review_matches(
+  original : ClientCheckpointReviewOriginal,
+  checkpoint_id : String,
+  checkpoint_cid : String,
+  definition_cid : String,
+) -> Bool {
+  let artifact = match original {
+    ModelReview(waiting) => waiting.checkpoint.artifact
+    ClosedModelReview(closed) => closed.checkpoint.artifact
+    _ => return false
+  }
+  artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+  artifact.checkpoint.checkpoint_id == checkpoint_id &&
+  artifact.checkpoint_cid == checkpoint_cid &&
+  artifact.checkpoint.subject
+  is @checkpoint.RunUnit(run_definition_cid=retained, ..) &&
+  retained == definition_cid
+}
+
+///|
+/// Read the original Model input and rebind the persisted answer to the
+/// selected Run and Checkpoint. The caller supplies the same authenticated
+/// Journal/Store read that selected this original. The grant permits
+/// preparation; send still requires a current lease and a confirmed Entry.
+pub fn[E, Input] ClientClosedModelCheckpointOriginal::read_approved_input(
+  self : Self,
+  checkpoint_cid : String,
+  run_definition_cid : String,
+  at : String,
+  read : (@checkpoint.SealedCheckpoint, @checkpoint.WireLimits) -> Result[
+    (@checkpoint.ModelCheckpointBinding, Input),
+    E,
+  ],
+  custody_lost : E,
+  resolution_issue : (@checkpoint.ResolutionIssue) -> E,
+) -> Result[(@checkpoint.ModelInvocationGrant, Input), E] {
+  let record = self.checkpoint
+  let limits = @checkpoint.installed_checkpoint_wire_limits()
+  guard record.state.status == @publication.Resuming &&
+    record.artifact.checkpoint.kind is @checkpoint.ModelInvocation &&
+    record.artifact.checkpoint_cid == checkpoint_cid &&
+    record.artifact.checkpoint.subject
+    is @checkpoint.RunUnit(run_definition_cid=original, ..) &&
+    original == run_definition_cid &&
+    record.verified_wire is Some(verified) &&
+    @checkpoint.confirm_checkpoint_persisted(
+      record.artifact,
+      record.artifact.wire,
+    )
+    is Ok(persisted) else {
+    return Err(custody_lost)
+  }
+  read(record.artifact, limits).bind(pair => {
+    let (binding, input) = pair
+    @checkpoint.confirm_model_invocation_grant_wire(
+      binding, persisted, verified, at, limits,
+    )
+    .map_err(resolution_issue)
+    .map(grant => (grant, input))
+  })
+}
+
+///|
 /// Preparation material selected from this Run, independent of its
 /// installed compiler and permission to enter a Model call.
 pub struct ClientModelResumePreparationOriginal {
   definition : @publication.PublicationContract
+  request : ClientRequestIdentity
+  intent : ClientSubmittedIntent
   materials_wire : String
   effect : ClientEffectResumeSubmission?
   priv effect_packet_wire : String?
@@ -62,6 +146,8 @@ pub fn[E] ClientClosedModelCheckpointOriginal::read_preparation(
       })
       {
         definition: run.definition,
+        request: run.request,
+        intent: original.record.intent,
         materials_wire,
         effect,
         effect_packet_wire: run.effect_material_originals,
@@ -283,13 +369,18 @@ pub fn ClientClosedModelCheckpointOriginal::renew_resume(
 ) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
   guard self.current is Some((row, (run, policy, observation))) &&
     self.approval is Some(approval) &&
+    !run.cancellation_requested() &&
     lease.matches_resume_fence(self.checkpoint, approval, now_ms) else {
     return Err(InvalidOriginal)
+  }
+  let expires = match @checkpoint.resume_lease_deadline(now_ms, lease_ms) {
+    Ok(value) => value
+    Err(issue) => return Err(Resume(issue))
   }
   let next = effect_resume_claimed_checkpoint(
     self.checkpoint,
     lease.claim,
-    now_ms + lease_ms,
+    expires,
     self.checkpoint.settlement_only,
   )
   encode_effect_checkpoint_on_run(run, policy, observation, next, Some(fund)).map(body => {
@@ -393,6 +484,12 @@ fn client_resume_reconciliation_wire(
 }
 
 ///|
+pub(all) enum ClientModelResumeStopEvidence {
+  PhysicalStopAcknowledged
+  RecoveredWithoutStopAcknowledgement
+}
+
+///|
 /// Close the stopped claim with its durable cancellation or unresolved Entry.
 pub fn[E] ClientClosedModelCheckpointOriginal::prepare_resume_stop(
   self : Self,
@@ -402,10 +499,43 @@ pub fn[E] ClientClosedModelCheckpointOriginal::prepare_resume_stop(
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+  evidence~ : ClientModelResumeStopEvidence = PhysicalStopAcknowledged,
 ) -> Result[
   ClientJournalPhysicalWritePlan?,
   ClientEffectResolutionOriginalIssue,
 ] {
+  self
+  .prepare_resume_stop_observation(
+    lease,
+    at,
+    unresolved,
+    read,
+    custody_lost,
+    fund,
+    evidence~,
+  )
+  .map(value => value.map(plan => plan.0))
+}
+
+///|
+/// Retain the exact terminal wire with its Write. The Host returns the wire
+/// only after that Write and the borrower have acknowledged completion.
+pub fn[E] ClientClosedModelCheckpointOriginal::prepare_resume_stop_observation(
+  self : Self,
+  lease : ClientModelResumeLease,
+  at : String,
+  unresolved : Bool,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  custody_lost : E,
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+  evidence~ : ClientModelResumeStopEvidence,
+) -> Result[
+  (ClientJournalPhysicalWritePlan, String)?,
+  ClientEffectResolutionOriginalIssue,
+] {
+  if evidence is RecoveredWithoutStopAcknowledgement && !unresolved {
+    return Ok(None)
+  }
   let checkpoint = self.checkpoint
   guard self.current is Some((row, (run, policy, observation))) &&
     self.approval is Some(approval) &&
@@ -489,7 +619,10 @@ pub fn[E] ClientClosedModelCheckpointOriginal::prepare_resume_stop(
   }
   encode_effect_checkpoint_on_run(run, policy, observation, next, Some(fund)).map(body => {
       Some(
-        effect_run_checkpoint_plan(row, body, FixedArray::from_array(guards)),
+        (
+          effect_run_checkpoint_plan(row, body, FixedArray::from_array(guards)),
+          state.wire,
+        ),
       )
     },
   )
@@ -556,6 +689,29 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_published_run(
 pub(all) struct ClientModelProviderSelection {
   task_index : Int64
   provider_cid : String
+}
+
+///|
+/// Pair the restored Graph order with current installed provider bindings.
+/// Callers supply the physical installation and its already admitted binding.
+pub fn[Provider] prepare_client_model_resume_provider_candidates(
+  graphs : Array[ClientInferPlanGraph],
+  install : (ClientInferPlanGraph) -> (Provider, @publication.RunEvidenceValue) raise?,
+) -> (Array[Provider], FixedArray[ClientModelProviderSelection]) raise? {
+  let providers = Array(capacity=graphs.length())
+  let selected : FixedArray[ClientModelProviderSelection] = FixedArray::makei(
+    graphs.length(),
+    index => {
+      let graph = graphs[index]
+      let (provider, binding) = install(graph)
+      providers.push(provider)
+      {
+        task_index: client_infer_occurrence_coordinates(graph.occurrence).0.to_int64(),
+        provider_cid: @publication.run_evidence_value_identity(binding),
+      }
+    },
+  )
+  (providers, selected)
 }
 
 ///|

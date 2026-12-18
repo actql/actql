@@ -1,7 +1,181 @@
 ///|
-/// Advance the already selected Model through the task scheduler. Each turn
-/// returns its original Read before the scheduler can perform the physical
-/// wait or move on to the next task.
+/// The work between advances belongs to the original Model. An entry write
+/// precedes the next advance, and an approval pause returns to the caller.
+pub enum NativeOriginalModelProgress {
+  ModelContinue
+  ModelAwaitIo
+  ModelSettling
+  ModelWaiting
+  ModelComplete
+}
+
+///|
+fn native_original_model_managed_progress(
+  progress : @local_driver.LocalManagedAdvance,
+) -> NativeOriginalModelProgress {
+  if progress.complete {
+    ModelComplete
+  } else if progress.waiting {
+    ModelWaiting
+  } else if progress.settlement is Some(_) {
+    ModelSettling
+  } else if progress.await_io {
+    ModelAwaitIo
+  } else {
+    ModelContinue
+  }
+}
+
+///|
+/// Both managed drivers retain the original failure and observe its terminal
+/// facts before returning it. Observation cannot turn a failure into success.
+pub fn advance_original_managed_model(
+  advance : (Int32) -> Result[
+    @local_driver.LocalManagedAdvance,
+    @local_driver.LocalDispatchIssue,
+  ],
+  quantum : Int32,
+  observe_terminal : () -> Unit,
+) -> Result[NativeOriginalModelProgress, @local.LocalValuesExecutionIssue] {
+  match advance(quantum) {
+    Ok(progress) => Ok(native_original_model_managed_progress(progress))
+    Err(issue) => {
+      observe_terminal()
+      Err(@local.Driver(issue))
+    }
+  }
+}
+
+///|
+/// Advance the original Model once. A transport pause is returned only after
+/// the Read returns. Native can poll its physical receiver, and an async
+/// caller can wait for its receiver without another Journal or Request.
+pub fn[Issue] NativeClientMockModelWork::advance_original_model_step(
+  self : Self,
+  with_read : (() -> Result[Unit, NativeClientMockModelIssue]) -> Result[
+    Unit,
+    Issue,
+  ],
+  advance : () -> Result[NativeOriginalModelProgress, Issue],
+  settle : () -> Result[Unit, Issue],
+) -> Result[NativeOriginalModelProgress, Issue] {
+  with_read(() => self.observe_step_in_original_read())
+  .bind(_ => advance())
+  .bind(progress => {
+    match progress {
+      ModelComplete | ModelWaiting => return Ok(progress)
+      ModelContinue | ModelSettling | ModelAwaitIo => ()
+    }
+    if self.needs_entry_persistence() {
+      return with_read(() => self.persist_entry_in_original_read()).map(_ => {
+        ModelContinue
+      })
+    }
+    match progress {
+      ModelSettling => settle().map(_ => ModelContinue)
+      _ => Ok(progress)
+    }
+  })
+}
+
+///|
+/// The synchronous receiver pumps the same bounded Model steps. Waiting and
+/// physical I/O supply the original caller's existing facilities.
+pub fn[Issue] NativeClientMockModelWork::drive_original_model_steps(
+  self : Self,
+  with_read : (() -> Result[Unit, NativeClientMockModelIssue]) -> Result[
+    Unit,
+    Issue,
+  ],
+  advance : () -> Result[NativeOriginalModelProgress, Issue],
+  settle : () -> Result[Unit, Issue],
+  drive_io : () -> Result[Unit, Issue],
+  waiting : () -> Result[Unit, Issue],
+) -> Result[Unit, Issue] {
+  drive_original_model_progress(() => {
+    self
+    .advance_original_model_step(with_read, advance, settle)
+    .bind(progress => {
+      match progress {
+        ModelComplete => Ok(true)
+        ModelWaiting => waiting().map(_ => true)
+        ModelAwaitIo => drive_io().map(_ => false)
+        _ => Ok(false)
+      }
+    })
+  })
+}
+
+///|
+fn[Issue] drive_original_model_progress(
+  advance : () -> Result[Bool, Issue],
+) -> Result[Unit, Issue] {
+  while true {
+    match advance() {
+      Ok(true) => return Ok(())
+      Ok(false) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(())
+}
+
+///|
+/// Register the managed Model component against the original Host Work.
+/// The installed owner supplies its existing slot, inputs and output holding.
+pub fn native_original_managed_model_provider(
+  graph : @host.ClientInferPlanGraph,
+  limits : @infer.Limits,
+  prefix : @execution.GeneratedSequence,
+  current_work : () -> NativeClientMockModelWork?,
+  open : (NativeClientMockModelWork, Array[@compute_local.ManagedProviderInput]) -> Result[
+    @infer.Execution,
+    @infer.Issue,
+  ],
+  retain_completed : (@infer.Execution) -> Bool,
+  retain_issue : (NativeClientMockModelIssue) -> Unit,
+) -> @compute_local.ManagedProvider {
+  let compute_issue = issue => {
+    retain_issue(issue)
+    @connector.ComputeUnsupported
+  }
+  @infer.composed_local_provider(
+    graph.occurrence,
+    limits,
+    inputs => {
+      guard current_work() is Some(work) else {
+        return Err(@infer.InvalidAdvance)
+      }
+      open(work, inputs)
+    },
+    _ => @connector.ComputeUnsupported,
+    retain_completed~,
+    allow_cleanup=_ => current_work() is None,
+    input_prefix=Some(prefix),
+    host_await_io=true,
+    original_step=Some(
+      (
+        active => {
+          guard current_work() is Some(work) else {
+            return Err(@connector.ComputeUnsupported)
+          }
+          work.enter_managed_model_step(active).map_err(compute_issue)
+        },
+        (active, advanced) => {
+          guard current_work() is Some(work) else {
+            return Err(@connector.ComputeUnsupported)
+          }
+          work.leave_managed_model_step(active, advanced).map_err(compute_issue)
+        },
+      ),
+    ),
+  )
+}
+
+///|
+/// Select the already prepared Model on its original managed task. The
+/// scheduler can wait on that task's physical use only after the original
+/// Host has advanced it, returned its Read and confirmed any pending Entry.
 pub fn NativeClientMockModelWork::original_scheduled_model_driver(
   self : Self,
   with_read : (() -> Result[Unit, NativeClientMockModelIssue]) -> Result[
@@ -39,7 +213,19 @@ pub fn NativeClientMockModelWork::original_scheduled_model_driver(
         await_original_io,
         waiting,
         observe_terminal,
-      )
+      ).map(step => {
+        match step {
+          @local.ModelAwaitIo(wait) =>
+            @local.ModelAwaitIo(async fn() noraise {
+              self.waiting_for_original_io = true
+              defer {
+                self.waiting_for_original_io = false
+              }
+              wait()
+            })
+          _ => step
+        }
+      })
     })
   }
 }
@@ -87,5 +273,291 @@ fn advance_original_model_task_turn(
       return await_original_io()
     }
     Ok(@local.ModelYield)
+  })
+}
+
+///|
+/// Borrow the running Model's original Read while its transport is waiting.
+/// The observer is synchronous. Restore the Business scope before exposing a
+/// reply, and leave a failed phase exchange with its original owner.
+pub fn[T, Issue] NativeClientMockModelWork::observe_while_waiting_in_original_read(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  namespace_id : String,
+  scope : String,
+  definition_cid : String,
+  observe : (NativeLocalJournalCapture) -> Result[T, Issue],
+  map_issue : (NativeLocalStoreOperationIssue) -> Issue,
+) -> Result[T, Issue] {
+  guard self.waiting_on_original_model_store(operation) &&
+    self.namespace_id == namespace_id &&
+    @host.client_request_authority_scope_cid(self.request) == scope &&
+    @publication.publication_contract_identity(self.definition) ==
+    definition_cid else {
+    return Err(map_issue(StoreOperationForeignOriginal))
+  }
+  operation.observe_original_model_status(observe, map_issue)
+}
+
+///|
+fn NativeClientMockModelWork::waiting_on_original_model_store(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+) -> Bool {
+  self.waiting_for_original_io && self.owns_original_model_store(operation)
+}
+
+///|
+fn NativeClientMockModelWork::owns_original_model_store(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+) -> Bool {
+  !self.closing &&
+  !self.closed &&
+  physical_equal(operation.receiver.capture, self.capture) &&
+  self.provider_role is PortableHttp(http) &&
+  operation.sqlite_original() is Ok(original) &&
+  http.store.matches_original_operation(original)
+}
+
+///|
+/// Loan the scheduled Model its original Read and restore the same Business
+/// scope after the step. No second Journal, Store or claim is opened.
+pub fn[T, Issue] NativeClientMockModelWork::with_scheduled_model_original_read(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  step : () -> Result[T, Issue],
+  map_issue : (NativeLocalStoreOperationIssue) -> Issue,
+) -> Result[T, Issue] {
+  guard self.owns_original_model_store(operation) else {
+    return Err(map_issue(StoreOperationForeignOriginal))
+  }
+  operation.observe_original_model_status(_ => step(), map_issue)
+}
+
+///|
+/// The original Model policy projects transport configuration for this use.
+/// It does not give the receiver permission to open the credential.
+pub(all) struct NativeModelCooperativeHttpPolicy {
+  ca_path : String
+  connect_timeout_ms : Int32
+  operation_timeout_ms : Int32
+}
+
+///|
+pub fn NativeClientMockModelWork::waiting_cooperative_model_http_policy(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  physical : @model.ModelOriginalHttpUse,
+) -> NativeModelCooperativeHttpPolicy? {
+  guard self.waiting_on_original_model_store(operation) &&
+    self.entry_recorded &&
+    self.entry is Some(entry) &&
+    physical.matches_entry(entry) &&
+    self.provider_role is PortableHttp(http) else {
+    return None
+  }
+  let policy = http.installation.run_policy
+  Some({
+    ca_path: policy.ca_path,
+    connect_timeout_ms: policy.connect_timeout_ms,
+    operation_timeout_ms: policy.operation_timeout_ms,
+  })
+}
+
+///|
+/// Authorize the existing environment transport from the same Work's Read.
+/// The physical port calls this after preparation and before invoking HTTP.
+pub fn NativeClientMockModelWork::authorize_waiting_cooperative_model_http(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  physical : @model.ModelOriginalHttpUse,
+) -> Bool {
+  self.with_waiting_cooperative_model_http(
+    operation,
+    physical,
+    () => {
+      guard self.provider_role is PortableHttp(http) else {
+        return Err(ForeignOriginal)
+      }
+      physical
+      .authorize_invoke(final_gate=() => {
+        let at = (self.current_time)()
+        !self.closing &&
+        !self.closed &&
+        self.entry is Some(current) &&
+        physical.matches_entry(current) &&
+        native_model_http_credential_current(
+          http.installation.run_policy.credential_expires_at,
+          at,
+        )
+      })
+      .map_err(cooperative_model_dispatch_issue)
+    },
+    _ => (),
+    _ => (),
+  )
+  is Ok(_)
+}
+
+///|
+fn native_model_http_credential_current(
+  expires_at_ms : Int64,
+  at : String,
+) -> Bool {
+  expires_at_ms > 0L &&
+  @values.timestamp_epoch_milliseconds(at) is Some(observed_ms) &&
+  observed_ms < expires_at_ms
+}
+
+///|
+fn cooperative_model_dispatch_issue(
+  issue : @model.ModelPhysicalDispatchReadIssue,
+) -> NativeClientMockModelIssue {
+  match issue {
+    @model.Dispatch(original) => Transport(Dispatch(original))
+    @model.Raw(original) => Transport(RawPolicy(original))
+  }
+}
+
+///|
+/// A complete response uses the same funded Raw Store child and current Run
+/// as the Native receiver. This does not acknowledge physical stop separately.
+pub fn[Issue] NativeClientMockModelWork::save_waiting_cooperative_model_http_receipt(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  physical : @model.ModelOriginalHttpUse,
+  receipt : @connector_io.Receipt,
+  retain : (NativeClientModelRawCapture) -> Unit,
+  map_issue : (NativeClientMockModelIssue) -> Issue,
+  map_operation : (NativeLocalStoreOperationIssue) -> Issue,
+) -> Result[@model.ModelPhysicalCallPoll, Issue] {
+  self.with_waiting_cooperative_model_http(
+    operation,
+    physical,
+    () => {
+      self.save_cooperative_model_http_receipt_in_original_read(
+        physical, receipt, retain,
+      )
+    },
+    map_issue,
+    map_operation,
+  )
+}
+
+///|
+fn[T, Issue] NativeClientMockModelWork::with_waiting_cooperative_model_http(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  physical : @model.ModelOriginalHttpUse,
+  step : () -> Result[T, NativeClientMockModelIssue],
+  map_issue : (NativeClientMockModelIssue) -> Issue,
+  map_operation : (NativeLocalStoreOperationIssue) -> Issue,
+) -> Result[T, Issue] {
+  guard self.entry_recorded &&
+    self.entry is Some(entry) &&
+    physical.matches_entry(entry) else {
+    return Err(map_issue(ForeignOriginal))
+  }
+  self.observe_while_waiting_in_original_read(
+    operation,
+    self.namespace_id,
+    @host.client_request_authority_scope_cid(self.request),
+    @publication.publication_contract_identity(self.definition),
+    _ => {
+      self
+      .observe_model_step_in_original_read(physical=true)
+      .bind(_ => {
+        self.with_observed_step(_ => {
+          if self.entry_recorded &&
+            self.entry is Some(current) &&
+            physical_equal(entry, current) &&
+            physical.matches_entry(current) {
+            step()
+          } else {
+            Err(ForeignOriginal)
+          }
+        })
+      })
+      .map_err(map_issue)
+    },
+    map_operation,
+  )
+}
+
+///|
+fn[T, Issue] NativeLocalStoreOperation::observe_original_model_status(
+  self : Self,
+  observe : (NativeLocalJournalCapture) -> Result[T, Issue],
+  map_issue : (NativeLocalStoreOperationIssue) -> Issue,
+) -> Result[T, Issue] {
+  let operation = self
+  match operation.return_business_to_original_read() {
+    Err(issue) => return Err(map_issue(issue))
+    Ok(_) => ()
+  }
+  let capture = operation.receiver.capture
+  let current = capture
+    .suspend_original_read_for_preparation()
+    .bind(_ => {
+      guard capture.opening is JournalAcquired(host) &&
+        capture.original_resources is Some(resources) else {
+        return Err(OriginalResourceScopePending)
+      }
+      // A new SDK observer must verify the currently adopted origins, even
+      // though the waiting Model is still in its original public command.
+      resources.check_journal_current(host)
+    })
+  let current = current.bind(_ => {
+    capture.resume_original_read_after_preparation()
+  })
+  let result = match current {
+    Ok(_) => observe(capture)
+    Err(issue) => {
+      if capture.read_operation_issue is None {
+        capture.read_operation_issue = Some(issue)
+      }
+      return Err(map_issue(StoreOperationCapture(issue)))
+    }
+  }
+  let returned = operation.enter_business_from_original_read()
+  result.bind(value => returned.map(_ => value).map_err(map_issue))
+}
+
+///|
+/// Persist the same response and Journal settlement before acknowledging it
+/// to Model. The caller supplies only the original Request scope and report.
+pub fn[Issue] NativeClientMockModelWork::settle_original_model_step(
+  self : Self,
+  store : @publication_store.Store,
+  limits : @model.ModelCaptureExportLimits,
+  in_request : (() -> Result[Bool, Issue]) -> Result[Bool, Issue],
+  issue : (NativeClientMockModelIssue) -> Issue,
+  export_issue : (NativeClientMockModelIssue) -> Issue,
+) -> Result[Unit, Issue] {
+  self
+  .fund_settlement_export_in_original_read()
+  .map_err(issue)
+  .bind(_ => {
+    in_request(() => {
+      self.prepare_settlement_export(limits).map(_ => true).map_err(issue)
+    })
+  })
+  .bind(_ => {
+    while true {
+      match
+        in_request(() => self.advance_settlement_export().map_err(export_issue)) {
+        Ok(false) => ()
+        Ok(true) => break
+        Err(failure) => return Err(failure)
+      }
+    }
+    self.persist_settlement_evidence_in_original_read(store).map_err(issue)
+  })
+  .bind(_ => self.commit_settlement_in_original_read().map_err(issue))
+  .bind(_ => {
+    in_request(() => {
+      self.acknowledge_saved_settlement().map(_ => true).map_err(issue)
+    }).map(_ => ())
   })
 }

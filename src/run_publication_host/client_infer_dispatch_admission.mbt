@@ -47,22 +47,7 @@ pub fn issue_client_infer_dispatch_admission(
   if evidence_bytes > 16384 || evidence_nodes > 256 || evidence_depth > 8 {
     return Err(Encoding)
   }
-  let selected = match model_scope {
-    None => client_compiled_run_infer(compiled)
-    Some(scope) => {
-      let boundary = @publication.model_invocation_scope_boundary(scope)
-      let candidates = client_compiled_run_infers(compiled).filter(plan => {
-        plan.task.to_int64() == boundary.task_index &&
-        plan.barrier_cid == boundary.inference_barrier_cid
-      })
-      if candidates.length() == 1 {
-        candidates.get(0)
-      } else {
-        None
-      }
-    }
-  }
-  guard selected is Some(plan) &&
+  guard select_client_infer_dispatch_plan(compiled, model_scope) is Some(plan) &&
     check_client_compiled_run_definition(compiled, definition) is Ok(_) else {
     return Err(ForeignRun)
   }
@@ -96,7 +81,6 @@ pub fn issue_client_infer_dispatch_admission(
       @publication.model_invocation_scope_boundary(scope).context_cid
     None => context_cid
   }
-  let policy_cid = @publication.run_publication_host_policy(compiled.admission)
   let tuple : @authorization.AccessTuple = {
     principal,
     connection: @environment.model_task_connector(task),
@@ -121,6 +105,69 @@ pub fn issue_client_infer_dispatch_admission(
     @authorization.HostPermit(subject, authority, claims) =>
       (subject.entry_id, "host_permit", Some(authority), claims)
   }
+  seal_client_infer_dispatch_authority(
+    compiled,
+    definition,
+    plan,
+    current.configuration_cid(),
+    tuple,
+    entry,
+    kind,
+    authority,
+    claims,
+    model_scope
+    .map(scope => @publication.model_invocation_scope_cid(scope))
+    .unwrap_or(""),
+    evidence_bytes,
+    evidence_nodes,
+    evidence_depth,
+  ).map(evidence => {
+    compiled,
+    definition,
+    authorization,
+    evidence,
+    subject_cid,
+    activation_context_cid,
+    plan,
+    clock: observe_clock,
+    current: observe_current,
+  })
+}
+
+///|
+fn select_client_infer_dispatch_plan(
+  compiled : ClientCompiledRun,
+  scope : @publication.BoundModelInvocationScope?,
+) -> ClientInferPlanGraph? {
+  guard scope is Some(scope) else { return client_compiled_run_infer(compiled) }
+  let boundary = @publication.model_invocation_scope_boundary(scope)
+  let candidates = client_compiled_run_infers(compiled).filter(plan => {
+    plan.task.to_int64() == boundary.task_index &&
+    plan.barrier_cid == boundary.inference_barrier_cid
+  })
+  if candidates.length() == 1 {
+    candidates.get(0)
+  } else {
+    None
+  }
+}
+
+///|
+fn seal_client_infer_dispatch_authority(
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  plan : ClientInferPlanGraph,
+  account_cid : String,
+  tuple : @authorization.AccessTuple,
+  entry : String,
+  kind : String,
+  authority : String?,
+  claims : Array[String],
+  scope_cid : String,
+  evidence_bytes : Int32,
+  evidence_nodes : Int32,
+  evidence_depth : Int32,
+) -> Result[@publication.RunEvidenceValue, ClientInferDispatchIssue] {
   try {
     let writer = @encode.writer(evidence_bytes, evidence_nodes, evidence_depth)
     emit_client_infer_dispatch_authority_body(
@@ -128,43 +175,25 @@ pub fn issue_client_infer_dispatch_admission(
       compiled,
       definition,
       plan,
-      current.configuration_cid(),
-      context_cid,
-      policy_cid,
-      principal,
+      account_cid,
+      @publication.run_publication_execution_context(compiled.admission),
+      @publication.run_publication_host_policy(compiled.admission),
+      tuple.principal,
       tuple.connection,
       tuple.resource,
       entry,
       kind,
       authority,
       claims,
-      match model_scope {
-        Some(scope) => @publication.model_invocation_scope_cid(scope)
-        None => ""
-      },
+      scope_cid,
     )
-    let evidence = match
-      @publication.seal_run_evidence_value(
-        "model_dispatch_authority",
-        @encode.finish(writer),
-        evidence_bytes,
-        evidence_nodes,
-        evidence_depth,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(Evidence(issue))
-    }
-    Ok({
-      compiled,
-      definition,
-      authorization,
-      evidence,
-      subject_cid,
-      activation_context_cid,
-      plan,
-      clock: observe_clock,
-      current: observe_current,
-    })
+    @publication.seal_run_evidence_value(
+      "model_dispatch_authority",
+      @encode.finish(writer),
+      evidence_bytes,
+      evidence_nodes,
+      evidence_depth,
+    ).map_err(issue => Evidence(issue))
   } catch {
     _ => Err(Encoding)
   }

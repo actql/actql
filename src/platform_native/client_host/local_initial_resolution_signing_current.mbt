@@ -86,10 +86,7 @@ fn NativeLocalReviewerProofMaterials::initial_signing_current_after_original_sco
       reviewer.request,
       ReadRunMaterials,
       fresh_account=true,
-      capture=match reviewer.approval_scope {
-        SavedApproval(saved) => Some(saved.capture)
-        ResidentApproval(_) => None
-      },
+      capture=reviewer.approval_scope.capture(),
     ) {
     Err(issue) => return Err(OriginalSigningJournal(issue))
     Ok(value) => value
@@ -101,9 +98,8 @@ fn NativeLocalReviewerProofMaterials::initial_signing_current_after_original_sco
     Err(issue) => return Err(OriginalSigningProof(issue))
     Ok(_) => ()
   }
-  guard subject.original_subject_after_current() is Ok((invocation, unit)) &&
-    invocation == scope.run_invocation_cid &&
-    unit == scope.unit_definition_cid else {
+  guard subject.original_subject_after_current() is Ok(signing_subject) &&
+    signing_subject == scope.subject else {
     return Err(OriginalSigningUnavailable)
   }
   Ok({ materials: self, key, scope, authority, subject, original_use, })
@@ -178,9 +174,219 @@ fn NativeLocalInitialSigningCurrent::require_locked(
   }
   // This last original-lifetime observation invokes no callbacks and cannot
   // renew a retired capture even when all immutable CIDs still match.
-  guard self.subject.original_subject_after_current() is Ok((invocation, unit)) &&
-    invocation == self.scope.run_invocation_cid &&
-    unit == self.scope.unit_definition_cid else {
+  guard self.subject.original_subject_after_current() is Ok(signing_subject) &&
+    signing_subject == self.scope.subject else {
+    return Err(AuthorizationDenied)
+  }
+  Ok(())
+}
+
+///|
+priv enum NativeLocalReviewerSigningCurrent {
+  InitializedSigningCurrent(NativeLocalInitialSigningCurrent)
+  RegisteredSigningCurrent(NativeLocalRegisteredSigningCurrent)
+}
+
+///|
+priv struct NativeLocalRegisteredSigningCurrent {
+  original : NativeLocalGrantOriginal
+  key : NativeLocalSigningKeyOriginal
+  materials : NativeLocalReviewerProofMaterials
+  subject : NativeLocalOriginalEffectSigningSubjectRead
+  prepared_host : @checkpoint.AdmittedResolution?
+  authority : NativeLocalPolicyAuthority
+  scope : @credential.LocalSigningCredentialScope
+  original_use : (
+    NativeLocalGrantOriginal,
+    @credential.LocalSigningCredentialUse,
+  )?
+}
+
+///|
+fn NativeLocalReviewerSigningCurrent::subject(
+  self : Self,
+) -> NativeLocalOriginalEffectSigningSubjectRead {
+  match self {
+    InitializedSigningCurrent(value) => value.subject
+    RegisteredSigningCurrent(value) => value.subject
+  }
+}
+
+///|
+fn NativeLocalReviewerSigningCurrent::with_original_use(
+  self : Self,
+  original_use : (
+    NativeLocalGrantOriginal,
+    @credential.LocalSigningCredentialUse,
+  )?,
+) -> Self {
+  match self {
+    InitializedSigningCurrent(value) =>
+      InitializedSigningCurrent({ ..value, original_use, })
+    RegisteredSigningCurrent(value) =>
+      RegisteredSigningCurrent({ ..value, original_use, })
+  }
+}
+
+///|
+fn NativeLocalReviewerSigningCurrent::require_locked(
+  self : Self,
+  reads~ : NativeClientJournalReadAccess?,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  match self {
+    InitializedSigningCurrent(value) => value.require_locked(reads~)
+    RegisteredSigningCurrent(value) => value.require_locked(reads~)
+  }
+}
+
+///|
+fn NativeLocalReviewerSigningGrantAcknowledgement::registered_signing_current(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  scope : @credential.LocalSigningCredentialScope,
+  original_use : (
+    NativeLocalGrantOriginal,
+    @credential.LocalSigningCredentialUse,
+  )?,
+) -> Result[
+  NativeLocalRegisteredSigningCurrent,
+  NativeLocalInitialResolutionSigningIssue,
+] {
+  let operation = self.operation
+  let reviewer = operation.materials.reviewer
+  guard capture.original_host() is Some(host) &&
+    physical_equal(host, reviewer.host) &&
+    scope.checkpoint_kind == @checkpoint.ModelInvocation &&
+    scope.subject is @credential.ModelApprovalSigningSubject(..) &&
+    operation.original.grant is SigningGrant(grant) &&
+    operation.original.initial_issue is None &&
+    scope == @credential.local_signing_credential_grant_scope(grant) else {
+    return Err(OriginalSigningUnavailable)
+  }
+  let authority = match
+    native_local_policy_authority_for(
+      host,
+      reviewer.crypto,
+      reviewer.principal,
+      reviewer.connection,
+      reviewer.request,
+      ReadRunMaterials,
+      fresh_account=true,
+      capture=Some(capture),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(OriginalSigningJournal(issue))
+  }
+  operation
+  .require_current()
+  .map_err(issue => {
+    match issue {
+      SigningGrantMaterials(value) => OriginalSigningProof(value)
+      SigningGrantJournal(value) => OriginalSigningJournal(value)
+      _ => OriginalSigningUnavailable
+    }
+  })
+  .map(_ => {
+    original: operation.original,
+    key: operation.key,
+    materials: operation.materials,
+    subject: operation.subject,
+    prepared_host: None,
+    authority,
+    scope,
+    original_use,
+  })
+}
+
+///|
+fn NativeLocalRegisteredSigningCurrent::require_locked(
+  self : Self,
+  reads~ : NativeClientJournalReadAccess?,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let materials = self.materials
+  let reviewer = materials.reviewer
+  let host = reviewer.host
+  let request = self.original.request
+  if !host.journal.transaction_active ||
+    host.journal.fenced ||
+    !self.authority.current_signing_for(host.journal, request) ||
+    !reviewer.installed.current() ||
+    self.key.account.require_current_account() is Err(_) {
+    return Err(AuthorizationDenied)
+  }
+  let actual = match
+    local_reviewer_proof_snapshot_locked(
+      host.journal,
+      request,
+      self.scope.run_definition_cid,
+      self.scope.checkpoint_cid,
+      reads~,
+      checkpoint_kind=self.scope.checkpoint_kind,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if actual != materials.original {
+    return Err(Checkpoint(StaleRevision))
+  }
+  if actual.cancellation_requested &&
+    materials.proof.decision() == @checkpoint.Approved {
+    return Err(Checkpoint(NeedsOriginalContinuation))
+  }
+  guard self.subject is ModelSigningSubject(model) &&
+    @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64())
+    is Some(at) &&
+    at < model.binding.approval_deadline() else {
+    return Err(Checkpoint(Expired))
+  }
+  if self.prepared_host is Some(admitted) {
+    let prepared = match
+      local_initial_host_prepared_locked(host, self.original, reads~) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard admitted.prepared_wire(native_checkpoint_limits()) is Ok(wire) &&
+      prepared == @utf8.encode(wire) else {
+      return Err(ChangedIntent)
+    }
+  }
+  if self.original_use is Some((original, signing_use)) {
+    guard original.operation_cid == self.original.operation_cid &&
+      original.grant is SigningGrant(grant) else {
+      return Err(CustodyLost)
+    }
+    let now = @env.now().reinterpret_as_int64()
+    let checked = match self.scope.purpose {
+      @credential.ReviewerProof =>
+        @credential_resource.check_native_local_original_signing_use_in_transaction(
+          host.database,
+          grant,
+          signing_use,
+          self.scope,
+          now,
+        )
+      @credential.HostAttestation =>
+        @credential_resource.check_native_local_initial_host_signing_use_in_transaction(
+          host.database,
+          grant,
+          signing_use,
+          self.scope,
+          now,
+        )
+    }
+    match checked {
+      Ok(_) => ()
+      Err(@credential_resource.Journal(issue)) => return Err(Physical(issue))
+      Err(_) => return Err(AuthorizationDenied)
+    }
+  }
+  guard self.authority.current_signing_for(host.journal, request) &&
+    reviewer.installed.current() &&
+    self.key.account.require_current_account() is Ok(_) &&
+    self.key.projection.export_original() is Ok(projection) &&
+    projection == self.key.exported &&
+    self.subject.original_subject_after_current() is Ok(subject) &&
+    subject == self.scope.subject else {
     return Err(AuthorizationDenied)
   }
   Ok(())

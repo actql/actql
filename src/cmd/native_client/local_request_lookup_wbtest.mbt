@@ -120,6 +120,7 @@ fn request_lookup_fixture(
     reviewer_file: None,
     initial_host_signing: None,
     model_http_installations: None,
+    model_authorization_file: None,
     effect_http_installation: None,
   }
   (host, settings, crypto)

@@ -1,0 +1,158 @@
+///|
+/// The original attempt's point locator for restoring Unknown or replaying a
+/// saved settlement. Pending is evidence of Entry even if no response exists.
+pub(all) enum NativeRecoveredModelSlot {
+  Untouched
+  Pending(NativeRecoveredModelAttempt)
+  Settled(NativeRecoveredModelAttempt)
+}
+
+///|
+pub struct NativeRecoveredModelAttempt {
+  cid : String
+  has_ordinal : Bool
+}
+
+///|
+pub struct NativeModelRecoveryInventory {
+  inventory : @model.ModelCallRecoveryInventory
+  slots : FixedArray[NativeRecoveredModelSlot]
+}
+
+///|
+/// Receive the original Read that selected the approved Run and fixed input.
+/// Capacity and attempt keys are observed in that same snapshot.
+fn read_native_model_recovery_inventory(
+  scope : @publication.BoundModelInvocationScope,
+  authority_cid : String,
+  queries : NativeLocalJournalReadQueries,
+  operations : NativeClientJournalOperationAccess,
+  maximum : Int64,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[NativeModelRecoveryInventory, NativeClientRunJournalIssue] {
+  let scope_cid = @publication.model_invocation_scope_cid(scope)
+  let count = @publication.model_invocation_scope_slot_count(scope)
+  guard @publication.valid_contract_cid(authority_cid) &&
+    maximum > 0L &&
+    maximum < 2147483519L &&
+    fund(count, count, 2) &&
+    fund(16384, 256, 8) else {
+    return Err(CustodyLost)
+  }
+  let quota = match
+    (operations.read_capacity)("client_model_call_originals", scope_cid) {
+    Ok(value) => Some((value.reserved_bytes, value.reserved_objects))
+    Err(@sqlite.NotFound) => None
+    Err(issue) => return Err(Physical(issue))
+  }
+  let slots : FixedArray[NativeRecoveredModelSlot] = FixedArray::make(
+    count,
+    Untouched,
+  )
+  let mut failure = None
+  let result = @model.model_call_recovery_inventory(count, quota, slot => {
+    guard @model.model_recovery_attempt(scope, slot, authority_cid)
+      is Ok(attempt) else {
+      return Err(@model.ForeignOriginal)
+    }
+    let key = @publication.run_evidence_value_identity(attempt)
+    match
+      read_native_model_recovery_slot(
+        key,
+        maximum,
+        point => queries.physical_header(@host.ReadKey(point)),
+        ordinal=Some(() => {
+          let target = @model.model_call_entry_journal_ordinal_key(scope, slot)
+          match
+            (operations.reads.read_bounded)(
+              target.namespace_name,
+              target.key,
+              @model.MODEL_SCOPE_INDEX_CID_BYTES.to_int64(),
+            ) {
+            Ok(row) => Ok(Some(row))
+            Err(@sqlite.NotFound) => Ok(None)
+            Err(issue) => Err(Physical(issue))
+          }
+        }),
+      ) {
+      Err(issue) => {
+        failure = Some(issue)
+        Err(@model.ForeignOriginal)
+      }
+      Ok((value, observed_bytes)) => {
+        slots[slot] = value
+        let state = match value {
+          Untouched => None
+          Pending(_) => Some(false)
+          Settled(_) => Some(true)
+        }
+        Ok((state, observed_bytes))
+      }
+    }
+  })
+  match result {
+    Ok(inventory) => Ok({ inventory, slots, })
+    Err(_) => Err(failure.unwrap_or(CustodyLost))
+  }
+}
+
+///|
+fn read_native_model_recovery_slot(
+  key : String,
+  maximum : Int64,
+  header : (@host.ClientJournalPhysicalKey) -> Result[
+    @host.ClientJournalPhysicalHeader?,
+    @sqlite.NativeSqliteIssue,
+  ],
+  ordinal~ : (() -> Result[
+    @sqlite.NativeJournalValue?,
+    NativeClientRunJournalIssue,
+  ])? = None,
+) -> Result[(NativeRecoveredModelSlot, Int64), NativeClientRunJournalIssue] {
+  let extent = match ordinal {
+    Some(read) =>
+      match read() {
+        Ok(Some(row)) if @model.read_model_call_recovery_ordinal(
+            row.revision,
+            row.body,
+          )
+          is Ok(original) &&
+          original == key => Some(row.body.length().to_int64())
+        Ok(Some(_)) => return Err(CustodyLost)
+        Ok(None) => None
+        Err(issue) => return Err(issue)
+      }
+    None => None
+  }
+  let attempt = { cid: key, has_ordinal: extent is Some(_), }
+  let entry_maximum = if extent is Some(_) {
+    maximum.min(@model.MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES.to_int64())
+  } else {
+    maximum
+  }
+  let settlement_maximum = if extent is Some(_) {
+    maximum.min(@model.MODEL_CALL_SETTLEMENT_INDEX_BYTES.to_int64())
+  } else {
+    maximum
+  }
+  @model.read_model_call_recovery_points(
+    key,
+    entry_maximum,
+    settlement_maximum,
+    extent is Some(_),
+    point => {
+      header(point).map_err(issue => {
+        NativeClientRunJournalIssue::Physical(issue)
+      })
+    },
+    CustodyLost,
+  ).map(observed => {
+    let (state, bytes) = observed
+    let slot = match state {
+      None => Untouched
+      Some(false) => Pending(attempt)
+      Some(true) => Settled(attempt)
+    }
+    (slot, bytes + extent.unwrap_or(0L))
+  })
+}

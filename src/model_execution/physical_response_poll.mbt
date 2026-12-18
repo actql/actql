@@ -80,6 +80,15 @@ priv struct ModelPhysicalCallBinding {
 }
 
 ///|
+// Handoff and observation are independent, using the original tracking slot.
+priv enum ModelPhysicalIoState {
+  Untracked
+  Tracking
+  HttpStartIssued
+  TrackingHttpStart
+}
+
+///|
 /// A retained physical view of this Model Owner's original entered attempt.
 /// Every callback/record/response backing must be funded before installation.
 /// No new Run, journal, Ledger or Slot scheduler is represented by this view.
@@ -99,7 +108,7 @@ pub struct ModelPhysicalCall {
   mut usage_result : Result[Unit, ModelExecutionIssue]?
   mut decoded_response : ModelPhysicalResponse?
   mut raw_capture : ModelRawCaptureSave?
-  priv mut io_tracking : Bool
+  priv mut io_state : ModelPhysicalIoState
   priv mut original_binding : ModelPhysicalCallBinding?
   priv mut io_observation : ModelPhysicalCallBinding?
   priv mut poll_issue : ModelExecutionIssue?
@@ -159,13 +168,33 @@ pub fn model_physical_call(
     usage_result: None,
     decoded_response: None,
     raw_capture: None,
-    io_tracking: false,
+    io_state: Untracked,
     original_binding: Some({ entry, plan, reservation, }),
     io_observation: None,
     poll_issue: None,
   }
   entry.progress.call = Some(call)
   Some(call)
+}
+
+///|
+fn ModelPhysicalCall::tracks_io(self : Self) -> Bool {
+  self.io_state is (Tracking | TrackingHttpStart)
+}
+
+///|
+fn ModelPhysicalCall::has_issued_http_start(self : Self) -> Bool {
+  self.io_state is (HttpStartIssued | TrackingHttpStart)
+}
+
+///|
+fn ModelPhysicalCall::issue_http_start(self : Self) -> Bool {
+  self.io_state = match self.io_state {
+    Untracked => HttpStartIssued
+    Tracking => TrackingHttpStart
+    HttpStartIssued | TrackingHttpStart => return false
+  }
+  true
 }
 
 ///|
@@ -176,7 +205,7 @@ fn poll_model_physical_call(
     return Ok(None)
   }
   if call.terminal is Some(observed) &&
-    (!call.io_tracking || call.io_observation is Some(_)) {
+    (!call.tracks_io() || call.io_observation is Some(_)) {
     return Ok(Some(observed))
   }
   guard call.poll is Some(poll) else { return Ok(call.terminal) }
@@ -223,7 +252,11 @@ fn poll_model_physical_call(
           return Err(RequestIdentity)
         }
       }
-      call.io_tracking = true
+      call.io_state = if call.has_issued_http_start() {
+        TrackingHttpStart
+      } else {
+        Tracking
+      }
       if observed is PhysicalIoQuiescent(_, _) && call.io_observation is None {
         call.io_observation = Some(binding)
       }
@@ -257,7 +290,7 @@ fn poll_model_physical_call(
     }
   }
   if call.terminal is Some(_) &&
-    (!call.io_tracking || call.io_observation is Some(_)) {
+    (!call.tracks_io() || call.io_observation is Some(_)) {
     call.poll = None
   }
   Ok(
@@ -415,7 +448,7 @@ fn cleanup_model_physical_call(state : ModelState) -> Bool {
     }
     // A port that has opted into separate I/O observation cannot retire all
     // holding through a cleanup Bool while that original close is unconfirmed.
-    if call.io_tracking && call.io_observation is None {
+    if call.tracks_io() && call.io_observation is None {
       return false
     }
     guard call.cleanup is Some(cleanup) else { return false }
@@ -451,7 +484,7 @@ fn cleanup_model_physical_call(state : ModelState) -> Bool {
     call.raw_capture = None
     call.io_observation = None
     call.original_binding = None
-    call.io_tracking = false
+    call.io_state = Untracked
     call.poll_issue = None
     call.retired = true
   }

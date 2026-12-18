@@ -222,9 +222,8 @@ pub fn NativeLocalEffectReviewerBinding::restore_initial_resolution_candidate(
     Ok(value) => value
     Err(issue) => return Err(ReviewerJournal(issue))
   }
-  guard subject.original_subject_after_current() is Ok((invocation, unit)) &&
-    invocation == candidate.scope.run_invocation_cid &&
-    unit == candidate.scope.unit_definition_cid else {
+  guard subject.original_subject_after_current() is Ok(signing_subject) &&
+    signing_subject == candidate.scope.subject else {
     return Err(ReviewerUnavailable)
   }
   let authenticated = match
@@ -256,9 +255,8 @@ pub fn NativeLocalEffectReviewerBinding::restore_initial_resolution_candidate(
     Ok(_) => ()
     Err(issue) => return Err(ReviewerJournal(issue))
   }
-  guard subject.original_subject_after_current() is Ok((invocation, unit)) &&
-    invocation == candidate.scope.run_invocation_cid &&
-    unit == candidate.scope.unit_definition_cid &&
+  guard subject.original_subject_after_current() is Ok(signing_subject) &&
+    signing_subject == candidate.scope.subject &&
     key.finish_original_projection() is Ok(_) else {
     return Err(ReviewerUnavailable)
   }

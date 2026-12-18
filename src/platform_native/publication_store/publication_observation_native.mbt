@@ -237,10 +237,19 @@ fn Store::fail_payload_verification(
 fn Store::finish_payload_verification_cleanup(
   self : Store,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  let result = match self.pending_payload_verification {
-    None => return Ok(())
-    Some(Open(failure)) => failure.retry_cleanup()
-    Some(Reader(reader)) => reader.close()
+  guard self.pending_payload_verification is Some(original) else {
+    return Ok(())
+  }
+  let result = match original {
+    Open(failure) => failure.retry_cleanup()
+    Reader(reader) => reader.close()
+    RootOpen(failure) => failure.retry_cleanup()
+    Child(root, None) => root.close()
+    Child(root, Some(close_reader)) =>
+      close_reader().bind(_ => {
+        self.pending_payload_verification = Some(Child(root, None))
+        root.close()
+      })
   }
   match result {
     Ok(_) => {

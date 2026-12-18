@@ -307,6 +307,18 @@ pub fn[T, C] NativeHostBootstrap::settle_backed_region_after_owner_ack(
 }
 
 ///|
+/// Bound the next request by this Host's existing Ledger before acquiring it.
+pub fn[T] NativeHostBootstrap::limit_request_delegation(
+  self : Self[T],
+  original : T,
+  requested : @resources.LedgerLimits,
+) -> Result[@resources.LedgerLimits, NativeBootstrapIssue] {
+  self
+  .require_current(original)
+  .map(_ => @resources.limit_execution_delegation(self.ledger, requested))
+}
+
+///|
 pub fn[T, C] NativeHostBootstrap::close_backed_region(
   self : NativeHostBootstrap[T],
   original : T,

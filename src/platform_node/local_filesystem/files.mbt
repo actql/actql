@@ -7,6 +7,22 @@ priv type PhysicalFileFailure
 priv type Observation
 
 ///|
+#external
+priv type NodeDirectoryStream
+
+///|
+extern "js" fn open_directory_stream(path : String) -> NodeDirectoryStream =
+  #| path => process.getBuiltinModule('node:fs').opendirSync(path, {encoding: 'buffer', bufferSize: 1})
+
+///|
+extern "js" fn read_directory_name(stream : NodeDirectoryStream) -> Bytes =
+  #| stream => stream.readSync()?.name ?? new Uint8Array(0)
+
+///|
+extern "js" fn close_directory_stream(stream : NodeDirectoryStream) -> Unit =
+  #| stream => stream.closeSync()
+
+///|
 extern "js" fn physical_file_attempt(perform : () -> Unit) -> Observation =
   #| perform => {
   #|   try { perform(); return {}; }
@@ -68,7 +84,7 @@ extern "js" fn make_directory(path : String, mode : UInt32) -> Unit =
 extern "js" fn file_open_read(path : String) -> Int32 =
   #| path => {
   #|   const { openSync, constants: c } = process.getBuiltinModule('node:fs');
-  #|   return openSync(path, c.O_RDONLY | c.O_NOFOLLOW);
+  #|   return openSync(path, c.O_RDONLY | c.O_NOFOLLOW | c.O_NONBLOCK);
   #| }
 
 ///|
@@ -271,7 +287,28 @@ pub fn node_local_filesystem() -> @filesystem.LocalRootPrimitives {
         Err(error) => Err(Cleanup(error.message()))
       }
     },
+    open_directory: path => {
+      observe_local_io(() => open_directory_stream(path))
+      .map_err(error => @filesystem.Read(error.message()))
+      .map(stream => {
+        read_name: () => {
+          observe_local_io(() => read_directory_name(stream))
+          .map_err(error => @filesystem.Read(error.message()))
+          .map(name => if name.is_empty() { None } else { Some(name) })
+        },
+        close: () => {
+          observe_local_io(() => close_directory_stream(stream)).map_err(error => {
+            Cleanup(error.message())
+          })
+        },
+      })
+    },
     effective_user: effective_user(),
+    private_file_platform: match lock_platform() {
+      "darwin" => 1
+      "linux" => 2
+      _ => 0
+    },
     read_effective_account: destination => {
       observe_local_io(() => read_effective_account(destination)).unwrap_or(0)
     },

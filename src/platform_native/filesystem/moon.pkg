@@ -23,7 +23,7 @@ import {
   "actql/actql/physical_operations/file_seal",
 }
 
-#cfg(target="native")
+#cfg(any(target="native", target="js"))
 import {
   "actql/actql/physical_operations/file_reclamation",
 }
@@ -53,8 +53,10 @@ options(
     "managed_observation_js.mbt": [ "js" ],
     "managed_writer_js.mbt": [ "js" ],
     "object_name.mbt": [ "native", "js" ],
+    "file_reclamation.mbt": [ "native", "js" ],
     "file_reclamation_native.mbt": [ "native" ],
     "file_reclamation_native_wbtest.mbt": [ "native" ],
+    "file_reclamation_js_wbtest.mbt": [ "js" ],
     "writer_cleanup_native.mbt": [ "native" ],
     "ordinary_file_native.mbt": [ "native" ],
     "ordinary_file_unsupported.mbt": [ "not", "native" ],
@@ -80,7 +82,8 @@ options(
     "directory_observation_unsupported.mbt": [ "not", "native", "js" ],
     "directory_observation_native_wbtest.mbt": [ "native" ],
     "private_file_projection_native.mbt": [ "native" ],
-    "private_file_projection_unsupported.mbt": [ "not", "native" ],
+    "private_file_projection_js.mbt": [ "js" ],
+    "private_file_projection_unsupported.mbt": [ "not", "native", "js" ],
     "filesystem_unsupported.mbt": [ "not", "native" ],
     "filesystem_wbtest.mbt": [ "native" ],
     "child_custody_native_wbtest.mbt": [ "native" ],

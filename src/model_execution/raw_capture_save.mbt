@@ -295,6 +295,17 @@ pub fn model_call_settlement_strict_failure_retired(
 }
 
 ///|
+/// The captured response remains bound to the exact retained physical Call.
+pub fn ModelRawCaptureSave::belongs_to_call(
+  self : Self,
+  call : ModelPhysicalCall,
+) -> Bool {
+  physical_equal(self.call, call) &&
+  call.raw_capture is Some(original) &&
+  physical_equal(original, self)
+}
+
+///|
 /// Keep the trusted Store adapter on the exact compiled Run of this Call.
 /// Neither a copied descriptor nor a matching public Run CID can replace it.
 pub fn model_raw_capture_save_matches_run(
@@ -365,18 +376,12 @@ pub fn model_raw_capture_save_portable_input(
   bytes : Bytes,
   plaintext_limit : Int32,
 ) -> Result[(Bytes, Bytes), ModelRawCaptureSaveIssue] {
-  guard physical_equal(value.call, call) &&
-    call.raw_capture is Some(original) &&
-    physical_equal(original, value) else {
-    return Err(ForeignCall)
-  }
+  guard value.belongs_to_call(call) else { return Err(ForeignCall) }
   match model_raw_capture_save_current(value) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  guard call.raw_capture is Some(retained) && physical_equal(retained, value) else {
-    return Err(ForeignCall)
-  }
+  guard value.belongs_to_call(call) else { return Err(ForeignCall) }
   let (semantic, _, descriptor, content, count) = @publication.model_raw_response_store_binding(
     value.response,
   )
@@ -418,11 +423,7 @@ pub fn acknowledge_portable_model_raw_readback(
   authenticated : Bytes,
   plaintext_limit : Int32,
 ) -> Result[(ModelSavedRawReceipt, Bytes), ModelRawCaptureSaveIssue] {
-  guard physical_equal(value.call, call) &&
-    call.raw_capture is Some(original) &&
-    physical_equal(original, value) else {
-    return Err(ForeignCall)
-  }
+  guard value.belongs_to_call(call) else { return Err(ForeignCall) }
   match model_raw_capture_save_current(value) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -450,19 +451,17 @@ pub fn acknowledge_portable_model_raw_readback(
 }
 
 ///|
-/// Decode the bytes authenticated by the portable Store on the original
-/// Read. Keeping decoding here prevents replacing the response text after
-/// confirming the original Raw. Callers fund the plaintext and UTF-8 decode
-/// before invocation and classify transfer/cleanup on the same Call.
-pub fn portable_model_saved_chat_response(
+/// Observe the authenticated portable Store readback under the original Read.
+/// The caller funds the plaintext and decode, and separately reports whether
+/// the same physical I/O stopped. An unmeasured byte count stays unknown.
+pub fn portable_model_saved_http_outcome(
   value : ModelRawCaptureSave,
   call : ModelPhysicalCall,
   authenticated : Bytes,
   plaintext_limit : Int32,
-) -> Result[
-  (ModelSavedRawReceipt, ModelPhysicalCallPoll),
-  ModelRawCaptureSaveIssue,
-] {
+  uploaded : Int64,
+  downloaded : Int64,
+) -> Result[ModelPhysicalCallPoll, ModelRawCaptureSaveIssue] {
   let (receipt, bytes) = match
     acknowledge_portable_model_raw_readback(
       value, call, authenticated, plaintext_limit,
@@ -470,21 +469,47 @@ pub fn portable_model_saved_chat_response(
     Ok(original) => original
     Err(issue) => return Err(issue)
   }
-  let (status, eof, _) = @publication.model_raw_response_transport_facts(
-    value.response,
-  )
-  let usage : ModelPhysicalUsage = { input_tokens: None, output_tokens: None, }
-  if !eof {
-    return Ok((receipt, PhysicalUnknown(usage)))
+  model_saved_http_chat_outcome(receipt, bytes, uploaded, downloaded)
+}
+
+///|
+/// Classify the exact bytes already confirmed by the trusted Store. The
+/// original receipt supplies the HTTP status, including for non-UTF-8 replies.
+pub fn model_saved_http_chat_outcome(
+  receipt : ModelSavedRawReceipt,
+  bytes : Bytes,
+  uploaded : Int64,
+  downloaded : Int64,
+) -> Result[ModelPhysicalCallPoll, ModelRawCaptureSaveIssue] {
+  if !model_raw_capture_call_owned(receipt.original.call) {
+    return Err(ForeignCall)
   }
-  if status < 200 || status >= 300 {
-    return Ok((receipt, PhysicalRejected(ProviderError, usage)))
+  let result = @utf8.decode(bytes, ignore_bom=true) catch {
+    _ => {
+      let (status, _, _) = @publication.model_raw_response_transport_facts(
+        receipt.original.response,
+      )
+      let usage : ModelPhysicalUsage = {
+        input_tokens: None,
+        output_tokens: None,
+      }
+      return Ok(
+        PhysicalMeasuredHttp(
+          receipt,
+          uploaded,
+          downloaded,
+          PhysicalRejected(model_http_rejected_response_failure(status), usage),
+        ),
+      )
+    }
   }
-  let body = @utf8.decode(bytes, ignore_bom=true) catch {
-    _ => return Ok((receipt, PhysicalRejected(SchemaInvalid, usage)))
-  }
-  model_saved_raw_chat_response(receipt, body, None).map(response => {
-    (receipt, PhysicalChatResponse(response))
+  model_saved_raw_chat_response(receipt, result, None).map(response => {
+    PhysicalMeasuredHttp(
+      receipt,
+      uploaded,
+      downloaded,
+      PhysicalChatResponse(response),
+    )
   })
 }
 

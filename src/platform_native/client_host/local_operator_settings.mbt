@@ -53,6 +53,7 @@ pub(all) struct LocalHostSettings {
   initial_host_signing : (String, String, String)?
   model_http_installations : Array[LocalModelHttpInstallationSettings]?
   effect_http_installation : NativeLocalHttpEffectFiles?
+  model_authorization_file : String?
 }
 
 ///|
@@ -174,6 +175,23 @@ pub(all) struct LocalModelHttpInstallationSettings {
   response_profile_cid : String
   execution_file : String?
   policy_file : String?
+}
+
+///|
+/// Reuse the selected Operator descriptors for the physical adoption capture.
+pub fn LocalHostSettings::selected_model_configurations(
+  self : Self,
+  limits : @environment.Limits,
+) -> Array[NativeLocalModelConfigurationSelection]? {
+  self.model_http_installations.map(models => {
+    models.map(selected => {
+      provider_id: selected.provider_id,
+      files: selected.files,
+      execution: selected.execution_file,
+      policy: selected.policy_file,
+      limits,
+    })
+  })
 }
 
 ///|
@@ -474,6 +492,17 @@ pub fn admit_native_local_operator_settings(
     installation_files,
     initial_host_signing,
     effect_http_installation,
+    model_authorization_file: match
+      @decode.lookup(fields, "model_authorization_file") {
+      None => None
+      Some(_) => {
+        let file = local_settings_text(fields, "model_authorization_file")
+        if !installation_files.contains(file) {
+          operator_settings_stop("LocalModelAuthorizationOriginalNotSelected")
+        }
+        Some(file)
+      }
+    },
     model_http_installations: match
       @decode.lookup(fields, "model_http_installations") {
       None => None
@@ -768,14 +797,14 @@ fn operator_settings_fields_prepare(
   }
   let calls = @shape.scale_collection_construction_extent(
     @decode.indexed_child_construction_extent(),
-    32L,
+    33L,
   ).unwrap()
   let body = @shape.collection_construction_extent({
-    records: 25L,
-    record_references: 25L,
-    record_words: 24L,
+    records: 26L,
+    record_references: 27L,
+    record_words: 25L,
     reference_arrays: 5L,
-    reference_items: 31L,
+    reference_items: 32L,
     scalar_arrays: 0L,
     scalar_items: 0L,
     maps: 0L,

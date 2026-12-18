@@ -84,33 +84,61 @@ pub fn Root::remove_directory(
 }
 
 ///|
-fn Root::unlink_exact_local_file(
+fn Root::inspect_exact_local_file_for_removal(
   self : Root,
   name : String,
   generation : NativeFileGeneration,
-) -> Result[Unit, NativeFilesystemIssue] {
+) -> Result[Bool, NativeFilesystemIssue] {
   self
-  .inspect_local_file(name, true)
-  .bind(observed => {
-    match observed {
-      None => Ok(())
-      Some(value) if value == generation =>
-        self.child_path(name, ordinary=true).bind(self.primitives.unlink)
-      _ => Err(GenerationMismatch)
+  .child_path(name, ordinary=true)
+  .bind(self.primitives.name_info)
+  .bind(found => {
+    guard found is Some(info) else { return Ok(false) }
+    let actual = local_generation(info)
+    match
+      @physical_operations.select_file_removal(
+        (generation.device, generation.inode, generation.size),
+        Ok(
+          (
+            local_mode_is(info, 0o100000U),
+            actual.device,
+            actual.inode,
+            actual.size,
+          ),
+        ),
+        _ => false,
+      ) {
+      Ok(AlreadyAbsent) => Ok(false)
+      Ok(RemoveOriginal) => Ok(true)
+      Ok(DifferentGeneration) => Err(GenerationMismatch)
+      Err(issue) => Err(issue)
     }
   })
 }
 
 ///|
-pub fn Root::reclaim_generation(
+fn Root::unlink_exact_local_file(
   self : Root,
   name : String,
   generation : NativeFileGeneration,
 ) -> Result[Unit, NativeFilesystemIssue] {
-  guard valid_object_name(name) else { return Err(InvalidName) }
-  self
-  .unlink_exact_local_file(name, generation)
-  .bind(_ => self.sync_directory())
+  @physical_operations.unlink_observed_file(
+    () => self.inspect_exact_local_file_for_removal(name, generation),
+    () => self.child_path(name, ordinary=true).bind(self.primitives.unlink),
+  )
+}
+
+///|
+fn Root::reclaim_named_generation(
+  self : Root,
+  name : String,
+  generation : NativeFileGeneration,
+) -> Result[Unit, NativeFilesystemIssue] {
+  @file_reclamation.reclaim_file(
+    () => self.inspect_exact_local_file_for_removal(name, generation),
+    () => self.child_path(name, ordinary=true).bind(self.primitives.unlink),
+    () => self.sync_directory(),
+  )
 }
 
 ///|
@@ -131,12 +159,34 @@ pub fn Root::create_writer_with_custody(
   staging_name : String,
   max_bytes : Int64,
 ) -> Result[Writer, NativeWriterOpenFailure] {
-  guard max_bytes >= 0L else {
-    return Err({ original_issue: InvalidLimit, writer: None, })
+  self.create_managed_writer_with_custody(staging_name, max_bytes, false)
+}
+
+///|
+pub fn Root::create_file_writer_with_custody(
+  self : Root,
+  staging_name : String,
+  max_bytes : Int64,
+) -> Result[Writer, NativeWriterOpenFailure] {
+  self.create_managed_writer_with_custody(staging_name, max_bytes, true)
+}
+
+///|
+fn Root::create_managed_writer_with_custody(
+  self : Root,
+  staging_name : String,
+  max_bytes : Int64,
+  ordinary : Bool,
+) -> Result[Writer, NativeWriterOpenFailure] {
+  if check_writer_creation_input(staging_name, max_bytes, ordinary)
+    is Err(failure) {
+    return Err(failure)
   }
   let open = self
-    .child_path(staging_name)
-    .bind(path => (self.primitives.create_exclusive)(path, 0o600U))
+    .require_current_original_read()
+    .bind(_ => {
+      (self.primitives.create_exclusive)(self.path + "/" + staging_name, 0o600U)
+    })
   let descriptor = match open {
     Ok(value) => value
     Err(issue) => return Err({ original_issue: issue, writer: None, })
@@ -348,7 +398,7 @@ fn Writer::seal_managed_file(
       close_staging: () => self.close_descriptor(),
       link_final_exclusive: () => {
         root
-        .child_path(self.staging)
+        .child_path(self.staging, ordinary=true)
         .bind(staging => {
           root
           .child_path(name, ordinary=true)
@@ -374,6 +424,51 @@ fn Writer::seal_managed_file(
 }
 
 ///|
+pub fn Writer::link_staging_retaining_name(
+  self : Writer,
+  target : Root,
+  name : String,
+) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
+  guard valid_file_component(name) else { return Err(InvalidName) }
+  guard !self.closed &&
+    !self.cancelled &&
+    !self.retaining_files &&
+    self.close_failure is None &&
+    self.original is Some(_) &&
+    self.final_name is None &&
+    self.staging_present else {
+    return Err(WriterClosed)
+  }
+  let origin = self.root
+  guard physical_equal(origin.primitives, target.primitives) else {
+    return Err(GenerationMismatch)
+  }
+  if target.require_current_original_read() is Err(issue) {
+    return Err(issue)
+  }
+  let generation = self.generation()
+  link_retaining_staging(
+    () => {
+      check_managed_generation(origin, self.staging, generation).bind(_ => {
+        (origin.primitives.sync)(self.descriptor)
+      })
+    },
+    () => self.close_retaining_files(),
+    () => {
+      origin
+      .child_path(self.staging, ordinary=true)
+      .bind(staging => {
+        target
+        .child_path(name, ordinary=true)
+        .bind(path => (target.primitives.link_exclusive)(staging, path))
+      })
+    },
+    () => check_managed_generation(target, name, generation),
+    () => target.sync_directory(),
+  ).map(_ => generation)
+}
+
+///|
 pub fn Writer::adopt_name(
   self : Writer,
   target : Root,
@@ -390,7 +485,7 @@ pub fn Writer::adopt_name(
   guard physical_equal(origin.primitives, target.primitives) else {
     return Err(GenerationMismatch)
   }
-  let staging = match origin.child_path(self.staging) {
+  let staging = match origin.child_path(self.staging, ordinary=true) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

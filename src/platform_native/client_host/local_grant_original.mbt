@@ -405,10 +405,7 @@ fn NativeLocalHostConnection::local_grant_custody(
     let reservation = local_original_grant_reservation_scope(original)
     let (entries, bytes) = runs.get(reservation).unwrap_or((0, 0))
     let mut result_bytes = 0
-    if original.grant is SigningGrant(grant) &&
-      original.initial_issue is Some(_) &&
-      @credential.local_signing_credential_grant_scope(grant).purpose ==
-      @credential.HostAttestation {
+    if local_host_preparation_kind(original) is Some(_) {
       let prepared = match
         local_initial_host_prepared_locked(self, original, reads~) {
         Ok(value) => value
