@@ -557,6 +557,17 @@ pub fn NativeLocalAdoptionSession::configuration_cid(
 }
 
 ///|
+fn NativeLocalAdoptionSession::submission_epoch_profile(
+  self : Self,
+) -> @host.ClientLocalProductBootstrapProfile {
+  if self.retained_product is Some(opening) && opening.configured_https_admitted {
+    @host.ConfiguredHttpsHost
+  } else {
+    @host.StandardLocal
+  }
+}
+
+///|
 pub fn NativeLocalAdoptionSession::close(
   self : NativeLocalAdoptionSession,
 ) -> Bool {

@@ -31,6 +31,11 @@ pub fn client_node_submission_epoch_clock_accepts(now : Double) -> Bool {
 }
 
 ///|
+pub fn client_node_submission_epoch_ttl_accepts(ttl : Int64) -> Bool {
+  ttl >= 1L && ttl <= CLIENT_NODE_SUBMISSION_EPOCH_MAX_TTL
+}
+
+///|
 /// Plan issuance from the scoped authority loan, with the original Node
 /// floor and versioned epoch wire. Host RNG, HMAC and durable ACK are separate.
 pub fn prepare_client_node_submission_epoch_issue(
@@ -48,7 +53,7 @@ pub fn prepare_client_node_submission_epoch_issue(
   if now < 0L || now > CLIENT_NODE_SUBMISSION_EPOCH_MAX_CLOCK {
     return Err(InvalidClock)
   }
-  if ttl < 1L || ttl > CLIENT_NODE_SUBMISSION_EPOCH_MAX_TTL {
+  if !client_node_submission_epoch_ttl_accepts(ttl) {
     return Err(InvalidInterval)
   }
   let floor = Int64::max(now, custody.observed_at)

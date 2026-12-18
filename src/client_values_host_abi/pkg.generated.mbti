@@ -67,6 +67,8 @@ pub fn client_install_local_model_http(InstalledLocalRuntime, (Bytes, Int32, Int
 
 pub fn client_install_local_registered_sdk(InstalledLocalRuntime, (String) -> String?, (String, String, String, @model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String), (String, Double, Double, Int64, Int64?), @check_environment.ModelResponseProfileLimits) -> InstalledRegisteredSdkAttempt) -> Bool
 
+pub fn client_installed_configured_https_scope(InstalledLocalRuntime) -> Result[String, InstalledLocalRuntimeIssue]
+
 pub fn client_installed_local_attach(InstalledLocalSdkLease, String) -> Result[String, InstalledLocalRuntimeIssue]
 
 pub fn client_installed_local_cancellation(InstalledLocalSdkLease, String, Bool) -> Result[String, String]
@@ -106,6 +108,8 @@ pub fn client_installed_local_status(InstalledLocalSdkLease, String, Double) -> 
 pub fn client_installed_local_submit(InstalledLocalSdkLease, String, Double, (String) -> (String, Int64, Int32, Int32, ((@host_node.NativeNodeReadStatement, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@host_node.NodeSourceSettlement], (String) -> (Int64, Int32, Int32, (Int64) -> Bool, (() -> @js_async.Promise[Bool], (@host_node.NativeNodeReadStatement, Bool, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@host_node.NodeComputeSettlement], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]]
 
 pub fn client_installed_local_wait(InstalledLocalSdkLease, String, () -> Double, () -> String, (Int32) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, String]]
+
+pub fn client_open_installed_configured_https(String, String, String, InstalledLocalConfiguredHttps, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
 pub fn client_open_installed_local_runtime(@installed_arena_control.InstalledArenaPinnedLocalReadProfile, InstalledLocalRuntimeSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
@@ -2779,6 +2783,18 @@ pub(all) enum ClientValuesHostTaskResultSchemaIssue {
 
 #external
 pub type InstalledLocalCheckRequest
+
+pub(all) struct InstalledLocalConfiguredHttps {
+  principal : String
+  connection : String
+  capacity_policy_cid : String?
+  lookup_policy_cid : String?
+  account_wire : Bytes
+  ttl_ms : Double
+  max_records : Int32
+  max_snapshot_bytes : Int64
+  max_retained_intent_bytes : Int64
+}
 
 #external
 pub type InstalledLocalOptions

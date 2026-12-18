@@ -761,6 +761,8 @@ pub fn client_composed_keyed_request_model_rows(ClientKeyedRequest, ClientCompil
 
 pub fn client_composed_keyed_request_retained_model_parent(ClientKeyedRequest, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, @physical_resources.Ledger) -> Bool
 
+pub fn client_configured_host_scope_cid(String, String, String?, String?) -> String
+
 pub fn client_debug_graph_quotation_control_bytes() -> Int64
 
 pub fn client_delivery_attempt_lookup_wire(@run_publication.PublicationContract, @run_publication.PublicationContract?, @run_publication.PublicationContract?) -> String?
@@ -1563,6 +1565,8 @@ pub fn client_local_journal_installation_state(ClientLocalJournalInstallationOri
 
 pub fn client_local_journal_installation_store_id(ClientLocalJournalInstallationOriginal) -> ClientLocalStoreId
 
+pub fn client_local_journal_settings_file_point(String) -> ClientJournalPhysicalBodyTarget
+
 pub fn client_local_journal_settings_manifest_point() -> ClientJournalPhysicalBodyTarget
 
 pub fn client_local_journal_state_directory() -> String
@@ -1686,6 +1690,8 @@ pub fn client_local_publication_store_matches_run(ClientLocalPublicationStoreOri
 pub fn client_local_publication_store_observes_binding(ClientLocalPublicationStoreOriginal, ClientLocalJournalInstallationOriginal, String, String, String, ClientLocalPublicationStorePhysical) -> Bool
 
 pub fn client_local_retained_journal_initialization_interrupted(@execution_authorization.AdmittedAccountConfiguration, Bytes, ClientLocalInitializationPhysical, Bytes, ClientLocalRetainedJournalMarkers, Bytes) -> Bool
+
+pub fn client_local_retained_product_manifest_files(Bytes) -> Result[Array[(String, String)], ClientLocalOriginalCodecIssue]
 
 pub let client_local_run_explanation_facts_limit : Int32
 
@@ -1920,6 +1926,8 @@ pub fn client_node_submission_epoch_clock_accepts(Double) -> Bool
 pub fn client_node_submission_epoch_clock_values(ClientNodeSubmissionEpochClock) -> (Int64, Int64, @logical_request_scope.SubmissionEpochValidity)
 
 pub fn client_node_submission_epoch_scope_issue(String?, Bool) -> String?
+
+pub fn client_node_submission_epoch_ttl_accepts(Int64) -> Bool
 
 pub fn client_node_submission_preparing_guards(ClientNodeSubmissionPreparing) -> Array[ClientJournalPhysicalExactRow]
 
@@ -7282,6 +7290,7 @@ pub fn ClientLocalNodeValuesInstalledPolicy::account_file(Self) -> String?
 pub fn ClientLocalNodeValuesInstalledPolicy::allows_operation(Self, String) -> Bool
 pub fn ClientLocalNodeValuesInstalledPolicy::can_answer_without_account(Self, String) -> Bool
 pub fn ClientLocalNodeValuesInstalledPolicy::can_reuse_values_submission(Self) -> Bool
+pub fn ClientLocalNodeValuesInstalledPolicy::configured_https_adoption_account(Self, @execution_authorization.AdmittedAccountConfiguration, String) -> String?
 pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(Self, String) -> Bool
 pub fn ClientLocalNodeValuesInstalledPolicy::referenced_scope(Self, String) -> ClientNodeReferenceScope
 pub fn ClientLocalNodeValuesInstalledPolicy::require_published_result(Self) -> Self

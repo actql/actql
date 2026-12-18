@@ -130,6 +130,7 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
       crypto,
       ttl_ms,
       reads~,
+      profile=self.submission_epoch_profile(),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Epoch(issue))

@@ -49,6 +49,25 @@ pub fn ClientLocalNodeValuesInstalledPolicy::saved_policy(
 }
 
 ///|
+/// Select the Account ID for opening this exact retained HTTPS installation.
+/// Opening observes originals. Each operation still evaluates the live Account.
+pub fn ClientLocalNodeValuesInstalledPolicy::configured_https_adoption_account(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  adoption_cid : String,
+) -> String? {
+  guard self.profile.bootstrap is ConfiguredHttpsHost &&
+    !self.retained_https_read_only &&
+    !self.accountless_checkpoints &&
+    self.adoption_cid == adoption_cid &&
+    self.account is ConfiguredAccount(original) &&
+    original.configuration_cid() == account.configuration_cid() else {
+    return None
+  }
+  Some(account.account_id())
+}
+
+///|
 pub fn select_client_local_node_values_installed_policy(
   installation : ClientLocalJournalInstallationOriginal,
   originals : ClientLocalProductCommonOriginals,

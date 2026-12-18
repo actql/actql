@@ -6,6 +6,7 @@ struct NativeClientEpochAuthority {
   database : @sqlite.Database
   crypto : @crypto.Library
   ttl_ms : Double
+  profile : @host.ClientLocalProductBootstrapProfile
   mut fenced : Bool
   // Authentication facts belong only to the existing closed command. They
   // carry no Account decision, physical lifetime or cleanup acknowledgement.
@@ -56,6 +57,19 @@ fn valid_epoch_clock(now : Double) -> Bool {
   now <= 9007199254740991.0 - 86400000.0 &&
   now.trunc() == now &&
   !(now == 0.0 && 1.0 / now < 0.0)
+}
+
+///|
+fn valid_native_epoch_ttl(
+  ttl_ms : Double,
+  profile : @host.ClientLocalProductBootstrapProfile,
+) -> Bool {
+  guard valid_epoch_clock(ttl_ms) && ttl_ms >= 1.0 else { return false }
+  match profile {
+    @host.ConfiguredHttpsHost =>
+      @host.client_node_submission_epoch_ttl_accepts(ttl_ms.to_int64())
+    @host.StandardLocal | @host.ConfiguredHost => ttl_ms <= 86400000.0
+  }
 }
 
 ///|
@@ -257,11 +271,12 @@ fn open_native_client_epoch_authority_with_reads(
   crypto : @crypto.Library,
   ttl_ms : Double,
   reads~ : NativeClientJournalReadAccess? = None,
+  profile~ : @host.ClientLocalProductBootstrapProfile = @host.StandardLocal,
 ) -> Result[NativeClientEpochAuthority, NativeClientEpochIssue] {
   if client_journal_transaction_fenced(database, reads) {
     return Err(Fenced)
   }
-  if !valid_epoch_clock(ttl_ms) || ttl_ms < 1.0 || ttl_ms > 86400000.0 {
+  if !valid_native_epoch_ttl(ttl_ms, profile) {
     return Err(InvalidInput)
   }
   match read_epoch_custody(database, reads~) {
@@ -270,6 +285,7 @@ fn open_native_client_epoch_authority_with_reads(
         database,
         crypto,
         ttl_ms,
+        profile,
         fenced: false,
         operation: @host.EpochOutside,
         observed_custody: Some(custody),
@@ -585,9 +601,17 @@ fn NativeClientEpochAuthority::issue_epoch_with_operations(
   if !current_authorization {
     return Err(AuthorizationDenied)
   }
+  if self.profile is @host.ConfiguredHttpsHost &&
+    !@host.client_node_submission_epoch_clock_accepts(now) {
+    return Err(InvalidInput)
+  }
   let (key, clock) = match self.clock(now, operations~) {
     Ok(value) => value
     Err(issue) => return Err(issue)
+  }
+  if self.profile is @host.ConfiguredHttpsHost &&
+    !@host.client_node_submission_epoch_clock_accepts(clock) {
+    return Err(Encoding)
   }
   let nonce = match self.crypto.random_bytes(32) {
     Ok(value) => epoch_hex(value)

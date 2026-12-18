@@ -171,7 +171,7 @@ fn begin_native_local_host_adoption_original(
   }
   let configuration_files = match borrowed {
     Some((original, _)) if original.settings
-      is Some((_, @host.SdkProduct(names) | @host.SdkEffectProduct(names))) =>
+      is Some((_, @host.SdkProduct(names) | @host.SdkEffectProduct(names), _)) =>
       names
     _ => configuration_files
   }
@@ -275,7 +275,7 @@ fn begin_native_local_host_adoption_original(
     }
   }
   if borrowed is Some((original, _)) &&
-    !(original.settings is Some((body, _)) && body == settings.manifest) {
+    !(original.settings is Some((body, _, _)) && body == settings.manifest) {
     return Err(SourceChanged)
   }
   if staged_product is Some(staged) &&
@@ -369,16 +369,20 @@ fn begin_native_local_host_adoption_original(
     Some((_, generation)) => generation
   }
   let intent_cid = "sha256:" + @sha.hex(intent_body)
-  let content_evidence_key = match
-    open_native_content_evidence_key(
-      root,
-      journal_installation,
-      settings.manifest_cid,
-      crypto,
-      fresh=original is None,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let content_evidence_key = match borrowed {
+    Some((opening, _)) if opening.configured_https_admitted => None
+    _ =>
+      match
+        open_native_content_evidence_key(
+          root,
+          journal_installation,
+          settings.manifest_cid,
+          crypto,
+          fresh=original is None,
+        ) {
+        Ok(value) => Some(value)
+        Err(issue) => return Err(issue)
+      }
   }
   if borrowed is Some((original, _)) {
     // The successful Session now owns these exact descriptors. The caller's
@@ -407,7 +411,7 @@ fn begin_native_local_host_adoption_original(
     initial_signing_eligible: Ref(original is None),
     initial_signing_failure: Ref(None),
     root_ownership: created,
-    content_evidence_key: Some(content_evidence_key),
+    content_evidence_key,
     state_path: parent_path + "/" + state_name,
     intent_body,
     intent_generation,

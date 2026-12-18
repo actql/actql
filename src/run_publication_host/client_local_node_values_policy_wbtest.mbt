@@ -193,6 +193,36 @@ fn verify_node_values_original_finite_policy(
   let sdk_read = @utf8.encode(
     @publication.local_sdk_result_read_selection_wire(retained_https.read),
   )
+  let (https_policy, _) = select_client_local_node_values_installed_policy(
+    installed_store,
+    retained_https.original.common,
+    @utf8.encode(profile),
+    sdk_read,
+    principal,
+    Some(connection),
+    installed_adoption,
+    bootstrap=ConfiguredHttpsHost,
+    https_scope=Some(source_scope),
+    current_account=Some(live_account),
+  ).unwrap()
+  assert_eq(
+    https_policy.configured_https_adoption_account(
+      installed_account, installed_adoption_cid,
+    ),
+    Some("configured-account"),
+  )
+  assert_eq(
+    https_policy.configured_https_adoption_account(
+      live_account, installed_adoption_cid,
+    ),
+    None,
+  )
+  assert_eq(
+    https_policy.configured_https_adoption_account(
+      installed_account, source_scope,
+    ),
+    None,
+  )
   let select_for_local_read = (wire, reader, site, current) => {
     select_client_local_node_values_installed_policy(
       installed_store,
@@ -211,6 +241,12 @@ fn verify_node_values_original_finite_policy(
     profile, principal, connection, live_account,
   ).unwrap()
   assert_true(read_only.retained_https_read_only())
+  assert_eq(
+    read_only.configured_https_adoption_account(
+      installed_account, installed_adoption_cid,
+    ),
+    None,
+  )
   assert_eq(read_only.saved_policy().0, retained_https.profile)
   assert_eq(read_only.referenced_scope(source_scope), CurrentScope)
   assert_true(read_only.allows_operation("read"))

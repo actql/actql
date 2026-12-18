@@ -284,6 +284,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
       self.max_records,
       self.max_snapshot_bytes,
       max_retained_intent_bytes=self.max_retained_intent_bytes,
+      epoch_profile=self.session.submission_epoch_profile(),
     ) {
     return Err(InvalidInput)
   }

@@ -1470,6 +1470,14 @@ pub(all) struct NativeLocalCompiledRunSelection {
   result_policy : NativeLocalCompiledRunPolicy
 }
 
+pub(all) struct NativeLocalConfiguredHttpsJournalSelection {
+  policy : @run_publication_host.ClientLocalNodeValuesInstalledPolicy
+  ttl_ms : Double
+  max_records : Int32
+  max_snapshot_bytes : Int64
+  max_retained_intent_bytes : Int64
+}
+
 type NativeLocalCooperativeResidentSourceInstallation
 pub fn NativeLocalCooperativeResidentSourceInstallation::capture_declaration(Self) -> NativeLocalResidentSourceDeclaration
 pub fn NativeLocalCooperativeResidentSourceInstallation::original(Self) -> NativeLocalRuntimeSourceOriginal
@@ -2434,8 +2442,9 @@ type NativeLocalRetainedProductOpening
 pub fn NativeLocalRetainedProductOpening::close(Self, sdk_adoption? : NativeLocalAdoptionCapture) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalRetainedProductOpening::matches_sdk_source_profile(Self, String) -> Bool
 pub fn NativeLocalRetainedProductOpening::metadata_retained(Self) -> Int64
-pub fn NativeLocalRetainedProductOpening::observe(Self, configured_https? : Bool) -> Result[@run_publication_host.ClientLocalRetainedProductSettings, NativeLocalAdoptionIssue]
-pub fn NativeLocalRetainedProductOpening::open_sdk_journal(Self, (Bytes) -> Int32, (NativeLocalAdoptionCapture) -> Unit, operator_home? : String, require_mock? : Bool, model_http_limits? : @check_environment.Limits?) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue]
+pub fn NativeLocalRetainedProductOpening::observe(Self) -> Result[@run_publication_host.ClientLocalRetainedProductSettings, NativeLocalAdoptionIssue]
+pub fn NativeLocalRetainedProductOpening::observe_configured_https_policy(Self, String, String, String, Bytes) -> Result[@run_publication_host.ClientLocalNodeValuesInstalledPolicy, NativeLocalAdoptionIssue]
+pub fn NativeLocalRetainedProductOpening::open_sdk_journal(Self, (Bytes) -> Int32, (NativeLocalAdoptionCapture) -> Unit, operator_home? : String, require_mock? : Bool, model_http_limits? : @check_environment.Limits?, configured_https? : NativeLocalConfiguredHttpsJournalSelection?) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue]
 pub fn NativeLocalRetainedProductOpening::operator_model_http_installations(Self) -> ArrayView[LocalModelHttpInstallationSettings]?
 pub fn NativeLocalRetainedProductOpening::operator_registered_model_installations(Self) -> ArrayView[LocalRegisteredModelInstallationSettings]?
 

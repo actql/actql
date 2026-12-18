@@ -499,10 +499,9 @@ fn valid_local_journal_options(
   max_records : Int32,
   max_snapshot_bytes : Int64,
   max_retained_intent_bytes~ : Int64 = 67108864L,
+  epoch_profile~ : @host.ClientLocalProductBootstrapProfile = @host.StandardLocal,
 ) -> Bool {
-  !(!valid_epoch_clock(ttl_ms) ||
-  ttl_ms < 1.0 ||
-  ttl_ms > 86400000.0 ||
+  !(!valid_native_epoch_ttl(ttl_ms, epoch_profile) ||
   max_records < 1 ||
   max_retained_intent_bytes < 0L ||
   max_snapshot_bytes < 0L ||
