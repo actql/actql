@@ -1,11 +1,4 @@
 ///|
-priv enum LocalCommandFileSources {
-  Original(@local_host.NativeLocalDeclaredFileSources)
-  Query(Array[@local_host.NativeRelationFileQuerySource])
-  WholeSet(Array[@local_host.NativeRelationFileWholeSource])
-}
-
-///|
 // One retained selection, prepared before the first durable Submission action.
 // The existing Owners still admit the input, Program, Account and physical
 // execution independently. Recovery never constructs this fresh selection.
@@ -28,7 +21,7 @@ priv struct LocalCommandBusinessPreparation {
   model_compilation : LocalCommandModelCompilation?
   normalization : @run_host.ClientLocalNormalization?
   authoring : @run_host.ClientAuthoringContextPreparation?
-  mut file_source : LocalCommandFileSources?
+  file_source : @local_host.NativeLocalDeclaredFileSources?
   resident_source : @local_host.NativeLocalResidentSourceSettingsOriginal?
   installed_contracts : @local_values.ClientInstalledSequenceContracts
   assets : @run_host.ClientLocalProductAssets
@@ -187,8 +180,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
             model_program=model_compilation.map(value => value.program),
           ) {
           Some(Resident(original)) => (None, None, Some(original), false)
-          Some(File(original, _)) =>
-            (None, Some(Original(original)), None, false)
+          Some(File(original, _)) => (None, Some(original), None, false)
           _ => stop("LocalBusinessProgramUnavailable")
         }
       } else if model_compilation is Some(_) {

@@ -367,29 +367,26 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
   }
   self.original.with_business_request(self.capture, () => {
     let run = match self.file_source {
-      Some(Original(sources)) => {
+      Some(sources) => {
         guard @local_host.native_client_submitted_preparation(self.preparation)
           is Computation(prepared) else {
           stop("LocalBusinessOriginalUnavailable")
         }
-        self.file_source = Some(
-          match
-            @local_host.prepare_native_local_file_request_module(
-              parent,
-              input,
-              prepared,
-              request,
-              sources,
-              self.installed_contracts,
-              self.assets,
-              query_contracts,
-            ) {
-            Ok(Query(sources)) => Query(sources)
-            Ok(WholeSet(sources)) => WholeSet(sources)
-            Err(issue) =>
-              local_command_file_preparation_failure(self.original, issue)
-          },
-        )
+        match
+          business.file.prepare_request_with_declarations(
+            parent,
+            input,
+            prepared,
+            request,
+            sources,
+            self.installed_contracts,
+            self.assets,
+            query_contracts,
+          ) {
+          Ok(_) => ()
+          Err(issue) =>
+            local_command_file_preparation_failure(self.original, issue)
+        }
         if business.request_body is Some(holder) {
           @local_host.return_native_client_submitted_request_body(holder).unwrap_or_else(() => {
               stop("LocalRequestBodyReturnPending")
@@ -403,7 +400,6 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
           },
         )
       }
-      Some(Query(_) | WholeSet(_)) => stop("LocalBusinessOriginalUnavailable")
       None if self.resident_source is Some(_) =>
         match self.adopt_resident_request_run(parent, input, request) {
           Ok(value) => value

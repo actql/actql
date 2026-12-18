@@ -426,7 +426,8 @@ pub(all) enum NativeLocalFileModelPreparationIssue {
 ///|
 /// Bind the declared Whole File inputs and the Model to the same managed
 /// capture module used by the original Local File Work.
-pub fn[I] prepare_original_local_file_model_module(
+pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
+  self : Self,
   parent : @local.ClientRequestPreparation[I],
   input : I,
   prepared : @host.PreparedClientProgram,
@@ -449,12 +450,12 @@ pub fn[I] prepare_original_local_file_model_module(
     @execution.GeneratedSequence?,
   ) -> @compute_local.ManagedProvider)?,
 ) -> Result[
-  (
-    @local.ClientInstalledManagedCapturePlan,
-    Array[NativeRelationFileWholeSource],
-  ),
+  @local.ClientInstalledManagedCapturePlan,
   NativeLocalFileModelPreparationIssue,
 ] {
+  if self.sources is Some(_) {
+    return Err(ModelFileSource(InputOriginalUnavailable))
+  }
   let direct = @local.reserve_request_model_file_source_inputs(
     parent, input, request,
   ) catch {
@@ -491,7 +492,8 @@ pub fn[I] prepare_original_local_file_model_module(
         component_factory~,
         components_factory~,
       )
-      Ok((captured_module, sources))
+      self.sources = Some(WholeSet(sources))
+      Ok(captured_module)
     } catch {
       issue => Err(ModelFileModule(issue))
     }

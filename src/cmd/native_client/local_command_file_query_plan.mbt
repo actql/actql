@@ -3,6 +3,7 @@
 // Project locators. Reject an unsupported Query before installing a module.
 fn[I] prepare_local_native_model_file_request_module(
   control : LocalCommandPreparationOriginal,
+  file : @local_host.NativeLocalFileRun,
   parent : @local_values.ClientRequestPreparation[I],
   input : I,
   prepared : @run_host.PreparedClientProgram,
@@ -24,13 +25,13 @@ fn[I] prepare_local_native_model_file_request_module(
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @local_compute.ManagedProvider)?,
-) -> (@local_values.ClientInstalledManagedCapturePlan, LocalCommandFileSources) raise ClientStop {
+) -> @local_values.ClientInstalledManagedCapturePlan raise ClientStop {
   match
-    @local_host.prepare_original_local_file_model_module(
+    file.prepare_original_local_file_model_module(
       parent, input, prepared, request, compiled, definition, compilation, sources,
       contracts, providers, component_factory, components_factory,
     ) {
-    Ok((selected, sources)) => (selected, WholeSet(sources))
+    Ok(selected) => selected
     Err(ModelFileSourceSelection(issue)) => {
       control.retain_primary(CommandBusinessQueryPlan(issue))
       stop("LocalSourceInputSelectionUnavailable")
