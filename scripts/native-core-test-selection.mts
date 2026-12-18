@@ -599,7 +599,7 @@ function compilerTestSelection(repository: string, args: readonly string[], {
   };
   const run = (values: string[]) => {
     const result = execute('moon', values, {cwd: repository, env, encoding: 'utf8',
-      timeout: remaining(), maxBuffer: 16 * 1024 ** 2});
+      timeout: remaining(), maxBuffer: 64 * 1024 ** 2});
     remaining();
     return result;
   };
