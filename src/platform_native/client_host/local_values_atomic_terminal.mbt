@@ -5,6 +5,7 @@ struct NativeAtomicValuesTerminal {
   publisher : NativeLocalPublisherBinding
   reference : NativeClientSubmissionReference
   mut saved : (NativeClientSavedRunState, String)?
+  mut physical_stop_confirmed : Bool
 }
 
 ///|
@@ -12,7 +13,7 @@ pub fn NativeLocalPublisherBinding::atomic_values_terminal(
   self : Self,
   reference : NativeClientSubmissionReference,
 ) -> NativeAtomicValuesTerminal {
-  { publisher: self, reference, saved: None, }
+  { publisher: self, reference, saved: None, physical_stop_confirmed: false, }
 }
 
 ///|
@@ -119,6 +120,18 @@ fn NativeAtomicValuesTerminal::save_locked(
     @publication.publication_contract_identity(fenced_run.definition) else {
     return Err(CustodyLost)
   }
+  let control : @publication.RunControlFacts? = if self.physical_stop_confirmed {
+    guard fenced_run.revision <= 2147483647L else { return Err(CustodyLost) }
+    Some({
+      revision: fenced_run.revision.to_int(),
+      cancellation_requested: fenced_run.cancellation_requested(),
+      physically_unstarted: false,
+      pre_dispatch_failure_confirmed: false,
+      physical_close_confirmed: true,
+    })
+  } else {
+    None
+  }
   journal
   .retain_run_state_locked(
     original,
@@ -128,6 +141,7 @@ fn NativeAtomicValuesTerminal::save_locked(
     current,
     operations~,
     retain_row=Some(retain_row),
+    control~,
   )
   .map(saved => (saved, at))
 }

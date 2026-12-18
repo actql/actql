@@ -220,6 +220,7 @@ fn NativeClientRunJournal::retain_run_state_locked(
   retain_row~ : ((@host.ClientJournalPhysicalExactRow) -> Unit)? = None,
   model_failure~ : @publication.BoundModelHttpFailure? = None,
   model_unknown~ : (String, String)? = None,
+  control~ : @publication.RunControlFacts? = None,
 ) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
   guard self.transaction_active else { return Err(CustodyLost) }
   if (manifest is Some(_) && model_failure is Some(_)) ||
@@ -239,7 +240,13 @@ fn NativeClientRunJournal::retain_run_state_locked(
   }
   let observation = match
     @publication.prepare_run_state_observation(
-      candidate_wire, run_id, prior_revision, 65536, 8192, 64,
+      candidate_wire,
+      run_id,
+      prior_revision,
+      65536,
+      8192,
+      64,
+      control~,
     ) {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)

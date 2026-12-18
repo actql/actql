@@ -46,13 +46,21 @@ pub fn prepare_client_run_state_storage_update(
     fund(retained, working) else {
     return Err(Encoding(CapacityExceeded))
   }
-  let control : @publication.RunControlFacts? = if project_control {
-    guard run.revision <= 2147483647L else { return Err(RevisionExhausted) }
-    let confirmed = match client_run_state_storage_retained_control(current) {
-      Ok(Some((revision, stopped))) if revision <= run.revision => stopped
-      Ok(None) => false
-      Ok(Some(_)) => return Err(OriginalUnavailable)
+  let retained_control = if project_control || manifest is Some(_) {
+    match client_run_state_storage_retained_control(current) {
+      Ok(control) => control
       Err(issue) => return Err(issue)
+    }
+  } else {
+    None
+  }
+  let control : @publication.RunControlFacts? = if project_control ||
+    retained_control is Some(_) {
+    guard run.revision <= 2147483647L else { return Err(RevisionExhausted) }
+    let confirmed = match retained_control {
+      Some((revision, stopped)) if revision <= run.revision => stopped
+      None => false
+      Some(_) => return Err(OriginalUnavailable)
     }
     Some({
       revision: run.revision.to_int(),

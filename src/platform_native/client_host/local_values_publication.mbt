@@ -386,6 +386,7 @@ pub fn NativeClientValuesWork::prepare_original_values_publication(
     return Err(Invocation(issue))
   }
   let terminal = publisher.atomic_values_terminal(reference)
+  let had_execution = self.execution is Some(_)
   let service = match
     self.install_publication_service(
       publisher.store,
@@ -422,7 +423,15 @@ pub fn NativeClientValuesWork::prepare_original_values_publication(
     model_leader~,
     retire_terminal_execution=model_leader is None,
   )
-  .map(pending => (pending, terminal, evidence_entries))
+  .map(pending => {
+    // Sealing may already have returned the execution. Retry after the
+    // Result bridges have closed if they still held the same Work.
+    if model_leader is None && had_execution {
+      self.retire_sealed_terminal_execution()
+      terminal.physical_stop_confirmed = self.execution is None
+    }
+    (pending, terminal, evidence_entries)
+  })
   .map_err(issue => Prepare(issue))
 }
 
