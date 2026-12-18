@@ -647,6 +647,8 @@ pub fn commit_strategy_choice(StrategyChoiceSet, Int32?) -> Result[StrategyDecis
 
 pub fn commit_strategy_policy_decision(StrategyChoiceSet, PolicyRequest, PolicyResponse, Int64) -> Result[StrategyDecision, SearchIssue]
 
+pub fn complete_borrowed_captured_acquisition(CapturedDAG, Int32, @execution_query.CapturedInputSource) -> Result[Unit, RunIssue]
+
 pub fn complete_captured_acquisition(CapturedDAG, Int32, @execution_query.CapturedInputSource, @physical_resources.Holding, release_confirmed~ : () -> Bool) -> Result[Unit, RunIssue]
 
 pub fn complete_captured_effect_pin_admission(CapturedEffectPinAdmission, CapturedEffectInputs) -> Bool

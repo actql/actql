@@ -350,38 +350,67 @@ pub fn install_resident_acquisition_task_executor(
       request,
       binding,
       () => {
+        let ledger = match @resources.create_ledger(source.ledger) {
+          Ok(value) => value
+          Err(_) => return Err(failure("source-retention", () => true))
+        }
+        let captured = match
+          @strategy.open_multi_captured_dag(
+            graph,
+            [],
+            ledger,
+            pending_acquisitions=true,
+          ) {
+          Ok(value) => value
+          Err(_) => return Err(failure("source-retention", () => true))
+        }
+        let discard_with = (release : () -> Unit) => {
+          () => {
+            @strategy.stop_captured_dag(captured)
+            release()
+            true
+          }
+        }
+        let discard_unopened = discard_with(() => ())
+        guard @strategy.next_captured_task(captured) is Some(task) else {
+          return Err(failure("source-retention", discard_unopened))
+        }
         if observe is Some(record) && !record(AcquisitionEntered) {
-          return Err(failure("source-open", () => true))
+          return Err(failure("source-open", discard_unopened))
         }
         let started = current_time()
         guard source.physical is Native(operations) else {
-          return Err(failure("source-open", () => true))
+          return Err(failure("source-open", discard_unopened))
         }
-        let runtime = match
-          operations.open_read_only(
+        let (capture, completed, release) = match
+          read_resident_native_source(
+            operations,
             physical,
             setup,
             @remote.dispatch_request_identity(request),
+            current_time,
           ) {
           Ok(value) => value
-          Err(_) => return Err(failure("source-open", () => true))
+          Err((issue, release)) => {
+            let code = match issue {
+              Acquisition(_) => "source-open"
+              Execution(_) => "source-acquire"
+              _ => "source-capture"
+            }
+            return Err(failure(code, discard_with(release)))
+          }
         }
         let close = () => {
-          @duckdb_native.close_native_acquisition_runtime(runtime)
+          release()
           true
         }
-        if @duckdb_native.execute_native_acquisition_runtime(runtime) is Err(_) {
-          return Err(failure("source-acquire", close))
-        }
-        let completed = current_time()
-        guard @duckdb_native.native_acquisition_runtime_source_capture(runtime)
-          is Ok(capture) &&
-          @duckdb_host.native_host_source_capture_source(capture)
+        let discard = discard_with(release)
+        guard @duckdb_host.native_host_source_capture_source(capture)
           is Ok(captured_source) else {
-          return Err(failure("source-capture", close))
+          return Err(failure("source-capture", discard))
         }
         if observe is Some(record) && !record(ProducerCaptured) {
-          return Err(failure("source-capture", close))
+          return Err(failure("source-capture", discard))
         }
         let limits = execution.limits.output.output_export
         guard @query.identify_captured_source_relation(
@@ -402,16 +431,16 @@ pub fn install_resident_acquisition_task_executor(
             capture, context, identity, logical, authority, policy, completed,
           )
           is Ok(evidence) else {
-          return Err(failure("source-observation", close))
+          return Err(failure("source-observation", discard))
         }
-        let captured = match
-          @host.open_prepared_captured_client_run(
-            prepared,
-            captured_source,
-            source.ledger,
-          ) {
-          Ok(value) => value
-          Err(_) => return Err(failure("source-retention", close))
+        // The enclosing Site operation already reserves the dispatch budget.
+        // Keep that lifetime through the output owner instead of reserving it
+        // again as though this were an installed Local Source.
+        if @strategy.complete_borrowed_captured_acquisition(
+            captured, task, captured_source,
+          )
+          is Err(_) {
+          return Err(failure("source-retention", discard))
         }
         let observation = Some(dispatch => {
           @remote.prepare_remote_source_observation(
@@ -431,7 +460,7 @@ pub fn install_resident_acquisition_task_executor(
         } else {
           @output.prepare_native_remote_standard_acquired_task_owner(
             captured,
-            0,
+            task,
             captured_source,
             close,
             source_observation=observation,
@@ -440,13 +469,7 @@ pub fn install_resident_acquisition_task_executor(
         }
         match owned {
           Ok(value) => Ok(value)
-          Err(_) =>
-            Err(
-              failure("source-owner", () => {
-                @strategy.stop_captured_dag(captured)
-                close()
-              }),
-            )
+          Err(_) => Err(failure("source-owner", discard))
         }
       },
     ) {

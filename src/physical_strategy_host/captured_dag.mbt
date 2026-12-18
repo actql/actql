@@ -1346,6 +1346,32 @@ pub fn complete_captured_acquisition(
   holding : @resources.Holding,
   release_confirmed~ : () -> Bool,
 ) -> Result[Unit, RunIssue] {
+  complete_selected_captured_acquisition(
+    run,
+    task,
+    source,
+    Some((holding, release_confirmed)),
+  )
+}
+
+///|
+/// Complete a capture whose live input and reservation belong to the enclosing
+/// operation. The operation keeps them until all readers of this DAG return.
+pub fn complete_borrowed_captured_acquisition(
+  run : CapturedDAG,
+  task : Int32,
+  source : @query.CapturedInputSource,
+) -> Result[Unit, RunIssue] {
+  complete_selected_captured_acquisition(run, task, source, None)
+}
+
+///|
+fn complete_selected_captured_acquisition(
+  run : CapturedDAG,
+  task : Int32,
+  source : @query.CapturedInputSource,
+  allocation : (@resources.Holding, () -> Bool)?,
+) -> Result[Unit, RunIssue] {
   if run.stopped {
     return Err(Stopped)
   }
@@ -1364,10 +1390,12 @@ pub fn complete_captured_acquisition(
     return Err(NotReady)
   }
   run.resources[task] = Some(empty_captured_source_retention())
-  if retain_captured_task_allocation(run, task, holding, release_confirmed~)
-    is Err(issue) {
-    run.resources[task] = None
-    return Err(Physical(issue))
+  if allocation is Some((holding, release_confirmed)) {
+    if retain_captured_task_allocation(run, task, holding, release_confirmed~)
+      is Err(issue) {
+      run.resources[task] = None
+      return Err(Physical(issue))
+    }
   }
   run.original_sources[task] = Some(source)
   run.sources[task] = Some(

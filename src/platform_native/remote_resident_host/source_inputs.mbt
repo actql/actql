@@ -550,28 +550,57 @@ fn open_resident_physical_source_input(
   guard @duckdb_host.configured_capture_native(input.setup) is Some(native) else {
     return Err((UnsupportedGraph, () => started.settle()))
   }
+  match
+    read_resident_native_source(operations, input.binding, native, occurrence, () => {
+      ()
+    }) {
+    Ok((capture, _, release)) =>
+      started.retain_capture(NativeReceipt(capture), () => {
+        release()
+        started.settle()
+      })
+    Err((issue, release)) =>
+      Err(
+        (
+          issue,
+          () => {
+            release()
+            started.settle()
+          },
+        ),
+      )
+  }
+}
+
+///|
+/// Read and capture one native Source under the caller's original operation.
+/// The caller retains the physical release even when the read fails.
+fn[Observation] read_resident_native_source(
+  operations : @duckdb_native.NativeSourceOperations,
+  binding : @duckdb_native.NativeReadOnlySourceBinding,
+  setup : @duckdb_host.NativeHostConfiguration,
+  occurrence : String,
+  observe_completed : () -> Observation,
+) -> Result[
+  (@duckdb_host.NativeHostSourceCapture, Observation, () -> Unit),
+  (ResidentSourceComputeIssue, () -> Unit),
+] {
   let acquisition = match
-    operations.open_read_only(input.binding, native, occurrence) {
+    operations.open_read_only(binding, setup, occurrence) {
     Ok(value) => value
-    Err(issue) => return Err((Acquisition(issue), () => started.settle()))
+    Err(issue) => return Err((Acquisition(issue), () => ()))
   }
-  let closed = Ref(false)
-  let close = () => {
-    if !closed.val {
-      @duckdb_native.close_native_acquisition_runtime(acquisition)
-      closed.val = true
-    }
-    started.settle()
-  }
+  let close = () => @duckdb_native.close_native_acquisition_runtime(acquisition)
   match @duckdb_native.execute_native_acquisition_runtime(acquisition) {
     Ok(_) => ()
     Err(issue) => return Err((Execution(issue), close))
   }
+  let completed = observe_completed()
   guard @duckdb_native.native_acquisition_runtime_source_capture(acquisition)
     is Ok(capture) else {
     return Err((Capture, close))
   }
-  started.retain_capture(NativeReceipt(capture), close)
+  Ok((capture, completed, close))
 }
 
 ///|
