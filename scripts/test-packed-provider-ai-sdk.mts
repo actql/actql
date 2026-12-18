@@ -141,7 +141,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert.equal(value.scopedStateFd0, expectedPendingClose ? undefined : true);
     for (const field of ['tlsAttempts', 'peerConnections', 'posts']) assert.equal(value[field], shouldSend ? 1 : 0);
     assert.equal(value.legacyDatabaseOpens, 0);
-    assert.equal(value.resourceCutBeforeSend, shouldSend);
+    assert.equal(caseId === registeredCheckpointCase ? value.enteredBeforeSend : value.resourceCutBeforeSend, shouldSend);
     if (approved && expectedFailure === 'ModelOriginalCurrentCutOutcomeUnknown') {
       const loss = value.lostCutCommit as {phase: string; revision: number; operationId: string};
       const expectedPhase = caseId === 'registered-checkpoint-link-ack-lost' ? ['ready', 0] : ['confirmed', 3];
@@ -158,7 +158,8 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       assert.equal(value.originalInputFingerprint, undefined);
       assert.equal(value.activeSelector, undefined);
     }
-    assert.equal(value.invalidSignatureReason, approved && missingOriginal ? 'ResolutionAuthenticationFailed' : undefined);
+    assert.equal(value.invalidSignatureReason, approved && (missingOriginal || caseId === registeredCheckpointCase)
+      ? 'ResolutionAuthenticationFailed' : undefined);
     if (missingOriginal && !first) {
       const evidence = value.missingBindingEvidence as {originalSha256: string; admittedSha256: string} | undefined;
       assert(evidence !== undefined);
@@ -174,44 +175,44 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     }
     const approval = value.approval as {runDefinitionCid: string} | undefined;
     assert.equal(approval?.runDefinitionCid, approved && !missingOriginal ? original.runDefinitionCid : undefined);
-    assert.deepEqual(value.usageCounts, {authorize: Number(shouldSend),
-      capture: Number(shouldSend), record: Number(shouldSend)});
+    assert.deepEqual(value.usageCounts, {authorize: 0, capture: 0, record: 0});
+    if (caseId === registeredCheckpointCase) {
+      const identity = value.checkpointIdentity as {checkpointId: string; checkpointCid: string; runId: string; runDefinitionCid: string};
+      assert(typeof identity?.checkpointId === 'string' && identity.checkpointId.length > 0);
+      assert.match(identity.checkpointCid, cid);
+      assert(typeof identity.runId === 'string' && identity.runId.length > 0);
+      assert.equal(identity.runDefinitionCid, original.runDefinitionCid);
+      if (approved) assert.deepEqual(approval, identity);
+      assert.equal(value.reviewRetired, phase === 'cold' ? true : undefined);
+    }
     if (shouldSend || phase === 'cold') {
       const settlement = value.settlement as {slotCid: string; attemptCid: string};
       assert.match(settlement.slotCid, /^sha256:[0-9a-f]{64}$/u);
       assert.match(settlement.attemptCid, /^sha256:[0-9a-f]{64}$/u);
       assert.deepEqual(value.attempts, [{attempt_cid: settlement.attemptCid, state: 'SavedSuccess'}]);
       assert.deepEqual(value.typedResult, [{id: 'original-text', outcome: 'ok', value: {answer: true}}]);
-      const evidence = value.usageEvidence as {
-        usage: {input_tokens: number; output_tokens: number; observation_origin: string;
-          model_task_contract_cid: string; model_call_slot_cid: string; raw_response_artifact_cid: string};
-        receipt: unknown;
-        raw: {manifest_cid: string; holding_cid: string; objects: {cid: string; byte_count: number}[]};
-      } | undefined;
-      assert(evidence?.usage && evidence.raw);
-      const {usage, receipt, raw} = evidence;
-      assert.deepEqual([usage.input_tokens, usage.output_tokens, usage.observation_origin], [2, 3, 'reported']);
-      assert.equal(usage.model_task_contract_cid, value.taskCid);
-      assert.equal(usage.model_call_slot_cid, settlement.slotCid);
-      assert.equal(usage.raw_response_artifact_cid, raw.manifest_cid);
-      assert.match(raw.manifest_cid, cid);
-      assert.match(raw.holding_cid, cid);
-      assert.equal(raw.objects.length, 2);
-      assert.notEqual(raw.objects[0].cid, raw.objects[1].cid);
-      for (const object of raw.objects) {
+      const evidence = value.registeredEvidence as {
+        attemptCid: string; slotCid: string; providerId: string; modelTaskCid: string; rawCid: string; contentCid: string; tokens: number[];
+        objects: {cid: string; byteCount: number}[];
+      }[];
+      assert.equal(evidence.length, 1);
+      const [saved] = evidence;
+      assert.deepEqual([saved.attemptCid, saved.slotCid, saved.providerId, saved.modelTaskCid, saved.tokens],
+        [settlement.attemptCid, settlement.slotCid, 'models/http', value.taskCid, [2, 3]]);
+      assert.match(saved.rawCid, cid);
+      assert.match(saved.contentCid, cid);
+      assert.equal(saved.objects.length, 2);
+      assert.notEqual(saved.objects[0].cid, saved.objects[1].cid);
+      for (const object of saved.objects) {
         assert.match(object.cid, cid);
-        assert(Number.isSafeInteger(object.byte_count) && object.byte_count > 0);
+        assert(Number.isSafeInteger(object.byteCount) && object.byteCount > 0 && object.byteCount <= 16384);
       }
-      const subject = {runDefinitionCid: original.runDefinitionCid, authorityScopeCid: original.authorityScopeCid};
-      assert.deepEqual(receipt, {subject, target: 'inferred', manifest: {
-        kind: 'usage', status: 'complete', subject, target: 'inferred',
-        items: [{modelCallSlotCid: settlement.slotCid, attemptCid: settlement.attemptCid, status: 'complete'}],
-      }});
     } else {
       assert.deepEqual(value.attempts, []);
       assert.equal(value.typedResult, undefined);
       assert.equal(value.settlement, undefined);
       assert.equal(value.usageEvidence, undefined);
+      if (caseId === registeredCheckpointCase) assert.deepEqual(value.registeredEvidence, []);
     }
     return;
   }
@@ -450,6 +451,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     }
     for (const name of ['calls', 'projectTlsConnects', 'externalTcp', 'externalCredentialReads',
       'originalModelStarts', 'usageCaptures', 'usageAuthorizations']) assert.equal(value[name], 0, name);
+    assert.deepEqual(value.registeredEvidence, []);
     if (phase === 'cold') {
       assert.notEqual(pid, originalPid);
       assert.equal(value.originalFailureObserved, true);
@@ -459,23 +461,6 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     } else {
       assert.equal(value.interceptedFetches, 2);
       assert.equal(value.additionalIssue, 'SdkAdditionalRequestRefused');
-    }
-    return;
-  }
-  if (caseId === externalCase) {
-    assert.equal(value.registeredSdk, true);
-    for (const name of ['externalAdapterCid', 'externalLockCid', 'originalRunDefinitionCid']) {
-      assert.match(value[name] as string, /^sha256:[0-9a-f]{64}$/u);
-    }
-    if (phase === 'cold') {
-      assert.notEqual(pid, originalPid);
-      assert.equal(value.originalSavedFirst, true);
-      for (const name of ['calls', 'projectTlsConnects', 'egressChecks', 'originalModelStarts']) assert.equal(value[name], 0);
-    } else {
-      for (const name of ['tasks', 'requests', 'calls', 'projectTlsConnects', 'originalModelStarts', 'usageCaptures']) {
-        assert.equal(value[name], 1);
-      }
-      assert.equal(value.usageMode, 'reported');
     }
     return;
   }
@@ -534,7 +519,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     }
     return;
   }
-  if (registeredProviderCases.includes(caseId)) {
+  if (registeredProviderCases.includes(caseId) || caseId === externalCase) {
     const mixed = caseId === 'registered-mixed', calls = mixed ? 2 : 1;
     assert.equal(value.registeredSdk, true);
     assert.equal(value.projectCredential, true);
@@ -695,12 +680,12 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
         ...(publicRegistry && 'publicPayload' in prepared ? {publicPayload: prepared.publicPayload} : {})});
       const checkpoint = registeredCheckpointCases.includes(id);
       const adoptedDirect = isAdoptedDirectModelCase(id);
-      const adoptedRegistered = registeredProviderCases.includes(id);
+      const adoptedRegistered = registeredProviderCases.includes(id) || externalCases.includes(id) || id === registeredCheckpointCase;
       const fixtureName = adoptedDirect ? 'adopted-direct-model.fixture.mjs'
         : checkpoint ? 'registered-model-checkpoint.fixture.mjs' : 'normal-openai-installed.fixture.mjs';
       await copyFile(join(repository, 'scripts/fixtures', fixtureName), join(prepared.consumer, 'fixture.mjs'));
       for (const helper of ['direct-model-physical.fixture.mjs',
-        ...(adoptedRegistered ? ['adopted-registered-model-evidence.fixture.mjs'] : []),
+        ...(adoptedRegistered || checkpoint ? ['adopted-registered-model-evidence.fixture.mjs'] : []),
         ...(adoptedDirect ? ['adopted-direct-model-observation.fixture.mjs'] : [])]) {
         await copyFile(join(repository, 'scripts/fixtures', helper), join(prepared.consumer, helper));
       }
@@ -718,7 +703,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
       let interruptionOriginal: Observation | undefined;
       let httpFailureOriginal: Observation | undefined;
       let checkpointOriginal: Observation | undefined;
-      let checkpointApproval: {pid: number; settlement: unknown; usageEvidence: unknown; journal: unknown} | undefined;
+      let checkpointApproval: {pid: number; settlement: unknown; registeredEvidence: unknown; journal: unknown} | undefined;
       for (const phase of phases) {
         const record = report.phases.find(value => value.case === id && value.phase === phase);
         assert(record, 'Missing original phase');
@@ -741,16 +726,16 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
               const expectedReference = phase === 'expire' ? checkpointOriginal.expiryReference : checkpointOriginal.reference;
               assert.deepEqual(value.reference, expectedReference);
               assert.equal(value.originalInputFingerprint, checkpointOriginal.originalInputFingerprint);
-              for (const field of ['adapter', 'lock', 'sdk', 'taskCid']) {
+              for (const field of ['adapter', 'lock', 'sdk', 'taskCid', 'checkpointIdentity']) {
                 assert.deepEqual(value[field], checkpointOriginal[field]);
               }
               if (phase === 'approve') checkpointApproval = {pid: actual.pid,
-                settlement: value.settlement, usageEvidence: value.usageEvidence, journal: value.journal};
+                settlement: value.settlement, registeredEvidence: value.registeredEvidence, journal: value.journal};
               if (phase === 'cold') {
                 assert(checkpointApproval);
                 assert.notEqual(actual.pid, checkpointApproval.pid);
                 assert.deepEqual(value.settlement, checkpointApproval.settlement);
-                assert.deepEqual(value.usageEvidence, checkpointApproval.usageEvidence);
+                assert.deepEqual(value.registeredEvidence, checkpointApproval.registeredEvidence);
                 assert.deepEqual(value.journal, checkpointApproval.journal);
               }
             }
@@ -778,11 +763,6 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
             for (const [field, path] of [['externalAdapterCid', adapterPath], ['externalLockCid', 'npm-shrinkwrap.json']]) {
               assert.equal(value[field], 'sha256:' + external!.packageImages[0].images.find(image => image.path === path)?.sha256);
             }
-          }
-          if ((id === externalCase || id === registeredResponsesCase) && phase !== 'cold') {
-            const usage = JSON.parse(await readFile(join(prepared.consumer, 'usage-original.json'), 'utf8'));
-            assert.match(usage.raw_response_artifact_cid, /^sha256:[0-9a-f]{64}$/u);
-            assert.equal(usage.input_tokens, 2); assert.equal(usage.output_tokens, 3);
           }
           if (direct) {
             if (phase === id) {

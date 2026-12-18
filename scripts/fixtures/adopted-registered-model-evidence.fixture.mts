@@ -7,7 +7,8 @@ import {DatabaseSync} from 'node:sqlite';
 const cid = /^sha256:[0-9a-f]{64}$/u;
 type Leaf = {role: string; cid: string; holding_cid: string};
 type Observation = {attemptCid: string; modelTaskCid: string; providerId: string;
-  rawCid: string; contentCid: string; tokens: number[]};
+  slotCid: string; rawCid: string; contentCid: string; tokens: number[];
+  objects: {cid: string; byteCount: number}[]};
 const json = (body: unknown) => {
   assert(body instanceof Uint8Array);
   return JSON.parse(Buffer.from(body).toString('utf8'));
@@ -26,14 +27,18 @@ export function adoptedRegisteredEvidence(project: string, definition: string) {
       assert.match(leaf.holding_cid, cid);
       const saved = record.get('model_evidence_custody', leaf.holding_cid);
       assert.equal(saved?.revision, 0);
-      const original = json(saved!.body);
+      const ciphertext = saved!.body;
+      assert(ciphertext instanceof Uint8Array);
+      const original = json(ciphertext);
       const version = 'actql-private-publication-evidence/0.1';
       assert.equal(original.version, version);
       const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(original.nonce, 'base64'));
       decipher.setAAD(Buffer.from(version + '\0' + role + '\0' + leaf.cid));
       decipher.setAuthTag(Buffer.from(original.tag, 'base64'));
       const bytes = Buffer.concat([decipher.update(Buffer.from(original.ciphertext, 'base64')), decipher.final()]);
-      try {return bytes.toString('utf8');} finally {bytes.fill(0);}
+      try {return {text: bytes.toString('utf8'), object: {
+        cid: 'sha256:' + createHash('sha256').update(ciphertext).digest('hex'), byteCount: ciphertext.byteLength,
+      }};} finally {bytes.fill(0);}
     };
     return attempts.map((attempt): Observation => {
       assert(typeof attempt.record_key === 'string');
@@ -48,8 +53,9 @@ export function adoptedRegisteredEvidence(project: string, definition: string) {
         assert.equal(leaves.length, 1, role);
         return leaves[0];
       };
-      const accounting = JSON.parse(read(one('model_attempt_accounting')));
-      const invocation = JSON.parse(read(one('model_invocation_evidence')));
+      const accounting = JSON.parse(read(one('model_attempt_accounting')).text);
+      const invocationOriginal = read(one('model_invocation_evidence'));
+      const invocation = JSON.parse(invocationOriginal.text);
       assert.deepEqual([accounting.attempt_cid, accounting.slot_cid, invocation.model_call_slot_cid,
         invocation.response_complete, accounting.input_tokens, accounting.output_tokens,
         invocation.input_tokens, invocation.output_tokens],
@@ -61,7 +67,8 @@ export function adoptedRegisteredEvidence(project: string, definition: string) {
         run_definition_cid: definition, scope_cid: settlement.scope_cid, slot_cid: accounting.slot_cid,
         store_authority_cid: JSON.parse(settlement.store_binding)[1], version: 'actql-model-scoped-private-holding/0.1',
       })).digest('hex');
-      const [descriptor, encoded, ...extra] = read({role: 'model_raw_response', cid: rawCid, holding_cid: holdingCid}).split('\n');
+      const raw = read({role: 'model_raw_response', cid: rawCid, holding_cid: holdingCid});
+      const [descriptor, encoded, ...extra] = raw.text.split('\n');
       assert.deepEqual(extra, []);
       const facts = JSON.parse(descriptor);
       const bytes = Buffer.from(encoded, 'base64');
@@ -71,7 +78,8 @@ export function adoptedRegisteredEvidence(project: string, definition: string) {
       [rawCid, attempt.record_key, contentCid, bytes.length, 200, true]);
       assert.match(original.model_task_cid, cid);
       return {attemptCid: attempt.record_key, modelTaskCid: original.model_task_cid,
-        providerId: original.provider_id, rawCid, contentCid, tokens: [accounting.input_tokens, accounting.output_tokens]};
+        providerId: original.provider_id, slotCid: original.slot_cid, rawCid, contentCid,
+        tokens: [accounting.input_tokens, accounting.output_tokens], objects: [invocationOriginal.object, raw.object]};
     });
   } finally {key.fill(0); journal.close();}
 }

@@ -226,7 +226,7 @@ const selectedRoute = routes[0];
 if (adoptedRegistered) {
   assert(sourceSha);
   assert(['registered-project', 'registered-anthropic', 'registered-google', 'registered-mixed', 'registered-mistral',
-    'registered-openai-responses', 'cold'].includes(phase));
+    'registered-openai-responses', 'registered-external', 'registered-external-double', 'cold'].includes(phase));
 }
 const deniedAlias = 'fixture-unsupported';
 const {credentialReference} = selectedRoute;
@@ -1334,7 +1334,7 @@ const registeredEvidence = adoptedRegistered
   ? (await import('./adopted-registered-model-evidence.fixture.mjs')).adoptedRegisteredEvidence(resolve('.state'), originalRef!.runDefinitionCid)
   : undefined;
 if (registeredEvidence !== undefined) {
-  assert.equal(registeredEvidence.length, routes.length);
+  assert.equal(registeredEvidence.length, externalDuplicate ? 0 : routes.length);
   if (fresh) {
     assert.deepEqual(new Map(registeredEvidence.map(value => [value.providerId, value.contentCid])), receivedBodies);
     await writeFile('registered-evidence.json', JSON.stringify(registeredEvidence), {flag: 'wx', mode: 0o600});

@@ -14,6 +14,7 @@ import tls from 'node:tls';
 import {open, type CheckpointSummary, type EmbeddedHostInstallation, type InstalledModelSdkRegistration, type RunReference} from '@actql/node';
 import {createRegisteredSdkProvider} from '@actql/provider-ai-sdk';
 import {observeOwnScopedStateFds} from './conformance.mjs';
+import {adoptedRegisteredEvidence} from './adopted-registered-model-evidence.fixture.mjs';
 import {assertNoLegacyModelDatabases, modelJournalPath, observeLegacyModelDatabaseOpens, readCombinedModelJournal,
   readConfirmedModelResourceCut, fingerprintFixtureCombinedModelInput, omitFixtureCombinedModelInput, verifyFixtureCombinedModelInputStillAbsent} from './model-resource-cut.fixture.mjs';
 
@@ -26,10 +27,11 @@ type CapturedUsage = Readonly<{wires: Readonly<{usage: string}>; attemptCid: str
   original: Readonly<{modelCallSlotCid: string; captureBundleCid: string}>}>;
 type ConnectModelTls = (options: tls.ConnectionOptions, callback?: () => void) => tls.TLSSocket;
 
-const [phase, caseId, ...extra] = process.argv.slice(2);
+const [phase, caseId, adoptedProvisioner, sourceSha] = process.argv.slice(2);
+const adopted = adoptedProvisioner !== undefined;
 const park = phase === caseId, approve = phase === 'approve', expire = phase === 'expire';
 assert(park || approve || expire || phase === 'cold');
-assert.deepEqual(extra, []);
+if (adopted) assert(caseId === 'registered-checkpoint' && sourceSha);
 assert.equal(process.env.OPENAI_API_KEY, undefined);
 const rawDenied = caseId === 'registered-checkpoint-raw-denied';
 const changedRoute = caseId === 'registered-checkpoint-changed-route';
@@ -80,7 +82,7 @@ async function readRawHolding(manifestCid: string) {
   return raw;
 }
 
-function observeModelOriginals(ref: RunReference) {
+function observeModelOriginals(ref: RunReference, adoptedCheckpointCid?: string) {
   const database = new DatabaseSync(modelJournalPath, {readOnly: true});
   try {
     const run = database.prepare(`SELECT record_key, body FROM actql_records WHERE namespace = 'client_runs'
@@ -90,18 +92,26 @@ function observeModelOriginals(ref: RunReference) {
     const original = JSON.parse(Buffer.from(run.body).toString('utf8'));
     const {delete_by: deleteBy} = JSON.parse(JSON.parse(original.local_run_policy_originals).retention_policy_wire);
     assert(Number.isFinite(Date.parse(deleteBy)));
-    const keys = database.prepare(`SELECT record_key FROM actql_records WHERE namespace = 'client_model_resource_cut'
-      AND record_key > ? AND record_key < ? AND length(record_key) = 215 ORDER BY record_key`)
-      .all(run.record_key + ':', run.record_key + ';').map(({record_key}) => {
-        assert(typeof record_key === 'string');
-        return record_key;
-      });
+    const originalKeys = adoptedCheckpointCid === undefined
+      ? database.prepare(`SELECT record_key FROM actql_records WHERE namespace = 'client_model_resource_cut'
+        AND record_key > ? AND record_key < ? AND length(record_key) = 215 ORDER BY record_key`)
+        .all(run.record_key + ':', run.record_key + ';')
+      : database.prepare(`SELECT record_key FROM actql_records WHERE namespace = 'effect_review_custody'
+        AND record_key = ?`).all(adoptedCheckpointCid);
+    const keys = originalKeys.map(({record_key}) => {
+      assert(typeof record_key === 'string');
+      return record_key;
+    });
     return {deleteBy, run: sha256(Buffer.from(run.body)), keys};
   } finally {database.close();}
 }
 const providerId = 'models/http', task = 'model-task:first', selector = 'fixture-selector';
 const endpoint = 'https://api.openai.com/v1/chat/completions';
 const taskCid = 'sha256:35c61f54ca9853031befb1adb0e5230c14d616d6ba776bdab78a1bd9432177a1';
+const handling = {schema: 'actql.contract/0.1', id: 'openai-public-provider-contract',
+  version: '1', kind: 'request_data_handling', body: {accepted_classifications: ['public'], allowed_regions: ['global'],
+    retention: 'provider_contract', training_use: 'forbidden'},
+  cid: 'sha256:2c582952a0c9a6de0dc7fd58b1411207a0eac0c02fe75c2c61a39bf2e6942c54'};
 const provider = new URL(import.meta.resolve('@actql/provider-ai-sdk'));
 const adapterVersion = (await read<{version: string}>(new URL('package.json', provider))).version;
 const sdkModule = createRequire(provider).resolve('@ai-sdk/openai');
@@ -125,16 +135,28 @@ const routes = Object.freeze([Object.freeze({selector: activeSelector, modelId: 
 const modelSdkRegistrations: readonly InstalledModelSdkRegistration[] = Object.freeze([Object.freeze({providerId, defaultSelector: activeSelector, routes,
   adapter, lock, sdk: Object.freeze({...sdk, exportName: 'createOpenAI'})})]);
 if (park) {
-  await put('actql.config.json', {version: 'actql-config/0.1', model_tasks: './model-tasks.json'});
-  await put('model-tasks.json', {version: 'actql-model-tasks/0.1', tasks: {[task]: './task.json'},
-    providers: {[providerId]: {type: 'openai', api_key_env: 'OPENAI_API_KEY'}}, default_provider: providerId});
-  await put('task.json', {task, instructions: 'Return the exact boolean.',
-    input: {text: 'string'}, output: {answer: 'boolean'}, limits: {max_items: 2, max_output_tokens: 100}});
-  const pair = generateKeyPairSync('ed25519');
-  await writeFile('operator-private.fixture', pair.privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600, flag: 'wx'});
-  await writeFile('operator-public.fixture', pair.publicKey.export({type: 'spki', format: 'pem'}), {mode: 0o600, flag: 'wx'});
+  if (!adopted) {
+    await put('actql.config.json', {version: 'actql-config/0.1', model_tasks: './model-tasks.json'});
+    await put('model-tasks.json', {version: 'actql-model-tasks/0.1', tasks: {[task]: './task.json'},
+      providers: {[providerId]: {type: 'openai', api_key_env: 'OPENAI_API_KEY'}}, default_provider: providerId});
+    await put('task.json', {task, instructions: 'Return the exact boolean.',
+      input: {text: 'string'}, output: {answer: 'boolean'}, limits: {max_items: 2, max_output_tokens: 100}});
+    const pair = generateKeyPairSync('ed25519');
+    await writeFile('operator-private.fixture', pair.privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600, flag: 'wx'});
+    await writeFile('operator-public.fixture', pair.publicKey.export({type: 'spki', format: 'pem'}), {mode: 0o600, flag: 'wx'});
+  }
   execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'project.key', '-out', 'project.crt',
     '-days', '1', '-subj', '/CN=api.openai.com', '-addext', 'subjectAltName=DNS:api.openai.com'], {stdio: 'ignore'});
+  if (adopted) {
+    await put('adopted-model-project.json', {resultNames: ['answer'], handling, tasks: [{
+      task, provider: providerId, selector, providerKind: 'openai', credential: 'OPENAI_API_KEY',
+      endpoint, apiMode: 'chat_completions', adapterCid: adapter.cid,
+      sdk: {packageName: sdk.packageName, version: sdk.version, lockCid: lock.cid},
+      instructions: 'Return the exact boolean.', input: {text: 'string'}, output: {answer: 'boolean'},
+    }]});
+    execFileSync(process.execPath, [adoptedProvisioner!, resolve('.state'), resolve('project.crt'), sourceSha!,
+      resolve('adopted-model-project.json')], {timeout: 30000, stdio: 'pipe'});
+  }
 }
 const secret = 'registered-checkpoint-synthetic-key';
 let tlsAttempts = 0, posts = 0, credentialReads = 0, peerConnections = 0;
@@ -143,6 +165,10 @@ let peer: Server | undefined;
 const originalEnv = process.env, originalConnect = tls.connect;
 let claimAtParkedCommit: ReturnType<typeof readClaim> | undefined, advancedTime: number | undefined, terminalCause: string | undefined, firstClose = 'unobserved';
 let approval, scopedStateFd0, typedResult, usageEvidence;
+let registeredEvidence: ReturnType<typeof adoptedRegisteredEvidence> | undefined;
+let postedContentCid: string | undefined;
+let checkpointIdentity: {checkpointId: string; checkpointCid: string; runId: string; runDefinitionCid: string} | undefined;
+let reviewRetired: boolean | undefined;
 let expiryReference: RunReference | undefined;
 let originalInputFingerprint: string | undefined;
 let invalidSignatureReason: string | undefined;
@@ -228,7 +254,25 @@ try {
     tls.setDefaultCACertificates([...tls.getCACertificates('default'), cert.toString('utf8')]);
     peer = createServer({cert, key: await readFile('project.key')}, async (request, response) => {
       posts++;
-      assert.equal(readConfirmedModelResourceCut().runId, stoppedRunId);
+      if (adopted) {
+        const journal = new DatabaseSync(modelJournalPath, {readOnly: true});
+        try {
+          const entries = journal.prepare(`SELECT body FROM actql_records
+            WHERE namespace = 'client_model_call_originals'
+              AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ? LIMIT 2`)
+            .all(approvalReference!.runDefinitionCid);
+          assert.equal(entries.length, 1);
+          const [entered] = entries;
+          assert(entered.body instanceof Uint8Array);
+          const entry = JSON.parse(Buffer.from(entered.body).toString('utf8'));
+          const run = journal.prepare(`SELECT body FROM actql_records
+            WHERE namespace = 'client_runs' AND record_key = ?`).get(entry.request_scope_cid);
+          assert(run?.body instanceof Uint8Array);
+          const original = JSON.parse(Buffer.from(run.body).toString('utf8'));
+          assert.deepEqual([original.dispatch_reserved, original.physical_start_claimed,
+            JSON.parse(original.run_definition).run_id], [true, true, stoppedRunId]);
+        } finally {journal.close();}
+      } else assert.equal(readConfirmedModelResourceCut().runId, stoppedRunId);
       resourceCutBeforeSend = true;
       assert.equal(request.headers.host, 'api.openai.com');
       assert.equal((request.socket as tls.TLSSocket & {servername?: string}).servername, 'api.openai.com');
@@ -241,10 +285,12 @@ try {
       assert.equal(parsed.store, false);
       assert.deepEqual(JSON.parse(parsed.messages[1].content), {text: 'first'});
       response.setHeader('content-type', 'application/json');
-      response.end(JSON.stringify({id: 'original-registered-checkpoint', object: 'chat.completion', created: 1,
+      const bodyWire = JSON.stringify({id: 'original-registered-checkpoint', object: 'chat.completion', created: 1,
         model: 'fixture-chat', choices: [{index: 0, message: {role: 'assistant', content: '{"answer":true}'},
           finish_reason: reportedRecovery ? 'length' : 'stop'}],
-        usage: {prompt_tokens: 2, completion_tokens: 3, total_tokens: 5}}));
+        usage: {prompt_tokens: 2, completion_tokens: 3, total_tokens: 5}});
+      postedContentCid = sha256(Buffer.from(bodyWire));
+      response.end(bodyWire);
     });
     peer.on('connection', () => {peerConnections++;});
     peer.listen(0, '127.0.0.1');
@@ -272,8 +318,11 @@ try {
     }
     assert.fail(JSON.stringify({name, events}));
   }
-  const key = await readFile('operator-private.fixture', 'utf8');
-  const authorization = {hostKey: {keyId: 'http-host', privateKey: key},
+  const signer = adopted
+    ? {keyId: 'registered-model-reviewer-key', reviewerId: 'registered-model-reviewer'}
+    : {keyId: 'http-reviewer', reviewerId: 'http-reviewer'};
+  const key = await readFile(adopted ? '.state/source/' + signer.keyId + '.pem' : 'operator-private.fixture', 'utf8');
+  const authorization = adopted ? undefined : {hostKey: {keyId: 'http-host', privateKey: key},
     reviewers: [{keyId: 'http-reviewer', reviewerId: 'http-reviewer', principalId: userInfo().username,
       publicKey: await readFile('operator-public.fixture', 'utf8')}],
     accountConfiguration: JSON.stringify({version: 'actql-execution-account-config/0.1', account_id: 'http-fixture',
@@ -283,10 +332,7 @@ try {
     observe(name: string, detail?: Omit<BoundEvent, 'name'>) {events.push({name, code: detail?.code, primaryCode: detail?.primaryCode,
       issueTag: detail?.issueTag, nestedIssueTag: detail?.nestedIssueTag,
       ...(name === 'model_resume_failed' ? {ref: detail?.ref} : {})});}};
-  const dataHandlingContractWire = JSON.stringify({schema: 'actql.contract/0.1', id: 'openai-public-provider-contract',
-    version: '1', kind: 'request_data_handling', body: {accepted_classifications: ['public'], allowed_regions: ['global'],
-      retention: 'provider_contract', training_use: 'forbidden'},
-    cid: 'sha256:2c582952a0c9a6de0dc7fd58b1411207a0eac0c02fe75c2c61a39bf2e6942c54'});
+  const dataHandlingContractWire = JSON.stringify(handling);
   const modelTransport = () => createRegisteredSdkProvider({providerId, dataHandlingContractWire,
     generation: {temperature: 0, topP: 1, maxOutputTokens: 100},
     transportTimeouts: {connectMs: 1000, headersMs: 1000, bodyMs: 1000, callMs: 1000},
@@ -349,7 +395,8 @@ try {
       },
     }};
   const openClient = () => open({stateDir: '.state', installation: {
-    modelSdkRegistrations, llm: {transport: modelTransport()}, authorization, resultDataPolicy, inferEvidence,
+    modelSdkRegistrations, llm: {transport: modelTransport()},
+    ...(adopted ? {} : {authorization, resultDataPolicy, inferEvidence}),
   }});
   const client = await openClient();
   try {
@@ -392,7 +439,7 @@ try {
       if (approve && missingBinding) {
         const checkpoint = await read<RunCheckpoint>(checkpointFile);
         const resolved = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}],
-          {signer: {keyId: 'http-reviewer', reviewerId: 'http-reviewer', sign: bytes => sign(null, bytes, key)}});
+          {signer: {...signer, sign: bytes => sign(null, bytes, key)}});
         assert.deepEqual(resolved.results.map(result => [result.status, result.status === 'invalid' ? result.reason : undefined]), [['invalid', 'InvalidResolution']]);
         terminalCause = 'InvalidResolution';
         const intactCheckpoint = await read<RunCheckpoint>('expiry-checkpoint.json');
@@ -426,6 +473,16 @@ try {
         process.env.OPENAI_API_KEY = secret;
         const checkpoint = await read<RunCheckpoint>(checkpointFile);
         stoppedRunId = checkpoint.subject.runId;
+        if (adopted) {
+          const wrongKey = generateKeyPairSync('ed25519').privateKey;
+          const rejected = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}],
+            {signer: {...signer, sign: bytes => sign(null, bytes, wrongKey)}});
+          assert.deepEqual(rejected.results.map(result => [result.status,
+            result.status === 'invalid' ? result.reason : undefined]), [['invalid', 'ResolutionAuthenticationFailed']]);
+          invalidSignatureReason = 'ResolutionAuthenticationFailed';
+          assert.deepEqual([tlsAttempts, peerConnections, posts, credentialReads], [0, 0, 0, 0]);
+          assert.equal((await run.status()).status, 'waiting_checkpoint');
+        }
         if (leaseExpired) {
           // Advance only after the parked state's reference is durable. The
           // claim's recorded generation and expiry stay unchanged.
@@ -434,7 +491,7 @@ try {
         approvalReference = reference;
         leaseDefinitionCid = reference!.runDefinitionCid;
         const resolved = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}],
-          {signer: {keyId: 'http-reviewer', reviewerId: 'http-reviewer', sign: bytes => sign(null, bytes, key)}});
+          {signer: {...signer, sign: bytes => sign(null, bytes, key)}});
         assert.deepEqual(resolved.results.map(result => result.status), ['committed']);
         const signed = JSON.parse(resolved.signed[0].resolutionWire);
         assert.equal(signed.checkpoint_id, checkpoint.checkpointId);
@@ -513,7 +570,7 @@ try {
   } else {
     scopedStateFd0 = observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0;
     assert.equal(scopedStateFd0, true);
-    assert.equal(openStoreLock().close(), true);
+    if (!adopted) assert.equal(openStoreLock().close(), true);
   }
   await assertNoLegacyModelDatabases();
   const journal = new DatabaseSync(modelJournalPath, {readOnly: true});
@@ -521,12 +578,31 @@ try {
   let reportedJournal: ReturnType<typeof readCombinedModelJournal>['journal'] | undefined;
   try {
     const checkpoint = await read<RunCheckpoint>(checkpointFile);
+    if (adopted) checkpointIdentity = {checkpointId: checkpoint.checkpointId, checkpointCid: checkpoint.checkpointCid,
+      runId: checkpoint.subject.runId, runDefinitionCid: checkpoint.subject.runDefinitionCid};
     const index = journal.prepare(`SELECT body FROM actql_records
       WHERE namespace = 'client_model_call_scopes' AND record_key = ?`).get(reference!.runDefinitionCid);
     assert(index?.body instanceof Uint8Array);
     assert.equal(index.body.byteLength, 142);
     assert.equal(Buffer.from(index.body).toString('utf8', 0, 71), checkpoint.requiredArtifact.cid);
-    if (park || refused) {
+    if (adopted) {
+      registeredEvidence = adoptedRegisteredEvidence(resolve('.state'), reference!.runDefinitionCid);
+      assert.equal(registeredEvidence.length, park ? 0 : 1);
+      if (!park) {
+        const [saved] = registeredEvidence;
+        assert.deepEqual([saved.modelTaskCid, saved.providerId, saved.tokens], [taskCid, providerId, [2, 3]]);
+        if (approve) assert.equal(saved.contentCid, postedContentCid);
+        const row = journal.prepare(`SELECT body FROM actql_records
+          WHERE namespace = 'client_model_call_originals' AND record_key = ?`).get(saved.attemptCid);
+        assert(row?.body instanceof Uint8Array);
+        const {authority} = JSON.parse(Buffer.from(row.body).toString('utf8'));
+        const bound = JSON.parse(authority);
+        assert.deepEqual([bound.resource, bound.model_task_cid, bound.answering_authority],
+          [taskCid, taskCid, signer.reviewerId]);
+        attempts = [{attempt_cid: saved.attemptCid, state: 'SavedSuccess'}];
+        settlement = {attemptCid: saved.attemptCid, slotCid: saved.slotCid};
+      }
+    } else if (park || refused) {
       const entered = journal.prepare(`SELECT 1 FROM actql_records WHERE namespace = 'client_model_call_ordinals'
         AND record_key = ?`).get(checkpoint.requiredArtifact.cid + ':0');
       assert.equal(entered, undefined);
@@ -588,9 +664,11 @@ try {
     }
   } finally { journal.close(); }
   if (phase === 'cold' && caseId === 'registered-checkpoint') {
-    const saved = observeModelOriginals(reference!);
+    const checkpoint = await read<RunCheckpoint>(checkpointFile);
+    const reviewCid = adopted ? checkpoint.checkpointCid : undefined;
+    const saved = observeModelOriginals(reference!, reviewCid);
     assert(saved.keys.length > 0);
-    const paths = saved.keys.map(key =>
+    const paths = adopted ? [] : saved.keys.map(key =>
       '.state/checkpoints/private-store/' + key.replace(':', '-'));
     for (const path of paths) await access(path);
     installFixtureClock();
@@ -601,12 +679,13 @@ try {
         try {
           if (offset < 0) {
             await pause(50);
-            assert.deepEqual(observeModelOriginals(reference!), saved);
+            assert.deepEqual(observeModelOriginals(reference!, reviewCid), saved);
           } else {
             const timeout = realNow() + 10_000;
-            while (observeModelOriginals(reference!).keys.length !== 0 && realNow() < timeout) await pause(20);
-            assert.deepEqual(observeModelOriginals(reference!), {...saved, keys: []}, JSON.stringify(events));
+            while (observeModelOriginals(reference!, reviewCid).keys.length !== 0 && realNow() < timeout) await pause(20);
+            assert.deepEqual(observeModelOriginals(reference!, reviewCid), {...saved, keys: []}, JSON.stringify(events));
             for (const path of paths) await assert.rejects(access(path), {code: 'ENOENT'});
+            if (adopted) reviewRetired = true;
           }
         } finally {await reopened.close();}
       }
@@ -619,14 +698,15 @@ try {
     originalInputFingerprint = fingerprintFixtureCombinedModelInput(reference!);
     if (approve) assert.equal(originalInputFingerprint, intactOnReopen);
   }
-  assert.deepEqual(Object.values(usageCounts), positiveSend ? [1, 1, 1] : [0, 0, 0]);
+  assert.deepEqual(Object.values(usageCounts), positiveSend && !adopted ? [1, 1, 1] : [0, 0, 0]);
   if (missingBindingEvidence !== undefined) {
     verifyFixtureCombinedModelInputStillAbsent(reference!, missingBindingEvidence);
   }
   console.log(JSON.stringify({caseId, phase, reference, pid: process.pid,
     adapter, lock, sdk, firstClose, scopedStateFd0, taskCid, terminalCause, approval,
-    attempts, settlement, typedResult, usageCounts, usageEvidence, credentialReads, tlsAttempts, peerConnections, posts,
-    resourceCutBeforeSend, legacyDatabaseOpens: 0, lostCutCommit, missingOriginalExit, expiryReference, invalidSignatureReason, originalInputFingerprint,
+    attempts, settlement, typedResult, usageCounts, usageEvidence, registeredEvidence, credentialReads, tlsAttempts, peerConnections, posts,
+    ...(adopted ? {enteredBeforeSend: resourceCutBeforeSend, checkpointIdentity, reviewRetired} : {resourceCutBeforeSend}),
+    legacyDatabaseOpens: 0, lostCutCommit, missingOriginalExit, expiryReference, invalidSignatureReason, originalInputFingerprint,
     ...(providerUnavailable ? {activeSelector, unavailableProviderTerminal} : {}),
     ...(reportedJournal === undefined ? {} : {journal: reportedJournal}),
     ...(missingBindingEvidence === undefined ? {} : {missingBindingEvidence})}));

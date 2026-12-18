@@ -670,13 +670,13 @@ test('external duplicate fetch refuses before transport and keeps the same faile
   const shared = {firstCloseReturned: true, aliveScopedFD0: true, registeredSdk: true, calls: 0,
     projectTlsConnects: 0, externalTcp: 0, externalCredentialReads: 0, originalModelStarts: 0,
     usageCaptures: 0, usageAuthorizations: 0, externalTerminal: 'failed', externalResultIssue: 'ResultAccessDenied',
-    externalAdapterCid: cid, externalLockCid: cid, originalRunDefinitionCid: cid};
+    externalAdapterCid: cid, externalLockCid: cid, originalRunDefinitionCid: cid, registeredEvidence: []};
   const warm = {...shared, phase: caseId, interceptedFetches: 2, additionalIssue: 'SdkAdditionalRequestRefused'};
   const cold = {...shared, phase: 'cold', interceptedFetches: 0, egressChecks: 0, originalFailureObserved: true};
   checkPackedProviderObservation({caseId, phase: caseId, pid: 1, observation: warm});
   checkPackedProviderObservation({caseId, phase: 'cold', pid: 2, originalPid: 1, observation: cold});
   for (const observation of [{...warm, interceptedFetches: 1}, {...warm, externalTcp: 1},
-    {...warm, externalCredentialReads: 1}, {...warm, externalResultIssue: 'ProviderError'}]) {
+    {...warm, externalCredentialReads: 1}, {...warm, registeredEvidence: [{}]}, {...warm, externalResultIssue: 'ProviderError'}]) {
     assert.throws(() => checkPackedProviderObservation({caseId, phase: caseId, pid: 1, observation}));
   }
   for (const [pid, observation] of [[1, cold], [2, {...cold, originalFailureObserved: false}],
@@ -731,32 +731,34 @@ test('registered Checkpoint acceptance binds one approval send and requires a fr
   const reference = {runDefinitionCid: cid('1'), authorityScopeCid: cid('4')};
   const settlement = {slotCid: cid('2'), attemptCid: cid('3')};
   const taskCid = cid('5');
-  const usage = {input_tokens: 2, output_tokens: 3, observation_origin: 'reported',
-    model_task_contract_cid: taskCid, model_call_slot_cid: settlement.slotCid, raw_response_artifact_cid: cid('6')};
-  const raw = {manifest_cid: cid('6'), holding_cid: cid('7'),
-    objects: [{cid: cid('8'), byte_count: 100}, {cid: cid('9'), byte_count: 50}]};
-  const receipt = {subject: reference, target: 'inferred', manifest: {kind: 'usage', status: 'complete',
-    subject: reference, target: 'inferred',
-    items: [{modelCallSlotCid: settlement.slotCid, attemptCid: settlement.attemptCid, status: 'complete'}]}};
-  const usageEvidence = {usage, receipt, raw};
-  const approved = {caseId, phase: 'approve', pid: 42, reference, settlement, taskCid, usageEvidence,
-    usageCounts: {authorize: 1, capture: 1, record: 1},
-    approval: {runDefinitionCid: reference.runDefinitionCid}, firstClose: 'closed', scopedStateFd0: true,
-    tlsAttempts: 1, peerConnections: 1, posts: 1, credentialReads: 1, resourceCutBeforeSend: true, legacyDatabaseOpens: 0,
+  const checkpointIdentity = {checkpointId: 'checkpoint-a', checkpointCid: cid('6'),
+    runId: 'run-a', runDefinitionCid: reference.runDefinitionCid};
+  const registeredEvidence = [{providerId: 'models/http', modelTaskCid: taskCid, ...settlement,
+    rawCid: cid('7'), contentCid: cid('8'), tokens: [2, 3],
+    objects: [{cid: cid('8'), byteCount: 100}, {cid: cid('9'), byteCount: 50}]}];
+  const approved = {caseId, phase: 'approve', pid: 42, reference, settlement, taskCid, registeredEvidence,
+    usageCounts: {authorize: 0, capture: 0, record: 0},
+    checkpointIdentity, approval: checkpointIdentity, firstClose: 'closed', scopedStateFd0: true,
+    invalidSignatureReason: 'ResolutionAuthenticationFailed',
+    tlsAttempts: 1, peerConnections: 1, posts: 1, credentialReads: 1, enteredBeforeSend: true, legacyDatabaseOpens: 0,
     attempts: [{attempt_cid: settlement.attemptCid, state: 'SavedSuccess'}],
     typedResult: [{id: 'original-text', outcome: 'ok', value: {answer: true}}]};
   const check = (phase: string, pid: number, observation: Observation) =>
     checkPackedProviderObservation({caseId, phase, pid, originalPid: 41, observation});
   check('approve', 42, approved);
-  assert.throws(() => check('approve', 42, {...approved, resourceCutBeforeSend: false}), {code: 'ERR_ASSERTION'});
-  const saved = {...approved, phase: 'cold', pid: 43, approval: undefined, resourceCutBeforeSend: false,
-    usageCounts: {authorize: 0, capture: 0, record: 0},
+  assert.throws(() => check('approve', 42, {...approved, enteredBeforeSend: false}), {code: 'ERR_ASSERTION'});
+  assert.throws(() => check('approve', 42, {...approved, invalidSignatureReason: undefined}), {code: 'ERR_ASSERTION'});
+  const saved = {...approved, phase: 'cold', pid: 43, approval: undefined, enteredBeforeSend: false,
+    invalidSignatureReason: undefined, reviewRetired: true,
     tlsAttempts: 0, peerConnections: 0, posts: 0, credentialReads: 0};
   check('cold', 43, saved);
-  for (const wrong of [{posts: 1}, {credentialReads: 1}, {resourceCutBeforeSend: true}, {legacyDatabaseOpens: 1}, {firstClose: 'ClientCleanupPending'},
-    {settlement: {...settlement, attemptCid: cid('4')}}, {typedResult: []},
-    {usageCounts: approved.usageCounts}, {usageEvidence: {...usageEvidence, raw: {...raw, manifest_cid: cid('a')}}},
-    {usageEvidence: {...usageEvidence, receipt: {...receipt, subject: {...reference, authorityScopeCid: cid('a')}}}}]) {
+  for (const wrong of [{posts: 1}, {credentialReads: 1}, {enteredBeforeSend: true}, {legacyDatabaseOpens: 1}, {firstClose: 'ClientCleanupPending'},
+    {settlement: {...settlement, attemptCid: cid('4')}}, {typedResult: []}, {reviewRetired: false},
+    {registeredEvidence: [{...registeredEvidence[0], rawCid: 'unbound'}]},
+    {registeredEvidence: [{...registeredEvidence[0], slotCid: cid('9')}]},
+    {registeredEvidence: [{...registeredEvidence[0], objects: []}]},
+    {registeredEvidence: [{...registeredEvidence[0], objects: [{cid: cid('2'), byteCount: 16385},
+      registeredEvidence[0].objects[1]]}]}]) {
     assert.throws(() => check('cold', 43, {...saved, ...wrong}), {code: 'ERR_ASSERTION'});
   }
   assert.throws(() => check('cold', 41, {...saved, pid: 41}), {code: 'ERR_ASSERTION'});
@@ -904,7 +906,7 @@ test('registered HTTP failures preserve the selected status and settled original
 test('adopted registered providers require the saved original accounting and a separate cold process', () => {
   const cid = (digit: string) => 'sha256:' + digit.repeat(64);
   for (const caseId of ['registered-project', 'registered-anthropic', 'registered-google', 'registered-mixed',
-    'registered-mistral', 'registered-openai-responses']) {
+    'registered-mistral', 'registered-openai-responses', 'registered-external']) {
     const mixed = caseId === 'registered-mixed', count = mixed ? 2 : 1;
     const providers = ['models/http', 'models/messages'];
     const evidence = Array.from({length: count}, (_, index) =>
