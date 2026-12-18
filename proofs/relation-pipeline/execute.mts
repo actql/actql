@@ -12,7 +12,7 @@ import { artifacts } from '../bounded-session/build-artifacts.mjs';
 import { body, boundFixture, executionCommand, fixturePath, payload, inputVariable } from './fixture.mjs';
 import type { ExecutionTarget, PipelineProgram } from './fixture.mjs';
 import assert from 'node:assert/strict';
-import { workspaceIdentity } from './workspaces.mjs';
+import { stageProofNodeRuntime, workspaceIdentity } from './workspaces.mjs';
 import type { WorkspaceIdentity } from './workspaces.mjs';
 
 import type {expectedContracts} from './evidence.mjs';
@@ -287,6 +287,7 @@ export function createExecutor(workspace: WorkspaceIdentity = workspaceIdentity(
       writeFileSync(join(directory, `${prefix}.fixture.mbt`), fixtureBody);
       writeFileSync(join(directory, `${prefix}.inputs.json`), inputs);
       timing?.phase('spawnBuildRun');
+      if (target === 'js') stageProofNodeRuntime(workspaceRoot);
       const result: SpawnSyncReturns<string> = spawnProofCommand(moon, command, target, { cwd: workspaceRoot,
         env: { ...environment, [inputVariable]: inputs }, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
       timing?.phase('outputIO');

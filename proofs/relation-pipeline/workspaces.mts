@@ -28,6 +28,21 @@ function rejectLinks(path: string): void {
   assert(!entry.isSymbolicLink(), 'Linked source or build path is not isolated');
   if (entry.isDirectory()) for (const child of readdirSync(path)) rejectLinks(join(path, child));
 }
+// Proof workspaces keep independent regular files under _build. The linked
+// whitebox driver resolves its relative import from the JS backend directory.
+export function stageProofNodeRuntime(root: string) {
+  const name = 'adapters/host-node/ordinary-node-resource-runtime.cjs';
+  const body = readFileSync(join(root, name));
+  const destination = join(root, '_build/js', name);
+  if (existsSync(destination)) {
+    assert(lstatSync(destination).isFile(), 'Linked proof runtime input');
+    assert.deepEqual(readFileSync(destination), body, 'Proof runtime input changed');
+    return;
+  }
+  mkdirSync(dirname(destination), {recursive: true});
+  writeFileSync(destination, body, {flag: 'wx'});
+}
+
 export function workspaceIdentity<Role extends WorkspaceRole>(
   root: string, role: Role, expectedSource: SourceSnapshot | null = null,
 ): WorkspaceIdentity<Role> {

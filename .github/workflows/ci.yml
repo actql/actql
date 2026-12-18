@@ -838,7 +838,9 @@ jobs:
       - name: Test relation pipeline oracle, corpus and runner units
         run: node --test proofs/relation-pipeline/*.test.mjs proofs/relation-pipeline/capacity/*.test.mjs proofs/relation-pipeline/capacity/backing/*.test.mjs
       - name: Check delayed-stop work regression
-        run: node proofs/relation-capacity/repro-delayed-stop.mjs
+        run: |
+          node --input-type=module -e 'import {stageProofNodeRuntime} from "./proofs/relation-pipeline/workspaces.mjs"; stageProofNodeRuntime(process.cwd());'
+          node proofs/relation-capacity/repro-delayed-stop.mjs
   # Differential run of the registered pipeline corpus against the independent
   # oracle, plus structural capacity observations, on every target.
   # A pull request selects it only for a changed input of the run's workspace
@@ -885,6 +887,7 @@ jobs:
         include:
           - suite: session-chain-capacity
             run: |
+              node --input-type=module -e 'import {stageProofNodeRuntime} from "./proofs/relation-pipeline/workspaces.mjs"; stageProofNodeRuntime(process.cwd());'
               node proofs/bounded-session/mutations.mjs
               node proofs/relation-chain/mutations.mjs
               node proofs/relation-capacity/mutations.mjs

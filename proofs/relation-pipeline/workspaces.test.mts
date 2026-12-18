@@ -12,11 +12,13 @@ test('both copied workspaces load the original ordinary Node CJS from the actual
   const root = minimalRepository(t);
   const result = runDriver<{ roles: string[]; bridge: string }>(root, String.raw`
 const {createRequire} = await import('node:module');
+const {stageProofNodeRuntime} = await import('./proofs/relation-pipeline/workspaces.mjs');
 const bridgePath = 'adapters/host-node/ordinary-node-resource-runtime.cjs';
 const source = snapshot(root);
 const workspaces = await mutationWorkspaces(root);
 for (const workspace of [workspaces.pristine,workspaces.mutable]) {
-  const output = join(workspace.root,'_build/js/debug/test/query_integration/query_integration.whitebox_test.js');
+  stageProofNodeRuntime(workspace.root);
+  const output = join(workspace.root,'_build/js/debug/test/actql/actql/query_integration/query_integration.whitebox_test.js');
   const original = createRequire(output)('../../../../../adapters/host-node/ordinary-node-resource-runtime.cjs');
   assert(Object.isFrozen(original));
   assert.equal(typeof original.prepareOriginalManagedRunPorts,'function');
