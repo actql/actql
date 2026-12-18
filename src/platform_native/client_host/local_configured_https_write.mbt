@@ -65,11 +65,22 @@ fn NativeLocalConfiguredHttpsWrite::current(
   connection : String,
   scope : String,
 ) -> Bool {
+  self.matches_original_read(capture, principal, connection, scope) &&
+  self.authority.configured_https_write_current()
+}
+
+///|
+fn NativeLocalConfiguredHttpsWrite::matches_original_read(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  scope : String,
+) -> Bool {
   self.authority.principal == principal &&
   self.authority.connection == connection &&
   self.authority.scope == scope &&
-  self.authority.belongs_to_original_read(capture) &&
-  self.authority.configured_https_write_current()
+  self.authority.belongs_to_original_read(capture)
 }
 
 ///|
@@ -78,13 +89,21 @@ fn NativeLocalConfiguredHttpsWrite::current(
 fn NativeLocalPolicyAuthority::configured_https_write_current(
   self : Self,
 ) -> Bool {
+  self.configured_https_write_account() is Some(_)
+}
+
+///|
+fn NativeLocalPolicyAuthority::configured_https_write_account(
+  self : Self,
+) -> @authorization.AdmittedAccountConfiguration? {
   guard self.purpose is WriteConfiguredHttps(principal, realization, account) &&
     self.capture is Some(capture) &&
-    capture.check_current_in_original_read() is Ok(_) else {
-    return false
+    capture.check_current_in_original_read() is Ok(_) &&
+    capture.configured_https_write_observation(principal, realization, account)
+    is Ok((_, _, admitted, @authorization.Allow(_))) else {
+    return None
   }
-  capture.configured_https_write_observation(principal, realization, account)
-  is Ok((_, _, _, @authorization.Allow(_)))
+  Some(admitted)
 }
 
 ///|

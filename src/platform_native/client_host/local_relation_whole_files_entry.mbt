@@ -137,6 +137,7 @@ pub fn NativeLocalHostConnection::prepare_original_managed_whole_relation_files_
   definition : @publication.PublicationContract,
   managed : @local.ClientInstalledManagedRun,
   inputs : Array[NativeRelationFileWholeSource],
+  publisher~ : NativeLocalPublisherBinding? = None,
 ) -> Result[
   NativeClientRelationFileWorkEntry,
   NativeClientRelationFileWorkFailure,
@@ -145,6 +146,12 @@ pub fn NativeLocalHostConnection::prepare_original_managed_whole_relation_files_
       operation, request, prepared, compiled, definition,
     ) {
     return None
+  }
+  guard configured_https_work_publisher_authority(operation, request, publisher)
+    is Ok(configured_https) else {
+    return Some(
+      Err(relation_file_work_failure(OriginalOperation(AuthorizationDenied))),
+    )
   }
   let receiver = operation.receiver
   guard receiver.domain is StoreBusinessDomain(execution) &&
@@ -220,7 +227,7 @@ pub fn NativeLocalHostConnection::prepare_original_managed_whole_relation_files_
       principal,
       connection,
       request,
-      configured_https: None,
+      configured_https,
       primary: None,
     },
     source: ManagedWholeRelationFiles(managed, sources),

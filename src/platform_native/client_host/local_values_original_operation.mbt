@@ -141,8 +141,7 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read(
       return Err(CustodyLost)
     }
     let direct_current = () => {
-      self.submit_current_in_original_read(captured, host, material) &&
-      self.source_allowed_in_original_read(source, captured, host, material)
+      self.work_allowed_in_original_read(source, captured, host, material)
     }
 
     // The existing Journal operations invoke current before their read or
@@ -557,18 +556,9 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
       )
     Ok(value) => value
   }
-  let configured_https = match publisher {
-    Some(selected) if selected.authority.purpose
-      is WriteConfiguredHttps(_, _, _) => {
-      guard selected.operation is Some(original) &&
-        physical_equal(operation, original) &&
-        @host.client_request_identity_relation(request, selected.request)
-        is SameRequest else {
-        return Err(local_values_work_failure(AuthorizationDenied))
-      }
-      Some(selected.authority)
-    }
-    _ => None
+  guard configured_https_work_publisher_authority(operation, request, publisher)
+    is Ok(configured_https) else {
+    return Err(local_values_work_failure(AuthorizationDenied))
   }
   let access : NativeLocalValuesOriginalAccess = {
     operation,
@@ -677,52 +667,94 @@ fn values_unstarted_failure(
 }
 
 ///|
-fn NativeLocalValuesOriginalAccess::submit_current_in_original_read(
-  self : Self,
-  capture : NativeLocalJournalCapture,
-  host : NativeLocalHostConnection,
-  material : NativeLocalAdoptionMaterial,
-) -> Bool {
-  match self.configured_https {
-    Some(authority) => authority.current_for(host.journal, self.request)
-    None =>
-      capture.original_submit_allowed(
-        host,
-        material,
-        self.principal,
-        self.connection,
-        @host.client_request_authority_scope_cid(self.request),
-      )
-      is Ok(true)
+fn configured_https_work_publisher_authority(
+  operation : NativeLocalStoreOperation,
+  request : @host.ClientRequestIdentity,
+  publisher : NativeLocalPublisherBinding?,
+) -> Result[NativeLocalPolicyAuthority?, Unit] {
+  match publisher {
+    Some(selected) if selected.authority.purpose
+      is WriteConfiguredHttps(_, _, _) => {
+      guard selected.operation is Some(original) &&
+        physical_equal(operation, original) &&
+        @host.client_request_identity_relation(request, selected.request)
+        is SameRequest else {
+        return Err(())
+      }
+      Ok(Some(selected.authority))
+    }
+    _ => Ok(None)
   }
 }
 
 ///|
-// The variant is closed and private. SourceFree keeps the original Values
-// decision unchanged. RelationFile derives the actual Source tuple anew from
-// retained checking originals, never from caller selection strings or Allow.
-fn NativeLocalValuesOriginalAccess::source_allowed_in_original_read(
-  self : NativeLocalValuesOriginalAccess,
+fn NativeLocalValuesOriginalAccess::work_allowed_in_original_read(
+  self : Self,
   source : NativeLocalWorkSourceOriginal,
-  captured : NativeLocalJournalCapture,
+  capture : NativeLocalJournalCapture,
   host : NativeLocalHostConnection,
-  material : @host.ClientLocalAdoptedHostMaterial[
-    @sqlite.Database,
-    NativeLocalAdoptionIssue,
-  ],
+  material : NativeLocalAdoptionMaterial,
+  require_local_submit~ : Bool = true,
+) -> Bool {
+  let scope = @host.client_request_authority_scope_cid(self.request)
+  if self.configured_https is Some(authority) {
+    return physical_equal(authority.host, host) &&
+      authority.scope == scope &&
+      authority.configured_https_source_current(source, capture)
+  }
+  if require_local_submit &&
+    !(capture.original_submit_allowed(
+      host,
+      material,
+      self.principal,
+      self.connection,
+      scope,
+    )
+    is Ok(true)) {
+    return false
+  }
+  native_local_work_source_allowed(self.principal, self.connection, source, tuple => {
+    capture.operation_account(host, material, tuple)
+    is Ok(@authorization.Allow(_))
+  })
+}
+
+///|
+/// One current Account supplies both the retained realization decision and
+/// the selected Source decisions. Credential grants and uses stay at the Site.
+fn NativeLocalPolicyAuthority::configured_https_source_current(
+  self : Self,
+  source : NativeLocalWorkSourceOriginal,
+  capture : NativeLocalJournalCapture,
+) -> Bool {
+  guard self.configured_https_write_account() is Some(account) else {
+    return false
+  }
+  native_local_work_source_allowed(self.principal, self.connection, source, tuple => {
+    capture.evaluate_read_account(account, tuple) is @authorization.Allow(_)
+  })
+}
+
+///|
+/// The checked Plan supplies the Source tuple. The physical caller cannot
+/// substitute a different resource or infer authority from a write decision.
+fn native_local_work_source_allowed(
+  principal : String,
+  connection : String,
+  source : NativeLocalWorkSourceOriginal,
+  allows : (@authorization.AccessTuple) -> Bool,
 ) -> Bool {
   match source {
     SourceFree => true
     ResidentSourceRefs(sources) =>
       !sources.is_empty() &&
       sources.all(source_ref => {
-        captured.operation_account(host, material, {
-          principal: self.principal,
-          connection: self.connection,
+        allows({
+          principal,
+          connection,
           resource: source_ref,
           operation: "read",
         })
-        is Ok(@authorization.Allow(_))
       })
     ManagedRelationFiles(_, sources) => {
       for source in sources {
@@ -733,15 +765,14 @@ fn NativeLocalValuesOriginalAccess::source_allowed_in_original_read(
             requirement,
           )
           is Ok(_) &&
-          captured.operation_account(host, material, {
-            principal: self.principal,
+          allows({
+            principal,
             connection: source.declaration.connector_id,
             resource: @rows.row_query_acquisition_target_resource(
               source.acquisition,
             ),
             operation: "read",
-          })
-          is Ok(@authorization.Allow(_)) else {
+          }) else {
           return false
         }
       }
@@ -759,13 +790,12 @@ fn NativeLocalValuesOriginalAccess::source_allowed_in_original_read(
             original,
           )
           is Ok(_) &&
-          captured.operation_account(host, material, {
-            principal: self.principal,
+          allows({
+            principal,
             connection: source.declaration.connector_id,
             resource: @rows.row_input_acquisition_target_resource(acquisition),
             operation: "read",
-          })
-          is Ok(@authorization.Allow(_)) else {
+          }) else {
           return false
         }
       }
@@ -779,13 +809,12 @@ fn NativeLocalValuesOriginalAccess::source_allowed_in_original_read(
         @rows.row_source_target(declaration, requirement) is Ok((resource, _)) else {
         return false
       }
-      captured.operation_account(host, material, {
-        principal: self.principal,
+      allows({
+        principal,
         connection: declaration.connector_id,
         resource,
         operation: "read",
       })
-      is Ok(@authorization.Allow(_))
     }
   }
 }

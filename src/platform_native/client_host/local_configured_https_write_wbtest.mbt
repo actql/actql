@@ -205,6 +205,37 @@ test "configured HTTPS records a named write only in its authorized original Rea
         abort("publisher accepted a withdrawn current Account")
       }
       current_account.val = Some(account)
+      let source = ResidentSourceRefs(["duckdb:records"])
+      if write.authority.configured_https_source_current(source, journal) {
+        abort("a realization write did not authorize the Source")
+      }
+      current_account.val = Some(
+        @utf8.encode(
+          (
+            #|{"version":"actql-execution-account-config/0.1","account_id":"configured-fixture","entries":[{"entry_id":"read","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["actql-remote-host"]},"resource":{"any_of":["duckdb:records"]},"operation":{"any_of":["read"]},"exclusions":[]},{"entry_id":"write","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["actql-remote-host"]},"resource":{"any_of":["selected-realization"]},"operation":{"any_of":["write"]},"exclusions":[]}]}
+          ),
+        ),
+      )
+      if !write.authority.configured_https_source_current(source, journal) {
+        abort("the current Account authorized both original operations")
+      }
+      if write.authority.configured_https_source_current(
+          ResidentSourceRefs(["duckdb:other"]),
+          journal,
+        ) {
+        abort("a different Source must have its own read permission")
+      }
+      current_account.val = Some(
+        @utf8.encode(
+          (
+            #|{"version":"actql-execution-account-config/0.1","account_id":"configured-fixture","entries":[{"entry_id":"read","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["actql-remote-host"]},"resource":{"any_of":["duckdb:records"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
+          ),
+        ),
+      )
+      if write.authority.configured_https_source_current(source, journal) {
+        abort("a Source read did not authorize the realization")
+      }
+      current_account.val = Some(account)
       (write, refused, did_deny_read, did_deny_other, stored, accepted, request)
     })
     .unwrap()

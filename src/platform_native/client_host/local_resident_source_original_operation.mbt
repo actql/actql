@@ -76,6 +76,7 @@ pub fn NativeLocalHostConnection::prepare_original_cooperative_resident_source_w
   managed : @local.ClientInstalledManagedRun,
   configuration : @resident.ResidentSourceComputeConfiguration,
   installations : Array[NativeLocalCooperativeResidentSourceInstallation],
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[NativeLocalResidentSourceEntry, NativeClientSourceWorkIssue] {
   self.prepare_original_resident_source_work(
     operation,
@@ -92,6 +93,7 @@ pub fn NativeLocalHostConnection::prepare_original_cooperative_resident_source_w
       )
     },
     issue => issue,
+    https_write~,
   )
 }
 
@@ -118,6 +120,7 @@ pub fn[E] NativeLocalHostConnection::prepare_original_resident_source_work(
     E,
   ],
   refuse : (NativeClientSourceWorkIssue) -> E,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[NativeLocalResidentSourceEntry, E] {
   guard self.source_work_original_read_matches(
     operation, request, prepared, compiled, definition,
@@ -128,13 +131,28 @@ pub fn[E] NativeLocalHostConnection::prepare_original_resident_source_work(
     is Some(normalization) else {
     return Err(refuse(Configuration))
   }
+  let captured = operation.receiver.capture
+  let configured_https = match https_write {
+    None => None
+    Some(write) => {
+      guard write.matches_original_read(
+        captured,
+        principal,
+        connection,
+        @host.client_request_authority_scope_cid(request),
+      ) else {
+        return Err(refuse(OriginalOperation(AuthorizationDenied)))
+      }
+      Some(write.authority)
+    }
+  }
   let original : NativeLocalValuesOriginalAccess = {
     operation,
     host: self,
     principal,
     connection,
     request,
-    configured_https: None,
+    configured_https,
     primary: None,
   }
   guard @local.installed_managed_capture_duckdb_plan_original(
@@ -152,18 +170,18 @@ pub fn[E] NativeLocalHostConnection::prepare_original_resident_source_work(
       selected_sources.push(source)
     }
   }
-  let captured = operation.receiver.capture
   let selected = captured.with_current_adoption_material_in_original_read((
     host,
     material,
     _,
   ) => {
     guard physical_equal(host, self) &&
-      original.source_allowed_in_original_read(
+      original.work_allowed_in_original_read(
         ResidentSourceRefs(selected_sources),
         captured,
         host,
         material,
+        require_local_submit=false,
       ) else {
       return Err(CustodyLost)
     }

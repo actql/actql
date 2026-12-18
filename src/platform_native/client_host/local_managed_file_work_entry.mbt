@@ -134,13 +134,29 @@ pub fn[Failure] NativeLocalHostConnection::prepare_managed_file_work_entry(
   guard (match sources {
       Query(sources) =>
         self.prepare_original_managed_relation_files_work_entry(
-          operation, principal, connection, request, prepared, compiled, definition,
-          managed, sources,
+          operation,
+          principal,
+          connection,
+          request,
+          prepared,
+          compiled,
+          definition,
+          managed,
+          sources,
+          publisher=Some(publisher),
         )
       WholeSet(sources) =>
         self.prepare_original_managed_whole_relation_files_work_entry(
-          operation, principal, connection, request, prepared, compiled, definition,
-          managed, sources,
+          operation,
+          principal,
+          connection,
+          request,
+          prepared,
+          compiled,
+          definition,
+          managed,
+          sources,
+          publisher=Some(publisher),
         )
     })
     is Some(outcome) else {
