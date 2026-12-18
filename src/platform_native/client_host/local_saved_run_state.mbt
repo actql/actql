@@ -3,6 +3,7 @@
 /// exposed as a public control revision. Control remains the actual Run row.
 struct NativeClientSavedRunState {
   original : @host.ClientRunStateOriginal?
+  checkpoint_cancelled : Bool
   state_wire : String
   control_revision : Int64
   cancellation_requested : Bool
@@ -44,7 +45,8 @@ pub fn NativeClientSavedRunState::has_published_manifest(self : Self) -> Bool {
 ///|
 /// An authenticated terminal without an original Result manifest.
 pub fn NativeClientSavedRunState::is_unpublished_terminal(self : Self) -> Bool {
-  self.original is Some(original) && original.is_unpublished_terminal()
+  self.checkpoint_cancelled ||
+  (self.original is Some(original) && original.is_unpublished_terminal())
 }
 
 ///|
@@ -352,6 +354,7 @@ fn NativeClientRunJournal::retain_run_state_locked(
   }
   Ok({
     original: Some(state),
+    checkpoint_cancelled: false,
     state_wire: state.state_wire(),
     control_revision: run.revision,
     cancellation_requested: run.cancellation_requested(),

@@ -311,6 +311,7 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
           saved.original.is_unpublished_terminal() {
           return Ok({
             original: Some(saved.original),
+            checkpoint_cancelled: false,
             state_wire: saved.original.state_wire(),
             control_revision: run.revision,
             cancellation_requested: run.cancellation_requested(),
@@ -603,6 +604,7 @@ fn NativeClientRunJournal::observe_unfinished_save(
     Ok(
       Some({
         original: None,
+        checkpoint_cancelled: false,
         state_wire,
         control_revision: run.revision,
         cancellation_requested: run.cancellation_requested(),
