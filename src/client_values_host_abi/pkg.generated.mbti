@@ -77,6 +77,8 @@ pub fn client_installed_configured_https_describe_result(InstalledLocalRuntime, 
 
 pub fn client_installed_configured_https_scope(InstalledLocalRuntime) -> Result[String, InstalledLocalRuntimeIssue]
 
+pub fn client_installed_configured_https_status(InstalledLocalRuntime, String, () -> Bytes?, String, () -> Double) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]]
+
 pub fn client_installed_local_attach(InstalledLocalSdkLease, String) -> Result[String, InstalledLocalRuntimeIssue]
 
 pub fn client_installed_local_cancellation(InstalledLocalSdkLease, String, Bool) -> Result[String, String]

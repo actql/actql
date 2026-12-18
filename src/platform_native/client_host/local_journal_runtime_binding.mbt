@@ -31,7 +31,7 @@ fn NativeLocalJournalCapture::runtime_binding_access(
     },
     read_allowed: (principal, connection) => {
       if https_authority is Some(authority) {
-        return authority.purpose is ReadResultPolicy(_) &&
+        return authority.purpose is (ReadRunMaterials | ReadResultPolicy(_)) &&
           authority.principal == principal &&
           authority.connection == connection &&
           authority.belongs_to_original_read(self)

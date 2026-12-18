@@ -194,12 +194,12 @@ fn NativeLocalJournalCapture::retained_operator_settings(
 }
 
 ///|
-pub fn NativeLocalJournalCapture::bind_configured_https_result_policy_in_original_read(
+pub fn NativeLocalJournalCapture::bind_configured_https_read_policy_in_original_read(
   self : Self,
   authority : NativeLocalPolicyAuthority,
 ) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
   guard authority.configured_read_account is Some(_) &&
-    authority.purpose is ReadResultPolicy(_) &&
+    authority.purpose is (ReadRunMaterials | ReadResultPolicy(_)) &&
     authority.belongs_to_original_read(self) else {
     return Err(Journal(AuthorizationDenied))
   }

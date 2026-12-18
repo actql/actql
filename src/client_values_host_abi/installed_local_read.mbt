@@ -115,26 +115,43 @@ pub fn client_installed_configured_https_attach(
   }
   journal
   .with_original_read(_ => {
-    let authority = match
-      journal.admit_configured_https_run_read_in_original_read(
-        authenticated_principal, current_account_wire,
-      ) {
-      Ok(value) => value
-      Err(@installed_host.RunReadScope(issue)) => return Err(issue)
-      Err(@installed_host.RunReadUnavailable | @installed_host.RunReadDenied) =>
-        return Err(Journal(AuthorizationDenied))
-    }
-    journal
-    .lookup_configured_https_run_in_original_read(
-      authority,
-      run_ref.namespace_id,
-      run_ref.scope,
-      run_ref.definition_cid,
-    )
-    .map(value => installed_local_attach_reply(run_ref, value.1))
+    select_configured_https_saved_run(
+      journal, authenticated_principal, current_account_wire, run_ref,
+    ).map(value => installed_local_attach_reply(run_ref, value.2))
   })
   .map_err(issue => Adoption(issue))
   .bind(value => value.map_err(issue => Adoption(issue)))
+}
+
+///|
+fn select_configured_https_saved_run(
+  journal : @installed_host.NativeLocalJournalCapture,
+  principal : String,
+  account : Bytes,
+  run_ref : InstalledLocalRunRef,
+) -> Result[
+  (
+    @installed_host.NativeLocalPolicyAuthority,
+    @installed_host.NativeClientOriginalRunSelection,
+    Int64,
+  ),
+  @installed_host.NativeLocalAdoptionIssue,
+] {
+  let authority = match
+    journal.admit_configured_https_run_read_in_original_read(principal, account) {
+    Ok(value) => value
+    Err(@installed_host.RunReadScope(issue)) => return Err(issue)
+    Err(@installed_host.RunReadUnavailable | @installed_host.RunReadDenied) =>
+      return Err(Journal(AuthorizationDenied))
+  }
+  journal
+  .lookup_configured_https_run_in_original_read(
+    authority,
+    run_ref.namespace_id,
+    run_ref.scope,
+    run_ref.definition_cid,
+  )
+  .map(value => (authority, value.0, value.1))
 }
 
 ///|
@@ -338,7 +355,7 @@ fn installed_configured_https_result_run(
   )
   .bind(original => {
     journal
-    .bind_configured_https_result_policy_in_original_read(authority)
+    .bind_configured_https_read_policy_in_original_read(authority)
     .bind(policy => {
       guard policy.sdk_publication_store() is Some(installation) else {
         return Err(CustodyLost)

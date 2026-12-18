@@ -1848,7 +1848,7 @@ pub fn NativeLocalJournalCapture::authorize_preparation_grant_observation_in_ori
 pub fn NativeLocalJournalCapture::authorize_preparation_raw_reference_in_original_read(Self, String, String, NativeLocalPreparationGrantReference) -> Result[Unit, NativeLocalPreparationRawReadIssue]
 pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(Self) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(Self, NativeLocalPackagedRuntime, NativeLocalRunPolicyBinding, capacity_policy? : @json.Json?, https_authority? : NativeLocalPolicyAuthority?) -> Result[Unit, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::bind_configured_https_result_policy_in_original_read(Self, NativeLocalPolicyAuthority) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::bind_configured_https_read_policy_in_original_read(Self, NativeLocalPolicyAuthority) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::bind_installed_publication_in_original_read(Self, String, String, @run_publication_host.ClientRequestIdentity, NativeClientCancellationPublication) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::bind_original_cancellation_publication(Self, String, String, @run_publication_host.ClientRequestIdentity, @publication_store.Store, String, Int32) -> Result[Unit, NativeLocalCancellationPublicationIssue]
 pub fn NativeLocalJournalCapture::bind_packaged_runtime_in_original_read(Self, NativeLocalPackagedRuntime, String, String, String, String, String, capacity_policy? : @json.Json?) -> Result[Unit, NativeLocalAdoptionIssue]

@@ -88,6 +88,111 @@ fn[T] installed_local_with_saved_run(
 }
 
 ///|
+priv enum InstalledPublicationStatusOwner {
+  LocalStatus(InstalledLocalSdkLease)
+  ConfiguredHttpsStatus(InstalledLocalRuntime, String, () -> Bytes?)
+}
+
+///|
+fn InstalledPublicationStatusOwner::current(self : Self) -> Bool {
+  match self {
+    LocalStatus(lease) => lease.connection.is_open()
+    ConfiguredHttpsStatus(original, _, _) =>
+      original.journal is Some(_) && original.submission is None
+  }
+}
+
+///|
+fn[T] InstalledPublicationStatusOwner::with_saved_run(
+  self : Self,
+  reference : InstalledLocalRunRef,
+  observe : (
+    @installed_host.NativeLocalJournalCapture,
+    @installed_host.NativeLocalPolicyAuthority,
+    @installed_host.NativeClientOriginalRunSelection,
+    () -> Result[
+      @client.ClientLocalRunInstallationData,
+      InstalledLocalRuntimeIssue,
+    ],
+  ) -> Result[T, InstalledLocalRuntimeIssue],
+) -> Result[T, InstalledLocalRuntimeIssue] {
+  match self {
+    LocalStatus(lease) =>
+      installed_local_with_saved_run(lease, reference, (
+        journal,
+        authority,
+        run,
+        installation,
+      ) => observe(journal, authority, run, () => Ok(installation)))
+    ConfiguredHttpsStatus(original, principal, account) => {
+      guard original.journal is Some(journal) &&
+        original.runtime is Some(runtime) &&
+        original.configured_https_policy is Some(_) &&
+        self.current() else {
+        return Err(Adoption(Closed))
+      }
+      journal
+      .with_original_read(_ => {
+        guard account() is Some(wire) else {
+          return Err(Adoption(Journal(AuthorizationDenied)))
+        }
+        select_configured_https_saved_run(journal, principal, wire, reference)
+        .map_err(issue => Adoption(issue))
+        .bind(selected => {
+          let (authority, run, _) = selected
+          observe(journal, authority, run, () => {
+            journal
+            .bind_configured_https_read_policy_in_original_read(authority)
+            .bind(policy => {
+              guard policy.sdk_publication_store() is Some(installation) else {
+                return Err(CustodyLost)
+              }
+              journal
+              .bind_adopted_sdk_runtime_in_original_read(
+                runtime,
+                policy,
+                https_authority=Some(authority),
+              )
+              .map(_ => installation)
+            })
+            .map_err(issue => Adoption(issue))
+          })
+        })
+      })
+      .map_err(issue => Adoption(issue))
+      .bind(value => value)
+    }
+  }
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsStatus")
+pub fn client_installed_configured_https_status(
+  original : InstalledLocalRuntime,
+  authenticated_principal : String,
+  current_account : () -> Bytes?,
+  wire : String,
+  now : () -> Double,
+) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]] {
+  @js_async.Promise::from_async(() => {
+    let parsed = @json.parse(wire) catch {
+      _ => return Err(Adoption(InvalidInput))
+    }
+    guard original.configured_https_policy is Some(_) &&
+      installed_local_run_ref(parsed) is Some(reference) else {
+      return Err(Adoption(InvalidInput))
+    }
+    refresh_original_publication_status(
+      original,
+      None,
+      ConfiguredHttpsStatus(original, authenticated_principal, current_account),
+      reference,
+      now,
+    )
+  })
+}
+
+///|
 fn installed_local_status_scope_issue(
   issue : InstalledLocalRuntimeIssue,
 ) -> @host.ClientStatusIssue[@installed_host.NativeClientStatusCause] {
@@ -105,12 +210,28 @@ async fn installed_local_refresh_publication_status(
   reference : InstalledLocalRunRef,
   now : () -> Double,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  let original = lease.original
+  refresh_original_publication_status(
+    lease.original,
+    Some(lease.connection),
+    LocalStatus(lease),
+    reference,
+    now,
+  )
+}
+
+///|
+async fn refresh_original_publication_status(
+  original : InstalledLocalRuntime,
+  connection : @host.ClientLocalConnectionLease?,
+  owner : InstalledPublicationStatusOwner,
+  reference : InstalledLocalRunRef,
+  now : () -> Double,
+) -> Result[String, InstalledLocalRuntimeIssue] {
   guard original.runtime is Some(runtime) && original.saved_read is None else {
     return Err(SavedRead(ReadPending))
   }
   let read : InstalledLocalSavedRead = {
-    connection: Some(lease.connection),
+    connection,
     publication_store: local_store_access(),
     running: true,
     terminal: None,
@@ -121,40 +242,38 @@ async fn installed_local_refresh_publication_status(
       reference.namespace_id,
       {
         read: receive => {
-          installed_local_with_saved_run(lease, reference, (
-            capture,
-            authority,
-            selected,
-            _,
-          ) => Ok(receive(capture, authority, selected)))
+          owner
+          .with_saved_run(reference, (capture, authority, selected, _) => {
+            Ok(receive(capture, authority, selected))
+          })
           .map_err(installed_local_status_scope_issue)
           .bind(value => value)
         },
         write: write => {
-          installed_local_with_saved_run(lease, reference, (capture, _, _, _) => {
+          owner
+          .with_saved_run(reference, (capture, _, _, _) => {
             write(capture).map_err(issue => Adoption(issue))
-          }).map_err(installed_local_status_scope_issue)
+          })
+          .map_err(installed_local_status_scope_issue)
         },
         observe: (project, _) => {
-          installed_local_with_saved_run(lease, reference, (
-            capture,
-            authority,
-            selected,
-            installation,
-          ) => {
+          owner
+          .with_saved_run(reference, (capture, authority, selected, install) => {
             let opened = match store.store {
               Some(actual) => Ok(actual)
               None =>
-                store.open(
-                  runtime,
-                  capture,
-                  installation,
-                  original.root_primitives,
-                )
+                install().bind(installation => {
+                  store
+                  .open(
+                    runtime,
+                    capture,
+                    installation,
+                    original.root_primitives,
+                  )
+                  .map_err(issue => Submission(issue))
+                })
             }
-            opened
-            .map_err(issue => Submission(issue))
-            .bind(actual => {
+            opened.bind(actual => {
               guard store.operation is Some(operation) else {
                 return Err(Adoption(CustodyLost))
               }
@@ -165,12 +284,14 @@ async fn installed_local_refresh_publication_status(
           .bind(value => value)
         },
         store: () => store.store,
-        current: () => lease.connection.is_open(),
+        current: () => owner.current(),
         now,
         fund: (retained, working) => {
-          installed_local_with_saved_run(lease, reference, (capture, _, _, _) => {
+          owner
+          .with_saved_run(reference, (capture, _, _, _) => {
             Ok(capture.fund_saved_result_read_metadata(retained, working))
-          }).unwrap_or(false)
+          })
+          .unwrap_or(false)
         },
       },
     )
