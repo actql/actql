@@ -40,6 +40,7 @@ fn NativeClientRelationFileWork::grow_publication_identity(
   self : Self,
   metadata : Int64,
   capacity : @execution.ExecutionCapacity,
+  basis~ : (Int64, Int64)? = None,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   if self.publication_growing ||
     self.stopping ||
@@ -61,7 +62,11 @@ fn NativeClientRelationFileWork::grow_publication_identity(
     return Err(OriginalRunNotCurrent)
   }
   let ledger = @strategy.captured_dag_ledger(self.run)
-  let (r, e) = match self.publication_basis {
+  let basis = match basis {
+    Some(_) => basis
+    None => self.publication_basis
+  }
+  let (r, e) = match basis {
     Some(value) => value
     None => {
       let extents = match

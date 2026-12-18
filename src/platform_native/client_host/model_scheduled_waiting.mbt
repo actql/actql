@@ -24,6 +24,16 @@ pub fn NativeClientMockModelWork::original_model_wait_driver(
     () => Err(@local.Fenced),
     () => Err(@local.Fenced),
     () => {
+      // Source rows belong to the entered Business scope. Snapshot them on
+      // that owner before lending the original Read to the sleeping Store.
+      let source_captures = match file_work() {
+        None => []
+        Some(file) =>
+          match file.capture_model_waiting_sources(self) {
+            Ok(value) => value
+            Err(issue) => return Err(model_issue(issue))
+          }
+      }
       self
       .with_scheduled_model_original_read(
         operation,
@@ -36,7 +46,7 @@ pub fn NativeClientMockModelWork::original_model_wait_driver(
               approval.authorities,
               approval.limits,
               approval.binding,
-              file_work=file_work(),
+              source_captures,
             ) {
             Ok((projection, returned)) => {
               if returned is Some(issue) {

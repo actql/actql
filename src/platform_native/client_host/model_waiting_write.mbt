@@ -28,7 +28,7 @@ pub enum NativeModelWaitingSaveIssue {
 ///|
 /// Preserve a confirmed waiting Run and retain any Read-return issue for the
 /// caller's existing cleanup. Only the fenced transaction needs confirmation.
-pub fn NativeClientMockModelWork::save_original_model_waiting(
+fn NativeClientMockModelWork::save_original_model_waiting(
   self : Self,
   submitted : NativeClientSubmittedIntentRecord,
   store : @publication_store.Store,
@@ -36,7 +36,7 @@ pub fn NativeClientMockModelWork::save_original_model_waiting(
   authorities : Array[@checkpoint.ReviewerAuthority],
   installed_limits : @host.ClientModelCheckpointLimits,
   installed_binding : @checkpoint.ResumeBinding,
-  file_work~ : NativeClientRelationFileWork? = None,
+  source_captures : Array[@publication_store.NativeModelWaitingSourceCapture],
 ) -> Result[
   (@host.ClientCheckpointWaitingProjection, NativeLocalAdoptionIssue?),
   NativeModelWaitingSaveIssue,
@@ -49,7 +49,7 @@ pub fn NativeClientMockModelWork::save_original_model_waiting(
     authorities,
     installed_limits,
     installed_binding,
-    file_work~,
+    source_captures,
   )
   .map_err(issue => WaitingWrite(issue))
   .bind(outcome => {
@@ -63,7 +63,7 @@ pub fn NativeClientMockModelWork::save_original_model_waiting(
 /// Retain the waiting projection after COMMIT. A failed Read return leaves
 /// cleanup with the existing owner. An uncertain transaction keeps the exact
 /// successors for reconciliation on the fenced Store.
-pub fn NativeClientMockModelWork::commit_model_waiting_in_original_read(
+fn NativeClientMockModelWork::commit_model_waiting_in_original_read(
   self : Self,
   submitted : NativeClientSubmittedIntentRecord,
   store : @publication_store.Store,
@@ -71,7 +71,7 @@ pub fn NativeClientMockModelWork::commit_model_waiting_in_original_read(
   authorities : Array[@checkpoint.ReviewerAuthority],
   installed_limits : @host.ClientModelCheckpointLimits,
   installed_binding : @checkpoint.ResumeBinding,
-  file_work~ : NativeClientRelationFileWork? = None,
+  source_captures : Array[@publication_store.NativeModelWaitingSourceCapture],
 ) -> Result[NativeModelWaitingCommit, NativeClientMockModelIssue] {
   let fund = (bytes, nodes, depth) => {
     self.capture.prepare_model_entry_construction(
@@ -89,7 +89,7 @@ pub fn NativeClientMockModelWork::commit_model_waiting_in_original_read(
   let fund_physical = bytes => self.capture.fund_model_waiting_store(bytes)
   let original = match
     self.prepare_waiting_in_original_read(
-      submitted, authorities, installed_limits, fund, file_work,
+      submitted, authorities, installed_limits, fund, source_captures,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

@@ -42,7 +42,7 @@ fn NativeClientMockModelWork::prepare_waiting_in_original_read(
   authorities : Array[@checkpoint.ReviewerAuthority],
   installed_limits : @host.ClientModelCheckpointLimits,
   fund : (Int32, Int32, Int32) -> Bool,
-  file_work : NativeClientRelationFileWork?,
+  source_captures : Array[@publication_store.NativeModelWaitingSourceCapture],
 ) -> Result[NativeModelWaitingOriginal, NativeClientMockModelIssue] {
   if !self.awaiting_model_approval() {
     return Err(ForeignOriginal)
@@ -90,14 +90,6 @@ fn NativeClientMockModelWork::prepare_waiting_in_original_read(
       ) {
       Ok(value) => value
       Err(issue) => return Err(Model(@infer.Input(@local.RetainedInput(issue))))
-    }
-    let source_captures = match file_work {
-      None => []
-      Some(work) =>
-        match work.capture_model_waiting_sources(self) {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
     }
     let cids = source_captures.map(source => source.cid)
     @host.prepare_client_model_waiting_material(
