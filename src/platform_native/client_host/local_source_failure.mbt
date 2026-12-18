@@ -10,14 +10,6 @@ fn NativeLocalJournalCapture::retain_original_source_failure_in_original_read(
   compiled : @host.ClientCompiledRun,
   observed_at : String,
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
-  guard publisher.authority.capture is Some(capture) &&
-    physical_equal(capture, self) &&
-    @host.client_request_identity_relation(start.request, publisher.request)
-    is @host.SameRequest &&
-    @publication.publication_contract_identity(publisher.definition) ==
-    start.definition_cid else {
-    return Err(Journal(ForeignRun))
-  }
   let max_wire = 65536
   let max_nodes = 8192
   let max_depth = 64
@@ -32,9 +24,6 @@ fn NativeLocalJournalCapture::retain_original_source_failure_in_original_read(
       operations,
     ) => {
       let journal = host.journal
-      guard physical_equal(journal, start.journal) else {
-        return Err(Journal(ForeignRun))
-      }
       let reads = Some(operations.reads)
       journal
       .transaction_with_reads(
@@ -50,22 +39,14 @@ fn NativeLocalJournalCapture::retain_original_source_failure_in_original_read(
             })
             is Ok(@authorization.Allow(_))
           }
-          if !current() {
-            return Err(AuthorizationDenied)
-          }
           let (original, run) = match
             journal.saved_run_state_locked(reference, start.request, reads~) {
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
+          // A saved terminal can change the Submission without advancing
+          // the Run's control revision, so both originals matter here.
           guard run.revision == start.observed_revision &&
-            run.physical_start_claimed &&
-            run.dispatch_reserved &&
-            !run.cancellation_requested() &&
-            run.checkpoint is None &&
-            run.publication_binding == Some(publisher.store_binding) &&
-            @publication.publication_contract_identity(run.definition) ==
-            start.definition_cid &&
             original.run_state_original is None &&
             original.run_state_observation == Some((0L, None)) else {
             return Err(CustodyLost)
@@ -113,13 +94,6 @@ fn NativeLocalJournalCapture::retain_original_source_failure_in_original_read(
             current,
             operations~,
           )
-          .bind(saved => {
-            if current() {
-              Ok(saved)
-            } else {
-              Err(AuthorizationDenied)
-            }
-          })
         },
         reads~,
       )
