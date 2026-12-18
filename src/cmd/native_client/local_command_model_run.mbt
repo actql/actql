@@ -4,15 +4,6 @@
 priv struct LocalCommandModelRun {
   owner : @local_host.NativeLocalModelReadOwnership
   requirements : @local_values.ClientLocalRequirements?
-  mut whole_inputs : LocalCommandWholeModelInputs?
-}
-
-///|
-// At most one task is prepared before its managed provider opens. Earlier
-// workers retain their own already bound Scope, alongside the File producer.
-priv struct LocalCommandWholeModelInputs {
-  sources : Array[@run_host.ClientInferComposedSources]
-  mut pending : (Int32, @local_host.NativeWholeModelResultInputs)?
 }
 
 ///|
@@ -212,7 +203,7 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
       ),
     )
     // Retain the original Read owner before returning the Request body.
-    business.model_run = Some({ owner, requirements, whole_inputs: None, })
+    business.model_run = Some({ owner, requirements, })
     business.model_work = Array(capacity=count)
     let material = @local_values.issue_request_model_run_materials(
       parent, input, request, compiled, definition,

@@ -8,7 +8,14 @@ pub struct NativeLocalModelReadOwnership {
   scopes : Array[@host.ClientModelReadScope]
   reads : Array[@host.ClientModelReadPreparation?]
   completions : Array[@infer.OutputUse?]
+  priv mut whole_inputs : NativeLocalWholeModelInputs?
   mut returned : Bool
+}
+
+///|
+priv struct NativeLocalWholeModelInputs {
+  sources : Array[@host.ClientInferComposedSources]
+  mut pending : (Int32, NativeWholeModelResultInputs)?
 }
 
 ///|
@@ -25,6 +32,7 @@ pub fn native_local_model_read_ownership(
     scopes,
     reads: Array::make(scopes.length(), None),
     completions: Array::make(scopes.length(), None),
+    whole_inputs: None,
     returned: false,
   }
 }
@@ -66,6 +74,57 @@ pub fn NativeLocalModelReadOwnership::completions(
 }
 
 ///|
+/// Retain each Whole Source on its exact checked Model occurrence.
+pub fn NativeLocalModelReadOwnership::retain_whole_sources(
+  self : Self,
+  sources : Array[@host.ClientInferComposedSources],
+) -> Bool {
+  guard self.whole_inputs is None && sources.length() == self.graphs.length() else {
+    return false
+  }
+  for index, source in sources {
+    if !@host.client_infer_composed_whole_sources_original(
+        source,
+        self.graphs[index].occurrence,
+      ) {
+      return false
+    }
+  }
+  self.whole_inputs = Some({ sources, pending: None, })
+  true
+}
+
+///|
+pub fn NativeLocalModelReadOwnership::has_whole_sources(self : Self) -> Bool {
+  self.whole_inputs is Some(_)
+}
+
+///|
+pub fn NativeLocalModelReadOwnership::retire_whole_sources(self : Self) -> Unit {
+  self.whole_inputs = None
+}
+
+///|
+/// Retain the checked producer Reads only after their own preparation finishes.
+pub fn NativeLocalModelReadOwnership::retain_whole_result_inputs(
+  self : Self,
+  task : Int32,
+  results : NativeWholeModelResultInputs,
+  prepare : () -> Bool,
+) -> Bool {
+  guard self.whole_inputs is Some(inputs) && inputs.pending is None else {
+    return false
+  }
+  if !prepare() ||
+    !(self.whole_inputs is Some(current) && physical_equal(current, inputs)) ||
+    inputs.pending is Some(_) {
+    return false
+  }
+  inputs.pending = Some((task, results))
+  true
+}
+
+///|
 pub fn NativeLocalModelReadOwnership::open(
   self : Self,
   index : Int32,
@@ -73,12 +132,54 @@ pub fn NativeLocalModelReadOwnership::open(
   prefix : @execution.GeneratedSequence,
   suffix : @execution.GeneratedSequence?,
   inputs : Array[@compute_local.ManagedProviderInput],
-  sources~ : @host.ClientInferComposedSources? = None,
+  works~ : Array[NativeClientMockModelWork]? = None,
 ) -> Result[@infer.Execution, NativeClientMockModelIssue] {
   guard self.scopes.get(index) is Some(scope) && self.reads[index] is None else {
     return Err(ForeignOriginal)
   }
-  work.open_with_original_model_scope(
+  let sources = self.whole_inputs.bind(values => values.sources.get(index))
+  let graph = self.graphs[index]
+  let (task, _, _) = @host.client_infer_occurrence_coordinates(graph.occurrence)
+  let count = @host.client_infer_occurrence_result_import_count(
+    graph.occurrence,
+  )
+  let bindings = if sources is Some(_) && count > 0 {
+    guard self.whole_inputs is Some(original) &&
+      original.pending is Some((selected, bindings)) &&
+      selected == task &&
+      bindings.length() == count else {
+      return Err(ForeignOriginal)
+    }
+    match
+      work.check_model_output_dependency_ports(
+        works.unwrap_or([]),
+        self.completions,
+        bindings,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+    // Local supplies its task inputs in the same order checked at staging.
+    // Refuse a different Read before opening the Model child, even when it
+    // was made from the same Result. The completed prefix will still prove
+    // which original input it actually consumed before issuing CallScope.
+    for index, (slot, _, _, position, read) in bindings {
+      guard slot == index &&
+        inputs.get(position) is Some(@compute_local.RelationInput(actual)) &&
+        physical_equal(actual, read) &&
+        @execution.producer_read_available(actual) else {
+        return Err(ForeignOriginal)
+      }
+    }
+    if !self.whole_result_inputs_current(original, task, bindings) {
+      return Err(ForeignOriginal)
+    }
+    Some((original, bindings))
+  } else {
+    None
+  }
+  work
+  .open_with_original_model_scope(
     scope,
     prefix,
     suffix,
@@ -86,6 +187,42 @@ pub fn NativeLocalModelReadOwnership::open(
     read => self.reads[index] = Some(read),
     sources~,
   )
+  .bind(active => {
+    if bindings is Some((original, bindings)) {
+      for (slot, artifact, manifest, _, _) in bindings {
+        match
+          @infer.bind_whole_result_artifact_input(
+            active,
+            slot,
+            artifact,
+            manifest,
+            reader=work.model_output_dependency_reader(slot),
+          ) {
+          Err(issue) => return Err(Model(issue))
+          Ok(_) => ()
+        }
+      }
+      if !self.whole_result_inputs_current(original, task, bindings) {
+        return Err(ForeignOriginal)
+      }
+      original.pending = None
+    }
+    Ok(active)
+  })
+}
+
+///|
+fn NativeLocalModelReadOwnership::whole_result_inputs_current(
+  self : Self,
+  original : NativeLocalWholeModelInputs,
+  task : Int32,
+  bindings : NativeWholeModelResultInputs,
+) -> Bool {
+  self.whole_inputs is Some(current) &&
+  physical_equal(current, original) &&
+  current.pending is Some((selected, retained)) &&
+  selected == task &&
+  physical_equal(retained, bindings)
 }
 
 ///|

@@ -379,7 +379,7 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
     // Every Work above has already acknowledged its own child retirement.
     business.model_work.shrink_to_fit()
     if business.model_run is Some(model) {
-      model.whole_inputs = None
+      model.owner.retire_whole_sources()
     }
     if business.effect_model is Some(state) {
       if !state.stop_mock_effect_direct_source_scan() {
@@ -766,63 +766,33 @@ async fn LocalCommandBusinessPreparation::open_file_work(
       let scheduled_model = business.model_run.map(model => {
         self.configured_model_task_driver(business, model, run, reference)
       })
+      let current = model => {
+        business.model_run is Some(original) &&
+        physical_equal(original, model) &&
+        !self.original.closing &&
+        !self.original.closed
+      }
       let retain_model_sources = business.model_run.map(model => {
-        fn(sources : Array[@run_host.ClientInferComposedSources]) {
-          guard business.model_run is Some(original) &&
-            physical_equal(original, model) &&
-            model.whole_inputs is None &&
-            sources.length() == model.owner.graphs().length() &&
-            !self.original.closing &&
-            !self.original.closed else {
-            return false
-          }
-          for index, binding in sources {
-            if !@run_host.client_infer_composed_whole_sources_original(
-                binding,
-                model.owner.graphs()[index].occurrence,
-              ) {
-              return false
-            }
-          }
-          model.whole_inputs = Some({ sources, pending: None, })
-          true
-        }
+        sources => current(model) && model.owner.retain_whole_sources(sources)
       })
       let model_results = business.model_run.map(model => @local_host.NativeWholeModelResults::{
         scope: index => model.owner.scope(index),
         completed: index => {
-          guard business.model_run is Some(original) &&
-            physical_equal(original, model) &&
-            !self.original.closing &&
-            !self.original.closed else {
-            return None
+          if current(model) {
+            model.owner.completions().get(index).bind(value => value)
+          } else {
+            None
           }
-          model.owner.completions().get(index).bind(value => value)
         },
         retention: run.retention,
         retain: (task, results, fund) => {
-          guard business.model_run is Some(original) &&
-            physical_equal(original, model) &&
-            model.whole_inputs is Some(inputs) &&
-            inputs.pending is None &&
-            !self.original.closing &&
-            !self.original.closed else {
-            return false
-          }
-          if !self.retain_model_output_dependencies(
+          current(model) &&
+          model.owner.retain_whole_result_inputs(task, results, () => {
+            self.retain_model_output_dependencies(
               business, model, task, results, fund,
-            ) ||
-            !(business.model_run is Some(current) &&
-            physical_equal(current, model)) ||
-            !(model.whole_inputs is Some(current) &&
-            physical_equal(current, inputs)) ||
-            inputs.pending is Some(_) ||
-            self.original.closing ||
-            self.original.closed {
-            return false
-          }
-          inputs.pending = Some((task, results))
-          true
+            ) &&
+            current(model)
+          })
         },
       })
       self.host.open_original_managed_relation_files_source_work(
