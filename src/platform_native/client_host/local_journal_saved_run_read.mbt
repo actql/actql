@@ -192,6 +192,20 @@ pub fn NativeLocalJournalCapture::lookup_retained_sdk_run_in_original_read(
   scope : String,
   definition_cid : String,
 ) -> Result[(NativeClientOriginalRunSelection, Int64), NativeLocalAdoptionIssue] {
+  self.lookup_retained_sdk_run_for_operation(
+    policy, namespace_id, scope, definition_cid, "read",
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::lookup_retained_sdk_run_for_operation(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  namespace_id : String,
+  scope : String,
+  definition_cid : String,
+  operation : String,
+) -> Result[(NativeClientOriginalRunSelection, Int64), NativeLocalAdoptionIssue] {
   self.with_original_journal_queries((host, queries) => {
     let material = match
       self.current_original_adoption_material(host, queries) {
@@ -208,7 +222,7 @@ pub fn NativeLocalJournalCapture::lookup_retained_sdk_run_in_original_read(
     let (principal, connection) = policy.subjects()
     let allowed = () => {
       self.original_run_operation_allowed(
-        host, material, principal, connection, scope, "read",
+        host, material, principal, connection, scope, operation,
       )
       is Ok(true)
     }

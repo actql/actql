@@ -282,6 +282,7 @@ pub fn[E] restore_client_saved_run_state(
   original_wire : String?,
   observation : (Int64, String?)?,
   retained : ClientRetainedRunStateOriginal?,
+  checkpoint_control~ : @publication.RunControlFacts? = None,
   model~ : (
     (String, String) -> Result[@publication.BoundModelHttpFailure, E],
     (String, String) -> Result[Unit, E],
@@ -296,7 +297,11 @@ pub fn[E] restore_client_saved_run_state(
       _ => false
     }
     if original_wire is None && unobserved && checkpoint is Some(current) {
-      return checkpoint_journal_status_wire(current.state, control_revision)
+      return checkpoint_journal_status_wire(
+          current.state,
+          control_revision,
+          control=checkpoint_control,
+        )
         .map_err(_ => InvalidSavedState)
         .map(state_wire => {
           Some({ original: None, state_wire, control_revision, })

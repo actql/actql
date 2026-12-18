@@ -61,7 +61,7 @@ pub(all) enum ClientCancellationIdentityRelation {
 }
 
 ///|
-fn valid_client_cancellation_text(value : String) -> Bool {
+pub fn valid_client_cancellation_text(value : String) -> Bool {
   if value.is_empty() || value.length() > 256 {
     return false
   }

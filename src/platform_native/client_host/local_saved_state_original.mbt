@@ -12,6 +12,19 @@ fn restore_native_saved_run_state(
     (String, String) -> Result[Unit, NativeClientRunJournalIssue],
   )? = None,
 ) -> Result[(NativeClientSavedRunState?, Bool), NativeClientRunJournalIssue] {
+  let checkpoint_control : @publication.RunControlFacts? = if run.revision >= 0L &&
+    run.revision <= 2147483647L &&
+    run.checkpoint is Some(_) {
+    Some({
+      revision: run.revision.to_int(),
+      cancellation_requested: run.cancellation_requested(),
+      physically_unstarted: !run.physical_start_claimed,
+      pre_dispatch_failure_confirmed: false,
+      physical_close_confirmed: false,
+    })
+  } else {
+    None
+  }
   match
     @host.restore_client_saved_run_state(
       run.definition,
@@ -20,6 +33,7 @@ fn restore_native_saved_run_state(
       submitted.run_state_original,
       submitted.run_state_observation,
       submitted.restored_state_original,
+      checkpoint_control~,
       model~,
     ) {
     Ok(state) =>

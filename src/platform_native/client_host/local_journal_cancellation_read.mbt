@@ -161,3 +161,113 @@ pub fn NativeLocalJournalCapture::cancel_operation_in_original_read(
     }
   })
 }
+
+///|
+/// Cancel or observe the same retained Run through the combined Journal.
+/// The invocation identifier selects only the wire reply, never a new Run.
+pub fn NativeLocalJournalCapture::retained_sdk_cancellation_in_original_read(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  namespace_id : String,
+  scope : String,
+  definition_cid : String,
+  cancel_id : String,
+  expected_revision : Int32,
+  attempt_id : String?,
+) -> Result[String, NativeLocalAdoptionIssue] {
+  if attempt_id is Some(value) && !@host.valid_client_cancellation_text(value) {
+    return Err(InvalidInput)
+  }
+  guard policy.sdk_publication_store() is Some(installation) else {
+    return Err(CustodyLost)
+  }
+  let (original, _) = match
+    self.lookup_retained_sdk_run_for_operation(
+      policy, namespace_id, scope, definition_cid, "cancel",
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
+  }
+  let identity = match
+    @host.prepare_client_cancellation_identity(
+      namespace_id,
+      scope,
+      cancel_id,
+      original.definition(),
+      expected_revision,
+    ) {
+    Err(issue) => return Err(Journal(CancellationIdentity(issue)))
+    Ok(value) => value
+  }
+  let (principal, connection) = policy.subjects()
+  guard attempt_id is Some(attempt) else {
+    return self
+      .lookup_cancellation_in_original_read(
+        principal,
+        connection,
+        scope,
+        original.request(),
+        namespace_id,
+        cancel_id,
+        expected_revision,
+      )
+      .bind(lookup => {
+        match lookup {
+          UnresolvedCancellationHistory =>
+            Ok(
+              @host.client_cancellation_unknown_lookup_wire(
+                namespace_id, scope, definition_cid, cancel_id, expected_revision,
+              ),
+            )
+          OriginalCancellation(record) =>
+            match @host.client_cancellation_lookup_wire(record) {
+              Some(reply) => Ok(reply)
+              None => Err(Encoding)
+            }
+        }
+      })
+  }
+  self
+  .combined_cancellation_publication(
+    original.reference(),
+    installation.store_authority_cid,
+    installation.namespace_id,
+    installation.store_record_bytes,
+  )
+  .bind(publication => {
+    match
+      self.cancel_operation_in_original_read(
+        principal,
+        connection,
+        scope,
+        original.request(),
+        namespace_id,
+        cancel_id,
+        expected_revision,
+        publication,
+      ) {
+      Ok(record) =>
+        match @host.client_cancellation_attempt_wire(record, attempt) {
+          Some(reply) => Ok(reply)
+          None => Err(Encoding)
+        }
+      Err(Journal(issue) as failure) => {
+        let reason : @host.ClientCancellationJournalOperationIssue[
+          NativeClientRunJournalIssue,
+        ] = match issue {
+          CapacityExceeded => @host.CapacityExceeded
+          AuthorizationDenied => @host.AuthorizationDenied
+          ChangedIntent => @host.ChangedIntent
+          CancellationOperation(original) => @host.Operation(original)
+          _ => return Err(failure)
+        }
+        match
+          @host.client_cancellation_rejection_wire(identity, attempt, reason) {
+          Some(reply) => Ok(reply)
+          None => Err(failure)
+        }
+      }
+      Err(issue) => Err(issue)
+    }
+  })
+}

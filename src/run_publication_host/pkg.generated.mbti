@@ -4097,7 +4097,7 @@ pub fn restore_client_run_observation_originals_wire(@run_publication.Publicatio
 
 pub fn restore_client_run_state_original(@run_publication.PublicationContract, String, resolve_model_failure? : ((String, String) -> @run_publication.BoundModelHttpFailure?)?) -> Result[ClientRunStateOriginal, ClientJournalDecodingIssue]
 
-pub fn[E] restore_client_saved_run_state(@run_publication.PublicationContract, Int64, ClientCheckpointJournalRecord?, String?, (Int64, String?)?, ClientRetainedRunStateOriginal?, model? : ((String, String) -> Result[@run_publication.BoundModelHttpFailure, E], (String, String) -> Result[Unit, E])?) -> Result[ClientSavedRunState?, ClientSavedRunStateRestoreIssue[E]]
+pub fn[E] restore_client_saved_run_state(@run_publication.PublicationContract, Int64, ClientCheckpointJournalRecord?, String?, (Int64, String?)?, ClientRetainedRunStateOriginal?, checkpoint_control? : @run_publication.RunControlFacts?, model? : ((String, String) -> Result[@run_publication.BoundModelHttpFailure, E], (String, String) -> Result[Unit, E])?) -> Result[ClientSavedRunState?, ClientSavedRunStateRestoreIssue[E]]
 
 pub fn restore_prepared_client_effect_normalization(PreparedClientEffectComputation, ClientEffectNormalization, String, String) -> Result[@run_publication.RunEvidenceValue, ClientEffectNormalizationIssue]
 
@@ -4292,6 +4292,8 @@ pub fn submission_epoch_validity(@logical_request_scope.SubmissionEpoch, Double)
 pub fn submission_epoch_wire(@logical_request_scope.SubmissionEpoch) -> String
 
 pub fn submission_request_id(@logical_request_scope.SubmissionEpoch, String) -> Result[String, @logical_request_scope.SubmissionIdentityIssue]
+
+pub fn valid_client_cancellation_text(String) -> Bool
 
 pub fn validate_client_historical_run_state_original(@run_publication.PublicationContract, String) -> Result[Unit, ClientJournalDecodingIssue]
 

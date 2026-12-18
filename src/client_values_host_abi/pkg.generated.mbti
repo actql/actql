@@ -65,6 +65,8 @@ pub fn client_install_local_model_http(InstalledLocalRuntime, (Bytes, Int32, Int
 
 pub fn client_installed_local_attach(InstalledLocalSdkLease, String) -> Result[String, InstalledLocalRuntimeIssue]
 
+pub fn client_installed_local_cancellation(InstalledLocalSdkLease, String, Bool) -> Result[String, String]
+
 pub fn client_installed_local_check(InstalledLocalSdkLease, InstalledLocalCheckRequest) -> Result[String, String]
 
 pub fn client_installed_local_checkpoint_review(InstalledLocalSdkLease, String, Int32, Double) -> Result[String, String]

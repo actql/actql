@@ -30,6 +30,7 @@ type HostPort = {
   clientInstalledLocalLookupSubmission(lease: unknown, request: string, now: number): MoonResult<string, string>;
   clientInstalledLocalAttach(lease: unknown, request: string): MoonResult<string>;
   clientInstalledLocalStatus(lease: unknown, request: string, now: number): MoonResult<string>;
+  clientInstalledLocalCancellation(lease: unknown, request: string, record: boolean): MoonResult<string, string>;
   clientInstalledLocalInspect(lease: unknown, request: string): MoonResult<string, string>;
   clientInstalledLocalRunPlan(lease: unknown, request: string): MoonResult<string, string>;
   clientInstalledLocalCheckpoints(lease: unknown, after: string, limit: number,
@@ -141,6 +142,12 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         if (operation === 'attach') {
           const reply = host.clientInstalledLocalAttach(lease, JSON.stringify(request));
           return JSON.parse(requireHostReply(reply, 'RunAccessDenied'));
+        }
+        if (operation === 'cancel' || operation === 'lookup-cancellation') {
+          signal?.throwIfAborted();
+          const reply = host.clientInstalledLocalCancellation(lease, JSON.stringify(request), operation === 'cancel');
+          if (reply.$tag === 0) throw new ClientError(reply._0);
+          return JSON.parse(reply._0);
         }
         if (operation === 'status') {
           signal?.throwIfAborted();
