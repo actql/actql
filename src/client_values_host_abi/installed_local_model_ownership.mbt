@@ -10,12 +10,20 @@ priv struct InstalledLocalModelOwnership {
   mut reads : @installed_host.NativeLocalModelReadOwnership?
   mut issue : @installed_host.NativeClientMockModelIssue?
   mut ready : InstalledLocalModelDrive?
+  mut resume_reference : InstalledLocalRunRef?
   mut publication : @installed_host.NativeResumedModelPublication?
 }
 
 ///|
 fn installed_local_model_ownership() -> InstalledLocalModelOwnership {
-  { work: None, reads: None, issue: None, ready: None, publication: None, }
+  {
+    work: None,
+    reads: None,
+    issue: None,
+    ready: None,
+    resume_reference: None,
+    publication: None,
+  }
 }
 
 ///|
@@ -29,6 +37,7 @@ fn InstalledLocalModelOwnership::close_work(
 ) -> Result[Unit, InstalledLocalSubmissionIssue] {
   // This closure owns only the scheduled input until Business actually enters.
   self.ready = None
+  self.resume_reference = None
   self.publication = None
   if self.reads is Some(reads) {
     reads.release_completions()

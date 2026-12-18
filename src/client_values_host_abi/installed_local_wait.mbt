@@ -55,8 +55,39 @@ pub fn client_installed_local_wait(
         _ => Err(())
       }
     }
+    let interrupted = () => {
+      if lease.connection.is_open() {
+        installed_local_wait_interruption(stopped)
+      } else {
+        Some(@host.WaitAborted)
+      }
+    }
+    let await_change = async fn() {
+      if delay(@host.CLIENT_WAIT_OBSERVATION_INTERVAL_MS).wait() {
+        Ok(())
+      } else {
+        Err(interrupted().unwrap_or(@host.RunStateObservationUnavailable))
+      }
+    }
     let observe = async fn() {
-      guard lease.connection.is_open() else { return Err(@host.WaitAborted) }
+      // The same Run's scheduled Model owns the original Read until the
+      // driver returns. Wait for that return before admitting observation.
+      while lease.original.submission is Some(submission) &&
+            physical_equal(submission.connection, lease.connection) &&
+            submission.model.resume_reference is Some(active) &&
+            active.namespace_id == reference.namespace_id &&
+            active.scope == reference.scope &&
+            active.definition_cid == reference.definition_cid {
+        if interrupted() is Some(issue) {
+          return Err(issue)
+        }
+        if await_change() is Err(issue) {
+          return Err(issue)
+        }
+      }
+      if interrupted() is Some(issue) {
+        return Err(issue)
+      }
       let state = match
         installed_local_saved_status_original(lease, reference, now()) {
         Ok(state) if state.has_published_manifest() &&
@@ -75,13 +106,6 @@ pub fn client_installed_local_wait(
       })
     }
     let first : Ref[String?] = Ref(None)
-    let interrupted = () => {
-      if lease.connection.is_open() {
-        installed_local_wait_interruption(stopped)
-      } else {
-        Some(@host.WaitAborted)
-      }
-    }
     let ports : @host.ClientWaitPorts[String, InstalledLocalRuntimeIssue] = {
       interrupted,
       authorize: () => {
@@ -92,14 +116,7 @@ pub fn client_installed_local_wait(
       },
       // The saved Run's Journal observation provides progress after reopen.
       await_publication: () => Ok(()),
-      await_change: () => {
-        // observe() has returned the original Read before the timer starts.
-        if delay(@host.CLIENT_WAIT_OBSERVATION_INTERVAL_MS).wait() {
-          Ok(())
-        } else {
-          Err(interrupted().unwrap_or(@host.RunStateObservationUnavailable))
-        }
-      },
+      await_change,
       observe_status: () => {
         match first.val {
           Some(state) => {

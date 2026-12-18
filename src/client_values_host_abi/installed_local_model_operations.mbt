@@ -166,6 +166,7 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
     physical_equal(current, submission) {
     self.original.submission = None
   }
+  submission.model.resume_reference = None
   published.bind(_ => closed)
 }
 

@@ -7826,6 +7826,7 @@ pub struct ClientModelResumePreparationOriginal {
   materials_wire : String
   effect : ClientEffectResumeSubmission?
   result_policy : @run_publication.CapturedEffectDependencyBody
+  retention : @run_publication.PublicationContract?
   // private fields
 }
 

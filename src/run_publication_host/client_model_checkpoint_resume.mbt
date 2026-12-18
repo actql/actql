@@ -104,6 +104,7 @@ pub struct ClientModelResumePreparationOriginal {
   effect : ClientEffectResumeSubmission?
   priv effect_packet_wire : String?
   result_policy : @publication.CapturedEffectDependencyBody
+  retention : @publication.PublicationContract?
 }
 
 ///|
@@ -115,7 +116,7 @@ pub fn[E] ClientClosedModelCheckpointOriginal::read_preparation(
   custody_lost : E,
   fund : (Int64) -> Result[Unit, E],
 ) -> Result[ClientModelResumePreparationOriginal, E] {
-  guard self.current is Some((row, (run, _, _))) &&
+  guard self.current is Some((row, (run, saved_policy, _))) &&
     run.publication_policy_originals is Some(policy_wire) else {
     return Err(custody_lost)
   }
@@ -136,6 +137,24 @@ pub fn[E] ClientClosedModelCheckpointOriginal::read_preparation(
       (None, Some(packet)) => packet.materials_wire
       _ => return Err(custody_lost)
     }
+    let retention = match saved_policy {
+      None => None
+      Some(wire) => {
+        match fund(3L * wire.length().to_int64()) {
+          Err(issue) => return Err(issue)
+          Ok(_) => ()
+        }
+        match
+          client_saved_run_retention(
+            @utf8.encode(wire),
+            run.request,
+            run.definition,
+          ) {
+          Ok(retention) => Some(retention)
+          Err(_) => return Err(custody_lost)
+        }
+      }
+    }
     read_client_run_result_policy(policy_wire, fund, custody_lost).map(result_policy => {
       let effect = material.map(packet => {
         request: run.request,
@@ -152,6 +171,7 @@ pub fn[E] ClientClosedModelCheckpointOriginal::read_preparation(
         effect,
         effect_packet_wire: run.effect_material_originals,
         result_policy,
+        retention,
       }
     })
   })

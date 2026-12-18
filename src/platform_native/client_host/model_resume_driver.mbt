@@ -377,6 +377,11 @@ pub fn NativeOriginalModelResumeExecution::prepare_publication(
   let (principal, connection) = self.subjects
   let plan = self.recovery.plan
   let saved = self.recovery.original
+  let retention = match saved.retention {
+    Some(retention) => retention
+    None if sdk_policy is None => retention
+    None => return Err(ResumePublisher(InvalidOriginal))
+  }
   host
   .bind_original_run_publisher(
     self.operation,

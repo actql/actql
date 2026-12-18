@@ -284,6 +284,7 @@ fn original_observation_inventory_valid(owners : Array[Execution]) -> Bool {
 fn complete_original_observation_backing_current(
   owners : Array[Execution],
   capacity : @model.OriginalModelPublicationCapacity,
+  returning~ : Bool = false,
 ) -> Bool {
   if !original_observation_inventory_valid(owners) {
     return false
@@ -291,7 +292,12 @@ fn complete_original_observation_backing_current(
   let found = owners.any(active => {
     active.model is Some(model) &&
     active.call_scope is Some(scope) &&
-    @model.original_model_publication_capacity_current(capacity, model, scope)
+    @model.original_model_publication_capacity_current(
+      capacity,
+      model,
+      scope,
+      returning~,
+    )
   })
   found &&
   owners.all(active => {
@@ -301,7 +307,10 @@ fn complete_original_observation_backing_current(
     active.model is Some(model) &&
     active.call_scope is Some(scope) &&
     @model.original_model_publication_capacity_matches_parent(
-      capacity, model, scope,
+      capacity,
+      model,
+      scope,
+      returning~,
     )
   })
 }
@@ -322,13 +331,18 @@ fn complete_original_observation_funding_current(
 ///|
 fn observation_issuance_backing_current(
   state : ObservationIssuanceState,
+  returning~ : Bool = false,
 ) -> Bool {
   match state.funding {
     Some(Metadata(ledger, reservation)) =>
       @resources.reservation_open(reservation) &&
       @resources.check_original_resources_mutable(ledger) is Ok(_)
     Some(Original(capacity)) =>
-      complete_original_observation_backing_current(state.owners, capacity)
+      complete_original_observation_backing_current(
+        state.owners,
+        capacity,
+        returning~,
+      )
     None => false
   }
 }
@@ -1084,7 +1098,7 @@ pub fn cleanup_observation_issuance(
   if active.uses > 0 || !@bounded.session_stopped(active.session) {
     return Ok(false)
   }
-  if !observation_issuance_backing_current(active.state) {
+  if !observation_issuance_backing_current(active.state, returning=true) {
     return Err(Model(@model.OutputIdentity))
   }
   // The legacy metadata Ledger can differ from the borrowed Models. Check

@@ -186,11 +186,16 @@ pub fn original_model_publication_capacity_current(
   value : OriginalModelPublicationCapacity,
   execution : ModelExecution,
   scope : @publication_host.ClientInferCallScope,
+  returning~ : Bool = false,
 ) -> Bool {
   value.owner is Some(original) &&
   value.capacity is Some(capacity) &&
   physical_equal(original, execution) &&
-  original_model_publication_owner_current(execution, scope) &&
+  (if returning {
+    original_model_publication_release_owner_matches(execution, scope)
+  } else {
+    original_model_publication_owner_current(execution, scope)
+  }) &&
   check_model_original_resources_mutable(execution.state) is Ok(_) &&
   @resources.capacity_reservation_covers(
     execution.state.ledger,
@@ -354,6 +359,7 @@ pub fn original_model_publication_capacity_matches_parent(
   value : OriginalModelPublicationCapacity,
   execution : ModelExecution,
   scope : @publication_host.ClientInferCallScope,
+  returning~ : Bool = false,
 ) -> Bool {
   guard value.owner is Some(original) && value.capacity is Some(_) else {
     return false
@@ -361,6 +367,10 @@ pub fn original_model_publication_capacity_matches_parent(
   // The enclosing aggregate checks this borrow's mutable/current fence once.
   // All siblings then match that SAME Ledger with pure original identities;
   // no extra owner callback is needed at the same synchronous boundary.
-  original_model_publication_owner_current(execution, scope) &&
+  (if returning {
+    original_model_publication_release_owner_matches(execution, scope)
+  } else {
+    original_model_publication_owner_current(execution, scope)
+  }) &&
   physical_equal(original.state.ledger, execution.state.ledger)
 }

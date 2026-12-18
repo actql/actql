@@ -281,7 +281,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
             generations,
             claimant,
             reads,
-            installation.retention,
+            publication.run.retention,
             issue => self.retain_primary(CommandBusinessModel(issue)),
           )
           .map_err(local_file_open_failure_message)

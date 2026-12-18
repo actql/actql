@@ -315,7 +315,16 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
                 )
               })
               .map_err(issue => Submission(issue))
-              .map(_ => resumed)
+              .map(_ => {
+                original.submission.model.resume_reference = Some({
+                  namespace_id: original.installation.namespace_id,
+                  scope: @host.client_request_authority_scope_cid(
+                    selected.request(),
+                  ),
+                  definition_cid: selected.run_definition_cid(),
+                })
+                resumed
+              })
             @installed_host.OriginalModelResumeStopped(_) => Ok(resumed)
             @installed_host.OriginalModelResumeNotClaimed(reason) =>
               if reason is @host.ModelClaimNeedsObservation {
