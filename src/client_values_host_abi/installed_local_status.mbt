@@ -117,146 +117,70 @@ async fn installed_local_refresh_publication_status(
   }
   original.saved_read = Some(read)
   let store = read.publication_store
-  let clock : @host.ClientStatusClock[@installed_host.NativeClientStatusCause] = {
-    read: _ => Ok(now().to_int64()),
-  }
-  let observation : @host.ClientStatusObservationPort[
-    @host.ClientSavedSubmissionSnapshot,
-    @installed_host.NativeClientStatusEvidence,
-    @installed_host.NativeClientStatusCause,
-  ] = {
-    authorize: () => {
-      if lease.connection.is_open() {
-        Ok(())
-      } else {
-        Err(@host.StatusAccessDenied)
-      }
-    },
-    observe: (_, sample) => {
-      installed_local_with_saved_run(lease, reference, (
-        capture,
-        authority,
-        selected,
-        installation,
-      ) => {
-        let opened = match store.store {
-          Some(actual) => Ok(actual)
-          None =>
-            store.open(runtime, capture, installation, original.root_primitives)
-        }
-        opened
-        .map_err(issue => Submission(issue))
-        .bind(actual => {
-          guard store.operation is Some(operation) else {
-            return Err(Adoption(CustodyLost))
-          }
-          Ok(
-            capture.observe_status_original_in_original_read(
-              authority,
-              selected,
-              actual,
-              reference.namespace_id,
-              operation,
-              sample,
-            ),
-          )
-        })
-      })
-      .map_err(installed_local_status_scope_issue)
-      .bind(value => value)
-    },
-    current: evidence => {
-      guard store.store is Some(actual) else {
-        return Err(@host.StatusOriginalUnavailable)
-      }
-      evidence
-      .check_store(actual, reference.namespace_id)
-      .map_err(@installed_host.native_status_journal_issue)
-    },
-    release: _ => Ok(()),
-  }
-  let journal : @host.ClientOperationJournal[
-    @host.ClientStatusReadPurpose[Unit],
-    @host.ClientSavedStatusOriginal,
-    Unit,
-    @installed_host.NativeClientStatusEvidence,
-    Unit,
-    @installed_host.NativeClientStatusCause,
-    @host.ClientStatusIssue[@installed_host.NativeClientStatusCause],
-  ] = {
-    read_original: _ => {
-      installed_local_with_saved_run(lease, reference, (
-        capture,
-        authority,
-        selected,
-        _,
-      ) => {
-        capture
-        .read_saved_submission_original_in_original_read(
-          authority,
-          selected,
-          now(),
-        )
-        .map_err(issue => Adoption(issue))
-      })
-      .map_err(installed_local_status_scope_issue)
-      .bind(snapshot => {
-        snapshot.map_err(@installed_host.native_status_journal_issue)
-      })
-      .bind(snapshot => {
-        guard snapshot is Some(snapshot) else {
-          return Err(@host.StatusOriginalUnavailable)
-        }
-        Ok({
-          original: { snapshot, stopped: None, matched_owner: false, },
-          stamp: None,
-        })
-      })
-    },
-    compare_exchange: (plan, evidence) => {
-      @installed_host.compare_exchange_native_journal_plan(
-        write => {
+  let reply = @installed_host.native_local_status_saved_run(
+      reference.namespace_id,
+      {
+        read: receive => {
+          installed_local_with_saved_run(lease, reference, (
+            capture,
+            authority,
+            selected,
+            _,
+          ) => Ok(receive(capture, authority, selected)))
+          .map_err(installed_local_status_scope_issue)
+          .bind(value => value)
+        },
+        write: write => {
           installed_local_with_saved_run(lease, reference, (capture, _, _, _) => {
             write(capture).map_err(issue => Adoption(issue))
           }).map_err(installed_local_status_scope_issue)
         },
-        plan,
-        () => {
-          match store.store {
-            Some(actual) => evidence.check_store(actual, reference.namespace_id)
-            None => Err(@installed_host.CustodyLost)
-          }
+        observe: (project, _) => {
+          installed_local_with_saved_run(lease, reference, (
+            capture,
+            authority,
+            selected,
+            installation,
+          ) => {
+            let opened = match store.store {
+              Some(actual) => Ok(actual)
+              None =>
+                store.open(
+                  runtime,
+                  capture,
+                  installation,
+                  original.root_primitives,
+                )
+            }
+            opened
+            .map_err(issue => Submission(issue))
+            .bind(actual => {
+              guard store.operation is Some(operation) else {
+                return Err(Adoption(CustodyLost))
+              }
+              Ok(project(capture, authority, selected, actual, operation))
+            })
+          })
+          .map_err(installed_local_status_scope_issue)
+          .bind(value => value)
         },
-        issue => {
-          @installed_host.StatusSavedState(@installed_host.Journal(issue))
+        store: () => store.store,
+        current: () => lease.connection.is_open(),
+        now,
+        fund: (retained, working) => {
+          installed_local_with_saved_run(lease, reference, (capture, _, _, _) => {
+            Ok(capture.fund_saved_result_read_metadata(retained, working))
+          }).unwrap_or(false)
         },
-        issue => {
-          if issue is StatusJournalFailure(cause) {
-            Some(cause)
-          } else {
-            None
-          }
-        },
-      )
-    },
-    read_attempt: (_, _, _) => Ok(false),
-  }
-  let reply = @host.client_status_saved_run(
-    journal,
-    observation,
-    clock,
-    (retained, working) => {
-      installed_local_with_saved_run(lease, reference, (capture, _, _, _) => {
-        Ok(capture.fund_saved_result_read_metadata(retained, working))
-      }).unwrap_or(false)
-    },
-    (_, _) => true,
-  ).map_err(issue => {
-    match issue {
-      @host.StatusAccessDenied => Adoption(Journal(AuthorizationDenied))
-      _ => SavedState(Unavailable)
-    }
-  })
+      },
+    )
+    .map(reply => reply.0)
+    .map_err(issue => {
+      match issue {
+        @host.StatusAccessDenied => Adoption(Journal(AuthorizationDenied))
+        _ => SavedState(Unavailable)
+      }
+    })
   read.running = false
   match store.close() {
     Ok(_) => {

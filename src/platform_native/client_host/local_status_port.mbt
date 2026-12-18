@@ -37,6 +37,165 @@ pub fn NativeClientStatusEvidence::check_store(
 }
 
 ///|
+pub(all) struct NativeLocalStatusPorts {
+  read : (
+    (
+      NativeLocalJournalCapture,
+      NativeLocalPolicyAuthority,
+      NativeClientOriginalRunSelection,
+    ) -> Result[
+      @host.ClientSavedStatusOriginal,
+      @host.ClientStatusIssue[NativeClientStatusCause],
+    ],
+  ) -> Result[
+    @host.ClientSavedStatusOriginal,
+    @host.ClientStatusIssue[NativeClientStatusCause],
+  ]
+  write : (
+    (NativeLocalJournalCapture) -> Result[
+      NativeJournalCommitReceipt,
+      NativeLocalAdoptionIssue,
+    ],
+  ) -> Result[
+    NativeJournalCommitReceipt,
+    @host.ClientStatusIssue[NativeClientStatusCause],
+  ]
+  // The caller selects the physical Store or a retained-only Read.
+  observe : (
+    (
+      NativeLocalJournalCapture,
+      NativeLocalPolicyAuthority,
+      NativeClientOriginalRunSelection,
+      @publication_store.Store,
+      NativeLocalStoreOperation,
+    ) -> Result[
+      @host.ClientStatusObservation[NativeClientStatusEvidence],
+      @host.ClientStatusIssue[NativeClientStatusCause],
+    ],
+    Int64,
+  ) -> Result[
+    @host.ClientStatusObservation[NativeClientStatusEvidence],
+    @host.ClientStatusIssue[NativeClientStatusCause],
+  ]
+  store : () -> @publication_store.Store?
+  current : () -> Bool
+  now : () -> Double
+  fund : (Int64, Int64) -> Bool
+}
+
+///|
+pub async fn native_local_status_saved_run(
+  namespace_id : String,
+  ports : NativeLocalStatusPorts,
+) -> Result[
+  (String, NativeClientSavedRunState),
+  @host.ClientStatusIssue[NativeClientStatusCause],
+] noraise {
+  let observed : Ref[NativeClientStatusEvidence?] = Ref(None)
+  let check_store = (evidence : NativeClientStatusEvidence) => {
+    match (ports.store)() {
+      Some(actual) => evidence.check_store(actual, namespace_id)
+      None if evidence.binding is None => Ok(())
+      None => Err(CustodyLost)
+    }
+  }
+  let check_observation = evidence => {
+    check_store(evidence).map_err(issue => {
+      @host.StatusObservationFailure(StatusSavedState(Journal(issue)))
+    })
+  }
+  let journal : @host.ClientOperationJournal[
+    @host.ClientStatusReadPurpose[Unit],
+    @host.ClientSavedStatusOriginal,
+    Unit,
+    NativeClientStatusEvidence,
+    Unit,
+    NativeClientStatusCause,
+    @host.ClientStatusIssue[NativeClientStatusCause],
+  ] = {
+    read_original: _ => {
+      (ports.read)((capture, authority, original) => {
+        let snapshot = match
+          capture.read_saved_submission_original_in_original_read(
+            authority,
+            original,
+            (ports.now)(),
+          ) {
+          Ok(Ok(Some(value))) => value
+          Ok(Ok(None)) => return Err(@host.StatusOriginalUnavailable)
+          Ok(Err(issue)) => return Err(native_status_journal_issue(issue))
+          Err(issue) =>
+            return Err(@host.StatusJournalFailure(StatusAdoption(issue)))
+        }
+        Ok({ snapshot, stopped: None, matched_owner: false, })
+      }).map(original => { original, stamp: None, })
+    },
+    compare_exchange: (plan, evidence) => {
+      compare_exchange_native_journal_plan(
+        ports.write,
+        plan,
+        () => check_store(evidence),
+        issue => StatusSavedState(Journal(issue)),
+        issue => {
+          if issue is @host.StatusJournalFailure(cause) {
+            Some(cause)
+          } else {
+            None
+          }
+        },
+      )
+    },
+    read_attempt: (_, _, _) => Ok(false),
+  }
+  let observer : @host.ClientStatusObservationPort[
+    @host.ClientSavedSubmissionSnapshot,
+    NativeClientStatusEvidence,
+    NativeClientStatusCause,
+  ] = {
+    authorize: () => {
+      if (ports.current)() {
+        Ok(())
+      } else {
+        Err(@host.StatusAccessDenied)
+      }
+    },
+    observe: (_, sample) => {
+      (ports.observe)(
+        (capture, authority, original, store, operation) => {
+          capture.observe_status_original_in_original_read(
+            authority, original, store, namespace_id, operation, sample,
+          )
+        },
+        sample,
+      ).map(value => {
+        observed.val = Some(value.evidence)
+        value
+      })
+    },
+    current: evidence => check_observation(evidence),
+    release: _ => Ok(()),
+  }
+  let clock : @host.ClientStatusClock[NativeClientStatusCause] = {
+    read: _ => {
+      let sample = (ports.now)()
+      if sample < 0.0 {
+        Err(@host.StatusClockFailure(StatusSavedState(Unavailable)))
+      } else {
+        Ok(sample.to_int64())
+      }
+    },
+  }
+  @host.client_status_saved_run(journal, observer, clock, ports.fund, (_, _) => {
+    false
+  }).bind(wire => {
+    match observed.val {
+      Some(evidence) => Ok((wire, evidence.prior()))
+      None => Err(@host.StatusOriginalUnavailable)
+    }
+  })
+}
+
+///|
 /// The paired-reference profile and unpublished Model states return their
 /// already restored Native original. No availability write is selected.
 pub fn native_status_retained_observation(

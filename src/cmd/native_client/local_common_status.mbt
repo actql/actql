@@ -236,226 +236,123 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
   let command_failure : Ref[String?] = Ref(None)
   let by_reference = local_status_uses_reference_files(child)
   let store : Ref[@local_store.Store?] = Ref(None)
-  let observed : Ref[@local_host.NativeClientStatusEvidence?] = Ref(None)
   let journal_only = Ref(false)
-  let check_store = (evidence : @local_host.NativeClientStatusEvidence) => {
-    if store.val is Some(actual) &&
-      evidence.check_store(actual, selected.namespace_id) is Err(issue) {
-      return Err(
-        @run_host.StatusObservationFailure(
-          @local_host.StatusSavedState(@local_host.Journal(issue)),
-        ),
-      )
-    }
-    Ok(())
-  }
-  let journal : @run_host.ClientOperationJournal[
-    @run_host.ClientStatusReadPurpose[Unit],
-    @run_host.ClientSavedStatusOriginal,
-    Unit,
-    @local_host.NativeClientStatusEvidence,
-    Unit,
-    @local_host.NativeClientStatusCause,
-    LocalCommonStatusIssue,
-  ] = {
-    read_original: _ => {
-      self.status_read_scope((_, capture) => {
-        let original = match
-          capture.read_saved_submission_original_in_original_read(
-            selected.authority,
-            selected.original,
-            @env.now().to_double(),
-          ) {
-          Ok(Ok(Some(snapshot))) => snapshot
-          Ok(Ok(None)) => return Err(@run_host.StatusOriginalUnavailable)
-          Ok(Err(issue)) =>
-            return Err(@local_host.native_status_journal_issue(issue))
-          Err(issue) =>
-            return Err(
-              @run_host.StatusJournalFailure(@local_host.StatusAdoption(issue)),
-            )
-        }
-        if observed.val is Some(evidence) && check_store(evidence) is Err(issue) {
-          return Err(issue)
-        }
-        Ok({
-          original: { snapshot: original, stopped: None, matched_owner: false, },
-          stamp: None,
+  let completed = @local_host.native_local_status_saved_run(
+    selected.namespace_id,
+    {
+      read: receive => {
+        self.status_read_scope((_, capture) => {
+          receive(capture, selected.authority, selected.original)
         })
-      })
-    },
-    compare_exchange: (plan, evidence) => {
-      @local_host.compare_exchange_native_journal_plan(
-        write => {
-          self.status_read_scope((_, capture) => {
-            guard selected.authority.belongs_to_original_run_read(capture) else {
-              return Err(@run_host.StatusForeignOriginal)
-            }
-            write(capture).map_err(
-              @local_host.native_status_journal_write_issue,
-            )
-          })
-        },
-        plan,
-        () => {
-          match store.val {
-            Some(actual) => evidence.check_store(actual, selected.namespace_id)
-            None => Err(@local_host.CustodyLost)
+      },
+      write: write => {
+        self.status_read_scope((_, capture) => {
+          guard selected.authority.belongs_to_original_run_read(capture) else {
+            return Err(@run_host.StatusForeignOriginal)
           }
-        },
-        issue => @local_host.StatusSavedState(@local_host.Journal(issue)),
-        issue => {
-          if issue is StatusJournalFailure(cause) {
-            Some(cause)
-          } else {
-            None
-          }
-        },
-      )
-    },
-    read_attempt: (_, _, _) => Ok(false),
-  }
-  let observer : @run_host.ClientStatusObservationPort[
-    @run_host.ClientSavedSubmissionSnapshot,
-    @local_host.NativeClientStatusEvidence,
-    @local_host.NativeClientStatusCause,
-  ] = {
-    // Selection already authorized the original. Each physical read rechecks
-    // its capture, including the read after observation or COMMIT.
-    authorize: () => Ok(()),
-    observe: (_, sample) => {
-      self.status_read_scope((host, capture) => {
-        let observe = fn() -> Result[
-          @run_host.ClientStatusObservation[
-            @local_host.NativeClientStatusEvidence,
-          ],
-          LocalCommonStatusIssue,
-        ] raise ClientStop {
-          let prior = local_host_result(
-            capture.restore_status_original_in_original_read(
-              selected.authority,
-              selected.original,
-              sample.to_double(),
-            ),
-          )
-          match prior {
-            Ok(value) if !value.has_published_manifest() ||
-              value.cancellation_requested() =>
-              @local_host.native_status_retained_observation(value)
-            Ok(value) if by_reference => {
-              journal_only.val = true
-              @local_host.native_status_retained_observation(value)
-            }
-            Err(@local_host.ModelProofRequired) if by_reference =>
-              @local_host.native_status_retained_observation(
-                self.read_model_terminal_observation_state(
-                  host,
-                  capture,
-                  configuration,
-                  runtime,
-                  selected.authority,
-                  selected.original,
-                  selected.namespace_id,
-                ),
-              )
-            Err(issue) if by_reference =>
-              Err(
-                @run_host.StatusObservationFailure(
-                  @local_host.StatusSavedState(issue),
-                ),
-              )
-            _ => {
-              let open = self.run_observation is Some(observation) &&
-                observation.store is Some(_)
-              if prior is Ok(value) && !open {
-                let managed = local_host_result(
-                  capture.managed_root_path_in_original_read(),
-                ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
-                if !self.reserve_publication_entrance_in_read(
-                    managed,
-                    allow_journal_status=true,
-                  ) {
-                  journal_only.val = true
-                  return @local_host.native_status_retained_observation(value)
-                }
-              }
-              let run_file = self.bind_run_observation_runtime(
-                host, capture, configuration, runtime,
-              )
-              let (actual, operation) = self.open_selected_run_observation_store(
-                capture,
-                configuration,
-                run_file,
-                selected.namespace_id,
-              )
-              store.val = Some(actual)
-              capture.observe_status_original_in_original_read(
+          write(capture).map_err(@local_host.native_status_journal_write_issue)
+        })
+      },
+      observe: (project, sample) => {
+        self.status_read_scope((host, capture) => {
+          let observe = fn() -> Result[
+            @run_host.ClientStatusObservation[
+              @local_host.NativeClientStatusEvidence,
+            ],
+            LocalCommonStatusIssue,
+          ] raise ClientStop {
+            let prior = local_host_result(
+              capture.restore_status_original_in_original_read(
                 selected.authority,
                 selected.original,
-                actual,
-                selected.namespace_id,
-                operation,
-                sample,
-              )
+                sample.to_double(),
+              ),
+            )
+            match prior {
+              Ok(value) if !value.has_published_manifest() ||
+                value.cancellation_requested() =>
+                @local_host.native_status_retained_observation(value)
+              Ok(value) if by_reference => {
+                journal_only.val = true
+                @local_host.native_status_retained_observation(value)
+              }
+              Err(@local_host.ModelProofRequired) if by_reference =>
+                @local_host.native_status_retained_observation(
+                  self.read_model_terminal_observation_state(
+                    host,
+                    capture,
+                    configuration,
+                    runtime,
+                    selected.authority,
+                    selected.original,
+                    selected.namespace_id,
+                  ),
+                )
+              Err(issue) if by_reference =>
+                Err(
+                  @run_host.StatusObservationFailure(
+                    @local_host.StatusSavedState(issue),
+                  ),
+                )
+              _ => {
+                let open = self.run_observation is Some(observation) &&
+                  observation.store is Some(_)
+                if prior is Ok(value) && !open {
+                  let managed = local_host_result(
+                    capture.managed_root_path_in_original_read(),
+                  ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
+                  if !self.reserve_publication_entrance_in_read(
+                      managed,
+                      allow_journal_status=true,
+                    ) {
+                    journal_only.val = true
+                    return @local_host.native_status_retained_observation(value)
+                  }
+                }
+                let run_file = self.bind_run_observation_runtime(
+                  host, capture, configuration, runtime,
+                )
+                let (actual, operation) = self.open_selected_run_observation_store(
+                  capture,
+                  configuration,
+                  run_file,
+                  selected.namespace_id,
+                )
+                store.val = Some(actual)
+                project(
+                  capture,
+                  selected.authority,
+                  selected.original,
+                  actual,
+                  operation,
+                )
+              }
             }
           }
-        }
-        let result = observe() catch {
-          ClientStop(message) => {
-            command_failure.val = Some(message)
-            return Err(@run_host.StatusOriginalUnavailable)
+          observe() catch {
+            ClientStop(message) => {
+              command_failure.val = Some(message)
+              return Err(@run_host.StatusOriginalUnavailable)
+            }
           }
-        }
-        if result is Ok(value) {
-          observed.val = Some(value.evidence)
-        }
-        result
-      })
+        })
+      },
+      store: () => store.val,
+      current: () => true,
+      now: () => @env.now().to_double(),
+      fund: (retained, working) => {
+        self
+        .status_read_scope((_, _) => {
+          Ok(self.prepare_host_metadata(retained, working) is Ok(_))
+        })
+        .unwrap_or(false)
+      },
     },
-    // read_original already checked the Store in the same returned Read.
-    current: _ => Ok(()),
-    // The command's existing cleanup owns the installed AQLP Store and its
-    // descriptors. These observations hold no transaction or payload reader.
-    release: _ => Ok(()),
-  }
-  let clock : @run_host.ClientStatusClock[@local_host.NativeClientStatusCause] = {
-    read: source => {
-      let sample = match source {
-        @run_host.UnixMilliseconds => @env.now().reinterpret_as_int64()
-        @run_host.MonotonicMilliseconds => local_status_watch_now()
-      }
-      if sample < 0L {
-        Err(
-          @run_host.StatusClockFailure(
-            @local_host.StatusSavedState(@local_host.Unavailable),
-          ),
-        )
-      } else {
-        Ok(sample)
-      }
-    },
-  }
-  let completed = @run_host.client_status_saved_run(
-    journal,
-    observer,
-    clock,
-    (retained, working) => {
-      self
-      .status_read_scope((_, _) => {
-        Ok(self.prepare_host_metadata(retained, working) is Ok(_))
-      })
-      .unwrap_or(false)
-    },
-    (_, _) => false,
   )
-  let wire = match completed {
+  let (wire, prior) = match completed {
     Ok(value) => value
     Err(issue) => stop(local_common_status_failure(issue, command_failure.val))
   }
-  guard observed.val is Some(evidence) else {
-    stop("LocalOriginalRunStateUnavailable")
-  }
-  let prior = evidence.prior()
   (
     {
       wire: if journal_only.val {

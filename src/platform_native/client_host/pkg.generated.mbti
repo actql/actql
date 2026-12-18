@@ -292,6 +292,8 @@ pub fn native_local_result_delivery_window_construction(Int32) -> (Int64, Int64,
 
 pub fn native_local_sdk_adoption_input(String, String, @run_publication_host.ClientLocalProductSDKSettings) -> NativeLocalExistingAdoptionInput
 
+pub async fn native_local_status_saved_run(String, NativeLocalStatusPorts) -> Result[(String, NativeClientSavedRunState), @run_publication_host.ClientStatusIssue[NativeClientStatusCause]] noraise
+
 pub fn native_local_submission_record_phase(NativeClientSubmittedIntentRecord) -> NativeLocalSubmissionRecordPhase
 
 pub fn native_model_http_output_policies_match(NativeLocalJournalCapture, Array[NativeModelHttpInstallation], Array[@run_publication_host.ClientInferPlanGraph]) -> Bool
@@ -2312,6 +2314,16 @@ pub(all) enum NativeLocalSourceSavePreparationIssue {
   ResultContexts(NativeClientSourcePublicationIssue)
   PublicationService(NativeClientSourcePublicationIssue)
   Prepare(NativeClientSourcePublicationIssue)
+}
+
+pub(all) struct NativeLocalStatusPorts {
+  read : ((NativeLocalJournalCapture, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection) -> Result[@run_publication_host.ClientSavedStatusOriginal, @run_publication_host.ClientStatusIssue[NativeClientStatusCause]]) -> Result[@run_publication_host.ClientSavedStatusOriginal, @run_publication_host.ClientStatusIssue[NativeClientStatusCause]]
+  write : ((NativeLocalJournalCapture) -> Result[NativeJournalCommitReceipt, NativeLocalAdoptionIssue]) -> Result[NativeJournalCommitReceipt, @run_publication_host.ClientStatusIssue[NativeClientStatusCause]]
+  observe : ((NativeLocalJournalCapture, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, @publication_store.Store, NativeLocalStoreOperation) -> Result[@run_publication_host.ClientStatusObservation[NativeClientStatusEvidence], @run_publication_host.ClientStatusIssue[NativeClientStatusCause]], Int64) -> Result[@run_publication_host.ClientStatusObservation[NativeClientStatusEvidence], @run_publication_host.ClientStatusIssue[NativeClientStatusCause]]
+  store : () -> @publication_store.Store?
+  current : () -> Bool
+  now : () -> Double
+  fund : (Int64, Int64) -> Bool
 }
 
 type NativeLocalStoreOperation
