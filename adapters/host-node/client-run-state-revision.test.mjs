@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import test from 'node:test';
-import {mkdtemp, realpath, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+import {fileURLToPath} from 'node:url';
+import {installedLocalRuntimeEnvironment} from '../../packages/native-cli/lib/local-runtime.mjs';
 const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
 import {open} from '../../packages/node/index.mjs';
@@ -28,8 +31,23 @@ test('public cancellation status retains the same original Run and accepted revi
 });
 
 test('public status preserves the same original on cold rereads and refuses a changed Run at the same revision', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-combined-state-revision-'));
-  const path = join(await realpath(directory), 'state/client.sqlite3');
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'actql-combined-state-revision-')));
+  const directory = join(root, 'installation');
+  const path = join(directory, 'state/client.sqlite3');
+  let host;
+  t.after(async () => {
+    try { await host?.close(); } finally { await rm(root, {recursive: true, force: true}); }
+  });
+  const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(cli, 'The Host test requires its staged Native Local executable');
+  const artifact = fileURLToPath(new URL('../../packages/local-node/_build/local-runtime/artifact.json', import.meta.url));
+  const {sourceSha, platform, localRuntime} = JSON.parse(await readFile(artifact, 'utf8'));
+  const env = installedLocalRuntimeEnvironment({root: dirname(artifact),
+    expected: {sourceSha, platform, localRuntimeSha256: localRuntime.sha256},
+    metadata: localRuntime, platformFacts: {glibc: process.report.getReport().header.glibcVersionRuntime},
+    environment: process.env});
+  execFileSync(cli, ['--mode', 'local', '--state-dir', directory, 'adopt', '--json'],
+    {cwd: root, env, timeout: 10000});
   const exec = DatabaseSync.prototype.exec;
   let readOnly = false, reads = 0, writes = 0;
   t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
@@ -39,11 +57,7 @@ test('public status preserves the same original on cold rereads and refuses a ch
     }
     return exec.call(this, sql);
   });
-  let host = await open({stateDir: directory});
-  t.after(async () => {
-    await host.close();
-    await rm(directory, {recursive: true, force: true});
-  });
+  host = await open({stateDir: directory});
   const submitted = await host.startSource('SELECT 19 AS id', {format: 'sql'});
   assert.equal((await submitted.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
   await host.close();
@@ -75,7 +89,7 @@ test('public status preserves the same original on cold rereads and refuses a ch
       for (let i = 0; i < 3; i++) assert.deepEqual(retainedState(await retained.status()), original);
       assert.deepEqual(read.all(), records);
       assert.equal(replace.run(replacement, record.key).changes, 1);
-      await assert.rejects(retained.status(), {code: 'ClientHostFailure'});
+      await assert.rejects(retained.status(), {code: 'RunStateObservationUnavailable'});
       assert.equal(read.get().revision, record.revision);
       assert.deepEqual(Buffer.from(read.get().body), replacement);
       assert.equal(replace.run(record.body, record.key).changes, 1);

@@ -1044,6 +1044,7 @@ jobs:
           artifact-run-attempt: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
           artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
           manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
+          test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
       - name: Test installed Model SDK image custody
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         env:
@@ -1066,6 +1067,8 @@ jobs:
         run: npm run check:checkpoint-runtime
       - name: Test operation authorization and unchanged Run observations
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: npm run test:host-observations
       - name: Test the installed Node CREATE read grant
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}

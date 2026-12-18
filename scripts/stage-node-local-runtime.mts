@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {copyFile, mkdir, mkdtemp, readFile, rename, rm} from 'node:fs/promises';
+import {chmod, copyFile, mkdir, mkdtemp, readFile, rename, rm} from 'node:fs/promises';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {admitInstalledLocalRuntime} from '../packages/native-cli/lib/local-runtime.mjs';
@@ -42,6 +42,11 @@ async function stageNodeLocalRuntime(release: string, manifestSha256: string, pl
       await copyFile(join(original, member), output);
     }
     await rename(staged, destination);
+    const testCli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+    if (testCli) {
+      await copyFile(join(original, 'bin/actql-native-client'), testCli);
+      await chmod(testCli, 0o755);
+    }
   } finally {
     await rm(scratch, {recursive: true, force: true});
   }

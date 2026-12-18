@@ -16,6 +16,9 @@ inputs:
   manifest-sha256:
     required: true
     description: Original release manifest digest
+  test-cli-path:
+    required: false
+    description: Stage the verified Native executable at this Host test path
 runs:
   using: composite
   steps:
@@ -40,6 +43,7 @@ runs:
       shell: bash
       env:
         LOCAL_MANIFEST_SHA256: ${{ inputs.manifest-sha256 }}
+        ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ inputs.test-cli-path }}
       run: >-
         node scripts/stage-node-local-runtime.mjs "$RUNNER_TEMP/client-native-local/release"
         "$LOCAL_MANIFEST_SHA256" linux-x64-gnu packages/local-node/_build/local-runtime

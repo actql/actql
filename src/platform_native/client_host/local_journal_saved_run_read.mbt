@@ -192,11 +192,12 @@ pub fn NativeLocalJournalCapture::lookup_retained_sdk_run_in_original_read(
   scope : String,
   definition_cid : String,
 ) -> Result[(NativeClientOriginalRunSelection, Int64), NativeLocalAdoptionIssue] {
-  self.with_current_adoption_material_in_original_read((
-    host,
-    material,
-    operations,
-  ) => {
+  self.with_original_journal_queries((host, queries) => {
+    let material = match
+      self.current_original_adoption_material(host, queries) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
     guard physical_equal(host, policy.host) &&
       policy.sdk_publication_store() is Some(installation) else {
       return Err(CustodyLost)
@@ -211,88 +212,89 @@ pub fn NativeLocalJournalCapture::lookup_retained_sdk_run_in_original_read(
       )
       is Ok(true)
     }
-    let reads = Some(operations.reads)
+    let access = queries.access()
+    let reads = Some(access)
     let journal = host.journal
-    journal
-    .transaction_with_reads(
-      () => {
-        if !allowed() {
-          return Err(AuthorizationDenied)
-        }
-        match
-          client_journal_issuance_anchor(
-            host.database,
-            "client_submitted_intent_custody",
-            journal.max_records,
-            reads~,
-          ) {
-          Err(issue) => return Err(issue)
-          Ok(_) => ()
-        }
-        let snapshot = match
-          @host.read_client_saved_run_reference(
-            namespace_id,
-            scope,
-            definition_cid,
-            (table_name, key) => {
-              client_journal_read(host.database, table_name, key, reads~)
-            },
-            row => {
-              let record = journal
-                .admit_retained_record(
-                  row.key,
-                  { body: row.body, revision: row.revision, },
-                  reads~,
-                )
-                .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
-              record.bind(record => {
-                confirm_effect_ledger_custody(host.database, record, reads~).map(_ => {
-                    request: record.request,
-                    definition: record.definition,
-                    checkpoint: record.checkpoint.map(value => {
-                      value.effect_ledger
-                    }),
-                    cancellation_head: record.cancellation_head,
-                    task_materials_cid: record.task_materials_cid,
-                  },
-                )
+    match journal.check_transaction_context(reads~) {
+      Ok(_) => ()
+      Err(issue) => return Err(Journal(issue))
+    }
+    let selected = queries.with_original_journal_snapshot(access, () => {
+      if !allowed() {
+        return Err(Journal(AuthorizationDenied))
+      }
+      match
+        client_journal_issuance_anchor(
+          host.database,
+          "client_submitted_intent_custody",
+          journal.max_records,
+          reads~,
+        ) {
+        Err(issue) => return Err(Journal(issue))
+        Ok(_) => ()
+      }
+      let snapshot = match
+        @host.read_client_saved_run_reference(
+          namespace_id,
+          scope,
+          definition_cid,
+          (table_name, key) => {
+            client_journal_read(host.database, table_name, key, reads~)
+          },
+          row => {
+            let record = journal
+              .admit_retained_record(
+                row.key,
+                { body: row.body, revision: row.revision, },
+                reads~,
+              )
+              .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
+            record.bind(record => {
+              confirm_effect_ledger_custody(host.database, record, reads~).map(_ => {
+                request: record.request,
+                definition: record.definition,
+                checkpoint: record.checkpoint.map(value => value.effect_ledger),
+                cancellation_head: record.cancellation_head,
+                task_materials_cid: record.task_materials_cid,
               })
-            },
-            CustodyLost,
-            before_construction=submitted_decode_construction(
-              host.database,
-              reads,
-            ),
-          ) {
-          Err(issue) => return Err(issue)
-          Ok(value) => value
-        }
-        let saved = @host.client_saved_submission_record(snapshot)
-        let reference = native_submission_reference_record(saved.reference)
-        match
-          journal.verify_submission_locked(
-            host.epoch,
-            reference,
-            scope,
-            true,
-            reads~,
-          ) {
-          Err(issue) => return Err(issue)
-          Ok(_) => ()
-        }
-        guard saved.run_admission is Some((_, _, revision)) &&
-          @host.client_saved_submission_run_identity(snapshot)
-          is Some((request, definition)) else {
-          return Err(CustodyLost)
-        }
-        if !allowed() {
-          return Err(AuthorizationDenied)
-        }
-        Ok(({ reference, request, definition, scope, }, revision))
-      },
-      reads~,
-    )
-    .map_err(issue => Journal(issue))
+            })
+          },
+          CustodyLost,
+          before_construction=submitted_decode_construction(
+            host.database,
+            reads,
+          ),
+        ) {
+        Err(issue) => return Err(Journal(issue))
+        Ok(value) => value
+      }
+      let saved = @host.client_saved_submission_record(snapshot)
+      let reference = native_submission_reference_record(saved.reference)
+      match
+        journal.verify_submission_locked(
+          host.epoch,
+          reference,
+          scope,
+          true,
+          reads~,
+        ) {
+        Err(issue) => return Err(Journal(issue))
+        Ok(_) => ()
+      }
+      guard saved.run_admission is Some((_, _, revision)) &&
+        @host.client_saved_submission_run_identity(snapshot)
+        is Some((request, definition)) else {
+        return Err(Journal(CustodyLost))
+      }
+      if !allowed() {
+        return Err(Journal(AuthorizationDenied))
+      }
+      Ok(({ reference, request, definition, scope, }, revision))
+    })
+    if selected is Err(_) {
+      journal.invalidate_operation_record()
+    }
+    selected
   })
 }
 
