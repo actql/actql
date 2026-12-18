@@ -1053,7 +1053,7 @@ async fn InstalledLocalSubmission::run_pure(
           _ => ()
         }
       },
-      finish: (accepted, _) => {
+      finish: (accepted, _, _) => {
         guard @installed_host.native_client_submitted_run_admission(accepted)
           is Some(admitted) else {
           return Err(PublicationUnavailable)

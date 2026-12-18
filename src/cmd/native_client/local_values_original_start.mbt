@@ -155,7 +155,12 @@ async fn local_run_pure(
           commit_timed.val = true
         })
       },
-      finish: (_, saved) => Ok(saved.wire()),
+      finish: (_, saved, work_issue) => {
+        match work_issue {
+          Some(issue) => Err(issue)
+          None => Ok(saved.wire())
+        }
+      },
       refuse: issue => {
         match issue {
           CompiledRun(original) =>

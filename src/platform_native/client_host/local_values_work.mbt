@@ -180,8 +180,25 @@ fn NativeLocalPreparedValuesTasks::finish(
         access,
         Execution(@local.local_values_execution_failure_issue(failure)),
       )
+      // These failures come from the entered row kernel. Other refusals
+      // may precede the claim or leave physical execution unconfirmed.
       let failed_start = if issue
-        is Execution(Driver(Configuration(Execution(Rows(_, RowLimit))))) {
+        is Execution(
+          Driver(
+            Configuration(
+              Execution(
+                Rows(
+                  _,
+                  RowLimit
+                  | Evaluation(_, _, _)
+                  | AssertionPredicate(_)
+                  | AssertionNullKey(_, _)
+                  | AssertionDuplicate(_, _),
+                ),
+              ),
+            ),
+          ),
+        ) {
         match self.work.start {
           FirstValuesStart(start) => Some(start)
           ResumedModelValuesStart(_) => None

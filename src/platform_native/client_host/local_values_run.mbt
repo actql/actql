@@ -109,10 +109,11 @@ pub(all) struct NativeLocalValuesRunPorts[Output, Failure] {
   before_publisher : (() -> Result[Unit, Failure])?
   authoring : () -> Result[@publication.RunEvidenceValue, Failure]
   retain : (NativeLocalValuesPublicationStage) -> Unit
-  finish : (NativeClientSubmittedIntentRecord, NativeClientSavedRunState) -> Result[
-    Output,
-    Failure,
-  ]
+  finish : (
+    NativeClientSubmittedIntentRecord,
+    NativeClientSavedRunState,
+    Failure?,
+  ) -> Result[Output, Failure]
   refuse : (NativeLocalValuesRunIssue) -> Failure
 }
 
@@ -680,6 +681,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         source.original,
         ports.retain,
       )
+      .map(value => (value, None))
       .map_err(issue => (ports.refuse)(Publication(issue)))
     }
     File(file) => {
@@ -711,8 +713,13 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         // original Read. If that Read has not returned, keep the entry.
         file.original.cancel_unclaimed_entry()
       }
-      published.map_err(issue => (ports.refuse)(Publication(issue)))
+      published
+      .map(value => (value, None))
+      .map_err(issue => (ports.refuse)(Publication(issue)))
     }
   }
-  saved.bind(value => (ports.finish)(accepted, value))
+  saved.bind(pair => {
+    let (state, work_issue) = pair
+    (ports.finish)(accepted, state, work_issue)
+  })
 }

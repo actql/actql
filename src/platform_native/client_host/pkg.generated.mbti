@@ -2775,7 +2775,7 @@ pub(all) struct NativeLocalValuesRunPorts[Output, Failure] {
   before_publisher : (() -> Result[Unit, Failure])?
   authoring : () -> Result[@actql/actql/run_publication.RunEvidenceValue, Failure]
   retain : (NativeLocalValuesPublicationStage) -> Unit
-  finish : (NativeClientSubmittedIntentRecord, NativeClientSavedRunState) -> Result[Output, Failure]
+  finish : (NativeClientSubmittedIntentRecord, NativeClientSavedRunState, Failure?) -> Result[Output, Failure]
   refuse : (NativeLocalValuesRunIssue) -> Failure
 }
 
