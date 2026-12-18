@@ -1244,6 +1244,9 @@ async fn submit_installed_local(
         source,
         policy.is_sdk_product(),
       )
+      if prepared is Err(_) {
+        require_installed_local_submission(submission.close_request())
+      }
       let resumed = journal
         .resume_original_read_after_preparation()
         .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
