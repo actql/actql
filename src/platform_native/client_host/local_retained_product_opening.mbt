@@ -30,7 +30,7 @@ struct NativeLocalRetainedProductOpening {
   mut settings : (Bytes, @host.ClientLocalRetainedProductSettings)?
   mut operator_host : NativeLocalOperatorHostCapture?
   mut operator_settings : (LocalHostSettings, String)?
-  mut operator_source : (NativeLocalResidentSourceSettingsOriginal, String)?
+  mut operator_source : (NativeLocalSourceInstallation, String)?
   mut sdk_adoption_started : Bool
 }
 
@@ -357,7 +357,7 @@ priv struct NativeLocalRetainedOperatorSelection {
   environment : String
   body : Bytes
   host : NativeLocalOperatorHostOriginal?
-  source : (NativeLocalResidentSourceSettingsOriginal, String)?
+  source : (NativeLocalSourceInstallation, String)?
 }
 
 ///|
@@ -411,10 +411,12 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
         let (original, _) = retained_product_value(
           local_adoption_read(root, file, 65536L, prepare~),
         )
-        match admit_native_local_source_original(file, original, funding?) {
-          Resident(settings) => Some((settings, evidence))
-          DeclaredFile(_) => None
-        }
+        Some(
+          (
+            admit_native_local_source_original(file, original, funding?),
+            evidence,
+          ),
+        )
       }
     }
     let input = retained_product_value(
@@ -504,17 +506,19 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
       Err(issue) => return Err(issue)
     }
     retain(adoption)
+    let resident = match operator.bind(value => value.source) {
+      Some((Resident(resident), _)) => Some(resident)
+      _ => None
+    }
     if adoption
       .open(
         construction~,
         operator_host~,
         canonical_journal=true,
         journal_open=Some(self.journal_open),
-        resident_source=operator.bind(value => {
-          value.source.map(pair => pair.0.binding)
-        }),
-        additional_resident_sources=operator
-          .bind(value => value.source.map(pair => pair.0.additional))
+        resident_source=resident.map(value => value.binding),
+        additional_resident_sources=resident
+          .map(value => value.additional)
           .unwrap_or([]),
         retained_sdk_read=operator is None,
         read_effective_account~,
@@ -539,8 +543,9 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
           Err(issue) => return Err(issue)
         }
         if selection.source is Some((source, _)) {
-          match session.selected_configuration(source.binding.name) {
-            Ok(original) if original == source.binding.body => ()
+          let (name, bytes) = source.original_configuration()
+          match session.selected_configuration(name) {
+            Ok(original) if original == bytes => ()
             Ok(_) => return Err(SourceChanged)
             Err(issue) => return Err(issue)
           }

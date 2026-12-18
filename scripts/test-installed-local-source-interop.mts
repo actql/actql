@@ -11,6 +11,8 @@ import {installedLocalRuntimeEnvironment} from '../packages/native-cli/lib/local
 import {admitInstalledNativeArtifact} from './native-cli-artifact-reader.mjs';
 import {runInstalledSaveCancellationReplay} from './native-save-cancellation-scenario.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
+import {nativeJoinedFileInput} from './fixtures/native-joined-model-run.mjs';
+import {nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
@@ -90,13 +92,17 @@ try {
   }
 } finally { await client.close(); }`;
 
-async function fixture(name: string, repeatedSourceAttempts?: number, preferLocal = false) {
+async function fixture(name: string, repeatedSourceAttempts?: number, preferLocal = false, fileSource = false) {
   const root = join(scratch.path, name);
   const sourceDirectory = join(root, 'source');
   await mkdir(root, {mode: 0o700});
   await Promise.all(['source', 'results', 'home'].map(path => mkdir(join(root, path), {mode: 0o700})));
   const selected = await installedDistinctSourceFixture(await inspectNativeLocalSourceFixture(true), 'forward');
-  const names = selected.expectedResults.map(item => item.resultName).reverse();
+  const files = fileSource ? nativeJoinedFileInput() : undefined;
+  const filePayload = join(root, 'source-data.json');
+  const expected = files ? [{resultName: 'answer', unordered: false,
+    rows: [{id: 'joined-1', ...files.expectedInput}]}] : selected.expectedResults;
+  const names = expected.map(item => item.resultName).reverse();
   const source = selected.sourceOriginal;
   const [estimate] = source.native.source.estimates;
   estimate.native_capacity.execution_bytes = 224 * 1024 * 1024;
@@ -108,7 +114,8 @@ async function fixture(name: string, repeatedSourceAttempts?: number, preferLoca
     const [left, right] = selected.program.stages;
     assert(left?.inputs.remote && right?.inputs.remote);
     right.inputs = left.inputs;
-  } else {
+    right.steps = structuredClone(left.steps);
+  } else if (!files) {
     // A second consumer of the left capture can run independently of the
     // two-input JOIN and SORT. Retain both so neither task can be skipped.
     const branch: (typeof selected.program.stages)[number] = {
@@ -123,17 +130,28 @@ async function fixture(name: string, repeatedSourceAttempts?: number, preferLoca
   const run = selected.runOriginal;
   const read = selected.readOriginal;
   read.native.result_read.result_names = [...names].sort();
-  read.native.result_read.data_policy_cids = [selected.readPolicyCid];
+  read.native.result_read.data_policy_cids = files ? [nativeFixtureContractCid({
+    ...files.effectivePolicy(), classification: 'internal', unknown_provenance: false,
+  })] : [selected.readPolicyCid];
   const runtime = await writeFiniteSourcePolicyFixture({artifactDirectory: platformPackage, artifact, root,
-    sourceDirectory, environmentName: 'environment.json', run, read, source, configured: selected.environment});
+    sourceDirectory, environmentName: 'environment.json', run, read,
+    ...(files ? {} : {source, configured: selected.environment})});
+  if (files) await writeFile(filePayload, canonicalText(files.payload));
   source.native.source.duckdb_library = duckdbLibrary;
-  await writeFile(join(sourceDirectory, 'source-installation.json'), JSON.stringify(source));
+  const sourceInstallation = files ? {version: 'actql-config/0.1', native: {source: {
+    kind: 'declared_file', connections: canonicalText(files.connections), catalog: canonicalText(files.catalog),
+    data_file: filePayload,
+  }}} : source;
+  await writeFile(join(sourceDirectory, 'source-installation.json'), JSON.stringify(sourceInstallation));
   await writeFile(join(sourceDirectory, 'run-installation.json'), canonicalText(run));
   await writeFile(join(sourceDirectory, 'read-installation.json'), JSON.stringify(read));
   const sourceRefs = [source.native.source, ...source.native.source.additional_sources ?? []];
+  const sourcePermissions = files ? files.resources.map((resource, index) => ({
+    ...permission(`read-source-${index}`, resource, 'read'), connection: {any_of: [files.connection]},
+  })) : sourceRefs.map((item, index) => permission(`read-source-${index}`, item.source_ref, 'read'));
   const entries = [permission('submit', 'run', ['publish', 'submit']), permission('run-read', 'run', 'read'),
     ...names.map((result, index) => permission(`read-result-${index}`, `result/${result}`, 'read')),
-    ...sourceRefs.map((item, index) => permission(`read-source-${index}`, item.source_ref, 'read'))];
+    ...sourcePermissions];
   await writeFile(join(sourceDirectory, 'account.json'), JSON.stringify({
     version: 'actql-execution-account-config/0.1', account_id: 'operator',
     entries: entries.toSorted((left, right) => left.entry_id.localeCompare(right.entry_id))}));
@@ -149,8 +167,10 @@ async function fixture(name: string, repeatedSourceAttempts?: number, preferLoca
         source_file: 'source-installation.json', run_file: 'run-installation.json', read_file: 'read-installation.json'},
     }}));
   const program = join(sourceDirectory, 'source-join-program.json');
-  await writeFile(program, JSON.stringify(selected.program));
-  for (const [file, rows] of Object.entries(selected.databaseRows)) {
+  await writeFile(program, JSON.stringify(files ? {version: 'actql/0.1', id: 'installed-file-source-join',
+    stages: [files.source], results: {answer: {from: {stage: files.source.id, result: 'rows'}}},
+  } : selected.program));
+  for (const [file, rows] of files ? [] : Object.entries(selected.databaseRows)) {
     const database = await DuckDBInstance.create(join(root, file), {storage_compatibility_version: 'v1.0.0'});
     try {
       const connection = await database.connect();
@@ -160,7 +180,8 @@ async function fixture(name: string, repeatedSourceAttempts?: number, preferLoca
       } finally { connection.closeSync(); }
     } finally { database.closeSync(); }
   }
-  return {root, sourceDirectory, names, selected, program, runtime,
+  const sourceFiles = files ? [filePayload] : Object.keys(selected.databaseRows).map(file => join(root, file));
+  return {root, sourceDirectory, names, expected, sourceFiles, program, runtime,
     journal: join(root, stateName, localSqliteFormat.storeLocation.journalDatabaseFile)};
 }
 
@@ -174,9 +195,10 @@ function child(args: string[], cwd: string, env: NodeJS.ProcessEnv, label: strin
   return value;
 }
 
-async function cross(producer: 'sdk' | 'cli', preferLocal = false) {
-  const {root, sourceDirectory, names, selected, program, runtime, journal} =
-    await fixture(preferLocal ? `${producer}-prefer-local` : producer, undefined, preferLocal);
+async function cross(producer: 'sdk' | 'cli', {preferLocal = false, fileSource = false} = {}) {
+  const fixtureName = fileSource ? `${producer}-file` : preferLocal ? `${producer}-prefer-local` : producer;
+  const {root, sourceDirectory, names, expected, sourceFiles, program, runtime, journal} =
+    await fixture(fixtureName, undefined, preferLocal, fileSource);
   const reference = join(sourceDirectory, 'run.json');
   const submission = join(sourceDirectory, 'submission.json');
   const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
@@ -202,7 +224,7 @@ async function cross(producer: 'sdk' | 'cli', preferLocal = false) {
   assert.match(ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
   const committed = inspectCommittedSourceRun(journal);
   const manifest = inspectNamedResultManifest(journal, ref.runDefinitionCid);
-  for (const path of [program, ...Object.keys(selected.databaseRows).map(file => join(root, file))])
+  for (const path of [program, ...sourceFiles])
     await rename(path, path + '.withheld');
   const {run_id: runId} = JSON.parse(JSON.parse(committed).state);
   const explained = cliCall('cold-explain', ['explain', '--run', runId, '--json']);
@@ -221,7 +243,7 @@ async function cross(producer: 'sdk' | 'cli', preferLocal = false) {
     return {task, stages: [...new Set(logical_step_ids.map(step => stages.get(step)))],
       site: selectedSites[0].registration};
   });
-  assert.deepEqual(progress.map(task => task.task), [2, 3]);
+  if (!fileSource) assert.deepEqual(progress.map(task => task.task), [2, 3]);
   const sdkRead = producer === 'cli' ? sdkCall('read') : undefined;
   if (sdkRead) assert.notEqual(sdkRead.pid, submitPid);
   const rows = sdkRead ? JSON.parse(sdkRead.stdout).rows : Object.fromEntries(names.map(name => {
@@ -231,14 +253,16 @@ async function cross(producer: 'sdk' | 'cli', preferLocal = false) {
     assert.notEqual(result.pid, submitPid);
     return [name, result.stdout.trim().split('\n').map(line => JSON.parse(line))];
   }));
-  for (const expected of selected.expectedResults) {
-    const read = rows[expected.resultName];
-    assert.deepEqual(expected.unordered ? read.toSorted((a: {id: number}, b: {id: number}) => a.id - b.id) : read,
-      expected.rows);
+  for (const result of expected) {
+    const read = rows[result.resultName];
+    assert.deepEqual(result.unordered ? read.toSorted((a: {id: number}, b: {id: number}) => a.id - b.id) : read,
+      result.rows);
   }
   const logical = Object.fromEntries(names.map(name => [name, manifest.results[name].logical_result_cid]));
-  assert.notEqual(logical.answer, logical.earlier);
-  assert.equal(logical.earlier, logical.earlier_alias);
+  if (!fileSource) {
+    assert.notEqual(logical.answer, logical.earlier);
+    assert.equal(logical.earlier, logical.earlier_alias);
+  }
   assert.equal(inspectCommittedSourceRun(journal), committed);
   assert.deepEqual(inspectNamedResultManifest(journal, ref.runDefinitionCid), manifest);
   return {ref, logical, rows, progress, manifestCid: manifest.result_manifest_cid};
@@ -289,8 +313,8 @@ async function checkRepeatedAcquisitions(producer: 'sdk' | 'cli', attempts: 1 | 
 }
 
 async function checkFailedAcquisition(producer: 'sdk' | 'cli') {
-  const {root, sourceDirectory, names, program, runtime, journal, selected} = await fixture(`${producer}-failed-acquisition`);
-  const [first, unavailable] = Object.keys(selected.databaseRows).map(path => join(root, path));
+  const {root, sourceDirectory, names, program, runtime, journal, sourceFiles} = await fixture(`${producer}-failed-acquisition`);
+  const [first, unavailable] = sourceFiles;
   assert(first && unavailable);
   const submission = join(sourceDirectory, 'submission.json');
   const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
@@ -332,7 +356,7 @@ try {
   const sdk = await cross('sdk');
   assert.deepEqual(sdk.logical, native.logical);
   assert.deepEqual(sdk.progress, native.progress);
-  const alternate = await cross('cli', true);
+  const alternate = await cross('cli', {preferLocal: true});
   assert.deepEqual(alternate.logical, native.logical);
   assert.notEqual(alternate.progress.find(task => task.task === 3)?.site,
     native.progress.find(task => task.task === 3)?.site, 'The competing cost changes the selected FILTER site');
@@ -341,6 +365,10 @@ try {
     await checkRepeatedAcquisitions(producer, 1);
     await checkFailedAcquisition(producer);
   }
+  const nativeFile = await cross('cli', {fileSource: true});
+  const sdkFile = await cross('sdk', {fileSource: true});
+  assert.deepEqual(sdkFile.logical, nativeFile.logical);
+  assert.deepEqual(sdkFile.progress, nativeFile.progress);
   const metadata = artifact.localRuntime;
   assert(metadata);
   const {header} = process.report.getReport() as {header: {glibcVersionRuntime?: string}};
@@ -353,7 +381,7 @@ try {
       const step = child([cli, ...args], cwd, environment, 'cancelled-save-' + args[0]);
       return {code: step.status, signal: step.signal, stdout: step.stdout, stderr: step.stderr};
     }});
-  const comparison = {sourceSha, native, sdk, sourceAttemptLimit: {cli: true, sdk: true}};
+  const comparison = {sourceSha, native, sdk, nativeFile, sdkFile, sourceAttemptLimit: {cli: true, sdk: true}};
   report.push(comparison);
   console.log(JSON.stringify(comparison));
   scratch.passed();

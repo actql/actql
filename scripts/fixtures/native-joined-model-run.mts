@@ -57,8 +57,7 @@ type JoinedDeliveryInput = {
 };
 type ResultDeliveryEvidence = {resultCid: string; deliveryReceiptCid: string; bytes: number; sha256: string};
 
-// Two adopted File relations and two independently selected Model Tasks.
-export function nativeJoinedModelRun(firstTask: string, secondTask: string, {includeReview = false} = {}) {
+export function nativeJoinedFileInput() {
   const connection = 'files/native-fixture';
   const field = (type: 'string' | 'int64') => ({type, nullable: false});
   const views = [
@@ -79,10 +78,14 @@ export function nativeJoinedModelRun(firstTask: string, secondTask: string, {inc
     active_users: '17', notes: 'account notes from the declared File',
     trend: 'declining usage from the declared File',
   };
-  // Both File Views contribute to each policy. The Model response adds
-  // unknown provenance. The Raw and final Result proofs compare their own
-  // originals to separate copies of this independently authored expectation.
-  const joinedPolicy = () => ({
+  const on = [{left: 'id', right: 'id'}];
+  const source = {id: 'source', inputs: {account: {connector: connection, resource: 'accounts', view: 'records'},
+    usage: {connector: connection, resource: 'usage', view: 'records'}}, steps: [{
+    from: 'account', join: {with: 'usage', kind: 'inner', on, select: {
+      id: 'left.id', notes: 'left.notes', active_users: 'right.active_users', trend: 'right.trend',
+    }}, as: 'joined',
+  }], results: {rows: {from: 'joined', fields: ['id', 'notes', 'active_users', 'trend']}}} as const;
+  const effectivePolicy = () => ({
     classification: 'unknown',
     source_data_policy_cids: [
       'sha256:530c120715b6538c2b5afa3431f0eaee463b593ce24d5323d48332b72bf4af70',
@@ -95,6 +98,13 @@ export function nativeJoinedModelRun(firstTask: string, secondTask: string, {inc
     unknown_provenance: true,
     version: 'actql-effective-data-policy/0.1',
   });
+  return {connection, resources: views.map(({resource}) => resource), connections, catalog, payload, expectedInput, source, effectivePolicy};
+}
+
+// Two adopted File relations and two independently selected Model Tasks.
+export function nativeJoinedModelRun(firstTask: string, secondTask: string, {includeReview = false} = {}) {
+  const files = nativeJoinedFileInput();
+  const {source} = files;
   const modelRawResponseViews = new Map([
     ['sha256:e30171f43cd510506568f1ee10f0e0baa013bba5723cb69967f9b18d9154dd21',
       'sha256:53523f86c2abd066cb72f721f5d7bd9e2ea6249c9387c8757827b63fb6e24b13'],
@@ -113,12 +123,7 @@ export function nativeJoinedModelRun(firstTask: string, secondTask: string, {inc
     ], results: {rows: {from: 'inferred', fields: ['id', 'outcome', 'value']}},
   });
   const program = {version: 'actql/0.1', id: 'native-file-two-model-join', stages: [
-    {id: 'source', inputs: {account: {connector: connection, resource: 'accounts', view: 'records'},
-      usage: {connector: connection, resource: 'usage', view: 'records'}}, steps: [{
-      from: 'account', join: {with: 'usage', kind: 'inner', on, select: {
-        id: 'left.id', notes: 'left.notes', active_users: 'right.active_users', trend: 'right.trend',
-      }}, as: 'joined',
-    }], results: {rows: {from: 'joined', fields: ['id', 'notes', 'active_users', 'trend']}}},
+    source,
     infer('first', firstTask),
     infer('second', secondTask),
     {id: 'combined', inputs: {first: result('first'), second: result('second')}, steps: [{
@@ -138,8 +143,7 @@ export function nativeJoinedModelRun(firstTask: string, secondTask: string, {inc
       value: {level: 'low', reason: 'independent first Model reply'},
     }];
   }
-  return {connection, resources: views.map(({resource}) => resource), connections, catalog, payload, expectedInput,
-    answers, program, additionalResults, modelRawDataPolicy: joinedPolicy(), finalResultPolicy: joinedPolicy(),
+  return {...files, answers, program, additionalResults, modelRawDataPolicy: files.effectivePolicy(), finalResultPolicy: files.effectivePolicy(),
     modelRawResponseViews, expectedRows: [{
       id: 'joined-1',
       first_outcome: 'ok', first_value: {level: 'low', reason: 'independent first Model reply'},

@@ -1616,7 +1616,7 @@ pub fn NativeLocalJournalCapture::accept_submitted_run_in_original_read(Self, St
 pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read(Self, NativeLocalPackagedRuntime, NativeModelHttpExecution, @run_publication_host.ClientInferOccurrence, @check_environment.Limits, Int32) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::admit_run_read_in_original_read(Self, String, String) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue]
 pub fn NativeLocalJournalCapture::adopt_model_http_configurations_in_original_read(Self, Array[NativeModelHttpConfiguration]) -> Result[Unit, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(Self) -> Result[(NativeLocalResidentSourceSettingsOriginal, @program_check.CheckEnvironment)?, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(Self) -> Result[(NativeLocalSourceInstallation, @program_check.CheckEnvironment)?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::authority_scope_cid_in_original_read(Self, String, String) -> Result[String, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::authorize_in_original_read(Self, @execution_authorization.AccessTuple) -> Result[@execution_authorization.AccountOutcome, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::authorize_preparation_grant_observation_in_original_read(Self, String, String, String) -> Result[Bool, NativeLocalAdoptionIssue]

@@ -13,6 +13,7 @@ priv struct InstalledLocalSubmissionReference {
 priv enum InstalledLocalPreparedInputs {
   Values(@client.ClientLocalRequirements)
   Resident(@installed_host.NativeLocalResidentSourceSettingsOriginal)
+  File(@host.ClientLocalNormalization)
 }
 
 ///|
@@ -36,6 +37,11 @@ priv struct InstalledLocalSubmission {
   mut work_failure : @installed_host.NativeClientValuesWorkFailure?
   mut source_work : @installed_host.NativeClientSourceWork?
   mut source_failure : @remote_standard.NativeRemoteStandardInputFailure?
+  mut file_sources : @installed_host.NativeLocalDeclaredFileSources?
+  mut managed_file_sources : @installed_host.NativeLocalManagedFileSources?
+  mut file_entry : @installed_host.NativeClientRelationFileWorkEntry?
+  mut file_work : @installed_host.NativeClientRelationFileWork?
+  mut file_failure : @installed_host.NativeClientRelationFileWorkFailure?
   mut pending : @local_publication.NativePreparedCapturedRunPublication?
   mut preparation_failure : @installed_host.NativeClientValuesPublicationIssue?
   mut contexts : Array[
@@ -65,6 +71,8 @@ pub(all) enum InstalledLocalSubmissionIssue {
   SourceWork(@installed_host.NativeClientSourceWorkIssue)
   SourceSave(@installed_host.NativeLocalSourceSavePreparationIssue)
   SourcePlan(@client.ClientRequestCapturePlanIssue)
+  FilePreparation(@installed_host.NativeLocalFilePreparationIssue)
+  FileWorkPreparation(@installed_host.NativeLocalFileWorkPreparationIssue)
   SourceInstallationCapacity(@resources.LedgerIssue)
   SourcePreparationRefused((String, String))
   Publication(@installed_host.NativeClientValuesPublicationIssue)
@@ -100,7 +108,18 @@ fn InstalledLocalSubmission::close(
     () => {
       self.publication_store
       .close()
-      .bind(_ => self.scope.close().map_err(issue => RequestScope(issue)))
+      .bind(_ => {
+        self.scope
+        .close(after_execution=() => {
+          guard self.file_entry is Some(entry) else { return true }
+          if !entry.close_after_original_return() {
+            return false
+          }
+          self.file_entry = None
+          true
+        })
+        .map_err(issue => RequestScope(issue))
+      })
     },
   )
 }
@@ -137,7 +156,7 @@ fn InstalledLocalSubmission::close_work(
       require_installed_local_submission(
         operation.retry_scope_cleanup().map_err(issue => StoreOperation(issue)),
       )
-      if self.source_work is Some(_) && operation.source_execution_retired() {
+      if operation.source_execution_retired() {
         if self.managed is Some(managed) {
           require_installed_local_submission(
             @client.retire_installed_managed_run(managed).map_err(issue => {
@@ -156,7 +175,9 @@ fn InstalledLocalSubmission::close_work(
         self.work is Some(_) ||
         self.work_failure is Some(_) ||
         self.source_work is Some(_) ||
-        self.source_failure is Some(_)
+        self.source_failure is Some(_) ||
+        self.file_work is Some(_) ||
+        self.file_failure is Some(_)
       ) {
       require_installed_local_submission(
         self.scope.enter().map_err(issue => RequestScope(issue)),
@@ -176,6 +197,23 @@ fn InstalledLocalSubmission::close_work(
         return Err(PublicationUnavailable)
       }
       self.source_failure = None
+    }
+    if self.file_work is Some(work) {
+      if !work.close() {
+        return Err(PublicationUnavailable)
+      }
+      self.file_work = None
+    }
+    if self.file_failure is Some(failure) {
+      if !failure.close() {
+        return Err(PublicationUnavailable)
+      }
+      self.file_failure = None
+    }
+    self.managed_file_sources = None
+    if self.file_sources is Some(sources) {
+      sources.retire()
+      self.file_sources = None
     }
     if @installed_host.close_original_local_values_work(
         self.work,
@@ -279,7 +317,7 @@ fn InstalledLocalSubmission::prepare(
   environment : @checked.CheckEnvironment,
   contracts : @client.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
-  resident : @installed_host.NativeLocalResidentSourceSettingsOriginal?,
+  source : @installed_host.NativeLocalSourceInstallation?,
   portable : Bool,
 ) -> Result[
   (
@@ -293,16 +331,23 @@ fn InstalledLocalSubmission::prepare(
   guard @client.client_local_preparation_initial_limits(policy) is Some(limits) else {
     return Err(Configuration)
   }
-  let wire = "{\"environmentCid\":\"" +
-    @checked.checking_environment_cid(environment) +
-    "\",\"aliases\":[]}"
-  guard @source_publication.prepare_published_query_environment(
-      environment, wire,
-    )
-    is Ok(publication) else {
-    return Err(Environment)
-  }
   try {
+    let publication = if self.file_sources is Some(sources) {
+      require_installed_local_submission(
+        sources
+        .prepare_source_publication(environment)
+        .map_err(issue => FilePreparation(issue)),
+      ).0
+    } else {
+      let wire = "{\"environmentCid\":\"" +
+        @checked.checking_environment_cid(environment) +
+        "\",\"aliases\":[]}"
+      require_installed_local_submission(
+        @source_publication.prepare_published_query_environment(
+          environment, wire,
+        ).map_err(_ => Environment),
+      )
+    }
     let (_, initial) = require_installed_local_submission(
       self.scope
       .acquire(limits.retained_bytes + limits.execution_bytes, limits, {
@@ -322,6 +367,7 @@ fn InstalledLocalSubmission::prepare(
     )
     self.entered = true
     let mut authoring = None
+    let mut normalization = None
     let (prepared, body) = require_installed_local_submission(
       @installed_host.prepare_native_client_submitted_request_input(
         parent,
@@ -329,8 +375,12 @@ fn InstalledLocalSubmission::prepare(
         input.intent,
         environment,
         publication,
+        verify_request_value_policy=self.file_sources.map(sources => {
+          subject => sources.verify_request_value_policy(subject)
+        }),
         before_program_borrow=Some(() => {
           @installed_host.prepare_native_local_request_authoring(parent, input).map(result => {
+              normalization = Some(result.0)
               authoring = Some(result.1)
             },
           )
@@ -344,8 +394,11 @@ fn InstalledLocalSubmission::prepare(
       return Err(UnsupportedProfile)
     }
     let selected = if @host.prepared_client_has_checked_sources(program) {
-      guard resident is Some(source) else { return Err(UnsupportedProfile) }
-      Resident(source)
+      match source {
+        Some(Resident(resident)) => Resident(resident)
+        Some(DeclaredFile(_)) if normalization is Some(value) => File(value)
+        _ => return Err(UnsupportedProfile)
+      }
     } else {
       guard portable &&
         @installed_host.native_client_local_values_profile_supported(program) else {
@@ -389,6 +442,19 @@ fn InstalledLocalSubmission::compile(
   contracts : @client.ClientInstalledSequenceContracts,
 ) -> Result[@host.ClientRunCompilation, InstalledLocalSubmissionIssue] {
   guard self.parent is Some(parent) else { return Err(Configuration) }
+  self.with_request_preparation(journal, () => {
+    @installed_host.compile_original_local_values_request(
+      parent, input, contracts,
+    ).map_err(installed_local_values_request_issue)
+  })
+}
+
+///|
+fn[T] InstalledLocalSubmission::with_request_preparation(
+  self : Self,
+  journal : @installed_host.NativeLocalJournalCapture,
+  prepare : () -> Result[T, InstalledLocalSubmissionIssue],
+) -> Result[T, InstalledLocalSubmissionIssue] {
   try {
     require_installed_local_submission(
       journal
@@ -399,9 +465,7 @@ fn InstalledLocalSubmission::compile(
       self.scope.enter().map_err(issue => RequestScope(issue)),
     )
     self.entered = true
-    let compiled = @installed_host.compile_original_local_values_request(
-      parent, input, contracts,
-    ).map_err(installed_local_values_request_issue)
+    let prepared = prepare()
     require_installed_local_submission(
       self.scope.leave().map_err(issue => RequestScope(issue)),
     )
@@ -409,7 +473,7 @@ fn InstalledLocalSubmission::compile(
     let resumed = journal
       .resume_original_read_after_preparation()
       .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-    compiled.bind(value => resumed.map(_ => value))
+    prepared.bind(value => resumed.map(_ => value))
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
   }
@@ -558,11 +622,9 @@ fn InstalledLocalSubmission::adopt_run(
   journal : @installed_host.NativeLocalJournalCapture,
   contracts : @client.ClientInstalledSequenceContracts,
   request : @host.ClientRequestIdentity,
-  source_capture : (
-    @host.PreparedClientProgram,
-    @installed_host.NativeLocalResidentSourceSettings,
-    Array[@installed_host.NativeLocalCooperativeResidentSourceInstallation],
-  )?,
+  prepare_capture : ((
+    @client.ClientRequestPreparation[InstalledLocalSubmissionInput],
+  ) -> Result[Unit, InstalledLocalSubmissionIssue])?,
 ) -> Result[@client.ClientInstalledManagedRun, InstalledLocalSubmissionIssue] {
   guard self.parent is Some(parent) else { return Err(Configuration) }
   try {
@@ -576,28 +638,8 @@ fn InstalledLocalSubmission::adopt_run(
         self.scope.enter().map_err(issue => RequestScope(issue)),
       )
       self.entered = true
-      let original = if source_capture
-        is Some((prepared, source, installations)) {
-        require_installed_local_submission(
-          @installed_host.prepare_native_local_resident_capture_module(
-            parent,
-            input,
-            prepared,
-            request,
-            installations.map(installation => installation.capture_declaration()),
-            source.installed_contracts,
-            source.values_body,
-            source.fragment_contract_body,
-            source.query_contract_body,
-            source.evidence_contract_body,
-          ).map_err(pair => {
-            match pair.1 {
-              Some(InstallationCapacity(issue)) =>
-                SourceInstallationCapacity(issue)
-              _ => SourcePlan(pair.0)
-            }
-          }),
-        )
+      let original = if prepare_capture is Some(prepare) {
+        require_installed_local_submission(prepare(parent))
         let body = match self.body {
           Some(value) => value
           None => raise InstalledLocalSubmissionStop(Configuration)
@@ -660,6 +702,10 @@ async fn InstalledLocalSubmission::run_pure(
   journal : @installed_host.NativeLocalJournalCapture,
   runtime : @installed_host.NativeLocalPackagedRuntime,
   root_primitives : @local_filesystem.LocalRootPrimitives,
+  runtime_assets : (
+    @host.ClientLocalProductAssets,
+    @client.ClientInstalledSequenceContracts,
+  ),
   policy : @installed_host.NativeLocalRunPolicyBinding,
   installation : @client.ClientLocalRunInstallationData,
   input : InstalledLocalSubmissionInput,
@@ -778,10 +824,10 @@ async fn InstalledLocalSubmission::run_pure(
     }
     let prepared_inputs : (
       @client.ClientInstalledSequenceContracts,
-      (
-        @installed_host.NativeLocalResidentSourceSettings,
-        Array[@installed_host.NativeLocalCooperativeResidentSourceInstallation],
-      )?,
+      ((@client.ClientRequestPreparation[InstalledLocalSubmissionInput]) -> Result[
+        Unit,
+        InstalledLocalSubmissionIssue,
+      ])?,
       @installed_host.NativeLocalPureRunInputs[InstalledLocalSubmissionIssue],
     ) = match selected {
       Values(requirements) => {
@@ -867,12 +913,103 @@ async fn InstalledLocalSubmission::run_pure(
         }
         (
           source.settings.installed_contracts,
-          Some((source.settings, installations)),
+          Some(parent => {
+            @installed_host.prepare_native_local_resident_capture_module(
+              parent,
+              input,
+              prepared,
+              request,
+              installations.map(installation => {
+                installation.capture_declaration()
+              }),
+              source.settings.installed_contracts,
+              source.settings.values_body,
+              source.settings.fragment_contract_body,
+              source.settings.query_contract_body,
+              source.settings.evidence_contract_body,
+            ).map_err(pair => {
+              match pair.1 {
+                Some(InstallationCapacity(issue)) =>
+                  SourceInstallationCapacity(issue)
+                _ => SourcePlan(pair.0)
+              }
+            })
+          }),
           { values: None, source: Some(ResidentWork(inputs)), },
         )
       }
+      File(normalization) => {
+        guard self.file_sources is Some(sources) else {
+          return Err(Configuration)
+        }
+        let (assets, contracts) = runtime_assets
+        let query_contracts = require_installed_local_submission(
+          runtime.query_contract_assets().map_err(_ => Environment),
+        )
+        let inputs : @installed_host.NativeLocalFileWorkInputs[
+          InstalledLocalSubmissionIssue,
+        ] = {
+          normalization,
+          prepare: (run, publisher) => {
+            guard self.managed is Some(managed) &&
+              self.managed_file_sources is Some(file_sources) &&
+              self.publication_store.operation is Some(operation) else {
+              return Err(Configuration)
+            }
+            host
+            .prepare_managed_file_work_entry(
+              operation,
+              principal,
+              connection,
+              request,
+              prepared,
+              run.compiled,
+              run.definition,
+              managed,
+              publisher,
+              file_sources,
+              work => {
+                self.with_request_preparation(journal, () => {
+                  work().map_err(issue => {
+                    RequestScope(@installed_arena.Execution(issue))
+                  })
+                })
+              },
+              issue => {
+                if issue is @installed_host.Entry(failure) {
+                  if !failure.close() {
+                    self.file_failure = Some(failure)
+                  }
+                }
+                FileWorkPreparation(issue)
+              },
+            )
+            .map(value => {
+              self.file_entry = Some(value.0)
+              value
+            })
+          },
+          retain_work: opened => {
+            match opened {
+              Ok(work) => self.file_work = Some(work)
+              Err(issue) => self.file_failure = Some(issue)
+            }
+          },
+        }
+        (
+          contracts,
+          Some(parent => {
+            @installed_host.prepare_native_local_file_request_module(
+              parent, input, prepared, request, sources, contracts, assets, query_contracts,
+            )
+            .map(value => self.managed_file_sources = Some(value))
+            .map_err(issue => FilePreparation(issue))
+          }),
+          { values: None, source: Some(FileWork(inputs)), },
+        )
+      }
     }
-    let (contracts, source_adoption, inputs) = prepared_inputs
+    let (contracts, prepare_capture, inputs) = prepared_inputs
     let selection : @installed_host.NativeLocalValuesRunSelection = {
       original,
       attempt: submitted.attempt,
@@ -890,7 +1027,7 @@ async fn InstalledLocalSubmission::run_pure(
       issue_time: observed_at,
       clock: () => @env.now().to_double(),
       publication_time: () => {
-        if source_adoption is Some(_) {
+        if prepare_capture is Some(_) {
           @values.epoch_milliseconds_timestamp(
             @env.now().reinterpret_as_int64(),
           ).unwrap_or(observed_at)
@@ -901,14 +1038,8 @@ async fn InstalledLocalSubmission::run_pure(
       compile: _ => self.compile(input, journal, contracts),
       adopt: _ => {
         self
-        .adopt_run(
-          input,
-          journal,
-          contracts,
-          request,
-          source_adoption.map(value => (prepared, value.0, value.1)),
-        )
-        .map(managed => source_adoption.map(_ => managed))
+        .adopt_run(input, journal, contracts, request, prepare_capture)
+        .map(managed => prepare_capture.map(_ => managed))
         .map_err(issue => {
           match issue {
             SourceInstallationCapacity(original) =>
@@ -1159,11 +1290,33 @@ async fn submit_installed_local(
         work_failure: None,
         source_work: None,
         source_failure: None,
+        file_sources: None,
+        managed_file_sources: None,
+        file_entry: None,
+        file_work: None,
+        file_failure: None,
         pending: None,
         preparation_failure: None,
         contexts: None,
       }
       original.submission = Some(submission)
+      let environment = if source is Some(DeclaredFile(file)) {
+        let sources = require_installed_local_submission(
+          journal
+          .prepare_declared_file_sources(file, principal, (retained, execution) => {
+            journal.fund_saved_result_read_metadata(retained, execution)
+          })
+          .map_err(issue => FilePreparation(issue)),
+        )
+        submission.file_sources = Some(sources)
+        require_installed_local_submission(
+          sources
+          .prepare_check_environment(environment)
+          .map_err(issue => FilePreparation(issue)),
+        )
+      } else {
+        environment
+      }
       require_installed_local_submission(
         journal
         .suspend_original_read_for_preparation()
@@ -1188,6 +1341,7 @@ async fn submit_installed_local(
         journal,
         runtime,
         original.root_primitives,
+        (assets, contracts),
         policy,
         installation,
         input,

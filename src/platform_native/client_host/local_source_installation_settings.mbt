@@ -466,6 +466,16 @@ pub(all) enum NativeLocalSourceInstallation {
 }
 
 ///|
+fn NativeLocalSourceInstallation::original_configuration(
+  self : Self,
+) -> (String, Bytes) {
+  match self {
+    DeclaredFile(file) => (file.name, file.body)
+    Resident(resident) => (resident.binding.name, resident.binding.body)
+  }
+}
+
+///|
 /// Decode the selected operator file for initial adoption.
 pub fn admit_native_local_source_installation(
   name : String,

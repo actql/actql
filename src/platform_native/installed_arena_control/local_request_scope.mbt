@@ -165,6 +165,7 @@ pub fn[I] InstalledLocalRequestScope::acquire(
 /// The request, work and Store return their actual borrows before this call.
 pub fn[I] InstalledLocalRequestScope::close(
   self : Self[I],
+  after_execution? : () -> Bool,
 ) -> Result[Unit, InstalledLocalRequestScopeIssue] {
   try {
     require_local_request_scope(self.release_backing())
@@ -175,6 +176,9 @@ pub fn[I] InstalledLocalRequestScope::close(
         .map_err(issue => Execution(issue)),
       )
       self.execution = None
+    }
+    if after_execution is Some(finish) && !finish() {
+      return Err(Host(@bootstrap.Unavailable))
     }
     if self.domain is Some(domain) {
       require_local_request_scope(

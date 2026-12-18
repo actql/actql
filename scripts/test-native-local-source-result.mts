@@ -240,7 +240,7 @@ export const residentSourceFixturePermission = (entry_id: string, resource: stri
 export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifact, root, run, read, source, configured,
   managed = root, sourceDirectory = root, environmentName = 'source-environment.json'}: {
   artifactDirectory: string; artifact: Awaited<ReturnType<typeof admitNativeArtifact>>;
-  root: string; run: RunFixture; read: ReadFixture; source: SourceFixture; configured: Environment;
+  root: string; run: RunFixture; read: ReadFixture; source?: SourceFixture; configured?: Environment;
   managed?: string; sourceDirectory?: string; environmentName?: string;
 }) {
   const metadata = artifact.localRuntime;
@@ -260,25 +260,27 @@ export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifac
   };
   const installed = verifyNativeLocalCheckEnvironmentOriginal(Buffer.from(asset('environment')));
   const {evidence_bundle_cid: _, ...originalEnvironment} = installed;
-  const catalogs = configured.connector_catalogs.filter(value =>
-    configured.source_views.some(view => view.connector_id === value.connector_id));
-  assert(catalogs.length > 0, 'Use the checked catalogs for the installed Sources');
-  const sourceInstallation = source.native.source;
-  const {fragment, registry, values} = sourceInstallation.contracts;
-  assert(fragment && registry && values, 'The original Source installation supplies the remaining contract bodies');
   const query = asset('query'), evidence = asset('query-evidence');
-  sourceInstallation.contracts = {query, evidence, fragment, registry, values};
+  if (source) {
+    const sourceInstallation = source.native.source;
+    const {fragment, registry, values} = sourceInstallation.contracts;
+    assert(fragment && registry && values, 'The original Source installation supplies the remaining contract bodies');
+    sourceInstallation.contracts = {query, evidence, fragment, registry, values};
+  }
   const evidenceCid = nativeFixtureContractCid(JSON.parse(evidence));
-  const capabilities = configured.connector_capabilities.map(capability =>
-    ({...capability, capability_contract_cids: [evidenceCid]}));
   const canonicalOrder = <Value,>(values: readonly Value[]) => values.toSorted((left, right) =>
     nativeFixtureContractCid(left).localeCompare(nativeFixtureContractCid(right)));
-  const environment = {...originalEnvironment,
-    connector_catalogs: canonicalOrder([...installed.connector_catalogs, ...catalogs]),
-    connector_capabilities: canonicalOrder([...installed.connector_capabilities, ...capabilities]),
+  const catalogs = configured?.connector_catalogs.filter(value =>
+    configured.source_views.some(view => view.connector_id === value.connector_id));
+  const capabilities = configured?.connector_capabilities.map(capability =>
+    ({...capability, capability_contract_cids: [evidenceCid]}));
+  if (configured) assert(catalogs?.length, 'Use the checked catalogs for the installed Sources');
+  const environment = configured ? {...originalEnvironment,
+    connector_catalogs: canonicalOrder([...installed.connector_catalogs, ...catalogs!]),
+    connector_capabilities: canonicalOrder([...installed.connector_capabilities, ...capabilities!]),
     contract_registry: canonicalOrder([...installed.contract_registry, ...configured.contract_registry]),
     schema_snapshots: canonicalOrder([...installed.schema_snapshots, ...configured.schema_snapshots]),
-    source_views: canonicalOrder(configured.source_views)};
+    source_views: canonicalOrder(configured.source_views)} : originalEnvironment;
   const environmentCid = nativeFixtureContractCid(environment);
   await writeFile(join(sourceDirectory, environmentName), canonicalText({...environment, evidence_bundle_cid: environmentCid}));
   const definition = run.native.run;

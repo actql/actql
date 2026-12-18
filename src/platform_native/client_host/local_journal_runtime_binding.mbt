@@ -258,7 +258,7 @@ pub fn NativeLocalJournalCapture::runtime_submission_assets_in_original_read(
 pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
   self : Self,
 ) -> Result[
-  (NativeLocalResidentSourceSettingsOriginal, @checked.CheckEnvironment)?,
+  (NativeLocalSourceInstallation, @checked.CheckEnvironment)?,
   NativeLocalAdoptionIssue,
 ] {
   guard self.opening is JournalAcquired(host) &&
@@ -267,10 +267,11 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
     owner.operator_settings is Some((_, name)) else {
     return Ok(None)
   }
+  let (source_name, source_body) = source.original_configuration()
   self
-  .selected_configuration_in_original_read(source.binding.name)
+  .selected_configuration_in_original_read(source_name)
   .bind(body => {
-    if body != source.binding.body {
+    if body != source_body {
       return Err(SourceChanged)
     }
     self
