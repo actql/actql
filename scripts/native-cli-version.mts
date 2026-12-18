@@ -8,6 +8,7 @@ import {access, mkdir, realpath, stat, symlink, writeFile} from 'node:fs/promise
 import {constants} from 'node:fs';
 import {dirname, isAbsolute, join, resolve, delimiter} from 'node:path';
 import {releaseVersion} from './release-version.mjs';
+import {ordinaryPinnedSqliteArguments, type PinnedSqlite} from './native-core-pinned-sqlite.mjs';
 
 const macro = '-DACTQL_NATIVE_CLIENT_PACKAGE_VERSION=';
 export function nativePackageVersion(value: unknown) {
@@ -27,16 +28,18 @@ export function nativeVersionCompilerArguments(args: readonly string[], reposito
 }
 
 export function executeNativeVersionCompiler(args: readonly string[],
-  {compiler, repository, version}: {compiler: string; repository: string; version: unknown}) {
+  {compiler, repository, version, sqlite}: {compiler: string; repository: string; version: unknown; sqlite?: PinnedSqlite}) {
   assert(isAbsolute(compiler));
   const selected = nativeVersionCompilerArguments(args, repository, version);
-  const result = spawnSync(compiler, selected, {stdio: 'inherit'});
+  const inputs = sqlite === undefined ? selected : ordinaryPinnedSqliteArguments(repository, selected, sqlite);
+  const result = spawnSync(compiler, inputs, {stdio: 'inherit'});
   if (result.error) throw result.error;
   assert.equal(result.signal, null, 'Original version compiler did not terminate normally');
   return result.status ?? 1;
 }
 
-export async function prepareNativeVersionCompiler(directory: string, repository: string, version: unknown, compiler?: string) {
+export async function prepareNativeVersionCompiler(directory: string, repository: string, version: unknown,
+  compiler?: string, sqlite?: PinnedSqlite) {
   const selected = nativePackageVersion(version);
   // Resolve the same ordinary PATH-selected cc before adding the private shim.
   // Never recurse into that shim or silently substitute a different compiler.
@@ -59,7 +62,8 @@ export async function prepareNativeVersionCompiler(directory: string, repository
   const archiver = await realpath(companion); compiler = await realpath(compiler);
   await mkdir(directory, {mode: 0o700});
   await writeFile(join(directory, 'package.json'), '{"private":true,"type":"module"}\n', {flag: 'wx', mode: 0o600});
-  const context = {compiler, archiver, repository: resolve(repository), version: selected};
+  const context = {compiler, archiver, repository: resolve(repository), version: selected,
+    ...(sqlite === undefined ? {} : {sqlite})};
   const bytes = Buffer.from(`#!${process.execPath}\n` +
     `import {executeNativeVersionCompiler} from ${JSON.stringify(import.meta.url)};\n` +
     `process.exitCode=executeNativeVersionCompiler(process.argv.slice(2),${JSON.stringify(context)});\n`);

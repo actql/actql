@@ -55,17 +55,19 @@ export function ordinaryPinnedSqliteArguments(repository: string, args: readonly
   const output = args[args.indexOf('-o') + 1];
   if (!args.includes('-o') || !output) return args;
   const profile = /^(.*\/native\/(?:debug|release)\/test)\/.+\.(?:internal|whitebox|blackbox)_test\.exe$/u
-    .exec(resolve(repository, output))?.[1];
+    .exec(resolve(repository, output))?.[1] ??
+    /^(.*\/native\/release\/build)\/actql\/actql\/cmd\/native_client\/native_client\.exe$/u
+      .exec(resolve(repository, output))?.[1];
   if (!profile || !args.some(value => resolve(repository, value) === join(profile, pinnedSqliteArchive))) return args;
   return withPinnedSqliteLibrary(sqlite, args);
 }
 
 export function ordinaryNativeSqlitePreparation(repository: string, scratch: string, args: readonly string[],
-  env: NodeJS.ProcessEnv, workspace = repository) {
+  env: NodeJS.ProcessEnv, workspace = repository, action: 'test' | 'build' = 'test') {
   const stub = join(workspace, pinnedSqliteStub);
   if (!existsSync(stub)) return;
   const options = {cwd: workspace, env, encoding: 'utf8' as const};
-  const plan = execFileSync('moon', ['test', '--target', 'native', ...args, '--dry-run'],
+  const plan = execFileSync('moon', [action, '--target', 'native', ...args, '--dry-run'],
     {...options, timeout: 60000, maxBuffer: 16 * 1024 ** 2});
   const compilesStub = plan.split('\n').some(line => line.includes(pinnedSqliteStub) &&
     parseCommands(line).commands.some(({argv}) => argv.includes('-c') &&

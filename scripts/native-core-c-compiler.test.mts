@@ -35,6 +35,12 @@ test('ordinary Moon links the verified static SQLite archive after the external 
   assert.equal(ordinaryPinnedSqliteArguments(root, legacyOnly, sqlite), legacyOnly);
   const stub = ['-o', 'stub.o', '-c', './' + pinnedSqliteStub];
   assert.deepEqual(ordinaryPinnedSqliteArguments(root, stub, sqlite), ['-I' + root, ...stub]);
+  const release = join(root, 'custom-target/native/release/build');
+  const executable = join(release, 'actql/actql/cmd/native_client/native_client.exe');
+  const cliLink = ['-o', executable, join(release, pinnedSqliteArchive), '-lm'];
+  assert.deepEqual(ordinaryPinnedSqliteArguments(root, cliLink, sqlite), [...cliLink, sqlite.library.path]);
+  const otherCli = ['-o', join(release, 'actql/actql/cmd/other/other.exe'), ...cliLink.slice(2)];
+  assert.equal(ordinaryPinnedSqliteArguments(root, otherCli, sqlite), otherCli);
 });
 
 test('the closed Darwin cache planner leaves the pinned Moon split compile command to its original driver',

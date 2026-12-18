@@ -15,6 +15,7 @@ import {assertScalarPairEvidenceFresh} from './native-local-scalar-pair-evidence
 import {assertNativeLocalFreshRuntimeRecipe} from './native-cli-default-assets.mjs';
 import {admitCompletedNativeLocalProvider} from './native-cli-completed-provider.mjs';
 import {prepareNativeVersionCompiler, observeNativePackageVersion, nativePackageVersion} from './native-cli-version.mjs';
+import {ordinaryNativeSqlitePreparation, type PinnedSqlite} from './native-core-pinned-sqlite.mjs';
 
 import type {BinaryLike} from 'node:crypto';
 
@@ -108,19 +109,26 @@ export async function buildNativeCliArtifact(destination: string, {verbose = fal
     if (!completed) await mkdir(destination);
     localMetadata = await prepareNativeLocalRuntime(destination, localRuntime);
   }
-  const buildArgs = ['build', ...(verbose ? ['--verbose'] : []),
-    '--target', 'native', '--release', '-j', '1', 'src/cmd/native_client'];
+  const nativeOptions = [...(verbose ? ['--verbose'] : []), '--release', '-j', '1'];
+  const entry = 'src/cmd/native_client';
+  const buildArgs = ['build', '--target', 'native', ...nativeOptions, entry];
   let buildCommand = 'moon', selectedBuildArgs = buildArgs, buildEnvironment = process.env, versionCompiler: VersionCompiler | undefined;
   let built = join(repository, '_build/native/release/build/actql/actql/cmd/native_client/native_client.exe');
   let c = join(repository, '_build/native/release/build/actql/actql/cmd/native_client/native_client.c');
   let scopedReceipt = completed?.receipt;
   if (selectedVersion !== undefined && localMetadata === undefined) {
     await mkdir(destination);
-    versionCompiler = await prepareNativeVersionCompiler(join(destination, 'version-compiler'), repository, selectedVersion);
     // A fresh target directory prevents an older macro/object from being
     // silently reused when only the explicitly selected package version changes.
     const emission = join(destination, 'native-build');
-    selectedBuildArgs = [...buildArgs.slice(0, -1), '--target-dir', emission, buildArgs.at(-1)!];
+    const versionBuildOptions = [...nativeOptions, '--target-dir', emission, entry];
+    selectedBuildArgs = ['build', '--target', 'native', ...versionBuildOptions];
+    const sqliteReceipt = ordinaryNativeSqlitePreparation(repository, destination,
+      versionBuildOptions, process.env, repository, 'build');
+    const sqlite = sqliteReceipt === undefined ? undefined :
+      JSON.parse(await readFile(sqliteReceipt, 'utf8')) as PinnedSqlite;
+    versionCompiler = await prepareNativeVersionCompiler(join(destination, 'version-compiler'), repository,
+      selectedVersion, undefined, sqlite);
     built = join(emission, 'native/release/build/actql/actql/cmd/native_client/native_client.exe');
     c = join(emission, 'native/release/build/actql/actql/cmd/native_client/native_client.c');
     buildEnvironment = {...process.env, PATH: `${versionCompiler.directory}${delimiter}${process.env.PATH ?? ''}`};
