@@ -126,8 +126,7 @@ test('preflight remains mandatory at the final gate without delaying independent
     } else if (name === 'client-packages') {
       const condition = jobs[name].if.slice(3, -3)
         .replace(/needs\.([a-z-]+)/gu, (_, job) => `needs[${JSON.stringify(job)}]`);
-      const integration = 'refs/heads/ci/phase2-source-integration';
-      const enabled = ({event = 'push', ref = integration, native = 'success', ready = 'true',
+      const enabled = ({event = 'push', ref = 'refs/heads/ci/integration', native = 'success', ready = 'true',
         selected = 'success', profile = 'full', stopped = false, privateRepo = false} = {}) => runInNewContext(condition, {
         github: {event_name: event, ref, event: {repository: {
           visibility: privateRepo ? 'private' : 'public', private: privateRepo,
@@ -137,7 +136,8 @@ test('preflight remains mandatory at the final gate without delaying independent
         inputs: {}, cancelled: () => stopped, toJSON: JSON.stringify,
       }, {timeout: 100});
       assert.equal(enabled(), true);
-      assert.equal(enabled({native: 'failure'}), true);
+      assert.equal(enabled({native: 'failure'}), false);
+      assert.equal(enabled({event: 'pull_request'}), true);
       assert.equal(enabled({ref: 'refs/heads/main', native: 'failure'}), false);
       assert.equal(enabled({event: 'pull_request', native: 'failure'}), false);
       for (const refusal of [{ready: 'false'}, {ready: ''}, {stopped: true}, {native: 'cancelled'},
