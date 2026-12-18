@@ -88,6 +88,7 @@ fn[T] retained_product_value(
 ///|
 fn NativeLocalRetainedProductOpening::observe_physical(
   self : NativeLocalRetainedProductOpening,
+  configured_https : Bool,
 ) -> Result[NativeLocalRetainedProductPhysical, NativeLocalAdoptionIssue] {
   let custody = Some(self.acquisition)
   let opening = CurrentOriginalReadRoots(
@@ -178,6 +179,11 @@ fn NativeLocalRetainedProductOpening::observe_physical(
       database is Some(database) else {
       return Err(CustodyLost)
     }
+    if configured_https {
+      retained_product_value(
+        check_configured_https_journal_extent(state, database),
+      )
+    }
     let physical : NativeLocalRetainedProductPhysical = {
       state,
       state_path,
@@ -235,8 +241,30 @@ fn NativeLocalRetainedProductOpening::observe_physical(
 }
 
 ///|
+/// Observe the WAL under the same state Root as the selected database.
+fn check_configured_https_journal_extent(
+  state : @filesystem.Root,
+  database : @filesystem.NativeFileGeneration,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  state
+  .inspect_generation(@host.client_local_journal_database_filename() + "-wal")
+  .map_err(issue => Filesystem(issue))
+  .bind(wal => {
+    if @host.configured_https_journal_extent_admitted(
+        database.size,
+        wal.map(file => file.size).unwrap_or(0L),
+      ) {
+      Ok(())
+    } else {
+      Err(Physical(CapacityExceeded))
+    }
+  })
+}
+
+///|
 pub fn NativeLocalRetainedProductOpening::observe(
   self : NativeLocalRetainedProductOpening,
+  configured_https~ : Bool = false,
 ) -> Result[@host.ClientLocalRetainedProductSettings, NativeLocalAdoptionIssue] {
   if self.attempted {
     return Err(CustodyLost)
@@ -245,7 +273,9 @@ pub fn NativeLocalRetainedProductOpening::observe(
   try {
     let resources = self.resources
     let physical = retained_product_value(
-      resources.stage(@arena.HostRead, () => self.observe_physical()),
+      resources.stage(@arena.HostRead, () => {
+        self.observe_physical(configured_https)
+      }),
     )
     self.physical = Some(physical)
     let filename = @host.client_local_journal_database_filename()
