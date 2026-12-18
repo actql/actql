@@ -885,7 +885,7 @@ test('Native portable core uses the emitted workspace artifact for standalone pr
   const prepare = (output: string) => portablePreparation.prepareNativeResidentPortableCore(f.root, {
     preparation: null, prepare: () => {builds++; return output;},
   });
-  assert.equal(prepare(f.coreOutput), f.coreArtifact);
+  assert.equal(prepare(f.coreOutput.split('\n')[0]), f.coreArtifact);
   assert.equal(builds, 1);
   assert.throws(() => prepare(''), /Missing MoonBit JS artifact/u);
   assert.equal(builds, 2);

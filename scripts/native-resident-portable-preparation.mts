@@ -86,10 +86,10 @@ function originalCoreArtifact(repository: string, path: string) {
   return artifact;
 }
 
-function stagePortableCore(repository: string, output: string) {
+function stagePortableCore(repository: string, output: string, sqlite: boolean) {
   const artifact = originalCoreArtifact(repository, linkedMoonJsSource(output, coreOwner));
   stageCoreJsFixtures(repository, artifact);
-  stageNodeRuntime(sqliteOwner, linkedMoonJsSource(output, sqliteOwner), repository);
+  if (sqlite) stageNodeRuntime(sqliteOwner, linkedMoonJsSource(output, sqliteOwner), repository);
   return artifact;
 }
 
@@ -144,15 +144,15 @@ export function verifyNativeResidentPortablePreparation(repository: string, rece
 // refusal keeps the original error; only an absent preparation builds locally.
 export function prepareNativeResidentPortableCore(repository: string, {
   env = process.env, preparation = env.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION,
-  prepare,
-}: {env?: NodeJS.ProcessEnv; preparation?: string | null; prepare?: () => string} = {}) {
+  prepare, sqlite = false,
+}: {env?: NodeJS.ProcessEnv; preparation?: string | null; prepare?: () => string; sqlite?: boolean} = {}) {
   repository = realpathSync(repository);
   if (preparation !== undefined && preparation !== null) {
     assert(typeof preparation === 'string' && preparation.length > 0);
     return verifiedPortableCore(repository, preparation, env);
   }
   assert(typeof prepare === 'function');
-  return stagePortableCore(repository, prepare());
+  return stagePortableCore(repository, prepare(), sqlite);
 }
 
 export function prepareNativeResidentPortableRuntime(repository: string, receiptPath: string,
@@ -167,7 +167,7 @@ export function prepareNativeResidentPortableRuntime(repository: string, receipt
   const output = execute(coreCommand, coreArgs, {cwd: selected.repository, env,
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']});
   assert(typeof output === 'string');
-  const coreArtifact = stagePortableCore(selected.repository, output);
+  const coreArtifact = stagePortableCore(selected.repository, output, true);
   execute(ownerCommand, ownerBuildArgs, {cwd: selected.repository, env, stdio: 'inherit'});
   const after = selection(repository, env, jobs);
   assert.deepEqual(after, selected, 'Portable build inputs changed during preparation');

@@ -212,6 +212,7 @@ try {
     portablePreparation === undefined ? 'portable-core-build' : 'portable-runtime-verification',
     () => prepareNativeResidentPortableCore(repository, {
       preparation: portablePreparation,
+      sqlite: true,
       prepare: () => execFileSync(moon, nativeResidentPortableCoreBuildArgs,
         {cwd: repository, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']}),
     }),
