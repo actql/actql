@@ -375,12 +375,13 @@ async fn NativeClientMockModelWork::finish_waiting_cooperative_model_receipt(
           @model.PhysicalUnknown({ input_tokens: None, output_tokens: None, }),
         )
       }
-      if @connector_io.http_status_succeeded(receipt.response.status) {
-        let transport = call.io
-        call.io = Waiting
-        (sdk.confirm_saved)(saved, bytes)
-        call.io = transport
-      }
+      // Release the original intercepted fetch after persistence even when
+      // the HTTP status is a rejection. Core decides whether to borrow its
+      // decoded projection.
+      let transport = call.io
+      call.io = Waiting
+      (sdk.confirm_saved)(saved, bytes)
+      call.io = transport
       self.with_waiting_cooperative_model_http(
         operation,
         physical,

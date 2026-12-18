@@ -164,3 +164,46 @@ fn retire_registered_fixture(value : RawSaveFixture) -> Unit raise {
   assert_true(cleanup(value.active).unwrap())
   assert_eq(value.calls.val, 1)
 }
+
+///|
+test "a saved registered SDK HTTP refusal retains the original body without inventing usage" {
+  let active = raw_save_fixture(registered=true)
+  let physical = @model.prepare_model_original_registered_sdk_dispatch(
+    active.call,
+    active.registration,
+  ).unwrap()
+  physical.authorize_invoke().unwrap()
+  let bytes = b"not a structured answer"
+  let (call, raw) = physical
+    .observe_raw_receipt(
+      {
+        use_cid: physical.use_cid,
+        response: { accepted: false, status: 429, headers: [], body: bytes, },
+      },
+      active.now.val,
+      @sha.digest,
+    )
+    .unwrap()
+  let saved = @model.acknowledge_saved_model_raw_capture(raw).unwrap()
+  active.response.val = @model.model_physical_saved_structured_response(
+    call, saved, bytes,
+  ).unwrap()
+  active.ready.val = true
+  assert_true(
+    fixture_finish(active.active, initial_work=active.work) is Settling(0, ..),
+  )
+  let settlement = call_settlement(active.active).unwrap()
+  assert_true(@model.model_call_settlement_success_raw(settlement) is None)
+  assert_true(
+    @model.model_call_settlement_failure_raw(settlement) is Some(original) &&
+    physical_equal(original, @model.model_raw_capture_save_binding(raw)),
+  )
+  assert_eq(
+    @model.model_execution_quantity_usage(active.active.model.unwrap()).consumed.tokens,
+    0L,
+  )
+  assert_true(
+    physical.authorize_invoke() is Err(@model.Dispatch(@model.CallEntryRefused)),
+  )
+  assert_eq(active.calls.val, 1)
+}
