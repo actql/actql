@@ -1483,7 +1483,15 @@ export async function observeNativeResultByteRefusal({project, cli}: ProjectCli)
       journal.close();
     }
   };
-  await writeFile(programPath, JSON.stringify(relationEqualityCapacityProgram(10000)));
+  const program = relationEqualityCapacityProgram(10000);
+  const stage = program.stages[0]!;
+  // The equal-key JOIN still reaches 10,000 matches. Keep the named Result
+  // within its installed row allowance and exceed its separate wire budget.
+  const source = {...program, stages: [{...stage, steps: [...stage.steps,
+    {as: 'bounded', from: 'matched', take: {offset: 0, count: 800}},
+    {as: 'payload', from: 'bounded', derive: {p: {literal: 'x'.repeat(128)}}},
+  ], results: {rows: {from: 'payload', fields: ['k', 'v', 's', 'p']}}}]};
+  await writeFile(programPath, JSON.stringify(source));
   const before = await snapshot();
   for (let attempt = 1; attempt <= 3; attempt++) {
     const refused = await cli(['run', file, '--format', 'json', '--json'], project, 1);

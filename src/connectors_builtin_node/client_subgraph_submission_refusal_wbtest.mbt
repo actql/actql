@@ -74,7 +74,7 @@ test "Request published Subgraph support gap retains original typed cause and pu
   let assets = @publication_host.client_local_product_assets()
   let environment = @publication_host.admit_client_check_environment(
     assets.environment,
-    "sha256:5b481fcc69dfe45cec33b1f505e2b60a9dd45209315014f2f009144c66775589",
+    "sha256:9c9829b971a20a4486015c2c79ce82fd16139bbd66017d48e49ea6ccc1ec93ce",
     { text_time: true, veca: false, },
     { rela: true, sga: true, tea: true, calendar: false, text_rank: false, },
     graph=true,
@@ -128,7 +128,7 @@ test "Request published malformed Subgraph stays protected and authority remains
   let assets = @publication_host.client_local_product_assets()
   let environment = @publication_host.admit_client_check_environment(
     assets.environment,
-    "sha256:5b481fcc69dfe45cec33b1f505e2b60a9dd45209315014f2f009144c66775589",
+    "sha256:9c9829b971a20a4486015c2c79ce82fd16139bbd66017d48e49ea6ccc1ec93ce",
     { text_time: true, veca: false, },
     { rela: true, sga: true, tea: true, calendar: false, text_rank: false, },
     graph=true,

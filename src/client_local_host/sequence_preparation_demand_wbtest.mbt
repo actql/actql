@@ -15,11 +15,11 @@ fn sequence_demand_fixture(
   assert_eq(selected_rows, "2097152")
   let environment_wire = assets.environment
     .replace(
-      old="\"max_artifact_bytes\":1000",
-      new="\"max_artifact_bytes\":1000,\"max_artifact_rows\":" + selected_rows,
+      old="\"max_artifact_rows\":1000",
+      new="\"max_artifact_rows\":" + selected_rows,
     )
     .replace(
-      old="sha256:5b481fcc69dfe45cec33b1f505e2b60a9dd45209315014f2f009144c66775589",
+      old="sha256:9c9829b971a20a4486015c2c79ce82fd16139bbd66017d48e49ea6ccc1ec93ce",
       new="sha256:58ff65fb998c04049ccf8e6b825747c5b243c2c9dd8fe5f12d00c665fc14bb69",
     )
   assert_true(environment_wire != assets.environment)
