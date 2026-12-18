@@ -22,7 +22,11 @@ assert(suffix && suffix !== '..' && !suffix.startsWith('../') && !isAbsolute(suf
 const api: LocalApi | RemoteApi = await import(name);
 if (profile === 'local') {
   const client = await (api as LocalApi).open({stateDir: join(process.cwd(), 'state')});
-  try { assert.deepEqual(await client.sql('SELECT 42 AS n').all(), [{n: 42}]); }
+  try {
+    const query = client.sql('SELECT 42 AS n');
+    await query;
+    assert.deepEqual(await query.all(), [{n: 42}]);
+  }
   finally { await client.close(); }
 } else {
   const calls: (string | undefined)[] = [], failures: unknown[] = [];

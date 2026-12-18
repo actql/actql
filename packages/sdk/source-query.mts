@@ -32,14 +32,14 @@ function executionError(ClientError: typeof ClientErrorConstructor, retainFailur
 }
 
 function collectAfterQuery<T,>(query: Promise<Result>, retainResult: RetainResult, capture: () => T,
-  read: (result: Result, captured: T) => Promise<unknown>, continueRead: (error: unknown) => Result) {
+  read: (result: Result, captured: T) => Promise<unknown>) {
   let captured: T, captureError: unknown, captureFailed = false;
   try { captured = capture(); }
   catch (cause) { captureFailed = true; captureError = cause; }
   // Capture arguments immediately, but always observe the eager query. Its
   // admission/held/observation failure takes precedence and keeps its identity;
   // a local argument failure must not leave that query rejection orphaned.
-  const collected = query.catch(continueRead).then(result => {
+  const collected = query.then(result => {
     if (captureFailed) throw captureError;
     return read(result, captured!);
   });
@@ -51,8 +51,7 @@ export function sourceQuery(startSource: Client['startSource'], ClientError: typ
   retainResult: RetainResult, retainFailure: RetainFailure, format: ClientSourceFormat,
   text: string, parameters: unknown, options: QueryOptions | undefined,
   beforeResultRead?: Parameters<typeof captureQueryResultRead>[0],
-  assertResultReadCurrent?: Parameters<typeof captureQueryResultRead>[1], captureAdmission?: CaptureAdmission,
-  localDelivery = false): ResultPromise {
+  assertResultReadCurrent?: Parameters<typeof captureQueryResultRead>[1], captureAdmission?: CaptureAdmission): ResultPromise {
   let requestId: string | undefined, admission: Promise<Execution>, signal: AbortSignal | undefined,
     selectedResult: string | undefined;
   const capture = (submit: Client['startSource']) => {
@@ -105,7 +104,6 @@ export function sourceQuery(startSource: Client['startSource'], ClientError: typ
     admission = Promise.reject(cause);
   }
   requestId = retainResult(admission)?.requestId ?? requestId ?? crypto.randomUUID();
-  let pendingDelivery: (() => Result) | undefined;
   const query = admission.then(async execution => {
     let state;
     try { state = await execution.wait({until: 'terminal', ...(signal === undefined ? {} : {signal})}); }
@@ -134,15 +132,6 @@ export function sourceQuery(startSource: Client['startSource'], ClientError: typ
       requestId!, state);
     }
     if (selected.state !== 'available') {
-      // A Journal-only Local observation still names the exact saved Result.
-      // An explicit collection can ask its normal delivery owner to verify it.
-      if (localDelivery && selected.reason === 'verification_pending') {
-        pendingDelivery = () => {
-          const result = execution.result(name);
-          retainResult(execution, result);
-          return result;
-        };
-      }
       throw executionError(ClientError, retainFailure, 'ResultUnavailable', execution,
         requestId!, state);
     }
@@ -153,10 +142,7 @@ export function sourceQuery(startSource: Client['startSource'], ClientError: typ
   retainResult(admission, query);
   const collectSelected = (kind: ReadKind, schemaOrOptions: unknown, options?: unknown) => collectAfterQuery(query,
     retainResult, () => captureQueryResultRead(beforeResultRead, assertResultReadCurrent,
-      kind, schemaOrOptions, options), (result, token) => collectCapturedResult(result, token), error => {
-      if (!pendingDelivery) throw error;
-      return pendingDelivery();
-    });
+      kind, schemaOrOptions, options), (result, token) => collectCapturedResult(result, token));
   // Keep one native Promise. Native chaining/assimilation and repeated awaits
   // share this operation; each explicitly requested collection opens a read.
   Object.defineProperties(query, {

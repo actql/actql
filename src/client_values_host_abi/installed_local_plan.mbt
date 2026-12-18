@@ -26,7 +26,12 @@ pub fn client_installed_local_run_plan(
     installed_local_observation_limits(parsed) is Some(limits) else {
     return Err("InvalidRunPlanRequest")
   }
-  installed_local_with_saved_run(lease, run_ref, (journal, authority, selected) => {
+  installed_local_with_saved_run(lease, run_ref, (
+    journal,
+    authority,
+    selected,
+    _,
+  ) => {
     journal
     .lookup_submitted_run_plan_for_original_in_original_read(
       authority, selected, limits,

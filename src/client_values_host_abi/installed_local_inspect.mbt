@@ -41,7 +41,12 @@ pub fn client_installed_local_inspect(
     installed_local_observation_limits(parsed) is Some(limits) else {
     return Err("InvalidRunInspectRequest")
   }
-  installed_local_with_saved_run(lease, run_ref, (journal, authority, selected) => {
+  installed_local_with_saved_run(lease, run_ref, (
+    journal,
+    authority,
+    selected,
+    _,
+  ) => {
     journal
     .inspect_saved_run_in_original_read(authority, selected, limits)
     .map_err(issue => Adoption(issue))

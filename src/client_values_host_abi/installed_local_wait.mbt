@@ -55,9 +55,16 @@ pub fn client_installed_local_wait(
         _ => Err(())
       }
     }
-    let observe = () => {
+    let observe = async fn() {
       guard lease.connection.is_open() else { return Err(@host.WaitAborted) }
-      installed_local_saved_status(lease, reference, now()).map_err(issue => {
+      let state = match
+        installed_local_saved_status_original(lease, reference, now()) {
+        Ok(state) if state.has_published_manifest() &&
+          !state.cancellation_requested() =>
+          installed_local_refresh_publication_status(lease, reference, now)
+        other => other.bind(installed_local_project_saved_status)
+      }
+      state.map_err(issue => {
         match issue {
           Adoption(
             Journal(AuthorizationDenied | ForeignRun | ChangedIntent)
