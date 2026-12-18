@@ -28,6 +28,7 @@ pub fn LocalJournalSqlite::open(
   fresh : Bool,
   busy_timeout_ms : Int32,
 ) -> Result[LocalJournalSqlite, LocalJournalSqliteIssue] {
+  local_journal_timing_count(0) // sqlite_open_calls
   guard @binding.open_local_journal(path) is Some(database) else {
     return Err(ConnectionUnavailable)
   }
