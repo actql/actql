@@ -3236,6 +3236,7 @@ jobs:
         timeout-minutes: 12
         run: |
           node scripts/test-packed-selected-infer-startup.mjs
+          node scripts/stage-node-runtime.mjs initial_control_bootstrap
           node --test scripts/initial-control-public-dispatch.test.mjs adapters/host-node/initial-control-host-input.test.mjs adapters/host-node/initial-control-installation-owner.test.mjs adapters/host-node/initial-control-shutdown.test.mjs
       - name: Test macOS local execution ownership and cancellation
         run: node --test scripts/local-checks.test.mjs scripts/local-checks-guard.test.mjs scripts/local-checks-policy.test.mjs scripts/local-checks-hook.test.mjs
