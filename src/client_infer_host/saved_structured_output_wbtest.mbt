@@ -3,11 +3,45 @@ let structured_raw_configuration : String =
   #|{"adapter_kind":"fixture-sdk","api_mode":"structured","endpoint":"https://fixture.invalid/v1/chat/completions","model_id":"actual-sdk-model","provider_id":"models/fixture","selector":"fixture-risk-model"}
 
 ///|
-fn structured_raw_fixture_profile() -> @environment.ModelResponseProfile {
+fn structured_raw_fixture_profile(
+  registered~ : Bool = false,
+) -> @environment.ModelResponseProfile {
+  if registered {
+    return async_response_profile(
+      task_cid="sha256:96ac9b2a06dae7a547aba6db6011d92bf6649a8832f65b1b986068b9561c8b31",
+      profile_cid="sha256:60f15b2b3f9b3289ce70740cc055f86c0a1fa64e556afb7cb1a3a21276290362",
+      sdk_wire=(
+        #|{"interface":"v4","lock_artifact_cid":"sha256:2222222222222222222222222222222222222222222222222222222222222222","package":"@fixture/v4-model","version":"1.0.0"}
+      ),
+    )
+  }
   async_response_profile(
     task_cid="sha256:96ac9b2a06dae7a547aba6db6011d92bf6649a8832f65b1b986068b9561c8b31",
     profile_cid="sha256:0a6cf15bb792e99838495be5fc3c723d308a8cc798bbe02dcf5974affc6c0340",
   )
+}
+
+///|
+let registered_structured_raw_configuration : String =
+  #|{"adapter_kind":"ai-sdk","provider_id":"models/fixture","structured_routes":{"fixture-risk-model":{"api_mode":"structured","endpoint":"https://fixture.invalid/v1/chat/completions","model_id":"actual-sdk-model","structured_capability":{"adapter":"supported","model":"supported","operation":"structured_generate"}}}}
+
+///|
+fn structured_raw_fixture_installation(
+  registered : Bool,
+) -> @environment.ModelResponseProfileInstallation {
+  let installed = async_response_installation()
+  if !registered {
+    return installed
+  }
+  {
+    ..installed,
+    sdk: Some({
+      package_name: "@fixture/v4-model",
+      version: "1.0.0",
+      interface: "v4",
+      lock_artifact_cid: "sha256:" + "2".repeat(64),
+    }),
+  }
 }
 
 ///|
@@ -77,6 +111,7 @@ fn structured_raw_fixture_plan(
   foreign_decoder_profile : Bool,
   configuration : String,
   measured : Bool,
+  registered : Bool,
 ) -> Result[@model.ModelPhysicalRequestPlan, @model.ModelExecutionIssue] {
   let execution = @publication_host.client_infer_plan_graph_execution_contract(
     active.plan.unwrap(),
@@ -89,12 +124,14 @@ fn structured_raw_fixture_plan(
     { max_bytes: 10000, max_nodes: 1000, max_depth: 30, max_members: 1000, },
     100000,
   ).unwrap()
-  let installation = async_response_installation()
+  let installation = structured_raw_fixture_installation(registered)
   let selected : @model.ResolvedStructuredModel = {
     selector: "fixture-risk-model",
     model_id: "actual-sdk-model",
     adapter_kind: if measured {
       "portable-http"
+    } else if registered {
+      "ai-sdk"
     } else {
       "fixture-sdk"
     },
@@ -106,9 +143,15 @@ fn structured_raw_fixture_plan(
     endpoint: installation.endpoint,
   }
   guard active.source is Physical(original) else { abort("fixture Provider") }
-  let capability = @model.register_structured_model_capability(
-    original, binding, configuration, selected, profile, true, true,
-  ).unwrap()
+  let capability = if registered {
+    @model.register_installed_sdk_structured_model_capability(
+      original, binding, configuration, selected, profile,
+    ).unwrap()
+  } else {
+    @model.register_structured_model_capability(
+      original, binding, configuration, selected, profile, true, true,
+    ).unwrap()
+  }
   let admitted = @model.admit_structured_model_provider(
     capability,
     selected,

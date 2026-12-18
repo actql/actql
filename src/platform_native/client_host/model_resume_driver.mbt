@@ -77,6 +77,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   cooperative~ : NativeModelCooperativeHttp? = None,
+  registered~ : NativeRegisteredSdkModelRecovery? = None,
   file_admission~ : ((
     NativeOriginalModelResumeRequest[Input],
     NativeOriginalModelHttpRecovery,
@@ -136,6 +137,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
         },
         cause => issue(ResumeHttp(cause)),
         cause => issue(ResumePlan(cause)),
+        registered=registered.map(original => (runtime, original)),
       )
     },
     cause => issue(ResumeJournal(cause)),
@@ -222,7 +224,8 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
       .map(work => {
         retain_work(work)
         let wait = () => {
-          if cooperative is Some(_) {
+          if work.provider_role is PortableHttp(http) &&
+            http.installation.cooperative is Some(_) {
             work.wait_cooperative_model_http(
               operation, model_issue, operation_issue,
             )

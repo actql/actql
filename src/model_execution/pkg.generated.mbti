@@ -410,6 +410,8 @@ pub fn prepare_model_http_chat_request(AdmittedStructuredModelProvider, ModelReq
 
 pub fn prepare_model_original_http_use(ModelPhysicalCall, PreparedModelHttpChatRequest, @run_publication_host.ClientModelRawCaptureRegistration) -> Result[ModelOriginalHttpUse, ModelPhysicalDispatchReadIssue]
 
+pub fn prepare_model_original_registered_sdk_dispatch(ModelPhysicalCall, @run_publication_host.ClientModelRawCaptureRegistration) -> Result[ModelOriginalHttpDispatch, ModelPhysicalDispatchReadIssue]
+
 pub fn prepare_model_raw_capture_save(ModelPhysicalCall, @run_publication_host.ClientModelRawCaptureRegistration, @run_publication.RunEvidenceValue) -> Result[ModelRawCaptureSave, ModelRawCaptureSaveIssue]
 
 pub fn prepare_model_response_reconciliation(ModelPreparedCallSet, Int32, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue) -> Result[ModelResponseReconciliation, ModelExecutionIssue]
@@ -903,6 +905,15 @@ pub(all) struct ModelObservationVerificationLimits {
 
 type ModelObservationVerificationState
 
+pub struct ModelOriginalHttpDispatch {
+  use_cid : String
+  // private fields
+}
+pub fn ModelOriginalHttpDispatch::authorize_invoke(Self, final_gate? : () -> Bool) -> Result[Unit, ModelPhysicalDispatchReadIssue]
+pub fn ModelOriginalHttpDispatch::matches_entry(Self, ModelCallEntry) -> Bool
+pub fn ModelOriginalHttpDispatch::observe_missing_response(Self, Bool) -> Result[ModelPhysicalCallPoll, ModelRawCaptureSaveIssue]
+pub fn ModelOriginalHttpDispatch::observe_raw_receipt(Self, @connector_io.Receipt, String, (Bytes) -> Bytes, transport_eof? : Bool) -> Result[(ModelPhysicalCall, ModelRawCaptureSave), ModelRawCaptureSaveIssue]
+
 pub struct ModelOriginalHttpUse {
   use_cid : String
   request : @connector_io.Request
@@ -913,10 +924,7 @@ pub struct ModelOriginalHttpUse {
   credential_prefix : String
   // private fields
 }
-pub fn ModelOriginalHttpUse::authorize_invoke(Self, final_gate? : () -> Bool) -> Result[Unit, ModelPhysicalDispatchReadIssue]
-pub fn ModelOriginalHttpUse::matches_entry(Self, ModelCallEntry) -> Bool
-pub fn ModelOriginalHttpUse::observe_missing_response(Self, Bool) -> Result[ModelPhysicalCallPoll, ModelRawCaptureSaveIssue]
-pub fn ModelOriginalHttpUse::observe_raw_receipt(Self, @connector_io.Receipt, String, (Bytes) -> Bytes, transport_eof? : Bool) -> Result[(ModelPhysicalCall, ModelRawCaptureSave), ModelRawCaptureSaveIssue]
+pub fn ModelOriginalHttpUse::dispatch(Self) -> ModelOriginalHttpDispatch
 
 pub struct ModelOutcomeRead {
   owner : ModelExecution
@@ -1331,5 +1339,7 @@ pub struct VerifiedModelCapture {
 pub type ModelHttpChatStart = (PreparedModelHttpChatRequest, ModelCallEntry) -> ModelPhysicalCall?
 
 pub type ModelPhysicalPreflight = (ModelRequest) -> Result[ModelRequestPreflight, ModelExecutionIssue]
+
+pub type ModelSavedSdkReport = (String?, String, Int64?, Int64?, String?, String?, String?, Bool?, String?, String?)
 
 // Traits

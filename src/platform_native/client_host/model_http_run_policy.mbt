@@ -190,14 +190,15 @@ fn native_model_http_run_policy_selection(
 
 ///|
 fn read_native_model_http_policy_body(
-  configuration : NativeModelHttpConfiguration,
+  settings : NativeLocalConfigurationSelection,
+  credential_name : String?,
   name : String,
   kind : String,
   limits : @environment.Limits,
   operations : NativeClientJournalOperationAccess,
 ) -> Result[@publication.CapturedEffectDependencyBody, NativeLocalAdoptionIssue] {
-  guard name != configuration.selected.credential_file &&
-    configuration.settings.files.iter().find_first(file => file.name == name)
+  guard Some(name) != credential_name &&
+    settings.files.iter().find_first(file => file.name == name)
     is Some(original) else {
     return Err(CustodyLost)
   }
@@ -284,7 +285,10 @@ fn[T] require_native_model_http_policy(
 
 ///|
 fn read_native_model_http_run_policy(
-  configuration : NativeModelHttpConfiguration,
+  settings : NativeLocalConfigurationSelection,
+  policy_file : String?,
+  credential_name : String?,
+  profile : @environment.ModelResponseProfile,
   occurrence : @host.ClientInferOccurrence,
   execution : @environment.ModelExecutionContract,
   binding : @publication.RunEvidenceValue,
@@ -292,8 +296,8 @@ fn read_native_model_http_run_policy(
   operations : NativeClientJournalOperationAccess,
 ) -> Result[NativeModelHttpRunPolicy, NativeModelHttpPolicyIssue] {
   try {
-    guard configuration.policy_file is Some(name) &&
-      configuration.settings.files.iter().find_first(file => file.name == name)
+    guard policy_file is Some(name) &&
+      settings.files.iter().find_first(file => file.name == name)
       is Some(original) else {
       return Err(PolicyOriginal(CustodyLost))
     }
@@ -360,12 +364,7 @@ fn read_native_model_http_run_policy(
           fund_native_model_http_configuration(operations, units, units),
         )
         guard admit_native_model_http_output_policy(
-            declared,
-            pending,
-            configuration.settings,
-            original,
-            binding,
-            configuration.response,
+            declared, pending, settings, original, binding, profile,
           )
           is Some(policy) else {
           return Err(PolicyOriginal(CustodyLost))
@@ -376,7 +375,8 @@ fn read_native_model_http_run_policy(
     }
     let retention = require_native_model_http_policy(
       read_native_model_http_policy_body(
-        configuration,
+        settings,
+        credential_name,
         selected.retention,
         "retention_contract",
         limits,
@@ -385,7 +385,8 @@ fn read_native_model_http_run_policy(
     )
     let metadata = require_native_model_http_policy(
       read_native_model_http_policy_body(
-        configuration,
+        settings,
+        credential_name,
         selected.metadata,
         "metadata_retention_policy",
         limits,
@@ -394,7 +395,8 @@ fn read_native_model_http_run_policy(
     )
     let clock = require_native_model_http_policy(
       read_native_model_http_policy_body(
-        configuration,
+        settings,
+        credential_name,
         selected.clock,
         "clock_contract",
         limits,
@@ -403,7 +405,8 @@ fn read_native_model_http_run_policy(
     )
     let data = require_native_model_http_policy(
       read_native_model_http_policy_body(
-        configuration,
+        settings,
+        credential_name,
         selected.data,
         "data_policy",
         limits,

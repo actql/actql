@@ -9,6 +9,14 @@ pub struct ModelOriginalHttpUse {
   max_header_bytes : Int32
   credential_header : String
   credential_prefix : String
+  priv dispatch : ModelOriginalHttpDispatch
+}
+
+///|
+/// The original consumed Entry and Raw registration shared by both HTTP
+/// adapters. This value carries no credential or permission to invoke.
+pub struct ModelOriginalHttpDispatch {
+  use_cid : String
   priv call : ModelPhysicalCall
   priv raw : @publication_host.ClientModelRawCaptureRegistration
   priv mut invoke : ModelOriginalHttpInvoke
@@ -35,6 +43,7 @@ pub fn prepare_model_original_http_use(
     return Err(Dispatch(CallEntryRefused))
   }
   take_prepared_model_http_chat_dispatch_entry(call, original, raw).map(entry => {
+    let dispatch = original_model_http_dispatch(call, raw, entry)
     let headers = mode.headers()
     let public_headers = [("content-type", "application/json")]
     if headers.provider_header() is Some(header) {
@@ -42,7 +51,7 @@ pub fn prepare_model_original_http_use(
     }
     let limits = @environment.model_response_profile_limits(capability.profile)
     {
-      use_cid: @publication.run_evidence_value_identity(entry.trace.attempt),
+      use_cid: dispatch.use_cid,
       request: {
         operation: "infer",
         verb: Post,
@@ -58,16 +67,45 @@ pub fn prepare_model_original_http_use(
       max_header_bytes: limits.header_bytes,
       credential_header: headers.credential_name(),
       credential_prefix: headers.credential_prefix(),
-      call,
-      raw,
-      invoke: AwaitingFinalCheck,
+      dispatch,
     }
   })
 }
 
 ///|
+fn original_model_http_dispatch(
+  call : ModelPhysicalCall,
+  raw : @publication_host.ClientModelRawCaptureRegistration,
+  entry : ModelCallEntry,
+) -> ModelOriginalHttpDispatch {
+  {
+    use_cid: @publication.run_evidence_value_identity(entry.trace.attempt),
+    call,
+    raw,
+    invoke: AwaitingFinalCheck,
+  }
+}
+
+///|
+/// Lend the original Entry to the registered SDK's already prepared request.
+pub fn prepare_model_original_registered_sdk_dispatch(
+  call : ModelPhysicalCall,
+  raw : @publication_host.ClientModelRawCaptureRegistration,
+) -> Result[ModelOriginalHttpDispatch, ModelPhysicalDispatchReadIssue] {
+  guard call.original_binding is Some(binding) &&
+    binding.plan.invocation is AsynchronousSavedStructured(capability, _, _) &&
+    capability.resolved.adapter_kind == "ai-sdk" else {
+    return Err(Dispatch(CallEntryRefused))
+  }
+  take_model_http_dispatch_entry(call, binding.plan.request, capability, raw).map(entry => {
+      original_model_http_dispatch(call, raw, entry)
+    },
+  )
+}
+
+///|
 /// Confirm that the admitted physical use was made from this exact Entry.
-pub fn ModelOriginalHttpUse::matches_entry(
+pub fn ModelOriginalHttpDispatch::matches_entry(
   self : Self,
   entry : ModelCallEntry,
 ) -> Bool {
@@ -78,7 +116,7 @@ pub fn ModelOriginalHttpUse::matches_entry(
 /// Recheck the same Call in its current Read after physical preparation,
 /// just before the receiver invokes HTTP. Both outcomes consume this check.
 /// A successful check is not evidence that the receiver sent bytes.
-pub fn ModelOriginalHttpUse::authorize_invoke(
+pub fn ModelOriginalHttpDispatch::authorize_invoke(
   self : Self,
   final_gate~ : () -> Bool = () => true,
 ) -> Result[Unit, ModelPhysicalDispatchReadIssue] {
@@ -106,7 +144,7 @@ pub fn ModelOriginalHttpUse::authorize_invoke(
 ///|
 /// Attach a complete physical receipt to the original entered Call. Receipt
 /// admission neither acknowledges Store persistence nor confirms I/O stopped.
-pub fn ModelOriginalHttpUse::observe_raw_receipt(
+pub fn ModelOriginalHttpDispatch::observe_raw_receipt(
   self : Self,
   receipt : @io.Receipt,
   observed_at : String,
@@ -140,7 +178,7 @@ pub fn ModelOriginalHttpUse::observe_raw_receipt(
 ///|
 /// Missing response is Unknown only after the physical receiver confirms it
 /// entered the original invocation. The same receipt slot is then spent.
-pub fn ModelOriginalHttpUse::observe_missing_response(
+pub fn ModelOriginalHttpDispatch::observe_missing_response(
   self : Self,
   entered : Bool,
 ) -> Result[ModelPhysicalCallPoll, ModelRawCaptureSaveIssue] {
@@ -151,4 +189,9 @@ pub fn ModelOriginalHttpUse::observe_missing_response(
   }
   self.invoke = Consumed
   Ok(PhysicalUnknown({ input_tokens: None, output_tokens: None, }))
+}
+
+///|
+pub fn ModelOriginalHttpUse::dispatch(self : Self) -> ModelOriginalHttpDispatch {
+  self.dispatch
 }

@@ -56,7 +56,7 @@ struct NativeModelHttpInstallation {
   post_headers : @http.ProjectedJsonPostHeaders?
   credential : @filesystem.PrivateFileProjection?
   run_policy : NativeModelHttpRunPolicy
-  cooperative : (NativeModelCooperativeHttp, NativeModelHttpConfiguration)?
+  cooperative : NativeModelCooperativeTransport?
 }
 
 ///|
@@ -892,7 +892,15 @@ fn NativeLocalJournalCapture::admit_model_http_original_in_original_read(
     }
     let run_policy = match
       read_native_model_http_run_policy(
-        configuration, occurrence, execution, binding, limits, operations,
+        configuration.settings,
+        configuration.policy_file,
+        Some(configuration.selected.credential_file),
+        response,
+        occurrence,
+        execution,
+        binding,
+        limits,
+        operations,
       ) {
       Ok(value) => value
       Err(PolicyOriginal(issue)) => return Err(issue)
@@ -949,7 +957,9 @@ fn NativeLocalJournalCapture::admit_model_http_original_in_original_read(
         post_headers: native_model_http_post_headers(mode),
         credential,
         run_policy,
-        cooperative: cooperative.map(port => (port, configuration)),
+        cooperative: cooperative.map(port => {
+          PortableCooperative(port, configuration)
+        }),
       })
     })
   })
@@ -1027,12 +1037,18 @@ pub fn NativeModelHttpInstallation::originals_for(
 }
 
 ///|
+priv enum NativeClientModelHttpPlanOriginal {
+  PortableRequest(@model.PreparedModelHttpChatRequest)
+  RegisteredRequest(NativeRegisteredSdkPrepared)
+}
+
+///|
 // One already funded preflight's handoff for the original request. The
 // retained callback relinquishes this alias when Core adopts the Call; the
 // Runtime separately owns cleanup for every actual physical constructor.
 struct NativeClientModelHttpPlan {
   request : @model.ModelRequest
-  original : @model.PreparedModelHttpChatRequest
+  original : NativeClientModelHttpPlanOriginal
   installation : NativeModelHttpInstallation
   mut attempted : Bool
   mut start : ((@model.ModelCallEntry) -> @model.ModelPhysicalCall?)?
@@ -1061,7 +1077,7 @@ fn prepare_native_model_http_plan(
   }
   let handoff : NativeClientModelHttpPlan = {
     request,
-    original: prepared,
+    original: PortableRequest(prepared),
     installation,
     attempted: false,
     start: None,
@@ -1070,16 +1086,22 @@ fn prepare_native_model_http_plan(
     prepared,
     installation.profile,
     quantities,
-    entry => {
-      guard handoff.start is Some(start) else { return None }
-      let started = start(entry)
-      if started is Some(_) {
-        handoff.start = None
-      }
-      started
-    },
+    entry => handoff.take_start(entry),
     measured_transfer=true,
   ).map(plan => (plan, handoff))
+}
+
+///|
+fn NativeClientModelHttpPlan::take_start(
+  self : Self,
+  entry : @model.ModelCallEntry,
+) -> @model.ModelPhysicalCall? {
+  guard self.start is Some(start) else { return None }
+  let started = start(entry)
+  if started is Some(_) {
+    self.start = None
+  }
+  started
 }
 
 ///|
@@ -1093,6 +1115,11 @@ pub fn NativeModelHttpInstallation::start_model_http_preflight(
   max_frames : Int32,
   retain : (NativeClientModelHttpPlan) -> Unit,
 ) -> Result[@model.ModelRequestPreflight, @model.ModelExecutionIssue] {
+  if self.cooperative is Some(RegisteredCooperative(port)) {
+    return self.start_registered_model_preflight(
+      port, request, quantities, max_frames, retain,
+    )
+  }
   let projection = match
     @model.start_model_http_chat_request_projection(
       self.provider,
@@ -1161,8 +1188,9 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard @model.prepared_model_http_chat_material(
-      handoff.original,
+  guard handoff.original is PortableRequest(original) &&
+    @model.prepared_model_http_chat_material(
+      original,
       handoff.request,
       installation.provider,
     )
@@ -1206,7 +1234,7 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(
     let call : NativeClientModelHttpCall = {
       capture: self,
       request: handoff.request,
-      prepared: handoff.original,
+      prepared: original,
       raw_registration,
       endpoint,
       post_headers,

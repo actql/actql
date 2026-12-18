@@ -1,0 +1,279 @@
+///|
+/// Physical SDK work created from the selected Task's bounded projection.
+/// Advance and retirement borrow the same intercepted request each time.
+pub(all) struct NativeRegisteredSdkPreparation {
+  advance : () -> Result[
+    NativeRegisteredSdkPrepared?,
+    @model.ModelExecutionIssue,
+  ]
+  cleanup : () -> Bool
+}
+
+///|
+pub(all) struct NativeRegisteredSdkPrepared {
+  wire_bytes : Int64
+  invoke : async (String, NativeModelCooperativeHttpPolicy, Bytes, () -> Bool) -> NativeModelCooperativeHttpObservation noraise
+  cancel : () -> Unit
+  confirm_saved : async (@model.ModelSavedRawReceipt, Bytes) -> Unit noraise
+  read_decoded : (@model.ModelPhysicalCall, @model.ModelSavedRawReceipt, Bytes) -> @model.ModelSavedSdkReport?
+}
+
+///|
+pub type NativeRegisteredSdkPort = (
+  @model.AdmittedStructuredModelProvider,
+  (String, String, String, String, String, String, String),
+) -> Result[NativeRegisteredSdkPreparation, @model.ModelExecutionIssue]
+
+///|
+priv enum NativeModelCooperativeTransport {
+  PortableCooperative(NativeModelCooperativeHttp, NativeModelHttpConfiguration)
+  RegisteredCooperative(NativeRegisteredSdkPort)
+}
+
+///|
+/// Exact originals lent by the already checked registration and Task. The
+/// caller selects their source; this admission only binds them to Model Work.
+pub(all) struct NativeRegisteredSdkModelOriginal {
+  binding : @publication.RunEvidenceValue
+  configuration_wire : String
+  route : @model.ResolvedStructuredModel
+  response : @environment.ModelResponseProfile
+  profile : @environment.ModelResponseProfileInstallation
+  policy_file : String
+  credential_file : String?
+}
+
+///|
+pub(all) struct NativeRegisteredSdkModelRecovery {
+  original : NativeRegisteredSdkModelOriginal
+  dependencies : @environment.SingleAttemptModelDependencies
+  port : NativeRegisteredSdkPort?
+}
+
+///|
+pub fn NativeLocalJournalCapture::admit_registered_sdk_model_in_original_read(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+  occurrence : @host.ClientInferOccurrence,
+  execution : @environment.ModelExecutionContract,
+  dependencies : @environment.SingleAttemptModelDependencies,
+  original : NativeRegisteredSdkModelOriginal,
+  limits : @environment.Limits,
+  port : NativeRegisteredSdkPort?,
+) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue] {
+  guard port is Some(port) &&
+    original.profile.sdk is Some(_) &&
+    original.profile.completion_basis == "generation_finish" &&
+    original.route.endpoint.has_prefix("https://") else {
+    return Err(Dispatch(@model.InvalidProvider))
+  }
+  if self.require_model_http_runtime_in_original_read(runtime, transport=false)
+    is Err(issue) {
+    return Err(issue)
+  }
+  self
+  .with_current_adoption_material_in_original_read((host, _, operations) => {
+    guard native_model_http_capability_construction(
+        original.binding,
+        original.configuration_wire,
+      )
+      is Some(working) else {
+      return Err(ConfigurationLimit)
+    }
+    let retained : @execution.PreparationRepresentationUnits = {
+      record_headers: 12L,
+      reference_slots: 48L,
+      scalar_words: 10L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    }
+    if fund_native_model_http_configuration(operations, retained, working)
+      is Err(issue) {
+      return Err(issue)
+    }
+    let task = @environment.model_execution_task(execution)
+    let connection = @environment.model_task_connector(task)
+    guard @model.install_async_model_provider(connection) is Ok(implementation) &&
+      @model.register_installed_sdk_structured_model_capability(
+        implementation,
+        original.binding,
+        original.configuration_wire,
+        original.route,
+        original.response,
+      )
+      is Ok(capability) &&
+      @model.admit_structured_model_provider(
+        capability,
+        original.route,
+        execution,
+        dependencies,
+        original.profile,
+        // The existing async adapter uses the Task's checked dependencies.
+        // They are not issued by the physical SDK.
+        (_, prompt) => {
+          @environment.model_openai_chat_instructions(prompt) is Some(_)
+        },
+      )
+      is Ok(provider) else {
+      return Ok(
+        Err(NativeClientModelHttpIssue::Dispatch(@model.InvalidProvider)),
+      )
+    }
+    let run_policy = match
+      read_native_model_http_run_policy(
+        host.session.settings,
+        Some(original.policy_file),
+        original.credential_file,
+        original.response,
+        occurrence,
+        execution,
+        original.binding,
+        limits,
+        operations,
+      ) {
+      Ok(value) => value
+      Err(PolicyOriginal(issue)) => return Err(issue)
+      Err(PolicyEgress(issue)) =>
+        return Ok(Err(NativeClientModelHttpIssue::Egress(issue)))
+    }
+    Ok(
+      Ok({
+        capture: self,
+        runtime,
+        execution,
+        implementation,
+        binding: original.binding,
+        provider,
+        response: original.response,
+        profile: original.profile,
+        post_headers: None,
+        credential: None,
+        run_policy,
+        cooperative: Some(RegisteredCooperative(port)),
+      }),
+    )
+  })
+  .map_err(issue => NativeClientModelHttpIssue::Original(issue))
+  .bind(result => result)
+}
+
+///|
+fn NativeModelHttpInstallation::start_registered_model_preflight(
+  self : Self,
+  port : NativeRegisteredSdkPort,
+  request : @model.ModelRequest,
+  quantities : @resources.QuantityAmounts,
+  max_frames : Int32,
+  retain : (NativeClientModelHttpPlan) -> Unit,
+) -> Result[@model.ModelRequestPreflight, @model.ModelExecutionIssue] {
+  let limits = @environment.model_response_profile_limits(self.response)
+  @model.start_admitted_structured_sdk_projection(
+    self.provider,
+    request,
+    self.response,
+    self.profile,
+    limits.request_bytes,
+    limits.parse_nodes,
+    limits.parse_depth,
+    max_frames,
+    limits.parse_work,
+  )
+  .map_err(native_model_http_projection_issue)
+  .map(projection => {
+    let child : Ref[NativeRegisteredSdkPreparation?] = Ref(None)
+    {
+      advance: () => {
+        if child.val is Some(physical) {
+          return (physical.advance)().bind(result => {
+            match result {
+              None => Ok(None)
+              Some(prepared) => {
+                let handoff : NativeClientModelHttpPlan = {
+                  request,
+                  original: RegisteredRequest(prepared),
+                  installation: self,
+                  attempted: false,
+                  start: None,
+                }
+                @model.bound_structured_model_async_request_plan(
+                  self.provider,
+                  request,
+                  prepared.wire_bytes,
+                  quantities,
+                  self.response,
+                  self.profile,
+                  entry => handoff.take_start(entry),
+                  (call, receipt, bytes) => {
+                    (prepared.read_decoded)(call, receipt, bytes).map(report => {
+                      @model.project_saved_sdk_response(self.response, report)
+                    })
+                  },
+                ).map(plan => {
+                  retain(handoff)
+                  Some(plan)
+                })
+              }
+            }
+          })
+        }
+        @model.advance_openai_chat_projection(projection)
+        .map_err(native_model_http_projection_issue)
+        .bind(result => {
+          match result {
+            None => Ok(None)
+            Some(input) =>
+              port(self.provider, input).map(physical => {
+                child.val = Some(physical)
+                @model.retire_openai_chat_projection(projection)
+                None
+              })
+          }
+        })
+      },
+      cleanup: () => {
+        match child.val {
+          None => {
+            @model.retire_openai_chat_projection(projection)
+            true
+          }
+          Some(physical) => (physical.cleanup)()
+        }
+      },
+    }
+  })
+}
+
+///|
+/// Use the original restored Graph to bind the registered provider for the
+/// same approval/claim path. A missing registered physical port fails closed.
+fn NativeLocalJournalCapture::prepare_registered_sdk_recovery_provider(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+  saved : NativeRegisteredSdkModelRecovery,
+  graphs : Array[@host.ClientInferPlanGraph],
+  limits : @environment.Limits,
+) -> Result[
+  (
+    Array[NativeSavedModelProvider],
+    FixedArray[@host.ClientModelProviderSelection],
+  ),
+  NativeClientModelHttpIssue,
+] {
+  guard graphs is [graph] else { return Err(ForeignOriginal) }
+  let execution = @host.client_infer_plan_graph_execution_contract(graph)
+  self
+  .admit_registered_sdk_model_in_original_read(
+    runtime,
+    graph.occurrence,
+    execution,
+    saved.dependencies,
+    saved.original,
+    limits,
+    saved.port,
+  )
+  .map(installation => {
+    @host.prepare_client_model_resume_provider_candidates(graphs, _ => {
+      (SavedRegisteredModel(installation), installation.binding)
+    })
+  })
+}

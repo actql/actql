@@ -282,14 +282,11 @@ fn NativeClientModelRawCapture::acknowledge_saved(
 ///|
 /// Decode only this Store child's confirmed original body. The transport
 /// determines stop and measured transfer independently of Store readback.
-fn NativeClientModelRawCapture::decode_saved_chat(
+fn NativeClientModelRawCapture::prepare_saved_model_decode(
   self : Self,
-  uploaded : Int64,
-  downloaded : Int64,
-  transport_current : () -> Bool,
-) -> Result[@model.ModelPhysicalCallPoll, NativeClientModelHttpIssue] {
+  units : Int64,
+) -> Result[@model.ModelSavedRawReceipt, NativeClientModelHttpIssue] {
   guard self.phase is ReceiptReady else { return Err(ForeignOriginal) }
-  let units = self.bytes.length().to_int64()
   // The pinned decoder fills one UInt16 array then presents its backing as a
   // String. Admit the poll and Raw views that coexist with the Store receipt.
   guard @resources.managed_text_reference_placement(units) is Some(text) &&
@@ -311,9 +308,20 @@ fn NativeClientModelRawCapture::decode_saved_chat(
     is Err(issue) {
     return Err(issue)
   }
-  let receipt = match self.acknowledge_saved() {
-    Ok(value) => value
-    Err(issue) => return Err(RawStore(issue))
+  self.acknowledge_saved().map_err(issue => RawStore(issue))
+}
+
+///|
+fn NativeClientModelRawCapture::decode_saved_chat(
+  self : Self,
+  uploaded : Int64,
+  downloaded : Int64,
+  transport_current : () -> Bool,
+) -> Result[@model.ModelPhysicalCallPoll, NativeClientModelHttpIssue] {
+  let receipt = match
+    self.prepare_saved_model_decode(self.bytes.length().to_int64()) {
+    Ok(receipt) => receipt
+    Err(issue) => return Err(issue)
   }
   if !transport_current() {
     return Err(ForeignOriginal)
@@ -330,13 +338,13 @@ fn NativeClientModelRawCapture::decode_saved_chat(
 }
 
 ///|
-fn NativeClientMockModelWork::save_cooperative_model_http_receipt_in_original_read(
+fn NativeClientMockModelWork::persist_cooperative_model_http_receipt_in_original_read(
   self : Self,
-  physical : @model.ModelOriginalHttpUse,
+  physical : @model.ModelOriginalHttpDispatch,
   receipt : @connector_io.Receipt,
   transport_eof : Bool,
   retain : (NativeClientModelRawCapture) -> Unit,
-) -> Result[@model.ModelPhysicalCallPoll, NativeClientMockModelIssue] {
+) -> Result[NativeClientModelRawCapture, NativeClientMockModelIssue] {
   guard self.provider_role is PortableHttp(http) &&
     self.observation_time is Some(at) else {
     return Err(ForeignOriginal)
@@ -365,12 +373,18 @@ fn NativeClientMockModelWork::save_cooperative_model_http_receipt_in_original_re
     raw
     .persist_in_original_read()
     .map_err(issue => Transport(RawStore(issue)))
-    .bind(_ => {
-      raw
-      .decode_saved_chat(-1L, bytes.length().to_int64(), () => {
-        !self.closing && !self.closed
-      })
-      .map_err(issue => Transport(issue))
-    })
+    .map(_ => raw)
   })
+}
+
+///|
+fn NativeClientMockModelWork::decode_cooperative_model_http_receipt_in_original_read(
+  self : Self,
+  raw : NativeClientModelRawCapture,
+) -> Result[@model.ModelPhysicalCallPoll, NativeClientMockModelIssue] {
+  raw
+  .decode_saved_chat(-1L, raw.bytes.length().to_int64(), () => {
+    !self.closing && !self.closed
+  })
+  .map_err(issue => Transport(issue))
 }

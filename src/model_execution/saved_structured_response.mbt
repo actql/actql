@@ -7,22 +7,25 @@ pub(all) struct ModelSavedStructuredDecoded {
 }
 
 ///|
+pub type ModelSavedSdkReport = (
+  String?,
+  String,
+  Int64?,
+  Int64?,
+  String?,
+  String?,
+  String?,
+  Bool?,
+  String?,
+  String?,
+)
+
+///|
 /// Interpret provider-reported facts from the verified SDK's saved response.
 /// The Host still verifies the original receipt and output contract.
 pub fn project_saved_sdk_response(
   profile : @environment.ModelResponseProfile,
-  answer : (
-    String?,
-    String,
-    Int64?,
-    Int64?,
-    String?,
-    String?,
-    String?,
-    Bool?,
-    String?,
-    String?,
-  ),
+  answer : ModelSavedSdkReport,
 ) -> ModelSavedStructuredDecoded {
   let (
     text,

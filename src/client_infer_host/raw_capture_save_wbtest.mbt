@@ -24,6 +24,7 @@ fn raw_save_fixture(
   structured~ : Bool = false,
   foreign_decoder_profile~ : Bool = false,
   measured~ : Bool = false,
+  registered~ : Bool = false,
   strict~ : Bool = false,
 ) -> RawSaveFixture raise {
   let calls = Ref(0)
@@ -38,9 +39,9 @@ fn raw_save_fixture(
   let response = Ref(
     @model.PhysicalUnknown({ input_tokens: None, output_tokens: None, }),
   )
-  let configured = structured || measured
+  let configured = structured || measured || registered
   let profile = if configured {
-    structured_raw_fixture_profile()
+    structured_raw_fixture_profile(registered~)
   } else {
     async_response_profile()
   }
@@ -49,6 +50,8 @@ fn raw_save_fixture(
       (
         #|{"adapter_kind":"portable-http","api_mode":"chat-completions","endpoint":"https://fixture.invalid/v1/chat/completions","model_id":"actual-sdk-model","provider_id":"models/fixture","selector":"fixture-risk-model"}
       )
+    } else if registered {
+      registered_structured_raw_configuration
     } else {
       structured_raw_configuration
     }
@@ -67,6 +70,7 @@ fn raw_save_fixture(
           foreign_decoder_profile,
           configuration,
           measured,
+          registered,
         )
       }),
     )
@@ -120,7 +124,7 @@ fn raw_save_fixture(
     scope,
     raw_registration_policy(active, prepared, response_profile=profile),
     profile,
-    async_response_installation(),
+    structured_raw_fixture_installation(registered),
     None,
     current.val,
     now.val,

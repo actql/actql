@@ -500,9 +500,9 @@ fn NativeClientMockModelWork::prepare_http_entry_in_original_read(
       work
       .raw_registration(self, scope, dispatch, account, at)
       .bind(registration => {
-        if work.installation.cooperative is Some((port, configuration)) {
+        if work.installation.cooperative is Some(transport) {
           return prepare_cooperative_model_http_call(
-              plan, registration, port, configuration,
+              plan, registration, transport,
             )
             .map_err(issue => Transport(issue))
             .map(call => {

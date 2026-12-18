@@ -401,16 +401,29 @@ fn take_prepared_model_http_chat_dispatch_entry(
   original : PreparedModelHttpChatRequest,
   raw : @publication_host.ClientModelRawCaptureRegistration,
 ) -> Result[ModelCallEntry, ModelPhysicalDispatchReadIssue] {
-  if call.has_issued_http_start() {
-    return Err(Dispatch(CallEntryRefused))
-  }
-  let capability = original.provider.capability
-  let request = original.request
   guard call.original_binding is Some(binding) &&
     binding.plan.invocation
     is (AsynchronousHttpChat(prepared, _)
     | AsynchronousMeasuredHttpChat(prepared, _)) &&
-    physical_equal(prepared, original) &&
+    physical_equal(prepared, original) else {
+    return Err(Dispatch(CallEntryRefused))
+  }
+  take_model_http_dispatch_entry(
+    call,
+    original.request,
+    original.provider.capability,
+    raw,
+  )
+}
+
+///|
+fn take_model_http_dispatch_entry(
+  call : ModelPhysicalCall,
+  request : ModelRequest,
+  capability : StructuredModelCapability,
+  raw : @publication_host.ClientModelRawCaptureRegistration,
+) -> Result[ModelCallEntry, ModelPhysicalDispatchReadIssue] {
+  guard !call.has_issued_http_start() &&
     model_physical_call_dispatch_entry(call, request, capability.profile, raw)
     is Some(entry) &&
     entry.prepared.scope is Some(scope) &&

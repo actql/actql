@@ -430,9 +430,15 @@ pub fn[Providers, Issue] prepare_native_saved_model_work(
 }
 
 ///|
+pub enum NativeSavedModelProvider {
+  SavedPortableModel(NativeModelHttpExecution)
+  SavedRegisteredModel(NativeModelHttpInstallation)
+}
+
+///|
 pub type NativeOriginalModelHttpRecoveryPlan = NativeSavedModelWorkPreparation[
   (
-    Array[NativeModelHttpExecution],
+    Array[NativeSavedModelProvider],
     FixedArray[@host.ClientModelProviderSelection],
   ),
 ]
@@ -464,6 +470,7 @@ pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_orig
   ],
   transport_issue : (NativeClientModelHttpIssue) -> Issue,
   preparation_issue : (NativeSavedModelWorkIssue) -> Issue,
+  registered~ : (NativeLocalPackagedRuntime, NativeRegisteredSdkModelRecovery)? = None,
 ) -> Result[
   NativeOriginalModelResumeSelection[NativeOriginalModelHttpRecovery],
   Issue,
@@ -480,6 +487,7 @@ pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_orig
           configured,
           graphs,
           @host.client_local_model_task_limits(),
+          registered~,
         )
         .map_err(transport_issue)
       },
@@ -510,17 +518,21 @@ pub fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_
   clock : () -> String,
   cooperative~ : NativeModelCooperativeHttp? = None,
 ) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue] {
-  guard plan.providers.0 is [execution] else { return Err(ForeignOriginal) }
-  self
-  .admit_saved_model_http_installation_in_original_read(
-    runtime,
-    execution,
-    plan.graph.occurrence,
-    @host.client_local_model_task_limits().bodies,
-    cooperative~,
-  )
-  .map_err(issue => Transport(issue))
-  .bind(installation => {
+  guard plan.providers.0 is [selected] else { return Err(ForeignOriginal) }
+  let installed = match selected {
+    SavedPortableModel(execution) =>
+      self
+      .admit_saved_model_http_installation_in_original_read(
+        runtime,
+        execution,
+        plan.graph.occurrence,
+        @host.client_local_model_task_limits().bodies,
+        cooperative~,
+      )
+      .map_err(issue => NativeClientMockModelIssue::Transport(issue))
+    SavedRegisteredModel(installation) => Ok(installation)
+  }
+  installed.bind(installation => {
     prepare_native_client_resumed_model_http_work(
       claim,
       operation,
@@ -803,13 +815,22 @@ pub fn NativeLocalJournalCapture::prepare_model_http_recovery_originals_in_origi
   settings : ArrayView[LocalModelHttpInstallationSettings],
   graphs : Array[@host.ClientInferPlanGraph],
   limits : @environment.ModelTaskLimits,
+  registered~ : (NativeLocalPackagedRuntime, NativeRegisteredSdkModelRecovery)? = None,
 ) -> Result[
   (
-    Array[NativeModelHttpExecution],
+    Array[NativeSavedModelProvider],
     FixedArray[@host.ClientModelProviderSelection],
   ),
   NativeClientModelHttpIssue,
 ] {
+  if registered is Some((runtime, saved)) {
+    return self.prepare_registered_sdk_recovery_provider(
+      runtime,
+      saved,
+      graphs,
+      limits.bodies,
+    )
+  }
   guard !settings.is_empty() && !graphs.is_empty() else {
     return Err(ForeignOriginal)
   }
@@ -869,7 +890,7 @@ pub fn NativeLocalJournalCapture::prepare_model_http_recovery_originals_in_origi
           let binding = require_native_model_provider_original(
             execution.resume_provider_original(self, graph),
           )
-          (execution, binding)
+          (SavedPortableModel(execution), binding)
         }),
       )
     } catch {

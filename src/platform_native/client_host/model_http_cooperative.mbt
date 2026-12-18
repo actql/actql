@@ -27,11 +27,27 @@ priv enum NativeModelCooperativeIo {
 }
 
 ///|
+priv enum NativeModelCooperativeCallTransport {
+  PortableCall(
+    @model.PreparedModelHttpChatRequest,
+    @filesystem.PrivateFileProjection,
+    NativeModelCooperativeHttp,
+  )
+  RegisteredCall(NativeRegisteredSdkPrepared)
+}
+
+///|
+type NativeModelCooperativeInvoke = async (
+  NativeModelCooperativeHttpPolicy,
+  Bytes,
+  () -> Bool,
+) -> NativeModelCooperativeHttpObservation noraise
+
+///|
 priv struct NativeModelCooperativeCall {
   plan : NativeClientModelHttpPlan
   registration : @host.ClientModelRawCaptureRegistration
-  credential : @filesystem.PrivateFileProjection
-  port : NativeModelCooperativeHttp
+  transport : NativeModelCooperativeCallTransport
   mut call : @model.ModelPhysicalCall?
   mut entry : @model.ModelCallEntry?
   mut io : NativeModelCooperativeIo
@@ -45,15 +61,20 @@ priv struct NativeModelCooperativeCall {
 fn prepare_cooperative_model_http_call(
   plan : NativeClientModelHttpPlan,
   registration : @host.ClientModelRawCaptureRegistration,
-  port : NativeModelCooperativeHttp,
-  configuration : NativeModelHttpConfiguration,
+  transport : NativeModelCooperativeTransport,
 ) -> Result[NativeModelCooperativeCall, NativeClientModelHttpIssue] {
   let installation = plan.installation
   guard !plan.attempted else { return Err(ForeignOriginal) }
-  let credential = match
-    installation.capture.restore_cooperative_model_credential(configuration) {
-    Ok(projection) => projection
-    Err(issue) => return Err(issue)
+  let transport = match (transport, plan.original) {
+    (PortableCooperative(port, configuration), PortableRequest(original)) =>
+      match
+        installation.capture.restore_cooperative_model_credential(configuration) {
+        Ok(credential) => PortableCall(original, credential, port)
+        Err(issue) => return Err(issue)
+      }
+    (RegisteredCooperative(_), RegisteredRequest(original)) =>
+      RegisteredCall(original)
+    _ => return Err(ForeignOriginal)
   }
   let maximum = @environment.model_response_profile_limits(
     installation.response,
@@ -61,10 +82,11 @@ fn prepare_cooperative_model_http_call(
   guard installation.capture.original_resources is Some(resources) &&
     resources.read.physical_copy_buffer_extent(maximum) is Some(block) &&
     @execution.preparation_representation_cost({
-      // Keep the original Entry option and interruption flag through stop.
+      // The transport variant and shared dispatch, including the invoke
+      // closure and its paired handoff, coexist with the original Entry.
       // A partial receipt uses the same response body buffer as a full one.
-      record_headers: 15L,
-      reference_slots: 38L,
+      record_headers: 19L,
+      reference_slots: 48L,
       scalar_words: 17L,
       owned_utf16_units: 0L,
       owned_wire_bytes: maximum + 1L,
@@ -78,8 +100,7 @@ fn prepare_cooperative_model_http_call(
     let call : NativeModelCooperativeCall = {
       plan,
       registration,
-      credential,
-      port,
+      transport,
       call: None,
       entry: None,
       io: NotStarted,
@@ -115,7 +136,12 @@ fn NativeModelCooperativeCall::register(
         @model.PhysicalIoPending(original, outcome)
       }
     },
-    () => self.cancelled = true,
+    () => {
+      self.cancelled = true
+      if self.transport is RegisteredCall(physical) {
+        (physical.cancel)()
+      }
+    },
     _ => self.stopped(),
   )
   self.call = call
@@ -179,7 +205,7 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
   guard call.io is NotStarted && !call.cancelled && call.call is Some(original) else {
     return Err(model_issue(ForeignOriginal))
   }
-  let (physical, ca) = match
+  let ((physical, invoke), ca) = match
     self.with_scheduled_model_original_read(
       operation,
       () => {
@@ -187,15 +213,13 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
         .observe_model_step_in_original_read(physical=true)
         .bind(_ => {
           self.with_observed_step(_ => {
-            @model.prepare_model_original_http_use(
-              original,
-              call.plan.original,
-              call.registration,
-            ).map_err(cooperative_model_dispatch_issue)
+            call
+            .prepare_invoke(original)
+            .map_err(cooperative_model_dispatch_issue)
           })
         })
         .map_err(model_issue)
-        .map(physical => {
+        .map(exchange => {
           let ca = self.capture.read_model_http_ca_in_original_read(
             call.plan.installation.run_policy.ca_path,
             stop => call.io = StopPending(() => stop()),
@@ -208,7 +232,7 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
               cooperative_model_http_rejected(@model.ProviderError),
             )
           }
-          (physical, ca)
+          (exchange, ca)
         })
       },
       operation_issue,
@@ -220,14 +244,14 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
     Ok(value) => value
     Err(issue) => return Err(model_issue(Transport(issue)))
   }
-  guard self.waiting_cooperative_model_http_policy(operation, physical)
+  guard self.waiting_cooperative_model_dispatch_policy(operation, physical)
     is Some(policy) else {
     return Err(model_issue(ForeignOriginal))
   }
   call.io = Waiting
-  let observed = (call.port)(physical, call.credential, policy, ca, () => {
+  let observed = invoke(policy, ca, () => {
     !call.cancelled &&
-    self.authorize_waiting_cooperative_model_http(operation, physical)
+    self.authorize_waiting_cooperative_model_dispatch(operation, physical)
   })
   call.io = match observed.stop_pending {
     Some(stop) => StopPending(stop)
@@ -239,12 +263,13 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
   }
   let outcome = match observed.receipt {
     Some(receipt) =>
-      self.save_waiting_cooperative_model_http_receipt(
+      self.finish_waiting_cooperative_model_receipt(
         operation,
+        call,
+        original,
         physical,
         receipt,
         observed.transport_eof,
-        raw => call.raw = Some(raw),
         model_issue,
         operation_issue,
       )
@@ -259,6 +284,116 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
       !observed.transport_eof
     call.raw = None
   })
+}
+
+///|
+fn NativeModelCooperativeCall::prepare_invoke(
+  self : Self,
+  call : @model.ModelPhysicalCall,
+) -> Result[
+  (@model.ModelOriginalHttpDispatch, NativeModelCooperativeInvoke),
+  @model.ModelPhysicalDispatchReadIssue,
+] {
+  match self.transport {
+    PortableCall(original, credential, port) =>
+      @model.prepare_model_original_http_use(call, original, self.registration).map(physical => {
+          (
+            physical.dispatch(),
+            async fn(policy, ca, authorize) noraise {
+              port(physical, credential, policy, ca, authorize)
+            },
+          )
+        },
+      )
+    RegisteredCall(original) =>
+      @model.prepare_model_original_registered_sdk_dispatch(
+        call,
+        self.registration,
+      ).map(physical => {
+        (
+          physical,
+          async fn(policy, ca, authorize) noraise {
+            (original.invoke)(physical.use_cid, policy, ca, authorize)
+          },
+        )
+      })
+  }
+}
+
+///|
+async fn NativeClientMockModelWork::finish_waiting_cooperative_model_receipt(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  call : NativeModelCooperativeCall,
+  original : @model.ModelPhysicalCall,
+  physical : @model.ModelOriginalHttpDispatch,
+  receipt : @connector_io.Receipt,
+  transport_eof : Bool,
+  model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
+  operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
+) -> Result[@model.ModelPhysicalCallPoll, @local.LocalValuesExecutionIssue] noraise {
+  let retain = raw => call.raw = Some(raw)
+  let store = () => {
+    self.persist_cooperative_model_http_receipt_in_original_read(
+      physical, receipt, transport_eof, retain,
+    )
+  }
+  match call.transport {
+    PortableCall(_, _, _) =>
+      self.with_waiting_cooperative_model_http(
+        operation,
+        physical,
+        () => {
+          store().bind(raw => {
+            self.decode_cooperative_model_http_receipt_in_original_read(raw)
+          })
+        },
+        model_issue,
+        operation_issue,
+      )
+    RegisteredCall(sdk) => {
+      let saved = self.with_waiting_cooperative_model_http(
+        operation,
+        physical,
+        () => {
+          store().bind(raw => {
+            raw
+            .prepare_saved_model_decode(raw.bytes.length().to_int64())
+            .map(receipt => (receipt, raw.bytes))
+            .map_err(issue => Transport(issue))
+          })
+        },
+        model_issue,
+        operation_issue,
+      )
+      let (saved, bytes) = match saved {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      if !transport_eof {
+        return Ok(
+          @model.PhysicalUnknown({ input_tokens: None, output_tokens: None, }),
+        )
+      }
+      if @connector_io.http_status_succeeded(receipt.response.status) {
+        let transport = call.io
+        call.io = Waiting
+        (sdk.confirm_saved)(saved, bytes)
+        call.io = transport
+      }
+      self.with_waiting_cooperative_model_http(
+        operation,
+        physical,
+        () => {
+          @model.model_physical_saved_structured_response(
+            original, saved, bytes,
+          ).map_err(issue => Capture(issue))
+        },
+        model_issue,
+        operation_issue,
+      )
+    }
+  }
 }
 
 ///|

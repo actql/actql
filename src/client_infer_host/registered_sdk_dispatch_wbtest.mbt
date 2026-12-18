@@ -1,0 +1,166 @@
+///|
+test "the registered SDK uses the original Entry and same saved response once" {
+  let active = raw_save_fixture(registered=true)
+  let foreign = raw_save_fixture(registered=true)
+  let physical = @model.prepare_model_original_registered_sdk_dispatch(
+    active.call,
+    active.registration,
+  ).unwrap()
+  assert_true(
+    @model.prepare_model_original_registered_sdk_dispatch(
+      active.call,
+      active.registration,
+    )
+    is Err(@model.Dispatch(@model.CallEntryRefused)),
+  )
+  assert_true(
+    @model.prepare_model_original_registered_sdk_dispatch(
+      foreign.call,
+      active.registration,
+    )
+    is Err(@model.Dispatch(@model.CallEntryRefused)),
+  )
+  let bytes = @utf8.encode(structured_raw_wire)
+  let response : @io.Response = {
+    accepted: true,
+    status: 200,
+    headers: [],
+    body: bytes,
+  }
+  let receipt : @io.Receipt = { use_cid: physical.use_cid, response, }
+  assert_true(
+    physical.observe_raw_receipt(receipt, active.now.val, @sha.digest)
+    is Err(@model.ForeignCall),
+  )
+  physical.authorize_invoke().unwrap()
+  assert_true(
+    physical.authorize_invoke() is Err(@model.Dispatch(@model.CallEntryRefused)),
+  )
+  assert_true(
+    physical.observe_raw_receipt(
+      { ..receipt, use_cid: "sha256:" + "f".repeat(64), },
+      active.now.val,
+      @sha.digest,
+    )
+    is Err(@model.ForeignCall),
+  )
+  let (original, raw) = physical
+    .observe_raw_receipt(receipt, active.now.val, @sha.digest)
+    .unwrap()
+  assert_true(
+    physical.observe_raw_receipt(receipt, active.now.val, @sha.digest)
+    is Err(@model.ForeignCall),
+  )
+  let saved = @model.acknowledge_saved_model_raw_capture(raw).unwrap()
+  assert_true(
+    @model.model_physical_saved_structured_response(foreign.call, saved, bytes)
+    is Err(@model.RequestIdentity),
+  )
+  active.response.val = @model.model_physical_saved_structured_response(
+    original, saved, bytes,
+  ).unwrap()
+  active.ready.val = true
+  guard fixture_finish(active.active, initial_work=active.work)
+    is Settling(0, work~) else {
+    abort("the confirmed original must reach settlement")
+  }
+  let original_raw = @model.model_call_settlement_success_raw(
+    call_settlement(active.active).unwrap(),
+  )
+  assert_true(
+    original_raw is Some(value) &&
+    physical_equal(value, @model.model_raw_capture_save_binding(raw)),
+  )
+  assert_eq(
+    @model.model_execution_quantity_usage(active.active.model.unwrap()).consumed.tokens,
+    3L,
+  )
+  let settlement = call_settlement(active.active).unwrap()
+  assert_true(@model.acknowledge_model_call_settlement(settlement))
+  assert_true(
+    fixture_finish(active.active, initial_work=work) is Complete(_, ..),
+  )
+  assert_true(cleanup(active.active).unwrap())
+  assert_eq(active.calls.val, 1)
+  assert_true(cancel(foreign.active))
+  retire_registered_fixture(foreign)
+}
+
+///|
+test "the registered SDK refuses a stopped or denied Entry and does not reopen a lost response" {
+  let denied = raw_save_fixture(registered=true)
+  let check = @model.prepare_model_original_registered_sdk_dispatch(
+    denied.call,
+    denied.registration,
+  ).unwrap()
+  let invoked = Ref(0)
+  let gate = (physical : @model.ModelOriginalHttpDispatch, allowed : Bool) => {
+    physical
+    .authorize_invoke(final_gate=() => allowed)
+    .map(_ => invoked.val += 1)
+  }
+  assert_true(
+    gate(check, false) is Err(@model.Dispatch(@model.CallEntryRefused)),
+  )
+  assert_true(
+    gate(check, true) is Err(@model.Dispatch(@model.CallEntryRefused)),
+  )
+  assert_true(check.observe_missing_response(true) is Err(@model.ForeignCall))
+  assert_true(cancel(denied.active))
+  retire_registered_fixture(denied)
+
+  let stopped = raw_save_fixture(registered=true)
+  let check = @model.prepare_model_original_registered_sdk_dispatch(
+    stopped.call,
+    stopped.registration,
+  ).unwrap()
+  assert_true(cancel(stopped.active))
+  assert_true(
+    gate(check, true) is Err(@model.Dispatch(@model.CallEntryRefused)),
+  )
+  retire_registered_fixture(stopped)
+  assert_eq(invoked.val, 0)
+
+  let stopped_confirmed = Ref(false)
+  let lost = raw_save_fixture(registered=true, release=stopped_confirmed)
+  let check = @model.prepare_model_original_registered_sdk_dispatch(
+    lost.call,
+    lost.registration,
+  ).unwrap()
+  gate(check, true).unwrap()
+  assert_true(check.observe_missing_response(false) is Err(@model.ForeignCall))
+  lost.response.val = check.observe_missing_response(true).unwrap()
+  assert_true(lost.response.val is @model.PhysicalUnknown(_))
+  lost.ready.val = true
+  assert_true(check.observe_missing_response(true) is Err(@model.ForeignCall))
+  assert_true(
+    @model.prepare_model_original_registered_sdk_dispatch(
+      lost.call,
+      lost.registration,
+    )
+    is Err(@model.Dispatch(@model.CallEntryRefused)),
+  )
+  assert_true(
+    gate(check, true) is Err(@model.Dispatch(@model.CallEntryRefused)),
+  )
+  assert_eq(invoked.val, 1)
+  assert_true(
+    fixture_finish(lost.active, initial_work=lost.work)
+    is Failed(Model(@model.UnknownCalls), ..),
+  )
+  assert_true(!cleanup(lost.active).unwrap())
+  stopped_confirmed.val = true
+  assert_true(cleanup(lost.active).unwrap())
+  assert_eq(lost.calls.val, 1)
+}
+
+///|
+fn retire_registered_fixture(value : RawSaveFixture) -> Unit raise {
+  value.ready.val = true
+  assert_true(
+    fixture_finish(value.active, initial_work=value.work)
+    is Failed(Model(@model.UnknownCalls), ..),
+  )
+  assert_true(cleanup(value.active).unwrap())
+  assert_eq(value.calls.val, 1)
+}

@@ -435,10 +435,10 @@ pub(all) struct NativeModelCooperativeHttpPolicy {
 }
 
 ///|
-pub fn NativeClientMockModelWork::waiting_cooperative_model_http_policy(
+fn NativeClientMockModelWork::waiting_cooperative_model_dispatch_policy(
   self : Self,
   operation : NativeLocalStoreOperation,
-  physical : @model.ModelOriginalHttpUse,
+  physical : @model.ModelOriginalHttpDispatch,
 ) -> NativeModelCooperativeHttpPolicy? {
   guard self.waiting_on_original_model_store(operation) &&
     self.entry_recorded &&
@@ -457,10 +457,10 @@ pub fn NativeClientMockModelWork::waiting_cooperative_model_http_policy(
 ///|
 /// Authorize the existing environment transport from the same Work's Read.
 /// The physical port calls this after preparation and before invoking HTTP.
-pub fn NativeClientMockModelWork::authorize_waiting_cooperative_model_http(
+fn NativeClientMockModelWork::authorize_waiting_cooperative_model_dispatch(
   self : Self,
   operation : NativeLocalStoreOperation,
-  physical : @model.ModelOriginalHttpUse,
+  physical : @model.ModelOriginalHttpDispatch,
 ) -> Bool {
   self.with_waiting_cooperative_model_http(
     operation,
@@ -510,36 +510,10 @@ fn cooperative_model_dispatch_issue(
 }
 
 ///|
-/// A complete response uses the same funded Raw Store child and current Run
-/// as the Native receiver. This does not acknowledge physical stop separately.
-pub fn[Issue] NativeClientMockModelWork::save_waiting_cooperative_model_http_receipt(
-  self : Self,
-  operation : NativeLocalStoreOperation,
-  physical : @model.ModelOriginalHttpUse,
-  receipt : @connector_io.Receipt,
-  transport_eof : Bool,
-  retain : (NativeClientModelRawCapture) -> Unit,
-  map_issue : (NativeClientMockModelIssue) -> Issue,
-  map_operation : (NativeLocalStoreOperationIssue) -> Issue,
-) -> Result[@model.ModelPhysicalCallPoll, Issue] {
-  self.with_waiting_cooperative_model_http(
-    operation,
-    physical,
-    () => {
-      self.save_cooperative_model_http_receipt_in_original_read(
-        physical, receipt, transport_eof, retain,
-      )
-    },
-    map_issue,
-    map_operation,
-  )
-}
-
-///|
 fn[T, Issue] NativeClientMockModelWork::with_waiting_cooperative_model_http(
   self : Self,
   operation : NativeLocalStoreOperation,
-  physical : @model.ModelOriginalHttpUse,
+  physical : @model.ModelOriginalHttpDispatch,
   step : () -> Result[T, NativeClientMockModelIssue],
   map_issue : (NativeClientMockModelIssue) -> Issue,
   map_operation : (NativeLocalStoreOperationIssue) -> Issue,
