@@ -42,7 +42,7 @@ fn NativeLocalJournalCapture::prepare_unpublished_terminal_state_construction(
   let block = @sqlite.publication_construction_block_bound(
     max_nodes, max_nodes, max_wire,
   )
-  if block < 1L {
+  if !@resources.valid_working_placement(block) {
     return Err(ConfigurationLimit)
   }
   self
