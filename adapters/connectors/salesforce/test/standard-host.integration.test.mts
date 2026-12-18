@@ -2305,9 +2305,9 @@ test('installed Salesforce Read has only the neutral capture owner', async t => 
     assert.equal(setup.queries().length, 2);
     assert.equal(typeof await first.issueSourceEvidence({authorityScopeCid: cid('a'),
       effectiveDataPolicyCid: (first.checkedSource as CheckedSource).sourceDataPolicyCid}), 'string');
-    assert.notEqual(first.capture.originalRowCapture!(), second.capture.originalRowCapture!());
+    assert.notEqual(first.capture.originalCapture!(), second.capture.originalCapture!());
     const foreign = commonMoon.clientProgramIdentifyRowCaptureSourceRelation(
-      first.capture.source(), second.capture.originalRowCapture!());
+      first.capture.source(), second.capture.originalCapture!());
     assert.equal(foreign.$tag, 0);
     first.close();
     assert.throws(() => first.capture.source());

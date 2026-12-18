@@ -43,7 +43,7 @@ type CompletionLimits = Readonly<{
 }>;
 type CompletionEvidence = Readonly<{input: unknown; derivation: unknown; generation: unknown}>;
 type CapturedSource = Readonly<{
-  capture?: Readonly<{source(): unknown; originalRowCapture?(): unknown; originalWholeInput?(): unknown}>;
+  capture?: Readonly<{source(): unknown; originalCapture?(): unknown}>;
   inputKind?: string; identity?: unknown; logicalInput?: unknown; wholeCapacity?: unknown; requirement?: unknown;
 }>;
 type CaptureObservation = Readonly<{
@@ -265,8 +265,7 @@ export function createContentPublicationControls(
       const component = serializationPlanTokens.get(graph as object);
       if (component === undefined || sources.length < 1 || sources.length > 2 ||
           sources.some(({captured}) => captured.identity === undefined || captured.logicalInput === undefined ||
-            typeof (captured.inputKind === 'whole-input' ? captured.capture?.originalWholeInput
-              : captured.capture?.originalRowCapture) !== 'function')) {
+            typeof captured.capture?.originalCapture !== 'function')) {
         throw new TypeError('Invalid Content Source captures');
       }
       if (sources.length === 1 && sources[0].captured.inputKind !== 'whole-input' && sources[0].captured.requirement !== undefined) {
@@ -274,14 +273,14 @@ export function createContentPublicationControls(
         if (typeof bind !== 'function') throw new TypeError('Unavailable Query Content Source capture');
         const {captured, sourceEvidenceWire} = sources[0];
         return compiledRunResult(Reflect.apply(bind, moon, [run, checkedProgram, selected, component,
-          captured.capture!.originalRowCapture!(), captured.identity, captured.logicalInput, sourceEvidenceWire,
+          captured.capture!.originalCapture!(), captured.identity, captured.logicalInput, sourceEvidenceWire,
           authorityScopeCid, startedAt, completedAt]), 'RunHostContentCaptureRejected');
       }
       const bind = moon.clientProgramAdmitManagedSerializationWholeCapturedInputs;
       if (typeof bind !== 'function' || sources.some(({captured}) => captured.inputKind !== 'whole-input')) {
         throw new TypeError('Invalid Whole Content Source captures');
       }
-      const captures = sources.map(({captured}) => captured.capture!.originalWholeInput!());
+      const captures = sources.map(({captured}) => captured.capture!.originalCapture!());
       return compiledRunResult(Reflect.apply(bind, moon, [run, checkedProgram, selected, component, captures,
         sources.map(({captured}) => captured.identity), sources.map(({captured}) => captured.logicalInput),
         sources.map(({sourceEvidenceWire}) => sourceEvidenceWire), authorityScopeCid, startedAt, completedAt]),

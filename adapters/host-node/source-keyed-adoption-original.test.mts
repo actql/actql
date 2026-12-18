@@ -168,10 +168,9 @@ function capturedInputFixture() {
         parent, prepared, request, actual, runDefinition, graph, keyed, captures as Capture, limits)};
 }
 
-test('Whole keyed capture ingress borrows its same RowSourceCapture without querying a Query original', () => {
+test('Whole keyed capture ingress borrows the same RowSourceCapture without converting it to a supplied input', () => {
   const f = capturedInputFixture(); let reads = 0;
-  const capture = {originalWholeInput() {assert.strictEqual(this, capture); reads++; return f.original;},
-    get originalRowCapture() {return assert.fail('Whole input has no Query capture');},
+  const capture = {originalCapture() {assert.strictEqual(this, capture); reads++; return f.original;},
     originalCapturedInput() {assert.fail('A supplied read cannot replace the original RowSourceCapture');}};
   assert.strictEqual(f.invoke([{inputKind: 'whole-input', capture}]), f.read);
   assert.equal(reads, 1); assert.deepEqual(f.calls, ['start']);
@@ -181,14 +180,14 @@ test('Whole keyed capture ingress refuses missing original methods and foreign c
   const f = capturedInputFixture();
   assert.throws(() => f.invoke([{inputKind: 'whole-input', capture: {}}]), TypeError);
   assert.throws(() => f.invoke([{inputKind: 'whole-input', capture: {
-    originalWholeInput() {assert.fail('Foreign compilation cannot borrow the capture');}}}], {...f.compiled}), TypeError);
+    originalCapture() {assert.fail('Foreign compilation cannot borrow the capture');}}}], {...f.compiled}), TypeError);
   assert.deepEqual(f.calls, []);
 });
 
-test('Query keyed capture ingress retains its same original without a Whole substitution', () => {
+test('Query keyed capture ingress borrows the same RowSourceCapture', () => {
   const f = capturedInputFixture(); let reads = 0;
-  const capture = {originalRowCapture() {assert.strictEqual(this, capture); reads++; return f.original;},
-    get originalWholeInput() {return assert.fail('A Query input has no Whole capture');}};
+  const capture = {originalCapture() {assert.strictEqual(this, capture); reads++; return f.original;},
+    originalCapturedInput() {assert.fail('A supplied read cannot replace the original RowSourceCapture');}};
   assert.strictEqual(f.invoke([{capture}]), f.read);
   assert.equal(reads, 1); assert.deepEqual(f.calls, ['start']);
 });

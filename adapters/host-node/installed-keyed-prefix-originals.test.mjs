@@ -25,7 +25,7 @@ function fixture(whole=false){
   const captures=originals.map(original=>{
     const capture=whole
       ? {originalCapturedInput(){assert.equal(this,capture);borrows++;return original;}}
-      : {originalRowCapture(){assert.equal(this,capture);borrows++;return original;}};
+      : {originalCapture(){assert.equal(this,capture);borrows++;return original;}};
     return {...(whole ? {inputKind:'whole-input'} : {}),capture};
   });
   const compiledRunTokens=new WeakMap([[compiled,nativeCompiled]]);
@@ -62,7 +62,7 @@ test('installed keyed prefix facade refuses copied compilation and foreign Defin
 
 test('installed keyed prefix facade preserves original undefined capture refusal and typed native refusal without another call',()=>{
   const f=fixture();
-  f.captures[0].capture.originalRowCapture=()=>{throw undefined;};
+  f.captures[0].capture.originalCapture=()=>{throw undefined;};
   let failed=false;
   try{f.start(f.run,f.compiled,f.definition,f.graph,f.scope,f.keyed,f.captures);}
   catch(cause){failed=true;assert.equal(cause,undefined);}

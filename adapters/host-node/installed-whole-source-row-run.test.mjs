@@ -100,10 +100,10 @@ test('whole input consumes the same Run/reader/evidence originals without Query 
   assert.equal(result.inputKind, 'whole-input');
   assert.strictEqual(result.wholeCapacity, capacity);
   assert.equal(Object.hasOwn(result, 'requirement'), false);
-  assert.equal(result.capture.originalWholeInput(), capture);
+  assert.equal(result.capture.originalCapture(), capture);
   assert.strictEqual(result.capture.originalCapturedInput(), originalInput);
   const copied = {...result.capture};
-  assert.throws(() => copied.originalWholeInput(), {code: 'ForeignInstalledSourceCapture'});
+  assert.throws(() => copied.originalCapture(), {code: 'ForeignInstalledSourceCapture'});
   assert.throws(() => copied.originalCapturedInput(), {code: 'ForeignInstalledSourceCapture'});
   result.capture.retainTask(dag, 0);
   await result.prepareSourceEvidenceOriginal({authorityScopeCid: 'scope', effectiveDataPolicyCid: 'policy'});
@@ -114,7 +114,7 @@ test('whole input consumes the same Run/reader/evidence originals without Query 
   stopped = true;
   assert.equal(await session.cleanup(), true);
   assert.equal(retired, true);
-  assert.throws(() => result.capture.originalWholeInput(), {code: 'ForeignInstalledSourceCapture'});
+  assert.throws(() => result.capture.originalCapture(), {code: 'ForeignInstalledSourceCapture'});
   assert.throws(() => result.capture.originalCapturedInput(), {code: 'ForeignInstalledSourceCapture'});
   assert.equal(calls.filter(value => value === 'start').length, 1);
   assert.equal(calls.filter(value => value === 'read').length, 1);
