@@ -182,11 +182,21 @@ pub struct ClientModelResumeLease {
   claim : @checkpoint.ResumeClaim
   intent_id : String
   lease_expires_ms : Int64
+  priv run_revision : Int64
   priv checkpoint_cid : String
   priv scope_cid : String
   priv resolution_cid : String
   priv verified_resolution_cid : String
   priv grant_expires_ms : Int64
+}
+
+///|
+/// The Run row advances across Checkpoints, while claim generations are local
+/// to each Checkpoint. Attempt one remains the original first start.
+pub fn ClientModelResumeLease::execution_attempt(self : Self) -> Int32? {
+  let revision = self.run_revision
+  guard revision >= 1L && revision < 2147483647L else { return None }
+  Some(1 + revision.to_int())
 }
 
 ///|
@@ -879,6 +889,7 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
           claim,
           intent_id,
           lease_expires_ms,
+          run_revision: row.revision + 1L,
           checkpoint_cid: checkpoint.artifact.checkpoint_cid,
           scope_cid: checkpoint.artifact.checkpoint.required_artifact_cid,
           resolution_cid: approval.resolution_cid,

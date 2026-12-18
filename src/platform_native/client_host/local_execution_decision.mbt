@@ -13,9 +13,10 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
   let attempt = match resumption {
     None => 1
     Some(start) => {
-      let generation = start.claim.lease.claim.generation
-      guard generation >= 1L && generation < 2147483647L else { return false }
-      1 + generation.to_int()
+      guard start.claim.lease.execution_attempt() is Some(attempt) else {
+        return false
+      }
+      attempt
     }
   }
   let original_steps : Ref[Array[Array[@host.ClientAttemptOriginalStep]]?] = Ref(

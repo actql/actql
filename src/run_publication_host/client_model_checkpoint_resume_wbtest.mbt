@@ -152,6 +152,7 @@ test "a renewed Model claim crosses its original sixty-second lease without exte
     claim,
     intent_id: "sha256:" + "6".repeat(64),
     lease_expires_ms: start + 60000L,
+    run_revision: 5L,
     checkpoint_cid: artifact.checkpoint_cid,
     scope_cid: artifact.checkpoint.required_artifact_cid,
     resolution_cid: approval.resolution_cid,
@@ -223,6 +224,9 @@ test "a renewed Model claim crosses its original sixty-second lease without exte
   let renewed = original
     .renew_resume(lease, start + 20000L, 60000L, fund)
     .unwrap()
+  assert_eq(lease.execution_attempt(), Some(6))
+  let later_checkpoint = { ..lease, run_revision: 10L, }
+  assert_eq(later_checkpoint.execution_attempt(), Some(11))
   let renew_guard = renewed.guards[0].row
   assert_eq(
     (renew_guard.key, renew_guard.revision, renew_guard.body),

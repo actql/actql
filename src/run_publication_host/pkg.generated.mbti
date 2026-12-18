@@ -7829,6 +7829,7 @@ pub struct ClientModelResumeLease {
 }
 pub fn ClientModelResumeLease::authorize_observed_model_resume(Self, ClientCheckpointJournalRecord, @checkpoint_runtime.ModelInvocationGrant, @execution_authorization.AdmittedAccountConfiguration, String) -> Result[@execution_authorization.RuntimeAction, ClientEffectResolutionOriginalIssue]
 pub fn ClientModelResumeLease::entry_identity_admission(Self, ClientRunJournalEncoding, String, Int64) -> (String, String, @run_publication.ModelJournalEntryAdmissionIdentity)?
+pub fn ClientModelResumeLease::execution_attempt(Self) -> Int32?
 pub fn ClientModelResumeLease::identifies(Self, @checkpoint_runtime.ResumeClaim, String, String, String) -> Bool
 pub fn ClientModelResumeLease::observes_saved_model_response(Self, ClientCheckpointJournalRecord, @checkpoint_runtime.ModelInvocationGrant, String) -> Bool
 pub fn ClientModelResumeLease::permits_entry(Self, ClientRunJournalEncoding, String, Int64) -> Bool
