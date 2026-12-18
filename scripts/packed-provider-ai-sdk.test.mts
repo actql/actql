@@ -100,13 +100,14 @@ test('entered Model cancellation retains the first failure while its other opera
 function httpFailureObservation(status: number, pid: number, sends: number) {
   const cid = (digit: string) => 'sha256:' + digit.repeat(64);
   const evidence = Object.fromEntries(['model_attempt_accounting', 'model_attempt_outcome',
-    'model_call_attempt', 'model_capture_bundle', 'model_dispatch_authority', 'model_slot_capture']
+    'model_call_attempt', 'model_capture_bundle', 'model_dispatch_authority', 'model_raw_response', 'model_slot_capture']
     .map((role, index) => [role, {cid: cid(String(index)), holdingCid: cid('a')}]));
   return {pid, httpStatus: status, terminalFailure: status === 429 ? 'rate_limit' : 'provider_error',
     originalRunDefinitionCid: cid('b'), originalModelStarts: sends, completedHttpFailures: sends,
     failureCredentialReads: sends, failureJournal: {
       state: 'SavedFailure', settled: true, settledAt: '2026-10-17T00:00:00.000Z',
       scopeCid: cid('c'), slotCid: cid('d'), attemptCid: cid('e'), providerBindingCid: cid('f'), evidence,
+      raw: {cid: evidence.model_raw_response.cid, contentCid: cid('b'), byteCount: 12, httpStatus: status, transportEof: true},
     }};
 }
 
@@ -954,6 +955,9 @@ test('registered HTTP failures preserve the selected status and settled original
     checkCold(cold);
     for (const altered of [{failureCredentialReads: 1}, {httpStatus: 400}, {originalUnknown: true},
       {failureJournal: {...cold.failureJournal, settled: false}},
+      {failureJournal: {...cold.failureJournal, settledAt: undefined}},
+      {failureJournal: {...cold.failureJournal, raw: {...cold.failureJournal.raw, transportEof: false}}},
+      {failureJournal: {...cold.failureJournal, raw: {...cold.failureJournal.raw, cid: 'foreign'}}},
       {failureJournal: {...cold.failureJournal, evidence: {}}}]) {
       assert.throws(() => checkCold({...cold, ...altered}), {code: 'ERR_ASSERTION'});
     }

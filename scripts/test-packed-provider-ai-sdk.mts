@@ -486,13 +486,18 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       state: string; settled: boolean; settledAt: string; scopeCid: string; slotCid: string;
       attemptCid: string; providerBindingCid: string;
       evidence: Record<string, {cid: string; holdingCid: string}>;
+      raw: {cid: string; contentCid: string; byteCount: number; httpStatus: number; transportEof: boolean};
     };
     assert.equal(journal.state, 'SavedFailure');
     assert.equal(journal.settled, true);
     assert(Number.isFinite(Date.parse(journal.settledAt)));
     for (const id of [journal.scopeCid, journal.slotCid, journal.attemptCid, journal.providerBindingCid]) assert.match(id, cid);
     assert.deepEqual(Object.keys(journal.evidence).sort(), ['model_attempt_accounting', 'model_attempt_outcome',
-      'model_call_attempt', 'model_capture_bundle', 'model_dispatch_authority', 'model_slot_capture']);
+      'model_call_attempt', 'model_capture_bundle', 'model_dispatch_authority', 'model_raw_response', 'model_slot_capture']);
+    assert.deepEqual([journal.raw.httpStatus, journal.raw.transportEof, journal.raw.cid],
+      [status, true, journal.evidence.model_raw_response.cid]);
+    assert.match(journal.raw.contentCid, cid);
+    assert(Number.isSafeInteger(journal.raw.byteCount) && journal.raw.byteCount > 0);
     for (const evidence of Object.values(journal.evidence)) {
       assert.match(evidence.cid, cid);
       assert.match(evidence.holdingCid, cid);
@@ -719,7 +724,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
       const adoptedDirect = isAdoptedDirectModelCase(id);
       const adoptedRegistered = id === 'warm' || registeredProviderCases.includes(id) || externalCases.includes(id) ||
         id === registeredCheckpointCase || registeredCredentialRefusals.includes(id) || registeredStartupRefusals.includes(id) ||
-        Object.hasOwn(registeredTerminalFailures, id);
+        Object.hasOwn(registeredTerminalFailures, id) || Object.hasOwn(registeredHttpFailures, id);
       const fixtureName = adoptedDirect ? 'adopted-direct-model.fixture.mjs'
         : checkpoint ? 'registered-model-checkpoint.fixture.mjs' : 'normal-openai-installed.fixture.mjs';
       await copyFile(join(repository, 'scripts/fixtures', fixtureName), join(prepared.consumer, 'fixture.mjs'));

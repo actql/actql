@@ -160,6 +160,10 @@ const selectedSafetyFinish = selection.safetyFinish;
 const httpStatus = selection.httpStatus;
 assert([200, 401, 429, 503].includes(httpStatus));
 const httpFailure = httpStatus === 200 ? undefined : httpStatus === 429 ? 'rate_limit' : 'provider_error';
+const registeredHttpFailure = httpFailure === undefined || directHttp ? undefined : {
+  status: httpStatus, responseBody: httpStatus === 429 ? '{"error":{"code":"rate_limit"}}'
+    : '{"error":{"message":"authored provider refusal","type":"fixture_error","code":"fixture_error"}}',
+};
 const outcomeFailure = failedAnswer ?? httpFailure;
 assert([undefined, 'truncated', 'refusal', 'safety_rejected', 'schema_invalid'].includes(failedAnswer));
 assert(selectedAnswerFault === undefined ||
@@ -231,7 +235,7 @@ if (adoptedRegistered) {
   assert(sourceSha);
   assert(['registered-project', 'registered-anthropic', 'registered-google', 'registered-mixed', 'registered-mistral',
     'registered-openai-responses', 'registered-external', 'registered-external-double', 'cold'].includes(phase) ||
-    failedAnswer !== undefined || credentialMismatch || startupRefusal || warmCampaign);
+    failedAnswer !== undefined || credentialMismatch || startupRefusal || warmCampaign || registeredHttpFailure !== undefined);
 }
 const deniedAlias = 'fixture-unsupported';
 const {credentialReference} = selectedRoute;
@@ -493,8 +497,7 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
       response.end(directProviderRefusalBody);
       return;
     }
-    response.end(httpFailure === 'rate_limit' ? '{"error":{"code":"rate_limit"}}'
-      : '{"error":{"message":"authored provider refusal","type":"fixture_error","code":"fixture_error"}}');
+    response.end(registeredHttpFailure!.responseBody);
     return;
   }
   if (timeoutMode === 'body') {response.write('{'); return;} // Partial original, no EOF.
@@ -955,21 +958,12 @@ let externalCredentialReads = 0, trackedCredentialReads = 0, duplicateObservatio
 let cancellation, unknownControl;
 let deniedRef, capabilityIssue, changedIssue, changedReason, historicalSavedAfterChange;
 let missingBinding, savedAdmissionBefore, savedEgressChecks;
-function readSelectedModelJournal(ref: RunRef, expected: 'saved' | 'refused' | 'unknown' | 'failed') {
-  if (expected === 'unknown' || expected === 'failed') {
-    const {journal: {scopeCid, slotCid, attemptCid, state}, providerBindingCid, settledAt, settlementEvidence, stoppedEvidence}
-      = readCombinedModelJournal(ref, expected === 'unknown' ? 'EnteredUnknown' : 'SavedFailure', expected === 'unknown');
+function readSelectedModelJournal(ref: RunRef, expected: 'saved' | 'refused' | 'unknown') {
+  if (expected === 'unknown') {
+    const {journal: {scopeCid, slotCid, attemptCid, state}, providerBindingCid, stoppedEvidence} =
+      readCombinedModelJournal(ref, 'EnteredUnknown', true);
     for (const cid of [scopeCid, slotCid, attemptCid, providerBindingCid]) assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
-    const identity = {scopeCid, slotCid, attemptCid, providerBindingCid, state};
-    if (expected === 'unknown') return {...identity, settled: false, evidence: stoppedEvidence};
-    assert(settlementEvidence);
-    assert.deepEqual(Object.keys(settlementEvidence).sort(), ['model_attempt_accounting', 'model_attempt_outcome',
-      'model_call_attempt', 'model_capture_bundle', 'model_dispatch_authority', 'model_slot_capture']);
-    for (const {cid, holdingCid} of Object.values(settlementEvidence)) {
-      assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
-      assert.match(holdingCid, /^sha256:[0-9a-f]{64}$/u);
-    }
-    return {...identity, settled: true, settledAt, evidence: settlementEvidence};
+    return {scopeCid, slotCid, attemptCid, providerBindingCid, state, settled: false, evidence: stoppedEvidence};
   }
   if (expected === 'refused') return readCombinedModelRefusal(ref);
   const {providerBindingCid, journal: {attemptCid}, entrySha256, settlementSha256}
@@ -1350,7 +1344,6 @@ if (interruption !== undefined) {
   assert.equal(usageAuthorizations, 0);
   assert.equal(usageCaptures, 0);
 }
-const failureJournal = httpFailure === undefined || directHttp ? undefined : readSelectedModelJournal(originalRef!, 'failed');
 if (httpFailure !== undefined && !directHttp) {
   assert.equal(trackedCredentialReads, fresh ? 1 : 0);
   assert.equal(completedHttpFailures, fresh ? 1 : 0);
@@ -1374,7 +1367,7 @@ const warmOriginals = adoptedRegistered && warmCampaign ? await Promise.all([0, 
   return {runDefinitionCid: ref.runDefinitionCid, evidence: entry};
 })) : undefined;
 const registeredEvidence = evidenceObserver === undefined || warmCampaign ? undefined
-  : evidenceObserver(resolve('.state'), originalRef!.runDefinitionCid, failedAnswer !== undefined);
+  : evidenceObserver(resolve('.state'), originalRef!.runDefinitionCid, registeredHttpFailure ?? (failedAnswer !== undefined));
 if (warmOriginals !== undefined) {
   if (fresh) await writeFile('warm-originals.json', JSON.stringify(warmOriginals), {flag: 'wx', mode: 0o600});
   else assert.deepEqual(warmOriginals, JSON.parse(await readFile('warm-originals.json', 'utf8')));
@@ -1382,7 +1375,7 @@ if (warmOriginals !== undefined) {
 if (registeredEvidence !== undefined) {
   assert.equal(registeredEvidence.length, externalDuplicate ? 0 : routes.length);
   if (fresh) {
-    if (failedAnswer === undefined) {
+    if (outcomeFailure === undefined) {
       const originalBodies = registeredEvidence.map(value => {
         assert('contentCid' in value);
         return [value.providerId, value.contentCid] as const;
@@ -1394,6 +1387,12 @@ if (registeredEvidence !== undefined) {
     assert.deepEqual(registeredEvidence, JSON.parse(await readFile('registered-evidence.json', 'utf8')));
   }
 }
+const registeredHttpEvidence = registeredEvidence?.[0];
+if (registeredHttpFailure !== undefined) {
+  assert(registeredHttpEvidence && 'failureJournal' in registeredHttpEvidence && registeredHttpEvidence.failureJournal);
+}
+const failureJournal = registeredHttpEvidence && 'failureJournal' in registeredHttpEvidence
+  ? registeredHttpEvidence.failureJournal : undefined;
 console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedFD0: true,
   ...(directHttp ? {} : {registeredSdk: true, projectTlsConnects, projectCredential: true}),
   ...(capabilities ? {capabilityRoutes: [selectedRoute.selector, deniedAlias], capabilityCredentialReads,
@@ -1406,8 +1405,10 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
   ...(mixed ? {mixedProviders: routes.map(original => original.providerId),
     dispatchedProviders: [...dispatchedProviders].sort()} : {}),
   ...(warmOriginals === undefined ? {} : {warmOriginals}),
-  ...(registeredEvidence === undefined ? {} : {registeredEvidence, originalModelStarts: fresh ? registeredEvidence.length : 0,
-    originalRunDefinitionCid: originalRef!.runDefinitionCid}),
+  ...(registeredEvidence === undefined ? {} : {
+    ...(registeredHttpFailure === undefined ? {registeredEvidence} : {}),
+    originalModelStarts: fresh ? registeredEvidence.length : 0, originalRunDefinitionCid: originalRef!.runDefinitionCid,
+  }),
   ...(trackOriginal ? {originalModelStarts: work.forOriginal(originalRef!).modelCallStarts,
     originalRunDefinitionCid: originalRef!.runDefinitionCid} : {}),
   ...(directHttp ? {directHttp, peerTcpAccepts, peerTlsHandshakes, peerSocketCloses, modelCredentialReads,
