@@ -662,7 +662,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         Err(issue) => return Err(issue)
       }
       self
-      .publish_original_local_source(
+      .publish_original_resident_source(
         entry,
         run,
         operation,
