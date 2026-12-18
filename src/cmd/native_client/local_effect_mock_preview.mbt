@@ -1020,7 +1020,7 @@ fn LocalNativeMockEffectImportConstruction::prepare_mock_file_create_preview(
     let wire = rows[index].1
     retained = self.fund_preview_target_row(wire, retained, report)
     let (run, binding, identity, mapping) = originals
-    let request = native_mock_effect_request_json_capacity(
+    let request = @local_host.native_file_effect_request_json_capacity(
       "", wire, "", binding, mapping, "",
     )
     self

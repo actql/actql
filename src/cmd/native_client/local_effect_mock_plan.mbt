@@ -91,122 +91,6 @@ fn retain_native_mock_effect_plan(
 }
 
 ///|
-// Complete canonical request preimage, including the original full before.
-// This bound funds construction before the existing later wire-size refusal.
-fn native_mock_effect_request_bytes(
-  wire : @execution.RowWireLimits,
-  page_bytes : Int32,
-  binding : String,
-  mapping : String,
-) -> Int32? {
-  let bytes = 2L * wire.max_bytes.to_int64() +
-    page_bytes.to_int64() +
-    6L * (binding.length().to_int64() + mapping.length().to_int64() + 71L) +
-    128L
-  if bytes > 2147483647L {
-    None
-  } else {
-    Some(bytes.to_int())
-  }
-}
-
-///|
-// Same original constructor family as the existing file implementation, using
-// the actual Native consumers' already selected bounds. In particular the raw
-// saved response is Bytes, while its projected control is the closed Native
-// receipt decoder. Program compilation limits cannot describe either one.
-fn native_mock_effect_recipe_capacities(
-  wire : @execution.RowWireLimits,
-  record_bytes : Int32,
-  request_bytes : Int32,
-  physical : @execution.ExecutionCapacity,
-) -> Result[
-  Array[@execution.ExecutionCapacity],
-  @local_values.ClientInstalledManagedRunIssue,
-] {
-  let policy = @run_host.client_standard_effect_computation_limits().effects
-  let stored = @local_host.native_client_effect_storage_limits()
-  @local_values.installed_physical_write_recipe_capacities(
-    wire.max_bytes,
-    wire.max_nodes,
-    wire.max_depth,
-    record_bytes,
-    policy.max_admission_nodes,
-    policy.max_admission_depth,
-    request_bytes,
-    record_bytes,
-    stored.receipt.max_wire_bytes,
-    stored.response_bytes,
-    Int32::max(stored.ledger.max_nodes, stored.receipt.max_nodes),
-    Int32::max(stored.ledger.max_depth, stored.receipt.max_depth),
-    physical,
-    control_wire_bytes=Some(
-      Int32::max(stored.ledger.max_wire_bytes, stored.receipt.max_wire_bytes),
-    ),
-    request_construction=Some(physical),
-  )
-}
-
-///|
-// This Native caller decodes/projections one proposal at a time, returns its
-// row Strings, and constructs Preview only after that loop has returned. Keep
-// every row's retained output, but one maximum synchronous workspace alongside
-// the fixed capture. Recovery retains its independently selected old recipe.
-fn native_mock_effect_serial_capture_recipe(
-  original : Array[@execution.ExecutionCapacity],
-) -> Array[@execution.ExecutionCapacity]? {
-  if original.length() != 6 {
-    return None
-  }
-  let fixed = original[0]
-  let row = original[1]
-  let retained = @execution.execution_capacity_retained_bytes(fixed)
-  let workspace = Int64::max(
-    @execution.execution_capacity_execution_bytes(fixed) - retained,
-    @execution.execution_capacity_execution_bytes(row) -
-    @execution.execution_capacity_retained_bytes(row),
-  )
-  guard @execution.checked_preparation_add_product(retained, workspace, 1L)
-    is Some(execution) else {
-    return None
-  }
-  let recipe = original.copy()
-  recipe[0] = @execution.execution_capacity(retained, execution).unwrap()
-  let row_retained = @execution.execution_capacity_retained_bytes(row)
-  recipe[1] = @execution.execution_capacity(row_retained, row_retained).unwrap()
-  Some(recipe)
-}
-
-///|
-// Warm target observations close each physical child before the next row.
-// The request operation owns the before/version input and returned request
-// wire. Only its caller reference persists on this control for every row.
-// Keep one full original constructor peak for the serial observation, even
-// on failure. The Saved application funds its own response and receipt sinks
-// after approval; no write response is retained by this warm control.
-fn native_mock_effect_target_control_capacity(
-  original : @execution.ExecutionCapacity,
-) -> @execution.ExecutionCapacity? {
-  guard @execution.preparation_representation_cost({
-      record_headers: 0L,
-      reference_slots: 1L,
-      scalar_words: 0L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    })
-    is Some(slot) &&
-    @execution.checked_preparation_add_product(
-      slot,
-      @execution.execution_capacity_execution_bytes(original),
-      1L,
-    )
-    is Some(execution) else {
-    return None
-  }
-  @execution.execution_capacity(slot, execution)
-}
-
-///|
 // The same two member and five row occurrences as the existing file UPDATE
 // implementation. Read occurrences are physical here: this Native adapter
 // performs its own file I/O rather than borrowing a separate reader service.
@@ -304,7 +188,7 @@ fn native_mock_effect_operations(
           None,
           None,
         ).bind(insertion => {
-          native_mock_effect_capacity_envelope(update, insertion.0)
+          @local_host.native_file_effect_capacity_envelope(update, insertion.0)
         })
       })
     } else {
@@ -333,17 +217,17 @@ fn native_mock_effect_operations(
         Some(bytes.to_int())
       }
     } else {
-      native_mock_effect_request_bytes(
+      @local_host.native_file_effect_request_bytes(
         wire,
         binding.limits.page.max_bytes,
         installation.binding,
         installation.write.mapping.mapping_cid,
       )
     }).unwrap_or_else(() => stop("LocalOriginalEffectCapacityUnavailable"))
-    let original_capture = native_mock_effect_recipe_capacities(
+    let original_capture = @local_host.native_file_effect_recipe_capacities(
       wire, record_bytes, request_bytes, physical,
     ).unwrap_or_else(() => stop("LocalOriginalEffectCapacityUnavailable"))
-    let warm_capture = native_mock_effect_serial_capture_recipe(
+    let warm_capture = @local_host.native_file_effect_serial_capture_recipe(
       original_capture,
     ).unwrap_or_else(() => stop("LocalOriginalEffectCapacityUnavailable"))
     // Retain the SAME initial recipe. The first capture grows only for its
@@ -385,7 +269,7 @@ fn native_mock_effect_operations(
       // child. No target projection or decoded before image exists.
       @execution.execution_capacity(0L, 0L)
     } else {
-      native_mock_effect_changes_input_capacity(
+      @local_host.native_file_effect_changes_input_capacity(
         binding.limits.page,
         installation.write.mapping.write_fields.length(),
         "",
@@ -394,7 +278,7 @@ fn native_mock_effect_operations(
         deleting~,
       )
     }).unwrap_or_else(() => stop("LocalOriginalEffectCapacityUnavailable"))
-    let request_maximum = native_mock_effect_capacity_envelope(
+    let request_maximum = @local_host.native_file_effect_capacity_envelope(
       quantities[2],
       request_initial,
     ).unwrap_or_else(() => stop("LocalOriginalEffectCapacityUnavailable"))
@@ -420,7 +304,7 @@ fn native_mock_effect_operations(
       let read_maximum = installation
         .file_target_read_capacity(binding.provider)
         .unwrap_or_else(() => stop("LocalOriginalEffectCapacityUnavailable"))
-      let read_maximum = native_mock_effect_capacity_envelope(
+      let read_maximum = @local_host.native_file_effect_capacity_envelope(
         physical, read_maximum,
       ).unwrap_or_else(() => stop("LocalOriginalEffectCapacityUnavailable"))
       for phase in ["capture-target", "apply-target", "resume-target"] {
@@ -453,7 +337,7 @@ fn native_mock_effect_operations(
         rows.push(extent)
       }
     }
-    let controls_per_row = native_mock_effect_target_control_capacity(
+    let controls_per_row = @local_host.native_file_effect_target_control_capacity(
       quantities[4],
     ).unwrap_or_else(() => stop("LocalOriginalEffectCapacityUnavailable"))
     selected.push(

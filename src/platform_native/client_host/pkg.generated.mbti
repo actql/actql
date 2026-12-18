@@ -268,6 +268,20 @@ pub fn native_client_submitted_run_request(NativeClientSubmittedRunAdmission) ->
 
 pub fn native_client_values_work_failure_issue(NativeClientValuesWorkFailure) -> NativeClientValuesWorkIssue
 
+pub fn native_file_effect_capacity_envelope(@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
+
+pub fn native_file_effect_changes_input_capacity(@client_row_source_host.RowPageLimits, Int32, String, String, String, deleting? : Bool) -> @execution_relation.ExecutionCapacity?
+
+pub fn native_file_effect_recipe_capacities(@execution_relation.RowWireLimits, Int32, Int32, @execution_relation.ExecutionCapacity) -> Result[Array[@execution_relation.ExecutionCapacity], @client_local_host.ClientInstalledManagedRunIssue]
+
+pub fn native_file_effect_request_bytes(@execution_relation.RowWireLimits, Int32, String, String) -> Int32?
+
+pub fn native_file_effect_request_json_capacity(String, String, String, String, String, String) -> @execution_relation.ExecutionCapacity?
+
+pub fn native_file_effect_serial_capture_recipe(Array[@execution_relation.ExecutionCapacity]) -> Array[@execution_relation.ExecutionCapacity]?
+
+pub fn native_file_effect_target_control_capacity(@execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
+
 pub fn native_local_adoption_roots_registrar() -> (() -> Unit)?
 
 pub fn native_local_check_environment_selection(String) -> (String, String) raise NativeLocalOperatorSettingsIssue

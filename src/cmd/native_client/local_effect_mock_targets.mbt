@@ -331,7 +331,9 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
           let capacity = match initial {
             Some(initial) =>
               capacity.bind(measured => {
-                native_mock_effect_capacity_envelope(initial, measured)
+                @local_host.native_file_effect_capacity_envelope(
+                  initial, measured,
+                )
               })
             None => if ordered { None } else { capacity }
           }
@@ -463,7 +465,7 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
         if received < 0L || received > binding.limits.page.max_bytes.to_int64() {
           stop("LocalOriginalEffectRequestUnavailable")
         }
-        let capacity = native_mock_effect_changes_input_capacity(
+        let capacity = @local_host.native_file_effect_changes_input_capacity(
           binding.limits.page,
           installation.write.mapping.write_fields.length(),
           proposal.1,
@@ -541,7 +543,7 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
       in_request(() => {
         let request = held.request_operation.unwrap()
         let input = held.request_input.unwrap()
-        let capacity = native_mock_effect_request_json_capacity(
+        let capacity = @local_host.native_file_effect_request_json_capacity(
             proposal.0,
             proposal.1,
             input.before,
@@ -550,7 +552,10 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
             input.version,
           )
           .bind(final_capacity => {
-            native_mock_effect_capacity_envelope(input.initial, final_capacity)
+            @local_host.native_file_effect_capacity_envelope(
+              input.initial,
+              final_capacity,
+            )
           })
           .unwrap_or_else(() => stop("LocalOriginalEffectRequestUnavailable"))
         let extent = @local_values.prepare_installed_effect_operation_extent(

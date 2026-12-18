@@ -1418,7 +1418,7 @@ fn native_mock_readme_effect_recipe(
     binding.provider,
     installation.write.mapping.write_fields.length(),
   ).unwrap()
-  let request = native_mock_effect_request_bytes(
+  let request = @local_host.native_file_effect_request_bytes(
     wire,
     binding.limits.page.max_bytes,
     installation.binding,
@@ -1433,7 +1433,7 @@ fn native_mock_readme_effect_recipe(
   assert_eq(codec.receipt.max_nodes, 4096)
   assert_eq(codec.receipt.max_depth, 64)
   assert_eq(codec.response_bytes, 1048576)
-  let quantities = native_mock_effect_recipe_capacities(
+  let quantities = @local_host.native_file_effect_recipe_capacities(
     wire, 1048576, request, physical,
   ).unwrap()
   assert_eq(quantities.length(), 6)
@@ -1449,7 +1449,7 @@ fn native_mock_readme_effect_recipe(
   // Raw response Bytes remain two simultaneous full original buffers.
   assert_true(control_r >= 2L * codec.response_bytes.to_int64())
   assert_true(control_e >= control_r)
-  let target_controls = native_mock_effect_target_control_capacity(
+  let target_controls = @local_host.native_file_effect_target_control_capacity(
     quantities[4],
   ).unwrap()
   // Only the target's input reference persists for each row on this

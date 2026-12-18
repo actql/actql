@@ -789,7 +789,7 @@ fn LocalCommandPreparationOriginal::saved_effect_file_constructor_capacity(
           None => (physical, raw)
           Some((prior, prior_raw)) =>
             (
-              native_mock_effect_capacity_envelope(prior, physical).unwrap_or_else(() => {
+              @local_host.native_file_effect_capacity_envelope(prior, physical).unwrap_or_else(() => {
                   stop("LocalOriginalEffectCapacityUnavailable")
                 },
               ),
