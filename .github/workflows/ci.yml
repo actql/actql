@@ -1281,7 +1281,7 @@ jobs:
   # This is functional once per variant/Node, independent of speed profiles.
   client-readme-packed:
     name: client-readme-packed (${{ matrix.node }})
-    needs: [select-targets, client-packages]
+    needs: [select-targets, client-packages, native-cli-linux-local]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -1308,9 +1308,22 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: '1'
         run: node scripts/test-packed-readme-workflows.mjs "$RUNNER_TEMP/client-readme-packed"
+      - name: Stage the Native adopter for packed UNION runs
+        id: union-native-adopter
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        uses: ./.github/actions/stage-linux-local-runtime
+        with:
+          artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          artifact-run-id: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
+          artifact-run-attempt: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
+          artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
+          manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
+          test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
       - name: Test direct and CTE UNION budgets through original Results and cold Saved
         id: packed-union-budget
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.union-native-adopter.outcome == 'success' }}
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-public-query.mjs --union-budget-only
       - name: Preserve bounded UNION execution diagnostics
         if: always() && steps.packed-union-budget.outputs.evidence-directory != ''

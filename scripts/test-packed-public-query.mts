@@ -78,6 +78,8 @@ if (unionBudgetOnly) {
   ]) await writeFile(join(root, destination), await readFile(join(repository, source)));
   auditPackedPackages(root, packages);
   const normalEnvironment = {...environment, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`};
+  await adoptNativeLocalForTest({runtime: join(root, 'node_modules/@actql/local-node/_build/local-runtime'),
+    directory: join(root, 'union-budget-state'), environment: normalEnvironment});
   const handoff = join(root, 'union-budget-originals.json');
   for (const phase of ['run', 'saved']) console.log(run(process.execPath,
     ['union-budget-public.mjs', phase, handoff], root, normalEnvironment,

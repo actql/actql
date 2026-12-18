@@ -1,7 +1,7 @@
 // Finite normal-package consumer. Copy with the two existing/data helpers into
 // the canonical fresh tarball installation; never resolve checkout product JS.
 import assert from 'node:assert/strict';
-import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {readFile, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {connect} from '@actql/node';
 import {unionBudgetCases} from './union-budget-source-input.mjs';
@@ -27,7 +27,6 @@ type ResourceReport = {
 const [phase, handoffPath] = process.argv.slice(2);
 assert(['run', 'saved'].includes(phase) && handoffPath);
 const directory = resolve('union-budget-state');
-await mkdir(directory, {recursive: true});
 const reportPath = resolve(`union-budget-${phase}.json`);
 const report: ResourceReport = {phase, complete: false, references: [], firstCloseReturned: false, firstClosePending: false,
   scopedFd0: false, compileCount: 'UNOBSERVABLE', normalPackageAcceptance: false};
