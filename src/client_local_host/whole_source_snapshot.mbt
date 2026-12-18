@@ -215,7 +215,15 @@ pub fn ClientWholeSourceSnapshot::restore(
   reference_issuer? : @admitted.ReferenceIssuer,
 ) -> Result[ClientAccountedSourceCapture, ClientSourceCaptureIssue] {
   restore_accounted_client_whole_source_capture(
-    capacity, binding, self.binding, self.identity, self.schema_cid, self.rows_cid,
-    self.rows, ledger, current, reference_issuer?,
+    capacity,
+    binding,
+    self.binding,
+    self.identity,
+    self.schema_cid,
+    self.rows_cid,
+    self.rows,
+    ledger,
+    current,
+    reference_issuer?,
   )
 }

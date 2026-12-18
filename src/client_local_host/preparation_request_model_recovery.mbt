@@ -1325,7 +1325,7 @@ pub fn[I] admit_request_model_recovery_materials(
       }
     // The codec matched the embedded definition to this verified Journal
     // definition. Bind the compiler to the same in-process object used by Work.
-    Ok(value) => { ..value, run_definition: definition }
+    Ok(value) => { ..value, run_definition: definition, }
   }
   let compiled = match
     @publication_host.client_task_run_materials_compiled_original(material) {

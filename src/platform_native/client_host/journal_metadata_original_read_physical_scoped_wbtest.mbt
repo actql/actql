@@ -1135,8 +1135,10 @@ test "Host attestation refuses mismatched preparation before entering its captur
   let selected : NativeLocalCheckpointSelection = {
     reference,
     request,
+    run_definition_cid: artifact.checkpoint.run_definition_cid().unwrap(),
     checkpoint_id: artifact.checkpoint.checkpoint_id,
     checkpoint_cid: artifact.checkpoint_cid,
+    kind: artifact.checkpoint.kind,
   }
   let saved = {
     capture,
@@ -1366,8 +1368,10 @@ test "Saved Capture keeps the typed Store failure for its exact retained identit
   let selected : NativeLocalCheckpointSelection = {
     reference,
     request,
+    run_definition_cid: checkpoint.checkpoint.run_definition_cid().unwrap(),
     checkpoint_id: checkpoint.checkpoint.checkpoint_id,
     checkpoint_cid: checkpoint.checkpoint_cid,
+    kind: checkpoint.checkpoint.kind,
   }
   let original = capture.original_resources.unwrap()
   let review = original

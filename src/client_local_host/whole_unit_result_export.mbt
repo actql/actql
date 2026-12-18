@@ -169,9 +169,21 @@ fn local_whole_producer_result_limits(
     max_rows: rows,
     // The Named Result envelope covers a different port. Intermediate
     // rows and schema retain the installed codec ceilings.
-    payload_wire: { ..limits.payload_wire, max_columns: width, max_bytes: plan.exports.wire.max_bytes, },
-    logical_wire: { ..limits.logical_wire, max_columns: width, max_bytes: plan.exports.wire.max_bytes, },
-    schema: { ..limits.schema, max_fields: width, max_bytes: client_node_publication_schema_bytes(), },
+    payload_wire: {
+      ..limits.payload_wire,
+      max_columns: width,
+      max_bytes: plan.exports.wire.max_bytes,
+    },
+    logical_wire: {
+      ..limits.logical_wire,
+      max_columns: width,
+      max_bytes: plan.exports.wire.max_bytes,
+    },
+    schema: {
+      ..limits.schema,
+      max_fields: width,
+      max_bytes: client_node_publication_schema_bytes(),
+    },
   })
 }
 

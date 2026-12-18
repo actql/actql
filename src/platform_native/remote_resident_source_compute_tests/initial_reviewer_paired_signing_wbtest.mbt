@@ -250,8 +250,13 @@ fn paired_initial_reviewer_signing(
       checkpoint.checkpoint_cid,
     )
     .unwrap()
-  assert_eq(scope.run_invocation_cid, invocation)
-  assert_eq(scope.unit_definition_cid, unit)
+  assert_eq(
+    scope.subject,
+    @credential.RunInvocationSigningSubject(
+      run_invocation_cid=invocation,
+      unit_definition_cid=unit,
+    ),
+  )
   assert_eq(
     scope.authority_scope_cid,
     host.authority_scope_cid("operator", "cli", fixture.crypto).unwrap(),

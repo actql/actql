@@ -37,7 +37,11 @@ pub fn export_client_whole_source_capture(
     return Err(BindingMismatch)
   }
   let exported = match
-    @row_source_host.export_row_input_original_read(capacity.acquisition, read, fund_rows~) {
+    @row_source_host.export_row_input_original_read(
+      capacity.acquisition,
+      read,
+      fund_rows~,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(Original(issue))
   }

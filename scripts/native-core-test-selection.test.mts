@@ -45,6 +45,7 @@ test('canonical saved policy runs both processes only for tests that reopen the 
     'Native canonical Saved restores the exact accepted SDK policy across close and reopen',
     'Native canonical Saved preserves authorised Effect compiler evidence and finite policy',
     'Native canonical Journal reopens preparing intent and refuses a changed commit stop',
+    'Native canonical Journal commits response and counted witness in one Write',
   ]);
   assert.deepEqual(phases.get('Native preparation refusal settles only the exact original preparing revision'), [undefined]);
   const sibling = 'src/platform_native/client_host/local_effect_run_policy_wbtest.mbt';

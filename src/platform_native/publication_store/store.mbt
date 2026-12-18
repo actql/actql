@@ -185,7 +185,10 @@ pub struct NativeModelWaitingSourceCapture {
 pub fn prepare_native_model_waiting_source_capture(
   body : Bytes,
 ) -> Result[NativeModelWaitingSourceCapture, NativePublicationStoreIssue] {
-  guard @publication.private_evidence_record_bytes(body.length(), extent=@publication.SourceCapture)
+  guard @publication.private_evidence_record_bytes(
+      body.length(),
+      extent=@publication.SourceCapture,
+    )
     is Some(extent) else {
     return Err(InvalidConfiguration)
   }

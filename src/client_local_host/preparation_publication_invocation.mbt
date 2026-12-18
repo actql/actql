@@ -115,14 +115,22 @@ pub fn bind_program_model_publication_invocation(
         return Err(ForeignOriginal)
       }
       for index, capture in sources.captures {
-        guard @row_source_host.row_captured_input_source(capture) is Some(source) &&
-          @query.captured_source_matches_input_acquisition(source, plan.whole_sources[index].original) &&
+        guard @row_source_host.row_captured_input_source(capture)
+          is Some(source) &&
+          @query.captured_source_matches_input_acquisition(
+            source,
+            plan.whole_sources[index].original,
+          ) &&
           @query.captured_source_original_input_read(source) is Some(read) &&
-          @publication_host.client_direct_acquisition_occurrence_at(direct, index)
+          @publication_host.client_direct_acquisition_occurrence_at(
+            direct, index,
+          )
           is Some((_, _, task)) &&
           (
             @strategy.source_input_dag_matches_read_at(captured, read, task) ||
-            @strategy.source_input_dag_retains_completed_read_at(captured, read, task)
+            @strategy.source_input_dag_retains_completed_read_at(
+              captured, read, task,
+            )
           ) else {
           return Err(ForeignOriginal)
         }

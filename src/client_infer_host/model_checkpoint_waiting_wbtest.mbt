@@ -92,8 +92,10 @@ test "Model waiting requires the exact original Run and commits the scoped index
     () => true,
   ).unwrap()
   assert_eq(restored_file.source_captures().to_owned(), source_captures)
-  let changed_file = @utf8.decode(with_file.continuation)
-    .replace(old=source_captures[0], new=field_cid)
+  let changed_file = @utf8.decode(with_file.continuation).replace(
+    old=source_captures[0],
+    new=field_cid,
+  )
   assert_true(
     @publication_host.admit_client_model_review_continuation(
       with_file.artifact,
