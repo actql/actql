@@ -195,7 +195,6 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
   guard self.original.runtime is Some(runtime) &&
     self.original.journal is Some(journal) &&
     self.original.retained is Some(retained) &&
-    retained.operator_model_http_installations() is Some(configured) &&
     runtime.installed_assets() is Ok((assets, contracts)) else {
     return Err(Submission(Environment))
   }
@@ -242,7 +241,9 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
             contracts,
             result_policy: "sha256:" +
             @sha.hex(@utf8.encode(assets.result_policy)),
-            installations: configured,
+            installations: retained
+            .operator_model_http_installations()
+            .unwrap_or([][:]),
             claimant,
             clock,
           },
@@ -274,6 +275,17 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
           },
           _ => @client.Fenced,
           cooperative=self.original.model_http,
+          registered=Some((graph, limits) => {
+            self.original
+            .prepare_registered_model_materials(
+              graph.occurrence,
+              limits,
+              saved=Some(
+                @host.client_infer_plan_graph_execution_contract(graph),
+              ),
+            )
+            .map(selected => selected.map(value => value.1))
+          }),
           file_admission=Some((request, recovery, claim) => {
             submission.file
             .admit_installed_whole_model_resume(

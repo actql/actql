@@ -77,7 +77,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   cooperative~ : NativeModelCooperativeHttp? = None,
-  registered~ : NativeRegisteredSdkModelRecovery? = None,
+  registered~ : NativeRegisteredModelRecoverySelector? = None,
   file_admission~ : ((
     NativeOriginalModelResumeRequest[Input],
     NativeOriginalModelHttpRecovery,
@@ -137,7 +137,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
         },
         cause => issue(ResumeHttp(cause)),
         cause => issue(ResumePlan(cause)),
-        registered=registered.map(original => (runtime, original)),
+        registered=registered.map(select => (runtime, select)),
       )
     },
     cause => issue(ResumeJournal(cause)),

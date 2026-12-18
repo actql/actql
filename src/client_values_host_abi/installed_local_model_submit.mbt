@@ -61,6 +61,7 @@ fn InstalledLocalSubmission::prepare_original_model_request(
       let limits = @host.client_local_model_task_limits()
       owner
       .prepare_registered_model_materials(occurrence, limits)
+      .map_err(issue => ModelWork(Transport(issue)))
       .bind(registered => {
         match registered {
           Some((contract, recovery)) =>

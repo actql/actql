@@ -245,22 +245,23 @@ fn NativeModelHttpInstallation::start_registered_model_preflight(
 }
 
 ///|
-/// Use the original restored Graph to bind the registered provider for the
-/// same approval/claim path. A missing registered physical port fails closed.
+pub type NativeRegisteredModelRecoverySelector = (
+  @host.ClientInferPlanGraph,
+  @environment.ModelTaskLimits,
+) -> Result[NativeRegisteredSdkModelRecovery?, NativeClientModelHttpIssue]
+
+///|
+/// Bind the runtime port to the exact graph restored for this occurrence.
 fn NativeLocalJournalCapture::prepare_registered_sdk_recovery_provider(
   self : Self,
   runtime : NativeLocalPackagedRuntime,
   saved : NativeRegisteredSdkModelRecovery,
-  graphs : Array[@host.ClientInferPlanGraph],
+  graph : @host.ClientInferPlanGraph,
   limits : @environment.Limits,
 ) -> Result[
-  (
-    Array[NativeSavedModelProvider],
-    FixedArray[@host.ClientModelProviderSelection],
-  ),
+  (NativeSavedModelProvider, @publication.RunEvidenceValue),
   NativeClientModelHttpIssue,
 ] {
-  guard graphs is [graph] else { return Err(ForeignOriginal) }
   let execution = @host.client_infer_plan_graph_execution_contract(graph)
   self
   .admit_registered_sdk_model_in_original_read(
@@ -273,8 +274,6 @@ fn NativeLocalJournalCapture::prepare_registered_sdk_recovery_provider(
     saved.port,
   )
   .map(installation => {
-    @host.prepare_client_model_resume_provider_candidates(graphs, _ => {
-      (SavedRegisteredModel(installation), installation.binding)
-    })
+    (SavedRegisteredModel(installation), installation.binding)
   })
 }

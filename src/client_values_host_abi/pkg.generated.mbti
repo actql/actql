@@ -2798,7 +2798,6 @@ pub(all) enum InstalledLocalProfileSelection {
 }
 
 type InstalledLocalRuntime
-pub fn InstalledLocalRuntime::select_registered_model_in_original_read(Self, @run_publication_host.ClientInferOccurrence, @check_environment.ModelTaskLimits) -> Result[(InstalledRegisteredSdk, InstalledRegisteredSdkSelection)?, @client_host.NativeLocalAdoptionIssue]
 
 pub(all) enum InstalledLocalRuntimeFailure {
   Refused(InstalledLocalRuntimeIssue)

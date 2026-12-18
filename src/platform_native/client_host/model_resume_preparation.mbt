@@ -470,7 +470,10 @@ pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_orig
   ],
   transport_issue : (NativeClientModelHttpIssue) -> Issue,
   preparation_issue : (NativeSavedModelWorkIssue) -> Issue,
-  registered~ : (NativeLocalPackagedRuntime, NativeRegisteredSdkModelRecovery)? = None,
+  registered~ : (
+    NativeLocalPackagedRuntime,
+    NativeRegisteredModelRecoverySelector,
+  )? = None,
 ) -> Result[
   NativeOriginalModelResumeSelection[NativeOriginalModelHttpRecovery],
   Issue,
@@ -815,7 +818,10 @@ pub fn NativeLocalJournalCapture::prepare_model_http_recovery_originals_in_origi
   settings : ArrayView[LocalModelHttpInstallationSettings],
   graphs : Array[@host.ClientInferPlanGraph],
   limits : @environment.ModelTaskLimits,
-  registered~ : (NativeLocalPackagedRuntime, NativeRegisteredSdkModelRecovery)? = None,
+  registered~ : (
+    NativeLocalPackagedRuntime,
+    NativeRegisteredModelRecoverySelector,
+  )? = None,
 ) -> Result[
   (
     Array[NativeSavedModelProvider],
@@ -823,15 +829,7 @@ pub fn NativeLocalJournalCapture::prepare_model_http_recovery_originals_in_origi
   ),
   NativeClientModelHttpIssue,
 ] {
-  if registered is Some((runtime, saved)) {
-    return self.prepare_registered_sdk_recovery_provider(
-      runtime,
-      saved,
-      graphs,
-      limits.bodies,
-    )
-  }
-  guard !settings.is_empty() && !graphs.is_empty() else {
+  guard (!settings.is_empty() || registered is Some(_)) && !graphs.is_empty() else {
     return Err(ForeignOriginal)
   }
   let count = settings.length().to_int64()
@@ -865,6 +863,18 @@ pub fn NativeLocalJournalCapture::prepare_model_http_recovery_originals_in_origi
       let originals = Array::make(configured.length(), None)
       Ok(
         @host.prepare_client_model_resume_provider_candidates(graphs, graph => {
+          if registered is Some((runtime, select)) &&
+            require_native_model_provider_original(select(graph, limits))
+            is Some(saved) {
+            return require_native_model_provider_original(
+              self.prepare_registered_sdk_recovery_provider(
+                runtime,
+                saved,
+                graph,
+                limits.bodies,
+              ),
+            )
+          }
           guard select_native_model_http_configuration(
               graph.occurrence,
               configured,

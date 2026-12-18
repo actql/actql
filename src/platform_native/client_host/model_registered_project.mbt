@@ -198,6 +198,7 @@ pub fn NativeLocalRegisteredProjectTask::normalize(
 ///|
 /// Selected from the current adopted Project and the original checked Task.
 pub struct NativeLocalRegisteredModelMaterials {
+  task : @environment.ModelTaskContract
   response : @environment.ModelResponseProfile
   execution : @environment.ModelExecutionContract
   dependencies : @environment.SingleAttemptModelDependencies
@@ -209,15 +210,14 @@ pub struct NativeLocalRegisteredModelMaterials {
 pub fn NativeLocalJournalCapture::read_registered_model_materials_in_original_read(
   self : Self,
   occurrence : @host.ClientInferOccurrence,
-  provider : String,
   limits : @environment.ModelTaskLimits,
   saved~ : @environment.ModelExecutionContract? = None,
-) -> Result[NativeLocalRegisteredModelMaterials, NativeClientModelHttpIssue] {
-  guard @host.client_infer_occurrence_original_task(occurrence) is Some(task) &&
-    @environment.model_task_connector(task) == provider else {
+) -> Result[NativeLocalRegisteredModelMaterials?, NativeClientModelHttpIssue] {
+  guard @host.client_infer_occurrence_original_task(occurrence) is Some(task) else {
     return Err(ForeignOriginal)
   }
   let (task_id, _, _) = @environment.model_task_identity(task)
+  let provider = @environment.model_task_connector(task)
   self
   .with_current_adoption_material_in_original_read((host, _, operations) => {
     guard host.session.retained_product is Some(owner) &&
@@ -228,7 +228,7 @@ pub fn NativeLocalJournalCapture::read_registered_model_materials_in_original_re
         model.task_id == task_id && model.provider_id == provider
       })
       is Some(model) else {
-      return Err(CustodyLost)
+      return Ok(Ok(None))
     }
     let files = host.session.settings.files
     guard files.iter().find_first(file => file.name == model.response_profile)
@@ -253,7 +253,7 @@ pub fn NativeLocalJournalCapture::read_registered_model_materials_in_original_re
     ).map(result => {
       result.map(pair => {
         let (execution, dependencies) = pair
-        { response, execution, dependencies, policy_file, }
+        Some({ task, response, execution, dependencies, policy_file, })
       })
     })
   })

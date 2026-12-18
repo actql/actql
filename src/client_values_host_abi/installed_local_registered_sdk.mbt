@@ -542,33 +542,6 @@ pub fn InstalledRegisteredSdk::select_model_in_original_read(
 }
 
 ///|
-/// Both initial and restored Work borrow the same admitted Project Task and
-/// physical SDK binding. This API performs no write or caller-side selection.
-pub fn InstalledLocalRuntime::select_registered_model_in_original_read(
-  self : Self,
-  occurrence : @host.ClientInferOccurrence,
-  limits : @environment.ModelTaskLimits,
-) -> Result[
-  (InstalledRegisteredSdk, InstalledRegisteredSdkSelection)?,
-  @installed_host.NativeLocalAdoptionIssue,
-] {
-  guard self.journal is Some(journal) else { return Err(CustodyLost) }
-  match self.registered_sdk {
-    None if !self.requires_registered_sdk => Ok(None)
-    None => Err(CustodyLost)
-    Some(sdk) => {
-      guard @host.client_infer_occurrence_original_task(occurrence)
-        is Some(checked) else {
-        return Err(CustodyLost)
-      }
-      sdk
-      .select_model_in_original_read(journal, checked, limits)
-      .map(selected => Some((sdk, selected)))
-    }
-  }
-}
-
-///|
 /// Borrow the already admitted Task profile and policy for both first execution
 /// and cold resume. A self-consistent profile for a different installed SDK
 /// cannot borrow this provider's physical operation.
@@ -614,23 +587,20 @@ fn InstalledLocalRuntime::prepare_registered_model_materials(
     @environment.ModelExecutionContract,
     @installed_host.NativeRegisteredSdkModelRecovery,
   )?,
-  InstalledLocalSubmissionIssue,
+  @installed_host.NativeClientModelHttpIssue,
 ] {
-  guard self.journal is Some(journal) else { return Err(Configuration) }
-  self
-  .select_registered_model_in_original_read(occurrence, limits)
-  .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-  .bind(selected => {
-    guard selected is Some((sdk, original)) else { return Ok(None) }
-    journal
-    .read_registered_model_materials_in_original_read(
-      occurrence,
-      original.provider,
-      limits,
-      saved~,
-    )
-    .map_err(issue => ModelWork(Transport(issue)))
-    .bind(materials => {
+  guard self.journal is Some(journal) else { return Err(ForeignOriginal) }
+  journal
+  .read_registered_model_materials_in_original_read(occurrence, limits, saved~)
+  .bind(materials => {
+    guard materials is Some(materials) else { return Ok(None) }
+    guard self.registered_sdk is Some(sdk) else { return Err(ForeignOriginal) }
+    sdk
+    .select_model_in_original_read(journal, materials.task, limits)
+    .map_err(issue => {
+      @installed_host.NativeClientModelHttpIssue::Original(issue)
+    })
+    .bind(original => {
       let codec = if original.route.api_mode == "responses" {
         "actql/openai-responses-envelope"
       } else {
@@ -659,7 +629,9 @@ fn InstalledLocalRuntime::prepare_registered_model_materials(
         materials.policy_file,
         materials.dependencies,
       )
-      .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+      .map_err(issue => {
+        @installed_host.NativeClientModelHttpIssue::Original(issue)
+      })
       .map(registered => Some((materials.execution, registered)))
     })
   })
