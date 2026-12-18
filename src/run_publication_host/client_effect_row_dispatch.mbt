@@ -2,6 +2,7 @@
 pub(all) enum ClientEffectRowDispatch[Write] {
   AppendEffectDispatch(Write, @effect.EffectLedgerEntry)
   RetainEffectDispatch(@effect.EffectLedgerEntry)
+  NoEffectDispatch
 }
 
 ///|
@@ -44,23 +45,21 @@ pub(all) enum ClientEffectDispatchBatch[Changes] {
 
 ///|
 priv enum EffectRowDispatchTransition {
-  ClaimRow(
-    @effect.EffectRowAction,
-    @effect.EffectLedgerEntry?,
-    @effect.EffectLedgerEntry,
-  )
+  ClaimRow(@effect.EffectRowAction, @effect.EffectLedgerEntry)
   KeepRow(@effect.EffectRowAction, @effect.EffectLedgerEntry)
 }
 
 ///|
 /// Plan a transition from the admitted original Ledger. Physical dispatch
 /// still requires an acknowledged write and the provider's live admission.
+/// Only a new dispatch needs the original approval to still be current.
 pub fn client_plan_effect_row_dispatch(
   request : ClientRequestIdentity,
   checkpoint : ClientCheckpointJournalRecord,
   locator : @effect.LogicalItemLocator,
   key : @effect.EffectDispatchKey,
   basis : @effect.EffectLedgerBasis,
+  admit_new : () -> Bool,
 ) -> Result[
   ClientEffectRowDispatch[Array[@effect.EffectLedgerEntry]],
   ClientEffectRowDispatchIssue,
@@ -77,14 +76,22 @@ pub fn client_plan_effect_row_dispatch(
       prior,
     ) {
     Ok(KeepRow(_, entry)) => Ok(RetainEffectDispatch(entry))
-    Ok(ClaimRow(_, prepared, dispatching)) => {
-      let count = if prepared is Some(_) { 2 } else { 1 }
+    Ok(ClaimRow(action, prepared)) => {
+      if !admit_new() {
+        return Ok(NoEffectDispatch)
+      }
+      let dispatching = match issue_effect_dispatch_successor(prepared) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let persist_prepared = action is @effect.PersistPrepared
+      let count = if persist_prepared { 2 } else { 1 }
       if checkpoint.effect_ledger.length() + count > 128 {
         return Err(EffectDispatchCapacity)
       }
       let entries = checkpoint.effect_ledger.copy()
-      if prepared is Some(entry) {
-        entries.push(entry)
+      if persist_prepared {
+        entries.push(prepared)
       }
       entries.push(dispatching)
       Ok(AppendEffectDispatch(entries, dispatching))
@@ -140,6 +147,14 @@ fn effect_row_dispatch_transition(
     ) => return Ok(KeepRow(action, entry))
     _ => return Err(InvalidEffectDispatch)
   }
+  Ok(ClaimRow(action, prepared))
+}
+
+///|
+fn issue_effect_dispatch_successor(
+  prepared : @effect.EffectLedgerEntry,
+) -> Result[@effect.EffectLedgerEntry, ClientEffectRowDispatchIssue] {
+  let limits = client_effect_ledger_wire_limits()
   @effect.issue_next_effect_ledger_entry(
     prepared,
     "dispatching",
@@ -149,17 +164,6 @@ fn effect_row_dispatch_transition(
     limits.max_depth,
   )
   .map_err(issue => EffectDispatchLedger(issue))
-  .map(dispatching => {
-    ClaimRow(
-      action,
-      if prior is None {
-        Some(prepared)
-      } else {
-        None
-      },
-      dispatching,
-    )
-  })
 }
 
 ///|
@@ -246,7 +250,11 @@ fn plan_prepared_effect_ledger_batch(
       return Err(InvalidEffectDispatch)
     }
     match effect_row_dispatch_transition(scope, preview, claim, prior) {
-      Ok(ClaimRow(action, _, dispatch)) => {
+      Ok(ClaimRow(action, prepared)) => {
+        let dispatch = match issue_effect_dispatch_successor(prepared) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
         actions.push(action)
         dispatching.push(dispatch)
       }

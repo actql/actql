@@ -1,6 +1,6 @@
 ///|
-fn NativeClientEffectResponseRecord::row_receipt(
-  self : Self,
+fn issue_saved_effect_row_receipt(
+  response : @host.ClientEffectJournalResponse,
   preview : @publication.EffectPreviewIdentity,
   member_index : Int32,
   row_index : Int32,
@@ -12,15 +12,15 @@ fn NativeClientEffectResponseRecord::row_receipt(
   @publication.PublicationContract,
   @publication.EffectRowOutcomeIssue,
 ] {
-  match self.protocol {
-    HttpOriginal(credential_use, status) =>
+  match response.protocol {
+    @host.HttpOriginal(credential_use, status) =>
       @publication.issue_effect_row_outcome_receipt(
         preview,
         member_index,
         row_index,
         dispatch_cid,
         credential_use,
-        self.body,
+        response.body,
         status,
         outcome_wire,
         max_response_bytes,
@@ -28,7 +28,7 @@ fn NativeClientEffectResponseRecord::row_receipt(
         bounds.max_nodes,
         bounds.max_depth,
       )
-    FileOriginal(response) => {
+    @host.FileOriginal(response) => {
       if response.typed_outcome_wire != outcome_wire {
         return Err(ForeignResponse)
       }
@@ -47,8 +47,8 @@ fn NativeClientEffectResponseRecord::row_receipt(
 }
 
 ///|
-fn NativeClientEffectResponseRecord::terminal_entry(
-  self : Self,
+fn issue_saved_effect_terminal_entry(
+  response : @host.ClientEffectJournalResponse,
   preview : @publication.EffectPreviewIdentity,
   member_index : Int32,
   row_index : Int32,
@@ -63,8 +63,8 @@ fn NativeClientEffectResponseRecord::terminal_entry(
   max_response_bytes : Int32,
   bounds : @checkpoint.WireLimits,
 ) -> Result[@effect.EffectLedgerEntry, @effect.EffectRowReceiptCommitIssue] {
-  match self.protocol {
-    HttpOriginal(credential_use, status) =>
+  match response.protocol {
+    @host.HttpOriginal(credential_use, status) =>
       @effect.issue_effect_row_receipt_terminal_entry(
         preview,
         member_index,
@@ -77,7 +77,7 @@ fn NativeClientEffectResponseRecord::terminal_entry(
         history,
         dispatch_cid,
         credential_use,
-        self.body,
+        response.body,
         status,
         receipt_wire,
         max_response_bytes,
@@ -85,7 +85,7 @@ fn NativeClientEffectResponseRecord::terminal_entry(
         bounds.max_nodes,
         bounds.max_depth,
       )
-    FileOriginal(response) =>
+    @host.FileOriginal(response) =>
       @effect.issue_effect_row_receipt_terminal_entry_from_file(
         preview,
         member_index,
@@ -266,10 +266,10 @@ fn NativeClientRunJournal::record_effect_file_response_with_operations(
   let metadata = @utf8.encode(
     @publication.effect_file_operation_receipt_wire(response),
   )
-  let stored : NativeClientEffectResponseRecord = {
+  let stored : @host.ClientEffectJournalResponse = {
     metadata,
     body,
-    protocol: FileOriginal(response),
+    protocol: @host.FileOriginal(response),
   }
   self.transaction_with_reads(
     () => {
@@ -304,8 +304,14 @@ fn NativeClientRunJournal::record_effect_file_response_with_operations(
         Err(issue) => return Err(issue)
       }
       let cid = dispatch.dispatching.cid
-      match read_client_effect_response_record(self.database, cid, reads~) {
-        Ok(Some(prior)) if prior.protocol is FileOriginal(_) &&
+      match
+        read_client_effect_response_record(
+          self.database,
+          dispatch.request,
+          cid,
+          reads~,
+        ) {
+        Ok(Some(prior)) if prior.protocol is @host.FileOriginal(_) &&
           prior.metadata == metadata &&
           prior.body == body => return Ok(())
         Ok(Some(_)) => return Err(Checkpoint(InvalidMaterial))

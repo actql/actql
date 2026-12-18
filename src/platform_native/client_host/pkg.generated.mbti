@@ -9,6 +9,7 @@ import {
   "actql/actql/client_local_host",
   "actql/actql/client_row_source_host",
   "actql/actql/client_source_publication",
+  "actql/actql/connector_io",
   "actql/actql/connector_sdk",
   "actql/actql/connectors/duckdb/adapter",
   "actql/actql/connectors/duckdb/host",
@@ -571,6 +572,12 @@ pub(all) enum NativeClientEffectCaptureIssue {
 }
 
 type NativeClientEffectDispatchClaim
+
+pub(all) enum NativeClientEffectHttpObservation[Cause] {
+  EffectHttpResponseSaved
+  EffectHttpProvenUnsent(Cause)
+  EffectHttpUncertain(Cause)
+}
 
 type NativeClientEffectPreparationFence
 pub fn NativeClientEffectPreparationFence::identity(Self) -> Result[@remote_credential.LocalPreparationFenceIdentity, NativeClientPreparationFenceIssue]
@@ -1422,7 +1429,9 @@ type NativeLocalEffectResumeOriginal
 pub fn NativeLocalEffectResumeOriginal::application_original_in_original_read(Self) -> Result[NativeLocalSavedEffectApprovalOriginal, NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalEffectResumeOriginal::authorize_saved_file_effect_in_original_read(Self, NativeLocalJournalCapture, Int32, @client_row_source_host.RowDeclaration, @client_row_source_host.RowMapping, String, String) -> Result[Unit, NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalEffectResumeOriginal::claim(Self, Int64) -> Result[NativeClientEffectResumeAction, NativeLocalInitialHostAttestationIssue]
+pub fn NativeLocalEffectResumeOriginal::claim_after_review_return(Self, Int64) -> Result[NativeClientEffectResumeAction, NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalEffectResumeOriginal::dispatch_row(Self, @actql/actql/run_publication.EffectPreviewIdentity, Int32, Int32, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis) -> Result[NativeClientEffectRowDispatchAction, NativeLocalInitialHostAttestationIssue]
+pub async fn[Cause] NativeLocalEffectResumeOriginal::drive_approved_effect_row_http(Self, @actql/actql/run_publication.EffectPreviewIdentity, Int32, Int32, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis, async (@effect_application.EffectLedgerEntry) -> Result[@connector_io.Receipt, @effect_application.EffectSendFailure[Cause]] noraise, Int32) -> Result[@effect_application.EffectSendClaim[NativeClientEffectHttpObservation[Cause], @effect_application.EffectLedgerEntry?], NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalEffectResumeOriginal::fence(Self) -> Result[NativeClientEffectResumeFence, NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalEffectResumeOriginal::install_saved_publication_service_in_original_read(Self, NativeLocalPublisherBinding, @publication_store.Store, String) -> Result[@actql/actql/platform_native/run_publication.NativeRunPublicationService, NativeLocalSavedEffectPublicationIssue]
 pub fn NativeLocalEffectResumeOriginal::prepare_application_file_request_in_original_read(Self, Int32, Int32, String, String, Int64, Int32, @checkpoint_runtime.WireLimits, ordered_key~ : Bool) -> Result[(String, String, String, String, String), NativeLocalInitialHostAttestationIssue]

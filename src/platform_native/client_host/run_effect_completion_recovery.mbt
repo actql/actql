@@ -68,10 +68,11 @@ fn NativeClientRunJournal::recover_file_effect_members_locked(
     let response = match
       read_client_effect_response_record(
         self.database,
+        record.request,
         dispatch_cid,
         reads=Some(reads),
       ) {
-      Ok(Some(value)) if value.protocol is FileOriginal(_) => value
+      Ok(Some(value)) if value.protocol is @host.FileOriginal(_) => value
       Err(issue) => return Err(issue)
       _ => return Err(CustodyLost)
     }

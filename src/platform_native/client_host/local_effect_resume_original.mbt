@@ -487,6 +487,46 @@ fn NativeLocalEffectResumeOriginal::authority_current(
 /// One actual existing Journal claim. A second call, failure or Unknown never
 /// reissues it. The original action remains DATA for the caller's observation;
 /// every dispatch still requires the Journal's same-generation row fence.
+/// Re-enter the saved Run's captured Read for a synchronous operation and
+/// return it before the result can reach a physical Effect sender.
+fn[T] NativeLocalEffectResumeOriginal::with_approved_effect_read(
+  self : Self,
+  work : () -> Result[T, NativeLocalInitialHostAttestationIssue],
+) -> Result[T, NativeLocalInitialHostAttestationIssue] {
+  guard self.prepared && !self.retired else {
+    return Err(HostAttestationUnavailable)
+  }
+  match self.subject {
+    Some(SavedSigningSubject(read)) =>
+      read.owner.capture
+      .with_original_read(host => {
+        if physical_equal(host, self.host) {
+          work()
+        } else {
+          Err(HostAttestationUnavailable)
+        }
+      })
+      .map_err(issue => HostAttestationOriginal(issue))
+      .bind(result => result)
+    Some(ResidentSigningSubject(_)) => work()
+    None => Err(HostAttestationUnavailable)
+  }
+}
+
+///|
+/// Acquire the existing Run's claim after the caller returned its approval
+/// Read. For saved Runs, the same Host rejects a nested or failed return.
+pub fn NativeLocalEffectResumeOriginal::claim_after_review_return(
+  self : Self,
+  lease_ms : Int64,
+) -> Result[
+  NativeClientEffectResumeAction,
+  NativeLocalInitialHostAttestationIssue,
+] {
+  self.with_approved_effect_read(() => self.claim(lease_ms))
+}
+
+///|
 pub fn NativeLocalEffectResumeOriginal::claim(
   self : NativeLocalEffectResumeOriginal,
   lease_ms : Int64,
@@ -629,6 +669,25 @@ pub fn NativeLocalEffectResumeOriginal::dispatch_row(
   NativeClientEffectRowDispatchAction,
   NativeLocalInitialHostAttestationIssue,
 ] {
+  self.dispatch_row_with_resume_grant(
+    preview, member_index, row_index, locator, key, basis,
+  )
+}
+
+///|
+fn NativeLocalEffectResumeOriginal::dispatch_row_with_resume_grant(
+  self : NativeLocalEffectResumeOriginal,
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int32,
+  row_index : Int32,
+  locator : @effect.LogicalItemLocator,
+  key : @effect.EffectDispatchKey,
+  basis : @effect.EffectLedgerBasis,
+  retain_resume_grant? : NativeResumeEffectGrantRetention,
+) -> Result[
+  NativeClientEffectRowDispatchAction,
+  NativeLocalInitialHostAttestationIssue,
+] {
   guard !self.retired &&
     !self.settlement_only &&
     self.prepared &&
@@ -681,7 +740,14 @@ pub fn NativeLocalEffectResumeOriginal::dispatch_row(
             return Err(CustodyLost)
           }
           self
-          .dispatch_in_original_journal(claim, locator, key, basis, operations)
+          .dispatch_in_original_journal(
+            claim,
+            locator,
+            key,
+            basis,
+            operations,
+            retain_resume_grant?,
+          )
           .map_err(issue => Journal(issue))
         }) {
         Ok(value) => Ok(value)
@@ -696,6 +762,7 @@ pub fn NativeLocalEffectResumeOriginal::dispatch_row(
         key,
         basis,
         standalone_journal_access(self.host.database),
+        retain_resume_grant?,
       )
       .map_err(issue => HostAttestationJournal(issue))
   }
@@ -774,6 +841,7 @@ fn NativeLocalEffectResumeOriginal::dispatch_in_original_journal(
   key : @effect.EffectDispatchKey,
   basis : @effect.EffectLedgerBasis,
   operations : NativeClientJournalOperationAccess,
+  retain_resume_grant? : NativeResumeEffectGrantRetention,
 ) -> Result[NativeClientEffectRowDispatchAction, NativeClientRunJournalIssue] {
   self.host.journal.record_effect_row_dispatch_with_operations(
     claim,
@@ -783,5 +851,6 @@ fn NativeLocalEffectResumeOriginal::dispatch_in_original_journal(
     () => self.authority_current(resume_write=true),
     () => @env.now().reinterpret_as_int64(),
     operations,
+    retain_resume_grant?,
   )
 }

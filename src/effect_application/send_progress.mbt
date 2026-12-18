@@ -23,6 +23,27 @@ pub async fn[Ticket, Retained, Response, Cause, Recorded, Issue] send_effect_onc
   record_unsent : (Ticket, Cause) -> Result[Recorded, Issue],
   record_unknown : (Ticket, Cause) -> Result[Recorded, Issue],
 ) -> Result[EffectSendClaim[Recorded, Retained], Issue] {
+  send_effect_once_after_write(
+    () => acquire(),
+    send,
+    (ticket, response) => record_response(ticket, response),
+    (ticket, cause) => record_unsent(ticket, cause),
+    (ticket, cause) => record_unknown(ticket, cause),
+  )
+}
+
+///|
+/// A suspending original Write returns its fresh dispatch only after durable
+/// acknowledgement and release. Losing that acknowledgement does not grant a
+/// send, even if a later read confirms the same row. Response and uncertainty
+/// writes can also suspend and must finish before returning an observation.
+pub async fn[Ticket, Retained, Response, Cause, Recorded, Issue] send_effect_once_after_write(
+  acquire : async () -> Result[EffectSendClaim[Ticket, Retained], Issue] noraise,
+  send : async (Ticket) -> Result[Response, EffectSendFailure[Cause]] noraise,
+  record_response : async (Ticket, Response) -> Result[Recorded, Issue] noraise,
+  record_unsent : async (Ticket, Cause) -> Result[Recorded, Issue] noraise,
+  record_unknown : async (Ticket, Cause) -> Result[Recorded, Issue] noraise,
+) -> Result[EffectSendClaim[Recorded, Retained], Issue] {
   match acquire() {
     Err(issue) => Err(issue)
     Ok(Retained(retained)) => Ok(Retained(retained))

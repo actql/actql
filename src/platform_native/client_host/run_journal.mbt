@@ -1309,17 +1309,6 @@ fn NativeClientRunJournal::classify_run_definition_collision(
 }
 
 ///|
-fn NativeClientRunJournal::save(
-  self : NativeClientRunJournal,
-  record : NativeClientRunRecord,
-) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
-  self.save_with_operations(
-    record,
-    operations=standalone_journal_access(self.database),
-  )
-}
-
-///|
 fn NativeClientRunJournal::save_with_operations(
   self : NativeClientRunJournal,
   record : NativeClientRunRecord,

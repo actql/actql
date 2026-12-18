@@ -412,3 +412,14 @@ test "Native Run journal refuses lost issuance custody instead of inventing fres
   )
   database.close_checked().unwrap()
 }
+
+///|
+fn NativeClientRunJournal::save(
+  self : NativeClientRunJournal,
+  record : NativeClientRunRecord,
+) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
+  self.save_with_operations(
+    record,
+    operations=standalone_journal_access(self.database),
+  )
+}

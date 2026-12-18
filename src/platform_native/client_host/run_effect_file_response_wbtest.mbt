@@ -254,7 +254,11 @@ fn file_receipt_fixture_work(
     )
     .unwrap()
     assert_true(
-      read_client_effect_response_record(database, dispatch.dispatching.cid).unwrap()
+      read_client_effect_response_record(
+        database,
+        dispatch.request,
+        dispatch.dispatching.cid,
+      ).unwrap()
       is Some(_),
     )
     database.close_checked().unwrap()
@@ -400,12 +404,13 @@ fn file_receipt_fixture_work(
   assert_eq(head.cid, terminal.cid)
   let saved_response = read_client_effect_response_record(
       database,
+      dispatch.request,
       dispatch.dispatching.cid,
     )
     .unwrap()
     .unwrap()
   assert_eq(saved_response.body, ack.replacement())
-  assert_true(saved_response.protocol is FileOriginal(_))
+  assert_true(saved_response.protocol is @host.FileOriginal(_))
   if binding_case == 3 {
     assert_true(calls.contains("construct"))
     for

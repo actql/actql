@@ -9,7 +9,19 @@ fn response_test_dispatch(
   @effect.LogicalItemLocator,
   NativeClientEffectDispatchClaim,
 ) raise {
-  let database = epoch_test_database(name)
+  response_test_dispatch_in(epoch_test_database(name))
+}
+
+///|
+fn response_test_dispatch_in(
+  database : @sqlite.Database,
+) -> (
+  @sqlite.Database,
+  NativeClientRunJournal,
+  @host.ClientRequestIdentity,
+  @effect.LogicalItemLocator,
+  NativeClientEffectDispatchClaim,
+) raise {
   let (journal, request, _) = resume_test_approved(database)
   let claim = effect_row_test_claim(journal, request)
   let (locator, key, basis) = effect_row_test_binding(request)
@@ -42,6 +54,139 @@ fn response_test_value() -> @journal.NativeEffectSavedResponse {
 
 ///|
 #cfg(target="native")
+test "approved HTTP response borrows the original read snapshot without a second transaction" {
+  let (database, journal, request, _, dispatch) = response_test_dispatch(
+    "client-effect-response-read-snapshot",
+  )
+  defer database.close_checked().unwrap()
+  let expected = response_test_value()
+  journal.record_effect_row_response(dispatch, expected, 4096).unwrap()
+  guard journal.lookup(request, true) is Ok(Retained(before)) else {
+    fail("original Run missing")
+  }
+  let calls : Array[String] = []
+  let reads = journal_test_read_access(database, calls)
+  (reads.transaction)(JournalReadBegin).unwrap()
+  defer (reads.transaction)(JournalRollback).unwrap()
+  let original = match
+    journal.read_effect_row_response(
+      dispatch,
+      () => true,
+      4096,
+      reads=Some(reads),
+    ) {
+    Ok(Some(value)) => value
+    Err(JournalStepFailed(SqlStep(@sqlite.BeginImmediate, _), _)) =>
+      fail("response opened a nested BeginImmediate")
+    _ => fail("original response was not readable inside the snapshot")
+  }
+  assert_eq(original.body, expected.body)
+  assert_eq(original.credential_use_cid, expected.credential_use_cid)
+  assert_eq(original.status_code, expected.status_code)
+  let mut disclosure_checks = 0
+  assert_true(
+    journal.read_effect_row_response(
+      dispatch,
+      () => {
+        disclosure_checks += 1
+        disclosure_checks == 1
+      },
+      4096,
+      reads=Some(reads),
+    )
+    is Err(AuthorizationDenied),
+  )
+  assert_eq(disclosure_checks, 2)
+  assert_true(
+    calls.any(call => {
+      call.has_prefix("read-bounded:client_effect_response_bytes:")
+    }),
+  )
+  assert_false(
+    calls.any(call => call.has_prefix("read:client_effect_response_bytes:")),
+  )
+  assert_eq(
+    calls.filter(call => {
+      call == "read begin" ||
+      call == "begin" ||
+      call == "commit" ||
+      call == "rollback"
+    }),
+    ["read begin"],
+  )
+  assert_eq(
+    journal.retained(request, reads=Some(reads)).unwrap().unwrap().revision,
+    before.revision,
+  )
+}
+
+///|
+#cfg(target="native")
+test "approved HTTP reply pays its original Journal before staging any response rows" {
+  let (database, journal, request, _, dispatch) = response_test_dispatch(
+    "client-effect-response-operation-funding",
+  )
+  guard journal.lookup(request, true) is Ok(Retained(before)) else {
+    fail("original Run missing")
+  }
+  let standalone = standalone_journal_access(database)
+  let mut writes = 0
+  let mut reservations = 0
+  let mut funds_response = false
+  let mut allow_construction = false
+  let response = response_test_value()
+  let operations = {
+    ..standalone,
+    construction: OriginalConstruction((bytes, nodes, depth) => {
+      funds_response = bytes >= response.body.length() && nodes > 0 && depth > 0
+      reservations += 1
+      if allow_construction {
+        Ok(())
+      } else {
+        Err(@host.ClientJournalEncodingIssue::CapacityExceeded)
+      }
+    }),
+    insert: (table, key, body) => {
+      writes += 1
+      (standalone.insert)(table, key, body)
+    },
+    compare_exchange: (table, key, revision, body) => {
+      writes += 1
+      (standalone.compare_exchange)(table, key, revision, body)
+    },
+  }
+  let denied = journal.record_effect_row_response_with_operations(
+    dispatch, response, 4096, operations,
+  )
+  assert_eq(writes, 0)
+  assert_eq(reservations, 1)
+  assert_true(funds_response)
+  assert_true(denied is Err(CapacityExceeded))
+  assert_true(
+    journal.effect_row_response(dispatch, () => true, 4096) is Ok(None),
+  )
+  guard journal.lookup(request, true) is Ok(Retained(after)) else {
+    fail("original Run missing after the response allowance was refused")
+  }
+  assert_eq(after.revision, before.revision)
+  allow_construction = true
+  journal
+  .record_effect_row_response_with_operations(
+    dispatch, response, 4096, operations,
+  )
+  .unwrap()
+  assert_true(writes > 0)
+  assert_true(
+    journal.effect_row_response(dispatch, () => true, 4096) is Ok(Some(saved)) &&
+    saved.body == response.body &&
+    saved.status_code == response.status_code &&
+    saved.credential_use_cid == response.credential_use_cid,
+  )
+  database.close_checked().unwrap()
+}
+
+///|
+#cfg(target="native")
 test "Native original Effect response preserves exact bytes and original attempt across reopen" {
   let name = "client-effect-response-reopen"
   let (database, journal, request, locator, dispatch) = response_test_dispatch(
@@ -57,6 +202,16 @@ test "Native original Effect response preserves exact bytes and original attempt
   let key = @host.client_request_scope_cid(request)
   let prior_witness = database.read("client_effect_custody", key).unwrap()
   journal.record_effect_row_response(dispatch, response, 4096).unwrap()
+  let body_key = key + "/" + @sha.hex(response.body)
+  let saved_body = database
+    .read("client_effect_response_bytes", body_key)
+    .unwrap()
+  assert_eq(saved_body.body, response.body)
+  assert_eq(saved_body.revision, 0L)
+  assert_true(
+    database.read("client_effect_response_bytes", dispatch.dispatching.cid)
+    is Err(@sqlite.NotFound),
+  )
   let saved_witness = database.read("client_effect_custody", key).unwrap()
   assert_eq(saved_witness.revision, prior_witness.revision + 1L)
   assert_eq(
@@ -125,12 +280,22 @@ test "Native saved response does not settle unknown or bypass cancellation and c
     fail("Run missing")
   }
   journal.accept_fixture_cancellation(before)
-  let unknown = journal.record_effect_row_unknown(dispatch).unwrap()
+  let unknown = journal
+    .record_effect_row_unknown_with_operations(
+      dispatch,
+      standalone_journal_access(database),
+    )
+    .unwrap()
   journal
   .record_effect_row_response(dispatch, response_test_value(), 4096)
   .unwrap()
-  guard journal.lookup_effect_row(request, locator, () => true)
-    is Ok(Some(head)) else {
+  guard journal.lookup(request, true) is Ok(Retained(after)) &&
+    after.checkpoint is Some(checkpoint) &&
+    effect_ledger_head(
+      checkpoint.effect_ledger,
+      @effect.logical_item_locator_cid(locator),
+    )
+    is Some(head) else {
     fail("unknown missing")
   }
   assert_eq(head.cid, unknown.cid)
@@ -228,6 +393,93 @@ test "Native response commit loss retains original dispatch and is resolved with
 
 ///|
 #cfg(target="native")
+test "approved HTTP response confirms a lost Write reply on the original fenced Journal" {
+  let top = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  let parent = @filesystem.open_root(top).unwrap()
+  defer parent.close().unwrap()
+  for committed in [false, true] {
+    let name = "approved-reply-fenced-" + committed.to_string()
+    parent.create_directory(name).unwrap() |> ignore
+    let root = parent.open_child(name).unwrap()
+    let result_root = root.create_directory("results").unwrap()
+    let journal_name = @host.client_local_journal_database_filename()
+    let generation = root
+      .create_writer("journal-stage", 0L)
+      .unwrap()
+      .seal(journal_name)
+      .unwrap()
+    let database = @local_journal.open_host_journal(
+      top + "/" + name + "/" + journal_name,
+      true,
+      65536L,
+    ).unwrap()
+    let (_, journal, _, _, dispatch) = response_test_dispatch_in(database)
+    let store = @publication_store.open_original_local_store_with_custody(
+      @publication_store.CombinedJournal(
+        (
+          database,
+          root,
+          { device: generation.device, inode: generation.inode, },
+        ),
+      ),
+      None,
+      top + "/" + name + "/results",
+      "sha256:" + "5".repeat(64),
+      4096L,
+      8L,
+      65536L,
+      root_ownership=Some(result_root),
+    ).unwrap()
+    let standalone = standalone_journal_access(database)
+    let operations = {
+      ..standalone,
+      reads: {
+        ..standalone.reads,
+        transaction: step => {
+          if step is JournalCommit {
+            if committed {
+              step.observe(database).unwrap()
+            } else {
+              database.rollback().unwrap()
+            }
+            Err(ScopeStep(@sqlite.Commit, OriginalResourceScopePending, None))
+          } else {
+            step.observe(database)
+          }
+        },
+      },
+    }
+    let mut staged = None
+    let refused = journal
+      .record_effect_row_response_with_operations(
+        dispatch,
+        response_test_value(),
+        4096,
+        operations,
+        retain_staged=plan => staged = Some(plan),
+      )
+      .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+    assert_true(
+      refused
+      is Err(Journal(JournalStepFailed(ScopeStep(@sqlite.Commit, _, _), None))),
+    )
+    assert_true(staged is Some(_))
+    let (_, before_lookup) = database.read_data_version().unwrap()
+    let observed = confirm_approved_effect_http_response_commit(
+      store, database, refused, staged,
+    )
+    assert_eq(observed is Ok(_), committed)
+    let (_, after_lookup) = database.read_data_version().unwrap()
+    assert_eq(after_lookup, before_lookup)
+    assert_true(database.original_transaction_fenced())
+    assert_true(store.close(recover_private_results=false).unwrap())
+    database.close_checked().unwrap()
+    root.close().unwrap()
+  }
+}
+
+///|
+#cfg(target="native")
 test "Native response refuses changed values foreign handles and bounded storage before committing" {
   let (database, journal, request, _, dispatch) = response_test_dispatch(
     "client-effect-response-refusals",
@@ -304,24 +556,32 @@ test "Native response refuses changed values foreign handles and bounded storage
 test "Native original response witness rejects missing pairs and tampered raw custody" {
   for loss in ["meta", "bytes", "both", "tamper"] {
     let name = "client-effect-response-loss-" + loss
-    let (database, journal, _, _, dispatch) = response_test_dispatch(name)
+    let (database, journal, request, _, dispatch) = response_test_dispatch(name)
     journal
     .record_effect_row_response(dispatch, response_test_value(), 4096)
     .unwrap()
     let cid = dispatch.dispatching.cid
+    let body_key = @host.client_request_scope_cid(request) +
+      "/" +
+      @sha.hex(response_test_value().body)
     if loss == "tamper" {
       database
-      .compare_exchange("client_effect_response_bytes", cid, 0L, b"altered")
+      .compare_exchange(
+        "client_effect_response_bytes", body_key, 0L, b"altered",
+      )
       .unwrap()
       |> ignore
     } else {
       for
-        table in ["client_effect_response_meta", "client_effect_response_bytes"] {
+        (table, row_key) in [
+          ("client_effect_response_meta", cid),
+          ("client_effect_response_bytes", body_key),
+        ] {
         if loss != "both" && table != "client_effect_response_" + loss {
           continue
         }
         let ns = @utf8.encode(table)
-        let key = @utf8.encode(cid)
+        let key = @utf8.encode(row_key)
         assert_true(
           submitted_test_remove_record(
             database,
@@ -338,17 +598,17 @@ test "Native original response witness rejects missing pairs and tampered raw cu
       is Err(CustodyLost),
     )
     let corrupt_meta = database.read("client_effect_response_meta", cid)
-    let corrupt_bytes = database.read("client_effect_response_bytes", cid)
+    let corrupt_bytes = database.read("client_effect_response_bytes", body_key)
     database.close_checked().unwrap()
     let reopened = epoch_test_database(name)
     assert_true(open_native_client_run_journal(reopened, 8) is Ok(_))
     assert_true(run_journal_custody(reopened, 8) is Err(CustodyLost))
     for
-      (table, before) in [
-        ("client_effect_response_meta", corrupt_meta),
-        ("client_effect_response_bytes", corrupt_bytes),
+      (table, row_key, before) in [
+        ("client_effect_response_meta", cid, corrupt_meta),
+        ("client_effect_response_bytes", body_key, corrupt_bytes),
       ] {
-      match (before, reopened.read(table, cid)) {
+      match (before, reopened.read(table, row_key)) {
         (Ok(before), Ok(after)) => {
           assert_eq(after.body, before.body)
           assert_eq(after.revision, before.revision)
@@ -390,5 +650,265 @@ test "Native response custody rejects unattached rows and cannot bootstrap over 
   assert_eq(after_meta.revision, saved_meta.revision)
   assert_eq(after_bytes.body, saved_bytes.body)
   assert_eq(after_bytes.revision, saved_bytes.revision)
+  database.close_checked().unwrap()
+}
+
+///|
+async test "approved Effect reuses its original HTTP observation across reopen without a second send" {
+  for
+    (
+      name,
+      receives_response,
+      refuse_observation,
+      oversized_reply,
+      proven_unsent,
+      expected_head,
+    ) in [
+      ("client-approved-effect-http-reply", true, false, false, false, 1),
+      ("client-approved-effect-http-lost-reply", false, false, false, false, 5),
+      (
+        "client-approved-effect-http-observation-refused", false, true, false, false,
+        1,
+      ),
+      (
+        "client-approved-effect-http-oversized-reply", true, false, true, false,
+        5,
+      ),
+      (
+        "client-approved-effect-http-proven-unsent", false, false, false, true, 1,
+      ),
+    ] {
+    let database = epoch_test_database(name)
+    let (journal, request, _) = resume_test_approved(database)
+    let claimant = effect_row_test_claim(journal, request)
+    let (locator, key, basis) = effect_row_test_binding(request)
+    let acquire = () => {
+      journal.record_effect_row_dispatch_with_operations(
+        claimant,
+        locator,
+        key,
+        basis,
+        () => true,
+        () => 1001L,
+        standalone_journal_access(database),
+      )
+    }
+    let count = Ref(0)
+    let observed_dispatch : Ref[String?] = Ref(None)
+    let response = response_test_value()
+    let mut observation_writes = 0
+    let mut provider_sends = 0
+    let retain_observation = (write : NativeEffectHttpObservationWrite) => {
+      observation_writes += 1
+      if refuse_observation {
+        return Err(CapacityExceeded)
+      }
+      write(journal, standalone_journal_access(database), _ => ())
+    }
+    let send : @host.ClientEffectHttpSend[String] = dispatch => {
+      count.val += 1
+      // A fresh Journal transaction is possible while the physical request is
+      // being executed. It must be able to observe the acknowledged dispatch.
+      if journal.lookup(request, true) is Ok(Retained(original)) &&
+        original.checkpoint is Some(checkpoint) &&
+        effect_ledger_head(
+          checkpoint.effect_ledger,
+          @effect.logical_item_locator_cid(locator),
+        )
+        is Some(entry) &&
+        entry.state is @effect.Dispatching &&
+        dispatch.cid == entry.cid {
+        observed_dispatch.val = Some(entry.cid)
+      }
+      if proven_unsent {
+        return Err(@effect.DefinitelyNotSent("request refused before send"))
+      }
+      provider_sends += 1
+      if receives_response {
+        Ok({
+          use_cid: response.credential_use_cid,
+          response: {
+            accepted: false,
+            status: response.status_code,
+            headers: [],
+            body: response.body,
+          },
+        })
+      } else {
+        Err(@effect.PossiblySent("lost HTTP reply"))
+      }
+    }
+    let first = run_native_effect_http_with_journal(
+      acquire,
+      send,
+      if oversized_reply {
+        response.body.length() - 1
+      } else {
+        4096
+      },
+      issue => issue,
+      retain_observation=Some(retain_observation),
+    )
+    if refuse_observation || oversized_reply {
+      assert_true(first is Err(CapacityExceeded))
+    } else if proven_unsent {
+      assert_true(
+        first
+        is Ok(
+          @effect.Acquired(
+            EffectHttpProvenUnsent("request refused before send"),
+          ),
+        ),
+      )
+    } else if receives_response {
+      assert_true(first is Ok(@effect.Acquired(EffectHttpResponseSaved)))
+    } else {
+      assert_true(
+        first is Ok(@effect.Acquired(EffectHttpUncertain("lost HTTP reply"))),
+      )
+    }
+    let cid = observed_dispatch.val.unwrap()
+    assert_eq(count.val, 1)
+    assert_true(
+      run_native_effect_http_with_journal(
+        acquire,
+        send,
+        4096,
+        issue => issue,
+        retain_observation=Some(retain_observation),
+      ).unwrap()
+      is @effect.Retained(_),
+    )
+    assert_eq(count.val, 1)
+    assert_eq(observation_writes, if proven_unsent { 0 } else { 1 })
+    assert_eq(provider_sends, if proven_unsent { 0 } else { 1 })
+    database.close_checked().unwrap()
+
+    let reopened = epoch_test_database(name)
+    let cold = open_native_client_run_journal(reopened, 8).unwrap()
+    if proven_unsent {
+      guard cold.lookup(request, true) is Ok(Retained(record)) else {
+        fail("original Run missing after reopening")
+      }
+      assert_eq(
+        native_client_run_checkpoint_state(record).unwrap().status,
+        @publication.Resuming,
+      )
+      let checkpoint = record.checkpoint.unwrap()
+      let stored = effect_ledger_head(
+        checkpoint.effect_ledger,
+        @effect.logical_item_locator_cid(locator),
+      ).unwrap()
+      assert_eq(stored.cid, cid)
+      assert_true(
+        @effect.effect_row_recovery_action_for_entry(
+          locator,
+          stored.intent_fingerprint_cid,
+          key,
+          stored.canonical_request_cid,
+          Some(stored),
+          false,
+        )
+        is @effect.ReconcilePossibleDispatch,
+      )
+    }
+    let second = effect_row_test_claim(
+      cold,
+      request,
+      claimant="host-second",
+      at=1100L,
+    )
+    let acquire_again = () => {
+      cold.record_effect_row_dispatch_with_operations(
+        second,
+        locator,
+        key,
+        basis,
+        () => true,
+        () => 1101L,
+        standalone_journal_access(reopened),
+      )
+    }
+    guard run_native_effect_http_with_journal(acquire_again, send, 4096, issue =>
+        issue).unwrap()
+      is @effect.Retained(Some(retained)) else {
+      fail("Effect recovery did not retain the original attempt")
+    }
+    assert_eq(count.val, 1)
+    assert_eq(provider_sends, if proven_unsent { 0 } else { 1 })
+    assert_eq(retained.attempt_sequence, 1L)
+    assert_eq(@effect.effect_ledger_entry_state_code(retained), expected_head)
+    let original = cold
+      .restore_effect_row_observation(request, locator, () => true)
+      .unwrap()
+      .unwrap()
+    assert_eq(original.dispatching.cid, cid)
+    let saved = cold.effect_row_response(original, () => true, 4096).unwrap()
+    if receives_response && !oversized_reply {
+      assert_true(
+        saved is Some(value) &&
+        value.body == response.body &&
+        value.status_code == response.status_code &&
+        value.credential_use_cid == response.credential_use_cid,
+      )
+    } else {
+      assert_true(saved is None)
+    }
+    reopened.close_checked().unwrap()
+  }
+}
+
+///|
+async test "approved Effect does not send when returning the dispatch read fails" {
+  let database = epoch_test_database("client-approved-effect-http-read-return")
+  let (journal, request, _) = resume_test_approved(database)
+  let claimant = effect_row_test_claim(journal, request)
+  let (locator, key, basis) = effect_row_test_binding(request)
+  let mut attempts = 0
+  let mut sends = 0
+  fn acquire() {
+    attempts += 1
+    journal.record_effect_row_dispatch_with_operations(
+      claimant,
+      locator,
+      key,
+      basis,
+      () => true,
+      () => 1001L,
+      standalone_journal_access(database),
+    )
+  }
+  fn after_failed_return() -> Result[
+    NativeClientEffectRowDispatchAction,
+    NativeLocalInitialHostAttestationIssue,
+  ] {
+    acquire()
+    .map_err(issue => HostAttestationJournal(issue))
+    .bind(action => {
+      guard action is DispatchRecorded(_) else {
+        return Err(HostAttestationUnavailable)
+      }
+      Err(HostAttestationOriginal(OriginalResourceScopePending))
+    })
+  }
+  let send : @host.ClientEffectHttpSend[Unit] = _ => {
+    sends += 1
+    Err(@effect.PossiblySent(()))
+  }
+  assert_true(
+    run_native_effect_http_with_journal(after_failed_return, send, 4096, issue => {
+      HostAttestationJournal(issue)
+    })
+    is Err(HostAttestationOriginal(OriginalResourceScopePending)),
+  )
+  assert_eq(attempts, 1)
+  assert_eq(sends, 0)
+  assert_true(
+    run_native_effect_http_with_journal(acquire, send, 4096, issue => issue)
+    is Ok(@effect.Retained(Some(entry))) &&
+    entry.state is @effect.Dispatching,
+  )
+  assert_eq(attempts, 2)
+  assert_eq(sends, 0)
   database.close_checked().unwrap()
 }

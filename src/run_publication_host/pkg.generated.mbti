@@ -8,6 +8,7 @@ import {
   "actql/actql/checkpoint_runtime",
   "actql/actql/client_row_source_host",
   "actql/actql/client_source_publication",
+  "actql/actql/connector_io",
   "actql/actql/decode_core",
   "actql/actql/decode_shape",
   "actql/actql/effect_application",
@@ -1070,6 +1071,8 @@ pub fn client_effect_publication_originals_match(PreparedClientEffectRun, Prepar
 
 pub fn client_effect_receipt_wire_limits() -> @checkpoint_runtime.WireLimits
 
+pub fn[Mark, Attempt, Cause, Issue] client_effect_response_commit_reobservation(ClientJournalCommitObservation[Mark, Attempt, Cause, Issue], ClientJournalPhysicalWritePlan?) -> (Attempt, ClientJournalPhysicalWritePlan)?
+
 pub fn[E] client_effect_response_witness_reader(ClientRequestIdentity, ClientCheckpointJournalRecord, Int32, @checkpoint_runtime.WireLimits, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> (@effect_application.EffectLedgerEntry) -> Result[Bytes?, E]
 
 pub fn client_effect_result_import_observation_cid(ClientEffectResultImportObservation) -> String
@@ -1934,7 +1937,7 @@ pub fn client_owner_observation_sources_valid(FixedArray[String], FixedArray[Str
 
 pub fn client_pending_captured_content_storage(String, Bytes, Int32) -> ClientCapturedContentStoragePlan?
 
-pub fn client_plan_effect_row_dispatch(ClientRequestIdentity, ClientCheckpointJournalRecord, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis) -> Result[ClientEffectRowDispatch[Array[@effect_application.EffectLedgerEntry]], ClientEffectRowDispatchIssue]
+pub fn client_plan_effect_row_dispatch(ClientRequestIdentity, ClientCheckpointJournalRecord, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis, () -> Bool) -> Result[ClientEffectRowDispatch[Array[@effect_application.EffectLedgerEntry]], ClientEffectRowDispatchIssue]
 
 pub fn client_program_query_lowering_limits(ClientProgramPreparationLimits) -> @query_program.Limits
 
@@ -2656,6 +2659,8 @@ pub fn decode_client_submitted_name_row(Bytes) -> Result[ClientSubmittedNameRow,
 
 pub fn decode_native_client_run_journal_row_with_checkpoint_companion(Bytes, (ClientRequestIdentity, @run_publication.PublicationContract)?, before_construction? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?) -> Result[(ClientRunJournalEncoding, String?, String?, Bool, Bool?), ClientJournalDecodingIssue]
 
+pub async fn[Ticket, Retained, Cause, Observed, Recorded, Issue] drive_client_effect_http_once(async () -> Result[@effect_application.EffectSendClaim[Ticket, Retained], Issue] noraise, (Ticket) -> @effect_application.EffectLedgerEntry, async (@effect_application.EffectLedgerEntry) -> Result[@connector_io.Receipt, @effect_application.EffectSendFailure[Cause]] noraise, Int32, Issue, async (Ticket, @connector_io.Receipt) -> Result[Recorded, Issue] noraise, (Ticket, Cause) -> Recorded, async (Ticket) -> Result[Observed, Issue] noraise, (Observed, Cause) -> Recorded) -> Result[@effect_application.EffectSendClaim[Recorded, Retained], Issue]
+
 pub fn emit_client_run_execution_attempts(@encode_core.Writer, Array[ClientRunExecutionDecision]) -> Unit raise @encode_core.EncodeFailure
 
 pub fn emit_prepared_client_program_definition(PreparedClientProgram, Int32, Int32, Int32) -> Result[String, ClientIdentityMaterialIssue]
@@ -2709,6 +2714,8 @@ pub fn fail_client_keyed_request_io(ClientKeyedRequest) -> Unit
 pub fn find_client_keyed_lookup_response(ClientKeyedLookupInput, ClientKeyedRequest) -> Result[Int32, ClientKeyedRequestIssue]
 
 pub fn finish_client_effect_keyed_generic_publication_input(ClientEffectKeyedOriginal, ClientKeyedLookupInput, String, Int32, Int32, Int32) -> Result[@execution_relation.SuppliedRelationRead, ClientKeyedRequestIssue]
+
+pub fn[Issue] finish_client_effect_response_commit_observation(Result[Bool, Issue], Issue) -> Result[Unit, Issue]
 
 pub fn finish_client_keyed_capture_request_plan(ClientKeyedLookupInput, Int32, Int32, Int32) -> Result[Unit, ClientKeyedRequestIssue]
 
@@ -3306,6 +3313,8 @@ pub fn prepare_client_captured_content_storage(String, String, Int32) -> Result[
 
 pub fn[E] prepare_client_captured_task_first_run_rows(ClientSavedSubmissionSnapshot, ClientSubmittedIntent, ClientCapturedTaskRunMaterials, ClientLocalRunPolicyOriginal, Double, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], () -> Result[Unit, E], E, (Int64, Int64) -> Result[Unit, E], ClientRunPolicyCollectionFunding, (Int64, Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E], (Int64, Int64) -> Result[Unit, E], definition_presence? : ((String) -> Result[Bool?, E])?, task_material_count? : ((Int32) -> Result[Bool?, E])?, observation_plan? : ClientRunObservationPlan?, before_observation_write? : ((Int64, Int64) -> Result[Int32, E])?, indexed_store? : Bool) -> Result[ClientCapturedTaskFirstRunRows, ClientRunJournalAppendIssue[E]]
 
+pub fn[E] prepare_client_checkpoint_effect_http_response(ClientJournalPhysicalRow, ClientRunJournalEncoding, ClientCheckpointJournalRecord, FixedArray[@effect_application.EffectLedgerEntry], String, Int32, Bytes, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan?, ClientEffectDispatchWriteIssue[E]]
+
 pub fn prepare_client_checkpoint_replacement(ClientJournalPhysicalRow, ClientJournalPhysicalRow, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, String, Int64, @checkpoint_runtime.SealedCheckpoint, String, (Int32, Int32, Int32) -> Bool, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], effect_authorization? : ClientEffectCheckpointAuthorization?, model_lease? : ClientModelResumeLease?, next_binding? : @checkpoint_runtime.ResumeBinding?, target_capture? : (ClientEffectCaptureOriginal, FixedArray[ClientEffectDispatchClaim])?, source_review? : String) -> Result[ClientCheckpointReplacement, ClientCheckpointReplacementIssue]
 
 pub fn prepare_client_combined_debug_park(ClientLocalSavedRunOriginal, ClientJournalPhysicalRow, ClientCombinedDebugBoundary, String, Int32, () -> Bool, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[(ClientJournalPhysicalWritePlan, ClientDebugPark), ClientCombinedDebugResumeIssue]
@@ -3847,6 +3856,8 @@ pub fn[E] read_client_effect_checkpoint_original(String, String, String, ClientJ
 pub fn[E] read_client_effect_material_journal_packet(String, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, fund_workspace? : ((Int64) -> Result[Unit, E])?) -> Result[ClientEffectMaterialJournalPacket, E]
 
 pub fn read_client_effect_run_explanation_record(ClientJournalPhysicalRow, ClientRequestIdentity, @run_publication.PublicationContract) -> Result[ClientEffectRunExplanationWires, ClientLocalOriginalCodecIssue]
+
+pub fn[E] read_client_effect_saved_response(ClientRequestIdentity, String, Int32, @checkpoint_runtime.WireLimits, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[ClientEffectJournalResponse?, E]
 
 pub fn read_client_infer_occurrence_model_execution(ClientInferOccurrence, Bytes, String, @check_environment.Limits, Int32) -> Result[@check_environment.ModelExecutionContract, ClientInferPlanGraphIssue]
 
@@ -5635,6 +5646,7 @@ pub struct ClientEffectRevalidationReceipt {
 pub(all) enum ClientEffectRowDispatch[Write] {
   AppendEffectDispatch(Write, @effect_application.EffectLedgerEntry)
   RetainEffectDispatch(@effect_application.EffectLedgerEntry)
+  NoEffectDispatch
 }
 
 pub(all) enum ClientEffectRowDispatchIssue {
@@ -10366,6 +10378,8 @@ type RecoveredClientTablePreview
 
 // Type aliases
 pub type ClientCheckpointWaitingProjection = (String, String, @checkpoint_runtime.RunStateView)
+
+pub type ClientEffectHttpSend[Cause] = async (@effect_application.EffectLedgerEntry) -> Result[@connector_io.Receipt, @effect_application.EffectSendFailure[Cause]] noraise
 
 pub type ClientEffectLocalInvocation = ClientLocalUnitInvocation[PreparedClientEffectComputation]
 

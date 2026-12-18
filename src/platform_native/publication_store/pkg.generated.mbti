@@ -382,6 +382,7 @@ pub fn Store::matches_original_operation(Self, @sqlite.NativeStoreOperationOrigi
 pub fn Store::model_raw_evidence_custody_construction(Self, @run_publication.BoundModelRawResponse) -> PrivateEvidenceCustodyConstruction?
 pub fn Store::note_result_publication_acknowledgement(Self, Array[String], String) -> Unit
 pub fn Store::observe_allocation(Self, (String) -> Unit) -> Unit
+pub fn Store::observe_journal_plan_commit(Self, @sqlite.Database, @run_publication_host.ClientJournalPhysicalWritePlan) -> Result[Bool, NativePublicationStoreIssue]
 pub fn[Issue] Store::observe_original_result_status(Self, @sqlite.NativeStoreWrite, String, String, String, String, String, @run_publication.CommittedPublicationLimits, (@run_publication.StoredCommittedResult) -> Result[Unit, Issue]) -> Result[Result[(@run_publication.PublicationContract, String, String)?, Issue], NativePublicationStoreIssue]
 pub fn Store::observe_publication_payload_facts(Self, Array[@run_publication.PublicationContract], Array[String], Int32, Int32, Int32) -> Result[Unit, NativePublicationStoreIssue]
 pub fn[Plan, Issue] Store::observe_restored_effect_checkpoint(Self, @checkpoint_runtime.SealedCheckpoint, String, @signature.Library, (PrivateEvidenceCustodyConstruction) -> Result[(Bytes, Plan), Issue], NativePublicationReadEntry, journal_write? : @sqlite.NativeStoreWrite?) -> Result[Result[((EffectCheckpointCustody, @checkpoint_runtime.PersistedCheckpoint, String), Plan), Issue], NativePublicationStoreIssue]

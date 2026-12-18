@@ -42,6 +42,17 @@ fn effect_ledger_custody_body(record : NativeClientRunRecord) -> Bytes? {
 }
 
 ///|
+// Model waiting uses the admitted Model continuation and never writes an
+// Effect witness for that checkpoint.
+fn NativeClientRunRecord::effect_witness_checkpoint(
+  self : Self,
+) -> NativeClientCheckpointRecord? {
+  self.checkpoint.filter(checkpoint => {
+    checkpoint.artifact.checkpoint.kind != @checkpoint.ModelInvocation
+  })
+}
+
+///|
 fn confirm_effect_ledger_custody(
   database : @sqlite.Database,
   record : NativeClientRunRecord,
@@ -53,7 +64,11 @@ fn confirm_effect_ledger_custody(
     @host.client_request_scope_cid(record.request),
     reads,
   )
-  if record.checkpoint is None {
+  if record.effect_witness_checkpoint() is None {
+    guard record.checkpoint is None ||
+      record.checkpoint.unwrap().effect_ledger.is_empty() else {
+      return Err(CustodyLost)
+    }
     return match stored {
       Err(@sqlite.NotFound) => Ok(())
       Err(issue) => Err(Physical(issue))
@@ -162,6 +177,10 @@ fn NativeClientRunJournal::record_effect_row_dispatch_with_operations(
   current : () -> Bool,
   clock : () -> Int64,
   operations : NativeClientJournalOperationAccess,
+  retain_resume_grant? : (
+    NativeClientJournalOperationAccess,
+    @effect.EffectLedgerEntry,
+  ) -> Result[Unit, NativeClientRunJournalIssue],
 ) -> Result[NativeClientEffectRowDispatchAction, NativeClientRunJournalIssue] {
   if !physical_equal(self.database, operations.reads.database) {
     return Err(CustodyLost)
@@ -171,12 +190,12 @@ fn NativeClientRunJournal::record_effect_row_dispatch_with_operations(
   if !current() {
     return Err(AuthorizationDenied)
   }
-  let at = clock()
-  if !current() {
-    return Err(AuthorizationDenied)
-  }
   self.transaction_with_reads(
     () => {
+      let at = clock()
+      if !current() {
+        return Err(AuthorizationDenied)
+      }
       match self.effect_resume_fence_locked(claim, at, reads~) {
         Ok(Current) => ()
         Ok(SettlementOnly) => return Ok(NoSend)
@@ -191,86 +210,35 @@ fn NativeClientRunJournal::record_effect_row_dispatch_with_operations(
       guard record.checkpoint is Some(checkpoint) else {
         return Err(CustodyLost)
       }
-      let scope = @host.client_request_logical_scope(claim.request)
-      let limits = native_client_effect_ledger_limits()
-      let prepared = match
-        @effect.issue_prepared_effect_ledger_entry(
-          basis,
-          limits.max_wire_bytes,
-          limits.max_nodes,
-          limits.max_depth,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Checkpoint(Ledger(issue)))
-      }
-      let dispatching = match
-        @effect.issue_next_effect_ledger_entry(
-          prepared,
-          "dispatching",
-          None,
-          limits.max_wire_bytes,
-          limits.max_nodes,
-          limits.max_depth,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Checkpoint(Ledger(issue)))
-      }
-      if basis.effect_preview_cid !=
-        checkpoint.artifact.checkpoint.required_artifact_cid ||
-        !@effect.effect_ledger_entry_admits_dispatch(
-          dispatching,
-          scope,
+      let (entries, dispatching) = match
+        @host.client_plan_effect_row_dispatch(
+          claim.request,
+          checkpoint,
           locator,
           key,
-          basis.canonical_request_cid,
+          basis,
+          () => {
+            @values.epoch_milliseconds_timestamp(at) is Some(timestamp) &&
+            @checkpoint.resumed_approval_current(claim.approval, timestamp)
+          },
         ) {
-        return Err(Checkpoint(InvalidMaterial))
+        Ok(AppendEffectDispatch(entries, dispatching)) => (entries, dispatching)
+        Ok(RetainEffectDispatch(original)) =>
+          return Ok(OriginalRowRetained(original))
+        Ok(NoEffectDispatch) => return Ok(NoSend)
+        Err(EffectDispatchLedger(issue)) =>
+          return Err(Checkpoint(Ledger(issue)))
+        Err(EffectDispatchCapacity) => return Err(CapacityExceeded)
+        Err(InvalidEffectDispatch | EffectDispatchNeedsReconciliation) =>
+          return Err(Checkpoint(InvalidMaterial))
       }
-      let prior = effect_ledger_head(
-        checkpoint.effect_ledger,
-        @effect.logical_item_locator_cid(locator),
-      )
-      if prior is Some(entry) &&
-        !@effect.effect_ledger_entry_matches_basis(entry, basis) {
-        return Err(Checkpoint(InvalidMaterial))
-      }
-      let action = @effect.effect_row_recovery_action_from_entry(
-        locator,
-        basis.intent_fingerprint_cid,
-        key,
-        basis.canonical_request_cid,
-        prior,
-        false,
-      )
-      if action >= 3 && action <= 7 {
-        return Ok(OriginalRowRetained(prior.unwrap()))
-      }
-      if action != 0 && action != 1 {
-        return Err(Checkpoint(InvalidMaterial))
-      }
-      let prior = prior.unwrap_or(prepared)
-      let dispatching = match
-        @effect.issue_next_effect_ledger_entry(
-          prior,
-          "dispatching",
-          None,
-          limits.max_wire_bytes,
-          limits.max_nodes,
-          limits.max_depth,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Checkpoint(Ledger(issue)))
-      }
-      if !@effect.effect_ledger_entry_follows(Some(prior), dispatching) {
-        return Err(Checkpoint(InvalidMaterial))
-      }
-      let entries = checkpoint.effect_ledger.copy()
-      if action == 0 {
-        entries.push(prior)
-      }
-      entries.push(dispatching)
-      if entries.length() > 128 {
-        return Err(CapacityExceeded)
+      // Only the proposed new dispatch can stage a grant. Both writes
+      // roll back together if either custody update is refused.
+      if retain_resume_grant is Some(retain) {
+        match retain(operations, dispatching) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
       }
       match self.save_effect_ledger(record, entries, operations~) {
         Ok(_) => ()
@@ -298,11 +266,27 @@ pub fn NativeClientRunJournal::record_effect_row_unknown(
   self : NativeClientRunJournal,
   dispatch : NativeClientEffectDispatchClaim,
 ) -> Result[@effect.EffectLedgerEntry, NativeClientRunJournalIssue] {
+  self.record_effect_row_unknown_with_operations(
+    dispatch,
+    standalone_journal_access(self.database),
+  )
+}
+
+///|
+fn NativeClientRunJournal::record_effect_row_unknown_with_operations(
+  self : NativeClientRunJournal,
+  dispatch : NativeClientEffectDispatchClaim,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[@effect.EffectLedgerEntry, NativeClientRunJournalIssue] {
   if !physical_equal(self, dispatch.journal) {
     return Err(Checkpoint(InvalidMaterial))
   }
-  self.transaction(() => {
-    let record = match self.retained(dispatch.request) {
+  if !physical_equal(self.database, operations.reads.database) {
+    return Err(CustodyLost)
+  }
+  let reads = Some(operations.reads)
+  fn write() -> Result[@effect.EffectLedgerEntry, NativeClientRunJournalIssue] {
+    let record = match self.retained(dispatch.request, reads~) {
       Ok(Some(value)) => value
       Ok(None) => return Err(CustodyLost)
       Err(issue) => return Err(issue)
@@ -348,16 +332,12 @@ pub fn NativeClientRunJournal::record_effect_row_unknown(
     }
     let next = entries.copy()
     next.push(unknown)
-    match
-      self.save_effect_ledger(
-        record,
-        next,
-        operations=standalone_journal_access(self.database),
-      ) {
+    match self.save_effect_ledger(record, next, operations~) {
       Ok(_) => Ok(unknown)
       Err(issue) => Err(issue)
     }
-  })
+  }
+  self.transaction_with_reads(write, reads~)
 }
 
 ///|
@@ -403,49 +383,79 @@ pub fn NativeClientRunJournal::restore_effect_row_observation(
   locator : @effect.LogicalItemLocator,
   current : () -> Bool,
 ) -> Result[NativeClientEffectDispatchClaim?, NativeClientRunJournalIssue] {
+  let authorized = current()
+  if !authorized {
+    return Err(AuthorizationDenied)
+  }
+  let reads = standalone_journal_access(self.database).reads
+  self.transaction_with_reads(
+    () => {
+      self.restore_effect_row_observation_in_original_snapshot(
+        request,
+        locator,
+        () => authorized,
+        reads,
+      )
+    },
+    reads=Some(reads),
+  )
+}
+
+///|
+/// Restore the original dispatch from the caller's active Journal snapshot.
+/// Only the snapshot owner can return its Read or confirm that return.
+fn NativeClientRunJournal::restore_effect_row_observation_in_original_snapshot(
+  self : NativeClientRunJournal,
+  request : @host.ClientRequestIdentity,
+  locator : @effect.LogicalItemLocator,
+  current : () -> Bool,
+  reads : NativeClientJournalReadAccess,
+) -> Result[NativeClientEffectDispatchClaim?, NativeClientRunJournalIssue] {
   if !current() {
     return Err(AuthorizationDenied)
   }
-  self.transaction(() => {
-    let record = match self.retained(request) {
-      Ok(Some(value)) => value
-      Ok(None) => return Err(CustodyLost)
-      Err(issue) => return Err(issue)
-    }
-    if locator.logical_request_scope_cid !=
-      @host.client_request_scope_cid(request) {
-      return Err(Checkpoint(InvalidMaterial))
-    }
-    guard record.checkpoint is Some(checkpoint) &&
-      checkpoint.resolution_cid is Some(resolution_cid) else {
-      return Err(CustodyLost)
-    }
-    let locator_cid = @effect.logical_item_locator_cid(locator)
-    guard effect_ledger_head(checkpoint.effect_ledger, locator_cid)
-      is Some(head) else {
-      // Missing head grants neither sending nor evidence of non-execution.
-      return Ok(None)
-    }
-    let state = @effect.effect_ledger_entry_state_code(head)
-    if state < 1 || state > 5 {
-      return Err(Checkpoint(InvalidMaterial))
-    }
-    let original = checkpoint.effect_ledger.filter(entry => {
-      @effect.effect_ledger_entry_locator_cid(entry) == locator_cid &&
-      entry.attempt_sequence == head.attempt_sequence &&
-      @effect.effect_ledger_entry_state_code(entry) == 1
-    })
-    if original.length() != 1 {
-      return Err(CustodyLost)
-    }
-    Ok(
-      Some({
-        journal: self,
-        request,
-        checkpoint_cid: checkpoint.artifact.checkpoint_cid,
-        resolution_cid,
-        dispatching: original[0],
-      }),
-    )
+  if !physical_equal(self.database, reads.database) {
+    return Err(CustodyLost)
+  }
+  // A newly entered snapshot selects its own original Run revision.
+  self.invalidate_operation_run()
+  let record = match self.retained(request, reads=Some(reads)) {
+    Ok(Some(value)) => value
+    Ok(None) => return Err(CustodyLost)
+    Err(issue) => return Err(issue)
+  }
+  if locator.logical_request_scope_cid !=
+    @host.client_request_scope_cid(request) {
+    return Err(Checkpoint(InvalidMaterial))
+  }
+  guard record.checkpoint is Some(checkpoint) &&
+    checkpoint.resolution_cid is Some(resolution_cid) else {
+    return Err(CustodyLost)
+  }
+  let locator_cid = @effect.logical_item_locator_cid(locator)
+  guard effect_ledger_head(checkpoint.effect_ledger, locator_cid) is Some(head) else {
+    // Missing head grants neither sending nor evidence of non-execution.
+    return Ok(None)
+  }
+  let state = @effect.effect_ledger_entry_state_code(head)
+  if state < 1 || state > 5 {
+    return Err(Checkpoint(InvalidMaterial))
+  }
+  let original = checkpoint.effect_ledger.filter(entry => {
+    @effect.effect_ledger_entry_locator_cid(entry) == locator_cid &&
+    entry.attempt_sequence == head.attempt_sequence &&
+    @effect.effect_ledger_entry_state_code(entry) == 1
   })
+  if original.length() != 1 {
+    return Err(CustodyLost)
+  }
+  Ok(
+    Some({
+      journal: self,
+      request,
+      checkpoint_cid: checkpoint.artifact.checkpoint_cid,
+      resolution_cid,
+      dispatching: original[0],
+    }),
+  )
 }

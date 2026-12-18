@@ -476,3 +476,75 @@ test "Native companion dispatch admits the same pre-CAS Run before changing its 
   assert_eq(record.checkpoint.unwrap().effect_ledger.length(), 4)
   database.close_checked().unwrap()
 }
+
+///|
+test "Native Effect dispatch retains its grant only with the new original row" {
+  let database = epoch_test_database("effect-dispatch-resume-grant-atomic")
+  let (journal, request, _) = resume_test_approved(database)
+  let claim = effect_row_test_claim(journal, request)
+  let (locator, key, basis) = effect_row_test_binding(request)
+  let original = standalone_journal_access(database)
+  let scope = @host.client_request_scope_cid(request)
+  let table = "client_test_resume_grant_originals"
+  let attempts = Ref(0)
+  let original_database = Ref(true)
+  let retain = (
+    operations : NativeClientJournalOperationAccess,
+    entry : @effect.EffectLedgerEntry,
+  ) => {
+    original_database.val = original_database.val &&
+      physical_equal(operations.reads.database, database)
+    attempts.val += 1
+    let body = @utf8.encode(@effect.effect_ledger_entry_wire(entry))
+    (operations.insert)(table, scope, body)
+    .map(_ => ())
+    .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
+  }
+  let record_dispatch = (operations : NativeClientJournalOperationAccess) => {
+    journal.record_effect_row_dispatch_with_operations(
+      claim,
+      locator,
+      key,
+      basis,
+      () => true,
+      () => 1001L,
+      operations,
+      retain_resume_grant=retain,
+    )
+  }
+  let before = database.read("client_runs", scope).unwrap()
+  let custody = database.read("client_effect_custody", scope).unwrap()
+  assert_true(
+    record_dispatch({
+      ..original,
+      compare_exchange: (namespace, key, revision, body) => {
+        if namespace == "client_effect_custody" {
+          Err(@sqlite.Collision)
+        } else {
+          (original.compare_exchange)(namespace, key, revision, body)
+        }
+      },
+    })
+    is Err(Physical(@sqlite.Collision)),
+  )
+  assert_eq(attempts.val, 1)
+  assert_true(database.read(table, scope) is Err(@sqlite.NotFound))
+  assert_eq(database.read("client_runs", scope).unwrap().body, before.body)
+  assert_eq(
+    database.read("client_effect_custody", scope).unwrap().body,
+    custody.body,
+  )
+  guard record_dispatch(original) is Ok(DispatchRecorded(dispatch)) else {
+    fail("the original dispatch and grant should commit together")
+  }
+  let saved = database.read(table, scope).unwrap()
+  assert_eq(
+    saved.body,
+    @utf8.encode(@effect.effect_ledger_entry_wire(dispatch.dispatching)),
+  )
+  assert_true(record_dispatch(original) is Ok(OriginalRowRetained(_)))
+  assert_eq(database.read(table, scope).unwrap().body, saved.body)
+  assert_eq(attempts.val, 2)
+  assert_true(original_database.val)
+  database.close_checked().unwrap()
+}

@@ -1,105 +1,55 @@
 ///|
-priv struct NativeClientEffectResponseRecord {
-  metadata : Bytes
-  body : Bytes
-  protocol : NativeClientEffectResponseProtocol
-}
-
-///|
-priv enum NativeClientEffectResponseProtocol {
-  HttpOriginal(String, Int32)
-  FileOriginal(@publication.EffectFileOperationReceipt)
-}
-
-///|
-/// Read a paired physical response; absence is not evidence of non-execution.
-/// The independent original Run witness detects loss of a previously saved
-/// pair. This helper neither copies payload nor grants disclosure authority.
+/// Borrow the original response from the current Journal transaction.
 fn read_client_effect_response_record(
   database : @sqlite.Database,
+  request : @host.ClientRequestIdentity,
   dispatch_cid : String,
   reads~ : NativeClientJournalReadAccess? = None,
-) -> Result[NativeClientEffectResponseRecord?, NativeClientRunJournalIssue] {
-  match
-    (
-      read_client_journal_value(
-        database, "client_effect_response_meta", dispatch_cid, reads,
-      ),
-      read_client_journal_value(
-        database, "client_effect_response_bytes", dispatch_cid, reads,
-      ),
-    ) {
-    (Err(@sqlite.NotFound), Err(@sqlite.NotFound)) => Ok(None)
-    (Ok(meta), Ok(body)) if meta.revision == 0L && body.revision == 0L => {
-      // Existing HTTP framing begins with its CID. A canonical file receipt
-      // begins with an object; no old metadata/witness bytes change.
-      if meta.body.length() > 0 && meta.body[0] == 123 {
-        let wire = @utf8.decode(meta.body) catch {
-          _ => return Err(CustodyLost)
-        }
-        let limits = native_client_effect_storage_profile.receipt
-        let response = match
-          @publication.admit_saved_effect_file_operation_receipt(
-            wire,
-            body.body,
-            native_client_effect_storage_profile.response_bytes,
-            limits.max_wire_bytes,
-            limits.max_nodes,
-            limits.max_depth,
-          ) {
-          Ok(value) if value.operation.dispatch_entry_cid == dispatch_cid =>
-            value
-          _ => return Err(CustodyLost)
-        }
-        return Ok(
-          Some({
-            metadata: meta.body,
-            body: body.body,
-            protocol: FileOriginal(response),
-          }),
-        )
-      }
-      guard @journal.effect_response_record_fields(
-          meta.body,
-          body.body,
-          native_client_effect_storage_profile.response_bytes.to_int64(),
-        )
-        is Some((credential_use_cid, status_code)) else {
-        return Err(CustodyLost)
-      }
-      Ok(
-        Some({
-          metadata: meta.body,
-          body: body.body,
-          protocol: HttpOriginal(credential_use_cid, status_code),
-        }),
-      )
-    }
-    (Err(issue), _) | (_, Err(issue)) if !(issue is @sqlite.NotFound) =>
-      Err(Physical(issue))
-    _ => Err(CustodyLost)
+) -> Result[@host.ClientEffectJournalResponse?, NativeClientRunJournalIssue] {
+  let read_original = match reads {
+    None =>
+      (table, key, bound) => database.read_with_body_limit(table, key, bound)
+    Some(access) if physical_equal(database, access.database) =>
+      access.read_bounded
+    Some(_) => return Err(Physical(@sqlite.Collision))
   }
+  fn read(
+    table : String,
+    key : String,
+    bound : Int64,
+  ) -> Result[@host.ClientJournalPhysicalRow?, NativeClientRunJournalIssue] {
+    match read_original(table, key, bound) {
+      Ok(row) => Ok(Some({ key, body: row.body, revision: row.revision, }))
+      Err(@sqlite.NotFound) => Ok(None)
+      Err(@sqlite.BodyTooLarge) => Err(CustodyLost)
+      Err(issue) => Err(Physical(issue))
+    }
+  }
+  @host.read_client_effect_saved_response(
+    request,
+    dispatch_cid,
+    native_client_effect_storage_profile.response_bytes,
+    native_client_effect_storage_profile.receipt,
+    read,
+    CustodyLost,
+  )
 }
 
 ///|
 fn require_client_file_response_binding(
   record : NativeClientRunRecord,
   dispatch : @effect.EffectLedgerEntry,
-  response : NativeClientEffectResponseRecord,
+  response : @host.ClientEffectJournalResponse,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  if response.protocol is FileOriginal(saved) {
-    guard record.checkpoint is Some(checkpoint) &&
-      saved.operation.effect_preview_cid ==
-      checkpoint.artifact.checkpoint.required_artifact_cid &&
-      saved.operation.dispatch_entry_cid == dispatch.cid &&
-      saved.operation.canonical_request_cid == dispatch.canonical_request_cid &&
-      saved.operation.authorization_context_cid ==
-      @host.client_request_authority_scope_cid(record.request) &&
-      Some(saved.operation.resolution_cid) == checkpoint.resolution_cid else {
-      return Err(CustodyLost)
-    }
+  if response.protocol.matches_original_dispatch(
+      record.request,
+      record.checkpoint,
+      dispatch,
+    ) {
+    Ok(())
+  } else {
+    Err(CustodyLost)
   }
-  Ok(())
 }
 
 ///|
@@ -119,7 +69,12 @@ fn effect_ledger_custody_with_responses(
     record.definition,
     checkpoint,
     entry => {
-      read_client_effect_response_record(database, entry.cid, reads~).bind(saved => {
+      read_client_effect_response_record(
+        database,
+        record.request,
+        entry.cid,
+        reads~,
+      ).bind(saved => {
         match saved {
           None => Ok(None)
           Some(response) =>
@@ -176,6 +131,26 @@ pub fn NativeClientRunJournal::record_effect_row_response(
   response : @journal.NativeEffectSavedResponse,
   max_response_bytes : Int32,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
+  self.record_effect_row_response_with_operations(
+    dispatch,
+    response,
+    max_response_bytes,
+    standalone_journal_access(self.database),
+  )
+}
+
+///|
+fn NativeClientRunJournal::record_effect_row_response_with_operations(
+  self : Self,
+  dispatch : NativeClientEffectDispatchClaim,
+  response : @journal.NativeEffectSavedResponse,
+  max_response_bytes : Int32,
+  operations : NativeClientJournalOperationAccess,
+  retain_staged~ : (@host.ClientJournalPhysicalWritePlan) -> Unit = _ => (),
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard physical_equal(self.database, operations.reads.database) else {
+    return Err(CustodyLost)
+  }
   if !physical_equal(self, dispatch.journal) {
     return Err(Checkpoint(InvalidMaterial))
   }
@@ -186,60 +161,133 @@ pub fn NativeClientRunJournal::record_effect_row_response(
   if response.body.length() > max_response_bytes {
     return Err(Physical(@sqlite.BodyTooLarge))
   }
-  let metadata = match
-    @journal.effect_response_record_metadata(
-      response,
-      max_response_bytes.to_int64(),
-    ) {
-    Some(value) => value
-    None => return Err(Checkpoint(InvalidMaterial))
-  }
-  self.transaction(() => {
-    let record = match self.require_effect_dispatch_locked(dispatch) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let cid = @effect.effect_ledger_entry_cid(dispatch.dispatching)
-    match read_client_effect_response_record(self.database, cid) {
-      Ok(Some(saved)) if saved.metadata == metadata &&
-        saved.body == response.body &&
-        saved.protocol is HttpOriginal(_, _) => return Ok(())
-      Ok(Some(_)) => return Err(Checkpoint(InvalidMaterial))
-      Ok(None) => ()
-      Err(issue) => return Err(issue)
-    }
-    let key = @host.client_request_scope_cid(record.request)
-    let prior = match self.database.read("client_effect_custody", key) {
-      Ok(value) => value
-      Err(issue) => return Err(Physical(issue))
-    }
-    for
-      (table, body) in [
-        ("client_effect_response_meta", metadata),
-        ("client_effect_response_bytes", response.body),
-      ] {
-      match self.database.insert(table, cid, body) {
-        Ok(_) => ()
+  let reads = Some(operations.reads)
+  self.transaction_with_reads(
+    () => {
+      let record = match self.require_effect_dispatch_locked(dispatch, reads~) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      guard native_effect_witness_checkpoint(record) is Some(checkpoint) else {
+        return Err(CustodyLost)
+      }
+      let key = @host.client_request_scope_cid(record.request)
+      let row : @host.ClientJournalPhysicalRow = match
+        read_client_journal_value(self.database, "client_runs", key, reads) {
+        Ok(current) if current.revision == record.revision =>
+          { key, revision: current.revision, body: current.body, }
+        Ok(_) => return Err(CustodyLost)
         Err(issue) => return Err(Physical(issue))
       }
+      let (run, _, _, _, _) = match
+        @host.decode_native_client_run_journal_row_with_checkpoint_companion(
+          row.body,
+          Some((record.request, record.definition)),
+          before_construction=operations.reads.before_run_decode,
+        ) {
+        Ok(value) => value
+        Err(_) => return Err(CustodyLost)
+      }
+      fn read(
+        table,
+        key,
+        bound,
+      ) -> Result[@host.ClientJournalPhysicalRow?, NativeClientRunJournalIssue] {
+        match (operations.reads.read_bounded)(table, key, bound) {
+          Ok(value) =>
+            Ok(Some({ key, revision: value.revision, body: value.body, }))
+          Err(@sqlite.NotFound) => Ok(None)
+          Err(issue) => Err(Physical(issue))
+        }
+      }
+      let fund = submitted_encode_construction(self.database, operations)
+      let plan = match
+        @host.prepare_client_checkpoint_effect_http_response(
+          row,
+          run,
+          checkpoint,
+          [dispatch.dispatching],
+          response.credential_use_cid,
+          response.status_code,
+          response.body,
+          read,
+          fund.unwrap_or((_, _, _) => Ok(())),
+        ) {
+        Ok(Some(value)) => value
+        Ok(None) => return Ok(())
+        Err(@host.DispatchRead(issue)) => return Err(issue)
+        Err(@host.DispatchPlanRefused(@host.EffectDispatchCapacity)) =>
+          return Err(CapacityExceeded)
+        Err(_) => return Err(Checkpoint(InvalidMaterial))
+      }
+      self
+      .stage_checkpoint_effect_http_response(record, plan, operations)
+      .map(_ => retain_staged(plan))
+    },
+    reads~,
+  )
+}
+
+///|
+/// The original Native transaction owns the Run save and cache invalidation.
+/// The common plan supplies the immutable response pair and exact witness.
+fn NativeClientRunJournal::stage_checkpoint_effect_http_response(
+  self : Self,
+  record : NativeClientRunRecord,
+  plan : @host.ClientJournalPhysicalWritePlan,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard plan.exact_replacement is Some(witness) &&
+    witness.revision == witness.original.row.revision + 1L else {
+    return Err(CustodyLost)
+  }
+  fn same(
+    original : @host.ClientJournalPhysicalExactRow,
+  ) -> Result[Bool, NativeClientRunJournalIssue] {
+    let { namespace_name, row, } = original
+    (operations.matches_row)(namespace_name, row).map_err(issue => {
+      Physical(issue)
+    })
+  }
+  // The Run's original revision was matched under this transaction. Its
+  // mutation goes through save(), which retains the Native companion checks.
+  fn stage(
+    change : @host.ClientJournalPhysicalMutation,
+  ) -> Result[Bool, NativeClientRunJournalIssue] {
+    let namespace_name = change.target.namespace_name
+    if namespace_name == "client_runs" {
+      return Ok(change.expected_revision == Some(record.revision))
     }
-    let (witness, _) = match
-      effect_ledger_custody_with_responses(self.database, record) {
-      Ok(value) => value
+    guard change.expected_revision is None else { return Err(CustodyLost) }
+    match apply_client_journal_mutation(self.database, change, operations) {
+      Ok(_) => Ok(true)
+      Err(@sqlite.Collision) => Ok(false)
+      Err(issue) => Err(Physical(issue))
+    }
+  }
+  for original in plan.guards.iter().concat([witness.original].iter()) {
+    match same(original) {
+      Ok(true) => ()
+      Ok(false) => return Err(CustodyLost)
       Err(issue) => return Err(issue)
     }
-    match
-      self.database.compare_exchange(
-        "client_effect_custody",
-        key,
-        prior.revision,
-        witness,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(Physical(issue))
-    }
-    self.save(record).map(_ => ())
-  })
+  }
+  @host.stage_client_journal_mutations(plan.mutations, stage, same, CustodyLost).bind(_ => {
+      let before = witness.original
+      match
+        compare_exchange_client_journal_value(
+          self.database,
+          before.namespace_name,
+          before.row.key,
+          before.row.revision,
+          witness.body,
+          operations,
+        ) {
+        Ok(_) => self.save_with_operations(record, operations~).map(_ => ())
+        Err(issue) => Err(Physical(issue))
+      }
+    },
+  )
 }
 
 ///|
@@ -252,6 +300,19 @@ pub fn NativeClientRunJournal::effect_row_response(
   current : () -> Bool,
   max_response_bytes : Int32,
 ) -> Result[@journal.NativeEffectSavedResponse?, NativeClientRunJournalIssue] {
+  self.read_effect_row_response(dispatch, current, max_response_bytes)
+}
+
+///|
+/// With original read access, join the caller's open SQLite snapshot.
+/// The caller must already have restored custody and owns returning the Read.
+fn NativeClientRunJournal::read_effect_row_response(
+  self : Self,
+  dispatch : NativeClientEffectDispatchClaim,
+  current : () -> Bool,
+  max_response_bytes : Int32,
+  reads~ : NativeClientJournalReadAccess? = None,
+) -> Result[@journal.NativeEffectSavedResponse?, NativeClientRunJournalIssue] {
   if !current() {
     return Err(AuthorizationDenied)
   }
@@ -262,15 +323,20 @@ pub fn NativeClientRunJournal::effect_row_response(
     max_response_bytes > native_client_effect_storage_profile.response_bytes {
     return Err(CapacityExceeded)
   }
-  self.transaction(() => {
-    match self.require_effect_dispatch_locked(dispatch) {
+  fn read() -> Result[
+    @journal.NativeEffectSavedResponse?,
+    NativeClientRunJournalIssue,
+  ] {
+    match self.require_effect_dispatch_locked(dispatch, reads~) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
     let saved = match
       read_client_effect_response_record(
         self.database,
+        dispatch.request,
         @effect.effect_ledger_entry_cid(dispatch.dispatching),
+        reads~,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -285,7 +351,7 @@ pub fn NativeClientRunJournal::effect_row_response(
       None => Ok(None)
       Some(response) =>
         match response.protocol {
-          HttpOriginal(credential_use_cid, status_code) =>
+          @host.HttpOriginal(credential_use_cid, status_code) =>
             Ok(
               Some({
                 credential_use_cid,
@@ -293,8 +359,245 @@ pub fn NativeClientRunJournal::effect_row_response(
                 body: Bytes::from_array(response.body.to_array()),
               }),
             )
-          FileOriginal(_) => Err(Checkpoint(InvalidMaterial))
+          @host.FileOriginal(_) => Err(Checkpoint(InvalidMaterial))
         }
     }
-  })
+  }
+  match reads {
+    Some(access) if physical_equal(self.database, access.database) => read()
+    Some(_) => Err(CustodyLost)
+    None => self.transaction(read)
+  }
+}
+
+///|
+pub(all) enum NativeClientEffectHttpObservation[Cause] {
+  EffectHttpResponseSaved
+  EffectHttpProvenUnsent(Cause)
+  EffectHttpUncertain(Cause)
+}
+
+///|
+type NativeEffectHttpObservationWrite = (
+  NativeClientRunJournal,
+  NativeClientJournalOperationAccess,
+  (@host.ClientJournalPhysicalWritePlan) -> Unit,
+) -> Result[Unit, NativeClientRunJournalIssue]
+
+///|
+type NativeResumeEffectGrantRetention = (
+  NativeClientJournalOperationAccess,
+  @effect.EffectLedgerEntry,
+) -> Result[Unit, NativeClientRunJournalIssue]
+
+///|
+/// An unacknowledged reply Write can confirm its already durable response.
+/// The original Read has returned. Neither this lookup nor its result
+/// restores the resume claim or grants another send.
+fn confirm_approved_effect_http_response_commit(
+  store : @publication_store.Store,
+  database : @sqlite.Database,
+  result : Result[Unit, NativeLocalAdoptionIssue],
+  staged : @host.ClientJournalPhysicalWritePlan?,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard result is Err(unconfirmed) else { return result }
+  let observation : @host.ClientJournalCommitObservation[
+    Unit,
+    Unit,
+    Unit,
+    NativeLocalAdoptionIssue,
+  ] = match unconfirmed {
+    Journal(
+      JournalStepFailed(
+        SqlStep(@sqlite.Commit, _)
+        | ScopeStep(@sqlite.Commit, _, _),
+        _,
+      ),
+    ) => @host.OutcomeUnknown(Some(()), None)
+    _ => @host.Unavailable(unconfirmed)
+  }
+  guard @host.client_effect_response_commit_reobservation(observation, staged)
+    is Some((_, original)) else {
+    return result
+  }
+  let confirmed = store
+    .observe_journal_plan_commit(database, original)
+    .map_err(_ => unconfirmed)
+  @host.finish_client_effect_response_commit_observation(confirmed, unconfirmed)
+}
+
+///|
+/// Re-enter the existing dispatch Write for each call. The Journal decides
+/// whether the original approved row is still eligible for its first send.
+pub async fn[Cause] NativeLocalEffectResumeOriginal::drive_approved_effect_row_http(
+  self : Self,
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int32,
+  row_index : Int32,
+  locator : @effect.LogicalItemLocator,
+  key : @effect.EffectDispatchKey,
+  basis : @effect.EffectLedgerBasis,
+  send : @host.ClientEffectHttpSend[Cause],
+  max_response_bytes : Int32,
+) -> Result[
+  @effect.EffectSendClaim[
+    NativeClientEffectHttpObservation[Cause],
+    @effect.EffectLedgerEntry?,
+  ],
+  NativeLocalInitialHostAttestationIssue,
+] {
+  self.drive_approved_effect_row_http_with_resume_grant(
+    preview, member_index, row_index, locator, key, basis, send, max_response_bytes,
+  )
+}
+
+///|
+async fn[Cause] NativeLocalEffectResumeOriginal::drive_approved_effect_row_http_with_resume_grant(
+  self : Self,
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int32,
+  row_index : Int32,
+  locator : @effect.LogicalItemLocator,
+  key : @effect.EffectDispatchKey,
+  basis : @effect.EffectLedgerBasis,
+  send : @host.ClientEffectHttpSend[Cause],
+  max_response_bytes : Int32,
+  retain_resume_grant? : NativeResumeEffectGrantRetention,
+) -> Result[
+  @effect.EffectSendClaim[
+    NativeClientEffectHttpObservation[Cause],
+    @effect.EffectLedgerEntry?,
+  ],
+  NativeLocalInitialHostAttestationIssue,
+] {
+  // The original Journal capture survives the send. A Read is entered only
+  // afterwards to record what happened, without requiring new approval.
+  let retain_observation : ((NativeEffectHttpObservationWrite) -> Result[
+    Unit,
+    NativeLocalInitialHostAttestationIssue,
+  ])? = match self.subject {
+    Some(SavedSigningSubject(read)) => {
+      let capture = read.owner.capture
+      let store = read.owner.store
+      Some(write => {
+        let mut staged = None
+        let result = capture
+          .with_original_read(_ => {
+            capture.with_original_journal_queries((host, queries) => {
+              write(host.journal, queries.operation_access(), plan => {
+                staged = Some(plan)
+              }).map_err(issue => Journal(issue))
+            })
+          })
+          .bind(result => result)
+        confirm_approved_effect_http_response_commit(
+          store,
+          self.host.database,
+          result,
+          staged,
+        ).map_err(issue => {
+          match issue {
+            Journal(cause) => HostAttestationJournal(cause)
+            _ => HostAttestationOriginal(issue)
+          }
+        })
+      })
+    }
+    _ => None
+  }
+  run_native_effect_http_with_journal(
+    () => {
+      self.with_approved_effect_read(() => {
+        self.dispatch_row_with_resume_grant(
+          preview,
+          member_index,
+          row_index,
+          locator,
+          key,
+          basis,
+          retain_resume_grant?,
+        )
+      })
+    },
+    send,
+    max_response_bytes,
+    issue => HostAttestationJournal(issue),
+    retain_observation~,
+  )
+}
+
+///|
+/// The physical port supplies evidence under current destination and
+/// credential authority. The original dispatch Write is closed before
+/// calling it, and only an acknowledged fresh dispatch enters the port.
+async fn[Cause, Issue] run_native_effect_http_with_journal(
+  acquire : () -> Result[NativeClientEffectRowDispatchAction, Issue],
+  send : @host.ClientEffectHttpSend[Cause],
+  max_response_bytes : Int32,
+  journal_issue : (NativeClientRunJournalIssue) -> Issue,
+  retain_observation~ : ((NativeEffectHttpObservationWrite) -> Result[
+    Unit,
+    Issue,
+  ])? = None,
+) -> Result[
+  @effect.EffectSendClaim[
+    NativeClientEffectHttpObservation[Cause],
+    @effect.EffectLedgerEntry?,
+  ],
+  Issue,
+] {
+  fn record(
+    dispatch : NativeClientEffectDispatchClaim,
+    write : NativeEffectHttpObservationWrite,
+  ) -> Result[Unit, Issue] {
+    match retain_observation {
+      Some(retain) => retain(write)
+      None =>
+        write(
+          dispatch.journal,
+          standalone_journal_access(dispatch.journal.database),
+          _ => (),
+        ).map_err(journal_issue)
+    }
+  }
+  @host.drive_client_effect_http_once(
+    () => {
+      acquire().map(action => {
+        match action {
+          DispatchRecorded(dispatch) => @effect.Acquired(dispatch)
+          OriginalRowRetained(entry) => @effect.Retained(Some(entry))
+          NoSend => @effect.Retained(None)
+        }
+      })
+    },
+    dispatch => dispatch.dispatching,
+    send,
+    max_response_bytes,
+    journal_issue(CapacityExceeded),
+    (dispatch, response) => {
+      let saved : @journal.NativeEffectSavedResponse = {
+        credential_use_cid: response.use_cid,
+        status_code: response.response.status,
+        body: response.response.body,
+      }
+      record(dispatch, (journal, operations, retain_staged) => {
+        journal.record_effect_row_response_with_operations(
+          dispatch,
+          saved,
+          max_response_bytes,
+          operations,
+          retain_staged~,
+        )
+      }).map(_ => EffectHttpResponseSaved)
+    },
+    (_, cause) => EffectHttpProvenUnsent(cause),
+    dispatch => {
+      record(dispatch, (journal, operations, _) => {
+        journal
+        .record_effect_row_unknown_with_operations(dispatch, operations)
+        .map(_ => ())
+      })
+    },
+    (_, cause) => EffectHttpUncertain(cause),
+  )
 }

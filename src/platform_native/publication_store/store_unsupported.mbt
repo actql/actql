@@ -654,6 +654,15 @@ pub fn Store::observe_saved_result_commit(
 }
 
 ///|
+pub fn Store::observe_journal_plan_commit(
+  _self : Store,
+  _database : @sqlite.Database,
+  _plan : @run_host.ClientJournalPhysicalWritePlan,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn NativePublicationRead::lookup_result_delivery(
   _scope : NativePublicationRead,
   _scope : @publication.DeliveryAttemptLookupScope,

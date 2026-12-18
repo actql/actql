@@ -190,6 +190,7 @@ type NativeLookupRead
 pub fn NativeLookupRead::capacity_usage(Self, String) -> Result[NativeCapacityUsage, NativeSqliteIssue]
 pub fn NativeLookupRead::database_usage(Self) -> Result[NativeDatabaseUsage, NativeSqliteIssue]
 pub fn NativeLookupRead::finish(Self) -> Result[Unit, NativeSqliteIssue]
+pub fn NativeLookupRead::matches_exact_record(Self, String, String, Int64, Bytes) -> Result[Bool, NativeSqliteIssue]
 pub fn NativeLookupRead::read_capacity(Self, String, String) -> Result[NativeCapacityUsage, NativeSqliteIssue]
 pub fn NativeLookupRead::read_header(Self, String, String) -> Result[NativeJournalHeader, NativeSqliteIssue]
 pub fn NativeLookupRead::read_with_body_limit(Self, String, String, Int64) -> Result[NativeJournalValue, NativeSqliteIssue]

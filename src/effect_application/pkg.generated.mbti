@@ -225,6 +225,8 @@ pub fn retained_effect_application_row_basis(@run_publication.EffectPreviewIdent
 
 pub async fn[Ticket, Retained, Response, Cause, Recorded, Issue] send_effect_once(() -> Result[EffectSendClaim[Ticket, Retained], Issue], async (Ticket) -> Result[Response, EffectSendFailure[Cause]] noraise, (Ticket, Response) -> Result[Recorded, Issue], (Ticket, Cause) -> Result[Recorded, Issue], (Ticket, Cause) -> Result[Recorded, Issue]) -> Result[EffectSendClaim[Recorded, Retained], Issue]
 
+pub async fn[Ticket, Retained, Response, Cause, Recorded, Issue] send_effect_once_after_write(async () -> Result[EffectSendClaim[Ticket, Retained], Issue] noraise, async (Ticket) -> Result[Response, EffectSendFailure[Cause]] noraise, async (Ticket, Response) -> Result[Recorded, Issue] noraise, async (Ticket, Cause) -> Result[Recorded, Issue] noraise, async (Ticket, Cause) -> Result[Recorded, Issue] noraise) -> Result[EffectSendClaim[Recorded, Retained], Issue]
+
 pub fn[Receipt, Terminal, Cause] settle_effect_response(EffectResponseProjection, () -> EffectRowState?, () -> Result[Receipt, Cause], () -> Result[Terminal, Cause]) -> Result[(Receipt, Terminal)?, EffectResponseSettlementIssue[Cause]]
 
 pub fn storage_mapping_reference_cid(StorageMappingReference) -> String

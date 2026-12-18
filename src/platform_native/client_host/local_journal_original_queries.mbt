@@ -283,7 +283,7 @@ fn NativeLocalJournalReadQueries::fund_bounded_row(
   header : @host.ClientJournalPhysicalHeader,
   maximum : Int64,
 ) -> Result[Unit, NativeLocalJournalPhysicalIssue] {
-  if header.body_bytes <= 0L || header.body_bytes > maximum {
+  if header.body_bytes < 0L || header.body_bytes > maximum {
     return Err(PhysicalSqlite(@sqlite.BodyTooLarge))
   }
   guard self.journal_body_copy_working(header.body_bytes, true)

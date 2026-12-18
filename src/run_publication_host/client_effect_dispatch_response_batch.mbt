@@ -1,4 +1,32 @@
 ///|
+/// Only an identified, unacknowledged response Write can be observed again.
+/// Keep the original plan so the same attempt must match every successor.
+pub fn[Mark, Attempt, Cause, Issue] client_effect_response_commit_reobservation(
+  observation : ClientJournalCommitObservation[Mark, Attempt, Cause, Issue],
+  plan : ClientJournalPhysicalWritePlan?,
+) -> (Attempt, ClientJournalPhysicalWritePlan)? {
+  match (observation, plan) {
+    (OutcomeUnknown(Some(attempt), _), Some(original)) =>
+      Some((attempt, original))
+    _ => None
+  }
+}
+
+///|
+/// The observation must match the entire successor and return its Read before
+/// it can confirm the response. This result conveys no dispatch authority.
+pub fn[Issue] finish_client_effect_response_commit_observation(
+  observed : Result[Bool, Issue],
+  unconfirmed : Issue,
+) -> Result[Unit, Issue] {
+  match observed {
+    Ok(true) => Ok(())
+    Ok(false) => Err(unconfirmed)
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
 fn[E] client_effect_dispatched_members(
   dispatches : FixedArray[@effect.EffectLedgerEntry],
 ) -> Result[
@@ -111,6 +139,30 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_response(
   guard self.current is Some((row, (run, _, _))) && self.companion else {
     return Err(DispatchOriginalChanged)
   }
+  prepare_client_checkpoint_effect_http_response(
+    row, run, checkpoint, dispatches, credential_use_cid, status_code, body, read,
+    before_encode,
+  )
+}
+
+///|
+/// Shared response plan for an already authenticated Checkpoint dispatch.
+/// The caller must hold its original bounded Read and apply the plan under
+/// the original Journal Write. No replay or dispatch authority is returned.
+pub fn[E] prepare_client_checkpoint_effect_http_response(
+  row : ClientJournalPhysicalRow,
+  run : ClientRunJournalEncoding,
+  checkpoint : ClientCheckpointJournalRecord,
+  dispatches : FixedArray[@effect.EffectLedgerEntry],
+  credential_use_cid : String,
+  status_code : Int32,
+  body : Bytes,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[ClientJournalPhysicalWritePlan?, ClientEffectDispatchWriteIssue[E]] {
   prepare_effect_ledger_batch_response(
     CheckpointLedgerOwner(checkpoint.artifact.checkpoint_cid),
     row,

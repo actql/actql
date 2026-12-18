@@ -350,6 +350,51 @@ async test "Effect send requires the exact prepared request and an acknowledged 
 }
 
 ///|
+test "single Effect dispatch checks approval for absent and Prepared rows only" {
+  let (checkpoint, _) = checkpoint_journal_test_original()
+  let request = journal_encoding_original().request
+  let { locator, key, basis, } = checkpoint_journal_dispatch_claim(
+    request, checkpoint, 0, "f",
+  )
+  let empty = { ..checkpoint, effect_ledger: [], }
+  let mut approval_checks = 0
+  let refuse = () => {
+    approval_checks += 1
+    false
+  }
+  assert_true(
+    client_plan_effect_row_dispatch(request, empty, locator, key, basis, refuse)
+    is Ok(NoEffectDispatch),
+  )
+  guard client_plan_effect_row_dispatch(request, empty, locator, key, basis, () => {
+      true
+    })
+    is Ok(AppendEffectDispatch([prepared, dispatching], _)) else {
+    fail("an approved new row must stage Prepared and Dispatching")
+  }
+  let retained_prepared = { ..checkpoint, effect_ledger: [prepared], }
+  assert_true(
+    client_plan_effect_row_dispatch(
+      request, retained_prepared, locator, key, basis, refuse,
+    )
+    is Ok(NoEffectDispatch),
+  )
+  assert_eq(approval_checks, 2)
+  let retained_dispatch = {
+    ..checkpoint,
+    effect_ledger: [prepared, dispatching],
+  }
+  guard client_plan_effect_row_dispatch(
+      request, retained_dispatch, locator, key, basis, refuse,
+    )
+    is Ok(RetainEffectDispatch(original)) else {
+    fail("the original dispatch must remain available for reconciliation")
+  }
+  assert_eq(original.cid, dispatching.cid)
+  assert_eq(approval_checks, 2)
+}
+
+///|
 async test "Effect reservation plans all 200 rows or leaves every row untouched" {
   let (checkpoint, _) = checkpoint_journal_test_original()
   let request = journal_encoding_original().request
@@ -921,6 +966,7 @@ test "one saved Effect batch response binds each original dispatch without a sec
   }
   assert_true(rows[2].response is None)
   let second_metadata = plan.mutations[3].target
+  let saved_second_metadata = records[second_metadata]
   records[second_metadata] = {
     ..records[second_metadata],
     key: dispatches[2].cid,
@@ -931,4 +977,87 @@ test "one saved Effect batch response binds each original dispatch without a sec
     authorized~,
   )
   assert_true(mismatched is Err(DispatchOriginalChanged))
+  records[second_metadata] = saved_second_metadata
+  // The third row receives identical bytes from a separate physical send.
+  // Its own use and reply metadata advance the witness, while the existing
+  // immutable response body remains at its original key and revision.
+  let run_key = { namespace_name: "client_runs", key, }
+  let current = {
+    ..original,
+    current: Some((records[run_key], (run, None, None))),
+  }
+  let next_use = "sha256:" + "c".repeat(64)
+  let next = current
+    .prepare_dispatch_batch_response(
+      [dispatches[2]],
+      next_use,
+      200,
+      body,
+      read,
+      (_, _, _) => Ok(()),
+    )
+    .unwrap()
+    .unwrap()
+  let payload = plan.mutations[1].target
+  let raw = records[payload]
+  fn matches_row(
+    table : String,
+    key : String,
+    revision : Int64,
+    bytes : Bytes,
+  ) {
+    records.get({ namespace_name: table, key, }) is Some(current) &&
+    current.revision == revision &&
+    current.body == bytes
+  }
+  stage_client_journal_mutations(
+    next.mutations,
+    change => {
+      if records.get(change.target).map(original => original.revision) !=
+        change.expected_revision {
+        return Ok(false)
+      }
+      records[change.target] = inventory_row(
+        change.target.key,
+        change.body,
+        revision=change.successor_revision(),
+      )
+      Ok(true)
+    },
+    guard_row => {
+      Ok(
+        matches_row(
+          guard_row.namespace_name,
+          guard_row.row.key,
+          guard_row.row.revision,
+          guard_row.row.body,
+        ),
+      )
+    },
+    "original changed",
+  ).unwrap()
+  assert_true(matches_row(payload.namespace_name, payload.key, 0L, body))
+  let witness = next.exact_replacement.unwrap()
+  assert_eq(witness.original.row.revision, 5L)
+  assert_eq(witness.revision, 6L)
+  records[witness_key] = inventory_row(key, witness.body, revision=6L)
+  assert_true(next.matches_successor(matches_row))
+  records[payload] = { ..raw, body: b"changed", }
+  assert_false(next.matches_successor(matches_row))
+  records[payload] = raw
+  let reopened = {
+    ..current,
+    current: Some((records[run_key], (run, None, None))),
+  }
+  let authorized = reopened.select_saved_response_reads([claims], read).unwrap()
+  body_reads.clear()
+  let observed = reopened
+    .read_unsettled_dispatches([claims], read, authorized~)
+    .unwrap()
+  let third = observed[2].response.unwrap()
+  assert_true(
+    third.protocol is HttpOriginal(use_cid, 200) && use_cid == next_use,
+  )
+  assert_eq(third.body, body)
+  assert_eq(body_reads, [raw.key])
 }

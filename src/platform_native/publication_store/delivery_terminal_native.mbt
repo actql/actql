@@ -7,7 +7,22 @@ priv enum NativeDeliveryTerminalWrite {
 ///|
 priv enum NativeFencedStoreLookupOriginal {
   SavedResultRows(FixedArray[@run_host.ClientJournalPhysicalMutation])
+  JournalPlan(@run_host.ClientJournalPhysicalWritePlan)
   PublicationRows
+}
+
+///|
+fn NativeFencedStoreLookupOriginal::same_observation(
+  self : Self,
+  other : Self,
+) -> Bool {
+  match (self, other) {
+    (SavedResultRows(original), SavedResultRows(current)) =>
+      physical_equal(original, current)
+    (JournalPlan(original), JournalPlan(current)) =>
+      physical_equal(original, current)
+    _ => false
+  }
 }
 
 ///|
@@ -43,23 +58,58 @@ pub fn Store::observe_saved_result_commit(
   mutations : FixedArray[@run_host.ClientJournalPhysicalMutation],
   confirm : (FixedArray[@run_host.ClientJournalPhysicalRow?]) -> Bool,
 ) -> Result[Bool, NativePublicationStoreIssue] {
+  self.observe_owned_fenced_store_rows(database, SavedResultRows(mutations), lookup => {
+    observe_saved_result_commit_rows(lookup, mutations).map(confirm)
+  })
+}
+
+///|
+/// Confirm the complete successor of this plan on the original fenced
+/// connection. Keep the plan itself if returning the Read needs a retry.
+/// This observation does not acknowledge COMMIT or grant execution authority.
+pub fn Store::observe_journal_plan_commit(
+  self : Store,
+  database : @sqlite.Database,
+  plan : @run_host.ClientJournalPhysicalWritePlan,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  self.observe_owned_fenced_store_rows(database, JournalPlan(plan), lookup => {
+    let mut failure = None
+    let confirmed = plan.matches_successor((namespace_name, key, revision, body) => {
+      match
+        match_fenced_store_row(lookup, namespace_name, key, revision, body) {
+        Ok(matches) => matches
+        Err(issue) => {
+          failure = Some(issue)
+          false
+        }
+      }
+    })
+    match failure {
+      Some(issue) => Err(issue)
+      None => Ok(confirmed)
+    }
+  })
+}
+
+///|
+fn[T] Store::observe_owned_fenced_store_rows(
+  self : Store,
+  database : @sqlite.Database,
+  original : NativeFencedStoreLookupOriginal,
+  observe : (@sqlite.NativeLookupRead) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
   if !physical_equal(self.database, database) {
     return Err(StateCollision)
   }
   match self.saved_result_lookup {
-    Some(SavedResultLookupActive) => return Err(StateCollision)
-    Some(SavedResultLookupCleanup(SavedResultRows(original), _)) if physical_equal(
-        original, mutations,
+    Some(SavedResultLookupCleanup(pending, _)) if pending.same_observation(
+        original,
       ) => ()
     Some(_) => return Err(StateCollision)
     None => ()
   }
   self.with_write(
-    _ => {
-      self.observe_fenced_store_rows(SavedResultRows(mutations), lookup => {
-        observe_saved_result_commit_rows(lookup, mutations).map(confirm)
-      })
-    },
+    _ => self.observe_fenced_store_rows(original, observe),
     cleanup_work=true,
     final_close=true,
     physical_cleanup=true,
@@ -89,15 +139,10 @@ pub fn Store::confirm_journal_publication(
     self.observe_fenced_store_rows(PublicationRows, lookup => {
       let exact = (namespace_name, key, revision, body : Bytes) => {
         match
-          lookup.read_with_body_limit(
-            namespace_name,
-            key,
-            body.length().to_int64(),
-          ) {
-          Ok(row) if row.revision == revision && row.body == body => Ok(())
-          Ok(_) | Err(@sqlite.NotFound) | Err(@sqlite.Collision) =>
-            Err(StateCollision)
-          Err(issue) => Err(Database(issue))
+          match_fenced_store_row(lookup, namespace_name, key, revision, body) {
+          Ok(true) => Ok(())
+          Ok(false) => Err(StateCollision)
+          Err(issue) => Err(issue)
         }
       }
       expected
@@ -118,6 +163,19 @@ pub fn Store::confirm_journal_publication(
       })
     })
   })
+}
+
+///|
+fn match_fenced_store_row(
+  lookup : @sqlite.NativeLookupRead,
+  namespace_name : String,
+  key : String,
+  revision : Int64,
+  body : Bytes,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  lookup
+  .matches_exact_record(namespace_name, key, revision, body)
+  .map_err(issue => Database(issue))
 }
 
 ///|

@@ -250,7 +250,41 @@ test "Native unknown observation remains durable and idempotent after cancellati
     )
     is Ok(Stale),
   )
-  let unknown = journal.record_effect_row_unknown(dispatch).unwrap()
+  let scope = @host.client_request_scope_cid(request)
+  let witness = database.read("client_effect_custody", scope).unwrap()
+  let run = database.read("client_runs", scope).unwrap()
+  let calls : Array[String] = []
+  let operations = journal_test_operation_access(database, calls)
+  let refused_run = {
+    ..operations,
+    compare_exchange: (table, key, revision, body) => {
+      if table == "client_runs" {
+        Err(@sqlite.Collision)
+      } else {
+        (operations.compare_exchange)(table, key, revision, body)
+      }
+    },
+  }
+  assert_true(
+    journal.record_effect_row_unknown_with_operations(dispatch, refused_run)
+    is Err(Physical(@sqlite.Collision)),
+  )
+  let retained_witness = database.read("client_effect_custody", scope).unwrap()
+  let retained_run = database.read("client_runs", scope).unwrap()
+  assert_eq(retained_witness.revision, witness.revision)
+  assert_eq(retained_witness.body, witness.body)
+  assert_eq(retained_run.revision, run.revision)
+  assert_eq(retained_run.body, run.body)
+  assert_true(calls.contains("rollback"))
+  calls.clear()
+  let unknown = journal
+    .record_effect_row_unknown_with_operations(dispatch, operations)
+    .unwrap()
+  assert_eq(calls.filter(value => value.has_prefix("compare_exchange:")), [
+    "compare_exchange:client_effect_custody:" + scope,
+    "compare_exchange:client_runs:" + scope,
+  ])
+  assert_eq(calls.filter(value => value == "commit").length(), 1)
   assert_eq(@effect.effect_ledger_entry_state_code(unknown), 5)
   assert_eq(unknown.attempt_sequence, 1L)
   guard journal.lookup(request, true) is Ok(Retained(observed)) else {
@@ -354,12 +388,30 @@ test "Native reopened original dispatch restores observation without approval or
   guard journal.lookup(request, true) is Ok(Retained(before)) else {
     fail("Run missing")
   }
-  guard journal.restore_effect_row_observation(request, locator, () => true)
+  let calls : Array[String] = []
+  let reads = journal_test_read_access(reopened, calls)
+  assert_true((reads.transaction)(JournalReadBegin) is Ok(_))
+  guard journal.restore_effect_row_observation_in_original_snapshot(
+      request,
+      locator,
+      () => true,
+      reads,
+    )
     is Ok(Some(observation)) else {
     fail("original observation custody missing")
   }
   assert_eq(observation.dispatching.cid, original_cid)
   assert_eq(observation.dispatching.attempt_sequence, 1L)
+  assert_true((reads.transaction)(JournalRollback) is Ok(_))
+  assert_eq(
+    calls.filter(value => {
+      value == "read begin" ||
+      value == "begin" ||
+      value == "commit" ||
+      value == "rollback"
+    }),
+    ["read begin", "rollback"],
+  )
   guard journal.lookup(request, true) is Ok(Retained(after)) else {
     fail("Run missing")
   }
@@ -444,6 +496,7 @@ test "Native row claim checks current resume fence Preview and original logical 
     fail("Run missing")
   }
   assert_eq(before.checkpoint.unwrap().effect_ledger.length(), 0)
+  let operations = standalone_journal_access(journal.database)
   assert_true(
     journal.record_effect_row_dispatch_with_operations(
       claim,
@@ -451,11 +504,19 @@ test "Native row claim checks current resume fence Preview and original logical 
       key,
       basis,
       () => true,
-      () => {
-        journal.accept_fixture_cancellation(before)
-        1001L
+      () => 1001L,
+      {
+        ..operations,
+        reads: {
+          ..operations.reads,
+          transaction: operation => {
+            if operation is JournalBegin {
+              journal.accept_fixture_cancellation(before)
+            }
+            operation.observe(database)
+          },
+        },
       },
-      standalone_journal_access(journal.database),
     )
     is Ok(NoSend),
   )
@@ -464,6 +525,130 @@ test "Native row claim checks current resume fence Preview and original logical 
   }
   assert_eq(after.revision, before.revision + 1L)
   assert_eq(after.checkpoint.unwrap().effect_ledger.length(), 0)
+  database.close_checked().unwrap()
+}
+
+///|
+#cfg(target="native")
+test "Native row dispatch checks approval expiry after acquiring the Write" {
+  let database = epoch_test_database("client-row-approval-expiry")
+  let (journal, request, _) = resume_test_approved(database)
+  let claim = effect_row_test_claim(journal, request)
+  // The signed Effect Set fixture carries no expiry. Use the parser's
+  // run-scope evidence shape to exercise its expiring permission at the CAS.
+  let resolution : Json = {
+    "checkpoint_cid": Json::string(claim.checkpoint_cid),
+    "resolution_cid": Json::string(claim.resolution_cid),
+    "decision": "approved",
+  }
+  let envelope : Map[String, Json] = {
+    "version": "actql-verified-checkpoint-resolution/0.1",
+    "resolution": resolution,
+    "verified_reviewer_id": Json::string(claim.approval.reviewer_id),
+    "approval_evidence": {
+      "kind": "run_scope",
+      "compatibility_approval": {
+        "claim": "invocation_scope_approved",
+        "expires_at": "1970-01-01T00:00:01.002Z",
+      },
+    },
+  }
+  let body = @canonical.from_json(Json::object(envelope), 64, 8, 4096)
+  envelope["verified_resolution_cid"] = Json::string(
+    @canonical.cid_value(body, 4096, 64, 8),
+  )
+  let approval = @checkpoint.resumed_approval(
+    Json::object(envelope).stringify(),
+    native_checkpoint_limits(),
+  ).unwrap()
+  let claim = { ..claim, approval, }
+  let operations = standalone_journal_access(database)
+  let (sent_locator, sent_key, sent_basis) = effect_row_test_binding(request)
+  guard journal.record_effect_row_dispatch_with_operations(
+      claim,
+      sent_locator,
+      sent_key,
+      sent_basis,
+      () => true,
+      () => 1001L,
+      operations,
+    )
+    is Ok(DispatchRecorded(dispatch)) else {
+    fail("permission one millisecond before expiry did not admit dispatch")
+  }
+  let response = response_test_value()
+  journal.record_effect_row_response(dispatch, response, 4096).unwrap()
+  let scope = @host.client_request_scope_cid(request)
+  let before = database.read("client_runs", scope).unwrap()
+  let witness = database.read("client_effect_custody", scope).unwrap()
+  let at = Ref(1001L)
+  let after_wait = {
+    ..operations,
+    reads: {
+      ..operations.reads,
+      transaction: operation => {
+        let result = operation.observe(database)
+        if operation is JournalBegin {
+          at.val = 1002L
+        }
+        result
+      },
+    },
+  }
+  let (fresh_locator, fresh_key, fresh_basis) = effect_row_test_binding(
+    request,
+    row="fresh",
+  )
+  assert_true(
+    journal.record_effect_row_dispatch_with_operations(
+      claim,
+      fresh_locator,
+      fresh_key,
+      fresh_basis,
+      () => true,
+      () => at.val,
+      after_wait,
+    )
+    is Ok(NoSend),
+  )
+  assert_true(
+    journal.effect_resume_fence_with_operations(
+      claim,
+      () => true,
+      () => at.val,
+      operations,
+    )
+    is Ok(Current),
+  )
+  assert_true(
+    journal.record_effect_row_dispatch_with_operations(
+      claim,
+      sent_locator,
+      sent_key,
+      sent_basis,
+      () => true,
+      () => at.val,
+      operations,
+    )
+    is Ok(OriginalRowRetained(_)),
+  )
+  assert_eq(
+    journal.effect_row_response(dispatch, () => true, 4096).unwrap().unwrap().body,
+    response.body,
+  )
+  assert_eq(
+    database.read("client_runs", scope).unwrap().revision,
+    before.revision,
+  )
+  assert_eq(database.read("client_runs", scope).unwrap().body, before.body)
+  assert_eq(
+    database.read("client_effect_custody", scope).unwrap().revision,
+    witness.revision,
+  )
+  assert_eq(
+    database.read("client_effect_custody", scope).unwrap().body,
+    witness.body,
+  )
   database.close_checked().unwrap()
 }
 

@@ -5,6 +5,12 @@ pub(all) enum ClientEffectResponseProtocol {
 }
 
 ///|
+pub type ClientEffectHttpSend[Cause] = async (@effect.EffectLedgerEntry) -> Result[
+  @http.Receipt,
+  @effect.EffectSendFailure[Cause],
+] noraise
+
+///|
 pub const CLIENT_EFFECT_SAVED_RESPONSE_BYTES : Int32 = 1048576
 
 ///|
@@ -131,6 +137,33 @@ fn[E] ClientEffectResponseOriginal::read_body(
     }
     guard protocol is Some(protocol) else { return Err(invalid) }
     Ok({ metadata: self.metadata, body: raw.body, protocol, })
+  })
+}
+
+///|
+pub fn[E] read_client_effect_saved_response(
+  request : ClientRequestIdentity,
+  dispatch : String,
+  response_limit : Int32,
+  receipt_limits : @checkpoint.WireLimits,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  invalid : E,
+) -> Result[ClientEffectJournalResponse?, E] {
+  read_client_effect_response_original(
+    client_request_scope_cid(request),
+    dispatch,
+    response_limit,
+    receipt_limits,
+    read,
+    invalid,
+  ).bind(original => {
+    match original {
+      None => Ok(None)
+      Some(value) =>
+        value
+        .read_body(dispatch, response_limit, receipt_limits, read, invalid)
+        .map(response => Some(response))
+    }
   })
 }
 
@@ -309,4 +342,38 @@ pub fn admit_client_effect_outcome_receipt(
       Some(terminal) => Some(receipt)
     _ => None
   }
+}
+
+///|
+/// The physical send follows the returned original Write. An oversized reply
+/// proves the attempt may have been sent, so its existing Unknown is recorded
+/// without holding the reply or obtaining a second send ticket.
+pub async fn[Ticket, Retained, Cause, Observed, Recorded, Issue] drive_client_effect_http_once(
+  acquire : async () -> Result[@effect.EffectSendClaim[Ticket, Retained], Issue] noraise,
+  dispatch : (Ticket) -> @effect.EffectLedgerEntry,
+  send : ClientEffectHttpSend[Cause],
+  maximum_response_bytes : Int32,
+  capacity : Issue,
+  record_response : async (Ticket, @http.Receipt) -> Result[Recorded, Issue] noraise,
+  record_unsent : (Ticket, Cause) -> Recorded,
+  record_unknown : async (Ticket) -> Result[Observed, Issue] noraise,
+  uncertain : (Observed, Cause) -> Recorded,
+) -> Result[@effect.EffectSendClaim[Recorded, Retained], Issue] {
+  if maximum_response_bytes < 1 ||
+    maximum_response_bytes > CLIENT_EFFECT_SAVED_RESPONSE_BYTES {
+    return Err(capacity)
+  }
+  @effect.send_effect_once_after_write(
+    acquire,
+    ticket => send(dispatch(ticket)),
+    (ticket, reply) => {
+      if reply.response.body.length() > maximum_response_bytes {
+        record_unknown(ticket).bind(_ => Err(capacity))
+      } else {
+        record_response(ticket, reply)
+      }
+    },
+    (ticket, cause) => Ok(record_unsent(ticket, cause)),
+    (ticket, cause) => record_unknown(ticket).map(original => uncertain(original, cause)),
+  )
 }

@@ -163,7 +163,12 @@ fn NativeClientRunJournal::record_effect_row_receipt_with_operations(
       }
       let dispatch_cid = @effect.effect_ledger_entry_cid(dispatch.dispatching)
       let response = match
-        read_client_effect_response_record(self.database, dispatch_cid, reads~) {
+        read_client_effect_response_record(
+          self.database,
+          dispatch.request,
+          dispatch_cid,
+          reads~,
+        ) {
         Ok(Some(value)) if value.body.length() <= max_response_bytes => value
         Ok(Some(_)) => return Err(Physical(@sqlite.BodyTooLarge))
         Ok(None) => return Err(Checkpoint(NeedsOriginalContinuation))
@@ -171,9 +176,9 @@ fn NativeClientRunJournal::record_effect_row_receipt_with_operations(
       }
       let bounds = native_client_effect_ledger_limits()
       let receipt = match
-        response.row_receipt(
-          preview, member_index, row_index, dispatch_cid, outcome_wire, max_response_bytes,
-          bounds,
+        issue_saved_effect_row_receipt(
+          response, preview, member_index, row_index, dispatch_cid, outcome_wire,
+          max_response_bytes, bounds,
         ) {
         Ok(value) => value
         Err(_) => return Err(Checkpoint(InvalidMaterial))
@@ -187,7 +192,8 @@ fn NativeClientRunJournal::record_effect_row_receipt_with_operations(
       }
       let head = history[history.length() - 1]
       let terminal = match
-        response.terminal_entry(
+        issue_saved_effect_terminal_entry(
+          response,
           preview,
           member_index,
           row_index,
@@ -357,6 +363,7 @@ pub fn NativeClientRunJournal::effect_row_receipt(
     let response = match
       read_client_effect_response_record(
         self.database,
+        dispatch.request,
         dispatch.dispatching.cid,
       ) {
       Ok(Some(value)) if value.body.length() <= max_response_bytes => value
@@ -366,7 +373,8 @@ pub fn NativeClientRunJournal::effect_row_receipt(
     }
     let bounds = native_client_effect_ledger_limits()
     match
-      response.terminal_entry(
+      issue_saved_effect_terminal_entry(
+        response,
         preview,
         member_index,
         row_index,
