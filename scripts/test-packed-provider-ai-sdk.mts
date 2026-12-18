@@ -659,7 +659,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
   const preparedCases: Prepared[] = [], failures: unknown[] = [], cleanup: unknown[] = [];
   const env = Object.fromEntries(['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR']
     .filter(key => typeof process.env[key] === 'string').map(key => [key, process.env[key]]));
-  for (const phases of selections) {
+  const runCase = async (phases: string[]) => {
     const id = phases[0], caseRoot = join(casesRoot, id), caseRaw = join(raw, id);
     const direct = directProviderCases.includes(id);
     await mkdir(caseRoot); await mkdir(caseRaw);
@@ -830,6 +830,12 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
         assert.equal(createHash('sha256').update(await readFile(external.archive)).digest('hex'), external.sha256);
       }
     } catch (failure) {failures.push(failure);}
+  };
+  // Direct cases have independent installed Projects, Stores, and loopback peers.
+  // Keep each warm/cold pair sequential while sharing the fixed CI step budget.
+  const concurrentCases = selections.every(([id]) => directProviderCases.includes(id)) ? 3 : 1;
+  for (let index = 0; index < selections.length; index += concurrentCases) {
+    await Promise.all(selections.slice(index, index + concurrentCases).map(runCase));
   }
   for (const prepared of preparedCases) {
     try {
