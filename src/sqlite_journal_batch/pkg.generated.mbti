@@ -66,6 +66,10 @@ pub fn exact_guard_blob_slots(Int32) -> Array[Int32]
 
 pub fn local_sqlite_catalog(String) -> SqliteCatalog
 
+pub fn local_sqlite_pager_limit_applied(Double, Double) -> Bool
+
+pub fn local_sqlite_pager_max_pages(Int64, Double) -> Int64?
+
 pub fn select(Int32, Int32) -> String
 
 pub fn select_exact_guards(Int32) -> String

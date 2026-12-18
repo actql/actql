@@ -28,6 +28,16 @@ pub fn LocalJournalSqlite::open(
   fresh : Bool,
   busy_timeout_ms : Int32,
 ) -> Result[LocalJournalSqlite, LocalJournalSqliteIssue] {
+  LocalJournalSqlite::open_with_storage_limit(path, fresh, busy_timeout_ms)
+}
+
+///|
+fn LocalJournalSqlite::open_with_storage_limit(
+  path : String,
+  fresh : Bool,
+  busy_timeout_ms : Int32,
+  max_database_bytes? : Int64,
+) -> Result[LocalJournalSqlite, LocalJournalSqliteIssue] {
   local_journal_timing_count(0) // sqlite_open_calls
   guard @binding.open_local_journal(path) is Some(database) else {
     return Err(ConnectionUnavailable)
@@ -42,6 +52,15 @@ pub fn LocalJournalSqlite::open(
     ) {
     database.close()
     return Err(ProfileUnavailable)
+  }
+  if max_database_bytes is Some(maximum) {
+    match journal.bound_pager(maximum) {
+      Ok(_) => ()
+      Err(issue) => {
+        journal.close()
+        return Err(issue)
+      }
+    }
   }
   Ok(journal)
 }
@@ -223,6 +242,51 @@ fn LocalJournalSqlite::profile_value_matches(
     Ok(matches && self.step_row(statement) is Ok(false))
   })
   is Ok(true)
+}
+
+///|
+fn LocalJournalSqlite::pragma_integer(
+  self : LocalJournalSqlite,
+  sql : String,
+) -> Result[Int64, LocalJournalSqliteIssue] {
+  self.with_statement(sql, [], statement => {
+    guard self.step_row(statement) is Ok(true) &&
+      statement.column(0) is @sqlite.Int64(value) &&
+      self.step_row(statement) is Ok(false) else {
+      return Err(ProfileUnavailable)
+    }
+    Ok(value)
+  })
+}
+
+///|
+/// Apply the configured Pager limit to the one connection that owns the file.
+fn LocalJournalSqlite::bound_pager(
+  self : LocalJournalSqlite,
+  maximum : Int64,
+) -> Result[Unit, LocalJournalSqliteIssue] {
+  self
+  .pragma_integer("PRAGMA main.page_size")
+  .bind(page => {
+    guard @batch.local_sqlite_pager_max_pages(page, maximum.to_double())
+      is Some(pages) else {
+      return Err(ProfileUnavailable)
+    }
+    self
+    .pragma_integer("PRAGMA main.max_page_count = " + pages.to_string())
+    .bind(observed => {
+      if @batch.local_sqlite_pager_limit_applied(
+          observed.to_double(),
+          pages.to_double(),
+        ) {
+        Ok(())
+      } else if observed > pages {
+        Err(CapacityExceeded)
+      } else {
+        Err(ProfileUnavailable)
+      }
+    })
+  })
 }
 
 ///|

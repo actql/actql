@@ -44,13 +44,14 @@ pub fn client_node_journal_geometry(
   let page = sqlite_safe_integer(
     sqlite_connection_pragma(database, "PRAGMA page_size", "page_size"),
   )
-  guard page >= 512.0 && page <= 65536.0 else { return fail() }
+  guard page >= 0.0 &&
+    @batch.local_sqlite_pager_max_pages(page.to_int64(), max_database_bytes)
+    is Some(pages) else {
+    return fail()
+  }
   let page = page.to_int()
-  guard (page & (page - 1)) == 0 else { return fail() }
-  let pages = (max_database_bytes / page.to_double()).floor()
-  guard pages >= 1.0 && pages <= 4294967294.0 else { return fail() }
   configure_wal(page)
-  sqlite_geometry(page, pages)
+  sqlite_geometry(page, pages.to_double())
 }
 
 ///|
@@ -85,7 +86,7 @@ pub fn client_node_bound_journal_pages(
       "max_page_count",
     ),
   )
-  observed >= 1.0 && observed <= pages
+  @batch.local_sqlite_pager_limit_applied(observed, pages)
 }
 
 ///|

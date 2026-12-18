@@ -107,6 +107,8 @@ pub const CLIENT_SOURCE_CAPTURE_RESERVATION_NAMESPACE : String = "client_source_
 
 pub const CLIENT_WAIT_OBSERVATION_INTERVAL_MS : Int32 = 100
 
+pub const CONFIGURED_HTTPS_JOURNAL_STORAGE_BYTES : Int64 = 67108864
+
 pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?
 
 pub fn admit_client_check_environment_from_wire(@check_environment.WireEnvironment, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile? : @numeric_reduction.Profile?, graph? : Bool) -> @program_check.CheckEnvironment?
@@ -2636,6 +2638,8 @@ pub fn complete_client_serialization_generation(ClientCompiledRun, @run_publicat
 pub fn complete_client_serialization_output(ClientSerializationInput, @run_publication.GeneratedContentReference, @value_admission.CheckedValue, () -> Bool, @execution_relation.ValueLimits, Int32) -> Result[@execution_relation.CompletedOutput, ClientSerializationOutputIssue]
 
 pub fn complete_original_whole_model_outcome(ClientWholeModelOutcomeRecorder, @execution_relation.InferOutcomePort, task_workspace? : @physical_strategy_host.TaskOutputWorkspace?) -> @execution_relation.CompletedOutput?
+
+pub fn configured_https_journal_extent_admitted(Int64, Int64) -> Bool
 
 pub fn confirm_client_effect_first_start_step(ClientEffectFirstStartStep, ClientJournalPhysicalRow) -> Bool
 

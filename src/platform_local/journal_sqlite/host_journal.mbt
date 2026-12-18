@@ -24,7 +24,36 @@ pub fn open_host_journal(
   fresh : Bool,
   max_body_bytes : Int64,
 ) -> Result[@host_sqlite.Database, @host_sqlite.NativeSqliteIssue] {
-  LocalJournalSqlite::open(path, fresh, @batch.NATIVE_BUSY_TIMEOUT_MS)
+  open_host_journal_with_storage_limit(path, fresh, max_body_bytes)
+}
+
+///|
+pub fn open_configured_https_host_journal(
+  path : String,
+  fresh : Bool,
+  max_body_bytes : Int64,
+) -> Result[@host_sqlite.Database, @host_sqlite.NativeSqliteIssue] {
+  open_host_journal_with_storage_limit(
+    path,
+    fresh,
+    max_body_bytes,
+    max_database_bytes=@host.CONFIGURED_HTTPS_JOURNAL_STORAGE_BYTES,
+  )
+}
+
+///|
+fn open_host_journal_with_storage_limit(
+  path : String,
+  fresh : Bool,
+  max_body_bytes : Int64,
+  max_database_bytes? : Int64,
+) -> Result[@host_sqlite.Database, @host_sqlite.NativeSqliteIssue] {
+  LocalJournalSqlite::open_with_storage_limit(
+    path,
+    fresh,
+    @batch.NATIVE_BUSY_TIMEOUT_MS,
+    max_database_bytes?,
+  )
   .map_err(pinned_sqlite_issue)
   .map(database => {
     let connection : @host_sqlite.NativeLocalJournalConnection = {

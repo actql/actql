@@ -8,6 +8,8 @@ import {
 }
 
 // Values
+pub fn open_configured_https_host_journal(String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
+
 pub fn open_host_journal(String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
 
 // Errors
