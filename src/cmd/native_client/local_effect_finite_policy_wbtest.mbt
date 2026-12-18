@@ -201,16 +201,17 @@ test "CLI Effect preflight refuses its supplier while actual Policy values remai
   guard prepared is AuthoritySupplierUnavailable else {
     fail("expected completed preflight")
   }
-  // Observe values through the actual Policy/compilation Owners, not through
-  // an uninstalled CLI supplier carrier. Preflight above remains a refusal.
+  // The preflight already bound live normalization to its compiler. Use a
+  // separate preparation for observing the policy and creating its Definition.
+  let policy_preparation = local_effect_prefix_fixture_preparation()
   let request = local_effect_request_identity(
-    preparation,
+    policy_preparation,
     scope,
     @local_host.native_client_submission_request_id(reference),
   )
   let binding = local_run_policy_binding(host, settings, crypto).unwrap()
   guard binding.prepare_submission_policy(
-      reference, preparation, request, "2026-10-12T00:00:00.000Z", 1791763200002.0,
+      reference, policy_preparation, request, "2026-10-12T00:00:00.000Z", 1791763200002.0,
     )
     is Ok(Pending(retention, issued_at)) else {
     fail("actual policy preparation")
@@ -219,7 +220,7 @@ test "CLI Effect preflight refuses its supplier while actual Policy values remai
     local_input_cursor(@publication.publication_contract_json(retention)),
   ).unwrap()
   let original = local_effect_first_compilation(
-    preparation,
+    policy_preparation,
     scope,
     host.configuration().unwrap().configuration_cid(),
     installed.namespace_id,
