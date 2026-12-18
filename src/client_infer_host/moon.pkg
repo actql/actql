@@ -27,6 +27,7 @@ import {
 }
 
 import {
+  "actql/actql/checkpoint_runtime" @checkpoint,
   "actql/actql/connector_io" @io,
   "actql/actql/infer_typing" @infer,
   "actql/actql/connectors/local/driver" @local_driver,
