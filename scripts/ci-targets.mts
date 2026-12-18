@@ -137,8 +137,8 @@ const reviewedPortableFiles = new Set([
 // selector also keep every target. Ordinary scripts, including fixtures and
 // test drivers, do not: a regression there can first fail on main.
 function coreTargetInput(path: string) {
-  return /^(?:src|vendor|spec|portability|proofs|\.github|packages\/python-sdk|packages\/python-local-runtime)\//u.test(path)
-    || /(?:^|\/)(?:moon\.mod|moon\.pkg|toolchain\.json|package(?:-lock)?\.json)$/u.test(path)
+  return /^(?:src|vendor|spec|portability|proofs|\.github|packages\/python-sdk|packages\/python-local-runtime|packages\/sqlite-binding)\//u.test(path)
+    || /(?:^|\/)(?:moon\.mod|moon\.pkg|moon\.work|toolchain\.json|package(?:-lock)?\.json)$/u.test(path)
     || /\.(?:c|h|cc|cpp|inc|s|a|so|dylib|wasm)$/iu.test(path)
     || path === 'scripts/ci-targets.mjs' || path === 'scripts/ci-targets.mts';
 }
@@ -151,16 +151,18 @@ function coreTargetInput(path: string) {
 // its actions and this selector complete the inventory. Scheduling only: an
 // unselected run is not a passed proof claim.
 const differentialInputFiles = new Set([
-  'toolchain.json', 'moon.mod', 'moon.lock', 'package.json', 'package-lock.json',
+  'toolchain.json', 'moon.mod', 'moon.lock', 'moon.work', 'package.json', 'package-lock.json',
+  'packages/sqlite-binding/moon.mod',
   'tsconfig.base.json', 'tsconfig.tooling.json',
   'scripts/native-cxx-link-driver.sh', 'scripts/ar',
   'docs/spec/language.md', 'docs/spec/execution.md',
   'scripts/owned-scratch.mts', 'scripts/owned-scratch.mjs', 'scripts/portable-core.mts', 'scripts/portable-core.mjs',
+  'scripts/fixtures/prepared-moon-dependencies.mts', 'scripts/fixtures/prepared-moon-dependencies.mjs',
   'adapters/host-node/ordinary-node-resource-runtime.cts', 'adapters/host-node/ordinary-node-resource-runtime.cjs',
   ciWorkflow, 'scripts/ci-targets.mts', 'scripts/ci-targets.mjs',
 ]);
 export function differentialInput(path: string) {
-  return /^(?:src|vendor|proofs|\.github\/actions)\//u.test(path) || differentialInputFiles.has(path);
+  return /^(?:src|vendor|proofs|packages\/sqlite-binding\/src|\.github\/actions)\//u.test(path) || differentialInputFiles.has(path);
 }
 // Scheduled, manual and main integration runs and an unknown diff always run
 // the differential. A pull request runs it for a changed input only.

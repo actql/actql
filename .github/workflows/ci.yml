@@ -1224,7 +1224,7 @@ jobs:
           retention-days: 7
   phase2-source-run:
     needs: [client-packages, native-cli-linux-local]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/ci/phase2-source-integration' && needs.client-packages.result == 'success' && needs.native-cli-linux-local.result == 'success' }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/ci/phase2-source-integration' && needs.client-packages.result == 'success' && needs.native-cli-linux-local.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
