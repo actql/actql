@@ -58,9 +58,8 @@ pub fn NativeLocalSigningKeyOriginal::read_current_reviewer(
     installed.reviewer == binding.installed.reviewer else {
     return Err(SigningOriginalUnavailable)
   }
-  match self.require_current_key() {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
+  if self.require_current_key() is Err(issue) {
+    return Err(issue)
   }
   let selected = binding.selected()
   let registration = match
@@ -79,18 +78,7 @@ pub fn NativeLocalSigningKeyOriginal::read_current_reviewer(
     ) {
     return Err(SigningOriginalUnavailable)
   }
-  // The original Root/file generation, Account and Checkpoint are all read
-  // again. No Allow is cached, no installation is captured on restore, and
-  // this read never acquires or renews a credential use ordinal.
-  match self.require_current_key() {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  if binding.read_current(selected, registration.key_id) != Some(registration) {
-    return Err(SigningOriginalUnavailable)
-  }
-  match self.require_current_key() {
-    Ok(_) => Ok(registration)
-    Err(issue) => Err(issue)
-  }
+  // The Review returns through its Host fence. Recheck the retained key
+  // generation after its clock callback without restoring the same key again.
+  self.require_live_signing_projection().map(_ => registration)
 }

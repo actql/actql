@@ -568,17 +568,6 @@ pub fn NativeLocalSigningKeyOriginal::require_current_key(
   self : NativeLocalSigningKeyOriginal,
 ) -> Result[Unit, NativeLocalSigningOriginalIssue] {
   try {
-    local_signing_original_value(
-      self.account
-      .require_current_account()
-      .map_err(issue => SigningAccount(issue)),
-    )
-    let live = local_signing_original_value(
-      self.projection.export_original().map_err(_ => SigningOriginalUnavailable),
-    )
-    if live != self.exported {
-      return Err(SigningOriginalUnavailable)
-    }
     let restored = local_signing_original_value(
       self.account.restore_signing_key_original(),
     )
@@ -588,10 +577,20 @@ pub fn NativeLocalSigningKeyOriginal::require_current_key(
       restored.public_key.cid() != self.public_key.cid() {
       return Err(SigningOriginalUnavailable)
     }
-    self.account
-    .require_current_account()
-    .map_err(issue => SigningAccount(issue))
+    // Restore already observes the Account through its final custody check.
+    // The retained private-file projection must still denote that generation.
+    self.require_live_signing_projection()
   } catch {
     LocalSigningOriginalStop(issue) => Err(issue)
+  }
+}
+
+///|
+fn NativeLocalSigningKeyOriginal::require_live_signing_projection(
+  self : Self,
+) -> Result[Unit, NativeLocalSigningOriginalIssue] {
+  match self.projection.export_original() {
+    Ok(bytes) if bytes == self.exported => Ok(())
+    _ => Err(SigningOriginalUnavailable)
   }
 }
