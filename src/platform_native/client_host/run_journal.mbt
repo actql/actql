@@ -6,6 +6,7 @@ struct NativeClientRunJournal {
   database : @sqlite.Database
   max_records : Int32
   max_retained_intent_bytes : Int64
+  mut authorization_observer : ((String, String, String) -> Unit)?
   mut fenced : Bool
   // Same actual Database format; only acknowledged maintenance advances it.
   mut append_schema : Int32
@@ -647,6 +648,7 @@ fn open_native_client_run_journal_with_reads(
         operation_run_identity: None,
         operation_prepared_binding: None,
         admitted_adoption: None,
+        authorization_observer: None,
       })
     Err(issue) => Err(issue)
   }

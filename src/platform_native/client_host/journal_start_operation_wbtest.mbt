@@ -24,6 +24,20 @@ test "Work original routing retains first-start order and does not replace the p
   let calls : Array[String] = []
   let operations = journal_test_operation_access(database, calls)
   let callbacks = Ref(0)
+  let starts : Array[(String, String, String)] = []
+  journal.authorization_observer = Some((namespace_id, scope, definition) => {
+    starts.push((namespace_id, scope, definition))
+  })
+  assert_true(
+    claim_native_client_retained_work_first_start_with_operations(
+      journal,
+      request,
+      () => false,
+      operations~,
+    )
+    is Err(AuthorizationDenied),
+  )
+  assert_true(starts.is_empty())
   let start = claim_native_client_retained_work_first_start_with_operations(
     journal,
     request,
@@ -34,6 +48,14 @@ test "Work original routing retains first-start order and does not replace the p
     operations~,
   ).unwrap()
   assert_eq(callbacks.val, 3)
+  let expected = [
+    (
+      "local-test",
+      @host.client_request_authority_scope_cid(request),
+      start.definition_cid,
+    ),
+  ]
+  assert_eq(starts, expected)
   assert_eq(calls.filter(value => value == "begin"), ["begin", "begin", "begin"])
   assert_eq(calls.filter(value => value == "commit"), [
     "commit", "commit", "commit",
@@ -57,6 +79,7 @@ test "Work original routing retains first-start order and does not replace the p
   let after = database.read("client_runs", key).unwrap()
   assert_eq(after.body, original.body)
   assert_eq(after.revision, original.revision)
+  assert_eq(starts, expected)
   start.require_current(journal, request, () => true).unwrap()
   database.close_checked().unwrap()
 }

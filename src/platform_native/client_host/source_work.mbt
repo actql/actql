@@ -204,15 +204,26 @@ fn claim_native_client_retained_work_first_start_with_operations(
   match journal.lookup_with_reads(request, true, reads~) {
     Ok(Retained(record)) if record.physical_start_claimed &&
       !record.cancellation_requested() &&
-      record.checkpoint is None =>
+      record.checkpoint is None => {
+      let definition_cid = @publication.publication_contract_identity(
+        record.definition,
+      )
+      if journal.authorization_observer is Some(observe) &&
+        @publication.run_definition_namespace(record.definition)
+        is Some(namespace_id) {
+        observe(
+          namespace_id,
+          @host.client_request_authority_scope_cid(request),
+          definition_cid,
+        )
+      }
       Ok({
         journal,
         request,
-        definition_cid: @publication.publication_contract_identity(
-          record.definition,
-        ),
+        definition_cid,
         observed_revision: record.revision,
       })
+    }
     Ok(_) => Err(NeedsOriginalReconciliation)
     Err(issue) => Err(Journal(issue))
   }

@@ -35,6 +35,11 @@ extern "js" fn installed_local_option_is_directory(
 ) -> Bool = "value => typeof value === 'string' && value.length > 0"
 
 ///|
+extern "js" fn installed_local_option_is_callback(
+  value : InstalledLocalOptions,
+) -> Bool = "value => typeof value === 'function'"
+
+///|
 extern "js" fn installed_local_option_is_empty_array(
   value : InstalledLocalOptions,
 ) -> Bool = "value => Array.isArray(value) && value.length === 0"
@@ -209,6 +214,11 @@ pub fn client_admit_installed_local_options(
               ) => sdk_registrations = true
             "llm" if installed_local_registered_transport_shape(value) =>
               registered_transport = true
+            "authorization" if installed_local_option_is_record(value) &&
+              installed_local_option_keys(value).length() == 1 &&
+              installed_local_option_is_callback(
+                installed_local_option_own(value, "observe"),
+              ) => ()
             "hostCapacityPolicy" => {
               guard installed_local_option_capacity_policy(value)
                 is Some(policy) else {

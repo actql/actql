@@ -73,8 +73,14 @@ if (delayedClose) {
   ${delayedSourceClose}
   delayFailedSourceClose(registerHooks, delayedClose);
 }
-const {open} = await import('@actql/node');
-const client = await open({stateDir: root, durability: 'durable'});
+const {connect} = await import('@actql/node');
+const physicalStarts = [];
+const client = await connect({mode: 'local', durability: 'durable', installation: {directory: root,
+  authorization: {observe(name, detail) {
+    if (name === 'physical_start_reserved') physicalStarts.push(detail.ref);
+    throw new Error('A diagnostic observer cannot change a Run outcome');
+  }}}});
+let expectedPhysicalStarts = [];
 try {
   if (action === 'check-file-alias') {
     const sql = await readFile(input, 'utf8');
@@ -89,6 +95,7 @@ try {
       await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), {code: 'SubmissionUnknown'});
     } else {
       const execution = await client.startSource(source, {format: 'json', submissionRef});
+      expectedPhysicalStarts = [execution.ref];
       await writeFile(reference, JSON.stringify(execution.ref));
       console.log(JSON.stringify({ref: execution.ref, pid: process.pid}));
     }
@@ -133,7 +140,10 @@ try {
       console.log(JSON.stringify({ref, pid: process.pid, rows}));
     }
   }
-} finally { await client.close(); }`;
+} finally {
+  await client.close();
+  if (action !== 'fail-acquisition') assert.deepEqual(physicalStarts, expectedPhysicalStarts);
+}`;
 
 async function fixture(name: string, {repeatedSourceAttempts, observedRows, fileSource = false, cancellation = false}: {
   repeatedSourceAttempts?: number; observedRows?: number; fileSource?: boolean; cancellation?: boolean;

@@ -17,6 +17,18 @@ pub(all) struct InstalledLocalRuntimeSelection {
 }
 
 ///|
+#export_name("clientInstallLocalAuthorizationObserver")
+pub fn client_install_local_authorization_observer(
+  owner : InstalledLocalRuntime,
+  observer : (String, String, String) -> Unit,
+) -> Bool {
+  match owner.journal {
+    Some(journal) => journal.install_authorization_observer(observer)
+    None => false
+  }
+}
+
+///|
 pub type InstalledLocalConfiguredHttps = @installed_host.NativeLocalConfiguredHttpsOpening
 
 ///|

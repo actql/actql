@@ -109,6 +109,7 @@ fn inspect_native_client_custody_rows(
     operation_record: None,
     operation_submission: None,
     admitted_adoption: None,
+    authorization_observer: None,
     operation_active: false,
     admitted_publications: [],
   }
