@@ -107,9 +107,6 @@ fn read_local_carrier_snapshot(
   let bytes = FixedArray::make(extent, b'\x00')
   let mut received = 0
   while true {
-    if !current() {
-      return Err(@local.Fenced)
-    }
     let part = match reader.next(Int32::min(frame, 1048576)) {
       Ok(value) => value
       Err(issue) => return Err(native_carrier_read_issue(issue))
@@ -131,6 +128,9 @@ fn read_local_carrier_snapshot(
   .finish()
   .map_err(native_carrier_read_issue)
   .bind(_ => {
+    if !current() {
+      return Err(@local.Fenced)
+    }
     Ok(@utf8.decode(Bytes::from_array(bytes[:]))) catch {
       _ => Err(@local.Driver(CarrierSnapshot(SnapshotForeignGeneration)))
     }
@@ -150,9 +150,6 @@ fn round_trip_local_carrier_stage(
     return Err(native_carrier_store_issue(issue))
   }
   while true {
-    if !current() {
-      return Err(@local.Fenced)
-    }
     let progress = match (operation.advance_save)(quantum) {
       Ok(value) => value
       Err(issue) => return Err(@local.Driver(issue))
@@ -197,16 +194,10 @@ fn round_trip_local_carrier_stage(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if !current() {
-    return Err(@local.Fenced)
-  }
   if (operation.begin_reload)(text, () => stage.available()) is Err(issue) {
     return Err(@local.Driver(issue))
   }
   while true {
-    if !current() {
-      return Err(@local.Fenced)
-    }
     match (operation.advance_reload)(quantum) {
       Ok(progress) => if progress.complete { break }
       Err(issue) => return Err(@local.Driver(issue))

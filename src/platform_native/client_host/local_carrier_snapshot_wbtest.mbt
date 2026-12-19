@@ -21,14 +21,19 @@ test "Node carrier snapshot verifies frame boundaries and retains custody on sto
   let body = @utf8.encode(original)
   stage.append(body).unwrap()
   stage.seal("sha256:" + @sha.hex(body), body.length()).unwrap()
+  let checks = Ref(0)
   assert_eq(
-    read_local_carrier_snapshot(stage, body.length(), 2, () => true).unwrap(),
+    read_local_carrier_snapshot(stage, body.length(), 2, () => {
+      checks.val += 1
+      true
+    }).unwrap(),
     original,
   )
-  let checks = Ref(0)
+  assert_eq(checks.val, 2)
+  checks.val = 0
   let current = () => {
     checks.val += 1
-    checks.val <= 2
+    checks.val == 1
   }
   assert_true(
     read_local_carrier_snapshot(stage, body.length(), 2, current)
