@@ -680,8 +680,12 @@ pub(all) enum ResidentOutputIssue {
 }
 
 pub struct ResidentPlacedRetainedInput {
+  dispatch : @remote_site_protocol.RemotePollDispatch
+  materials : @run_publication_host.ClientRunMaterials
   input : @remote_standard_host.NativeRemoteRetainedTaskInput
   current : @remote_standard_host.NativeRemoteRetainedInputCurrent
+  observe_current : () -> @run_publication_host.ClientRetainedConsumerCurrent?
+  borrowed_current : @ref.Ref[@run_publication_host.ClientRetainedConsumerCurrent?]
   route : @run_publication_host.ClientRetainedTaskRoute
   journal : @remote_transfer_journal.Journal
   root : @filesystem.Root
