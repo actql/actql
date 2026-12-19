@@ -2,6 +2,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {bindRemoteHttpTransport, createClientHttpHandler} from './client-http.mjs';
 import {configuredHttpsSite} from './configured-https-site.mjs';
 import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
+import {bindPhysicalStartObserver} from '../host-common/diagnostic-observer.mjs';
 import {finishResultDeliverySink, writeResultDeliverySink} from '../host-common/result-delivery.mjs';
 
 import type {ConfiguredHttpsSiteMaterial, ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
@@ -25,6 +26,8 @@ type ConfiguredHttpsAbi = Readonly<{
     configured: unknown, options: unknown, filesystem: unknown, crypto: unknown, journalOpen: unknown,
     now: number): Reply<unknown>;
   clientInstalledConfiguredHttpsScope(original: unknown): Reply<string>;
+  clientInstallLocalAuthorizationObserver(original: unknown,
+    emit: (namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) => void): boolean;
   clientBeginConfiguredHttpsRequestBody(original: unknown, signal: AbortSignal): Promise<Reply<unknown>>;
   clientReserveConfiguredHttpsRequestBody(body: unknown, bytes: number, chunks: number,
     quantum: number, limit: number): Reply<void>;
@@ -125,7 +128,7 @@ function configuredRequestPreparation(abi: ConfiguredHttpsAbi, host: unknown) {
 // Installation, Account and Request admission remain with their existing owners.
 // This binder lends them to the fixed Host and adapts the Node wire/sink.
 export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, currentAccount,
-  realization, duckdb, sitePorts, now = Date.now}: Readonly<{
+  realization, duckdb, sitePorts, observeAuthorization, now = Date.now}: Readonly<{
   abi: ConfiguredHttpsAbi;
   runtime: RemoteHostRequestRuntime & ConfiguredHttpsSiteRuntime;
   startup: Startup;
@@ -133,6 +136,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
   currentAccount(principal: string): Uint8Array | undefined;
   realization: string;
   sitePorts?: ConfiguredHttpsSitePorts;
+  observeAuthorization?: unknown;
   duckdb(signal: AbortSignal | undefined): Readonly<{read: Read; compute: Compute}>;
   now?: () => number;
 }>) {
@@ -143,9 +147,11 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
     : abi.clientInitializeInstalledConfiguredHttps(root, artifact, initialize.parent, initialize.name,
       configured, options, filesystem, crypto, openConfiguredHttpsJournal, now()), 'LocalHostOpeningUnavailable');
   const site = configuredHttpsSite(runtime, sitePorts);
+  let observer: ReturnType<typeof bindPhysicalStartObserver>;
   const close = async () => {
     await site.close();
     reply(await abi.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
+    observer?.close();
     return {pending: false as const};
   };
   const observedAccount = (principal: string) => () => currentAccount(principal);
@@ -162,6 +168,9 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       observedAccount(request.principalId), requestWire(request), record), 'ClientCancellationDenied'));
   try {
     const scope = reply(abi.clientInstalledConfiguredHttpsScope(original), 'LocalHostOpeningUnavailable');
+    observer = bindPhysicalStartObserver(observeAuthorization,
+      emit => abi.clientInstallLocalAuthorizationObserver(original, emit),
+      () => failure('LocalHostOpeningUnavailable'));
     let siteFailure: {cause: unknown} | undefined;
     const initialized = await abi.clientInitializeConfiguredHttpsSiteMaterial(original, async input => {
       try {return await site.load(input);}

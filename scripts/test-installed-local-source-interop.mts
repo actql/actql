@@ -546,13 +546,18 @@ import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 const [state, sourceDirectory, operation, input, names] = process.argv.slice(1);
 const account = await readFile(join(sourceDirectory, 'account.json'));
 const cert = await readFile(join(sourceDirectory, 'host.crt'));
+const starts = [];
 setDefaultCACertificates([...getCACertificates('default'), cert.toString('utf8')]);
 const host = await openInstalledRemoteHttpHost({
   directory: state,
   workspaceId: 'https-source-interop',
   authenticate: authorization => authorization === 'Bearer phase2-source-fixture' ? 'operator' : undefined,
   authorization: {principal: 'operator', connection: 'cli', realization: '${httpsRealization}',
-    currentAccount: principal => principal === 'operator' ? account : undefined},
+    currentAccount: principal => principal === 'operator' ? account : undefined,
+    observe(event, detail) {
+      if (event === 'physical_start_reserved') starts.push(detail.ref);
+      throw new Error('A diagnostic observer cannot change a Run outcome');
+    }},
   maxRequestBytes: operation === 'wide-body' ? 131072 : 65536,
 });
 const server = createServer({cert, key: await readFile(join(sourceDirectory, 'host.key'))}, host.handler);
@@ -608,6 +613,7 @@ try {
     assert.equal(status.status, 'succeeded');
     const rows = operation === 'read' ? Object.fromEntries(await Promise.all(
       JSON.parse(names).map(async name => [name, await run.result(name).all()]))) : {};
+    assert.deepEqual(starts, operation === 'submit' ? [run.ref] : []);
     console.log(JSON.stringify({ref: run.ref, rows}));
   }
 } finally {

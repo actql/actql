@@ -68,3 +68,16 @@ export function diagnosticObserver(observe?: unknown) {
   }
   return sink;
 }
+
+export function bindPhysicalStartObserver(observe: unknown,
+  install: (emit: (namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) => void) => boolean,
+  refused: () => Error) {
+  if (observe === undefined) return undefined;
+  const sink = createDiagnosticObserver(observe);
+  if (!install((namespaceId, authorityScopeCid, runDefinitionCid) =>
+    sink('physical_start_reserved', {ref: {namespaceId, authorityScopeCid, runDefinitionCid}}))) {
+    sink.close();
+    throw refused();
+  }
+  return sink;
+}

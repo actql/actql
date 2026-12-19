@@ -113,12 +113,10 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
   try {
     if (observe !== undefined) {
       const physical = new URL('./adapters/host-common/diagnostic-observer.mjs', import.meta.url);
-      const {createDiagnosticObserver}: DiagnosticObserver = await import(physical.href);
-      const sink = createDiagnosticObserver(observe);
-      observer = sink;
-      if (!host.clientInstallLocalAuthorizationObserver(original, (namespaceId, authorityScopeCid, runDefinitionCid) =>
-        sink('physical_start_reserved', {ref: {namespaceId, authorityScopeCid, runDefinitionCid}})))
-        throw new ClientError('LocalHostOpeningUnavailable');
+      const {bindPhysicalStartObserver}: DiagnosticObserver = await import(physical.href);
+      observer = bindPhysicalStartObserver(observe,
+        emit => host.clientInstallLocalAuthorizationObserver(original, emit),
+        () => new ClientError('LocalHostOpeningUnavailable'));
     }
     if (!host.clientInstallLocalModelHttp(original, async (...args) => {
       const transport: ModelHttp = await import(modelHttp.href);
