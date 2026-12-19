@@ -143,6 +143,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
   capture : @local_host.NativeLocalJournalCapture,
   intent : @run_host.ClientSubmittedIntent,
   environment : @checked.CheckEnvironment,
+  resident : @local_host.NativeLocalResidentSourceSettingsOriginal?,
 ) -> (
   @local_host.NativeClientSubmittedPreparation,
   @run_host.ClientLocalNormalization?,
@@ -167,7 +168,10 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
         stage=Some("request-intake-return"),
       )
     }
-    let (publication, _) = local_command_project_publication(environment)
+    let (publication, _) = local_command_project_publication(
+      environment,
+      resident~,
+    )
     match
       @local_host.prepare_native_client_authored_request_input(
         parent,

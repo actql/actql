@@ -45,6 +45,7 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
   journal : NativeLocalJournalCapture,
   installation : NativeLocalSourceInstallation?,
   principal : String,
+  connection : String,
   environment : @checked.CheckEnvironment,
   checking~ : Bool = false,
   https_visibility~ : ((String, String) -> Bool)? = None,
@@ -95,7 +96,16 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
     native_local_request_source_publication(
       environment,
       self.declared_sources(),
-      checking=if checking { Some((journal, principal)) } else { None },
+      resident=match installation {
+        Some(Resident(settings)) => Some(settings)
+        _ => None
+      },
+      checking=if checking {
+        Some((journal, principal, connection))
+      } else {
+        None
+      },
+      https_visibility~,
     ).map(pair => (environment, pair.0, pair.1))
   })
 }

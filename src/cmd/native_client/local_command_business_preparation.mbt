@@ -138,7 +138,10 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     self.construct_business_intent()
   })
   let (preparation, normalization, authoring) = self.prepare_business_request(
-    capture, intent, environment,
+    capture,
+    intent,
+    environment,
+    configuration.resident_source,
   )
   if settings.model_http_installations is Some(_) &&
     self.project is Some(project) &&

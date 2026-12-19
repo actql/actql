@@ -39,7 +39,13 @@ fn LocalCommandPreparationOriginal::check_original_request(
     configuration=Some(configuration),
   )
   let input = self.prepare_static_request(capture, root, child)
-  let wire = context.project_request(self, capture, input, false)
+  let wire = context.project_request(
+    self,
+    capture,
+    input,
+    false,
+    configuration.resident_source,
+  )
   command_check_invalid_exit.val = local_check_invalid_exit(wire)
   local_check_reply(
     wire,
@@ -95,6 +101,7 @@ fn LocalCommandPreparationOriginal::explain_original_request(
     capture,
     input,
     true,
+    configuration.resident_source,
     installed_contracts~,
     explanation_current~,
   )
@@ -156,6 +163,7 @@ fn LocalCheckContext::project_request(
   capture : @local_host.NativeLocalJournalCapture,
   input : LocalCheckInput,
   explain : Bool,
+  resident : @local_host.NativeLocalResidentSourceSettingsOriginal?,
   installed_contracts~ : @local_values.ClientInstalledSequenceContracts? = None,
   explanation_current~ : (() -> Bool)? = None,
 ) -> String raise ClientStop {
@@ -173,7 +181,12 @@ fn LocalCheckContext::project_request(
   }
   let (publication, publication_wire) = local_command_project_publication(
     self.environment,
-    checking=if explain { None } else { Some((capture, self.audience)) },
+    checking=if explain {
+      None
+    } else {
+      Some((capture, self.audience, self.connection))
+    },
+    resident~,
   )
   let correlation = "corr:" +
     local_check_hex(

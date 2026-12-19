@@ -540,6 +540,7 @@ fn InstalledLocalRuntime::check_installed_request(
         journal,
         context.source,
         principal,
+        subject_connection,
         context.environment,
         checking=true,
         https_visibility~,

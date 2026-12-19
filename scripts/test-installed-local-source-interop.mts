@@ -94,7 +94,7 @@ try {
     if (action === 'first-open-values') expectedPhysicalStarts = [result.ref.run];
     assert.deepEqual(await result.execution.result('main').all(), [{answer: 42}]);
     console.log(JSON.stringify(result.ref.run));
-  } else if (action === 'check-file-alias') {
+  } else if (action === 'check-source-alias') {
     const sql = await readFile(input, 'utf8');
     console.log(JSON.stringify(await client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql'})));
   } else if (action === 'submit' || action === 'refuse' || action === 'fail-acquisition') {
@@ -160,8 +160,9 @@ try {
 const httpsRealization = 'https-source-query';
 
 async function fixture(name: string, {repeatedSourceAttempts, observedRows, fileSource = false, cancellation = false,
-  https = false}: {
-  repeatedSourceAttempts?: number; observedRows?: number; fileSource?: boolean; cancellation?: boolean; https?: boolean;
+  https = false, residentQueryAlias = false}: {
+  repeatedSourceAttempts?: number; observedRows?: number; fileSource?: boolean; cancellation?: boolean;
+  https?: boolean; residentQueryAlias?: boolean;
 } = {}) {
   const root = join(scratch.path, name);
   const sourceDirectory = join(root, 'source');
@@ -214,6 +215,14 @@ async function fixture(name: string, {repeatedSourceAttempts, observedRows, file
     ...(files ? {} : {source, configured: selected.environment})});
   if (files) await writeFile(filePayload, canonicalText(files.payload));
   source.native.source.duckdb_library = duckdbLibrary;
+  if (residentQueryAlias) {
+    const binding = source.native.source;
+    const view = selected.environment.source_views.find(item => item.contract_cid === binding.source_contract_cid);
+    assert(view);
+    const schema = view.output as {schema: {cid: string}};
+    Object.assign(binding, {query_aliases: [{name: 'fixture.records', source_ref: binding.source_ref,
+      schema_contract_cid: schema.schema.cid}]});
+  }
   const sourceInstallation = files ? {version: 'actql-config/0.1', native: {source: {
     kind: 'declared_file', connections: canonicalText(files.connections), catalog: canonicalText(files.catalog),
     data_file: filePayload,
@@ -292,8 +301,9 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false}
   observedRows?: number; fileSource?: boolean;
 }) {
   const fixtureName = fileSource ? `${producer}-file` : `${producer}-${observedRows}-rows`;
+  const residentQueryAlias = producer === 'sdk' && observedRows === 3;
   const {root, sourceDirectory, names, expected, sourceFiles, program, runtime, journal} =
-    await fixture(fixtureName, {observedRows, fileSource});
+    await fixture(fixtureName, {observedRows, fileSource, residentQueryAlias});
   const reference = join(sourceDirectory, 'run.json');
   const submission = join(sourceDirectory, 'submission.json');
   const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
@@ -302,15 +312,15 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false}
   const sdkCall = (action: string, input = program) => child(['--input-type=module', '-e', sdkOperation, root, action, input,
     reference, submission, JSON.stringify(names)], consumer, env, `sdk-${action}`);
   cliCall('adopt', ['adopt', '--json']);
-  if (fileSource && producer === 'sdk') {
-    const query = join(sourceDirectory, 'check-file-alias.sql');
-    await writeFile(query, 'SELECT id FROM accounts');
+  if ((fileSource && producer === 'sdk') || residentQueryAlias) {
+    const query = join(sourceDirectory, 'check-source-alias.sql');
+    await writeFile(query, residentQueryAlias ? 'SELECT id FROM fixture.records' : 'SELECT id FROM accounts');
     const [source] = sourceFiles;
     const held = source + '.check-held';
     await rename(source, held);
     try {
-      const native = cliCall('cli-check-file-alias', ['check', basename(query), '--format', 'sql', '--json']);
-      const sdk = sdkCall('check-file-alias', query);
+      const native = cliCall('cli-check-source-alias', ['check', basename(query), '--format', 'sql', '--json']);
+      const sdk = sdkCall('check-source-alias', query);
       assert.equal(JSON.parse(native.stdout).report.verdict, 'verified');
       assert.equal(JSON.parse(sdk.stdout).report.verdict, 'verified');
       const database = new DatabaseSync(journal, {readOnly: true});
@@ -660,6 +670,15 @@ try {
         assert.equal(report.outcome, 'completed');
         assert.equal(report.report?.verdict, 'verified');
         assert.deepEqual(report.report?.runnable, {verdict: 'yes', reasons: []});
+        const checkSource = () => client.check('SELECT id FROM fixture.records', {
+          kind: 'text', format: 'sql', scope: 'bound_input',
+        });
+        assert.equal((await checkSource()).report?.verdict, 'verified');
+        const withoutSource = {...withoutWrite,
+          entries: withoutWrite.entries.filter(entry => entry.entry_id !== 'read-source-0')};
+        currentAccount = Buffer.from(JSON.stringify(withoutSource));
+        assert.equal((await checkSource()).report?.verdict, 'program_invalid');
+        currentAccount = Buffer.from(JSON.stringify(withoutWrite));
         await assert.rejects(start());
         assert.deepEqual(refused, {status: 403, body: {code: 'ACTQL_E_ACCOUNT_NO_MATCH'}});
         assert.deepEqual(starts, []);
@@ -726,7 +745,7 @@ try {
 
 async function checkHttpsSourceReplay() {
   const {root, sourceDirectory, names, expected, sourceFiles, program, runtime, journal} =
-    await fixture('https-source-replay', {https: true, cancellation: true});
+    await fixture('https-source-replay', {https: true, cancellation: true, residentQueryAlias: true});
   const env = {...process.env, HOME: join(root, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
   child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
     'adopt', '--json'], root, env, 'https-adopt');

@@ -1577,6 +1577,7 @@ async fn submit_installed_local(
           journal,
           context.source,
           principal,
+          connection,
           context.environment,
         )
         .map_err(issue => FilePreparation(issue)),

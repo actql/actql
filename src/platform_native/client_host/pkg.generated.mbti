@@ -331,7 +331,7 @@ pub fn native_local_request_compilation_manifests() -> @run_publication_host.Cli
 
 pub fn native_local_request_provider_factory() -> (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]
 
-pub fn native_local_request_source_publication(@program_check.CheckEnvironment, NativeLocalDeclaredFileSources?, checking? : (NativeLocalJournalCapture, String)?) -> Result[(@client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
+pub fn native_local_request_source_publication(@program_check.CheckEnvironment, NativeLocalDeclaredFileSources?, resident? : NativeLocalResidentSourceSettingsOriginal?, checking? : (NativeLocalJournalCapture, String, String)?, https_visibility? : ((String, String) -> Bool)?) -> Result[(@client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
 
 pub fn native_local_result_delivery_preparation_capacity(Int32, Int32, Int32, Int32) -> (Int64, Int64, Int64)?
 
@@ -1718,7 +1718,7 @@ pub fn NativeLocalFileRun::prepare_declarations(Self, NativeLocalJournalCapture,
 pub fn NativeLocalFileRun::prepare_installation(Self, NativeLocalJournalCapture, NativeLocalSourceInstallation?, String, @program_check.CheckEnvironment) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
 pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientTaskCompilation, NativeLocalDeclaredFileSources, @client_local_host.ClientInstalledSequenceContracts, Int32, ((@execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?, ((Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, NativeLocalFileModelPreparationIssue]
 pub fn[I] NativeLocalFileRun::prepare_request(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (String, String)?, site? : NativeLocalSiteSources?) -> Result[Unit, NativeLocalFilePreparationIssue]
-pub fn NativeLocalFileRun::prepare_request_source_context(Self, NativeLocalJournalCapture, NativeLocalSourceInstallation?, String, @program_check.CheckEnvironment, checking? : Bool, https_visibility? : ((String, String) -> Bool)?, describe_site? : ((String) -> NativeLocalSiteProfile?)?) -> Result[(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
+pub fn NativeLocalFileRun::prepare_request_source_context(Self, NativeLocalJournalCapture, NativeLocalSourceInstallation?, String, String, @program_check.CheckEnvironment, checking? : Bool, https_visibility? : ((String, String) -> Bool)?, describe_site? : ((String) -> NativeLocalSiteProfile?)?) -> Result[(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
 pub fn[I] NativeLocalFileRun::prepare_request_with_declarations(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalDeclaredFileSources, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (String, String)?) -> Result[Unit, NativeLocalFilePreparationIssue]
 pub fn NativeLocalFileRun::prepared_sources(Self) -> NativeLocalManagedFileSources?
 pub fn NativeLocalFileRun::release_returned_store(Self) -> Unit
@@ -2518,6 +2518,13 @@ pub(all) struct NativeLocalResidentSourceDeclaration {
 type NativeLocalResidentSourceEntry
 pub fn NativeLocalResidentSourceEntry::open(Self, String, () -> String, @publication_store.Store) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue]
 
+pub(all) struct NativeLocalResidentSourceQueryAlias {
+  name : String
+  source_ref : String
+  view_cid : String
+  schema_cid : String
+}
+
 type NativeLocalResidentSourceRun
 pub fn NativeLocalResidentSourceRun::close_work(Self) -> Bool
 pub fn NativeLocalResidentSourceRun::finish_acquisition_failure(Self) -> Bool
@@ -2527,6 +2534,7 @@ pub fn NativeLocalResidentSourceRun::new() -> Self
 
 pub(all) struct NativeLocalResidentSourceSettings {
   sources : Array[NativeLocalResidentSourceBinding]
+  query_aliases : Array[NativeLocalResidentSourceQueryAlias]
   duckdb_library : String
   query_contract_body : String
   evidence_contract_body : String

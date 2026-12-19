@@ -415,12 +415,38 @@ pub fn NativeLocalDeclaredFileSources::prepare_source_publication(
 }
 
 ///|
+fn native_local_resident_source_publication(
+  environment : @checked.CheckEnvironment,
+  originals : Array[NativeLocalResidentSourceQueryAlias],
+  visible : ((String) -> Bool)?,
+) -> Result[
+  (@source_publication.PreparedPublishedQueryEnvironment, String),
+  NativeLocalFilePreparationIssue,
+] {
+  let aliases : Array[Json] = []
+  for original in originals {
+    if visible is Some(allowed) && !allowed(original.source_ref) {
+      continue
+    }
+    aliases.push({
+      "name": Json::string(original.name),
+      "sourceRef": Json::string(original.source_ref),
+      "sourceViewContractCid": Json::string(original.view_cid),
+      "schemaContractCid": Json::string(original.schema_cid),
+    })
+  }
+  native_local_file_publication(environment, aliases, [])
+}
+
+///|
 /// Metadata for a Local check or submission. The static caller may disclose
 /// only aliases that its original Read authorizes without opening a Source.
 pub fn native_local_request_source_publication(
   environment : @checked.CheckEnvironment,
   sources : NativeLocalDeclaredFileSources?,
-  checking~ : (NativeLocalJournalCapture, String)? = None,
+  resident~ : NativeLocalResidentSourceSettingsOriginal? = None,
+  checking~ : (NativeLocalJournalCapture, String, String)? = None,
+  https_visibility~ : ((String, String) -> Bool)? = None,
 ) -> Result[
   (@source_publication.PreparedPublishedQueryEnvironment, String),
   NativeLocalFilePreparationIssue,
@@ -429,13 +455,36 @@ pub fn native_local_request_source_publication(
     return sources.prepare_source_publication(
       environment,
       visible=checking.map(pair => {
-        let (capture, principal) = pair
+        let (capture, principal, _) = pair
         (source, resource) => {
           capture.file_source_alias_visible_in_original_read(
             principal, source, resource,
           )
         }
       }),
+    )
+  }
+  if resident is Some(original) && !original.settings.query_aliases.is_empty() {
+    let visible = checking.map(pair => {
+      let (journal, principal, connection) = pair
+      match https_visibility {
+        Some(authorize) => source_ref => authorize(connection, source_ref)
+        None =>
+          source_ref => {
+            journal.authorize_in_original_read({
+              principal,
+              connection,
+              resource: source_ref,
+              operation: "read",
+            })
+            is Ok(@authorization.Allow(_))
+          }
+      }
+    })
+    return native_local_resident_source_publication(
+      environment,
+      original.settings.query_aliases,
+      visible,
     )
   }
   let wire = "{\"environmentCid\":\"" +

@@ -415,8 +415,17 @@ pub(all) struct NativeLocalResidentSourceBinding {
 }
 
 ///|
+pub(all) struct NativeLocalResidentSourceQueryAlias {
+  name : String
+  source_ref : String
+  view_cid : String
+  schema_cid : String
+}
+
+///|
 pub(all) struct NativeLocalResidentSourceSettings {
   sources : Array[NativeLocalResidentSourceBinding]
+  query_aliases : Array[NativeLocalResidentSourceQueryAlias]
   duckdb_library : String
   query_contract_body : String
   evidence_contract_body : String
@@ -687,6 +696,49 @@ fn local_resident_source_binding(
 }
 
 ///|
+fn local_resident_source_query_aliases(
+  source : @decode.ObjectView,
+  sources : Array[NativeLocalResidentSourceBinding],
+  funding : ((Int64, Int64) -> Bool)?,
+) -> Array[NativeLocalResidentSourceQueryAlias] raise NativeLocalOperatorSettingsIssue {
+  match @decode.lookup(source, "query_aliases") {
+    None => []
+    Some(entries) => {
+      let invalid = "InvalidLocalResidentSourceQueryAlias"
+      guard @decode.array_length(entries) is Some(count) && count <= 1024 else {
+        operator_settings_stop(invalid)
+      }
+      let width = count.to_int64()
+      let bytes = operator_metadata_price(
+        operator_metadata_units(width, 4L * width, width, 0L),
+      )
+      fund_operator_settings(funding, bytes, bytes)
+      let views : Map[String, String] = Map([])
+      for binding in sources {
+        views[binding.source_ref] = binding.source_contract_cid
+      }
+      @decode.elements(entries)
+      .unwrap_or_else(() => operator_settings_stop(invalid))
+      .map(entry => {
+        let selected_alias = @decode.closed_object(entry, [
+          "name", "source_ref", "schema_contract_cid",
+        ]).unwrap_or_else(() => operator_settings_stop(invalid))
+        let source_ref = source_text(selected_alias, "source_ref")
+        guard views.get(source_ref) is Some(view_cid) else {
+          operator_settings_stop(invalid)
+        }
+        {
+          name: source_text(selected_alias, "name"),
+          source_ref,
+          view_cid,
+          schema_cid: source_cid(selected_alias, "schema_contract_cid"),
+        }
+      })
+    }
+  }
+}
+
+///|
 fn local_resident_source_installation(
   source : @decode.Cursor,
   funding : ((Int64, Int64) -> Bool)?,
@@ -694,7 +746,7 @@ fn local_resident_source_installation(
   let source = @decode.closed_object(source, [
     "source_ref", "source_contract_cid", "duckdb_library", "database_file", "memory_bytes",
     "schema", "table", "contracts", "ledger", "dispatch", "estimates", "search",
-    "imports", "transfer_bytes", "execution_bytes", "additional_sources",
+    "imports", "transfer_bytes", "execution_bytes", "additional_sources", "query_aliases",
   ]).unwrap_or_else(() => {
     operator_settings_stop("InvalidLocalSourceInstallation")
   })
@@ -786,6 +838,7 @@ fn local_resident_source_installation(
   })
   {
     sources,
+    query_aliases: local_resident_source_query_aliases(source, sources, funding),
     duckdb_library,
     query_contract_body,
     evidence_contract_body,
