@@ -146,7 +146,7 @@ fn NativeLocalHostConnection::recover_expired_review_page(
   write : @sqlite.NativeStoreWrite,
 ) -> Result[String?, NativeClientRunJournalIssue] {
   let reads = operations.reads
-  let maximum = CHECKPOINT_ID_INDEX_BODY_BYTES.to_int64()
+  let maximum = @host.CLIENT_CHECKPOINT_LOCATOR_BYTES.to_int64()
   let mut cursor = after
   for _ in 0..<NATIVE_EXPIRED_REVIEW_PAGE_SIZE {
     let (key, header) = match
@@ -164,8 +164,7 @@ fn NativeLocalHostConnection::recover_expired_review_page(
       row.revision == header.revision else {
       continue
     }
-    // A known refusal leaves that original intact. The same cursor advances
-    // for both checkpoint formats and a fenced Journal keeps its own duty.
+    // A known refusal leaves that original intact. The cursor still advances.
     let original = @host.decode_client_checkpoint_locator({
       key,
       body: row.body,
@@ -199,19 +198,6 @@ fn NativeLocalHostConnection::recover_expired_review_page(
           now,
           operations,
           write,
-        )
-      }
-      Err(_) if row.revision == 0L &&
-        read_checkpoint_id_index(row.body)
-        is Ok((request, checkpoint_id, checkpoint_cid)) &&
-        checkpoint_id_index_key(
-          @host.client_request_authority_scope_cid(request),
-          checkpoint_id,
-        ) ==
-        key => {
-        let _ = self.expire_original_effect_review(
-          capture, store, binding, authority, request, checkpoint_id, checkpoint_cid,
-          now, operations, write,
         )
       }
       _ => ()
