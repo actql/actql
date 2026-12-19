@@ -2015,6 +2015,8 @@ pub fn sealed_capture_row_bound(@run_publication_host.PublicationOutputExport, A
 
 pub fn select_checked_installed_source_input(@run_publication_host.PreparedClientProgram, Int32, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
 
+pub fn[Adapter, Capacity] select_client_capture_inputs(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientQueryTimePreparation?, ClientInstalledSequenceContracts, (String) -> Adapter, (Adapter) -> Bool, (Adapter, @query_planning.QueryRequirement) -> Capacity?, (Adapter, @sourceview_resolution.SourceAcquisitionRoute) -> Capacity?) -> Result[Array[Capacity], ClientCaptureSelectionIssue]
+
 pub fn select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, InstalledDuckDBPlanning?) -> Result[InstalledDuckDBAcquisition, ClientDuckDBAcquisitionIssue]
 
 pub fn select_installed_effect_source_input(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
@@ -2022,6 +2024,8 @@ pub fn select_installed_effect_source_input(@run_publication_host.PreparedClient
 pub fn select_installed_source_input(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
 
 pub fn[I] select_request_retained_whole_file(ClientRequestPreparation[I], I, @run_publication_host.ClientSavedSubmissionSnapshot, String) -> Result[(@run_publication_host.ClientRequestIdentity, ClientRequestWholeFileInput[I]), ClientRequestRetainedWholeFileIssue]
+
+pub fn selected_installed_source_input_ref(@sourceview_resolution.SourceAcquisitionRoute) -> String?
 
 pub fn single_captured_local_ledger_limits(@run_publication_host.PreparedClientProgram, @host.NativeHostConfiguration, ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.LedgerLimits?
 
@@ -2301,6 +2305,14 @@ pub(all) enum ClientCaptureInputIssue[E] {
   CaptureInputUnavailable
   CaptureInputChanged
   CaptureInputRead(E)
+}
+
+pub(all) enum ClientCaptureSelectionIssue {
+  Occurrences(@run_publication_host.ClientDirectAcquisitionOccurrenceIssue)
+  Shape
+  Route(ClientInstalledManagedRunIssue)
+  Requirement(ClientLocalQueryIssue)
+  Capacity
 }
 
 type ClientCheckedRelationSampleProfile

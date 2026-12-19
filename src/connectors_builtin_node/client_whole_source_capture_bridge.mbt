@@ -106,13 +106,7 @@ pub fn client_program_selected_source_input_kind(
 pub fn client_program_selected_source_input_ref(
   selection : @acquisition.SourceAcquisitionRoute,
 ) -> String? {
-  let facts = match selection {
-    @acquisition.QueryRoute(query) =>
-      @planning.query_acquisition_source_evidence_facts(query)
-    @acquisition.WholeInputRoute(original) =>
-      @planning.source_acquisition_evidence_facts(original)
-  }
-  facts.map(value => value.source_ref)
+  @client_local_host.selected_installed_source_input_ref(selection)
 }
 
 ///|

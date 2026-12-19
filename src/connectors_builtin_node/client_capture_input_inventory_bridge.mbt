@@ -68,6 +68,20 @@ extern "js" fn freeze_capture_input_views(
 ) -> FixedArray[ClientNodeCaptureInput] = "Object.freeze"
 
 ///|
+fn capture_input_projection(
+  value : ClientNodeCaptureInput,
+  whole : Bool,
+) -> ClientNodeCaptureInput? {
+  guard capture_input_capacity_valid(value) &&
+    value.transfer_bytes() >= 0L &&
+    value.execution_bytes() >= 0L &&
+    (!whole || capture_input_whole(value)) else {
+    return None
+  }
+  Some(capture_input_view(if whole { "whole-input" } else { "query" }, value))
+}
+
+///|
 extern "js" fn raise_capture_input_failure(code : String) -> Unit =
   #|code => { throw Object.assign(new Error(code), {code}); }
 
@@ -144,84 +158,32 @@ pub fn client_program_read_capture_input_inventory(
     },
     () => {
       let contracts = read_contracts()
-      let direct = match
-        @publication_host.select_client_direct_acquisition_occurrences(
-          prepared, 1000000,
-        ) {
-        Ok(value) => value
-        Err(issue) => {
-          raise_capture_occurrence_issue(issue)
-          return Err(())
-        }
-      }
-      let count = @publication_host.client_direct_acquisition_occurrence_count(
-        direct,
+      @client_local_host.select_client_capture_inputs(
+        prepared,
+        request,
+        query_time,
+        contracts,
+        adapter_for,
+        uses_native_query,
+        (adapter, requirement) => {
+          capture_input_projection(read_query(adapter, requirement), false)
+        },
+        (adapter, route) => {
+          capture_input_projection(read_whole(adapter, route, contracts), true)
+        },
       )
-      guard count > 0 &&
-        count == @publication_host.prepared_client_acquisition_count(prepared) else {
-        raise_capture_input_failure("InstalledSourcePreparationMismatch")
-        return Err(())
-      }
-      let invocation = query_time.map(time => (time, request))
-      let inputs : Array[ClientNodeCaptureInput] = []
-      for slot in 0..<count {
-        let (stage, input, _) = @publication_host.client_direct_acquisition_occurrence_at(
-          direct, slot,
-        ).unwrap()
-        let route = match
-          @client_local_host.select_installed_source_input(
-            prepared, request, stage, input,
-          ) {
-          Ok(route) => route
-          Err(issue) => {
-            raise_capture_route_issue(issue)
-            return Err(())
-          }
+      .map(inputs => freeze_capture_input_views(FixedArray::from_array(inputs)))
+      .map_err(issue => {
+        match issue {
+          Occurrences(issue) => raise_capture_occurrence_issue(issue)
+          Shape =>
+            raise_capture_input_failure("InstalledSourcePreparationMismatch")
+          Route(issue) => raise_capture_route_issue(issue)
+          Requirement(issue) => raise_capture_requirement_issue(issue)
+          Capacity =>
+            raise_capture_input_failure("InstalledSourceCapacityUnavailable")
         }
-        guard client_program_selected_source_input_ref(route)
-          is Some(source_ref) else {
-          raise_capture_input_failure("InstalledSourcePreparationMismatch")
-          return Err(())
-        }
-        let adapter = adapter_for(source_ref)
-        // Physical JavaScript ports return the object directly, using
-        // undefined for a refused capacity.
-        let (kind, value) = match route {
-          @acquisition.WholeInputRoute(_) =>
-            ("whole-input", read_whole(adapter, route, contracts))
-          @acquisition.QueryRoute(_) => {
-            let requirement = match
-              @client_local_host.prepare_capture_input_query_requirement(
-                prepared,
-                direct,
-                slot,
-                contracts,
-                if uses_native_query(adapter) {
-                  Some(source_ref)
-                } else {
-                  None
-                },
-                invocation,
-              ) {
-              Ok(value) => value
-              Err(issue) => {
-                raise_capture_requirement_issue(issue)
-                return Err(())
-              }
-            }
-            ("query", read_query(adapter, requirement))
-          }
-        }
-        guard capture_input_capacity_valid(value) &&
-          value.transfer_bytes() >= 0L &&
-          value.execution_bytes() >= 0L &&
-          (kind != "whole-input" || capture_input_whole(value)) else {
-          raise_capture_input_failure("InstalledSourceCapacityUnavailable")
-          return Err(())
-        }
-        inputs.push(capture_input_view(kind, value))
-      }
-      Ok(freeze_capture_input_views(FixedArray::from_array(inputs)))
+      })
     },
   )
   match result {

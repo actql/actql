@@ -104,22 +104,31 @@ test "Source Query requirements follow the admitted capture occurrences" {
     Some(source_query_original_fragment),
     None,
   ).unwrap()
-  let first = prepare_capture_input_query_requirement(
+  let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
-    occurrences,
-    0,
-    contracts,
-    None,
-    None,
+    "sha256:" + "a".repeat(64),
+    "two-source-occurrences",
   ).unwrap()
-  let second = prepare_capture_input_query_requirement(
+  let picked = select_client_capture_inputs(
     prepared,
-    occurrences,
-    1,
+    request,
+    None,
     contracts,
-    None,
-    None,
+    source_ref => source_ref,
+    _ => false,
+    (source_ref, requirement) => {
+      let (expected, _) = @planning.query_requirement_source(requirement)
+      if source_ref == expected {
+        Some(requirement)
+      } else {
+        None
+      }
+    },
+    (_, _) => None,
   ).unwrap()
+  assert_eq(picked.length(), 2)
+  let first = picked[0]
+  let second = picked[1]
   assert_eq(
     @planning.query_requirement_source(first),
     @planning.query_requirement_source(second),

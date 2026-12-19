@@ -108,13 +108,7 @@ pub fn client_program_selected_source_input_kind(
 pub fn client_program_selected_source_input_ref(
   selection : @acquisition.SourceAcquisitionRoute,
 ) -> String? {
-  let facts = match selection {
-    @acquisition.QueryRoute(query) =>
-      @planning.query_acquisition_source_evidence_facts(query)
-    @acquisition.WholeInputRoute(original) =>
-      @planning.source_acquisition_evidence_facts(original)
-  }
-  facts.map(value => value.source_ref)
+  @client_local_host.selected_installed_source_input_ref(selection)
 }
 
 ///|
@@ -300,26 +294,16 @@ extern "js" fn ClientNodeCapturePlanInput::execution_bytes(
 
 ///|
 extern "js" fn node_capture_plan_unavailable() -> Result[
-  @client_local_host.ClientInstalledManagedCapturePlan,
+  @client_local_host.ClientInstalledCaptureInventory,
   @client_local_host.ClientInstalledManagedRunIssue,
 ] = "() => { throw Object.assign(new Error('NodeManagedRunRuntimeUnavailable'), {code: 'NodeManagedRunRuntimeUnavailable'}); }"
 
 ///|
-/// Project the Host's existing immutable capacity inventory. The shared
-/// constructor owns the choice of Plan and keeps the same query-time originals.
-fn client_program_prepare_installed_capture_plan(
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
+/// Project the installed provider's typed capacities and physical reservations.
+fn client_node_capture_inventory(
   inventory : FixedArray[ClientNodeCapturePlanInput],
-  contracts : @client_local_host.ClientInstalledSequenceContracts,
-  values : String,
-  fragment : String?,
-  ordered : String?,
-  retained_output : Bool,
-  query_time : @publication_host.ClientQueryTimePreparation?,
-  invocation : @client_local_host.ClientInstalledCapturePlanInvocation?,
 ) -> Result[
-  @client_local_host.ClientInstalledManagedCapturePlan,
+  @client_local_host.ClientInstalledCaptureInventory,
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
   guard !inventory.is_empty() else { return node_capture_plan_unavailable() }
@@ -341,22 +325,7 @@ fn client_program_prepare_installed_capture_plan(
     transport.push(input.transfer_bytes())
     scratch.push(input.execution_bytes())
   }
-  @client_local_host.prepare_installed_capture_plan_for_sources(
-    prepared,
-    request,
-    sources,
-    transport,
-    scratch,
-    contracts,
-    values,
-    fragment,
-    ordered,
-    retained_output~,
-    provider_factory=installed_client_family_providers,
-    query_time~,
-    invocation~,
-    runtime_admission=true,
-  )
+  Ok((sources, transport, scratch))
 }
 
 ///|
@@ -389,24 +358,16 @@ pub fn client_program_prepare_and_adopt_request_capture(
     Ok(value) => value
     Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  @client_local_host.prepare_request_installed_capture_module(
+  @client_local_host.prepare_request_installed_capture_inventory(
     parent,
     input,
+    prepared,
+    request,
     contracts,
-    invocation => {
-      client_program_prepare_installed_capture_plan(
-        prepared,
-        request,
-        read_inventory(),
-        contracts,
-        values,
-        fragment,
-        ordered,
-        retained_output,
-        invocation.map(parts => parts.0),
-        invocation,
-      )
-    },
+    values,
+    fragment,
+    ordered,
+    () => client_node_capture_inventory(read_inventory()),
     manifests~,
     retained_output~,
     provider_factory=installed_client_family_providers,
