@@ -58,7 +58,14 @@ priv struct InstalledQueryTasksFixture {
   plan : ClientInstalledManagedCapturePlan
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue]
   captures : Array[@row_source_host.RowSourceCapture]
-  acquire : (Int32) -> @row_source_host.RowSourceCapture raise
+  acquire : (
+    Int32,
+    (
+      ClientInstalledPendingSourceSlot,
+      ClientInstalledManagedRun,
+      @resources.Ledger,
+    )?,
+  ) -> @row_source_host.RowSourceCapture raise
   controls : @resources.CapacityReservation
   ledger : @resources.Ledger
   verify_hooks : Array[Ref[(() -> Unit)?]]
@@ -256,10 +263,35 @@ fn installed_query_tasks_fixture(
   let verify_hooks : Array[Ref[(() -> Unit)?]] = Array::makei(count, _ => {
     Ref(None)
   })
-  let acquire = fn(index) raise {
-    let (read, _, acquisition, _) = begin_installed_managed_capture_source_read(
-      owner, prepared, request, declaration, index,
-    ).unwrap()
+  let acquire = fn(
+    index : Int32,
+    slot : (
+      ClientInstalledPendingSourceSlot,
+      ClientInstalledManagedRun,
+      @resources.Ledger,
+    )?,
+  ) raise {
+    let original = match slot {
+      Some((slot, original, ledger)) => {
+        assert_eq(slot.occurrence, index)
+        assert_true(physical_equal(ledger, parent.ledger))
+        begin_installed_original_source_read(
+          original,
+          prepared,
+          request,
+          declaration,
+          slot.occurrence,
+          coordinates=Some((slot.subject.stage, slot.subject.input, slot.task)),
+        ).unwrap()
+      }
+      None =>
+        begin_installed_original_source_read(
+          owner, prepared, request, declaration, index,
+        ).unwrap()
+    }
+    guard original is OriginalQueryRead(read, _, acquisition, _) else {
+      fail("selected original Query read")
+    }
     assert_true(physical_equal(acquisition, acquisitions[index]))
     let hook = verify_hooks[index]
     let verify = _ => {
@@ -347,7 +379,7 @@ fn installed_query_tasks_fixture(
     open_installed_managed_pending_capture_host(owner, prepared, request)
   } else {
     for index in 0..<count {
-      acquire(index) |> ignore
+      acquire(index, None) |> ignore
     }
     open_installed_managed_capture_host(
       owner,
@@ -1044,7 +1076,11 @@ async test "the pending DAG refuses a capture outside its selected Read on the s
     1,
     10000,
     () => true,
-    slot => {
+    (slot, original, ledger) => {
+      guard physical_equal(original, value.owner) &&
+        physical_equal(ledger, value.ledger) else {
+        return Err(UnsupportedGraph)
+      }
       acquired.push(slot.occurrence)
       if slot.occurrence == 0 {
         Ok(capture)
@@ -1094,7 +1130,7 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
     1,
     10000,
     () => true,
-    async fn(slot) noraise {
+    async fn(slot, original, ledger) noraise {
       @async.pause()
       let { task, occurrence, subject, } = slot
       guard @strategy.next_captured_task(run) == Some(task) &&
@@ -1107,7 +1143,7 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
       if refuse_right && occurrence == 1 {
         return Err(Fenced)
       }
-      Ok(try! (value.acquire)(occurrence))
+      Ok(try! (value.acquire)(occurrence, Some((slot, original, ledger))))
     },
     _ => MissingOutput,
   ).unwrap()

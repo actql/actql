@@ -457,8 +457,8 @@ pub struct ClientInstalledPendingSourceSlot {
 
 ///|
 /// The common task scope selects both the acquisition and the Compute that
-/// can consume it. The physical port lends the original capture. Completion
-/// always uses the task selected by this scope and the open capture plan.
+/// can consume it. The physical port borrows the same managed Run and Ledger
+/// to acquire the selected slot. Completion uses that slot's original Read.
 pub fn prepare_installed_pending_source_scope(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
@@ -467,10 +467,11 @@ pub fn prepare_installed_pending_source_scope(
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
-  acquire : async (ClientInstalledPendingSourceSlot) -> Result[
-    @row_source_host.RowSourceCapture,
-    LocalValuesExecutionIssue,
-  ] noraise,
+  acquire : async (
+    ClientInstalledPendingSourceSlot,
+    ClientInstalledManagedRun,
+    @resources.Ledger,
+  ) -> Result[@row_source_host.RowSourceCapture, LocalValuesExecutionIssue] noraise,
   refuse_capture : (ClientInstalledPendingCaptureIssue) -> LocalValuesExecutionIssue,
   capture_received~ : (() -> Result[Unit, LocalValuesExecutionIssue])? = None,
   cleanup_ready~ : (() -> Bool)? = None,
@@ -498,7 +499,11 @@ pub fn prepare_installed_pending_source_scope(
       is Some(subject) else {
       return Err(UnsupportedGraph)
     }
-    acquire({ occurrence, task, subject, }).bind(capture => {
+    acquire(
+      { occurrence, task, subject, },
+      owner,
+      @strategy.captured_dag_ledger(run),
+    ).bind(capture => {
       complete_installed_pending_source_capture(
         owner, run, task, occurrence, capture,
       )

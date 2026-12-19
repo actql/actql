@@ -323,10 +323,12 @@ async fn check_whole_source_publication_fixture(pending~ : Bool) -> Unit {
       1,
       10000,
       () => true,
-      async fn(slot) noraise {
+      async fn(slot, original, ledger) noraise {
         @async.pause()
         let { task, occurrence, subject, } = slot
-        guard @strategy.next_captured_task(dag) == Some(task) &&
+        guard physical_equal(original, owner) &&
+          physical_equal(ledger, parent.ledger) &&
+          @strategy.next_captured_task(dag) == Some(task) &&
           !@strategy.captured_task_completed(dag, task) else {
           return Err(UnsupportedGraph)
         }

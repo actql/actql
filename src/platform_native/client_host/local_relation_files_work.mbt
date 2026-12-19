@@ -189,67 +189,73 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       return refuse(FileWorkSourceBinding)
     }
   }
-  // These are original Plan reads, not physical transport starts. The SAME
-  // managed Owner retains each read before its tuple crosses this boundary.
-  if resumed is None {
+  let open_read = fn(
+    index : Int32,
+    open : (@rows.RowDeclaration) -> Result[
+      @local.ClientInstalledOriginalSourceRead,
+      @local.ClientInstalledManagedRunIssue,
+    ],
+  ) -> Result[@local.ClientInstalledSourceRead, NativeClientSourceWorkIssue] {
+    match access.source {
+      ManagedRelationFiles(_, inputs) => {
+        let input = inputs[index]
+        let (read, acquisition, capacity) = match open(input.declaration) {
+          Err(issue) => return Err(InstalledRun(issue))
+          Ok(OriginalQueryRead(read, _, acquisition, capacity)) =>
+            (read, acquisition, capacity)
+          Ok(_) => return Err(Configuration)
+        }
+        reads.push(read)
+        guard physical_equal(acquisition, input.acquisition) &&
+          @local.installed_provider_row_capture_capacity_matches(
+            capacity,
+            acquisition,
+            input.provider.capacity(),
+          ) else {
+          return Err(Configuration)
+        }
+        Ok(read)
+      }
+      ManagedWholeRelationFiles(_, inputs) => {
+        let input = inputs[index]
+        let (read, original, acquisition, capacity) = match
+          open(input.declaration) {
+          Err(issue) => return Err(InstalledRun(issue))
+          Ok(OriginalWholeRead(read, original, acquisition, capacity)) =>
+            (read, original, acquisition, capacity)
+          Ok(_) => return Err(Configuration)
+        }
+        reads.push(read)
+        guard physical_equal(capacity, input.capacity) &&
+          physical_equal(
+            original,
+            @local.installed_whole_source_original(input.capacity),
+          ) &&
+          input.matches_provider(acquisition) &&
+          @local.check_installed_whole_source_capacity(
+            capacity,
+            acquisition,
+            input.provider_capacity(),
+          ) else {
+          return Err(Configuration)
+        }
+        Ok(read)
+      }
+      _ => Err(Configuration)
+    }
+  }
+  // The Model snapshot path still prepares its original Reads before claim.
+  // The pending DAG opens the Read at the selected Source task.
+  if resumed is None && model_graphs is Some(_) {
     for index in 0..<count {
-      match access.source {
-        ManagedRelationFiles(_, inputs) => {
-          let input = inputs[index]
-          let (read, acquisition, capacity) = match
-            @local.begin_installed_original_source_read(
-              managed,
-              prepared,
-              request,
-              input.declaration,
-              index,
-            ) {
-            Err(issue) => return refuse(InstalledRun(issue))
-            Ok(OriginalQueryRead(read, _, acquisition, capacity)) =>
-              (read, acquisition, capacity)
-            Ok(_) => return refuse(Configuration)
-          }
-          reads.push(read)
-          if !physical_equal(acquisition, input.acquisition) ||
-            !@local.installed_provider_row_capture_capacity_matches(
-              capacity,
-              acquisition,
-              input.provider.capacity(),
-            ) {
-            return refuse(Configuration)
-          }
-        }
-        ManagedWholeRelationFiles(_, inputs) => {
-          let input = inputs[index]
-          let (read, original, acquisition, capacity) = match
-            @local.begin_installed_original_source_read(
-              managed,
-              prepared,
-              request,
-              input.declaration,
-              index,
-            ) {
-            Err(issue) => return refuse(InstalledRun(issue))
-            Ok(OriginalWholeRead(read, original, acquisition, capacity)) =>
-              (read, original, acquisition, capacity)
-            Ok(_) => return refuse(Configuration)
-          }
-          reads.push(read)
-          if !physical_equal(capacity, input.capacity) ||
-            !physical_equal(
-              original,
-              @local.installed_whole_source_original(input.capacity),
-            ) ||
-            !input.matches_provider(acquisition) ||
-            !@local.check_installed_whole_source_capacity(
-              capacity,
-              acquisition,
-              input.provider_capacity(),
-            ) {
-            return refuse(Configuration)
-          }
-        }
-        _ => return refuse(Configuration)
+      match
+        open_read(index, declaration => {
+          @local.begin_installed_original_source_read(
+            managed, prepared, request, declaration, index,
+          )
+        }) {
+        Err(issue) => return refuse(issue)
+        Ok(_) => ()
       }
     }
   }
@@ -295,13 +301,40 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   })
   let acquire = fn(
     index : Int32,
+    slot : (
+      @local.ClientInstalledPendingSourceSlot,
+      @local.ClientInstalledManagedRun,
+    )?,
   ) -> Result[@rows.RowSourceCapture, NativeClientSourceWorkIssue] {
     guard start is FirstValuesStart(start) else { return Err(Configuration) }
     match access.require_start_current(start) {
       Err(issue) => return Err(OriginalOperation(issue))
       Ok(_) => ()
     }
-    guard reads.get(index) is Some(read) else { return Err(Configuration) }
+    let read = match slot {
+      Some((slot, original)) =>
+        match
+          open_read(index, declaration => {
+            @local.begin_installed_original_source_read(
+              original,
+              prepared,
+              request,
+              declaration,
+              slot.occurrence,
+              coordinates=Some(
+                (slot.subject.stage, slot.subject.input, slot.task),
+              ),
+            )
+          }) {
+          Ok(read) => read
+          Err(issue) => return Err(issue)
+        }
+      None =>
+        match reads.get(index) {
+          Some(read) => read
+          None => return Err(Configuration)
+        }
+    }
     let outcome = match access.source {
       ManagedRelationFiles(_, inputs) => {
         let input = inputs[index]
@@ -412,7 +445,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   } else if model_graphs is Some(_) {
     for index in 0..<count {
       let original = match
-        acquire(index).bind(capture => {
+        acquire(index, None).bind(capture => {
           @rows.row_capture_source(capture).map_err(issue => {
             CaptureIdentity(issue)
           })
@@ -618,8 +651,12 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     retire.map(close => close()).unwrap_or(true)
   })
   let mut acquisition_failure : (NativeClientSourceWorkIssue, Bool)? = None
-  let acquire_task = (slot : @local.ClientInstalledPendingSourceSlot) => {
-    acquire(slot.occurrence).map_err(issue => {
+  let acquire_task = (
+    slot : @local.ClientInstalledPendingSourceSlot,
+    original : @local.ClientInstalledManagedRun,
+    _ : @resources.Ledger,
+  ) => {
+    acquire(slot.occurrence, Some((slot, original))).map_err(issue => {
       acquisition_failure = Some((issue, issue is RelationFile(_)))
       @local.Fenced
     })
@@ -683,7 +720,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       () => {
         access.base.require_execution_scope() is Ok(_) && current(true) is Ok(_)
       },
-      slot => acquire_task(slot),
+      (slot, original, ledger) => acquire_task(slot, original, ledger),
       refuse_capture,
       capture_received=Some(capture_received),
       cleanup_ready~,
