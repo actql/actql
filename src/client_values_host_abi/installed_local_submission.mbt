@@ -1225,7 +1225,7 @@ pub fn client_installed_configured_https_submit(
   yield_turn : () -> @js_async.Promise[Bool],
 ) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]] {
   @js_async.Promise::from_async(() => {
-    guard original.configured_https_policy is Some(_) &&
+    guard original.configured_https_scope is Some(_) &&
       original.connections.connect() is Some(lease) else {
       return Err(Adoption(Closed))
     }

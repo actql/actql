@@ -534,19 +534,36 @@ pub fn client_local_node_values_submission_decision(
   let (principal, connection, named) = client_local_node_values_installed_control(
     selected,
   )
-  let (resource, operation) = if named {
-    (named_realization, "write")
-  } else {
-    ("run", "submit")
+  if named {
+    return Some(
+      client_named_realization_write_decision(
+        current_account, principal, connection, named_realization,
+      ),
+    )
   }
   Some(
     @authorization.evaluate_account(current_account, {
       principal,
       connection,
-      resource,
-      operation,
+      resource: "run",
+      operation: "submit",
     }),
   )
+}
+
+///|
+pub fn client_named_realization_write_decision(
+  account : @authorization.AdmittedAccountConfiguration,
+  principal : String,
+  connection : String,
+  realization : String,
+) -> @authorization.AccountOutcome {
+  @authorization.evaluate_account(account, {
+    principal,
+    connection,
+    resource: realization,
+    operation: "write",
+  })
 }
 
 ///|

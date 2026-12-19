@@ -629,7 +629,7 @@ pub fn NativeLocalJournalCapture::issue_configured_https_epoch_in_original_read(
   current_account_wire : Bytes,
   now : Double,
 ) -> Result[(String, NativeClientSubmissionEpoch), NativeLocalAdoptionIssue] {
-  let (owned, policy, _) = match
+  let (owned, (_, _, scope), _) = match
     self.observe_configured_https_subject(
       authenticated_principal, current_account_wire,
     ) {
@@ -638,7 +638,6 @@ pub fn NativeLocalJournalCapture::issue_configured_https_epoch_in_original_read(
     Err(RunReadUnavailable | RunReadDenied) =>
       return Err(Journal(AuthorizationDenied))
   }
-  let scope = @host.client_local_node_values_installed_scope_cid(policy)
   self.with_current_adoption_material_in_original_read((host, _, operations) => {
     guard physical_equal(host, owned) else { return Err(CustodyLost) }
     host.epoch

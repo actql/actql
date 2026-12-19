@@ -34,6 +34,7 @@ struct NativeLocalRetainedProductOpening {
   mut operator_source : NativeLocalSourceInstallation?
   mut sdk_adoption_started : Bool
   mut configured_https_policy : @host.ClientLocalNodeValuesInstalledPolicy?
+  mut configured_https_operator : (String, String, String)?
 }
 
 ///|
@@ -71,6 +72,7 @@ pub fn prepare_native_local_retained_product_opening(
     operator_source: None,
     sdk_adoption_started: false,
     configured_https_policy: None,
+    configured_https_operator: None,
   }
 }
 
@@ -282,11 +284,16 @@ pub fn NativeLocalRetainedProductOpening::observe_configured_https_policy(
   scope : String,
   current_account_wire : Bytes,
 ) -> Result[
-  @host.ClientLocalNodeValuesInstalledPolicy,
+  @host.ClientLocalNodeValuesInstalledPolicy?,
   NativeLocalAdoptionIssue,
 ] {
   self.observe_product(
     (queries, physical, installation, manifest, role) => {
+      // The Operator selects its own Run and Source originals during adoption.
+      // It still uses the configured transport's fixed Journal opener.
+      if role is @host.OperatorProduct(_) {
+        return Ok(None)
+      }
       guard role is (@host.SdkProduct(_) | @host.SdkEffectProduct(_)) else {
         return Err(UninstalledBootstrapProfile)
       }
@@ -344,7 +351,7 @@ pub fn NativeLocalRetainedProductOpening::observe_configured_https_policy(
           https_scope=Some(scope),
           current_account=Some(current_account),
         )
-        .map(selected => selected.0)
+        .map(selected => Some(selected.0))
         .map_err(_ => CustodyLost)
       } catch {
         RetainedProductOpeningStop(issue) => Err(issue)

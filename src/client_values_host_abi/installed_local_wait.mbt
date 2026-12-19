@@ -58,7 +58,7 @@ pub fn client_installed_configured_https_wait(
   delay : (Int32) -> @js_async.Promise[Bool],
 ) -> @js_async.Promise[Result[String, String]] {
   @js_async.Promise::from_async(() => {
-    guard original.configured_https_policy is Some(_) &&
+    guard original.configured_https_scope is Some(_) &&
       original.connections.connect() is Some(connection) else {
       return Err("RunStateObservationUnavailable")
     }

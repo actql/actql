@@ -43,7 +43,7 @@ struct InstalledLocalRuntime {
   mut retained : @installed_host.NativeLocalRetainedProductOpening?
   mut adoption : @installed_host.NativeLocalAdoptionCapture?
   mut journal : @installed_host.NativeLocalJournalCapture?
-  mut configured_https_policy : @host.ClientLocalNodeValuesInstalledPolicy?
+  mut configured_https_scope : String?
   mut submission : InstalledLocalSubmission?
   mut saved_read : InstalledLocalSavedRead?
   mut static_check : InstalledLocalCheckWork?
@@ -129,7 +129,7 @@ fn open_installed_local_runtime(
       retained: None,
       adoption: None,
       journal: None,
-      configured_https_policy: None,
+      configured_https_scope: None,
       submission: None,
       saved_read: None,
       static_check: None,
@@ -231,7 +231,9 @@ fn InstalledLocalRuntime::open(
       .map(result => {
         let (journal, policy) = result
         self.journal = Some(journal)
-        self.configured_https_policy = Some(policy)
+        self.configured_https_scope = Some(
+          @host.client_local_node_values_installed_scope_cid(policy),
+        )
       })
       .map_err(issue => Journal(issue))
   }
@@ -251,15 +253,17 @@ fn InstalledLocalRuntime::open(
         scope,
         https.account_wire,
       )
-      .map(policy => {
-        let configured : @installed_host.NativeLocalConfiguredHttpsJournalSelection = {
-          policy,
-          ttl_ms: https.ttl_ms,
-          max_records: https.max_records,
-          max_snapshot_bytes: https.max_snapshot_bytes,
-          max_retained_intent_bytes: https.max_retained_intent_bytes,
-        }
-        Some(configured)
+      .map(original => {
+        original.map(policy => {
+          let selection : @installed_host.NativeLocalConfiguredHttpsJournalSelection = {
+            policy,
+            ttl_ms: https.ttl_ms,
+            max_records: https.max_records,
+            max_snapshot_bytes: https.max_snapshot_bytes,
+            max_retained_intent_bytes: https.max_retained_intent_bytes,
+          }
+          selection
+        })
       })
     }
   }
@@ -283,9 +287,25 @@ fn InstalledLocalRuntime::open(
         !retained.matches_sdk_source_profile(profile) {
         return Err(Adoption(SourceChanged))
       }
-      self.configured_https_policy = configured.map(selection => {
-        selection.policy
-      })
+      if configured is Some(selection) {
+        self.configured_https_scope = Some(
+          @host.client_local_node_values_installed_scope_cid(selection.policy),
+        )
+      } else if https is Some(selection) {
+        match
+          journal
+          .with_original_read(_ => {
+            journal.bind_configured_https_operator_in_original_read(
+              selection.principal,
+              selection.connection,
+              selection.account_wire,
+            )
+          })
+          .bind(result => result) {
+          Ok(scope) => self.configured_https_scope = Some(scope)
+          Err(issue) => return Err(Adoption(issue))
+        }
+      }
       Ok(())
     }
   }
@@ -324,7 +344,7 @@ pub fn client_close_installed_local_runtime(
         original.retained = None
         original.adoption = None
         original.journal = None
-        original.configured_https_policy = None
+        original.configured_https_scope = None
       }
     }
   }
@@ -355,7 +375,7 @@ pub fn client_acquire_installed_local_sdk(
   owns_runtime : Bool,
 ) -> Result[InstalledLocalSdkLease, InstalledLocalRuntimeIssue] {
   guard original.journal is Some(_) &&
-    original.configured_https_policy is None &&
+    original.configured_https_scope is None &&
     (!original.requires_registered_sdk || original.registered_sdk is Some(_)) &&
     original.connections.connect() is Some(connection) else {
     return Err(Adoption(Closed))
@@ -407,6 +427,7 @@ pub fn client_open_installed_configured_https(
   filesystem : @local_filesystem.LocalRootPrimitives,
   crypto : @local_crypto.LocalCryptoPrimitives,
   journal_open : @installed_host.NativeLocalJournalOpen,
+  operator_home : String,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   guard options.profile is AdoptedInstallation else {
     return Err(Refused(Adoption(UninstalledBootstrapProfile)))
@@ -415,7 +436,7 @@ pub fn client_open_installed_configured_https(
     root,
     artifact,
     state_parent,
-    "",
+    operator_home,
     options,
     filesystem,
     crypto,
@@ -465,10 +486,10 @@ pub fn client_installed_configured_https_scope(
   original : InstalledLocalRuntime,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
   guard original.journal is Some(_) &&
-    original.configured_https_policy is Some(policy) else {
+    original.configured_https_scope is Some(scope) else {
     return Err(Adoption(Closed))
   }
-  Ok(@host.client_local_node_values_installed_scope_cid(policy))
+  Ok(scope)
 }
 
 ///|
@@ -597,7 +618,7 @@ pub fn client_installed_configured_https_connect(
   now : Double,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
   guard original.journal is Some(journal) &&
-    original.configured_https_policy is Some(_) &&
+    original.configured_https_scope is Some(_) &&
     original.submission is None else {
     return Err(Adoption(Closed))
   }

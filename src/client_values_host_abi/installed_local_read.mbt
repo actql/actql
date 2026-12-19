@@ -103,7 +103,7 @@ pub fn client_installed_configured_https_attach(
   wire : String,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
   guard original.journal is Some(journal) &&
-    original.configured_https_policy is Some(_) &&
+    original.configured_https_scope is Some(_) &&
     original.submission is None else {
     return Err(Adoption(Closed))
   }
@@ -586,7 +586,7 @@ pub fn client_installed_configured_https_describe_result(
   wire : String,
   now : Double,
 ) -> Result[String, String] {
-  guard original.configured_https_policy is Some(_) &&
+  guard original.configured_https_scope is Some(_) &&
     @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
     return Err("ResultDescriptionUnavailable")
   }

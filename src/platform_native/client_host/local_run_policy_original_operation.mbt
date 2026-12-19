@@ -95,6 +95,7 @@ pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(
   profile_file : String,
   read_file : String,
   run_file : String,
+  https_authority~ : NativeLocalPolicyAuthority? = None,
 ) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
   match self.check_current_in_original_read() {
     Err(issue) => return Err(issue)
@@ -134,6 +135,7 @@ pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(
     roles.retention_file,
     roles.store_file,
     capture=Some(self),
+    https_authority~,
   )
   .map_err(issue => Journal(issue))
 }
@@ -144,6 +146,7 @@ pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(
 /// checked independently before a Result is delivered.
 pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
   self : NativeLocalJournalCapture,
+  https_authority~ : NativeLocalPolicyAuthority? = None,
 ) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
   if self.retained_operator_settings() is Some((settings, _, _)) {
     guard settings.run_policy_profile_file is Some(profile) &&
@@ -158,6 +161,7 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
         profile,
         read,
         run,
+        https_authority~,
       )
       .bind(policy => {
         let body = policy.run_file.body
@@ -236,6 +240,11 @@ fn NativeLocalJournalCapture::bind_configured_https_policy_in_original_read(
   self : Self,
   authority : NativeLocalPolicyAuthority,
 ) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
+  if self.retained_operator_settings() is Some(_) {
+    return self.bind_adopted_sdk_run_policy_in_original_read(
+      https_authority=Some(authority),
+    )
+  }
   self.with_current_adoption_material_in_original_read((host, _, operations) => {
     let roles = @host.client_local_product_sdk_settings()
     host

@@ -138,32 +138,36 @@ pub fn NativeLocalJournalCapture::bind_packaged_runtime_in_original_read(
   run_file : String,
   runtime_file : String,
   capacity_policy~ : Json? = None,
+  https_authority~ : NativeLocalPolicyAuthority? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  self.with_runtime_binding_access((host, access, operations) => {
-    match
-      host.bind_packaged_runtime_with_access(
-        current,
-        principal,
-        connection,
-        environment_file,
-        run_file,
-        runtime_file,
-        access,
-        operations~,
-        capacity_policy~,
-      ) {
-      Err(issue) => Err(issue)
-      Ok(_) =>
-        match host.packaged_runtime {
-          None => Err(CustodyLost)
-          Some(binding) =>
-            match binding.pair {
-              None => Ok(())
-              Some(_) => require_local_historical_runtime_implementation()
-            }
-        }
-    }
-  })
+  self.with_runtime_binding_access(
+    (host, access, operations) => {
+      match
+        host.bind_packaged_runtime_with_access(
+          current,
+          principal,
+          connection,
+          environment_file,
+          run_file,
+          runtime_file,
+          access,
+          operations~,
+          capacity_policy~,
+        ) {
+        Err(issue) => Err(issue)
+        Ok(_) =>
+          match host.packaged_runtime {
+            None => Err(CustodyLost)
+            Some(binding) =>
+              match binding.pair {
+                None => Ok(())
+                Some(_) => require_local_historical_runtime_implementation()
+              }
+          }
+      }
+    },
+    https_authority~,
+  )
 }
 
 ///|
@@ -176,6 +180,10 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
   capacity_policy~ : Json? = None,
   https_authority~ : NativeLocalPolicyAuthority? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let https_authority = match https_authority {
+    Some(_) => https_authority
+    None => policy.https_write.map(write => write.authority)
+  }
   if self.retained_operator_settings() is Some((settings, environment, _)) {
     guard settings.run_file is Some(run) &&
       self.opening is JournalAcquired(host) &&
@@ -190,11 +198,8 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
       run,
       "runtime.json",
       capacity_policy~,
+      https_authority~,
     )
-  }
-  let https_authority = match https_authority {
-    Some(_) => https_authority
-    None => policy.https_write.map(write => write.authority)
   }
   self.with_runtime_binding_access(
     (host, access, _) => {

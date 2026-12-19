@@ -127,7 +127,7 @@ fn[T] InstalledPublicationStatusOwner::with_saved_run(
     ConfiguredHttpsStatus(original, principal, account) => {
       guard original.journal is Some(journal) &&
         original.runtime is Some(runtime) &&
-        original.configured_https_policy is Some(_) &&
+        original.configured_https_scope is Some(_) &&
         self.current() else {
         return Err(Adoption(Closed))
       }
@@ -178,7 +178,7 @@ pub fn client_installed_configured_https_status(
     let parsed = @json.parse(wire) catch {
       _ => return Err(Adoption(InvalidInput))
     }
-    guard original.configured_https_policy is Some(_) &&
+    guard original.configured_https_scope is Some(_) &&
       installed_local_run_ref(parsed) is Some(reference) else {
       return Err(Adoption(InvalidInput))
     }
