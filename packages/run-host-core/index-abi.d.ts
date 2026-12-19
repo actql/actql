@@ -515,7 +515,8 @@ declare module '*/dist/client_values_host_abi.js' {
     siteCurrent: (argument1: string, argument2: string, argument3: string) => boolean,
     authority: () => string, nowUnixMs: () => bigint,
     authorized: (argument1: string, argument2: string) => boolean, maxChunks: number,
-    maxManifestBytes: number, maxReferencedBytes: bigint, maxBindingBytes: number): Result<ClientValuesHostRetainedTaskInput>;
+    maxManifestBytes: number, maxReferencedBytes: bigint, maxBindingBytes: number,
+    destination: {siteKey: string; siteGeneration: number; runtimeBundleCid: string} | undefined): Result<ClientValuesHostRetainedTaskInput>;
   export function clientValuesHostPrepareRunStart(
     requested: ClientRequestIdentity, retained: ClientRequestIdentity, definition: PublicationContract,
     retainedRunDefinitionCid: string, dispatchReserved: boolean, currentAuthorization: boolean): Result<number>;

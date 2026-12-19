@@ -97,6 +97,7 @@ pub fn prepare_client_retained_task_handoff(
   max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
   max_binding_bytes : Int32,
+  destination~ : ClientRetainedInputDestination? = None,
 ) -> Result[ClientRetainedTaskHandoff, ClientRetainedTaskInputIssue] {
   let current = install_client_retained_input_owner_current(
     site_current,
@@ -114,6 +115,7 @@ pub fn prepare_client_retained_task_handoff(
         Err(_) => false
       }
     },
+    destination~,
   )
   let (record, receipt) = match
     read_client_retained_task_transfer(

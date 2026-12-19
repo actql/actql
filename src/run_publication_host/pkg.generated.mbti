@@ -2885,7 +2885,7 @@ pub fn install_client_local_node_values_publisher(ClientLocalNodeValuesPublicati
 
 pub fn install_client_retained_input_current(() -> @execution_site.ExecutionSite, () -> String, () -> Int64, (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool) -> ClientRetainedInputCurrent
 
-pub fn install_client_retained_input_owner_current((String, String, String) -> Bool, () -> String, () -> Int64, (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool, destination? : ClientValuesSiteSelection?) -> ClientRetainedInputCurrent
+pub fn install_client_retained_input_owner_current((String, String, String) -> Bool, () -> String, () -> Int64, (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool, destination? : ClientRetainedInputDestination?) -> ClientRetainedInputCurrent
 
 pub fn installed_serialization_output_ceilings() -> (Int32, Int32)
 
@@ -3661,7 +3661,7 @@ pub fn prepare_client_retained_source_cleanup_from_recorded(ClientRecordedSource
 
 pub fn prepare_client_retained_task_dispatch(PreparedClientProgram, ClientTaskCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, ClientRequestIdentity, Int32, Int32, String, ClientValuesSiteSelection, ClientRetainedTaskInput, ClientRetainedInputCurrent, source? : ClientSourcePreparation?) -> Result[@remote_site_protocol.DispatchRequest, ClientRetainedTaskDispatchIssue]
 
-pub fn prepare_client_retained_task_handoff(ClientRetainedInputProducer, () -> String, String, String, String, (String, String, String) -> Bool, () -> String, () -> Int64, (String, String) -> Bool, Int32, Int32, Int64, Int32) -> Result[ClientRetainedTaskHandoff, ClientRetainedTaskInputIssue]
+pub fn prepare_client_retained_task_handoff(ClientRetainedInputProducer, () -> String, String, String, String, (String, String, String) -> Bool, () -> String, () -> Int64, (String, String) -> Bool, Int32, Int32, Int64, Int32, destination? : ClientRetainedInputDestination?) -> Result[ClientRetainedTaskHandoff, ClientRetainedTaskInputIssue]
 
 pub fn prepare_client_retained_task_handoff_dispatch(PreparedClientProgram, ClientTaskCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, ClientRequestIdentity, Int32, Int32, String, ClientValuesSiteSelection, ClientRetainedTaskHandoff, source? : ClientSourcePreparation?) -> Result[@remote_site_protocol.DispatchRequest, ClientRetainedTaskDispatchIssue]
 
@@ -8931,7 +8931,13 @@ pub struct ClientRetainedInputCurrent {
   authority : () -> String
   now_unix_ms : () -> Int64
   authorized : (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool
-  destination : ClientValuesSiteSelection?
+  destination : ClientRetainedInputDestination?
+}
+
+pub(all) struct ClientRetainedInputDestination {
+  site_key : String
+  site_generation : Int32
+  runtime_bundle_cid : String
 }
 
 pub struct ClientRetainedInputEdge {

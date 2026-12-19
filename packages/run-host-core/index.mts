@@ -478,7 +478,12 @@ export interface RetainedInputPlanCurrent {
 /** The actual receiver record exists only after physical handoff. */
 export interface RetainedInputCurrent extends RetainedInputPlanCurrent {
   readonly readTransfer: () => string;
+  /** Consumer coordinates selected by the Host for this edge. */
+  readonly destination?: RetainedInputDestination;
 }
+
+export type RetainedInputDestination = Pick<ValuesSiteSelection,
+  'siteKey' | 'siteGeneration' | 'runtimeBundleCid'>;
 
 export interface RetainedInputTransferPolicy {
   readonly destinationGrantCid: string;
@@ -2724,6 +2729,7 @@ export function retainedInputCurrentReplyFacts(reply: RetainedInputCurrentReply)
 
 const retainedCurrentKeys = ['readTransfer', 'siteBindingCurrent', 'authority',
   'nowUnixMs', 'authorized'] as const;
+const retainedDestinationKeys = ['siteKey', 'siteGeneration', 'runtimeBundleCid'] as const;
 
 /** Ports must query existing current owners, never the saved binding itself. */
 export function prepareRetainedTaskInput(producer: RetainedInputProducer, receipt: Readonly<{cid: string; wire: string}>, destinationUseId: string,
@@ -2734,7 +2740,7 @@ export function prepareRetainedTaskInput(producer: RetainedInputProducer, receip
       typeof receipt.cid !== 'string' || typeof receipt.wire !== 'string' ||
       typeof destinationUseId !== 'string' || !destinationUseId ||
       current === null || typeof current !== 'object' || Array.isArray(current) ||
-      Object.keys(current).sort().join('\0') !== [...retainedCurrentKeys].sort().join('\0') ||
+      Object.keys(current).filter(key => key !== 'destination').sort().join('\0') !== [...retainedCurrentKeys].sort().join('\0') ||
       retainedCurrentKeys.some(key => typeof current[key] !== 'function')) {
     throw new TypeError('InvalidRunHostRetainedInputCurrent');
   }
@@ -2749,7 +2755,19 @@ export function prepareRetainedTaskInput(producer: RetainedInputProducer, receip
   }
   // Capture the installed functions so replacing properties cannot replace an
   // Owner port; each invocation still reads that Owner's current live state.
-  const {readTransfer, siteBindingCurrent, authority, nowUnixMs, authorized} = current;
+  const {readTransfer, siteBindingCurrent, authority, nowUnixMs, authorized, destination} = current;
+  let placement: RetainedInputDestination | undefined;
+  if (destination !== undefined) {
+    if (!exactRetainedFields(destination, retainedDestinationKeys)) {
+      throw new TypeError('InvalidRunHostRetainedInputDestination');
+    }
+    const {siteKey, siteGeneration, runtimeBundleCid} = destination;
+    if (typeof siteKey !== 'string' || !Number.isSafeInteger(siteGeneration) ||
+        siteGeneration < 0 || siteGeneration > 2147483647 || typeof runtimeBundleCid !== 'string') {
+      throw new TypeError('InvalidRunHostRetainedInputDestination');
+    }
+    placement = {siteKey, siteGeneration, runtimeBundleCid};
+  }
   const stringResult = (read: () => unknown, code: string) => () => {
     const value = read();
     if (typeof value !== 'string') throw new TypeError(code);
@@ -2777,7 +2795,7 @@ export function prepareRetainedTaskInput(producer: RetainedInputProducer, receip
       authorized(dispatchCid, transferRequestWire),
       'InvalidRunHostRetainedAuthorization'),
     limits.maxChunks, limits.maxManifestBytes, limits.maxReferencedBytes,
-    limits.maxBindingBytes), 'RunHostRetainedTaskInputRejected');
+    limits.maxBindingBytes, placement), 'RunHostRetainedTaskInputRejected');
   return handle(retainedTaskInputs, input, 'retained-task-input');
 }
 

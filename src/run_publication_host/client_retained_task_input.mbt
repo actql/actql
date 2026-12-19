@@ -1,4 +1,12 @@
 ///|
+/// The consumer Site selected by the Host for this checked edge.
+pub(all) struct ClientRetainedInputDestination {
+  site_key : String
+  site_generation : Int32
+  runtime_bundle_cid : String
+}
+
+///|
 /// Host-installed access to current trusted owners. None of these values is
 /// reconstructed from the saved input body. Authorization must cover the
 /// original Run/edge and both current Transfer grants; this port issues no
@@ -8,7 +16,7 @@ pub struct ClientRetainedInputCurrent {
   authority : () -> String
   now_unix_ms : () -> Int64
   authorized : (ClientRetainedInputProducer, @transfer.RemoteTransferRequest) -> Bool
-  destination : ClientValuesSiteSelection?
+  destination : ClientRetainedInputDestination?
 }
 
 ///|
@@ -45,7 +53,7 @@ pub fn install_client_retained_input_owner_current(
   authority : () -> String,
   now_unix_ms : () -> Int64,
   authorized : (ClientRetainedInputProducer, @transfer.RemoteTransferRequest) -> Bool,
-  destination~ : ClientValuesSiteSelection? = None,
+  destination~ : ClientRetainedInputDestination? = None,
 ) -> ClientRetainedInputCurrent {
   { site_binding_current, authority, now_unix_ms, authorized, destination, }
 }

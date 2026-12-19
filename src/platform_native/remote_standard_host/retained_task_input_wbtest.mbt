@@ -261,7 +261,11 @@ test "placed retained input requires the exact second Site and its committed rec
     authority,
     clock,
     permit,
-    destination=Some(placed),
+    destination=Some({
+      site_key: placed.site_key,
+      site_generation: placed.site_generation,
+      runtime_bundle_cid: placed.runtime_bundle_cid,
+    }),
   )
   let single_site = @publication_host.install_client_retained_input_owner_current(
     site_current, authority, clock, permit,

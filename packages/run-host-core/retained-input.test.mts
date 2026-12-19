@@ -253,7 +253,8 @@ const identified = (body: unknown) => {
 const inputLimits = {maxChunks: 1, maxManifestBytes: 4096,
   maxReferencedBytes: 8n, maxBindingBytes: 32768};
 
-function retainedTransferFixture(original: Parameters<typeof coordinatorProducerFixture>[0]) {
+function retainedTransferFixture(original: Parameters<typeof coordinatorProducerFixture>[0],
+  destination = {siteKey: 'site-a', siteGeneration: 1, runtimeBundleCid: cid('a')}) {
   const manifest = identified({chunks: [{byte_length: 8, cid: cid('a'), row_count: 1}],
     codec_contract_cid: cid('8'), row_count: 1,
     schema_contract_cid: retainedTaskInputEdgeFacts(original.edge()).physicalSchemaCid,
@@ -263,7 +264,7 @@ function retainedTransferFixture(original: Parameters<typeof coordinatorProducer
   const producer = prepareRetainedInputProducer(original.edge(), completed.current);
   const requestWire = identified({codec_contract_cid: cid('8'),
     coordinator_authority: completed.authority, destination_grant_cid: cid('b'),
-    destination_site_generation: 1, destination_site_key: 'site-a',
+    destination_site_generation: destination.siteGeneration, destination_site_key: destination.siteKey,
     expires_unix_ms: '2000000000000', max_bytes: '8', physical_manifest_cid: manifest.cid,
     route: 'direct', route_capability_cid: cid('c'),
     schema_contract_cid: JSON.parse(manifest.wire).schema_contract_cid,
@@ -283,14 +284,15 @@ function retainedTransferFixture(original: Parameters<typeof coordinatorProducer
   // These are protocol Owner tests only. Independent receipt/manifest values
   // do not claim Native bytes, physical holding or execution acceptance.
   const receipt = identified({destination_grant_cid: cid('b'),
-    destination_material_generation: 'receiver-material', destination_site_generation: 1,
-    destination_site_key: 'site-a', physical_manifest_cid: manifest.cid,
+    destination_material_generation: 'receiver-material', destination_site_generation: destination.siteGeneration,
+    destination_site_key: destination.siteKey, physical_manifest_cid: manifest.cid,
     request_cid: requestWire.cid, version: 'actql-remote-transfer-destination-receipt/0.1'});
   let siteCurrent = true, authorized = true, now = 1900000000000n;
   const current = {
     readTransfer: () => durable,
-    siteBindingCurrent: (key, generation, bundle) => siteCurrent && key === 'site-a' &&
-      generation === 1 && bundle === completed.selection.runtimeBundleCid,
+    siteBindingCurrent: (key, generation, bundle) => siteCurrent && (
+      (key === 'site-a' && generation === 1 && bundle === completed.selection.runtimeBundleCid) ||
+      (key === destination.siteKey && generation === destination.siteGeneration && bundle === destination.runtimeBundleCid)),
     authority: () => completed.authority,
     nowUnixMs: () => now,
     authorized: (producerCid, wire) => authorized && producerCid === completed.issued.cid &&
@@ -476,6 +478,37 @@ const issueConsumer = (original: ReturnType<typeof run>, fixture: ReturnType<typ
     original.definition, prepareTaskRequest(original.prepared, original.compilation,
       fixture.completed.authority, 'original-request'), 1,
     {...selection, dispatchId: 'consumer-1'}, input);
+
+test('Run Host restores a placed retained edge at the selected second Site', () => {
+  const original = run();
+  const destination = {siteKey: 'site-b', siteGeneration: 7, runtimeBundleCid: cid('b')};
+  const fixture = retainedTransferFixture(original, destination);
+  const placed = {...fixture.current, destination};
+  const prepareInput = (current: Parameters<typeof prepareRetainedTaskInput>[3]) =>
+    prepareRetainedTaskInput(fixture.producer, fixture.receipt, 'receiver-use', current, inputLimits);
+  assert.throws(() => prepareInput(placed), {code: 'RunHostRetainedTaskInputRejected'});
+  fixture.commit();
+  assert.throws(() => prepareInput(fixture.current), {code: 'RunHostRetainedTaskInputRejected'});
+  const input = prepareInput(placed);
+  const selected = {...fixture.completed.selection, ...destination};
+  const dispatch = issueConsumer(original, fixture, input, selected);
+  const body = JSON.parse(dispatch.wire);
+  assert.equal(body.site_key, 'site-b');
+  assert.equal(body.site_generation, 7);
+  assert.equal(body.runtime_bundle_cid, destination.runtimeBundleCid);
+  const admission = prepareIntent(createJournal(fixture.completed.authority),
+    admitDispatchJson(dispatch.wire, dispatch.cid));
+  const savedIntent = admissionDurableJson(admission);
+  admitDurableJson(savedIntent);
+  const savedInput = retainedTaskInputFacts(input);
+  const restore = () => admitRetainedTaskInput(fixture.producer, savedInput, fixture.receipt,
+    'receiver-use', placed, inputLimits);
+  assert.deepEqual(issueConsumer(original, fixture, restore(), selected), dispatch);
+  assert.throws(() => issueConsumer(original, fixture, input, {...selected, siteGeneration: 8}),
+    {code: 'RunHostRetainedTaskDispatchRejected'});
+  fixture.authorized(false);
+  assert.throws(restore, {code: 'RunHostRetainedTaskInputRejected'});
+});
 
 test('checked remote task progress separates producer completion from Run and cleanup completion', () => {
   const original = run();

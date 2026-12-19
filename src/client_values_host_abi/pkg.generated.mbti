@@ -597,7 +597,7 @@ pub fn client_values_host_prepare_retained_task_dispatch(@run_publication_host.P
 
 pub fn client_values_host_prepare_retained_task_dispatch_with_source(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientTaskCompilation, @actql/actql/run_publication.RunPublicationAdmission, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity, Int32, Int32, String, String, Int32, String, String, String, String, String, String, String, String, @run_publication_host.ClientRetainedTaskHandoff, @run_publication_host.ClientSourcePreparation) -> Result[@remote_site_protocol.DispatchRequest, @run_publication_host.ClientRetainedTaskDispatchIssue]
 
-pub fn client_values_host_prepare_retained_task_input(@run_publication_host.ClientRetainedInputProducer, () -> String, String, String, String, (String, String, String) -> Bool, () -> String, () -> Int64, (String, String) -> Bool, Int32, Int32, Int64, Int32) -> Result[@run_publication_host.ClientRetainedTaskHandoff, @run_publication_host.ClientRetainedTaskInputIssue]
+pub fn client_values_host_prepare_retained_task_input(@run_publication_host.ClientRetainedInputProducer, () -> String, String, String, String, (String, String, String) -> Bool, () -> String, () -> Int64, (String, String) -> Bool, Int32, Int32, Int64, Int32, ClientValuesHostRetainedDestination) -> Result[@run_publication_host.ClientRetainedTaskHandoff, @run_publication_host.ClientRetainedTaskInputIssue]
 
 pub fn client_values_host_prepare_run_start(@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentity, @actql/actql/run_publication.PublicationContract, String, Bool, Bool) -> Result[Int32, @run_publication_host.ClientRunStartIssue]
 
@@ -2768,6 +2768,9 @@ pub(all) enum ClientValuesHostPublicationSnapshotIssue {
   InvalidObservation
   Projection(@actql/actql/run_publication.PublicationSnapshotIssue)
 }
+
+#external
+pub type ClientValuesHostRetainedDestination
 
 pub struct ClientValuesHostRetainedInputPlan {
   producer : @run_publication_host.ClientRetainedInputProducer
