@@ -20,14 +20,14 @@ pub(all) struct NativeLocalValuesRunDefinition {
 }
 
 ///|
-pub(all) enum NativeLocalCompiledRunPolicy {
+priv enum NativeLocalCompiledRunPolicy {
   OrdinaryValues(String, String)
   SourceFree(String, String)
   Source
 }
 
 ///|
-pub(all) struct NativeLocalCompiledRunSelection {
+priv struct NativeLocalCompiledRunSelection {
   original : NativeClientSubmittedIntentRecord
   preparation : NativeClientSubmittedPreparation
   request : @host.ClientRequestIdentity
@@ -59,7 +59,7 @@ pub(all) enum NativeLocalRunAdoptionIssue[Failure] {
 }
 
 ///|
-pub(all) struct NativeLocalCompiledRunPorts[Failure] {
+priv struct NativeLocalCompiledRunPorts[Failure] {
   clock : () -> Double
   issue_time : String
   compile : (@publication.PublicationContract) -> Result[
@@ -122,7 +122,7 @@ pub(all) struct NativeLocalValuesRunPorts[Output, Failure] {
 /// caller must observe the existing accepted Run, including a competing
 /// acceptance. The original managed Run and Model material enter its first
 /// Write together through the existing acceptance operation.
-pub fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
+fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   prepared : @host.PreparedClientProgram,
@@ -247,15 +247,7 @@ pub fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run
 }
 
 ///|
-pub(all) struct NativeLocalRunPublicationSelection {
-  request : @host.ClientRequestIdentity
-  namespace_id : String
-  installation_name : String
-  sdk_policy : NativeLocalRunPolicyBinding?
-}
-
-///|
-priv enum NativeLocalPreparedPureRun[Output, Work] {
+priv enum NativeLocalPreparedRun[Output, Work] {
   Observed(Output)
   Runnable(
     NativeLocalValuesRunDefinition,
@@ -268,9 +260,9 @@ priv enum NativeLocalPreparedPureRun[Output, Work] {
 }
 
 ///|
-/// Keep admission, cancellation and publisher binding shared by Local pure
-/// computations. Observing an accepted request issues no second attempt.
-fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_pure_run(
+/// Keep admission, cancellation and publisher binding on the same original
+/// Run. Observing an accepted request issues no second attempt.
+fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_run(
   self : Self,
   host : NativeLocalHostConnection,
   policy : NativeLocalRunPolicyBinding,
@@ -283,7 +275,8 @@ fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_pure
     NativeLocalStoreOperation,
     @publication_store.Store,
   ) -> Result[Work, Failure],
-) -> Result[NativeLocalPreparedPureRun[Output, Work], Failure] {
+  special : NativeLocalSpecialRun[Output, Failure]?,
+) -> Result[NativeLocalPreparedRun[Output, Work], Failure] {
   let (run, accepted) = match
     self.prepare_and_accept_original_local_run(
       policy,
@@ -298,27 +291,38 @@ fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_pure
       {
         clock: ports.clock,
         issue_time: ports.issue_time,
-        compile: ports.compile,
+        compile: special
+        .map(original => original.compile)
+        .unwrap_or(ports.compile),
         adopt: run => {
-          (ports.adopt)(run).bind(managed => {
-            if result_policy is Source {
-              if @host.client_compiled_run_serialization(run.compiled)
-                is Some(_) {
-                return Err(
-                  CallbackFailed(
-                    (ports.refuse)(CompiledRun(SourceSerializationUnavailable)),
-                  ),
-                )
-              }
-              Ok(managed)
-            } else {
-              Ok(None)
+          let adopt = special
+            .map(original => original.adopt)
+            .unwrap_or(ports.adopt)
+          adopt(run).bind(managed => {
+            if (
+                result_policy is Source ||
+                special.bind(model => model.infer_materials) is Some(_)
+              ) &&
+              @host.client_compiled_run_serialization(run.compiled) is Some(_) {
+              return Err(
+                CallbackFailed(
+                  (ports.refuse)(CompiledRun(SourceSerializationUnavailable)),
+                ),
+              )
             }
+            Ok(if result_policy is Source { managed } else { None })
           })
         },
-        selection_current: None,
+        selection_current: if special is Some(_) {
+          ports.selection_current
+        } else {
+          None
+        },
         refuse: issue => (ports.refuse)(CompiledRun(issue)),
       },
+      infer_materials=special
+        .bind(original => original.infer_materials)
+        .unwrap_or(() => None),
     ) {
     Ok(None) => return (ports.observe)().map(value => Observed(value))
     Ok(Some(value)) => value
@@ -331,15 +335,10 @@ fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_pure
       prepared,
       run,
       accepted,
-      {
-        request: selection.request,
-        namespace_id: selection.namespace_id,
-        installation_name: selection.installation_name,
-        sdk_policy: selection.sdk_policy,
-      },
+      selection,
       ports.selection_current,
-      () => (ports.open_store)().map(pair => (pair.0, pair.1, ())),
-      (operation, store, _) => {
+      ports.open_store,
+      (operation, store) => {
         if ports.before_publisher is Some(check) && check() is Err(issue) {
           return Err(issue)
         }
@@ -364,24 +363,23 @@ fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_pure
 ///|
 /// Retain the original policy and cancellation binding before preparing work
 /// and binding its publisher. The Store opener retains its own cleanup handles.
-pub fn[Context, Work, Failure] NativeLocalJournalCapture::prepare_accepted_local_run_publication(
+fn[Work, Failure] NativeLocalJournalCapture::prepare_accepted_local_run_publication(
   self : Self,
   host : NativeLocalHostConnection,
   policy : NativeLocalRunPolicyBinding,
   prepared : @host.PreparedClientProgram,
   run : NativeLocalValuesRunDefinition,
   accepted : NativeClientSubmittedIntentRecord,
-  selection : NativeLocalRunPublicationSelection,
+  selection : NativeLocalValuesRunSelection,
   selection_current : (() -> Bool)?,
   open_store : () -> Result[
-    (NativeLocalStoreOperation, @publication_store.Store, Context),
+    (NativeLocalStoreOperation, @publication_store.Store),
     Failure,
   ],
-  before_publisher : (
-    NativeLocalStoreOperation,
-    @publication_store.Store,
-    Context,
-  ) -> Result[Work, Failure],
+  before_publisher : (NativeLocalStoreOperation, @publication_store.Store) -> Result[
+    Work,
+    Failure,
+  ],
   refuse : (NativeLocalValuesRunIssue) -> Failure,
 ) -> Result[
   (
@@ -420,7 +418,7 @@ pub fn[Context, Work, Failure] NativeLocalJournalCapture::prepare_accepted_local
     Some(Err(issue)) => return Err(refuse(RetainPolicy(issue)))
     Some(Ok(_)) => ()
   }
-  let (operation, store, context) = match open_store() {
+  let (operation, store) = match open_store() {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -438,7 +436,7 @@ pub fn[Context, Work, Failure] NativeLocalJournalCapture::prepare_accepted_local
     Err(Installation(_)) => return Err(refuse(CancellationInstallation))
     Err(Binding(issue)) => return Err(refuse(CancellationBinding(issue)))
   }
-  let work = match before_publisher(operation, store, context) {
+  let work = match before_publisher(operation, store) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -505,6 +503,103 @@ pub(all) struct NativeLocalPureRunInputs[Failure] {
 }
 
 ///|
+pub(all) struct NativeLocalAcceptedExecution {
+  run : NativeLocalValuesRunDefinition
+  accepted : NativeClientSubmittedIntentRecord
+  operation : NativeLocalStoreOperation
+  store : @publication_store.Store
+  publisher : NativeLocalPublisherBinding
+}
+
+///|
+pub type NativeLocalAcceptedWork[Output, Failure] = async (
+  NativeLocalAcceptedExecution,
+) -> Result[Output, Failure] noraise
+
+///|
+/// A capability that can park on a checkpoint or publish a captured carrier.
+/// It supplies its work, while the Host admits the Run and lends its Store.
+pub(all) struct NativeLocalSpecialRun[Output, Failure] {
+  source_free_result_policy : (String, String)?
+  compile : (@publication.PublicationContract) -> Result[
+    @host.ClientRunCompilation,
+    Failure,
+  ]
+  adopt : (NativeLocalValuesRunDefinition) -> Result[
+    @local.ClientInstalledManagedRun?,
+    NativeLocalRunAdoptionIssue[Failure],
+  ]
+  infer_materials : (() -> @host.ClientLocalNodeInferFirstWriteMaterials?)?
+  prepare : (
+    NativeLocalValuesRunDefinition,
+    NativeLocalStoreOperation,
+    @publication_store.Store,
+  ) -> Result[NativeLocalAcceptedWork[Output, Failure], Failure]
+}
+
+///|
+// Select the source-free terminal family. Its exact checked coordinates and
+// Result roots are verified by the existing dedicated Content Graph issuer.
+pub fn native_local_terminal_serialization_occurrence(
+  prepared : @host.PreparedClientProgram,
+) -> (Int32, Int32)? {
+  guard @host.prepared_client_acquisition_count(prepared) == 0 &&
+    @strategy.graph_task_count(@host.prepared_client_graph(prepared)) == 1 &&
+    @host.prepared_client_composed_infer_occurrences(prepared) is Some(infers) &&
+    infers.is_empty() else {
+    return None
+  }
+  let occurrences = @host.prepared_client_serialization_occurrences(prepared)
+  if occurrences.length() == 1 {
+    occurrences.get(0)
+  } else {
+    None
+  }
+}
+
+///|
+pub(all) struct NativeLocalSubmissionProfile {
+  source_free : Bool
+  special : Bool
+}
+
+///|
+pub enum NativeLocalSubmissionProfileIssue {
+  ModelSource
+  ValuesProfile
+  ValuesInstallation
+}
+
+///|
+pub fn native_local_submission_profile(
+  prepared : @host.PreparedClientProgram,
+  model : Bool,
+  file : Bool,
+  values : Bool,
+) -> Result[NativeLocalSubmissionProfile, NativeLocalSubmissionProfileIssue] {
+  let source_free = !@host.prepared_client_has_checked_sources(prepared)
+  if !source_free && model && !file {
+    return Err(ModelSource)
+  }
+  if source_free &&
+    !model &&
+    !native_client_local_values_profile_supported(prepared) {
+    return Err(ValuesProfile)
+  }
+  if source_free && !values {
+    return Err(ValuesInstallation)
+  }
+  Ok({
+    source_free,
+    special: model ||
+    (
+      source_free &&
+      native_local_terminal_serialization_occurrence(prepared) is Some(_)
+    ),
+  })
+}
+
+///|
 pub enum NativeLocalInstalledPureInputs {
   Values(@local.ClientLocalRequirements)
   Resident(NativeLocalResidentSourceSettingsOriginal)
@@ -517,18 +612,6 @@ pub enum NativeLocalInstalledPureInputsIssue {
   Unsupported
   Capacity(@local.ClientLocalRequirementsIssue)
   Unavailable
-}
-
-///|
-/// An observed Values ceiling is a confirmed refusal before a Run is admitted.
-pub fn native_local_input_capacity_problem(
-  issue : NativeLocalInstalledPureInputsIssue,
-) -> (String, String)? {
-  match issue {
-    Capacity(SequencePreparation(Sequence(ValuesFailure(_, ValuesLimit)))) =>
-      Some(("ClientProgramUnsupported", "implementation_limit"))
-    _ => None
-  }
 }
 
 ///|
@@ -566,7 +649,7 @@ pub fn select_native_local_source_inputs(
 }
 
 ///|
-pub fn NativeLocalFileRun::select_installed_run_inputs(
+pub fn NativeLocalFileRun::select_original_submission_inputs(
   self : Self,
   prepared : @host.PreparedClientProgram,
   source : NativeLocalSourceInstallation?,
@@ -576,7 +659,14 @@ pub fn NativeLocalFileRun::select_installed_run_inputs(
   limits : @resources.LedgerLimits,
   source_free_max_work~ : Int32? = None,
   site~ : Bool = false,
-) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue] {
+) -> Result[
+  (NativeLocalInstalledPureInputs?, (String, String)?),
+  NativeLocalInstalledPureInputsIssue,
+] {
+  if @host.prepared_client_composed_infer_count(prepared) is Some(count) &&
+    count > 0 {
+    return Ok((None, None))
+  }
   if @host.prepared_client_has_checked_sources(prepared) {
     let resident = match source {
       Some(Resident(original)) => Some(original)
@@ -591,38 +681,39 @@ pub fn NativeLocalFileRun::select_installed_run_inputs(
         contracts,
         site=site && source is Some(HttpsSite(_)),
       ) {
-      Some(selection) => Ok(selection)
+      Some(selection) => Ok((Some(selection), None))
       None => Err(Unsupported)
     }
   }
   guard native_client_local_values_profile_supported(prepared) else {
     return Err(Unsupported)
   }
-  @local.prepare_bounded_source_free_runtime_requirements(
-    prepared,
-    contracts,
-    assets,
-    limits,
-    use_supplied_runtime_budget=true,
-    source_free_max_work~,
-  )
-  .map_err(issue => NativeLocalInstalledPureInputsIssue::Capacity(issue))
-  .bind(requirements => {
-    match requirements {
-      Some(requirements) => Ok(Values(requirements))
-      None => Err(Unavailable)
-    }
-  })
+  match
+    @local.prepare_bounded_source_free_runtime_requirements(
+      prepared,
+      contracts,
+      assets,
+      limits,
+      use_supplied_runtime_budget=true,
+      source_free_max_work~,
+    ) {
+    Ok(Some(requirements)) => Ok((Some(Values(requirements)), None))
+    Ok(None) => Err(Unavailable)
+    Err(SequencePreparation(Sequence(ValuesFailure(_, ValuesLimit)))) =>
+      Ok((None, Some(("ClientProgramUnsupported", "implementation_limit"))))
+    Err(issue) => Err(Capacity(issue))
+  }
 }
 
 ///|
-priv enum NativeLocalPureWork[Failure] {
+priv enum NativeLocalRunWork[Output, Failure] {
   Values(NativeLocalValuesWorkInputs[Failure])
   Resident(
     NativeLocalResidentSourceEntry,
     NativeLocalResidentWorkInputs[Failure],
   )
   File(NativeLocalFileWorkInputs[Failure])
+  Special(NativeLocalAcceptedWork[Output, Failure])
 }
 
 ///|
@@ -634,20 +725,37 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
   selection : NativeLocalValuesRunSelection,
   ports : NativeLocalValuesRunPorts[Output, Failure],
   inputs : NativeLocalPureRunInputs[Failure],
+  special~ : NativeLocalSpecialRun[Output, Failure]? = None,
 ) -> Result[Output, Failure] noraise {
-  let (result_policy, prepare) = if @host.prepared_client_has_checked_sources(
-      prepared,
-    ) {
+  let has_sources = @host.prepared_client_has_checked_sources(prepared)
+  let (result_policy, prepare) = if special is Some(special) {
+    let result_policy = if has_sources {
+      NativeLocalCompiledRunPolicy::Source
+    } else {
+      guard special.source_free_result_policy is Some((cid, wire)) else {
+        return Err((ports.refuse)(CompiledRun(ResultPolicyUnavailable)))
+      }
+      NativeLocalCompiledRunPolicy::SourceFree(cid, wire)
+    }
+    (
+      result_policy,
+      (run, operation, store) => {
+        (special.prepare)(run, operation, store).map(work => {
+          NativeLocalRunWork::Special(work)
+        })
+      },
+    )
+  } else if has_sources {
     let prepare = (run, operation, store) => {
       if inputs.file is Some(file) &&
         file.original.prepared_sources() is Some(_) {
-        return Ok(NativeLocalPureWork::File(file))
+        return Ok(NativeLocalRunWork::File(file))
       }
       guard inputs.resident is Some(resident) else {
         return Err((ports.refuse)(Publication(SourceGeometry)))
       }
       (resident.prepare)(run, operation, store).map(entry => {
-        NativeLocalPureWork::Resident(entry, resident)
+        NativeLocalRunWork::Resident(entry, resident)
       })
     }
     (NativeLocalCompiledRunPolicy::Source, prepare)
@@ -655,15 +763,15 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
     guard inputs.values is Some(values) else {
       return Err((ports.refuse)(CompiledRun(ResultPolicyUnavailable)))
     }
-    let prepare = (_, _, _) => Ok(NativeLocalPureWork::Values(values))
+    let prepare = (_, _, _) => Ok(NativeLocalRunWork::Values(values))
     (
       OrdinaryValues(values.result_policy_cid, values.result_policy_wire),
       prepare,
     )
   }
   let (run, accepted, operation, store, publisher, work) = match
-    self.prepare_original_local_pure_run(
-      host, policy, prepared, selection, result_policy, ports, prepare,
+    self.prepare_original_local_run(
+      host, policy, prepared, selection, result_policy, ports, prepare, special,
     ) {
     Ok(Observed(output)) => return Ok(output)
     Ok(Runnable(run, accepted, operation, store, publisher, entry)) =>
@@ -671,6 +779,8 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
     Err(issue) => return Err(issue)
   }
   let saved = match work {
+    Special(execute) =>
+      return execute({ run, accepted, operation, store, publisher, })
     Values(physical) =>
       self.publish_original_local_values(
         host,

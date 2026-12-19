@@ -199,7 +199,10 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
         let (requirements, terminal_content) = self.with_business_request(
           capture,
           () => {
-            if local_terminal_serialization_occurrence(prepared) is Some(_) {
+            if @local_host.native_local_terminal_serialization_occurrence(
+                prepared,
+              )
+              is Some(_) {
               return (None, true)
             }
             match
@@ -371,29 +374,6 @@ fn LocalCommandBusinessPreparation::selection_current(
       self.configuration.resident_source_current(self.capture, original)
     None => true
   })
-}
-
-///|
-// Select the source-free terminal family. Its exact checked coordinates and
-// Result roots are verified by the existing dedicated Content Graph issuer.
-fn local_terminal_serialization_occurrence(
-  prepared : @run_host.PreparedClientProgram,
-) -> (Int32, Int32)? {
-  guard @run_host.prepared_client_acquisition_count(prepared) == 0 &&
-    @strategy.graph_task_count(@run_host.prepared_client_graph(prepared)) == 1 &&
-    @run_host.prepared_client_composed_infer_occurrences(prepared)
-    is Some(infers) &&
-    infers.is_empty() else {
-    return None
-  }
-  let occurrences = @run_host.prepared_client_serialization_occurrences(
-    prepared,
-  )
-  if occurrences.length() == 1 {
-    occurrences.get(0)
-  } else {
-    None
-  }
 }
 
 ///|

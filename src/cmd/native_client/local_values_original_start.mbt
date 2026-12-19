@@ -45,7 +45,7 @@ fn local_compiled_run_failure(
 }
 
 ///|
-async fn local_run_pure(
+async fn local_run_prepared_computation(
   selection : LocalCommandBusinessPreparation,
   settings : LocalHostSettings,
   sqlite : @local_sqlite.Library,
@@ -56,11 +56,13 @@ async fn local_run_pure(
   original : @local_host.NativeClientSubmittedIntentRecord,
   attempt : String,
   observe : () -> String raise ClientStop,
+  profile : @local_host.NativeLocalSubmissionProfile,
+  model : LocalCommandModelCompilation?,
 ) -> String raise ClientStop {
   guard selection.original.business is Some(business) else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  let source = @run_host.prepared_client_has_checked_sources(prepared)
+  let source = !profile.source_free
   let installation_name = settings.run_file.unwrap_or_else(() => {
     stop("LocalRunInstallationRequired")
   })
@@ -68,6 +70,23 @@ async fn local_run_pure(
   defer (if publication_timed.val { native_timing_end(3) })
   let commit_timed = Ref(false)
   defer (if commit_timed.val { native_timing_end(4) })
+  let special = if profile.special {
+    Some(
+      selection.special_run_execution(
+        settings,
+        run,
+        prepared,
+        request,
+        @local_host.native_client_submitted_intent_reference(original),
+        attempt,
+        business,
+        profile,
+        model,
+      ),
+    )
+  } else {
+    None
+  }
   let saved = selection.capture.run_original_local_work(
     selection.host,
     policy,
@@ -122,6 +141,19 @@ async fn local_run_pure(
       }),
       open_store: () => {
         try {
+          if profile.special &&
+            selection.configuration.adopted_sdk() is None &&
+            settings.read_file is Some(file) {
+            let bytes = local_host_result(
+              selection.capture.selected_configuration_in_original_read(file),
+            )
+            local_read_installation_or_stop(
+              @utf8.decode(bytes) catch {
+                _ => stop("InvalidLocalReadPolicyOriginal")
+              },
+            )
+            |> ignore
+          }
           let managed = local_host_result(
             selection.capture.managed_root_path_in_original_read(),
           ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
@@ -167,7 +199,7 @@ async fn local_run_pure(
             local_compiled_run_failure(
               selection,
               original,
-              ordinary_values=!source,
+              ordinary_values=!source && !profile.special,
             )
           Authority => ClientStop("LocalSubmissionAuthorizationDenied")
           RetainPolicy(original) =>
@@ -179,6 +211,8 @@ async fn local_run_pure(
             }
           CancellationInstallation =>
             ClientStop("LocalPublicationBindingUnavailable")
+          CancellationBinding(original) if profile.special =>
+            ClientStop(local_host_issue(original))
           CancellationBinding(original) => {
             let failed : Result[Unit, @local_host.NativeLocalAdoptionIssue] = Err(
               original,
@@ -191,7 +225,9 @@ async fn local_run_pure(
             }
           }
           Publisher(original) => {
-            local_report_publisher_binding_issue(original)
+            if !profile.special || !source {
+              local_report_publisher_binding_issue(original)
+            }
             ClientStop("LocalPublisherAuthorityUnavailable")
           }
           Publication(issue) => {
@@ -343,10 +379,142 @@ async fn local_run_pure(
         },
       }),
     },
+    special~,
   )
   match saved {
     Ok(value) => value
     Err(issue) => raise issue
+  }
+}
+
+///|
+fn LocalCommandBusinessPreparation::special_run_execution(
+  self : Self,
+  settings : LocalHostSettings,
+  installation : LocalRunInstallation,
+  prepared : @run_host.PreparedClientProgram,
+  request : @run_host.ClientRequestIdentity,
+  reference : @local_host.NativeClientSubmissionReference,
+  attempt : String,
+  owner : LocalCommandBusinessOriginal,
+  profile : @local_host.NativeLocalSubmissionProfile,
+  model : LocalCommandModelCompilation?,
+) -> @local_host.NativeLocalSpecialRun[String, ClientStop] {
+  let values = installation.source_free
+  let materials = Ref(None)
+  {
+    source_free_result_policy: values.map(value => {
+      (value.result_policy_cid, value.result_policy_wire)
+    }),
+    compile: retention => {
+      Ok(
+        match model {
+          Some(value) => @run_host.Tasks(value.plan.compilation)
+          None => self.request_compilation({ ..installation, retention, })
+        },
+      ) catch {
+        ClientStop(_) as issue => Err(issue)
+      }
+    },
+    adopt: run => {
+      try {
+        if model is Some(value) {
+          materials.val = Some(
+            self.prepare_model_run(value, request, run.compiled, run.definition),
+          )
+        } else if self.adopt_request_run(request, run.compiled, run.definition)
+          is Err(issue) {
+          return Err(InstallationCapacity(issue))
+        }
+        Ok(owner.request_run)
+      } catch {
+        ClientStop(_) as issue => Err(CallbackFailed(issue))
+      }
+    },
+    infer_materials: model.map(_ => () => materials.val),
+    prepare: (admitted, _, store) => {
+      try {
+        guard owner.store is Some(original_store) &&
+          physical_equal(store, original_store) else {
+          stop("LocalBusinessOriginalUnavailable")
+        }
+        let { compiled, definition, retention, } = admitted
+        let run = { ..installation, retention, }
+        if model is None {
+          guard owner.request_run is Some(managed) &&
+            !owner.terminal_content_selected else {
+            stop("LocalBusinessOriginalUnavailable")
+          }
+          let normalization = self.normalization.unwrap_or_else(() => {
+            stop("LocalOriginalNormalizationNotInstalled")
+          })
+          let entries = @local_values.terminal_serialization_evidence_entries(
+            managed,
+          ).unwrap_or_else(() => stop("LocalContentPublicationLimit"))
+          return Ok(execution => {
+            Ok(
+              local_execute_original_publish_terminal_content(
+                self,
+                settings,
+                run,
+                compiled,
+                prepared,
+                request,
+                reference,
+                attempt,
+                owner,
+                execution.operation,
+                execution.publisher,
+                managed,
+                normalization,
+                entries,
+              ),
+            ) catch {
+              ClientStop(_) as issue => Err(issue)
+            }
+          })
+        }
+        guard owner.model_run is Some(model) else {
+          stop("LocalBusinessOriginalUnavailable")
+        }
+        self.prepare_configured_model_works(owner, request, run, store)
+        let values_publication = if profile.source_free {
+          values.map(values => {
+            (
+              values.result_policy_cid,
+              local_values_publication_payload_limit(run),
+            )
+          })
+        } else {
+          None
+        }
+        Ok(execution => {
+          let { accepted, operation, publisher, .. } = execution
+          try {
+            if values_publication is Some((result_policy_cid, limit)) {
+              Ok(
+                local_execute_original_publish_model_values(
+                  self, settings, run, compiled, definition, prepared, request, reference,
+                  attempt, owner, operation, publisher, model, accepted, result_policy_cid,
+                  limit,
+                ),
+              )
+            } else {
+              Ok(
+                local_execute_original_publish_model_file(
+                  self, settings, run, compiled, definition, prepared, request, reference,
+                  attempt, store, owner, operation, publisher, model, accepted,
+                ),
+              )
+            }
+          } catch {
+            ClientStop(_) as issue => Err(issue)
+          }
+        })
+      } catch {
+        ClientStop(_) as issue => Err(issue)
+      }
+    },
   }
 }
 

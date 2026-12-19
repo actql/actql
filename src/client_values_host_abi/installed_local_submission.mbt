@@ -380,33 +380,21 @@ fn InstalledLocalSubmission::prepare(
       authoring is Some((normalization, authoring)) else {
       return Err(UnsupportedProfile)
     }
-    let (selected, problem) = if @host.prepared_client_composed_infer_count(
+    let (selected, problem) = match
+      self.file.select_original_submission_inputs(
         program,
-      )
-      is Some(count) &&
-      count > 0 {
-      (None, None)
-    } else {
-      match
-        self.file.select_installed_run_inputs(
-          program,
-          source,
-          Some(normalization),
-          contracts,
-          assets,
-          limits,
-          source_free_max_work~,
-          site~,
-        ) {
-        Ok(value) => (Some(value), None)
-        Err(Unsupported) => return Err(UnsupportedProfile)
-        Err(Unavailable) => return Err(PublicationUnavailable)
-        Err(Capacity(issue) as refusal) =>
-          match @installed_host.native_local_input_capacity_problem(refusal) {
-            Some(problem) => (None, Some(problem))
-            None => return Err(Capacity(issue))
-          }
-      }
+        source,
+        Some(normalization),
+        contracts,
+        assets,
+        limits,
+        source_free_max_work~,
+        site~,
+      ) {
+      Ok(value) => value
+      Err(Unsupported) => return Err(UnsupportedProfile)
+      Err(Unavailable) => return Err(PublicationUnavailable)
+      Err(Capacity(issue)) => return Err(Capacity(issue))
     }
     require_installed_local_submission(
       self.scope.leave().map_err(issue => RequestScope(issue)),
@@ -1258,8 +1246,8 @@ async fn InstalledLocalSubmission::run_pure(
         }
       },
     }
-    if model is Some(model) {
-      return self.run_original_model_submit(
+    let special = model.map(model => {
+      self.original_model_execution(
         host,
         journal,
         policy,
@@ -1273,9 +1261,15 @@ async fn InstalledLocalSubmission::run_pure(
         ports,
         yield_turn,
       )
-    }
+    })
     let result = journal.run_original_local_work(
-      host, policy, prepared, selection, ports, inputs,
+      host,
+      policy,
+      prepared,
+      selection,
+      ports,
+      inputs,
+      special~,
     )
     match result {
       Err(SourcePreparationRefused(problem)) => {

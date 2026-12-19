@@ -220,7 +220,8 @@ fn LocalCommandBusinessPreparation::request_compilation(
     stop("LocalBusinessOriginalUnavailable")
   }
   self.original.with_business_request(self.capture, () => {
-    if local_terminal_serialization_occurrence(prepared) is Some((task, step)) {
+    if @local_host.native_local_terminal_serialization_occurrence(prepared)
+      is Some((task, step)) {
       let limits = @local_values.request_program_compilation_limits(
         parent, input,
       ) catch {

@@ -180,17 +180,6 @@ fn local_generation_cid(
 }
 
 ///|
-priv enum LocalCommandAcceptedPublication {
-  TerminalContent(
-    @local_values.ClientInstalledManagedRun,
-    @run_host.ClientLocalNormalization,
-    Int32,
-  )
-  ModelValues(LocalCommandModelRun, String, Int32)
-  ModelFile(LocalCommandModelRun)
-}
-
-///|
 async fn local_submission_start(
   host : @local_host.NativeLocalHostConnection,
   settings : LocalHostSettings,
@@ -300,17 +289,17 @@ async fn local_submission_start(
       stop("LocalEffectAuthoritySupplierUnavailable")
     }
     let model = business.configured_model_compilation(prepared)
-    let source_free = !@run_host.prepared_client_has_checked_sources(prepared)
-    if !source_free && model is Some(_) && business.file_source is None {
-      stop("LocalModelHttpSourcePlanUnavailable")
-    }
-    if source_free &&
-      model is None &&
-      !@local_host.native_client_local_values_profile_supported(prepared) {
-      stop("LocalValuesExecutionProfileNotSupported")
-    }
-    if source_free && run.source_free is None {
-      stop("LocalValuesInstallationRequired")
+    let profile = match
+      @local_host.native_local_submission_profile(
+        prepared,
+        model is Some(_),
+        business.file_source is Some(_),
+        run.source_free is Some(_),
+      ) {
+      Ok(value) => value
+      Err(ModelSource) => stop("LocalModelHttpSourcePlanUnavailable")
+      Err(ValuesProfile) => stop("LocalValuesExecutionProfileNotSupported")
+      Err(ValuesInstallation) => stop("LocalValuesInstallationRequired")
     }
     let runtime_selection = local_business_policy_result(
       business,
@@ -369,253 +358,10 @@ async fn local_submission_start(
       crypto,
       business=Some(business),
     ).unwrap_or_else(() => stop("LocalRunPolicyOriginalUnavailable"))
-    if model is None &&
-      (
-        !source_free ||
-        local_terminal_serialization_occurrence(prepared) is None
-      ) {
-      return local_run_pure(
-        business, settings, sqlite, policy_binding, run, prepared, request, original,
-        attempt, observe_original,
-      )
-    }
-    let result_policy : @local_host.NativeLocalCompiledRunPolicy = if source_free {
-      let values = run.source_free.unwrap()
-      SourceFree(values.result_policy_cid, values.result_policy_wire)
-    } else {
-      Source
-    }
-    let infer_materials : Ref[
-      @run_host.ClientLocalNodeInferFirstWriteMaterials?,
-    ] = Ref(None)
-    let (accepted, record) = match
-      capture.prepare_and_accept_original_local_run(
-        policy_binding,
-        prepared,
-        {
-          original,
-          preparation,
-          request,
-          namespace_id: run.namespace_id,
-          result_policy,
-        },
-        {
-          clock: () => @env.now().to_double(),
-          issue_time: local_utc_now(),
-          selection_current: Some(current),
-          compile: retention => {
-            Ok(
-              match model {
-                Some(model) => @run_host.Tasks(model.plan.compilation)
-                None => business.request_compilation({ ..run, retention, })
-              },
-            ) catch {
-              ClientStop(_) as issue => Err(issue)
-            }
-          },
-          adopt: issued => {
-            try {
-              match model {
-                Some(model) =>
-                  infer_materials.val = Some(
-                    business.prepare_model_run(
-                      model,
-                      request,
-                      issued.compiled,
-                      issued.definition,
-                    ),
-                  )
-                None =>
-                  match
-                    business.adopt_request_run(
-                      request,
-                      issued.compiled,
-                      issued.definition,
-                    ) {
-                    Ok(_) => ()
-                    Err(issue) => return Err(InstallationCapacity(issue))
-                  }
-              }
-              if @run_host.client_compiled_run_serialization(issued.compiled)
-                is Some(_) &&
-                (!source_free || model is Some(_)) {
-                stop("LocalSerializationExecutionUnavailable")
-              }
-              let managed = if !source_free {
-                business.original.business.bind(owner => owner.request_run)
-              } else {
-                None
-              }
-              Ok(managed)
-            } catch {
-              ClientStop(_) as issue => Err(CallbackFailed(issue))
-            }
-          },
-          refuse: issue => {
-            local_compiled_run_failure(business, issue, ordinary_values=false)
-          },
-        },
-        infer_materials=() => infer_materials.val,
-      ) {
-      Ok(None) => return observe_original()
-      Ok(Some(value)) => value
-      Err(ClientStop(message)) => stop(message)
-    }
-    let { compiled, definition, retention, } = accepted
-    let run = { ..run, retention, }
-    let terminal_content = @run_host.client_compiled_run_serialization(compiled)
-      is Some(_)
-    guard business.original.business is Some(owner) else {
-      stop("LocalBusinessOriginalUnavailable")
-    }
-    let publication_timed = Ref(false)
-    defer (if publication_timed.val { native_timing_end(3) })
-    let (operation, store, publisher, work) = match
-      capture.prepare_accepted_local_run_publication(
-        host,
-        policy_binding,
-        prepared,
-        accepted,
-        record,
-        {
-          request,
-          namespace_id: run.namespace_id,
-          installation_name: run_file,
-          sdk_policy: business.configuration
-          .adopted_sdk()
-          .map(value => value.policy),
-        },
-        Some(() => business.selection_current(host, settings, environment)),
-        () => {
-          try {
-            // Nonresident commands validate an explicitly selected Read
-            // installation before borrowing their original Store.
-            if business.configuration.adopted_sdk() is None &&
-              settings.read_file is Some(file) {
-              local_read_installation_or_stop(
-                @utf8.decode(
-                  local_host_result(
-                    capture.selected_configuration_in_original_read(file),
-                  ),
-                ) catch {
-                  _ => stop("InvalidLocalReadPolicyOriginal")
-                },
-              )
-              |> ignore
-            }
-            let managed_root = local_host_result(
-              capture.managed_root_path_in_original_read(),
-            ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
-            let store = business.open_store(sqlite, managed_root, run)
-            guard owner.operation is Some(operation) else {
-              stop("LocalBusinessOriginalUnavailable")
-            }
-            Ok((operation, store, ()))
-          } catch {
-            ClientStop(_) as issue => Err(issue)
-          }
-        },
-        (_, store, _) => {
-          native_timing_begin(3)
-          publication_timed.val = true
-          try {
-            guard owner.store is Some(original_store) &&
-              physical_equal(store, original_store) &&
-              owner.publication_publisher is None &&
-              !owner.publication_retired &&
-              current() else {
-              stop("LocalBusinessOriginalUnavailable")
-            }
-            let work : LocalCommandAcceptedPublication = if terminal_content {
-              guard owner.request_run is Some(managed) &&
-                !owner.terminal_content_selected else {
-                stop("LocalBusinessOriginalUnavailable")
-              }
-              let normalization = business.normalization.unwrap_or_else(() => {
-                stop("LocalOriginalNormalizationNotInstalled")
-              })
-              let evidence_entries = @local_values.terminal_serialization_evidence_entries(
-                managed,
-              ).unwrap_or_else(() => stop("LocalContentPublicationLimit"))
-              TerminalContent(managed, normalization, evidence_entries)
-            } else if source_free {
-              guard owner.model_run is Some(model) else {
-                stop("LocalBusinessOriginalUnavailable")
-              }
-              business.prepare_configured_model_works(
-                owner, request, run, store,
-              )
-              let installed = run.source_free.unwrap_or_else(() => {
-                stop("LocalValuesInstallationRequired")
-              })
-              let payload_limit = local_values_publication_payload_limit(run)
-              ModelValues(model, installed.result_policy_cid, payload_limit)
-            } else {
-              guard owner.model_run is Some(model) else {
-                stop("LocalBusinessOriginalUnavailable")
-              }
-              business.prepare_configured_model_works(
-                owner, request, run, store,
-              )
-              ModelFile(model)
-            }
-            Ok(work)
-          } catch {
-            ClientStop(_) as issue => Err(issue)
-          }
-        },
-        issue => {
-          match issue {
-            CompiledRun(original) =>
-              local_compiled_run_failure(
-                business,
-                original,
-                ordinary_values=false,
-              )
-            Authority => ClientStop("LocalSubmissionAuthorizationDenied")
-            RetainPolicy(original) =>
-              try {
-                local_require_values_policy_originals(business, Err(original))
-                ClientStop("LocalResultPolicyOriginalsUnavailable")
-              } catch {
-                ClientStop(_) as failure => failure
-              }
-            CancellationBinding(original) =>
-              ClientStop(local_host_issue(original))
-            CancellationInstallation =>
-              ClientStop("LocalPublicationBindingUnavailable")
-            Publisher(original) => {
-              if terminal_content || source_free {
-                local_report_publisher_binding_issue(original)
-              }
-              ClientStop("LocalPublisherAuthorityUnavailable")
-            }
-            Publication(_) => ClientStop("LocalRunStateNeedsReconciliation")
-          }
-        },
-      ) {
-      Ok(value) => value
-      Err(issue) => raise issue
-    }
-    owner.publication_publisher = Some(publisher)
-    match work {
-      TerminalContent(managed, normalization, evidence_entries) =>
-        local_execute_original_publish_terminal_content(
-          business, settings, run, compiled, prepared, request, reference, attempt,
-          owner, operation, publisher, managed, normalization, evidence_entries,
-        )
-      ModelValues(model, result_policy_cid, payload_limit) =>
-        local_execute_original_publish_model_values(
-          business, settings, run, compiled, definition, prepared, request, reference,
-          attempt, owner, operation, publisher, model, record, result_policy_cid,
-          payload_limit,
-        )
-      ModelFile(model) =>
-        local_execute_original_publish_model_file(
-          business, settings, run, compiled, definition, prepared, request, reference,
-          attempt, store, owner, operation, publisher, model, record,
-        )
-    }
+    local_run_prepared_computation(
+      business, settings, sqlite, policy_binding, run, prepared, request, original,
+      attempt, observe_original, profile, model,
+    )
   } catch {
     ClientStop(message) => {
       let publication = business.original.business.bind(owner => {

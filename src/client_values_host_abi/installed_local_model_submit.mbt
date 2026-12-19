@@ -345,9 +345,8 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
 }
 
 ///|
-/// Enter the usual Local acceptance and Store binding with the Model's
-/// checked compilation. The original first Write retains the Model material.
-async fn InstalledLocalSubmission::run_original_model_submit(
+/// Supply the Model capability to the original Local Run.
+fn InstalledLocalSubmission::original_model_execution(
   self : Self,
   host : @installed_host.NativeLocalHostConnection,
   journal : @installed_host.NativeLocalJournalCapture,
@@ -364,121 +363,87 @@ async fn InstalledLocalSubmission::run_original_model_submit(
     InstalledLocalSubmissionIssue,
   ],
   yield_turn : async () -> Bool noraise,
-) -> Result[String, InstalledLocalSubmissionIssue] noraise {
+) -> @installed_host.NativeLocalSpecialRun[
+  String,
+  InstalledLocalSubmissionIssue,
+] {
   let request = selection.request
-  let result_policy = "sha256:" + @sha.hex(@utf8.encode(assets.result_policy))
-  let mut adopted = None
+  let adopted = Ref(None)
   let has_file_sources = @host.prepared_client_has_checked_sources(prepared)
-  let (run, accepted) = match
-    journal.prepare_and_accept_original_local_run(
-      policy,
-      prepared,
-      {
-        original: selection.original,
-        preparation: selection.preparation,
-        request,
-        namespace_id: selection.namespace_id,
-        result_policy: if has_file_sources {
-          Source
+  {
+    source_free_result_policy: Some(
+      (
+        "sha256:" + @sha.hex(@utf8.encode(assets.result_policy)),
+        assets.result_policy,
+      ),
+    ),
+    compile: _ => Ok(@host.Tasks(original.plan.compilation)),
+    adopt: run => {
+      self
+      .adopt_original_model_request(
+        journal, input, original, prepared, request, run, contracts,
+      )
+      .map_err(issue => @installed_host.CallbackFailed(issue))
+      .map(value => {
+        adopted.val = Some(value)
+        self.managed
+      })
+    },
+    infer_materials: Some(() => adopted.val.map(value => value.1)),
+    prepare: (_, _, _) => {
+      guard adopted.val is Some((requirements, _)) else {
+        return Err(Configuration)
+      }
+      Ok(execution => {
+        let { run, accepted, operation, store, publisher, } = execution
+        let file_entry = if has_file_sources {
+          let (principal, connection) = policy.subjects()
+          match
+            self.prepare_original_model_file_entry(
+              host, journal, operation, publisher, principal, connection, request,
+              prepared, run,
+            ) {
+            Ok((entry, _)) => Some(entry)
+            Err(issue) => return Err(issue)
+          }
         } else {
-          SourceFree(result_policy, assets.result_policy)
-        },
-      },
-      {
-        clock: ports.clock,
-        issue_time: ports.issue_time,
-        compile: _ => Ok(@host.Tasks(original.plan.compilation)),
-        adopt: run => {
-          self
-          .adopt_original_model_request(
-            journal, input, original, prepared, request, run, contracts,
+          None
+        }
+        self
+        .run_original_model_to_checkpoint(
+          host,
+          operation,
+          store,
+          policy,
+          request,
+          prepared,
+          run,
+          accepted,
+          selection.attempt,
+          original,
+          requirements,
+          file_entry,
+          selection.namespace_id,
+          contracts,
+          assets,
+          ports.clock,
+          yield_turn,
+        )
+        .bind(_ => {
+          guard @installed_host.native_client_submitted_run_admission(accepted)
+            is Some(admitted) else {
+            return Err(PublicationUnavailable)
+          }
+          installed_local_ready_reply(
+            admitted,
+            submitted,
+            input.intent(),
+            selection.namespace_id,
+            @host.client_request_authority_scope_cid(request),
+            "recorded",
           )
-          .map_err(issue => @installed_host.CallbackFailed(issue))
-          .map(value => {
-            adopted = Some(value)
-            if has_file_sources {
-              self.managed
-            } else {
-              None
-            }
-          })
-        },
-        selection_current: ports.selection_current,
-        refuse: issue => (ports.refuse)(CompiledRun(issue)),
-      },
-      infer_materials=() => adopted.map(value => value.1),
-    ) {
-    Ok(None) => return (ports.observe)()
-    Ok(Some(value)) => value
-    Err(issue) => return Err(issue)
+        })
+      })
+    },
   }
-  guard adopted is Some((requirements, _)) else { return Err(Configuration) }
-  let (operation, store, publisher, _) = match
-    journal.prepare_accepted_local_run_publication(
-      host,
-      policy,
-      prepared,
-      run,
-      accepted,
-      {
-        request,
-        namespace_id: selection.namespace_id,
-        installation_name: selection.installation_name,
-        sdk_policy: selection.sdk_policy,
-      },
-      ports.selection_current,
-      () => (ports.open_store)().map(value => (value.0, value.1, ())),
-      (_, _, _) => Ok(()),
-      ports.refuse,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let file_entry = if has_file_sources {
-    let (principal, connection) = policy.subjects()
-    match
-      self.prepare_original_model_file_entry(
-        host, journal, operation, publisher, principal, connection, request, prepared,
-        run,
-      ) {
-      Ok((entry, _)) => Some(entry)
-      Err(issue) => return Err(issue)
-    }
-  } else {
-    None
-  }
-  guard @installed_host.native_client_submitted_run_admission(accepted)
-    is Some(admitted) else {
-    return Err(PublicationUnavailable)
-  }
-  self
-  .run_original_model_to_checkpoint(
-    host,
-    operation,
-    store,
-    policy,
-    request,
-    prepared,
-    run,
-    accepted,
-    selection.attempt,
-    original,
-    requirements,
-    file_entry,
-    selection.namespace_id,
-    contracts,
-    assets,
-    ports.clock,
-    yield_turn,
-  )
-  .bind(_ => {
-    installed_local_ready_reply(
-      admitted,
-      submitted,
-      input.intent(),
-      selection.namespace_id,
-      @host.client_request_authority_scope_cid(request),
-      "recorded",
-    )
-  })
 }
