@@ -60,13 +60,10 @@ pub fn prepare_client_effect_retained_task_dispatch(
     client_retained_input_edge_schema_cid(input.producer.edge) {
     return Err(ForeignConsumer)
   }
-  let scope = @remote.dispatch_request_execution_scope(input.producer.request)
-  if selected.site_key != scope[0] ||
-    selected.site_generation.to_string() != scope[1] ||
-    !(current.site_binding_current)(
-      selected.site_key,
-      scope[1],
-      selected.runtime_bundle_cid,
+  if !retained_input_consumer_site_matches(
+      current,
+      input.producer.request,
+      selected,
     ) ||
     client_request_authority_scope_cid(request) != (current.authority)() {
     return Err(ForeignConsumer)

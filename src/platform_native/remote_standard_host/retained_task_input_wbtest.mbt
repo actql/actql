@@ -75,6 +75,7 @@ fn retained_transfer_fixture(
   committed : Bool,
   edge~ : @publication_host.ClientRetainedInputEdge? = None,
   release~ : Ref[(() -> Unit)?]? = None,
+  destination~ : (String, Int32) = ("site-a", 1),
 ) -> (
   @publication_host.ClientRetainedInputProducer,
   @transfer.RemoteTransferRecord,
@@ -184,8 +185,8 @@ fn retained_transfer_fixture(
     @transfer.TransferStore,
     "site-a",
     1,
-    "site-a",
-    1,
+    destination.0,
+    destination.1,
     "producer-material",
     physical,
     8L,
@@ -219,6 +220,134 @@ fn retained_transfer_fixture(
     request, "destination-material",
   ).unwrap()
   (producer, transfer, receipt, site)
+}
+
+///|
+test "placed retained input requires the exact second Site and its committed receipt" {
+  let (prepared, compilation, allowed, definition) = retained_transfer_run()
+  let placed : @publication_host.ClientValuesSiteSelection = {
+    site_key: "site-b",
+    site_generation: 7,
+    runtime_bundle_cid: standard_transfer_input_cid("b"),
+    connector_registration: "local",
+    connector_revision: "local/1",
+    strategy_revision: "strategy/1",
+    obligations_cid: standard_transfer_input_cid("2"),
+    budget_cid: standard_transfer_input_cid("3"),
+    evidence_issuer_capability_cid: standard_transfer_input_cid("4"),
+    grant_cid: standard_transfer_input_cid("5"),
+  }
+  let (producer, transfer, receipt, _) = retained_transfer_fixture(
+    true,
+    destination=("site-b", 7),
+  )
+  let live_generation = Ref(7)
+  let authorized = Ref(true)
+  let site_current = fn(key, generation, bundle) {
+    (key, generation, bundle) ==
+    ("site-a", "1", standard_transfer_input_cid("a")) ||
+    (key, generation, bundle) ==
+    (
+      "site-b",
+      live_generation.val.to_string(),
+      standard_transfer_input_cid("b"),
+    )
+  }
+  let authority = () => standard_transfer_input_cid("c")
+  let clock = () => 1791158400000L
+  let permit = fn(_, _) { authorized.val }
+  let current = @publication_host.install_client_retained_input_owner_current(
+    site_current,
+    authority,
+    clock,
+    permit,
+    destination=Some(placed),
+  )
+  let single_site = @publication_host.install_client_retained_input_owner_current(
+    site_current, authority, clock, permit,
+  )
+  let prepare = fn(record, receipt, current) {
+    @publication_host.prepare_client_retained_task_input(
+      producer, record, receipt, "use-a", current, 262144,
+    )
+  }
+  assert_true(
+    prepare(transfer, receipt, single_site)
+    is Err(@publication_host.StaleSiteGeneration),
+  )
+  let (_, pending, _, _) = retained_transfer_fixture(
+    false,
+    destination=("site-b", 7),
+  )
+  assert_true(
+    prepare(pending, receipt, current)
+    is Err(@publication_host.TransferNotCommitted),
+  )
+  let (_, _, stale_receipt, _) = retained_transfer_fixture(
+    true,
+    destination=("site-b", 8),
+  )
+  assert_true(
+    prepare(transfer, stale_receipt, current)
+    is Err(@publication_host.ForeignTransfer),
+  )
+  let input = prepare(transfer, receipt, current).unwrap()
+  let caller = @publication_host.prepare_source_free_client_request_identity(
+    prepared,
+    authority(),
+    "retained-caller",
+  ).unwrap()
+  let dispatch = fn(selected) {
+    @publication_host.prepare_client_retained_task_dispatch(
+      prepared,
+      compilation,
+      @publication_host.client_compiled_run_admission(allowed),
+      definition,
+      caller,
+      1,
+      1,
+      "consumer-dispatch",
+      selected,
+      input,
+      current,
+    )
+  }
+  let issued = dispatch(placed).unwrap()
+  assert_eq(@remote.dispatch_request_execution_scope(issued), [
+    "site-b",
+    "7",
+    placed.runtime_bundle_cid,
+    placed.connector_registration,
+    placed.connector_revision,
+    placed.strategy_revision,
+    placed.grant_cid,
+    placed.evidence_issuer_capability_cid,
+  ])
+  assert_true(
+    @remote.remote_input_binding_matches_dispatch(
+      @publication_host.client_retained_task_input_binding(input),
+      issued,
+    ),
+  )
+  assert_true(
+    dispatch({ ..placed, site_generation: 8, })
+    is Err(@publication_host.ForeignConsumer),
+  )
+  assert_true(
+    dispatch({ ..placed, runtime_bundle_cid: standard_transfer_input_cid("a"), })
+    is Err(@publication_host.ForeignConsumer),
+  )
+  authorized.val = false
+  assert_true(
+    dispatch(placed)
+    is Err(@publication_host.Input(@publication_host.AuthorizationUnavailable)),
+  )
+  authorized.val = true
+  live_generation.val = 8
+  assert_true(
+    dispatch(placed)
+    is Err(@publication_host.Input(@publication_host.StaleSiteGeneration)),
+  )
 }
 
 ///|
