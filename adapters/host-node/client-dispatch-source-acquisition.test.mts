@@ -33,6 +33,7 @@ function sourceAcquisition(open: Open, control: Ports['control']) {
 
 test('live Source dispatch awaits original preparation and transfers the same capture once without wire fallback', async () => {
   const prepared = {}, sourceAccess = {}, original = {}, events: string[] = [];
+  const occurrence = {stage: 1, input: 2, task: 3, computeTask: 4};
   const nominal = {name: 'source_evidence', identity: 'original-source', wire: '{}'};
 
   const control = runtimeCore({
@@ -77,10 +78,11 @@ test('live Source dispatch awaits original preparation and transfers the same ca
   const {entry, acquire} = sourceAcquisition(async input => {
     assert.equal(input.preparedProgram, prepared);
     assert.equal(input.sourceAccess, sourceAccess);
+    assert.equal(input.occurrence, occurrence);
     events.push('open');
     return captured;
   }, control);
-  const result = await acquire(entry, prepared, preparedSource, sourceAccess, {originalEvidence: true});
+  const result = await acquire(entry, prepared, preparedSource, sourceAccess, {originalEvidence: true, occurrence});
   assert.deepEqual(result.sourceEvidence, nominal);
   assert.equal(result.sourceEvidenceWire, undefined);
   assert.equal(entry.sourceCapture, captured);

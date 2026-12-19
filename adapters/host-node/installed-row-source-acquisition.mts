@@ -24,7 +24,8 @@ type Owner = NonNullable<ReturnType<PreparePorts['preparations']['get']>>;
 type SourceAccess = PreparePorts['sourceAccess'];
 type PrepareOptions = Parameters<Prepare>[0];
 type ContractInputs = Pick<PrepareOptions, 'registry' | 'values' | 'fragment' | 'ordered'>;
-type OpenOptions = Pick<PrepareOptions, 'preparedProgram' | 'preparedEffect' | 'sourceAccess' | 'occurrence'> & Readonly<{
+type OpenOptions = Pick<PrepareOptions,
+  'preparedProgram' | 'preparedEffect' | 'sourceAccess' | 'occurrence' | 'managedRun' | 'requestIdentity'> & Readonly<{
   signal?: AbortSignal;
   retainedRelationOutput?: boolean;
   ledger?: unknown;
@@ -174,10 +175,10 @@ export function createInstalledRowSourceAcquisition({prepare, preparations, orig
     values, fragment, ordered, sourceAccess: access = sourceAccess, signal,
     preparedSource, retainedRelationOutput = false,
     occurrence = {stage: 0, input: 0, task: 0}, ledger,
-    originalOperationScope}: OpenOptions, captureOnly = false) {
+    originalOperationScope, managedRun, requestIdentity}: OpenOptions, captureOnly = false) {
     const prepared: Prepared = preparedSource ?? await prepare({preparedProgram,
       preparedEffect, registry, values, fragment, ordered,
-      sourceAccess: access, occurrence} as PrepareOptions);
+      sourceAccess: access, occurrence, managedRun, requestIdentity} as PrepareOptions);
     const owner = preparations.get(prepared);
     if (owner === undefined || owner.retainedOnly === true ||
         owner.checkedOwner !== (preparedEffect ?? preparedProgram) ||

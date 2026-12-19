@@ -43,7 +43,7 @@ type AcquisitionOptions = Readonly<{
   captureOnly?: boolean;
   originalEvidence?: boolean;
   ledger?: unknown;
-  occurrence?: unknown;
+  occurrence?: KeyedOccurrence & Readonly<{computeTask?: number}>;
 }>;
 type SourceOpenInputs = Readonly<{
   preparedProgram: unknown;
@@ -56,6 +56,7 @@ type SourceOpenInputs = Readonly<{
   signal: AbortSignal;
   retainedRelationOutput: boolean;
   ledger: unknown;
+  occurrence?: AcquisitionOptions['occurrence'];
   reportAcquisitionFailure: ReturnType<typeof acquisitionEndHandoff>['retain'];
   originalOperationScope?: ReturnType<typeof bindClientSourceOperation>;
 }>;
@@ -114,7 +115,7 @@ export function createClientDispatchSourceAcquisition<Ref>({sourceProfile, now, 
       entry.sourceCapture = await open({preparedProgram,
         registry, values, fragment, ordered, sourceAccess,
         signal: entry.abort.signal, preparedSource,
-        retainedRelationOutput, ledger,
+        retainedRelationOutput, ledger, occurrence,
         reportAcquisitionFailure: acquisition.retain,
         ...(entry.sourceOperationScope === undefined ? {} : {
           originalOperationScope: bindOperation(entry.sourceOperationScope,
