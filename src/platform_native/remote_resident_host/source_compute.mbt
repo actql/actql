@@ -61,7 +61,7 @@ struct ResidentSourceCompute {
   mut capture : @query.CapturedInputSource?
   pending_sources : ResidentPendingSources?
   acquired_sources : Array[ResidentAcquiredSourceCapture]
-  effect_source : ResidentEffectSourceCapture?
+  mut effect_source : ResidentEffectSourceCapture?
   effect_retained : ResidentEffectRetainedCapture?
   effect_materials : (
     @host.ClientEffectRunMaterials,
@@ -418,75 +418,56 @@ fn open_resident_source_compute_owned(
     Ok(value) => value
     Err(issue) => return reject_resident_source_compute(issue, () => true)
   }
-  guard prepared is Effect(bound) else {
-    if pending_acquisitions && authorize_source is None {
-      return reject_resident_source_compute(Unavailable, () => true)
-    }
-    let pending : ResidentPendingSources = {
-      inputs: prepared_inputs.physical,
-      occurrence,
-      authorize_source: authorize_source.unwrap_or(_ => true),
-      opened: [],
-      acquiring: None,
-      failed: None,
-    }
-    let opened = open_resident_captured_compute(
-      prepared,
-      configuration,
-      [],
-      prepared_inputs.ledger,
-      [],
-      prepared_inputs.dispatch_preparation,
-      prepared_inputs.estimates,
-      () => pending.close(),
-      observe,
-      pending_sources=Some(pending),
-      selected_registration~,
-    )
-    if pending_acquisitions {
-      return opened
-    }
-    // Direct Native callers can acquire before Compute. They start and return
-    // each Source through the same slots as the installed Local driver.
-    let owner = match opened {
-      Ok(owner) => owner
-      Err(failure) => return Err(failure)
-    }
-    for index in 0..<pending.inputs.length() {
-      let step = owner
-        .prepare_acquisition(index)
-        .bind(task => owner.complete_acquisition(index, task.acquire()))
-      if step is Err(issue) {
-        return reject_resident_source_compute(issue, () => {
-          // A direct open reports cleanup events once the capture was offered
-          // to its observer. Earlier refusals return physical cleanup only.
-          match issue {
-            ObservationUnrecorded(ProducerCaptured) => owner.close()
-            _ => owner.close_original(None)
-          }
-        })
-      }
-    }
-    return Ok(owner)
+  if pending_acquisitions && authorize_source is None {
+    return reject_resident_source_compute(Unavailable, () => true)
   }
-  let opened : Array[ResidentOpenedSourceInput] = []
-  for input in prepared_inputs.physical {
-    let task = resident_source_acquisition_task(
-      input,
-      prepared_inputs.ledger,
-      prepared_inputs.physical.length(),
-      occurrence,
-      observe,
-      authorize_source,
-    )
-    let result = task.acquire()
-    if prepared_inputs.retain_opened_source(opened, result) is Err(issue) {
-      return Err(issue)
-    }
+  let pending : ResidentPendingSources = {
+    inputs: prepared_inputs.physical,
+    occurrence,
+    authorize_source: authorize_source.unwrap_or(_ => true),
+    effect: match prepared {
+      Effect(bound) => Some(bound)
+      Pure(_) => None
+    },
+    opened: [],
+    acquiring: None,
+    failed: None,
   }
-  finish_resident_effect_acquisition(
-    prepared_inputs, bound, configuration, opened, observe, effect_materials, selected_registration,
+  let opened = open_resident_captured_compute(
+    prepared,
+    configuration,
+    prepared_inputs.ledger,
+    [],
+    prepared_inputs.dispatch_preparation,
+    prepared_inputs.estimates,
+    () => pending.close(),
+    observe,
+    effect_materials~,
+    pending_sources=Some(pending),
+    selected_registration~,
   )
+  if pending_acquisitions {
+    return opened
+  }
+  // Direct callers drive the same acquired slots before returning the Work.
+  let owner = match opened {
+    Ok(owner) => owner
+    Err(failure) => return Err(failure)
+  }
+  for index in 0..<pending.inputs.length() {
+    let step = owner
+      .prepare_acquisition(index)
+      .bind(task => owner.complete_acquisition(index, task.acquire()))
+    if step is Err(issue) {
+      return reject_resident_source_compute(issue, () => {
+        match issue {
+          ObservationUnrecorded(ProducerCaptured) => owner.close()
+          _ => owner.close_original(None)
+        }
+      })
+    }
+  }
+  Ok(owner)
 }
 
 ///|
@@ -519,32 +500,6 @@ fn resident_source_acquisition_task(
 }
 
 ///|
-fn ResidentSourceAcquisition::retain_opened_source(
-  self : Self,
-  opened : Array[ResidentOpenedSourceInput],
-  result : Result[
-    ResidentOpenedSourceInput,
-    (ResidentSourceComputeIssue, () -> Bool),
-  ],
-) -> Result[
-  Unit,
-  (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
-] {
-  match result {
-    Ok(value) => {
-      opened.push(value)
-      Ok(())
-    }
-    Err((issue, close_failed_source)) =>
-      reject_resident_source_compute(issue, () => {
-        let closed = close_failed_source()
-        close_resident_source_inputs(opened, release_from=Some(self.ledger)) &&
-        closed
-      })
-  }
-}
-
-///|
 /// Use the same admitted occurrences, ledger and checked DAG when a physical
 /// Source can finish only after an asynchronous driver operation.
 pub type ResidentCooperativeSourceRead = @duckdb_host.CooperativeSourceRead
@@ -567,76 +522,6 @@ fn close_resident_source_inputs(
     }
   }
   closed
-}
-
-///|
-fn finish_resident_effect_acquisition(
-  acquisition : ResidentSourceAcquisition,
-  bound : @host.PreparedClientEffectRun,
-  configuration : ResidentSourceComputeConfiguration,
-  opened : Array[ResidentOpenedSourceInput],
-  observe : ((ResidentSourceComputeEvent) -> Bool)?,
-  effect_materials : (
-    @host.ClientEffectRunMaterials,
-    @host.PreparedClientEffectRun,
-  )?,
-  selected_registration : String?,
-) -> Result[
-  ResidentSourceCompute,
-  (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
-] {
-  let { ledger, dispatch_preparation, estimates, .. } = acquisition
-  let close_sources = () => close_resident_source_inputs(opened)
-  let first = opened[0].evidence
-  guard first.capture is NativeReceipt(capture) else {
-    return reject_resident_source_compute(UnsupportedGraph, close_sources)
-  }
-  let effect_source : ResidentEffectSourceCapture = {
-    bound,
-    owner: @host.prepared_client_effect_run_computation(bound),
-    requirement: first.requirement,
-    capture,
-  }
-  let captures = []
-  let holdings = []
-  for value in opened {
-    match value.original_capture(ledger) {
-      Ok((task, capture, holding)) => {
-        captures.push((task, capture))
-        holdings.push((task, holding))
-      }
-      Err(issue) =>
-        return reject_resident_source_compute(issue, () => {
-          close_resident_source_inputs(opened, release_from=Some(ledger))
-        })
-    }
-  }
-  let owner = match
-    open_resident_captured_compute(
-      Effect(bound),
-      configuration,
-      captures,
-      ledger,
-      holdings,
-      dispatch_preparation,
-      estimates,
-      close_sources,
-      observe,
-      selected_registration~,
-      acquired_sources=opened.map(value => value.evidence),
-      effect_materials~,
-      effect_source=Some(effect_source),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if observe is Some(record) && !record(ProducerCaptured) {
-    return reject_resident_source_compute(
-      ObservationUnrecorded(ProducerCaptured),
-      () => owner.close(),
-    )
-  }
-  Ok(owner)
 }
 
 ///|
@@ -990,7 +875,6 @@ fn ResidentSourceCompute::close_original(
 fn open_resident_captured_compute(
   prepared : ResidentSourceOwner,
   configuration : ResidentSourceComputeConfiguration,
-  captured : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
   holdings : Array[(Int32, @resources.Holding)],
   dispatch_preparation : @standard.StrategyDispatchPreparation,
@@ -1002,8 +886,6 @@ fn open_resident_captured_compute(
     @execution.CompletedOutput,
     Int32,
   )? = None,
-  effect_source~ : ResidentEffectSourceCapture? = None,
-  acquired_sources~ : Array[ResidentAcquiredSourceCapture] = [],
   effect_retained~ : ResidentEffectRetainedCapture? = None,
   effect_materials~ : (
     @host.ClientEffectRunMaterials,
@@ -1047,8 +929,8 @@ fn open_resident_captured_compute(
   let opened : Result[
     (@strategy.CapturedDAG, @strategy.CapturedEffectRunDAG?),
     @host.ClientRunOpenIssue,
-  ] = match (prepared, captured, retained_input, pending_sources) {
-    (Pure(_), [], None, Some(_)) =>
+  ] = match (prepared, retained_input, pending_sources) {
+    (Pure(_), None, Some(_)) =>
       @strategy.open_multi_captured_dag(
         graph,
         [],
@@ -1057,7 +939,7 @@ fn open_resident_captured_compute(
       )
       .map(run => (run, None))
       .map_err(issue => Run(issue))
-    (Pure(_), [], Some((projection, output, wire_bytes)), None) =>
+    (Pure(_), Some((projection, output, wire_bytes)), None) =>
       @strategy.open_retained_task_dag(
         projection,
         output,
@@ -1066,15 +948,16 @@ fn open_resident_captured_compute(
       )
       .map(run => (run, None))
       .map_err(issue => Run(issue))
-    (Effect(bound), [(_, source)], None, None) =>
-      @strategy.open_captured_effect_run_dag(
+    (Effect(bound), None, Some(_)) =>
+      @strategy.open_multi_captured_effect_run_dag(
         @host.prepared_client_effect_run_graph(bound),
-        source,
+        [],
         ledger,
+        pending_acquisitions=true,
       )
       .map(run => (@strategy.captured_effect_run_dag(run), Some(run)))
       .map_err(issue => Run(issue))
-    (Effect(bound), [], Some((projection, output, wire_bytes)), None) =>
+    (Effect(bound), Some((projection, output, wire_bytes)), None) =>
       @strategy.open_retained_effect_task_dag(
         @host.prepared_client_effect_run_graph(bound),
         projection,
@@ -1154,16 +1037,13 @@ fn open_resident_captured_compute(
   }
   let owner : ResidentSourceCompute = {
     effect_run,
-    effect_source,
+    effect_source: None,
     effect_retained,
     effect_materials,
     close_source,
     pending_sources,
-    capture: match captured {
-      [(_, capture)] => Some(capture)
-      _ => None
-    },
-    acquired_sources,
+    capture: None,
+    acquired_sources: [],
     run,
     compute,
     stopping: false,

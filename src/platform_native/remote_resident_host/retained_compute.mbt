@@ -303,7 +303,6 @@ fn open_resident_retained_compute_owned(
   open_resident_captured_compute(
     prepared,
     configuration,
-    [],
     ledger,
     [(0, holding)],
     dispatch_preparation,

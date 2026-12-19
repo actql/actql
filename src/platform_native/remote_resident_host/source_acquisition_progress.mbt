@@ -3,6 +3,7 @@ priv struct ResidentPendingSources {
   inputs : Array[ResidentPhysicalSourceInput]
   occurrence : String
   authorize_source : (String) -> Bool
+  effect : @host.PreparedClientEffectRun?
   opened : Array[ResidentOpenedSourceInput]
   mut acquiring : Int32?
   mut failed : (() -> Bool)?
@@ -78,6 +79,22 @@ pub fn ResidentSourceCompute::complete_acquisition(
       return Err(issue)
     }
   }
+  let effect_source = match pending.effect {
+    Some(bound) => {
+      guard acquired.evidence.capture is NativeReceipt(capture) else {
+        self.stopping = true
+        pending.failed = Some(() => close_resident_source_inputs([acquired]))
+        return Err(UnsupportedGraph)
+      }
+      Some({
+        bound,
+        owner: @host.prepared_client_effect_run_computation(bound),
+        requirement: acquired.evidence.requirement,
+        capture,
+      })
+    }
+    None => None
+  }
   let ledger = @strategy.captured_dag_ledger(self.run)
   let outcome : Result[Unit, ResidentSourceComputeIssue] = match
     acquired.original_capture(ledger) {
@@ -100,6 +117,7 @@ pub fn ResidentSourceCompute::complete_acquisition(
   }
   pending.opened.push(acquired)
   self.acquired_sources.push(acquired.evidence)
+  self.effect_source = effect_source
   if pending.opened.length() == pending.inputs.length() {
     if pending.opened.length() == 1 {
       self.capture = Some(acquired.evidence.source)
