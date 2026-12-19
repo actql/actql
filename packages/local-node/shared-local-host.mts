@@ -41,6 +41,7 @@ type HostPort = {
   clientSealInstalledLocalSdk(lease: unknown): void;
   clientInstalledLocalConnect(lease: unknown, workspace: string, now: number): MoonResult<string>;
   clientInstalledLocalCheck(lease: unknown, request: unknown): MoonResult<string, string>;
+  clientInstalledLocalStaticPlan(lease: unknown, request: unknown): MoonResult<string, string>;
   clientInstalledLocalSubmit(lease: unknown, request: string, now: number,
     read: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBRead']>,
     compute: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBCompute']>,
@@ -204,6 +205,12 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           signal?.throwIfAborted();
           if (reply.$tag === 0) throw new ClientError(reply._0);
           return JSON.parse(reply._0);
+        }
+        if (operation === 'plan') {
+          signal?.throwIfAborted();
+          const reply = host.clientInstalledLocalStaticPlan(lease, request);
+          signal?.throwIfAborted();
+          return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
         }
         if (operation === 'lookup-submission') {
           signal?.throwIfAborted();

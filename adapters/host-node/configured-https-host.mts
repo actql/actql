@@ -48,6 +48,8 @@ export type ConfiguredHttpsAbi = Readonly<{
     workspace: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsCheck(original: unknown, principal: string, account: CurrentAccount,
     request: unknown, site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined): Reply<string>;
+  clientInstalledConfiguredHttpsStaticPlan(original: unknown, principal: string, account: CurrentAccount,
+    request: unknown, site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined): Reply<string>;
   clientInstalledCheckUnavailable(original: unknown): Reply<string>;
   clientInstalledConfiguredHttpsSubmit(original: unknown, principal: string, realization: string,
     account: CurrentAccount, wire: string, now: number, read: Read, compute: Compute,
@@ -241,6 +243,12 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         'ClientConnectionDenied'));
       },
       check,
+      plan({principalId, signal, ...request}, consume) {
+        signal?.throwIfAborted();
+        const view = reply(abi.clientInstalledConfiguredHttpsStaticPlan(original, principalId,
+          observedAccount(principalId), request, hasSite ? site.request(signal) : undefined), 'ClientHostFailure');
+        return consume(JSON.parse(view), () => signal?.throwIfAborted());
+      },
       submitIntent,
       submitNamedIntent: submitIntent,
       lookupSubmission(request) {

@@ -14,6 +14,11 @@ extern "js" fn installed_check_text(
 ) -> String? = "value => typeof value === 'string' ? value : undefined"
 
 ///|
+extern "js" fn installed_static_number(
+  value : InstalledLocalCheckRequest,
+) -> Double = "value => typeof value === 'number' ? value : NaN"
+
+///|
 extern "js" fn installed_check_document(
   value : InstalledLocalCheckRequest,
 ) -> String? = "value => value == null ? undefined : JSON.stringify(value)"
@@ -47,10 +52,16 @@ fn InstalledLocalRuntime::return_static_check(
 ///|
 fn installed_local_check_input(
   request : InstalledLocalCheckRequest,
+  planning~ : Bool = false,
 ) -> InstalledLocalCheckInput? {
-  guard installed_check_text(installed_check_field(request, "scope"))
-    is Some("bound_input" | "template_only" as scope) else {
-    return None
+  let scope = if planning {
+    "bound_input"
+  } else {
+    guard installed_check_text(installed_check_field(request, "scope"))
+      is Some("bound_input" | "template_only" as scope) else {
+      return None
+    }
+    scope
   }
   let parameters = installed_check_document(
     installed_check_field(request, "parameters"),
@@ -66,27 +77,36 @@ fn installed_local_check_input(
         declarations: None,
         parameters,
       })
-    Some("text") => {
-      guard installed_check_text(installed_check_field(input, "text"))
-        is Some(document) &&
-        installed_check_text(installed_check_field(input, "format"))
-        is Some(format) &&
-        @frontend.select_format(format)
-        is Ok(@frontend.Sql | @frontend.Text as format) else {
-        return None
-      }
-      Some({
-        document,
-        format,
-        scope,
-        declarations: installed_check_document(
-          installed_check_field(input, "parameterDeclarations"),
-        ),
-        parameters,
-      })
-    }
+    Some("aql") if planning =>
+      installed_local_static_text_input(input, scope, parameters)
+    Some("text") if !planning =>
+      installed_local_static_text_input(input, scope, parameters)
     _ => None
   }
+}
+
+///|
+fn installed_local_static_text_input(
+  input : InstalledLocalCheckRequest,
+  scope : String,
+  parameters : String?,
+) -> InstalledLocalCheckInput? {
+  guard installed_check_text(installed_check_field(input, "text"))
+    is Some(document) &&
+    installed_check_text(installed_check_field(input, "format")) is Some(format) &&
+    @frontend.select_format(format)
+    is Ok(@frontend.Sql | @frontend.Text as format) else {
+    return None
+  }
+  Some({
+    document,
+    format,
+    scope,
+    declarations: installed_check_document(
+      installed_check_field(input, "parameterDeclarations"),
+    ),
+    parameters,
+  })
 }
 
 ///|
@@ -215,6 +235,7 @@ fn InstalledLocalCheckWork::run(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   publication_wire : String,
+  plan_limits~ : (Int32, Int32, Int32)? = None,
 ) -> Result[String, String] {
   let policy = @client.client_local_resource_policy()
   let limits = original.request_limits
@@ -256,6 +277,47 @@ fn InstalledLocalCheckWork::run(
     is Ok(_) else {
     return Err("ClientHostFailure")
   }
+  let check_document = () => {
+    Ok(
+      @client.prepare_request_native_document_check(
+        parent,
+        input,
+        input.document,
+        input.format,
+        input.parameters,
+        input.declarations,
+        environment,
+        publication,
+        static_check=plan_limits is None,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
+  }
+  if plan_limits is Some((bytes, nodes, depth)) {
+    guard check_document() is Ok(_) else {
+      return Err("InvalidClientPlanRequest")
+    }
+    try {
+      ignore(
+        @client.finish_request_checked_computation(
+          parent, input, environment, publication,
+        ),
+      )
+      return Ok(
+        @client.request_prepared_static_plan_view(
+          parent,
+          input,
+          @installed_host.native_local_request_compilation_manifests(),
+          bytes,
+          nodes,
+          depth,
+        ),
+      )
+    } catch {
+      _ => return Err("InvalidClientHostPlanView")
+    }
+  }
   guard original.check_observation(input, scope, environment, publication_wire)
     is Some(observation) else {
     return Err("ClientHostFailure")
@@ -273,30 +335,75 @@ fn InstalledLocalCheckWork::run(
       observation,
     ).map_err(_ => "ClientHostFailure")
   }
-  let checked = Ok(
-    @client.prepare_request_native_document_check(
-      parent,
-      input,
-      input.document,
-      input.format,
-      input.parameters,
-      input.declarations,
-      environment,
-      publication,
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
   @client.project_local_bound_check(
     parent,
     input,
-    checked,
+    check_document(),
     input.document,
     input.format,
     input.parameters,
     input.declarations,
     observation,
   ).map_err(_ => "ClientHostFailure")
+}
+
+///|
+fn installed_static_plan_limits(
+  request : InstalledLocalCheckRequest,
+) -> (Int32, Int32, Int32)? {
+  let bytes = installed_static_number(
+    installed_check_field(request, "maxWireBytes"),
+  )
+  let nodes = installed_static_number(
+    installed_check_field(request, "maxNodes"),
+  )
+  let depth = installed_static_number(
+    installed_check_field(request, "maxDepth"),
+  )
+  guard @host.client_static_plan_limits_valid(bytes, nodes, depth) else {
+    return None
+  }
+  Some((bytes.to_int(), nodes.to_int(), depth.to_int()))
+}
+
+///|
+#export_name("clientInstalledLocalStaticPlan")
+pub fn client_installed_local_static_plan(
+  lease : InstalledLocalSdkLease,
+  request : InstalledLocalCheckRequest,
+) -> Result[String, String] {
+  guard lease.connection.is_open() else { return Err("ClientConnectionDenied") }
+  guard installed_static_plan_limits(request) is Some(limits) else {
+    return Err("InvalidClientPlanRequest")
+  }
+  lease.original.check_installed_request(
+    request,
+    connection=Some(lease.connection),
+    plan_limits=Some(limits),
+  )
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsStaticPlan")
+pub fn client_installed_configured_https_static_plan(
+  original : InstalledLocalRuntime,
+  principal : String,
+  account : () -> Bytes?,
+  request : InstalledLocalCheckRequest,
+  site : NodeConfiguredHttpsSite,
+) -> Result[String, String] {
+  guard original.configured_https_scope is Some(_) else {
+    return Err("ClientConnectionDenied")
+  }
+  guard installed_static_plan_limits(request) is Some(limits) else {
+    return Err("InvalidClientPlanRequest")
+  }
+  original.check_installed_request(
+    request,
+    https=Some((principal, account())),
+    describe_site=site.physical_ports().map(ports => ports.describe),
+    plan_limits=Some(limits),
+  )
 }
 
 ///|
@@ -353,6 +460,7 @@ fn InstalledLocalRuntime::check_installed_request(
   connection~ : @host.ClientLocalConnectionLease? = None,
   https~ : (String, Bytes?)? = None,
   describe_site~ : ((String) -> @installed_host.NativeLocalSiteProfile?)? = None,
+  plan_limits~ : (Int32, Int32, Int32)? = None,
 ) -> Result[String, String] {
   guard original.journal is Some(journal) && original.runtime is Some(runtime) else {
     return Err("ClientConnectionDenied")
@@ -360,8 +468,22 @@ fn InstalledLocalRuntime::check_installed_request(
   guard original.static_check is None && original.submission is None else {
     return Err("ClientDispatchCleanupPending")
   }
-  guard installed_local_check_input(request) is Some(input) else {
-    return Err("InvalidCheckRequest")
+  let planning = plan_limits is Some(_)
+  guard installed_local_check_input(request, planning~) is Some(input) else {
+    return Err(
+      if planning {
+        "InvalidClientPlanRequest"
+      } else {
+        "InvalidCheckRequest"
+      },
+    )
+  }
+  let unavailable = () => {
+    if planning {
+      Err("ClientConnectionDenied")
+    } else {
+      client_installed_check_unavailable(original)
+    }
   }
   let result = journal.with_original_read(_ => {
     let https_subject = if https is Some((principal, account)) {
@@ -369,7 +491,7 @@ fn InstalledLocalRuntime::check_installed_request(
           principal, account,
         )
         is Ok(selected) else {
-        return client_installed_check_unavailable(original)
+        return unavailable()
       }
       Some(selected)
     } else {
@@ -388,7 +510,7 @@ fn InstalledLocalRuntime::check_installed_request(
     let (scope, https_visibility) = match https_subject {
       Some((caller, caller_connection, scope, visible)) => {
         guard caller == principal && caller_connection == subject_connection else {
-          return client_installed_check_unavailable(original)
+          return unavailable()
         }
         (scope, Some(visible))
       }
@@ -434,7 +556,13 @@ fn InstalledLocalRuntime::check_installed_request(
     file_retained = true
     original.static_check = Some(check)
     let report = check.run(
-      original, input, scope, environment, publication, publication_wire,
+      original,
+      input,
+      scope,
+      environment,
+      publication,
+      publication_wire,
+      plan_limits~,
     )
     let cleanup = original.return_static_check(check)
     let returned = journal.resume_original_read_after_preparation()

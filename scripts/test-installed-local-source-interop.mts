@@ -82,7 +82,9 @@ const client = await connect({mode: 'local', durability: 'durable', installation
   }}}});
 let expectedPhysicalStarts = [];
 try {
-  if (action === 'check-file-alias') {
+  if (action === 'plan-values') {
+    console.log(JSON.stringify(await client.plan('SELECT 42 AS answer', {format: 'sql'})));
+  } else if (action === 'check-file-alias') {
     const sql = await readFile(input, 'utf8');
     console.log(JSON.stringify(await client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql'})));
   } else if (action === 'submit' || action === 'refuse' || action === 'fail-acquisition') {
@@ -607,6 +609,11 @@ try {
       try {
         assert.throws(() => discovered.newSubmission({nonce: 'without-account'}),
           {code: 'SubmissionEpochUnavailable'});
+        const plan = await discovered.plan('SELECT 42 AS answer', {format: 'sql'});
+        assert.equal(plan.version, 'actql-plan-view/0.1');
+        assert.equal(plan.provider_io, 0);
+        assert.match(plan.compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
+        console.log(JSON.stringify(plan));
       } finally {
         await discovered.close();
       }
@@ -719,7 +726,10 @@ async function checkHttpsSourceReplay() {
   const remote = (phase: string) => child(['--input-type=module', '-e', remoteOperation,
     root, sourceDirectory, phase, program, JSON.stringify(names)], consumer, env, 'https-' + phase);
   remote('wide-body');
-  remote('narrow-body');
+  const remotePlan = remote('narrow-body');
+  const localPlan = child(['--input-type=module', '-e', sdkOperation, root, 'plan-values', program],
+    consumer, env, 'sdk-plan-values');
+  assert.deepEqual(JSON.parse(remotePlan.stdout), JSON.parse(localPlan.stdout));
   const submitted = remote('submit');
   const {ref}: {ref: RunReference} = JSON.parse(submitted.stdout);
   const original = await stat(journal);

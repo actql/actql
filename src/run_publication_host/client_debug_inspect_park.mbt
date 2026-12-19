@@ -13,7 +13,16 @@ pub fn client_inspect_limits_valid(
   nodes : Double,
   depth : Double,
 ) -> Bool {
-  client_inspect_within(bytes, 1024.0, 65536.0) &&
+  bytes >= 1024.0 && client_static_plan_limits_valid(bytes, nodes, depth)
+}
+
+///|
+pub fn client_static_plan_limits_valid(
+  bytes : Double,
+  nodes : Double,
+  depth : Double,
+) -> Bool {
+  client_inspect_within(bytes, 1.0, 65536.0) &&
   client_inspect_within(nodes, 1.0, 10000.0) &&
   client_inspect_within(depth, 1.0, 64.0)
 }

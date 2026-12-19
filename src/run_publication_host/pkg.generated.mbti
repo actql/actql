@@ -2383,6 +2383,8 @@ pub fn client_standard_values_sequence_limits() -> @lowering_relation.SequenceLi
 
 pub fn client_static_effect_explanation_logical_map(ClientStaticEffectExplanationOriginal, PreparedClientEffectComputation, ClientEffectCompilation) -> @run_publication.RunEvidenceValue?
 
+pub fn client_static_plan_limits_valid(Double, Double, Double) -> Bool
+
 pub fn client_static_plan_measurement_writers_extent() -> @decode_shape.CollectionConstructionExtent?
 
 pub fn client_static_source_pushdown(Int32, ArrayView[@check_environment.SourcePushdownStepDecision]) -> ClientStaticSourcePushdown
