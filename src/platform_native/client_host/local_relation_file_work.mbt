@@ -190,12 +190,13 @@ pub fn NativeLocalHostConnection::open_original_relation_file_source_work(
   quantum : Int32,
   max_rounds : Int32,
 ) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] {
+  guard entry.file_input is Some((selection, source_limits)) else {
+    return entry.unavailable
+  }
   let ledger = match entry.take_entered_ledger(self, operation) {
     Some(value) => value
     None => return entry.unavailable
   }
-  let selection = entry.selection
-  let source_limits = entry.limits
   let access = entry.access.unwrap()
   let original = entry.original
   // The nominal once-only take above established this same live payload.

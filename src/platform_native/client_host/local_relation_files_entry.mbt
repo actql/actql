@@ -113,7 +113,6 @@ pub fn NativeLocalHostConnection::prepare_original_managed_relation_files_work_e
   // the callback may mutate the caller's vector, including its cardinality.
   // No subsequent constructor/quote/retention reads that mutable vector.
   let sources = snapshot_managed_relation_file_sources(inputs)
-  let first = sources[0]
   let acquired = match
     original.host.prepare_domain_nonmodel_prepared_work_entry(
       original.pair,
@@ -158,11 +157,7 @@ pub fn NativeLocalHostConnection::prepare_original_managed_relation_files_work_e
     arena,
     payload: Some((prepared, compiled, definition)),
     capacity,
-    // Legacy single-entry metadata only; this purpose never uses these fields
-    // for reading, quoting, evidence or publication. The complete ordered
-    // snapshot above is the sole managed-prefix input inventory.
-    selection: first.selection,
-    limits: first.limits,
+    file_input: None,
     unavailable: Err(relation_file_work_failure(Configuration)),
     unavailable_current: Err(OriginalRunNotCurrent),
     unavailable_export: Err(OriginalRunNotCurrent),
