@@ -45,24 +45,23 @@ pub fn open_retained_task_dag(
   ledger : @resources.Ledger,
   canonical_wire_bytes~ : Int32,
 ) -> Result[CapturedDAG, RunIssue] {
-  open_retained_task_inputs_dag(value, [output], ledger, canonical_wire_bytes~)
+  open_retained_task_inputs_dag(
+    value,
+    [(output, Some(canonical_wire_bytes))],
+    ledger,
+  )
 }
 
 ///|
-/// The original receiver owns each admitted producer's retained output.
-/// Each physical producer is supplied once, even if multiple checked input
-/// ports borrow it. The DAG opener verifies the owner and port of every output.
+/// The original receiver owns each admitted producer's retained output and
+/// its optional measured wire bytes. A producer is supplied once in checked
+/// projection order, even if multiple input ports borrow that same output.
 pub fn open_retained_task_inputs_dag(
   value : RetainedTaskProjection,
-  outputs : Array[@execution.CompletedOutput],
+  outputs : Array[(@execution.CompletedOutput, Int32?)],
   ledger : @resources.Ledger,
-  canonical_wire_bytes? : Int32,
 ) -> Result[CapturedDAG, RunIssue] {
-  if outputs.length() != graph_captured_prefix(value.graph) ||
-    (
-      canonical_wire_bytes is Some(bytes) &&
-      (bytes < 0 || outputs.length() != 1)
-    ) {
+  if outputs.length() != graph_captured_prefix(value.graph) {
     return Err(ForeignCapture)
   }
   open_checked_dag(
@@ -70,8 +69,7 @@ pub fn open_retained_task_inputs_dag(
     [],
     ledger,
     [],
-    completed=Array::makei(outputs.length(), index => (index, outputs[index])),
-    root_wire_bytes=canonical_wire_bytes,
+    completed=outputs.mapi((index, input) => (index, input.0, input.1)),
   )
 }
 

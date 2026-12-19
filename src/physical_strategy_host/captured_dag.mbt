@@ -6,7 +6,7 @@ struct CapturedDAG {
   offer_owner : StrategyOfferOwner
   original_sources : Array[@query.CapturedInputSource?]
   sources : Array[@query.CapturedInputSource?]
-  imported_root_statistics : CapturedExecutionRootStatistics?
+  imported_input_statistics : Array[CapturedExecutionRootStatistics?]
   ledger : @resources.Ledger
   outputs : Array[CommittedTaskOutput?]
   done : Array[Bool]
@@ -763,8 +763,7 @@ fn open_checked_dag(
   captures : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
   supplied : Array[@execution.CapturedRows],
-  completed~ : Array[(Int32, @execution.CompletedOutput)] = [],
-  root_wire_bytes~ : Int32? = None,
+  completed~ : Array[(Int32, @execution.CompletedOutput, Int32?)] = [],
   supplied_reads~ : Array[(Int32, Int32, @execution.SuppliedRelationRead)] = [],
   retained_model~ : (Int32, Int32, @execution.CompletedOutput)? = None,
   retained_models~ : Array[(Int32, Int32, @execution.CompletedOutput)] = [],
@@ -792,7 +791,12 @@ fn open_checked_dag(
     sources[task] = Some(captured)
   }
   let outputs : Array[CommittedTaskOutput?] = Array::make(count, None)
-  for (task, output) in completed {
+  let imported_input_statistics : Array[CapturedExecutionRootStatistics?] = if completed.is_empty() {
+    []
+  } else {
+    Array::make(first_task, None)
+  }
+  for (task, output, measured_bytes) in completed {
     if task < 0 ||
       task >= graph.captured_prefix_value() ||
       sources[task] is Some(_) ||
@@ -808,20 +812,16 @@ fn open_checked_dag(
       ) else {
       return Err(ForeignCapture)
     }
-    outputs[task] = Some(Materialized(output))
-  }
-  let imported_root_statistics = match root_wire_bytes {
-    None => None
-    Some(canonical_wire_bytes) => {
-      guard canonical_wire_bytes >= 0 &&
-        outputs[0] is Some(Materialized(output)) else {
+    if measured_bytes is Some(bytes) {
+      if bytes < 0 {
         return Err(ForeignCapture)
       }
-      Some({
+      imported_input_statistics[task] = Some({
         rows: @execution.completed_row_count(output),
-        canonical_wire_bytes,
+        canonical_wire_bytes: bytes,
       })
     }
+    outputs[task] = Some(Materialized(output))
   }
   let input_counts = Array::makei(count, task => {
     graph.input_counts_at(task).unwrap()
@@ -1216,7 +1216,7 @@ fn open_checked_dag(
     graph,
     offer_owner: { graph, },
     original_sources: sources.copy(),
-    imported_root_statistics,
+    imported_input_statistics,
     sources: Array::makei(count, task => {
       sources[task].map(captured => {
         restrict_capture_to_task(captured, lifetimes[task])
@@ -1624,7 +1624,8 @@ pub fn captured_execution_input_statistics(
   if run.stopped || task < 0 || task >= captured_compute_first_task(run) {
     return None
   }
-  if task == 0 && run.imported_root_statistics is Some(statistics) {
+  if run.imported_input_statistics.get(task).bind(value => value)
+    is Some(statistics) {
     guard materialized_task_output(run, task) is Some(output) &&
       @execution.completed_output_available(output) else {
       return None

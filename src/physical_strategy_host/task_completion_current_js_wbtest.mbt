@@ -528,6 +528,102 @@ test "Debug task commit preserves the first identical settlement reentered by th
 }
 
 ///|
+fn task_completion_join_dependency_program(
+  second_rows~ : String = "[{\"n\":2}]",
+) -> String {
+  let original =
+    #|{"version":"actql/0.1","id":"boundary.join-dependencies","stages":[{"id":"first","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"out"}],"results":{"rows":{"from":"out","fields":["n"]}}},{"id":"second","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":__SECOND_ROWS__},"as":"out"}],"results":{"rows":{"from":"out","fields":["n"]}}},{"id":"joined","inputs":{"a":{"result":{"stage":"first","result":"rows"}},"b":{"result":{"stage":"second","result":"rows"}}},"steps":[{"from":"a","join":{"kind":"inner","with":"b","on":[{"left":"n","right":"n"}],"select":{"n":"left.n"},"max_output_rows":1},"as":"out"}],"results":{"rows":{"from":"out","fields":["n"]}}},{"id":"other","inputs":{"a":{"result":{"stage":"first","result":"rows"}}},"steps":[{"from":"a","select":["n"],"as":"out"}],"results":{"rows":{"from":"out","fields":["n"]}}}],"results":{"joined":{"from":{"stage":"joined","result":"rows"}},"other":{"from":{"stage":"other","result":"rows"}}}}
+  original.replace(old="__SECOND_ROWS__", new=second_rows)
+}
+
+///|
+test "retained JOIN observes each original producer's measured input bytes" {
+  let load = task_completion_fixture_require(task_completion_fixture_url())
+  let program = task_completion_join_dependency_program(
+    second_rows="[{\"n\":2},{\"n\":12345}]",
+  )
+  let graph = task_completion_fixture_graph(program~, stages=4)
+  let target = @pipeline.Step(0)
+  let left = task_completion_fixture_output(load, graph)
+  let right = @execution.completed_output(
+    task_completion_fixture_sequence(load, graph, 1, [], [target]),
+    target,
+  ).unwrap()
+  let receiving = @resources.create_ledger({
+    planning_work: 10000,
+    attempts: 4,
+    holdings: 4,
+    transfer_bytes: 4096L,
+    retained_bytes: 262144L,
+    execution_bytes: 262144L,
+  }).unwrap()
+  let projection = prepare_retained_task_projection(graph, 2).unwrap()
+  let wire_bytes = fn(output : @execution.CompletedOutput) {
+    let mut bytes = 0
+    for row in 0..<@execution.completed_row_count(output) {
+      let wire = @execution.completed_output_row_wire(
+        output, row, 4096, 128, 12,
+      ).unwrap()
+      bytes += @utf8.encode(wire).length()
+    }
+    bytes
+  }
+  let sizes = [wire_bytes(left), wire_bytes(right)]
+  assert_eq(@execution.completed_row_count(left), 1)
+  assert_eq(@execution.completed_row_count(right), 2)
+  assert_true(sizes[0] < sizes[1])
+  assert_true(
+    open_retained_task_inputs_dag(
+      projection,
+      [(right, Some(sizes[1])), (left, Some(sizes[0]))],
+      receiving,
+    )
+    is Err(ForeignCapture),
+  )
+  assert_true(
+    open_retained_task_inputs_dag(
+      projection,
+      [(left, Some(sizes[0])), (right, Some(-1))],
+      receiving,
+    )
+    is Err(ForeignCapture),
+  )
+  let run = open_retained_task_inputs_dag(
+    projection,
+    [(left, Some(sizes[0])), (right, Some(sizes[1]))],
+    receiving,
+  ).unwrap()
+  assert_eq(next_captured_task(run), Some(2))
+  for task in 0..<2 {
+    let measured = captured_execution_input_statistics(run, task).unwrap()
+    assert_eq(
+      (measured.rows, measured.canonical_wire_bytes),
+      (task + 1, sizes[task]),
+    )
+    assert_eq(
+      graph_task_original_index(captured_dag_graph(run), task),
+      Some(task),
+    )
+  }
+  assert_true(captured_execution_input_statistics(run, 2) is None)
+  let different_observation = open_retained_task_inputs_dag(
+    projection,
+    [(left, None), (right, Some(sizes[1]))],
+    receiving,
+  ).unwrap()
+  assert_true(
+    captured_execution_input_statistics(different_observation, 0) is None,
+  )
+  assert_eq(
+    captured_execution_input_statistics(different_observation, 1).unwrap().canonical_wire_bytes,
+    sizes[1],
+  )
+  assert_eq(@resources.ledger_usage(receiving).attempts, 0)
+  stop_captured_dag(run)
+  assert_true(captured_execution_input_statistics(run, 1) is None)
+}
+
+///|
 test "paused dependency rejects the different raw Input of its computed producer" {
   let producer_stages =
     #|{"version":"actql/0.1","id":"boundary.original-dependency","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":0},{"n":2}]},"as":"data"}],"results":{"rows":{"from":"data","fields":["n"]}}},{"id":"mixed","inputs":{"source":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"source","take":{"count":1,"offset":1},"as":"subset"}],"results":{"raw":{"from":"source","fields":["n"]},"computed":{"from":"subset","fields":["n"]}}}
@@ -601,9 +697,10 @@ test "paused dependency rejects the different raw Input of its computed producer
   // A separately checked graph has two independent producers for Join and
   // another unfinished consumer of the earlier output. Both sources have the
   // same type and value; their own commits still have different coordinates.
-  let joined =
-    #|{"version":"actql/0.1","id":"boundary.join-dependencies","stages":[{"id":"first","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"out"}],"results":{"rows":{"from":"out","fields":["n"]}}},{"id":"second","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"out"}],"results":{"rows":{"from":"out","fields":["n"]}}},{"id":"joined","inputs":{"a":{"result":{"stage":"first","result":"rows"}},"b":{"result":{"stage":"second","result":"rows"}}},"steps":[{"from":"a","join":{"kind":"inner","with":"b","on":[{"left":"n","right":"n"}],"select":{"n":"left.n"},"max_output_rows":1},"as":"out"}],"results":{"rows":{"from":"out","fields":["n"]}}},{"id":"other","inputs":{"a":{"result":{"stage":"first","result":"rows"}}},"steps":[{"from":"a","select":["n"],"as":"out"}],"results":{"rows":{"from":"out","fields":["n"]}}}],"results":{"joined":{"from":{"stage":"joined","result":"rows"}},"other":{"from":{"stage":"other","result":"rows"}}}}
-  let graph = task_completion_fixture_graph(program=joined, stages=4)
+  let graph = task_completion_fixture_graph(
+    program=task_completion_join_dependency_program(),
+    stages=4,
+  )
   let original = task_completion_fixture_original(load, graph, 262144L, () => ())
   let admission = @resources.prepare_node_managed_run_admission(original, graph).unwrap()
   let ledger = @resources.start_node_managed_run_admission(admission).unwrap()
