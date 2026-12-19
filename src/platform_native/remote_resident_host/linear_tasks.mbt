@@ -68,24 +68,20 @@ fn resident_prepared_task_index(
   prepared : @host.PreparedClientProgram,
   task_key : String,
 ) -> Int32? {
-  let graph = @host.prepared_client_graph(prepared)
-  for task in 0..<@strategy.graph_task_count(graph) {
-    guard @host.issue_prepared_client_task_fragment(
-        prepared,
-        task,
-        @host.client_standard_values_sequence_limits(),
-        1000000,
-        100000,
-        100,
-      )
-      is Ok(fragment) else {
-      return None
-    }
-    if @host.client_task_fragment_node_id(fragment) == task_key {
-      return Some(task)
-    }
+  guard @host.prepared_client_task_index_for_node(prepared, task_key)
+    is Some(task) &&
+    @host.issue_prepared_client_task_fragment(
+      prepared,
+      task,
+      @host.client_standard_values_sequence_limits(),
+      1000000,
+      100000,
+      100,
+    )
+    is Ok(_) else {
+    return None
   }
-  None
+  Some(task)
 }
 
 ///|
@@ -113,12 +109,11 @@ fn resident_checked_task_index(
       materials.admission,
       materials.run_definition,
     )
-    is Ok(_) else {
+    is Ok(bound) else {
     return None
   }
   let (definition, task_key) = @remote.dispatch_request_task_scope(request)
-  if definition !=
-    @publication.publication_contract_identity(materials.run_definition) {
+  if definition != bound.run_definition_cid {
     return None
   }
   resident_prepared_task_index(materials.prepared, task_key)

@@ -9,6 +9,10 @@ test "retained projection preserves original consumer producer and control coord
   )
   let graph = @host.prepared_client_graph(prepared)
   assert_eq(@strategy.graph_task_count(graph), 3)
+  assert_eq(resident_prepared_task_index(prepared, "task_2"), Some(2))
+  for foreign in ["task_3", "task_-1", "task_02", "result_2"] {
+    assert_eq(resident_prepared_task_index(prepared, foreign), None)
+  }
   let projection = @strategy.prepare_retained_task_projection(graph, 2).unwrap()
   assert_eq(@strategy.retained_task_projection_producer(projection), 1)
   assert_eq(@strategy.retained_task_projection_consumer(projection), 2)

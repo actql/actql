@@ -3899,6 +3899,8 @@ pub fn prepared_client_serialization_policy_construction(PreparedClientProgram, 
 
 pub fn prepared_client_source_evidence_facts(PreparedClientProgram, Int32, Int32) -> @query_planning.QuerySourceEvidenceFacts?
 
+pub fn prepared_client_task_index_for_node(PreparedClientProgram, String) -> Int32?
+
 pub fn prepared_client_terminal_infer_step(PreparedClientProgram) -> Int32?
 
 pub fn prepared_client_uses_graph_carrier(PreparedClientProgram) -> Bool

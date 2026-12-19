@@ -63,6 +63,24 @@ fn client_compilation_task_node_id(task : Int32) -> String {
 }
 
 ///|
+/// Locate a task in the original checked graph by its compiled node name.
+/// Callers still admit the selected task's fragment and physical inputs.
+pub fn prepared_client_task_index_for_node(
+  prepared : PreparedClientProgram,
+  node : String,
+) -> Int32? {
+  guard node.strip_prefix("task_") is Some(index) else { return None }
+  let task = @string.parse_int(index.to_owned()) catch { _ => return None }
+  if task >= 0 &&
+    task < @strategy.graph_task_count(prepared_client_graph(prepared)) &&
+    client_compilation_task_node_id(task) == node {
+    Some(task)
+  } else {
+    None
+  }
+}
+
+///|
 fn client_compilation_result_node_id(result : Int32) -> String {
   "result_" + result.to_string()
 }
