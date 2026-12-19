@@ -1247,7 +1247,7 @@ fn LocalCommandPreparationOriginal::read_command(
           ) {
           Ok(_) => {
             observation.private_results_recovered = true
-            capture.recover_unselected_expired_effect_reviews_in_original_read(
+            capture.recover_unselected_expired_reviews_in_original_read(
               store,
               namespace_id,
               @env.now().reinterpret_as_int64(),

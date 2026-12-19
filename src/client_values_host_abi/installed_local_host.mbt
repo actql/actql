@@ -592,12 +592,14 @@ pub fn client_installed_local_connect(
   let original = lease.original
   guard lease.connection.is_open() &&
     original.journal is Some(journal) &&
-    original.runtime is Some(runtime) else {
+    original.runtime is Some(runtime) &&
+    original.saved_read is None else {
     return Err(Adoption(Closed))
   }
   let connected = journal.with_original_read(_ => {
     journal
     .bind_adopted_sdk_run_policy_in_original_read()
+    .map_err(issue => Adoption(issue))
     .bind(policy => {
       journal
       .bind_adopted_sdk_runtime_in_original_read(
@@ -605,6 +607,7 @@ pub fn client_installed_local_connect(
         policy,
         capacity_policy=original.capacity_policy,
       )
+      .map_err(issue => Adoption(issue))
       .bind(_ => {
         let (principal, connection) = policy.subjects()
         journal
@@ -616,10 +619,22 @@ pub fn client_installed_local_connect(
             original.installed_profile(false, scope, workspace, epoch)
           })
         })
+        .map_err(issue => Adoption(issue))
+        .bind(profile => {
+          original
+          .recover_installed_model_reviews_in_original_read(
+            journal, runtime, policy, now,
+          )
+          .map(_ => profile)
+        })
       })
     })
   })
-  connected.bind(value => value).map_err(issue => Adoption(issue))
+  let reply = connected.map_err(issue => Adoption(issue)).bind(value => value)
+  match original.saved_read {
+    Some(read) => original.return_saved_read(read, reply)
+    None => reply
+  }
 }
 
 ///|

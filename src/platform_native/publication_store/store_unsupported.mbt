@@ -987,6 +987,18 @@ pub fn Store::retire_expired_model_review_in_journal_write(
 }
 
 ///|
+pub fn Store::retire_answered_model_review_in_journal_write(
+  _self : Store,
+  _write : @sqlite.NativeStoreWrite,
+  _artifact : @checkpoint.SealedCheckpoint,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (Int64) -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::stage_model_captured_input_in_journal_write(
   _self : Store,
   _write : @sqlite.NativeStoreWrite,

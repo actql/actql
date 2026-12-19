@@ -5,17 +5,39 @@ const NATIVE_EXPIRED_REVIEW_CURSOR : String = "native_expired_review_cursor"
 const NATIVE_EXPIRED_REVIEW_PAGE_SIZE : Int32 = 16
 
 ///|
+/// Detect outstanding Model Review holdings without opening the result Store.
+pub fn NativeLocalJournalCapture::has_model_review_holdings_in_original_read(
+  self : Self,
+) -> Result[Bool, NativeLocalAdoptionIssue] {
+  self.with_original_journal_queries((_, queries) => {
+    match
+      (queries.access().observe_scan_body_extent)("effect_review_custody", "") {
+      Ok(_) => Ok(true)
+      Err(@sqlite.NotFound) => Ok(false)
+      Err(issue) => Err(Journal(Physical(issue)))
+    }
+  })
+}
+
+///|
 /// Continue a bounded maintenance pass while the existing private Result
 /// recovery still owns the original Store and Journal.
-pub fn NativeLocalJournalCapture::recover_unselected_expired_effect_reviews_in_original_read(
+pub fn NativeLocalJournalCapture::recover_unselected_expired_reviews_in_original_read(
   self : Self,
   store : @publication_store.Store,
   namespace_id : String,
   now_ms : Int64,
+  model_policy~ : NativeLocalRunPolicyBinding? = None,
 ) -> Unit {
   guard @values.epoch_milliseconds_timestamp(now_ms) is Some(now) &&
     self.retain_effect_journal_route_controls() is Ok(_) else {
     return
+  }
+  let model_policy = match model_policy {
+    Some(_) => model_policy
+    None if self.has_model_review_holdings_in_original_read() is Ok(true) =>
+      self.bind_adopted_sdk_run_policy_in_original_read().to_option()
+    None => None
   }
   let _ = self.with_borrowed_journal_in_original_read(
     () => Err(OriginalResourceScopePending),
@@ -52,12 +74,14 @@ pub fn NativeLocalJournalCapture::recover_unselected_expired_effect_reviews_in_o
         Err(@sqlite.NotFound) => (None, "")
         Err(issue) => return Err(Journal(Physical(issue)))
       }
-      let next = if has_reviews {
-        host.recover_expired_effect_review_page(
+      let next = if has_reviews || model_policy is Some(_) {
+        host.recover_expired_review_page(
           self,
           store,
           binding,
           authority,
+          namespace_id,
+          model_policy,
           now,
           after,
           operations,
@@ -78,12 +102,14 @@ pub fn NativeLocalJournalCapture::recover_unselected_expired_effect_reviews_in_o
 }
 
 ///|
-fn NativeLocalHostConnection::recover_expired_effect_review_page(
+fn NativeLocalHostConnection::recover_expired_review_page(
   self : Self,
   capture : NativeLocalJournalCapture,
   store : @publication_store.Store,
   binding : String,
   authority : String,
+  namespace_id : String,
+  model_policy : NativeLocalRunPolicyBinding?,
   now : String,
   after : String,
   operations : NativeClientJournalOperationAccess,
@@ -102,27 +128,46 @@ fn NativeLocalHostConnection::recover_expired_effect_review_page(
     cursor = key
     // The locator writer uses this existing ceiling. Observe the key first
     // so a damaged or oversized body cannot pin the page on its own row.
-    guard header.revision == 0L &&
-      header.body_bytes <= maximum &&
+    guard header.body_bytes <= maximum &&
       (reads.read_bounded)("client_checkpoint_id_index", key, maximum)
       is Ok(row) &&
-      row.revision == header.revision &&
+      row.revision == header.revision else {
+      continue
+    }
+    // A known refusal leaves that original intact. The same cursor advances
+    // for both checkpoint formats and a fenced Journal keeps its own duty.
+    if model_policy is Some(policy) &&
+      @host.decode_client_checkpoint_locator({
+        key,
+        body: row.body,
+        revision: row.revision,
+      })
+      is Ok(location) {
+      let _ = self.expire_answered_model_review(
+        capture,
+        store,
+        namespace_id,
+        binding,
+        policy,
+        location,
+        row.body,
+        now,
+        operations,
+        write,
+      )
+    } else if row.revision == 0L &&
       read_checkpoint_id_index(row.body)
       is Ok((request, checkpoint_id, checkpoint_cid)) &&
       checkpoint_id_index_key(
         @host.client_request_authority_scope_cid(request),
         checkpoint_id,
       ) ==
-      key else {
-      continue
+      key {
+      let _ = self.expire_original_effect_review(
+        capture, store, binding, authority, request, checkpoint_id, checkpoint_cid,
+        now, operations, write,
+      )
     }
-    // Each candidate uses its own existing Run/Checkpoint transaction. A
-    // known refusal leaves that original intact, and the page still advances.
-    // A fenced SQLite connection retains its original reconciliation duty.
-    let _ = self.expire_original_effect_review(
-      capture, store, binding, authority, request, checkpoint_id, checkpoint_cid,
-      now, operations, write,
-    )
     match self.journal.check_transaction_context(reads=Some(reads)) {
       Ok(_) => ()
       Err(issue) => return Err(issue)

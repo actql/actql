@@ -114,3 +114,42 @@ fn InstalledLocalStoreAccess::close(
     InstalledLocalSubmissionStop(issue) => Err(issue)
   }
 }
+
+///|
+fn InstalledLocalRuntime::recover_installed_model_reviews_in_original_read(
+  self : Self,
+  journal : @installed_host.NativeLocalJournalCapture,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  policy : @installed_host.NativeLocalRunPolicyBinding,
+  now : Double,
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  journal
+  .has_model_review_holdings_in_original_read()
+  .map_err(issue => Adoption(issue))
+  .bind(has_reviews => {
+    if !has_reviews {
+      return Ok(())
+    }
+    guard policy.sdk_publication_store() is Some(installation) else {
+      return Err(Adoption(CustodyLost))
+    }
+    let read : InstalledLocalSavedRead = {
+      connection: None,
+      publication_store: local_store_access(),
+      running: true,
+      terminal: None,
+    }
+    self.saved_read = Some(read)
+    read.publication_store
+    .open(runtime, journal, installation, self.root_primitives)
+    .map(store => {
+      journal.recover_unselected_expired_reviews_in_original_read(
+        store,
+        installation.namespace_id,
+        now.to_int64(),
+        model_policy=Some(policy),
+      )
+    })
+    .map_err(issue => Submission(issue))
+  })
+}
