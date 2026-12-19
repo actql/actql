@@ -702,7 +702,9 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         source.original,
         ports.retain,
       )
-      .map(value => (value, None))
+      .map(pair => {
+        (pair.0, pair.1.map(issue => (ports.refuse)(Publication(issue))))
+      })
       .map_err(issue => (ports.refuse)(Publication(issue)))
     }
     File(file) => {
@@ -735,7 +737,9 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         file.original.cancel_unclaimed_entry()
       }
       published
-      .map(value => (value, None))
+      .map(pair => {
+        (pair.0, pair.1.map(issue => (ports.refuse)(Publication(issue))))
+      })
       .map_err(issue => (ports.refuse)(Publication(issue)))
     }
   }

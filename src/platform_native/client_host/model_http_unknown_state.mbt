@@ -281,15 +281,8 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
             Ok(value) => value
             Err(_) => return Err(CustodyLost)
           }
-          guard run.revision >= 0L && run.revision <= 2147483647L else {
+          guard run.confirmed_work_stop_control() is Some(control) else {
             return Err(CustodyLost)
-          }
-          let control : @publication.RunControlFacts = {
-            revision: run.revision.to_int(),
-            cancellation_requested: run.cancellation_requested(),
-            physically_unstarted: false,
-            pre_dispatch_failure_confirmed: false,
-            physical_close_confirmed: true,
           }
           match
             journal.retain_run_state_locked(

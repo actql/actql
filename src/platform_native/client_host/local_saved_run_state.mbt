@@ -217,6 +217,20 @@ fn NativeClientRunJournal::retain_observed_run_state(
 }
 
 ///|
+fn NativeClientRunRecord::confirmed_work_stop_control(
+  self : Self,
+) -> @publication.RunControlFacts? {
+  guard self.revision >= 0L && self.revision <= 2147483647L else { return None }
+  Some({
+    revision: self.revision.to_int(),
+    cancellation_requested: self.cancellation_requested(),
+    physically_unstarted: false,
+    pre_dispatch_failure_confirmed: false,
+    physical_close_confirmed: true,
+  })
+}
+
+///|
 // Both successful publication and an authenticated unpublished observation
 // replace only the metadata of the same original Submission.
 fn NativeClientRunJournal::retain_run_state_locked(

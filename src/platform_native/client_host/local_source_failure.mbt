@@ -90,6 +90,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
           // A saved terminal can change the Submission without advancing
           // the Run's control revision, so both originals matter here.
           guard run.revision == start.observed_revision &&
+            run.confirmed_work_stop_control() is Some(control) &&
             original.run_state_original is None &&
             original.run_state_observation == Some((0L, None)) else {
             return Err(CustodyLost)
@@ -135,6 +136,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             None,
             current,
             operations~,
+            control=Some(control),
           )
         },
         reads~,

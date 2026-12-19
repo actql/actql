@@ -505,7 +505,7 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   drive : async (NativeAtomicValuesTerminal) -> NativeLocalSourcePublicationWork noraise,
 ) -> Result[
-  NativeClientSavedRunState,
+  (NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue?),
   NativeLocalValuesExecutionPublicationIssue,
 ] noraise {
   let terminal = publisher.atomic_values_terminal(reference)
@@ -524,24 +524,24 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
     }
   }
   retain(BusinessEntered(false))
-  if stopped_source is Some((start, managed)) &&
-    managed_return is Some(returned) {
-    if finish_stopped_source_execution(operation, managed, returned) {
-      // Keep the original acquisition refusal as the caller's outcome. A
-      // failed or unknown Journal acknowledgement never invents a terminal.
-      self.retain_original_work_failure_in_original_read(
-        start,
-        publisher,
-        reference,
-        run.compiled,
-        now(),
-      )
-      |> ignore
-    }
+  if saved is Err(issue) &&
+    stopped_source is Some((start, managed)) &&
+    managed_return is Some(returned) &&
+    finish_stopped_source_execution(operation, managed, returned) &&
+    self.retain_original_work_failure_in_original_read(
+      start,
+      publisher,
+      reference,
+      run.compiled,
+      now(),
+    )
+    is Ok(confirmed) {
+    return Ok((confirmed, Some(issue)))
   }
   match saved {
     Ok((pending, evidence_entries)) =>
-      self.finish_original_pure_publication(
+      self
+      .finish_original_pure_publication(
         publisher,
         reference,
         run.compiled,
@@ -550,11 +550,15 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
         evidence_entries,
         retain,
       )
+      .map(value => (value, None))
     Err(
       SourceSave(
         Prepare(CapturedPublication(Prepare(Output(_, SaveCancelled)))),
       ),
-    ) => self.finish_original_pure_cancelled(publisher, reference, run.compiled)
+    ) =>
+      self
+      .finish_original_pure_cancelled(publisher, reference, run.compiled)
+      .map(value => (value, None))
     Err(issue) => Err(issue)
   }
 }
@@ -596,7 +600,7 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
   original : NativeLocalResidentSourceRun,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
 ) -> Result[
-  NativeClientSavedRunState,
+  (NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue?),
   NativeLocalValuesExecutionPublicationIssue,
 ] noraise {
   let staged = match
@@ -679,7 +683,7 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
   ) -> Unit,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
 ) -> Result[
-  NativeClientSavedRunState,
+  (NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue?),
   NativeLocalValuesExecutionPublicationIssue,
 ] noraise {
   let (intent, occurrence) = match
