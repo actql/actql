@@ -25,6 +25,10 @@ pub(all) struct NativeFileEffectPreparedPublication {
 pub(all) suberror NativeFileEffectCompletionIssue {
   FileEffectSaveCancelled(NativeLocalPublisherBinding)
   FileEffectCommitFailed(@native_publication.NativeRunPublicationIssue)
+  FileEffectServiceFailed(NativeLocalSavedEffectPublicationIssue)
+  FileEffectOutputFailed(@native_publication.NativePublicationOutputIssue)
+  FileEffectGenerationUnavailable
+  FileEffectResultUnavailable
   FileEffectCleanupPending
   FileEffectObservationFailed
   FileEffectSettlementFailed(NativeLocalSavedEffectPublicationIssue)
@@ -109,6 +113,127 @@ pub fn NativeLocalEffectResumeOriginal::publish_completed_file_effect_in_origina
 }
 
 ///|
+/// Stage the original approved File Effect's Results in its checked Store.
+/// Keep the service and each generation on the caller's existing owner.
+pub fn NativeLocalEffectResumeOriginal::stage_file_effect_publication_in_original_read(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  original : NativeLocalSavedEffectApprovalOriginal,
+  saved : NativeFileEffectPublication,
+  evidence : @native_publication.NativeEffectfulPublicationEvidence,
+  max_payload_bytes : Int64,
+  now : String,
+  retain_service : (@native_publication.NativeRunPublicationService) -> Unit,
+) -> NativeFileEffectPreparedPublication raise NativeFileEffectCompletionIssue {
+  let store = publisher.store
+  let limits = original.wire_limits
+  let computation = original.computation
+  let intent : @native_publication.NativeRunPublicationIntent = {
+    namespace_id: publisher.namespace_id,
+    authority_scope_cid: @host.client_request_authority_scope_cid(self.request),
+    publication_policy_cid: publisher.policy_cid,
+    publication_target_cid: publisher.target_cid,
+    requested_at: now,
+  }
+  let occurrence : @native_publication.NativeRunPublicationOccurrence = {
+    attempt_id: publisher
+    .sample_original_generation_cid()
+    .unwrap_or_else(() => raise FileEffectGenerationUnavailable),
+    fence_cid: publisher
+    .sample_original_generation_cid()
+    .unwrap_or_else(() => raise FileEffectGenerationUnavailable),
+    external_idempotency_key: None,
+    started_at: now,
+    committed_at: now,
+  }
+  let service = match
+    self.install_saved_publication_service_in_original_read(
+      publisher,
+      store,
+      publisher.namespace_id,
+    ) {
+    Ok(value) => value
+    Err(issue) => raise FileEffectServiceFailed(issue)
+  }
+  retain_service(service)
+  let count = @publication.retained_effectful_computation_result_count(
+    computation,
+  )
+  let material_generations = []
+  for _ in 0..<count {
+    material_generations.push(
+      publisher
+      .sample_original_generation_cid()
+      .unwrap_or_else(() => raise FileEffectGenerationUnavailable),
+    )
+  }
+  let preparation = match
+    @native_publication.prepare_effectful_run_publication_native(
+      service, evidence, intent, occurrence, material_generations,
+    ) {
+    Ok(value) => value
+    Err(issue) => raise FileEffectCommitFailed(issue)
+  }
+  for index in 0..<count {
+    let snapshot = @publication.retained_effectful_computation_result_at(
+      computation, index,
+    ).unwrap_or_else(() => raise FileEffectResultUnavailable)
+    let generation = material_generations[index]
+    // Retain the original occurrence BEFORE the helper can acquire a writer.
+    // Only its successful payload or an explicit cleanup failure is reclaimed.
+    saved.failed_generation = Some(generation)
+    let result = match
+      @native_publication.persist_effectful_result_snapshot_native(
+        store,
+        snapshot,
+        {
+          run_definition: original.materials.run_definition,
+          invocation: evidence.invocation,
+          retention: evidence.retentions[index],
+          publication_attempt: preparation.publication_attempt(),
+          store_authority_cid: publisher.target_cid,
+          material_generation_cid: generation,
+          max_payload_bytes,
+        },
+        evidence.orderings[index],
+        original.schema_wires[index],
+        original.codec_cids[index],
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+        save_service=Some(service),
+        schema_original=Some(
+          original
+          .result_schema_original(index)
+          .unwrap_or_else(() => raise FileEffectResultUnavailable),
+        ),
+      ) {
+      Ok(value) => value
+      Err(SaveCancelled) => {
+        saved.failed_generation = None
+        raise FileEffectSaveCancelled(publisher)
+      }
+      Err(issue) => {
+        saved.output_failure = Some(issue)
+        raise FileEffectOutputFailed(issue)
+      }
+    }
+    saved.generations.push(generation)
+    saved.failed_generation = None
+    saved.bindings.push(result.binding)
+    saved.schemas.push(result.binding_schema_wire)
+  }
+  let pending = match
+    @native_publication.prepare_retained_effectful_run_publication_native(
+      service, evidence, intent, occurrence, preparation,
+    ) {
+    Ok(value) => value
+    Err(issue) => raise FileEffectCommitFailed(issue)
+  }
+  { publisher, pending, limits, }
+}
+
+///|
 fn NativeFileEffectPublication::commit_publication(
   self : Self,
   prepared : NativeFileEffectPreparedPublication,
@@ -140,6 +265,77 @@ fn NativeFileEffectPublication::commit_publication(
     }
     Err(issue) => raise FileEffectCommitFailed(issue)
   }
+}
+
+///|
+pub(all) enum NativeFileEffectPublicationCleanupIssue {
+  Pending
+  Store(@publication_store.NativePublicationStoreIssue)
+}
+
+///|
+/// Return the private publication through the existing Store and generation
+/// holders. Committed payloads remain on their original public index.
+pub fn NativeFileEffectPublication::close(
+  saved : Self,
+  store : @publication_store.Store,
+) -> Result[Unit, NativeFileEffectPublicationCleanupIssue] {
+  // A lost pending original cannot be reconstructed from an error flag.
+  // With the SAME pending original, its existing cancel first reconciles the
+  // actual Store index/attempt, then reclaims ONLY proven uncommitted payloads.
+  // Committed/Unknown outcomes remain held and never authorize a resend.
+  if saved.commit_attempted && saved.committed is None && saved.pending is None {
+    return Err(Pending)
+  }
+  if saved.committed is None {
+    if saved.output_failure is Some(Store(_)) &&
+      saved.failed_generation is Some(_) {
+      // begin_payload did not supply a writer/cancellation acknowledgment.
+      // The original Store's pending constructor/recovery remains required;
+      // absence or a thrown reply cannot clear its generation/custody here.
+      return Err(Pending)
+    }
+    if saved.pending is Some(pending) {
+      match pending.cancel() {
+        Ok(true) => ()
+        Ok(false) => return Err(Pending)
+        Err(issue) => {
+          saved.retained_cleanup_failure = Some(issue)
+          return Err(Pending)
+        }
+      }
+    } else {
+      if saved.output_failure
+        is Some(
+          SnapshotCleanup(_, _)
+          | OutputCleanup(_, _)
+          | StoreCleanup(_, _)
+          | BindingCleanup(_, _)
+          | SaveCancellationCleanup(_, _),
+        ) &&
+        saved.failed_generation is Some(generation) {
+        match store.reclaim_payload(generation) {
+          Ok(_) => saved.failed_generation = None
+          Err(issue) => return Err(Store(issue))
+        }
+      }
+      for generation in saved.generations {
+        match store.reclaim_payload(generation) {
+          Ok(_) => ()
+          Err(issue) => return Err(Store(issue))
+        }
+      }
+    }
+  }
+  saved.pending = None
+  saved.generations.clear()
+  saved.bindings.clear()
+  saved.schemas.clear()
+  saved.members.clear()
+  saved.failed_generation = None
+  saved.output_failure = None
+  saved.retained_cleanup_failure = None
+  Ok(())
 }
 
 ///|

@@ -1,15 +1,4 @@
 ///|
-priv struct LocalNativeSavedEffectRowTerminal {
-  member_index : Int32
-  ordinal : Int32
-  locator : @effect.LogicalItemLocator
-  key : @effect.EffectDispatchKey
-  basis : @effect.EffectLedgerBasis
-  head : @effect.EffectLedgerEntry
-  receipt : @publication.PublicationContract
-}
-
-///|
 // Caller custody on the SAME command. Arena/Resource/FS/Journal remain the
 // owners of their respective acknowledgements; this record issues none.
 priv struct LocalNativeSavedEffectFileWork {
@@ -26,7 +15,7 @@ priv struct LocalNativeSavedEffectFileWork {
       @row_file.NativeRelationFileReplacementAck,
     ),
   ]
-  receipts : Array[LocalNativeSavedEffectRowTerminal]
+  receipts : Array[@local_host.NativeFileEffectRowTerminal]
   mut received : Int64
   mut submitted : Int64
   mut response_pending : Bool

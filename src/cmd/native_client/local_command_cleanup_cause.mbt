@@ -110,6 +110,7 @@ fn command_preparation_cleanup_cause(
       }
     CommandSavedEffectCompletion(cause) =>
       match cause {
+        Order => "SavedEffectReceiptOrder"
         Member(issue) =>
           match issue {
             ActivePhysicalOwner(_) => "SavedEffectMemberPhysicalOwner"

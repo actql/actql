@@ -224,15 +224,7 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
   observed_at : String,
 ) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue] {
   let limits = original.wire_limits
-  let set = match
-    @publication.issue_effect_set_apply_receipt_from_members(
-      original.preview,
-      members,
-      Array::make(members.length(), false),
-      limits.max_wire_bytes,
-      limits.max_nodes,
-      limits.max_depth,
-    ) {
+  let set = match original.issue_applied_file_effect_set(members) {
     Ok(value) => value
     Err(_) => return Err(Construction)
   }
@@ -333,25 +325,10 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
     return Err(Construction)
   }
   let final_evidence = match
-    @publication.admit_retained_effectful_final_run_evidence(
-      definition,
-      original.invocation,
-      original.definitions,
-      original.artifacts,
-      original.derivations,
-      original.orderings,
-      original.retentions,
-      original.manifest,
-      original.receipt,
-      original.captured,
-      original.preview,
+    original.admit_file_effect_final(
       @publication.publication_contract_json(set),
       members.map(@publication.publication_contract_json),
-      @publication.publication_contract_json(receipt),
-      limits.max_wire_bytes,
-      limits.max_nodes,
-      limits.max_depth,
-      computation=Some(original.computation),
+      receipt,
     ) {
     Ok(value) => value
     Err(issue) =>
