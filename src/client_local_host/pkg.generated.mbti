@@ -34,6 +34,8 @@ import {
   "actql/actql/query_planning",
   "actql/actql/query_program",
   "actql/actql/query_syntax",
+  "actql/actql/remote_site_completion",
+  "actql/actql/remote_site_protocol",
   "actql/actql/run_publication",
   "actql/actql/run_publication_host",
   "actql/actql/source_frontend",
@@ -278,6 +280,8 @@ pub fn borrow_installed_effect_dispatch_preparation(ClientInstalledManagedRun, C
 pub fn borrow_installed_effect_operation(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, Int32, Bool, Int32, Int32, String) -> Result[ClientInstalledEffectOperationBorrow, ClientInstalledManagedRunIssue]
 
 pub fn borrow_installed_managed_dispatch_preparation(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Result[@physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientProgram]?, ClientInstalledManagedRunIssue]
+
+pub fn borrow_installed_next_acquisition_for_transfer(ClientInstalledManagedRun, Int32, Int32) -> (Int32, @execution_query.CapturedInputSource)?
 
 pub fn borrow_program_commit_validation(ClientProgramValidation) -> @run_publication.PublicationCommitPreparation?
 
@@ -1209,6 +1213,8 @@ pub fn pin_installed_effect_model_unit_results(ClientInstalledManagedRun, Client
 
 pub fn pin_installed_effect_sources(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @physical_strategy_host.CapturedEffectRunDAG, Int32) -> Result[@physical_strategy_host.CapturedEffectInputs, ClientInstalledManagedRunIssue]
 
+pub fn plan_installed_captured_site_placement(ClientInstalledManagedRun, @run_publication_host.ClientCapturedTaskRunMaterials, Int32, ArrayView[@run_publication_host.ClientRemoteTaskPlacementOffer], (String, Int32, String) -> Bool) -> Result[InstalledCapturedSitePlacement, InstalledCapturedSiteDispatchIssue]
+
 pub fn portable_file_model_scope_inventory(ClientInstalledManagedCapturePlan, Int64, Int64) -> (Int32, Int32, Int32)?
 
 pub fn portable_model_scope_inventory(ClientInstalledManagedSourceFreePreparation, Int64, Int64) -> (Int32, Int32, Int32)?
@@ -1387,7 +1393,7 @@ pub fn prepare_installed_node_infer_journal_materials(ClientInstalledManagedRun,
 
 pub fn prepare_installed_original_composed_keyed_host_input_left(ClientInstalledManagedRun, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowCapturedInput], @physical_strategy_host.CapturedEffectRunDAG, Int32, Int32) -> Result[@run_publication_host.ClientKeyedLeftRead?, @run_publication_host.ClientKeyedRequestIssue]
 
-pub fn prepare_installed_pending_source_scope(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, async (ClientInstalledPendingSourceSlot, ClientInstalledManagedRun, @physical_resources.Ledger) -> Result[@client_row_source_host.RowSourceCapture, LocalValuesExecutionIssue] noraise, (ClientInstalledPendingCaptureIssue) -> LocalValuesExecutionIssue, capture_received? : (() -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?, keyed? : ClientInstalledPendingKeyedInput?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
+pub fn prepare_installed_pending_source_scope(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, async (ClientInstalledPendingSourceSlot, ClientInstalledManagedRun, @physical_resources.Ledger) -> Result[@client_row_source_host.RowSourceCapture, LocalValuesExecutionIssue] noraise, (ClientInstalledPendingCaptureIssue) -> LocalValuesExecutionIssue, capture_received? : (() -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?, keyed? : ClientInstalledPendingKeyedInput?, select_placed? : ((Int32) -> Result[InstalledPlacedValuesTask?, LocalValuesExecutionIssue])?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
 pub fn[I] prepare_installed_saved_model_recovery(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, String, @run_publication_host.ClientModelResumePreparationOriginal, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation, @run_publication_host.ClientCompiledRun) raise ClientRequestModelRecoveryMaterialsIssue
 
@@ -1395,7 +1401,7 @@ pub fn prepare_installed_sequence_contracts(String, String, String?, String?) ->
 
 pub fn prepare_installed_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowDeclaration, ClientInstalledSequenceContracts, @client_row_source_host.RowInputLimits, @execution_relation.ExecutionCapacity?, serialization? : @run_publication_host.ClientSerializationPlanGraph?, listing_report? : @execution_relation.ExecutionCapacity?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
-pub fn prepare_installed_whole_source_values_scope(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?, prepare_task? : ((Int32, LocalWholeTaskPreparation) -> Result[Unit, LocalValuesExecutionIssue])?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
+pub fn prepare_installed_whole_source_values_scope(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?, prepare_task? : ((Int32, LocalWholeTaskPreparation) -> Result[Unit, LocalValuesExecutionIssue])?, select_placed? : ((Int32) -> Result[InstalledPlacedValuesTask?, LocalValuesExecutionIssue])?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
 pub fn prepare_keyed_captured_local_installed_ledger(@run_publication_host.PreparedClientProgram, ClientInstalledCaptureCapacity, @run_publication_host.ClientKeyedAcquisition, @client_row_source_host.RowKeyedCapacity, Array[Int64], Array[Int64], Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, serialization? : (Int32, Int32, Int64, Int64)?, infer? : (Int32, Int32, Int64, Int64)?, captured_content? : Bool) -> @physical_resources.Ledger?
 
@@ -3092,6 +3098,23 @@ pub fn ClientWholeSourceSnapshot::restore(Self, ClientInstalledWholeSourceCapaci
 #derive(Eq, @debug.Debug)
 type ClosedValuesLexicalFacts
 
+type InstalledCapturedSiteDispatch
+pub fn InstalledCapturedSiteDispatch::begin_physical_use(Self) -> Result[Unit, @physical_resources.LedgerIssue]
+pub fn[P, T] InstalledCapturedSiteDispatch::complete(Self, @remote_site_completion.RemoteManagedCompletionPort[P, T], @remote_site_completion.RemoteManagedCompletionProof[P], managed_inputs? : Array[@execution_relation.ManagedProducerRead[T]]) -> Result[@execution_relation.ManagedCompletedOutput[T], @remote_site_completion.RemoteManagedTaskCompletionIssue]
+pub fn InstalledCapturedSiteDispatch::current(Self) -> Bool
+pub fn InstalledCapturedSiteDispatch::delivery(Self) -> @run_publication_host.ClientCapturedSiteDispatch
+
+pub(all) enum InstalledCapturedSiteDispatchIssue {
+  ForeignRun
+  TaskNotCurrent
+  Placement(@run_publication_host.ClientCapturedSiteDispatchIssue)
+}
+
+type InstalledCapturedSitePlacement
+pub fn InstalledCapturedSitePlacement::current_slot(Self, @physical_strategy_host.CapturedDAG) -> Int32?
+pub fn InstalledCapturedSitePlacement::destination(Self) -> @remote_site_protocol.RemoteRetainedInputDestination
+pub fn InstalledCapturedSitePlacement::prepare_dispatch(Self, @physical_strategy_host.CapturedDAG, @physical_strategy_host.TaskExecution, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, @run_publication_host.ClientRetainedTaskHandoff) -> Result[InstalledCapturedSiteDispatch, InstalledCapturedSiteDispatchIssue]
+
 type InstalledDuckDBAcquisition
 
 pub(all) enum InstalledDuckDBDispatch {
@@ -3124,6 +3147,18 @@ pub(all) enum InstalledEffectResultCaptureIssue {
 type InstalledEffectResultProposal
 pub fn InstalledEffectResultProposal::field_at(Self, Int32) -> (String, @value_admission.CheckedValue)?
 pub fn InstalledEffectResultProposal::selector(Self) -> @value_admission.CheckedValue
+
+pub(all) struct InstalledPlacedValuesResult {
+  completed : @execution_relation.ManagedCompletedOutput[Int32]
+  material : @execution_relation.ManagedRetainedOutput[Int32]
+  read_row : (Int32) -> Result[String, LocalValuesExecutionIssue]
+}
+
+pub(all) struct InstalledPlacedValuesTask {
+  execute : async () -> Result[InstalledPlacedValuesResult, LocalValuesExecutionIssue] noraise
+  close : () -> Unit
+  reclaim : () -> Bool
+}
 
 pub struct InstalledRelationSampleAdoptionInput {
   source_generation : @run_publication.RunEvidenceValue
@@ -3417,6 +3452,8 @@ pub type ClientInferOriginalInputRead = (@run_publication_host.ClientModelReadPr
 pub type ClientInstalledCaptureInventory = (ClientInstalledCapturePlanSources, Array[Int64], Array[Int64])
 
 pub type ClientInstalledCapturePlanInvocation = (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)
+
+pub type InstalledPlacedValuesSelection = (Int32) -> Result[InstalledPlacedValuesTask?, LocalValuesExecutionIssue]
 
 pub type LocalScheduledModelDriver = (Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?
 

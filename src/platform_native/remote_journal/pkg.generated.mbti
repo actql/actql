@@ -19,6 +19,8 @@ import {
 }
 
 // Values
+pub fn claim_coordinator_initial_delivery_in_original_write(@sqlite.NativeStoreWrite, @remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest, String, @remote_site_protocol.RemoteRetainedInputDestination, Bool, Bool) -> Result[String?, NativeRemoteJournalIssue]
+
 pub fn effect_response_body_digest(Bytes) -> String
 
 pub fn effect_response_record_fields(Bytes, Bytes, Int64) -> (String, Int32)?
@@ -71,6 +73,8 @@ pub fn prepare_sqlite_source_inspection(String, Int64, Int64) -> Result[Coordina
 
 pub fn read_coordinator_dispatch_delivery_in_original_read(@sqlite.NativeStoreRead, @remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest) -> Result[(String, String), NativeRemoteJournalIssue]
 
+pub fn read_coordinator_dispatch_observation_in_original_read(@sqlite.NativeStoreRead, @remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest) -> Result[RecoveredCoordinatorDispatch, NativeRemoteJournalIssue]
+
 pub fn recovered_coordinator_dispatch_evidence(RecoveredCoordinatorDispatch) -> @remote_site_protocol.RemoteExecutionEvidence?
 
 pub fn recovered_coordinator_dispatch_key(RecoveredCoordinatorDispatch) -> String
@@ -92,6 +96,8 @@ pub fn recovered_site_dispatch_record(RecoveredSiteDispatch) -> @remote_site_pro
 pub fn recovered_site_dispatch_source_observation(RecoveredSiteDispatch) -> @remote_site_protocol.RemoteSourceObservation?
 
 pub fn recovered_site_dispatch_subject(RecoveredSiteDispatch) -> @remote_site_protocol.RemoteManagedOutputSubject?
+
+pub fn stage_coordinator_dispatch_response_in_original_write(@sqlite.NativeStoreWrite, @remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteDispatchResponse) -> Result[(@remote_site_protocol.CoordinatorDispatchIntentRecord, @remote_site_protocol.CoordinatorDispatchTransition), NativeRemoteJournalIssue]
 
 // Errors
 

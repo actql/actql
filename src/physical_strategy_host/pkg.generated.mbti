@@ -525,6 +525,8 @@ pub fn captured_task_control_paused_task(CapturedDAG, CapturedTaskBoundaryHooks)
 
 pub fn captured_task_control_state(CapturedDAG, CapturedTaskBoundaryHooks) -> Result[(Int32, CapturedTaskControlPhase), CapturedTaskControlIssue]
 
+pub fn captured_task_execution_current(CapturedDAG, Int32, TaskExecution) -> Bool
+
 pub fn captured_task_input(CapturedDAG, Int32, Int32, Int32, input_index? : Int32, data_index? : Int32) -> Result[@execution_relation.ProducerRead, RunIssue]
 
 pub fn captured_task_interval_search_at(CapturedDAG, Int32, Int32) -> (Int32, Int64)?

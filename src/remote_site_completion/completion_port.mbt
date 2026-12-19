@@ -26,6 +26,7 @@ pub(all) enum RemoteManagedCompletionIssue {
 /// evidence for a committed DAG result.
 pub(all) enum RemoteManagedTaskCompletionIssue {
   Remote(RemoteManagedCompletionIssue)
+  Settlement(@resources.LedgerIssue)
   Allocation(@resources.LedgerIssue)
   Task(@strategy.RunIssue)
 }
@@ -171,15 +172,19 @@ pub fn[P, T] bind_remote_managed_completion_attempt(
 }
 
 ///|
-/// Task-owned form of attempt binding. The opaque attempt is disclosed only
-/// when the supplied execution belongs to this captured DAG.
-pub fn[P, T] bind_remote_managed_completion_task(
+/// Bind the verifier to the issued dispatch and its exact running slot.
+/// A second task can use the same registration without owning this dispatch.
+fn[P, T] bind_remote_managed_completion_task(
   port : RemoteManagedCompletionPort[P, T],
   run : @strategy.CapturedDAG,
+  task : Int32,
   execution : @strategy.TaskExecution,
+  request : @remote.DispatchRequest,
 ) -> Bool {
-  guard @strategy.task_execution_managed_attempt(run, execution)
-    is Some(attempt) &&
+  guard @remote.dispatch_request_identity(port.request) ==
+    @remote.dispatch_request_identity(request) &&
+    @strategy.captured_task_execution_current(run, task, execution) &&
+    @strategy.task_execution_managed_attempt(run, execution) is Some(attempt) &&
     @strategy.task_execution_registration_key(run, execution)
     is Some(registration) &&
     registration ==
@@ -263,25 +268,34 @@ pub fn[P, T] finish_remote_managed_completion(
 
 ///|
 /// Commit a verified remote result through the ordinary common task boundary.
-/// Native settlement must already be confirmed on the TaskExecution. The
-/// retained allocation is charged from that task's pre-admitted reservation
-/// and is released if DAG completion rejects the result.
+/// The Coordinator and retained material have to confirm the completed
+/// physical attempt before settlement. Retained allocation uses the same
+/// task reservation and is released if DAG completion rejects the result.
 pub fn[P, T] finish_remote_managed_task_completion(
   port : RemoteManagedCompletionPort[P, T],
   run : @strategy.CapturedDAG,
+  task : Int32,
   execution : @strategy.TaskExecution,
+  request : @remote.DispatchRequest,
   proof : RemoteManagedCompletionProof[P],
   managed_inputs? : Array[@execution.ManagedProducerRead[T]],
 ) -> Result[
   @execution.ManagedCompletedOutput[T],
   RemoteManagedTaskCompletionIssue,
 ] {
+  if !bind_remote_managed_completion_task(port, run, task, execution, request) {
+    return Err(Task(@strategy.NotReady))
+  }
   let output = match finish_remote_managed_completion(port, proof) {
     Ok(value) => value
     Err(issue) => return Err(Remote(issue))
   }
   guard @execution.managed_completed_output_storage_bytes(output) is Some(bytes) else {
     return Err(Task(MissingOutput))
+  }
+  match @strategy.settle_task_execution(run, execution, true) {
+    Ok(_) => ()
+    Err(issue) => return Err(Settlement(issue))
   }
   let allocation = if bytes == 0L {
     None
