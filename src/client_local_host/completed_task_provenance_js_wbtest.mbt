@@ -62,12 +62,20 @@ test "Effect completed edges survive body reclamation under the same original co
     .unwrap()
     .unwrap()
   let run = @strategy.captured_effect_run_dag(captured)
-  let execution = execute_retained_effect_local_tasks_guarded(
+  let operations_by_task : Array[
+    @local_driver.LocalManagedDispatchOperations[Int32]?,
+  ] = Array::make(count, None)
+  let execution = execute_local_tasks_guarded(
     host,
-    captured,
     1,
     100000,
     () => true,
+    first=@strategy.graph_captured_prefix(@strategy.captured_dag_graph(run)),
+    retained_effect=Some(captured),
+    scheduled_model=Some((task, operations) => {
+      operations_by_task[task] = Some(operations)
+      None
+    }),
   ).unwrap()
   assert_eq(execution.rows().unwrap(), ["{\"id\":1}"])
   for task in 1..<count {
@@ -76,7 +84,7 @@ test "Effect completed edges survive body reclamation under the same original co
   }
   // Only retire the finished predecessor. The final Result still has its
   // full live/current owner; an alias may keep execution cleanup pending.
-  if (execution.tasks.0)(1) is Some((operations, _)) {
+  if operations_by_task[1] is Some(operations) {
     (operations.close)()
     for _ in 0..<10000 {
       @strategy.close_captured_task_output(run, 1)
@@ -94,7 +102,7 @@ test "Effect completed edges survive body reclamation under the same original co
   // Retire the remaining actual aliases before stopping this Run. The outer
   // execution can still own input cleanup; do not invent its physical ACK.
   for task = count - 1; task >= 1; task = task - 1 {
-    if (execution.tasks.0)(task) is Some((operations, _)) {
+    if operations_by_task[task] is Some(operations) {
       (operations.close)()
       for _ in 0..<10000 {
         @strategy.close_captured_task_output(run, task)

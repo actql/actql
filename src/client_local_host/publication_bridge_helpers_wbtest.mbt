@@ -42,14 +42,12 @@ fn LocalValuesExecution::prepare_publication_bridge_for_task(
   (@execution.ManagedPublicationBridge[Int32], @execution.CompletedOutput),
   LocalValuesPublicationBridgeIssue,
 ] {
-  guard self.publication_original_for_task(task)
-    is Some((operations, completed)) else {
+  guard self.publication_original_for_task(task) is Some(producer) else {
     return Err(MissingOutput)
   }
   prepare_publication_bridge_for_original(
     self.available,
-    operations,
-    completed,
+    producer,
     row_limits,
     bridge_max_entries,
     bridge_max_name_bytes,

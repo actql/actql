@@ -59,12 +59,16 @@ pub fn prepare_local_whole_unit_result_export(
     )
     is Some(producer) &&
     selected.tasks.get(producer) is Some(Some(task)) &&
-    task.completed is Some(completed) &&
-    @strategy.captured_any_result_borrow_matches_managed(borrow, completed) &&
+    task.result_read() is Some(producer) &&
+    @strategy.captured_any_result_borrow_matches_managed(
+      borrow,
+      producer.completed,
+    ) &&
     @strategy.captured_any_result_borrow_row_count(borrow) is Some(rows) &&
-    (task.operations.material)() is Some(material) else {
+    (producer.material)() is Some(material) else {
     return Err(ForeignOriginal)
   }
+  let completed = producer.completed
   guard client_node_publication_limits_original(
       plan.capacity_plan.exports.wire.max_bytes,
       plan.capacity_plan,
@@ -104,8 +108,7 @@ pub fn prepare_local_whole_unit_result_export(
   let (bridge, output) = match
     prepare_publication_bridge_for_original(
       selected.available,
-      task.operations,
-      completed,
+      producer,
       geometry.row,
       geometry.entries,
       geometry.name_bytes,

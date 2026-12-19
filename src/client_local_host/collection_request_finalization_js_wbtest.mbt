@@ -3134,6 +3134,15 @@ fn collection_request_publication_case(
       }
     }
   })
+  let published_task = @strategy.graph_result_task(
+    @strategy.captured_dag_graph(
+      @host_driver.dispatch_driver_run(@builtin.configured_host_driver(setup)),
+    ),
+    0,
+  )
+  let published_operations : Ref[
+    @local_driver.LocalManagedDispatchOperations[Int32]?,
+  ] = Ref(None)
   let result = collection_node_callback_order(
     setup,
     32,
@@ -3145,6 +3154,9 @@ fn collection_request_publication_case(
     sample_tasks~,
     component_before_execute~,
     component_after_commit=Some((operations, task) => {
+      if sample_profile is Some(_) && published_task == Some(task) {
+        published_operations.val = Some(operations)
+      }
       if sample_profile is None {
         let visits = Ref(0)
         let held = @local_driver.with_local_managed_continuation_relation(
@@ -3416,7 +3428,7 @@ fn collection_request_publication_case(
   let transformation = @publication_host.start_captured_managed_result_publication_export(
     publication.run.unwrap(),
     0,
-    output.completed,
+    output.completed_output(),
     bridge,
     export_output,
     limits,
@@ -3558,7 +3570,7 @@ fn collection_request_publication_case(
     let retired_visits = Ref(0)
     assert_false(
       @local_driver.with_local_managed_continuation_relation(
-        output.operations,
+        published_operations.val.unwrap(),
         (_, _, _) => retired_visits.val += 1,
       ),
     )
@@ -4158,28 +4170,15 @@ fn collection_node_callback_order(
       .map(@strategy.checked_effect_source_task)
       .unwrap_or(-1)
   }
-  guard result >= 0 &&
-    result < count &&
-    tasks[result] is Some(primary) &&
-    primary.completed is Some(completed) else {
-    return reject(MissingOutput)
+  let lookup = (task : Int32) => {
+    tasks
+    .get(task)
+    .bind(value => value)
+    .bind(LocalValuesTaskExecution::result_read)
   }
-  let lookup = fn(task : Int32) {
-    guard tasks.get(task) is Some(Some(original)) &&
-      original.completed is Some(output) else {
-      return None
-    }
-    Some((original.operations, output))
-  }
+  guard lookup(result) is Some(primary) else { return reject(MissingOutput) }
   let cleanup = () => close_local_values_tasks(run, tasks)
-  Ok({
-    run,
-    operations: primary.operations,
-    completed,
-    available,
-    require_current,
-    tasks: (lookup, cleanup),
-  })
+  Ok({ run, primary, available, require_current, tasks: (lookup, cleanup), })
 }
 
 ///|

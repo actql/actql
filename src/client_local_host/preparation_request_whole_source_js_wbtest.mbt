@@ -1667,13 +1667,10 @@ fn check_file_named_result_outputs(
     )
     let task = @publication_host.client_result_transformation_task(selection)
     assert_true(@strategy.captured_task_completed(dag, task))
-    let (operations, completed) = execution
-      .publication_original_for_task(task)
-      .unwrap()
+    let producer = execution.publication_original_for_task(task).unwrap()
     let (bridge, output) = execution
       .prepare_publication_bridge_for_original(
-        operations,
-        completed,
+        producer,
         plan.capacity_plan.imports.row,
         plan.capacity_plan.metadata.bridge_entries,
         plan.capacity_plan.metadata.name_bytes,
@@ -1685,7 +1682,7 @@ fn check_file_named_result_outputs(
         selection,
         dag,
         1 - index,
-        completed,
+        producer.completed,
         bridge,
         output,
         limits,

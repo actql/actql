@@ -25,8 +25,7 @@ struct InstalledEffectResultCapture {
 ///|
 priv struct InstalledEffectResultImport {
   result : @strategy.CapturedEffectLocalResult
-  operations : @local_driver.LocalManagedDispatchOperations[Int32]
-  completed : @execution.ManagedCompletedOutput[Int32]
+  producer : ValuesResultRead
   bridge : @execution.ManagedPublicationBridge[Int32]
   geometry : @execution.ManagedPublicationBridgeLimits
   funding : LocalPublicationBridgeCopyFunding
@@ -95,14 +94,14 @@ pub fn begin_installed_effect_result_capture(
   let managed = if @strategy.captured_any_result_borrow_requires_managed_export(
       borrow,
     ) {
-    let (operations, completed, _) = match
+    let (producer, _) = match
       execution.effect_result_export_original(captured, inputs, index) {
       Ok(original) => original
       Err(issue) => return Err(Managed(issue))
     }
-    guard (operations.material)() is Some(material) &&
+    guard (producer.material)() is Some(material) &&
       @execution.managed_publication_bridge_import_geometry(
-        completed,
+        producer.completed,
         material,
         plan.capacity_plan.imports.wire.max_columns,
         plan.capacity_plan.imports.wire.max_bytes,
@@ -119,7 +118,7 @@ pub fn begin_installed_effect_result_capture(
         Int32::min(plan.capacity_plan.imports.row.max_depth, 64),
       ),
     }
-    Some((operations, completed, material, { ..geometry, row, }))
+    Some((producer, material, { ..geometry, row, }))
   } else {
     None
   }
@@ -230,7 +229,7 @@ pub fn begin_installed_effect_result_capture(
     Ok(proposals) => capture.proposals = proposals
     Err(issue) => return Err(issue)
   }
-  if managed is Some((operations, completed, material, geometry)) {
+  if managed is Some((producer, material, geometry)) {
     let imports : @local.LocalImportLimits = {
       max_rows: geometry.max_rows,
       values: geometry.values,
@@ -277,7 +276,7 @@ pub fn begin_installed_effect_result_capture(
     }
     let bridge = match
       @execution.prepare_managed_publication_bridge(
-        completed,
+        producer.completed,
         material,
         geometry.max_rows,
         geometry.values,
@@ -289,8 +288,7 @@ pub fn begin_installed_effect_result_capture(
     }
     capture.importing = Some({
       result,
-      operations,
-      completed,
+      producer,
       bridge,
       geometry,
       funding: { imports, reserve, retained: 0L, decoder: 0L, },
@@ -328,7 +326,7 @@ fn InstalledEffectResultCapture::advance_import(
   original : InstalledEffectResultImport,
 ) -> Result[Bool, InstalledEffectResultCaptureIssue] {
   if original.row < original.geometry.max_rows {
-    let wire = match (original.operations.output_row)(original.row) {
+    let wire = match (original.producer.output_row)(original.row) {
       Ok(wire) => wire
       Err(_) => return Err(Managed(MissingOutput))
     }
@@ -366,7 +364,7 @@ fn InstalledEffectResultCapture::advance_import(
       self.inputs,
       self.index,
       original.result,
-      original.completed,
+      original.producer.completed,
       original.bridge,
       output,
       self.limits,

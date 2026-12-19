@@ -3353,10 +3353,7 @@ pub(all) enum LocalValuesEffectResultExportIssue {
 
 pub struct LocalValuesExecution {
   run : @physical_strategy_host.CapturedDAG
-  operations : @driver.LocalManagedDispatchOperations[Int32]
-  completed : @execution_relation.ManagedCompletedOutput[Int32]
   available : @ref.Ref[Bool]
-  tasks : ((Int32) -> (@driver.LocalManagedDispatchOperations[Int32], @execution_relation.ManagedCompletedOutput[Int32])?, () -> Bool)
   // private fields
 }
 pub fn LocalValuesExecution::close(Self) -> Bool
