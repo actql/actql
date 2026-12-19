@@ -1037,20 +1037,9 @@ pub fn client_program_prepare_duckdb_whole_source_capacity(
   @client_local_host.ClientInstalledWholeSourceCapacity,
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
-  guard selection is @acquisition.WholeInputRoute(original) else {
-    return Err(@client_local_host.Unsupported)
-  }
-  if max_page_depth != @duckdb_input.transport_column_frame_depth() {
-    return Err(@client_local_host.Unsupported)
-  }
-  @client_local_host.prepare_installed_catalog_whole_source_capacity(
-    prepared,
-    original,
-    contracts,
-    registration,
-    @client_local_host.installed_row_input_policy(
-      max_rows, max_page_bytes, max_page_nodes, max_page_depth, max_page_rows,
-    ),
+  @client_local_host.prepare_installed_duckdb_whole_source_capacity(
+    prepared, selection, contracts, registration, max_rows, max_page_bytes, max_page_nodes,
+    max_page_depth, max_page_rows,
   )
 }
 
@@ -1102,81 +1091,8 @@ pub fn client_program_duckdb_whole_source_accept_page(
   columns_wire : String,
   rows : Int32,
 ) -> Result[Int32, @client_row_source_host.RowHostIssue] {
-  match
-    @client_row_source_host.check_native_row_input_original(run, acquisition) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  let limits = @client_row_source_host.row_input_acquisition_limits(acquisition)
-  let schema = @client_row_source_host.row_input_acquisition_schema(acquisition)
-  let width = @schema.field_count(schema)
-  if rows < 0 ||
-    rows > limits.page.max_rows ||
-    width <= 0 ||
-    rows > 2147483647 / width {
-    return Err(@client_row_source_host.InvalidSpecification)
-  }
-  let transport : @duckdb_input.TransportColumnLimits = {
-    max_bytes: limits.page.max_bytes,
-    max_nodes: limits.page.max_nodes,
-    max_columns: limits.wire.max_columns,
-    max_rows: limits.page.max_rows,
-    max_text_bytes: limits.retention.max_text_bytes,
-  }
-  let fields = match
-    @duckdb_input.decode_physical_fields(fields_wire, transport) {
-    Ok(value) => value
-    Err(_) => return Err(@client_row_source_host.InvalidSpecification)
-  }
-  let columns = match
-    @duckdb_input.decode_transport_columns(columns_wire, transport) {
-    Ok(value) => value
-    Err(_) => return Err(@client_row_source_host.InvalidSpecification)
-  }
-  if fields.length() != width || columns.length() != width {
-    return Err(@client_row_source_host.InvalidSpecification)
-  }
-  let mappings = []
-  for index in 0..<width {
-    let field = @schema.field_at(schema, index).unwrap()
-    if fields[index].0 != @schema.field_reference_name(field) ||
-      @decode.array_length(columns[index]) != Some(rows) {
-      return Err(@client_row_source_host.InvalidSpecification)
-    }
-    match
-      @duckdb_input.prepare_value_mapping(
-        fields[index].1,
-        @schema.field_contract(field),
-      ) {
-      Ok(value) => mappings.push(value)
-      Err(_) => return Err(@client_row_source_host.InvalidSpecification)
-    }
-  }
-  let values = []
-  for row in 0..<rows {
-    let cells = []
-    for column in 0..<width {
-      match
-        @duckdb_input.admit_physical_value(
-          mappings[column],
-          @decode.element_at(columns[column], row).unwrap(),
-          {
-            max_nodes: limits.retention.max_nodes,
-            max_depth: limits.retention.max_depth,
-            max_text_bytes: limits.retention.max_text_bytes,
-          },
-        ) {
-        Ok(value) => cells.push(value)
-        Err(_) => return Err(@client_row_source_host.InvalidSpecification)
-      }
-    }
-    values.push(cells)
-  }
-  @client_row_source_host.accept_charged_row_run_values(
-    run,
-    charge,
-    fields.map(value => value.0),
-    values,
+  @client_local_host.accept_installed_duckdb_whole_source_page(
+    run, acquisition, charge, fields_wire, columns_wire, rows,
   )
 }
 

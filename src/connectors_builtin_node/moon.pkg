@@ -75,7 +75,6 @@ import {
   "actql/actql/calendar_profile",
   "actql/actql/connectors/gcs/catalog" @gcs_catalog,
   "actql/actql/connectors/hubspot/catalog" @hubspot_catalog,
-  "actql/actql/relation_schema" @schema,
   "actql/actql/connectors/duckdb/adapter" @duckdb_input,
   "actql/actql/client_local_host/installed_families",
   "actql/actql/managed_carrier_runtime" @carrier_runtime,
@@ -107,5 +106,6 @@ import {
 }
 
 import {
+  "actql/actql/relation_schema" @schema,
   "actql/actql/frontend_source_map" @source_origin,
 } for "wbtest"
