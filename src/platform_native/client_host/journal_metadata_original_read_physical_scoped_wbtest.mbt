@@ -914,6 +914,9 @@ fn native_business_journal_loan_case(
       is Ok(@resources.RetainedReadUnentered),
     )
     operation.enter_business_from_original_read().unwrap()
+    defer (if operation.receiver.borrowed_read {
+      operation.return_business_to_original_read() |> ignore
+    })
     let write_on_original = () => {
       operation.with_publisher_journal_entries(
         (_, _) => Err(SelectionMismatch),
@@ -925,7 +928,7 @@ fn native_business_journal_loan_case(
       )
     }
     operation.with_original_file_delivery_read(write_on_original).unwrap()
-    assert_false(operation.pending_scope().unwrap())
+    assert_false(bridge.pending_scope().unwrap())
     assert_true(
       arena.observe_domain_retained_execution_scope(execution)
       is Ok(@resources.RetainedReadEntered),
