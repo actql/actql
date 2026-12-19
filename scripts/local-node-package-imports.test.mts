@@ -7,7 +7,7 @@ test('nested Salesforce adapter uses the public exact-value SDK export', () => {
   const path = 'adapters/connectors/salesforce/host/installed-salesforce-site.mjs';
   const source = readFileSync(path, 'utf8');
   const result = rewriteLocalNodePackageImports(source, path);
-  assert.ok(result.includes("import {canonicalJson as canonicalValueJson} from '@actql/sdk/host-port';"));
+  assert.match(result, /^import \{\s*canonicalJson as canonicalValueJson\s*\} from '@actql\/sdk\/host-port';$/mu);
   assert.doesNotMatch(result, /(?:\.\.\/)+packages\//u);
   assert.equal(result.replace("'@actql/sdk/host-port'", "'../../../../packages/sdk/host-port.mjs'"), source);
 });
@@ -71,7 +71,7 @@ test('HTTP Request freeze uses the exact existing private bridge and packaged im
   const path = 'adapters/host-node/http-request-preparation.mjs';
   const source = readFileSync(path, 'utf8');
   const copied = rewriteLocalNodePackageImports(source, path);
-  assert.ok(copied.includes("import {freezeInput} from '@actql/sdk/_internal/source-preparation';"));
+  assert.match(copied, /^import \{\s*freezeInput\s*\} from '@actql\/sdk\/_internal\/source-preparation';$/mu);
   assert.doesNotMatch(copied, /(?:\.\.\/)+packages\//u);
   const original = await import('../packages/sdk/internal/data.mjs');
   const bridge = await import('../packages/sdk/internal/private-source-preparation.mjs');
