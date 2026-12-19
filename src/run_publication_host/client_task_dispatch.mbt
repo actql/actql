@@ -183,6 +183,21 @@ fn build_client_task_dispatch(
     Ok(value) => value
     Err(issue) => return Err(Fragment(issue))
   }
+  build_original_task_dispatch(
+    run, request, fragment, task_attempt, dispatch_id, selected, input,
+  ).map(dispatch => (dispatch, input))
+}
+
+///|
+fn build_original_task_dispatch(
+  run : ClientTaskRunBinding,
+  request : ClientRequestIdentity,
+  fragment : ClientTaskFragmentNode,
+  task_attempt : Int32,
+  dispatch_id : String,
+  selected : ClientValuesSiteSelection,
+  input : @remote.RemoteInputBinding,
+) -> Result[@remote.DispatchRequest, ClientTaskDispatchIssue] {
   @remote.prepare_dispatch_request(
     client_request_authority_scope_cid(request),
     client_task_run_binding_definition_cid(run),
@@ -200,9 +215,7 @@ fn build_client_task_dispatch(
     selected.budget_cid,
     selected.evidence_issuer_capability_cid,
     selected.grant_cid,
-  )
-  .map(dispatch => (dispatch, input))
-  .map_err(issue => Protocol(issue))
+  ).map_err(issue => Protocol(issue))
 }
 
 ///|

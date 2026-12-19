@@ -178,7 +178,7 @@ test "retained input resolves the original Source to checked consumer port" {
 
 ///|
 test "retained transfer selects the checked producer for each JOIN receiving port" {
-  let (prepared, compilation, admission, definition) = retained_input_run(
+  let (prepared, compilation, _, _) = retained_input_run(
     "retained-join",
     document=multi_source_program,
   )
@@ -187,6 +187,38 @@ test "retained transfer selects the checked producer for each JOIN receiving por
     2,
     0,
   ).unwrap()
+  let compiled = issue_client_task_compiled_run(
+    prepared,
+    compilation,
+    retained_input_cid("a"),
+    retained_input_cid("b"),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let admission = client_compiled_run_admission(compiled)
+  let definition = issue_client_compiled_run_definition(
+    compiled, "retained-scope", "retained-join", "2026-10-05T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let request = prepare_client_request_identity(
+    prepared,
+    retained_input_cid("b"),
+    "retained-join",
+    retained_input_cid("d"),
+  ).unwrap()
+  let original = issue_original_client_captured_task_run_materials(
+    request,
+    compiled,
+    definition,
+    None,
+    (_, _, _, _) => true,
+  ).unwrap()
+  // Both edges exist, but the current wire cannot dispatch both in one
+  // retained request. Placement must refuse before a Transfer opens.
+  assert_true(
+    plan_client_captured_site_placement(original, consumer, [], (_, _, _) => {
+      true
+    })
+    is Err(RetainedInput(ForeignConsumer)),
+  )
   let projection = @strategy_view.prepare_retained_task_projection(
     prepared_client_graph(prepared),
     consumer,

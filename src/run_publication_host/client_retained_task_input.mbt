@@ -619,19 +619,46 @@ fn validate_client_retained_task_dispatch_input(
   input : ClientRetainedTaskInput,
   current : ClientRetainedInputCurrent,
 ) -> Result[Unit, ClientRetainedTaskDispatchIssue] {
-  let graph = prepared_client_graph(prepared)
+  let run = match
+    bind_client_task_run(prepared, compilation, admission, definition) {
+    Ok(value) => value
+    Err(issue) => return Err(Edge(Run(issue)))
+  }
+  prepare_client_retained_dispatch_edge(prepared, run, task).bind(edge => {
+    validate_client_retained_dispatch_edge(
+      edge, request, selected, input, current,
+    )
+  })
+}
+
+///|
+fn prepare_client_retained_dispatch_edge(
+  prepared : PreparedClientProgram,
+  run : ClientTaskRunBinding,
+  task : Int32,
+) -> Result[ClientRetainedInputEdge, ClientRetainedTaskDispatchIssue] {
   // This first profile owns one checked incoming edge, never a fabricated
   // aggregate binding for multiple inputs.
-  if @strategy.graph_task_input_count(graph, task) != Some(1) {
+  if @strategy.graph_task_input_count(prepared_client_graph(prepared), task) !=
+    Some(1) {
     return Err(ForeignConsumer)
   }
-  let edge = match
-    prepare_client_retained_input_edge(
-      prepared, compilation, admission, definition, task, 0,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Edge(issue))
-  }
+  resolve_client_retained_input_edge(
+    prepared,
+    client_task_run_binding_definition_cid(run),
+    task,
+    0,
+  ).map_err(issue => Edge(issue))
+}
+
+///|
+fn validate_client_retained_dispatch_edge(
+  edge : ClientRetainedInputEdge,
+  request : ClientRequestIdentity,
+  selected : ClientValuesSiteSelection,
+  input : ClientRetainedTaskInput,
+  current : ClientRetainedInputCurrent,
+) -> Result[Unit, ClientRetainedTaskDispatchIssue] {
   if client_retained_input_edge_projection(edge) !=
     client_retained_input_edge_projection(input.producer.edge) ||
     client_retained_input_edge_schema_cid(edge) !=

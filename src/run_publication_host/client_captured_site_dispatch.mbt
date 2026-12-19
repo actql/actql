@@ -32,7 +32,8 @@ pub struct ClientCapturedSiteDispatch {
 /// A Transfer may be committed to this destination before dispatch is issued.
 struct ClientCapturedSitePlacement {
   original : ClientCapturedTaskRunMaterials
-  task : Int32
+  run : ClientTaskRunBinding
+  edge : ClientRetainedInputEdge
   selected : ClientValuesSiteSelection
 }
 
@@ -61,9 +62,32 @@ pub fn plan_client_captured_site_placement(
   offers : ArrayView[ClientRemoteTaskPlacementOffer],
   site_current : (String, Int32, String) -> Bool,
 ) -> Result[ClientCapturedSitePlacement, ClientCapturedSiteDispatchIssue] {
+  let compiled = original.compiled
+  guard compiled.compilation is Tasks(compilation) &&
+    client_task_compilation_infer(compilation) is None else {
+    return Err(TaskDispatch(UnsupportedTask))
+  }
+  let run = match
+    bind_client_task_run(
+      compiled.owner,
+      compilation,
+      compiled.admission,
+      original.definition,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(TaskDispatch(Binding(issue)))
+  }
+  // The retained Transfer profile admits one checked input. Resolve that
+  // edge before offering a destination, so no unsupported task starts I/O.
+  let edge = match
+    prepare_client_retained_dispatch_edge(compiled.owner, run, task) {
+    Ok(value) => value
+    Err(issue) => return Err(RetainedInput(issue))
+  }
   choose_client_captured_site(offers, site_current).map(selected => {
     original,
-    task,
+    run,
+    edge,
     selected,
   })
 }
@@ -78,14 +102,42 @@ pub fn prepare_placed_client_site_dispatch(
   dispatch_id : String,
   handoff : ClientRetainedTaskHandoff,
 ) -> Result[ClientCapturedSiteDispatch, ClientCapturedSiteDispatchIssue] {
-  issue_client_captured_site_dispatch(
-    placement.original,
-    coordinator,
-    placement.task,
-    task_attempt,
-    dispatch_id,
-    placement.selected,
-    Some(handoff),
+  let original = placement.original
+  let selected = placement.selected
+  with_current_client_retained_task_handoff(
+    handoff,
+    issue => RetainedInput(Input(issue)),
+    input => {
+      validate_client_retained_dispatch_edge(
+        placement.edge,
+        original.request,
+        selected,
+        input,
+        handoff.current,
+      )
+      .map_err(issue => RetainedInput(issue))
+      .bind(_ => {
+        build_original_task_dispatch(
+          placement.run,
+          original.request,
+          placement.edge.consumer,
+          task_attempt,
+          dispatch_id,
+          selected,
+          input.binding,
+        )
+        .map_err(issue => TaskDispatch(issue))
+        .bind(request => {
+          admit_original_site_delivery(
+            original,
+            coordinator,
+            selected,
+            request,
+            input.binding,
+          )
+        })
+      })
+    },
   )
 }
 
@@ -108,13 +160,7 @@ pub fn prepare_client_captured_site_dispatch(
     Err(issue) => return Err(issue)
   }
   issue_client_captured_site_dispatch(
-    original,
-    coordinator,
-    task,
-    task_attempt,
-    dispatch_id,
-    selected,
-    None,
+    original, coordinator, task, task_attempt, dispatch_id, selected,
   )
 }
 
@@ -175,7 +221,6 @@ fn issue_client_captured_site_dispatch(
   task_attempt : Int32,
   dispatch_id : String,
   selected : ClientValuesSiteSelection,
-  handoff : ClientRetainedTaskHandoff?,
 ) -> Result[ClientCapturedSiteDispatch, ClientCapturedSiteDispatchIssue] {
   let prepared = original.compiled.owner
   guard original.compiled.compilation is Tasks(compilation) else {
@@ -191,63 +236,37 @@ fn issue_client_captured_site_dispatch(
     Ok(value) => value
     Err(issue) => return Err(TaskDispatch(Binding(issue)))
   }
-  let prepare = load_input => {
-    prepare_original_site_delivery(
-      original, coordinator, compilation, run, task, task_attempt, dispatch_id, selected,
-      load_input,
-    )
-  }
-  guard handoff is Some(retained) else {
-    return prepare(() => prepare_client_task_input_binding(prepared, task))
-  }
-  with_current_client_retained_task_handoff(
-    retained,
-    issue => RetainedInput(Input(issue)),
-    input => {
-      validate_client_retained_task_dispatch_input(
-        prepared,
-        compilation,
-        original.compiled.admission,
-        original.definition,
-        original.request,
-        task,
-        selected,
-        input,
-        retained.current,
-      )
-      .map_err(issue => RetainedInput(issue))
-      .bind(_ => prepare(() => Ok(input.binding)))
-    },
+  build_client_task_dispatch(
+    prepared,
+    compilation,
+    run,
+    original.request,
+    task,
+    task_attempt,
+    dispatch_id,
+    selected,
+    () => prepare_client_task_input_binding(prepared, task),
   )
+  .map_err(issue => TaskDispatch(issue))
+  .bind(dispatch => {
+    admit_original_site_delivery(
+      original,
+      coordinator,
+      selected,
+      dispatch.0,
+      dispatch.1,
+    )
+  })
 }
 
 ///|
-fn prepare_original_site_delivery(
+fn admit_original_site_delivery(
   original : ClientCapturedTaskRunMaterials,
   coordinator : @remote.CoordinatorDispatchJournal,
-  compilation : ClientTaskCompilation,
-  run : ClientTaskRunBinding,
-  task : Int32,
-  task_attempt : Int32,
-  dispatch_id : String,
   selected : ClientValuesSiteSelection,
-  load_input : () -> Result[@remote.RemoteInputBinding, ClientTaskDispatchIssue],
+  request : @remote.DispatchRequest,
+  input : @remote.RemoteInputBinding,
 ) -> Result[ClientCapturedSiteDispatch, ClientCapturedSiteDispatchIssue] {
-  let (request, input) = match
-    build_client_task_dispatch(
-      original.compiled.owner,
-      compilation,
-      run,
-      original.request,
-      task,
-      task_attempt,
-      dispatch_id,
-      selected,
-      load_input,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(TaskDispatch(issue))
-  }
   let admission = match
     @remote.prepare_coordinator_dispatch_intent(coordinator, request) {
     Ok(value) => value
