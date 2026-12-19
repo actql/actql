@@ -6,6 +6,7 @@ import {canonicalText} from '../check-canonical-json.mjs';
 import {writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
 import {nativeFixtureContractCid} from './native-finite-run-policy.mjs';
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
+import {graphTraversalStateName} from './graph-host-cases.mjs';
 
 export type NativeGraphHostOptions = InstalledRemoteHostOptions;
 export async function adoptNativeGraphResultFixture(
@@ -13,6 +14,15 @@ export async function adoptNativeGraphResultFixture(
 ) {
   await openNativeGraphSourceHost({sourceOnly: true, installation, stateDirectory,
     cases: [{results: {[resultName]: {}}}], observeDispatch() {}}, async () => {});
+}
+
+export async function adoptNativeGraphTraversalFixtures(installation: string) {
+  const {cases}: {cases: readonly unknown[]} =
+    JSON.parse(await readFile(join(installation, 'fixtures/graph-traverse-nodes.expected.json'), 'utf8'));
+  for (const index of cases.keys()) for (const mode of ['local', 'remote']) {
+    await adoptNativeGraphResultFixture(installation,
+      join(installation, graphTraversalStateName(mode, index)), 'answer');
+  }
 }
 
 type SourceHostInput = {

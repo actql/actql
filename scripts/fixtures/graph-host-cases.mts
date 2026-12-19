@@ -34,3 +34,9 @@ export const graphPublicHostCases = Object.freeze(['local','remote'].flatMap(mod
 
 export const graphPublicHostPattern = (name: string) => '^' +
   name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&') + '$';
+
+// Traversal programs have no dependency on another Run. Give each program
+// the same finite original without retaining previous fixtures' Results.
+export function graphTraversalStateName(mode: string, index: number) {
+  return `graph-traversal-${mode}-${index}`;
+}

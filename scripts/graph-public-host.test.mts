@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {access, mkdir, mkdtemp, readFile, readdir} from 'node:fs/promises';
+import {access, mkdir, mkdtemp, readFile, readdir, realpath} from 'node:fs/promises';
 import {createServer, type Server} from 'node:https';
 import {registerHooks} from 'node:module';
 import type {AddressInfo} from 'node:net';
@@ -9,8 +9,9 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import test from 'node:test';
-import {graphPublicHostCases} from './fixtures/graph-host-cases.mjs';
+import test, {type TestContext} from 'node:test';
+import {graphPublicHostCases, graphTraversalStateName} from './fixtures/graph-host-cases.mjs';
+import {observeGraphSnapshotFiles} from './fixtures/graph-snapshot-observation.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {graphPresenceOracle, deltaApplicationScenario as deltaScenario,
   deltaRelationCompositionScenario, deltaDiffScenario} from
@@ -529,9 +530,149 @@ function deltaApplicationScenario(projection: GraphProjection, failure?: Paramet
   return deltaScenario(presenceFixture, projection, failure);
 }
 
+type TraversalScenario = {
+  name: string;
+  conditions?: Record<string, unknown>;
+  hops?: readonly unknown[];
+  relation_start?: boolean;
+  start_keys: readonly number[];
+  path_mode: string;
+  min_hops?: number;
+  max_hops?: number;
+  rows: readonly {start_key: number; node_key: number; depth: number}[];
+};
+
+function traversalCases(profile: string) {
+  assert.ok(['graph-traversal-modes', 'graph-traversal-selectors'].includes(profile));
+  return Array.from((traversalFixture.cases as TraversalScenario[]).entries()).filter(([, scenario]) => {
+    const selector = scenario.conditions !== undefined || scenario.hops !== undefined || scenario.relation_start === true;
+    return selector === (profile === 'graph-traversal-selectors');
+  });
+}
+
+async function checkGraphTraversal(client: Client, mode: 'local' | 'remote', index: number,
+  scenario: TraversalScenario, verifySnapshots: (run: Run, rows: readonly GraphRow[]) => Promise<void>) {
+  const document = structuredClone(traversalProgram);
+  document.id = `property-traverse-nodes-${index}`;
+  const start = scenario.relation_start ? {from:'seeds',id:'element'}
+    : {ids:scenario.start_keys.map(key => traversalIdentity('N',key))};
+  const body = scenario.hops ? {hops:scenario.hops}
+    : {direction:'out',min_hops:scenario.min_hops,max_hops:scenario.max_hops,...scenario.conditions};
+  document.stages[0].steps[3] = {from:'g',traverse:{start,...body,path_mode:scenario.path_mode,emit:'nodes'},as:'visited'};
+  if (scenario.relation_start) document.stages[0].steps.splice(3,0,
+    {from:'g',match_nodes:{definition:'N',label:'Node',bindings:{identity:'element'},
+      where:'id = 1',fields:['element']},as:'seeds'});
+  document.stages[0].steps.push({from:'visited',select:['start_id','node_id','depth'],as:'projected'});
+  document.stages[0].results.out = {from:'projected',fields:['start_id','node_id','depth']};
+  let traversed;
+  try {
+    traversed = await client.startSource(canonicalText(document),
+      {format:'json',submissionRef:client.newSubmission({nonce:`traverse-nodes-${index}-${mode}`})});
+  } catch (cause) {
+    throw new Error(`Traversal submission failed: ${scenario.name}; ${String((cause as {cause?: {cause?: unknown};code?: string}).cause?.cause ?? (cause as NodeJS.ErrnoException).code)}`,{cause});
+  }
+  const state = await traversed.wait();
+  assert.equal(state.status,'succeeded',JSON.stringify(state));
+  const expected = graphIdentityRowWire(scenario.rows.map(({start_key,node_key,depth}) => ({
+    start_id:traversalIdentity('N',start_key),node_id:traversalIdentity('N',node_key),depth,
+  })));
+  assert.deepEqual(await traversed.result('answer').all(),expected,scenario.name);
+  assert.deepEqual((await traversed.result('answer').describe()).columns.map(column=>column.name),
+    ['start_id','node_id','depth']);
+  await verifySnapshots(traversed, expected);
+  assert.deepEqual(await (await client.attach(traversed.ref)).result('answer').all(),expected,scenario.name);
+}
+
+async function checkAdoptedGraphTraversals(t: TestContext, profile: string, mode: 'local' | 'remote') {
+  const {connect: connectNode} = await import('@actql/node');
+  const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
+  const readTls = (name: string) => readFile(new URL(`./tls/${name}`, import.meta.url));
+  const tls = mode === 'remote' ? await Promise.all([readTls('ca.crt'), readTls('site.key'), readTls('site.crt')]) : undefined;
+  if (tls) {
+    const previous = getCACertificates('default');
+    setDefaultCACertificates([...previous, tls[0].toString('utf8')]);
+    t.after(() => setDefaultCACertificates(previous));
+  }
+  for (const [index, scenario] of traversalCases(profile)) {
+    const directory = fileURLToPath(new URL(graphTraversalStateName(mode, index), import.meta.url));
+    const journal = join(directory, 'state', 'client.sqlite3');
+    const snapshots = observeGraphSnapshotFiles(t, await realpath(join(directory, 'results')), journal);
+    const starts: string[] = [];
+    const observe: NonNullable<Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['observe']> =
+      (operation, detail) => {
+        if (operation === 'physical_start_reserved') starts.push(detail.ref.runDefinitionCid);
+      };
+    let client: Client | undefined;
+    let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
+    let server: Server | undefined;
+    try {
+      if (mode === 'local') {
+        client = await connectNode({mode, owner: 'local', installation: {directory, authorization: {observe}}});
+      } else {
+        const account = await readFile(join(directory, 'source', 'account.json'));
+        host = await openInstalledRemoteHttpHost({directory, authorization: {
+          principal: 'operator', connection: 'cli', realization: 'source-free-values',
+          currentAccount: subject => subject === 'operator' ? account : undefined, observe,
+        }, authenticate: header => header === 'Bearer fixture-token' ? 'operator' : undefined});
+        const listening = createServer({key: tls![1], cert: tls![2]}, host.handler);
+        server = listening;
+        await new Promise<void>((resolve, reject) => {
+          listening.once('error', reject);
+          listening.listen(0, '127.0.0.1', resolve);
+        });
+        client = await connect({mode, endpoint: `https://127.0.0.1:${(listening.address() as AddressInfo).port}/`,
+          token: 'fixture-token'});
+      }
+      let establishedSnapshots: ReturnType<typeof snapshots> | undefined;
+      let originalRef: string | undefined;
+      await checkGraphTraversal(client, mode, index, scenario, async (run, rows) => {
+        originalRef = run.ref.runDefinitionCid;
+        establishedSnapshots = snapshots();
+        const relation = canonicalText(rows);
+        for (const [task, body, rowCount] of [[2, traversalSnapshot, undefined],
+          [scenario.relation_start ? 4 : 3, relation, rows.length]] as const) {
+          const bytes = Buffer.byteLength(body);
+          assert.deepEqual(establishedSnapshots.filter(item => item.original?.task === task)
+            .map(({path: _, ...item}) => item), [{original: {run: originalRef, task},
+              cid: 'sha256:' + createHash('sha256').update(body).digest('hex'),
+              bytes, verifiedReadBytes: bytes, reclaimed: true, rowCount}], scenario.name);
+        }
+        assert.equal(establishedSnapshots.length, 2);
+      });
+      assert.ok(originalRef);
+      assert.deepEqual(starts, [originalRef], 'reattachment uses the original published result');
+      assert.deepEqual(snapshots(), establishedSnapshots);
+      const database = new DatabaseSync(journal, {readOnly: true});
+      try {
+        const pending = database.prepare(`SELECT 1 FROM actql_records
+          WHERE namespace = 'publication_result_staging' LIMIT 1`).get();
+        assert.equal(pending, undefined, 'reclaimed snapshots leave no Store staging reservation');
+      } finally { database.close(); }
+    } finally {
+      try {
+        await client?.close();
+      } finally {
+        try {
+          if (server?.listening) {
+            server.closeAllConnections();
+            await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()));
+          }
+        } finally {
+          try { if (host !== undefined) assert.deepEqual(await host.close(), {pending: false}); }
+          finally { snapshots.close(); }
+        }
+      }
+    }
+  }
+}
+
 // The shared registration retains scientific names and drives packed selection.
 for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (typeof graphPublicHostCases[number] & {mode: 'local'|'remote';partition?: string})[]) {
   test(name, {timeout:60_000}, async t => {
+    if (packed && (profile === 'graph-traversal-modes' || profile === 'graph-traversal-selectors')) {
+      await checkAdoptedGraphTraversals(t, profile, mode);
+      return;
+    }
     const directory = await mkdtemp(new URL(`${mode}-`, scratch) as unknown as string);
     t.diagnostic(`Retained Host regression evidence: ${directory}`);
     const snapshots = new Map<string, readonly SnapshotObservation[] | undefined>();
@@ -1486,43 +1627,15 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
         [{name:'value',contract:{type:'number',nullable:true}}]);
       return;
     }
-    assert.ok(['graph-traversal-modes','graph-traversal-selectors'].includes(profile));
-    for (const [index,scenario] of traversalFixture.cases.entries()) {
-      const selector = scenario.conditions !== undefined || scenario.hops !== undefined || scenario.relation_start === true;
-      if (selector !== (profile === 'graph-traversal-selectors')) continue;
-      const document = structuredClone(traversalProgram);
-      document.id = `property-traverse-nodes-${index}`;
-      const start = scenario.relation_start ? {from:'seeds',id:'element'}
-        : {ids:scenario.start_keys.map((key: number)=>traversalIdentity('N',key))};
-      const body = scenario.hops ? {hops:scenario.hops}
-        : {direction:'out',min_hops:scenario.min_hops,max_hops:scenario.max_hops,...scenario.conditions};
-      document.stages[0].steps[3] = {from:'g',traverse:{start,...body,path_mode:scenario.path_mode,emit:'nodes'},as:'visited'};
-      if (scenario.relation_start) document.stages[0].steps.splice(3,0,
-        {from:'g',match_nodes:{definition:'N',label:'Node',bindings:{identity:'element'},
-          where:'id = 1',fields:['element']},as:'seeds'});
-      document.stages[0].steps.push({from:'visited',select:['start_id','node_id','depth'],as:'projected'});
-      document.stages[0].results.out = {from:'projected',fields:['start_id','node_id','depth']};
-      let traversed;
-      try {
-        traversed = await client.startSource(canonicalText(document),
-          {format:'json',submissionRef:client.newSubmission({nonce:`traverse-nodes-${index}-${mode}`})});
-      } catch (cause) {
-        throw new Error(`Traversal submission failed: ${scenario.name}; ${String((cause as {cause?: {cause?: unknown};code?: string}).cause?.cause ?? (cause as NodeJS.ErrnoException).code)}`,{cause});
-      }
-      const state = await traversed.wait();
-      assert.equal(state.status,'succeeded',JSON.stringify(state));
-      const expected = scenario.rows.map(({start_key,node_key,depth}: {start_key: number;node_key: number;depth: number})=>({
-        start_id:traversalIdentity('N',start_key),node_id:traversalIdentity('N',node_key),depth}));
-      assert.deepEqual(await traversed.result('answer').all(),graphIdentityRowWire(expected),scenario.name);
-      assert.deepEqual((await traversed.result('answer').describe()).columns.map(column=>column.name),
-        ['start_id','node_id','depth']);
-      await assertSnapshot(traversed,2,cid(JSON.parse(traversalSnapshot)),traversalSnapshot);
-      const stream=canonicalText(graphIdentityRowWire(expected!));
-      assert.deepEqual(relationSnapshots.get(traversed.ref.runDefinitionCid),[
-        {task:scenario.relation_start ? 4 : 3,cid:cid(graphIdentityRowWire(expected)),bytes:Buffer.byteLength(stream),verifiedReadBytes:Buffer.byteLength(stream),
-          rows:expected.length,sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true},
-      ]);
-      assert.deepEqual(await (await client.attach(traversed.ref)).result('answer').all(),graphIdentityRowWire(expected),scenario.name);
+    for (const [index, scenario] of traversalCases(profile)) {
+      await checkGraphTraversal(client, mode, index, scenario, async (traversed, expected) => {
+        await assertSnapshot(traversed,2,cid(JSON.parse(traversalSnapshot)),traversalSnapshot);
+        const stream = canonicalText(expected);
+        assert.deepEqual(relationSnapshots.get(traversed.ref.runDefinitionCid),[
+          {task:scenario.relation_start ? 4 : 3,cid:cid(expected),bytes:Buffer.byteLength(stream),verifiedReadBytes:Buffer.byteLength(stream),
+            rows:expected.length,sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true},
+        ]);
+      });
     }
   });
 }

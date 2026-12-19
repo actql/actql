@@ -3,22 +3,35 @@ import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
 import {basename, dirname, relative} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import type {TestContext} from 'node:test';
 
 // Observe the ordinary fixed Store's file operations. Each wrapper returns the
 // real operation result and only records completed I/O for this fixture's Store.
-export function observeGraphSnapshotFiles(t: TestContext, store: string) {
+export function observeGraphSnapshotFiles(t: TestContext, store: string, journal?: string) {
   const files = new Map<string, {bytes: number; reads: Map<number, Buffer>;
-    reclaimed: boolean}>();
+    reclaimed: boolean; original?: {run: string; task: number}}>();
   const descriptors = new Map<number, string>();
   const {openSync, closeSync, readSync, linkSync, unlinkSync} = fs;
   t.mock.method(fs, 'linkSync', (from: fs.PathLike, to: fs.PathLike) => {
     linkSync(from, to);
-    if (typeof to === 'string' &&
-        /^alloc-[0-9a-f]{64}-1[/\\]output-graph$/u.test(relative(store, to))) {
-      assert.equal(basename(String(from)), 'stage-graph');
-      files.set(to, {bytes: fs.statSync(to).size, reads: new Map(), reclaimed: false});
+    if (typeof to !== 'string') return;
+    const key = /^alloc-([0-9a-f]{64})-1[/\\]output-graph$/u.exec(relative(store, to))?.[1];
+    if (key === undefined) return;
+    assert.equal(basename(String(from)), 'stage-graph');
+    let original;
+    if (journal !== undefined) {
+      const database = new DatabaseSync(journal, {readOnly: true});
+      try {
+        const record = database.prepare(`SELECT CAST(body AS TEXT) AS body FROM actql_records
+          WHERE namespace = 'publication_result_staging' AND record_key = ?`).get('sha256:' + key);
+        assert.equal(typeof record?.body, 'string');
+        const [kind, run, task] = String(record!.body).split('|');
+        assert.equal(kind, 'carrier');
+        original = {run, task: Number(task)};
+      } finally { database.close(); }
     }
+    files.set(to, {bytes: fs.statSync(to).size, reads: new Map(), reclaimed: false, original});
   });
   t.mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
     const fd = openSync(...args);
@@ -47,11 +60,15 @@ export function observeGraphSnapshotFiles(t: TestContext, store: string) {
     if (file !== undefined) file.reclaimed = true;
   });
   syncBuiltinESMExports();
-  t.after(() => {
+  let observing = true;
+  const close = () => {
+    if (!observing) return;
+    observing = false;
     t.mock.restoreAll();
     syncBuiltinESMExports();
-  });
-  return () => [...files].map(([path, file]) => {
+  };
+  t.after(close);
+  const observations = () => [...files].map(([path, file]) => {
     const chunks: Buffer[] = [];
     let offset = 0;
     for (const [position, bytes] of [...file.reads].sort(([left], [right]) => left - right)) {
@@ -59,8 +76,17 @@ export function observeGraphSnapshotFiles(t: TestContext, store: string) {
       chunks.push(bytes);
       offset += bytes.length;
     }
-    return {path, cid: 'sha256:' + createHash('sha256').update(Buffer.concat(chunks)).digest('hex'),
+    const body = Buffer.concat(chunks);
+    const rowCount = file.original === undefined ? undefined : relationRowCount(body);
+    return {path, cid: 'sha256:' + createHash('sha256').update(body).digest('hex'),
       bytes: file.bytes, verifiedReadBytes: offset,
-      reclaimed: file.reclaimed && !fs.existsSync(dirname(path))};
+      reclaimed: file.reclaimed && !fs.existsSync(dirname(path)), original: file.original, rowCount};
   });
+  return Object.assign(observations, {close});
+}
+
+function relationRowCount(body: Buffer) {
+  const rows: unknown = JSON.parse(body.toString('utf8'));
+  assert(Array.isArray(rows));
+  return rows[0] === 'actql-graph-snapshot/0.1' ? undefined : rows.length;
 }

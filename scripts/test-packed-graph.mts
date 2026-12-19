@@ -59,6 +59,7 @@ for (const name of ['graph-public-host.test.mjs','check-canonical-json.mjs',
   'fixtures/graph-original-carrier-cleanup.mjs',
   'fixtures/retained-graph-observer.mjs',
   'fixtures/graph-host-cases.mjs',
+  'fixtures/graph-snapshot-observation.mjs',
   'fixtures/packed-graph-endpoint-match.mjs',
   'fixtures/graph-reach-source-input.mjs',
   'fixtures/graph-shortest-source-input.mjs',
@@ -79,8 +80,10 @@ await copyFile(join(repository,'scripts/fixtures/graph-profile-classification.js
 await mkdir(join(root,'tls'));
 await certificates(join(root,'tls'));
 if (selectedProfiles === 0) {
-  const {adoptNativeGraphResultFixture} = await import('./fixtures/native-graph-source-host.mjs');
+  const {adoptNativeGraphResultFixture, adoptNativeGraphTraversalFixtures} =
+    await import('./fixtures/native-graph-source-host.mjs');
   await adoptNativeGraphResultFixture(root, join(root, 'endpoint-match'), 'main');
+  await adoptNativeGraphTraversalFixtures(root);
 }
 if (remainingFailuresOnly) {
   const {openNativeGraphSourceHost} = await import('./fixtures/native-graph-source-host.mjs');
