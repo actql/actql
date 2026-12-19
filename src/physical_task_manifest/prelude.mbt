@@ -1,6 +1,7 @@
 ///|
-priv suberror ApplicationSyntaxFailure {
+priv suberror ApplicationInputFailure {
   Syntax(@syntax.SyntaxError)
+  Environment(@environment.Issue)
 }
 
 ///|
@@ -61,16 +62,16 @@ pub fn prepare_application_graph_prelude(
       "example requires the four-stage filter profile or five-stage join/count profile",
     )
   }
-  let environment = @environment.read(
-    @utf8.encode(environment_json),
-    environment_cid,
-    {
+  let environment = match
+    @environment.read(@utf8.encode(environment_json), environment_cid, {
       max_bytes: 1000000,
       max_nodes: 100000,
       max_depth: 100,
       max_members: 1000,
-    },
-  ).unwrap()
+    }) {
+    Ok(value) => value
+    Err(issue) => raise Environment(issue)
+  }
   let evidence = if stages == 5 {
     [join_capacity_material(environment, @syntax.stages(program)[3].id)]
   } else {
