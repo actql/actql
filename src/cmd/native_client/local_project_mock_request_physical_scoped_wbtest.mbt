@@ -699,7 +699,7 @@ fn native_mock_readme_request_payload(
               )
               let saved_policies = if check_policy {
                 Some(computation => {
-                  local_saved_effect_request_value_policies(
+                  @local_host.verify_saved_effect_request_value_policies(
                     computation,
                     @run_host.client_standard_program_preparation_limits().checking.compilation,
                     inventory => {

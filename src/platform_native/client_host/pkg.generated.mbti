@@ -514,6 +514,8 @@ pub fn select_native_local_file_effect_installation(Array[LocalProjectMockWriteI
 
 pub fn select_native_model_http_configuration(@run_publication_host.ClientInferOccurrence, Array[NativeModelHttpConfiguration]) -> Int32?
 
+pub fn verify_saved_effect_request_value_policies(@program_check.EffectComputationCandidate, @program_check.CompileLimits, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, @run_publication_host.ClientEffectComputationIssue], (String) -> String?) -> Result[Array[@program_check.HostRequestValuePolicyEvidence], @run_publication_host.ClientEffectComputationIssue]
+
 pub async fn[Failure] watch_original_local_run_status(NativeLocalStatusWatchOptions, NativeLocalStatusWatchPorts[Failure]) -> Result[NativeLocalStatusWatchSample, NativeLocalStatusWatchIssue[Failure]] noraise
 
 // Errors
@@ -3015,6 +3017,11 @@ pub(all) enum NativeLocalSavedEffectFileWriteIssue {
   Physical(@row_source.NativeRelationFileIssue)
 }
 
+pub(all) enum NativeLocalSavedEffectPlacementIssue {
+  PlacementCapacity
+  PlacementEntry(@installed_arena_control.InstalledArenaNonModelWorkEntryIssue)
+}
+
 pub(all) enum NativeLocalSavedEffectPublicationIssue {
   Original(NativeLocalInitialHostAttestationIssue)
   Journal(NativeClientRunJournalIssue)
@@ -3040,10 +3047,10 @@ type NativeLocalSavedEffectReview
 pub fn NativeLocalSavedEffectReview::admit_wire_in_original_read(Self, String, @checkpoint_runtime.WireLimits) -> Result[@decode_core.Cursor, NativeLocalAdoptionIssue]
 pub fn NativeLocalSavedEffectReview::bind_initial_effect_reviewer(Self, NativeLocalInitialSigningOriginal, String, () -> Double) -> Result[(NativeLocalEffectReviewerBinding, NativeLocalInstalledEffectReviewer), NativeLocalEffectReviewerBindingIssue]
 pub fn NativeLocalSavedEffectReview::complete_approval_restoration_in_original_read(Self, Double, @sqlite.NativeStoreRead) -> Result[Unit, NativeLocalAdoptionIssue]
-pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(Self, @installed_arena_control.InstalledArenaNonModelWorkEntry, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientValuesRunMaterialsLimits, @run_publication_host.ClientEffectComputationLimits, @checkpoint_runtime.WireLimits, (@run_publication_host.ClientEffectCompilationConstructionInput) -> Result[Unit, @run_publication_host.ClientEffectRunMaterialsIssue], request_value_policies? : ((@program_check.EffectComputationCandidate) -> Result[Array[@program_check.HostRequestValuePolicyEvidence], @run_publication_host.ClientEffectComputationIssue])?, publication_required? : Bool) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(Self, @installed_arena_control.InstalledArenaNonModelWorkEntry, Int32, NativeLocalEffectCheckpointAction, () -> @execution_relation.ExecutionCapacity, (@execution_relation.ExecutionCapacity) -> Unit, () -> Bool, (NativeLocalSavedEffectPlacementIssue) -> Unit, verify_request_value_policy? : ((String) -> String?)?) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalSavedEffectReview::display_preview_in_original_read(Self, Double, @checkpoint_runtime.WireLimits, String, String) -> Result[@canonical_json.CanonicalValue, NativeLocalAdoptionIssue]
 pub fn NativeLocalSavedEffectReview::observe_checkpoint_before_approval_read(Self, NativeLocalStoreOperation) -> Result[Unit, NativeLocalAdoptionIssue]
-pub fn NativeLocalSavedEffectReview::prepare_saved_approval_capture_in_original_read(Self, NativeLocalStoreOperation, () -> Double, @checkpoint_runtime.WireLimits, (NativeSavedEffectApprovalCaptureIssue) -> Unit) -> Result[@execution_relation.ExecutionCapacity, NativeSavedEffectApprovalCaptureIssue]
+pub fn NativeLocalSavedEffectReview::prepare_saved_approval_capture_in_original_read(Self, NativeLocalStoreOperation, () -> Double, Int32, (NativeSavedEffectApprovalCaptureIssue) -> Unit) -> Result[@execution_relation.ExecutionCapacity, NativeSavedEffectApprovalCaptureIssue]
 pub fn NativeLocalSavedEffectReview::prepare_saved_effect_file_entry_in_original_read(Self) -> Result[Unit, NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(Self, NativeLocalStoreOperation, NativeLocalEffectCheckpointAction, String, () -> Double, (NativeLocalEffectResumeOriginal) -> Unit, (NativeLocalStoreOperationIssue) -> Unit) -> Result[String?, NativeLocalEffectCheckpointActionIssue]
 pub fn NativeLocalSavedEffectReview::resolve_initial_in_original_read(Self, String, String) -> Result[NativeClientRunRecord, NativeLocalSavedEffectResolutionIssue]
