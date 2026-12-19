@@ -65,7 +65,7 @@ type HostPort = {
   clientInstalledLocalDescribeResult(lease: unknown, request: string, now: number): MoonResult<string, string>;
   clientInstalledLocalRead(lease: unknown, request: string,
     write: (bytes: Uint8Array) => Promise<boolean>, finish: () => Promise<boolean>,
-    now: () => number, cancelled: () => boolean): Promise<MoonResult<void, Readonly<{_0: string; _1: unknown}>>>;
+    now: () => number, signal: AbortSignal): Promise<MoonResult<void, Readonly<{_0: string; _1: unknown}>>>;
   clientCloseInstalledLocalSdk(lease: unknown): Promise<MoonResult<void>>;
 };
 type LocalIo = {
@@ -263,7 +263,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
               async () => {
                 try { await sink.finish(); return true; } catch { return false; }
               },
-              Date.now, () => deliverySignal?.aborted ?? false);
+              Date.now, deliverySignal ?? lifetime.signal);
             if (reply.$tag === 0) {
               const {_0: code, _1: cause} = reply._0;
               throw new ClientError(code, {cause});

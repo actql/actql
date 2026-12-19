@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {setImmediate as nextTurn, setTimeout as delay} from 'node:timers/promises';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
 import {realpathSync} from 'node:fs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
@@ -55,6 +56,39 @@ test('concurrent Pure preparation owners cannot retire each other', async t => {
       await run.plan();
     }));
   } finally {await db.close();}
+});
+test('aborting a waiting saved Result read leaves the live delivery and Journal intact', async t => {
+  const {stateDir, cleanup} = await adoptPreparationFixture('actql-delivery-turn-');
+  const host = await open({stateDir});
+  t.after(async () => {await host.close(); await cleanup();});
+  const input = program(0);
+  const expected = Array.from({length:16}, (_, x) => ({x}));
+  input.stages[0].steps[0].values.rows = expected;
+  const run = await host.start(input);
+  assert.equal((await run.wait()).status,'succeeded');
+  const result = run.result('answer');
+  const active = result.rows()[Symbol.asyncIterator]();
+  const journal = new DatabaseSync(join(stateDir, 'state/client.sqlite3'), {readOnly: true});
+  try {
+    assert.deepEqual(await active.next(), {done:false,value:expected[0]});
+    const attempts = journal.prepare("SELECT COUNT(*) AS n FROM actql_records WHERE namespace='delivery_attempt'");
+    const before = attempts.get()!.n;
+    const controller = new AbortController();
+    const queued = result.rows({signal:controller.signal});
+    const stopped = assert.rejects(queued[Symbol.asyncIterator]().next(), {code:'ResultReadUnknown'});
+    await nextTurn();
+    controller.abort();
+    assert.equal(await Promise.race([stopped.then(() => true), delay(3000,false,{ref:false})]), true);
+    assert.equal(queued.rowsYielded(), 0);
+    assert.equal(attempts.get()!.n, before);
+    const remaining = [];
+    for (let row = await active.next(); !row.done; row = await active.next()) remaining.push(row.value);
+    assert.deepEqual(remaining, expected.slice(1));
+    assert.deepEqual(await result.all(), expected);
+  } finally {
+    await active.return?.();
+    journal.close();
+  }
 });
 test('demanded scalar failure retires the same Pure preparation without poisoning the next query', async () => {
   const {stateDir, cleanup} = await adoptPreparationFixture('actql-preparation-failure-');

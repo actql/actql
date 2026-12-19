@@ -49,7 +49,7 @@ type ConfiguredHttpsAbi = Readonly<{
     wire: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsRead(original: unknown, principal: string, account: CurrentAccount,
     wire: string, write: ConsumeBytes, finish: FinishBytes, now: () => number,
-    cancelled: () => boolean): Promise<Reply<void, ReadIssue>>;
+    signal: AbortSignal): Promise<Reply<void, ReadIssue>>;
   clientCloseInstalledLocalRuntime(original: unknown): Promise<Reply<void>>;
 }>;
 type HttpInputs = Parameters<typeof createClientHttpHandler>[0];
@@ -67,6 +67,8 @@ type Request = Readonly<{principalId: string; connection: unknown; signal?: Abor
 type HttpObservation = Pick<HttpInputs, 'observe' | 'captureResultObservation'>;
 type Ingress = Pick<HttpInputs, 'authenticate' | 'authorizeConnection' | 'workspaceForPrincipal' |
   'prepareRequest' | 'maxRequestBytes' | 'loopbackHttp'> & HttpObservation;
+
+const uncancelledRequest = new AbortController().signal;
 
 function failure(code: string, cause?: unknown) {
   return Object.assign(new Error(code, {cause}), {code});
@@ -183,7 +185,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
           async () => {
             try {await finishResultDeliverySink(sink, signal); return true;}
             catch {return false;}
-          }, now, () => signal?.aborted === true);
+          }, now, signal ?? uncancelledRequest);
         if (result.$tag === 0) throw failure(result._0._0, result._0._1);
       },
     });

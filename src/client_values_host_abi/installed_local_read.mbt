@@ -742,6 +742,12 @@ fn InstalledLocalRuntime::describe_original_result(
 }
 
 ///|
+extern "js" fn installed_result_read_aborted(
+  signal : @js_async.AbortSignal,
+) -> Bool =
+  #| signal => signal.aborted
+
+///|
 #export_name("clientInstalledLocalRead")
 pub fn client_installed_local_read(
   lease : InstalledLocalSdkLease,
@@ -749,19 +755,22 @@ pub fn client_installed_local_read(
   write_chunk : (Bytes) -> @js_async.Promise[Bool],
   finish_sink : () -> @js_async.Promise[Bool],
   now : () -> Double,
-  cancelled : () -> Bool,
+  signal : @js_async.AbortSignal,
 ) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]] {
-  @js_async.Promise::from_async(() => {
-    read_installed_result(
-      lease.original,
-      Some(lease.connection),
-      wire,
-      write_chunk,
-      finish_sink,
-      now,
-      cancelled,
-    )
-  })
+  @js_async.Promise::from_async(
+    () => {
+      read_installed_result(
+        lease.original,
+        Some(lease.connection),
+        wire,
+        write_chunk,
+        finish_sink,
+        now,
+        () => installed_result_read_aborted(signal),
+      )
+    },
+    abort_signal=signal,
+  )
 }
 
 ///|
@@ -774,23 +783,26 @@ pub fn client_installed_configured_https_read(
   write_chunk : (Bytes) -> @js_async.Promise[Bool],
   finish_sink : () -> @js_async.Promise[Bool],
   now : () -> Double,
-  cancelled : () -> Bool,
+  signal : @js_async.AbortSignal,
 ) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]] {
-  @js_async.Promise::from_async(() => {
-    guard original.configured_https_scope is Some(_) else {
-      return Err(("ResultAccessDenied", Adoption(Closed)))
-    }
-    read_installed_result(
-      original,
-      None,
-      wire,
-      write_chunk,
-      finish_sink,
-      now,
-      cancelled,
-      https=Some((authenticated_principal, current_account)),
-    )
-  })
+  @js_async.Promise::from_async(
+    () => {
+      guard original.configured_https_scope is Some(_) else {
+        return Err(("ResultAccessDenied", Adoption(Closed)))
+      }
+      read_installed_result(
+        original,
+        None,
+        wire,
+        write_chunk,
+        finish_sink,
+        now,
+        () => installed_result_read_aborted(signal),
+        https=Some((authenticated_principal, current_account)),
+      )
+    },
+    abort_signal=signal,
+  )
 }
 
 ///|
@@ -803,7 +815,7 @@ async fn read_installed_result(
   now : () -> Double,
   cancelled : () -> Bool,
   https~ : (String, () -> Bytes?)? = None,
-) -> Result[Unit, (String, InstalledLocalRuntimeIssue)] noraise {
+) -> Result[Unit, (String, InstalledLocalRuntimeIssue)] {
   guard original.journal is Some(journal) else {
     return Err(("ResultReadFailed", Adoption(Closed)))
   }

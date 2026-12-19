@@ -85,7 +85,7 @@ pub fn client_installed_configured_https_inspect(InstalledLocalRuntime, String, 
 
 pub fn client_installed_configured_https_lookup_submission(InstalledLocalRuntime, String, String, () -> Bytes?, String, Double) -> Result[String, String]
 
-pub fn client_installed_configured_https_read(InstalledLocalRuntime, String, () -> Bytes?, String, (Bytes) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool], () -> Double, () -> Bool) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]]
+pub fn client_installed_configured_https_read(InstalledLocalRuntime, String, () -> Bytes?, String, (Bytes) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool], () -> Double, @js_async.AbortSignal) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]]
 
 pub fn client_installed_configured_https_run_plan(InstalledLocalRuntime, String, () -> Bytes?, String) -> Result[String, String]
 
@@ -117,7 +117,7 @@ pub fn client_installed_local_inspect(InstalledLocalSdkLease, String) -> Result[
 
 pub fn client_installed_local_lookup_submission(InstalledLocalSdkLease, String, Double) -> Result[String, String]
 
-pub fn client_installed_local_read(InstalledLocalSdkLease, String, (Bytes) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool], () -> Double, () -> Bool) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]]
+pub fn client_installed_local_read(InstalledLocalSdkLease, String, (Bytes) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool], () -> Double, @js_async.AbortSignal) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]]
 
 pub fn client_installed_local_read_model_resume_recovery_page(InstalledLocalSdkLease, String, Double) -> Result[@client_host.NativeModelResumeRecoveryPage, InstalledLocalRuntimeIssue]
 

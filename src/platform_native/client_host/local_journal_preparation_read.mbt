@@ -27,11 +27,12 @@ pub fn[T] NativeLocalJournalCapture::with_original_read(
 /// waiting sink holds no Store operation or authority from an earlier Read.
 pub async fn[T] NativeLocalJournalCapture::with_original_delivery_turn(
   self : Self,
-  operation : async () -> T noraise,
-) -> T noraise {
+  operation : async () -> T,
+) -> T {
   self.delivery_turn.acquire()
   defer self.delivery_turn.release()
-  operation()
+  // An active sink still owns its terminal write when its caller aborts.
+  @async.protect_from_cancel(operation)
 }
 
 ///|
