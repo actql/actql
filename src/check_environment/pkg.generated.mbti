@@ -900,6 +900,8 @@ pub fn selected_text_rank_selection(SelectedTextRankProfile) -> TextRankSelectio
 
 pub fn single_attempt_model_decision(SingleAttemptModelDependencies) -> DecisionContract?
 
+pub fn single_attempt_model_dependencies_for_execution(SingleAttemptModelDependencies, ModelExecutionContract) -> SingleAttemptModelDependencies?
+
 pub fn single_attempt_model_dependencies_match(SingleAttemptModelDependencies, ModelExecutionContract) -> Bool
 
 pub fn single_attempt_model_media(SingleAttemptModelDependencies, String) -> ModelDependency?

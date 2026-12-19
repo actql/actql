@@ -552,12 +552,21 @@ pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(
       if !physical_equal(original.configuration, configuration) {
         return Ok(Err(NativeClientModelHttpIssue::ForeignOriginal))
       }
-      // The first occurrence already holds the parsed contract and its three
-      // dependencies. Fund this occurrence's four-reference wrapper and the
-      // bounded selectors for both Task coordinates, plus return carriers.
+      let contract = saved.unwrap_or(original.contract)
+      let needs_binding = !physical_equal(contract, original.contract)
+      // Share the parsed dependency bodies and fund the occurrence wrapper
+      // plus the dependency binding when the checked contract was reopened.
       let binding : @execution.PreparationRepresentationUnits = {
-        record_headers: 1L,
-        reference_slots: 4L,
+        record_headers: if needs_binding {
+          2L
+        } else {
+          1L
+        },
+        reference_slots: if needs_binding {
+          10L
+        } else {
+          4L
+        },
         scalar_words: 0L,
         owned_utf16_units: 0L,
         owned_wire_bytes: 0L,
@@ -582,11 +591,16 @@ pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(
       if self.check_original_read_lifetime() is Err(issue) {
         return Err(issue)
       }
-      return Ok(
-        @host.client_model_recovery_execution_contract(original.contract, saved)
-        .map_err(issue => NativeClientModelHttpIssue::Execution(issue))
-        .map(contract => { ..original, occurrence, contract, }),
-      )
+      guard @environment.single_attempt_model_dependencies_for_execution(
+          original.dependencies,
+          contract,
+        )
+        is Some(dependencies) else {
+        return Ok(
+          Err(NativeClientModelHttpIssue::Execution(@host.ForeignExecution)),
+        )
+      }
+      return Ok(Ok({ ..original, occurrence, contract, dependencies, }))
     }
     guard configuration.settings.files
       .iter()

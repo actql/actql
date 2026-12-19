@@ -592,6 +592,23 @@ pub fn single_attempt_model_dependencies_match(
 }
 
 ///|
+/// Borrow the already checked bodies for another occurrence of the same
+/// execution. The new binding keeps the occurrence's actual contract owner.
+pub fn single_attempt_model_dependencies_for_execution(
+  value : SingleAttemptModelDependencies,
+  execution : ModelExecutionContract,
+) -> SingleAttemptModelDependencies? {
+  if physical_equal(value.execution, execution) {
+    Some(value)
+  } else if model_execution_cid(value.execution) ==
+    model_execution_cid(execution) {
+    Some({ ..value, execution, })
+  } else {
+    None
+  }
+}
+
+///|
 pub fn single_attempt_model_prompt(
   value : SingleAttemptModelDependencies,
 ) -> ModelDependency {

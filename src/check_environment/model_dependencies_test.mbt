@@ -430,6 +430,27 @@ test "Single attempt dependencies resolve only their checked execution reference
   assert_false(
     @check_environment.single_attempt_model_dependencies_match(bundle, foreign),
   )
+  let bound = @check_environment.single_attempt_model_dependencies_for_execution(
+    bundle, foreign,
+  ).unwrap()
+  assert_true(
+    @check_environment.single_attempt_model_dependencies_match(bound, foreign),
+  )
+  assert_true(
+    physical_equal(
+      @check_environment.single_attempt_model_prompt(bundle),
+      @check_environment.single_attempt_model_prompt(bound),
+    ),
+  )
+  let (changed, _, _, _) = dependency_fixture(
+    retry, "{\"version\":\"actql-model-backoff/0.1\",\"delays_ms\":[1]}",
+  )
+  assert_true(
+    @check_environment.single_attempt_model_dependencies_for_execution(
+      bundle, changed,
+    )
+    is None,
+  )
   assert_true(
     read(None, Some(retries), Some(delays)) is Err(Missing(ModelPrompt)),
   )
