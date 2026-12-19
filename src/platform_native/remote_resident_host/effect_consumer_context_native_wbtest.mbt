@@ -309,3 +309,46 @@ test "direct consumer preserves the legacy absent-journal material path" {
     @remote.dispatch_request_task_scope(f.request).0,
   )
 }
+
+///|
+test "resident retained input cannot use the unrelated Source with an equal row schema" {
+  let base = resident_source_dispatch_fixture().0
+  let environment = @host.admit_client_check_environment(
+    consumer_context_environment,
+    "sha256:75951231ef9aee635b97739c0d11aba2a8b8b511972fa9d5c2f136436f2d4c67",
+    base.expressions,
+    base.operations,
+  ).unwrap()
+  let document = retained_two_sources_chain_document.replace(
+    old=(
+      #|"id":"unrelated","inputs":{"remote":{"connector":"crm/main"
+    ),
+    new=(
+      #|"id":"unrelated","inputs":{"remote":{"connector":"crm/right"
+    ),
+  )
+  let prepared = @host.prepare_effect_free_client_program(
+    document,
+    Json,
+    environment,
+    None,
+    base.limits.preparation,
+  ).unwrap()
+  let unrelated = @host.prepare_client_acquisition_task_input(prepared, 0).unwrap()
+  let source = @host.prepare_client_acquisition_task_input(prepared, 1).unwrap()
+  let selection = resident_retained_task_selection(prepared, 3).unwrap()
+  assert_eq(unrelated.source_ref, "connector://crm/right/r#v")
+  assert_eq(source.source_ref, "connector://crm/main/r#v")
+  assert_true(
+    resident_retained_source_matches(
+      selection,
+      (source.source_ref, source.source_contract_cid),
+    ),
+  )
+  assert_false(
+    resident_retained_source_matches(
+      selection,
+      (unrelated.source_ref, unrelated.source_contract_cid),
+    ),
+  )
+}

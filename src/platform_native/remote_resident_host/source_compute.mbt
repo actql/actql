@@ -159,14 +159,15 @@ pub fn resident_effect_source_compute_shape_supported(
 fn resident_source_owner_requirement(
   owner : ResidentSourceOwner,
   configuration : ResidentSourceComputeConfiguration,
+  coordinate : (Int32, Int32),
 ) -> Result[@planning.QueryRequirement, ResidentSourceIssue] {
   let source = configuration.source
   match owner {
     Pure(prepared) =>
       @local.prepare_local_query_requirement(
         prepared,
-        0,
-        0,
+        coordinate.0,
+        coordinate.1,
         configuration.installed_contracts,
         configuration.values_body,
         Some(source.fragment_contract_body),
@@ -343,7 +344,7 @@ fn prepare_resident_source_acquisition(
       }
     (Effect(_), None) => {
       let requirement = match
-        resident_source_owner_requirement(prepared, configuration) {
+        resident_source_owner_requirement(prepared, configuration, (0, 0)) {
         Ok(value) => value
         Err(issue) => return Err(Source(issue))
       }

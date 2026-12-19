@@ -56,8 +56,8 @@ fn install_resident_retained_consumer(
   ResidentSourceComputeIssue,
 ] {
   guard resident_checked_task_index(materials, dispatch) is Some(consumer_task) &&
-    resident_retained_task_projection(materials.prepared, consumer_task)
-    is Some(projection) else {
+    resident_retained_task_selection(materials.prepared, consumer_task)
+    is Some(selection) else {
     return Err(UnsupportedGraph)
   }
   let (definition_cid, task_key) = @remote.dispatch_request_task_scope(dispatch)
@@ -74,7 +74,7 @@ fn install_resident_retained_consumer(
       let open = () => {
         open_checked_resident_retained_compute(
           materials.prepared,
-          projection,
+          selection,
           configuration,
           input,
           material,

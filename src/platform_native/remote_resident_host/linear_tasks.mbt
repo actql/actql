@@ -76,37 +76,100 @@ fn resident_prepared_task_index(
 }
 
 ///|
+priv struct ResidentRetainedTaskSelection {
+  projection : @strategy.RetainedTaskProjection
+  source : @host.ClientAcquisitionTaskInput
+}
+
+///|
+// Follow data ancestry only. A control predecessor cannot supply Source rows
+// or stand in for a Source occurrence already owned by this producer.
+fn resident_retained_source(
+  prepared : @host.PreparedClientProgram,
+  graph : @strategy.CheckedDAG,
+  producer : Int32,
+) -> @host.ClientAcquisitionTaskInput? {
+  let acquisition_count = @host.prepared_client_acquisition_count(prepared)
+  if producer < acquisition_count {
+    return @host.prepare_client_acquisition_task_input(prepared, producer).to_option()
+  }
+  let count = @strategy.graph_task_count(graph)
+  let incoming : Array[Array[Int32]] = Array::makei(count, _ => [])
+  for index in 0..<@strategy.graph_data_count(graph) {
+    guard @strategy.graph_data_at(graph, index) is Some(edge) else {
+      return None
+    }
+    incoming[@strategy.data_edge_consumer(edge)].push(
+      @strategy.data_edge_producer(edge),
+    )
+  }
+  let seen = Array::make(count, false)
+  seen[producer] = true
+  let mut source = None
+  for task = producer; task >= 0; task = task - 1 {
+    if !seen[task] {
+      continue
+    }
+    if task < acquisition_count {
+      if source is Some(_) {
+        return None
+      }
+      source = Some(task)
+    }
+    for predecessor in incoming[task] {
+      seen[predecessor] = true
+    }
+  }
+  source.bind(task => {
+    @host.prepare_client_acquisition_task_input(prepared, task).to_option()
+  })
+}
+
+///|
 // The current transfer contract supplies one original producer. The checked
 // projection also refuses controls whose completion this input cannot prove.
-fn resident_retained_task_projection(
+fn resident_retained_task_selection(
   prepared : @host.PreparedClientProgram,
   task : Int32,
-) -> @strategy.RetainedTaskProjection? {
-  guard @host.prepared_client_acquisition_count(prepared) == 1 &&
-    @strategy.prepare_retained_task_projection(
-      @host.prepared_client_graph(prepared),
-      task,
-    )
+) -> ResidentRetainedTaskSelection? {
+  let graph = @host.prepared_client_graph(prepared)
+  guard @strategy.prepare_retained_task_projection(graph, task)
     is Ok(projection) &&
     @strategy.graph_captured_prefix(
       @graph.retained_task_projection_graph(projection),
     ) ==
-    1 else {
+    1 &&
+    resident_retained_source(
+      prepared,
+      graph,
+      @strategy.retained_task_projection_producer(projection),
+    )
+    is Some(source) else {
     return None
   }
-  Some(projection)
+  Some({ projection, source, })
 }
 
 ///|
 fn resident_retained_task_index(
   materials : @host.ClientRunMaterials,
   request : @remote.DispatchRequest,
-) -> Int32? {
+) -> (Int32, ResidentRetainedTaskSelection)? {
   guard resident_checked_task_index(materials, request) is Some(task) &&
-    resident_retained_task_projection(materials.prepared, task) is Some(_) else {
+    resident_retained_task_selection(materials.prepared, task)
+    is Some(selection) else {
     return None
   }
-  Some(task)
+  Some((task, selection))
+}
+
+///|
+fn resident_retained_source_matches(
+  selection : ResidentRetainedTaskSelection,
+  configured : (String, String),
+) -> Bool {
+  (selection.source.source_ref, selection.source.source_contract_cid) ==
+  configured
 }
 
 ///|
@@ -178,15 +241,9 @@ fn admit_resident_chain_materials(
     Err(issue) => return Err(issue)
   }
   match resident_retained_task_index(materials, request) {
-    Some(task) => {
-      guard admission.source is Some((source_ref, source_contract_cid)) &&
-        @host.prepared_client_source_evidence_facts(materials.prepared, 0, 0)
-        is Some(facts) else {
-        return Err(@resident.ForeignSource)
-      }
-      let source = @planning.query_source_evidence_fact_values(facts)
-      guard source[0] == source_ref &&
-        source[1] == source_contract_cid &&
+    Some((task, selection)) => {
+      guard admission.source is Some(configured) &&
+        resident_retained_source_matches(selection, configured) &&
         resident_retained_task_route_at(
           materials, request, binding, task, 9223372036854775807L,
         )

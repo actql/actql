@@ -47,14 +47,11 @@ pub fn prepare_resident_saved_output(
     Ok(value) => value
     Err(issue) => return Err(Refused(issue))
   }
-  guard admission.source is Some((source_ref, source_contract)) &&
-    resident_retained_task_index(materials, request) is Some(task) &&
-    @host.prepared_client_source_evidence_facts(materials.prepared, 0, 0)
-    is Some(facts) else {
+  guard admission.source is Some(configured) &&
+    resident_retained_task_index(materials, request) is Some((task, selection)) else {
     return Err(Refused(@resident.UnsupportedTask))
   }
-  let selected = @planning.query_source_evidence_fact_values(facts)
-  if selected[0] != source_ref || selected[1] != source_contract {
+  if !resident_retained_source_matches(selection, configured) {
     return Err(Refused(@resident.ForeignSource))
   }
   let fragment = match

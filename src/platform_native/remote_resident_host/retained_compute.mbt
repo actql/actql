@@ -20,11 +20,11 @@ pub fn open_resident_retained_compute(
 ] {
   let (_, task_key) = @remote.dispatch_request_task_scope(dispatch)
   guard resident_prepared_task_index(prepared, task_key) is Some(consumer) &&
-    resident_retained_task_projection(prepared, consumer) is Some(projection) else {
+    resident_retained_task_selection(prepared, consumer) is Some(selection) else {
     return reject_unsupported_retained_consumer()
   }
   open_checked_resident_retained_compute(
-    prepared, projection, configuration, input, material, dispatch, codec, input_limits,
+    prepared, selection, configuration, input, material, dispatch, codec, input_limits,
     current, observe,
   )
 }
@@ -48,7 +48,7 @@ fn reject_unsupported_retained_consumer() -> Result[
 ///|
 fn open_checked_resident_retained_compute(
   prepared : @host.PreparedClientProgram,
-  projection : @strategy.RetainedTaskProjection,
+  selection : ResidentRetainedTaskSelection,
   configuration : ResidentSourceComputeConfiguration,
   input : @output.NativeRemoteRetainedTaskInput,
   material : @transfer_client.NativeRemoteDestinationMaterialUse,
@@ -63,7 +63,7 @@ fn open_checked_resident_retained_compute(
 ] {
   open_resident_retained_compute_owned(
     Pure(prepared),
-    projection,
+    selection.projection,
     configuration,
     input,
     material,
@@ -72,6 +72,7 @@ fn open_checked_resident_retained_compute(
     input_limits,
     current,
     observe,
+    source_coordinate=(selection.source.stage, selection.source.source_index),
   )
 }
 
@@ -167,6 +168,7 @@ fn open_resident_retained_compute_owned(
     @host.ClientEffectRunMaterials,
     @host.PreparedClientEffectRun,
   )? = None,
+  source_coordinate~ : (Int32, Int32) = (0, 0),
 ) -> Result[
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
@@ -185,7 +187,9 @@ fn open_resident_retained_compute_owned(
   let producer = @strategy.retained_task_projection_producer(projection)
   let source = configuration.source
   let requirement = match
-    resident_source_owner_requirement(prepared, configuration) {
+    resident_source_owner_requirement(
+      prepared, configuration, source_coordinate,
+    ) {
     Ok(value) => value
     Err(issue) => return reject(Source(issue), () => true)
   }

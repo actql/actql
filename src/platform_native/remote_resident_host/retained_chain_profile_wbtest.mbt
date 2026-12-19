@@ -67,12 +67,12 @@ test "resident retained input admits the original branch only when its predecess
     @strategy.graph_task_count(@host.prepared_client_graph(prepared)),
     3,
   )
-  let branch = resident_retained_task_projection(prepared, 1).unwrap()
+  let branch = resident_retained_task_selection(prepared, 1).unwrap().projection
   assert_eq(@strategy.retained_task_projection_producer(branch), 0)
   assert_eq(@strategy.retained_task_projection_consumer(branch), 1)
   // The second branch also has a control dependency on task 1, which the
   // Source output alone cannot establish.
-  assert_true(resident_retained_task_projection(prepared, 2) is None)
+  assert_true(resident_retained_task_selection(prepared, 2) is None)
   let materials = admit_materials(
     admission, request, body, binding, "2026-10-06T00:00:00.000Z",
   ).unwrap()
@@ -80,6 +80,45 @@ test "resident retained input admits the original branch only when its predecess
     resident_source_dispatch_role(materials, request)
     is Ok(InternalSourceProducer),
   )
+}
+
+///|
+let retained_two_sources_chain_document : String = retained_chain_document.replace(
+  old="\"stages\":[",
+  new=(
+    #|"stages":[{"id":"unrelated","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id < 2","as":"filtered"},{"select":["id"],"as":"captured"}],"results":{"r":{"from":"captured","fields":["id"]}}},
+  ),
+)
+
+///|
+test "resident retained input keeps the exact Source ancestor in a multi-Source Run" {
+  let (admission, _, _, _, prepared) = resident_source_dispatch_fixture(
+    document=retained_two_sources_chain_document,
+  )
+  assert_eq(@host.prepared_client_acquisition_count(prepared), 2)
+  let first_compute = resident_retained_task_selection(prepared, 2).unwrap()
+  let final_compute = resident_retained_task_selection(prepared, 3).unwrap()
+  assert_eq(
+    @strategy.retained_task_projection_producer(first_compute.projection),
+    1,
+  )
+  assert_eq(
+    @strategy.retained_task_projection_producer(final_compute.projection),
+    2,
+  )
+  for selection in [first_compute, final_compute] {
+    assert_eq(selection.source.stage, 1)
+    assert_eq(selection.source.source_index, 0)
+    assert_true(
+      resident_retained_source_matches(selection, admission.source.unwrap()),
+    )
+    assert_false(
+      resident_retained_source_matches(
+        selection,
+        ("connector://crm/main/foreign#v", selection.source.source_contract_cid),
+      ),
+    )
+  }
 }
 
 ///|
