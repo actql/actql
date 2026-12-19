@@ -285,6 +285,16 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
         ),
       ),
     ) => Some(("ClientProgramInvalidInput", "invalid_input"))
+    Request(CheckOutcome(Rejected(diagnostic))) if @checked.diagnostic_cause(
+        diagnostic,
+      )
+      is Source(
+        SourceView(
+          Program(
+            Program(Pipeline(_, { kind: Operation(PresenceRequired(_)), .. })),
+          ),
+        ),
+      ) => Some(("ClientProgramInvalidInput", "invalid_input"))
     Request(
       QuerySyntax(Frontend(issue))
       | QueryLowering(Publication(Frontend(issue))),
