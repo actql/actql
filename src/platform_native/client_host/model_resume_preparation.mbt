@@ -878,7 +878,8 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
     .adopted_sdk_source_in_original_read()
     .map_err(issue => ModelAuthorizationAdoption(issue))
     .bind(source => {
-      guard source is Some((DeclaredFile(source), environment)) &&
+      guard source is Some(context) &&
+        context.source is Some(DeclaredFile(source)) &&
         settings.source_file == Some(source.name) else {
         return Err(ModelAuthorizationSourceBindingRequired)
       }
@@ -889,7 +890,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
       ) => self.fund_saved_result_read_metadata(retained, working))
       .bind(file => {
         defer file.retire()
-        file.prepare_check_environment(environment)
+        file.prepare_check_environment(context.environment)
       })
       .map_err(issue => {
         match issue {

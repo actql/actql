@@ -294,12 +294,11 @@ fn local_source_installation_cursor(
 }
 
 ///|
-// The operator-selected configuration retains declarations and a payload
-// locator. The original Run Read still has to admit the Source and open it.
-fn local_declared_file_source_installation(
+// The resident Source omits a discriminator. An explicit kind must be known.
+fn local_source_installation_kind(
   source : @decode.Cursor,
   funding : ((Int64, Int64) -> Bool)?,
-) -> (@host.ClientProjectConnections, @host.ClientProjectCatalog, String)? raise NativeLocalOperatorSettingsIssue {
+) -> String? raise NativeLocalOperatorSettingsIssue {
   let invalid = "InvalidLocalDeclaredFileSourceInstallation"
   let count = @decode.object_length(source).unwrap_or_else(() => {
     operator_settings_stop(invalid)
@@ -324,17 +323,24 @@ fn local_declared_file_source_installation(
     ),
   )
   fund_operator_settings(funding, 0L, selection)
-  let mut kind = None
   for index in 0..<count {
     if @decode.field_at(source, index) is Some(("kind", value)) {
-      kind = Some(value)
-      break
+      return Some(
+        @decode.text(value).unwrap_or_else(() => operator_settings_stop(invalid)),
+      )
     }
   }
-  guard kind is Some(kind) else { return None }
-  if @decode.text(kind) != Ok("declared_file") {
-    operator_settings_stop(invalid)
-  }
+  None
+}
+
+///|
+// The operator-selected configuration retains declarations and a payload
+// locator. The original Run Read still has to admit the Source and open it.
+fn local_declared_file_source_installation(
+  source : @decode.Cursor,
+  funding : ((Int64, Int64) -> Bool)?,
+) -> (@host.ClientProjectConnections, @host.ClientProjectCatalog, String) raise NativeLocalOperatorSettingsIssue {
+  let invalid = "InvalidLocalDeclaredFileSourceInstallation"
   let selected = native_local_operator_settings_object(
     funding,
     source,
@@ -373,7 +379,7 @@ fn local_declared_file_source_installation(
       operator_settings_stop(invalid)
     },
   )
-  Some((connections, catalog, data_file))
+  (connections, catalog, data_file)
 }
 
 ///|
@@ -460,9 +466,20 @@ pub(all) struct NativeLocalResidentSourceSettingsOriginal {
 }
 
 ///|
+/// The adopted Source holds its original provider wire and the selected Site
+/// name. These originals cannot open a file or issue a Site grant.
+pub struct NativeLocalHttpsSiteSourceOriginal {
+  name : String
+  body : Bytes
+  profile_wire : String
+  site_file : String
+}
+
+///|
 pub(all) enum NativeLocalSourceInstallation {
   DeclaredFile(NativeLocalDeclaredFileSourceOriginal)
   Resident(NativeLocalResidentSourceSettingsOriginal)
+  HttpsSite(NativeLocalHttpsSiteSourceOriginal)
 }
 
 ///|
@@ -472,6 +489,18 @@ fn NativeLocalSourceInstallation::original_configuration(
   match self {
     DeclaredFile(file) => (file.name, file.body)
     Resident(resident) => (resident.binding.name, resident.binding.body)
+    HttpsSite(site) => (site.name, site.body)
+  }
+}
+
+///|
+pub fn NativeLocalSourceInstallation::site_file_is_selected(
+  self : Self,
+  installation_files : Array[String],
+) -> Bool {
+  match self {
+    HttpsSite(site) => installation_files.contains(site.site_file)
+    _ => true
   }
 }
 
@@ -513,21 +542,42 @@ fn prepare_native_local_source_installation(
   funding : ((Int64, Int64) -> Bool)?,
 ) -> NativeLocalSourceInstallation raise NativeLocalOperatorSettingsIssue {
   let source = local_source_installation_cursor(text, funding)
-  let installation = local_declared_file_source_installation(source, funding)
-  let resident = if installation is None {
-    Some(local_resident_source_installation(source, funding))
-  } else {
-    None
-  }
+  let kind = local_source_installation_kind(source, funding)
   let binding_cost = operator_metadata_price(
     operator_metadata_units(4L, 8L, 2L, 0L),
   )
   fund_operator_settings(funding, binding_cost, binding_cost)
   let body = retained_body.unwrap_or_else(() => @utf8.encode(text))
-  if installation is Some(material) {
-    return DeclaredFile({ name, body, material, })
+  match kind {
+    Some("declared_file") =>
+      return DeclaredFile({
+        name,
+        body,
+        material: local_declared_file_source_installation(source, funding),
+      })
+    Some("https_site") => {
+      let invalid = "InvalidLocalHttpsSiteSourceInstallation"
+      let selected = native_local_operator_settings_object(
+        funding,
+        source,
+        ["kind", "profile_wire", "site_file"],
+        2,
+        invalid,
+      )
+      let profile_wire = source_text(selected, "profile_wire")
+      let site_file = source_text(selected, "site_file")
+      guard local_adoption_name(site_file) &&
+        site_file != name &&
+        site_file != "host.json" else {
+        operator_settings_stop(invalid)
+      }
+      return HttpsSite({ name, body, profile_wire, site_file, })
+    }
+    Some(_) =>
+      operator_settings_stop("InvalidLocalDeclaredFileSourceInstallation")
+    None => ()
   }
-  let settings = resident.unwrap()
+  let settings = local_resident_source_installation(source, funding)
   let primary = settings.sources[0]
   let width = (settings.sources.length() - 1).to_int64()
   if width > 0L {
@@ -562,12 +612,7 @@ fn local_resident_source_binding(
   let source_ref = source_text(source, "source_ref")
   let source_contract_cid = source_cid(source, "source_contract_cid")
   let database_file = source_text(source, "database_file")
-  if database_file.length() > 128 ||
-    database_file == "." ||
-    database_file == ".." ||
-    database_file.contains("/") ||
-    database_file.contains("\\") ||
-    database_file.contains("\u{0000}") {
+  if !local_adoption_name(database_file) {
     operator_settings_stop("InvalidLocalSourceLocation")
   }
   let database_schema = source_text(source, "schema")

@@ -51,8 +51,8 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
       .adopted_sdk_source_in_original_read()
       .map_err(issue => WholeModelAdoption(issue))
       .bind(installation => {
-        match installation {
-          Some((DeclaredFile(source), _)) => Ok(source)
+        match installation.bind(context => context.source) {
+          Some(DeclaredFile(source)) => Ok(source)
           _ => Err(WholeModelFile(RecoveredFileSelection))
         }
       })

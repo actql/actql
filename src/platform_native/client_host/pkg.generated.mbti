@@ -1337,6 +1337,17 @@ pub(all) enum NativeInstalledWholeModelResumeIssue {
 
 type NativeJournalCommitReceipt
 
+pub struct NativeLocalAdoptedHttpsSiteDocuments {
+  profile : String
+  site : Bytes
+}
+
+pub struct NativeLocalAdoptedRequestEnvironment {
+  source : NativeLocalSourceInstallation?
+  environment : @program_check.CheckEnvironment
+  https_site : NativeLocalAdoptedHttpsSiteDocuments?
+}
+
 type NativeLocalAdoptionCapture
 pub fn NativeLocalAdoptionCapture::capture_command_journal_with_original_resources(Self, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaLocalHostResources, @installed_arena_control.InstalledArenaOriginalRead, Double, Int32, Int64, max_retained_intent_bytes? : Int64, metadata_retained? : Int64, signing_installations? : Array[NativeLocalSigningInstallationSelection]) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue]
 pub fn NativeLocalAdoptionCapture::capture_initial_command_journal_with_original_resources(Self, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaLocalHostResources, @installed_arena_control.InstalledArenaOriginalRead, NativeLocalInitialSigningMaterial, @run_publication_host.ClientLocalSigningBootstrapPolicy, Double, Int32, Int64, max_retained_intent_bytes? : Int64, metadata_retained? : Int64, signing_installations? : Array[NativeLocalSigningInstallationSelection]) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue]
@@ -1780,6 +1791,13 @@ pub struct NativeLocalHttpEffectFiles {
   issuer : String?
 }
 
+pub struct NativeLocalHttpsSiteSourceOriginal {
+  name : String
+  body : Bytes
+  profile_wire : String
+  site_file : String
+}
+
 pub(all) enum NativeLocalInitialHostAttestationIssue {
   HostAttestationUnavailable
   HostAttestationOriginal(NativeLocalAdoptionIssue)
@@ -1873,8 +1891,8 @@ pub fn NativeLocalJournalCapture::adopt_model_http_configurations_in_original_re
 pub fn NativeLocalJournalCapture::adopted_sdk_model_authorization_in_original_read(Self) -> Result[(LocalHostSettings, NativeLocalModelAuthorizationOriginal)?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_original_read(Self) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_original_read(Self, @program_check.CheckEnvironment, Bool) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
-pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_read(Self, NativeLocalRunPolicyBinding, @run_publication_host.ClientLocalProductAssets) -> Result[(NativeLocalSourceInstallation?, @program_check.CheckEnvironment), NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(Self) -> Result[(NativeLocalSourceInstallation, @program_check.CheckEnvironment)?, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_read(Self, NativeLocalRunPolicyBinding, @run_publication_host.ClientLocalProductAssets) -> Result[NativeLocalAdoptedRequestEnvironment, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(Self) -> Result[NativeLocalAdoptedRequestEnvironment?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::answer_registered_model_checkpoint(Self, NativeLocalCheckpointSelection, NativeLocalModelAuthorizationOriginal, String, String, String, @publication_store.Store, String?, Bool) -> Result[@run_publication_host.ClientConfiguredCheckpointReply, NativeLocalRegisteredModelAnswerIssue]
 pub fn NativeLocalJournalCapture::authority_scope_cid_in_original_read(Self, String, String) -> Result[String, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::authorize_in_original_read(Self, @execution_authorization.AccessTuple) -> Result[@execution_authorization.AccountOutcome, NativeLocalAdoptionIssue]
@@ -2693,7 +2711,9 @@ pub(all) enum NativeLocalSigningOriginalIssue {
 pub(all) enum NativeLocalSourceInstallation {
   DeclaredFile(NativeLocalDeclaredFileSourceOriginal)
   Resident(NativeLocalResidentSourceSettingsOriginal)
+  HttpsSite(NativeLocalHttpsSiteSourceOriginal)
 }
+pub fn NativeLocalSourceInstallation::site_file_is_selected(Self, Array[String]) -> Bool
 
 pub(all) enum NativeLocalSourceSavePreparationIssue {
   ResultContexts(NativeClientSourcePublicationIssue)

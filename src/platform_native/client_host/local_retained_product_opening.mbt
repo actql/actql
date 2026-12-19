@@ -637,7 +637,15 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
         let (original, _) = retained_product_value(
           local_adoption_read(root, file, 65536L, prepare~),
         )
-        Some(admit_native_local_source_original(file, original, funding?))
+        let installation = admit_native_local_source_original(
+          file,
+          original,
+          funding?,
+        )
+        guard installation.site_file_is_selected(settings.installation_files) else {
+          return Err(CustodyLost)
+        }
+        Some(installation)
       }
     }
     let input = retained_product_value(

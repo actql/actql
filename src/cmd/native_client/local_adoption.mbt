@@ -200,7 +200,11 @@ async fn execute_native_local_adoption(
         stop("LocalSourceOriginalNotSelected")
       }
       let text = text_file(root, file, 65536L)
-      match local_prepare_source_installation(file, text) {
+      let installation = local_prepare_source_installation(file, text)
+      if !installation.site_file_is_selected(settings.installation_files) {
+        stop("LocalSourceOriginalNotSelected")
+      }
+      match installation {
         DeclaredFile(original) =>
           (Some((original.name, original.body)), Some(original), None)
         Resident(original) =>
@@ -209,6 +213,8 @@ async fn execute_native_local_adoption(
             None,
             Some(original),
           )
+        HttpsSite(original) =>
+          (Some((original.name, original.body)), None, None)
       }
     }
   }

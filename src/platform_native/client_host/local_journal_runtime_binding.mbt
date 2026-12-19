@@ -305,14 +305,24 @@ pub fn NativeLocalJournalCapture::runtime_submission_assets_in_original_read(
 }
 
 ///|
-/// The currently selected Source installation and Check Environment belong to
-/// the same adopted Local Host. Selection alone neither opens nor grants a Source.
+pub struct NativeLocalAdoptedHttpsSiteDocuments {
+  profile : String
+  site : Bytes
+}
+
+///|
+pub struct NativeLocalAdoptedRequestEnvironment {
+  source : NativeLocalSourceInstallation?
+  environment : @checked.CheckEnvironment
+  https_site : NativeLocalAdoptedHttpsSiteDocuments?
+}
+
+///|
+/// The Site documents and Check Environment belong to the same adopted Host
+/// and Read. The documents alone supply neither current authority nor a grant.
 pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
   self : Self,
-) -> Result[
-  (NativeLocalSourceInstallation, @checked.CheckEnvironment)?,
-  NativeLocalAdoptionIssue,
-] {
+) -> Result[NativeLocalAdoptedRequestEnvironment?, NativeLocalAdoptionIssue] {
   guard self.opening is JournalAcquired(host) &&
     host.session.retained_product is Some(owner) &&
     owner.operator_source is Some(source) &&
@@ -326,9 +336,22 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
     if body != source_body {
       return Err(SourceChanged)
     }
+    let https_site = match source {
+      HttpsSite(selection) => {
+        guard host.configured_https_policy is Some(_) else {
+          return Err(Journal(UnsupportedPreparation))
+        }
+        match
+          self.selected_configuration_in_original_read(selection.site_file) {
+          Err(issue) => return Err(issue)
+          Ok(site) => Some({ profile: selection.profile_wire, site, })
+        }
+      }
+      _ => None
+    }
     self
     .read_adopted_sdk_check_environment_in_original_read(name, evidence)
-    .map(environment => Some((source, environment)))
+    .map(environment => Some({ source: Some(source), environment, https_site, }))
   })
 }
 
@@ -338,20 +361,17 @@ pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_re
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   assets : @host.ClientLocalProductAssets,
-) -> Result[
-  (NativeLocalSourceInstallation?, @checked.CheckEnvironment),
-  NativeLocalAdoptionIssue,
-] {
+) -> Result[NativeLocalAdoptedRequestEnvironment, NativeLocalAdoptionIssue] {
   self
   .adopted_sdk_source_in_original_read()
   .bind(original => {
-    if original is Some((source, environment)) {
-      return Ok((Some(source), environment))
+    if original is Some(context) {
+      return Ok(context)
     }
     if !policy.is_sdk_product() {
       return self
         .adopted_operator_environment_in_original_read()
-        .map(environment => (None, environment))
+        .map(environment => { source: None, environment, https_site: None, })
     }
     let descriptor = @json.parse(assets.environment) catch {
       _ => return Err(Encoding)
@@ -362,7 +382,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_re
       is Some(environment) else {
       return Err(Encoding)
     }
-    Ok((None, environment))
+    Ok({ source: None, environment, https_site: None, })
   })
 }
 

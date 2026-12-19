@@ -1341,14 +1341,19 @@ async fn submit_installed_local(
       let configured = original.retained.bind(owner => {
         owner.operator_model_http_installations()
       })
-      let (source, environment) = require_installed_local_submission(
+      let context = require_installed_local_submission(
         journal
         .adopted_sdk_request_environment_in_original_read(policy, assets)
         .map_err(issue => Journal(issue)),
       )
       let (environment, publication, _) = require_installed_local_submission(
         submission.file
-        .prepare_request_source_context(journal, source, principal, environment)
+        .prepare_request_source_context(
+          journal,
+          context.source,
+          principal,
+          context.environment,
+        )
         .map_err(issue => FilePreparation(issue)),
       )
       require_installed_local_submission(
@@ -1362,7 +1367,7 @@ async fn submit_installed_local(
         publication,
         contracts,
         assets,
-        source,
+        context.source,
         original.request_limits,
         original.values_max_rows,
         original.source_free_max_work,

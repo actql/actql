@@ -326,7 +326,7 @@ pub fn client_installed_local_check(
     }
     guard runtime.installed_assets() is Ok((assets, _)) &&
       journal.adopted_sdk_request_environment_in_original_read(policy, assets)
-      is Ok((source, environment)) else {
+      is Ok(context) else {
       return Err("ClientHostFailure")
     }
     let file = @installed_host.NativeLocalFileRun::new()
@@ -334,9 +334,9 @@ pub fn client_installed_local_check(
     defer (if !file_retained { file.retire_declarations() })
     guard file.prepare_request_source_context(
         journal,
-        source,
+        context.source,
         principal,
-        environment,
+        context.environment,
         checking=true,
       )
       is Ok((environment, publication, publication_wire)) &&
