@@ -511,6 +511,39 @@ fn installed_local_submit_reply(
 }
 
 ///|
+fn installed_local_submit_conflict(
+  submitted : InstalledLocalSubmissionReference,
+  intent_cid : String,
+  reason : String,
+) -> Result[String, InstalledLocalSubmissionIssue] {
+  let attempt : Json = { "operation": "submit", "attemptId": submitted.attempt }
+  if submitted.name is Some((name, _)) {
+    guard reason == "intent" else { return Err(InvalidInput) }
+    let reply : Json = {
+      "kind": "conflict",
+      "reason": reason,
+      "attemptRef": attempt,
+      "requestName": name,
+      "intentCid": intent_cid,
+    }
+    return Ok(reply.stringify())
+  }
+  let reference = @json.parse(
+    @installed_host.native_client_submission_reference_wire(submitted.reference),
+  ) catch {
+    _ => return Err(InvalidInput)
+  }
+  let reply : Json = {
+    "kind": "conflict",
+    "reason": reason,
+    "attemptRef": attempt,
+    "submissionRef": reference,
+    "intentCid": intent_cid,
+  }
+  Ok(reply.stringify())
+}
+
+///|
 fn installed_local_preparation_failed_reply(
   record : @installed_host.NativeClientSubmittedIntentRecord,
   submitted : InstalledLocalSubmissionReference,
@@ -596,18 +629,22 @@ fn installed_local_observe_accepted_reply(
       })
       guard @installed_host.native_client_submitted_restart_history(record) ==
         history else {
-        return Err(InvalidInput)
-      }
-      let phase = @installed_host.native_local_submission_record_phase(record)
-      if phase is AwaitingAdmission {
-        return Ok(None)
+        return installed_local_submit_conflict(
+          submitted,
+          @host.client_submitted_intent_cid(input.intent()),
+          "restart_decision",
+        ).map(value => Some(value))
       }
       let intent = @installed_host.native_client_submitted_intent(record)
       if @host.client_submitted_intent_cid(intent) !=
         @host.client_submitted_intent_cid(input.intent()) {
-        return Err(InvalidInput)
+        return installed_local_submit_conflict(
+          submitted,
+          @host.client_submitted_intent_cid(input.intent()),
+          "intent",
+        ).map(value => Some(value))
       }
-      match phase {
+      match @installed_host.native_local_submission_record_phase(record) {
         PreparationRefused =>
           installed_local_preparation_failed_reply(record, submitted, kind).map(value => {
               Some(value)
@@ -765,22 +802,28 @@ async fn InstalledLocalSubmission::run_pure(
           })
       }
     } else {
-      require_installed_local_submission(
-        journal
-        .record_checked_local_submission(
-          principal,
-          connection,
-          scope,
-          reference,
-          preparation,
-          input.intent(),
-          () => now,
-          https_write~,
-          restart=submitted.restart.map(restart => {
-            (restart.previous, restart.acknowledgement)
-          }),
+      let recorded = journal.record_checked_local_submission(
+        principal,
+        connection,
+        scope,
+        reference,
+        preparation,
+        input.intent(),
+        () => now,
+        https_write~,
+        restart=submitted.restart.map(restart => {
+          (restart.previous, restart.acknowledgement)
+        }),
+      )
+      if recorded is Err(Journal(Journal(ChangedIntent))) {
+        return installed_local_submit_conflict(
+          submitted,
+          @host.client_submitted_intent_cid(input.intent()),
+          "intent",
         )
-        .map_err(issue => {
+      }
+      require_installed_local_submission(
+        recorded.map_err(issue => {
           match issue {
             JournalCapacity(original) =>
               InstalledLocalSubmissionIssue::JournalCapacity(original)

@@ -645,6 +645,17 @@ try {
         currentAccount = account;
       }
       run = await start();
+      const changed = JSON.stringify({...JSON.parse(program), id: 'different-original'});
+      const attemptId = 'changed-https-source-intent';
+      await assert.rejects(
+        client.startSource(changed, {format: 'json', submissionRef: submission, attemptId}),
+        error => {
+          assert.equal(error.code, 'SubmissionConflict');
+          assert.deepEqual(error.outcome.submissionRef, submission);
+          assert.deepEqual(error.outcome.attemptRef, {operation: 'submit', attemptId});
+          assert.equal(error.outcome.reason, 'intent');
+          return true;
+        });
       await writeFile(handoff, JSON.stringify({submission, ref: run.ref}));
     } else {
       const {submission, ref} = JSON.parse(await readFile(handoff, 'utf8'));

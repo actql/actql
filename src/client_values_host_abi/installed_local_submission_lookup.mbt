@@ -289,16 +289,10 @@ fn installed_local_named_existing_reply(
       })
       .map_err(_ => PublicationUnavailable)
     }
-    Err(Journal(Journal(ChangedIntent))) => {
-      let conflict : Json = {
-        "kind": "conflict",
-        "requestName": name,
-        "intentCid": intent_cid,
-        "attemptRef": { "operation": "submit", "attemptId": submitted.attempt },
-        "reason": "intent",
-      }
-      Ok(Some(conflict.stringify()))
-    }
+    Err(Journal(Journal(ChangedIntent))) =>
+      installed_local_submit_conflict(submitted, intent_cid, "intent").map(value => {
+        Some(value)
+      })
     Err(JournalCapacity(CapacityExceeded) | Journal(Journal(CapacityExceeded))) =>
       Ok(
         Some(
