@@ -868,7 +868,6 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
           work
           .prepare_original_local_file_publication(
             publisher,
-            terminal,
             normalization,
             run,
             generations,
@@ -878,6 +877,7 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
             occurrence,
             limits,
             retain,
+            terminal=Some(terminal),
           )
           .map(value => (value, evidence_entries))
         })
@@ -888,10 +888,9 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
 }
 
 ///|
-fn NativeClientRelationFileWork::prepare_original_local_file_publication(
+pub fn NativeClientRelationFileWork::prepare_original_local_file_publication(
   self : Self,
   publisher : NativeLocalPublisherBinding,
-  terminal : NativeAtomicValuesTerminal,
   normalization : @host.ClientLocalNormalization,
   run : NativeLocalValuesRunDefinition,
   generations : Array[String],
@@ -902,6 +901,7 @@ fn NativeClientRelationFileWork::prepare_original_local_file_publication(
   limits : @host.PublicationOutputExportLimits,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   model~ : NativeClientMockModelWork? = None,
+  terminal~ : NativeAtomicValuesTerminal? = None,
 ) -> Result[
   @native_publication.NativePreparedCapturedRunPublication,
   NativeLocalValuesExecutionPublicationIssue,
@@ -937,7 +937,7 @@ fn NativeClientRelationFileWork::prepare_original_local_file_publication(
       request_authorize=Some((context, facts) => {
         publisher.authorize_request(context, facts)
       }),
-      terminal=Some(terminal),
+      terminal~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(SourceSave(PublicationService(issue)))

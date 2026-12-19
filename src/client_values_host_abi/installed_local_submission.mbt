@@ -1201,18 +1201,7 @@ async fn InstalledLocalSubmission::run_computation(
           prepared, authoring, 65536, 8192, 64,
         ).map_err(_ => InstalledLocalSubmissionIssue::PublicationUnavailable)
       },
-      retain: stage => {
-        match stage {
-          ResultContexts(contexts) => self.contexts = Some(contexts)
-          PreparedSave(pending) => self.pending = Some(pending)
-          CommitObserved(
-            Published(_)
-            | RecordedIndexOnly(_)
-            | SaveCancellationConfirmed,
-          ) => self.pending = None
-          _ => ()
-        }
-      },
+      retain: stage => self.retain_publication_stage(stage),
       finish: (accepted, _, _) => {
         guard @installed_host.native_client_submitted_run_admission(accepted)
           is Some(admitted) else {

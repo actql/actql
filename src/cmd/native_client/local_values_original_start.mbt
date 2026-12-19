@@ -64,7 +64,10 @@ fn local_original_publication_issue(
         "LocalOriginalValuesWorkUnavailable", original,
       )
     }
-    Preparation(Invocation(_)) => "LocalValuesPublicationEvidenceUnavailable"
+    Preparation(Invocation(original)) => {
+      business.publication_failure = Some(original)
+      "LocalValuesPublicationEvidenceUnavailable"
+    }
     Preparation(Service(original)) => {
       business.publication_failure = Some(original)
       "LocalPublicationAuthorityUnavailable"
@@ -503,7 +506,7 @@ fn LocalCommandBusinessPreparation::special_run_execution(
               Ok(
                 local_execute_original_publish_model_file(
                   self, settings, run, compiled, definition, prepared, request, reference,
-                  attempt, store, owner, operation, publisher, model, accepted,
+                  attempt, owner, operation, publisher, model, accepted,
                 ),
               )
             }
@@ -664,6 +667,7 @@ fn local_commit_original_publication(
 ///|
 fn local_finish_original_cancelled_save(
   selection : LocalCommandBusinessPreparation,
+  settings : LocalHostSettings,
   reference : @local_host.NativeClientSubmissionReference,
   business : LocalCommandBusinessOriginal,
   operation : @local_host.NativeLocalStoreOperation,
@@ -684,19 +688,10 @@ fn local_finish_original_cancelled_save(
       },
     ) {
     Ok(saved) => saved.wire()
-    Err(issue) => local_stop_original_publication(issue)
-  }
-}
-
-///|
-fn[T] local_stop_original_publication(
-  issue : @local_host.NativeLocalValuesExecutionPublicationIssue,
-) -> T raise ClientStop {
-  match issue {
-    BusinessReturn(_) => stop("LocalBusinessScopeReturnPending")
-    CancelUnconfirmed => stop("LocalPublicationCleanupPending")
-    CancelledTerminal(_) => stop("LocalCancellationNeedsReconciliation")
-    _ => stop("LocalRunStateNeedsReconciliation")
+    Err(issue) =>
+      raise local_original_publication_issue(
+        selection, settings, business, issue,
+      )
   }
 }
 

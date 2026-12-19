@@ -121,7 +121,7 @@ fn local_execute_original_publish_terminal_content(
     Ok(value) => value
     Err(TerminalContentPublication(Prepare(Output(_, SaveCancelled)))) =>
       return local_finish_original_cancelled_save(
-        selection, reference, business, operation, publisher, compiled,
+        selection, settings, reference, business, operation, publisher, compiled,
       )
     Err(TerminalContentPublication(issue)) => {
       let original : @local_host.NativeClientValuesPublicationIssue = Publication(

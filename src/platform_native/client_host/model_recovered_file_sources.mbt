@@ -323,7 +323,6 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
     .map(_ => {
       work.prepare_original_local_file_publication(
         publisher,
-        terminal,
         normalization,
         run,
         generations,
@@ -333,6 +332,7 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
         occurrence,
         limits,
         retain,
+        terminal=Some(terminal),
         model=Some(model),
       )
     })
