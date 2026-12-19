@@ -305,58 +305,18 @@ pub fn prepare_client_retained_task_input(
     Ok(value) => value
     Err(_) => return Err(InvalidBinding)
   }
-  let dispatch_json = match
-    @remote.dispatch_request_json(
-      client_retained_input_producer_dispatch(producer),
+  let body = match
+    encode_retained_task_binding(
+      producer.edge,
+      producer.request,
+      producer.evidence,
+      producer.subject,
+      physical,
+      receipt_json,
+      max_binding_bytes,
     ) {
     Ok(value) => value
-    Err(_) => return Err(InvalidBinding)
-  }
-  let evidence_json = match
-    @remote.remote_execution_evidence_json(
-      client_retained_input_producer_evidence(producer),
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidBinding)
-  }
-  let subject_json = match
-    @remote.remote_managed_output_subject_json(
-      client_retained_input_producer_subject(producer),
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidBinding)
-  }
-  let edge = client_retained_input_edge_projection(
-    client_retained_input_producer_edge(producer),
-  )
-  let body = try {
-    let writer = @encode.writer(max_binding_bytes, 32, 2)
-    @encode.begin_object(writer)
-    for
-      (key, value) in [
-        ("consumer_input_port", edge[7]),
-        ("consumer_logical_cid", edge[6]),
-        ("consumer_task_key", edge[5]),
-        ("destination_receipt_json", receipt_json),
-        (
-          "physical_input_json",
-          @remote.remote_input_binding_body(physical.binding),
-        ),
-        ("producer_evidence_json", evidence_json),
-        ("producer_logical_cid", edge[3]),
-        ("producer_output_port", edge[2]),
-        ("producer_request_json", dispatch_json),
-        ("producer_subject_json", subject_json),
-        ("run_definition_cid", edge[0]),
-        ("version", "actql-remote-retained-task-input/0.1"),
-      ] {
-      @encode.key(writer, key)
-      @encode.string_value(writer, value)
-    }
-    @encode.end_object(writer)
-    @encode.finish(writer)
-  } catch {
-    _ => return Err(Encoding)
+    Err(issue) => return Err(issue)
   }
   let binding = match
     @remote.prepare_remote_input_binding(body, max_binding_bytes) {
@@ -368,6 +328,54 @@ pub fn prepare_client_retained_task_input(
     Err(issue) => return Err(issue)
   }
   Ok({ producer, transfer_record, physical, binding, })
+}
+
+///|
+// Issuance and restoration use the same canonical representation of the
+// already checked edge and admitted owner values.
+fn encode_retained_task_binding(
+  edge : ClientRetainedInputEdge,
+  producer_request : @remote.DispatchRequest,
+  evidence : @remote.RemoteExecutionEvidence,
+  subject : @remote.RemoteManagedOutputSubject,
+  physical : ClientTransferInput,
+  receipt_json : String,
+  max_binding_bytes : Int32,
+) -> Result[String, ClientRetainedTaskInputIssue] {
+  guard @remote.dispatch_request_json(producer_request) is Ok(dispatch_json) &&
+    @remote.remote_execution_evidence_json(evidence) is Ok(evidence_json) &&
+    @remote.remote_managed_output_subject_json(subject) is Ok(subject_json) else {
+    return Err(InvalidBinding)
+  }
+  try {
+    let writer = @encode.writer(max_binding_bytes, 32, 2)
+    @encode.begin_object(writer)
+    for
+      (key, value) in [
+        ("consumer_input_port", edge.input_port),
+        ("consumer_logical_cid", edge.consumer.logical_cid),
+        ("consumer_task_key", edge.consumer.node_id),
+        ("destination_receipt_json", receipt_json),
+        (
+          "physical_input_json",
+          @remote.remote_input_binding_body(physical.binding),
+        ),
+        ("producer_evidence_json", evidence_json),
+        ("producer_logical_cid", edge.producer.logical_cid),
+        ("producer_output_port", edge.producer.output_port),
+        ("producer_request_json", dispatch_json),
+        ("producer_subject_json", subject_json),
+        ("run_definition_cid", edge.run_definition_cid),
+        ("version", "actql-remote-retained-task-input/0.1"),
+      ] {
+      @encode.key(writer, key)
+      @encode.string_value(writer, value)
+    }
+    @encode.end_object(writer)
+    Ok(@encode.finish(writer))
+  } catch {
+    _ => Err(Encoding)
+  }
 }
 
 ///|

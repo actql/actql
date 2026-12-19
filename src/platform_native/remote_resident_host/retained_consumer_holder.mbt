@@ -138,10 +138,7 @@ fn retained_consumer_input_from_edge(
     @journal.recovered_site_dispatch_subject(observation) is Some(subject) else {
     return Err(@output.ProducerUnavailable)
   }
-  let record = match producer_journal.require(handoff.dispatch) {
-    Ok(value) => value
-    Err(_) => return Err(@output.ProducerUnavailable)
-  }
+  let record = @journal.recovered_site_dispatch_record(observation)
   let producer = match
     @host.prepare_client_retained_input_producer(
       edge, record, evidence, subject,

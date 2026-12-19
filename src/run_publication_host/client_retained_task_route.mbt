@@ -157,40 +157,15 @@ pub fn admit_client_retained_task_route(
   }
   // Reconstruct the original closed canonical body. Parsing equal-looking
   // nested JSON or matching a schema alone does not identify this occurrence.
-  guard @remote.dispatch_request_json(producer_request) is Ok(canonical_request) &&
-    @remote.remote_execution_evidence_json(evidence) is Ok(canonical_evidence) &&
-    @remote.remote_managed_output_subject_json(subject) is Ok(canonical_subject) &&
-    @transfer.destination_receipt_json(receipt) is Ok(canonical_receipt) else {
+  guard @transfer.destination_receipt_json(receipt) is Ok(canonical_receipt) else {
     return Err(InvalidBinding)
   }
-  let canonical = try {
-    let writer = @encode.writer(max_binding_bytes, 32, 2)
-    @encode.begin_object(writer)
-    for
-      (key, value) in [
-        ("consumer_input_port", edge.input_port),
-        ("consumer_logical_cid", edge.consumer.logical_cid),
-        ("consumer_task_key", edge.consumer.node_id),
-        ("destination_receipt_json", canonical_receipt),
-        (
-          "physical_input_json",
-          @remote.remote_input_binding_body(physical.binding),
-        ),
-        ("producer_evidence_json", canonical_evidence),
-        ("producer_logical_cid", edge.producer.logical_cid),
-        ("producer_output_port", edge.producer.output_port),
-        ("producer_request_json", canonical_request),
-        ("producer_subject_json", canonical_subject),
-        ("run_definition_cid", edge.run_definition_cid),
-        ("version", "actql-remote-retained-task-input/0.1"),
-      ] {
-      @encode.key(writer, key)
-      @encode.string_value(writer, value)
-    }
-    @encode.end_object(writer)
-    @encode.finish(writer)
-  } catch {
-    _ => return Err(Encoding)
+  let canonical = match
+    encode_retained_task_binding(
+      edge, producer_request, evidence, subject, physical, canonical_receipt, max_binding_bytes,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   if canonical != @remote.remote_input_binding_body(saved) {
     return Err(InvalidBinding)
