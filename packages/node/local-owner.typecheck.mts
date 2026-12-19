@@ -15,5 +15,7 @@ void connect({mode: 'local', owner: 'cloud'});
 void connect({mode: 'local', owner: null});
 // @ts-expect-error Direct Local does not select Hybrid.
 void connectLocal({mode: 'hybrid', owner: 'local'});
+// @ts-expect-error Hybrid requires an installed endpoint.
+void connect({mode: 'hybrid', owner: 'local', movementPolicyRef: 'mobile', cloudConnectionRef: 'registered'});
 // @ts-expect-error A Host/token is not embedded Local.
 void connect({mode: 'local', token: 'type-only'});

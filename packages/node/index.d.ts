@@ -97,21 +97,7 @@ export type EmbeddedLocalOptions = Readonly<{
   installation?: EmbeddedHostInstallation;
 }>;
 
-export type EmbeddedLocalHybridOptions = Readonly<{
-  mode: 'hybrid';
-  owner: 'local';
-  runtime?: 'embedded';
-  endpoint?: never;
-  token?: never;
-  durability?: Durability;
-  consentRefs?: readonly string[];
-  runners?: readonly string[];
-  movementPolicyRef: string;
-  cloudConnectionRef: string;
-}>;
-
-export type NodeConnectionOptions = ConnectionOptions |
-  EmbeddedLocalOptions | EmbeddedLocalHybridOptions;
+export type NodeConnectionOptions = ConnectionOptions | EmbeddedLocalOptions;
 
 export declare function connect(options: NodeConnectionOptions): Promise<Client>;
 export declare function connect(connectionString: string,

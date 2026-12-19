@@ -104,9 +104,11 @@ export async function connect(options:unknown, stringOptions?:unknown):Promise<C
     mode = (options as UncheckedFields|null|undefined)?.mode;
     owner = (options as UncheckedFields|null|undefined)?.owner;
     endpoint = (options as UncheckedFields|null|undefined)?.endpoint;
-    embeddedLocal = (mode === 'local' || mode === 'hybrid' &&
-      owner === 'local') && endpoint === undefined;
+    embeddedLocal = mode === 'local' && endpoint === undefined;
   } catch { throw new ClientError('InvalidConnectionOptions', {hint}); }
+  if (mode === 'hybrid' && owner === 'local' && endpoint === undefined) {
+    throw new ClientError('LocalHybridUnavailable');
+  }
   if (embeddedLocal) {
     let modelSdkRegistrations: unknown;
     // Detach this new Host-only value before lazy provider loading. Admission
