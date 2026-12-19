@@ -26,7 +26,7 @@ type MoonResult<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$ta
 type HostPort = {
   clientAdmitInstalledLocalOptions(options: unknown): MoonResult<unknown, Readonly<{_0: string; _1: string}>>;
   clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
-    profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown): MoonResult<unknown>;
+    profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown, now: number): MoonResult<unknown>;
   clientInstallLocalModelHttp(host: unknown, prepare: ModelHttp['prepareInstalledModelHttp']): boolean;
   clientInstallLocalAuthorizationObserver(host: unknown,
     emit: (namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) => void): boolean;
@@ -122,7 +122,8 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
     loadInstalledNodeRuntimeOriginals(), import(frames.href) as Promise<ResultFrames>,
   ]);
   const original = requireHostReply(host.clientOpenInstalledLocalSdk(runtime,
-    artifact, directory, homedir(), selected._0, io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeLocalJournal),
+    artifact, directory, homedir(), selected._0, io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeLocalJournal,
+    Date.now()),
     'LocalHostOpeningUnavailable');
   let observer: ReturnType<DiagnosticObserver['createDiagnosticObserver']> | undefined;
   try {

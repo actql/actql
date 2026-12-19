@@ -84,6 +84,11 @@ let expectedPhysicalStarts = [];
 try {
   if (action === 'plan-values') {
     console.log(JSON.stringify(await client.plan('SELECT 42 AS answer', {format: 'sql'})));
+  } else if (action === 'first-open-values' || action === 'read-default-values') {
+    const result = await client.sql('SELECT 42 AS answer', undefined, {requestId: 'first-local'});
+    if (action === 'first-open-values') expectedPhysicalStarts = [result.ref.run];
+    assert.deepEqual(await result.execution.result('main').all(), [{answer: 42}]);
+    console.log(JSON.stringify(result.ref.run));
   } else if (action === 'check-file-alias') {
     const sql = await readFile(input, 'utf8');
     console.log(JSON.stringify(await client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql'})));
@@ -776,9 +781,25 @@ async function checkCancelledSaveReplay() {
     }});
 }
 
+async function checkFirstLocalOpening() {
+  const root = join(scratch.path, 'first-local');
+  const run = (action: string) =>
+    child(['--input-type=module', '-e', sdkOperation, root, action], consumer, process.env, action);
+  const first = run('first-open-values');
+  const database = join(root, 'state', 'client.sqlite3');
+  const metadata = await stat(database);
+  const cold = run('read-default-values');
+  const current = await stat(database);
+  assert.notEqual(cold.pid, first.pid);
+  assert.deepEqual(JSON.parse(cold.stdout), JSON.parse(first.stdout));
+  assert.equal(current.dev, metadata.dev);
+  assert.equal(current.ino, metadata.ino);
+}
+
 try {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkCancelledSaveReplay(), checkHttpsSourceReplay(),
+    checkFirstLocalOpening(),
   ]);
   const failures = checks.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
   const [duckdb, file] = checks;

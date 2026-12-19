@@ -28,7 +28,7 @@ struct NativeLocalRetainedProductOpening {
   mut db : @sqlite.Database?
   mut db_failure : @sqlite.NativeSqliteOpenFailure?
   mut settings : (Bytes, @host.ClientLocalRetainedProductSettings, String)?
-  mut configured_https_product : NativeLocalProductConfigurationCapture?
+  mut initial_product : NativeLocalProductConfigurationCapture?
   mut operator_host : NativeLocalOperatorHostCapture?
   mut operator_settings : (LocalHostSettings, String, String)?
   mut operator_source : NativeLocalSourceInstallation?
@@ -66,7 +66,7 @@ pub fn prepare_native_local_retained_product_opening(
     db: None,
     db_failure: None,
     settings: None,
-    configured_https_product: None,
+    initial_product: None,
     operator_host: None,
     operator_settings: None,
     operator_source: None,
@@ -733,6 +733,7 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
   source_profile~ : String?,
   require_mock~ : Bool,
   https~ : NativeLocalConfiguredHttpsOpening?,
+  fresh_at~ : String? = None,
 ) -> Result[String?, NativeLocalAdoptedSdkOpenIssue] {
   let observed = match https {
     None => self.observe().map(_ => None)
@@ -759,6 +760,30 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
   }
   let configured = match observed {
     Ok(value) => value
+    Err(Filesystem(RootOpen(_)) as issue) if fresh_at is Some(at) &&
+      https is None &&
+      !require_mock &&
+      source_profile is None &&
+      self.acquisition.parent is None &&
+      self.root_primitives is Some(filesystem) => {
+      // A failed first Root open permits initialization only after the
+      // physical name is proven absent and its failed capture is retired.
+      let absent = self.resources.stage(@arena.HostRead, () => {
+        guard (filesystem.name_info)(self.parent_path) is Ok(None) else {
+          return Ok(false)
+        }
+        self.acquisition.retry_cleanup().map(_ => true)
+      })
+      guard absent is Ok(true) else { return Err(AdoptedSdkObservation(issue)) }
+      self.attempted = false
+      return self
+        .open_initial_sdk_journal(at, read_effective_account, retain_adoption)
+        .map(journal => {
+          retain_journal(journal)
+          None
+        })
+        .map_err(issue => AdoptedSdkJournal(issue))
+    }
     Err(issue) => return Err(AdoptedSdkObservation(issue))
   }
   self
@@ -1050,10 +1075,10 @@ pub fn NativeLocalRetainedProductOpening::close(
     )
   })
   .bind(_ => {
-    guard self.configured_https_product is Some(product) else { return Ok(()) }
+    guard self.initial_product is Some(product) else { return Ok(()) }
     self.resources.stage(
       @arena.HostRead,
-      () => product.close().map(_ => self.configured_https_product = None),
+      () => product.close().map(_ => self.initial_product = None),
       cleanup=true,
     )
   })

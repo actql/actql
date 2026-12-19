@@ -118,6 +118,7 @@ fn open_installed_local_runtime(
   configured_https : InstalledLocalConfiguredHttps?,
   site_limits~ : @resources.LedgerLimits? = None,
   initialize_https~ : (String, String, String)? = None,
+  fresh_at~ : String? = None,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   let crypto = match @local_crypto.bind_local_crypto(crypto) {
     Ok(library) => library
@@ -169,7 +170,13 @@ fn open_installed_local_runtime(
   }
   let original = capture(read)
   match
-    original.open(selection, journal_open, configured_https, initialize_https~) {
+    original.open(
+      selection,
+      journal_open,
+      configured_https,
+      initialize_https~,
+      fresh_at~,
+    ) {
     Ok(_) => Ok(original)
     Err(primary) => {
       original.connections.begin_close() |> ignore
@@ -188,6 +195,7 @@ fn InstalledLocalRuntime::open(
   journal_open : @installed_host.NativeLocalJournalOpen,
   https : InstalledLocalConfiguredHttps?,
   initialize_https~ : (String, String, String)? = None,
+  fresh_at~ : String? = None,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   guard self.read.originals() is Some((host, read, pair)) else {
     return Err(Runtime(OriginalReadUnavailable))
@@ -259,6 +267,7 @@ fn InstalledLocalRuntime::open(
     source_profile=selection.source_profile,
     require_mock=selection.profile_selection is AdoptedMockInstallation,
     https~,
+    fresh_at~,
   )
   .map(scope => self.configured_https_scope = scope)
   .map_err(issue => {
@@ -395,7 +404,13 @@ pub fn client_open_installed_local_sdk(
   filesystem : @local_filesystem.LocalRootPrimitives,
   crypto : @local_crypto.LocalCryptoPrimitives,
   journal_open : @installed_host.NativeLocalJournalOpen,
+  now : Double,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
+  let fresh_at = if options.registered_sdk {
+    None
+  } else {
+    @values.epoch_milliseconds_timestamp(now.to_int64())
+  }
   open_installed_local_packaged_sdk(
     root,
     artifact,
@@ -406,6 +421,7 @@ pub fn client_open_installed_local_sdk(
     crypto,
     journal_open,
     None,
+    fresh_at~,
   )
 }
 
@@ -533,6 +549,7 @@ fn open_installed_local_packaged_sdk(
   journal_open : @installed_host.NativeLocalJournalOpen,
   configured : InstalledLocalConfiguredHttps?,
   initialize_https~ : (String, String, String)? = None,
+  fresh_at~ : String? = None,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   let metadata = @json.parse(artifact) catch {
     _ => return Err(Refused(Runtime(InvalidManifest)))
@@ -603,6 +620,7 @@ fn open_installed_local_packaged_sdk(
     configured,
     site_limits~,
     initialize_https~,
+    fresh_at~,
   )
 }
 

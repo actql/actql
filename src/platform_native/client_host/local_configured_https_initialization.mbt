@@ -73,6 +73,67 @@ pub fn NativeLocalRetainedProductOpening::open_initial_configured_https_journal(
   (NativeLocalJournalCapture, @host.ClientLocalNodeValuesInstalledPolicy),
   NativeLocalAdoptionCaptureIssue,
 ] {
+  self
+  .open_initial_product_journal(
+    parent_directory,
+    name,
+    observed_at,
+    ConfiguredHttpsGenesis(principal, connection, scope),
+    Some(account_original),
+    (ttl_ms, max_records, max_snapshot_bytes, Some(max_retained_intent_bytes)),
+    read_effective_account,
+    retain,
+  )
+  .bind(journal => {
+    guard journal.opening is JournalAcquired(owner) &&
+      owner.configured_https_policy is Some(policy) else {
+      return Err(AdoptionOriginal(CustodyLost))
+    }
+    Ok((journal, policy))
+  })
+}
+
+///|
+fn NativeLocalRetainedProductOpening::open_initial_sdk_journal(
+  self : Self,
+  observed_at : String,
+  read_effective_account : (Bytes) -> Int32,
+  retain : (NativeLocalAdoptionCapture) -> Unit,
+) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
+  let path = self.parent_path
+  guard path.rev_find("/") is Some(separator) && separator > 0 else {
+    return Err(AdoptionOriginal(InvalidInput))
+  }
+  let roles = @host.client_local_product_sdk_settings()
+  self.open_initial_product_journal(
+    path[:separator].to_owned(),
+    path[separator + 1:].to_owned(),
+    observed_at,
+    SharedGenesis,
+    None,
+    (
+      roles.journal_ttl_ms,
+      roles.journal_record_limit,
+      roles.journal_snapshot_bytes,
+      None,
+    ),
+    read_effective_account,
+    retain,
+  )
+}
+
+///|
+fn NativeLocalRetainedProductOpening::open_initial_product_journal(
+  self : Self,
+  parent_directory : String,
+  name : String,
+  observed_at : String,
+  initialization : NativeLocalJournalInitialization,
+  account_original : Bytes?,
+  limits : (Double, Int32, Int64, Int64?),
+  read_effective_account : (Bytes) -> Int32,
+  retain : (NativeLocalAdoptionCapture) -> Unit,
+) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
   guard !self.attempted &&
     !self.sdk_adoption_started &&
     parent_directory + "/" + name == self.parent_path else {
@@ -81,65 +142,70 @@ pub fn NativeLocalRetainedProductOpening::open_initial_configured_https_journal(
   self.sdk_adoption_started = true
   let resources = self.resources
   let source = self.parent_path + "/source"
+  let roles = @host.client_local_product_sdk_settings()
   let prepared = resources.stage(@arena.HostRead, () => {
     let construction = Some(units => {
       resources.prepare_account_construction(units)
     })
-    local_account_decode(account_original, construction).bind(account => {
-      @host.client_local_product_sdk_bootstrap_with_installed_account(
-        source,
-        observed_at,
-        account,
-        account_original,
-        principal,
-        connection,
-        ConfiguredHttpsHost,
-      )
-      .map_err(_ => NativeLocalAdoptionIssue::InvalidInput)
-      .bind(files => {
-        prepare_native_local_product_configuration_capture_in_current_read_context(
-          parent_directory,
-          name,
-          self.diagnostic_ceiling,
-          root_primitives?=self.root_primitives,
-        ).bind(product => {
-          self.configured_https_product = Some(product)
-          product
-          .stage_installation_configuration(files.source_files())
-          .bind(_ => {
-            let input = native_local_sdk_adoption_input(
-              self.parent_path,
-              source,
-              @host.client_local_product_sdk_settings(),
+    let input = native_local_sdk_adoption_input(self.parent_path, source, roles)
+    let selection = match (initialization, account_original) {
+      (SharedGenesis, None) =>
+        @host.client_local_product_sdk_bootstrap_originals(source, observed_at)
+        .map(files => (files, input.account_id))
+        .map_err(_ => NativeLocalAdoptionIssue::InvalidInput)
+      (ConfiguredHttpsGenesis(principal, connection, _), Some(wire)) =>
+        local_account_decode(wire, construction).bind(account => {
+          @host.client_local_product_sdk_bootstrap_with_installed_account(
+            source,
+            observed_at,
+            account,
+            wire,
+            principal,
+            connection,
+            ConfiguredHttpsHost,
+          )
+          .map(files => (files, account.account_id()))
+          .map_err(_ => NativeLocalAdoptionIssue::InvalidInput)
+        })
+      _ => Err(InvalidInput)
+    }
+    selection.bind(selected => {
+      let (files, account_id) = selected
+      prepare_native_local_product_configuration_capture_in_current_read_context(
+        parent_directory,
+        name,
+        self.diagnostic_ceiling,
+        root_primitives?=self.root_primitives,
+      ).bind(product => {
+        self.initial_product = Some(product)
+        product
+        .stage_installation_configuration(files.source_files())
+        .bind(_ => {
+          prepare_native_local_initial_adoption_capture_in_current_read_context(
+            {
+              ..input,
+              account_id,
+              configuration_files: roles.file_names(
+                include_file_read=files.file_read is Some(_),
+              ),
+            },
+            self.crypto,
+            self.diagnostic_ceiling,
+            root_primitives?=self.root_primitives,
+            construction~,
+          ).map(adoption => {
+            retain(adoption)
+            (
+              adoption,
+              adoption.open(
+                product=Some(product),
+                construction~,
+                canonical_journal=true,
+                journal_open=Some(self.journal_open),
+                read_effective_account~,
+                initialization~,
+              ),
             )
-            prepare_native_local_initial_adoption_capture_in_current_read_context(
-              {
-                ..input,
-                account_id: account.account_id(),
-                configuration_files: @host.client_local_product_sdk_settings().file_names(
-                  include_file_read=false,
-                ),
-              },
-              self.crypto,
-              self.diagnostic_ceiling,
-              root_primitives?=self.root_primitives,
-              construction~,
-            ).map(adoption => {
-              retain(adoption)
-              (
-                adoption,
-                adoption.open(
-                  product=Some(product),
-                  construction~,
-                  canonical_journal=true,
-                  journal_open=Some(self.journal_open),
-                  read_effective_account~,
-                  initialization=ConfiguredHttpsGenesis(
-                    principal, connection, scope,
-                  ),
-                ),
-              )
-            })
           })
         })
       })
@@ -152,6 +218,7 @@ pub fn NativeLocalRetainedProductOpening::open_initial_configured_https_journal(
   if reply.issue() is Some(issue) {
     return Err(issue)
   }
+  let (ttl_ms, max_records, max_snapshot_bytes, max_retained_intent_bytes) = limits
   let journal = match
     adoption.capture_journal_with_original_resources(
       resources.host,
@@ -160,7 +227,7 @@ pub fn NativeLocalRetainedProductOpening::open_initial_configured_https_journal(
       ttl_ms,
       max_records,
       max_snapshot_bytes,
-      max_retained_intent_bytes~,
+      max_retained_intent_bytes?,
       metadata_retained=resources.metadata_retained,
     ) {
     Ok(value) => value
@@ -169,9 +236,5 @@ pub fn NativeLocalRetainedProductOpening::open_initial_configured_https_journal(
   if journal.open().issue() is Some(issue) {
     return Err(AdoptionJournal(issue))
   }
-  guard journal.opening is JournalAcquired(owner) &&
-    owner.configured_https_policy is Some(policy) else {
-    return Err(AdoptionOriginal(CustodyLost))
-  }
-  Ok((journal, policy))
+  Ok(journal)
 }
