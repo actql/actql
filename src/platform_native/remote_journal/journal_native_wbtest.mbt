@@ -1060,6 +1060,86 @@ test "native Coordinator lends the original delivery and current revision from o
 }
 
 ///|
+test "native Coordinator uses the caller's active Store Write and Read without taking their ownership" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY") is Some(path) else {
+    return
+  }
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT") is Some(root) else {
+    return
+  }
+  let library = @sqlite.load_library(path).unwrap()
+  let database = library
+    .open_database(
+      root +
+      "/coordinator-borrowed-delivery-" +
+      @env.now().to_string() +
+      ".sqlite3",
+      1048576L,
+    )
+    .unwrap()
+  let binding = @remote.prepare_remote_input_binding("{}", 16).unwrap()
+  let request = test_request_for(
+    "borrowed-delivery",
+    7,
+    4,
+    test_cid("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+    input_binding_cid=@remote.remote_input_binding_cid(binding),
+  )
+  let original = @remote.remote_poll_dispatch_json(request, binding).unwrap()
+  let control = @remote.create_coordinator_dispatch_journal(
+    "native-coordinator",
+  ).unwrap()
+  let admission = @remote.prepare_coordinator_dispatch_intent(control, request).unwrap()
+  let write = database.enter_store_operation(None).unwrap()
+  let read = write.read_access()
+  assert_true(
+    insert_coordinator_dispatch_delivery_in_original_write(
+      write, admission, original,
+    )
+    is Err(Physical(_)),
+  )
+  assert_true(
+    read_coordinator_dispatch_delivery_in_original_read(read, control, request)
+    is Err(Physical(_)),
+  )
+  database.begin_journal_write().unwrap()
+  insert_coordinator_dispatch_delivery_in_original_write(
+    write, admission, original,
+  ).unwrap()
+  assert_true(read.transaction_active().unwrap())
+  database.rollback_journal_write().unwrap()
+
+  database.begin_journal_write().unwrap()
+  insert_coordinator_dispatch_delivery_in_original_write(
+    write, admission, original,
+  ).unwrap()
+  database.commit_journal_write().unwrap()
+  database.transaction_step(@sqlite.BeginDeferred).unwrap()
+  let (history, delivery) = read_coordinator_dispatch_delivery_in_original_read(
+    read, control, request,
+  ).unwrap()
+  assert_eq(
+    history,
+    @remote.coordinator_dispatch_admission_durable_json(admission).unwrap(),
+  )
+  assert_eq(delivery, original)
+  let foreign = @remote.create_coordinator_dispatch_journal(
+    "foreign-coordinator",
+  ).unwrap()
+  assert_true(
+    read_coordinator_dispatch_delivery_in_original_read(read, foreign, request)
+    is Err(Protocol(@remote.ForeignCoordinator)),
+  )
+  assert_true(read.transaction_active().unwrap())
+  database.rollback_journal_write().unwrap()
+  assert_true(
+    read_coordinator_dispatch_delivery_in_original_read(read, control, request)
+    is Err(Physical(_)),
+  )
+  database.close_checked().unwrap()
+}
+
+///|
 test "native Coordinator rolls back the intent when the original delivery insert fails" {
   guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY") is Some(path) else {
     return

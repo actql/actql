@@ -39,6 +39,8 @@ pub fn initial_catalog_use_custody_pending(NativeInitialCatalogUseCustody) -> Bo
 
 pub fn initial_catalog_use_custody_usage(NativeInitialCatalogUseCustody) -> @physical_resources.LedgerUsage
 
+pub fn insert_coordinator_dispatch_delivery_in_original_write(@sqlite.NativeStoreWrite, @remote_site_protocol.CoordinatorDispatchIntentAdmission, String) -> Result[Unit, NativeRemoteJournalIssue]
+
 pub fn[T] inspect_sqlite_source(@sqlite.Library, String, Int64, Int64, (@sqlite.Database?) -> Result[T, NativeRemoteJournalIssue]) -> Result[T, NativeRemoteJournalIssue]
 
 pub fn native_output_file_custody_content_cid(NativeOutputFileCustody) -> String
@@ -66,6 +68,8 @@ pub fn prepare_sqlite_journal_source_inspection(String, Int64, Int64) -> Result[
 pub fn prepare_sqlite_publication_source_inspection(@sqlite.NativeStoreOperationOriginal, @sqlite.Library, String, @filesystem.NativeFileOwnership, Int64, Int64) -> Result[CoordinatorInitializationCleanup, NativeRemoteJournalIssue]
 
 pub fn prepare_sqlite_source_inspection(String, Int64, Int64) -> Result[CoordinatorInitializationCleanup, NativeRemoteJournalIssue]
+
+pub fn read_coordinator_dispatch_delivery_in_original_read(@sqlite.NativeStoreRead, @remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest) -> Result[(String, String), NativeRemoteJournalIssue]
 
 pub fn recovered_coordinator_dispatch_evidence(RecoveredCoordinatorDispatch) -> @remote_site_protocol.RemoteExecutionEvidence?
 

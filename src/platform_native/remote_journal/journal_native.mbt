@@ -1645,47 +1645,42 @@ fn CoordinatorJournal::restore_request(
 }
 
 ///|
-fn CoordinatorJournal::delivery_bytes(
-  self : CoordinatorJournal,
-  key : String,
-) -> Result[Bytes, NativeRemoteJournalIssue] {
-  match self.database.read("coordinator_dispatch_delivery", key) {
-    Ok(value) => Ok(value.body)
-    Err(@sqlite.NotFound) => Err(MissingDispatch)
-    Err(issue) => Err(Physical(issue))
-  }
-}
-
-///|
 /// Save the immutable delivery and the initial intent under one commit. An
 /// indeterminate commit leaves the existing Database fence in force.
 fn CoordinatorJournal::insert_intent(
   self : CoordinatorJournal,
   key : String,
-  body : Bytes,
-  delivery : Bytes?,
+  admission : @remote.CoordinatorDispatchIntentAdmission,
+  delivery : String?,
 ) -> Result[Unit, NativeRemoteJournalIssue] {
   guard delivery is Some(delivery) else {
-    return self.database
-      .insert("coordinator_dispatch", key, body)
-      .map(_ => ())
-      .map_err(issue => Physical(issue))
+    return @remote.coordinator_dispatch_admission_durable_json(admission)
+      .map_err(issue => Protocol(issue))
+      .bind(body => {
+        self.database
+        .insert("coordinator_dispatch", key, @utf8.encode(body))
+        .map(_ => ())
+        .map_err(issue => Physical(issue))
+      })
   }
   match self.database.begin_journal_write() {
     Ok(_) => ()
     Err(failure) => return Err(Physical(failure.issue))
   }
   let stored = self.database
-    .insert("coordinator_dispatch", key, body)
-    .bind(_ => {
-      self.database.insert("coordinator_dispatch_delivery", key, delivery)
+    .enter_store_operation(None)
+    .map_err(issue => Physical(issue))
+    .bind(write => {
+      insert_coordinator_dispatch_delivery_in_original_write(
+        write, admission, delivery,
+      )
     })
   match stored {
     Ok(_) =>
       self.database
       .commit_journal_write()
       .map_err(issue => TransactionCommit(issue))
-    Err(issue) => stop_journal_transaction(self.database, Err(Physical(issue)))
+    Err(issue) => stop_journal_transaction(self.database, Err(issue))
   }
 }
 
@@ -1695,15 +1690,25 @@ fn CoordinatorJournal::accept_existing(
   request : @remote.DispatchRequest,
   key : String,
   value : @sqlite.NativeJournalValue,
-  delivery : Bytes?,
+  delivery : String?,
 ) -> Result[
   (@remote.DispatchAcceptance, @remote.CoordinatorDispatchIntentRecord),
   NativeRemoteJournalIssue,
 ] {
   if delivery is Some(delivery) {
-    match self.delivery_bytes(key) {
-      Ok(original) if original == delivery => ()
-      Ok(_) => return Err(StateCollision)
+    let saved = self.database
+      .enter_store_operation(None)
+      .map_err(issue => Physical(issue))
+      .bind(write => {
+        coordinator_original_delivery_bytes(write.read_access(), key)
+      })
+    match saved {
+      Ok(original) if original == @utf8.encode(delivery) => ()
+      Ok(_) =>
+        match @remote.coordinator_delivery_envelope_json(request, delivery) {
+          Ok(_) => return Err(StateCollision)
+          Err(issue) => return Err(Protocol(issue))
+        }
       Err(issue) => return Err(issue)
     }
   }
@@ -1732,14 +1737,6 @@ pub fn CoordinatorJournal::accept(
     Ok(value) => value
     Err(issue) => return Err(Protocol(issue))
   }
-  let delivery = match delivery {
-    None => None
-    Some(body) =>
-      match @remote.coordinator_delivery_envelope_json(request, body) {
-        Ok(value) => Some(@utf8.encode(value))
-        Err(issue) => return Err(Protocol(issue))
-      }
-  }
   match self.database.read("coordinator_dispatch", key) {
     Ok(value) => return self.accept_existing(request, key, value, delivery)
     Err(@sqlite.NotFound) => ()
@@ -1750,12 +1747,7 @@ pub fn CoordinatorJournal::accept(
     Ok(value) => value
     Err(issue) => return Err(Protocol(issue))
   }
-  let body = match
-    @remote.coordinator_dispatch_admission_durable_json(admission) {
-    Ok(value) => @utf8.encode(value)
-    Err(issue) => return Err(Protocol(issue))
-  }
-  match self.insert_intent(key, body, delivery) {
+  match self.insert_intent(key, admission, delivery) {
     Ok(_) =>
       @remote.commit_coordinator_dispatch_intent(admission, true).map_err(issue => {
         Protocol(issue)
@@ -1803,10 +1795,6 @@ pub fn CoordinatorJournal::read_dispatch_delivery(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let key = match @remote.dispatch_request_attempt_identity(request) {
-    Ok(value) => value
-    Err(issue) => return Err(Protocol(issue))
-  }
   match self.database.transaction_step(@sqlite.BeginDeferred) {
     Ok(_) => ()
     Err(failure) => {
@@ -1816,25 +1804,16 @@ pub fn CoordinatorJournal::read_dispatch_delivery(
       return Err(Physical(failure.issue))
     }
   }
-  let result = match self.database.read("coordinator_dispatch", key) {
-    Ok(value) =>
-      self
-      .restore_request(request, key, value)
-      .bind(_ => self.delivery_bytes(key))
-      .bind(delivery => {
-        let history = @utf8.decode(value.body) catch {
-          _ => return Err(StateCollision)
-        }
-        let wire = @utf8.decode(delivery) catch {
-          _ => return Err(StateCollision)
-        }
-        @remote.coordinator_delivery_envelope_json(request, wire)
-        .map(original => (history, original))
-        .map_err(issue => Protocol(issue))
-      })
-    Err(@sqlite.NotFound) => Err(MissingDispatch)
-    Err(issue) => Err(Physical(issue))
-  }
+  let result = self.database
+    .enter_store_operation(None)
+    .map_err(issue => Physical(issue))
+    .bind(write => {
+      read_coordinator_dispatch_delivery_in_original_read(
+        write.read_access(),
+        self.control,
+        request,
+      )
+    })
   stop_journal_transaction(self.database, result)
 }
 

@@ -118,6 +118,13 @@ pub fn coordinator_dispatch_intent_kind(
 }
 
 ///|
+pub fn coordinator_dispatch_admission_request(
+  admission : CoordinatorDispatchIntentAdmission,
+) -> DispatchRequest {
+  admission.request
+}
+
+///|
 pub fn coordinator_dispatch_intent_json(
   admission : CoordinatorDispatchIntentAdmission,
 ) -> Result[String, DispatchIssue] {

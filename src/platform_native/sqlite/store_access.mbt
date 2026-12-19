@@ -49,6 +49,15 @@ pub fn Database::enter_store_operation(
 }
 
 ///|
+/// Observe whether SQLite has entered the caller's original transaction.
+/// A loan may exist before BEGIN or after its physical return.
+pub fn NativeStoreRead::transaction_active(
+  self : NativeStoreRead,
+) -> Result[Bool, NativeSqliteIssue] {
+  self.0.transaction_state().map(state => state is ActiveSqliteTransaction)
+}
+
+///|
 pub fn NativeStoreRead::read(
   self : NativeStoreRead,
   scope : String,
