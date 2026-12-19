@@ -175,36 +175,68 @@ test "standard Site input reopens the exact durable Direct receiver" {
   let reopened = @transfer_journal.open_journal(
     sqlite, path, 1048576L, 8, 4096, 1024L,
   ).unwrap()
-  let acquire = (use_id, receipt_cid) => {
+  let opened : Ref[Array[(Int32, Int32)]] = Ref([])
+  let reclaim_while_open = Ref(false)
+  let factory = register_native_remote_standard_durable_run_factory(
+    reopened,
+    root,
+    codec,
+    sequence,
+    program,
+    {
+      max_binding_bytes: 262144,
+      max_chunks: 8,
+      max_manifest_bytes: 4096,
+      max_referenced_bytes: 1024L,
+    },
+    retained_source_limits(),
+    source => {
+      let observed = @query.captured_source_statistics(source).unwrap()
+      opened.val.push((observed.rows, observed.canonical_wire_bytes))
+      reclaim_while_open.val = @transfer_client.recover_durable_direct_destination_cleanup(
+          reopened, root, request, receipt,
+        )
+        is Ok(_)
+      Err(())
+    },
+  ).unwrap()
+  let resolve = (use_id, receipt_cid) => {
     let input = prepare_native_remote_standard_transfer_input(
       request, use_id, receipt_cid, 262144,
     ).unwrap()
-    acquire_native_remote_standard_transfer_source(
-      reopened,
-      root,
-      input,
-      codec,
-      sequence,
-      program,
-      retained_source_limits(),
-    )
+    let dispatch = @remote.prepare_dispatch_request(
+      "direct-coordinator",
+      standard_transfer_input_cid("1"),
+      "direct-task",
+      1,
+      "direct-dispatch",
+      "consumer-site",
+      3,
+      standard_transfer_input_cid("2"),
+      "local",
+      "local/1",
+      "strategy/1",
+      @remote.remote_input_binding_cid(input.binding),
+      standard_transfer_input_cid("3"),
+      standard_transfer_input_cid("4"),
+      standard_transfer_input_cid("5"),
+      standard_transfer_input_cid("6"),
+    ).unwrap()
+    factory.resolve(dispatch, input.binding)
   }
-  assert_true(acquire("foreign-use", receipt) is Err(_))
+  assert_true(resolve("foreign-use", receipt) is Err(_))
   assert_true(
-    acquire("direct-destination", standard_transfer_input_cid("f")) is Err(_),
+    resolve("direct-destination", standard_transfer_input_cid("f")) is Err(_),
   )
-  let source = acquire("direct-destination", receipt).unwrap()
-  let observed = @query.captured_source_statistics(
-    native_remote_standard_transfer_captured_source(source),
-  ).unwrap()
-  assert_eq((observed.rows, observed.canonical_wire_bytes), (1, 8))
-  assert_true(
-    @transfer_client.recover_durable_direct_destination_cleanup(
-      reopened, root, request, receipt,
-    )
-    is Err(_),
+  assert_true(opened.val.is_empty())
+  let failure = resolve("direct-destination", receipt).unwrap_err()
+  assert_eq(
+    native_remote_standard_input_failure_code(failure),
+    "standard-run-open",
   )
-  assert_true(finish_native_remote_standard_transfer_source(source))
+  assert_eq(opened.val, [(1, 8)])
+  assert_false(reclaim_while_open.val)
+  assert_true(retry_native_remote_standard_input_failure_cleanup(failure))
   let cleanup = @transfer_client.recover_durable_direct_destination_cleanup(
     reopened, root, request, receipt,
   ).unwrap()
