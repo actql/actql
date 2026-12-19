@@ -30,6 +30,7 @@ priv struct InstalledLocalCheckInput {
 ///|
 priv struct InstalledLocalCheckWork {
   connection : @host.ClientLocalConnectionLease
+  file : @installed_host.NativeLocalFileRun
   scope : @installed_arena.InstalledLocalRequestScope[InstalledLocalCheckInput]
   mut parent : @client.ClientRequestPreparation[InstalledLocalCheckInput]?
   mut entered : Bool
@@ -100,7 +101,10 @@ fn InstalledLocalCheckWork::close(self : Self) -> Result[Unit, String] {
     }
     self.entered = false
   }
-  self.scope.close().map_err(_ => "ClientDispatchCleanupPending")
+  self.scope
+  .close()
+  .map(_ => self.file.retire_declarations())
+  .map_err(_ => "ClientDispatchCleanupPending")
 }
 
 ///|
@@ -322,26 +326,32 @@ pub fn client_installed_local_check(
     }
     guard runtime.installed_assets() is Ok((assets, _)) &&
       journal.adopted_sdk_request_environment_in_original_read(policy, assets)
-      is Ok((_, environment)) else {
+      is Ok((source, environment)) else {
       return Err("ClientHostFailure")
     }
-    let publication_wire = "{\"environmentCid\":\"" +
-      @checked.checking_environment_cid(environment) +
-      "\",\"aliases\":[]}"
-    guard @source_publication.prepare_published_query_environment(
-        environment, publication_wire,
+    let file = @installed_host.NativeLocalFileRun::new()
+    let mut file_retained = false
+    defer (if !file_retained { file.retire_declarations() })
+    guard file.prepare_request_source_context(
+        journal,
+        source,
+        principal,
+        environment,
+        checking=true,
       )
-      is Ok(publication) &&
+      is Ok((environment, publication, publication_wire)) &&
       original.read.prepare_local_request_scope(input) is Some(scope_owner) &&
       journal.suspend_original_read_for_preparation() is Ok(_) else {
       return Err("ClientHostFailure")
     }
     let check : InstalledLocalCheckWork = {
       connection: lease.connection,
+      file,
       scope: scope_owner,
       parent: None,
       entered: false,
     }
+    file_retained = true
     original.static_check = Some(check)
     let report = check.run(
       original, input, scope, environment, publication, publication_wire,

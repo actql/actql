@@ -40,6 +40,33 @@ pub fn NativeLocalFileRun::prepare_installation(
 }
 
 ///|
+pub fn NativeLocalFileRun::prepare_request_source_context(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  installation : NativeLocalSourceInstallation?,
+  principal : String,
+  environment : @checked.CheckEnvironment,
+  checking~ : Bool = false,
+) -> Result[
+  (
+    @checked.CheckEnvironment,
+    @source_publication.PreparedPublishedQueryEnvironment,
+    String,
+  ),
+  NativeLocalFilePreparationIssue,
+] {
+  self
+  .prepare_installation(journal, installation, principal, environment)
+  .bind(environment => {
+    native_local_request_source_publication(
+      environment,
+      self.declared_sources(),
+      checking=if checking { Some((journal, principal)) } else { None },
+    ).map(pair => (environment, pair.0, pair.1))
+  })
+}
+
+///|
 pub fn NativeLocalFileRun::prepare_declarations(
   self : Self,
   journal : NativeLocalJournalCapture,

@@ -299,6 +299,7 @@ fn InstalledLocalSubmission::prepare(
   self : Self,
   input : InstalledLocalSubmissionInput,
   environment : @checked.CheckEnvironment,
+  publication : @source_publication.PreparedPublishedQueryEnvironment,
   contracts : @client.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
   source : @installed_host.NativeLocalSourceInstallation?,
@@ -315,22 +316,6 @@ fn InstalledLocalSubmission::prepare(
 ] {
   try {
     let file_sources = self.file.declared_sources()
-    let publication = if file_sources is Some(sources) {
-      require_installed_local_submission(
-        sources
-        .prepare_source_publication(environment)
-        .map_err(issue => FilePreparation(issue)),
-      ).0
-    } else {
-      let wire = "{\"environmentCid\":\"" +
-        @checked.checking_environment_cid(environment) +
-        "\",\"aliases\":[]}"
-      require_installed_local_submission(
-        @source_publication.prepare_published_query_environment(
-          environment, wire,
-        ).map_err(_ => Environment),
-      )
-    }
     guard self.parent is Some(parent) else { return Err(Configuration) }
     require_installed_local_submission(
       self.scope.enter().map_err(issue => RequestScope(issue)),
@@ -1361,9 +1346,9 @@ async fn submit_installed_local(
         .adopted_sdk_request_environment_in_original_read(policy, assets)
         .map_err(issue => Journal(issue)),
       )
-      let environment = require_installed_local_submission(
+      let (environment, publication, _) = require_installed_local_submission(
         submission.file
-        .prepare_installation(journal, source, principal, environment)
+        .prepare_request_source_context(journal, source, principal, environment)
         .map_err(issue => FilePreparation(issue)),
       )
       require_installed_local_submission(
@@ -1374,6 +1359,7 @@ async fn submit_installed_local(
       let prepared = submission.prepare(
         input,
         environment,
+        publication,
         contracts,
         assets,
         source,

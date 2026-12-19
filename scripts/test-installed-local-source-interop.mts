@@ -76,7 +76,10 @@ if (delayedClose) {
 const {open} = await import('@actql/node');
 const client = await open({stateDir: root, durability: 'durable'});
 try {
-  if (action === 'submit' || action === 'refuse' || action === 'fail-acquisition') {
+  if (action === 'check-file-alias') {
+    const sql = await readFile(input, 'utf8');
+    console.log(JSON.stringify(await client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql'})));
+  } else if (action === 'submit' || action === 'refuse' || action === 'fail-acquisition') {
     const submissionRef = client.newSubmission();
     await writeFile(submission, JSON.stringify(submissionRef));
     const source = await readFile(input, 'utf8');
@@ -270,9 +273,27 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false}
   const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
   const cliCall = (label: string, args: string[]) => child([cli, '--mode', 'local', '--config-root',
     sourceDirectory, '--config-file', 'config.json', ...args], root, env, label);
-  const sdkCall = (action: string) => child(['--input-type=module', '-e', sdkOperation, root, action, program,
+  const sdkCall = (action: string, input = program) => child(['--input-type=module', '-e', sdkOperation, root, action, input,
     reference, submission, JSON.stringify(names)], consumer, env, `sdk-${action}`);
   cliCall('adopt', ['adopt', '--json']);
+  if (fileSource && producer === 'sdk') {
+    const query = join(sourceDirectory, 'check-file-alias.sql');
+    await writeFile(query, 'SELECT id FROM accounts');
+    const [source] = sourceFiles;
+    const held = source + '.check-held';
+    await rename(source, held);
+    try {
+      const native = cliCall('cli-check-file-alias', ['check', basename(query), '--format', 'sql', '--json']);
+      const sdk = sdkCall('check-file-alias', query);
+      assert.equal(JSON.parse(native.stdout).report.verdict, 'verified');
+      assert.equal(JSON.parse(sdk.stdout).report.verdict, 'verified');
+      const database = new DatabaseSync(journal, {readOnly: true});
+      try {
+        const run = database.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs' LIMIT 1").get();
+        assert.equal(run, undefined, 'Static checks cannot admit a Run');
+      } finally {database.close();}
+    } finally {await rename(held, source);}
+  }
   let submitPid: number;
   if (producer === 'sdk') {
     submitPid = sdkCall('submit').pid;

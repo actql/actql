@@ -325,3 +325,51 @@ pub fn NativeLocalDeclaredFileSources::prepare_source_publication(
     Err(issue) => Err(issue)
   }
 }
+
+///|
+/// Metadata for a Local check or submission. The static caller may disclose
+/// only aliases that its original Read authorizes without opening a Source.
+pub fn native_local_request_source_publication(
+  environment : @checked.CheckEnvironment,
+  sources : NativeLocalDeclaredFileSources?,
+  checking~ : (NativeLocalJournalCapture, String)? = None,
+) -> Result[
+  (@source_publication.PreparedPublishedQueryEnvironment, String),
+  NativeLocalFilePreparationIssue,
+] {
+  if sources is Some(sources) {
+    return sources.prepare_source_publication(
+      environment,
+      visible=checking.map(pair => {
+        let (capture, principal) = pair
+        (source, resource) => {
+          capture.file_source_alias_visible_in_original_read(
+            principal, source, resource,
+          )
+        }
+      }),
+    )
+  }
+  let wire = "{\"environmentCid\":\"" +
+    @checked.checking_environment_cid(environment) +
+    "\",\"aliases\":[]}"
+  @source_publication.prepare_published_query_environment(environment, wire)
+  .map(value => (value, wire))
+  .map_err(issue => Publication(issue))
+}
+
+///|
+pub fn NativeLocalJournalCapture::file_source_alias_visible_in_original_read(
+  self : Self,
+  principal : String,
+  source : LocalProjectMockSourceDeclaration,
+  resource : String,
+) -> Bool {
+  self.authorize_in_original_read({
+    principal,
+    connection: source._retained_connection,
+    resource,
+    operation: "read",
+  })
+  is Ok(@authorization.Allow(_))
+}

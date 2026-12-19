@@ -145,18 +145,19 @@ fn local_command_project_publication(
         ) -> Bool {
           !original.closing &&
           !original.closed &&
-          capture.authorize_in_original_read({
-            principal,
-            connection: source._retained_connection,
-            resource,
-            operation: "read",
-          })
-          is Ok(@authorization.Allow(_))
+          capture.file_source_alias_visible_in_original_read(
+            principal, source, resource,
+          )
         }
       })
       let result = match original.file.declared_sources() {
         Some(sources) =>
-          match sources.prepare_source_publication(environment, visible~) {
+          match
+            @local_host.native_local_request_source_publication(
+              environment,
+              Some(sources),
+              checking~,
+            ) {
             Ok(result) => Ok(result)
             Err(Publication(issue)) => Err(Publication(issue))
             Err(_) => stop("InvalidProjectBindings")
@@ -172,13 +173,10 @@ fn local_command_project_publication(
       }
     }
   }
-  let wire = "{\"environmentCid\":\"" +
-    @checked.checking_environment_cid(environment) +
-    "\",\"aliases\":[]}"
-  let prepared = @source_publication.prepare_published_query_environment(
-    environment, wire,
-  ).unwrap_or_else(() => stop("InvalidLocalQueryContext"))
-  (prepared, wire)
+  @local_host.native_local_request_source_publication(environment, None).unwrap_or_else(() => {
+      stop("InvalidLocalQueryContext")
+    },
+  )
 }
 
 ///|
