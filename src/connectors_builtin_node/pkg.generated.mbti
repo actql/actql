@@ -4461,6 +4461,8 @@ pub fn client_program_kintone_write_values_json(@actql/actql/connectors/kintone/
 
 pub fn client_program_local_aoa_steps(@run_publication_host.PreparedClientProgram, Int32) -> Result[String, @run_publication_host.ClientTaskAoAStepsIssue]
 
+pub fn client_program_local_captured_content_storage_policy(String, String, String, String) -> Result[(String, String), String]
+
 pub fn client_program_local_csv_page(Bytes, Array[String], Array[Bool], Array[String], Int32, Int32, Int32, Int32) -> Result[String, String]
 
 pub fn client_program_local_csv_page__js(Bytes, FixedArray[String], FixedArray[Bool], FixedArray[String], Int32, Int32, Int32, Int32) -> Result[String, String]

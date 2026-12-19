@@ -33,7 +33,7 @@ type Publications = Generated['publications'] & Source['publications'] & Readonl
     request: unknown): readonly [string, string, string, string, string, string];
 }>;
 type RecoveryPorts = Readonly<{
-  moon: object;
+  moon: Parameters<typeof originalLocalContentStoragePolicy>[0];
   core: Readonly<{contentCaptureControl: Source['control']}>;
   publications: Publications;
   control: Generated['control'];
@@ -118,7 +118,7 @@ export function createContentRecoveryDispatch({moon, core, publications, control
           reference.metadata.expires_at !== expiresAt) {
         throw new TypeError('RecoveredSourceContentBindingMismatch');
       }
-      const policy = originalLocalContentStoragePolicy({storeAuthorityCid,
+      const policy = originalLocalContentStoragePolicy(moon, {storeAuthorityCid,
         authorityScopeCid, runDefinitionCid: definition.identity, expiresAt});
       const binding = {content_store_id: namespaceId, content_store_cid: storeAuthorityCid,
         workspace_scope_cid: authorityScopeCid, storage_scope: 'workspace',

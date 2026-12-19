@@ -314,27 +314,6 @@ fn NativeTerminalSerializationWork::encode_terminal_content(
 let terminal_content_read_bytes : Int32 = 4096
 
 ///|
-fn native_terminal_content_policy_cid(
-  fields : Array[(String, String)],
-) -> String? {
-  try {
-    let writer = @encode.writer(1024, 16, 4)
-    @encode.begin_object(writer)
-    // Callers supply lexical key order, matching installed Content policy.
-    for (key, value) in fields {
-      @encode.key(writer, key)
-      @encode.string_value(writer, value)
-    }
-    @encode.end_object(writer)
-    @sha.text_hex(@encode.finish(writer))
-    .to_option()
-    .map(digest => "sha256:" + digest)
-  } catch {
-    _ => None
-  }
-}
-
-///|
 /// Select the reference and the exact Store construction inventory before its
 /// caller enters the existing resource-owner funding transition.
 fn NativeTerminalContent::reference_selection(
@@ -362,25 +341,15 @@ fn NativeTerminalContent::reference_selection(
   }
   let scope = @host.client_request_authority_scope_cid(publisher.request)
   let authority = publisher.target_cid
-  guard native_terminal_content_policy_cid([
-      ("expiresAt", expires),
-      ("name", "content-availability"),
-      (
-        "runDefinitionCid",
-        @publication.publication_contract_identity(publisher.definition),
-      ),
-      ("storeAuthorityCid", authority),
-      ("version", "actql-installed-local-policy/0.1"),
-    ])
-    is Some(availability) &&
-    native_terminal_content_policy_cid([
-      ("authorityScopeCid", scope),
-      ("name", "content-issuer"),
-      ("storeAuthorityCid", authority),
-      ("version", "actql-installed-local-policy/0.1"),
-    ])
-    is Some(issuer) &&
-    @host.client_serialization_byte_holding_cid(
+  let (availability, issuer) = @host.local_captured_content_storage_policy(
+    authority,
+    scope,
+    @publication.publication_contract_identity(publisher.definition),
+    expires,
+  ) catch {
+    _ => return Err(TerminalContentOriginal)
+  }
+  guard @host.client_serialization_byte_holding_cid(
       self.work.compiled,
       publisher.definition,
       authority,

@@ -54,7 +54,7 @@ type CaptureSetup = Readonly<{
     clientProgramKeyedAcquisitionMatchesEffectProgram(acquisition: unknown, prepared: unknown): boolean;
     clientProgramKeyedAcquisitionSourceEvidenceFacts(acquisition: unknown): unknown;
     clientProgramEffectCommandContentMatchesIssued?(binding: unknown, issued: StoredOriginal['issued']): boolean;
-  }> & KeyedInventoryRuntime;
+  }> & KeyedInventoryRuntime & Parameters<typeof originalLocalContentStoragePolicy>[0];
   publications: Readonly<{
     checkClientCompiledRunOwner(compiled: unknown, prepared: unknown): unknown;
     checkClientCompiledEffectRunOwner(compiled: unknown, prepared: unknown, compilation: unknown): unknown;
@@ -260,7 +260,7 @@ export function installRunKeyedContentCapture({moon, publications, control,
   const storageCurrentForContent = (stored: StoredOriginal | undefined, binding: unknown) => stored !== undefined &&
     selectedForContent(binding)?.storedOriginal === stored;
   const bindingFor = (captureAuthorityCid: string) => {
-    const policy = originalLocalContentStoragePolicy({storeAuthorityCid, authorityScopeCid,
+    const policy = originalLocalContentStoragePolicy(moon, {storeAuthorityCid, authorityScopeCid,
       runDefinitionCid: plan.runDefinition.identity, expiresAt: definition.valid_until});
     return {content_store_id: namespaceId,
       content_store_cid: storeAuthorityCid, workspace_scope_cid: authorityScopeCid,

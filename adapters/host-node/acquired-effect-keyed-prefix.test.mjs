@@ -126,6 +126,8 @@ function fixture({rawProtocol = false, sourceOnly = false, generic = false, fail
     assert(physicalRecord); events.push('page-prepare'); return page;
   }, keyedLookupPublicationEvidence(value) {assert.equal(value, observation); return evidence;}};
   const moon = {
+    clientProgramLocalCapturedContentStoragePolicy: () => ({$tag: 1,
+      _0: {_0: 'fixture availability', _1: 'fixture issuer'}}),
     clientProgramEffectKeyedPlanGraphIsGeneric(value) {assert.strictEqual(value, graph); return generic;},
     clientProgramInstalledEffectKeyedInputWorkLimit(parent, owner, identity) {
       assert(sourceOnly); assert.strictEqual(parent, managedRun);

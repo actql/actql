@@ -1,4 +1,21 @@
 ///|
+#export_name("clientProgramLocalCapturedContentStoragePolicy")
+pub fn client_program_local_captured_content_storage_policy(
+  store_authority_cid : String,
+  workspace_scope_cid : String,
+  definition_cid : String,
+  expires_at : String,
+) -> Result[(String, String), String] {
+  Ok(
+    @publication_host.local_captured_content_storage_policy(
+      store_authority_cid, workspace_scope_cid, definition_cid, expires_at,
+    ),
+  ) catch {
+    _ => Err("CapturedContentStoragePolicyUnavailable")
+  }
+}
+
+///|
 #export_name("clientProgramCapturedContentCandidate")
 pub fn client_program_captured_content_candidate(
   acquisition : @publication_host.ClientKeyedAcquisition,

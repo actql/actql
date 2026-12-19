@@ -3183,6 +3183,8 @@ pub fn issue_source_free_client_effect_local_table_artifact(PreparedClientEffect
 
 pub fn issue_source_free_exported_client_effect_local_result_artifact(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectLocalResultExport, ClientLocalUnitResultDefinition[PreparedClientEffectComputation], ClientLocalUnitInvocation[PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, @run_publication.PublicationContract, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalResultArtifactIssue]
 
+pub fn local_captured_content_storage_policy(String, String, String, String) -> (String, String) raise @encode_core.EncodeFailure
+
 pub fn local_sdk_delivery_deletion_fence(@run_publication.PublicationContract) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
 
 pub fn local_sdk_delivery_deletion_fence_coordinates(String, String, String) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]

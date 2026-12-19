@@ -10,6 +10,8 @@ import {createHash} from 'node:crypto';
 import {readFile, stat} from 'node:fs/promises';
 import {openSync, readSync, closeSync, fstatSync} from 'node:fs';
 import {isAbsolute, resolve} from 'node:path';
+import {checked} from '../host-common/runtime-result.mjs';
+import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {createNodeAuthorizationGate} from './authorization.mjs';
 import {isAccountConstruction, readAccountOriginal, readAccountCurrent} from './account-construction.mjs';
 
@@ -157,17 +159,20 @@ export function contentCid(value: unknown) {
     .digest('hex')}`;
 }
 
-// Immutable private Store policy DATA shared by projected Content and the
-// original lookup transport. This computes identities, never capture authority.
-export function originalLocalContentStoragePolicy({storeAuthorityCid, authorityScopeCid,
-  runDefinitionCid, expiresAt}: Readonly<{storeAuthorityCid: string; authorityScopeCid: string;
-  runDefinitionCid: string; expiresAt: string}>) {
-  return Object.freeze({
-    availabilityEvidenceCid: contentCid({version:'actql-installed-local-policy/0.1',
-      name:'content-availability', storeAuthorityCid, runDefinitionCid, expiresAt}),
-    issuerContractCid: contentCid({version:'actql-installed-local-policy/0.1',
-      name:'content-issuer', storeAuthorityCid, authorityScopeCid}),
-  });
+type ContentStoragePolicyRuntime = Readonly<{
+  clientProgramLocalCapturedContentStoragePolicy(
+    storeAuthorityCid: string, authorityScopeCid: string, runDefinitionCid: string, expiresAt: string,
+  ): unknown;
+}>;
+
+export function originalLocalContentStoragePolicy(moon: ContentStoragePolicyRuntime,
+  {storeAuthorityCid, authorityScopeCid, runDefinitionCid, expiresAt}: Readonly<{
+    storeAuthorityCid: string; authorityScopeCid: string; runDefinitionCid: string; expiresAt: string;
+  }>) {
+  const policy = checked(moon.clientProgramLocalCapturedContentStoragePolicy(
+    storeAuthorityCid, authorityScopeCid, runDefinitionCid, expiresAt));
+  return Object.freeze({availabilityEvidenceCid: runtimeField(policy, 0) as string,
+    issuerContractCid: runtimeField(policy, 1) as string});
 }
 
 export function bytesCid(bytes: BinaryLike) {

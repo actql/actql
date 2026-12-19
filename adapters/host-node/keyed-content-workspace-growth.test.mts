@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {installRunKeyedContentCapture} from './installed-keyed-content-capture.mjs';
+import * as core from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 type Setup = Parameters<typeof installRunKeyedContentCapture>[0];
+const {clientCreateNodeKeyedInventoryBatch, clientNodeKeyedInventoryReady,
+  clientNodeKeyedInventoryPending, clientRestoreNodeKeyedInventoryBatch,
+  clientProgramLocalCapturedContentStoragePolicy} = core as unknown as Setup['moon'];
 type Frame = ReturnType<typeof installRunKeyedContentCapture>;
 type Execution = Parameters<Setup['retainExecution']>[0];
 type Growth = Readonly<{frame: Frame; count: number; units: bigint | undefined; revoke(): void}>;
@@ -42,6 +46,9 @@ function fixture({grow}: Readonly<{grow?: (state: Growth) => void}> = {}) {
   // The omitted operations are unreachable in these constructor/growth controls.
   frame = installRunKeyedContentCapture({
     moon: {clientProgramKeyedAcquisitionMatchesProgram: () => true,
+      clientCreateNodeKeyedInventoryBatch, clientNodeKeyedInventoryReady,
+      clientNodeKeyedInventoryPending, clientRestoreNodeKeyedInventoryBatch,
+      clientProgramLocalCapturedContentStoragePolicy,
       clientProgramKeyedAcquisitionSourceEvidenceFacts: () => ({$tag: 1, _0: ['source', 'contract', 'schema', 'policy', 'internal', 'view']}),
       clientProgramKeyedLookupCapacity: () => assert.fail('static count is not required')} as unknown as Setup['moon'],
     publications: {checkClientCompiledRunOwner() {}, checkClientCompiledRunDefinition() {}} as unknown as Setup['publications'],

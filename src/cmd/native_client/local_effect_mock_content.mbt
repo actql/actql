@@ -87,21 +87,14 @@ fn native_mock_content_binding(
       stop("LocalOriginalContentBindingUnavailable")
     },
   )
-  let availability = @local_host.local_project_mock_relation_wire({
-    "version": "actql-installed-local-policy/0.1",
-    "name": "content-availability",
-    "storeAuthorityCid": Json::string(installation.store_authority_cid),
-    "runDefinitionCid": Json::string(
-      @publication.publication_contract_identity(first.definition),
-    ),
-    "expiresAt": Json::string(until),
-  }).unwrap_or_else(() => stop("LocalOriginalContentBindingUnavailable"))
-  let issuer = @local_host.local_project_mock_relation_wire({
-    "version": "actql-installed-local-policy/0.1",
-    "name": "content-issuer",
-    "storeAuthorityCid": Json::string(installation.store_authority_cid),
-    "authorityScopeCid": Json::string(scope),
-  }).unwrap_or_else(() => stop("LocalOriginalContentBindingUnavailable"))
+  let (availability, issuer) = @run_host.local_captured_content_storage_policy(
+    installation.store_authority_cid,
+    scope,
+    @publication.publication_contract_identity(first.definition),
+    until,
+  ) catch {
+    _ => stop("LocalOriginalContentBindingUnavailable")
+  }
   @local_host.local_project_mock_relation_wire({
     "content_store_id": Json::string(installation.namespace_id),
     "content_store_cid": Json::string(installation.store_authority_cid),
@@ -109,14 +102,10 @@ fn native_mock_content_binding(
     "storage_scope": "workspace",
     "retention_class": "local-content",
     "expires_at": Json::string(until),
-    "availability_evidence_cid": Json::string(
-      "sha256:" + @sha.hex(@utf8.encode(availability)),
-    ),
+    "availability_evidence_cid": Json::string(availability),
     "effective_data_policy_cid": Json::string(facts.source_data_policy_cid),
     "data_classification": Json::string(facts.data_classification),
-    "issuer_contract_cid": Json::string(
-      "sha256:" + @sha.hex(@utf8.encode(issuer)),
-    ),
+    "issuer_contract_cid": Json::string(issuer),
     "capture_authority_cid": Json::string(scope),
   }).unwrap_or_else(() => stop("LocalOriginalContentBindingUnavailable"))
 }

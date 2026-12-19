@@ -75,6 +75,8 @@ async function fixture(t, installedBeforeFailure) {
   };
   const owner = installRunKeyedContentCapture({
     moon: {clientProgramKeyedAcquisitionMatchesProgram: () => true,
+      clientProgramLocalCapturedContentStoragePolicy: () => ({$tag: 1,
+        _0: {_0: 'fixture availability', _1: 'fixture issuer'}}),
       clientProgramKeyedAcquisitionSourceEvidenceFacts: () => ({$tag: 1,
         _0: ['fixture Source', cid('contract'), cid('schema'), policy, 'internal', cid('view')]}),
       clientProgramKeyedLookupCapacity: () => assert.fail('static count is not a workspace prerequisite')},

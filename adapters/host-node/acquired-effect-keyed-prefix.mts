@@ -88,7 +88,7 @@ type Control = Activation[3] & Page[3] & Readonly<{
     sources: Sources, selection: Retention, limits: Limits): unknown;
   finishGenericEffectKeyedLookupPublicationInput(parent: unknown, lookup: unknown, at: string, limits: Limits): unknown;
 }>;
-type Runtime = Activation[2] & Readonly<{
+type Runtime = Activation[2] & Parameters<typeof originalLocalContentStoragePolicy>[0] & Readonly<{
   clientProgramEffectComposedModelKeyedAcquisition(prepared: unknown, graph: unknown): unknown;
   clientProgramEffectAcquisitionCount?(prepared: unknown): number;
   clientProgramKeyedLookupStop(lookup: unknown): void;
@@ -382,7 +382,7 @@ function originalKeyedLookupPublication({moon, acquired, plan, infer, sourceOrig
       lookup = original;
       const selection = keyedInputRetentionSelection(acquired);
       storage = Object.freeze({namespaceId:runRef.namespaceId, storeAuthorityCid,
-        ...originalLocalContentStoragePolicy({storeAuthorityCid,
+        ...originalLocalContentStoragePolicy(moon, {storeAuthorityCid,
           authorityScopeCid:acquired.authorityScopeCid, runDefinitionCid:acquired.runDefinition.identity,
           expiresAt:selection.expiresAt})});
       retention = acquired.control.prepareKeyedLookupSourceMetadata(lookup,
