@@ -18,36 +18,33 @@ fn LocalCommandBusinessPreparation::persist_mock_effect_review(
     computation._retained_captured is Some(captured) else {
     stop("LocalOriginalEffectReviewUnavailable")
   }
-  let policy = @run_host.client_standard_effect_computation_limits()
-  let persisted = if business.model_work.length() == 1 {
-    let work = business.model_work[0]
-    work.save_effect_review_in_original_read(
-      store,
+  let borrow_materials = fn() -> @local_host.NativeLocalEffectReviewMaterials {
+    {
       materials,
-      preview._retained_invocation,
-      computation.definitions,
-      computation.artifacts,
-      computation.derivations,
-      computation.orderings,
-      computation.retentions,
-      computation.schema_wires,
-      computation.codec_cids,
+      invocation: preview._retained_invocation,
+      definitions: computation.definitions,
+      artifacts: computation.artifacts,
+      derivations: computation.derivations,
+      orderings: computation.orderings,
+      retentions: computation.retentions,
+      schema_wires: computation.schema_wires,
+      codec_cids: computation.codec_cids,
       manifest,
       receipt,
       captured,
-      @strategy.captured_effect_preview_ledger_identity(preview.inputs),
-      preview._retained_wire,
-      @publication.run_evidence_value_identity(preview._retained_authoring),
-      installation.store_authority_cid,
-      self.connection,
-      native_mock_effect_record_bytes(installation),
-      policy.effects.max_admission_nodes,
-      policy.effects.max_admission_depth,
-      snapshots=computation.snapshots,
-    )
-  } else {
-    guard business.model_work.is_empty() &&
-      state.source_start is Some(first) &&
+      preview_identity: @strategy.captured_effect_preview_ledger_identity(
+        preview.inputs,
+      ),
+      review_wire: preview._retained_wire,
+      authoring_cid: @publication.run_evidence_value_identity(
+        preview._retained_authoring,
+      ),
+      store_authority: installation.store_authority_cid,
+      snapshots: computation.snapshots,
+    }
+  }
+  let direct = fn() -> @local_host.NativeLocalDirectEffectReviewOwner? {
+    guard state.source_start is Some(first) &&
       state.source_review is None &&
       (
         proposals._retained_combined_source_unit is Some(_) ||
@@ -58,42 +55,29 @@ fn LocalCommandBusinessPreparation::persist_mock_effect_review(
         )
       ) &&
       business.request_run is Some(run) else {
-      stop("LocalOriginalEffectReviewUnavailable")
+      return None
     }
-    self.capture.save_original_effect_review_in_original_read(
+    Some({
       first,
-      installation.namespace_id,
-      self.principal,
-      local_utc_now,
-      () => self.mock_effect_source_current(state, run),
-      saved => state.source_review = Some(saved),
+      namespace_id: installation.namespace_id,
+      principal: self.principal,
+      current_time: local_utc_now,
+      owner_current: () => self.mock_effect_source_current(state, run),
+      retain: saved => state.source_review = Some(saved),
+    })
+  }
+  match
+    self.capture.save_effect_review_in_original_read(
       store,
-      materials,
-      preview._retained_invocation,
-      computation.definitions,
-      computation.artifacts,
-      computation.derivations,
-      computation.orderings,
-      computation.retentions,
-      computation.schema_wires,
-      computation.codec_cids,
-      manifest,
-      receipt,
-      captured,
-      @strategy.captured_effect_preview_ledger_identity(preview.inputs),
-      preview._retained_wire,
-      @publication.run_evidence_value_identity(preview._retained_authoring),
-      installation.store_authority_cid,
+      borrow_materials,
+      business.model_work,
+      direct,
       self.connection,
       native_mock_effect_record_bytes(installation),
-      policy.effects.max_admission_nodes,
-      policy.effects.max_admission_depth,
-      snapshots=computation.snapshots,
-    )
-  }
-  match persisted {
+    ) {
     Ok(_) => ()
-    Err(issue) => {
+    Err(Unavailable) => stop("LocalOriginalEffectReviewUnavailable")
+    Err(Persistence(issue)) => {
       self.original.retain_primary(CommandBusinessModel(issue))
       stop("LocalOriginalEffectReviewPersistenceUnavailable")
     }

@@ -1,41 +1,86 @@
 ///|
-/// Existing original ModelWork -> paired Store custody -> original Journal
-/// waiting. The same checked computation/Preview supplies all private bytes.
-/// This neither approves nor applies an Effect and never creates a Resident
-/// Source owner to represent the multi-Source Native computation.
-pub fn NativeClientMockModelWork::save_effect_review_in_original_read(
-  self : NativeClientMockModelWork,
+pub(all) struct NativeLocalEffectReviewMaterials {
+  materials : @host.ClientEffectRunMaterials
+  invocation : @publication.PublicationContract
+  definitions : Array[@publication.PublicationContract]
+  artifacts : Array[@publication.PublicationContract]
+  derivations : Array[@publication.PublicationContract]
+  orderings : Array[@publication.PublicationContract]
+  retentions : Array[@publication.PublicationContract]
+  schema_wires : Array[String]
+  codec_cids : Array[String]
+  manifest : @publication.PublicationContract
+  receipt : @publication.PublicationContract
+  captured : @publication.PublicationContract
+  preview_identity : @publication.EffectPreviewIdentity
+  review_wire : String
+  authoring_cid : String
+  store_authority : String
+  snapshots : Array[@publication.CapturedResultSnapshot]
+}
+
+///|
+pub(all) struct NativeLocalDirectEffectReviewOwner {
+  first : NativeClientWorkFirstStart
+  namespace_id : String
+  principal : String
+  current_time : () -> String
+  owner_current : () -> Bool
+  retain : (NativeMockEffectReview) -> Unit
+}
+
+///|
+pub(all) enum NativeLocalEffectReviewSaveIssue {
+  Unavailable
+  Persistence(NativeClientMockModelIssue)
+}
+
+///|
+/// Publish the waiting Checkpoint on the same accepted Run. The model Work
+/// retains its own partial write. A direct run lends its original start and
+/// retains its partial write before any Store operation.
+pub fn NativeLocalJournalCapture::save_effect_review_in_original_read(
+  self : Self,
   store : @publication_store.Store,
-  materials : @host.ClientEffectRunMaterials,
-  invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
-  derivations : Array[@publication.PublicationContract],
-  orderings : Array[@publication.PublicationContract],
-  retentions : Array[@publication.PublicationContract],
-  schema_wires : Array[String],
-  codec_cids : Array[String],
-  manifest : @publication.PublicationContract,
-  receipt : @publication.PublicationContract,
-  captured : @publication.PublicationContract,
-  preview_identity : @publication.EffectPreviewIdentity,
-  review_wire : String,
-  authoring_cid : String,
-  store_authority : String,
+  borrow_materials : () -> NativeLocalEffectReviewMaterials,
+  models : Array[NativeClientMockModelWork],
+  direct : () -> NativeLocalDirectEffectReviewOwner?,
   connection : String,
   max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  snapshots~ : Array[@publication.CapturedResultSnapshot] = [],
+) -> Result[
+  @host.ClientCheckpointWaitingProjection,
+  NativeLocalEffectReviewSaveIssue,
+] {
+  let saved = match models {
+    [model] if physical_equal(model.capture, self) =>
+      model.save_effect_review_in_original_read(
+        store, borrow_materials, connection, max_bytes,
+      )
+    [] => {
+      guard direct() is Some(owner) else { return Err(Unavailable) }
+      self.save_original_effect_review_in_original_read(
+        owner, store, borrow_materials, connection, max_bytes,
+      )
+    }
+    _ => return Err(Unavailable)
+  }
+  saved.map_err(issue => Persistence(issue))
+}
+
+///|
+fn NativeClientMockModelWork::save_effect_review_in_original_read(
+  self : Self,
+  store : @publication_store.Store,
+  borrow_materials : () -> NativeLocalEffectReviewMaterials,
+  connection : String,
+  max_bytes : Int32,
 ) -> Result[@host.ClientCheckpointWaitingProjection, NativeClientMockModelIssue] {
   guard !self.closing &&
     !self.closed &&
     !self.advancing &&
     self.effect_review is None &&
     self.first_start is Some(first) &&
-    self.local_observation is Some(_) &&
-    materials.request == Some(self.request) &&
-    physical_equal(materials.run_definition, self.definition) else {
+    self.local_observation is Some(_) else {
     return Err(ForeignOriginal)
   }
   self.advancing = true
@@ -43,78 +88,39 @@ pub fn NativeClientMockModelWork::save_effect_review_in_original_read(
     self.advancing = false
   }
   self.capture.save_original_effect_review_in_original_read(
-    first,
-    self.namespace_id,
-    self.principal,
-    self.current_time,
-    () => !self.closing && !self.closed,
-    saved => self.effect_review = Some(saved),
+    {
+      first,
+      namespace_id: self.namespace_id,
+      principal: self.principal,
+      current_time: self.current_time,
+      owner_current: () => !self.closing && !self.closed,
+      retain: saved => self.effect_review = Some(saved),
+    },
     store,
-    materials,
-    invocation,
-    definitions,
-    artifacts,
-    derivations,
-    orderings,
-    retentions,
-    schema_wires,
-    codec_cids,
-    manifest,
-    receipt,
-    captured,
-    preview_identity,
-    review_wire,
-    authoring_cid,
-    store_authority,
+    borrow_materials,
     connection,
     max_bytes,
-    max_nodes,
-    max_depth,
-    snapshots~,
+    model=Some(self),
   )
 }
 
 ///|
 /// Persist in the captured Read after the original first-start proof. The
 /// original command retains every partial Store child before the next call.
-pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
+fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
   self : Self,
-  first : NativeClientWorkFirstStart,
-  namespace_id : String,
-  principal : String,
-  current_time : () -> String,
-  owner_current : () -> Bool,
-  retain : (NativeMockEffectReview) -> Unit,
+  owner : NativeLocalDirectEffectReviewOwner,
   store : @publication_store.Store,
-  materials : @host.ClientEffectRunMaterials,
-  invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
-  derivations : Array[@publication.PublicationContract],
-  orderings : Array[@publication.PublicationContract],
-  retentions : Array[@publication.PublicationContract],
-  schema_wires : Array[String],
-  codec_cids : Array[String],
-  manifest : @publication.PublicationContract,
-  receipt : @publication.PublicationContract,
-  captured : @publication.PublicationContract,
-  preview_identity : @publication.EffectPreviewIdentity,
-  review_wire : String,
-  authoring_cid : String,
-  store_authority : String,
+  borrow_materials : () -> NativeLocalEffectReviewMaterials,
   connection : String,
   max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  snapshots~ : Array[@publication.CapturedResultSnapshot] = [],
+  model~ : NativeClientMockModelWork? = None,
 ) -> Result[@host.ClientCheckpointWaitingProjection, NativeClientMockModelIssue] {
+  let { first, namespace_id, principal, current_time, owner_current, retain, } = owner
+  let policy = @host.client_standard_effect_computation_limits().effects
+  let max_nodes = policy.max_admission_nodes
+  let max_depth = policy.max_admission_depth
   try {
-    let definition = materials.run_definition
-    if materials.request != Some(first.request) ||
-      first.definition_cid !=
-      @publication.publication_contract_identity(definition) {
-      return Err(ForeignOriginal)
-    }
     let (key_bytes, key_nodes, key_depth) = native_private_evidence_read_codec_limits
     mock_model_require(
       self
@@ -125,9 +131,10 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
         additional=Some((65536, 4096, 64)),
         additional_controls=Some({
           // Closed emitter field pairs/Array, two digest/hex controls and the
-          // following measurement Writer. No input body is copied here.
-          record_headers: 52L,
-          reference_slots: 89L,
+          // following measurement Writer. Include the 6 references of the
+          // review owner and the 17 of the borrowed material record.
+          record_headers: 54L,
+          reference_slots: 112L,
           // Same saved-review carrier adds one constructor-inventory word.
           scalar_words: 425L,
           owned_utf16_units: 256L,
@@ -136,6 +143,38 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       )
       .map_err(issue => Original(issue)),
     )
+    let {
+      materials,
+      invocation,
+      definitions,
+      artifacts,
+      derivations,
+      orderings,
+      retentions,
+      schema_wires,
+      codec_cids,
+      manifest,
+      receipt,
+      captured,
+      preview_identity,
+      review_wire,
+      authoring_cid,
+      store_authority,
+      snapshots,
+    } = borrow_materials()
+    if model is Some(work) &&
+      (
+        materials.request != Some(work.request) ||
+        !physical_equal(materials.run_definition, work.definition)
+      ) {
+      return Err(ForeignOriginal)
+    }
+    let definition = materials.run_definition
+    if materials.request != Some(first.request) ||
+      first.definition_cid !=
+      @publication.publication_contract_identity(definition) {
+      return Err(ForeignOriginal)
+    }
     if definitions.length() != artifacts.length() ||
       definitions.length() != derivations.length() ||
       definitions.length() != orderings.length() ||

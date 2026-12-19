@@ -869,7 +869,6 @@ pub fn NativeClientMockModelWork::require_source_in_original_read(Self, String, 
 pub fn NativeClientMockModelWork::require_target_read_progress_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::requires_model_output_dependencies(Self) -> Bool
 pub async fn NativeClientMockModelWork::retire_cooperative_model_http(Self) -> Bool noraise
-pub fn NativeClientMockModelWork::save_effect_review_in_original_read(Self, @publication_store.Store, @run_publication_host.ClientEffectRunMaterials, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[String], Array[String], @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.EffectPreviewIdentity, String, String, String, String, Int32, Int32, Int32, snapshots? : Array[@actql/actql/run_publication.CapturedResultSnapshot]) -> Result[(String, String, @checkpoint_runtime.RunStateView), NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::save_http_raw_in_original_read(Self, NativeClientModelHttpCall, NativeClientModelRawCapture) -> Result[Unit, NativeClientMockModelIssue]
 pub fn[Issue] NativeClientMockModelWork::settle_original_model_step(Self, @publication_store.Store, @model_execution.ModelCaptureExportLimits, (() -> Result[Bool, Issue]) -> Result[Bool, Issue], (NativeClientMockModelIssue) -> Issue, (NativeClientMockModelIssue) -> Issue) -> Result[Unit, Issue]
 pub fn NativeClientMockModelWork::wait_cooperative_model_http(Self, NativeLocalStoreOperation, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalStoreOperationIssue) -> @client_local_host.LocalValuesExecutionIssue) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue]
@@ -1588,6 +1587,15 @@ pub fn NativeLocalDeclaredFileSources::prepare_source_publication(Self, @program
 pub fn NativeLocalDeclaredFileSources::retire(Self) -> Unit
 pub fn NativeLocalDeclaredFileSources::verify_request_value_policy(Self, String) -> String?
 
+pub(all) struct NativeLocalDirectEffectReviewOwner {
+  first : NativeClientWorkFirstStart
+  namespace_id : String
+  principal : String
+  current_time : () -> String
+  owner_current : () -> Bool
+  retain : (NativeMockEffectReview) -> Unit
+}
+
 pub struct NativeLocalEffectCompilation {
   request : @run_publication_host.ClientRequestIdentity
   allowed : @run_publication_host.ClientEffectAllowedRun
@@ -1637,6 +1645,31 @@ pub fn NativeLocalEffectResumeOriginal::retain_cancelled_file_save_in_original_r
 pub fn NativeLocalEffectResumeOriginal::retire_read_aliases(Self) -> Unit
 pub fn NativeLocalEffectResumeOriginal::settle_recovered_file_effect_in_original_read(Self, NativeLocalPublisherBinding, String) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue]
 pub fn NativeLocalEffectResumeOriginal::settle_saved_publication_in_original_read(Self, NativeLocalObservedRunState, Array[@actql/actql/run_publication.PublicationContract], Double) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue]
+
+pub(all) struct NativeLocalEffectReviewMaterials {
+  materials : @run_publication_host.ClientEffectRunMaterials
+  invocation : @actql/actql/run_publication.PublicationContract
+  definitions : Array[@actql/actql/run_publication.PublicationContract]
+  artifacts : Array[@actql/actql/run_publication.PublicationContract]
+  derivations : Array[@actql/actql/run_publication.PublicationContract]
+  orderings : Array[@actql/actql/run_publication.PublicationContract]
+  retentions : Array[@actql/actql/run_publication.PublicationContract]
+  schema_wires : Array[String]
+  codec_cids : Array[String]
+  manifest : @actql/actql/run_publication.PublicationContract
+  receipt : @actql/actql/run_publication.PublicationContract
+  captured : @actql/actql/run_publication.PublicationContract
+  preview_identity : @actql/actql/run_publication.EffectPreviewIdentity
+  review_wire : String
+  authoring_cid : String
+  store_authority : String
+  snapshots : Array[@actql/actql/run_publication.CapturedResultSnapshot]
+}
+
+pub(all) enum NativeLocalEffectReviewSaveIssue {
+  Unavailable
+  Persistence(NativeClientMockModelIssue)
+}
 
 type NativeLocalEffectReviewerBinding
 pub fn NativeLocalEffectReviewerBinding::authenticate_resolution(Self, String, @checkpoint_runtime.WireLimits) -> Result[NativeLocalAuthenticatedEffectReviewer, NativeLocalEffectReviewerBindingIssue]
@@ -2063,7 +2096,7 @@ pub fn[T, Issue] NativeLocalJournalCapture::retained_cancellation_in_original_re
 pub fn NativeLocalJournalCapture::retained_configured_https_cancellation_in_original_read(Self, String, () -> Bytes?, NativeRetainedCancellationRequest) -> Result[String, NativeLocalAdoptionIssue]
 pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work(Self, NativeLocalHostConnection, NativeLocalRunPolicyBinding, @run_publication_host.PreparedClientProgram, NativeLocalValuesRunSelection, NativeLocalValuesRunPorts[Output, Failure], NativeLocalPureRunInputs[Failure]) -> Result[Output, Failure] noraise
 pub fn NativeLocalJournalCapture::runtime_submission_assets_in_original_read(Self, NativeClientSubmissionReference, NativeClientSubmittedPreparation, Int32, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[NativeLocalRuntimeSubmission, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(Self, NativeClientWorkFirstStart, String, String, () -> String, () -> Bool, (NativeMockEffectReview) -> Unit, @publication_store.Store, @run_publication_host.ClientEffectRunMaterials, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[String], Array[String], @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.EffectPreviewIdentity, String, String, String, String, Int32, Int32, Int32, snapshots? : Array[@actql/actql/run_publication.CapturedResultSnapshot]) -> Result[(String, String, @checkpoint_runtime.RunStateView), NativeClientMockModelIssue]
+pub fn NativeLocalJournalCapture::save_effect_review_in_original_read(Self, @publication_store.Store, () -> NativeLocalEffectReviewMaterials, Array[NativeClientMockModelWork], () -> NativeLocalDirectEffectReviewOwner?, String, Int32) -> Result[(String, String, @checkpoint_runtime.RunStateView), NativeLocalEffectReviewSaveIssue]
 pub fn NativeLocalJournalCapture::saved_run_plan_reply_in_original_read(Self, NativeClientSavedRunPlan, String, max_wire_bytes? : Int64) -> Result[String, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::select_cancelled_effect_save_in_original_read(Self, NativeLocalPolicyAuthority, String, String) -> Result[(NativeClientOriginalRunSelection, Array[String])?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::select_configured_https_result_run_in_original_read(Self, String, Bytes, String, String, String, String) -> Result[(NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeClientOriginalRunSelection, NativeLocalPolicyAuthority?), NativeLocalAdoptionIssue]
