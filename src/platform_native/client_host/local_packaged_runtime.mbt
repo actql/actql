@@ -466,7 +466,7 @@ pub fn open_native_local_packaged_read_with_pinned_journal(
   source_sha : String,
   manifest_sha256 : String,
   profile : @arena.InstalledArenaPinnedLocalReadProfile,
-  site_preparation~ : Bool = false,
+  configured_https~ : NativeLocalConfiguredHttpsOpening? = None,
 ) -> Result[
   @arena.InstalledArenaPinnedLocalRead,
   @arena.InstalledArenaPinnedLocalReadFailure,
@@ -478,7 +478,7 @@ pub fn open_native_local_packaged_read_with_pinned_journal(
     source_sha,
     recipe,
     profile,
-    site_preparation~,
+    site_preparation=configured_https is Some(_),
   )
 }
 
