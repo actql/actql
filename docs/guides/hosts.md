@@ -309,9 +309,9 @@ const client = await connect({mode: 'remote', endpoint: 'actql://host.acme.inter
 ```
 
 `endpoint` is an `actql://` connection string or the Host's `https://` URL.
-Connections, credentials, policy and the Store then live on the server; the
-caller holds only a token. Checkpoints created there are approved through the
-same SDK calls. The Program is the same file in both cases.
+The remote Host uses its own configuration for connectors, credentials,
+authorization, limits, and the Store. Local configuration has no effect on
+the remote Host. Use the same Client operations and Program after connecting.
 
 ActQL Cloud is a managed remote Host: nothing of your own to operate, and room
 for work that does not fit a local machine. It runs the same Core, so a Program

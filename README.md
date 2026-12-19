@@ -158,6 +158,11 @@ version control. See
 [TypeScript and Node](docs/guides/node.md). Python packaging is not part of
 this Initial Developer Preview.
 
+For remote execution, connect the Client to the remote Host. The Host's
+configuration determines which connectors are installed,
+the limits it applies, and what each caller can do. See
+[Remote Hosts](docs/guides/hosts.md#remote-hosts).
+
 ## 3. Why build another engine?
 
 ActQL started from four questions about how iPaaS, ETL, and workflow engines
