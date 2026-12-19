@@ -96,7 +96,7 @@ function installationFailure(t: TestContext, error: unknown): never {
 async function fixture(t: TestContext, {token, largeListing = false}: {token?: string; largeListing?: boolean} = {}) {
   const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
     prefix: 'gcs-installed-', label: 'GCS standard Source installation fixture'});
-  const siteProfilePath = join(scratch.path, 'site.json');
+  const siteProfilePath = join(scratch.path, 'installed-site.json');
   const keyPath = join(scratch.path, 'credential.key');
   const keys = generateKeyPairSync('ed25519');
   await writeFile(keyPath, keys.privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600});

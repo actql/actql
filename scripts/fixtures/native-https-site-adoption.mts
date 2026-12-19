@@ -34,9 +34,9 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
   await Promise.all([
     write('config.json', config), write('account.json', account),
     write('read-installation.json', retained), write(siteFile, site),
-    write('source-installation.json', {version: 'actql-config/0.1', native: {source: {
-      kind: 'https_site', profile_wire: canonicalJson(profile), site_file: siteFile,
-    }}}),
+    // The provider wire can contain byte-exact values such as GCS object prefixes.
+    writeFile(join(source, 'source-installation.json'), JSON.stringify({version: 'actql-config/0.1',
+      native: {source: {kind: 'https_site', profile_wire: JSON.stringify(profile), site_file: siteFile}}})),
     writeFile(join(source, 'environment.json'), environment),
   ]);
   await adoptNativeLocalForTest({runtime: artifactDirectory, directory, configurationDirectory: source});
