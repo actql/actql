@@ -239,7 +239,9 @@ async fn refresh_original_publication_status(
   reference : InstalledLocalRunRef,
   now : () -> Double,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  guard original.runtime is Some(runtime) && original.saved_read is None else {
+  guard original.runtime is Some(runtime) &&
+    original.journal is Some(journal) &&
+    original.saved_read is None else {
     return Err(SavedRead(ReadPending))
   }
   let read : InstalledLocalSavedRead = {
@@ -299,9 +301,9 @@ async fn refresh_original_publication_status(
         current: () => owner.current(),
         now,
         fund: (retained, working) => {
-          owner
-          .with_saved_run(reference, (capture, _, _, _) => {
-            Ok(capture.fund_saved_result_read_metadata(retained, working))
+          journal
+          .with_original_read(_ => {
+            journal.fund_saved_result_read_metadata(retained, working)
           })
           .unwrap_or(false)
         },
@@ -314,12 +316,5 @@ async fn refresh_original_publication_status(
         _ => SavedState(Unavailable)
       }
     })
-  read.running = false
-  match store.close() {
-    Ok(_) => {
-      original.saved_read = None
-      reply
-    }
-    Err(issue) => reply.bind(_ => Err(Submission(issue)))
-  }
+  original.return_saved_read(read, reply)
 }
