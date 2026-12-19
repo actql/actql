@@ -1,0 +1,296 @@
+///|
+/// Prepared original file request. The consuming operation separately
+/// retains the physical child and acknowledgement.
+pub(all) struct NativeLocalSavedEffectFileRow {
+  _retained_member_index : Int32
+  _retained_row_ordinal : Int32
+  _retained_installation : LocalProjectMockWriteInstallation
+  _retained_row_binding : LocalProjectMockRowBinding
+  request_wire : String
+  request_cid : String
+  target_cid : String
+  outcome_template : String
+  identity : String
+  changes_wire : String
+  version : String
+}
+
+///|
+pub fn NativeLocalSavedEffectFileRow::file_write_construction(
+  self : Self,
+  observed_bytes : Int32?,
+) -> (@execution.ExecutionCapacity, Int64)? {
+  let provider = self._retained_row_binding.provider
+  if provider.has_ordered_key() {
+    guard self.ordered_file_mutation("") is Some(mutation) else { return None }
+    return @row_file.native_relation_file_ordered_target_construction(
+      provider,
+      self._retained_installation.write.writable_fields.length(),
+      self.identity,
+      mutation,
+      observed_bytes,
+    )
+  }
+  match self._retained_installation.write.operation {
+    "create" =>
+      @row_file.native_relation_file_target_insert_construction(
+        provider,
+        observed_bytes,
+        Some(self.changes_wire),
+      )
+    "delete" =>
+      @row_file.native_relation_file_target_delete_construction(
+        provider,
+        observed_bytes.unwrap_or(0),
+      )
+    "update" =>
+      @row_file.native_relation_file_target_update_construction(
+        provider,
+        self._retained_installation.write.writable_fields.length(),
+        observed_bytes.unwrap_or(0),
+        self.changes_wire,
+      )
+    _ => None
+  }
+}
+
+///|
+pub fn NativeLocalSavedEffectFileRow::ordered_file_mutation(
+  self : Self,
+  staging : String,
+) -> @row_file.NativeRelationFileTargetMutation? {
+  match self._retained_installation.write.operation {
+    "delete" => Some(@row_file.DeleteTarget(self.version, staging))
+    "upsert" if self.version.is_empty() =>
+      Some(@row_file.InsertTarget(self.changes_wire, staging))
+    "update" | "upsert" =>
+      Some(@row_file.UpdateTarget(self.version, self.changes_wire, staging))
+    _ => None
+  }
+}
+
+///|
+pub(all) suberror NativeLocalSavedEffectFileRowsIssue {
+  InstallationUnavailable
+  CheckpointUnavailable
+  CapacityUnavailable
+  RequestUnavailable
+  RowUnavailable
+  TargetUnavailable
+  OutcomeUnavailable
+}
+
+///|
+fn NativeLocalSavedEffectFileRow::request_text_units(self : Self) -> Int64 {
+  self.request_wire.length().to_int64() +
+  self.request_cid.length().to_int64() +
+  self.target_cid.length().to_int64() +
+  self.outcome_template.length().to_int64() +
+  self.identity.length().to_int64() +
+  self.changes_wire.length().to_int64() +
+  self.version.length().to_int64()
+}
+
+///|
+/// Prepare the file operation rows of the same approved Run before dispatch.
+/// Keep each completed row with its caller before preparing the next one.
+pub fn NativeLocalEffectResumeOriginal::prepare_saved_effect_file_rows_in_original_read(
+  self : Self,
+  installations : Array[LocalProjectMockWriteInstallation],
+  retained_rows : Array[NativeLocalSavedEffectFileRow],
+) -> (@execution.ExecutionCapacity, Int64)? raise NativeLocalSavedEffectFileRowsIssue {
+  guard retained_rows.is_empty() else {
+    raise NativeLocalSavedEffectFileRowsIssue::InstallationUnavailable
+  }
+  let original = self
+    .application_original_in_original_read()
+    .unwrap_or_else(() => {
+      raise NativeLocalSavedEffectFileRowsIssue::CheckpointUnavailable
+    })
+  let materials = original.run_materials()
+  let preview = original.effect_preview()
+  let headers = @checked.effect_program_static_headers(
+    @host.prepared_client_effect_computation_candidate(materials.prepared),
+  )
+  let policy = @host.client_standard_effect_computation_limits()
+  let mut demand : (@execution.ExecutionCapacity, Int64)? = None
+  let mut retained_units = 0L
+  for member_index in 0..<@publication.effect_preview_member_count(preview) {
+    guard @publication.effect_preview_member_effect_id(preview, member_index)
+      is Some(effect_id) &&
+      @syntax.effect_header_at(headers, member_index) is Some(header) &&
+      @syntax.effect_header_id(header) == effect_id &&
+      @publication.effect_preview_row_count(preview, member_index) is Some(rows) else {
+      raise NativeLocalSavedEffectFileRowsIssue::InstallationUnavailable
+    }
+    let descriptor = @host.client_effect_member_descriptor(
+      materials.prepared,
+      @syntax.effect_header_stage(header),
+      effect_id,
+      policy.effects.max_work,
+    ).unwrap_or_else(() => {
+      raise NativeLocalSavedEffectFileRowsIssue::InstallationUnavailable
+    })
+    let deleting = descriptor.2 == "delete"
+    guard descriptor.0 == member_index &&
+      @publication.effect_preview_member_kind(preview, member_index) ==
+      Some(descriptor.2) &&
+      @publication.effect_preview_member_source_binding_cid(
+        preview, member_index,
+      )
+      is Some(binding_cid) &&
+      @publication.effect_preview_member_resolved_contract(
+        preview, member_index,
+      )
+      is Some(@publication.Mapping(reference, mapping_cid)) &&
+      reference == descriptor.4 &&
+      mapping_cid == descriptor.5 &&
+      select_native_local_file_effect_installation(
+        installations,
+        descriptor.2,
+        descriptor.3,
+        reference,
+        mapping_cid,
+        binding_cid=Some(binding_cid),
+      )
+      is Some(installation) &&
+      installation.target_row() is Some(row_binding) else {
+      raise NativeLocalSavedEffectFileRowsIssue::InstallationUnavailable
+    }
+    if rows == 0 {
+      continue
+    }
+    for row_ordinal in 0..<rows {
+      let (request_wire, request_cid, identity, changes_wire, version) = self
+        .prepare_application_file_request_in_original_read(
+          member_index,
+          row_ordinal,
+          installation.binding,
+          installation.write.mapping.mapping_cid,
+          retained_units,
+          retained_rows.length(),
+          {
+            max_wire_bytes: local_project_mock_relation_wire_bytes,
+            max_nodes: local_project_mock_relation_wire_nodes,
+            max_depth: local_project_mock_relation_wire_depth,
+          },
+          ordered_key=row_binding.provider.has_ordered_key(),
+        )
+        .unwrap_or_else(() => {
+          raise NativeLocalSavedEffectFileRowsIssue::RequestUnavailable
+        })
+      // Prepare every immutable response/target frame BEFORE the durable
+      // dispatch and physical Writer. Oversized DATA cannot first fail to
+      // encode only after a real file replacement.
+      let original_row = original
+        .ordered_row_original(member_index, row_ordinal)
+        .unwrap_or_else(() => {
+          raise NativeLocalSavedEffectFileRowsIssue::RowUnavailable
+        })
+      let selected_fields = installation.write.mapping.write_fields
+      if deleting {
+        guard selected_fields.is_empty() && changes_wire.is_empty() else {
+          raise NativeLocalSavedEffectFileRowsIssue::RequestUnavailable
+        }
+      } else {
+        guard @canonical.object_field(original_row, "intended_changes")
+          is Some(intended) &&
+          @canonical.object_field(intended, "value") is Some(changes) &&
+          @canonical.object_field_count(changes) ==
+          Some(selected_fields.length()) &&
+          selected_fields.all(name => {
+            @canonical.object_field(changes, name) is Some(_)
+          }) else {
+          raise NativeLocalSavedEffectFileRowsIssue::RequestUnavailable
+        }
+      }
+      let target = @canonical.object_field(original_row, "target_row_identity")
+      let selector = if descriptor.2 == "create" {
+        // The restored key is the fixed ASCII digest derived from this same
+        // Preview. Its content/occurrence remains the logical row identity.
+        "\"" + identity + "\""
+      } else if row_binding.provider.has_ordered_key() {
+        // The approved ordered correlation is already a canonical tuple.
+        identity
+      } else {
+        @canonical.stringify_value(
+          target.unwrap_or_else(() => {
+            raise NativeLocalSavedEffectFileRowsIssue::RowUnavailable
+          }),
+          local_project_mock_relation_wire_bytes,
+          local_project_mock_relation_wire_nodes,
+          local_project_mock_relation_wire_depth,
+        ) catch {
+          _ => raise NativeLocalSavedEffectFileRowsIssue::RowUnavailable
+        }
+      }
+      let selected = row_binding._retained_selection
+      let target_cid = @publication.effect_file_target_cid(
+        installation.binding,
+        selected.directory,
+        selected.name,
+        selected.resource,
+        selector,
+        row_binding.limits.page.max_bytes,
+        row_binding.limits.page.max_nodes,
+        row_binding.limits.page.max_depth,
+      ).unwrap_or_else(() => {
+        raise NativeLocalSavedEffectFileRowsIssue::TargetUnavailable
+      })
+      let outcome_template = saved_effect_file_outcome_wire(
+        identity,
+        if row_binding.provider.has_ordered_key() {
+          target
+        } else {
+          None
+        },
+        row_binding.limits.page,
+      ).unwrap_or_else(() => {
+        raise NativeLocalSavedEffectFileRowsIssue::OutcomeUnavailable
+      })
+      // Retain before any later constructor or scope return can fail.
+      let prepared_row : NativeLocalSavedEffectFileRow = {
+        _retained_member_index: member_index,
+        _retained_row_ordinal: row_ordinal,
+        _retained_installation: installation,
+        _retained_row_binding: row_binding,
+        request_wire,
+        request_cid,
+        target_cid,
+        outcome_template,
+        identity,
+        changes_wire,
+        version,
+      }
+      retained_rows.push(prepared_row)
+      retained_units = @execution.checked_preparation_add_product(
+        retained_units,
+        prepared_row.request_text_units(),
+        1L,
+      ).unwrap_or_else(() => {
+        raise NativeLocalSavedEffectFileRowsIssue::CapacityUnavailable
+      })
+      let (physical, raw) = prepared_row
+        .file_write_construction(None)
+        .unwrap_or_else(() => {
+          raise NativeLocalSavedEffectFileRowsIssue::CapacityUnavailable
+        })
+      demand = Some(
+        match demand {
+          None => (physical, raw)
+          Some((prior, prior_raw)) =>
+            (
+              native_file_effect_capacity_envelope(prior, physical).unwrap_or_else(() => {
+                  raise NativeLocalSavedEffectFileRowsIssue::CapacityUnavailable
+                },
+              ),
+              Int64::max(prior_raw, raw),
+            )
+        },
+      )
+    }
+  }
+  // Explicit no-file-call inventory, not a successful missing constructor.
+  // Zero rows still require the later original Set/Run/publication chain.
+  demand
+}

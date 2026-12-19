@@ -530,6 +530,16 @@ pub(all) suberror NativeLocalOperatorSettingsIssue {
   NativeLocalOperatorSettingsIssue(String)
 }
 
+pub(all) suberror NativeLocalSavedEffectFileRowsIssue {
+  InstallationUnavailable
+  CheckpointUnavailable
+  CapacityUnavailable
+  RequestUnavailable
+  RowUnavailable
+  TargetUnavailable
+  OutcomeUnavailable
+}
+
 // Types and methods
 pub(all) struct LocalHostSettings {
   account_file : String
@@ -1688,6 +1698,7 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_file_request_in_orig
 pub fn NativeLocalEffectResumeOriginal::prepare_application_file_row_in_original_read(Self, Int32, Int32, String) -> Result[(@effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis), NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalEffectResumeOriginal::prepare_application_row_in_original_read(Self, Int32, Int32, String, String) -> Result[(@effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis), NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalEffectResumeOriginal::prepare_file_application_controls_in_original_read(Self) -> Result[Unit, NativeLocalInitialHostAttestationIssue]
+pub fn NativeLocalEffectResumeOriginal::prepare_saved_effect_file_rows_in_original_read(Self, Array[LocalProjectMockWriteInstallation], Array[NativeLocalSavedEffectFileRow]) -> (@execution_relation.ExecutionCapacity, Int64)? raise NativeLocalSavedEffectFileRowsIssue
 pub fn NativeLocalEffectResumeOriginal::prepare_saved_publication_construction_in_original_read(Self) -> Result[Unit, NativeLocalSavedEffectPublicationIssue]
 pub fn NativeLocalEffectResumeOriginal::publish_completed_file_effect_in_original_read(Self, NativeFileEffectPublication, (NativeLocalSavedEffectApprovalOriginal) -> (() -> NativeFileEffectPreparedPublication raise) raise, (@actql/actql/platform_native/run_publication.NativeRunPublicationIssue) -> Unit, () -> String, (NativeLocalObservedRunState) -> Unit) -> NativeClientSavedRunState raise
 pub fn NativeLocalEffectResumeOriginal::record_file_row_receipt_in_original_read(Self, NativeClientEffectDispatchClaim, Int32, Int32, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, String, String, String, @row_source.NativeRelationFileReplacementAck, String, Int32) -> Result[(@actql/actql/run_publication.PublicationContract, @effect_application.EffectLedgerEntry), NativeLocalInitialHostAttestationIssue]
@@ -2841,6 +2852,22 @@ pub fn NativeLocalSavedEffectApprovalOriginal::request_scope(Self) -> @logical_r
 pub fn NativeLocalSavedEffectApprovalOriginal::result_publication_originals(Self) -> (Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[String], Array[String])
 pub fn NativeLocalSavedEffectApprovalOriginal::result_schema_original(Self, Int32) -> @actql/actql/run_publication.CapturedEffectDependencyBody?
 pub fn NativeLocalSavedEffectApprovalOriginal::run_materials(Self) -> @run_publication_host.ClientEffectRunMaterials
+
+pub(all) struct NativeLocalSavedEffectFileRow {
+  _retained_member_index : Int32
+  _retained_row_ordinal : Int32
+  _retained_installation : LocalProjectMockWriteInstallation
+  _retained_row_binding : LocalProjectMockRowBinding
+  request_wire : String
+  request_cid : String
+  target_cid : String
+  outcome_template : String
+  identity : String
+  changes_wire : String
+  version : String
+}
+pub fn NativeLocalSavedEffectFileRow::file_write_construction(Self, Int32?) -> (@execution_relation.ExecutionCapacity, Int64)?
+pub fn NativeLocalSavedEffectFileRow::ordered_file_mutation(Self, String) -> @row_source.NativeRelationFileTargetMutation?
 
 pub(all) enum NativeLocalSavedEffectPublicationIssue {
   Original(NativeLocalInitialHostAttestationIssue)

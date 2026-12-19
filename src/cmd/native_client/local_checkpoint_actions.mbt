@@ -515,13 +515,10 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
         let continuation = observation.effect_resume.unwrap_or_else(() => {
           stop("LocalCheckpointOriginalUnavailable")
         })
-        let original = continuation
-          .application_original_in_original_read()
-          .unwrap_or_else(() => stop("LocalCheckpointOriginalUnavailable"))
         let completed = @publication.client_run_approved_effect(
           next => {
             let progress : @publication.ClientEffectDispatchProgress[String] = try {
-              if self.saved_effect_file_constructor_capacity(original)
+              if self.prepare_saved_effect_file_rows(continuation)
                 is Some((capacity, raw)) {
                 let capacity = saved_effect_file_application_capacity(
                   business.saved_effect_rows.length(),
@@ -591,14 +588,9 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
 }
 
 ///|
-// Select only the already declared current implementation of the exact Saved
-// member. No Program text classifier, new Mapping, copied key, grant or IO.
-// This is the file constructor prefix only. The actual application must add
-// retained requests/ACKs/receipts and publication overlap before activation;
-// it cannot expose this prefix as a complete Run or physical backing proof.
-fn LocalCommandPreparationOriginal::saved_effect_file_constructor_capacity(
+fn LocalCommandPreparationOriginal::prepare_saved_effect_file_rows(
   self : Self,
-  original : @local_host.NativeLocalSavedEffectApprovalOriginal,
+  continuation : @local_host.NativeLocalEffectResumeOriginal,
 ) -> (@execution.ExecutionCapacity, Int64)? raise ClientStop {
   guard self.project is Some(project) &&
     project.mock_declarations is Some(mock) &&
@@ -607,193 +599,20 @@ fn LocalCommandPreparationOriginal::saved_effect_file_constructor_capacity(
     mock.model_failure is None &&
     mock.write_installations is Some(installations) &&
     self.business is Some(business) &&
-    business.profile.kind == SavedEffectApply &&
-    business.saved_effect_rows.is_empty() &&
-    self.run_observation is Some(observation) &&
-    observation.effect_resume is Some(continuation) else {
+    business.profile.kind == SavedEffectApply else {
     stop("LocalOriginalEffectInstallationUnavailable")
   }
-  let materials = original.run_materials()
-  let preview = original.effect_preview()
-  let headers = @checked.effect_program_static_headers(
-    @run_host.prepared_client_effect_computation_candidate(materials.prepared),
-  )
-  let policy = @run_host.client_standard_effect_computation_limits()
-  let mut demand : (@execution.ExecutionCapacity, Int64)? = None
-  for member_index in 0..<@publication.effect_preview_member_count(preview) {
-    guard @publication.effect_preview_member_effect_id(preview, member_index)
-      is Some(effect_id) &&
-      @syntax.effect_header_at(headers, member_index) is Some(header) &&
-      @syntax.effect_header_id(header) == effect_id &&
-      @publication.effect_preview_row_count(preview, member_index) is Some(rows) else {
+  continuation.prepare_saved_effect_file_rows_in_original_read(
+    installations,
+    business.saved_effect_rows,
+  ) catch {
+    InstallationUnavailable =>
       stop("LocalOriginalEffectInstallationUnavailable")
-    }
-    let descriptor = @run_host.client_effect_member_descriptor(
-      materials.prepared,
-      @syntax.effect_header_stage(header),
-      effect_id,
-      policy.effects.max_work,
-    ).unwrap_or_else(() => stop("LocalOriginalEffectInstallationUnavailable"))
-    let deleting = descriptor.2 == "delete"
-    guard descriptor.0 == member_index &&
-      @publication.effect_preview_member_kind(preview, member_index) ==
-      Some(descriptor.2) &&
-      @publication.effect_preview_member_source_binding_cid(
-        preview, member_index,
-      )
-      is Some(binding_cid) &&
-      @publication.effect_preview_member_resolved_contract(
-        preview, member_index,
-      )
-      is Some(@publication.Mapping(reference, mapping_cid)) &&
-      reference == descriptor.4 &&
-      mapping_cid == descriptor.5 &&
-      @local_host.select_native_local_file_effect_installation(
-        installations,
-        descriptor.2,
-        descriptor.3,
-        reference,
-        mapping_cid,
-        binding_cid=Some(binding_cid),
-      )
-      is Some(installation) &&
-      installation.target_row() is Some(row_binding) else {
-      stop("LocalOriginalEffectInstallationUnavailable")
-    }
-    if rows == 0 {
-      continue
-    }
-    for row_ordinal in 0..<rows {
-      let mut retained_units = 0L
-      for prior in business.saved_effect_rows {
-        for
-          text in [
-            prior.request_wire,
-            prior.request_cid,
-            prior.target_cid,
-            prior.outcome_template,
-            prior.identity,
-            prior.changes_wire,
-            prior.version,
-          ] {
-          retained_units = @execution.checked_preparation_add_product(
-            retained_units,
-            text.length().to_int64(),
-            1L,
-          ).unwrap_or_else(() => stop("LocalOriginalEffectCapacityUnavailable"))
-        }
-      }
-      let (request_wire, request_cid, identity, changes_wire, version) = continuation
-        .prepare_application_file_request_in_original_read(
-          member_index,
-          row_ordinal,
-          installation.binding,
-          installation.write.mapping.mapping_cid,
-          retained_units,
-          business.saved_effect_rows.length(),
-          {
-            max_wire_bytes: @local_host.local_project_mock_relation_wire_bytes,
-            max_nodes: @local_host.local_project_mock_relation_wire_nodes,
-            max_depth: @local_host.local_project_mock_relation_wire_depth,
-          },
-          ordered_key=row_binding.provider.has_ordered_key(),
-        )
-        .unwrap_or_else(() => stop("LocalOriginalEffectRequestUnavailable"))
-      // Prepare every immutable response/target frame BEFORE the durable
-      // dispatch and physical Writer. Oversized DATA cannot first fail to
-      // encode only after a real file replacement.
-      let original_row = original
-        .ordered_row_original(member_index, row_ordinal)
-        .unwrap_or_else(() => stop("LocalOriginalEffectRowUnavailable"))
-      let selected_fields = installation.write.mapping.write_fields
-      if deleting {
-        guard selected_fields.is_empty() && changes_wire.is_empty() else {
-          stop("LocalOriginalEffectRequestUnavailable")
-        }
-      } else {
-        guard @canonical.object_field(original_row, "intended_changes")
-          is Some(intended) &&
-          @canonical.object_field(intended, "value") is Some(changes) &&
-          @canonical.object_field_count(changes) ==
-          Some(selected_fields.length()) &&
-          selected_fields.all(name => {
-            @canonical.object_field(changes, name) is Some(_)
-          }) else {
-          stop("LocalOriginalEffectRequestUnavailable")
-        }
-      }
-      let target = @canonical.object_field(original_row, "target_row_identity")
-      let selector = if descriptor.2 == "create" {
-        // The restored key is the fixed ASCII digest derived from this same
-        // Preview. Its content/occurrence remains the logical row identity.
-        "\"" + identity + "\""
-      } else if row_binding.provider.has_ordered_key() {
-        // The approved ordered correlation is already a canonical tuple.
-        identity
-      } else {
-        @canonical.stringify_value(
-          target.unwrap_or_else(() => stop("LocalOriginalEffectRowUnavailable")),
-          @local_host.local_project_mock_relation_wire_bytes,
-          @local_host.local_project_mock_relation_wire_nodes,
-          @local_host.local_project_mock_relation_wire_depth,
-        ) catch {
-          _ => stop("LocalOriginalEffectRowUnavailable")
-        }
-      }
-      let selected = row_binding._retained_selection
-      let target_cid = @publication.effect_file_target_cid(
-        installation.binding,
-        selected.directory,
-        selected.name,
-        selected.resource,
-        selector,
-        row_binding.limits.page.max_bytes,
-        row_binding.limits.page.max_nodes,
-        row_binding.limits.page.max_depth,
-      ).unwrap_or_else(() => stop("LocalOriginalEffectTargetUnavailable"))
-      let outcome_template = @local_host.saved_effect_file_outcome_wire(
-        identity,
-        if row_binding.provider.has_ordered_key() {
-          target
-        } else {
-          None
-        },
-        row_binding.limits.page,
-      ).unwrap_or_else(() => stop("LocalOriginalEffectOutcomeUnavailable"))
-      // Retain before any later constructor or scope return can fail.
-      let prepared_row : LocalNativeSavedEffectFileRow = {
-        _retained_member_index: member_index,
-        _retained_row_ordinal: row_ordinal,
-        _retained_installation: installation,
-        _retained_row_binding: row_binding,
-        request_wire,
-        request_cid,
-        target_cid,
-        outcome_template,
-        identity,
-        changes_wire,
-        version,
-      }
-      business.saved_effect_rows.push(prepared_row)
-      let (physical, raw) = prepared_row
-        .file_write_construction(None)
-        .unwrap_or_else(() => stop("LocalOriginalEffectCapacityUnavailable"))
-      demand = Some(
-        match demand {
-          None => (physical, raw)
-          Some((prior, prior_raw)) =>
-            (
-              @local_host.native_file_effect_capacity_envelope(prior, physical).unwrap_or_else(() => {
-                  stop("LocalOriginalEffectCapacityUnavailable")
-                },
-              ),
-              Int64::max(prior_raw, raw),
-            )
-        },
-      )
-    }
+    CheckpointUnavailable => stop("LocalCheckpointOriginalUnavailable")
+    CapacityUnavailable => stop("LocalOriginalEffectCapacityUnavailable")
+    RequestUnavailable => stop("LocalOriginalEffectRequestUnavailable")
+    RowUnavailable => stop("LocalOriginalEffectRowUnavailable")
+    TargetUnavailable => stop("LocalOriginalEffectTargetUnavailable")
+    OutcomeUnavailable => stop("LocalOriginalEffectOutcomeUnavailable")
   }
-  // Explicit no-file-call inventory, not a successful missing constructor.
-  // Zero rows still require the later original Set/Run/publication chain.
-  demand
 }
