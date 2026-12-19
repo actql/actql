@@ -85,18 +85,16 @@ pub fn NativeLocalPublisherBinding::record_original_placed_compute_delivery(
 }
 
 ///|
-/// Withhold physical delivery until the original Journal acknowledges its
-/// outcome-unknown transition. A refusal or lost Write return leaves the
-/// original dispatch for reconciliation, without starting another send.
-pub async fn[Reply] NativeLocalPublisherBinding::send_original_placed_compute(
+/// Loan a delivery body only after the original Journal acknowledges its
+/// outcome-unknown transition. The Work sends it after regaining Business.
+fn NativeLocalPublisherBinding::claim_original_placed_compute(
   self : Self,
   start : NativeClientWorkFirstStart,
   coordinator : @remote_site.CoordinatorDispatchJournal,
   request : @remote_site.DispatchRequest,
   destination : @remote_site.RemoteRetainedInputDestination,
   site_current : (@remote_site.RemoteRetainedInputDestination) -> Bool,
-  send : async (String) -> Reply noraise,
-) -> Result[Reply?, NativeLocalPublisherBindingIssue] noraise {
+) -> Result[String?, NativeLocalPublisherBindingIssue] {
   if !site_current(destination) {
     return Err(AuthorizationDenied)
   }
@@ -115,7 +113,7 @@ pub async fn[Reply] NativeLocalPublisherBinding::send_original_placed_compute(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard wire is Some(body) else { return Ok(None) }
+  guard wire is Some(_) else { return Ok(None) }
   // The physical Write return and current Site observation may let a
   // concurrent cancellation or authority withdrawal become visible.
   if !site_current(destination) {
@@ -129,7 +127,7 @@ pub async fn[Reply] NativeLocalPublisherBinding::send_original_placed_compute(
         Err(AuthorizationDenied)
       }
     }) {
-    Ok(_) => Ok(Some(send(body)))
+    Ok(_) => Ok(wire)
     Err(issue) => Err(issue)
   }
 }

@@ -9,6 +9,25 @@ pub(all) enum NativeLocalFileTransferIssue {
 }
 
 ///|
+fn[T] NativeLocalStoreOperation::with_original_file_delivery_read(
+  self : Self,
+  step : () -> Result[T, NativeLocalPublisherBindingIssue],
+) -> Result[T, NativeLocalFileTransferIssue] {
+  let phase_issue = (issue : NativeLocalStoreOperationIssue) => {
+    NativeLocalFileTransferIssue::Delivery(OriginalOperation(None, issue))
+  }
+  self
+  .with_original_work_read(_ => step(), _ => Ok(()), () => ())
+  .map_err(phase_issue)
+  .bind(pair => {
+    let (result, entered) = pair
+    result
+    .map_err(issue => Delivery(issue))
+    .bind(value => entered.map(_ => value).map_err(phase_issue))
+  })
+}
+
+///|
 /// Open the existing Transfer export on the Local File's received holding.
 /// This lends rows to the Transfer provider without transferring ownership
 /// of the RowRun or retiring a producer still needed by another branch.
@@ -113,38 +132,44 @@ pub async fn NativeClientRelationFileWork::send_original_file_compute(
   let request = @remote_site.coordinator_dispatch_admission_request(
     placed.admission,
   )
-  match publisher.record_original_placed_compute_delivery(start, placed) {
-    Ok(_) => ()
-    Err(issue) => return Err(Delivery(issue))
-  }
-  let response = match
-    publisher.send_original_placed_compute(
-      start,
-      coordinator,
-      request,
-      placed.destination,
-      selected_current,
-      async fn(body) noraise {
-        match dispatched.begin_physical_use() {
-          Ok(_) => Ok(send(body))
-          Err(issue) => Err(issue)
-        }
-      },
-    ) {
-    Ok(Some(Ok(Some(value)))) => value
-    Ok(Some(Err(issue))) => return Err(Physical(issue))
-    Ok(_) => return Ok(None)
-    Err(issue) => return Err(Delivery(issue))
+  let operation = self.access.base.operation
+  let body = match
+    operation.with_original_file_delivery_read(() => {
+      publisher
+      .record_original_placed_compute_delivery(start, placed)
+      .bind(_ => {
+        publisher.claim_original_placed_compute(
+          start,
+          coordinator,
+          request,
+          placed.destination,
+          selected_current,
+        )
+      })
+    }) {
+    Ok(Some(body)) => body
+    Ok(None) => return Ok(None)
+    Err(issue) => return Err(issue)
   }
   if !selected_current(placed.destination) {
     return Err(Placement(@local.TaskNotCurrent))
   }
+  match dispatched.begin_physical_use() {
+    Ok(_) => ()
+    Err(issue) => return Err(Physical(issue))
+  }
+  guard send(body) is Some(response) else { return Ok(None) }
+  if !selected_current(placed.destination) {
+    return Err(Placement(@local.TaskNotCurrent))
+  }
   let record = match
-    publisher.record_original_placed_compute_response(
-      start, coordinator, request, response,
-    ) {
+    operation.with_original_file_delivery_read(() => {
+      publisher.record_original_placed_compute_response(
+        start, coordinator, request, response,
+      )
+    }) {
     Ok(value) => value
-    Err(issue) => return Err(Delivery(issue))
+    Err(issue) => return Err(issue)
   }
   guard @remote_site.remote_dispatch_response_evidence(response)
     is Some(evidence) &&
