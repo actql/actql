@@ -550,25 +550,25 @@ fn open_resident_physical_source_input(
   guard @duckdb_host.configured_capture_native(input.setup) is Some(native) else {
     return Err((UnsupportedGraph, () => started.settle()))
   }
-  match
+  started.finish_native_capture(
     read_resident_native_source(operations, input.binding, native, occurrence, () => {
       ()
-    }) {
-    Ok((capture, _, release)) =>
-      started.retain_capture(NativeReceipt(capture), () => {
-        release()
-        started.settle()
-      })
-    Err((issue, release)) =>
-      Err(
-        (
-          issue,
-          () => {
-            release()
-            started.settle()
-          },
-        ),
-      )
+    }).map(value => (value.0, value.2)),
+  )
+}
+
+///|
+fn ResidentStartedSourceInput::finish_native_capture(
+  self : Self,
+  read : Result[
+    (@duckdb_host.NativeHostSourceCapture, () -> Bool),
+    (ResidentSourceComputeIssue, () -> Bool),
+  ],
+) -> Result[ResidentOpenedSourceInput, (ResidentSourceComputeIssue, () -> Bool)] {
+  match read {
+    Ok((capture, close)) =>
+      self.retain_capture(NativeReceipt(capture), () => close() && self.settle())
+    Err((issue, close)) => Err((issue, () => close() && self.settle()))
   }
 }
 
@@ -582,15 +582,18 @@ fn[Observation] read_resident_native_source(
   occurrence : String,
   observe_completed : () -> Observation,
 ) -> Result[
-  (@duckdb_host.NativeHostSourceCapture, Observation, () -> Unit),
-  (ResidentSourceComputeIssue, () -> Unit),
+  (@duckdb_host.NativeHostSourceCapture, Observation, () -> Bool),
+  (ResidentSourceComputeIssue, () -> Bool),
 ] {
   let acquisition = match
     operations.open_read_only(binding, setup, occurrence) {
     Ok(value) => value
-    Err(issue) => return Err((Acquisition(issue), () => ()))
+    Err(issue) => return Err((Acquisition(issue), () => true))
   }
-  let close = () => @duckdb_native.close_native_acquisition_runtime(acquisition)
+  let close = () => {
+    @duckdb_native.close_native_acquisition_runtime(acquisition)
+    true
+  }
   match @duckdb_native.execute_native_acquisition_runtime(acquisition) {
     Ok(_) => ()
     Err(issue) => return Err((Execution(issue), close))
@@ -665,19 +668,16 @@ async fn open_resident_cooperative_source_input(
   guard @duckdb_host.configured_capture_native(input.setup) is Some(native) else {
     return Err((UnsupportedGraph, () => started.settle()))
   }
-  match
-    @duckdb_native.read_cooperative_source(
-      input.binding,
-      native,
-      occurrence,
-      physical,
-      before_io,
-    ) {
-    Ok(value) =>
-      started.retain_capture(NativeReceipt(value.capture), () => {
-        (value.close)() && started.settle()
-      })
-    Err((issue, close)) =>
-      Err((capture_issue(issue), () => close() && started.settle()))
-  }
+  let captured = @duckdb_native.read_cooperative_source(
+    input.binding,
+    native,
+    occurrence,
+    physical,
+    before_io,
+  )
+  started.finish_native_capture(
+    captured
+    .map(value => (value.capture, value.close))
+    .map_err(error => (capture_issue(error.0), error.1)),
+  )
 }

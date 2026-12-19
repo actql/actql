@@ -369,14 +369,13 @@ fn install_bound_resident_acquisition_task_executor(
           Ok(value) => value
           Err(_) => return Err(failure("source-retention", () => true))
         }
-        let discard_with = (release : () -> Unit) => {
+        let discard_with = (release : () -> Bool) => {
           () => {
             @strategy.stop_captured_dag(captured)
             release()
-            true
           }
         }
-        let discard_unopened = discard_with(() => ())
+        let discard_unopened = discard_with(() => true)
         guard @strategy.next_captured_task(captured) is Some(task) else {
           return Err(failure("source-retention", discard_unopened))
         }
@@ -405,11 +404,8 @@ fn install_bound_resident_acquisition_task_executor(
             return Err(failure(code, discard_with(release)))
           }
         }
-        let close = () => {
-          release()
-          true
-        }
-        let discard = discard_with(release)
+        let close = release
+        let discard = discard_with(close)
         guard @duckdb_host.native_host_source_capture_source(capture)
           is Ok(captured_source) else {
           return Err(failure("source-capture", discard))
