@@ -39,6 +39,7 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     is Ok(plan) else {
     return Err(Configuration)
   }
+  let source_count = count + (if self.keyed_lookup is Some(_) { 1 } else { 0 })
   // Two original artifacts per Source plus observation/invocation/retention;
   // the independently funded Work vectors and source/scan payloads stay live.
   guard @execution.preparation_representation_cost({
@@ -54,7 +55,7 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     @host.client_protocol_metadata_construction_bytes(
       max_wire_bytes,
       max_nodes.to_int64(),
-      copies=2 * count + 3,
+      copies=2 * source_count + 3,
       extra_controls=controls,
     )
     is Some((metadata, _)) else {
@@ -215,6 +216,15 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     evidences.push(evidence)
     logicals.push(logical)
   }
+  let keyed = match self.keyed_lookup {
+    Some(lookup) =>
+      match
+        @host.issue_client_keyed_lookup_observation(lookup, scope, completed) {
+        Ok(original) => Some(original)
+        Err(issue) => return Err(KeyedSource(issue))
+      }
+    None => None
+  }
   let (observation, invocation) = match
     @local.issue_program_captured_publication_invocation(
       owner,
@@ -226,7 +236,7 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
       requirements,
       evidences,
       logicals,
-      None,
+      keyed,
       scope,
       policy,
       started,
@@ -239,6 +249,17 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     Ok(value) => value
   }
   let cids = @host.client_result_input_relation_cids(identities.iter())
+  if keyed is Some(original) {
+    guard @host.client_keyed_lookup_observation_originals(original)
+      is Some((input, source, cid)) else {
+      return Err(Configuration)
+    }
+    logicals.push(input)
+    evidences.push(source)
+    if !cids.contains(cid) {
+      cids.push(cid)
+    }
+  }
   let original = (evidences, logicals, observation, invocation, cids, policy)
   self.publication_original = Some(original)
   self.require_current().map(_ => original)

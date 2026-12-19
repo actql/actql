@@ -162,6 +162,14 @@ fn collect_native_query_capture_inputs(
   let capacities : Array[@local.ClientInstalledCaptureCapacity] = []
   let transport : Array[Int64] = []
   let executing : Array[Int64] = []
+  let keyed = if site is Some(ports) {
+    match native_local_site_keyed_plan(prepared, ports, count) {
+      Ok(value) => value
+      Err(_) => raise FilePreparationStop(Selection)
+    }
+  } else {
+    None
+  }
   for index in 0..<count {
     let requirement = native_local_file_preparation_result(
       @local.prepare_local_query_occurrence_requirement(
@@ -188,7 +196,7 @@ fn collect_native_query_capture_inputs(
       }
       (
         profile.declaration,
-        SiteRow(source_ref, profile.connection, site.read),
+        SiteRow(source_ref, profile.connection, site, keyed),
         profile.provider,
         profile.listing_report,
         profile.transfer_bytes,

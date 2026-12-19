@@ -8,7 +8,7 @@ import type {createInstalledRowSourceReadAuthority} from './installed-row-source
 type ReadAuthority = ReturnType<typeof createInstalledRowSourceReadAuthority>;
 type Prepared = Parameters<ReadAuthority['decideRead']>[0];
 type SourceAccess = Parameters<ReadAuthority['decideRead']>[1];
-type KeyedPrepared = Prepared & Readonly<{checkedSource: Readonly<{
+type KeyedPrepared = Prepared & Readonly<{target: Target; checkedSource: Readonly<{
   selectionCid: string; programCid: string; parametersCid: string; step: number;
   sourceRef: string; sourceContractCid: string; carrierSchemaContractCid: string;
   sourceDataPolicyCid: string; dataClassification: string; sourceViewContractCid: string;
@@ -27,6 +27,7 @@ type PrepareKeyedOptions = Readonly<{
   requestIdentity: unknown;
   sourceAccess?: SourceAccess;
   sourceFacts?(acquisition: unknown): unknown;
+  target?(): unknown;
 }>;
 type VerifyKeyedReadOptions = Readonly<{
   preparedProgram: unknown;
@@ -70,7 +71,7 @@ export function createInstalledRowSourceKeyedPreparation({keyedPreparations, ori
 }) {
   // A declared keyed response port is selected before observing any left
   // rows. It is not a fabricated Direct requirement or an individual GET.
-  async function prepareKeyed({preparedProgram, preparedEffect, keyedAcquisition, requestIdentity, sourceFacts,
+  async function prepareKeyed({preparedProgram, preparedEffect, keyedAcquisition, requestIdentity, sourceFacts, target,
     sourceAccess: access = sourceAccess}: PrepareKeyedOptions) {
     // This selected declaration covers the Direct reader only, not a keyed
     // child or listing report. Other original profiles retain their behavior.
@@ -83,8 +84,6 @@ export function createInstalledRowSourceKeyedPreparation({keyedPreparations, ori
             moon.clientProgramKeyedAcquisitionMatchesEffectProgram(keyedAcquisition, preparedEffect) !== true)) {
       fail('InstalledSourceProgramMismatch');
     }
-    const capacity = checked(moon.clientProgramKeyedRowPrepareCapacity(keyedAcquisition,
-      declaration, limits.maxPageBytes, limits.maxPageBytes, 1000000));
     const facts = checked(sourceFacts === undefined
       ? moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(keyedAcquisition)
       : sourceFacts(keyedAcquisition));
@@ -102,8 +101,10 @@ export function createInstalledRowSourceKeyedPreparation({keyedPreparations, ori
       fail('InvalidAcquisitionOccurrence');
     }
     const [stage, input, task, step] = coordinates;
-    const [resource, ...fields] = checked(
-      moon.clientProgramKeyedRowCapacityTarget(capacity, declaration)) as Target;
+    const [resource, ...fields] = checked(target === undefined
+      ? moon.clientProgramKeyedRowCapacityTarget(checked(moon.clientProgramKeyedRowPrepareCapacity(
+        keyedAcquisition, declaration, limits.maxPageBytes, limits.maxPageBytes, 1000000)), declaration)
+      : target()) as Target;
     const [sourceRef, sourceContractCid, carrierSchemaContractCid,
       sourceDataPolicyCid, dataClassification, sourceViewContractCid] = facts;
     const programCid = moon.clientRequestProgramCid(requestIdentity);
@@ -119,6 +120,7 @@ export function createInstalledRowSourceKeyedPreparation({keyedPreparations, ori
         dataClassification, sourceViewContractCid}),
       readTuple: Object.freeze({connection: site.connection, resource, operation: 'read' as const}),
       physicalBinding: physicalTarget(resource, fields),
+      target: Object.freeze([resource, ...fields] as const),
     });
     const decision = await decideRead(prepared, access);
     if (decision?.action === 'deny') fail(authorizationRuntimeCode(decision)!, decision);

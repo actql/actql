@@ -7,6 +7,10 @@ import {setImmediate as yieldEventLoop} from 'node:timers/promises';
 import {types as nodeTypes} from 'node:util';
 
 type Method<Result = unknown> = (...args: unknown[]) => Result;
+export type InstalledKeyedRowOperations = Readonly<{
+  start: Method; begin: Method; charge: Method; consume: Method; beginPage: Method;
+  advance: Method; finish: Method; attempt: Method; retain: Method; close: Method;
+}>;
 type RowRunOptions = Readonly<{
   moon: Readonly<Record<string, Method>>;
   acquisition: unknown; nonce: string; ledger?: unknown;
@@ -14,6 +18,7 @@ type RowRunOptions = Readonly<{
     listingReport?: unknown; provider?: unknown; transferUnitBytes?: bigint}>;
   keyed?: boolean; originalRead?: unknown; originalKeyedRead?: unknown; wholeInput?: boolean;
   responseBackingReleased?: () => boolean;
+  originalKeyedRows?: InstalledKeyedRowOperations;
 }>;
 type ReadAuthority = Readonly<{currentRead: () => unknown; signal?: AbortSignal}>;
 type ProviderRead = Readonly<{
@@ -44,7 +49,8 @@ type CloseState = {closeFailed?: boolean; recovery?: RowRunRecovery};
 const fail: (code: string) => never = code => { throw Object.assign(new Error(code), {code}); };
 
 export function startInstalledRowRun({moon, acquisition, nonce, ledger,
-  capacity, keyed = false, originalRead, originalKeyedRead, wholeInput = false, responseBackingReleased}: RowRunOptions) {
+  capacity, keyed = false, originalRead, originalKeyedRead, wholeInput = false,
+  responseBackingReleased, originalKeyedRows}: RowRunOptions) {
   // The checked original already retains the Whole acquisition and its Core
   // provider capacity. A Host-backed Mock read has no separate managed reader;
   // do not fabricate one or confuse that absence with missing Run backing.
@@ -124,7 +130,7 @@ export function startInstalledRowRun({moon, acquisition, nonce, ledger,
       nonce, (attempt: unknown) => settled.has(attempt), capacity!.transferBytes,
       capacity!.executionBytes, physicalAndBackingStopped)
     : keyed
-    ? moon.clientProgramKeyedRowStartAccounted(acquisition, nonce,
+    ? (originalKeyedRows?.start ?? moon.clientProgramKeyedRowStartAccounted)(acquisition, nonce,
       (attempt: unknown) => settled.has(attempt), ledger, capacity!.transferBytes,
       capacity!.executionBytes, physicalAndBackingStopped)
     : reportCapacity !== undefined && originalRead !== undefined
@@ -214,7 +220,7 @@ export function startInstalledRowRun({moon, acquisition, nonce, ledger,
     if (!keyed && transportRecovery !== undefined && !transportStopped) fail('InstalledSourceCleanupPending');
     if (providerCapacity !== undefined) stopReader();
     if (ledger === undefined) moon.clientProgramRowSourceClose(run);
-    else checked(moon.clientProgramRowSourceCloseAccounted(run));
+    else checked((originalKeyedRows?.close ?? moon.clientProgramRowSourceCloseAccounted)(run));
     if (!checked(moon.clientProgramRowSourceCaptureCleanup(run))) {
       fail('InstalledSourceCleanupPending');
     }
@@ -344,9 +350,9 @@ export function startInstalledRowRun({moon, acquisition, nonce, ledger,
     if (providerCapacity !== undefined && (!readerStarted || readerReadPending)) {
       fail('InstalledSourceReaderUnavailable');
     }
-    checked(moon.clientProgramRowSourceFinish(run));
-    settled.add(moon.clientProgramRowSourceAttempt(run));
-    if (keyed) return checked(moon.clientProgramKeyedRowRetain(run));
+    checked((originalKeyedRows?.finish ?? moon.clientProgramRowSourceFinish)(run));
+    settled.add((originalKeyedRows?.attempt ?? moon.clientProgramRowSourceAttempt)(run));
+    if (keyed) return checked((originalKeyedRows?.retain ?? moon.clientProgramKeyedRowRetain)(run));
     checked(moon.clientProgramRowSourceCaptureBegin(run));
     while (true) {
       signal?.throwIfAborted();
@@ -517,14 +523,14 @@ export function startInstalledRowRun({moon, acquisition, nonce, ledger,
     if (closed) fail('InstalledSourceClosed');
     checked(charge === undefined
       ? moon.clientProgramKeyedRowBeginPage(run, body)
-      : moon.clientProgramKeyedRowBeginChargedPage(run, charge, body));
+      : (originalKeyedRows?.beginPage ?? moon.clientProgramKeyedRowBeginChargedPage)(run, charge, body));
     while (true) {
       signal?.throwIfAborted();
       await currentRead();
       signal?.throwIfAborted();
       if (closed) fail('InstalledSourceClosed');
       const [status, rows] = checked(
-        moon.clientProgramKeyedRowAdvancePage(run, 64)) as readonly [status: number, rows: number, work: number];
+        (originalKeyedRows?.advance ?? moon.clientProgramKeyedRowAdvancePage)(run, 64)) as readonly [status: number, rows: number, work: number];
       if (status === 1) return rows;
       if (status !== 0) fail('InvalidHostRuntimeResult');
       await yieldEventLoop();

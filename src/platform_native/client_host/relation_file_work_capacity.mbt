@@ -291,7 +291,7 @@ pub fn native_relation_files_work_control_capacity(
   }
   let site_count = sources
     .iter()
-    .filter(source => source.physical is SiteRow(_, _, _))
+    .filter(source => source.physical is SiteRow(_, _, _, _))
     .count()
     .to_int64()
   let site_vectors = if site_count == 0L { 0L } else { 1L }

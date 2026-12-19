@@ -1,0 +1,389 @@
+///|
+struct NativeLocalSiteKeyedPlan {
+  acquisition : @host.ClientKeyedAcquisition
+  source : String
+  connection : String
+  resource : String
+  declaration : @rows.RowDeclaration
+  site : NativeLocalSiteSources
+  limits : @rows.RowInputLimits
+}
+
+///|
+fn native_local_site_keyed_plan(
+  prepared : @host.PreparedClientProgram,
+  site : NativeLocalSiteSources,
+  count : Int32,
+) -> Result[NativeLocalSiteKeyedPlan?, NativeClientSourceWorkIssue] {
+  match @host.select_client_single_keyed_acquisition(prepared) {
+    Ok(None) => Ok(None)
+    Ok(Some(acquisition)) => {
+      guard count == 1 &&
+        @host.client_keyed_pending_dag_input(prepared, acquisition) is Some(_) &&
+        @host.client_keyed_acquisition_source_evidence_facts(acquisition)
+        is Some(facts) &&
+        (site.describe)(facts.source_ref) is Some(profile) else {
+        return Err(FileWorkSourceBinding)
+      }
+      let subject = @checked.source_execution_subject(
+        @host.client_keyed_acquisition_check(acquisition),
+      )
+      Ok(
+        Some({
+          acquisition,
+          source: facts.source_ref,
+          connection: profile.connection,
+          resource: @sourceviews.declaration(subject.source).resource,
+          declaration: profile.declaration,
+          site,
+          limits: profile.input_limits,
+        }),
+      )
+    }
+    Err(_) => Err(FileWorkSourceBinding)
+  }
+}
+
+///|
+priv struct NativeLocalSiteContentCapture {
+  publisher : NativeLocalPublisherBinding
+  compiled : @host.ClientCompiledRun
+  keyed : @host.ClientKeyedAcquisition
+  request : @host.ClientKeyedRequest
+  ledger : @resources.Ledger
+  capacity : @resources.CapacityReservation
+  limits : @values.ReferenceLimits
+  current : () -> Bool
+  mut custody : @publication_store.CapturedContentCustody?
+  mut verified : @host.ClientCapturedContent?
+}
+
+///|
+fn NativeLocalSiteContentCapture::close(self : Self) -> Bool {
+  self.verified = None
+  if self.custody is Some(original) {
+    guard original.retry_cleanup() is Ok(true) else { return false }
+    self.custody = None
+  }
+  !@resources.capacity_reservation_open(self.capacity) ||
+  @resources.settle_capacity(self.ledger, self.capacity) is Ok(_)
+}
+
+///|
+fn NativeLocalSiteContentCapture::accepts(self : Self, wire : String) -> Bool {
+  guard self.verified is Some(candidate) && self.custody is Some(custody) else {
+    return false
+  }
+  wire == @host.client_captured_content_wire(candidate) &&
+  custody.matches_confirmed(@host.client_captured_content_candidate(candidate))
+}
+
+///|
+fn NativeLocalSiteContentCapture::save(
+  self : Self,
+  bytes : Bytes,
+  media : String,
+  digest : String,
+  subject : String,
+  issuer : @values.ReferenceIssuer,
+) -> Result[String, String] {
+  guard self.custody is None && (self.current)() else {
+    return Err("OriginalCapturedContentUnavailable")
+  }
+  let publisher = self.publisher
+  let binding = match
+    @host.local_keyed_captured_content_binding(
+      publisher.definition,
+      self.keyed,
+      publisher.namespace_id,
+      publisher.target_cid,
+      @host.client_request_authority_scope_cid(publisher.request),
+      subject,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err("OriginalCapturedContentBindingUnavailable")
+  }
+  let candidate = match
+    @host.prepare_client_run_captured_content_with_binding(
+      self.compiled,
+      publisher.definition,
+      self.keyed,
+      self.request,
+      binding,
+      media,
+      digest,
+      bytes.length(),
+      self.limits,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err("OriginalCapturedContentCandidateUnavailable")
+  }
+  let original = @host.client_captured_content_candidate(candidate)
+  let wire = @host.client_captured_content_wire(candidate)
+  let chunk_bytes = Int32::min(65536, self.limits.max_bytes)
+  guard @host.client_captured_content_holding_cid(candidate) is Some(holding) &&
+    publisher.store.captured_content_custody_construction_inventory(
+      chunk_bytes,
+      candidate=Some(original),
+    )
+    is Some(inventory) &&
+    @execution.preparation_representation_cost(inventory) is Some(store_bytes) &&
+    @host.client_captured_content_workspace_capacity(
+      self.limits.max_bytes,
+      inventory_count=1,
+      inventory_wire_units=Some(wire.length().to_int64()),
+    )
+    is Some((retained, execution)) &&
+    @execution.checked_preparation_add_product(retained, store_bytes, 1L)
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(execution, store_bytes, 1L)
+    is Some(execution) &&
+    @resources.grow_capacity_reservation(
+      self.ledger,
+      self.capacity,
+      retained,
+      execution,
+    )
+    is Ok(_) else {
+    return Err("OriginalCapturedContentCapacityUnavailable")
+  }
+  let custody = match
+    publisher.store.prepare_captured_content_custody(original, holding) {
+    Ok(value) => value
+    Err(_) => return Err("OriginalCapturedContentStoreUnavailable")
+  }
+  // Own the exact child before persist. An uncertain return never writes or
+  // confirms again through a replacement child.
+  self.custody = Some(custody)
+  guard custody.persist(bytes) is Ok(_) &&
+    (self.current)() &&
+    custody.confirm(chunk_bytes) is Ok(_) &&
+    custody.retry_cleanup() is Ok(true) &&
+    (self.current)() else {
+    return Err("OriginalCapturedContentStoreUnavailable")
+  }
+  guard custody.retained_inventory() is Some(storage) &&
+    @execution.preparation_representation_cost(storage) is Some(store_retained) &&
+    @host.client_captured_content_workspace_capacity(
+      Int32::max(1, wire.length()),
+      inventory_count=1,
+    )
+    is Some((reference_retained, reference_execution)) &&
+    @execution.checked_preparation_add_product(
+      reference_retained, store_retained, 1L,
+    )
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(
+      reference_execution, store_retained, 1L,
+    )
+    is Some(execution) &&
+    @resources.shrink_capacity_reservation(
+      self.ledger,
+      self.capacity,
+      retained,
+      execution,
+    )
+    is Ok(_) else {
+    return Err("OriginalCapturedContentCapacityUnavailable")
+  }
+  self.verified = Some(candidate)
+  match @host.issue_client_captured_content(candidate, issuer, self.limits) {
+    Ok(_) => Ok(wire)
+    Err(_) => Err("OriginalCapturedContentIssuerUnavailable")
+  }
+}
+
+///|
+async fn NativeClientRelationFileWork::receive_site_keyed_input(
+  self : Self,
+  plan : NativeLocalSiteKeyedPlan,
+  managed : @local.ClientInstalledManagedRun,
+  publisher : NativeLocalPublisherBinding,
+  capture : @rows.RowSourceCapture,
+  ledger : @resources.Ledger,
+  quantum : Int32,
+  current : () -> Bool,
+  yield_turn : async () -> Bool noraise,
+  retain_cleanup : (() -> Bool) -> Unit,
+  failed_read : (Bool) -> Unit,
+) -> Result[@host.ClientKeyedLookupInput, NativeClientSourceWorkIssue] noraise {
+  let source = match @rows.row_capture_source(capture) {
+    Ok(value) => value
+    Err(issue) => return Err(CaptureIdentity(issue))
+  }
+  let limits = plan.limits
+  let left = match
+    @host.prepare_client_keyed_capture_left_read(
+      plan.acquisition,
+      source,
+      100,
+      10000,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(KeyedSource(issue))
+  }
+  let max_bytes = limits.page.max_bytes
+  let left_rows = @host.client_keyed_left_read_rows(left).unwrap_or(0)
+  let lookup = match
+    @host.start_client_keyed_lookup_input(
+      left,
+      ledger,
+      max_bytes,
+      limits.retention.max_work,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(KeyedSource(issue))
+  }
+  retain_cleanup(() => {
+    // Each retained cell was already charged by this lookup. The original
+    // row count also covers the row containers and distinct response index.
+    let work = @host.client_keyed_lookup_input_work(lookup) +
+      left_rows.to_int64()
+    let cleanup_quantum = Int64::min(
+      2147483647L,
+      Int64::max(quantum.to_int64(), work),
+    ).to_int()
+    @host.cleanup_client_keyed_lookup_input(lookup, cleanup_quantum) is Ok(true)
+  })
+  let reference_limits : @values.ReferenceLimits = {
+    max_bytes,
+    max_nodes: Int32::min(
+      limits.page.max_nodes,
+      @host.client_captured_content_reference_node_limit(),
+    ),
+    max_depth: limits.page.max_depth,
+    max_text_units: max_bytes,
+  }
+  let reads : Array[async () -> Bool noraise] = []
+  while current() {
+    match
+      @host.next_client_keyed_lookup_read(
+        lookup,
+        quantum,
+        max_bytes,
+        limits.page.max_nodes,
+        limits.page.max_depth,
+      ) {
+      Ok(LookupFinished) => {
+        self.keyed_lookup = Some(lookup)
+        return Ok(lookup)
+      }
+      Ok(LookupPlanProgress | LookupYield) =>
+        if !yield_turn() {
+          return Err(OriginalRunNotCurrent)
+        }
+      Err(issue) | Ok(LookupRequestFailed(issue)) =>
+        return Err(KeyedSource(issue))
+      Ok(LookupRead(request, index)) if index >= 0 => {
+        guard reads.get(index) is Some(recheck) && recheck() && current() else {
+          return Err(AuthorizationDenied)
+        }
+        match @host.reuse_client_keyed_lookup_response(lookup, request, index) {
+          Ok(_) => ()
+          Err(issue) => return Err(KeyedSource(issue))
+        }
+      }
+      Ok(LookupRead(request, _)) => {
+        guard @host.client_captured_content_workspace_capacity(max_bytes)
+          is Some((retained, execution)) &&
+          @resources.reserve_capacity(ledger, retained, execution)
+          is Ok(capacity) else {
+          return Err(Configuration)
+        }
+        let content : NativeLocalSiteContentCapture = {
+          publisher,
+          compiled: self.compiled,
+          keyed: plan.acquisition,
+          request,
+          ledger,
+          capacity,
+          limits: reference_limits,
+          current,
+          custody: None,
+          verified: None,
+        }
+        retain_cleanup(() => content.close())
+        let issuer = @values.bind_reference_issuer(
+          (contract, wire) => {
+            contract.shape is @value_contract.ContentRef(_) &&
+            content.accepts(wire)
+          },
+          _ => current(),
+        )
+        let observed = (plan.site.read_keyed)({
+          source: plan.source,
+          prepared: self.prepared,
+          acquisition: plan.acquisition,
+          request,
+          request_identity: self.start.request(),
+          declaration: plan.declaration,
+          page_bytes: max_bytes,
+          managed,
+          ledger,
+          current,
+          locate: async fn() noraise {
+            guard @rows.row_capture_original_read(capture) is Some(read) &&
+              @host.start_client_keyed_file_locator(
+                lookup, request, source, read,
+              )
+              is Ok(locator) else {
+              return Err("OriginalKeyedLocatorUnavailable")
+            }
+            defer @host.cancel_client_keyed_file_locator(locator)
+            while current() {
+              for _ in 0..<quantum {
+                match @host.advance_client_keyed_file_locator(locator) {
+                  Ok(Some(path)) => return Ok(path)
+                  Ok(None) => ()
+                  Err(_) => return Err("OriginalKeyedLocatorUnavailable")
+                }
+              }
+              if !yield_turn() {
+                break
+              }
+            }
+            Err("OriginalKeyedLocatorUnavailable")
+          },
+          charge_verification: bytes => {
+            @host.charge_client_keyed_lookup_verification(
+              lookup, request, bytes,
+            ).map_err(_ => "OriginalKeyedVerificationLimit")
+          },
+          capture_content: (bytes, mime, cid, subject) => {
+            content.save(bytes, mime, cid, subject, issuer)
+          },
+          issuer,
+        })
+        retain_cleanup(observed.close)
+        guard observed.capture is Some(original) &&
+          observed.current is Some(recheck) else {
+          failed_read(observed.stopped)
+          return Err(Configuration)
+        }
+        reads.push(recheck)
+        match
+          @local.begin_client_original_keyed_lookup_response(
+            plan.acquisition,
+            lookup,
+            request,
+            original,
+          ) {
+          Err(Lookup(issue)) => return Err(KeyedSource(issue))
+          Err(Acquisition(issue)) => return Err(SourceEvidence(issue))
+          Ok(_) => ()
+        }
+        while true {
+          match @host.advance_client_keyed_lookup_input(lookup, quantum) {
+            Err(issue) => return Err(KeyedSource(issue))
+            Ok(true) => break
+            Ok(false) =>
+              if !yield_turn() || !recheck() {
+                return Err(OriginalRunNotCurrent)
+              }
+          }
+        }
+      }
+    }
+  }
+  Err(OriginalRunNotCurrent)
+}

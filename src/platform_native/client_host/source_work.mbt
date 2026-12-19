@@ -34,6 +34,7 @@ pub(all) enum NativeClientSourceWorkIssue {
   InstalledRead(@local.ClientInstalledSourceReadIssue)
   InstalledCapture(@local.ClientInstalledCaptureHostIssue)
   SourceEvidence(@rows.RowHostIssue)
+  KeyedSource(@host.ClientKeyedRequestIssue)
   InputLogical(@host.ClientCapturedSourceLogicalIssue)
   Preparation(@local.ClientClosedValuesPreparationIssue)
   LocalExport(@local.LocalValuesResultExportIssue)

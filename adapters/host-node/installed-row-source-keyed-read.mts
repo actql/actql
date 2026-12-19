@@ -3,7 +3,7 @@ import {performance} from 'node:perf_hooks';
 
 import {AcquisitionOpenError, acquisitionOutcome} from '../host-common/acquisition-outcome.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {startInstalledRowRun} from './installed-row-run.mjs';
+import {startInstalledRowRun, type InstalledKeyedRowOperations} from './installed-row-run.mjs';
 import {rejectInstalledRowSource as fail} from './installed-row-source-mapping.mjs';
 import {encodeTypedResponseJson} from './typed-response-json-codec.mjs';
 
@@ -99,6 +99,8 @@ type OpenKeyedOptions = {
   originalSite?: Readonly<{
     source: string;
     current(): boolean;
+    rowAcquisition?(): unknown;
+    rows?: InstalledKeyedRowOperations;
   }>;
 };
 type KeyedOwner = Readonly<{
@@ -243,12 +245,13 @@ export function createInstalledRowSourceKeyedRead({originalReader, captureConten
             maxTextBytes: limits.maxPageBytes, maxWork: 1000000})}));
         checked(moon.clientProgramInstalledKeyedSourceReadCheckCurrent(originalKeyedRead));
       }
-      const acquisition = checked(originalKeyedRead === undefined
-        ? moon.clientProgramKeyedRowPrepareAcquisition(keyedAcquisition, request,
-          declaration, limits.maxPageBytes, limits.maxPageBytes, 1000000)
-        : moon.clientProgramInstalledKeyedSourceReadAcquisition(originalKeyedRead));
-      const [resource, ...columns] = checked(
-        moon.clientProgramKeyedRowTarget(acquisition)) as Target;
+      const acquisition = checked(originalKeyedRead !== undefined
+        ? moon.clientProgramInstalledKeyedSourceReadAcquisition(originalKeyedRead)
+        : originalSite?.rowAcquisition !== undefined ? originalSite.rowAcquisition()
+          : moon.clientProgramKeyedRowPrepareAcquisition(keyedAcquisition, request,
+            declaration, limits.maxPageBytes, limits.maxPageBytes, 1000000));
+      const [resource, ...columns] = originalSite === undefined
+        ? checked(moon.clientProgramKeyedRowTarget(acquisition)) as Target : preparedKeyed!.target;
       const physicalBinding = physicalTarget(resource, columns);
       const scope = preparedKeyed === undefined ? undefined : keyedPreparations.get(preparedKeyed);
       if (preparedKeyed !== undefined && (scope === undefined ||
@@ -265,7 +268,7 @@ export function createInstalledRowSourceKeyedRead({originalReader, captureConten
       const responseBackingReleased = backingField === undefined ? undefined
         : () => !responsePageActive && Reflect.apply(backingField.value, lookupPublication, []) === true;
       session = startInstalledRowRun({moon, acquisition, nonce, ledger,
-        keyed: true, originalKeyedRead, responseBackingReleased,
+        keyed: true, originalKeyedRead, responseBackingReleased, originalKeyedRows: originalSite?.rows,
         capacity: {transferBytes: keyedTransferBytes, executionBytes: keyedExecutionBytes}});
       const {run} = session;
       // Encode only under the common acquisition's workspace reservation.
@@ -293,7 +296,7 @@ export function createInstalledRowSourceKeyedRead({originalReader, captureConten
         readSubject, nonce});
       const dispatchRequestCid = cid({
         version: 'actql-keyed-row-acquisition-dispatch/0.1', runInvocationCid});
-      checked(moon.clientProgramKeyedRowBegin(run, captureIssuer));
+      checked((originalSite?.rows?.begin ?? moon.clientProgramKeyedRowBegin)(run, captureIssuer));
       const operation = operationBindings.get(resource)!;
       const grant = site.issueReadGrant({operation,
         decision: granted, resource, runInvocationCid, dispatchRequestCid,
@@ -383,7 +386,7 @@ export function createInstalledRowSourceKeyedRead({originalReader, captureConten
           if (!(body instanceof Uint8Array)) fail('InvalidKeyedResponseObservation');
           // Preserve the physical Ledger charge even when the lookup ceiling
           // rejects this received body before decoding or private admission.
-          const charge = checked(moon.clientProgramRowSourceChargePage(run, body));
+          const charge = checked((originalSite?.rows?.charge ?? moon.clientProgramRowSourceChargePage)(run, body));
           checked(moon.clientProgramKeyedResponseObserve(request,
             BigInt(body.byteLength), 0n, observedMs()));
           return charge;
@@ -391,7 +394,7 @@ export function createInstalledRowSourceKeyedRead({originalReader, captureConten
         // Received native file bytes use this original RowRun's pending
         // ticket before the subsequent encoded row is charged. A lookup
         // verification count is not a physical-byte observation or a grant.
-        consumeObservation: charge => checked(moon.clientProgramRowSourceConsumeObservationCharge(run, charge)),
+        consumeObservation: charge => checked((originalSite?.rows?.consume ?? moon.clientProgramRowSourceConsumeObservationCharge)(run, charge)),
         // The Site must await admission before returning protocol completion.
         consumePage: async (rows, {charge} = {}) => {
           // The codec comes from the exact Request's installed execution
@@ -440,6 +443,9 @@ export function createInstalledRowSourceKeyedRead({originalReader, captureConten
         // Only the actual installed successful capture can enter assembly.
         acceptLookup: (lookup: unknown) => checked(moon.clientProgramKeyedLookupAcceptCapture(
           lookup, keyedAcquisition, request, capture)),
+        // A fully returned transport with no separate asynchronous original
+        // can release the same RowRun synchronously, including its ACK check.
+        closePhysical: originalKeyedRead === undefined ? () => session!.close() : undefined,
         async close() {session!.close(); await closeOriginal();}});
     } catch (error) {
       if (session !== undefined) {

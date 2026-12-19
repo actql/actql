@@ -34,6 +34,7 @@ struct NativeClientRelationFileWork {
   mut output_bridges : Array[@local.LocalValuesResultExport]?
   mut capture_times : (String, String)?
   mut whole_evidence : NativeRelationFileWholeEvidence?
+  mut keyed_lookup : @host.ClientKeyedLookupInput?
   mut publication_original : (
     Array[@publication.RunEvidenceValue],
     Array[@publication.RunEvidenceValue],
@@ -434,6 +435,7 @@ pub fn NativeLocalHostConnection::open_original_relation_file_source_work(
     output_bridges: None,
     capture_times: None,
     whole_evidence: None,
+    keyed_lookup: None,
     publication_original: None,
     publication: None,
     identity_scan: None,

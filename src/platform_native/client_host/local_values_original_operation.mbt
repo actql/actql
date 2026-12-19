@@ -759,7 +759,7 @@ fn native_local_work_source_allowed(
     ManagedRelationFiles(_, sources) => {
       for source in sources {
         let read_connection = match source.physical {
-          SiteRow(_, original, _) => original
+          SiteRow(_, original, _, _) => original
           FileRow(_, _, _) => source.declaration.connector_id
         }
         let requirement = @rows.row_acquisition_requirement(source.acquisition)
@@ -777,6 +777,15 @@ fn native_local_work_source_allowed(
             ),
             operation: "read",
           }) else {
+          return false
+        }
+        if source.physical is SiteRow(_, _, _, Some(right)) &&
+          !allows({
+            principal,
+            connection: right.connection,
+            resource: right.resource,
+            operation: "read",
+          }) {
           return false
         }
       }

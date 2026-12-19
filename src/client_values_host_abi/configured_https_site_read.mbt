@@ -16,6 +16,77 @@ priv type NodeConfiguredHttpsSiteOutcome
 priv type NodeConfiguredHttpsSiteKeyedOutcome
 
 ///|
+#external
+priv type NodeConfiguredHttpsKeyedRowOperations
+
+///|
+extern "js" fn configured_https_keyed_row_operations(
+  start : (
+    @rows.RowKeyedAcquisition,
+    String,
+    (@rows.RowAttempt) -> Bool,
+    @resources.Ledger,
+    Int64,
+    Int64,
+    (@rows.RowAttempt) -> Bool,
+  ) -> Result[@rows.RowRun, @rows.RowHostIssue],
+  begin : (@rows.RowRun, @values.ReferenceIssuer) -> Result[
+    Unit,
+    @rows.RowHostIssue,
+  ],
+  charge : (@rows.RowRun, Bytes) -> Result[
+    @rows.RowPageCharge,
+    @rows.RowHostIssue,
+  ],
+  consume : (@rows.RowRun, @rows.RowPageCharge) -> Result[
+    Unit,
+    @rows.RowHostIssue,
+  ],
+  begin_page : (@rows.RowRun, @rows.RowPageCharge, Bytes) -> Result[
+    Unit,
+    @rows.RowHostIssue,
+  ],
+  advance : (@rows.RowRun, Int32) -> Result[
+    FixedArray[Int32],
+    @rows.RowHostIssue,
+  ],
+  finish : (@rows.RowRun) -> Result[Unit, @rows.RowHostIssue],
+  attempt : (@rows.RowRun) -> @rows.RowAttempt,
+  retain : (@rows.RowRun) -> Result[
+    @rows.RowKeyedSourceCapture,
+    @rows.RowHostIssue,
+  ],
+  close : (@rows.RowRun) -> Result[Unit, @rows.RowHostIssue],
+) -> NodeConfiguredHttpsKeyedRowOperations =
+  #| (start, begin, charge, consume, beginPage, advance, finish, attempt, retain, close) =>
+  #|   ({start, begin, charge, consume, beginPage, advance, finish, attempt, retain, close})
+
+///|
+fn configured_https_original_keyed_rows() -> NodeConfiguredHttpsKeyedRowOperations {
+  configured_https_keyed_row_operations(
+    @rows.start_accounted_keyed_row_acquisition,
+    (run, issuer) => {
+      @rows.begin_keyed_row_run(run, reference_issuer=Some(issuer))
+    },
+    @rows.charge_row_run_page,
+    @rows.consume_row_run_observation_charge,
+    @rows.begin_charged_row_run_keyed_page,
+    (run, quantum) => {
+      @rows.advance_row_run_keyed_page(run, quantum).map(poll => {
+        match poll {
+          KeyedPageContinue(work~) => [0, 0, work]
+          KeyedPageComplete(rows~, work~) => [1, rows, work]
+        }
+      })
+    },
+    @rows.finish_row_run,
+    @rows.row_run_attempt,
+    @rows.retain_keyed_row_run,
+    @rows.close_accounted_row_run,
+  )
+}
+
+///|
 extern "js" fn NodeConfiguredHttpsSite::supplied(self : Self) -> Bool =
   #| value => value !== undefined
 
@@ -90,6 +161,59 @@ fn configured_https_keyed_source_facts(
 }
 
 ///|
+fn configured_https_keyed_target(
+  input : @installed_host.NativeLocalSiteKeyedRequest,
+) -> Result[FixedArray[String], @rows.RowHostIssue] {
+  @rows.prepare_keyed_row_capacity(
+    @host.client_keyed_acquisition_owner(input.acquisition),
+    @host.client_keyed_acquisition_facts(input.acquisition),
+    input.declaration,
+    @client.installed_keyed_row_limits(
+      input.page_bytes,
+      input.page_bytes,
+      1000000,
+    ),
+  ).bind(capacity => {
+    @rows.keyed_row_capacity_target(capacity, input.declaration).map(target => {
+      FixedArray::makei(target.1.length() + 1, index => {
+        if index == 0 {
+          target.0
+        } else {
+          target.1[index - 1]
+        }
+      })
+    })
+  })
+}
+
+///|
+fn configured_https_keyed_row_acquisition(
+  input : @installed_host.NativeLocalSiteKeyedRequest,
+) -> Result[@rows.RowKeyedAcquisition, @rows.RowHostIssue] {
+  guard @host.client_keyed_request_value(input.request, input.acquisition)
+    is Some(original) else {
+    return Err(InvalidState)
+  }
+  @rows.prepare_keyed_row_acquisition(
+    @host.client_keyed_acquisition_owner(input.acquisition),
+    @host.client_keyed_acquisition_facts(input.acquisition),
+    original,
+    input.declaration,
+    @client.installed_keyed_row_limits(
+      input.page_bytes,
+      input.page_bytes,
+      1000000,
+    ),
+    input_available=Some(() => {
+      @host.client_keyed_request_matches_acquisition(
+        input.request,
+        input.acquisition,
+      )
+    }),
+  )
+}
+
+///|
 extern "js" fn NodeConfiguredHttpsSite::read_keyed_original(
   self : Self,
   source : String,
@@ -104,13 +228,16 @@ extern "js" fn NodeConfiguredHttpsSite::read_keyed_original(
     FixedArray[String],
     String,
   ],
+  target : () -> Result[FixedArray[String], @rows.RowHostIssue],
+  row_acquisition : () -> Result[@rows.RowKeyedAcquisition, @rows.RowHostIssue],
+  rows : NodeConfiguredHttpsKeyedRowOperations,
   locate : () -> @js_async.Promise[Result[String, String]],
   charge : (Int32) -> Result[Unit, String],
   capture_content : (Bytes, String, String, String) -> Result[String, String],
   issuer : @values.ReferenceIssuer,
 ) -> @js_async.Promise[NodeConfiguredHttpsSiteKeyedOutcome] =
-  #| (site, source, prepared, acquisition, request, identity, managed, ledger, current, sourceFacts, locate, charge, capture, issuer) =>
-  #|   site.readKeyed(source, prepared, acquisition, request, identity, managed, ledger, current, sourceFacts, locate, charge, capture, issuer)
+  #| (site, source, prepared, acquisition, request, identity, managed, ledger, current, sourceFacts, target, rowAcquisition, rows, locate, charge, capture, issuer) =>
+  #|   site.readKeyed(source, prepared, acquisition, request, identity, managed, ledger, current, sourceFacts, target, rowAcquisition, rows, locate, charge, capture, issuer)
 
 ///|
 extern "js" fn NodeConfiguredHttpsSiteKeyedOutcome::read_fields(
@@ -118,13 +245,21 @@ extern "js" fn NodeConfiguredHttpsSiteKeyedOutcome::read_fields(
   captured : (
     @rows.RowKeyedSourceCapture,
     () -> @js_async.Promise[Bool],
+    () -> Bool,
+  ) -> @installed_host.NativeLocalSiteKeyedOutcome,
+  captured_async : (
+    @rows.RowKeyedSourceCapture,
+    () -> @js_async.Promise[Bool],
     () -> @js_async.Promise[Bool],
   ) -> @installed_host.NativeLocalSiteKeyedOutcome,
   refused : (() -> Bool, Bool) -> @installed_host.NativeLocalSiteKeyedOutcome,
   recovering : (() -> @js_async.Promise[Bool]) -> @installed_host.NativeLocalSiteKeyedOutcome,
 ) -> @installed_host.NativeLocalSiteKeyedOutcome =
-  #| (outcome, captured, refused, recovering) => {
-  #|   if (outcome.capture !== undefined) return captured(outcome.capture, outcome.current, outcome.close);
+  #| (outcome, captured, capturedAsync, refused, recovering) => {
+  #|   if (outcome.capture !== undefined) {
+  #|     return outcome.closeAsync === undefined ? captured(outcome.capture, outcome.current, outcome.close)
+  #|       : capturedAsync(outcome.capture, outcome.current, outcome.closeAsync);
+  #|   }
   #|   if (outcome.recover !== undefined) return recovering(outcome.recover);
   #|   return refused(outcome.close, outcome.stopped);
   #| }
@@ -297,6 +432,9 @@ fn NodeConfiguredHttpsSite::physical_ports(
           input.ledger,
           input.current,
           configured_https_keyed_source_facts,
+          () => configured_https_keyed_target(input),
+          () => configured_https_keyed_row_acquisition(input),
+          configured_https_original_keyed_rows(),
           () => @js_async.Promise::from_async(async fn() { (input.locate)() }),
           input.charge_verification,
           input.capture_content,
@@ -312,6 +450,16 @@ fn NodeConfiguredHttpsSite::physical_ports(
             }
         }
       original.read_fields(
+        (capture, current, close) => {
+          capture: Some(capture),
+          current: Some(async fn() noraise {
+            current().wait() catch {
+              _ => false
+            }
+          }),
+          close,
+          stopped: false,
+        },
         (capture, current, close) => {
           capture: Some(capture),
           current: Some(async fn() noraise {

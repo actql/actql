@@ -725,6 +725,7 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
         100000,
         now,
         decision_store=Some(store),
+        keyed_publisher=Some(publisher),
       )
       let stopped_source = match opened {
         Ok(_) => None

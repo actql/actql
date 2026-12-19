@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -175,9 +176,13 @@ function acceptancePrograms(value: Fixture) {
   value.profile.connectorId);
 }
 
+type ConfiguredHostFixture = Readonly<{
+  directory: string; account: string; realization: string; key: string; cert: string; ca: string;
+}>;
+
 async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture,
-  {lookup = true, lookupPolicy = hostLookupExecutionPolicy}: {lookup?: boolean;
-    lookupPolicy?: HostLookupExecutionPolicy} = {}) {
+  {lookup = true, lookupPolicy = hostLookupExecutionPolicy, onConfigured}: {lookup?: boolean;
+    lookupPolicy?: HostLookupExecutionPolicy; onConfigured?: (fixture: ConfiguredHostFixture) => void} = {}) {
   const directory = join(value.scratch.path, 'host');
   let client: Client | undefined;
   let host: Host | undefined;
@@ -212,6 +217,8 @@ async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture
     const {key, cert, ca} = await fixtureCertificates(value.scratch.path);
     previousCertificates = getCACertificates('default');
     setDefaultCACertificates([...previousCertificates, ca.toString('utf8')]);
+    onConfigured?.({directory, account: account.toString('base64'), realization,
+      key: key.toString('utf8'), cert: cert.toString('utf8'), ca: ca.toString('utf8')});
     host = await openInstalledRemoteHttpHost({directory, resolveSourceSecret: value.resolveSecret,
       authenticate: header => header === 'Bearer gcs-fixture' ? 'operator' : undefined,
       authorization: {principal: 'operator', connection: 'cli', realization,
@@ -485,3 +492,121 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
 });
 }
 }
+
+function readColdHttpsGcsResult(input: ConfiguredHostFixture, ref: unknown) {
+  const httpHost = import.meta.resolve('@actql/local-node/http-host');
+  const sdk = new URL('../../../../packages/sdk/index.mjs', import.meta.url).href;
+  const program = `
+    import {readFileSync} from 'node:fs';
+    import {createServer} from 'node:https';
+    import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+    import {openInstalledRemoteHttpHost} from ${JSON.stringify(httpHost)};
+    import {connect} from ${JSON.stringify(sdk)};
+    const input = JSON.parse(readFileSync(0, 'utf8'));
+    setDefaultCACertificates([...getCACertificates('default'), input.ca]);
+    let credentialReads = 0;
+    const host = await openInstalledRemoteHttpHost({directory: input.directory,
+      resolveSourceSecret: () => {credentialReads++; throw new Error('UnexpectedColdCredentialRead');},
+      authenticate: header => header === 'Bearer gcs-fixture' ? 'operator' : undefined,
+      authorization: {principal: 'operator', connection: 'cli', realization: input.realization,
+        currentAccount: principal => principal === 'operator' ? Buffer.from(input.account, 'base64') : undefined}});
+    const server = createServer({key: input.key, cert: input.cert}, host.handler);
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const client = await connect({mode: 'remote', endpoint: 'https://127.0.0.1:' + server.address().port + '/',
+      token: 'gcs-fixture', durability: 'durable'});
+    try {
+      const run = await client.attach(input.ref);
+      const status = await run.status();
+      const rows = await run.result('files').all();
+      console.log(JSON.stringify({pid: process.pid, state: status.status, rows, credentialReads}));
+    } finally {
+      await client.close();
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+      await host.close();
+    }
+  `;
+  return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', program], {
+    input: JSON.stringify({...input, ref}), encoding: 'utf8', timeout: 12000,
+  }));
+}
+
+test('configured HTTPS publishes GCS keyed Content from the original Store and reads it in another process',
+  {timeout: 20000}, async t => {
+    const token = 'local-gcs-keyed-fixture';
+    const value = await fixture(t, {token});
+    const {key, cert, ca} = await fixtureCertificates(value.scratch.path);
+    const name = value.profile.prefix + 'fixture.pdf';
+    const item = {bucket: value.profile.bucket, name, generation: '2', metageneration: '3',
+      size: '9', contentType: 'application/pdf', crc32c: '4waSgw=='};
+    const visits: string[] = [];
+    const provider = createServer({key, cert}, (request, reply) => {
+      assert.equal(request.method, 'GET');
+      assert.equal(request.headers.authorization, `Bearer ${token}`);
+      const url = new URL(request.url!, 'https://storage.googleapis.com');
+      const container = '/storage/v1/b/actql-fixture/o';
+      if (url.pathname === container) {
+        visits.push('listing');
+        assert.equal(url.searchParams.get('prefix'), value.profile.prefix);
+        reply.writeHead(200, {'content-type': 'application/json'});
+        reply.end(JSON.stringify({kind: 'storage#objects', items: [item]}));
+        return;
+      }
+      assert.equal(decodeURIComponent(url.pathname), `${container}/${name}`);
+      assert.equal(url.searchParams.get('generation'), '2');
+      const media = url.searchParams.get('alt') === 'media';
+      visits.push(media ? 'media' : 'metadata');
+      reply.writeHead(200, {'content-type': media ? 'application/pdf' : 'application/json'});
+      reply.end(media ? '123456789' : JSON.stringify(item));
+    });
+    await new Promise<void>((resolve, reject) => {
+      provider.once('error', reject);
+      provider.listen(0, '127.0.0.1', resolve);
+    });
+    const address = provider.address();
+    assert.ok(address && typeof address !== 'string');
+    const request = https.request;
+    const redirect = t.mock.method(https, 'request',
+      (options: RequestOptions, callback: (response: IncomingMessage) => void) => {
+        assert.equal(options.hostname, 'storage.googleapis.com');
+        return request({...options, hostname: '127.0.0.1', port: address.port, ca}, callback);
+      });
+    syncBuiltinESMExports();
+    value.closers.push(async () => {
+      redirect.mock.restore();
+      syncBuiltinESMExports();
+      provider.closeAllConnections();
+      await new Promise<void>(resolve => provider.close(() => resolve()));
+    });
+    let cold: ConfiguredHostFixture | undefined;
+    const client = await connectFixture(t, 'HTTPS', value, {onConfigured: input => {cold = input;}});
+    const program = acceptancePrograms(value).capture;
+    const check = await client.check(program, {kind: 'program', scope: 'bound_input'});
+    assert.equal(('report' in check ? check.report.verdict : undefined), 'verified');
+    assert.deepEqual(visits, []);
+    const signal = AbortSignal.timeout(12000);
+    const run = await client.startSource(JSON.stringify(program), {format: 'json', signal});
+    const terminal = await run.wait({signal});
+    assert.equal(terminal.status, 'succeeded', inspect(terminal, {depth: 6}));
+    const rows = await run.result('files').all();
+    assert.equal(rows.length, 1);
+    assert.equal((rows[0] as {name: unknown}).name, name);
+    const content = (rows[0] as {content: {$actql_ref: string; media_type: string;
+      metadata: {content_cid: string; size_bytes: number}}}).content;
+    assert.equal(content.$actql_ref, 'content');
+    assert.equal(content.media_type, 'application/pdf');
+    assert.equal(content.metadata.content_cid,
+      'sha256:15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225');
+    assert.equal(content.metadata.size_bytes, 9);
+    assert.deepEqual(visits, ['listing', 'metadata', 'media']);
+    assert.ok(cold);
+    for (const close of value.closers.splice(0).reverse()) await close();
+    const reopened = readColdHttpsGcsResult(cold, run.ref);
+    assert.notEqual(reopened.pid, process.pid);
+    assert.equal(reopened.state, 'succeeded');
+    assert.equal(reopened.credentialReads, 0);
+    assert.deepEqual(reopened.rows, rows);
+  });

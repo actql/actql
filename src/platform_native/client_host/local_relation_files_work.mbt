@@ -55,6 +55,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   max_rounds : Int32,
   current_time : () -> String,
   decision_store~ : @publication_store.Store? = None,
+  keyed_publisher~ : NativeLocalPublisherBinding? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
   retain_model_sources~ : ((
     Array[@host.ClientInferComposedSources],
@@ -96,6 +97,13 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let sources : Array[@row_file.NativeRelationFileCapture] = []
   let restored = []
   let mut site_reads : Array[() -> Bool]? = None
+  let retain_site_cleanup = close => {
+    if site_reads is Some(held) {
+      held.push(close)
+    } else {
+      site_reads = Some([close])
+    }
+  }
   let pending : Ref[@row_file.NativeRelationFileFailure?] = Ref(None)
   let close_site_reads = () => {
     if site_reads is Some(held) {
@@ -136,6 +144,15 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     )
   }
   let request = access.base.request
+  let keyed = if access.source is ManagedRelationFiles(_, sources) &&
+    sources.get(0) is Some({ physical: SiteRow(_, _, _, Some(plan)), .. }) {
+    guard keyed_publisher is Some(publisher) else {
+      return refuse(FileWorkSourceBinding)
+    }
+    Some((plan, publisher))
+  } else {
+    None
+  }
   // The callback drives only an admitted Model. The retained File Plan's
   // exact compilation, not the presence of a callback, authorizes this route.
   let model_graphs = match
@@ -492,7 +509,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       )
     } else {
       @local.open_installed_managed_pending_capture_host(
-        managed, prepared, request,
+        managed,
+        prepared,
+        request,
+        keyed=keyed.map(value => value.0.acquisition),
       )
     }
   } catch {
@@ -541,6 +561,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     output_bridges: None,
     capture_times: pre_captured.map(value => (started, value.1)),
     whole_evidence: None,
+    keyed_lookup: None,
     publication_original: None,
     publication: None,
     identity_scan: None,
@@ -701,7 +722,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     let site = match access.source {
       ManagedRelationFiles(_, inputs) =>
         match inputs[slot.occurrence].physical {
-          SiteRow(source, _, read) => Some((source, read))
+          SiteRow(source, _, site, _) => Some((source, site.read))
           FileRow(_, _, _) => None
         }
       ManagedWholeRelationFiles(_, inputs) =>
@@ -725,11 +746,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         ledger,
         () => access.require_execution_current(first) is Ok(_),
       )
-      if site_reads is Some(held) {
-        held.push(observed.close)
-      } else {
-        site_reads = Some([observed.close])
-      }
+      retain_site_cleanup(observed.close)
       guard observed.capture is Some(capture) else {
         acquisition_failure = Some((Configuration, observed.stopped))
         return Err(@local.Fenced)
@@ -774,6 +791,46 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   } else {
     None
   }
+  let keyed_input = keyed.map(value => {
+    let (plan, publisher) = value
+    @local.ClientInstalledPendingKeyedInput::{
+      acquisition: plan.acquisition,
+      receive: async fn(capture, ledger) noraise {
+        let mut stopped = false
+        let result = owner.receive_site_keyed_input(
+          plan,
+          managed,
+          publisher,
+          capture,
+          ledger,
+          quantum,
+          () => {
+            access.base.require_execution_scope() is Ok(_) &&
+            current(true) is Ok(_)
+          },
+          yield_turn,
+          retain_site_cleanup,
+          confirmed => stopped = confirmed,
+        )
+        result
+        .bind(lookup => {
+          capture_finished().map(value => {
+            owner.source_usage = value.0
+            owner.capture_times = Some((started, value.1))
+            lookup
+          })
+        })
+        .map_err(issue => {
+          acquisition_failure = Some((issue, stopped))
+          @local.Fenced
+        })
+      },
+      refuse: issue => {
+        acquisition_failure = Some((KeyedSource(issue), false))
+        @local.Fenced
+      },
+    }
+  })
   let tasks = if pre_captured is Some(_) {
     @local.prepare_installed_whole_source_values_scope(
       managed,
@@ -806,6 +863,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       capture_received=Some(capture_received),
       cleanup_ready~,
       on_first_compute_yield~,
+      keyed=keyed_input,
     )
   }
   let progress = match tasks {

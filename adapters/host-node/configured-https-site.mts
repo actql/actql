@@ -6,6 +6,7 @@ import {readInstalledSourceEnvironment} from './installed-funded-environment.mjs
 import {loadInstalledSource} from './installed-source.mjs';
 import {installedRuntimeBundleCid} from './source-profile-json.mjs';
 import type {createInstalledRowSource} from './installed-row-source.mjs';
+import type {InstalledKeyedRowOperations} from './installed-row-run.mjs';
 
 type Load = Parameters<typeof loadInstalledSource>[1];
 export type ConfiguredHttpsSiteRuntime = Load['moon'] &
@@ -117,6 +118,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
         async readKeyed(ref: string, preparedProgram: unknown, keyedAcquisition: unknown,
           request: unknown, requestIdentity: unknown, managedRun: unknown, ledger: unknown, current: () => boolean,
           sourceFacts: (acquisition: unknown) => unknown,
+          target: () => unknown, rowAcquisition: () => unknown, rows: InstalledKeyedRowOperations,
           locator: () => Promise<unknown>, chargeVerification: (bytes: number) => unknown,
           captureContent: (bytes: Uint8Array, mediaType: string, cid: string, readSubjectCid: string) => unknown,
           referenceIssuer: unknown) {
@@ -125,16 +127,16 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
           let preparedKeyed;
           try {
             keyedPreparation ??= source.prepareKeyed({
-              preparedProgram, keyedAcquisition, requestIdentity, sourceFacts,
+              preparedProgram, keyedAcquisition, requestIdentity, sourceFacts, target,
             });
             ({prepared: preparedKeyed} = await keyedPreparation);
           } catch {
             return stoppedRead();
           }
           try {
-            const {originalCapture, verifyRead, close} = await source.openKeyed({
+            const {originalCapture, verifyRead, close, closePhysical} = await source.openKeyed({
               preparedProgram, keyedAcquisition, request, managedRun, ledger, preparedKeyed, signal: sourceSignal,
-              originalSite: {source: ref, current},
+              originalSite: {source: ref, current, rowAcquisition, rows},
               capturedResourcePath: async () => checked(await locator()) as string,
               chargeVerification: bytes => checked(chargeVerification(bytes)),
               keyedContent: {referenceIssuer,
@@ -142,7 +144,8 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
                   await captureContent(bytes, mediaType, contentCid, readSubjectCid)) as string)},
             });
             return {capture: originalCapture, current: async () => {await verifyRead(); return true;},
-              close: async () => {await close(); return true;}};
+              ...(closePhysical === undefined ? {closeAsync: async () => {await close(); return true;}}
+                : {close: () => {try {closePhysical(); return true;} catch {return false;}}})};
           } catch (cause) {
             return failedRead(cause);
           }

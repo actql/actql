@@ -14,7 +14,7 @@ pub(all) enum NativeRelationQueryPhysical {
     @row_file.NativeRelationFileSelection,
     @row_file.NativeRelationFileLimits,
   )
-  SiteRow(String, String, NativeLocalSiteRead)
+  SiteRow(String, String, NativeLocalSiteSources, NativeLocalSiteKeyedPlan?)
 }
 
 ///|
@@ -45,6 +45,8 @@ pub(all) struct NativeLocalSiteKeyedRequest {
   acquisition : @host.ClientKeyedAcquisition
   request : @host.ClientKeyedRequest
   request_identity : @host.ClientRequestIdentity
+  declaration : @rows.RowDeclaration
+  page_bytes : Int32
   managed : @local.ClientInstalledManagedRun
   ledger : @resources.Ledger
   current : () -> Bool
@@ -113,7 +115,7 @@ fn snapshot_managed_relation_file_sources(
           },
           limits,
         )
-      SiteRow(_, _, _) => input.physical
+      SiteRow(_, _, _, _) => input.physical
     },
   })
 }
