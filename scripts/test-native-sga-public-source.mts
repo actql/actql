@@ -48,6 +48,8 @@ const cases: readonly AcceptedCase[] = sourceOnly ? graphSourceSuccesses
     results: {answer: {rows: [{key: 10}, {key: 11}], columns: [
       {name: 'key', contract: {type: 'number', nullable: false}},
     ]}}}, ...graphSourceSuccesses];
+const coldGraphName = 'keyed-static-label';
+assert(cases.some(({name}) => name === coldGraphName), 'The authored Graph recovery case is required');
 let providerIo = 0, dispatches = 0;
 const {DuckDBPreparedStatement}: {DuckDBPreparedStatement: {prototype: NativeStatement}} = createRequire(
   requireInstalled.resolve('@actql/local-node'))('@duckdb/node-api');
@@ -89,6 +91,13 @@ const server = createServer({
 await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
 const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 let client: Client | undefined;
+const reopenHost = async () => {
+  assert(host);
+  server.closeAllConnections();
+  await host.close();
+  host = undefined;
+  host = await openHost();
+};
 const observe = () => {
   // The fixed-fork Host owns the product connection. Observe only committed
   // rows from the adopted Journal after each public operation returns.
@@ -171,10 +180,7 @@ try {
 
   // Reopen the same adopted Journal while retaining the original submission
   // reference. Every lookup and result read runs in a new Native process.
-  server.closeAllConnections();
-  await host.close();
-  host = undefined;
-  host = await openHost();
+  await reopenHost();
   const recovered = JSON.parse(await run('lookup-submission', '--request-id', retainedRequest));
   assert.equal(recovered.kind, 'ready');
   assert.deepEqual(recovered.admission.ref, recorded.outcome.admission.ref);
@@ -206,6 +212,12 @@ try {
     assert.equal(beforeRead.acceptedRuns - beforeSubmit.acceptedRuns, 1, name);
     assert.equal(beforeRead.dispatches - beforeSubmit.dispatches, 1, name);
     assert.equal(beforeRead.providerIo - beforeSubmit.providerIo, 0, name);
+    if (name === coldGraphName) {
+      await reopenHost();
+      const recovered = JSON.parse(await run('lookup-submission', '--request-id', requestId));
+      assert.equal(recovered.kind, 'ready', name);
+      assert.deepEqual(recovered.admission.ref, accepted.ref, name);
+    }
     const attached = await client.attach(accepted.ref);
     for (const [resultName, result] of Object.entries(results as Record<string, ExpectedResult>)) {
       const payload = (await run('read', '--ref-file', refFile,
@@ -226,7 +238,8 @@ try {
       '--format', format, '--request-id', requestId)).ref, accepted.ref);
     assert.deepEqual(JSON.parse(await run('lookup-submission', '--request-id', requestId)).admission.ref, accepted.ref);
     assert.deepEqual(observe(), beforeRead, 'read/describe/identical resubmit must not start execution again');
-    console.log(`native ${name} ${format === 'json' ? 'machine Program' : 'authored source'} and Named Results passed`);
+    const recovery = name === coldGraphName ? ' after Host reopen' : '';
+    console.log(`native ${name} ${format === 'json' ? 'machine Program' : 'authored source'} and Named Results passed${recovery}`);
   }
   const inputCodes = new Set<string | undefined>(['ClientProgramInvalidInput', 'ClientParametersInvalid',
     'ClientParametersTooLarge', 'ClientProgramUnsupported', 'ClientProgramNeedsInputs', 'ClientProgramRejected']);
