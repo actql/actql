@@ -353,18 +353,20 @@ export async function startHttpsOutboundSiteGateway({
   const lendRetainedCurrent = async (request, response, binding) => {
     const consumerCid = request.headers['actql-dispatch-cid'];
     const queryId = request.headers['actql-retained-current-query'];
-    const scope = {binding, consumerCid};
-    const original = typeof consumerCid === 'string' && typeof queryId === 'string'
-      ? readRetainedConsumerCurrent(scope)
-      : undefined;
-    if (original === undefined || original.consumer.cid !== consumerCid) {
+    if (typeof consumerCid !== 'string' || typeof queryId !== 'string') {
       replyJson(response, 404, {error: 'not_found'});
       return;
     }
+    const scope = {binding, consumerCid};
     const abort = new AbortController();
     const close = () => abort.abort();
     response.once('close', close);
     try {
+      const original = readRetainedConsumerCurrent(scope);
+      if (original === undefined || original.consumer.cid !== consumerCid) {
+        replyJson(response, 404, {error: 'not_found'});
+        return;
+      }
       const query = retainedInput.prepareRetainedConsumerCurrentQuery(original, binding, queryId);
       const envelope = retainedInput.retainedInputCurrentEnvelope(query);
       if (JSON.parse(envelope).dispatch_request_cid !== control.identity(original.dispatch)) {

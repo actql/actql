@@ -1455,6 +1455,7 @@ test('authenticated placed consumer borrows the original producer current reply'
       key: material.foreignKey};
     let current = true;
     let revokeOnReply = true;
+    let coordinatorUnavailable = false;
     let reads = 0;
     const unused = () => { throw new Error('unused'); };
     const gateway = await startHttpsOutboundSiteGateway({
@@ -1482,6 +1483,7 @@ test('authenticated placed consumer borrows the original producer current reply'
       },
       readRetainedConsumerCurrent: ({binding, consumerCid}) => {
         reads += 1;
+        if (coordinatorUnavailable) throw new Error('Coordinator Read unavailable');
         if (!current || binding.siteKey !== consumerSite.siteKey || consumerCid !== consumer) {
           return undefined;
         }
@@ -1495,6 +1497,13 @@ test('authenticated placed consumer borrows the original producer current reply'
       'actql-retained-current-query': challenge});
     assert.equal((await post(gateway.origin, route, sourceTls, '{}', headers('foreign'))).status, 404);
     assert.equal(reads, 0);
+    coordinatorUnavailable = true;
+    const unavailable = await post(gateway.origin, route, consumerTls, '{}', headers('coordinator-unavailable'));
+    assert.equal(unavailable.status, 503);
+    assert.deepEqual(JSON.parse(unavailable.body), {error: 'current_unavailable'});
+    assert.equal(reads, 1);
+    assert.equal(gateway.pending(), 0);
+    coordinatorUnavailable = false;
     for (const challenge of ['revoked-during-io', 'same-current']) {
       current = true;
       const waiting = post(gateway.origin, route, consumerTls, '{}', headers(challenge));
@@ -1514,5 +1523,5 @@ test('authenticated placed consumer borrows the original producer current reply'
       }
       assert.equal(gateway.pending(), 0);
     }
-    assert.equal(reads, 4);
+    assert.equal(reads, 5);
   });
