@@ -37,7 +37,7 @@ priv struct LocalNativeMockEffectPlan {
     @checkpoint.EffectReadGate[@local_values.ClientInstalledSourceRead],
   ]
   captured_inputs : Array[@row_host.RowCapturedInput]
-  input_originals : Array[LocalNativeMockEffectSourceOriginal]
+  input_originals : Array[@local_host.NativeLocalFileEffectSourceOriginal]
 }
 
 ///|

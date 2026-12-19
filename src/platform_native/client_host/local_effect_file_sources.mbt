@@ -101,3 +101,106 @@ pub fn prepare_native_local_file_effect_sources(
   }
   Some(selected)
 }
+
+///|
+pub(all) enum NativeLocalFileEffectSourceIssue {
+  Route
+  Read(@local.ClientInstalledManagedRunIssue)
+  Physical(@row_file.NativeRelationFileFailure)
+}
+
+///|
+pub(all) enum NativeLocalFileEffectSourceOriginal {
+  WholeEffectInput(@sourceviews.SourceAcquisition, @rows.RowInputAcquisition)
+  QueryEffectInput(@rows.RowAcquisition)
+}
+
+///|
+/// Borrow the Effect's checked Source Read, then hand the caller its
+/// cleanup owner before the physical constructor can fail.
+pub fn prepare_native_local_file_effect_source_capture(
+  selected : LocalProjectMockEffectSourceInput,
+  run : @local.ClientInstalledManagedRun,
+  prepared : @host.PreparedClientEffectComputation,
+  request : @host.ClientRequestIdentity,
+  index : Int32,
+  arena : @arena.InstalledArenaHost,
+  execution : @arena.InstalledArenaRetainedExecution,
+  retain_read~ : (
+    @local.ClientInstalledSourceRead,
+    NativeLocalFileEffectSourceOriginal,
+  ) -> Unit,
+  root_primitives? : @filesystem.LocalRootPrimitives,
+) -> Result[
+  @row_file.NativeRelationFileCapture,
+  NativeLocalFileEffectSourceIssue,
+] {
+  let declaration = selected._retained_source._retained_declaration
+  let capture = match
+    @local.installed_effect_managed_source_input_kind(
+      run, prepared, request, index,
+    ) {
+    Ok("whole-input") => {
+      let (read, source, acquisition, capacity) = match
+        @local.begin_installed_effect_managed_whole_source_read(
+          run, prepared, request, declaration, index,
+        ) {
+        Ok(original) => original
+        Err(issue) => return Err(Read(issue))
+      }
+      retain_read(read, WholeEffectInput(source, acquisition))
+      match selected._retained_reader {
+        Rows(binding) =>
+          binding.provider.open_managed_rows(
+            arena,
+            execution,
+            declaration,
+            read,
+            WholeRows(capacity),
+            "native-mock-records",
+            binding._retained_selection,
+            binding.limits,
+            root_primitives?,
+          )
+        Files(_, listing) =>
+          @row_file.prepare_native_managed_relation_file_listing_capture(
+            arena,
+            execution,
+            read,
+            capacity,
+            listing,
+            "native-mock-files",
+            root_primitives?,
+          )
+      }
+    }
+    Ok("query") => {
+      guard @host.prepared_client_effect_infer_count(prepared) == Some(0) &&
+        selected._retained_reader is Rows(binding) else {
+        return Err(Route)
+      }
+      let (read, _, acquisition, _) = match
+        @local.begin_installed_effect_managed_source_read(
+          run, declaration, index,
+        ) {
+        Ok(original) => original
+        Err(issue) => return Err(Read(issue))
+      }
+      retain_read(read, QueryEffectInput(acquisition))
+      binding.provider.open_managed_rows(
+        arena,
+        execution,
+        declaration,
+        read,
+        QueryRows(acquisition),
+        "native-mock-records",
+        binding._retained_selection,
+        binding.limits,
+        root_primitives?,
+      )
+    }
+    Ok(_) => return Err(Route)
+    Err(issue) => return Err(Read(issue))
+  }
+  capture.map_err(failure => Physical(failure))
+}

@@ -96,6 +96,11 @@ pub fn project_native_relation_file_listing_page(NativeRelationFilePreparedProvi
 // Errors
 
 // Types and methods
+pub(all) enum NativeManagedFileRowsInput {
+  QueryRows(@client_row_source_host.RowAcquisition)
+  WholeRows(@client_local_host.ClientInstalledWholeSourceCapacity)
+}
+
 type NativeRelationFileCapture
 pub fn NativeRelationFileCapture::advance(Self, Int32) -> Result[Bool, NativeRelationFileFailure]
 pub fn NativeRelationFileCapture::advance_listing(Self, Int32, Int64) -> Result[Bool, NativeRelationFileFailure]
@@ -161,6 +166,7 @@ pub fn NativeRelationFileListingProvider::matches_original(Self, @client_row_sou
 type NativeRelationFilePreparedProvider
 pub fn NativeRelationFilePreparedProvider::capacity(Self) -> @execution_relation.ExecutionCapacity
 pub fn NativeRelationFilePreparedProvider::has_ordered_key(Self) -> Bool
+pub fn NativeRelationFilePreparedProvider::open_managed_rows(Self, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaRetainedExecution, @client_row_source_host.RowDeclaration, @client_local_host.ClientInstalledSourceRead, NativeManagedFileRowsInput, String, NativeRelationFileSelection, NativeRelationFileLimits, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeRelationFileCapture, NativeRelationFileFailure]
 
 type NativeRelationFileReplacementAck
 pub fn NativeRelationFileReplacementAck::changes_wire(Self) -> String

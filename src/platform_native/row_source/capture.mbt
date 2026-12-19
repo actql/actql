@@ -481,6 +481,60 @@ pub fn prepare_native_relation_file_capture(
 }
 
 ///|
+/// The acquisition already selected by the installed Run's Query or Whole Plan.
+pub(all) enum NativeManagedFileRowsInput {
+  QueryRows(@rows.RowAcquisition)
+  WholeRows(@local.ClientInstalledWholeSourceCapacity)
+}
+
+///|
+/// Open the rows of a checked File Source with its original provider capacity.
+/// Effects and ordinary computations use the same physical entry.
+pub fn NativeRelationFilePreparedProvider::open_managed_rows(
+  self : Self,
+  arena : @arena.InstalledArenaHost,
+  execution : @arena.InstalledArenaRetainedExecution,
+  declaration : @rows.RowDeclaration,
+  read : @local.ClientInstalledSourceRead,
+  input : NativeManagedFileRowsInput,
+  occurrence : String,
+  selection : NativeRelationFileSelection,
+  limits : NativeRelationFileLimits,
+  root_primitives? : @files.LocalRootPrimitives,
+) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
+  match input {
+    QueryRows(acquisition) =>
+      prepare_native_managed_relation_file_query_capture(
+        arena,
+        execution,
+        declaration,
+        read,
+        acquisition,
+        self.capacity,
+        occurrence,
+        selection,
+        limits,
+        prepared_provider=Some(self),
+        root_primitives?,
+      )
+    WholeRows(capacity) =>
+      prepare_native_managed_relation_file_input_capture(
+        arena,
+        execution,
+        declaration,
+        read,
+        capacity,
+        self.capacity,
+        occurrence,
+        selection,
+        limits,
+        prepared_provider=Some(self),
+        root_primitives?,
+      )
+  }
+}
+
+///|
 /// Consume a Query read issued by the SAME installed Plan on the Native
 /// execution's original Ledger. No new Run, Root, Ledger or child is issued.
 pub fn prepare_native_managed_relation_file_query_capture(

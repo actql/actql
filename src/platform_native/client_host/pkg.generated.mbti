@@ -463,6 +463,8 @@ pub fn prepare_native_local_file_effect_operation_demand(@run_publication_host.P
 
 pub fn prepare_native_local_file_effect_plan(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Array[LocalProjectMockEffectSourceInput], Array[LocalProjectMockWriteInstallation], @client_local_host.ClientInstalledSequenceContracts, @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], values_create~ : Bool, model? : @client_local_host.ClientInstalledEffectModelDemand?, query_contracts? : (String, String)?, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @client_local_host.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue
 
+pub fn prepare_native_local_file_effect_source_capture(LocalProjectMockEffectSourceInput, @client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaRetainedExecution, retain_read~ : (@client_local_host.ClientInstalledSourceRead, NativeLocalFileEffectSourceOriginal) -> Unit, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[@row_source.NativeRelationFileCapture, NativeLocalFileEffectSourceIssue]
+
 pub fn prepare_native_local_file_effect_sources(Array[LocalProjectMockSourceDeclaration], Array[LocalProjectMockFileSource]?, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientDirectAcquisitionOccurrences) -> Array[LocalProjectMockEffectSourceInput]?
 
 pub fn[I] prepare_native_local_file_request_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalDeclaredFileSources?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (String, String)?, site? : NativeLocalSiteSources?) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue]
@@ -1794,6 +1796,17 @@ pub(all) struct NativeLocalExistingAdoptionInput {
   account_id : String
   configuration_files : Array[String]
   managed_root_path : String?
+}
+
+pub(all) enum NativeLocalFileEffectSourceIssue {
+  Route
+  Read(@client_local_host.ClientInstalledManagedRunIssue)
+  Physical(@row_source.NativeRelationFileFailure)
+}
+
+pub(all) enum NativeLocalFileEffectSourceOriginal {
+  WholeEffectInput(@sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition)
+  QueryEffectInput(@client_row_source_host.RowAcquisition)
 }
 
 type NativeLocalFileEffectTarget

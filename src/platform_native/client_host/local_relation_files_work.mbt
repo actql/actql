@@ -372,17 +372,15 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         guard input.physical is FileRow(provider, selection, limits) else {
           return Err(Configuration)
         }
-        @row_file.prepare_native_managed_relation_file_query_capture(
+        provider.open_managed_rows(
           entry.original.host,
           execution,
           input.declaration,
           read,
-          input.acquisition,
-          provider.capacity(),
+          QueryRows(input.acquisition),
           occurrence,
           selection,
           limits,
-          prepared_provider=Some(provider),
           root_primitives?,
         )
       }
@@ -403,17 +401,15 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             guard input.declaration is Some(declaration) else {
               return Err(Configuration)
             }
-            @row_file.prepare_native_managed_relation_file_input_capture(
+            provider.open_managed_rows(
               entry.original.host,
               execution,
               declaration,
               read,
-              input.capacity,
-              provider.capacity(),
+              WholeRows(input.capacity),
               occurrence,
               selection,
               limits,
-              prepared_provider=Some(provider),
               root_primitives?,
             )
           }
