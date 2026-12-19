@@ -10,6 +10,14 @@ import {
   "moonbitlang/core/env",
 } for "wbtest"
 
+#cfg(target="js")
+import {
+  "actql/actql/platform_node/local_filesystem",
+} for "wbtest"
+
 options(
-  targets: { "file_native_wbtest.mbt": [ "native" ] },
+  targets: {
+    "file_js_wbtest.mbt": [ "js" ],
+    "file_native_wbtest.mbt": [ "native" ],
+  },
 )

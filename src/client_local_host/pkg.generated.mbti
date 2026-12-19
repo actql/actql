@@ -1213,7 +1213,7 @@ pub fn portable_model_scope_inventory(ClientInstalledManagedSourceFreePreparatio
 
 pub fn preflight_installed_effect_compute_steps(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientRequestIdentity, @run_publication.RunEvidenceValue, String, Int32) -> Result[String?, ClientInstalledManagedRunIssue]
 
-pub fn prepare_bounded_source_free_runtime_requirements(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @physical_resources.LedgerLimits, use_supplied_runtime_budget? : Bool, source_free_max_work? : Int32?) -> Result[ClientLocalRequirements?, ClientLocalRequirementsIssue]
+pub fn prepare_bounded_source_free_runtime_requirements(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @physical_resources.LedgerLimits, use_supplied_runtime_budget? : Bool, source_free_max_work? : Int32?, graph_storage? : Bool) -> Result[ClientLocalRequirements?, ClientLocalRequirementsIssue]
 
 pub fn prepare_capture_input_query_requirement(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, Int32, ClientInstalledSequenceContracts, String?, (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
 
@@ -1617,7 +1617,7 @@ pub fn prepare_source_free_local_requirements(@run_publication_host.PreparedClie
 
 pub fn prepare_source_free_runtime_requirements(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?) -> ClientLocalRequirements?
 
-pub fn prepare_source_free_runtime_requirements_result(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?, runtime_budget? : (Int64, Int64)?, source_free_max_work? : Int32?) -> Result[ClientLocalRequirements, ClientLocalRequirementsIssue]
+pub fn prepare_source_free_runtime_requirements_result(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?, runtime_budget? : (Int64, Int64)?, source_free_max_work? : Int32?, graph_storage? : Bool) -> Result[ClientLocalRequirements, ClientLocalRequirementsIssue]
 
 pub fn prepared_installed_capture_query_requirements(ClientInstalledManagedCapturePlan) -> Array[@query_planning.QueryRequirement]
 

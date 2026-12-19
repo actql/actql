@@ -23,6 +23,30 @@ test "native retained task seal and release retain cleanup on sync failure" {
 }
 
 ///|
+test "retained task file returns to the same borrowed Root after failed sync" {
+  guard native_retained_test_root() is Some(path) else {
+    fail("private retained file Root required")
+  }
+  let root = @filesystem.open_root(path).unwrap()
+  let occurrence = "task-file-borrowed-root-" + @env.now().to_string()
+  let file = begin_native_retained_task_file_in_root(root, occurrence, 3L).unwrap()
+  assert_true(physical_equal(file.root, root))
+  file.append("abc").unwrap()
+  file.seal("sha256:" + @sha256.hex(b"abc"), 3).unwrap()
+  let reader = file.open_reader().unwrap()
+  assert_eq(reader.next(3).unwrap().bytes, b"abc")
+  assert_true(reader.next(3).unwrap().eof)
+  reader.finish().unwrap()
+  test_fail_root_sync(root, 1)
+  assert_true(file.release() is Err(_))
+  assert_false(file.release_confirmed())
+  file.release().unwrap()
+  assert_true(file.release_confirmed())
+  assert_true(root.private_ownership() is Ok(_))
+  root.close().unwrap()
+}
+
+///|
 /// Let the sealed writer owner leave this scope. Its finalizer keeps the
 /// committed file; restoration must acquire no writer or substitute identity.
 fn sealed_restoration_fixture(

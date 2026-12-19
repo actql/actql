@@ -3896,6 +3896,136 @@ fn reopen_native_result_staging_test_store(
 }
 
 ///|
+test "cold Store reclaims the original carrier staging files and capacity" {
+  let capacity = 4096L
+  let (store, db, state, authority, fixture, library, root) = native_result_staging_test_store(
+    "cold-carrier-stage", capacity,
+  )
+  let output_root = store.root.private_ownership().unwrap()
+  let run = @publication.publication_contract_identity(fixture.run_definition)
+  let staged : Array[CarrierStagingRecord] = []
+  for task in 0..<2 {
+    let record = CarrierStagingRecord::prepare(run, task, 32L).unwrap()
+    let area = store
+      .with_write(write => {
+        store
+        .reserve_staging_allocation(
+          write,
+          record.generation,
+          record.directory(),
+          record.reservation(),
+          () => {
+            database(
+              write.insert(
+                RESULT_STAGING_NAMESPACE,
+                record.generation,
+                record.encode(),
+              ),
+            ).map(_ => ())
+          },
+        )
+        .bind(_ => {
+          store.record_staging_directory(
+            write,
+            record.generation,
+            record.directory(),
+          )
+        })
+        .bind(_ => filesystem(store.root.open_child(record.directory())))
+      })
+      .unwrap()
+    assert_eq(
+      store
+      .grow_staging_reservation(record.reservation(), record.max_bytes, 0L, 3L)
+      .unwrap(),
+      3L,
+    )
+    let writer = area.create_writer("stage-graph", record.max_bytes).unwrap()
+    writer.append(b"abc").unwrap()
+    if task == 0 {
+      writer.seal("output-graph").unwrap() |> ignore
+    }
+    writer.close_retaining_files().unwrap()
+    area.close().unwrap()
+    staged.push(record)
+  }
+  let before = store.capacity_usage().unwrap()
+  assert_eq((before.reserved_bytes, before.reserved_objects), (6L, 2L))
+  let foreign = store.root.create_directory("foreign").unwrap()
+  // Stop the prior physical owner without invoking its Store recovery.
+  store.root.close().unwrap()
+  db.close_checked().unwrap()
+  let (reopened, db) = reopen_native_result_staging_test_store(
+    library, root, state, output_root, authority, capacity,
+  )
+  reopened.recover().unwrap() |> ignore
+  for record in staged {
+    assert_true(reopened.root.inspect_directory(record.directory()) is Ok(None))
+    assert_true(
+      db.read(RESULT_STAGING_NAMESPACE, record.generation)
+      is Err(@sqlite.NotFound),
+    )
+  }
+  let after = reopened.capacity_usage().unwrap()
+  assert_eq((after.reserved_bytes, after.reserved_objects), (0L, 0L))
+  assert_true(
+    reopened.root.inspect_directory("foreign") is Ok(Some(original)) &&
+    original == foreign,
+  )
+  assert_true(
+    db.scan_after(@publication.PUBLICATION_STORE_INDEX_NAMESPACE, "")
+    is Err(@sqlite.NotFound),
+  )
+  assert_true(reopened.close().unwrap())
+  db.close_checked().unwrap()
+  state.close().unwrap()
+}
+
+///|
+test "live carrier staging returns the original reservation after file release" {
+  let (store, db, state, _, fixture, _, _) = native_result_staging_test_store(
+    "live-carrier-stage", 64L,
+  )
+  let first = store
+    .prepare_carrier_snapshot_stage(fixture.run_definition, 0, 64)
+    .unwrap()
+  let second = store
+    .prepare_carrier_snapshot_stage(fixture.run_definition, 1, 64)
+    .unwrap()
+  first.open().unwrap()
+  second.open().unwrap()
+  first.append(b"abc").unwrap()
+  assert_true(
+    second.append(Bytes::make(62, 0)) is Err(Database(@sqlite.CapacityExceeded)),
+  )
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 3L)
+  second.append(b"XYZ").unwrap()
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 6L)
+  first.seal("sha256:" + @sha.hex(b"abc"), 3).unwrap()
+  assert_true(first.available())
+  let reader = first.open_reader().unwrap()
+  assert_eq(reader.next(2).unwrap().bytes, b"ab")
+  assert_eq(reader.next(2).unwrap().bytes, b"c")
+  assert_true(reader.next(2).unwrap().eof)
+  reader.finish().unwrap()
+  test_fail_root_sync(first.area.unwrap(), 1)
+  assert_true(first.release() is Err(Filesystem(@filesystem.Cleanup(_))))
+  assert_false(first.release_confirmed())
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 6L)
+  assert_true(store.close() is Err(CleanupPending))
+  first.release().unwrap()
+  assert_true(first.release_confirmed())
+  let remaining = store.capacity_usage().unwrap()
+  assert_eq((remaining.reserved_bytes, remaining.reserved_objects), (3L, 1L))
+  second.release().unwrap()
+  let remaining = store.capacity_usage().unwrap()
+  assert_eq((remaining.reserved_bytes, remaining.reserved_objects), (0L, 0L))
+  assert_true(store.close().unwrap())
+  db.close_checked().unwrap()
+  state.close().unwrap()
+}
+
+///|
 test "observation Store close retains the staged Result and reservation for a writer" {
   let capacity = 4096L
   let (store, database, state, authority, fixture, library, root) = native_result_staging_test_store(

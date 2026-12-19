@@ -30,15 +30,20 @@ async function adoptGraphOperator(installation: string, directory: string,
   config.native.local.submission_ttl_ms = 86400000;
   config.native.local.journal_record_limit = 1024;
   read.native.result_read.result_names = resultNames;
-  if (capacity !== undefined) {
-    const path = join(source, 'environment.json');
-    const environment = JSON.parse(await readFile(path, 'utf8'));
-    delete environment.evidence_bundle_cid;
-    environment.host_policy_profile.capacity = capacity;
-    const evidence = nativeFixtureContractCid(environment);
-    await writeFile(path, canonicalText({...environment, evidence_bundle_cid: evidence}));
-    config.native.check_environment.evidence_bundle_cid = evidence;
-  }
+  const path = join(source, 'environment.json');
+  const environment = JSON.parse(await readFile(path, 'utf8'));
+  delete environment.evidence_bundle_cid;
+  // Preserve the preceding SGA Host's finite Graph defaults in the adopted
+  // test original. An explicit profile still owns every supplied ceiling.
+  environment.host_policy_profile.capacity = {
+    max_graph_construction_edges: 1000,
+    max_graph_construction_input_rows: 1000,
+    max_graph_construction_nodes: 1000,
+    ...(capacity ?? environment.host_policy_profile.capacity),
+  };
+  const evidence = nativeFixtureContractCid(environment);
+  await writeFile(path, canonicalText({...environment, evidence_bundle_cid: evidence}));
+  config.native.check_environment.evidence_bundle_cid = evidence;
   await Promise.all([
     writeFile(configPath, canonicalText(config)),
     writeFile(readPath, canonicalText(read)),

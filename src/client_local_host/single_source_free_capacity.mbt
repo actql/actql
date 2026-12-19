@@ -71,6 +71,7 @@ pub fn prepare_source_free_runtime_requirements_result(
   ordered_body : String?,
   runtime_budget~ : (Int64, Int64)? = None,
   source_free_max_work~ : Int32? = None,
+  graph_storage~ : Bool = false,
 ) -> Result[ClientLocalRequirements, ClientLocalRequirementsIssue] {
   prepare_local_requirements_result(
     prepared,
@@ -82,6 +83,7 @@ pub fn prepare_source_free_runtime_requirements_result(
     runtime_admission=true,
     runtime_budget~,
     source_free_max_work~,
+    graph_storage~,
   )
 }
 
@@ -134,11 +136,15 @@ fn prepare_local_requirements_result(
   runtime_admission~ : Bool = false,
   runtime_budget~ : (Int64, Int64)? = None,
   source_free_max_work~ : Int32? = None,
+  graph_storage~ : Bool = false,
 ) -> Result[ClientLocalRequirements, ClientLocalRequirementsIssue] {
   let graph = @publication_host.prepared_client_graph(prepared)
   let count = @strategy.graph_task_count(graph)
   if @publication_host.prepared_client_acquisition_count(prepared) != first ||
-    @publication_host.prepared_client_uses_graph_carrier(prepared) ||
+    (
+      !graph_storage &&
+      @publication_host.prepared_client_uses_graph_carrier(prepared)
+    ) ||
     @strategy.graph_program_has_effects(graph) ||
     @strategy.graph_captured_prefix(graph) != first ||
     (first == 0 && !@strategy.graph_source_free_inputs_complete(graph)) ||
@@ -367,6 +373,7 @@ pub fn prepare_bounded_source_free_runtime_requirements(
   supplied : @resources.LedgerLimits,
   use_supplied_runtime_budget~ : Bool = false,
   source_free_max_work~ : Int32? = None,
+  graph_storage~ : Bool = false,
 ) -> Result[ClientLocalRequirements?, ClientLocalRequirementsIssue] {
   prepare_source_free_runtime_requirements_result(
     prepared,
@@ -375,6 +382,7 @@ pub fn prepare_bounded_source_free_runtime_requirements(
     Some(assets.fragment),
     assets.ordered,
     source_free_max_work~,
+    graph_storage~,
     runtime_budget=if use_supplied_runtime_budget {
       Some((supplied.retained_bytes, supplied.execution_bytes))
     } else {

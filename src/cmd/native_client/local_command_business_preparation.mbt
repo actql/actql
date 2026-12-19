@@ -196,6 +196,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
         let supplied = self.business
           .map(business => business.profile.limits)
           .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
+        let graph_storage = capture.graph_snapshot_store_selected()
         let (requirements, terminal_content) = self.with_business_request(
           capture,
           () => {
@@ -211,6 +212,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
                 runtime.installed_contracts,
                 assets,
                 supplied,
+                graph_storage~,
               ) {
               Ok(Some(original)) => (Some(original), false)
               Ok(None) =>

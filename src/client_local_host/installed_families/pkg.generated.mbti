@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn graph_only_providers(@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]
+
 pub fn graph_providers(Array[@execution_relation.GeneratedSequence], @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> Array[@local.ManagedProvider]?
 
 pub fn has_graph() -> Bool

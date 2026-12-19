@@ -300,20 +300,59 @@ test "shared Local driver waits for failed Graph snapshot custody to return" {
 fn exercise_packaged_graph_scope(fail_reload : Bool) -> Unit raise {
   let text =
     #|WITH n AS (SELECT 1 AS node_key, 7 AS p), g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)))) FROM GRAPH g |> MATCH WALK (a:Node) |> SELECT a.p AS value |> RESULT answer
-  let input = prepare_ordinary_product_test_input(
-    text,
-    s7_local_memory_environment,
-    local_profiles=true,
+  let assets = @host.client_local_product_assets()
+  let selected = s7_local_memory_environment
+  guard @json.parse(selected) is Object(fields) &&
+    fields.get("evidence_bundle_cid") is Some(String(evidence)) else {
+    fail("installed environment evidence missing")
+  }
+  let environment = @host.admit_local_relation_check_environment(
+    selected,
+    evidence,
+    graph=true,
+  ).unwrap()
+  let input = @input.prepare_local_input_material(
+    Aql(text),
+    environment,
+    None,
+    Some(
+      @input.bind_local_input_context(environment, [], "python.local").unwrap(),
+    ),
+    @host.client_standard_program_preparation_limits(),
   ).unwrap()
   let plan = source_free_policy_plan(input).unwrap()
   let prepared = local_run_prepared(plan)
-  let assets = @host.client_local_product_assets()
   let contracts = @local.prepare_installed_sequence_contracts(
     assets.registry,
     assets.values,
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
+  assert_true(@host.prepared_client_has_graph_task_output(prepared))
+  assert_false(@host.prepared_client_uses_graph_carrier(prepared))
+  assert_true(
+    @local.prepare_source_free_runtime_requirements_result(
+      prepared,
+      contracts,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+      graph_storage=true,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    @local.prepare_installed_managed_source_free_with_contracts(
+      prepared,
+      contracts,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+      retained_output=false,
+      provider_factory=@installed_families.graph_only_providers,
+    )
+    is Ok(_),
+  )
   let setup = @local.open_source_free_local_retained_host(
     prepared,
     contracts,

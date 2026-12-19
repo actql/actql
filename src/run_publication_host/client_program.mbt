@@ -253,6 +253,25 @@ pub fn prepared_client_uses_graph_carrier(
 }
 
 ///|
+/// A lowered Graph producer can feed an internal task edge even when the
+/// authored pipeline has no Graph input. Inspect the original task target.
+pub fn prepared_client_has_graph_task_output(
+  value : PreparedClientProgram,
+) -> Bool {
+  let graph = value.graph
+  for task in 0..<@strategy.graph_task_count(graph) {
+    if @strategy.graph_task_owner(graph, task) is Some(owner) &&
+      @strategy.graph_task_target(graph, task) is Some(target) &&
+      @lower.preparation_carrier_at(@lower.bound_preparation(owner), target)
+      is Some(carrier) &&
+      @carrier.kind(carrier) == GraphKind {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn client_graph_uses_graph_carrier(graph : @strategy.CheckedDAG) -> Bool {
   for task in 0..<@strategy.graph_task_count(graph) {
     guard @strategy.graph_task_owner(graph, task) is Some(owner) else {

@@ -9,6 +9,8 @@ import {
 // Values
 pub fn begin_native_retained_task_file(String, String, Int64) -> Result[NativeRetainedTaskFile, NativeRetainedTaskFileIssue]
 
+pub fn begin_native_retained_task_file_in_root(@filesystem.Root, String, Int64) -> Result[NativeRetainedTaskFile, NativeRetainedTaskFileOpenIssue]
+
 pub fn restore_native_retained_task_file(String, String, @filesystem.NativeFileGeneration, String, Int64) -> Result[NativeRetainedTaskFile, NativeRetainedTaskFileIssue]
 
 pub fn restore_native_retained_task_file_cleanup(String, String, @filesystem.NativeFileGeneration, String, Int64) -> Result[NativeRetainedTaskFile, NativeRetainedTaskFileIssue]
@@ -18,6 +20,7 @@ pub fn restore_native_retained_task_file_cleanup(String, String, @filesystem.Nat
 // Types and methods
 type NativeRetainedTaskFile
 pub fn NativeRetainedTaskFile::append(Self, String) -> Result[Unit, NativeRetainedTaskFileIssue]
+pub fn NativeRetainedTaskFile::append_bytes(Self, Bytes) -> Result[Unit, NativeRetainedTaskFileIssue]
 pub fn NativeRetainedTaskFile::available(Self) -> Bool
 pub fn NativeRetainedTaskFile::confirm_missing_release(Self) -> Result[Bool, NativeRetainedTaskFileIssue]
 pub fn NativeRetainedTaskFile::open_reader(Self) -> Result[NativeRetainedTaskReader, NativeRetainedTaskFileIssue]
@@ -37,6 +40,11 @@ pub(all) enum NativeRetainedTaskFileIssue {
   ContentMismatch
   Filesystem(@filesystem.NativeFilesystemIssue)
   Hash(@sha256.HashFailure)
+}
+
+pub(all) enum NativeRetainedTaskFileOpenIssue {
+  InvalidMaximum
+  WriterOpening(@filesystem.NativeWriterOpenFailure)
 }
 
 type NativeRetainedTaskReader

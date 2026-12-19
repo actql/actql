@@ -121,7 +121,7 @@ fn local_admitted_check_environment(
 ) -> @checked.CheckEnvironment? {
   // Count actual Environment admissions, not uses of the typed result.
   native_timing_count(21)
-  @run_host.admit_local_relation_check_environment(environment, evidence)
+  @local_host.admit_native_local_check_environment(environment, evidence)
 }
 
 ///|

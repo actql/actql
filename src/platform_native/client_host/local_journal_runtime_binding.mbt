@@ -305,6 +305,18 @@ pub fn NativeLocalJournalCapture::runtime_submission_assets_in_original_read(
 }
 
 ///|
+pub fn admit_native_local_check_environment(
+  body : String,
+  evidence : String,
+) -> @checked.CheckEnvironment? {
+  @host.admit_local_relation_check_environment(
+    body,
+    evidence,
+    graph=@installed_families.has_graph(),
+  )
+}
+
+///|
 pub struct NativeLocalAdoptedHttpsSiteDocuments {
   profile : String
   site_file : String
@@ -380,9 +392,10 @@ pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_re
     if original is Some(context) {
       return Ok(context)
     }
+    let graph = self.graph_snapshot_store_selected()
     if !policy.is_sdk_product() {
       return self
-        .adopted_operator_environment_in_original_read()
+        .adopted_operator_environment_in_original_read(graph~)
         .map(environment => { source: None, environment, https_site: None, })
     }
     let descriptor = @json.parse(assets.environment) catch {
@@ -390,7 +403,11 @@ pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_re
     }
     guard descriptor is Object(fields) &&
       fields.get("evidence_bundle_cid") is Some(String(evidence)) &&
-      @host.admit_local_relation_check_environment(assets.environment, evidence)
+      @host.admit_local_relation_check_environment(
+        assets.environment,
+        evidence,
+        graph~,
+      )
       is Some(environment) else {
       return Err(Encoding)
     }
@@ -402,11 +419,16 @@ pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_re
 /// Lend the adopted Operator environment for checking, submission and recovery.
 fn NativeLocalJournalCapture::adopted_operator_environment_in_original_read(
   self : Self,
+  graph~ : Bool = false,
 ) -> Result[@checked.CheckEnvironment, NativeLocalAdoptionIssue] {
   guard self.retained_operator_settings() is Some((_, name, evidence)) else {
     return Err(CustodyLost)
   }
-  self.read_adopted_sdk_check_environment_in_original_read(name, evidence)
+  self.read_adopted_sdk_check_environment_in_original_read(
+    name,
+    evidence,
+    graph~,
+  )
 }
 
 ///|
@@ -414,6 +436,7 @@ fn NativeLocalJournalCapture::read_adopted_sdk_check_environment_in_original_rea
   self : Self,
   name : String,
   evidence : String,
+  graph~ : Bool = false,
 ) -> Result[@checked.CheckEnvironment, NativeLocalAdoptionIssue] {
   self
   .selected_configuration_in_original_read(name)
@@ -452,7 +475,7 @@ fn NativeLocalJournalCapture::read_adopted_sdk_check_environment_in_original_rea
       ) else {
       return Err(ConfigurationLimit)
     }
-    match @host.admit_local_relation_check_environment_from_wire(wire) {
+    match @host.admit_local_relation_check_environment_from_wire(wire, graph~) {
       Some(environment) => Ok(environment)
       None => Err(CustodyLost)
     }

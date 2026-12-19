@@ -65,6 +65,8 @@ pub fn admit_native_client_submission_epoch(String) -> Result[NativeClientSubmis
 
 pub fn admit_native_client_submission_reference(String) -> Result[NativeClientSubmissionReference, NativeClientRunJournalIssue]
 
+pub fn admit_native_local_check_environment(String, String) -> @program_check.CheckEnvironment?
+
 pub fn admit_native_local_credential_issuer_selection(String) -> Result[NativeLocalCredentialIssuerSelection, NativeLocalCredentialIssuerIssue]
 
 pub fn admit_native_local_effect_reviewer_selection(String) -> Result[NativeLocalEffectReviewerSelection, NativeLocalEffectReviewerIssue]
@@ -213,7 +215,7 @@ pub fn native_client_effect_storage_limits() -> NativeClientEffectStorageLimits
 
 pub fn native_client_effect_values_work_failure_issue(NativeClientEffectValuesWorkFailure) -> NativeClientEffectValuesWorkIssue
 
-pub fn native_client_local_values_profile_supported(@run_publication_host.PreparedClientProgram) -> Bool
+pub fn native_client_local_values_profile_supported(@run_publication_host.PreparedClientProgram, graph_storage? : Bool) -> Bool
 
 pub fn native_client_mock_model_work_construction() -> @execution_relation.PreparationRepresentationUnits
 
@@ -342,8 +344,6 @@ pub fn native_local_result_delivery_window_construction(Int32) -> (Int64, Int64,
 pub fn native_local_sdk_adoption_input(String, String, @run_publication_host.ClientLocalProductSDKSettings) -> NativeLocalExistingAdoptionInput
 
 pub async fn native_local_status_saved_run(String, NativeLocalStatusPorts) -> Result[(String, NativeClientSavedRunState), @run_publication_host.ClientStatusIssue[NativeClientStatusCause]] noraise
-
-pub fn native_local_submission_profile(@run_publication_host.PreparedClientProgram, Bool, Bool, Bool) -> Result[NativeLocalSubmissionProfile, NativeLocalSubmissionProfileIssue]
 
 pub fn native_local_submission_record_phase(NativeClientSubmittedIntentRecord) -> NativeLocalSubmissionRecordPhase
 
@@ -1491,6 +1491,11 @@ pub enum NativeLocalCaptureAdmissionIssue {
   Run(@client_local_host.ClientInstalledManagedRunIssue)
 }
 
+type NativeLocalCarrierSnapshots
+pub fn NativeLocalCarrierSnapshots::new(@publication_store.Store, @actql/actql/run_publication.PublicationContract) -> Self
+pub fn NativeLocalCarrierSnapshots::retry_cleanup(Self) -> Bool
+pub fn NativeLocalCarrierSnapshots::task(Self, Int32) -> @client_local_host.LocalCarrierSnapshotStorage
+
 type NativeLocalCheckpointSelection
 pub fn NativeLocalCheckpointSelection::checkpoint_cid(Self) -> String
 pub fn NativeLocalCheckpointSelection::checkpoint_id(Self) -> String
@@ -2011,6 +2016,7 @@ pub fn NativeLocalJournalCapture::file_source_alias_visible_in_original_read(Sel
 pub fn NativeLocalJournalCapture::finish_cancelled_local_values_in_original_read(Self, NativeLocalPublisherBinding, NativeClientSubmissionReference, @run_publication_host.ClientCompiledRun, model? : NativeClientMockModelWork?) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::finish_pending_original_scope(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::fund_saved_result_read_metadata(Self, Int64, Int64) -> Bool
+pub fn NativeLocalJournalCapture::graph_snapshot_store_selected(Self) -> Bool
 pub fn NativeLocalJournalCapture::has_model_review_holdings_in_original_read(Self) -> Result[Bool, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::inspect_saved_run_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, (Int32, Int32, Int32)) -> Result[Result[String, NativeClientSavedRunStateIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::install_authorization_observer(Self, (String, String, String) -> Unit) -> Bool
@@ -2109,6 +2115,7 @@ pub fn NativeLocalJournalCapture::saved_run_plan_reply_in_original_read(Self, Na
 pub fn NativeLocalJournalCapture::select_cancelled_effect_save_in_original_read(Self, NativeLocalPolicyAuthority, String, String) -> Result[(NativeClientOriginalRunSelection, Array[String])?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::select_configured_https_result_run_in_original_read(Self, String, Bytes, String, String, String, String) -> Result[(NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeClientOriginalRunSelection, NativeLocalPolicyAuthority?), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::select_configured_https_saved_run_in_original_read(Self, String, Bytes, String, String, String) -> Result[(NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, Int64), NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::select_original_computation_profile(Self, @run_publication_host.PreparedClientProgram, Bool, Bool, Bool) -> Result[NativeLocalSubmissionProfile, NativeLocalSubmissionProfileIssue]
 pub fn NativeLocalJournalCapture::select_original_model_http_execution(Self, @run_publication_host.ClientInferOccurrence, Array[NativeModelHttpConfiguration], @check_environment.ModelTaskLimits, originals? : Array[NativeModelHttpExecution?]?, saved? : @check_environment.ModelExecutionContract?) -> Result[NativeModelHttpExecution, NativeOriginalModelHttpExecutionIssue]
 pub fn NativeLocalJournalCapture::select_saved_run_original_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientSavedRunSelector) -> Result[Result[NativeClientOriginalRunSelection, NativeClientSavedRunStateIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_read(Self, String, String, String, String, Double) -> Result[NativeLocalCheckpointSelection?, NativeLocalAdoptionIssue]

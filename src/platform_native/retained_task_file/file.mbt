@@ -13,6 +13,7 @@ struct NativeRetainedTaskFile {
   usable : Ref[Bool]
   readers : Ref[Int32]
   opened_readers : Array[NativeRetainedTaskReader]
+  mut refused_reader : @filesystem.NativeReaderOpenFailure?
 }
 
 ///|
@@ -69,7 +70,39 @@ pub fn begin_native_retained_task_file(
     Ok(value) => value
     Err(issue) => return Err(Filesystem(issue))
   }
-  Ok({
+  Ok(native_retained_task_file_from_writer(root, occurrence, writer))
+}
+
+///|
+pub(all) enum NativeRetainedTaskFileOpenIssue {
+  InvalidMaximum
+  WriterOpening(@filesystem.NativeWriterOpenFailure)
+}
+
+///|
+/// The adopted Store lends its already opened private Root. The file owner
+/// returns writer/reader custody without closing the Store's Root.
+pub fn begin_native_retained_task_file_in_root(
+  root : @filesystem.Root,
+  occurrence : String,
+  max_bytes : Int64,
+) -> Result[NativeRetainedTaskFile, NativeRetainedTaskFileOpenIssue] {
+  if max_bytes < 0L {
+    return Err(InvalidMaximum)
+  }
+  root
+  .create_writer_with_custody("stage-" + occurrence, max_bytes)
+  .map_err(issue => WriterOpening(issue))
+  .map(writer => native_retained_task_file_from_writer(root, occurrence, writer))
+}
+
+///|
+fn native_retained_task_file_from_writer(
+  root : @filesystem.Root,
+  occurrence : String,
+  writer : @filesystem.Writer,
+) -> NativeRetainedTaskFile {
+  {
     root,
     writer: Some(writer),
     name: "output-" + occurrence,
@@ -79,7 +112,8 @@ pub fn begin_native_retained_task_file(
     usable: Ref(true),
     readers: Ref(0),
     opened_readers: [],
-  })
+    refused_reader: None,
+  }
 }
 
 ///|
@@ -120,6 +154,7 @@ pub fn restore_native_retained_task_file(
     usable: Ref(true),
     readers: Ref(0),
     opened_readers: [],
+    refused_reader: None,
   })
 }
 
@@ -154,6 +189,7 @@ pub fn restore_native_retained_task_file_cleanup(
     usable: Ref(false),
     readers: Ref(0),
     opened_readers: [],
+    refused_reader: None,
   })
 }
 
@@ -162,11 +198,32 @@ pub fn NativeRetainedTaskFile::append(
   self : NativeRetainedTaskFile,
   batch : String,
 ) -> Result[Unit, NativeRetainedTaskFileIssue] {
+  self
+  .writable_file()
+  .bind(writer => {
+    writer.append(@utf8.encode(batch)).map_err(issue => Filesystem(issue))
+  })
+}
+
+///|
+pub fn NativeRetainedTaskFile::append_bytes(
+  self : NativeRetainedTaskFile,
+  bytes : Bytes,
+) -> Result[Unit, NativeRetainedTaskFileIssue] {
+  self
+  .writable_file()
+  .bind(writer => writer.append(bytes).map_err(issue => Filesystem(issue)))
+}
+
+///|
+fn NativeRetainedTaskFile::writable_file(
+  self : NativeRetainedTaskFile,
+) -> Result[@filesystem.Writer, NativeRetainedTaskFileIssue] {
   if self.generation is Some(_) || self.released || !self.usable.val {
     return Err(InvalidState)
   }
   guard self.writer is Some(writer) else { return Err(InvalidState) }
-  writer.append(@utf8.encode(batch)).map_err(issue => Filesystem(issue))
+  Ok(writer)
 }
 
 ///|
@@ -306,9 +363,16 @@ pub fn NativeRetainedTaskFile::open_reader(
   guard self.generation is Some(generation) && self.cid is Some(cid) else {
     return Err(InvalidState)
   }
-  let reader = match self.root.open_reader(self.name, generation) {
+  match self.return_refused_reader() {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  let reader = match self.root.open_reader_with_custody(self.name, generation) {
     Ok(value) => value
-    Err(issue) => return Err(Filesystem(issue))
+    Err(failure) => {
+      self.refused_reader = Some(failure)
+      return Err(Filesystem(failure.issue()))
+    }
   }
   self.readers.val += 1
   let opened = {
@@ -325,12 +389,26 @@ pub fn NativeRetainedTaskFile::open_reader(
 }
 
 ///|
+fn NativeRetainedTaskFile::return_refused_reader(
+  self : NativeRetainedTaskFile,
+) -> Result[Unit, NativeRetainedTaskFileIssue] {
+  guard self.refused_reader is Some(failure) else { return Ok(()) }
+  failure
+  .retry_cleanup()
+  .map_err(issue => Filesystem(issue))
+  .map(_ => self.refused_reader = None)
+}
+
+///|
 /// Called only after the execution owner has stopped accepting reader work.
 /// Failed closes retain their exact reader handles for a later cleanup retry.
 pub fn NativeRetainedTaskFile::reclaim_readers(
   self : NativeRetainedTaskFile,
 ) -> Result[Unit, NativeRetainedTaskFileIssue] {
-  let mut first : NativeRetainedTaskFileIssue? = None
+  let mut first = match self.return_refused_reader() {
+    Ok(_) => None
+    Err(issue) => Some(issue)
+  }
   for reader in self.opened_readers {
     if !reader.closed {
       match reader.close() {
@@ -419,6 +497,12 @@ pub fn NativeRetainedTaskFile::release(
   }
   if self.readers.val != 0 {
     return Err(InvalidState)
+  }
+  // A rejected open can still own its original descriptor. Without its
+  // return acknowledgement, unlink could leave the file's blocks pinned.
+  match self.return_refused_reader() {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   let cleanup = match self.writer {
     Some(writer) => writer.cancel()

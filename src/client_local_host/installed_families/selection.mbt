@@ -138,6 +138,18 @@ fn construct_graph_family(
 }
 
 ///|
+/// The common Local Host enables Graph without adopting unrelated families.
+pub fn graph_only_providers(
+  capacity : @execution.ExecutionCapacity,
+) -> Array[@local.ManagedProvider] {
+  if has_graph() {
+    [construct_graph_family(capacity)]
+  } else {
+    []
+  }
+}
+
+///|
 fn construct_installed_client_family(
   family : InstalledClientFamily,
   records : @record_storage.Limits,

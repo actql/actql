@@ -50,6 +50,24 @@ pub(all) enum NativeLocalRuntimeSubmission {
 }
 
 ///|
+fn NativeLocalHostConnection::graph_snapshot_store_selected(
+  self : Self,
+) -> Bool {
+  @installed_families.has_graph() &&
+  self.session.canonical_journal is Some(_) &&
+  self.session.settings.managed is Some(_)
+}
+
+///|
+/// The original Host has selected the combined Store that can retain a
+/// private Graph carrier. Checking this selection opens no other Store.
+pub fn NativeLocalJournalCapture::graph_snapshot_store_selected(
+  self : Self,
+) -> Bool {
+  self.opening is JournalAcquired(host) && host.graph_snapshot_store_selected()
+}
+
+///|
 /// A genuinely unaccepted original intent may use current admitted assets.
 /// Accepted requests must use lookup; no old preparation is recompiled here.
 pub fn NativeLocalHostConnection::packaged_runtime_assets_for_submission(
@@ -65,6 +83,7 @@ pub fn NativeLocalHostConnection::packaged_runtime_assets_for_submission(
     return match preparation.preparation {
       Computation(prepared) if native_client_local_values_profile_supported(
           prepared,
+          graph_storage=self.graph_snapshot_store_selected(),
         ) => Ok(Pending(Some(binding.installed_assets)))
       _ => Ok(Pending(None))
     }

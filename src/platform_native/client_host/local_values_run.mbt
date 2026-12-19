@@ -571,7 +571,8 @@ pub enum NativeLocalSubmissionProfileIssue {
 }
 
 ///|
-pub fn native_local_submission_profile(
+pub fn NativeLocalJournalCapture::select_original_computation_profile(
+  self : Self,
   prepared : @host.PreparedClientProgram,
   model : Bool,
   file : Bool,
@@ -583,7 +584,10 @@ pub fn native_local_submission_profile(
   }
   if source_free &&
     !model &&
-    !native_client_local_values_profile_supported(prepared) {
+    !native_client_local_values_profile_supported(
+      prepared,
+      graph_storage=self.graph_snapshot_store_selected(),
+    ) {
     return Err(ValuesProfile)
   }
   if source_free && !values {

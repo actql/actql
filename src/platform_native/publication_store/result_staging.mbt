@@ -25,18 +25,19 @@ struct NativeStagedResult {
 }
 
 ///|
-fn Store::reserve_result_staging(
+fn Store::reserve_staging_allocation(
   self : Store,
   write : @sqlite.NativeStoreWrite,
-  record : @payload.PublicationResultStagingRecord,
-  run : @publication.PublicationContract,
-  attempt : @publication.PublicationContract,
+  generation : String,
+  directory : String,
+  reservation : String,
+  record_stage : () -> Result[Unit, NativePublicationStoreIssue],
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self.with_payload_admission_transaction(() => {
     let read = write.read_access()
     // The existing Store lock serializes allocation. A different owner can
     // never finance a new file with a previously admitted reservation.
-    match load_record(read, record.generation) {
+    match load_record(read, generation) {
       Err(Database(@sqlite.NotFound)) => ()
       Err(issue) => return Err(issue)
       Ok(_) => return Err(RecoveryRequired)
@@ -44,7 +45,7 @@ fn Store::reserve_result_staging(
     match
       read.read_header(
         @payload.publication_payload_allocation_namespace(),
-        record.generation,
+        generation,
       ) {
       Err(@sqlite.NotFound) => ()
       Err(issue) => return Err(Database(issue))
@@ -53,7 +54,7 @@ fn Store::reserve_result_staging(
     match
       write.reserve_capacity_in_transaction(
         "publication_payload",
-        record.reservation(),
+        reservation,
         0L,
         1L,
         self.capacity_bytes,
@@ -63,23 +64,27 @@ fn Store::reserve_result_staging(
       Ok(false) => return Err(RecoveryRequired)
       Err(issue) => return Err(Database(issue))
     }
-    put_publication_contract(write, run)
-    .bind(_ => put_publication_contract(write, attempt))
-    .bind(_ => mark_cancellable_save_allocated(write, run))
-    .bind(_ => {
-      database(
-        write.insert(
-          RESULT_STAGING_NAMESPACE,
-          record.generation,
-          record.encode(),
-        ),
-      ).map(_ => ())
-    })
-    .bind(_ => {
-      record_allocation(write, self, record.generation, {
-        name: record.directory(),
+    record_stage().bind(_ => {
+      record_allocation(write, self, generation, {
+        name: directory,
         identity: None,
       })
+    })
+  })
+}
+
+///|
+fn Store::record_staging_directory(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  generation : String,
+  directory : String,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  filesystem(self.root.create_directory(directory)).bind(identity => {
+    let allocation = { name: directory, identity: Some(identity), }
+    self.pending_allocations[generation] = allocation
+    record_allocation(write, self, generation, allocation).map(_ => {
+      ignore(self.pending_allocations.remove(generation))
     })
   })
 }
@@ -144,14 +149,24 @@ fn Store::begin_staged_result(
       return Err(Database(@sqlite.CapacityExceeded))
     }
     self
-    .reserve_result_staging(write, record, run, attempt)
-    .bind(_ => filesystem(self.root.create_directory(record.directory())))
-    .bind(identity => {
-      let allocation = { name: record.directory(), identity: Some(identity), }
-      self.pending_allocations[generation] = allocation
-      record_allocation(write, self, generation, allocation).map(_ => {
-        ignore(self.pending_allocations.remove(generation))
-      })
+    .reserve_staging_allocation(
+      write,
+      generation,
+      record.directory(),
+      record.reservation(),
+      () => {
+        put_publication_contract(write, run)
+        .bind(_ => put_publication_contract(write, attempt))
+        .bind(_ => mark_cancellable_save_allocated(write, run))
+        .bind(_ => {
+          database(
+            write.insert(RESULT_STAGING_NAMESPACE, generation, record.encode()),
+          ).map(_ => ())
+        })
+      },
+    )
+    .bind(_ => {
+      self.record_staging_directory(write, generation, record.directory())
     })
     .bind(_ => filesystem(self.root.open_child(record.directory())))
     .bind(area => {
@@ -169,9 +184,10 @@ fn Store::begin_staged_result(
 }
 
 ///|
-fn Store::grow_result_staging_reservation(
+fn Store::grow_staging_reservation(
   self : Store,
-  record : @payload.PublicationResultStagingRecord,
+  key : String,
+  max_bytes : Int64,
   previous : Int64,
   needed : Int64,
 ) -> Result[Int64, NativePublicationStoreIssue] {
@@ -179,7 +195,6 @@ fn Store::grow_result_staging_reservation(
     let next = Ref(previous)
     self
     .with_payload_admission_transaction(() => {
-      let key = record.reservation()
       let usage = match self.capacity_usage_in_scope(write.read_access()) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -189,7 +204,7 @@ fn Store::grow_result_staging_reservation(
       if needed > available {
         return Err(Database(@sqlite.CapacityExceeded))
       }
-      let doubled = previous + Int64::min(previous, record.max_bytes - previous)
+      let doubled = previous + Int64::min(previous, max_bytes - previous)
       next.val = Int64::min(available, Int64::max(needed, doubled))
       // Resize the exact original under the same transaction. A refusal
       // rolls back the release and leaves every other writer's claim intact.
@@ -236,8 +251,9 @@ fn NativeStagedResult::append(
   let needed = previous + size
   if needed > self.reserved_bytes {
     match
-      self.store.grow_result_staging_reservation(
-        self.record,
+      self.store.grow_staging_reservation(
+        self.record.reservation(),
+        self.record.max_bytes,
         self.reserved_bytes,
         needed,
       ) {
@@ -420,22 +436,17 @@ fn Store::confirm_result_staging_for_publication(
 }
 
 ///|
-fn Store::reclaim_unpromoted_result_staging(
+fn Store::reclaim_staging_allocation(
   self : Store,
   write : @sqlite.NativeStoreWrite,
-  record : @payload.PublicationResultStagingRecord,
+  generation : String,
+  name : String,
+  files~ : Array[String] = [ALLOCATION_FILE],
 ) -> Result[@sqlite.NativeJournalValue?, NativePublicationStoreIssue] {
-  let name = record.directory()
-  if self.pending_allocations.get(record.generation) is Some(original) {
+  if self.pending_allocations.get(generation) is Some(original) {
     match
-      record_allocation(
-        write,
-        self,
-        record.generation,
-        original,
-        cleanup_owned=true,
-      ) {
-      Ok(_) => ignore(self.pending_allocations.remove(record.generation))
+      record_allocation(write, self, generation, original, cleanup_owned=true) {
+      Ok(_) => ignore(self.pending_allocations.remove(generation))
       Err(issue) => return Err(issue)
     }
   }
@@ -443,7 +454,7 @@ fn Store::reclaim_unpromoted_result_staging(
   let allocation = match
     read.read_with_body_limit(
       @payload.publication_payload_allocation_namespace(),
-      record.generation,
+      generation,
       256L,
     ) {
     Ok(value) => value
@@ -472,14 +483,15 @@ fn Store::reclaim_unpromoted_result_staging(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match filesystem(area.inspect_generation(ALLOCATION_FILE)) {
-    Ok(None) => ()
-    Ok(Some(file)) =>
-      if filesystem(area.reclaim_generation(ALLOCATION_FILE, file))
-        is Err(issue) {
-        return Err(issue)
-      }
-    Err(issue) => return Err(issue)
+  for filename in files {
+    match filesystem(area.inspect_generation(filename)) {
+      Ok(None) => ()
+      Ok(Some(file)) =>
+        if filesystem(area.reclaim_generation(filename, file)) is Err(issue) {
+          return Err(issue)
+        }
+      Err(issue) => return Err(issue)
+    }
   }
   match filesystem(self.root.remove_directory(name, directory)) {
     Ok(true) =>
@@ -567,7 +579,11 @@ fn Store::recover_result_staging_row(
           reclaim_record(write, self, payload).map(_ => None)
         }
         Err(Database(@sqlite.NotFound)) =>
-          self.reclaim_unpromoted_result_staging(write, record)
+          self.reclaim_staging_allocation(
+            write,
+            record.generation,
+            record.directory(),
+          )
         Err(issue) => Err(issue)
       }
       match cleanup {
@@ -577,14 +593,38 @@ fn Store::recover_result_staging_row(
     }
   }
   self
-  .with_payload_admission_transaction(() => {
+  .release_staging_records(
+    read,
+    record.generation,
+    record.reservation(),
+    record.max_bytes,
+    row,
+    retired_allocation,
+  )
+  .map(_ => {
+    ignore(self.verified_result_staging.remove(record.generation))
+    publication is None
+  })
+}
+
+///|
+fn Store::release_staging_records(
+  self : Store,
+  read : @sqlite.NativeStoreRead,
+  generation : String,
+  key : String,
+  max_bytes : Int64,
+  row : @sqlite.NativeJournalValue,
+  retired_allocation : @sqlite.NativeJournalValue?,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  self.with_payload_admission_transaction(() => {
     // Only an unpromoted stage whose private directory is durably absent
     // relinquishes its allocation row. Keep the exact row until this commit.
     if retired_allocation is Some(allocation) {
       match
         self.database.remove_exact(
           @payload.publication_payload_allocation_namespace(),
-          record.generation,
+          generation,
           allocation.revision,
           allocation.body,
         ) {
@@ -592,10 +632,9 @@ fn Store::recover_result_staging_row(
         Err(issue) => return Err(Database(issue))
       }
     }
-    let key = record.reservation()
     match read.read_capacity("publication_payload", key) {
       Ok(usage) if usage.reserved_objects == 1L &&
-        usage.reserved_bytes <= record.max_bytes =>
+        usage.reserved_bytes <= max_bytes =>
         match
           self.database.release_capacity_in_transaction(
             "publication_payload",
@@ -614,15 +653,11 @@ fn Store::recover_result_staging_row(
     database(
       self.database.remove_exact(
         RESULT_STAGING_NAMESPACE,
-        record.generation,
+        generation,
         row.revision,
         row.body,
       ),
     )
-  })
-  .map(_ => {
-    ignore(self.verified_result_staging.remove(record.generation))
-    publication is None
   })
 }
 
@@ -688,6 +723,20 @@ fn Store::recover_result_staging(
     let value : @sqlite.NativeJournalValue = {
       revision: row.revision,
       body: row.body,
+    }
+    if has_carrier_staging_prefix(value.body) {
+      let record = match read_carrier_staging_record(row.key, value) {
+        Ok(record) => record
+        Err(issue) => return Err(issue)
+      }
+      if run is Some(run) && record.run != run {
+        continue
+      }
+      match self.recover_carrier_staging(write, record, value) {
+        Ok(_) => reclaimed += 1
+        Err(issue) => return Err(issue)
+      }
+      continue
     }
     let record = match read_result_staging_record(row.key, value) {
       Ok(value) => value

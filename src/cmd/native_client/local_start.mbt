@@ -290,7 +290,7 @@ async fn local_submission_start(
     }
     let model = business.configured_model_compilation(prepared)
     let profile = match
-      @local_host.native_local_submission_profile(
+      capture.select_original_computation_profile(
         prepared,
         model is Some(_),
         business.file_source is Some(_),

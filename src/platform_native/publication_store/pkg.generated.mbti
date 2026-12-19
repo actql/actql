@@ -10,6 +10,7 @@ import {
   "actql/actql/platform_native/filesystem/physical_ports",
   "actql/actql/platform_native/http_client",
   "actql/actql/platform_native/remote_journal",
+  "actql/actql/platform_native/retained_task_file",
   "actql/actql/platform_native/signature",
   "actql/actql/platform_native/sqlite",
   "actql/actql/publication_payload",
@@ -133,6 +134,15 @@ pub(all) enum ModelSettlementReadRole {
   Attachment
   CaptureBundle(Int32)
 }
+
+type NativeCarrierSnapshotStage
+pub fn NativeCarrierSnapshotStage::append(Self, Bytes) -> Result[Unit, NativePublicationStoreIssue]
+pub fn NativeCarrierSnapshotStage::available(Self) -> Bool
+pub fn NativeCarrierSnapshotStage::open(Self) -> Result[Unit, NativePublicationStoreIssue]
+pub fn NativeCarrierSnapshotStage::open_reader(Self) -> Result[@retained_task_file.NativeRetainedTaskReader, NativePublicationStoreIssue]
+pub fn NativeCarrierSnapshotStage::release(Self) -> Result[Unit, NativePublicationStoreIssue]
+pub fn NativeCarrierSnapshotStage::release_confirmed(Self) -> Bool
+pub fn NativeCarrierSnapshotStage::seal(Self, String, Int32) -> Result[Unit, NativePublicationStoreIssue]
 
 pub struct NativeEffectCatalogResponse {
   catalog : @catalog.CatalogObservation
@@ -408,6 +418,7 @@ pub fn Store::open_payload_delivery(Self, String, String, String, Array[String],
 pub fn Store::open_payload_reader(Self, String, expected_seal? : NativePublicationPayloadInfo) -> Result[PayloadReader, NativePublicationStoreIssue]
 pub fn Store::open_saved_result_material(Self, @run_publication.CommittedResultRead, String, String, Int32, Int32, @run_publication.CommittedPublicationLimits, Int64) -> Result[NativeSavedResultMaterialLease, NativePublicationStoreIssue]
 pub fn Store::prepare_captured_content_custody(Self, @run_publication.CapturedContentReference, String) -> Result[CapturedContentCustody, NativePublicationStoreIssue]
+pub fn Store::prepare_carrier_snapshot_stage(Self, @run_publication.PublicationContract, Int32, Int32) -> Result[NativeCarrierSnapshotStage, NativePublicationStoreIssue]
 pub fn Store::prepare_effect_capture_custody(Self, @run_publication.EffectCaptureHoldingBinding, @signature.Library, Bytes) -> Result[EffectCaptureCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_effect_catalog_custody(Self, @catalog.CatalogObservation, @catalog.CatalogObservationBinding, String, String, Int32, Bytes, @catalog.DescribeLimits, @signature.Library, Bytes) -> Result[EffectCatalogCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_effect_checkpoint_custody(Self, @checkpoint_runtime.SealedCheckpoint, String, String, @signature.Library, Bytes) -> Result[EffectCheckpointCustody, NativePublicationStoreIssue]

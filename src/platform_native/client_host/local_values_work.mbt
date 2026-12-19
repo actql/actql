@@ -123,6 +123,7 @@ fn local_values_work_failure(
 /// Physical start and current authority remain with the original work Owner.
 pub fn native_client_local_values_profile_supported(
   prepared : @host.PreparedClientProgram,
+  graph_storage~ : Bool = false,
 ) -> Bool {
   let graph = @host.prepared_client_graph(prepared)
   let task_count = @strategy.graph_task_count(graph)
@@ -130,7 +131,13 @@ pub fn native_client_local_values_profile_supported(
   // preparation and selected runtime must admit its actual task inventory on
   // their same finite Ledger before construction; this check supplies nothing.
   if @host.prepared_client_acquisition_count(prepared) != 0 ||
-    @host.prepared_client_uses_graph_carrier(prepared) ||
+    (
+      !graph_storage &&
+      (
+        @host.prepared_client_uses_graph_carrier(prepared) ||
+        @host.prepared_client_has_graph_task_output(prepared)
+      )
+    ) ||
     @strategy.graph_program_has_effects(graph) ||
     !@strategy.graph_source_free_inputs_complete(graph) ||
     task_count < 1 {
@@ -260,8 +267,25 @@ fn prepare_native_client_local_values_work(
       !compilation.infers.is_empty()
     _ => false
   }
+  let snapshots = if @host.prepared_client_has_graph_task_output(prepared) &&
+    managed is Some(_) &&
+    original_access is Some(_) {
+    match decision_store {
+      Some(store) if store.uses_combined_publication() =>
+        Some(NativeLocalCarrierSnapshots::new(store, definition))
+      _ => None
+    }
+  } else {
+    None
+  }
   if (scheduled_model is Some(_) && !model) ||
-    (!model && !native_client_local_values_profile_supported(prepared)) ||
+    (
+      !model &&
+      !native_client_local_values_profile_supported(
+        prepared,
+        graph_storage=snapshots is Some(_),
+      )
+    ) ||
     finalization_quantum <= 0 ||
     max_finalization_rounds <= 0 {
     return Err(local_values_work_failure(UnsupportedProfile))
@@ -436,7 +460,13 @@ fn prepare_native_client_local_values_work(
       values_original_current(original_access, start, current) is Ok(_)
     },
     scheduled_model~,
-    cleanup_ready=original_access.map(access => () => access.cleanup_entered()),
+    carrier_storage=snapshots.map(storage => index => storage.task(index)),
+    cleanup_ready=if snapshots is Some(storage) &&
+      original_access is Some(access) {
+      Some(() => access.cleanup_entered() && storage.retry_cleanup())
+    } else {
+      original_access.map(access => () => access.cleanup_entered())
+    },
   )
   let work : NativeClientValuesWork = {
     start,
