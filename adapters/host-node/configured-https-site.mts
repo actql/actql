@@ -34,7 +34,6 @@ export type ConfiguredHttpsRuntimeReadFailure = Readonly<{cleanupHandle?: Readon
 
 type Occurrence = Readonly<{stage: number; input: number; task: number; computeTask: number}>;
 type Recovery = {close(): unknown; cleanup(): unknown; cleanupPending(): boolean};
-type OpenKeyed = Parameters<SiteAdapter['openKeyed']>[0];
 
 const stoppedRead = () => ({capture: undefined, close: () => true, stopped: true});
 
@@ -119,7 +118,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
           sourceFacts: (acquisition: unknown) => unknown,
           locator: () => Promise<unknown>, chargeVerification: (bytes: number) => unknown,
           captureContent: (bytes: Uint8Array, mediaType: string, cid: string) => unknown,
-          referenceIssuer: NonNullable<OpenKeyed['keyedContent']>['referenceIssuer']) {
+          referenceIssuer: unknown) {
           if (!source?.admitsSource(ref) || source.openKeyed === undefined) return stoppedRead();
           try {
             const {originalCapture, verifyRead, close} = await source.openKeyed({
