@@ -38,6 +38,23 @@ pub fn[Cause] client_wait_interruption(
 }
 
 ///|
+/// Keep polling and stop on the first ready observation or failed step.
+/// The observer completes its original Read before the physical wait.
+pub async fn[State, Issue] client_poll_run_until(
+  observe : async () -> Result[(State, Bool), Issue],
+  await_change : async () -> Result[Unit, Issue],
+) -> Result[State, Issue] {
+  while true {
+    match observe() {
+      Err(issue) => return Err(issue)
+      Ok((state, true)) => return Ok(state)
+      Ok((_, false)) => if await_change() is Err(issue) { return Err(issue) }
+    }
+  }
+  abort("unreachable run observation")
+}
+
+///|
 /// Await the Host's publication hint, then use its normal status observation.
 /// Publication settlement alone does not authorize a returned state.
 pub async fn[State, Cause] client_wait_run(
@@ -65,25 +82,25 @@ pub async fn[State, Cause] client_wait_run(
   if (ports.await_publication)() is Err(issue) {
     return Err(issue)
   }
-  while true {
-    let state = match (ports.observe_status)() {
-      Err(issue) => return Err(issue)
-      Ok(value) => value
-    }
-    if (ports.interrupted)() is Some(issue) {
-      return Err(issue)
-    }
-    let wire = match (ports.state_wire)(state) {
-      Err(cause) => return Err(WaitHostFailure(cause))
-      Ok(value) => value
-    }
-    match @publication.run_wait_ready(wire, since, 100000, 10000, 64) {
-      Ok(true) => break Ok(state)
-      Ok(false) => if (ports.await_change)() is Err(issue) { return Err(issue) }
-      Err(InvalidSince) => return Err(InvalidWaitRevision)
-      Err(InvalidState) => return Err(InvalidRunWaitState)
-    }
-  } nobreak {
-    Err(RunStateObservationUnavailable)
-  }
+  client_poll_run_until(
+    async fn() {
+      let state = match (ports.observe_status)() {
+        Err(issue) => return Err(issue)
+        Ok(value) => value
+      }
+      if (ports.interrupted)() is Some(issue) {
+        return Err(issue)
+      }
+      let wire = match (ports.state_wire)(state) {
+        Err(cause) => return Err(WaitHostFailure(cause))
+        Ok(value) => value
+      }
+      match @publication.run_wait_ready(wire, since, 100000, 10000, 64) {
+        Ok(ready) => Ok((state, ready))
+        Err(InvalidSince) => Err(InvalidWaitRevision)
+        Err(InvalidState) => Err(InvalidRunWaitState)
+      }
+    },
+    ports.await_change,
+  )
 }

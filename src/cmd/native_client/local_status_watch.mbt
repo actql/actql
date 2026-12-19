@@ -1,11 +1,7 @@
 ///|
 // Observation-only command options. These durations issue no resource budget,
 // execution permission, cancellation, progress or cleanup acknowledgement.
-priv struct LocalStatusWatchOptions {
-  watch : Bool
-  final_only : Bool
-  timeout_ms : Int64
-}
+type LocalStatusWatchOptions = @local_host.NativeLocalStatusWatchOptions
 
 ///|
 fn local_status_duration(text : String) -> Int64 raise ClientStop {
@@ -93,12 +89,7 @@ fn local_status_watch_options(
 }
 
 ///|
-priv struct LocalStatusWatchSample {
-  wire : String
-  original_checkpoint : Bool
-  cancellation_requested : Bool
-  journal_only : Bool
-}
+type LocalStatusWatchSample = @local_host.NativeLocalStatusWatchSample
 
 ///|
 // The existing Host supplies actual saved originals/current. Private test
@@ -113,23 +104,14 @@ priv struct LocalStatusWatchOperations {
 }
 
 ///|
-fn local_status_watch_deadline(
-  operations : LocalStatusWatchOperations,
-  start : Int64,
-  last : Int64,
-  timeout : Int64,
-) -> Int64 raise ClientStop {
-  if (operations.interrupted)() {
-    stop("WaitAborted")
-  }
-  let now = (operations.now_ms)()
-  if now < 0L || now < last || now < start {
-    stop("LocalStatusClockUnavailable")
-  }
-  if now - start >= timeout {
-    stop("WaitTimeout")
-  }
-  now
+fn local_status_watch_sample_json(
+  sample : LocalStatusWatchSample,
+) -> String raise ClientStop {
+  local_status_cancellation_json(
+    sample.wire,
+    sample.cancellation_requested,
+    journal_only=sample.journal_only,
+  )
 }
 
 ///|
@@ -137,138 +119,37 @@ async fn local_status_watch_loop(
   options : LocalStatusWatchOptions,
   operations : LocalStatusWatchOperations,
 ) -> String raise ClientStop {
-  let start = (operations.now_ms)()
-  if start < 0L {
-    stop("LocalStatusClockUnavailable")
+  let sampled = @local_host.watch_original_local_run_status(options, {
+    read_original: () => {
+      Ok((operations.read_original)()) catch {
+        ClientStop(_) as issue => Err(issue)
+      }
+    },
+    current: operations.current,
+    now_ms: operations.now_ms,
+    pause_ms: operations.pause_ms,
+    interrupted: operations.interrupted,
+    progress: sample => {
+      Ok((operations.progress)(local_status_watch_sample_json(sample))) catch {
+        ClientStop(_) as issue => Err(issue)
+      }
+    },
+  })
+  match sampled {
+    Ok(sample) => local_status_watch_sample_json(sample)
+    Err(ClockUnavailable) => stop("LocalStatusClockUnavailable")
+    Err(TimedOut) => stop("WaitTimeout")
+    Err(Interrupted) => stop("WaitAborted")
+    Err(AccessDenied) => stop("LocalRunStateReadAuthorizationDenied")
+    Err(StateUnavailable) => stop("LocalOriginalRunStateUnavailable")
+    Err(CheckpointUnavailable) => stop("InvalidLocalRunInstallation")
+    Err(StateReferenceUnavailable) => stop("LocalRunStateDisplayUnavailable")
+    Err(ReferenceChanged) => stop("LocalOriginalRunReferenceMismatch")
+    Err(RevisionRegressed) => stop("LocalRunStateRevisionRegressed")
+    Err(ProgressFailed) => stop("LocalStatusProgressWriteFailed")
+    Err(WaitUnavailable) => stop("LocalStatusWaitUnavailable")
+    Err(Callback(issue)) => raise issue
   }
-  let mut last = start
-  let mut prior_revision : Int64? = None
-  let mut prior_checkpoint : (String, String)? = None
-  let mut original_id : String? = None
-  let mut prior_cancellation = false
-  let mut prior_journal_only = false
-  while true {
-    last = local_status_watch_deadline(
-      operations,
-      start,
-      last,
-      options.timeout_ms,
-    )
-    if !(operations.current)() {
-      stop("LocalRunStateReadAuthorizationDenied")
-    }
-    let { wire, original_checkpoint, cancellation_requested, journal_only, } = (operations.read_original)()
-    last = local_status_watch_deadline(
-      operations,
-      start,
-      last,
-      options.timeout_ms,
-    )
-    if !(operations.current)() {
-      stop("LocalRunStateReadAuthorizationDenied")
-    }
-    let object = local_run_display_object(local_input_cursor(wire)) catch {
-      _ => stop("LocalOriginalRunStateUnavailable")
-    }
-    let revision = @decode.lookup(object, "revision").bind(value => {
-      @decode.safe_integer(value).to_option()
-    })
-    // The original pre-observation Checkpoint already passed the saved
-    // owner's typed restore. Follow it without inventing a public revision.
-    let checkpoint = if options.watch &&
-      original_checkpoint &&
-      @decode.lookup(object, "revision") is None &&
-      run_text(object, "status") == "waiting_checkpoint" {
-      let original = local_run_display_object(
-        local_run_display_field(object, "checkpoint"),
-      )
-      Some(
-        (
-          run_text(original, "checkpoint_id"),
-          run_text(original, "checkpoint_cid"),
-        ),
-      )
-    } else {
-      None
-    }
-    let ready = if checkpoint is Some(_) {
-      if prior_revision is Some(_) {
-        stop("LocalRunStateRevisionRegressed")
-      }
-      !options.final_only
-    } else {
-      if revision is None {
-        stop("LocalOriginalRunStateUnavailable")
-      }
-      @publication.run_wait_ready_until(
-        wire,
-        None,
-        if options.final_only {
-          @publication.Final
-        } else {
-          @publication.Stable
-        },
-        65536,
-        8192,
-        64,
-      ).unwrap_or_else(() => stop("LocalOriginalRunStateUnavailable"))
-    }
-    let id = local_run_display_text(local_run_display_field(object, "run_id"))
-    if original_id is Some(expected) && id != expected {
-      stop("LocalOriginalRunReferenceMismatch")
-    }
-    if prior_revision is Some(prior) &&
-      revision is Some(actual) &&
-      actual < prior {
-      stop("LocalRunStateRevisionRegressed")
-    }
-    original_id = Some(id)
-    if !options.watch || ready {
-      return local_status_cancellation_json(
-        wire,
-        cancellation_requested,
-        journal_only~,
-      )
-    }
-    let changed = match checkpoint {
-      Some(_) => checkpoint != prior_checkpoint
-      None => prior_revision != revision
-    }
-    if changed ||
-      cancellation_requested != prior_cancellation ||
-      journal_only != prior_journal_only {
-      let sample = local_status_cancellation_json(
-        wire,
-        cancellation_requested,
-        journal_only~,
-      )
-      if !(operations.progress)(sample) {
-        stop("LocalStatusProgressWriteFailed")
-      }
-      if !(operations.current)() {
-        stop("LocalRunStateReadAuthorizationDenied")
-      }
-    }
-    prior_cancellation = cancellation_requested
-    prior_journal_only = journal_only
-    if checkpoint is Some(_) {
-      prior_checkpoint = checkpoint
-    } else {
-      prior_revision = revision
-    }
-    last = local_status_watch_deadline(
-      operations,
-      start,
-      last,
-      options.timeout_ms,
-    )
-    let remaining = options.timeout_ms - (last - start)
-    let quantum = if remaining < 100L { remaining.to_int() } else { 100 }
-    if !(operations.pause_ms)(quantum) {
-      stop("LocalStatusWaitUnavailable")
-    }
-  }
-  abort("unreachable status watch loop")
 }
 
 ///|
@@ -311,7 +192,7 @@ fn local_status_watch_now() -> Int64 {
 
 ///|
 fn local_status_watch_pause(milliseconds : Int32) -> Bool {
-  milliseconds <= 100 &&
+  milliseconds <= @run_host.CLIENT_WAIT_OBSERVATION_INTERVAL_MS &&
   @blocking_clock.pause(milliseconds, local_status_watch_interrupted_ffi)
 }
 

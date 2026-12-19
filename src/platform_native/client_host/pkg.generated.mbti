@@ -489,6 +489,8 @@ pub fn select_native_local_source_inputs(@run_publication_host.PreparedClientPro
 
 pub fn select_native_model_http_configuration(@run_publication_host.ClientInferOccurrence, Array[NativeModelHttpConfiguration]) -> Int32?
 
+pub async fn[Failure] watch_original_local_run_status(NativeLocalStatusWatchOptions, NativeLocalStatusWatchPorts[Failure]) -> Result[NativeLocalStatusWatchSample, NativeLocalStatusWatchIssue[Failure]] noraise
+
 // Errors
 pub(all) suberror NativeFileEffectCompletionIssue {
   FileEffectSaveCancelled(NativeLocalPublisherBinding)
@@ -2929,6 +2931,43 @@ pub(all) struct NativeLocalStatusPorts {
   current : () -> Bool
   now : () -> Double
   fund : (Int64, Int64) -> Bool
+}
+
+pub(all) enum NativeLocalStatusWatchIssue[Failure] {
+  ClockUnavailable
+  TimedOut
+  Interrupted
+  AccessDenied
+  StateUnavailable
+  CheckpointUnavailable
+  StateReferenceUnavailable
+  ReferenceChanged
+  RevisionRegressed
+  ProgressFailed
+  WaitUnavailable
+  Callback(Failure)
+}
+
+pub(all) struct NativeLocalStatusWatchOptions {
+  watch : Bool
+  final_only : Bool
+  timeout_ms : Int64
+}
+
+pub(all) struct NativeLocalStatusWatchPorts[Failure] {
+  read_original : async () -> Result[NativeLocalStatusWatchSample, Failure]
+  current : () -> Bool
+  now_ms : () -> Int64
+  pause_ms : (Int32) -> Bool
+  interrupted : () -> Bool
+  progress : (NativeLocalStatusWatchSample) -> Result[Bool, Failure]
+}
+
+pub(all) struct NativeLocalStatusWatchSample {
+  wire : String
+  original_checkpoint : Bool
+  cancellation_requested : Bool
+  journal_only : Bool
 }
 
 type NativeLocalStoreOperation
