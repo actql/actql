@@ -15,6 +15,8 @@ import {openReleaseTestRegistry} from './release-test-registry.mjs';
 import {publicConsumerEnvironment, releaseConsumerDestination} from './release-public-install.mjs';
 import {runNativeInstallCommand} from './release-install-child.mjs';
 import {sharedHostSourceScenarios} from './fixtures/shared-host-source-acceptance.mjs';
+import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
+import {writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 
 type CommandRecord = Awaited<ReturnType<typeof runNativeInstallCommand>>;
 type CommandOptions = Partial<NonNullable<Parameters<typeof runNativeInstallCommand>[2]>>;
@@ -161,6 +163,17 @@ export async function acceptInstalledNativeCli(directory: string) {
     await mkdir(nativeHome); await mkdir(join(nativeHome, 'tmp'));
     const hostEnv = {...env, NODE_EXTRA_CA_CERTS: join(host, 'remote.crt'),
       ACTQL_TEST_NATIVE_STANDALONE_HOME: nativeHome};
+    const runtime = join(host, 'node_modules/@actql/local-node/_build/local-runtime');
+    const localArtifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+    assert.equal(localArtifact.sourceSha, source.revision);
+    async function adoptRemote(directory: string, options: Pick<Parameters<typeof writeFiniteValuesOperatorFixture>[0],
+      'omitRead' | 'cancellation'>) {
+      const configurationDirectory = await writeFiniteValuesOperatorFixture({
+        artifactDirectory: runtime, artifact: localArtifact, directory, ...options});
+      await adoptNativeLocalForTest({runtime, directory, configurationDirectory,
+        environment: {...env, ACTQL_TEST_NATIVE_LOCAL_CLI: process.env.ACTQL_TEST_NATIVE_LOCAL_CLI}});
+    }
+    await adoptRemote(join(host, 'host-state'), {cancellation: true});
     // The npm launcher is checked above. This existing boundary additionally
     // proves the same installed binary runs without Node/npm on its PATH and
     // acknowledges actual live closed state descriptors before process exit.
@@ -172,8 +185,14 @@ export async function acceptInstalledNativeCli(directory: string) {
     const launcherHost = join(host, 'launcher-positive'); await mkdir(launcherHost);
     for (const name of ['release-native-host.mjs', 'remote.key', 'remote.crt'])
       await copyFile(join(host, name), join(launcherHost, name));
+    await adoptRemote(join(launcherHost, 'host-state'), {cancellation: true});
     await run(process.execPath, ['release-native-host.mjs', launcher], {cwd: launcherHost,
       env: {...env, NODE_EXTRA_CA_CERTS: join(launcherHost, 'remote.crt')}});
+    const authorizationState = join(host, 'authorization-host-state');
+    await mkdir(authorizationState, {mode: 0o700});
+    for (const omitRead of ['run-read', 'result-main-read'] as const) {
+      await adoptRemote(join(authorizationState, omitRead), {omitRead, cancellation: true});
+    }
     const authorizationEnv = {...env, NODE_EXTRA_CA_CERTS: join(host, 'remote.crt')};
     await run(process.execPath, ['release-native-host-authorization.mjs', binary],
       {cwd: host, env: authorizationEnv});

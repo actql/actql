@@ -200,14 +200,15 @@ pub fn client_installed_configured_https_status(
   current_account : () -> Bytes?,
   wire : String,
   now : () -> Double,
-) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]] {
+) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
     let parsed = @json.parse(wire) catch {
-      _ => return Err(Adoption(InvalidInput))
+      _ =>
+        return Err(("RunStateObservationUnavailable", Adoption(InvalidInput)))
     }
     guard original.configured_https_scope is Some(_) &&
       installed_local_run_ref(parsed) is Some(reference) else {
-      return Err(Adoption(InvalidInput))
+      return Err(("RunStateObservationUnavailable", Adoption(InvalidInput)))
     }
     refresh_original_publication_status(
       original,
@@ -215,8 +216,22 @@ pub fn client_installed_configured_https_status(
       ConfiguredHttpsStatus(original, authenticated_principal, current_account),
       reference,
       now,
-    )
+    ).map_err(issue => {
+      configured_https_run_read_issue(issue, "RunStateObservationUnavailable")
+    })
   })
+}
+
+///|
+fn configured_https_run_read_issue(
+  issue : InstalledLocalRuntimeIssue,
+  fallback : String,
+) -> (String, InstalledLocalRuntimeIssue) {
+  let code = match issue {
+    Adoption(Journal(AuthorizationDenied)) => "ClientConnectionDenied"
+    _ => fallback
+  }
+  (code, issue)
 }
 
 ///|

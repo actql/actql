@@ -53,9 +53,9 @@ export type ConfiguredHttpsAbi = Readonly<{
   clientInstalledConfiguredHttpsCancellation(original: unknown, principal: string, account: CurrentAccount,
     wire: string, record: boolean): Reply<string>;
   clientInstalledConfiguredHttpsAttach(original: unknown, principal: string, account: Uint8Array,
-    wire: string): Reply<string>;
+    wire: string): Reply<string, OperationIssue>;
   clientInstalledConfiguredHttpsStatus(original: unknown, principal: string, account: CurrentAccount,
-    wire: string, now: () => number): Promise<Reply<string>>;
+    wire: string, now: () => number): Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsWait(original: unknown, principal: string, account: CurrentAccount,
     wire: string, now: () => number, stopped: () => string,
     delay: (milliseconds: number) => Promise<boolean>): Promise<Reply<string>>;
@@ -99,6 +99,11 @@ function failure(code: string, cause?: unknown) {
 function reply<T>(result: Reply<T>, fallback: string): T {
   if (result.$tag === 1) return result._0;
   throw failure(typeof result._0 === 'string' ? result._0 : fallback, result._0);
+}
+
+function operationReply<T>(result: Reply<T, OperationIssue>): T {
+  if (result.$tag === 0) throw failure(result._0._0, result._0._1);
+  return result._0;
 }
 
 function requestWire({principalId: _principal, connection, signal: _signal, preparedProgram: _prepared, ...body}: Request) {
@@ -205,8 +210,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         observedAccount(principalId), requestWire(request), now(), read, compute,
         () => sleep(0, true, {signal}).catch(() => false), hasSite ? site.request(signal) : undefined,
         request[configuredRequestBody]);
-      if (result.$tag === 0) throw failure(result._0._0, result._0._1);
-      return JSON.parse(result._0);
+      return JSON.parse(operationReply(result));
     }
     const handler = createClientHttpHandler({...ingress,
       prepareRequest: configuredRequestPreparation(abi, original),
@@ -224,15 +228,15 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       },
       attach(request) {
         const {principalId} = request;
-        return JSON.parse(reply(abi.clientInstalledConfiguredHttpsAttach(original, principalId,
-          accountBytes(principalId, 'RunStateAccessDenied'), requestWire(request)), 'RunStateAccessDenied'));
+        return JSON.parse(operationReply(abi.clientInstalledConfiguredHttpsAttach(original, principalId,
+          accountBytes(principalId, 'ClientConnectionDenied'), requestWire(request))));
       },
       cancel: request => cancellation(request, true),
       lookupCancellation: request => cancellation(request, false),
       async observeRun(request) {
         const {principalId} = request;
-        return JSON.parse(reply(await abi.clientInstalledConfiguredHttpsStatus(original, principalId,
-          observedAccount(principalId), requestWire(request), now), 'RunStateObservationUnavailable'));
+        return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsStatus(original, principalId,
+          observedAccount(principalId), requestWire(request), now)));
       },
       async wait(request) {
         const {principalId, signal} = request;

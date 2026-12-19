@@ -18,6 +18,7 @@ import {stageOrdinaryParityTransport, verifyInstalledOrdinaryParityTransport} fr
 import {originalDescriptor, verifiedNativeRemoteHttpPackage} from './native-preparation-originals.mjs';
 import {admitInstalledNativeArtifact} from './native-cli-artifact-reader.mjs';
 import {writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
+import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
 
 type SharedCommand = Awaited<ReturnType<typeof runNativeInstallCommand>>;
 type CommandRecord = {command: string; args: readonly string[]; code: number | null;
@@ -206,7 +207,15 @@ try {
       }));
     }
   } else {
+    const runtime = join(consumer, 'node_modules/@actql/local-node/_build/local-runtime');
+    const localArtifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+    assert.equal(localArtifact.sourceSha, sdk.sourceSha);
+    const directory = join(consumer, 'host-state');
+    const configurationDirectory = await writeFiniteValuesOperatorFixture({
+      artifactDirectory: runtime, artifact: localArtifact, directory, cancellation: true});
+    await adoptNativeLocalForTest({runtime, directory, configurationDirectory, environment: env});
     await run(process.execPath, ['host-acceptance.mjs', executable], consumer);
+
     // The same installed launcher/executable must preserve all existing mTLS
     // auth, response-loss, identity and no-resend regressions. Mock Host evidence
     // is separate from the actual Host acceptance above.

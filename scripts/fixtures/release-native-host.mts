@@ -76,8 +76,24 @@ async function beforeDispatch(ref: RunReference) {
   try {await sharedDispatch.promise;}
   finally {clearTimeout(deadline);}
 }
-const host = await openInstalledRemoteHttpHost({directory: join(root, 'host-state'), authorization,
-  beforeDispatch, authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined});
+const hostDirectory = join(root, 'host-state');
+const operatorAccount = sharedClients || sharedSavedRestart ? undefined
+  : await readFile(join(hostDirectory, 'source', 'account.json'));
+let accountAvailable = true;
+const host = operatorAccount === undefined
+  ? await openInstalledRemoteHttpHost({directory: hostDirectory, authorization,
+    beforeDispatch, authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined})
+  : await openInstalledRemoteHttpHost({
+    directory: hostDirectory,
+    authenticate: header => header === 'Bearer fixture-token' ? 'operator' : undefined,
+    authorization: {
+      principal: 'operator', connection: 'cli', realization: 'source-free-values',
+      currentAccount: principal => principal === 'operator' && accountAvailable ? operatorAccount : undefined,
+      observe(event) {
+        if (event === 'physical_start_reserved') computes++;
+      },
+    },
+  });
 const certificate = await readFile('remote.crt');
 let loseNamedReply = false, lostNamedStatus: number | undefined, lostNamedReplies = 0, namedSubmissions = 0;
 function observeNamedReply(request: IncomingMessage, response: ServerResponse) {
@@ -388,16 +404,14 @@ async function pythonSdkCase() {
 }
 
 async function verifyMissingAccountSubmission() {
-  const missingHost = await openInstalledRemoteHttpHost({
-    directory: join(root, 'missing-account-host-state'),
-    authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined,
-    beforeDispatch: () => assert.fail('A Host without an Account must not dispatch'),
-  });
+  assert(operatorAccount);
+  const originalComputes = computes;
+  accountAvailable = false;
   const paths: (string | undefined)[] = [];
   const missingServer = createServer({key: await readFile('remote.key'), cert: certificate,
     ca: certificate, requestCert: true, rejectUnauthorized: true}, (request, response) => {
     paths.push(request.url);
-    return missingHost.handler(request, response);
+    return host.handler(request, response);
   });
   try {
     await new Promise<void>(resolve => missingServer.listen(0, '127.0.0.1', resolve));
@@ -416,10 +430,11 @@ async function verifyMissingAccountSubmission() {
     }
     assert.deepEqual(paths, ['/actql/client/0.1/connect', '/actql/client/0.1/connect']);
   } finally {
+    accountAvailable = true;
     missingServer.closeAllConnections();
-    try {await new Promise<void>(resolve => missingServer.close(() => resolve()));}
-    finally {await missingHost.close();}
+    await new Promise<void>(resolve => missingServer.close(() => resolve()));
   }
+  assert.equal(computes, originalComputes, 'A Host without its current Account must not dispatch');
 }
 
 async function singleClientCase() {

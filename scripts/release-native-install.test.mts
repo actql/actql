@@ -13,6 +13,7 @@ import {writeInertSdkCandidate} from './fixtures/release-python-wheels.mjs';
 import {releaseConsumerDestination} from './release-public-install.mjs';
 import {runNativeInstallCommand} from './release-install-child.mjs';
 import {runNativeStandaloneInstall} from './test-native-standalone-install.mjs';
+import {finiteValuesOperatorAccount} from './test-native-local-source-result.mjs';
 
 test('Native fixed consumer selects only explicit shared clients without replacing either artifact input', () => {
   const original = nativeCliReleaseInstallSelection(['native', 'node']);
@@ -114,8 +115,12 @@ test('Native public consumer: SAME own child acknowledges an actual live closed 
 });
 
 type FixtureBindings = Record<string, Record<string, unknown>>;
-type Authorization = {accountConfiguration: string};
-const username = 'native-release-operator';
+type Authorization = NonNullable<
+  Parameters<typeof import('@actql/local-node/http-host')['openInstalledRemoteHttpHost']>[0]['authorization']
+>;
+type Account = ReturnType<typeof finiteValuesOperatorAccount>;
+const fixtureAccountBytes = (omitted?: Permission) =>
+  Buffer.from(JSON.stringify(finiteValuesOperatorAccount(omitted, true)));
 let releaseFixtureSequence = 0;
 
 async function runReleaseFixture(name: 'release-native-host' | 'release-native-host-authorization', ports: FixtureBindings) {
@@ -123,7 +128,7 @@ async function runReleaseFixture(name: 'release-native-host' | 'release-native-h
   entry.searchParams.set('test', String(++releaseFixtureSequence));
   const key = Symbol.for(entry.href);
   const globals = globalThis as typeof globalThis & {[key: symbol]: FixtureBindings};
-  const bindings: FixtureBindings = {'node:os': {userInfo: () => ({username})}, ...ports};
+  const bindings = ports;
   globals[key] = bindings;
   const hooks = registerHooks({resolve(specifier, context, next) {
     const port = context.parentURL === entry.href ? bindings[specifier] : undefined;
@@ -147,6 +152,14 @@ async function positiveAuthorization() {
   try {
     process.argv = [...originalArgv.slice(0, 2), 'unused-native-executable'];
     await assert.rejects(runReleaseFixture('release-native-host', {
+      'node:fs/promises': {
+        readFile: async (name: string) => {
+          assert(name.endsWith('/host-state/source/account.json'));
+          return fixtureAccountBytes();
+        },
+        mkdir: () => assert.fail('Host open must precede client preparation'),
+        writeFile: () => assert.fail('Host open must precede client preparation'),
+      },
       '@actql/node': {connect: () => assert.fail('Client must follow Host open')},
       '@actql/local-node/http-host': {openInstalledRemoteHttpHost: (options: {authorization: Authorization}) => {
         authorization = options.authorization;
@@ -162,18 +175,26 @@ async function positiveAuthorization() {
 
 test('Native public consumer: Remote operator grants only current-principal pure submission and separate Run/main reads', async () => {
   const authorization = await positiveAuthorization();
-  assert.deepEqual(JSON.parse(authorization.accountConfiguration), {
-    version: 'actql-execution-account-config/0.1', account_id: 'native-release-http',
-    entries: [{entry_id: 'compute-write', outcome: 'allow',
-      principal: {any_of: ['native-release-operator']}, connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: ['source-free-values']}, operation: {any_of: ['write']}, exclusions: []},
-    {entry_id: 'result-main-read', outcome: 'allow',
-      principal: {any_of: ['native-release-operator']}, connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: ['result/main']}, operation: {any_of: ['read']}, exclusions: []},
-    {entry_id: 'run-read', outcome: 'allow',
-      principal: {any_of: ['native-release-operator']}, connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: ['run']}, operation: {any_of: ['read']}, exclusions: []}],
-  });
+  assert.equal(authorization.principal, 'operator');
+  assert.equal(authorization.connection, 'cli');
+  assert.equal(authorization.realization, 'source-free-values');
+  assert.equal(authorization.currentAccount('foreign'), undefined);
+  const account: Account = JSON.parse(Buffer.from(authorization.currentAccount('operator')!).toString('utf8'));
+  assert.equal(account.version, 'actql-execution-account-config/0.1');
+  assert.equal(account.account_id, 'operator');
+  assert.deepEqual(account.entries.map(entry => [entry.entry_id, entry.resource.any_of, entry.operation.any_of]), [
+    ['cancel', ['run'], ['cancel']],
+    ['compute-write', ['source-free-values'], ['write']],
+    ['publish', ['run'], ['publish', 'submit']],
+    ['result-main-read', ['result/main'], ['read']],
+    ['run-read', ['run'], ['read']],
+  ]);
+  for (const entry of account.entries) {
+    assert.deepEqual(entry.principal, {any_of: ['operator']});
+    assert.deepEqual(entry.connection, {any_of: ['cli']});
+    assert.equal(entry.outcome, 'allow');
+    assert.deepEqual(entry.exclusions, []);
+  }
 });
 
 type Permission = 'run-read' | 'result-main-read';
@@ -196,8 +217,9 @@ const resultDenied = () => Object.assign(Error('ResultAccessDenied'), {code: 'Re
 function authorizationTrial({start, closeClient, read, selectResult, afterDeniedLookup,
   sleep = () => assert.fail('Unselected retry delay')}: TrialPorts = {}) {
   const permissions: {omitted: Permission; authorization: Authorization}[] = [], closed: string[] = [];
-  let receipts: TrialReceipt[] = [], omitted: Permission, beforeDispatch: () => void;
-  const ref = {runId: 'original-run'};
+  let receipts: TrialReceipt[] = [], omitted: Permission, observe: Authorization['observe'];
+  const ref = {namespaceId: 'local-example', authorityScopeCid: 'sha256:' + '1'.repeat(64),
+    runDefinitionCid: 'sha256:' + '2'.repeat(64)};
   const status = () => {
     if (omitted === 'run-read') throw Object.assign(Error('ClientConnectionDenied'), {code: 'ClientConnectionDenied'});
     return {status: 'succeeded'};
@@ -212,7 +234,14 @@ function authorizationTrial({start, closeClient, read, selectResult, afterDenied
   }};
   const run = () => runReleaseFixture('release-native-host-authorization', {
     'node:fs/promises': {
-      readFile: async () => Buffer.alloc(0),
+      readFile: async (name: string) => {
+        if (name.endsWith('/source/account.json')) {
+          const selected = name.endsWith('/run-read/source/account.json') ? 'run-read' : 'result-main-read';
+          assert(name.endsWith('/' + selected + '/source/account.json'));
+          return fixtureAccountBytes(selected);
+        }
+        return Buffer.alloc(0);
+      },
       writeFile: async (path: string, body: string) => {
         assert.equal(path, 'native-host-authorization.json');
         receipts = JSON.parse(body).receipts;
@@ -226,16 +255,20 @@ function authorizationTrial({start, closeClient, read, selectResult, afterDenied
       close(done: () => void) {closed.push('server'); done();},
     })},
     '@actql/local-node/http-host': {openInstalledRemoteHttpHost: async (options: {
-      directory: string; authorization: Authorization; beforeDispatch: () => void;
+      directory: string; authorization: Authorization;
     }) => {
       omitted = options.directory.endsWith('/run-read') ? 'run-read' : 'result-main-read';
-      beforeDispatch = options.beforeDispatch;
+      observe = options.authorization.observe;
       permissions.push({omitted, authorization: options.authorization});
       return {handler() {}, async close() {closed.push('host');}};
     }},
     '@actql/node': {connect: async () => ({
       newSubmission: () => ({original: true}),
-      async startSource() {start?.(omitted); beforeDispatch(); return execution;},
+      async startSource() {
+        start?.(omitted);
+        observe?.('physical_start_reserved', {ref}, {signal: new AbortController().signal});
+        return execution;
+      },
       async close() {closed.push('client'); closeClient?.();},
       async attach() {status(); return {ref};},
       async lookupSubmission() {
@@ -254,9 +287,10 @@ test('Native public consumer: installed denial controls remove only the selected
   await trial.run();
   assert.deepEqual(trial.permissions.map(value => value.omitted), ['run-read', 'result-main-read']);
   for (const {omitted, authorization} of trial.permissions) {
-    const expected: {entries: {entry_id: string}[]} = JSON.parse(positive.accountConfiguration);
+    const expected: Account = JSON.parse(Buffer.from(positive.currentAccount('operator')!).toString('utf8'));
     expected.entries = expected.entries.filter(entry => entry.entry_id !== omitted);
-    assert.deepEqual(JSON.parse(authorization.accountConfiguration), expected);
+    assert.equal(authorization.currentAccount('foreign'), undefined);
+    assert.deepEqual(JSON.parse(Buffer.from(authorization.currentAccount('operator')!).toString('utf8')), expected);
   }
   assert.deepEqual(trial.receipts().map(({computes, denials}) => ({computes, denials})), [
     {computes: 1, denials: ['wait', 'status', 'attach', 'lookup-submission']

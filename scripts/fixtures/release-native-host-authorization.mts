@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:https';
 import {readFile, writeFile} from 'node:fs/promises';
-import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {connect} from '@actql/node';
@@ -21,24 +20,6 @@ type Receipt = {
   pendingResultReads?: {attempt: number; code: string; rowsYielded?: number}[];
   resultReadAttempts?: number; ref?: RunReference; rows?: DynamicRow[];
 };
-
-function fixtureAuthorization(omitted: Permission) {
-  // Independently match the positive fixture's exact finite Account; never
-  // replace a missing Run read with a Result read or broaden either scope.
-  const permissions = [
-    ['compute-write', 'source-free-values', 'write'],
-    ['result-main-read', 'result/main', 'read'],
-    ['run-read', 'run', 'read'],
-  ];
-  return {accountConfiguration: JSON.stringify({
-    version: 'actql-execution-account-config/0.1', account_id: 'native-release-http',
-    entries: permissions.filter(([entryId]) => entryId !== omitted)
-      .map(([entryId, resource, operation]) => ({entry_id: entryId, outcome: 'allow',
-        principal: {any_of: [userInfo().username]},
-        connection: {any_of: ['actql-remote-host']},
-        resource: {any_of: [resource]}, operation: {any_of: [operation]}, exclusions: []})),
-  })};
-}
 
 async function readReadyResult(execution: Execution, receipt: Receipt) {
   const signal = AbortSignal.timeout(30_000);
@@ -79,11 +60,18 @@ async function exercise(omitted: Permission) {
     });
   };
   try {
+    const directory = join(root, 'authorization-host-state', omitted);
+    const account = await readFile(join(directory, 'source', 'account.json'));
     host = await openInstalledRemoteHttpHost({
-      directory: join(root, 'authorization-host-state', omitted),
-      authorization: fixtureAuthorization(omitted),
-      beforeDispatch: () => {receipt.computes++;},
-      authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined,
+      directory,
+      authorization: {
+        principal: 'operator', connection: 'cli', realization: 'source-free-values',
+        currentAccount: principal => principal === 'operator' ? account : undefined,
+        observe(event) {
+          if (event === 'physical_start_reserved') receipt.computes++;
+        },
+      },
+      authenticate: header => header === 'Bearer fixture-token' ? 'operator' : undefined,
     });
     server = createServer(tls, host.handler);
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));

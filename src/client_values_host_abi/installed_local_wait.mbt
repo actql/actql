@@ -74,7 +74,13 @@ pub fn client_installed_configured_https_wait(
       now,
       stopped,
       delay,
-    )
+    ).map_err(code => {
+      if code == "RunStateAccessDenied" {
+        "ClientConnectionDenied"
+      } else {
+        code
+      }
+    })
   })
 }
 
