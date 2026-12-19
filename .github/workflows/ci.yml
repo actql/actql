@@ -1256,11 +1256,13 @@ jobs:
         with:
           artifact-ids: ${{ needs.client-distribution-runtime.outputs.package-artifact-id }}
           path: ${{ runner.temp }}/actql-client-packages
+          merge-multiple: true
       - name: Download the source-backed distribution runtime
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           artifact-ids: ${{ needs.client-distribution-runtime.outputs.artifact-id }}
           path: ${{ runner.temp }}/actql-distribution-runtime
+          merge-multiple: true
       - name: Restore shared JS inputs for the Local Node package
         run: node scripts/ci-distribution-runtime.mjs restore "$RUNNER_TEMP/actql-distribution-runtime"
       - uses: ./.github/actions/stage-linux-local-runtime
@@ -1759,6 +1761,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.client-distribution-runtime.outputs.artifact-id }}
           path: ${{ runner.temp }}/actql-distribution-runtime
+          merge-multiple: true
       - name: Restore source-backed distribution runtime
         id: distribution-runtime
         env:
@@ -1990,6 +1993,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.client-distribution-runtime.outputs.artifact-id }}
           path: ${{ runner.temp }}/actql-distribution-runtime
+          merge-multiple: true
       - name: Restore source-backed distribution runtime
         id: distribution-runtime
         env:
@@ -2098,6 +2102,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.client-distribution-runtime.outputs.artifact-id }}
           path: ${{ runner.temp }}/actql-distribution-runtime
+          merge-multiple: true
       - name: Restore source-backed distribution runtime
         id: distribution-runtime
         env:
@@ -2349,6 +2354,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.client-distribution-runtime.outputs.artifact-id }}
           path: ${{ runner.temp }}/actql-distribution-runtime
+          merge-multiple: true
       - name: Restore source-backed distribution runtime
         id: distribution-runtime
         env:
