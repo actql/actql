@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {prepareNumericScaleConsumer, runNumericScalePhase} from '../../scripts/numeric-scale-installed-fixture.mjs';
+import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
 import {verifyNodeBenchmarkPackages} from '../../scripts/node-benchmark-evidence.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {verifyLocalSourceRuntime, assertSourceRuntimeReceiptCurrent} from '../../scripts/verify-local-source-runtime.mjs';
@@ -43,17 +44,20 @@ for (const {count, source} of [
   test(`ordinary ${source ? 'JSON Source ' : ''}numeric ${count} rows streams exact values across separate-process Saved with confirmed stop`, {
     skip: count >= 100000 ? 'Known limit: fixed journal codec extents on the unified Local path; tracked for the shared operation layer' : false}, async () => {
     startedCases++;
-    const directory = await mkdtemp(join(tmpdir(), 'actql-numeric-scale-test-'));
+    const scratch = await mkdtemp(join(tmpdir(), 'actql-numeric-scale-test-'));
+    const directory = join(scratch, 'installation');
     let completed = false;
     try {
-      const referencePath = join(directory, 'original-run-reference.json');
+      await adoptNativeLocalForTest({directory,
+        runtime: join(prepared.consumer, 'node_modules/@actql/local-node/_build/local-runtime')});
+      const referencePath = join(scratch, 'original-run-reference.json');
       runNumericScalePhase(prepared, source ? 'produce-source' : 'produce', directory, referencePath, count);
       runNumericScalePhase(prepared, 'restore', directory, referencePath, count);
       completed = true;
       completedCases++;
     } finally {
       assertSourceRuntimeReceiptCurrent(coherence);
-      if (completed) await rm(directory, {recursive: true, force: true});
+      if (completed) await rm(scratch, {recursive: true, force: true});
     }
   });
 }
