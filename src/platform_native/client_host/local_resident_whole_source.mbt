@@ -211,8 +211,6 @@ pub fn[I] NativeLocalFileRun::prepare_resident_request(
           installed_duckdb_planning: None,
         }),
         contracts,
-        settings.values_body,
-        settings.fragment_contract_body,
         settings.query_contract_body,
         settings.evidence_contract_body,
       ).map_err(issue => QueryPlan(issue.0, issue.1))

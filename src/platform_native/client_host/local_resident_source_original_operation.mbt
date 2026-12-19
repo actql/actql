@@ -441,8 +441,6 @@ pub fn[I] prepare_native_local_resident_capture_module(
   request : @host.ClientRequestIdentity,
   sources : Array[NativeLocalResidentSourceDeclaration],
   contracts : @local.ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String,
   query_body : String,
   evidence_body : String,
 ) -> Result[
@@ -458,6 +456,13 @@ pub fn[I] prepare_native_local_resident_capture_module(
     input,
     contracts,
     _ => {
+      let (values, fragment, ordered) = @local.installed_sequence_bodies(
+        contracts,
+      )
+      guard fragment is Some(fragment_body) else {
+        selection.val = Some(Contracts)
+        return Err(@local.Unsupported)
+      }
       let occurrences = match
         @resident.prepare_resident_source_occurrences(
           prepared,
@@ -465,7 +470,7 @@ pub fn[I] prepare_native_local_resident_capture_module(
           source => (source.source_ref, source.source_contract_cid),
           _ => fragment_body,
           contracts,
-          values_body,
+          values,
         ) {
         Ok(value) => value
         Err(Source(ForeignInput)) => {
@@ -535,9 +540,9 @@ pub fn[I] prepare_native_local_resident_capture_module(
         Array::make(occurrences.length(), 0L),
         execution_bytes,
         contracts,
-        values_body,
-        Some(fragment_body),
-        None,
+        values,
+        fragment,
+        ordered,
         retained_output=false,
         provider_factory=local_request_provider_factory,
         runtime_admission=true,
