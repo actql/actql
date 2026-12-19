@@ -189,20 +189,24 @@ test "managed File snapshot keeps quoted paths when current mutates same acquisi
   let original = relation_snapshot_fixture_source()
   let inputs = [original]
   let snapshot = snapshot_managed_relation_file_sources(inputs)
+  guard (original.physical, snapshot[0].physical)
+    is (FileRow(_, selection, _), FileRow(_, quoted, _)) else {
+    fail("snapshot retained File selection")
+  }
   let current_calls = Ref(0)
   let current = fn() {
     current_calls.val += 1
-    original.selection.items_path.push("unquoted-child")
-    original.selection.key_path.unwrap().push("unquoted-key")
+    selection.items_path.push("unquoted-child")
+    selection.key_path.unwrap().push("unquoted-key")
     true
   }
   assert_true(current())
   assert_eq(current_calls.val, 1)
   assert_true(physical_equal(snapshot[0].acquisition, inputs[0].acquisition))
-  assert_eq(snapshot[0].selection.items_path, ["items"])
-  assert_eq(snapshot[0].selection.key_path, Some(["id"]))
-  assert_eq(inputs[0].selection.items_path, ["items", "unquoted-child"])
-  assert_eq(inputs[0].selection.key_path, Some(["id", "unquoted-key"]))
+  assert_eq(quoted.items_path, ["items"])
+  assert_eq(quoted.key_path, Some(["id"]))
+  assert_eq(selection.items_path, ["items", "unquoted-child"])
+  assert_eq(selection.key_path, Some(["id", "unquoted-key"]))
 }
 
 ///|

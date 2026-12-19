@@ -102,8 +102,14 @@ fn preparation_read_refusal_without_pair() -> (@sqlite.Library, @crypto.Library)
   )
   assert_true(
     capture.lookup_cancellation_in_original_read(
-      "principal", "connection", "scope", cancel_request, "namespace", "cancel",
+      "principal",
+      "connection",
+      "scope",
+      cancel_request,
+      "namespace",
+      "cancel",
       0,
+      None,
     )
     is Err(OriginalResourceScopePending),
   )
@@ -123,6 +129,7 @@ fn preparation_read_refusal_without_pair() -> (@sqlite.Library, @crypto.Library)
           Ok(false)
         },
       },
+      None,
     )
     is Err(OriginalResourceScopePending),
   )
