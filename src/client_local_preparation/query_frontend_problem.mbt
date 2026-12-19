@@ -28,47 +28,8 @@ fn query_frontend_issue_kind(issue : @frontend.Issue) -> String {
         | UnsupportedGraph
         | Expression({ issue: UnsupportedFunction | UnsupportedCast, .. }) =>
           "source_implementation_limit"
-        // The same checked selector cause survives Local or published-Catalog
-        // preparation; the wrapper does not change its support category.
-        // Malformed Graph bodies and incomplete bindings retain rejection.
-        BindingPreparation(
-          LocalProgram(
-            Pipeline(
-              _,
-              { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. },
-            ),
-          ),
-        )
-        | BindingPreparationSource(
-          LocalProgram(
-            Pipeline(
-              _,
-              { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. },
-            ),
-          ),
-          _,
-        )
-        | BindingPreparation(
-          SourceProgram(
-            Program(
-              Pipeline(
-                _,
-                { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. },
-              ),
-            ),
-          ),
-        )
-        | BindingPreparationSource(
-          SourceProgram(
-            Program(
-              Pipeline(
-                _,
-                { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. },
-              ),
-            ),
-          ),
-          _,
-        ) => "source_implementation_limit"
+        BindingPreparation(issue) | BindingPreparationSource(issue, _) =>
+          query_binding_refusal_kind(issue)
         // Only the original frontend's typed construction/admission
         // budget is an analysis limit. Opaque Source/array limits above
         // retain their existing protected fallback.
@@ -86,47 +47,6 @@ fn query_frontend_issue_kind(issue : @frontend.Issue) -> String {
           | RetentionLimit(_, ..)
           | Decode({ kind: BudgetExceeded, .. }),
         ) => "source_analysis_limit"
-        // Closed strategy values are authored DATA, not case-folded field
-        // names. Preserve the Common owner's exact invalid-input cause.
-        BindingPreparation(
-          LocalProgram(
-            Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. }),
-          ),
-        )
-        | BindingPreparationSource(
-          LocalProgram(
-            Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. }),
-          ),
-          _,
-        )
-        | BindingPreparation(
-          SourceProgram(
-            Program(
-              Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. }),
-            ),
-          ),
-        )
-        | BindingPreparationSource(
-          SourceProgram(
-            Program(
-              Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. }),
-            ),
-          ),
-          _,
-        ) => "source_invalid_input"
-        // The published-Catalog wrapper retains this exact authored
-        // missing Event field from the common pipeline owner.
-        BindingPreparation(
-          SourceProgram(
-            Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. })),
-          ),
-        )
-        | BindingPreparationSource(
-          SourceProgram(
-            Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. })),
-          ),
-          _,
-        ) => "source_invalid_input"
         // These typed facts come from the existing lowerer. The public
         // submission projection must still establish audience disclosure.
         InvalidQuery
@@ -166,6 +86,29 @@ fn query_frontend_issue_kind(issue : @frontend.Issue) -> String {
       }
     QuerySyntax({ issue: Limit(_), .. }) => "source_analysis_limit"
     _ => "source_invalid_input"
+  }
+}
+
+///|
+fn query_binding_refusal_kind(issue : @query.BindingPreparationIssue) -> String {
+  // The published Catalog adds this authored Event failure as it lowers.
+  if issue
+    is SourceProgram(
+      Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. })),
+    ) {
+    return "source_invalid_input"
+  }
+  let typed = match issue {
+    LocalProgram(Pipeline(_, typed))
+    | SourceProgram(Program(Pipeline(_, typed))) => typed
+    _ => return "source_rejected"
+  }
+  match typed.kind {
+    GraphMatch(Structure(UnsupportedGraphOperation)) =>
+      "source_implementation_limit"
+    Graph(InvalidPropertyStrategy(_) | DuplicateConstructionField(_)) =>
+      "source_invalid_input"
+    _ => "source_rejected"
   }
 }
 
