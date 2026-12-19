@@ -1753,10 +1753,32 @@ test('REST demand controls have one prepared public package owner without narrow
   const observed = shell.run(owner.run!);
   assert.equal(observed.status, 0, observed.stderr);
   assert.equal(observed.calls.flatMap(call => call.argv).filter(arg => arg === file).length, 1);
+  const producer = jobs['client-distribution-runtime'];
+  const build = producer.steps.find(step => step.id === 'build');
+  assert(build?.run);
+  const produced = shell.run(build.run);
+  assert.equal(produced.status, 0, produced.stderr);
+  assert(produced.calls.some(call => call.argv[0] === 'scripts/ci-distribution-runtime.mjs' &&
+    call.argv[1] === 'prepare'));
+  assert.deepEqual(producer.needs, ['select-targets']);
+  for (const consumer of ['client-distribution', 'client-distribution-callers', 'client-distribution-mutations']) {
+    const job = jobs[consumer];
+    assert(job.needs.includes('client-distribution-runtime'));
+    const download = job.steps.findIndex(step => step.with?.['artifact-ids'] ===
+      '${{ needs.client-distribution-runtime.outputs.artifact-id }}');
+    const restore = job.steps.findIndex(step => step.id === 'distribution-runtime');
+    const adapters = job.steps.findIndex(step => stepCalls(step, 'scripts/build-local-node-adapters.mjs'));
+    assert(download >= 0 && download < restore && restore < adapters, consumer);
+    const restored = shell.run(job.steps[restore].run!, {env: {GITHUB_ENV: join(shell.root, 'environment')}});
+    assert.equal(restored.status, 0, restored.stderr);
+    assert(restored.calls.some(call => call.argv[0] === 'scripts/ci-distribution-runtime.mjs' &&
+      call.argv[1] === 'restore'));
+    assert(!job.steps.some(step => stepCalls(step, 'scripts/build-runtime-packages.mjs')), consumer);
+  }
+  const adapters = steps.findIndex(step => stepCalls(step, 'scripts/build-local-node-adapters.mjs'));
+  assert(adapters >= 0 && adapters < steps.indexOf(owner));
   for (const prepare of ['scripts/build-runtime-packages.mjs', 'scripts/build-local-node-adapters.mjs']) {
-    const prepared = steps.findIndex(step => stepCalls(step, prepare));
     const localPrepared = local.calls.findIndex(call => call.argv.includes(prepare));
-    assert(prepared >= 0 && prepared < steps.indexOf(owner));
     assert(localPrepared >= 0 && localPrepared < local.calls.indexOf(localOwners[0]));
   }
   for (const options of [{draft: false}, {draft: false, focusedTests: {}, focusedChanges: {}},

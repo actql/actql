@@ -1160,6 +1160,32 @@ jobs:
           adapters/connectors/snowflake/test/snowflake-public-client.integration.test.mjs
           adapters/connectors/snowflake/test/snowflake-sql-read.test.mjs
           adapters/connectors/snowflake/test/snowflake-thrown-value.test.mjs
+  # Compile the source-backed JS inputs while the Native producer is running.
+  client-distribution-runtime:
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
+    needs: [select-targets]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      artifact-id: ${{ steps.runtime.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          python: 'true'
+      - name: Build the source-backed distribution runtime
+        id: build
+        run: node scripts/ci-distribution-runtime.mjs prepare "$RUNNER_TEMP/actql-distribution-runtime"
+      - name: Retain the source-backed distribution runtime
+        id: runtime
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: actql-distribution-runtime-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/actql-distribution-runtime/
+          if-no-files-found: error
+          retention-days: 7
   # Share only clean-checkout tarballs and their source/digest manifest.
   # Consumers retain fresh installs and private target/native build outputs.
   client-packages:
@@ -1627,7 +1653,7 @@ jobs:
         run: node scripts/ci-supported-node.mjs '${{ matrix.profile }}' '${{ matrix.node }}' "$RUNNER_TEMP"
   client-distribution:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
-    needs: [select-targets, client-packages, native-cli-linux-local]
+    needs: [select-targets, client-packages, native-cli-linux-local, client-distribution-runtime]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -1660,18 +1686,21 @@ jobs:
         run: npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
       # Separate existing commands so ci-evidence/ci-timing can measure each
       # preparation stage. The final default-success step remains the barrier.
-      - name: Build source-backed distribution runtime
+      - name: Download the source-backed distribution runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.client-distribution-runtime.outputs.artifact-id }}
+          path: ${{ runner.temp }}/actql-distribution-runtime
+      - name: Restore source-backed distribution runtime
         id: distribution-runtime
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/build-runtime-packages.mjs local-node run-host-core sdk
+        run: node scripts/ci-distribution-runtime.mjs restore "$RUNNER_TEMP/actql-distribution-runtime"
       - name: Build source-backed distribution adapters
         id: distribution-adapters
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: |
-          node scripts/build-local-node-adapters.mjs
-          node scripts/stage-node-runtime.mjs --local-package
+        run: node scripts/build-local-node-adapters.mjs
       - name: Check publication wire freshness
         id: distribution-publication-wire-check
         env:
@@ -1725,7 +1754,7 @@ jobs:
         run: npm run check:otel-node
   client-distribution-callers:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
-    needs: [select-targets, client-packages, native-cli-linux-local]
+    needs: [select-targets, client-packages, native-cli-linux-local, client-distribution-runtime]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -1756,20 +1785,23 @@ jobs:
         run: npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
       # Separate existing commands so ci-evidence/ci-timing can measure each
       # preparation stage. The final default-success step remains the barrier.
-      - name: Build source-backed distribution runtime
+      - name: Download the source-backed distribution runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.client-distribution-runtime.outputs.artifact-id }}
+          path: ${{ runner.temp }}/actql-distribution-runtime
+      - name: Restore source-backed distribution runtime
         id: distribution-runtime
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: |
           printf 'ACTQL_TEST_NATIVE_LOCAL_CLI=%s\n' "$RUNNER_TEMP/client-native-local/actql-native-client" >> "$GITHUB_ENV"
-          node scripts/build-runtime-packages.mjs local-node run-host-core sdk
+          node scripts/ci-distribution-runtime.mjs restore "$RUNNER_TEMP/actql-distribution-runtime"
       - name: Build source-backed distribution adapters
         id: distribution-adapters
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: |
-          node scripts/build-local-node-adapters.mjs
-          node scripts/stage-node-runtime.mjs --local-package
+        run: node scripts/build-local-node-adapters.mjs
       - name: Check publication wire freshness
         id: distribution-publication-wire-check
         env:
@@ -1974,7 +2006,7 @@ jobs:
   # Mutation checks run on schedule and manual dispatch only.
   client-distribution-mutations:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && github.event_name != 'pull_request' && needs.select-targets.outputs.profile == 'full' }}
-    needs: [select-targets, client-packages]
+    needs: [select-targets, client-packages, client-distribution-runtime]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -2004,18 +2036,21 @@ jobs:
         run: npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
       # Separate existing commands so ci-evidence/ci-timing can measure each
       # preparation stage. The final default-success step remains the barrier.
-      - name: Build source-backed distribution runtime
+      - name: Download the source-backed distribution runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.client-distribution-runtime.outputs.artifact-id }}
+          path: ${{ runner.temp }}/actql-distribution-runtime
+      - name: Restore source-backed distribution runtime
         id: distribution-runtime
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/build-runtime-packages.mjs local-node run-host-core sdk
+        run: node scripts/ci-distribution-runtime.mjs restore "$RUNNER_TEMP/actql-distribution-runtime"
       - name: Build source-backed distribution adapters
         id: distribution-adapters
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: |
-          node scripts/build-local-node-adapters.mjs
-          node scripts/stage-node-runtime.mjs --local-package
+        run: node scripts/build-local-node-adapters.mjs
       - name: Check publication wire freshness
         id: distribution-publication-wire-check
         env:
