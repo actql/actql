@@ -642,10 +642,7 @@ fn native_mock_readme_request_payload(
                 other => raise other
               }
               let source_inputs = if effect_source_inputs {
-                let direct = @run_host.select_client_effect_direct_acquisition_occurrences(
-                  prepared, 1000000,
-                ).unwrap()
-                original.prepare_effect_sources(prepared, direct)
+                local_project_effect_sources(prepared, Some(original))
               } else {
                 []
               }
@@ -2297,9 +2294,6 @@ fn native_shared_file_effect_observes_and_previews(
     is EffectComputation(prepared) else {
     fail("expected the original Effect preparation")
   }
-  let direct = @run_host.select_client_effect_direct_acquisition_occurrences(
-    prepared, 1000000,
-  ).unwrap()
   let submitted_input_cid = @run_host.client_submitted_intent_cid(intent)
   assert_false(
     @local_host.native_client_submitted_preparation_lowered_effect_query(
@@ -2322,7 +2316,7 @@ fn native_shared_file_effect_observes_and_previews(
     "2026-10-10T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
     request=Some(request),
-    source_inputs=project.prepare_effect_sources(prepared, direct),
+    source_inputs=local_project_effect_sources(prepared, Some(project)),
   )
   assert_true(original.model_compiled is None)
   let assets = @run_host.client_local_product_assets()
@@ -3197,7 +3191,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     "parameterized-query-request",
     "2026-10-10T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
-    source_inputs=project.prepare_effect_sources(prepared, direct),
+    source_inputs=local_project_effect_sources(prepared, Some(project)),
   )
   assert_true(
     @local_values.select_installed_effect_source_input(
@@ -4192,7 +4186,7 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
   let direct = @run_host.select_client_effect_direct_acquisition_occurrences(
     prepared, 1000000,
   ).unwrap()
-  let sources = project.prepare_effect_sources(prepared, direct)
+  let sources = local_project_effect_sources(prepared, Some(project))
   assert_eq(models.length(), 1)
   assert_eq(sources.length(), 2)
   let selected : Array[(String, String)] = []

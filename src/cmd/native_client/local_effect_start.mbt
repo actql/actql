@@ -279,8 +279,6 @@ fn local_effect_prepare_start_with_clocks(
     selected.capture_mock_effect_sources(
       reference,
       binding,
-      run.retention,
-      original.bound,
       now,
       epoch_now(),
       run,

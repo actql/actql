@@ -17,18 +17,25 @@ pub(all) struct LocalProjectMockEffectSourceInput {
 ///|
 /// Bind the checked acquisition occurrences to their adopted file readers.
 pub fn prepare_native_local_file_effect_sources(
-  declarations : Array[LocalProjectMockSourceDeclaration],
-  listings : Array[LocalProjectMockFileSource]?,
   prepared : @host.PreparedClientEffectComputation,
-  occurrences : @host.ClientDirectAcquisitionOccurrences,
+  installed : (
+    Array[LocalProjectMockSourceDeclaration],
+    Array[LocalProjectMockFileSource]?,
+  )?,
 ) -> Array[LocalProjectMockEffectSourceInput]? {
-  guard @host.client_direct_acquisition_occurrences_match_effect_program(
-    occurrences, prepared,
-  ) else {
+  guard @host.select_client_effect_direct_acquisition_occurrences(
+      prepared, 1000000,
+    )
+    is Ok(occurrences) else {
     return None
   }
+  let count = @host.client_direct_acquisition_occurrence_count(occurrences)
+  if count == 0 {
+    return Some([])
+  }
+  guard installed is Some((declarations, listings)) else { return None }
   let selected = []
-  for index in 0..<@host.client_direct_acquisition_occurrence_count(occurrences) {
+  for index in 0..<count {
     guard @host.client_direct_acquisition_occurrence_at(occurrences, index)
       is Some(coordinates) &&
       @host.client_direct_acquisition_occurrence_subject(occurrences, index)
