@@ -1254,12 +1254,12 @@ pub fn client_installed_configured_https_submit(
   yield_turn : () -> @js_async.Promise[Bool],
   site : NodeConfiguredHttpsSite,
   request_body : ConfiguredHttpsRequestBody,
-) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]] {
+) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
     guard original.configured_https_scope is Some(_) &&
       original.https_body is Some(owner) &&
       physical_equal(owner, request_body) else {
-      return Err(Adoption(Closed))
+      return Err(("ClientHostFailure", Adoption(Closed)))
     }
     let lease = request_body.work.connection
     defer (if request_body.transferred {
@@ -1277,7 +1277,18 @@ pub fn client_installed_configured_https_submit(
       { read, compute, site: site.physical_ports(), },
       () => await_installed_local_turn(yield_turn),
       request_body=Some(request_body),
-    )
+    ).map_err(issue => {
+      let code = match issue {
+        Submission(
+          SourceWork(
+            AuthorizationDenied
+            | OriginalOperation(AuthorizationDenied),
+          ),
+        ) => "ACTQL_E_ACCOUNT_DENIED"
+        _ => "ClientHostFailure"
+      }
+      (code, issue)
+    })
   })
 }
 

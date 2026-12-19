@@ -15,7 +15,7 @@ type Read = (limits: string) => ReturnType<typeof bindCooperativeDuckDBRead>;
 type Compute = (limits: string) => ReturnType<typeof bindCooperativeDuckDBCompute>;
 type ConsumeBytes = (bytes: Uint8Array) => Promise<boolean>;
 type FinishBytes = () => Promise<boolean>;
-type ReadIssue = Readonly<{_0: string; _1: unknown}>;
+type OperationIssue = Readonly<{_0: string; _1: unknown}>;
 
 type ConfiguredHttpsAbi = Readonly<{
   clientOpenInstalledConfiguredHttps(root: string, artifact: string, state: string,
@@ -38,7 +38,7 @@ type ConfiguredHttpsAbi = Readonly<{
     account: CurrentAccount, wire: string, now: number, read: Read, compute: Compute,
     yieldTurn: () => Promise<boolean>,
     site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined,
-    body: unknown): Promise<Reply<string>>;
+    body: unknown): Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsLookupSubmission(original: unknown, principal: string, realization: string,
     account: CurrentAccount, wire: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsCancellation(original: unknown, principal: string, account: CurrentAccount,
@@ -58,7 +58,7 @@ type ConfiguredHttpsAbi = Readonly<{
     wire: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsRead(original: unknown, principal: string, account: CurrentAccount,
     wire: string, write: ConsumeBytes, finish: FinishBytes, now: () => number,
-    signal: AbortSignal): Promise<Reply<void, ReadIssue>>;
+    signal: AbortSignal): Promise<Reply<void, OperationIssue>>;
   clientCloseInstalledLocalRuntime(original: unknown): Promise<Reply<void>>;
 }>;
 type HttpInputs = Parameters<typeof createClientHttpHandler>[0];
@@ -179,10 +179,12 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       async submitIntent(request: Request) {
         const {principalId, signal} = request;
         const {read, compute} = duckdb(signal);
-        return JSON.parse(reply(await abi.clientInstalledConfiguredHttpsSubmit(original, principalId, realization,
+        const result = await abi.clientInstalledConfiguredHttpsSubmit(original, principalId, realization,
           observedAccount(principalId), requestWire(request), now(), read, compute,
           () => sleep(0, true, {signal}).catch(() => false), hasSite ? site.request(signal) : undefined,
-          request[configuredRequestBody]), 'ClientHostFailure'));
+          request[configuredRequestBody]);
+        if (result.$tag === 0) throw failure(result._0._0, result._0._1);
+        return JSON.parse(result._0);
       },
       lookupSubmission(request) {
         const {principalId} = request;
