@@ -19,14 +19,12 @@ struct NativeLocalResidentSourceEntry {
 struct NativeLocalCooperativeResidentSourceInstallation {
   original : NativeLocalRuntimeSourceOriginal
   source : @resident.ResidentSourceConfiguration
-  planning : @local.InstalledDuckDBPlanning?
 }
 
 ///|
 pub fn bind_cooperative_resident_source_installation(
   original : NativeLocalRuntimeSourceOriginal,
   source : @resident.ResidentSourceConfiguration,
-  planning? : @local.InstalledDuckDBPlanning,
 ) -> Result[
   NativeLocalCooperativeResidentSourceInstallation,
   NativeClientSourceWorkIssue,
@@ -36,7 +34,7 @@ pub fn bind_cooperative_resident_source_installation(
     original.source_contract_cid == source.source_contract_cid else {
     return Err(Configuration)
   }
-  Ok({ original, source, planning, })
+  Ok({ original, source, })
 }
 
 ///|
@@ -44,23 +42,6 @@ pub fn NativeLocalCooperativeResidentSourceInstallation::original(
   self : NativeLocalCooperativeResidentSourceInstallation,
 ) -> NativeLocalRuntimeSourceOriginal {
   self.original
-}
-
-///|
-pub fn NativeLocalCooperativeResidentSourceInstallation::capture_declaration(
-  self : NativeLocalCooperativeResidentSourceInstallation,
-) -> NativeLocalResidentSourceDeclaration {
-  {
-    source_ref: self.source.source_ref,
-    source_contract_cid: self.source.source_contract_cid,
-    database_schema: self.source.database_schema,
-    table: self.source.table,
-    memory_bytes: self.source.memory_bytes,
-    ledger: self.source.ledger,
-    installed_duckdb_planning: self.planning.map(policy => {
-      (self.source.database_path, policy)
-    }),
-  }
 }
 
 ///|

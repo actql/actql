@@ -26,6 +26,13 @@ pub(all) struct CooperativePhysicalBounds {
 }
 
 ///|
+/// Meter the physical read against the original caller's reservation.
+pub(all) struct CooperativeSourceAccounting {
+  start : () -> Bool
+  charge : (Int64) -> Bool
+}
+
+///|
 /// After resolving the installed path, the physical driver checks the
 /// supplied current authority immediately before opening the database.
 pub type CooperativeSourceRead = async (
@@ -35,6 +42,7 @@ pub type CooperativeSourceRead = async (
   CooperativePhysicalBounds,
   async (CooperativeSourceCommand) -> Bool noraise,
   () -> Bool,
+  CooperativeSourceAccounting,
 ) -> CooperativeSourceSettlement noraise
 
 ///|

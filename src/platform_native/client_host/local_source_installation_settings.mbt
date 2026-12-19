@@ -475,6 +475,29 @@ pub(all) struct NativeLocalResidentSourceSettingsOriginal {
 }
 
 ///|
+fn NativeLocalResidentSourceSettingsOriginal::with_compute_contracts(
+  self : Self,
+  product : @local.ClientInstalledSequenceContracts,
+) -> Self {
+  let original = self.settings
+  let contracts = @local.installed_source_compute_contracts(
+    original.installed_contracts,
+    product,
+  )
+  let (values, fragment, _) = @local.installed_sequence_bodies(contracts)
+  guard fragment is Some(fragment) else { return self }
+  {
+    ..self,
+    settings: {
+      ..original,
+      installed_contracts: contracts,
+      values_body: values,
+      fragment_contract_body: fragment,
+    },
+  }
+}
+
+///|
 /// The adopted Source holds its original provider wire and the selected Site
 /// name. These originals cannot open a file or issue a Site grant.
 pub struct NativeLocalHttpsSiteSourceOriginal {
@@ -959,7 +982,6 @@ pub fn NativeLocalResidentSourceSettingsOriginal::cooperative_bindings(
   self : Self,
   root : String,
   read : @resident.ResidentCooperativeSourceRead,
-  planning? : @local.InstalledDuckDBPlanning,
 ) -> Result[
   (
     @resident.ResidentSourceComputeConfiguration,
@@ -980,7 +1002,6 @@ pub fn NativeLocalResidentSourceSettingsOriginal::cooperative_bindings(
           source_contract_cid: source_settings.source_contract_cid,
         },
         source,
-        planning?,
       ) {
       Ok(binding) => bindings.push(binding)
       Err(issue) => return Err(issue)

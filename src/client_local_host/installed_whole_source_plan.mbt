@@ -484,6 +484,16 @@ pub fn installed_whole_source_acquisition(
 }
 
 ///|
+pub fn installed_whole_source_capacity_bytes(
+  value : ClientInstalledWholeSourceCapacity,
+) -> (Int64, Int64) {
+  (
+    @execution.execution_capacity_retained_bytes(value.complete),
+    @execution.execution_capacity_execution_bytes(value.complete),
+  )
+}
+
+///|
 /// Read immutable correspondence without callbacks or a new resource claim.
 pub fn check_installed_whole_source_capacity(
   value : ClientInstalledWholeSourceCapacity,
@@ -796,6 +806,7 @@ pub fn begin_installed_managed_catalog_whole_source_read(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   source : ClientInstalledWholeSourceCapacity,
+  occurrence~ : Int32 = 0,
 ) -> Result[
   (
     ClientInstalledSourceRead,
@@ -811,7 +822,7 @@ pub fn begin_installed_managed_catalog_whole_source_read(
     request,
     None,
     Some(source),
-    0,
+    occurrence,
   )
 }
 

@@ -104,3 +104,67 @@ pub fn NativeSourceOperations::open_strategy_run(
     retained_profile?,
   )
 }
+
+///|
+/// Lend the same read-only database, statement decoder and transaction to a
+/// Common Source owner that supplies the statement and accepts its frames.
+pub fn NativeSourceOperations::cooperative_read(
+  self : Self,
+) -> @duckdb_host.CooperativeSourceRead {
+  async fn(path, memory, limits, bounds, read, current, accounting) noraise {
+    let closed : @duckdb_host.CooperativeSourceSettlement = {
+      completed: false,
+      closed: () => true,
+    }
+    guard prepare_read_only_source_binding(("", ""), path, memory)
+      is Ok(binding) &&
+      current() &&
+      (accounting.start)() else {
+      return closed
+    }
+    guard open_source_database(binding, self.library) is Ok(database) else {
+      return closed
+    }
+    defer database.close()
+    guard database.begin_transaction() is Ok(_) else { return closed }
+    let completed = read((statement, receive_fields, receive_rows) => {
+      guard statement.max_rows <= bounds.result.max_rows &&
+        statement.parameters.length() <= bounds.max_parameters &&
+        @scalar.admit_utf8_length(statement.sql, bounds.max_sql_bytes) is Ok(_) else {
+        return false
+      }
+      let charge = (text : String) => {
+        @scalar.admit_utf8_length(text, limits.max_bytes) is Ok(bytes) &&
+        (accounting.charge)(bytes.to_int64())
+      }
+      stream_native_source_statement(
+        database,
+        statement,
+        limits,
+        fields => {
+          if charge(fields) && receive_fields(fields) {
+            Ok(())
+          } else {
+            Err(())
+          }
+        },
+        (rows, columns) => {
+          if charge(columns) && receive_rows(rows, columns) {
+            Ok(())
+          } else {
+            Err(())
+          }
+        },
+        _ => (),
+        _ => (),
+      )
+      is Ok(_)
+    })
+    let result = settle_native_source_read(
+      database,
+      () => if completed { Ok(()) } else { Err(()) },
+      _ => (),
+    )
+    { ..closed, completed: result is Ok(_), }
+  }
+}

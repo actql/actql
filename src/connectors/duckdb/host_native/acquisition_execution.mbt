@@ -105,33 +105,53 @@ fn execute_native_source_receipt(
   statement : @duckdb_host.NativeSourceStatement,
   receiver : SourceReceiver,
 ) -> Result[Unit, SourceReceiptIssue] {
-  let (query, fields) = match
-    prepare_native_query(database, statement, receiver.transport) {
-    Ok(value) => value
-    Err(issue) => return Err(NativeRead(issue))
-  }
-  let delivered = (fn() {
-    match receiver.begin(fields) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-    while true {
-      match query.next() {
-        Ok(Some(chunk)) =>
-          match receiver.accept(chunk.row_count, chunk.columns_json) {
-            Ok(_) => ()
-            Err(issue) => return Err(issue)
-          }
-        Ok(None) => break
-        Err(_) if receiver.kind is Metadata && receiver.metadata_consumed =>
-          return Err(NativeRead(MetadataShape))
-        Err(issue) => return Err(NativeRead(Runtime(issue)))
+  stream_native_source_statement(
+    database,
+    statement,
+    receiver.transport,
+    text => receiver.begin(text),
+    (rows, text) => receiver.accept(rows, text),
+    issue => NativeRead(issue),
+    issue => {
+      if receiver.kind is Metadata && receiver.metadata_consumed {
+        NativeRead(MetadataShape)
+      } else {
+        NativeRead(Runtime(issue))
       }
+    },
+  ).bind(_ => receiver.finish())
+}
+
+///|
+fn[E] stream_native_source_statement(
+  database : @native_duckdb.Database,
+  statement : @duckdb_host.NativeSourceStatement,
+  limits : @duckdb.TransportColumnLimits,
+  fields : (String) -> Result[Unit, E],
+  receive : (Int32, String) -> Result[Unit, E],
+  prepare_error : (NativeAcquisitionExecutionIssue) -> E,
+  read_error : (@native_duckdb.NativeDuckDBIssue) -> E,
+) -> Result[Unit, E] {
+  let (query, header) = match
+    prepare_native_query(database, statement, limits) {
+    Ok(value) => value
+    Err(issue) => return Err(prepare_error(issue))
+  }
+  defer query.close() |> ignore
+  if fields(header) is Err(issue) {
+    return Err(issue)
+  }
+  while true {
+    match query.next() {
+      Ok(Some(chunk)) =>
+        if receive(chunk.row_count, chunk.columns_json) is Err(issue) {
+          return Err(issue)
+        }
+      Ok(None) => break
+      Err(issue) => return Err(read_error(issue))
     }
-    Ok(())
-  })()
-  query.close() |> ignore
-  delivered.bind(_ => receiver.finish())
+  }
+  Ok(())
 }
 
 ///|

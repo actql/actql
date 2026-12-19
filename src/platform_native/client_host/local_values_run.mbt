@@ -488,6 +488,7 @@ pub(all) struct NativeLocalResidentWorkInputs[Failure] {
 ///|
 pub(all) struct NativeLocalFileWorkInputs[Failure] {
   stop : (() -> Unit)?
+  yield_turn : async () -> Bool noraise
   prepare : (NativeLocalValuesRunDefinition, NativeLocalPublisherBinding) -> Result[
     (NativeClientRelationFileWorkEntry, Array[String]),
     Failure,
@@ -536,6 +537,7 @@ pub fn select_native_local_source_inputs(
   resident : NativeLocalResidentSourceSettingsOriginal?,
   file : NativeLocalDeclaredFileSources?,
   normalization : @host.ClientLocalNormalization?,
+  compute_contracts : @local.ClientInstalledSequenceContracts,
   model_program~ : @host.PreparedClientProgram? = None,
   site~ : Bool = false,
 ) -> NativeLocalInstalledPureInputs? {
@@ -558,7 +560,7 @@ pub fn select_native_local_source_inputs(
   if resident is Some(original) &&
     model_program is None &&
     @resident.resident_source_compute_shape_supported(prepared) {
-    return Some(Resident(original))
+    return Some(Resident(original.with_compute_contracts(compute_contracts)))
   }
   None
 }
@@ -586,6 +588,7 @@ pub fn NativeLocalFileRun::select_installed_run_inputs(
         resident,
         self.declared_sources(),
         normalization,
+        contracts,
         site=site && source is Some(HttpsSite(_)),
       ) {
       Some(selection) => Ok(selection)
@@ -635,15 +638,17 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
   let (result_policy, prepare) = if @host.prepared_client_has_checked_sources(
       prepared,
     ) {
-    let prepare = match (inputs.resident, inputs.file) {
-      (Some(resident), None) =>
-        (run, operation, store) => {
-          (resident.prepare)(run, operation, store).map(entry => {
-            NativeLocalPureWork::Resident(entry, resident)
-          })
-        }
-      (None, Some(file)) => (_, _, _) => Ok(NativeLocalPureWork::File(file))
-      _ => return Err((ports.refuse)(Publication(SourceGeometry)))
+    let prepare = (run, operation, store) => {
+      if inputs.file is Some(file) &&
+        file.original.prepared_sources() is Some(_) {
+        return Ok(NativeLocalPureWork::File(file))
+      }
+      guard inputs.resident is Some(resident) else {
+        return Err((ports.refuse)(Publication(SourceGeometry)))
+      }
+      (resident.prepare)(run, operation, store).map(entry => {
+        NativeLocalPureWork::Resident(entry, resident)
+      })
     }
     (NativeLocalCompiledRunPolicy::Source, prepare)
   } else {
@@ -732,6 +737,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         opened => file.original.retain_work(opened),
         ports.retain,
         file.stop,
+        file.yield_turn,
       )
       if published is Err(_) {
         // A refusal before the File claim can abandon the entry in its

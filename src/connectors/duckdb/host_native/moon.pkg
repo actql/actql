@@ -12,6 +12,7 @@ import {
   "actql/actql/connectors/duckdb/host" @duckdb_host,
   "actql/actql/connectors/duckdb/adapters/native" @native_duckdb,
   "actql/actql/decode_core" @decode,
+  "actql/actql/decode_scalar" @scalar,
   "actql/actql/encode_core" @encode,
   "actql/actql/sha256" @sha,
   "actql/actql/platform_native/bounded_files" @files,

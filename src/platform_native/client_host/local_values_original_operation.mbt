@@ -793,26 +793,25 @@ fn native_local_work_source_allowed(
     }
     ManagedWholeRelationFiles(_, sources) => {
       for source in sources {
-        let read_connection = match source.physical {
-          SiteInput(_, original, _, _) => original
-          FileInput(_, _, _, _) => source.declaration.connector_id
-        }
-        let original = @local.installed_whole_source_original(source.capacity)
         let acquisition = @local.installed_whole_source_acquisition(
           source.capacity,
         )
-        guard @rows.check_row_input_acquisition_original(
-            acquisition,
-            source.declaration,
-            original,
-          )
-          is Ok(_) &&
-          allows({
+        let resource = @rows.row_input_acquisition_target_resource(acquisition)
+        let (read_connection, resource) = match source.physical {
+          SiteInput(_, original, _, _) => (original, resource)
+          CatalogInput(binding) => (connection, binding.source.source_ref)
+          FileInput(_, _, _, _) => {
+            guard source.declaration is Some(declaration) else { return false }
+            (declaration.connector_id, resource)
+          }
+        }
+        if !source.matches_original(acquisition) ||
+          !allows({
             principal,
             connection: read_connection,
-            resource: @rows.row_input_acquisition_target_resource(acquisition),
+            resource,
             operation: "read",
-          }) else {
+          }) {
           return false
         }
       }

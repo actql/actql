@@ -676,9 +676,6 @@ fn LocalCommandBusinessPreparation::prepare_file_work_entry(
   request : @run_host.ClientRequestIdentity,
   publisher : @local_host.NativeLocalPublisherBinding,
 ) -> (@local_host.NativeClientRelationFileWorkEntry, Array[String]) raise ClientStop {
-  guard self.file_source is Some(_) else {
-    stop("LocalBusinessOriginalUnavailable")
-  }
   self.original.prepare_selected_file_work_entry(
     self.host,
     self.capture,

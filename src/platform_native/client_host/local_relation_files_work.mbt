@@ -252,8 +252,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       }
       ManagedWholeRelationFiles(_, inputs) => {
         let input = inputs[index]
-        let (read, original, acquisition, capacity) = match
-          open(input.declaration) {
+        guard input.declaration is Some(declaration) else {
+          return Err(Configuration)
+        }
+        let (read, original, acquisition, capacity) = match open(declaration) {
           Err(issue) => return Err(InstalledRun(issue))
           Ok(OriginalWholeRead(read, original, acquisition, capacity)) =>
             (read, original, acquisition, capacity)
@@ -397,11 +399,14 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
               occurrence,
               root_primitives?,
             )
-          FileInput(provider, selection, limits, None) =>
+          FileInput(provider, selection, limits, None) => {
+            guard input.declaration is Some(declaration) else {
+              return Err(Configuration)
+            }
             @row_file.prepare_native_managed_relation_file_input_capture(
               entry.original.host,
               execution,
-              input.declaration,
+              declaration,
               read,
               input.capacity,
               provider.capacity(),
@@ -411,7 +416,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
               prepared_provider=Some(provider),
               root_primitives?,
             )
-          SiteInput(_, _, _, _) => return Err(Configuration)
+          }
+          SiteInput(_, _, _, _) | CatalogInput(_) => return Err(Configuration)
         }
       }
       _ => return Err(Configuration)
@@ -719,33 +725,50 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     original : @local.ClientInstalledManagedRun,
     ledger : @resources.Ledger,
   ) noraise {
-    let site = match access.source {
+    let read : (async (() -> Bool) -> NativeLocalSiteReadOutcome noraise)? = match
+      access.source {
       ManagedRelationFiles(_, inputs) =>
         match inputs[slot.occurrence].physical {
-          SiteRow(source, _, site, _) => Some((source, site.read))
+          SiteRow(source, _, site, _) =>
+            Some(current => {
+              (site.read)(
+                source, prepared, request, slot, original, ledger, current,
+              )
+            })
           FileRow(_, _, _) => None
         }
-      ManagedWholeRelationFiles(_, inputs) =>
-        match inputs[slot.occurrence].physical {
-          SiteInput(source, _, read, _) => Some((source, read))
+      ManagedWholeRelationFiles(_, inputs) => {
+        let input = inputs[slot.occurrence]
+        match input.physical {
+          SiteInput(source, _, read, _) =>
+            Some(current => {
+              read(source, prepared, request, slot, original, ledger, current)
+            })
+          CatalogInput(binding) =>
+            Some(current => {
+              binding.read(
+                input.capacity,
+                prepared,
+                request,
+                slot,
+                original,
+                ledger,
+                reads,
+                current,
+                yield_turn,
+              )
+            })
           FileInput(_, _, _, _) => None
         }
+      }
       _ => None
     }
-    if site is Some((source_ref, read)) {
+    if read is Some(read) {
       guard start is FirstValuesStart(first) &&
         access.require_execution_current(first) is Ok(_) else {
         return Err(@local.Fenced)
       }
-      let observed = read(
-        source_ref,
-        prepared,
-        request,
-        slot,
-        original,
-        ledger,
-        () => access.require_execution_current(first) is Ok(_),
-      )
+      let observed = read(() => access.require_execution_current(first) is Ok(_))
       retain_site_cleanup(observed.close)
       guard observed.capture is Some(capture) else {
         acquisition_failure = Some((Configuration, observed.stopped))

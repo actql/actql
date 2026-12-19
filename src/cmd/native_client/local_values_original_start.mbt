@@ -290,10 +290,14 @@ async fn local_run_pure(
       } else {
         None
       },
-      file: if selection.file_source is Some(_) &&
+      file: if (
+          selection.file_source is Some(_) ||
+          selection.resident_source is Some(_)
+        ) &&
         selection.normalization is Some(normalization) {
         Some({
           stop: None,
+          yield_turn: () => true,
           normalization,
           original: business.file,
           prepare: (accepted, publisher) => {

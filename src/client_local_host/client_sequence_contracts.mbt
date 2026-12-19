@@ -181,3 +181,29 @@ fn client_local_sequence_selection_matches(
   (fragment is None || fragment == original.fragment_body) &&
   (ordered is None || ordered == original.ordered_body)
 }
+
+///|
+/// Both admitted registries are bound to the same supported law. The product
+/// may supply the selected Ordered operation on that law when the Source
+/// admitted the same Fragment capability.
+pub fn installed_source_compute_contracts(
+  source : ClientInstalledSequenceContracts,
+  product : ClientInstalledSequenceContracts,
+) -> ClientInstalledSequenceContracts {
+  let a = source.original.value
+  let b = product.original.value
+  if (a.fragment_contract is Some(_)) == (b.fragment_contract is Some(_)) &&
+    b.ordered_contract is Some(_) {
+    product
+  } else {
+    source
+  }
+}
+
+///|
+pub fn installed_sequence_bodies(
+  contracts : ClientInstalledSequenceContracts,
+) -> (String, String?, String?) {
+  let original = contracts.original
+  (original.values_body, original.fragment_body, original.ordered_body)
+}

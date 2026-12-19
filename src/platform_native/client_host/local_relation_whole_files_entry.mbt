@@ -2,7 +2,7 @@
 /// Original complete input plus immutable physical locator/provider DATA.
 /// Capacity is the checked Whole-family object, never a Query substitute.
 pub(all) struct NativeRelationFileWholeSource {
-  declaration : @rows.RowDeclaration
+  declaration : @rows.RowDeclaration?
   capacity : @local.ClientInstalledWholeSourceCapacity
   physical : NativeRelationWholePhysical
 }
@@ -16,6 +16,7 @@ pub(all) enum NativeRelationWholePhysical {
     @row_file.NativeRelationFileListingProvider?,
   )
   SiteInput(String, String, NativeLocalSiteRead, @execution.ExecutionCapacity?)
+  CatalogInput(NativeLocalResidentWholeSource)
 }
 
 ///|
@@ -24,11 +25,19 @@ fn NativeRelationFileWholeSource::matches_capacity(
   acquisition : @rows.RowInputAcquisition,
 ) -> Bool {
   let listing = @rows.row_input_acquisition_is_listing(acquisition)
+  if self.physical is CatalogInput(binding) {
+    let facts = @rows.row_input_acquisition_facts(acquisition)
+    return self.declaration is None &&
+      !listing &&
+      facts.source_ref == binding.source.source_ref &&
+      facts.source_contract_cid == binding.source.source_contract_cid
+  }
+  guard self.declaration is Some(declaration) else { return false }
   let provider = match self.physical {
     FileInput(provider, _, _, Some(selected)) => {
       guard listing &&
         selected.matches_original(
-          self.declaration,
+          declaration,
           @rows.row_input_acquisition_target_resource(acquisition),
           provider,
         ) else {
@@ -50,6 +59,24 @@ fn NativeRelationFileWholeSource::matches_capacity(
     acquisition,
     provider,
   )
+}
+
+///|
+fn NativeRelationFileWholeSource::matches_original(
+  self : Self,
+  acquisition : @rows.RowInputAcquisition,
+) -> Bool {
+  self.matches_capacity(acquisition) &&
+  (match self.declaration {
+    Some(declaration) =>
+      @rows.check_row_input_acquisition_original(
+        acquisition,
+        declaration,
+        @local.installed_whole_source_original(self.capacity),
+      )
+      is Ok(_)
+    None => self.physical is CatalogInput(_)
+  })
 }
 
 ///|
@@ -93,18 +120,11 @@ fn managed_whole_relation_file_sources_match(
   }
   for index in 0..<sources.length() {
     let input = sources[index]
-    let original = @local.installed_whole_source_original(input.capacity)
     let acquisition = @local.installed_whole_source_acquisition(input.capacity)
     guard @local.prepared_installed_managed_whole_source_capacity(plan, index)
       is Some(stored) &&
       physical_equal(stored, input.capacity) &&
-      input.matches_capacity(acquisition) &&
-      @rows.check_row_input_acquisition_original(
-        acquisition,
-        input.declaration,
-        original,
-      )
-      is Ok(_) else {
+      input.matches_original(acquisition) else {
       return false
     }
   }
@@ -133,7 +153,7 @@ fn snapshot_managed_whole_relation_file_sources(
           limits,
           listing,
         )
-      SiteInput(_, _, _, _) => input.physical
+      SiteInput(_, _, _, _) | CatalogInput(_) => input.physical
     },
   })
 }

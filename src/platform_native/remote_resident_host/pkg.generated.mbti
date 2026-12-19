@@ -949,7 +949,7 @@ pub(all) enum ResidentSourceIssue {
 
 pub(all) enum ResidentSourcePhysical {
   Native(@host_native.NativeSourceOperations)
-  Cooperative(async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool) -> @host.CooperativeSourceSettlement noraise)
+  Cooperative(async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement noraise)
 }
 
 type ResidentSourcePublicationObservation
@@ -988,6 +988,6 @@ pub(all) enum ResidentStoppedSourceCleanupIssue {
 // Type aliases
 pub type ResidentCooperativeCompute = async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> @host.CooperativeComputeObservation noraise
 
-pub type ResidentCooperativeSourceRead = async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool) -> @host.CooperativeSourceSettlement noraise
+pub type ResidentCooperativeSourceRead = async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement noraise
 
 // Traits

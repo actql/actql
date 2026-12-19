@@ -15,34 +15,25 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
     is Computation(prepared) else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  let source = original.settings
-  let sources : Array[@local_host.NativeLocalResidentSourceDeclaration] = source.sources.map(installed => {
-      source_ref: installed.source_ref,
-      source_contract_cid: installed.source_contract_cid,
-      database_schema: installed.database_schema,
-      table: installed.table,
-      memory_bytes: installed.memory_bytes,
-      ledger: source.ledger,
-      installed_duckdb_planning: None,
-    },
-  )
+  let root = local_host_result(
+    self.capture.managed_root_path_in_original_read(),
+  ).unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
   match
-    @local_host.prepare_native_local_resident_capture_module(
+    business.file.prepare_resident_request(
       parent,
       input,
       prepared,
       request,
-      sources,
-      source.installed_contracts,
-      source.values_body,
-      source.fragment_contract_body,
-      source.query_contract_body,
-      source.evidence_contract_body,
+      original,
+      root,
+      self.assets,
     ) {
     Ok(_) => ()
-    Err((@local_values.Plan(_), Some(InstallationCapacity(issue)))) =>
-      return Err(issue)
-    Err((@local_values.Plan(issue), selection)) => {
+    Err(
+      WholeInstallationCapacity(issue)
+      | QueryPlan(@local_values.Plan(_), Some(InstallationCapacity(issue))),
+    ) => return Err(issue)
+    Err(QueryPlan(@local_values.Plan(issue), selection)) => {
       self.original.retain_primary(CommandBusinessQueryCapture(issue))
       stop(
         match selection {
@@ -56,10 +47,12 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
         },
       )
     }
-    Err((@local_values.Limits(issue) | @local_values.Module(issue), _)) => {
+    Err(QueryPlan(@local_values.Limits(issue) | @local_values.Module(issue), _)) => {
       self.original.retain_primary(CommandBusinessQueryPlan(issue))
       stop("LocalModulePreparationUnavailable")
     }
+    Err(WholePlan(issue)) =>
+      local_command_file_preparation_failure(self.original, issue)
   }
   @local_host.return_native_client_submitted_request_body(holder).unwrap_or_else(() => {
       stop("LocalRequestBodyReturnPending")

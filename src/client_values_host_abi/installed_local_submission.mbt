@@ -968,6 +968,47 @@ async fn InstalledLocalSubmission::run_pure(
     } else {
       None
     }
+    let file_input = fn(
+      normalization : @host.ClientLocalNormalization,
+      stop : (() -> Unit)?,
+    ) -> @installed_host.NativeLocalFileWorkInputs[
+      InstalledLocalSubmissionIssue,
+    ] {
+      {
+        normalization,
+        stop,
+        yield_turn,
+        original: self.file,
+        prepare: (run, publisher) => {
+          guard self.managed is Some(managed) &&
+            self.file.prepared_sources() is Some(file_sources) &&
+            self.publication_store.operation is Some(operation) else {
+            return Err(Configuration)
+          }
+          host.prepare_managed_file_work_entry(
+            operation,
+            principal,
+            connection,
+            request,
+            prepared,
+            run.compiled,
+            run.definition,
+            managed,
+            publisher,
+            file_sources,
+            self.file,
+            work => {
+              self.with_request_preparation(journal, () => {
+                work().map_err(issue => {
+                  RequestScope(@installed_arena.Execution(issue))
+                })
+              })
+            },
+            issue => FileWorkPreparation(issue),
+          )
+        },
+      }
+    }
     let prepared_inputs : (
       @client.ClientInstalledSequenceContracts,
       ((@client.ClientRequestPreparation[InstalledLocalSubmissionInput]) -> Result[
@@ -1018,15 +1059,18 @@ async fn InstalledLocalSubmission::run_pure(
         (contracts, None, { values: Some(inputs), resident: None, file: None, })
       }
       Some(Resident(source)) => {
-        guard journal.managed_root_path_in_original_read() is Ok(Some(root)) else {
+        guard journal.managed_root_path_in_original_read() is Ok(Some(root)) &&
+          @host.prepared_client_local_normalization_original(prepared)
+          is Some(normalization) else {
           return Err(Environment)
         }
+        let contracts = source.settings.installed_contracts
+        let read = @duckdb_node.node_installed_cooperative_source_read(
+          physical.read,
+        )
         let (configuration, installations) = require_installed_local_submission(
           source
-          .cooperative_bindings(
-            root,
-            @duckdb_node.node_installed_cooperative_source_read(physical.read),
-          )
+          .cooperative_bindings(root, read)
           .map_err(issue => SourceWork(issue)),
         )
         let inputs : @installed_host.NativeLocalResidentWorkInputs[
@@ -1058,30 +1102,35 @@ async fn InstalledLocalSubmission::run_pure(
           original: self.resident,
         }
         (
-          source.settings.installed_contracts,
+          contracts,
           Some(parent => {
-            @installed_host.prepare_native_local_resident_capture_module(
+            self.file
+            .prepare_resident_request(
               parent,
               input,
               prepared,
               request,
-              installations.map(installation => {
-                installation.capture_declaration()
-              }),
-              source.settings.installed_contracts,
-              source.settings.values_body,
-              source.settings.fragment_contract_body,
-              source.settings.query_contract_body,
-              source.settings.evidence_contract_body,
-            ).map_err(pair => {
-              match pair.1 {
-                Some(InstallationCapacity(issue)) =>
+              source,
+              root,
+              runtime_assets.0,
+              cooperative=Some(read),
+            )
+            .map_err(issue => {
+              match issue {
+                QueryPlan(_, Some(InstallationCapacity(issue))) =>
                   SourceInstallationCapacity(issue)
-                _ => SourcePlan(pair.0)
+                QueryPlan(issue, _) => SourcePlan(issue)
+                WholePlan(issue) => FilePreparation(issue)
+                WholeInstallationCapacity(issue) =>
+                  SourceInstallationCapacity(issue)
               }
             })
           }),
-          { values: None, resident: Some(inputs), file: None, },
+          {
+            values: None,
+            resident: Some(inputs),
+            file: Some(file_input(normalization, None)),
+          },
         )
       }
       Some(File(_, normalization) | Site(normalization)) => {
@@ -1090,45 +1139,6 @@ async fn InstalledLocalSubmission::run_pure(
         let query_contracts = require_installed_local_submission(
           runtime.query_contract_assets().map_err(_ => Environment),
         )
-        let inputs : @installed_host.NativeLocalFileWorkInputs[
-          InstalledLocalSubmissionIssue,
-        ] = {
-          normalization,
-          stop: if site is Some(_) {
-            physical.site_stop
-          } else {
-            None
-          },
-          original: self.file,
-          prepare: (run, publisher) => {
-            guard self.managed is Some(managed) &&
-              self.file.prepared_sources() is Some(file_sources) &&
-              self.publication_store.operation is Some(operation) else {
-              return Err(Configuration)
-            }
-            host.prepare_managed_file_work_entry(
-              operation,
-              principal,
-              connection,
-              request,
-              prepared,
-              run.compiled,
-              run.definition,
-              managed,
-              publisher,
-              file_sources,
-              self.file,
-              work => {
-                self.with_request_preparation(journal, () => {
-                  work().map_err(issue => {
-                    RequestScope(@installed_arena.Execution(issue))
-                  })
-                })
-              },
-              issue => FileWorkPreparation(issue),
-            )
-          },
-        }
         (
           contracts,
           Some(parent => {
@@ -1145,7 +1155,20 @@ async fn InstalledLocalSubmission::run_pure(
             )
             .map_err(issue => FilePreparation(issue))
           }),
-          { values: None, resident: None, file: Some(inputs), },
+          {
+            values: None,
+            resident: None,
+            file: Some(
+              file_input(
+                normalization,
+                if site is Some(_) {
+                  physical.site_stop
+                } else {
+                  None
+                },
+              ),
+            ),
+          },
         )
       }
     }

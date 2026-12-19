@@ -187,7 +187,7 @@ pub fn begin_installed_managed_capture_read(ClientInstalledManagedRun, Int32) ->
 
 pub fn begin_installed_managed_capture_source_read(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_row_source_host.RowDeclaration, Int32) -> Result[(ClientInstalledSourceRead, @query_planning.QueryRequirement, @client_row_source_host.RowAcquisition, ClientInstalledCaptureCapacity), ClientInstalledManagedRunIssue]
 
-pub fn begin_installed_managed_catalog_whole_source_read(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledWholeSourceCapacity) -> Result[(ClientInstalledSourceRead, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition, ClientInstalledWholeSourceCapacity), ClientInstalledManagedRunIssue]
+pub fn begin_installed_managed_catalog_whole_source_read(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledWholeSourceCapacity, occurrence? : Int32) -> Result[(ClientInstalledSourceRead, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition, ClientInstalledWholeSourceCapacity), ClientInstalledManagedRunIssue]
 
 pub fn begin_installed_managed_effect_keyed_source_read(ClientInstalledManagedRun, @run_publication_host.ClientKeyedAcquisition, @run_publication_host.ClientKeyedRequest, @client_row_source_host.RowDeclaration, @client_row_source_host.RowKeyedLimits) -> Result[ClientInstalledKeyedSourceRead, ClientInstalledSourceReadIssue]
 
@@ -1015,11 +1015,15 @@ pub fn installed_row_capture_capacity(@client_row_source_host.RowAcquisition) ->
 
 pub fn installed_row_input_policy(Int32, Int32, Int32, Int32, Int32) -> @client_row_source_host.RowInputLimits
 
+pub fn installed_sequence_bodies(ClientInstalledSequenceContracts) -> (String, String?, String?)
+
 pub fn installed_single_whole_publication_source(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication.PublicationContract, @client_row_source_host.RowSourceCapture, @execution_query.CapturedSourceRelationIdentity) -> Result[(@physical_strategy_host.CapturedDAG, String), ClientInstalledManagedRunIssue]
 
 pub fn installed_slack_source_reader_capacity(Array[Int32], Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_source_child_grant_construction_capacity() -> @execution_relation.ExecutionCapacity?
+
+pub fn installed_source_compute_contracts(ClientInstalledSequenceContracts, ClientInstalledSequenceContracts) -> ClientInstalledSequenceContracts
 
 pub fn installed_source_construction_capacity(Int64, Int64, Int64, Int64, Int64, Int64) -> @execution_relation.ExecutionCapacity?
 
@@ -1074,6 +1078,8 @@ pub fn installed_update_text_wire_extents(String, String, String, String, String
 pub fn installed_update_text_wire_fits(InstalledUpdateTextWireExtents, Int64, Int64, Int64, Int64) -> Bool
 
 pub fn installed_whole_source_acquisition(ClientInstalledWholeSourceCapacity) -> @client_row_source_host.RowInputAcquisition
+
+pub fn installed_whole_source_capacity_bytes(ClientInstalledWholeSourceCapacity) -> (Int64, Int64)
 
 pub fn installed_whole_source_capture_capacity(@sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition, @execution_relation.ExecutionCapacity?, listing_report? : Bool) -> ClientInstalledWholeSourceCapacity?
 

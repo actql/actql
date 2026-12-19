@@ -192,6 +192,11 @@ pub(all) struct CooperativePhysicalBounds {
   transfer_bytes : Int64
 }
 
+pub(all) struct CooperativeSourceAccounting {
+  start : () -> Bool
+  charge : (Int64) -> Bool
+}
+
 pub(all) struct CooperativeSourceSettlement {
   completed : Bool
   closed : () -> Bool
@@ -265,6 +270,6 @@ pub type CooperativeComputeTransaction = async (async () -> Bool noraise, async 
 
 pub type CooperativeSourceCommand = async (NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise
 
-pub type CooperativeSourceRead = async (String, Int64, @adapter.TransportColumnLimits, CooperativePhysicalBounds, async (async (NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool) -> CooperativeSourceSettlement noraise
+pub type CooperativeSourceRead = async (String, Int64, @adapter.TransportColumnLimits, CooperativePhysicalBounds, async (async (NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, CooperativeSourceAccounting) -> CooperativeSourceSettlement noraise
 
 // Traits

@@ -303,13 +303,11 @@ fn LocalCommandBusinessPreparation::request_compilation(
       }
       return @run_host.Tasks(compilation)
     }
-    let contracts = match self.resident_source {
-      Some(original) => original.settings.installed_contracts
-      None => self.installed_contracts
-    }
     match
       @local_host.compile_original_local_values_request(
-        parent, input, contracts,
+        parent,
+        input,
+        self.installed_contracts,
       ) {
       Ok(value) => value
       Err(Limits(_)) => stop("LocalCompilerLimitsUnavailable")

@@ -25,6 +25,8 @@ pub type NodeCooperativeSourceRead = (
   Int32,
   (NodeSourcePhysicalCommand) -> @js_async.Promise[Bool],
   () -> Bool,
+  () -> Bool,
+  (Int64) -> Bool,
 ) -> @js_async.Promise[NodeSourceSettlement]
 
 ///|
@@ -75,7 +77,7 @@ fn node_cooperative_source_read_with_limits(
     @acquisition_host.CooperativePhysicalBounds,
   ) -> NodeCooperativeSourceRead,
 ) -> @acquisition_host.CooperativeSourceRead {
-  (path, memory, limits, bounds, read, require_current) => {
+  (path, memory, limits, bounds, read, require_current, accounting) => {
     let io = () => {
       port(memory, limits, bounds)(
         path,
@@ -99,6 +101,8 @@ fn node_cooperative_source_read_with_limits(
           })
         },
         require_current,
+        accounting.start,
+        accounting.charge,
       )
     }
     match @publication_js.observe_js_operation(io) {

@@ -180,6 +180,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
             configuration.resident_source,
             self.business_file_declarations(),
             normalization,
+            runtime.installed_contracts,
             model_program=model_compilation.map(value => value.program),
           ) {
           Some(Resident(original)) => (None, None, Some(original), false)
@@ -256,7 +257,10 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     authoring,
     file_source,
     resident_source,
-    installed_contracts: runtime.installed_contracts,
+    installed_contracts: match resident_source {
+      Some(source) => source.settings.installed_contracts
+      None => runtime.installed_contracts
+    },
     assets: runtime.assets,
     submission: original_input.map(value => value.0),
   }

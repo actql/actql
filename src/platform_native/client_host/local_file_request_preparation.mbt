@@ -496,7 +496,7 @@ fn native_local_whole_file_inputs(
       Err(issue) => raise FilePreparationStop(WholeCapacity(issue))
     }
     capacities.push(capacity)
-    sources.push({ declaration, capacity, physical, })
+    sources.push({ declaration: Some(declaration), capacity, physical, })
     transport.push(transfer_bytes)
     executing.push(execution_bytes)
   }

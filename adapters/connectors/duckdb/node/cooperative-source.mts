@@ -9,16 +9,19 @@ type PhysicalCommand = (statement: PhysicalStatement, fields: (wire: string) => 
 
 export function bindCooperativeDuckDBRead(limits: SourceLimits, signal?: AbortSignal) {
   return async (path: string, memoryBytes: bigint, maxChunkRows: number, maxChunkBytes: number,
-    read: (command: PhysicalCommand) => Promise<boolean>, requireCurrent: () => boolean) => {
+    read: (command: PhysicalCommand) => Promise<boolean>, requireCurrent: () => boolean,
+    start?: () => boolean, charge?: (bytes: bigint) => boolean) => {
     let started = false;
     let stopped = false;
     const closed = () => !started || stopped;
     const accounting = {
       started() {
-        if (!requireCurrent()) throw new DuckDBTransportError('UnauthorizedSource');
+        if (!requireCurrent() || start?.() === false) throw new DuckDBTransportError('UnauthorizedSource');
         started = true;
       },
-      chargeTransfer() {},
+      chargeTransfer(bytes: number) {
+        if (charge?.(BigInt(bytes)) === false) throw new DuckDBTransportError('ReceiptRefused');
+      },
       settled(confirmed: boolean) { stopped = confirmed; },
     };
     try {

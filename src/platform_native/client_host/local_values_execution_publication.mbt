@@ -700,6 +700,7 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
   ) -> Unit,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   stop : (() -> Unit)?,
+  yield_turn : async () -> Bool noraise,
 ) -> Result[
   (NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue?),
   NativeLocalValuesExecutionPublicationIssue,
@@ -726,6 +727,7 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
         now,
         decision_store=Some(store),
         keyed_publisher=Some(publisher),
+        yield_turn~,
       )
       let stopped_source = match opened {
         Ok(_) => None
