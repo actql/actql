@@ -43,14 +43,83 @@ pub fn issue_prepared_client_effect_normalization_materials(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let run_cid = @publication.publication_contract_identity(definition)
+  Ok(
+    retain_issued_effect_normalization_materials(
+      allowed, definition, original, request, wire,
+    ),
+  )
+}
+
+///|
+pub(all) enum ClientEffectRunOriginalsIssue {
+  Definition(ClientEffectCompiledRunIssue)
+  Materials(ClientEffectRunMaterialsIssue)
+}
+
+///|
+/// Issue one checked Run binding and project its original normalization
+/// materials. Live admission still uses the original Request and wire.
+pub fn issue_bound_client_effect_run_originals(
+  allowed : ClientEffectAllowedRun,
+  scope_id : String,
+  run_id : String,
+  created_at : String,
+  valid_until : String,
+  original : ClientEffectNormalization,
+  request : ClientRequestIdentity,
+) -> Result[
+  (
+    @publication.PublicationContract,
+    PreparedClientEffectRun,
+    ClientEffectIssuedNormalizationMaterials,
+  ),
+  ClientEffectRunOriginalsIssue,
+] {
+  let (definition, bound) = match
+    issue_bound_client_effect_run_definition(
+      allowed, scope_id, run_id, created_at, valid_until,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Definition(issue))
+  }
+  project_bound_client_effect_run_materials(
+    allowed,
+    definition,
+    Some(request),
+    Some(original),
+    None,
+  )
+  .map(wire => {
+    (
+      definition,
+      bound,
+      retain_issued_effect_normalization_materials(
+        allowed,
+        definition,
+        original,
+        Some(request),
+        wire,
+      ),
+    )
+  })
+  .map_err(issue => Materials(issue))
+}
+
+///|
+fn retain_issued_effect_normalization_materials(
+  allowed : ClientEffectAllowedRun,
+  definition : @publication.PublicationContract,
+  original : ClientEffectNormalization,
+  request : ClientRequestIdentity?,
+  wire : String,
+) -> ClientEffectIssuedNormalizationMaterials {
   // No reverse index on the preparation: each Run's bytes are retained only
   // by its caller/admitted custody. The opaque type has no public constructor.
-  Ok({
+  {
     issuer: original_effect_materials_issuer,
     original,
     compilation: allowed.compilation,
-    run_cid,
+    run_cid: @publication.publication_contract_identity(definition),
     prepared_cid: @publication.run_evidence_value_identity(allowed.prepared),
     authorization_cid: @publication.run_evidence_value_identity(
       allowed.authorization,
@@ -59,7 +128,7 @@ pub fn issue_prepared_client_effect_normalization_materials(
     wire,
     materials_cid: None,
     normalization_profile: allowed.compilation.normalization_profile,
-  })
+  }
 }
 
 ///|

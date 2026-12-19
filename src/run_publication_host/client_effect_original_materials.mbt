@@ -18,6 +18,22 @@ pub fn issue_prepared_client_effect_run_materials(
     Ok(_) => ()
     Err(issue) => return Err(Binding(issue))
   }
+  project_bound_client_effect_run_materials(
+    allowed, definition, request, normalization, before_body,
+  )
+}
+
+///|
+/// Project only after binding this definition and checking the request presence
+/// for a Source-bearing preparation.
+fn project_bound_client_effect_run_materials(
+  allowed : ClientEffectAllowedRun,
+  definition : @publication.PublicationContract,
+  request : ClientRequestIdentity?,
+  normalization : ClientEffectNormalization?,
+  before_body : ((String, Int32, Int32, Int32) -> Bool)?,
+) -> Result[String, ClientEffectRunMaterialsIssue] {
+  let prepared = allowed.compilation.owner
   if allowed.compilation.normalization_profile is Some(_) &&
     normalization is None {
     return Err(Normalization(MissingOriginalJournal))

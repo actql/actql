@@ -896,6 +896,22 @@ pub fn issue_client_effect_run_definition(
   created_at : String,
   valid_until : String,
 ) -> Result[@publication.PublicationContract, ClientEffectCompiledRunIssue] {
+  issue_bound_client_effect_run_definition(
+    allowed, scope_id, run_id, created_at, valid_until,
+  ).map(value => value.0)
+}
+
+///|
+fn issue_bound_client_effect_run_definition(
+  allowed : ClientEffectAllowedRun,
+  scope_id : String,
+  run_id : String,
+  created_at : String,
+  valid_until : String,
+) -> Result[
+  (@publication.PublicationContract, PreparedClientEffectRun),
+  ClientEffectCompiledRunIssue,
+] {
   let definition = match
     @publication.issue_run_definition(
       allowed.admission,
@@ -911,15 +927,11 @@ pub fn issue_client_effect_run_definition(
     Ok(value) => value
     Err(issue) => return Err(Admission(issue))
   }
-  match
-    bind_client_effect_compiled_run(
-      allowed.compilation.owner,
-      allowed,
-      definition,
-    ) {
-    Ok(_) => Ok(definition)
-    Err(issue) => Err(issue)
-  }
+  bind_client_effect_compiled_run(
+    allowed.compilation.owner,
+    allowed,
+    definition,
+  ).map(bound => (definition, bound))
 }
 
 ///|

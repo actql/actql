@@ -2913,6 +2913,8 @@ pub fn issue_acquired_client_effect_local_result_artifact(PreparedClientEffectCo
 
 pub fn issue_acquired_client_effect_unit_result_artifact(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectLocalUnitInputs, @physical_strategy_host.CapturedEffectLocalResultExport, ClientEffectAcquiredEvidence, ClientLocalUnitResultDefinition[PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalResultArtifactIssue]
 
+pub fn issue_bound_client_effect_run_originals(ClientEffectAllowedRun, String, String, String, String, ClientEffectNormalization, ClientRequestIdentity) -> Result[(@run_publication.PublicationContract, PreparedClientEffectRun, ClientEffectIssuedNormalizationMaterials), ClientEffectRunOriginalsIssue]
+
 pub fn issue_captured_client_effect_local_result_definition(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, Int32, Int32, Int32, Int32) -> Result[ClientLocalUnitResultDefinition[PreparedClientEffectComputation], ClientEffectLocalResultDefinitionIssue]
 
 pub fn issue_captured_client_effect_local_table_definition(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, Int32, Int32, Int32, Int32) -> Result[ClientEffectLocalTableDefinition, ClientEffectLocalResultDefinitionIssue]
@@ -5923,6 +5925,11 @@ pub(all) enum ClientEffectRunMaterialsIssue {
   Request(ClientRequestIdentityIssue)
   Normalization(ClientEffectNormalizationIssue)
   TargetSelection(ClientEffectUpdateTargetIssue)
+}
+
+pub(all) enum ClientEffectRunOriginalsIssue {
+  Definition(ClientEffectCompiledRunIssue)
+  Materials(ClientEffectRunMaterialsIssue)
 }
 
 pub struct ClientEffectSavedApplication {

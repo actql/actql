@@ -123,12 +123,6 @@ pub fn compile_native_local_effect(
     is Ok(allowed) else {
     return Err(RunUnavailable)
   }
-  guard @host.issue_client_effect_run_definition(
-      allowed, namespace_id, request_id, now, until,
-    )
-    is Ok(definition) else {
-    return Err(DefinitionUnavailable)
-  }
   let request = match request {
     Some(original) => {
       guard @host.prepared_client_effect_request_scope(prepared, original)
@@ -144,14 +138,13 @@ pub fn compile_native_local_effect(
         Err(issue) => return Err(issue)
       }
   }
-  guard @host.issue_prepared_client_effect_normalization_materials(
-      allowed,
-      definition,
-      normalization,
-      request=Some(request),
-    )
-    is Ok(issued) else {
-    return Err(MaterialsUnavailable)
+  let (definition, bound, issued) = match
+    @host.issue_bound_client_effect_run_originals(
+      allowed, namespace_id, request_id, now, until, normalization, request,
+    ) {
+    Ok(value) => value
+    Err(Definition(_)) => return Err(DefinitionUnavailable)
+    Err(Materials(_)) => return Err(MaterialsUnavailable)
   }
   let model_compiled = if infers.is_empty() {
     None
@@ -169,10 +162,6 @@ pub fn compile_native_local_effect(
     )
     is Ok(materials) else {
     return Err(MaterialsUnavailable)
-  }
-  guard @host.bind_client_effect_compiled_run(prepared, allowed, definition)
-    is Ok(bound) else {
-    return Err(RunUnavailable)
   }
   Ok({ request, allowed, definition, issued, materials, bound, model_compiled, })
 }
