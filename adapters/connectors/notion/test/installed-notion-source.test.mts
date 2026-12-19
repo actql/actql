@@ -4,6 +4,8 @@ import {readFile,rename,writeFile} from 'node:fs/promises';
 import {basename,join} from 'node:path';
 import {createPublicKey} from 'node:crypto';
 import {checked} from '../../../host-common/runtime-result.mjs';
+import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
+import {configuredHttpsSite} from '../../../host-node/configured-https-site.mjs';
 import {ledgerUsageSpentFields} from '../../../host-common/ledger-contract.generated.mjs';
 import {AcquisitionOpenError} from '../../../host-common/acquisition-outcome.mjs';
 import {NotionUserListReadFailure} from '../site/user-list-read.mjs';
@@ -79,6 +81,41 @@ test('adopted Notion Source uses the lent Site document for the existing credent
     }finally{await opened.close();}
     assert.equal(ledgerUsageHasPendingResources(f.common.clientProgramMultiCapturedLedgerUsage(preparation.ledger)),false);
   }finally{await owner.close();}
+});
+
+test('configured HTTPS initializes and returns its adopted Notion Site from the borrowed capacity',async t=>{
+  const f=await installedNotionFixture(t);
+  const original=await f.load();
+  const environment=original.environmentOriginal;
+  assert.ok(environment);
+  await original.close();
+
+  const input={profile:JSON.stringify(f.profile),site_file:basename(f.profile.siteProfilePath),
+    site:await readFile(f.profile.siteProfilePath),principal:f.options.principalId};
+  await rename(f.profile.siteProfilePath,f.profile.siteProfilePath+'.withheld');
+  const {openHostInitializationPreparation,closeHostInitializationPreparation}:
+    typeof import('../../../local-node/request-preparation-adapter.mjs')=await import(
+      process.env.ACTQL_TEST_PREPARATION_ADAPTER_URL ??
+      new URL('../../../local-node/request-preparation-adapter.mjs',import.meta.url).href);
+  const runtime:Parameters<typeof configuredHttpsSite>[0] &
+    Parameters<typeof openHostInitializationPreparation>[1] & {
+      clientProgramTakeHostInitializationSourceCapacity(owner:unknown):unknown;
+    }=await import(f.commonUrl);
+  const state={};
+  let siteHeld=true;
+  const parent=openHostInitializationPreparation(state,runtime,input,()=>{},()=>siteHeld);
+  const capacity=runtimeField(checked(runtime.clientProgramTakeHostInitializationSourceCapacity(parent)),1);
+  const site=configuredHttpsSite(runtime,{runtimeUrl:new URL(f.commonUrl),resolveSecret:f.options.resolveSecret});
+  try{
+    assert.equal(await site.load({input,capacity,root:f.root,environment_cid:JSON.parse(environment.wire).evidence_bundle_cid,
+      base_environment_wire:f.options.baseEnvironmentWire}),true);
+    assert.equal(f.state.requests.length,0);
+    assert.equal(f.state.resolutions,0);
+  }finally{
+    await site.close();
+    siteHeld=false;
+    closeHostInitializationPreparation(state);
+  }
 });
 
 test('adopted Notion Source refuses a profile pointing at another Site document',async t=>{

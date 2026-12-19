@@ -309,6 +309,7 @@ pub struct NativeLocalAdoptedHttpsSiteDocuments {
   profile : String
   site_file : String
   site : Bytes
+  principal : String
 }
 
 ///|
@@ -339,7 +340,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
     }
     let https_site = match source {
       HttpsSite(selection) => {
-        guard host.configured_https_policy is Some(_) else {
+        guard host.configured_https_policy is Some(policy) else {
           return Err(Journal(UnsupportedPreparation))
         }
         match
@@ -350,6 +351,9 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
               profile: selection.profile_wire,
               site_file: selection.site_file,
               site,
+              principal: @host.client_local_node_values_installed_control(
+                policy,
+              ).0,
             })
         }
       }

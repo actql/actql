@@ -1343,6 +1343,7 @@ pub struct NativeLocalAdoptedHttpsSiteDocuments {
   profile : String
   site_file : String
   site : Bytes
+  principal : String
 }
 
 pub struct NativeLocalAdoptedRequestEnvironment {
