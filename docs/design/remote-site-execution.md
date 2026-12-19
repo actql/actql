@@ -624,6 +624,11 @@ The source pin follows actual source access. Once source access has stopped,
 destination cleanup cannot prolong that pin if it no longer refers to the
 source. Destination holding and cleanup remain independently accountable.
 
+The standard Native Site can reopen a committed Direct or Store destination
+from its Transfer journal. It borrows the exact receipt and streams the saved
+generations through the same checked input decoder and task execution.
+Returning the reader leaves the destination holding with the Transfer owner.
+
 The native Store route uses the same portable request, reply, lifecycle, and
 receipt owners as the Node route. Its HTTPS adapter sends or receives one
 admitted physical chunk per bounded operation. The source-side journal records

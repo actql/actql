@@ -876,7 +876,7 @@ fn execute_checked(matches : @argparse.Matches) -> Unit raise CommandStop {
     }
   }
   let application_site = match
-    @application.open_native_remote_application_store_site_distribution(
+    @application.open_native_remote_application_site_distribution(
       app,
       run_definition_cid,
       transfer_journal,

@@ -724,7 +724,7 @@ test "standard Local reads the exact committed Transfer destination" {
     262144L,
     journal_control,
   ).unwrap()
-  let task_factory = @native_remote_standard.register_native_remote_standard_store_run_factory(
+  let task_factory = @native_remote_standard.register_native_remote_standard_durable_run_factory(
     destination_journal,
     root,
     codec,
@@ -815,7 +815,7 @@ test "standard Local reads the exact committed Transfer destination" {
   let transfer_run_definition_cid = @publication.publication_contract_identity(
     transfer_run_context.run_definition,
   )
-  let executor = @native_remote_standard.install_native_remote_standard_store_task_executor(
+  let executor = @native_remote_standard.install_native_remote_standard_durable_task_executor(
     transfer_run_definition_cid,
     "task-1-transfer-local",
     1,

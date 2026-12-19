@@ -597,10 +597,10 @@ pub fn prepare_native_remote_application_compute_owner(
 }
 
 ///|
-/// Registers a durable Store input factory for one exact checked
+/// Registers a durable Transfer input factory for one exact checked
 /// application. Program identity, acquisition sequence, Connector execution,
 /// and Captured DAG cleanup all come from the portable application owner.
-pub fn register_native_remote_application_store_run_factory(
+pub fn register_native_remote_application_durable_run_factory(
   app : @application.Application,
   journal : @transfer_journal.Journal,
   root : @filesystem.Root,
@@ -611,10 +611,10 @@ pub fn register_native_remote_application_store_run_factory(
   library~ : @native_duckdb.Library? = None,
   database_path~ : String = "",
 ) -> Result[
-  @remote_standard.NativeRemoteStandardStoreRunFactory,
+  @remote_standard.NativeRemoteStandardDurableRunFactory,
   @remote_standard.NativeRemoteStandardHostIssue,
 ] {
-  @remote_standard.register_native_remote_standard_store_run_factory(
+  @remote_standard.register_native_remote_standard_durable_run_factory(
     journal,
     root,
     codec,
@@ -687,11 +687,11 @@ pub fn register_native_remote_application_direct_run_factory(
 }
 
 ///|
-/// Opens the complete process-owned Store-input Site distribution for one
+/// Opens the complete process-owned Site distribution for one
 /// checked application task. Application code cannot replace the checked
 /// Program, input verifier, Connector progression, output evidence, or
 /// shutdown ordering after this product composition boundary returns.
-pub fn open_native_remote_application_store_site_distribution(
+pub fn open_native_remote_application_site_distribution(
   app : @application.Application,
   run_definition_cid : String,
   transfer_journal : @transfer_journal.Journal,
@@ -715,7 +715,7 @@ pub fn open_native_remote_application_store_site_distribution(
   database_path~ : String = "",
 ) -> Result[NativeRemoteApplicationSite, NativeRemoteApplicationSiteIssue] {
   let factory = match
-    register_native_remote_application_store_run_factory(
+    register_native_remote_application_durable_run_factory(
       app,
       transfer_journal,
       transfer_root,
@@ -730,7 +730,7 @@ pub fn open_native_remote_application_store_site_distribution(
     Err(issue) => return Err(Host(issue))
   }
   let executor = match
-    @remote_standard.install_native_remote_standard_store_task_executor(
+    @remote_standard.install_native_remote_standard_durable_task_executor(
       run_definition_cid,
       task.task_key,
       task.expected_task,

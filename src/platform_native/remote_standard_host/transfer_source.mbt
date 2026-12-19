@@ -100,10 +100,10 @@ struct NativeRemoteStandardDirectSourceFactory {
 }
 
 ///|
-/// Exact durable-Store input factory installed by one verified runtime
-/// component. It fixes both the physical Store owner and every semantic input
-/// parameter before a dispatch can enter runtime admission.
-struct NativeRemoteStandardStoreRunFactory {
+/// Exact durable Transfer input factory installed by one verified runtime
+/// component. It fixes both the destination owner and the semantic input
+/// parameters before a dispatch can enter runtime admission.
+struct NativeRemoteStandardDurableRunFactory {
   journal : @transfer_journal.Journal
   root : @filesystem.Root
   codec : NativeRemoteStandardRowCodec
@@ -283,9 +283,9 @@ pub fn register_native_remote_standard_physical_source(
 }
 
 ///|
-/// Pins and verifies the durable Store representation, then exposes it through
-/// the same physical-provider boundary used by other registered routes.
-fn pin_native_remote_standard_store_source(
+/// Borrow the exact committed destination using the route in its admitted
+/// request. Both routes then use the same physical stream and cleanup owner.
+fn pin_native_remote_standard_durable_source(
   journal : @transfer_journal.Journal,
   root : @filesystem.Root,
   input : NativeRemoteStandardTransferInput,
@@ -294,15 +294,28 @@ fn pin_native_remote_standard_store_source(
   NativeRemoteStandardTransferSourceIssue,
 ] {
   let request = input.request
-  let material = match
-    @transfer_client.pin_durable_store_destination_material(
-      journal,
-      root,
-      request,
-      input.destination_use_id,
-      @remote.remote_input_binding_cid(input.binding),
-      input.destination_receipt_cid,
-    ) {
+  let reader = @remote.remote_input_binding_cid(input.binding)
+  let pinned = match @transfer.request_route(request) {
+    TransferStore =>
+      @transfer_client.pin_durable_store_destination_material(
+        journal,
+        root,
+        request,
+        input.destination_use_id,
+        reader,
+        input.destination_receipt_cid,
+      )
+    DirectStream =>
+      @transfer_client.pin_durable_direct_destination_material(
+        journal,
+        root,
+        request,
+        reader,
+        input.destination_receipt_cid,
+        use_id=input.destination_use_id,
+      )
+  }
+  let material = match pinned {
     Ok(value) => value
     Err(issue) => return Err(Transfer(issue))
   }
@@ -313,7 +326,7 @@ fn pin_native_remote_standard_store_source(
       (max_bytes, emit) => {
         @transfer_client.stream_destination_material_use(
           material, max_bytes, emit,
-        ).map_err(_ => "store-stream")
+        ).map_err(_ => "transfer-stream")
       },
       () => {
         match @transfer_client.release_destination_material_use(material) {
@@ -1004,10 +1017,10 @@ pub fn register_native_remote_standard_direct_source_factory(
 }
 
 ///|
-/// Registers one exact durable-Store task input factory. Registration does
+/// Registers one exact durable Transfer task input factory. Registration does
 /// not pin a generation or open a Run; those physical operations occur only
 /// after the runtime admits an exact dispatch and input binding.
-pub fn register_native_remote_standard_store_run_factory(
+pub fn register_native_remote_standard_durable_run_factory(
   journal : @transfer_journal.Journal,
   root : @filesystem.Root,
   codec : NativeRemoteStandardRowCodec,
@@ -1019,7 +1032,10 @@ pub fn register_native_remote_standard_store_run_factory(
     NativeRemoteStandardComputeOwner,
     Unit,
   ],
-) -> Result[NativeRemoteStandardStoreRunFactory, NativeRemoteStandardHostIssue] {
+) -> Result[
+  NativeRemoteStandardDurableRunFactory,
+  NativeRemoteStandardHostIssue,
+] {
   if !valid_native_remote_standard_direct_source_limits(
       binding_limits, source_limits,
     ) {
@@ -1489,7 +1505,7 @@ fn stream_native_remote_standard_physical_admission(
 }
 
 ///|
-/// Pins the exact committed Store-route destination and passes it through the
+/// Pins the exact committed Transfer destination and passes it through the
 /// common registered physical-source verifier.
 pub fn acquire_native_remote_standard_transfer_source(
   journal : @transfer_journal.Journal,
@@ -1504,7 +1520,7 @@ pub fn acquire_native_remote_standard_transfer_source(
   NativeRemoteStandardInputFailure,
 ] {
   let physical = match
-    pin_native_remote_standard_store_source(journal, root, input) {
+    pin_native_remote_standard_durable_source(journal, root, input) {
     Ok(value) => value
     Err(issue) => return Err(transfer_source_failure(None, issue))
   }
@@ -1603,9 +1619,8 @@ pub fn resolve_native_remote_standard_physical_run(
 }
 
 ///|
-/// Product resolver for the durable Store provider. It re-admits the canonical
-/// binding, pins the exact destination, and delegates every semantic decision
-/// to the common registered physical-source resolver.
+/// Re-admits the canonical binding, pins the exact durable destination, and
+/// delegates semantic decisions to the common physical-source resolver.
 pub fn resolve_native_remote_standard_transfer_run(
   request : @remote.DispatchRequest,
   binding : @remote.RemoteInputBinding,
@@ -1645,7 +1660,7 @@ pub fn resolve_native_remote_standard_transfer_run(
       })
   }
   let physical = match
-    pin_native_remote_standard_store_source(journal, root, input) {
+    pin_native_remote_standard_durable_source(journal, root, input) {
     Ok(value) => value
     Err(issue) => return Err(transfer_source_failure(None, issue))
   }
@@ -1655,11 +1670,11 @@ pub fn resolve_native_remote_standard_transfer_run(
 }
 
 ///|
-/// Resolves one admitted dispatch through the exact durable-Store factory.
-/// Application composition cannot replace the Store, codec, checked Program
-/// identity, bounds, or Run constructor selected for this task.
-pub fn NativeRemoteStandardStoreRunFactory::resolve(
-  self : NativeRemoteStandardStoreRunFactory,
+/// Resolves an admitted dispatch through the registered durable input factory.
+/// The task keeps its destination, codec, checked Program, bounds, and Run
+/// constructor.
+pub fn NativeRemoteStandardDurableRunFactory::resolve(
+  self : NativeRemoteStandardDurableRunFactory,
   request : @remote.DispatchRequest,
   binding : @remote.RemoteInputBinding,
 ) -> Result[NativeRemoteStandardBoundRun, NativeRemoteStandardInputFailure] {

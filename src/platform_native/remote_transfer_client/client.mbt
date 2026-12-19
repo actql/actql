@@ -1736,12 +1736,14 @@ pub fn pin_durable_direct_destination_material(
   request : @transfer.RemoteTransferRequest,
   reader_id : String,
   expected_receipt_cid : String,
+  use_id~ : String = "direct-destination",
 ) -> Result[NativeRemoteDestinationMaterialUse, NativeRemoteTransferClientIssue] {
-  if @transfer.request_projection(request)[1] != "direct" {
+  if @transfer.request_route(request) != @transfer.DirectStream ||
+    use_id != "direct-destination" {
     return Err(InvalidRequest)
   }
   pin_durable_destination_material(
-    journal, root, request, "direct-destination", reader_id, expected_receipt_cid,
+    journal, root, request, use_id, reader_id, expected_receipt_cid,
   )
 }
 

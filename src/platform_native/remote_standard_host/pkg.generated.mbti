@@ -60,7 +60,7 @@ pub fn install_native_remote_retained_input_owner_current(@run_publication_host.
 
 pub fn install_native_remote_standard_bound_task_executor(String, String, Int32, NativeRemoteStandardBoundRunFactory, NativeRemoteStandardTaskLimits) -> Result[NativeRemoteStandardTaskExecutor, NativeRemoteStandardHostIssue]
 
-pub fn install_native_remote_standard_store_task_executor(String, String, Int32, NativeRemoteStandardStoreRunFactory, NativeRemoteStandardTaskLimits) -> Result[NativeRemoteStandardTaskExecutor, NativeRemoteStandardHostIssue]
+pub fn install_native_remote_standard_durable_task_executor(String, String, Int32, NativeRemoteStandardDurableRunFactory, NativeRemoteStandardTaskLimits) -> Result[NativeRemoteStandardTaskExecutor, NativeRemoteStandardHostIssue]
 
 pub fn native_remote_retained_task_input_binding(NativeRemoteRetainedTaskInput) -> @remote_site_protocol.RemoteInputBinding
 
@@ -144,11 +144,11 @@ pub fn register_native_remote_standard_direct_source_factory(NativeRemoteStandar
 
 pub fn register_native_remote_standard_dispatch_run_factory(@remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteInputBinding, () -> Result[NativeRemoteStandardRunOwner, NativeRemoteStandardInputFailure]) -> Result[NativeRemoteStandardBoundRunFactory, NativeRemoteStandardHostIssue]
 
+pub fn register_native_remote_standard_durable_run_factory(@remote_transfer_journal.Journal, @filesystem.Root, NativeRemoteStandardRowCodec, @execution_query.QuerySequence, @pipeline_check_context.ProgramSourceIdentity, NativeRemoteStandardTransferBindingLimits, NativeRemoteStandardTransferSourceLimits, (@execution_query.CapturedInputSource) -> Result[NativeRemoteStandardComputeOwner, Unit]) -> Result[NativeRemoteStandardDurableRunFactory, NativeRemoteStandardHostIssue]
+
 pub fn register_native_remote_standard_physical_source(NativeRemoteStandardTransferInput, () -> Bool, (Int32, (Int32, Bytes) -> Result[Unit, String]) -> Result[Unit, String], () -> Bool) -> NativeRemoteStandardPhysicalSource
 
 pub fn register_native_remote_standard_row_codec(String, String, String) -> Result[NativeRemoteStandardRowCodec, NativeRemoteStandardTransferSourceIssue]
-
-pub fn register_native_remote_standard_store_run_factory(@remote_transfer_journal.Journal, @filesystem.Root, NativeRemoteStandardRowCodec, @execution_query.QuerySequence, @pipeline_check_context.ProgramSourceIdentity, NativeRemoteStandardTransferBindingLimits, NativeRemoteStandardTransferSourceLimits, (@execution_query.CapturedInputSource) -> Result[NativeRemoteStandardComputeOwner, Unit]) -> Result[NativeRemoteStandardStoreRunFactory, NativeRemoteStandardHostIssue]
 
 pub fn reject_native_remote_standard_input(String) -> Result[NativeRemoteStandardInputFailure, NativeRemoteStandardHostIssue]
 
@@ -263,6 +263,9 @@ pub fn NativeRemoteStandardDirectSourceSession::cancel(Self) -> NativeRemoteStan
 pub fn NativeRemoteStandardDirectSourceSession::feed(Self, Int32, Bytes) -> Bool
 pub fn NativeRemoteStandardDirectSourceSession::finish(Self) -> Result[NativeRemoteStandardTransferSource, NativeRemoteStandardInputFailure]
 
+type NativeRemoteStandardDurableRunFactory
+pub fn NativeRemoteStandardDurableRunFactory::resolve(Self, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteInputBinding) -> Result[NativeRemoteStandardBoundRun, NativeRemoteStandardInputFailure]
+
 pub(all) enum NativeRemoteStandardHostIssue {
   InvalidConfiguration
   Runtime(@remote_runtime.NativeRemoteRuntimeIssue)
@@ -337,9 +340,6 @@ pub(all) enum NativeRemoteStandardSiteDistributionIssue {
   JournalClose
   ClientClose
 }
-
-type NativeRemoteStandardStoreRunFactory
-pub fn NativeRemoteStandardStoreRunFactory::resolve(Self, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteInputBinding) -> Result[NativeRemoteStandardBoundRun, NativeRemoteStandardInputFailure]
 
 type NativeRemoteStandardTaskExecutor
 

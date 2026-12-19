@@ -1279,14 +1279,14 @@ pub fn install_native_remote_standard_bound_task_executor(
 }
 
 ///|
-/// Installs one exact durable-Store task factory into the remote runtime.
+/// Installs one exact durable Transfer task factory into the remote runtime.
 /// Application composition supplies only the checked task identity and output
 /// limits; it cannot replace input verification or physical ownership.
-pub fn install_native_remote_standard_store_task_executor(
+pub fn install_native_remote_standard_durable_task_executor(
   run_definition_cid : String,
   task_key : String,
   expected_task : Int32,
-  factory : NativeRemoteStandardStoreRunFactory,
+  factory : NativeRemoteStandardDurableRunFactory,
   limits : NativeRemoteStandardTaskLimits,
 ) -> Result[NativeRemoteStandardTaskExecutor, NativeRemoteStandardHostIssue] {
   install_native_remote_standard_task_executor(

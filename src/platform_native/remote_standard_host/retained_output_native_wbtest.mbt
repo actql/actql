@@ -128,6 +128,96 @@ fn retained_output_acquired_fixture() -> (
 }
 
 ///|
+test "standard Site input reopens the exact durable Direct receiver" {
+  let (seed, _, sequence, program, _, codec) = retained_source_setup()
+  let manifest = @transfer.request_manifest(seed.physical.request)
+  let request = @transfer.prepare_request(
+    "direct-coordinator",
+    "standard-direct-input",
+    @transfer.DirectStream,
+    "producer-site",
+    2,
+    "consumer-site",
+    3,
+    "producer-generation",
+    manifest,
+    8L,
+    4102444800000L,
+    standard_transfer_input_cid("4"),
+    standard_transfer_input_cid("5"),
+    standard_transfer_input_cid("6"),
+  ).unwrap()
+  let sqlite = @sqlite.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap(),
+  ).unwrap()
+  let scratch = retained_output_test_root()
+  let name = "standard-direct-input-" + @env.now().to_string()
+  let parent = @filesystem.open_root(scratch).unwrap()
+  parent.create_directory(name).unwrap() |> ignore
+  let root = parent.open_child(name).unwrap()
+  let path = scratch + "/" + name + ".sqlite3"
+  let journal = @transfer_journal.open_journal(
+    sqlite, path, 1048576L, 8, 4096, 1024L,
+  ).unwrap()
+  @transfer_client.admit_durable_direct_destination(journal, request, 1024L, 8L).unwrap()
+  |> ignore
+  @transfer_client.write_durable_direct_destination_chunk(
+    journal, root, request, 0, b"{\"id\":3}",
+  ).unwrap()
+  |> ignore
+  @transfer_client.commit_durable_direct_destination(journal, root, request).unwrap()
+  |> ignore
+  let receipt = @transfer.destination_receipt_cid(
+    journal.inspect_destination_receipt(request).unwrap().unwrap(),
+  )
+  assert_true(journal.close())
+
+  let reopened = @transfer_journal.open_journal(
+    sqlite, path, 1048576L, 8, 4096, 1024L,
+  ).unwrap()
+  let acquire = (use_id, receipt_cid) => {
+    let input = prepare_native_remote_standard_transfer_input(
+      request, use_id, receipt_cid, 262144,
+    ).unwrap()
+    acquire_native_remote_standard_transfer_source(
+      reopened,
+      root,
+      input,
+      codec,
+      sequence,
+      program,
+      retained_source_limits(),
+    )
+  }
+  assert_true(acquire("foreign-use", receipt) is Err(_))
+  assert_true(
+    acquire("direct-destination", standard_transfer_input_cid("f")) is Err(_),
+  )
+  let source = acquire("direct-destination", receipt).unwrap()
+  let observed = @query.captured_source_statistics(
+    native_remote_standard_transfer_captured_source(source),
+  ).unwrap()
+  assert_eq((observed.rows, observed.canonical_wire_bytes), (1, 8))
+  assert_true(
+    @transfer_client.recover_durable_direct_destination_cleanup(
+      reopened, root, request, receipt,
+    )
+    is Err(_),
+  )
+  assert_true(finish_native_remote_standard_transfer_source(source))
+  let cleanup = @transfer_client.recover_durable_direct_destination_cleanup(
+    reopened, root, request, receipt,
+  ).unwrap()
+  assert_true(
+    @transfer_client.reclaim_durable_destination_material(cleanup).unwrap(),
+  )
+  assert_eq(reopened.destination_capacity_usage().unwrap().reserved_bytes, 0L)
+  assert_true(reopened.close())
+  root.close().unwrap()
+  parent.close().unwrap()
+}
+
+///|
 test "native retained file handoff preserves output while original cleanup waits" {
   let (output_export, _, release_run, captures, closes) = retained_output_acquired_fixture()
   let file = @retained_file.begin_native_retained_task_file(
