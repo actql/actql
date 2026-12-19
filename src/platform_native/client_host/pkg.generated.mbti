@@ -485,8 +485,6 @@ pub fn return_native_client_submitted_request_body(NativeClientSubmittedRequestB
 
 pub fn saved_effect_file_outcome_wire(String, @canonical_json.CanonicalValue?, @client_row_source_host.RowPageLimits) -> String?
 
-pub fn select_native_local_source_inputs(@run_publication_host.PreparedClientProgram, NativeLocalResidentSourceSettingsOriginal?, NativeLocalDeclaredFileSources?, @run_publication_host.ClientLocalNormalization?, @client_local_host.ClientInstalledSequenceContracts, model_program? : @run_publication_host.PreparedClientProgram?, site? : Bool) -> NativeLocalInstalledPureInputs?
-
 pub fn select_native_model_http_configuration(@run_publication_host.ClientInferOccurrence, Array[NativeModelHttpConfiguration]) -> Int32?
 
 pub async fn[Failure] watch_original_local_run_status(NativeLocalStatusWatchOptions, NativeLocalStatusWatchPorts[Failure]) -> Result[NativeLocalStatusWatchSample, NativeLocalStatusWatchIssue[Failure]] noraise
@@ -1772,7 +1770,6 @@ pub fn NativeLocalFileRun::release_returned_store(Self) -> Unit
 pub fn NativeLocalFileRun::retain_work(Self, Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure]) -> Unit
 pub fn NativeLocalFileRun::retire_declarations(Self) -> Unit
 pub fn NativeLocalFileRun::retire_model_publication(Self) -> Bool
-pub fn NativeLocalFileRun::select_original_submission_inputs(Self, NativeLocalJournalCapture, @run_publication_host.PreparedClientProgram, NativeLocalSourceInstallation?, @run_publication_host.ClientLocalNormalization?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @physical_resources.LedgerLimits, source_free_max_work? : Int32?, site? : Bool) -> Result[(NativeLocalInstalledPureInputs?, (String, String)?), NativeLocalInstalledPureInputsIssue]
 
 pub(all) struct NativeLocalFileWorkInputs[Failure] {
   stop : (() -> Unit)?
@@ -1951,10 +1948,16 @@ pub enum NativeLocalInstalledPureInputs {
   Resident(NativeLocalResidentSourceSettingsOriginal)
   File(NativeLocalDeclaredFileSources, @run_publication_host.ClientLocalNormalization)
   Site(@run_publication_host.ClientLocalNormalization)
+  Model(NativeLocalDeclaredFileSources?)
+  TerminalContent
 }
+pub fn NativeLocalInstalledPureInputs::profile(Self) -> NativeLocalSubmissionProfile
 
 pub enum NativeLocalInstalledPureInputsIssue {
-  Unsupported
+  SourceUnavailable
+  ModelUnavailable
+  ModelSourceUnavailable
+  ValuesProfile
   Capacity(@client_local_host.ClientLocalRequirementsIssue)
   Unavailable
 }
@@ -2117,8 +2120,8 @@ pub fn NativeLocalJournalCapture::saved_run_plan_reply_in_original_read(Self, Na
 pub fn NativeLocalJournalCapture::select_cancelled_effect_save_in_original_read(Self, NativeLocalPolicyAuthority, String, String) -> Result[(NativeClientOriginalRunSelection, Array[String])?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::select_configured_https_result_run_in_original_read(Self, String, Bytes, String, String, String, String) -> Result[(NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeClientOriginalRunSelection, NativeLocalPolicyAuthority?), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::select_configured_https_saved_run_in_original_read(Self, String, Bytes, String, String, String) -> Result[(NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, Int64), NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::select_original_computation_profile(Self, @run_publication_host.PreparedClientProgram, Bool, Bool, Bool) -> Result[NativeLocalSubmissionProfile, NativeLocalSubmissionProfileIssue]
 pub fn NativeLocalJournalCapture::select_original_model_http_execution(Self, @run_publication_host.ClientInferOccurrence, Array[NativeModelHttpConfiguration], @check_environment.ModelTaskLimits, originals? : Array[NativeModelHttpExecution?]?, saved? : @check_environment.ModelExecutionContract?) -> Result[NativeModelHttpExecution, NativeOriginalModelHttpExecutionIssue]
+pub fn NativeLocalJournalCapture::select_original_submission_inputs(Self, @run_publication_host.PreparedClientProgram, NativeLocalSourceInstallation?, NativeLocalDeclaredFileSources?, @run_publication_host.ClientLocalNormalization?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @physical_resources.LedgerLimits, model_installed~ : Bool, terminal_content? : Bool, use_supplied_runtime_budget? : Bool, source_free_max_work? : Int32?, site? : Bool) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue]
 pub fn NativeLocalJournalCapture::select_saved_run_original_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientSavedRunSelector) -> Result[Result[NativeClientOriginalRunSelection, NativeClientSavedRunStateIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_read(Self, String, String, String, String, Double) -> Result[NativeLocalCheckpointSelection?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::selected_configuration_in_original_read(Self, String) -> Result[Bytes, NativeLocalAdoptionIssue]
@@ -3017,12 +3020,6 @@ pub(all) struct NativeLocalSubmissionOptions {
 pub(all) struct NativeLocalSubmissionProfile {
   source_free : Bool
   special : Bool
-}
-
-pub enum NativeLocalSubmissionProfileIssue {
-  ModelSource
-  ValuesProfile
-  ValuesInstallation
 }
 
 pub(all) enum NativeLocalSubmissionRecordIssue {

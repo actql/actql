@@ -342,9 +342,7 @@ fn InstalledLocalSubmission::prepare(
   contracts : @client.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
   source : @installed_host.NativeLocalSourceInstallation?,
-  limits : @resources.LedgerLimits,
-  values_max_rows : Int32?,
-  source_free_max_work : Int32?,
+  owner : InstalledLocalRuntime,
   site : Bool,
 ) -> Result[
   (
@@ -372,7 +370,7 @@ fn InstalledLocalSubmission::prepare(
         verify_request_value_policy=file_sources.map(sources => {
           subject => sources.verify_request_value_policy(subject)
         }),
-        values_max_rows~,
+        values_max_rows=owner.values_max_rows,
       ).map_err(issue => Preparation(issue)),
     )
     self.body = Some(body)
@@ -382,20 +380,31 @@ fn InstalledLocalSubmission::prepare(
       return Err(UnsupportedProfile)
     }
     let (selected, problem) = match
-      self.file.select_original_submission_inputs(
-        journal,
+      journal.select_original_submission_inputs(
         program,
         source,
+        file_sources,
         Some(normalization),
         contracts,
         assets,
-        limits,
-        source_free_max_work~,
+        owner.request_limits,
+        model_installed=owner.model_http is Some(_) ||
+          owner.registered_sdk is Some(_),
+        use_supplied_runtime_budget=true,
+        source_free_max_work=owner.source_free_max_work,
         site~,
       ) {
-      Ok(value) => value
-      Err(Unsupported) => return Err(UnsupportedProfile)
+      Ok(value) => (Some(value), None)
+      Err(
+        SourceUnavailable
+        | ModelUnavailable
+        | ModelSourceUnavailable
+        | ValuesProfile,
+      ) => return Err(UnsupportedProfile)
       Err(Unavailable) => return Err(PublicationUnavailable)
+      Err(
+        Capacity(SequencePreparation(Sequence(ValuesFailure(_, ValuesLimit)))),
+      ) => (None, Some(("ClientProgramUnsupported", "implementation_limit")))
       Err(Capacity(issue)) => return Err(Capacity(issue))
     }
     require_installed_local_submission(
@@ -906,7 +915,7 @@ async fn InstalledLocalSubmission::run_computation(
         }
       })
     }
-    let model = if selected is None {
+    let model = if selected is Some(Model(_)) {
       Some(
         require_installed_local_submission(
           self.prepare_original_model_request(
@@ -973,8 +982,9 @@ async fn InstalledLocalSubmission::run_computation(
       ])?,
       @installed_host.NativeLocalPureRunInputs[InstalledLocalSubmissionIssue],
     ) = match selected {
-      None =>
+      Some(Model(_)) =>
         (runtime_assets.1, None, { values: None, resident: None, file: None, })
+      None | Some(TerminalContent) => return Err(UnsupportedProfile)
       Some(Values(requirements)) => {
         let (assets, contracts) = match
           journal.runtime_submission_assets_in_original_read(
@@ -1589,9 +1599,7 @@ async fn submit_installed_local(
         contracts,
         assets,
         context.source,
-        original.request_limits,
-        original.values_max_rows,
-        original.source_free_max_work,
+        original,
         physical.site is Some(_),
       )
       // With no installed Source, the original publication already has the

@@ -289,17 +289,11 @@ async fn local_submission_start(
       stop("LocalEffectAuthoritySupplierUnavailable")
     }
     let model = business.configured_model_compilation(prepared)
-    let profile = match
-      capture.select_original_computation_profile(
-        prepared,
-        model is Some(_),
-        business.file_source is Some(_),
-        run.source_free is Some(_),
-      ) {
-      Ok(value) => value
-      Err(ModelSource) => stop("LocalModelHttpSourcePlanUnavailable")
-      Err(ValuesProfile) => stop("LocalValuesExecutionProfileNotSupported")
-      Err(ValuesInstallation) => stop("LocalValuesInstallationRequired")
+    guard business.profile is Some(profile) else {
+      stop("LocalBusinessOriginalUnavailable")
+    }
+    if profile.source_free && run.source_free is None {
+      stop("LocalValuesInstallationRequired")
     }
     let runtime_selection = local_business_policy_result(
       business,

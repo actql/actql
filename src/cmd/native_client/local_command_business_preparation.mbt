@@ -17,6 +17,7 @@ priv struct LocalCommandBusinessPreparation {
   scope : String
   intent : @run_host.ClientSubmittedIntent
   preparation : @local_host.NativeClientSubmittedPreparation
+  profile : @local_host.NativeLocalSubmissionProfile?
   requirements : @local_values.ClientLocalRequirements?
   model_compilation : LocalCommandModelCompilation?
   normalization : @run_host.ClientLocalNormalization?
@@ -161,85 +162,72 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       self.prepare_model_compilation(capture, prepared, installation, runtime)
     _ => None
   }
-  let (requirements, file_source, resident_source, terminal_content) = match
+  let inputs = match
     @local_host.native_client_submitted_preparation(preparation) {
     Computation(prepared) => {
-      // This original Pure route retains its unchanged normalization and
-      // requirements. An Effect is never coerced into its body or authority.
       guard normalization is Some(_) else {
         stop("LocalOriginalNormalizationNotInstalled")
       }
       guard authoring is Some(_) else {
         stop("LocalAuthoringEvidenceUnavailable")
       }
-      let assets = runtime.assets
-      if @run_host.prepared_client_has_checked_sources(prepared) {
+      let supplied = self.business
+        .map(business => business.profile.limits)
+        .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
+      let declarations = self.business_file_declarations()
+      if model_compilation is Some(model) &&
+        !physical_equal(model.program, prepared) {
+        stop("LocalBusinessOriginalUnavailable")
+      }
+      let selected = self.with_business_request(capture, () => {
         match
-          @local_host.select_native_local_source_inputs(
+          capture.select_original_submission_inputs(
             prepared,
-            configuration.resident_source,
-            self.business_file_declarations(),
+            configuration.resident_source.map(original => Resident(original)),
+            declarations,
             normalization,
             runtime.installed_contracts,
-            model_program=model_compilation.map(value => value.program),
+            runtime.assets,
+            supplied,
+            model_installed=model_compilation is Some(_),
+            terminal_content=true,
           ) {
-          Some(Resident(original)) => (None, None, Some(original), false)
-          Some(File(original, _)) => (None, Some(original), None, false)
-          _ => stop("LocalBusinessProgramUnavailable")
+          Ok(value) => value
+          Err(ModelSourceUnavailable) =>
+            stop("LocalModelHttpSourcePlanUnavailable")
+          Err(ModelUnavailable | ValuesProfile) =>
+            stop("LocalValuesExecutionProfileNotSupported")
+          Err(SourceUnavailable) => stop("LocalBusinessProgramUnavailable")
+          Err(Unavailable) =>
+            command_preparation_result(
+              Err(CommandBusinessCapacity),
+              stage=Some("business-program"),
+            )
+          Err(Capacity(issue)) => local_stop_runtime_requirements(issue)
         }
-      } else if model_compilation is Some(_) {
-        (None, None, None, false)
-      } else {
-        // The same Request already reserved its original Plan/body envelope.
-        // Construct sequences in that business allocator, keeping any typed
-        // failure primary before the original scope/Journal return can fail.
-        let supplied = self.business
-          .map(business => business.profile.limits)
-          .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
-        let graph_storage = capture.graph_snapshot_store_selected()
-        let (requirements, terminal_content) = self.with_business_request(
-          capture,
-          () => {
-            if @local_host.native_local_terminal_serialization_occurrence(
-                prepared,
-              )
-              is Some(_) {
-              return (None, true)
-            }
-            match
-              @local_values.prepare_bounded_source_free_runtime_requirements(
-                prepared,
-                runtime.installed_contracts,
-                assets,
-                supplied,
-                graph_storage~,
-              ) {
-              Ok(Some(original)) => (Some(original), false)
-              Ok(None) =>
-                command_preparation_result(
-                  Err(CommandBusinessCapacity),
-                  stage=Some("business-program"),
-                )
-              Err(issue) => local_stop_runtime_requirements(issue)
-            }
-          },
+      })
+      if selected is Values(requirements) {
+        command_preparation_result(
+          self.require_business_program(
+            prepared,
+            runtime.installed_contracts,
+            runtime.assets,
+            requirements,
+          ),
+          stage=Some("business-program"),
         )
-        if requirements is Some(requirements) {
-          command_preparation_result(
-            self.require_business_program(
-              prepared,
-              runtime.installed_contracts,
-              assets,
-              requirements,
-            ),
-            stage=Some("business-program"),
-          )
-          |> ignore
-        }
-        (requirements, None, None, terminal_content)
+        |> ignore
       }
+      Some(selected)
     }
-    EffectComputation(_) => (None, None, None, false)
+    EffectComputation(_) => None
+  }
+  let (requirements, file_source, resident_source) = match inputs {
+    Some(Values(requirements)) => (Some(requirements), None, None)
+    Some(Resident(source)) => (None, None, Some(source))
+    Some(File(source, _)) | Some(Model(Some(source))) =>
+      (None, Some(source), None)
+    _ => (None, None, None)
   }
   let selection : LocalCommandBusinessPreparation = {
     original: self,
@@ -256,6 +244,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     scope,
     intent,
     preparation,
+    profile: inputs.map(value => value.profile()),
     requirements,
     model_compilation,
     normalization,
@@ -278,11 +267,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   }
   // The receiver was retained in outer control before Read entry. Only this
   // exact admitted Runtime/Program/current selection may activate its route.
-  if requirements is Some(_) ||
-    file_source is Some(_) ||
-    resident_source is Some(_) ||
-    model_compilation is Some(_) ||
-    terminal_content {
+  if inputs is Some(_) {
     command_preparation_result(
       original_operation
       .activate()

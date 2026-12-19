@@ -564,88 +564,67 @@ pub(all) struct NativeLocalSubmissionProfile {
 }
 
 ///|
-pub enum NativeLocalSubmissionProfileIssue {
-  ModelSource
-  ValuesProfile
-  ValuesInstallation
-}
-
-///|
-pub fn NativeLocalJournalCapture::select_original_computation_profile(
-  self : Self,
-  prepared : @host.PreparedClientProgram,
-  model : Bool,
-  file : Bool,
-  values : Bool,
-) -> Result[NativeLocalSubmissionProfile, NativeLocalSubmissionProfileIssue] {
-  let source_free = !@host.prepared_client_has_checked_sources(prepared)
-  if !source_free && model && !file {
-    return Err(ModelSource)
-  }
-  if source_free &&
-    !model &&
-    !native_client_local_values_profile_supported(
-      prepared,
-      graph_storage=self.graph_snapshot_store_selected(),
-    ) {
-    return Err(ValuesProfile)
-  }
-  if source_free && !values {
-    return Err(ValuesInstallation)
-  }
-  Ok({
-    source_free,
-    special: model ||
-    (
-      source_free &&
-      native_local_terminal_serialization_occurrence(prepared) is Some(_)
-    ),
-  })
-}
-
-///|
 pub enum NativeLocalInstalledPureInputs {
   Values(@local.ClientLocalRequirements)
   Resident(NativeLocalResidentSourceSettingsOriginal)
   File(NativeLocalDeclaredFileSources, @host.ClientLocalNormalization)
   Site(@host.ClientLocalNormalization)
+  Model(NativeLocalDeclaredFileSources?)
+  TerminalContent
+}
+
+///|
+pub fn NativeLocalInstalledPureInputs::profile(
+  self : Self,
+) -> NativeLocalSubmissionProfile {
+  match self {
+    Values(_) => { source_free: true, special: false, }
+    Model(file) => { source_free: file is None, special: true, }
+    TerminalContent => { source_free: true, special: true, }
+    Resident(_) | File(_, _) | Site(_) =>
+      { source_free: false, special: false, }
+  }
 }
 
 ///|
 pub enum NativeLocalInstalledPureInputsIssue {
-  Unsupported
+  SourceUnavailable
+  ModelUnavailable
+  ModelSourceUnavailable
+  ValuesProfile
   Capacity(@local.ClientLocalRequirementsIssue)
   Unavailable
 }
 
 ///|
-pub fn select_native_local_source_inputs(
+// Determine the acquisition and compute path from one checked Program. File
+// and Site use the same graph constraints and the acquired originals supplied
+// by the adopted installation. The preparation does not open either Source.
+fn select_native_local_source_inputs(
   prepared : @host.PreparedClientProgram,
   resident : NativeLocalResidentSourceSettingsOriginal?,
   file : NativeLocalDeclaredFileSources?,
   normalization : @host.ClientLocalNormalization?,
   compute_contracts : @local.ClientInstalledSequenceContracts,
-  model_program~ : @host.PreparedClientProgram? = None,
-  site~ : Bool = false,
+  model : Bool,
+  site : Bool,
 ) -> NativeLocalInstalledPureInputs? {
   if (file is Some(_) || site) && normalization is Some(normalization) {
     let graph = @host.prepared_client_graph(prepared)
     if @strategy.graph_result_count(graph) > 0 &&
       !@strategy.graph_program_has_effects(graph) &&
       !@host.prepared_client_uses_graph_carrier(prepared) &&
-      @host.prepared_client_serialization_occurrences(prepared).is_empty() &&
-      (match model_program {
-        Some(original) => physical_equal(original, prepared)
-        None => @host.prepared_client_composed_infer_count(prepared) == Some(0)
-      }) {
+      @host.prepared_client_serialization_occurrences(prepared).is_empty() {
       if file is Some(declarations) {
         return Some(File(declarations, normalization))
       }
-      return Some(Site(normalization))
+      if !model {
+        return Some(Site(normalization))
+      }
     }
   }
-  if resident is Some(original) &&
-    model_program is None &&
+  if !model &&
+    resident is Some(original) &&
     @resident.resident_source_compute_shape_supported(prepared) {
     return Some(Resident(original.with_compute_contracts(compute_contracts)))
   }
@@ -653,46 +632,61 @@ pub fn select_native_local_source_inputs(
 }
 
 ///|
-pub fn NativeLocalFileRun::select_original_submission_inputs(
+/// Select the original run's installed engine and quote its requirements on
+/// the caller's existing Request. CLI and SDK lend their acquired capabilities.
+pub fn NativeLocalJournalCapture::select_original_submission_inputs(
   self : Self,
-  capture : NativeLocalJournalCapture,
   prepared : @host.PreparedClientProgram,
   source : NativeLocalSourceInstallation?,
+  file : NativeLocalDeclaredFileSources?,
   normalization : @host.ClientLocalNormalization?,
   contracts : @local.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
   limits : @resources.LedgerLimits,
+  model_installed~ : Bool,
+  terminal_content~ : Bool = false,
+  use_supplied_runtime_budget~ : Bool = false,
   source_free_max_work~ : Int32? = None,
   site~ : Bool = false,
-) -> Result[
-  (NativeLocalInstalledPureInputs?, (String, String)?),
-  NativeLocalInstalledPureInputsIssue,
-] {
-  if @host.prepared_client_composed_infer_count(prepared) is Some(count) &&
-    count > 0 {
-    return Ok((None, None))
+) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue] {
+  let has_sources = @host.prepared_client_has_checked_sources(prepared)
+  let model = @host.prepared_client_composed_infer_count(prepared)
+    .map(count => count > 0)
+    .unwrap_or(false)
+  if model && !model_installed {
+    return Err(ModelUnavailable)
   }
-  if @host.prepared_client_has_checked_sources(prepared) {
+  if has_sources {
     let resident = match source {
       Some(Resident(original)) => Some(original)
       _ => None
     }
-    return match
-      select_native_local_source_inputs(
-        prepared,
-        resident,
-        self.declared_sources(),
-        normalization,
-        contracts,
-        site=site && source is Some(HttpsSite(_)),
-      ) {
-      Some(selection) => Ok((Some(selection), None))
-      None => Err(Unsupported)
+    let selected = select_native_local_source_inputs(
+      prepared,
+      resident,
+      file,
+      normalization,
+      contracts,
+      model,
+      site && source is Some(HttpsSite(_)),
+    )
+    return match selected {
+      Some(File(original, _)) if model => Ok(Model(Some(original)))
+      Some(original) => Ok(original)
+      None if model => Err(ModelSourceUnavailable)
+      None => Err(SourceUnavailable)
     }
   }
-  let graph_storage = capture.graph_snapshot_store_selected()
+  if model {
+    return Ok(Model(None))
+  }
+  let graph_storage = self.graph_snapshot_store_selected()
   guard native_client_local_values_profile_supported(prepared, graph_storage~) else {
-    return Err(Unsupported)
+    return Err(ValuesProfile)
+  }
+  if terminal_content &&
+    native_local_terminal_serialization_occurrence(prepared) is Some(_) {
+    return Ok(TerminalContent)
   }
   match
     @local.prepare_bounded_source_free_runtime_requirements(
@@ -700,14 +694,12 @@ pub fn NativeLocalFileRun::select_original_submission_inputs(
       contracts,
       assets,
       limits,
-      use_supplied_runtime_budget=true,
+      use_supplied_runtime_budget~,
       source_free_max_work~,
       graph_storage~,
     ) {
-    Ok(Some(requirements)) => Ok((Some(Values(requirements)), None))
+    Ok(Some(requirements)) => Ok(Values(requirements))
     Ok(None) => Err(Unavailable)
-    Err(SequencePreparation(Sequence(ValuesFailure(_, ValuesLimit)))) =>
-      Ok((None, Some(("ClientProgramUnsupported", "implementation_limit"))))
     Err(issue) => Err(Capacity(issue))
   }
 }
