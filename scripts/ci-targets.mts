@@ -228,6 +228,9 @@ const pythonNativePushRoots = [
 export function pythonNativeAcceptanceRequired(selection: Selection) {
   if (selection.event !== 'pull_request' &&
       !(selection.event === 'push' && selection.profile === 'full')) return false;
+  // A full CI-branch push has no change inventory. It validates the entire
+  // candidate, including the shared execution paths used by Python and Native.
+  if (selection.event === 'push' && selection.paths.length === 0) return true;
   const roots = selection.event === 'push' ? pythonNativePushRoots : pythonNativeRoots;
   return selection.paths.some(path => pythonNativeInputs.has(path)
     || roots.some(root => path.startsWith(root)));

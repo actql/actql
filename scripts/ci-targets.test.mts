@@ -1994,6 +1994,10 @@ test('cross-client changes schedule the hosted Linux consumer and both SDK wheel
   const unrelated = selectTargets(['scripts/python_interface_inventory.py'], {draft: true});
   assert.equal(gateJobRequired(unrelated, 'python-native-linux'), false);
   assert.deepEqual(pythonWheelMatrix(unrelated).include.map(row => row.platform), ['linux-x64']);
+  const fullBranchPush = selectTargets([], {event: 'push'});
+  assert.equal(gateJobRequired(fullBranchPush, 'python-native-linux'), true);
+  assert.equal(scheduled('python-native-linux', {...pythonWheelWorkflowNeeds(fullBranchPush),
+    'native-cli-linux-local': {result: 'success'}, 'python-wheels': {result: 'success'}}), true);
   for (const path of ['src/client_values_host_abi/installed_local_host.mbt',
     'src/platform_native/remote_resident_host/retained_compute.mbt', 'src/remote_site_protocol/dispatch.mbt']) {
     const selection = selectTargets([path], {event: 'push'});
