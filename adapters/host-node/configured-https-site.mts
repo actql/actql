@@ -134,7 +134,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
             return stoppedRead();
           }
           try {
-            const {originalCapture, verifyRead, close, closePhysical} = await source.openKeyed({
+            const {originalCapture, close, closePhysical} = await source.openKeyed({
               preparedProgram, keyedAcquisition, request, managedRun, ledger, preparedKeyed, signal: sourceSignal,
               originalSite: {source: ref, current, rowAcquisition, rows},
               capturedResourcePath: async () => checked(await locator()) as string,
@@ -143,7 +143,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
                 capture: async ({bytes, mediaType, contentCid, readSubjectCid}) => JSON.parse(checked(
                   await captureContent(bytes, mediaType, contentCid, readSubjectCid)) as string)},
             });
-            return {capture: originalCapture, current: async () => {await verifyRead(); return true;},
+            return {capture: originalCapture,
               ...(closePhysical === undefined ? {closeAsync: async () => {await close(); return true;}}
                 : {close: () => {try {closePhysical(); return true;} catch {return false;}}})};
           } catch (cause) {

@@ -156,10 +156,8 @@ fn NativeLocalSiteContentCapture::save(
   // confirms again through a replacement child.
   self.custody = Some(custody)
   guard custody.persist(bytes) is Ok(_) &&
-    (self.current)() &&
     custody.confirm(chunk_bytes) is Ok(_) &&
-    custody.retry_cleanup() is Ok(true) &&
-    (self.current)() else {
+    custody.retry_cleanup() is Ok(true) else {
     return Err("OriginalCapturedContentStoreUnavailable")
   }
   guard custody.retained_inventory() is Some(storage) &&
@@ -254,8 +252,10 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
     max_depth: limits.page.max_depth,
     max_text_units: max_bytes,
   }
-  let reads : Array[async () -> Bool noraise] = []
-  while current() {
+  // The physical Read and its caller own authority for a new response and
+  // the final capture. Assembling or reusing a retained response only
+  // borrows that exact Read; it never reopens the connector.
+  while true {
     match
       @host.next_client_keyed_lookup_read(
         lookup,
@@ -264,25 +264,18 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
         limits.page.max_nodes,
         limits.page.max_depth,
       ) {
-      Ok(LookupFinished) => {
-        self.keyed_lookup = Some(lookup)
-        return Ok(lookup)
-      }
+      Ok(LookupFinished) => break
       Ok(LookupPlanProgress | LookupYield) =>
         if !yield_turn() {
           return Err(OriginalRunNotCurrent)
         }
       Err(issue) | Ok(LookupRequestFailed(issue)) =>
         return Err(KeyedSource(issue))
-      Ok(LookupRead(request, index)) if index >= 0 => {
-        guard reads.get(index) is Some(recheck) && recheck() && current() else {
-          return Err(AuthorizationDenied)
-        }
+      Ok(LookupRead(request, index)) if index >= 0 =>
         match @host.reuse_client_keyed_lookup_response(lookup, request, index) {
           Ok(_) => ()
           Err(issue) => return Err(KeyedSource(issue))
         }
-      }
       Ok(LookupRead(request, _)) => {
         guard @host.client_captured_content_workspace_capacity(max_bytes)
           is Some((retained, execution)) &&
@@ -330,7 +323,7 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
               return Err("OriginalKeyedLocatorUnavailable")
             }
             defer @host.cancel_client_keyed_file_locator(locator)
-            while current() {
+            while true {
               for _ in 0..<quantum {
                 match @host.advance_client_keyed_file_locator(locator) {
                   Ok(Some(path)) => return Ok(path)
@@ -355,12 +348,10 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
           issuer,
         })
         retain_cleanup(observed.close)
-        guard observed.capture is Some(original) &&
-          observed.current is Some(recheck) else {
+        guard observed.capture is Some(original) else {
           failed_read(observed.stopped)
           return Err(Configuration)
         }
-        reads.push(recheck)
         match
           @local.begin_client_original_keyed_lookup_response(
             plan.acquisition,
@@ -376,14 +367,12 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
           match @host.advance_client_keyed_lookup_input(lookup, quantum) {
             Err(issue) => return Err(KeyedSource(issue))
             Ok(true) => break
-            Ok(false) =>
-              if !yield_turn() || !recheck() {
-                return Err(OriginalRunNotCurrent)
-              }
+            Ok(false) => if !yield_turn() { return Err(OriginalRunNotCurrent) }
           }
         }
       }
     }
   }
-  Err(OriginalRunNotCurrent)
+  self.keyed_lookup = Some(lookup)
+  Ok(lookup)
 }

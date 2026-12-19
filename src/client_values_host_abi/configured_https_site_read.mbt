@@ -242,23 +242,15 @@ extern "js" fn NodeConfiguredHttpsSite::read_keyed_original(
 ///|
 extern "js" fn NodeConfiguredHttpsSiteKeyedOutcome::read_fields(
   self : Self,
-  captured : (
-    @rows.RowKeyedSourceCapture,
-    () -> @js_async.Promise[Bool],
-    () -> Bool,
-  ) -> @installed_host.NativeLocalSiteKeyedOutcome,
-  captured_async : (
-    @rows.RowKeyedSourceCapture,
-    () -> @js_async.Promise[Bool],
-    () -> @js_async.Promise[Bool],
-  ) -> @installed_host.NativeLocalSiteKeyedOutcome,
+  captured : (@rows.RowKeyedSourceCapture, () -> Bool) -> @installed_host.NativeLocalSiteKeyedOutcome,
+  captured_async : (@rows.RowKeyedSourceCapture, () -> @js_async.Promise[Bool]) -> @installed_host.NativeLocalSiteKeyedOutcome,
   refused : (() -> Bool, Bool) -> @installed_host.NativeLocalSiteKeyedOutcome,
   recovering : (() -> @js_async.Promise[Bool]) -> @installed_host.NativeLocalSiteKeyedOutcome,
 ) -> @installed_host.NativeLocalSiteKeyedOutcome =
   #| (outcome, captured, capturedAsync, refused, recovering) => {
   #|   if (outcome.capture !== undefined) {
-  #|     return outcome.closeAsync === undefined ? captured(outcome.capture, outcome.current, outcome.close)
-  #|       : capturedAsync(outcome.capture, outcome.current, outcome.closeAsync);
+  #|     return outcome.closeAsync === undefined ? captured(outcome.capture, outcome.close)
+  #|       : capturedAsync(outcome.capture, outcome.closeAsync);
   #|   }
   #|   if (outcome.recover !== undefined) return recovering(outcome.recover);
   #|   return refused(outcome.close, outcome.stopped);
@@ -441,39 +433,18 @@ fn NodeConfiguredHttpsSite::physical_ports(
           input.issuer,
         )
         .wait() catch {
-          _ =>
-            return {
-              capture: None,
-              current: None,
-              close: () => false,
-              stopped: false,
-            }
+          _ => return { capture: None, close: () => false, stopped: false, }
         }
       original.read_fields(
-        (capture, current, close) => {
+        (capture, close) => { capture: Some(capture), close, stopped: false, },
+        (capture, close) => {
           capture: Some(capture),
-          current: Some(async fn() noraise {
-            current().wait() catch {
-              _ => false
-            }
-          }),
-          close,
-          stopped: false,
-        },
-        (capture, current, close) => {
-          capture: Some(capture),
-          current: Some(async fn() noraise {
-            current().wait() catch {
-              _ => false
-            }
-          }),
           close: retry_site_physical_close(close),
           stopped: false,
         },
-        (close, stopped) => { capture: None, current: None, close, stopped, },
+        (close, stopped) => { capture: None, close, stopped, },
         recover => {
           capture: None,
-          current: None,
           close: retry_site_physical_close(recover),
           stopped: false,
         },

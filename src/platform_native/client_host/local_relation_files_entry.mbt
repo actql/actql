@@ -59,7 +59,6 @@ pub(all) struct NativeLocalSiteKeyedRequest {
 ///|
 pub(all) struct NativeLocalSiteKeyedOutcome {
   capture : @rows.RowKeyedSourceCapture?
-  current : (async () -> Bool noraise)?
   close : () -> Bool
   stopped : Bool
 }

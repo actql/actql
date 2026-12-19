@@ -611,9 +611,8 @@ pub fn find_client_keyed_lookup_response(
 }
 
 ///|
-/// Called only after current read authority is rechecked for the original
-/// capture. Repeated left occurrences reuse one right row but remain separate
-/// left rows in the subsequent JOIN, avoiding accidental multiplicative fanout.
+/// Borrow the response already admitted by this Read. Repeated left
+/// occurrences reuse one right row and remain separate left rows in the JOIN.
 pub fn reuse_client_keyed_lookup_response(
   state : ClientKeyedLookupInput,
   request : ClientKeyedRequest,
