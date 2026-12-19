@@ -60,6 +60,46 @@ pub fn execute_resident_retained_attempt(
   executor_entry : ((String) -> Bool)?,
   release_retired_input~ : (() -> Bool)? = None,
 ) -> Result[ResidentExecuted, ResidentRetainedExecutionFailure] {
+  execute_resident_retained_original_attempt(
+    journal,
+    execution,
+    admission,
+    configuration,
+    restore_input,
+    material,
+    codec,
+    input_limits,
+    current,
+    attempt_identity,
+    claimant,
+    current_time,
+    executor_entry,
+    release_retired_input,
+    None,
+  )
+}
+
+///|
+fn execute_resident_retained_original_attempt(
+  journal : @journal.Journal,
+  execution : ResidentExecution,
+  admission : ResidentRunAdmission,
+  configuration : ResidentSourceComputeConfiguration,
+  restore_input : (@host.ClientRunMaterials, @remote.RemoteInputBinding) -> Result[
+    @output.NativeRemoteRetainedTaskInput,
+    @output.NativeRemoteRetainedTaskInputIssue,
+  ],
+  material : @transfer_client.NativeRemoteDestinationMaterialUse,
+  codec : @output.NativeRemoteStandardRowCodec,
+  input_limits : @output.NativeRemoteStandardTransferSourceLimits,
+  current : @output.NativeRemoteRetainedInputCurrent,
+  attempt_identity : String,
+  claimant : String,
+  current_time : () -> String,
+  executor_entry : ((String) -> Bool)?,
+  release_retired_input : (() -> Bool)?,
+  placed : ResidentPlacedRetainedInput?,
+) -> Result[ResidentExecuted, ResidentRetainedExecutionFailure] {
   execute_resident_retained_attempt_owned(
     journal,
     execution,
@@ -69,10 +109,17 @@ pub fn execute_resident_retained_attempt(
     claimant,
     executor_entry,
     (request, binding, materials) => {
-      let rebuilt = match rebuild_materials(admission, request, materials) {
-        Ok(value) => value
-        Err(refusal) =>
-          return Err(retained_execution_failed(Host(Refused(refusal))))
+      // A placed edge was admitted from this exact envelope. Its output
+      // preparation is owned by that CheckedDAG occurrence, even when a
+      // second compilation would yield the same logical identity.
+      let rebuilt = match placed {
+        Some(value) => value.materials
+        None =>
+          match rebuild_materials(admission, request, materials) {
+            Ok(value) => value
+            Err(refusal) =>
+              return Err(retained_execution_failed(Host(Refused(refusal))))
+          }
       }
       guard rebuilt.compilation is @host.Tasks(compilation) &&
         admission.source is Some((source_ref, source_contract_cid)) &&
@@ -150,6 +197,7 @@ pub fn execute_resident_retained_attempt(
         },
       })
     },
+    saved_dispatch=placed.map(value => value.dispatch),
   )
 }
 
@@ -342,15 +390,22 @@ fn execute_resident_retained_attempt_owned(
     ResidentRetainedExecutionPlan,
     ResidentRetainedExecutionFailure,
   ],
+  saved_dispatch~ : @remote.RemotePollDispatch? = None,
 ) -> Result[ResidentExecuted, ResidentRetainedExecutionFailure] {
-  let envelope = match journal.dispatch_envelope(attempt_identity) {
-    Ok(Some(value)) => value
-    Ok(None) => return Err(retained_execution_failed(Host(EnvelopeMissing)))
-    Err(issue) => return Err(retained_execution_failed(Host(Journal(issue))))
-  }
-  let dispatch = match @remote.admit_remote_poll_dispatch_json(envelope) {
-    Ok(value) => value
-    Err(_) => return Err(retained_execution_failed(Host(EnvelopeMissing)))
+  let dispatch = match saved_dispatch {
+    Some(value) => value
+    None => {
+      let envelope = match journal.dispatch_envelope(attempt_identity) {
+        Ok(Some(value)) => value
+        Ok(None) => return Err(retained_execution_failed(Host(EnvelopeMissing)))
+        Err(issue) =>
+          return Err(retained_execution_failed(Host(Journal(issue))))
+      }
+      match @remote.admit_remote_poll_dispatch_json(envelope) {
+        Ok(value) => value
+        Err(_) => return Err(retained_execution_failed(Host(EnvelopeMissing)))
+      }
+    }
   }
   let request = @remote.remote_poll_dispatch_request(dispatch)
   guard @remote.remote_poll_dispatch_run_materials(dispatch) is Some(materials) &&

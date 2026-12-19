@@ -62,6 +62,8 @@ pub fn read_resident_retained_consumer_current(
 /// The placed receiver lends the same dispatch/Transfer pair to the existing
 /// retained execution owner. Holding this value creates no reader or claim.
 pub struct ResidentPlacedRetainedInput {
+  dispatch : @remote.RemotePollDispatch
+  materials : @host.ClientRunMaterials
   input : @output.NativeRemoteRetainedTaskInput
   current : @output.NativeRemoteRetainedInputCurrent
   route : @host.ClientRetainedTaskRoute
@@ -136,8 +138,8 @@ pub fn prepare_resident_placed_consumer_from_attempt(
   }
   let placed = match
     restore_resident_placed_retained_input(
-      consumer, binding, materials, route, site, journal, destination, root, client,
-      observations_url, now, now_unix_ms, next_challenge, limits,
+      dispatch, materials, route, site, journal, destination, root, client, observations_url,
+      now, now_unix_ms, next_challenge, limits,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -152,8 +154,7 @@ pub fn prepare_resident_placed_consumer_from_attempt(
 /// destination Journal and the original Coordinator's live read. Start and
 /// physical borrowing remain separate obligations of the existing executor.
 fn restore_resident_placed_retained_input(
-  consumer : @remote.DispatchRequest,
-  binding : @remote.RemoteInputBinding,
+  dispatch : @remote.RemotePollDispatch,
   materials : @host.ClientRunMaterials,
   route : @host.ClientRetainedTaskRoute,
   site : @site.ExecutionSite,
@@ -167,6 +168,8 @@ fn restore_resident_placed_retained_input(
   next_challenge : () -> String?,
   limits : @output.NativeRemoteStandardTransferBindingLimits,
 ) -> Result[ResidentPlacedRetainedInput, ResidentRetainedExecutionFailure] {
+  let consumer = @remote.remote_poll_dispatch_request(dispatch)
+  let binding = @remote.remote_poll_dispatch_input_binding(dispatch)
   let selected = @remote.dispatch_request_execution_scope(consumer)
   let source = @host.client_retained_task_route_producer_dispatch(route)
   let producer_scope = @remote.dispatch_request_execution_scope(source)
@@ -230,7 +233,16 @@ fn restore_resident_placed_retained_input(
     !@output.native_remote_retained_task_dispatch_matches(input, consumer) {
     return Err(retained_execution_failed(Input(InvalidBinding)))
   }
-  Ok({ input, current, route, journal: destination, root, cleanup: None, })
+  Ok({
+    dispatch,
+    materials,
+    input,
+    current,
+    route,
+    journal: destination,
+    root,
+    cleanup: None,
+  })
 }
 
 ///|

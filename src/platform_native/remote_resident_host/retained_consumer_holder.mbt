@@ -725,7 +725,7 @@ pub fn ResidentRetainedConsumer::execute(
       )
     }
     None =>
-      execute_resident_retained_attempt(
+      execute_resident_retained_original_attempt(
         journal,
         execution,
         admission,
@@ -757,7 +757,7 @@ pub fn ResidentRetainedConsumer::execute(
         claimant,
         current_time,
         executor_entry,
-        release_retired_input=Some(() => {
+        Some(() => {
           let retired = match self.custody {
             Local(handoff, _) => handoff.reclaim() is Ok(_)
             Placed(placed) => placed.retire()
@@ -767,6 +767,10 @@ pub fn ResidentRetainedConsumer::execute(
           }
           retired
         }),
+        match self.custody {
+          Placed(value) => Some(value)
+          Local(_, _) => None
+        },
       )
   }
   match result {
