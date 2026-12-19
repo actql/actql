@@ -12,7 +12,7 @@ type SourceHostInput = {
   sourceOnly: boolean;
   installation: string;
   cases: readonly {results: object}[];
-  observeDispatch(): void;
+  observeDispatch: NonNullable<NativeGraphHostOptions['authorization']['observe']>;
 };
 type FixtureInputs = {
   readProfile?: (path: string, encoding: 'utf8') => Promise<string>;
@@ -58,10 +58,10 @@ export async function openNativeGraphSourceHost<Host>({
     const profile = JSON.parse(await readProfile(join(installation, 'source-profile.json'), 'utf8'));
     capacity = JSON.parse(profile.checkEnvironmentWire).host_policy_profile.capacity;
   }
-  // Both Graph corpora use Values. The full campaign still uses the selected
-  // standard fixture capacity and its exact realization write grant.
+  // The JSON control and the authored Graph corpus both use Values producers.
+  // The full campaign uses the standard fixture capacity.
   const principal = 'operator', connection = 'cli';
-  const realization = sourceOnly ? 'source-free-values' : 'duckdb-acquired';
+  const realization = 'source-free-values';
   const names = [...new Set(cases.flatMap(item => Object.keys(item.results)))].sort();
   const grant = (entry_id: string, resources: string[], operations: string[]) => ({entry_id,
     outcome: 'allow', principal: {any_of: [principal]}, connection: {any_of: [connection]},

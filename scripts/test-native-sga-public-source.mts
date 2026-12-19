@@ -5,9 +5,9 @@ import {createHash, randomUUID} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
+import {DatabaseSync} from 'node:sqlite';
 import {join} from 'node:path';
-import {mock} from 'node:test';
-import {observeSourceRequestJournal} from '../adapters/host-node/fixtures/source-request-journal-observation.mjs';
+import {localSqliteCombinedFormat} from '../adapters/store-local/local-sqlite-format.generated.mjs';
 import {pathToFileURL} from 'node:url';
 import type {AddressInfo} from 'node:net';
 import type {Client} from '@actql/node';
@@ -59,10 +59,16 @@ DuckDBPreparedStatement.prototype.stream = function(this: NativeStatement, ...ar
 const {openInstalledRemoteHttpHost} = await import(pathToFileURL(
   requireInstalled.resolve('@actql/local-node/http-host')).href) as
   {openInstalledRemoteHttpHost: typeof OpenInstalledRemote};
-const journal = observeSourceRequestJournal({mock}, join(installation, 'sga-native-state'));
-const host = await openNativeGraphSourceHost({
-  sourceOnly, installation, cases, observeDispatch: () => { dispatches++; },
-}, openInstalledRemoteHttpHost);
+const {host, journalPath} = await openNativeGraphSourceHost({
+  sourceOnly, installation, cases,
+  observeDispatch(operation) {
+    if (operation === 'physical_start_reserved') dispatches++;
+  },
+}, async options => {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  return {host: await openInstalledRemoteHttpHost(options),
+    journalPath: join(options.directory, stateDirectory, journalDatabaseFile)};
+});
 const server = createServer({
   key: await readFile(join(installation, 'remote.key')),
   cert: await readFile(join(installation, 'remote.crt')),
@@ -70,7 +76,22 @@ const server = createServer({
 await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
 const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 let client: Client | undefined;
-const observe = () => ({providerIo, dispatches, acceptedRuns: journal.counts().runs});
+const observe = () => {
+  // The fixed-fork Host owns the product connection. Observe only committed
+  // rows from the adopted Journal after each public operation returns.
+  const journal = new DatabaseSync(journalPath, {readOnly: true});
+  try {
+    journal.exec('BEGIN');
+    assert.equal(journal.prepare('PRAGMA application_id').get()?.application_id,
+      localSqliteCombinedFormat.applicationId);
+    const acceptedRuns = journal.prepare(
+      "SELECT COUNT(*) AS runs FROM actql_records WHERE namespace = 'client_runs'").get()?.runs;
+    assert(typeof acceptedRuns === 'number');
+    return {providerIo, dispatches, acceptedRuns};
+  } finally {
+    journal.close();
+  }
+};
 const executableCid = 'sha256:' + createHash('sha256')
   .update(await readFile(executable)).digest('hex');
 const binaryCid = installedBinary === undefined ? executableCid
@@ -130,6 +151,8 @@ try {
     assert.equal(state.status, 'succeeded', name);
     const beforeRead = observe();
     assert.equal(beforeRead.acceptedRuns - beforeSubmit.acceptedRuns, 1, name);
+    assert.equal(beforeRead.dispatches - beforeSubmit.dispatches, 1, name);
+    assert.equal(beforeRead.providerIo - beforeSubmit.providerIo, 0, name);
     const attached = await client.attach(accepted.ref);
     for (const [resultName, result] of Object.entries(results as Record<string, ExpectedResult>)) {
       const payload = (await run('read', '--ref-file', refFile,

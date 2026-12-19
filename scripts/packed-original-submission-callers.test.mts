@@ -130,7 +130,7 @@ test('Native Graph Host policy scopes observation to its original principal site
     const {principal, connection, realization, currentAccount} = selected.authorization;
     assert.equal(currentAccount(principal), adoptedAccount);
     assert.equal(currentAccount('foreign-owner'), undefined);
-    assert.equal(realization, sourceOnly ? 'source-free-values' : 'duckdb-acquired');
+    assert.equal(realization, 'source-free-values');
     const account = JSON.parse(new TextDecoder().decode(adoptedAccount));
     assert.deepEqual(account, {version: 'actql-execution-account-config/0.1',
       account_id: 'operator', entries: [
@@ -144,7 +144,7 @@ test('Native Graph Host policy scopes observation to its original principal site
         {entry_id: 'request-original', outcome: 'allow',
           principal: {any_of: [principal]},
           connection: {any_of: [connection]},
-          resource: {any_of: [sourceOnly ? 'source-free-values' : 'duckdb-acquired']},
+          resource: {any_of: ['source-free-values']},
           operation: {any_of: ['write']}, exclusions: []},
       ]});
     const [, read, write] = account.entries;
@@ -153,7 +153,7 @@ test('Native Graph Host policy scopes observation to its original principal site
     assert.equal(read.resource.any_of.includes('result/foreign'), false);
     assert.equal(read.operation.any_of.includes('write'), false);
     assert.equal(write.resource.any_of.includes('run'), false);
-    assert.equal(write.resource.any_of.includes(sourceOnly ? 'duckdb-acquired' : 'source-free-values'), false);
+    assert.equal(write.resource.any_of.includes('duckdb-acquired'), false);
     assert.equal(await selected.authenticate('Bearer foreign'), undefined);
     assert.deepEqual(cases, before);
   }
