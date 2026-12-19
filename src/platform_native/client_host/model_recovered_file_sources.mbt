@@ -242,14 +242,12 @@ fn NativeClientRelationFileWork::whole_file_evidence_input(
   NativeClientSourceWorkIssue,
 ] {
   match self.source {
-    Managed(physical, _) =>
-      match physical[index].capture() {
-        Err(issue) => Err(RelationFile(issue))
-        Ok(capture) =>
-          @rows.row_capture_source(capture)
-          .map_err(issue => CaptureIdentity(issue))
-          .map(source => (source, Some(capture)))
-      }
+    Managed(_, capture_at, _) =>
+      capture_at(index).bind(capture => {
+        @rows.row_capture_source(capture)
+        .map_err(issue => CaptureIdentity(issue))
+        .map(source => (source, Some(capture)))
+      })
     RestoredWhole(restored, _) =>
       match @local.accounted_client_source_capture_source(restored[index]) {
         Some(source) => Ok((source, None))

@@ -53,7 +53,7 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
   model_source_bindings~ : Int32,
 ) -> Result[NativeRelationFileWholeEvidence, NativeClientSourceWorkIssue] {
   let count = match self.source {
-    Managed(physical, _) => physical.length()
+    Managed(captured_count, _, _) => captured_count()
     RestoredWhole(captures, _) => captures.length()
     Single(_) => 0
   }

@@ -196,14 +196,14 @@ fn NativeClientRelationFileWork::publication_invocation_original(
     return Err(Configuration)
   }
   if self.access.source is ManagedRelationFiles(owner, sources) {
-    guard self.source is Managed(physical, _) &&
-      physical.length() == sources.length() else {
+    guard self.source is Managed(captured_count, capture_at, _) &&
+      captured_count() == sources.length() else {
       return Err(Configuration)
     }
     return self.managed_query_publication_invocation(
       owner,
-      physical.length(),
-      index => physical[index].capture().map_err(issue => RelationFile(issue)),
+      sources.length(),
+      capture_at,
       max_wire_bytes,
       max_nodes,
       max_depth,
