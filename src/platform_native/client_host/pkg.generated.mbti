@@ -401,6 +401,8 @@ pub fn open_native_local_packaged_runtime_in_original_host_resources((@installed
 
 pub fn open_native_local_packaged_runtime_in_original_read((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead)?, String, String, String, String, Int32, command_preparation? : Bool, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue]
 
+pub fn[I] prepare_native_client_authored_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?, values_max_rows? : Int32?, with_authoring? : Bool) -> Result[(NativeClientSubmittedPreparation, NativeClientSubmittedRequestBody, (@run_publication_host.ClientLocalNormalization, @run_publication_host.ClientAuthoringContextPreparation)?), NativeClientSubmittedPreparationIssue]
+
 pub fn prepare_native_client_mock_model_work(NativeLocalJournalCapture, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @check_environment.ModelMockProfile, @model_execution.ModelProvider, @client_infer_host.Limits, String, String, () -> String) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue]
 
 pub fn prepare_native_client_model_http_work(NativeLocalStoreOperation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, NativeModelHttpInstallation, @publication_store.Store, @client_infer_host.Limits, String, String, String, () -> String, output_receivers? : Array[NativeModelHttpInstallation]?, resumed? : NativeClaimedModelResume?) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue]
@@ -415,7 +417,7 @@ pub fn prepare_native_client_submitted_program(@run_publication_host.ClientSubmi
 
 pub fn prepare_native_client_submitted_request(@client_local_host.ClientRequestPreparation[@run_publication_host.ClientSubmittedIntent], @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment) -> Result[(NativeClientSubmittedPreparation, NativeClientSubmittedRequestBody), NativeClientSubmittedPreparationIssue]
 
-pub fn[I] prepare_native_client_submitted_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?, values_max_rows? : Int32?, before_program_borrow? : (() -> Result[Unit, NativeClientSubmittedPreparationIssue])?) -> Result[(NativeClientSubmittedPreparation, NativeClientSubmittedRequestBody), NativeClientSubmittedPreparationIssue]
+pub fn[I] prepare_native_client_submitted_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?, values_max_rows? : Int32?) -> Result[(NativeClientSubmittedPreparation, NativeClientSubmittedRequestBody), NativeClientSubmittedPreparationIssue]
 
 pub fn prepare_native_local_effect_model_demand(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientEffectCompilation, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @client_infer_host.Limits) -> Result[@client_local_host.ClientInstalledEffectModelDemand, NativeLocalEffectModelDemandIssue]
 
@@ -440,8 +442,6 @@ pub fn prepare_native_local_operator_host_capture_in_current_read_context(String
 pub fn prepare_native_local_original_store_operation(NativeLocalJournalCapture, NativeLocalPackagedRuntime, NativeLocalStoreOperationBacking, execution? : @installed_arena_control.InstalledArenaRetainedExecution) -> Result[NativeLocalStoreOperation, NativeLocalStoreOperationIssue]
 
 pub fn prepare_native_local_product_configuration_capture_in_current_read_context(String, String, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeLocalProductConfigurationCapture, NativeLocalAdoptionIssue]
-
-pub fn[I] prepare_native_local_request_authoring(@client_local_host.ClientRequestPreparation[I], I) -> Result[(@run_publication_host.ClientLocalNormalization, @run_publication_host.ClientAuthoringContextPreparation), NativeClientSubmittedPreparationIssue]
 
 pub fn[I] prepare_native_local_resident_capture_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Array[NativeLocalResidentSourceDeclaration], @client_local_host.ClientInstalledSequenceContracts, String, String, String, String) -> Result[Unit, (@client_local_host.ClientRequestCapturePlanIssue, NativeLocalResidentCaptureSelectionIssue?)]
 

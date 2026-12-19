@@ -105,12 +105,38 @@ pub fn[I] prepare_native_client_submitted_request_input(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   verify_request_value_policy~ : ((String) -> String?)? = None,
   values_max_rows~ : Int32? = None,
-  before_program_borrow~ : (() -> Result[
-    Unit,
-    NativeClientSubmittedPreparationIssue,
-  ])? = None,
 ) -> Result[
   (NativeClientSubmittedPreparation, NativeClientSubmittedRequestBody),
+  NativeClientSubmittedPreparationIssue,
+] {
+  prepare_native_client_authored_request_input(
+    owner,
+    input,
+    intent,
+    environment,
+    publication,
+    verify_request_value_policy~,
+    values_max_rows~,
+    with_authoring=false,
+  ).map(result => (result.0, result.1))
+}
+
+///|
+pub fn[I] prepare_native_client_authored_request_input(
+  owner : @local.ClientRequestPreparation[I],
+  input : I,
+  intent : @host.ClientSubmittedIntent,
+  environment : @checked.CheckEnvironment,
+  publication : @source_publication.PreparedPublishedQueryEnvironment,
+  verify_request_value_policy~ : ((String) -> String?)? = None,
+  values_max_rows~ : Int32? = None,
+  with_authoring~ : Bool = true,
+) -> Result[
+  (
+    NativeClientSubmittedPreparation,
+    NativeClientSubmittedRequestBody,
+    (@host.ClientLocalNormalization, @host.ClientAuthoringContextPreparation)?,
+  ),
   NativeClientSubmittedPreparationIssue,
 ] {
   match
@@ -135,13 +161,13 @@ pub fn[I] prepare_native_client_submitted_request_input(
   // Do not check, compile or continue it a second time at this Native handoff.
   match kind {
     @local.Pure => {
-      // Finish the caller's same-Request constructor before retaining the
-      // original Plan input. The callback receives no replacement authority.
-      if before_program_borrow is Some(prepare) {
-        match prepare() {
+      let authoring = if with_authoring {
+        match prepare_native_local_request_authoring(owner, input) {
           Err(issue) => return Err(issue)
-          Ok(_) => ()
+          Ok(value) => Some(value)
         }
+      } else {
+        None
       }
       let borrow = match
         @local.borrow_request_program_plan_input(owner, input) {
@@ -157,6 +183,7 @@ pub fn[I] prepare_native_client_submitted_request_input(
             lowered_effect_query: false,
           },
           Program(borrow),
+          authoring,
         ),
       )
     }
@@ -183,6 +210,7 @@ pub fn[I] prepare_native_client_submitted_request_input(
             lowered_effect_query,
           },
           Effect(borrow),
+          None,
         ),
       )
     }

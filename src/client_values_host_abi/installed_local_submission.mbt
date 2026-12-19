@@ -347,10 +347,8 @@ fn InstalledLocalSubmission::prepare(
       self.scope.enter().map_err(issue => RequestScope(issue)),
     )
     self.entered = true
-    let mut authoring = None
-    let mut normalization = None
-    let (prepared, body) = require_installed_local_submission(
-      @installed_host.prepare_native_client_submitted_request_input(
+    let (prepared, body, authoring) = require_installed_local_submission(
+      @installed_host.prepare_native_client_authored_request_input(
         parent,
         input,
         input.intent(),
@@ -360,19 +358,12 @@ fn InstalledLocalSubmission::prepare(
           subject => sources.verify_request_value_policy(subject)
         }),
         values_max_rows~,
-        before_program_borrow=Some(() => {
-          @installed_host.prepare_native_local_request_authoring(parent, input).map(result => {
-              normalization = Some(result.0)
-              authoring = Some(result.1)
-            },
-          )
-        }),
       ).map_err(issue => Preparation(issue)),
     )
     self.body = Some(body)
     guard @installed_host.native_client_submitted_preparation(prepared)
       is Computation(program) &&
-      authoring is Some(authoring) else {
+      authoring is Some((normalization, authoring)) else {
       return Err(UnsupportedProfile)
     }
     let selected = if @host.prepared_client_composed_infer_count(program)
@@ -386,7 +377,7 @@ fn InstalledLocalSubmission::prepare(
           .select_installed_run_inputs(
             program,
             source,
-            normalization,
+            Some(normalization),
             contracts,
             assets,
             limits,

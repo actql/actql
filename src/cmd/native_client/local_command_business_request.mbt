@@ -155,9 +155,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
     stop("LocalBusinessOriginalUnavailable")
   }
   business.request_intent = Some(intent)
-  let mut normalization = None
-  let mut authoring = None
-  let preparation = self.with_business_request(capture, () => {
+  self.with_business_request(capture, () => {
     if business.request_intake_units > 0L {
       // construct_business_intent returned before this entry. Keep the same
       // typed output and retire only its completed transport/construction peak.
@@ -171,7 +169,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
     }
     let (publication, _) = local_command_project_publication(environment)
     match
-      @local_host.prepare_native_client_submitted_request_input(
+      @local_host.prepare_native_client_authored_request_input(
         parent,
         input,
         intent,
@@ -189,23 +187,18 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
               }
             })
         },
-        before_program_borrow=Some(() => {
-          @local_host.prepare_native_local_request_authoring(parent, input).map(result => {
-              let (original, evidence) = result
-              normalization = Some(original)
-              authoring = Some(evidence)
-            },
-          )
-        }),
       ) {
       Err(issue) => local_stop_submitted_preparation(issue)
-      Ok((preparation, holder)) => {
+      Ok((preparation, holder, authoring)) => {
         business.request_body = Some(holder)
-        preparation
+        (
+          preparation,
+          authoring.map(value => value.0),
+          authoring.map(value => value.1),
+        )
       }
     }
   })
-  (preparation, normalization, authoring)
 }
 
 ///|

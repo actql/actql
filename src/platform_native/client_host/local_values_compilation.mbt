@@ -44,7 +44,7 @@ pub fn[I] compile_native_local_request(
 }
 
 ///|
-pub fn[I] prepare_native_local_request_authoring(
+fn[I] prepare_native_local_request_authoring(
   owner : @local.ClientRequestPreparation[I],
   input : I,
 ) -> Result[
