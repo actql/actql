@@ -534,6 +534,49 @@ pub fn prepare_client_retained_task_dispatch(
   current : ClientRetainedInputCurrent,
   source~ : ClientSourcePreparation? = None,
 ) -> Result[@remote.DispatchRequest, ClientRetainedTaskDispatchIssue] {
+  match
+    validate_client_retained_task_dispatch_input(
+      prepared, compilation, admission, definition, request, task, selected, input,
+      current,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  let dispatch = match
+    client_task_dispatch_with_input(
+      prepared,
+      compilation,
+      admission,
+      definition,
+      request,
+      task,
+      task_attempt,
+      dispatch_id,
+      selected,
+      () => Ok(input.binding),
+      source,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Dispatch(issue))
+  }
+  match validate_client_retained_task_input_current(input, current) {
+    Ok(_) => Ok(dispatch)
+    Err(issue) => Err(Input(issue))
+  }
+}
+
+///|
+fn validate_client_retained_task_dispatch_input(
+  prepared : PreparedClientProgram,
+  compilation : ClientTaskCompilation,
+  admission : @publication.RunPublicationAdmission,
+  definition : @publication.PublicationContract,
+  request : ClientRequestIdentity,
+  task : Int32,
+  selected : ClientValuesSiteSelection,
+  input : ClientRetainedTaskInput,
+  current : ClientRetainedInputCurrent,
+) -> Result[Unit, ClientRetainedTaskDispatchIssue] {
   match validate_client_retained_task_input_current(input, current) {
     Ok(_) => ()
     Err(issue) => return Err(Input(issue))
@@ -565,27 +608,7 @@ pub fn prepare_client_retained_task_dispatch(
     client_request_authority_scope_cid(request) != (current.authority)() {
     return Err(ForeignConsumer)
   }
-  let dispatch = match
-    client_task_dispatch_with_input(
-      prepared,
-      compilation,
-      admission,
-      definition,
-      request,
-      task,
-      task_attempt,
-      dispatch_id,
-      selected,
-      () => Ok(input.binding),
-      source,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Dispatch(issue))
-  }
-  match validate_client_retained_task_input_current(input, current) {
-    Ok(_) => Ok(dispatch)
-    Err(issue) => Err(Input(issue))
-  }
+  Ok(())
 }
 
 ///|

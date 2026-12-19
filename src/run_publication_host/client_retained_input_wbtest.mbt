@@ -51,6 +51,8 @@ fn retained_input_completed(
   measurement_cid~ : String = retained_input_cid("b"),
   input_binding_cid~ : String = retained_input_cid("1"),
   manifest_cid~ : String = retained_input_cid("9"),
+  authority~ : String = "authority-a",
+  site_key~ : String = "site-a",
 ) -> (
   @remote.DispatchRecord,
   @remote.RemoteExecutionEvidence,
@@ -58,18 +60,18 @@ fn retained_input_completed(
 ) {
   let bundle = retained_input_cid("a")
   let site = @site.create_site(
-    "site-a", generation, bundle, 4, 4, 1048576L, 1048576L,
+    site_key, generation, bundle, 4, 4, 1048576L, 1048576L,
   ).unwrap()
   let journal = @remote.create_site_dispatch_journal(
     site, "actql-remote-site/0.1",
   ).unwrap()
   let request = @remote.prepare_dispatch_request(
-    "authority-a",
+    authority,
     run,
     task,
     attempt,
     "producer-dispatch",
-    "site-a",
+    site_key,
     generation,
     bundle,
     "local",

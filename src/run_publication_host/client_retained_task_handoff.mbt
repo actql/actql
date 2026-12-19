@@ -249,11 +249,11 @@ pub fn prepare_client_effect_retained_task_handoff_dispatch(
 }
 
 ///|
-fn[Issue] with_current_client_retained_task_handoff(
+fn[Output, Issue] with_current_client_retained_task_handoff(
   value : ClientRetainedTaskHandoff,
   input_issue : (ClientRetainedTaskInputIssue) -> Issue,
-  prepare : (ClientRetainedTaskInput) -> Result[@remote.DispatchRequest, Issue],
-) -> Result[@remote.DispatchRequest, Issue] {
+  prepare : (ClientRetainedTaskInput) -> Result[Output, Issue],
+) -> Result[Output, Issue] {
   read_client_retained_task_handoff(value)
   .map_err(input_issue)
   .bind(prepare)

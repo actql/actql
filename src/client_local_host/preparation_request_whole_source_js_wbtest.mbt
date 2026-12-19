@@ -562,7 +562,8 @@ test "Project File Request preserves two named Results over one original acquisi
     capture, captured,
   )
   check_file_named_result_outputs(
-    run, prepared, request, compiled, captured, capture, identity, retention, foreign_definition,
+    run, prepared, request, compiled, materials, captured, capture, identity, retention,
+    foreign_definition,
   )
   assert_true(
     physical_equal(
@@ -728,16 +729,16 @@ fn check_file_captured_remote_dispatch(
     let site = @test_site.create_site(
       site_key, generation, cid, 2, 2, 1048576L, 1048576L,
     ).unwrap()
-    let capability = @test_remote.register_remote_execution_capability(
+    let capability = @remote_site.register_remote_execution_capability(
       site, cid, "local", "local/1", "strategy/1", cid,
     ).unwrap()
-    let issuer = @test_remote.register_remote_evidence_issuer(
+    let issuer = @remote_site.register_remote_evidence_issuer(
       site,
       cid,
       "local",
       "local/1",
       "strategy/1",
-      @test_remote.remote_managed_output_evidence_kind(),
+      @remote_site.remote_managed_output_evidence_kind(),
       cid,
     ).unwrap()
     let selection : @publication_host.ClientValuesSiteSelection = {
@@ -766,7 +767,7 @@ fn check_file_captured_remote_dispatch(
     offer("slow-site", 6, 20L),
     offer("selected-site", 3, 9L),
   ]
-  let coordinator = @test_remote.create_coordinator_dispatch_journal(
+  let coordinator = @remote_site.create_coordinator_dispatch_journal(
     @publication_host.client_request_authority_scope_cid(original),
   ).unwrap()
   let current = (site, _, _) => site != "retired-site"
@@ -789,29 +790,29 @@ fn check_file_captured_remote_dispatch(
     Err(_) => fail("could not prepare the selected Site delivery")
   }
   assert_eq(
-    @test_remote.coordinator_dispatch_intent_kind(issued.admission),
-    @test_remote.NewDispatch,
+    @remote_site.coordinator_dispatch_intent_kind(issued.admission),
+    @remote_site.NewDispatch,
   )
-  let request = @test_remote.coordinator_dispatch_admission_request(
+  let request = @remote_site.coordinator_dispatch_admission_request(
     issued.admission,
   )
-  let (run, _) = @test_remote.dispatch_request_task_scope(request)
+  let (run, _) = @remote_site.dispatch_request_task_scope(request)
   assert_eq(run, @publication.publication_contract_identity(definition))
   assert_eq(
-    @test_remote.dispatch_request_journal_key(request)[0],
+    @remote_site.dispatch_request_journal_key(request)[0],
     @publication_host.client_request_authority_scope_cid(original),
   )
-  let scope = @test_remote.dispatch_request_execution_scope(request)
+  let scope = @remote_site.dispatch_request_execution_scope(request)
   assert_eq((scope[0], scope[1], scope[2]), ("selected-site", "3", cid))
-  let poll = @test_remote.admit_remote_poll_dispatch_json(issued.wire).unwrap()
+  let poll = @remote_site.admit_remote_poll_dispatch_json(issued.wire).unwrap()
   assert_eq(
-    @test_remote.dispatch_request_identity(
-      @test_remote.remote_poll_dispatch_request(poll),
+    @remote_site.dispatch_request_identity(
+      @remote_site.remote_poll_dispatch_request(poll),
     ),
-    @test_remote.dispatch_request_identity(request),
+    @remote_site.dispatch_request_identity(request),
   )
   assert_eq(
-    @test_remote.remote_poll_dispatch_run_materials(poll),
+    @remote_site.remote_poll_dispatch_run_materials(poll),
     Some(@publication_host.client_captured_task_run_materials_wire(materials)),
   )
   assert_true(
@@ -839,7 +840,7 @@ fn check_file_captured_remote_dispatch(
     )
     is Err(ForeignSiteRegistration),
   )
-  let foreign_coordinator = @test_remote.create_coordinator_dispatch_journal(
+  let foreign_coordinator = @remote_site.create_coordinator_dispatch_journal(
     "foreign",
   ).unwrap()
   assert_true(
@@ -852,7 +853,7 @@ fn check_file_captured_remote_dispatch(
       offers[:],
       current,
     )
-    is Err(Delivery(@test_remote.ForeignCoordinator)),
+    is Err(Delivery(@remote_site.ForeignCoordinator)),
   )
 }
 
@@ -1520,6 +1521,7 @@ fn check_file_named_result_outputs(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
+  materials : @publication_host.ClientCapturedTaskRunMaterials,
   captured : @query.CapturedInputSource,
   capture : @row_source_host.RowSourceCapture,
   identity : @query.CapturedSourceRelationIdentity,
@@ -1556,6 +1558,22 @@ fn check_file_named_result_outputs(
   )
   let scope = @publication.publication_contract_identity(definition)
   let authority = @publication_host.client_request_authority_scope_cid(request)
+  let coordinator = @remote_site.create_coordinator_dispatch_journal(authority).unwrap()
+  let placement = task => {
+    prepare_installed_captured_site_dispatch(
+      owner,
+      materials,
+      coordinator,
+      task,
+      1,
+      "captured-file-slot",
+      [][:],
+      (_, _, _) => true,
+    )
+  }
+  let current_task = first.unwrap()
+  assert_true(placement(current_task) is Err(Placement(NoEligibleRemoteSite)))
+  assert_true(placement(current_task + 1) is Err(TaskNotCurrent))
   assert_eq(@strategy.next_captured_task(dag), first)
   let execution = prepare_installed_whole_source_values_scope(
       owner,
@@ -1568,6 +1586,7 @@ fn check_file_named_result_outputs(
     )
     .bind(drive_local_task_execution_scope)
     .unwrap_or_else(() => fail("the original captured File must execute"))
+  assert_true(placement(current_task) is Err(TaskNotCurrent))
   let limits = installed_managed_publication_limits(owner, prepared, 16777216).unwrap()
   let schema =
     #|{"id":{"nullable":false,"type":"string"},"value":{"nullable":false,"type":"string"}}

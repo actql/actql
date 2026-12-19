@@ -16,6 +16,7 @@ pub(all) enum ClientCapturedSiteDispatchIssue {
   InvalidPlacement
   ForeignSiteRegistration
   TaskDispatch(ClientTaskDispatchIssue)
+  RetainedInput(ClientRetainedTaskDispatchIssue)
   Delivery(@remote.DispatchIssue)
 }
 
@@ -38,6 +39,7 @@ pub fn prepare_client_captured_site_dispatch(
   dispatch_id : String,
   offers : ArrayView[ClientRemoteTaskPlacementOffer],
   site_current : (String, Int32, String) -> Bool,
+  handoff~ : ClientRetainedTaskHandoff? = None,
 ) -> Result[ClientCapturedSiteDispatch, ClientCapturedSiteDispatchIssue] {
   let estimates = []
   let keys = []
@@ -52,6 +54,14 @@ pub fn prepare_client_captured_site_dispatch(
       site.site_generation,
       site.runtime_bundle_cid,
     ) else {
+      continue
+    }
+    if handoff is Some(retained) &&
+      !retained_input_consumer_site_matches(
+        retained.current,
+        client_retained_input_producer_dispatch(retained.producer),
+        site,
+      ) {
       continue
     }
     let scope = @remote.remote_managed_runtime_registration_scope(
@@ -95,9 +105,51 @@ pub fn prepare_client_captured_site_dispatch(
     Ok(value) => value
     Err(issue) => return Err(TaskDispatch(Binding(issue)))
   }
+  let prepare = load_input => {
+    prepare_original_site_delivery(
+      original, coordinator, compilation, run, task, task_attempt, dispatch_id, selected,
+      load_input,
+    )
+  }
+  guard handoff is Some(retained) else {
+    return prepare(() => prepare_client_task_input_binding(prepared, task))
+  }
+  with_current_client_retained_task_handoff(
+    retained,
+    issue => RetainedInput(Input(issue)),
+    input => {
+      validate_client_retained_task_dispatch_input(
+        prepared,
+        compilation,
+        original.compiled.admission,
+        original.definition,
+        original.request,
+        task,
+        selected,
+        input,
+        retained.current,
+      )
+      .map_err(issue => RetainedInput(issue))
+      .bind(_ => prepare(() => Ok(input.binding)))
+    },
+  )
+}
+
+///|
+fn prepare_original_site_delivery(
+  original : ClientCapturedTaskRunMaterials,
+  coordinator : @remote.CoordinatorDispatchJournal,
+  compilation : ClientTaskCompilation,
+  run : ClientTaskRunBinding,
+  task : Int32,
+  task_attempt : Int32,
+  dispatch_id : String,
+  selected : ClientValuesSiteSelection,
+  load_input : () -> Result[@remote.RemoteInputBinding, ClientTaskDispatchIssue],
+) -> Result[ClientCapturedSiteDispatch, ClientCapturedSiteDispatchIssue] {
   let (request, input) = match
     build_client_task_dispatch(
-      prepared,
+      original.compiled.owner,
       compilation,
       run,
       original.request,
@@ -105,7 +157,7 @@ pub fn prepare_client_captured_site_dispatch(
       task_attempt,
       dispatch_id,
       selected,
-      () => prepare_client_task_input_binding(prepared, task),
+      load_input,
     ) {
     Ok(value) => value
     Err(issue) => return Err(TaskDispatch(issue))

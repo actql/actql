@@ -34,6 +34,7 @@ import {
   "actql/actql/query_planning",
   "actql/actql/query_program",
   "actql/actql/query_syntax",
+  "actql/actql/remote_site_protocol",
   "actql/actql/run_publication",
   "actql/actql/run_publication_host",
   "actql/actql/source_frontend",
@@ -1276,6 +1277,8 @@ pub fn[I] prepare_host_initialization_account_read(ClientHostInitializationPrepa
 pub fn[I, P] prepare_installed_account_read(@physical_resources.PreparationCapacity[I, P], I) -> Result[@physical_resources.PreparationAccountRead, @physical_resources.PreparationCapacityIssue]
 
 pub fn prepare_installed_capture_plan_for_sources(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledCapturePlanSources, Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], query_time? : @run_publication_host.ClientQueryTimePreparation?, invocation? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?, runtime_admission? : Bool) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue]
+
+pub fn prepare_installed_captured_site_dispatch(ClientInstalledManagedRun, @run_publication_host.ClientCapturedTaskRunMaterials, @remote_site_protocol.CoordinatorDispatchJournal, Int32, Int32, String, ArrayView[@run_publication_host.ClientRemoteTaskPlacementOffer], (String, Int32, String) -> Bool, handoff? : @run_publication_host.ClientRetainedTaskHandoff?) -> Result[@run_publication_host.ClientCapturedSiteDispatch, InstalledCapturedSiteDispatchIssue]
 
 pub fn prepare_installed_catalog_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, ClientInstalledSequenceContracts, String, @client_row_source_host.RowInputLimits, serialization? : @run_publication_host.ClientSerializationPlanGraph?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
@@ -3084,6 +3087,12 @@ pub fn ClientWholeSourceSnapshot::restore(Self, ClientInstalledWholeSourceCapaci
 
 #derive(Eq, @debug.Debug)
 type ClosedValuesLexicalFacts
+
+pub(all) enum InstalledCapturedSiteDispatchIssue {
+  ForeignRun
+  TaskNotCurrent
+  Placement(@run_publication_host.ClientCapturedSiteDispatchIssue)
+}
 
 type InstalledDuckDBAcquisition
 
