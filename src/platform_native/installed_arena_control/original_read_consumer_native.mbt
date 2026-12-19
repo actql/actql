@@ -309,6 +309,7 @@ pub fn InstalledArenaHost::prepare_domain_original_read_construction(
   retained_bytes : Int64,
   execution_bytes : Int64,
   contiguous_bytes : Int64,
+  optional_limit~ : Bool = false,
 ) -> Result[Unit, InstalledArenaOriginalReadIssue] {
   guard physical_equal(read.domain.host, self) &&
     read.consumer is Some(view) &&
@@ -329,7 +330,11 @@ pub fn InstalledArenaHost::prepare_domain_original_read_construction(
     view.initial_execution_bytes + execution_bytes,
   )
   self.prepare_original_read_absolute_construction(
-    read, retained, execution, contiguous_bytes,
+    read,
+    retained,
+    execution,
+    contiguous_bytes,
+    optional_limit~,
   )
 }
 
@@ -372,6 +377,7 @@ fn InstalledArenaHost::prepare_original_read_absolute_construction(
   retained : Int64,
   execution : Int64,
   contiguous_bytes : Int64,
+  optional_limit~ : Bool = false,
 ) -> Result[Unit, InstalledArenaOriginalReadIssue] {
   guard physical_equal(read.domain.host, self) &&
     read.consumer is Some(view) &&
@@ -418,6 +424,9 @@ fn InstalledArenaHost::prepare_original_read_absolute_construction(
       other_execution + execution,
       placement,
     ) {
+    Err(Accounting(@resources.Resource(@resources.InvalidLimits)) as issue) if optional_limit =>
+      // The existing backing check declines this limit before physical placement.
+      return Err(Domain(issue))
     Err(issue) => {
       view.scope = ConsumerScopeCleanupOnly
       return Err(Domain(issue))

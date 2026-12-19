@@ -54,7 +54,7 @@ test "carrier measurement and issuance quotes keep distinct constructors" {
   let (r, e, raw) = native_static_plan_carrier_measurement_working(data).unwrap()
   assert_eq(r, 0L)
   assert_true(e > 0L && test_matches_target_raw_placement(raw))
-  let codec = native_static_plan_carrier_codec_layout(data, (50, 3, 1)).unwrap()
+  let codec = @local.client_static_plan_carrier_codec_layout(data, (50, 3, 1)).unwrap()
   assert_eq(codec.retained.owned_utf16_units, 71L)
   assert_true(codec.scratch.owned_wire_bytes > 0L)
   assert_eq(codec.builder_utf16_bound, 0L)
@@ -65,10 +65,15 @@ test "carrier measurement and issuance quotes keep distinct constructors" {
     reference_name_utf16: 4L,
     max_reference_name_utf16: 4L,
   }
-  let emitted = native_static_plan_carrier_codec_layout(presence, (70, 4, 2)).unwrap()
+  let emitted = @local.client_static_plan_carrier_codec_layout(
+    presence,
+    (70, 4, 2),
+  ).unwrap()
   assert_eq(emitted.builder_utf16_bound, 70L)
   assert_true(
     emitted.scratch.owned_utf16_units > codec.scratch.owned_utf16_units,
   )
-  assert_true(native_static_plan_carrier_codec_layout(data, (0, 3, 1)) is None)
+  assert_true(
+    @local.client_static_plan_carrier_codec_layout(data, (0, 3, 1)) is None,
+  )
 }

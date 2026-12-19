@@ -71,6 +71,7 @@ fn standalone_journal_access(
   {
     reads: {
       before_metadata_construction: None,
+      try_metadata_construction: None,
       database,
       before_submitted_decode: None,
       before_run_decode: None,

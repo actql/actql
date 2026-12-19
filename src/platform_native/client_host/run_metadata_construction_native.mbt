@@ -30,6 +30,17 @@ fn NativeLocalJournalReadQueries::prepare_metadata_construction(
   execution : Int64,
   raw : Int64,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
+  self.reserve_metadata_construction(retained, execution, raw).map(_ => ())
+}
+
+///|
+fn NativeLocalJournalReadQueries::reserve_metadata_construction(
+  self : NativeLocalJournalReadQueries,
+  retained : Int64,
+  execution : Int64,
+  raw : Int64,
+  optional_limit~ : Bool = false,
+) -> Result[Bool, NativeClientRunJournalIssue] {
   if self.failure is Some(_) ||
     self.original.interrupted ||
     !(self.original.active_phase is Some(@arena.HostRead)) ||
@@ -58,14 +69,24 @@ fn NativeLocalJournalReadQueries::prepare_metadata_construction(
       total_retained,
       total_execution,
       raw,
+      optional_limit~,
     ) {
+    Err(
+      Domain(Accounting(@resources.Resource(@resources.InvalidLimits)))
+      | Read(
+        @resources.Resource(
+          @resources.RetentionLimit
+          | @resources.ExecutionLimit,
+        ),
+      ),
+    ) if optional_limit => Ok(false)
     Err(issue) => {
       self.failure = Some(OriginalResources(@arena.Read(issue)))
       Err(CapacityExceeded)
     }
     Ok(_) => {
       self.original.metadata_retained = total_retained
-      Ok(())
+      Ok(true)
     }
   }
 }

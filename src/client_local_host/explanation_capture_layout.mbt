@@ -54,7 +54,12 @@ let explanation_capture_entry_control_bytes : Int64 = client_static_plan_quote_c
   original_dispatch_failure_entry_bytes
 
 ///|
-fn explanation_capture_measurement_bytes(max_bytes : Int32) -> Int64? {
+pub fn explanation_capture_projection_control_bytes() -> Int64 {
+  explanation_capture_control_bytes
+}
+
+///|
+pub fn explanation_capture_measurement_bytes(max_bytes : Int32) -> Int64? {
   if max_bytes < 1 {
     return None
   }
@@ -123,15 +128,11 @@ fn explanation_capture_codec_layout(
 }
 
 ///|
-// One complete Plan/map/Facts coexistence recipe for both working Request
-// pre-admission and adopted Run construction. These extents grant nothing;
-// the selected original owner admits them before any projection constructor.
-fn explanation_capture_projection_budget(
+// Use the same measured Plan for Plan-only and Plan-with-Facts projection.
+pub fn client_fresh_static_plan_projection_layout(
   geometry : @publication_host.ClientStaticPlanViewConstruction,
   carrier : @publication_host.ClientCarrierMeasurementConstruction,
-  facts_geometry : @publication_host.ClientExplanationFactsConstruction,
-  controls : Int64,
-) -> (Int64, Int64)? {
+) -> (ClientStaticPlanProjectionLayout, ClientStaticPlanCodecLayout)? {
   guard client_fresh_static_plan_codec_layout(
       "logical_step_key",
       geometry.step_key,
@@ -161,8 +162,22 @@ fn explanation_capture_projection_budget(
     client_static_plan_projection_layout(
       geometry, step_key, port_key, map, view, carrier_codec,
     )
-    is Some(projection) &&
-    explanation_capture_codec_layout(facts_geometry) is Some(facts_codec) &&
+    is Some(projection) else {
+    return None
+  }
+  Some((projection, view))
+}
+
+///|
+// One complete Plan/map/Facts coexistence recipe. These extents describe
+// construction only. The original owner admits them before projection.
+pub fn client_explanation_capture_projection_layout(
+  projection : ClientStaticPlanProjectionLayout,
+  view : ClientStaticPlanCodecLayout,
+  facts_geometry : @publication_host.ClientExplanationFactsConstruction,
+  controls : Int64,
+) -> ClientStaticPlanProjectionLayout? {
+  guard explanation_capture_codec_layout(facts_geometry) is Some(facts_codec) &&
     @execution.preparation_representation_cost(view.retained) is Some(view_hold) &&
     @execution.preparation_representation_cost(facts_codec.retained)
     is Some(facts_hold) &&
@@ -198,5 +213,51 @@ fn explanation_capture_projection_budget(
     is Some(plan_peak) else {
     return None
   }
-  Some((retained, Int64::max(plan_peak, facts_peak)))
+  Some({
+    retained_cost: retained,
+    execution_cost: Int64::max(plan_peak, facts_peak),
+    string_utf16_units: Int64::max(
+      projection.string_utf16_units,
+      Int64::max(
+        facts_codec.string_utf16_units,
+        facts_geometry.body.0.to_int64(),
+      ),
+    ),
+    builder_utf16_bound: Int64::max(
+      projection.builder_utf16_bound,
+      facts_codec.builder_utf16_bound,
+    ),
+    wire_bytes: Int64::max(projection.wire_bytes, facts_codec.wire_bytes),
+    reference_array_slots: Int64::max(
+      projection.reference_array_slots,
+      facts_codec.reference_array_slots,
+    ),
+    map_bucket_slots: Int64::max(
+      projection.map_bucket_slots,
+      facts_codec.map_bucket_slots,
+    ),
+    scalar_array_items: Int64::max(
+      projection.scalar_array_items,
+      facts_codec.scalar_array_items,
+    ),
+  })
+}
+
+///|
+fn explanation_capture_projection_budget(
+  geometry : @publication_host.ClientStaticPlanViewConstruction,
+  carrier : @publication_host.ClientCarrierMeasurementConstruction,
+  facts_geometry : @publication_host.ClientExplanationFactsConstruction,
+  controls : Int64,
+) -> (Int64, Int64)? {
+  client_fresh_static_plan_projection_layout(geometry, carrier)
+  .bind(pair => {
+    client_explanation_capture_projection_layout(
+      pair.0,
+      pair.1,
+      facts_geometry,
+      controls,
+    )
+  })
+  .map(layout => (layout.retained_cost, layout.execution_cost))
 }

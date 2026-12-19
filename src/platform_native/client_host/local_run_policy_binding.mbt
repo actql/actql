@@ -1005,6 +1005,7 @@ fn NativeLocalRunPolicyBinding::accept_submitted_run_with_operations(
           self.host.journal.database,
           Some(operations.reads),
         ),
+        try_explanation=operations.reads.try_metadata_construction,
       ) {
       Ok(value) => Some(value)
       Err(issue) => return Err(issue)

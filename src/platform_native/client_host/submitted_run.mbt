@@ -179,6 +179,7 @@ fn NativeClientRunJournal::accept_submitted_run_with_operations(
           self.database,
           Some(operations.reads),
         ),
+        try_explanation=operations.reads.try_metadata_construction,
       ) {
       Ok(value) => Some(value)
       Err(issue) => return Err(issue)
@@ -609,6 +610,16 @@ fn NativeClientRunJournal::accept_original_submitted_run(
           return Err(AuthorizationDenied)
         }
         return Ok(original)
+      }
+      if run_plan_original is Some({ explanation_facts: Some(body), .. }) {
+        let point = @host.client_local_run_explanation_facts_point(
+          @host.client_request_scope_cid(request),
+        )
+        match (operations.insert)(point.namespace_name, point.key, body) {
+          Ok(0L) => ()
+          Ok(_) => return Err(CustodyLost)
+          Err(issue) => return Err(Physical(issue))
+        }
       }
       let run = match effect_material_originals {
         None => run
