@@ -104,8 +104,6 @@ declare module '*/dist/client_values_host_abi.js' {
     maxManifestBytes: number, maxReferencedBytes: bigint): Result<ClientValuesHostRetainedInputPlan>;
   export function clientValuesHostAdmitRetainedInputResult(
     value: ClientValuesHostRetainedInputPlan, body: string, cid: string): Result<RemoteRetainedInputResult>;
-  export function clientValuesHostAdmitRetainedTaskInput(
-    value: ClientValuesHostRetainedTaskInput, savedWire: string, savedCid: string): Result<ClientValuesHostRetainedTaskInput>;
   export function clientValuesHostAdmitRun(
     prepared: PreparedClientProgram, compilation: ClientValuesCompilation,
     preparedInvocationWire: string, authorizationWire: string): Result<RunPublicationAdmission>;
@@ -414,6 +412,8 @@ declare module '*/dist/client_values_host_abi.js' {
     issued: ClientEffectIssuedNormalizationMaterials): string;
   export function clientValuesHostManifestReadGrantAllowsBytes(grant: PublicationContract, bytes: bigint): boolean;
   export function clientValuesHostManifestReadGrantValidAt(grant: PublicationContract, at: string): boolean;
+  export function clientValuesHostMatchSavedRetainedTaskInput(
+    value: ClientValuesHostRetainedTaskInput, savedWire: string, savedCid: string): Result<void>;
   export function clientValuesHostNextResultDeliveryRow(
     serializer: ResultDeliverySerializer, rowWire: string): Result<string>;
   export function clientValuesHostOutputContractCid(value: ClientValuesCompilation): string;

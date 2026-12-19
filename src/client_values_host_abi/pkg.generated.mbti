@@ -207,8 +207,6 @@ pub fn client_values_host_admit_retained_input_plan(@run_publication_host.Client
 
 pub fn client_values_host_admit_retained_input_result(ClientValuesHostRetainedInputPlan, String, String) -> Result[@remote_site_protocol.RemoteRetainedInputResult, @run_publication_host.ClientRetainedTaskInputIssue]
 
-pub fn client_values_host_admit_retained_task_input(@run_publication_host.ClientRetainedTaskHandoff, String, String) -> Result[@run_publication_host.ClientRetainedTaskHandoff, @run_publication_host.ClientRetainedTaskInputIssue]
-
 pub fn client_values_host_admit_run(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientValuesCompilation, String, String) -> Result[@actql/actql/run_publication.RunPublicationAdmission, ClientValuesHostRunAdmissionIssue]
 
 pub fn client_values_host_admit_run_definition(String) -> Result[@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContractIssue]
@@ -528,6 +526,8 @@ pub fn client_values_host_issued_effect_run_materials_wire(@run_publication_host
 pub fn client_values_host_manifest_read_grant_allows_bytes(@actql/actql/run_publication.PublicationContract, Int64) -> Bool
 
 pub fn client_values_host_manifest_read_grant_valid_at(@actql/actql/run_publication.PublicationContract, String) -> Bool
+
+pub fn client_values_host_match_saved_retained_task_input(@run_publication_host.ClientRetainedTaskHandoff, String, String) -> Result[Unit, @run_publication_host.ClientRetainedTaskInputIssue]
 
 pub fn client_values_host_next_result_delivery_row(@actql/actql/run_publication.ResultDeliverySerializer, String) -> String raise ClientValuesHostDeliveryIssue
 

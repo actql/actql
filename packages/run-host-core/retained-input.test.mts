@@ -575,9 +575,14 @@ test('retained consumer dispatch joins exact committed destination and restores 
   // New restored ports read the re-admitted existing record: no new Transfer,
   // producer execution, borrow or reservation is created by binding admission.
   const recovered = transfer.restoreDurable(transfer.admitDurableJson(fixture.wire(), inputLimits));
+  let restorationReads = 0;
   const restored = admitRetainedTaskInput(fixture.producer, saved, fixture.receipt,
-    'receiver-use', {...fixture.current, readTransfer: () => transfer.recordDurableJson(recovered)},
+    'receiver-use', {...fixture.current, readTransfer: () => {
+      restorationReads++;
+      return transfer.recordDurableJson(recovered);
+    }},
     inputLimits);
+  assert.equal(restorationReads, 2);
   assert.deepEqual(retainedTaskInputFacts(restored), saved);
   assert.deepEqual(issueConsumer(original, fixture, restored), dispatch);
   assert.throws(() => admitRetainedTaskInput(fixture.producer,
@@ -617,6 +622,12 @@ test('retained input refuses disappearing Transfer custody across admission and 
   assert.equal(reads, 2);
   const input = prepareRetainedTaskInput(fixture.producer, fixture.receipt,
     'receiver-use', fixture.current, inputLimits);
+  reads = 0;
+  assert.throws(() => admitRetainedTaskInput(fixture.producer,
+    retainedTaskInputFacts(input), fixture.receipt, 'receiver-use',
+    {...fixture.current, readTransfer: () => ++reads === 1 ? fixture.wire() : '{}'}, inputLimits),
+  {code: 'RunHostRetainedTaskInputRejected'});
+  assert.equal(reads, 2);
   let currentWire = fixture.wire();
   let stopDuringDispatch = false;
   const inputWithPort = prepareRetainedTaskInput(fixture.producer, fixture.receipt,

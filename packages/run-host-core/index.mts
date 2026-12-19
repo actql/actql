@@ -2785,16 +2785,20 @@ export function prepareRetainedTaskInput(producer: RetainedInputProducer, receip
 export function admitRetainedTaskInput(producer: RetainedInputProducer, saved: Readonly<{cid: string; wire: string}>, receipt: Readonly<{cid: string; wire: string}>,
   destinationUseId: string, current: RetainedInputCurrent, limits: RetainedInputLimits): RetainedTaskInput {
   if (saved === null || typeof saved !== 'object' || Array.isArray(saved) ||
-      Object.keys(saved).sort().join('\0') !== 'cid\0wire' ||
-      typeof saved.cid !== 'string' || typeof saved.wire !== 'string') {
+      Object.keys(saved).sort().join('\0') !== 'cid\0wire') {
+    throw new TypeError('InvalidRunHostRetainedTaskInputWire');
+  }
+  // Read caller-owned properties before preparation observes live custody.
+  const {cid, wire} = saved;
+  if (typeof cid !== 'string' || typeof wire !== 'string') {
     throw new TypeError('InvalidRunHostRetainedTaskInputWire');
   }
   const restored = prepareRetainedTaskInput(producer, receipt, destinationUseId,
     current, limits);
-  const value = checked(owner.clientValuesHostAdmitRetainedTaskInput(
-    requireHandle(retainedTaskInputs, restored), saved.wire, saved.cid),
+  checked(owner.clientValuesHostMatchSavedRetainedTaskInput(
+    requireHandle(retainedTaskInputs, restored), wire, cid),
   'RunHostRetainedTaskInputRejected');
-  return handle(retainedTaskInputs, value, 'retained-task-input');
+  return restored;
 }
 
 export function validateRetainedTaskInput(input: RetainedTaskInput): void {
