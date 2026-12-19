@@ -184,6 +184,26 @@ fn bind_resident_source_dispatch(
 }
 
 ///|
+fn admit_resident_acquisition_binding(
+  prepared : @host.PreparedClientProgram,
+  task : Int32,
+  request : @remote.DispatchRequest,
+  binding : @remote.RemoteInputBinding,
+) -> Result[@host.ClientAcquisitionTaskInput, ResidentSourceIssue] {
+  let input = match
+    @host.prepare_client_acquisition_task_input(prepared, task) {
+    Ok(value) => value
+    Err(issue) => return Err(Task(issue))
+  }
+  if @remote.remote_input_binding_body(binding) !=
+    @remote.remote_input_binding_body(input.binding) ||
+    !@remote.remote_input_binding_matches_dispatch(binding, request) {
+    return Err(ForeignInput)
+  }
+  Ok(input)
+}
+
+///|
 fn install_resident_source_executor(
   materials : @host.ClientRunMaterials,
   compilation : @host.ClientTaskCompilation,
@@ -266,14 +286,9 @@ fn install_bound_resident_acquisition_task_executor(
     }
   })
   let input = match
-    @host.prepare_client_acquisition_task_input(prepared, bound.task) {
+    admit_resident_acquisition_binding(prepared, bound.task, request, binding) {
     Ok(value) => value
-    Err(issue) => return Err(Task(issue))
-  }
-  if @remote.remote_input_binding_body(binding) !=
-    @remote.remote_input_binding_body(input.binding) ||
-    !@remote.remote_input_binding_matches_dispatch(binding, request) {
-    return Err(ForeignInput)
+    Err(issue) => return Err(issue)
   }
   let requirement = match
     @local.prepare_local_query_requirement(

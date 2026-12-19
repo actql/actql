@@ -91,17 +91,18 @@ fn admit_rebuilt_resident_materials(
     guard admission.source is Some(configured) else {
       return Err(@resident.ForeignSource)
     }
-    guard @host.prepare_client_acquisition_task_input(
+    let expected = match
+      admit_resident_acquisition_binding(
         rebuilt.prepared,
         bound.task,
-      )
-      is Ok(expected) else {
-      return Err(@resident.UnsupportedTask)
+        request,
+        binding,
+      ) {
+      Ok(value) => value
+      Err(ForeignInput) => return Err(@resident.ForeignSource)
+      Err(_) => return Err(@resident.UnsupportedTask)
     }
-    if configured != (expected.source_ref, expected.source_contract_cid) ||
-      @remote.remote_input_binding_body(binding) !=
-      @remote.remote_input_binding_body(expected.binding) ||
-      !@remote.remote_input_binding_matches_dispatch(binding, request) {
+    if configured != (expected.source_ref, expected.source_contract_cid) {
       return Err(@resident.ForeignSource)
     }
   }

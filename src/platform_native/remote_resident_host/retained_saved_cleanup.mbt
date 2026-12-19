@@ -1,37 +1,60 @@
 ///|
-fn resident_saved_task_materials(
+fn read_resident_saved_task_dispatch(
   journal : @journal.Journal,
-  admission : ResidentRunAdmission,
-  request : @remote.DispatchRequest,
-) -> Result[
-  (@host.ClientRunMaterials, @remote.RemoteInputBinding),
-  ResidentHostIssue,
-] {
-  guard @remote.dispatch_request_attempt_identity(request) is Ok(attempt) else {
-    return Err(EnvelopeMissing)
-  }
+  attempt : String,
+) -> Result[@remote.RemotePollDispatch, ResidentHostIssue] {
   let body = match journal.dispatch_envelope(attempt) {
     Ok(Some(value)) => value
     Ok(None) => return Err(EnvelopeMissing)
     Err(issue) => return Err(Journal(issue))
   }
   guard @remote.admit_remote_poll_dispatch_json(body) is Ok(dispatch) &&
-    @remote.dispatch_request_identity(
+    @remote.dispatch_request_attempt_identity(
       @remote.remote_poll_dispatch_request(dispatch),
     ) ==
-    @remote.dispatch_request_identity(request) &&
-    @remote.remote_poll_dispatch_run_materials(dispatch) is Some(materials) else {
+    Ok(attempt) else {
+    return Err(EnvelopeMissing)
+  }
+  Ok(dispatch)
+}
+
+///|
+// This projection restores only an incoming cleanup responsibility. An
+// otherwise expired Run may still return its exact physical holding.
+fn admit_resident_saved_task_input(
+  admission : ResidentRunAdmission,
+  dispatch : @remote.RemotePollDispatch,
+  max_referenced_bytes : Int64,
+) -> Result[@host.ClientRetainedTaskRoute?, ResidentHostIssue] {
+  let request = @remote.remote_poll_dispatch_request(dispatch)
+  let binding = @remote.remote_poll_dispatch_input_binding(dispatch)
+  guard @remote.remote_poll_dispatch_run_materials(dispatch) is Some(materials) else {
     return Err(EnvelopeMissing)
   }
   let rebuilt = match rebuild_materials(admission, request, materials) {
     Ok(value) => value
     Err(issue) => return Err(Refused(issue))
   }
-  let binding = @remote.remote_poll_dispatch_input_binding(dispatch)
-  if !@remote.remote_input_binding_matches_dispatch(binding, request) {
-    return Err(Refused(@resident.ForeignSource))
+  if resident_saved_values_binding(rebuilt, request, binding) {
+    return Ok(None)
   }
-  Ok((rebuilt, binding))
+  if rebuilt.compilation is @host.Tasks(compilation) &&
+    bind_resident_source_dispatch(rebuilt, compilation, request) is Ok(source) {
+    return admit_resident_acquisition_binding(
+        rebuilt.prepared,
+        source.task,
+        request,
+        binding,
+      )
+      .map(_ => None)
+      .map_err(_ => Refused(@resident.ForeignSource))
+  }
+  guard resident_linear_task_index(rebuilt, request) is Some(task) && task > 0 else {
+    return Err(Refused(@resident.UnsupportedTask))
+  }
+  resident_retained_task_route_at(
+    rebuilt, request, binding, task, max_referenced_bytes,
+  ).map(route => Some(route))
 }
 
 ///|
@@ -48,43 +71,35 @@ pub fn prepare_resident_saved_input_cleanup(
   cleanup_current : () -> Bool,
   recorded_source~ : @publication.RecordedRunPublication? = None,
 ) -> Result[(() -> Bool)?, ResidentHostIssue] {
-  if recorded_source is Some(original) {
-    // The checked Source root has no incoming held input. This is only a
-    // role projection; output files, process stop and bundle cleanup remain
-    // independent obligations of the caller's existing physical owners.
-    return resident_saved_recorded_source_cleanup(
-      journal, admission, request, original,
-    ).map(_ => None)
+  guard @remote.dispatch_request_attempt_identity(request) is Ok(attempt) else {
+    return Err(EnvelopeMissing)
   }
-  let (materials, binding) = match
-    resident_saved_task_materials(journal, admission, request) {
+  let dispatch = match read_resident_saved_task_dispatch(journal, attempt) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if resident_saved_values_binding(materials, request, binding) {
-    return Ok(None)
+  if @remote.dispatch_request_identity(
+      @remote.remote_poll_dispatch_request(dispatch),
+    ) !=
+    @remote.dispatch_request_identity(request) {
+    return Err(EnvelopeMissing)
   }
-  guard resident_linear_task_index(materials, request) is Some(task) else {
-    return Err(Refused(@resident.UnsupportedTask))
+  if recorded_source is Some(original) {
+    // The checked Source has no incoming holding. Output files, process
+    // stop and bundle cleanup remain with the existing physical owners.
+    return resident_saved_recorded_source_cleanup(admission, dispatch, original).map(_ => {
+        None
+      },
+    )
   }
-  if task == 0 {
-    guard @host.prepare_client_task_input_binding(materials.prepared, 0)
-      is Ok(expected) &&
-      @remote.remote_input_binding_body(expected) ==
-      @remote.remote_input_binding_body(binding) else {
-      return Err(Refused(@resident.ForeignSource))
-    }
-    return Ok(None)
+  let route = match
+    admit_resident_saved_task_input(admission, dispatch, max_referenced_bytes) {
+    Ok(Some(value)) => value
+    Ok(None) => return Ok(None)
+    Err(issue) => return Err(issue)
   }
   guard retained_root is Some(root) else {
     return Err(Refused(@resident.UnsupportedTask))
-  }
-  let route = match
-    resident_retained_task_route_at(
-      materials, request, binding, task, max_referenced_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
   }
   let producer = @host.client_retained_task_route_producer_dispatch(route)
   let consumer_record = match journal.require(request) {
@@ -154,23 +169,15 @@ pub fn resident_holder_process_hold_identity(
   claimant : String,
   recorded_source~ : @publication.RecordedRunPublication? = None,
 ) -> Result[String, ResidentHostIssue] {
-  let envelope = match journal.dispatch_envelope(attempt_identity) {
-    Ok(Some(value)) => value
-    Ok(None) => return Err(EnvelopeMissing)
-    Err(issue) => return Err(Journal(issue))
-  }
-  guard @remote.admit_remote_poll_dispatch_json(envelope) is Ok(dispatch) else {
-    return Err(EnvelopeMissing)
+  let dispatch = match
+    read_resident_saved_task_dispatch(journal, attempt_identity) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let request = @remote.remote_poll_dispatch_request(dispatch)
-  if @remote.dispatch_request_attempt_identity(request) != Ok(attempt_identity) {
-    return Err(EnvelopeMissing)
-  }
   if recorded_source is Some(original) {
     match
-      resident_saved_recorded_source_cleanup(
-        journal, admission, request, original,
-      ) {
+      resident_saved_recorded_source_cleanup(admission, dispatch, original) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -183,72 +190,35 @@ pub fn resident_holder_process_hold_identity(
     }
     return Ok("runtime-process:resident-holder:" + claimant)
   }
-  let (materials, binding) = match
-    resident_saved_task_materials(journal, admission, request) {
-    Ok(value) => value
+  let route = match
+    admit_resident_saved_task_input(admission, dispatch, 9223372036854775807L) {
+    Ok(Some(value)) => value
+    Ok(None) => return Ok("runtime-process:resident-holder:" + claimant)
     Err(issue) => return Err(issue)
   }
-  if resident_saved_values_binding(materials, request, binding) {
-    return Ok("runtime-process:resident-holder:" + claimant)
+  let producer = @host.client_retained_task_route_producer_dispatch(route)
+  if @remote.dispatch_request_execution_scope(producer)[0] ==
+    @remote.dispatch_request_execution_scope(request)[0] {
+    return Ok("consumer:" + @remote.dispatch_request_identity(request))
   }
-  guard resident_linear_task_index(materials, request) is Some(task) else {
-    return Err(Refused(@resident.UnsupportedTask))
-  }
-  if task == 0 {
-    guard @host.prepare_client_task_input_binding(materials.prepared, 0)
-      is Ok(expected) &&
-      @remote.remote_input_binding_body(expected) ==
-      @remote.remote_input_binding_body(binding) else {
-      return Err(Refused(@resident.ForeignSource))
-    }
-    Ok("runtime-process:resident-holder:" + claimant)
-  } else {
-    match
-      resident_retained_task_route_at(
-        materials, request, binding, task, 9223372036854775807L,
-      ) {
-      Ok(route) => {
-        let producer = @host.client_retained_task_route_producer_dispatch(route)
-        if @remote.dispatch_request_execution_scope(producer)[0] ==
-          @remote.dispatch_request_execution_scope(request)[0] {
-          Ok("consumer:" + @remote.dispatch_request_identity(request))
-        } else {
-          match journal.start_claimant(request) {
-            Ok(Some(original)) if original == claimant && claimant != "" =>
-              Ok("runtime-process:resident-holder:" + claimant)
-            Err(issue) => Err(Journal(issue))
-            _ => Err(Refused(@resident.NotCurrent))
-          }
-        }
-      }
-      Err(issue) => Err(issue)
-    }
+  match journal.start_claimant(request) {
+    Ok(Some(original)) if original == claimant && claimant != "" =>
+      Ok("runtime-process:resident-holder:" + claimant)
+    Err(issue) => Err(Journal(issue))
+    _ => Err(Refused(@resident.NotCurrent))
   }
 }
 
 ///|
-/// Admit only the saved original Source-root cleanup role. A failure never
+/// Admit only the saved original Source cleanup role. A failure never
 /// falls back to current executable materials or another authority.
 fn resident_saved_recorded_source_cleanup(
-  journal : @journal.Journal,
   admission : ResidentRunAdmission,
-  request : @remote.DispatchRequest,
+  dispatch : @remote.RemotePollDispatch,
   recorded : @publication.RecordedRunPublication,
 ) -> Result[Unit, ResidentHostIssue] {
-  guard @remote.dispatch_request_attempt_identity(request) is Ok(attempt) else {
-    return Err(EnvelopeMissing)
-  }
-  let wire = match journal.dispatch_envelope(attempt) {
-    Ok(Some(value)) => value
-    Ok(None) => return Err(EnvelopeMissing)
-    Err(issue) => return Err(Journal(issue))
-  }
-  guard @remote.admit_remote_poll_dispatch_json(wire) is Ok(dispatch) &&
-    @remote.dispatch_request_identity(
-      @remote.remote_poll_dispatch_request(dispatch),
-    ) ==
-    @remote.dispatch_request_identity(request) &&
-    @remote.remote_poll_dispatch_run_materials(dispatch) is Some(materials) &&
+  let request = @remote.remote_poll_dispatch_request(dispatch)
+  guard @remote.remote_poll_dispatch_run_materials(dispatch) is Some(materials) &&
     admission.source is Some((source_ref, source_contract)) else {
     return Err(EnvelopeMissing)
   }

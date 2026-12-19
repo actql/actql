@@ -730,6 +730,86 @@ fn stopped_source_cleanup_apply(
 }
 
 ///|
+test "stopped branched Source keeps the original holder and has no input to return" {
+  let (sqlite_path, parent, _) = cleanup_storage_configuration(
+    "branched-source-holder",
+  ).unwrap()
+  let sqlite = @sqlite.load_library(sqlite_path).unwrap()
+  let (admission, request, wire, binding, _) = resident_source_dispatch_fixture(
+    document=retained_fanout_document,
+  )
+  let scope = @remote.dispatch_request_execution_scope(request)
+  let site = @site.create_site(scope[0], 1, scope[2], 4, 4, 1048576L, 1048576L).unwrap()
+  let open = () => {
+    @journal.open_journal(
+      sqlite,
+      parent + "/branched-source-holder.site.sqlite3",
+      1048576L,
+      @remote.create_site_dispatch_journal(site, "actql-remote-site/0.1").unwrap(),
+    ).unwrap()
+  }
+  let journal = open()
+  journal
+  .retain_dispatch_envelope(
+    request,
+    @remote.remote_poll_dispatch_materials_json(request, binding, wire).unwrap(),
+  )
+  .unwrap()
+  let (_, record) = journal.accept(request).unwrap()
+  let capability = @remote.register_remote_execution_capability(
+    site,
+    scope[2],
+    scope[3],
+    scope[4],
+    scope[5],
+    scope[6],
+  ).unwrap()
+  let start = @remote.prepare_begin_provisioning(record, capability).unwrap()
+  assert_true(journal.claim_start(start, "branched-source") is Ok(@journal.Won))
+  let revision = @remote.dispatch_record_revision(
+    journal.require(request).unwrap(),
+  )
+  assert_true(journal.close())
+  let reopened = open()
+  let receiver = @transfer_journal.open_journal(
+    sqlite,
+    parent + "/branched-source-holder.transfer.sqlite3",
+    1048576L,
+    4,
+    4096,
+    1024L,
+  ).unwrap()
+  assert_eq(
+    resident_holder_process_hold_identity(
+      reopened,
+      admission,
+      @remote.dispatch_request_attempt_identity(request).unwrap(),
+      "branched-source",
+    ).unwrap(),
+    "runtime-process:resident-holder:branched-source",
+  )
+  assert_true(
+    prepare_resident_saved_input_cleanup(
+      reopened,
+      receiver,
+      None,
+      admission,
+      request,
+      1024L,
+      () => false,
+    )
+    is Ok(None),
+  )
+  assert_eq(
+    @remote.dispatch_record_revision(reopened.require(request).unwrap()),
+    revision,
+  )
+  assert_true(reopened.start_claimant(request) is Ok(Some("branched-source")))
+  assert_true(reopened.close())
+  assert_true(receiver.close())
+}
+
+///|
 test "recorded Source release role retains physical custody and requires original claimant" {
   let f = stopped_cleanup_fixture(
     "recorded-release-role",
