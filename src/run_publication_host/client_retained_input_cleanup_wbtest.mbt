@@ -217,11 +217,12 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   let transfer = @transfer.remote_transfer_record_durable_json(
     f.transfer_record,
   ).unwrap()
-  let transfer_live = Ref(true)
+  let current_transfer = Ref(transfer)
   let destination_live = Ref(true)
   let transfer_reads = Ref(0)
   let authorizations = Ref(0)
   let withdraw_during_authorization = Ref(false)
+  let revoke_destination_during_authorization = Ref(false)
   let site_current = (key, generation, bundles) => {
     bundles == bundle &&
     (
@@ -233,11 +234,7 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     producer,
     () => {
       transfer_reads.val += 1
-      if transfer_live.val {
-        transfer
-      } else {
-        ""
-      }
+      current_transfer.val
     },
     @transfer.destination_receipt_json(f.receipt).unwrap(),
     @transfer.destination_receipt_cid(f.receipt),
@@ -248,7 +245,10 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     (_, _) => {
       authorizations.val += 1
       if withdraw_during_authorization.val {
-        transfer_live.val = false
+        current_transfer.val = ""
+      }
+      if revoke_destination_during_authorization.val {
+        destination_live.val = false
       }
       true
     },
@@ -258,6 +258,8 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     100000,
     destination=Some(destination),
   ).unwrap()
+  assert_eq(transfer_reads.val, 2)
+  assert_eq(authorizations.val, 1)
   let offer = (site_key, site_generation, duration) => {
     let site = @site.create_site(
       site_key, site_generation, bundle, 4, 4, 1048576L, 1048576L,
@@ -344,8 +346,8 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   let reads_at_placement = transfer_reads.val
   let grants_at_placement = authorizations.val
   let issued = issue().unwrap()
-  assert_eq(transfer_reads.val, reads_at_placement + 2)
-  assert_eq(authorizations.val, grants_at_placement + 2)
+  assert_eq(transfer_reads.val, reads_at_placement + 1)
+  assert_eq(authorizations.val, grants_at_placement + 1)
   assert_eq(observed_offers, ["site-a", "site-b"])
   let poll = @remote.admit_remote_poll_dispatch_json(issued.wire).unwrap()
   let scope = @remote.dispatch_request_execution_scope(
@@ -362,11 +364,32 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   assert_true(issue() is Err(RetainedInput(Input(StaleSiteGeneration))))
   assert_eq(observed_offers, ["site-a", "site-b"])
   destination_live.val = true
-  transfer_live.val = false
+  current_transfer.val = ""
   assert_true(issue() is Err(RetainedInput(Input(ForeignTransfer))))
-  transfer_live.val = true
+  let foreign = retained_cleanup_fixture(
+    authority=retained_input_cid("f"),
+    destination=Some(destination),
+  )
+  current_transfer.val = @transfer.remote_transfer_record_durable_json(
+    foreign.transfer_record,
+  ).unwrap()
+  assert_true(issue() is Err(RetainedInput(Input(ForeignTransfer))))
+  current_transfer.val = @transfer.remote_transfer_record_durable_json(
+    @transfer.open_record(f.transfer),
+  ).unwrap()
+  assert_true(issue() is Err(RetainedInput(Input(TransferNotCommitted))))
+  current_transfer.val = transfer
+  let reads_before_revocation = transfer_reads.val
+  revoke_destination_during_authorization.val = true
+  assert_true(issue() is Err(RetainedInput(Input(StaleSiteGeneration))))
+  assert_eq(transfer_reads.val, reads_before_revocation)
+  revoke_destination_during_authorization.val = false
+  destination_live.val = true
+  let grants_before_withdrawal = authorizations.val
   withdraw_during_authorization.val = true
   assert_true(issue() is Err(RetainedInput(Input(ForeignTransfer))))
+  assert_eq(transfer_reads.val, reads_before_revocation + 1)
+  assert_eq(authorizations.val, grants_before_withdrawal + 1)
 }
 
 ///|
