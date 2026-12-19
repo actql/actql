@@ -1598,12 +1598,15 @@ async fn submit_installed_local(
         original,
         physical.site is Some(_),
       )
-      // With no installed Source, the original publication already has the
-      // same visibility as Check. Other submissions retain the masked problem.
+      let refusal = match prepared {
+        Err(Preparation(issue)) => issue.confirmed_problem(context)
+        _ => None
+      }
+      // Authored diagnostics use the same visibility as ordinary Check.
       let refusal_report = if context.source is None &&
-        prepared is Err(Preparation(issue)) &&
-        issue is Request(terminal) &&
-        issue.confirmed_problem() is Some((code, _)) {
+        prepared is Err(Preparation(Request(terminal))) &&
+        refusal is Some((code, _)) &&
+        !(@host.client_submission_problem_evidence(code) is NoneRequired) {
         original.authored_submit_refusal_report(
           submission, input, scope, environment, publication_wire, terminal, code,
         )
@@ -1616,9 +1619,7 @@ async fn submit_installed_local(
       let resumed = journal
         .resume_original_read_after_preparation()
         .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-      if resumed is Ok(_) &&
-        prepared is Err(Preparation(issue)) &&
-        issue.confirmed_problem() is Some(problem) {
+      if resumed is Ok(_) && refusal is Some(problem) {
         let recorded = journal.record_rejected_local_submission_in_original_read(
           policy,
           scope,

@@ -262,6 +262,18 @@ test "saved submission lookup masks problems without a diagnostic report" {
   }
   assert_eq(
     client_submission_problem_without_report(
+      client_authored_field_presence_problem, "invalid_input",
+    ),
+    ("ClientProgramInvalidInput", "invalid_input"),
+  )
+  assert_eq(
+    client_submission_problem_without_report(
+      client_authored_field_presence_problem, "operation_failed",
+    ),
+    ("ClientProgramRejected", "operation_failed"),
+  )
+  assert_eq(
+    client_submission_problem_without_report(
       "ClientProgramNeedsInputs", "requirements",
     ),
     ("ClientProgramNeedsInputs", "requirements"),

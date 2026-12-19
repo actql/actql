@@ -267,6 +267,7 @@ fn NativeLocalJournalCapture::record_checked_local_submission(
 /// No Source or Run has been acquired at this point.
 pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
   self : NativeClientSubmittedPreparationIssue,
+  environment : NativeLocalAdoptedRequestEnvironment,
 ) -> (String, String)? {
   match self {
     Request(
@@ -294,7 +295,14 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
             Program(Pipeline(_, { kind: Operation(PresenceRequired(_)), .. })),
           ),
         ),
-      ) => Some(("ClientProgramInvalidInput", "invalid_input"))
+      ) => {
+      let code = if environment.source is None {
+        @host.client_authored_field_presence_problem
+      } else {
+        "ClientProgramInvalidInput"
+      }
+      Some((code, "invalid_input"))
+    }
     Request(
       QuerySyntax(Frontend(issue))
       | QueryLowering(Publication(Frontend(issue))),

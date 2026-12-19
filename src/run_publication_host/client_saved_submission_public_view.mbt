@@ -223,11 +223,20 @@ pub fn client_submission_problem_evidence(
 }
 
 ///|
+/// A confirmed presence violation in a request without installed input
+/// sources. The saved code carries no field name or diagnostic document.
+pub let client_authored_field_presence_problem : String = "ClientAuthoredFieldPresenceRequired"
+
+///|
 pub fn client_submission_problem_without_report(
   code : String,
   classification : String,
 ) -> (String, String) {
-  if client_submission_problem_evidence(code) is NoneRequired {
+  if code == client_authored_field_presence_problem &&
+    classification == "invalid_input" {
+    ("ClientProgramInvalidInput", classification)
+  } else if client_submission_problem_evidence(code) is NoneRequired &&
+    code != client_authored_field_presence_problem {
     (code, classification)
   } else {
     ("ClientProgramRejected", "operation_failed")
