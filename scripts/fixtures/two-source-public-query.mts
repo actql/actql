@@ -8,11 +8,11 @@ import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {exercisePublicQueryInput} from './public-query-input.mjs';
+import {exercisePublicQueryInput, observeSiblingResultReaders} from './public-query-input.mjs';
 import type {PublicQuerySuccess} from './public-query-input.mjs';
 import type {Server, ServerOptions} from 'node:https';
 import type {AddressInfo} from 'node:net';
-import type {Client, DynamicRow, EmbeddedLocalOptions, NodeConnectionOptions, RunReference} from '@actql/node';
+import type {Client, EmbeddedLocalOptions, NodeConnectionOptions, RunReference} from '@actql/node';
 import type {HostInstallation} from '../../packages/local-node/index.d.ts';
 import type {openInstalledRemoteHttpHost as openRemote} from '../../adapters/host-node/embedded-local.mjs';
 
@@ -405,37 +405,13 @@ export async function verifyTwoSourceRetained({connect, openInstalledRemoteHttpH
         if (item.variant === 'distinct' || item.variant === 'broad-text') {
           // One public consumer closes after a prefix while another consumer
           // of the same durable Named Result must still receive every row.
-          assert.ok(result.rows.length > 1, 'the independent fixture has a remaining suffix');
-          const prefix = attached.result(name).rows();
-          const continuing = attached.result(name).rows();
-          const prefixIterator = prefix[Symbol.asyncIterator]();
-          const continuingIterator = continuing[Symbol.asyncIterator]();
-          assert.notEqual(prefix.attemptId, continuing.attemptId);
-          try {
-            assert.deepEqual(await prefixIterator.next(), {value: result.rows[0], done: false});
-            assert.deepEqual(await continuingIterator.next(), {value: result.rows[0], done: false});
-            await prefixIterator.return!();
-            assert.equal(prefix.state(), 'prefix');
-            assert.equal(prefix.rowsYielded(), 1);
-            assert.deepEqual(await Array.fromAsync(continuingIterator as AsyncIterator<DynamicRow> & AsyncIterable<DynamicRow>), result.rows.slice(1));
-            assert.equal(continuing.state(), 'complete');
-            assert.equal(continuing.rowsYielded(), result.rows.length);
-            assert.deepEqual(await attached.result(name).all(), result.rows,
-              'a new consumer still sees the complete independent Result');
-            assert.deepEqual((await attached.result(name).describe()).columns, result.columns);
-            assert.equal((await attached.status()).status, 'succeeded');
-            const observation = {mode: item.mode, variant: item.variant,
-              ref: item.ref, submissionRef: item.submissionRef, result: name,
-              closedReader: {attemptId: prefix.attemptId, state: prefix.state(),
-                rowsYielded: prefix.rowsYielded()},
-              continuingReader: {attemptId: continuing.attemptId, state: continuing.state(),
-                rowsYielded: continuing.rowsYielded()}};
-            readerClosures.push(observation);
-            console.log('packed two-source reader-close acceptance ' + JSON.stringify(observation));
-          } finally {
-            try { await prefixIterator.return!(); }
-            finally { await continuingIterator.return!(); }
-          }
+          const observations = await observeSiblingResultReaders(assert, attached.result(name), result.rows);
+          assert.deepEqual((await attached.result(name).describe()).columns, result.columns);
+          assert.equal((await attached.status()).status, 'succeeded');
+          const observation = {mode: item.mode, variant: item.variant, ref: item.ref,
+            submissionRef: item.submissionRef, result: name, ...observations};
+          readerClosures.push(observation);
+          console.log('packed two-source reader-close acceptance ' + JSON.stringify(observation));
         }
       }
       const lookup = await client.lookupSubmission(item.submissionRef);

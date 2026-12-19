@@ -1188,6 +1188,36 @@ const inputCodes = new Set(['ClientProgramInvalidInput',
   'ClientProgramUnsupported', 'ClientProgramNeedsInputs',
   'ClientProgramRejected']);
 
+// Passed with its assertion port to the packed consumer's separate process.
+export async function observeSiblingResultReaders(
+  check: typeof assert, result: ReturnType<Execution['result']>, rows: readonly unknown[],
+) {
+  check.ok(rows.length > 1, 'the independent fixture has a remaining suffix');
+  const prefix = result.rows(), continuing = result.rows();
+  const prefixIterator = prefix[Symbol.asyncIterator]();
+  const continuingIterator = continuing[Symbol.asyncIterator]();
+  check.notEqual(prefix.attemptId, continuing.attemptId);
+  try {
+    check.deepEqual(await prefixIterator.next(), {value: rows[0], done: false});
+    check.deepEqual(await continuingIterator.next(), {value: rows[0], done: false});
+    await prefixIterator.return!();
+    check.equal(prefix.state(), 'prefix');
+    check.equal(prefix.rowsYielded(), 1);
+    check.deepEqual(await Array.fromAsync(continuingIterator as AsyncIterator<DynamicRow> & AsyncIterable<DynamicRow>),
+      rows.slice(1));
+    check.equal(continuing.state(), 'complete');
+    check.equal(continuing.rowsYielded(), rows.length);
+    check.deepEqual(await result.all(), rows, 'a new consumer still sees the complete independent Result');
+    return {
+      closedReader: {attemptId: prefix.attemptId, state: prefix.state(), rowsYielded: prefix.rowsYielded()},
+      continuingReader: {attemptId: continuing.attemptId, state: continuing.state(), rowsYielded: continuing.rowsYielded()},
+    };
+  } finally {
+    try { await prefixIterator.return!(); }
+    finally { await continuingIterator.return!(); }
+  }
+}
+
 export function assertPublicQueryRows(actual: readonly unknown[], expected: ResultOracle['rows'], unordered?: boolean) {
   // An unordered SQL Relation is compared as a multiset. Sorting this test
   // copy preserves duplicates and leaves the product output intact.

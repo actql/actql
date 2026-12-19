@@ -13,6 +13,7 @@ import {canonicalText} from './check-canonical-json.mjs';
 import {nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 import {nativeJoinedFileInput} from './fixtures/native-joined-model-run.mjs';
 import {nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
+import {observeSiblingResultReaders} from './fixtures/public-query-input.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
@@ -68,6 +69,7 @@ const sdkOperation = `
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {registerHooks} from 'node:module';
+const observeSiblingResultReaders = ${observeSiblingResultReaders.toString()};
 const [root, action, input, reference, submission, names, delayedClose] = process.argv.slice(1);
 if (delayedClose) {
   ${delayedSourceClose}
@@ -165,7 +167,10 @@ try {
       assert.equal(action, 'read');
       const rows = {};
       for (const name of JSON.parse(names)) rows[name] = await execution.result(name).all();
-      console.log(JSON.stringify({ref, pid: process.pid, rows}));
+      const siblingReaders = 'earlier' in rows
+        ? await observeSiblingResultReaders(assert, execution.result('earlier'), rows.earlier)
+        : undefined;
+      console.log(JSON.stringify({ref, pid: process.pid, rows, siblingReaders}));
     }
   }
 } finally {
@@ -586,6 +591,7 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {connect} from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 
+const observeSiblingResultReaders = ${observeSiblingResultReaders.toString()};
 const [state, sourceDirectory, operation, input, names, journal] = process.argv.slice(1);
 const account = await readFile(join(sourceDirectory, 'account.json'));
 let currentAccount = account;
@@ -839,8 +845,11 @@ try {
     }
     const rows = operation === 'read' ? Object.fromEntries(await Promise.all(
       JSON.parse(names).map(async name => [name, await run.result(name).all()]))) : {};
+    const siblingReaders = operation === 'read'
+      ? await observeSiblingResultReaders(assert, run.result('earlier'), rows.earlier)
+      : undefined;
     assert.deepEqual(starts, operation === 'submit' ? [run.ref] : []);
-    console.log(JSON.stringify({ref: run.ref, rows}));
+    console.log(JSON.stringify({ref: run.ref, rows, siblingReaders}));
   }
 } finally {
   await client?.close();
