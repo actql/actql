@@ -1261,7 +1261,7 @@ pub fn client_installed_configured_https_submit(
   read : @duckdb_node.NodeInstalledCooperativeSourceRead,
   compute : @duckdb_node.NodeInstalledCooperativeCompute,
   yield_turn : () -> @js_async.Promise[Bool],
-  site : NodeConfiguredHttpsSite?,
+  site : NodeConfiguredHttpsSite,
 ) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]] {
   @js_async.Promise::from_async(() => {
     guard original.configured_https_scope is Some(_) &&
@@ -1280,7 +1280,7 @@ pub fn client_installed_configured_https_submit(
       ),
       wire,
       now,
-      { read, compute, site: site.map(value => value.physical_ports()), },
+      { read, compute, site: site.physical_ports(), },
       () => await_installed_local_turn(yield_turn),
     )
   })
