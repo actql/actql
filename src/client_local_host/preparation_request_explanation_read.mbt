@@ -868,7 +868,7 @@ pub fn[I] read_request_explanation_context(
 }
 
 ///|
-fn retained_explanation_context_wire(
+pub fn retained_explanation_context_wire(
   projected : @publication_host.ClientRetainedExplanationContext?,
   namespace_id : String,
   authority_scope_cid : String,

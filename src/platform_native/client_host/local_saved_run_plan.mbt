@@ -183,12 +183,52 @@ fn native_saved_run_execution_attempts(
     return Err(CustodyLost)
   }
   let attempts = match
+    native_read_saved_run_execution_attempts(
+      request,
+      definition,
+      reads,
+      (capacity, capacity, capacity),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  @host.client_run_execution_attempts_wire(
+    attempts,
+    capacity,
+    capacity,
+    capacity,
+    fund_output=Some((bytes, nodes, depth) => {
+      native_fund_execution_decision_output(bytes, nodes, depth, reserve)
+      is Ok(_)
+    }),
+  ).map_err(issue => {
+    match issue {
+      CapacityExceeded => CapacityExceeded
+      _ => Encoding
+    }
+  })
+}
+
+///|
+fn native_read_saved_run_execution_attempts(
+  request : @host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  reads : NativeClientJournalReadAccess,
+  limits : (Int32, Int32, Int32),
+) -> Result[
+  Array[@host.ClientRunExecutionDecision],
+  NativeClientRunJournalIssue,
+] {
+  guard reads.before_metadata_construction is Some(reserve) else {
+    return Err(CustodyLost)
+  }
+  match
     @host.read_client_run_execution_attempts(
       request,
       definition,
-      capacity,
-      capacity,
-      capacity,
+      limits.0,
+      limits.1,
+      limits.2,
       (table, after) => {
         match (reads.observe_scan_body_extent)(table, after) {
           Ok((key, header)) =>
@@ -220,26 +260,11 @@ fn native_saved_run_execution_attempts(
         .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
       },
     ) {
-    Ok(value) => value
-    Err(Observation(issue)) => return Err(issue)
-    Err(InvalidDecision(CapacityExceeded)) => return Err(CapacityExceeded)
-    Err(InvalidDecision(_)) => return Err(CustodyLost)
+    Ok(value) => Ok(value)
+    Err(Observation(issue)) => Err(issue)
+    Err(InvalidDecision(CapacityExceeded)) => Err(CapacityExceeded)
+    Err(InvalidDecision(_)) => Err(CustodyLost)
   }
-  @host.client_run_execution_attempts_wire(
-    attempts,
-    capacity,
-    capacity,
-    capacity,
-    fund_output=Some((bytes, nodes, depth) => {
-      native_fund_execution_decision_output(bytes, nodes, depth, reserve)
-      is Ok(_)
-    }),
-  ).map_err(issue => {
-    match issue {
-      CapacityExceeded => CapacityExceeded
-      _ => Encoding
-    }
-  })
 }
 
 ///|

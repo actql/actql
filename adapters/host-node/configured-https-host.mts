@@ -68,6 +68,8 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
     delay: (milliseconds: number) => Promise<boolean>): Promise<Reply<string>>;
   clientInstalledConfiguredHttpsInspect: AccountRead;
   clientInstalledConfiguredHttpsRunPlan: AccountRead;
+  clientInstalledConfiguredHttpsRunExplanation(original: unknown, principal: string, account: CurrentAccount,
+    wire: string, context: boolean): Reply<string>;
   clientInstalledConfiguredHttpsLookupControlOperation: AccountRead;
   clientInstalledConfiguredHttpsDescribeResult(original: unknown, principal: string, account: Uint8Array,
     wire: string, now: number): Reply<string>;
@@ -267,6 +269,10 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       },
       inspectRun: (request, consume) => consume(readRun(abi.clientInstalledConfiguredHttpsInspect, request)),
       runPlan: request => readRun(abi.clientInstalledConfiguredHttpsRunPlan, request),
+      runExplanation: (request, consume) => consume(readRun(
+        (...args) => abi.clientInstalledConfiguredHttpsRunExplanation(...args, false), request)),
+      runExplanationContext: (request, consume) => consume(readRun(
+        (...args) => abi.clientInstalledConfiguredHttpsRunExplanation(...args, true), request)),
       lookupControlOperation: (request, consume) =>
         consume(readRun(abi.clientInstalledConfiguredHttpsLookupControlOperation, request)),
       describeResult({indexKey: ref, principalId, resultName, format, attemptId, maxWireBytes, maxNodes, maxDepth}) {

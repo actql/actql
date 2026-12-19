@@ -103,6 +103,8 @@ pub fn client_installed_configured_https_lookup_submission(InstalledLocalRuntime
 
 pub fn client_installed_configured_https_read(InstalledLocalRuntime, String, () -> Bytes?, String, (Bytes) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool], () -> Double, @js_async.AbortSignal) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]]
 
+pub fn client_installed_configured_https_run_explanation(InstalledLocalRuntime, String, () -> Bytes?, String, Bool) -> Result[String, String]
+
 pub fn client_installed_configured_https_run_plan(InstalledLocalRuntime, String, () -> Bytes?, String) -> Result[String, String]
 
 pub fn client_installed_configured_https_scope(InstalledLocalRuntime) -> Result[String, InstalledLocalRuntimeIssue]
@@ -150,6 +152,8 @@ pub fn client_installed_local_registered_sdk_route_matches(@model_execution.Admi
 pub fn client_installed_local_registered_sdk_selected(InstalledLocalOptionsSelection) -> Bool
 
 pub fn client_installed_local_resolve(InstalledLocalSdkLease, FixedArray[InstalledLocalSignedCheckpointItem], () -> Double, () -> @js_async.Promise[Bool]) -> Result[String, String]
+
+pub fn client_installed_local_run_explanation(InstalledLocalSdkLease, String, Bool) -> Result[String, String]
 
 pub fn client_installed_local_run_plan(InstalledLocalSdkLease, String) -> Result[String, String]
 
