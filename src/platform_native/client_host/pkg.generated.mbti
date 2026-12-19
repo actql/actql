@@ -1344,7 +1344,9 @@ pub struct NativeLocalAdoptedHttpsSiteDocuments {
   site_file : String
   site : Bytes
   principal : String
+  installation : NativeLocalHttpsSiteSourceOriginal
 }
+pub fn NativeLocalAdoptedHttpsSiteDocuments::prepare_publication(Self, @program_check.CheckEnvironment) -> Result[@client_source_publication.PreparedPublishedQueryEnvironment, NativeLocalFilePreparationIssue]
 
 pub struct NativeLocalAdoptedRequestEnvironment {
   source : NativeLocalSourceInstallation?

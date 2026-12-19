@@ -8,7 +8,10 @@ pub struct ConfiguredHttpsSiteMaterial {
   ]
   root : String
   base_environment_wire : String
-  environment_cid : String
+  prepare_publication : (@checked.CheckEnvironment) -> Result[
+    @source_publication.PreparedPublishedQueryEnvironment,
+    String,
+  ]
 }
 
 ///|
@@ -40,12 +43,22 @@ pub fn client_initialize_configured_https_site_material(
         original.read.begin_site_material(input) is Ok(capacity) else {
         return Err("InstalledSourceInitializationUnavailable")
       }
+      let environment_cid = @checked.checking_environment_cid(
+        adopted.environment,
+      )
       let retained = construct({
         input,
         capacity,
         root,
         base_environment_wire: assets.environment,
-        environment_cid: @checked.checking_environment_cid(adopted.environment),
+        prepare_publication: loaded => {
+          guard @checked.checking_environment_cid(loaded) == environment_cid else {
+            return Err("ForeignInstalledEnvironmentOriginal")
+          }
+          input
+          .prepare_publication(loaded)
+          .map_err(_ => "InvalidPublicSourcePublication")
+        },
       }).wait() catch {
         _ => false
       }

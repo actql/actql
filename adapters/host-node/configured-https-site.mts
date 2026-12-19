@@ -1,4 +1,4 @@
-import {sourceAliasPublication, sourceAliasPublicationOriginal} from './source-alias-publication.mjs';
+import {checked} from '../host-common/runtime-result.mjs';
 import {closeInstalledAccountConstruction, completeInstalledSourceInitialization,
   createInstalledHostServices, retireInstalledSourceInitialization} from './installed-host-services.mjs';
 import {readInstalledSourceEnvironment} from './installed-funded-environment.mjs';
@@ -6,14 +6,14 @@ import {loadInstalledSource} from './installed-source.mjs';
 
 type Load = Parameters<typeof loadInstalledSource>[1];
 export type ConfiguredHttpsSiteRuntime = Load['moon'] &
-  Parameters<typeof createInstalledHostServices>[0]['moon'] & Parameters<typeof sourceAliasPublication>[0];
+  Parameters<typeof createInstalledHostServices>[0]['moon'];
 export type ConfiguredHttpsSitePorts = Pick<Load, 'resolveSecret' | 'runtimeUrl' | 'connectorTable'>;
 export type ConfiguredHttpsSiteMaterial = Readonly<{
   input: Readonly<{profile: string; site_file: string; site: Uint8Array; principal: string}>;
   capacity: unknown;
   root: string;
   base_environment_wire: string;
-  environment_cid: string;
+  prepare_publication(environment: unknown): unknown;
 }>;
 type Source = Awaited<ReturnType<typeof loadInstalledSource>>;
 
@@ -36,13 +36,10 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
         profile: input.profile, siteFile: input.site_file, site: input.site, current: assertCurrent,
       }, {...ports, root, principalId: input.principal, moon: runtime, baseEnvironmentWire, installationServices: services});
       const loaded = source.environmentOriginal;
-      if (loaded === undefined || loaded.evidenceCid !== original.environment_cid) {
-        throw new Error('ForeignInstalledEnvironmentOriginal');
-      }
+      if (loaded === undefined) throw new Error('ForeignInstalledEnvironmentOriginal');
       const environment = readInstalledSourceEnvironment(services, runtime, loaded);
-      const publication = sourceAliasPublication(runtime, environment.admitted, source.queryAliases);
-      const checked = sourceAliasPublicationOriginal(runtime, environment.admitted, publication);
-      completeInstalledSourceInitialization(services, input, checked?.preparedEnvironment, environment.wire, environment);
+      const publication = checked(original.prepare_publication(environment.admitted));
+      completeInstalledSourceInitialization(services, input, publication, environment.wire, environment);
       return true;
     },
     async close() {

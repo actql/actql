@@ -100,7 +100,17 @@ test('configured HTTPS initializes and returns its adopted Notion Site from the 
   const runtime:Parameters<typeof configuredHttpsSite>[0] &
     Parameters<typeof openHostInitializationPreparation>[1] & {
       clientProgramTakeHostInitializationSourceCapacity(owner:unknown):unknown;
+      clientProgramCheckingEnvironmentCid(owner:unknown):string;
+      clientProgramPreparePublicSourceEnvironment(owner:unknown,wire:string):unknown;
     }=await import(f.commonUrl);
+  const environmentCid=JSON.parse(environment.wire).evidence_bundle_cid;
+  const prepare_publication=(admitted:unknown)=>{
+    assert.equal(runtime.clientProgramCheckingEnvironmentCid(admitted),environmentCid);
+    const publication=runtime.clientProgramPreparePublicSourceEnvironment(admitted,
+      JSON.stringify({environmentCid,aliases:[]}));
+    assert.ok(publication);
+    return {$tag:1,_0:publication};
+  };
   for(const failBeforeConstruction of [false,true]){
     const state={};
     let siteHeld=true;
@@ -109,7 +119,7 @@ test('configured HTTPS initializes and returns its adopted Notion Site from the 
     const selected=failBeforeConstruction ? {...runtime,clientProgramContinueInstalledSourceMaterial:undefined} : runtime;
     const site=configuredHttpsSite(selected,{runtimeUrl:new URL(f.commonUrl),resolveSecret:f.options.resolveSecret});
     try{
-      const initialized=site.load({input,capacity,root:f.root,environment_cid:JSON.parse(environment.wire).evidence_bundle_cid,
+      const initialized=site.load({input,capacity,root:f.root,prepare_publication,
         base_environment_wire:f.options.baseEnvironmentWire});
       if(failBeforeConstruction) await assert.rejects(initialized,{code:'InstalledSourceInitializationRuntimeUnavailable'});
       else assert.equal(await initialized,true);

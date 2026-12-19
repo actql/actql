@@ -2800,7 +2800,7 @@ pub struct ConfiguredHttpsSiteMaterial {
   capacity : @physical_resources.PreparationCapacity[@client_host.NativeLocalAdoptedHttpsSiteDocuments, Unit]
   root : String
   base_environment_wire : String
-  environment_cid : String
+  prepare_publication : (@program_check.CheckEnvironment) -> Result[@client_source_publication.PreparedPublishedQueryEnvironment, String]
 }
 
 #external

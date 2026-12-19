@@ -310,6 +310,7 @@ pub struct NativeLocalAdoptedHttpsSiteDocuments {
   site_file : String
   site : Bytes
   principal : String
+  installation : NativeLocalHttpsSiteSourceOriginal
 }
 
 ///|
@@ -354,6 +355,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
                 profile: selection.profile_wire,
                 site_file: selection.site_file,
                 site,
+                installation: selection,
                 principal: @host.client_local_node_values_installed_control(
                   policy,
                 ).0,

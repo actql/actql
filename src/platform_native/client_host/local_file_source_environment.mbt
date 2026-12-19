@@ -320,6 +320,20 @@ fn native_local_https_site_source_publication(
 }
 
 ///|
+pub fn NativeLocalAdoptedHttpsSiteDocuments::prepare_publication(
+  self : Self,
+  environment : @checked.CheckEnvironment,
+) -> Result[
+  @source_publication.PreparedPublishedQueryEnvironment,
+  NativeLocalFilePreparationIssue,
+] {
+  native_local_https_site_source_publication(environment, self.installation).map(pair => {
+      pair.0
+    },
+  )
+}
+
+///|
 pub fn native_local_file_source_aliases(
   sources : Array[LocalProjectMockSourceDeclaration],
   visible : ((LocalProjectMockSourceDeclaration, String) -> Bool)?,
