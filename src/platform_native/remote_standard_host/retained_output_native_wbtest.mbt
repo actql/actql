@@ -531,3 +531,92 @@ test "native retained output append failure cleans the original capture without 
   assert_true(root.inspect_generation("stage-" + occurrence) is Ok(None))
   assert_true(root.inspect_generation("output-" + occurrence) is Ok(None))
 }
+
+///|
+test "Native placed input restores only the original destination receipt" {
+  let library = @sqlite.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap(),
+  ).unwrap()
+  let scratch = retained_output_test_root()
+  let name = "retained-placed-destination-" + @env.now().to_string()
+  let path = scratch + "/" + name + ".sqlite3"
+  let parent = @filesystem.open_root(scratch).unwrap()
+  parent.create_directory(name).unwrap() |> ignore
+  let root = parent.open_child(name).unwrap()
+  let (producer, transfer, _, _) = retained_transfer_fixture(
+    false,
+    destination=("site-b", 7),
+    route=@transfer.DirectStream,
+  )
+  let request = @transfer.record_request(transfer)
+  let open = () => {
+    @transfer_journal.open_journal(library, path, 1048576L, 8, 4096, 1024L).unwrap()
+  }
+  let journal = open()
+  @transfer_client.admit_durable_direct_destination(journal, request, 1024L, 8L).unwrap()
+  |> ignore
+  @transfer_client.write_durable_direct_destination_chunk(
+    journal, root, request, 0, b"{\"id\":3}",
+  ).unwrap()
+  |> ignore
+  let committed = @transfer_client.commit_durable_direct_destination(
+    journal, root, request,
+  ).unwrap()
+  let receipt = @transfer_client.observe_committed_direct_destination_receipt(
+    journal, request,
+  ).unwrap()
+  let receipt_cid = @transfer.destination_receipt_cid(receipt)
+  let generation = Ref(7)
+  let current = @publication_host.install_client_retained_input_owner_current(
+    (key, revision, bundle) => {
+      (key, revision, bundle) ==
+      ("site-a", "1", standard_transfer_input_cid("a")) ||
+      (key, revision, bundle) ==
+      ("site-b", generation.val.to_string(), standard_transfer_input_cid("b"))
+    },
+    () => standard_transfer_input_cid("c"),
+    () => 1791158400000L,
+    (_, _) => true,
+    destination=Some({
+      site_key: "site-b",
+      site_generation: 7,
+      runtime_bundle_cid: standard_transfer_input_cid("b"),
+    }),
+  )
+  let current = install_native_remote_retained_input_owner_current(current)
+  let original = prepare_native_remote_retained_task_input(
+    producer, committed, receipt, "direct-destination", current, 262144,
+  ).unwrap()
+  let binding = native_remote_retained_task_input_binding(original)
+  assert_true(journal.close())
+  let journal = open()
+  let limits : NativeRemoteStandardTransferBindingLimits = {
+    max_binding_bytes: 262144,
+    max_chunks: 8,
+    max_manifest_bytes: 4096,
+    max_referenced_bytes: 1024L,
+  }
+  let restore = cid => {
+    restore_native_retained_input_from_destination(
+      binding, producer, journal, request, cid, current, limits,
+    )
+  }
+  assert_true(restore(standard_transfer_input_cid("f")) is Err(ForeignTransfer))
+  let restored = restore(receipt_cid).unwrap()
+  assert_eq(
+    @remote.remote_input_binding_body(
+      native_remote_retained_task_input_binding(restored),
+    ),
+    @remote.remote_input_binding_body(binding),
+  )
+  generation.val = 8
+  assert_true(restore(receipt_cid) is Err(StaleSiteGeneration))
+  let retire = @transfer_client.recover_durable_direct_destination_cleanup(
+    journal, root, request, receipt_cid,
+  ).unwrap()
+  @transfer_client.reclaim_durable_destination_material(retire).unwrap()
+  |> ignore
+  assert_true(journal.close())
+  root.close().unwrap()
+  parent.close().unwrap()
+}

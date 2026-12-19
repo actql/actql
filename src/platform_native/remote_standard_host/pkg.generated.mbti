@@ -164,6 +164,8 @@ pub fn restore_native_remote_standard_output(@remote_journal.RecoveredSiteDispat
 
 pub fn restore_native_remote_standard_runtime_output(@remote_runtime.NativeRemoteRuntime, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteInputBinding, String, Int64, () -> Bool, cleanup_current? : (() -> Bool)?, release_input? : () -> Bool) -> @remote_runtime.NativeCompletedRuntimeRestoration
 
+pub fn restore_native_retained_input_from_destination(@remote_site_protocol.RemoteInputBinding, @run_publication_host.ClientRetainedInputProducer, @remote_transfer_journal.Journal, @remote_transfer.RemoteTransferRequest, String, NativeRemoteRetainedInputCurrent, NativeRemoteStandardTransferBindingLimits) -> Result[NativeRemoteRetainedTaskInput, NativeRemoteRetainedTaskInputIssue]
+
 pub fn retry_native_remote_standard_input_failure_cleanup(NativeRemoteStandardInputFailure) -> Bool
 
 pub fn retry_native_remote_standard_payload_failure_cleanup(NativeRemoteStandardPayloadFailure) -> Bool

@@ -76,6 +76,7 @@ fn retained_transfer_fixture(
   edge~ : @publication_host.ClientRetainedInputEdge? = None,
   release~ : Ref[(() -> Unit)?]? = None,
   destination~ : (String, Int32) = ("site-a", 1),
+  route~ : @transfer.RemoteTransferRoute = @transfer.TransferStore,
 ) -> (
   @publication_host.ClientRetainedInputProducer,
   @transfer.RemoteTransferRecord,
@@ -182,7 +183,7 @@ fn retained_transfer_fixture(
   let request = @transfer.prepare_request(
     standard_transfer_input_cid("c"),
     "transfer-a",
-    @transfer.TransferStore,
+    route,
     "site-a",
     1,
     destination.0,
@@ -295,6 +296,22 @@ test "placed retained input requires the exact second Site and its committed rec
     prepare(transfer, stale_receipt, current)
     is Err(@publication_host.ForeignTransfer),
   )
+  // The active producer may send to the exact delegated destination, while
+  // the receiver still needs live placement at that same generation.
+  live_generation.val = 8
+  assert_true(
+    @publication_host.validate_client_retained_input_transfer_for_send(
+      producer,
+      @transfer.record_request(transfer),
+      current,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    prepare(transfer, receipt, current)
+    is Err(@publication_host.StaleSiteGeneration),
+  )
+  live_generation.val = 7
   let input = prepare(transfer, receipt, current).unwrap()
   let caller = @publication_host.prepare_source_free_client_request_identity(
     prepared,

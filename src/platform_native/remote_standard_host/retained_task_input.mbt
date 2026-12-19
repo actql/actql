@@ -70,6 +70,33 @@ pub fn restore_native_remote_retained_task_input(
 }
 
 ///|
+/// Pair the exact accepted binding with the destination's own durable
+/// Transfer and receipt. The supplied producer/current ports still decide
+/// whether the checked edge is live; a receipt never grants execution.
+pub fn restore_native_retained_input_from_destination(
+  saved : @remote.RemoteInputBinding,
+  producer : @publication_host.ClientRetainedInputProducer,
+  destination : @transfer_journal.Journal,
+  transfer : @transfer.RemoteTransferRequest,
+  receipt_cid : String,
+  current : NativeRemoteRetainedInputCurrent,
+  limits : NativeRemoteStandardTransferBindingLimits,
+) -> Result[NativeRemoteRetainedTaskInput, NativeRemoteRetainedTaskInputIssue] {
+  let record = match destination.require(transfer) {
+    Ok(value) => value
+    Err(_) => return Err(ForeignTransfer)
+  }
+  let receipt = match destination.inspect_destination_receipt(transfer) {
+    Ok(Some(value)) if @transfer.destination_receipt_cid(value) == receipt_cid =>
+      value
+    _ => return Err(ForeignTransfer)
+  }
+  restore_native_remote_retained_task_input(
+    saved, producer, record, receipt, current, limits,
+  )
+}
+
+///|
 pub fn native_remote_retained_task_input_destination_use_id(
   value : NativeRemoteRetainedTaskInput,
 ) -> String {

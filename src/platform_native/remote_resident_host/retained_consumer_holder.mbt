@@ -145,19 +145,18 @@ fn retained_consumer_input_from_edge(
     Ok(value) => value
     Err(_) => return Err(@output.ProducerUnavailable)
   }
-  let committed = match handoff.journal.require(handoff.request) {
-    Ok(value) => value
-    Err(_) => return Err(@output.ForeignTransfer)
-  }
-  let receipt = match
-    handoff.journal.inspect_destination_receipt(handoff.request) {
-    Ok(Some(value)) if handoff.receipt_cid ==
-      Some(@transfer.destination_receipt_cid(value)) => value
-    _ => return Err(@output.ForeignTransfer)
+  guard handoff.receipt_cid is Some(receipt_cid) else {
+    return Err(@output.ForeignTransfer)
   }
   let input = match
-    @output.restore_native_remote_retained_task_input(
-      binding, producer, committed, receipt, current, limits,
+    @output.restore_native_retained_input_from_destination(
+      binding,
+      producer,
+      handoff.journal,
+      handoff.request,
+      receipt_cid,
+      current,
+      limits,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
