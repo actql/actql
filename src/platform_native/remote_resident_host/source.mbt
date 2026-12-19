@@ -105,28 +105,44 @@ priv enum ResidentSourceDispatchRole {
 }
 
 ///|
+priv struct ResidentSourceDispatch {
+  role : ResidentSourceDispatchRole
+  definition_cid : String
+  task_key : String
+}
+
+///|
 fn resident_source_dispatch_role(
   materials : @host.ClientRunMaterials,
   request : @remote.DispatchRequest,
 ) -> Result[ResidentSourceDispatchRole, ResidentSourceIssue] {
-  let prepared = materials.prepared
   guard materials.compilation is @host.Tasks(compilation) else {
     return Err(UnsupportedSource)
   }
+  bind_resident_source_dispatch(materials, compilation, request).map(bound => {
+    bound.role
+  })
+}
+
+///|
+fn bind_resident_source_dispatch(
+  materials : @host.ClientRunMaterials,
+  compilation : @host.ClientTaskCompilation,
+  request : @remote.DispatchRequest,
+) -> Result[ResidentSourceDispatch, ResidentSourceIssue] {
+  let prepared = materials.prepared
   let graph = @host.prepared_client_graph(prepared)
   let count = @strategy.graph_task_count(graph)
-  if !resident_linear_graph(graph) ||
-    @host.prepared_client_acquisition_count(prepared) != 1 ||
-    @host.prepared_client_result_count(prepared) != 1 ||
-    @strategy.graph_result_task(graph, 0) != Some(count - 1) ||
-    @strategy.graph_task_target(graph, 0) is Some(_) ||
+  guard resident_linear_graph(graph) &&
+    @host.prepared_client_acquisition_count(prepared) == 1 &&
+    @host.prepared_client_result_count(prepared) == 1 &&
     @host.bind_client_task_run(
       prepared,
       compilation,
       materials.admission,
       materials.run_definition,
     )
-    is Err(_) {
+    is Ok(run) else {
     return Err(UnsupportedSource)
   }
   let fragment = match
@@ -141,18 +157,20 @@ fn resident_source_dispatch_role(
     Ok(value) => value
     Err(issue) => return Err(Fragment(issue))
   }
+  let task_key = @host.client_task_fragment_node_id(fragment)
   if @remote.dispatch_request_task_scope(request) !=
-    (
-      @publication.publication_contract_identity(materials.run_definition),
-      @host.client_task_fragment_node_id(fragment),
-    ) {
+    (run.run_definition_cid, task_key) {
     return Err(ForeignInput)
   }
-  if count == 1 {
-    Ok(PublicSourceResult)
-  } else {
-    Ok(InternalSourceProducer)
-  }
+  Ok({
+    role: if count == 1 {
+      PublicSourceResult
+    } else {
+      InternalSourceProducer
+    },
+    definition_cid: run.run_definition_cid,
+    task_key,
+  })
 }
 
 ///|
@@ -169,47 +187,36 @@ fn install_resident_source_executor(
   (@output.NativeRemoteStandardTaskExecutor, String?),
   ResidentSourceIssue,
 ] {
-  let role = match resident_source_dispatch_role(materials, request) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if role is InternalSourceProducer {
-    return install_resident_acquisition_task_executor(
-      materials,
-      compilation,
+  bind_resident_source_dispatch(materials, compilation, request).bind(bound => {
+    let result_definition_cid = if bound.role is PublicSourceResult {
+      let inventory = match
+        @publication.prepare_checked_publication_inventory(
+          @host.prepared_client_identity(materials.prepared).program_definition_cid,
+          @host.client_task_compilation_result_names(compilation),
+          [0],
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Inventory(issue))
+      }
+      match
+        @publication.checked_publication_inventory_definition_cid(inventory, 0) {
+        Ok(value) => Some(value)
+        Err(issue) => return Err(Inventory(issue))
+      }
+    } else {
+      None
+    }
+    install_bound_resident_acquisition_task_executor(
+      materials.prepared,
+      bound,
       binding,
       request,
       execution,
       source,
       current_time,
-      observe?,
-    ).map(executor => (executor, None))
-  }
-  let prepared = materials.prepared
-  let inventory = match
-    @publication.prepare_checked_publication_inventory(
-      @host.prepared_client_identity(prepared).program_definition_cid,
-      @host.client_task_compilation_result_names(compilation),
-      [0],
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Inventory(issue))
-  }
-  let result_definition_cid = match
-    @publication.checked_publication_inventory_definition_cid(inventory, 0) {
-    Ok(value) => value
-    Err(issue) => return Err(Inventory(issue))
-  }
-  install_resident_acquisition_task_executor(
-    materials,
-    compilation,
-    binding,
-    request,
-    execution,
-    source,
-    current_time,
-    observe?,
-  ).map(executor => (executor, Some(result_definition_cid)))
+      observe,
+    ).map(executor => (executor, result_definition_cid))
+  })
 }
 
 ///|
@@ -226,26 +233,35 @@ pub fn install_resident_acquisition_task_executor(
   current_time : () -> String,
   observe? : (ResidentSourceComputeEvent) -> Bool,
 ) -> Result[@output.NativeRemoteStandardTaskExecutor, ResidentSourceIssue] {
-  let prepared = materials.prepared
-  let graph = @host.prepared_client_graph(prepared)
-  let count = @strategy.graph_task_count(graph)
-  if !resident_linear_graph(graph) ||
-    @host.prepared_client_acquisition_count(prepared) != 1 ||
-    @host.prepared_client_result_count(prepared) != 1 ||
-    @strategy.graph_result_task(graph, 0) != Some(count - 1) ||
-    @strategy.graph_task_target(graph, 0) is Some(_) ||
-    @host.bind_client_task_run(
-      prepared,
-      compilation,
-      materials.admission,
-      materials.run_definition,
+  bind_resident_source_dispatch(materials, compilation, request).bind(bound => {
+    install_bound_resident_acquisition_task_executor(
+      materials.prepared,
+      bound,
+      binding,
+      request,
+      execution,
+      source,
+      current_time,
+      observe,
     )
-    is Err(_) {
-    return Err(UnsupportedSource)
-  }
+  })
+}
+
+///|
+fn install_bound_resident_acquisition_task_executor(
+  prepared : @host.PreparedClientProgram,
+  bound : ResidentSourceDispatch,
+  binding : @remote.RemoteInputBinding,
+  request : @remote.DispatchRequest,
+  execution : ResidentExecution,
+  source : ResidentSourceConfiguration,
+  current_time : () -> String,
+  observe : ((ResidentSourceComputeEvent) -> Bool)?,
+) -> Result[@output.NativeRemoteStandardTaskExecutor, ResidentSourceIssue] {
+  let graph = @host.prepared_client_graph(prepared)
   // A dependent consumer must not rely on a process-local capture surviving
   // holder recreation. This is trusted Site configuration, not Run materials.
-  if count > 1 && source.retained_output_root is None {
+  if bound.role is InternalSourceProducer && source.retained_output_root is None {
     return Err(UnsupportedSource)
   }
   let output_storage = source.retained_output_root.map(root => {
@@ -321,25 +337,6 @@ pub fn install_resident_acquisition_task_executor(
   let fact_values = @planning.query_source_evidence_fact_values(facts)
   let policy = fact_values[3]
   let authority = @remote.dispatch_request_journal_key(request)[0]
-  let fragment = match
-    @host.issue_prepared_client_task_fragment(
-      prepared,
-      0,
-      @host.client_standard_values_sequence_limits(),
-      1000000,
-      100000,
-      100,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Fragment(issue))
-  }
-  let definition_cid = @publication.publication_contract_identity(
-    materials.run_definition,
-  )
-  let task_key = @host.client_task_fragment_node_id(fragment)
-  if @remote.dispatch_request_task_scope(request) != (definition_cid, task_key) {
-    return Err(ForeignInput)
-  }
   let failure = fn(code : String, cleanup : () -> Bool) {
     @output.prepare_native_remote_standard_input_failure(code, cleanup).unwrap()
   }
@@ -449,7 +446,7 @@ pub fn install_resident_acquisition_task_executor(
         })
         // A public Source Result still needs its checked Result projection.
         // A producer feeding another task exports its exact internal task port.
-        let owned = if count == 1 {
+        let owned = if bound.role is PublicSourceResult {
           @output.prepare_native_remote_standard_acquired_run_owner(
             captured,
             0,
@@ -478,8 +475,8 @@ pub fn install_resident_acquisition_task_executor(
   }
   match
     @output.install_native_remote_standard_bound_task_executor(
-      definition_cid,
-      task_key,
+      bound.definition_cid,
+      bound.task_key,
       0,
       factory,
       execution.limits.output,
