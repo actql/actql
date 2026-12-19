@@ -92,8 +92,8 @@ pub fn NativeClientRelationFileWork::plan_original_file_compute_placement(
 
 ///|
 /// Dispatch the original downstream task after its destination owns the
-/// committed Transfer. The selected task uses the same Run and Publisher
-/// throughout preparation, persistence and the physical send.
+/// committed Transfer. Observe the same saved attempt after a lost response.
+/// The physical ports share the selected Site and its authenticated channel.
 pub async fn NativeClientRelationFileWork::send_original_file_compute(
   self : Self,
   publisher : NativeLocalPublisherBinding,
@@ -105,6 +105,7 @@ pub async fn NativeClientRelationFileWork::send_original_file_compute(
   site_current : (@remote_site.RemoteRetainedInputDestination) -> Bool,
   handoff : @host.ClientRetainedTaskHandoff,
   send : async (String) -> @remote_site.RemoteDispatchResponse? noraise,
+  observe : async (@remote_site.DispatchRequest) -> @remote_site.RemoteDispatchResponse? noraise,
 ) -> Result[NativePlacedFileCompute?, NativeLocalFileTransferIssue] noraise {
   match self.require_current(observe_fresh_run=true) {
     Ok(_) => ()
@@ -135,30 +136,26 @@ pub async fn NativeClientRelationFileWork::send_original_file_compute(
   let operation = self.access.base.operation
   let body = match
     operation.with_original_file_delivery_read(() => {
-      publisher
-      .record_original_placed_compute_delivery(start, placed)
-      .bind(_ => {
-        publisher.claim_original_placed_compute(
-          start,
-          coordinator,
-          request,
-          placed.destination,
-          selected_current,
-        )
-      })
+      publisher.claim_original_placed_compute(
+        start, coordinator, placed, selected_current,
+      )
     }) {
-    Ok(Some(body)) => body
+    Ok(body) => body
+    Err(issue) => return Err(issue)
+  }
+  let response = match
+    await_original_placed_file_compute(
+      request,
+      body,
+      () => selected_current(placed.destination),
+      () => dispatched.begin_physical_use(),
+      send,
+      observe,
+    ) {
+    Ok(Some(response)) => response
     Ok(None) => return Ok(None)
     Err(issue) => return Err(issue)
   }
-  if !selected_current(placed.destination) {
-    return Err(Placement(@local.TaskNotCurrent))
-  }
-  match dispatched.begin_physical_use() {
-    Ok(_) => ()
-    Err(issue) => return Err(Physical(issue))
-  }
-  guard send(body) is Some(response) else { return Ok(None) }
   if !selected_current(placed.destination) {
     return Err(Placement(@local.TaskNotCurrent))
   }
@@ -179,6 +176,39 @@ pub async fn NativeClientRelationFileWork::send_original_file_compute(
     return Ok(None)
   }
   Ok(Some({ dispatched, record, output: { evidence, subject, measurement, }, }))
+}
+
+///|
+async fn await_original_placed_file_compute(
+  request : @remote_site.DispatchRequest,
+  body : String?,
+  current : () -> Bool,
+  begin : () -> Result[Unit, @resources.LedgerIssue],
+  send : async (String) -> @remote_site.RemoteDispatchResponse? noraise,
+  observe : async (@remote_site.DispatchRequest) -> @remote_site.RemoteDispatchResponse? noraise,
+) -> Result[@remote_site.RemoteDispatchResponse?, NativeLocalFileTransferIssue] noraise {
+  if body is Some(wire) {
+    if !current() {
+      return Err(Placement(@local.TaskNotCurrent))
+    }
+    match begin() {
+      Ok(_) => ()
+      Err(issue) => return Err(Physical(issue))
+    }
+    if send(wire) is Some(response) {
+      return Ok(Some(response))
+    }
+  }
+  if !current() {
+    return Err(Placement(@local.TaskNotCurrent))
+  }
+  // Absence of a response supplies no permission to send again.
+  Ok(
+    observe(request).filter(response => {
+      @remote_site.remote_dispatch_response_kind(response)
+      is @remote_site.StatusReply
+    }),
+  )
 }
 
 ///|

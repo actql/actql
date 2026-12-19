@@ -65,36 +65,41 @@ fn[T] NativeLocalPublisherBinding::with_placed_compute_write(
 }
 
 ///|
-/// Persist the dispatch chosen from the captured Work under that Work's
-/// original adopted Journal. No send is authorized by staging alone.
-pub fn NativeLocalPublisherBinding::record_original_placed_compute_delivery(
-  self : Self,
-  start : NativeClientWorkFirstStart,
-  dispatch : @host.ClientCapturedSiteDispatch,
-) -> Result[Unit, NativeLocalPublisherBindingIssue] {
-  let request = @remote_site.coordinator_dispatch_admission_request(
-    dispatch.admission,
-  )
-  self.with_placed_compute_write(start, request, write => {
-    @journal.insert_coordinator_dispatch_delivery_in_original_write(
-      write,
-      dispatch.admission,
-      dispatch.wire,
-    )
-  })
-}
-
-///|
 /// Loan a delivery body only after the original Journal acknowledges its
-/// outcome-unknown transition. The Work sends it after regaining Business.
+/// outcome-unknown transition. An existing attempt must match the retained
+/// delivery. The Work sends only after regaining Business.
 fn NativeLocalPublisherBinding::claim_original_placed_compute(
   self : Self,
   start : NativeClientWorkFirstStart,
   coordinator : @remote_site.CoordinatorDispatchJournal,
-  request : @remote_site.DispatchRequest,
-  destination : @remote_site.RemoteRetainedInputDestination,
+  dispatch : @host.ClientCapturedSiteDispatch,
   site_current : (@remote_site.RemoteRetainedInputDestination) -> Bool,
 ) -> Result[String?, NativeLocalPublisherBindingIssue] {
+  let destination = dispatch.destination
+  let request = @remote_site.coordinator_dispatch_admission_request(
+    dispatch.admission,
+  )
+  let expected_delivery = if @remote_site.coordinator_dispatch_intent_kind(
+      dispatch.admission,
+    )
+    is @remote_site.NewDispatch {
+    match
+      self.with_placed_compute_write(start, request, write => {
+        @journal.insert_coordinator_dispatch_delivery_in_original_write(
+          write,
+          dispatch.admission,
+          dispatch.wire,
+        )
+      }) {
+      Ok(_) => None
+      // The failed insert has rolled back. Compare the concurrent writer's
+      // saved envelope in the same read that grants the initial send.
+      Err(Journal(Physical(@sqlite.Collision))) => Some(dispatch.wire)
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    Some(dispatch.wire)
+  }
   if !site_current(destination) {
     return Err(AuthorizationDenied)
   }
@@ -108,6 +113,7 @@ fn NativeLocalPublisherBinding::claim_original_placed_compute(
         destination,
         true,
         false,
+        expected_delivery~,
       )
     }) {
     Ok(value) => value

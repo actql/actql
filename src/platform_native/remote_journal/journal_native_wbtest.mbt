@@ -1292,10 +1292,33 @@ test "native Coordinator offers the original delivery once after its borrowed Wr
 
   let claim = (destination, current, cancelled) => {
     claim_coordinator_initial_delivery_in_original_write(
-      write, control, request, authority, destination, current, cancelled,
+      write,
+      control,
+      request,
+      authority,
+      destination,
+      current,
+      cancelled,
+      expected_delivery=Some(original),
     )
   }
   database.begin_journal_write().unwrap()
+  let conflicting = @remote.remote_poll_dispatch_materials_json(
+    request, binding, "{}",
+  ).unwrap()
+  assert_true(
+    claim_coordinator_initial_delivery_in_original_write(
+      write,
+      control,
+      request,
+      authority,
+      destination,
+      true,
+      false,
+      expected_delivery=Some(conflicting),
+    )
+    is Err(StateCollision),
+  )
   assert_true(
     claim({ ..destination, site_generation: 5, }, true, false)
     is Err(Protocol(@remote.StaleSiteGeneration)),
@@ -1343,7 +1366,14 @@ test "native Coordinator offers the original delivery once after its borrowed Wr
   assert_eq(@remote.durable_coordinator_dispatch_record_revision(durable), 1)
   assert_true(
     claim_coordinator_initial_delivery_in_original_write(
-      write, fresh, request, authority, destination, true, false,
+      write,
+      fresh,
+      request,
+      authority,
+      destination,
+      true,
+      false,
+      expected_delivery=Some(original),
     )
     is Ok(None),
   )

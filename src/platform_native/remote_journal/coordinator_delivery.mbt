@@ -133,6 +133,7 @@ pub fn claim_coordinator_initial_delivery_in_original_write(
   destination : @remote.RemoteRetainedInputDestination,
   authorization_current : Bool,
   cancellation_requested : Bool,
+  expected_delivery~ : String? = None,
 ) -> Result[String?, NativeRemoteJournalIssue] {
   let scope = @remote.dispatch_request_execution_scope(request)
   if scope[2] != destination.runtime_bundle_cid {
@@ -146,6 +147,9 @@ pub fn claim_coordinator_initial_delivery_in_original_write(
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
+  }
+  if expected_delivery is Some(expected) && wire != expected {
+    return Err(StateCollision)
   }
   let record = match
     @remote.restore_durable_coordinator_dispatch_record(coordinator, current) {

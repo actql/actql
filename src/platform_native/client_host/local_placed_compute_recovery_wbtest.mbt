@@ -1,0 +1,92 @@
+///|
+async test "placed File compute queries its original attempt without resending" {
+  let cid = "sha256:" + "a".repeat(64)
+  let request = @remote_site.prepare_dispatch_request(
+    "coordinator-a", cid, "task-a", 1, "dispatch-a", "site-a", 4, cid, "local", "local/1",
+    "strategy/1", cid, cid, cid, cid, cid,
+  ).unwrap()
+  let identity = @remote_site.dispatch_request_identity(request)
+  let site = @site.create_site("site-a", 4, cid, 4, 4, 1048576L, 1048576L).unwrap()
+  let journal = @remote_site.create_site_dispatch_journal(
+    site, "actql-remote-site/0.1",
+  ).unwrap()
+  let (_, record) = @remote_site.commit_dispatch_acceptance(
+    @remote_site.prepare_dispatch_acceptance(journal, request).unwrap(),
+    true,
+  ).unwrap()
+  let reply_body = @remote_site.remote_dispatch_reply_json(record).unwrap()
+  let reply = @remote_site.admit_remote_dispatch_response_json(
+    reply_body,
+    request,
+    @remote_site.DispatchReply,
+  ).unwrap()
+  let status_body = @remote_site.remote_dispatch_status_json(
+    record,
+    None,
+    None,
+    None,
+  ).unwrap()
+  let status = @remote_site.admit_remote_dispatch_response_json(
+    status_body,
+    request,
+    @remote_site.StatusReply,
+  ).unwrap()
+  let calls : Array[String] = []
+  let live = Ref(true)
+  let lose_response = Ref(false)
+  let stop_during_send = Ref(false)
+  let observe_reply = Ref(Some(status))
+  let run = async fn(body : String?) noraise {
+    await_original_placed_file_compute(
+      request,
+      body,
+      () => live.val,
+      () => {
+        calls.push("begin")
+        Ok(())
+      },
+      async fn(wire : String) noraise {
+        @async.pause()
+        calls.push(wire)
+        if stop_during_send.val {
+          live.val = false
+        }
+        if lose_response.val {
+          None
+        } else {
+          Some(reply)
+        }
+      },
+      async fn(selected : @remote_site.DispatchRequest) noraise {
+        @async.pause()
+        calls.push(@remote_site.dispatch_request_identity(selected))
+        observe_reply.val
+      },
+    )
+  }
+  assert_true(
+    run(Some("original")) is Ok(Some(value)) && physical_equal(value, reply),
+  )
+  assert_eq(calls, ["begin", "original"])
+  calls.clear()
+  lose_response.val = true
+  assert_true(
+    run(Some("original")) is Ok(Some(value)) && physical_equal(value, status),
+  )
+  assert_eq(calls, ["begin", "original", identity])
+  calls.clear()
+  assert_true(run(None) is Ok(Some(value)) && physical_equal(value, status))
+  assert_eq(calls, [identity])
+  calls.clear()
+  observe_reply.val = None
+  assert_true(run(None) is Ok(None))
+  assert_eq(calls, [identity])
+  calls.clear()
+  observe_reply.val = Some(reply)
+  assert_true(run(None) is Ok(None))
+  assert_eq(calls, [identity])
+  calls.clear()
+  stop_during_send.val = true
+  assert_true(run(Some("original")) is Err(Placement(@local.TaskNotCurrent)))
+  assert_eq(calls, ["begin", "original"])
+}
