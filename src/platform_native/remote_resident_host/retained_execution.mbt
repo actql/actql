@@ -121,7 +121,7 @@ fn execute_resident_retained_original_attempt(
               return Err(retained_execution_failed(Host(Refused(refusal))))
           }
       }
-      guard rebuilt.compilation is @host.Tasks(compilation) &&
+      guard rebuilt.compilation is @host.Tasks(_) &&
         admission.source is Some((source_ref, source_contract_cid)) &&
         configuration.source.source_ref == source_ref &&
         configuration.source.source_contract_cid == source_contract_cid else {
@@ -163,29 +163,13 @@ fn execute_resident_retained_original_attempt(
         Ok(value) => value
         Err(issue) => return Err(retained_execution_failed(Compute(issue)))
       }
-      let result_definition_cid = if @strategy.graph_result_task(
-          @host.prepared_client_graph(rebuilt.prepared),
-          0,
-        ) ==
-        Some(task) {
-        let inventory = match
-          @publication.prepare_checked_publication_inventory(
-            @host.prepared_client_identity(rebuilt.prepared).program_definition_cid,
-            @host.client_task_compilation_result_names(compilation),
-            [0],
-          ) {
-          Ok(value) => value
-          Err(issue) => return Err(retained_execution_failed(Inventory(issue)))
-        }
-        match
-          @publication.checked_publication_inventory_definition_cid(
-            inventory, 0,
-          ) {
-          Ok(value) => Some(value)
-          Err(issue) => return Err(retained_execution_failed(Inventory(issue)))
-        }
-      } else {
-        None
+      let result_definition_cid = match
+        resident_single_task_result_definition(rebuilt.prepared, task) {
+        Ok(value) => value
+        Err(Inventory(issue)) =>
+          return Err(retained_execution_failed(Inventory(issue)))
+        Err(issue) =>
+          return Err(retained_execution_failed(Compute(Source(issue))))
       }
       Ok({
         input,

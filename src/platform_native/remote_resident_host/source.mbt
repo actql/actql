@@ -188,23 +188,10 @@ fn install_resident_source_executor(
   ResidentSourceIssue,
 ] {
   bind_resident_source_dispatch(materials, compilation, request).bind(bound => {
-    let result_definition_cid = if bound.role is PublicSourceResult {
-      let inventory = match
-        @publication.prepare_checked_publication_inventory(
-          @host.prepared_client_identity(materials.prepared).program_definition_cid,
-          @host.client_task_compilation_result_names(compilation),
-          [0],
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Inventory(issue))
-      }
-      match
-        @publication.checked_publication_inventory_definition_cid(inventory, 0) {
-        Ok(value) => Some(value)
-        Err(issue) => return Err(Inventory(issue))
-      }
-    } else {
-      None
+    let result_definition_cid = match
+      resident_single_task_result_definition(materials.prepared, 0) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
     }
     install_bound_resident_acquisition_task_executor(
       materials.prepared,

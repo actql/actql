@@ -51,17 +51,48 @@ test "resident source admits a checked three-stage single-input chain" {
 }
 
 ///|
+let retained_fanout_document : String = retained_chain_document
+  .replace(
+    old="\"stage\":\"middle\",\"result\":\"r\"",
+    new="\"stage\":\"acquire\",\"result\":\"r\"",
+  )
+  .replace(old="\"n * 2\"", new="\"id * 2\"")
+
+///|
 test "resident linear profile refuses legal fanout without changing common graph admission" {
-  let document = retained_chain_document
-    .replace(
-      old="\"stage\":\"middle\",\"result\":\"r\"",
-      new="\"stage\":\"acquire\",\"result\":\"r\"",
-    )
-    .replace(old="\"n * 2\"", new="\"id * 2\"")
-  let (_, _, _, _, prepared) = resident_source_dispatch_fixture(document~)
+  let (_, _, _, _, prepared) = resident_source_dispatch_fixture(
+    document=retained_fanout_document,
+  )
   assert_eq(
     @strategy.graph_task_count(@host.prepared_client_graph(prepared)),
     3,
   )
   assert_false(resident_linear_graph(@host.prepared_client_graph(prepared)))
+}
+
+///|
+test "resident publication picks the selected task's original result across branches" {
+  let document = retained_fanout_document.replace(
+    old="\"answer\":{\"from\":{\"stage\":\"final\",\"result\":\"r\"}}",
+    new="\"a_right\":{\"from\":{\"stage\":\"final\",\"result\":\"r\"}},\"z_left\":{\"from\":{\"stage\":\"middle\",\"result\":\"r\"}}",
+  )
+  let (_, _, _, _, prepared) = resident_source_dispatch_fixture(document~)
+  let graph = @host.prepared_client_graph(prepared)
+  assert_eq(@strategy.graph_result_task(graph, 0), Some(2))
+  assert_eq(@strategy.graph_result_task(graph, 1), Some(1))
+  let program = @host.prepared_client_identity(prepared).program_definition_cid
+  let definition = name => {
+    @publication.result_definition_cid(
+      @publication.prepare_result_definition(program, name).unwrap(),
+    )
+  }
+  assert_eq(resident_single_task_result_definition(prepared, 0).unwrap(), None)
+  assert_eq(
+    resident_single_task_result_definition(prepared, 1).unwrap(),
+    Some(definition("z_left")),
+  )
+  assert_eq(
+    resident_single_task_result_definition(prepared, 2).unwrap(),
+    Some(definition("a_right")),
+  )
 }

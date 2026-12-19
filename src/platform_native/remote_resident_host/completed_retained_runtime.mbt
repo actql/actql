@@ -57,24 +57,9 @@ fn open_resident_completed_runtime(
     Ok(value) => value
     Err(issue) => return Err(failed(Source(Standard(issue))))
   }
-  let graph = @host.prepared_client_graph(materials.prepared)
-  let result_definition_cid = if @strategy.graph_result_task(graph, 0) ==
-    Some(task) {
-    let definition = match
-      @publication.prepare_result_definition(
-        @host.prepared_client_identity(materials.prepared).program_definition_cid,
-        @strategy.graph_result_name(graph, 0).unwrap(),
-      ) {
-      Ok(value) => value
-      Err(_) => return Err(failed(Refused(@resident.UnsupportedTask)))
-    }
-    Some(
-      @publication.publication_contract_identity(
-        @publication.result_definition_contract(definition),
-      ),
-    )
-  } else {
-    None
+  guard resident_single_task_result_definition(materials.prepared, task)
+    is Ok(result_definition_cid) else {
+    return Err(failed(Refused(@resident.UnsupportedTask)))
   }
   match
     @output.open_native_remote_standard_site_runtime(

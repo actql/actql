@@ -48,7 +48,7 @@ pub fn prepare_resident_saved_output(
     Err(issue) => return Err(Refused(issue))
   }
   let graph = @host.prepared_client_graph(materials.prepared)
-  guard materials.compilation is @host.Tasks(compilation) &&
+  guard materials.compilation is @host.Tasks(_) &&
     admission.source is Some((source_ref, source_contract)) &&
     !@strategy.graph_program_has_effects(graph) &&
     resident_linear_task_graph(graph) &&
@@ -112,35 +112,9 @@ pub fn prepare_resident_saved_output(
   if !current() {
     return Err(Refused(@resident.NotCurrent))
   }
-  let result_tasks : Array[Int32] = []
-  for index in 0..<@strategy.graph_result_count(graph) {
-    guard @strategy.graph_result_task(graph, index) is Some(producer) else {
-      return Err(Refused(@resident.UnsupportedTask))
-    }
-    result_tasks.push(producer)
-  }
-  let inventory = match
-    @publication.prepare_checked_publication_inventory(
-      @host.prepared_client_identity(materials.prepared).program_definition_cid,
-      @host.client_task_compilation_result_names(compilation),
-      result_tasks,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(Refused(@resident.UnsupportedTask))
-  }
-  let definitions : Array[String] = []
-  for index, producer in result_tasks {
-    if producer == task {
-      guard @publication.checked_publication_inventory_definition_cid(
-          inventory, index,
-        )
-        is Ok(result_definition) else {
-        return Err(Refused(@resident.UnsupportedTask))
-      }
-      definitions.push(result_definition)
-    }
-  }
-  if definitions.is_empty() {
+  guard resident_task_result_definitions(materials.prepared, task)
+    is Ok(definitions) &&
+    !definitions.is_empty() else {
     return Err(Refused(@resident.UnsupportedTask))
   }
   prepare_saved_output_custody(
@@ -151,6 +125,48 @@ pub fn prepare_resident_saved_output(
     definitions,
     current,
   )
+}
+
+///|
+/// A dispatch owns the Named Results of its admitted graph task. Names and
+/// task identities both come from that graph, as in the captured export.
+fn resident_task_result_definitions(
+  prepared : @host.PreparedClientProgram,
+  task : Int32,
+) -> Result[Array[String], @publication.PublicationInventoryIssue] {
+  let graph = @host.prepared_client_graph(prepared)
+  if task < 0 || task >= @strategy.graph_task_count(graph) {
+    return Err(InvalidTask(task))
+  }
+  let program = @strategy.graph_program_definition_cid(graph)
+  let definitions : Array[String] = []
+  for index in 0..<@strategy.graph_result_count(graph) {
+    if @strategy.graph_result_task(graph, index) == Some(task) {
+      guard @strategy.graph_result_name(graph, index) is Some(name) else {
+        return Err(InvalidIndex)
+      }
+      match @publication.prepare_result_definition(program, name) {
+        Ok(definition) =>
+          definitions.push(@publication.result_definition_cid(definition))
+        Err(issue) => return Err(ResultDefinition(issue))
+      }
+    }
+  }
+  Ok(definitions)
+}
+
+///|
+/// The existing physical executor exposes one output for this dispatch.
+fn resident_single_task_result_definition(
+  prepared : @host.PreparedClientProgram,
+  task : Int32,
+) -> Result[String?, ResidentSourceIssue] {
+  match resident_task_result_definitions(prepared, task) {
+    Ok([]) => Ok(None)
+    Ok([cid]) => Ok(Some(cid))
+    Ok(_) => Err(UnsupportedSource)
+    Err(issue) => Err(Inventory(issue))
+  }
 }
 
 ///|
