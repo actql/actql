@@ -28,7 +28,8 @@ pub fn client_initialize_configured_https_site_material(
     }
     journal
     .with_original_read_async(async fn(_) noraise {
-      guard journal.adopted_sdk_source_in_original_read() is Ok(context) else {
+      guard journal.adopted_sdk_source_in_original_read(site_material=true)
+        is Ok(context) else {
         return Err("InstalledSourceInitializationUnavailable")
       }
       guard context is Some(adopted) && adopted.https_site is Some(input) else {

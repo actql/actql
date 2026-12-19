@@ -321,9 +321,11 @@ pub struct NativeLocalAdoptedRequestEnvironment {
 
 ///|
 /// The Site documents and Check Environment belong to the same adopted Host
-/// and Read. The documents alone supply neither current authority nor a grant.
+/// and Read. Only Site construction borrows the documents. Request admission
+/// uses the selected installation and Environment.
 pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
   self : Self,
+  site_material~ : Bool = false,
 ) -> Result[NativeLocalAdoptedRequestEnvironment?, NativeLocalAdoptionIssue] {
   guard self.opening is JournalAcquired(host) &&
     host.session.retained_product is Some(owner) &&
@@ -343,18 +345,22 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
         guard host.configured_https_policy is Some(policy) else {
           return Err(Journal(UnsupportedPreparation))
         }
-        match
-          self.selected_configuration_in_original_read(selection.site_file) {
-          Err(issue) => return Err(issue)
-          Ok(site) =>
-            Some({
-              profile: selection.profile_wire,
-              site_file: selection.site_file,
-              site,
-              principal: @host.client_local_node_values_installed_control(
-                policy,
-              ).0,
-            })
+        if site_material {
+          match
+            self.selected_configuration_in_original_read(selection.site_file) {
+            Err(issue) => return Err(issue)
+            Ok(site) =>
+              Some({
+                profile: selection.profile_wire,
+                site_file: selection.site_file,
+                site,
+                principal: @host.client_local_node_values_installed_control(
+                  policy,
+                ).0,
+              })
+          }
+        } else {
+          None
         }
       }
       _ => None
