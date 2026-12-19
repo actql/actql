@@ -18,13 +18,19 @@ type ConsumeBytes = (bytes: Uint8Array) => Promise<boolean>;
 type FinishBytes = () => Promise<boolean>;
 type OperationIssue = Readonly<{_0: string; _1: unknown}>;
 
-type ConfiguredHttpsAbi = Readonly<{
+type OpenIssue = Readonly<{$tag: 0; _0: unknown}> |
+  Readonly<{$tag: 1; _0: unknown; _1: unknown; _2: unknown}>;
+
+export type ConfiguredHttpsAbi = Readonly<{
   clientOpenInstalledConfiguredHttps(root: string, artifact: string, state: string,
     configured: unknown, options: unknown, filesystem: unknown, crypto: unknown, journalOpen: unknown,
-    operatorHome: string): Reply<unknown>;
+    operatorHome: string): Reply<unknown, OpenIssue>;
+  clientOpenAdoptedConfiguredHttps(root: string, artifact: string, state: string,
+    principal: string, connection: string, account: Uint8Array, options: unknown,
+    filesystem: unknown, crypto: unknown, journalOpen: unknown, operatorHome: string): Reply<unknown, OpenIssue>;
   clientInitializeInstalledConfiguredHttps(root: string, artifact: string, parent: string, name: string,
     configured: unknown, options: unknown, filesystem: unknown, crypto: unknown, journalOpen: unknown,
-    now: number): Reply<unknown>;
+    now: number): Reply<unknown, OpenIssue>;
   clientInstalledConfiguredHttpsScope(original: unknown): Reply<string>;
   clientInstallLocalAuthorizationObserver(original: unknown,
     emit: (namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) => void): boolean;
@@ -68,13 +74,15 @@ type HttpInputs = Parameters<typeof createClientHttpHandler>[0];
 type Startup = Readonly<{
   root: string;
   artifact: string;
-  configured: unknown;
   options: unknown;
   filesystem: unknown;
   crypto: unknown;
   openConfiguredHttpsJournal: unknown;
-}> & (Readonly<{state: string; operatorHome: string; initialize?: undefined}> |
-  Readonly<{initialize: Readonly<{parent: string; name: string}>}>);
+}> & (Readonly<{state: string; operatorHome: string; adopted: Readonly<{
+  principal: string; connection: string; account: Uint8Array;
+}>; initialize?: undefined; configured?: undefined}> |
+  Readonly<{state: string; operatorHome: string; configured: unknown; initialize?: undefined; adopted?: undefined}> |
+  Readonly<{configured: unknown; initialize: Readonly<{parent: string; name: string}>; adopted?: undefined}>);
 const configuredRequestBody = Symbol('configuredRequestBody');
 type Request = Readonly<{principalId: string; connection: unknown; signal?: AbortSignal; preparedProgram?: unknown;
   [configuredRequestBody]?: unknown}>;
@@ -141,11 +149,23 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
   now?: () => number;
 }>) {
   const {root, artifact, configured, options, filesystem, crypto, openConfiguredHttpsJournal, initialize} = startup;
-  const original = reply(initialize === undefined
-    ? abi.clientOpenInstalledConfiguredHttps(root, artifact, startup.state, configured, options,
-      filesystem, crypto, openConfiguredHttpsJournal, startup.operatorHome)
-    : abi.clientInitializeInstalledConfiguredHttps(root, artifact, initialize.parent, initialize.name,
-      configured, options, filesystem, crypto, openConfiguredHttpsJournal, now()), 'LocalHostOpeningUnavailable');
+  const opened = startup.adopted !== undefined
+    ? abi.clientOpenAdoptedConfiguredHttps(root, artifact, startup.state, startup.adopted.principal,
+      startup.adopted.connection, startup.adopted.account, options, filesystem, crypto,
+      openConfiguredHttpsJournal, startup.operatorHome)
+    : initialize === undefined
+      ? abi.clientOpenInstalledConfiguredHttps(root, artifact, startup.state, configured, options,
+        filesystem, crypto, openConfiguredHttpsJournal, startup.operatorHome)
+      : abi.clientInitializeInstalledConfiguredHttps(root, artifact, initialize.parent, initialize.name,
+        configured, options, filesystem, crypto, openConfiguredHttpsJournal, now());
+  if (opened.$tag === 0) {
+    const issue = opened._0;
+    if (issue.$tag === 0) throw failure('LocalHostOpeningUnavailable', issue._0);
+    throw await retainInstalledHostInitializationFailure(failure('LocalHostOpeningUnavailable', issue._1),
+      {initialControl: {close: async () => reply(await abi.clientCloseInstalledLocalRuntime(issue._0),
+        'ClientCleanupPending')}});
+  }
+  const original = opened._0;
   const site = configuredHttpsSite(runtime, sitePorts);
   let observer: ReturnType<typeof bindPhysicalStartObserver>;
   const close = async () => {

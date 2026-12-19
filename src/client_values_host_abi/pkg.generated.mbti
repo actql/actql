@@ -143,6 +143,8 @@ pub fn client_installed_local_submit(InstalledLocalSdkLease, String, Double, (St
 
 pub fn client_installed_local_wait(InstalledLocalSdkLease, String, () -> Double, () -> String, (Int32) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, String]]
 
+pub fn client_open_adopted_configured_https(String, String, String, String, String, Bytes, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], String) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
+
 pub fn client_open_installed_configured_https(String, String, String, @client_host.NativeLocalConfiguredHttpsOpening, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], String) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
 pub fn client_open_installed_local_runtime(@installed_arena_control.InstalledArenaPinnedLocalReadProfile, InstalledLocalRuntimeSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]

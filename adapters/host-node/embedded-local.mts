@@ -30,7 +30,6 @@ import {snapshotHostCapacityPolicy, snapshotHostLookupExecutionPolicy, snapshotR
   selectInstalledHostEnvironment, selectInstalledLocalMaterializationEnvironment, localFilesLookupExecutionPolicy, localResourceLookupExecutionPolicy, localResourceResultReadLimits} from './installed-host-policy.mjs';
 import {createHash, createPublicKey, randomBytes, randomUUID} from 'node:crypto';
 import type {BinaryLike} from 'node:crypto';
-import type {InstalledRemoteHostOptions} from '../../packages/local-node/http-host.d.ts';
 import type {HostInstallation} from '../../packages/local-node/index.d.ts';
 import type {ValuesEpochOptions} from './ordinary-host-journal.mjs';
 import type {createClientDispatchSourceAcquisition} from './client-dispatch-source-acquisition.mjs';
@@ -46,7 +45,6 @@ import {existsSync} from 'node:fs';
 import {isClientSubmitRejection, validClientConnection} from '../../packages/client-wire/index.mjs';
 import {createEmbeddedHostRegistry, installedEffectSettlements, installedHostShutdown, managedPreparationRetirementContinuation,
   bindManagedComputeRunObservation, managedComputeUsageReader} from './embedded-local-lifecycle.mjs';
-import {installHttpRequestPreparation} from './http-request-preparation.mjs';
 import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
 // Keep the startup's correspondence check against the original native operations.
 export const assertOriginalHostRequestJournalFacilityCurrent =
@@ -489,7 +487,6 @@ type EmbeddedComputeRun = (EffectPlanRun | LocalPlanRun) & ComputeRunRetention;
 type LiveComputeRun = EmbeddedComputeRun | EffectCaptureFrame;
 type HttpOperations = Parameters<typeof createClientHttpHandler>[0];
 type HttpTransportOptions = Pick<HttpOperations, 'authenticate' | 'loopbackHttp' | 'maxRequestBytes'>;
-type HttpRequestHandler = ReturnType<typeof createClientHttpHandler>;
 type HttpHost = Readonly<{
   hostOperations: Omit<HttpOperations, keyof HttpTransportOptions | 'prepareRequest'>;
   assertRequestCurrent?: (operation: ClientHostOperation) => void;
@@ -507,10 +504,9 @@ type ActivatedEmbeddedHost = HttpHost & Parameters<typeof installedHostShutdown>
   answerCheckpoint?: LocalCheckpointAnswer;
 }>;
 type InstalledLocalHost = Parameters<typeof installedHostShutdown>[0] & Readonly<{port: BootstrapPort}>;
-type HostEntry = 'connect' | 'open' | 'remote';
+type HostEntry = 'connect' | 'open';
 type EmbeddedClient = import('@actql/sdk').Client;
 type OpenedEmbeddedClient = EmbeddedClient & Readonly<{info: Readonly<{stateDir: string}>}>;
-type InstalledRemoteHost = ReturnType<typeof installedRemoteHttpTransport>;
 type PublishEffectOptions = NonNullable<Parameters<typeof import('../../packages/local-node/index.d.ts').publishEffect>[0]>;
 type ProjectOriginal = Awaited<ReturnType<typeof loadInstalledProjectConfiguration>>;
 type ProjectSourceOriginal = Awaited<ReturnType<typeof prepareInstalledProjectLocalFiles>>;
@@ -640,9 +636,6 @@ type BootstrapRuntime = ManagedRequirementsRuntime & ManagedRunInventoryRuntime 
 type LocalConnectInput = Omit<Parameters<typeof import('../../packages/local-node/index.d.ts').connect>[0], 'installation'> &
   Readonly<{installation?: HostInstallation & Readonly<{valuesMaxRows?: number}>}>;
 type CalendarSnapshot = ReturnType<typeof snapshotInstalledCalendar>;
-type RemoteHostInput = Omit<InstalledRemoteHostOptions, 'calendarArtifact'> & Readonly<{
-  valuesMaxRows?: number; calendarArtifact?: InstalledRemoteHostOptions['calendarArtifact'] | CalendarSnapshot;
-}>;
 type LocalInstallationInput = NonNullable<LocalConnectInput['installation']>;
 type LocalInstallationSnapshot = Omit<LocalInstallationInput, 'calendarArtifact' | 'effectProfilePaths'> & {
   calendarArtifact?: LocalInstallationInput['calendarArtifact'] | CalendarSnapshot;
@@ -669,7 +662,7 @@ type ReadyEmbeddedInstallation = Omit<EmbeddedInstallation, 'root' | 'effectInst
     'llm' |
     'inferEvidence' | 'verifyRequestValuePolicy' | 'observation'> &
   Readonly<{
-    root: string; mode?: 'local' | 'remote'; workspaceId?: RemoteHostInput['workspaceId'];
+    root: string; mode?: 'local' | 'remote'; workspaceId?: string;
     beforeDispatch?: DispatchInstallation['beforeDispatch'];
     authorization?: EmbeddedHostAuthorization | null;
     effectInstallation?: EmbeddedEffectSite;
@@ -1034,10 +1027,9 @@ import {installedSourceIdentity, installedSourcePaths, loadInstalledSources,
 import {installedEffectCapturePorts, type SourceEffectInstallation, type SourceEffectRuntime} from './installed-source-inventory.mjs';
 import {createDiagnosticObserver} from
   '../host-common/diagnostic-observer.mjs';
-import {bindRemoteHttpTransport, createClientHttpHandler, EffectResumeAuthorizationDenied} from './client-http.mjs';
-import type {RemoteHostRequestRuntime} from './client-http.mjs';
+import {createClientHttpHandler, EffectResumeAuthorizationDenied} from './client-http.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
-import {installHostObservation, observationTraceParent,
+import {installHostObservation,
   captureManagedRunObservation, projectEffectPreflightFailure} from '../host-common/observation.mjs';
 import {effectApplyPreflightFailureObservation, prepareAuthorizedDirectEffectSet} from './effect-run-apply.mjs';
 import {installLocalHostStore, installNodeValuesClientDispatchOwner, type PrepareDispatchAcquisition,
@@ -8924,27 +8916,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   }
 }
 
-// This HTTP ingress uses the installed Host's common owner and physical
-// services. Embedded Local continues to use the in-process port above.
-//
-// `authorization` installs Run-acceptance protection for the Host's Site:
-// {accountConfig | accountConfiguration, reviewers: [{keyId, reviewerId,
-// principalId, publicKey}], reviewReaders: [principal], hostKey: {keyId,
-// privateKey}, siteKey?, decide?, answeringAuthorities?, checkpointTtlMs?,
-// leaseMs?, maxReviewBytes?, resumeAfterAnswer?, sweepPage?, observe?,
-// faultInjection?}.
-// Approved requests are resumed at Host start and, unless
-// `resumeAfterAnswer` is false, after an answer is stored; each sweep step
-// handles at most `sweepPage` items and continues until none remain.
-// `observe(step, detail)` is bounded best-effort diagnostics and cannot stop
-// execution. `faultInjection(step, detail)` is an explicit awaited test hook;
-// `beforeDispatch` remains a required execution barrier. A Host without an
-// Account publishes no submission epoch. Static operations and registered
-// Checkpoint readers keep their existing entry authorization.
-export function openInstalledRemoteHttpHost(options: InstalledRemoteHostOptions) {
-  return openPreparedInstalledHost(options, 'remote');
-}
-
 type LocalHostStartupRuntime = Readonly<{
   clientNodeSelectLocalHostRoot(readOverride: () => string | undefined,
     resolveOverride: (path: string) => string, readProjectDirectory: () => string | undefined,
@@ -8952,40 +8923,6 @@ type LocalHostStartupRuntime = Readonly<{
   clientNodePrepareLocalStartupProfile(profile: string | undefined, hasProject: boolean,
     prepareMock: () => Promise<void>, prepareProject: () => Promise<void>, refuse: () => never): Promise<void> | undefined;
 }>;
-
-export function installedRemoteHttpTransport(runtime: RemoteHostRequestRuntime, host: HttpHost,
-    {authenticate, loopbackHttp, maxRequestBytes}: HttpTransportOptions,
-    shutdown: ReturnType<typeof installedHostShutdown>, prepareRequest: HttpOperations['prepareRequest']) {
-  const handle = createClientHttpHandler({
-    ...host.hostOperations, authenticate, maxRequestBytes, loopbackHttp, prepareRequest,
-  });
-  // A request's handling can outlive its response: a Result read records
-  // its delivery attempt after the last bytes are sent. Close waits for
-  // every request still being handled; once closing, new requests are
-  // refused before they touch the Store.
-  const transport = bindRemoteHttpTransport(runtime,
-    (request, response) => Promise.resolve(host.observation === undefined
-      ? handle(request, response) : host.observation.run('http',
-        observationTraceParent(request.headers as Parameters<typeof observationTraceParent>[0]), () => handle(request, response),
-        {http: {method: request.method, response}})),
-    () => shutdown.close());
-  return Object.freeze({
-    handler: transport.handler,
-    inspectAcquisition: host.inspectAcquisition,
-    observationStatus: () => host.observation?.status(),
-    // Stop accepting requests and wait for those being handled, stop
-    // starting resumes, let running dispatches finish and record their
-    // ends, settle retention, then release the journals and the Store
-    // owner. Returns what remains for the next owner instead of hiding it.
-    async close() {
-      const result = await transport.close();
-      // Failed shutdown still owns retryable physical cleanup. Keep its
-      // bounded observation alive until those owners confirm final release.
-      return Object.freeze({...result,
-        diagnosticDeliveryPending: host.diagnostic.status().active !== 0});
-    },
-  });
-}
 
 function localPublicationStoreAuthorityCid(root: string, principalId: string) {
   return cid({version: 'actql-local-store-owner/0.1', root, principalId});
@@ -9043,16 +8980,10 @@ export function connectInitialControlHostPreparation(kind: unknown, rawInput: un
 
 export function connectEmbeddedLocal(options: unknown, initialEntry?: 'connect'): Promise<EmbeddedClient>;
 export function connectEmbeddedLocal(options: unknown, initialEntry: 'open'): Promise<OpenedEmbeddedClient>;
-export function connectEmbeddedLocal(options: unknown, initialEntry: 'remote'): Promise<InstalledRemoteHost>;
 export function connectEmbeddedLocal(options: unknown, initialEntry?: HostEntry) {
   return openPreparedInstalledHost(options, initialEntry);
 }
 
-// The same original Host, prior control and preparation bundle serve Local and
-// Remote entry. Only Local discovers a Project or leases an in-process Client.
-function openPreparedInstalledHost(options: unknown, initialEntry: 'remote'): Promise<InstalledRemoteHost>;
-function openPreparedInstalledHost(options: unknown, initialEntry?: HostEntry):
-  Promise<EmbeddedClient | OpenedEmbeddedClient | InstalledRemoteHost>;
 async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEntry) {
   // The actual Host generation and original installation are allocated here,
   // not reconstructed from a later view, Project DATA or current config. Their
@@ -10733,55 +10664,6 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
   options = readInitialControlInstallationInput(control, originals);
   record.input = options;
   if (record.openPathFailure !== undefined) throw record.openPathFailure.cause;
-  if (initialEntry === 'remote') {
-    let {directory, authenticate, beforeDispatch, authorization, workspaceId, connectorTable,
-      sourceProfilePath, sourceProfilePaths, sourceNamespace, sourceSelectorNamespace,
-      loopbackHttp = false, maxRequestBytes = 65536, resolveSourceSecret, effectProfilePath, effectProfilePaths,
-      resolveEffectSecret, effectInstallation, modelInstallation, llm,
-      calendarArtifact, resultDataPolicy, inferEvidence, retainedRelationOutput,
-      hostCapacityPolicy, hostLookupExecutionPolicy, verifyRequestValuePolicy,
-      valuesMaxRows, sourceFreeMaxWork, requestMemory, observation} = options as RemoteHostInput;
-    calendarArtifact = snapshotInstalledCalendar(calendarArtifact);
-    hostCapacityPolicy = snapshotHostCapacityPolicy(hostCapacityPolicy);
-    hostLookupExecutionPolicy = snapshotHostLookupExecutionPolicy(hostLookupExecutionPolicy);
-    if (typeof directory !== 'string' || !directory ||
-        typeof authenticate !== 'function' || typeof loopbackHttp !== 'boolean' ||
-        !Number.isSafeInteger(maxRequestBytes) || maxRequestBytes <= 0 || maxRequestBytes >= 2147483519 ||
-        beforeDispatch !== undefined && typeof beforeDispatch !== 'function') {
-      throw new TypeError('InvalidInstalledRemoteHost');
-    }
-    if (authorization !== undefined &&
-        (authorization === null || typeof authorization !== 'object' || Array.isArray(authorization))) {
-      throw await retainInstalledHostInitializationFailure(clientOperationError('InvalidRemoteHostAuthorization'), {});
-    }
-    Object.assign(originalInstallation, {root: resolve(directory), mode: 'remote',
-      initialControl: control, workspaceId, beforeDispatch, authorization, connectorTable,
-      sourceProfilePath, sourceProfilePaths, sourceNamespace, sourceSelectorNamespace,
-      resolveSourceSecret, effectProfilePath, effectProfilePaths, resolveEffectSecret,
-      effectInstallation, modelInstallation, llm: snapshotLlmInstallation(llm), calendarArtifact,
-      resultDataPolicy, inferEvidence,
-      retainedRelationOutput: retainedRelationOutput === undefined ? false : retainedRelationOutput,
-      hostCapacityPolicy, hostLookupExecutionPolicy, verifyRequestValuePolicy, valuesMaxRows, sourceFreeMaxWork,
-      requestMemory: snapshotRequestMemory(requestMemory), observation});
-    record.installation = originalInstallation;
-    const remoteRuntime: BootstrapRuntime & RemoteHostRequestRuntime = await loadInstalledHostRuntime();
-    moon = record.runtime = originalInstallation.projectRuntime = remoteRuntime;
-    assertInitialControlInstallationCurrent(control, originals);
-    // No cwd, Project read, Local profile selection or in-process SDK Client.
-    const opened = await openInstalledHost(originalInstallation as ReadyEmbeddedInstallation & {mode: 'remote'}, preparation);
-    const shutdown = installedHostShutdown(opened);
-    try {
-      return installedRemoteHttpTransport(remoteRuntime, opened, {authenticate, loopbackHttp, maxRequestBytes}, shutdown,
-        // Raw HTTP checks every required body method on this same manager.
-        installHttpRequestPreparation(preparation as Parameters<typeof installHttpRequestPreparation>[0],
-          profiles, originals, {rawInput: true, assertRequestCurrent: opened.assertRequestCurrent}));
-    } catch (cause) {
-      // No transport was returned. The SAME Host shutdown owns all acquired
-      // children, including a failed close; initial control is its last duty.
-      throw await retainInstalledHostInitializationFailure(cause, {initialControl: shutdown});
-    }
-  }
-
   if (initialEntry === 'open') {
     // Omission still corresponds to the same original empty packet. An
     // explicit open packet uses that supplier's immutable snapshot, never a

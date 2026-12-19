@@ -413,6 +413,41 @@ pub fn client_open_installed_configured_https(
 }
 
 ///|
+/// The public HTTPS transport opens the original adopted installation.
+#export_name("clientOpenAdoptedConfiguredHttps")
+pub fn client_open_adopted_configured_https(
+  root : String,
+  artifact : String,
+  state_parent : String,
+  principal : String,
+  connection : String,
+  account_wire : Bytes,
+  options : InstalledLocalOptionsSelection,
+  filesystem : @local_filesystem.LocalRootPrimitives,
+  crypto : @local_crypto.LocalCryptoPrimitives,
+  journal_open : @installed_host.NativeLocalJournalOpen,
+  operator_home : String,
+) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
+  // These are the existing installed HTTPS Journal ceilings. Operator
+  // installations still select their retained Journal from the adopted file.
+  let configured : InstalledLocalConfiguredHttps = {
+    principal,
+    connection,
+    account_wire,
+    capacity_policy_cid: None,
+    lookup_policy_cid: None,
+    ttl_ms: 604800000.0,
+    max_records: 100000,
+    max_snapshot_bytes: 67108864L,
+    max_retained_intent_bytes: 67108864L,
+  }
+  client_open_installed_configured_https(
+    root, artifact, state_parent, configured, options, filesystem, crypto, journal_open,
+    operator_home,
+  )
+}
+
+///|
 /// Initialize the configured installation through the adopted Host's
 /// existing Product capture, with the same opener used for restoration.
 #export_name("clientInitializeInstalledConfiguredHttps")

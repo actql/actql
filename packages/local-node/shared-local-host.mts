@@ -72,6 +72,7 @@ type LocalIo = {
   nodeLocalFilesystem(): unknown;
   nodeLocalCrypto(): unknown;
   openNodeLocalJournal: unknown;
+  openNodeConfiguredHttpsJournal: unknown;
 };
 type ResultFrames = typeof import('../../adapters/host-node/in-process-result.mjs');
 
@@ -80,18 +81,31 @@ function requireHostReply<T>(reply: MoonResult<T>, code: string): T {
   throw new ClientError(code, {cause: reply._0});
 }
 
-async function openInstalledLocalHost(options: Options, ownedByClient: boolean) {
-  const runtime = new URL('./_build/local-runtime/', import.meta.url);
+// Local and HTTPS open the same packaged Host. Keep the physical file and
+// compiler entry here so a caller cannot select another bundle or Journal.
+export async function loadInstalledNodeHostAbi<Host>() {
   const core = new URL('./_build/js/release/build/client_values_host_abi/client_values_host_abi.js',
     import.meta.url);
+  const {instantiate}: {instantiate: (inputs: {hashSeed: number}) => Host} = await import(core.href);
+  return instantiate({hashSeed: randomBytes(4).readInt32LE()});
+}
+
+export async function loadInstalledNodeRuntimeOriginals() {
+  const runtime = new URL('./_build/local-runtime/', import.meta.url);
   const disk = new URL('./_build/js/release/build/platform_node/local_filesystem/local_filesystem.js',
     import.meta.url);
+  const [io, artifact]: [LocalIo, string] = await Promise.all([
+    import(disk.href), readFile(new URL('artifact.json', runtime), 'utf8'),
+  ]);
+  return {runtime: fileURLToPath(runtime).replace(/\/$/u, ''), io, artifact};
+}
+
+async function openInstalledLocalHost(options: Options, ownedByClient: boolean) {
   const frames = new URL('./adapters/host-node/in-process-result.mjs', import.meta.url);
   const modelHttp = new URL('./adapters/host-node/original-model-http-transport.mjs', import.meta.url);
   const duckdb = new URL('./adapters/connectors/duckdb/node/native-runtime.mjs', import.meta.url);
   const registeredSdk = new URL('./adapters/host-node/verified-model-sdk.mjs', import.meta.url);
-  const {instantiate}: {instantiate: (inputs: {hashSeed: number}) => HostPort} = await import(core.href);
-  const host = instantiate({hashSeed: randomBytes(4).readInt32LE()});
+  const host = await loadInstalledNodeHostAbi<HostPort>();
   const selected = host.clientAdmitInstalledLocalOptions(options);
   if (selected.$tag === 0) {
     const {_0: code, _1: field} = selected._0;
@@ -103,10 +117,10 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
     Object.getOwnPropertyDescriptor(authorization, 'observe')?.value;
   const directory = resolve(options.installation?.directory ?? process.env.ACTQL_LOCAL_STATE_DIR ??
     resolve(homedir(), '.actql-node'));
-  const [io, artifact, {authorizedLocalResultFrames}]: [LocalIo, string, ResultFrames] = await Promise.all([
-    import(disk.href), readFile(new URL('artifact.json', runtime), 'utf8'), import(frames.href),
+  const [{runtime, io, artifact}, {authorizedLocalResultFrames}] = await Promise.all([
+    loadInstalledNodeRuntimeOriginals(), import(frames.href) as Promise<ResultFrames>,
   ]);
-  const original = requireHostReply(host.clientOpenInstalledLocalSdk(fileURLToPath(runtime).replace(/\/$/u, ''),
+  const original = requireHostReply(host.clientOpenInstalledLocalSdk(runtime,
     artifact, directory, homedir(), selected._0, io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeLocalJournal),
     'LocalHostOpeningUnavailable');
   let observer: ReturnType<DiagnosticObserver['createDiagnosticObserver']> | undefined;

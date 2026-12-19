@@ -1,3 +1,69 @@
-// The installed Host owner also backs Embedded Local. No second runtime is
-// constructed here; callers supply their own HTTPS server and authentication.
-export {openInstalledRemoteHttpHost} from './adapters/host-node/embedded-local.mjs';
+import {homedir} from 'node:os';
+import {resolve} from 'node:path';
+import {loadInstalledNodeHostAbi, loadInstalledNodeRuntimeOriginals} from './shared-local-host.mjs';
+
+import type {ConfiguredHttpsAbi} from '../../adapters/host-node/configured-https-host.mjs';
+import type {bindConfiguredHttpsHost} from '../../adapters/host-node/configured-https-host.mjs';
+import type {loadDuckDBNativeRuntime} from '../../adapters/connectors/duckdb/node/native-runtime.mjs';
+import type {InstalledRemoteHostOptions} from './http-host.d.ts';
+
+type FixedHost = Parameters<typeof bindConfiguredHttpsHost>[0];
+type HostAbi = ConfiguredHttpsAbi & {
+  clientAdmitInstalledLocalOptions(options: unknown):
+    Readonly<{$tag: 1; _0: unknown}> | Readonly<{$tag: 0; _0: Readonly<{_0: string; _1: string}>}>;
+
+};
+type DuckDBHost = Awaited<ReturnType<typeof loadDuckDBNativeRuntime>>['host'];
+
+export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOptions) {
+  const {directory, workspaceId = '', authenticate, authorization, resolveSourceSecret,
+    loopbackHttp = false, maxRequestBytes = 65536, requestMemory} = options;
+  if (typeof directory !== 'string' || directory.length === 0 ||
+        typeof workspaceId !== 'string' || typeof authenticate !== 'function' ||
+      typeof loopbackHttp !== 'boolean' || !Number.isSafeInteger(maxRequestBytes) ||
+      maxRequestBytes <= 0 || maxRequestBytes >= 2147483519 ||
+      typeof authorization?.principal !== 'string' || typeof authorization.connection !== 'string' ||
+      typeof authorization.realization !== 'string' || typeof authorization.currentAccount !== 'function') {
+    throw new TypeError('InvalidInstalledRemoteHost');
+  }
+  const {principal, connection, realization, currentAccount} = authorization;
+  const account = currentAccount(principal);
+  if (!(account instanceof Uint8Array)) throw new TypeError('InvalidRemoteHostAuthorization');
+
+  const state = resolve(directory), operatorHome = homedir();
+  const host = await loadInstalledNodeHostAbi<HostAbi>();
+  const selected = host.clientAdmitInstalledLocalOptions({mode: 'local', owner: 'local',
+    ...(requestMemory === undefined ? {} : {installation: {requestMemory}})});
+  if (selected.$tag === 0) throw Object.assign(new Error(selected._0._0), {code:selected._0._0});
+  const binderUrl = new URL('./adapters/host-node/configured-https-host.mjs', import.meta.url);
+  const runtimeUrl = new URL('./_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
+  const [{bindConfiguredHttpsHost: bind}, runtime, {runtime: root, artifact, io}]: [
+    {bindConfiguredHttpsHost: typeof bindConfiguredHttpsHost}, FixedHost['runtime'],
+    Awaited<ReturnType<typeof loadInstalledNodeRuntimeOriginals>>,
+  ] = await Promise.all([
+    import(binderUrl.href), import(runtimeUrl.href), loadInstalledNodeRuntimeOriginals(),
+  ]);
+
+  const duckdbUrl = new URL('./adapters/connectors/duckdb/node/native-runtime.mjs', import.meta.url);
+  async function duckdb(): Promise<DuckDBHost> {
+    const loaded: {loadDuckDBNativeRuntime: typeof loadDuckDBNativeRuntime} = await import(duckdbUrl.href);
+    return (await loaded.loadDuckDBNativeRuntime()).host;
+  }
+  return bind({abi: host, runtime,
+    startup:{root, artifact, state, operatorHome, options:selected._0,
+      filesystem:io.nodeLocalFilesystem(), crypto:io.nodeLocalCrypto(),
+      openConfiguredHttpsJournal:io.openNodeConfiguredHttpsJournal,
+      adopted:{principal,connection,account}},
+    ingress:{authenticate, loopbackHttp, maxRequestBytes,
+      authorizeConnection: input => input.principalId === principal && input.connection.mode === 'remote',
+      workspaceForPrincipal: () => workspaceId},
+    currentAccount, realization, observeAuthorization: authorization.observe,
+    sitePorts:{runtimeUrl, ...(resolveSourceSecret === undefined ? {} : {resolveSecret:resolveSourceSecret})},
+    duckdb: signal => ({
+      read: limits => async (...args) =>
+        (await duckdb()).bindCooperativeDuckDBRead(JSON.parse(limits), signal)(...args),
+      compute: limits => async (...args) =>
+        (await duckdb()).bindCooperativeDuckDBCompute(JSON.parse(limits), signal)(...args),
+    }),
+  });
+}

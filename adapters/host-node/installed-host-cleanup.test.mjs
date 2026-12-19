@@ -572,36 +572,38 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
     };
     syncBuiltinESMExports();
 
-    const {installedRemoteHttpTransport} = await import('./embedded-local.mjs');
+    const {bindRemoteHttpTransport, createClientHttpHandler} = await import('./client-http.mjs');
     const runtime = await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
     const shutdown = createInstalledHostShutdown({
       stop() {}, drain() {}, retire() {}, checkpoint() {}, journal() {}, source() {}, effect() {},
       store() { storeCloses++; fdAtStoreClose = reader.fd; return store.close(); },
     });
-    const host = installedRemoteHttpTransport(runtime, {diagnostic: {status: () => ({active: 0})}, hostOperations: {
+    const handler = createClientHttpHandler({
+      authenticate: () => 'owner', loopbackHttp: true,
       authorizeConnection: () => true,
       async deliverResult(_request, sink) {
         await sink.write(Buffer.from('{"value":1}\n'));
         await sink.finish();
       },
-    }}, {authenticate: () => 'owner', loopbackHttp: true}, shutdown,
-    (operation, original) => {
-      assert.equal(operation, 'read');
-      lifetime = Object.freeze({body: original,
-        bindRequest(request) { assert.deepEqual(request.indexKey, original.ref); },
-        beforeReply() {},
-        async finish(terminal) {
-          assert.equal(this, lifetime);
-          assert.equal(terminal, 'returned');
-          finishes++;
-          const chunks = [];
-          readFlight = store.consumePhysicalHolding(holding, 0, chunk => chunks.push(Buffer.from(chunk)));
-          await readFlight;
-          assert.equal(Buffer.concat(chunks).toString(), wire);
-        },
-      });
-      return lifetime;
+      prepareRequest(operation, original) {
+        assert.equal(operation, 'read');
+        lifetime = Object.freeze({body: original,
+          bindRequest(request) { assert.deepEqual(request.indexKey, original.ref); },
+          beforeReply() {},
+          async finish(terminal) {
+            assert.equal(this, lifetime);
+            assert.equal(terminal, 'returned');
+            finishes++;
+            const chunks = [];
+            readFlight = store.consumePhysicalHolding(holding, 0, chunk => chunks.push(Buffer.from(chunk)));
+            await readFlight;
+            assert.equal(Buffer.concat(chunks).toString(), wire);
+          },
+        });
+        return lifetime;
+      },
     });
+    const host = bindRemoteHttpTransport(runtime, handler, () => shutdown.close());
     server = createServer((request, response) => {
       const handling = host.handler(request, response);
       handled ??= handling;

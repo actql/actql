@@ -64,7 +64,6 @@ declare module '*/adapters/host-common/compiler-binding.generated.mjs' {
 declare module '*/adapters/host-node/embedded-local.mjs' {
   export const connectEmbeddedLocal: typeof import('../../adapters/host-node/embedded-local.mjs').connectEmbeddedLocal;
   export const publishInstalledEffect: typeof import('../../adapters/host-node/embedded-local.mjs').publishInstalledEffect;
-  export const openInstalledRemoteHttpHost: typeof import('../../adapters/host-node/embedded-local.mjs').openInstalledRemoteHttpHost;
 }
 
 declare module '*/adapters/host-node/configured-https-host.mjs' {
