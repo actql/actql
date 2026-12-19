@@ -90,6 +90,7 @@ fn install_resident_retained_consumer(
       }
     },
     observe_failure,
+    placed~,
   ).map(executor => (executor, consumer_task))
 }
 
@@ -167,6 +168,7 @@ fn install_resident_retained_executor_owned(
     (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
   ],
   observe_failure : ((ResidentSourceComputeIssue) -> Unit)?,
+  placed~ : ResidentPlacedRetainedInput? = None,
 ) -> Result[
   @output.NativeRemoteStandardTaskExecutor,
   ResidentSourceComputeIssue,
@@ -208,11 +210,19 @@ fn install_resident_retained_executor_owned(
         Ok(
           @output.prepare_native_remote_standard_captured_run_owner(
             consumer.compute,
-            () => consumer.close(),
+            () => {
+              if placed is Some(owner) {
+                owner.borrowed_current.val = None
+              }
+              consumer.close()
+            },
             () => true,
             output_storage=Some(output_storage),
             retire_run_after_file_handoff=release_retired_input is Some(_),
             retired_input_cleanup=release_retired_input,
+            confirm_output=placed.map(owner => {
+              () => owner.confirm_current_output()
+            }),
           ),
         )
       },

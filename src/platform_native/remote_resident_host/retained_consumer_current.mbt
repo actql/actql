@@ -257,9 +257,9 @@ fn restore_resident_placed_retained_input(
 }
 
 ///|
-/// One physical input opening borrows the current observation between its
-/// entry and exit. Nested checks still check the local reader and cancellation.
-/// Reobserve the remote producer before making the prepared compute available.
+/// Borrow the current observation for this synchronous task. Its existing
+/// checks still validate the local reader and cancellation. Refresh after
+/// the physical input read so a change during acquisition stops Compute.
 fn ResidentPlacedRetainedInput::open_current_compute(
   self : ResidentPlacedRetainedInput,
   open : () -> Result[
@@ -286,13 +286,33 @@ fn ResidentPlacedRetainedInput::open_current_compute(
     return refused(() => true)
   }
   self.borrowed_current.val = Some(current)
-  let opened = open()
-  self.borrowed_current.val = None
-  match opened {
-    Ok(owner) if (self.observe_current)() is None =>
-      refused(() => owner.close())
-    _ => opened
+  match open() {
+    Ok(owner) =>
+      match (self.observe_current)() {
+        Some(fresh) => {
+          self.borrowed_current.val = Some(fresh)
+          Ok(owner)
+        }
+        None => {
+          self.borrowed_current.val = None
+          refused(() => owner.close())
+        }
+      }
+    Err(issue) => {
+      self.borrowed_current.val = None
+      Err(issue)
+    }
   }
+}
+
+///|
+/// The producer or placement can change during Compute and export. End the
+/// borrow and take a fresh observation before handing output to settlement.
+fn ResidentPlacedRetainedInput::confirm_current_output(
+  self : ResidentPlacedRetainedInput,
+) -> Bool {
+  self.borrowed_current.val = None
+  (self.observe_current)() is Some(_)
 }
 
 ///|
