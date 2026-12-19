@@ -128,6 +128,7 @@ function coordinatorProducerFixture(original: ReturnType<typeof run> | ReturnTyp
   const request = admitDispatchJson(issued.wire, issued.cid);
   const intent = prepareIntent(createJournal(authority), request);
   let durableRecordWire = admissionDurableJson(intent);
+  let currentReads = 0;
   const record = commitIntent(intent);
   // Independently authored protocol facts exercise admission and current
   // Coordinator custody. They are not Native execution or physical payload
@@ -171,7 +172,10 @@ function coordinatorProducerFixture(original: ReturnType<typeof run> | ReturnTyp
     durableRecordWire = next;
     commitTransition(transition);
   };
-  return {current: () => ({authority, durableRecordWire}), observe,
+  return {current: () => {
+    currentReads++;
+    return {authority, durableRecordWire};
+  }, currentReads: () => currentReads, observe,
     issued, evidence, subject, selection, authority};
 }
 
@@ -411,7 +415,10 @@ test('retained Native plan is checked before commit and reads live grants, gener
   const fixture = retainedPlanFixture(run());
   const before = fixture.wire();
   const plan = admitRetainedInputPlan(fixture.intent, fixture.reply, fixture.planCurrent, planLimits);
+  const readsBefore = fixture.completed.currentReads();
   validateRetainedInputPlan(plan);
+  assert.equal(fixture.completed.currentReads() - readsBefore, 2,
+    'observe the producer once on each side of the live Transfer authorization');
   assert.deepEqual(retainedInputPlanFacts(plan), {...fixture.reply,
     transfer: fixture.requestWire, manifest: fixture.manifest});
   assert.equal(fixture.wire(), before); // no fabricated receiver commit

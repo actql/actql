@@ -165,6 +165,18 @@ fn validate_client_retained_input_transfer(
   if !client_retained_input_producer_available(producer) {
     return Err(ProducerUnavailable)
   }
+  validate_client_retained_input_transfer_after_producer_observation(
+    producer, request, current, require_live_destination,
+  )
+}
+
+///|
+fn validate_client_retained_input_transfer_after_producer_observation(
+  producer : ClientRetainedInputProducer,
+  request : @transfer.RemoteTransferRequest,
+  current : ClientRetainedInputCurrent,
+  require_live_destination : Bool,
+) -> Result[Unit, ClientRetainedTaskInputIssue] {
   let current_authority = (current.authority)()
   let dispatch = client_retained_input_producer_dispatch(producer)
   let scope = @remote.dispatch_request_execution_scope(dispatch)

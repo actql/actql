@@ -10,7 +10,7 @@ pub fn validate_client_retained_input_plan(
   current : ClientRetainedInputCurrent,
 ) -> Result[Unit, ClientRetainedTaskInputIssue] {
   validate_client_retained_input_plan_with(
-    producer, intent, plan, current, validate_client_retained_input_transfer_current,
+    producer, intent, plan, current, true,
   )
 }
 
@@ -23,7 +23,7 @@ pub fn validate_client_retained_input_plan_for_send(
   current : ClientRetainedInputCurrent,
 ) -> Result[Unit, ClientRetainedTaskInputIssue] {
   validate_client_retained_input_plan_with(
-    producer, intent, plan, current, validate_client_retained_input_transfer_for_send,
+    producer, intent, plan, current, false,
   )
 }
 
@@ -33,11 +33,7 @@ fn validate_client_retained_input_plan_with(
   intent : @remote.RemoteRetainedInputIntent,
   plan : @remote.RemoteRetainedInputPlan,
   current : ClientRetainedInputCurrent,
-  validate_transfer : (
-    ClientRetainedInputProducer,
-    @transfer.RemoteTransferRequest,
-    ClientRetainedInputCurrent,
-  ) -> Result[Unit, ClientRetainedTaskInputIssue],
+  require_live_destination : Bool,
 ) -> Result[Unit, ClientRetainedTaskInputIssue] {
   if !client_retained_input_intent_matches_placement(intent, current) {
     return Err(ForeignTransfer)
@@ -63,11 +59,10 @@ fn validate_client_retained_input_plan_with(
     @remote.remote_retained_input_plan_json(expected) {
     return Err(ForeignTransfer)
   }
-  match validate_transfer(producer, request, current) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  // A trusted callback can observe a later producer revision. Historical
-  // proof must not survive a concurrent cleanup or replaced occurrence.
-  validate_client_retained_input_intent(producer, intent)
+  // Intent validation already observed the producer. No live owner is called
+  // during the plan match. The transfer guard observes the producer again
+  // after authorization, which can begin cleanup or replace the attempt.
+  validate_client_retained_input_transfer_after_producer_observation(
+    producer, request, current, require_live_destination,
+  )
 }
