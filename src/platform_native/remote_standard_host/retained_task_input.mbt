@@ -38,24 +38,19 @@ pub fn install_native_remote_retained_input_owner_current(
 
 ///|
 pub fn restore_native_remote_retained_task_input(
-  saved : @remote.RemoteInputBinding,
+  route : @publication_host.ClientRetainedTaskRoute,
   producer : @publication_host.ClientRetainedInputProducer,
   transfer_record : @transfer.RemoteTransferRecord,
   receipt : @transfer.RemoteTransferDestinationReceipt,
   current : NativeRemoteRetainedInputCurrent,
-  limits : NativeRemoteStandardTransferBindingLimits,
 ) -> Result[NativeRemoteRetainedTaskInput, NativeRemoteRetainedTaskInputIssue] {
   let common = match
     @publication_host.restore_client_retained_task_input(
-      saved,
+      route,
       producer,
       transfer_record,
       receipt,
       current.common,
-      limits.max_binding_bytes,
-      limits.max_chunks,
-      limits.max_manifest_bytes,
-      limits.max_referenced_bytes,
     ) {
     Ok(value) => value
     Err(issue) => return Err(native_retained_task_input_issue(issue))
@@ -74,14 +69,15 @@ pub fn restore_native_remote_retained_task_input(
 /// Transfer and receipt. The supplied producer/current ports still decide
 /// whether the checked edge is live; a receipt never grants execution.
 pub fn restore_native_retained_input_from_destination(
-  saved : @remote.RemoteInputBinding,
+  route : @publication_host.ClientRetainedTaskRoute,
   producer : @publication_host.ClientRetainedInputProducer,
   destination : @transfer_journal.Journal,
-  transfer : @transfer.RemoteTransferRequest,
-  receipt_cid : String,
   current : NativeRemoteRetainedInputCurrent,
-  limits : NativeRemoteStandardTransferBindingLimits,
 ) -> Result[NativeRemoteRetainedTaskInput, NativeRemoteRetainedTaskInputIssue] {
+  let transfer = @publication_host.client_retained_task_route_transfer(route)
+  let receipt_cid = @transfer.destination_receipt_cid(
+    @publication_host.client_retained_task_route_receipt(route),
+  )
   let record = match destination.require(transfer) {
     Ok(value) => value
     Err(_) => return Err(ForeignTransfer)
@@ -92,7 +88,7 @@ pub fn restore_native_retained_input_from_destination(
     _ => return Err(ForeignTransfer)
   }
   restore_native_remote_retained_task_input(
-    saved, producer, record, receipt, current, limits,
+    route, producer, record, receipt, current,
   )
 }
 

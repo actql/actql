@@ -416,9 +416,7 @@ pub fn client_retained_task_input_binding(
 }
 
 ///|
-/// Recover the saved destination-use identity through the existing physical
-/// binding decoder, then perform ordinary exact retained-input admission.
-/// Parsing this identity issues no borrow or current material authority.
+// Read the closed binding object before the checked route is admitted.
 fn retained_task_binding_fields(
   saved : @remote.RemoteInputBinding,
   max_binding_bytes : Int32,
@@ -453,47 +451,39 @@ fn retained_task_binding_fields(
 }
 
 ///|
+/// Join the previously admitted canonical route to the current producer and
+/// the original destination journal records. The route already owns the
+/// decoded physical binding. Only current admission can grant its use.
 pub fn restore_client_retained_task_input(
-  saved : @remote.RemoteInputBinding,
+  route : ClientRetainedTaskRoute,
   producer : ClientRetainedInputProducer,
   transfer_record : @transfer.RemoteTransferRecord,
   receipt : @transfer.RemoteTransferDestinationReceipt,
   current : ClientRetainedInputCurrent,
-  max_binding_bytes : Int32,
-  max_chunks : Int32,
-  max_manifest_bytes : Int32,
-  max_referenced_bytes : Int64,
 ) -> Result[ClientRetainedTaskInput, ClientRetainedTaskInputIssue] {
-  let fields = match retained_task_binding_fields(saved, max_binding_bytes) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  guard client_transfer_input_text(fields, "version") is Some(version) &&
-    version == "actql-remote-retained-task-input/0.1" &&
-    client_transfer_input_text(fields, "physical_input_json") is Some(body) else {
+  guard client_retained_input_edge_projection(producer.edge) ==
+    client_retained_input_edge_projection(route.edge) &&
+    producer.edge.producer_schema_cid == route.edge.producer_schema_cid &&
+    @remote.dispatch_request_identity(producer.request) ==
+    @remote.dispatch_request_identity(route.producer_request) &&
+    @remote.remote_execution_evidence_cid(producer.evidence) ==
+    @remote.remote_execution_evidence_cid(route.producer_evidence) &&
+    @remote.remote_managed_output_subject_cid(producer.subject) ==
+    @remote.remote_managed_output_subject_cid(route.producer_subject) else {
     return Err(InvalidBinding)
   }
-  let physical = match
-    @remote.prepare_remote_input_binding(body, max_binding_bytes) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidBinding)
+  guard @transfer.record_request_identity(transfer_record) ==
+    @transfer.request_cid(route.physical.request) &&
+    @transfer.destination_receipt_cid(receipt) ==
+    @transfer.destination_receipt_cid(route.receipt) else {
+    return Err(ForeignTransfer)
   }
-  let physical = match
-    admit_client_transfer_input(
-      physical, max_binding_bytes, max_chunks, max_manifest_bytes, max_referenced_bytes,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidBinding)
-  }
-  admit_client_retained_task_input(
-    saved,
+  retained_task_input_current(producer, transfer_record, current).map(_ => {
     producer,
     transfer_record,
-    receipt,
-    client_transfer_destination_use_id(physical),
-    current,
-    max_binding_bytes,
-  )
+    physical: route.physical,
+    binding: route.binding,
+  })
 }
 
 ///|

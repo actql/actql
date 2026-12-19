@@ -590,19 +590,29 @@ test "Native placed input restores only the original destination receipt" {
   let binding = native_remote_retained_task_input_binding(original)
   assert_true(journal.close())
   let journal = open()
-  let limits : NativeRemoteStandardTransferBindingLimits = {
-    max_binding_bytes: 262144,
-    max_chunks: 8,
-    max_manifest_bytes: 4096,
-    max_referenced_bytes: 1024L,
-  }
-  let restore = cid => {
+  let restore = binding => {
+    let route = retained_fixture_consumer_route(
+      producer,
+      binding,
+      "site-b",
+      7,
+      standard_transfer_input_cid("b"),
+    ).unwrap()
     restore_native_retained_input_from_destination(
-      binding, producer, journal, request, cid, current, limits,
+      route, producer, journal, current,
     )
   }
-  assert_true(restore(standard_transfer_input_cid("f")) is Err(ForeignTransfer))
-  let restored = restore(receipt_cid).unwrap()
+  let foreign_receipt = @transfer.prepare_destination_receipt(
+    request, "foreign-destination",
+  ).unwrap()
+  let foreign = prepare_native_remote_retained_task_input(
+    producer, committed, foreign_receipt, "direct-destination", current, 262144,
+  ).unwrap()
+  assert_true(
+    restore(native_remote_retained_task_input_binding(foreign))
+    is Err(ForeignTransfer),
+  )
+  let restored = restore(binding).unwrap()
   assert_eq(
     @remote.remote_input_binding_body(
       native_remote_retained_task_input_binding(restored),
@@ -610,7 +620,7 @@ test "Native placed input restores only the original destination receipt" {
     @remote.remote_input_binding_body(binding),
   )
   generation.val = 8
-  assert_true(restore(receipt_cid) is Err(StaleSiteGeneration))
+  assert_true(restore(binding) is Err(StaleSiteGeneration))
   let retire = @transfer_client.recover_durable_direct_destination_cleanup(
     journal, root, request, receipt_cid,
   ).unwrap()

@@ -171,7 +171,6 @@ fn restore_resident_placed_retained_input(
   limits : @output.NativeRemoteStandardTransferBindingLimits,
 ) -> Result[ResidentPlacedRetainedInput, ResidentRetainedExecutionFailure] {
   let consumer = @remote.remote_poll_dispatch_request(dispatch)
-  let binding = @remote.remote_poll_dispatch_input_binding(dispatch)
   let selected = @remote.dispatch_request_execution_scope(consumer)
   let source = @host.client_retained_task_route_producer_dispatch(route)
   let producer_scope = @remote.dispatch_request_execution_scope(source)
@@ -226,20 +225,15 @@ fn restore_resident_placed_retained_input(
   let current = @output.install_native_remote_retained_input_owner_current(
     current,
   )
-  let transfer = @host.client_retained_task_route_transfer(route)
-  let receipt_cid = @transfer.destination_receipt_cid(
-    @host.client_retained_task_route_receipt(route),
-  )
   let input = match
     @output.restore_native_retained_input_from_destination(
-      binding, producer, destination, transfer, receipt_cid, current, limits,
+      route, producer, destination, current,
     ) {
     Ok(value) => value
     Err(issue) => return Err(retained_execution_failed(Input(issue)))
   }
   if @output.native_remote_retained_task_input_destination_use_id(input) !=
-    "direct-destination" ||
-    !@output.native_remote_retained_task_dispatch_matches(input, consumer) {
+    "direct-destination" {
     return Err(retained_execution_failed(Input(InvalidBinding)))
   }
   Ok({

@@ -74,6 +74,7 @@ fn retained_transfer_edge() -> @publication_host.ClientRetainedInputEdge {
 fn retained_transfer_fixture(
   committed : Bool,
   edge~ : @publication_host.ClientRetainedInputEdge? = None,
+  producer_attempt~ : Int32 = 1,
   release~ : Ref[(() -> Unit)?]? = None,
   destination~ : (String, Int32) = ("site-a", 1),
   route~ : @transfer.RemoteTransferRoute = @transfer.TransferStore,
@@ -104,7 +105,7 @@ fn retained_transfer_fixture(
     standard_transfer_input_cid("c"),
     ports[0],
     ports[1],
-    1,
+    producer_attempt,
     "producer-dispatch",
     "site-a",
     1,
@@ -1007,6 +1008,42 @@ test "owned retained input issues only its exact checked consumer dispatch" {
 }
 
 ///|
+fn retained_fixture_consumer_route(
+  producer : @publication_host.ClientRetainedInputProducer,
+  binding : @remote.RemoteInputBinding,
+  site_key : String,
+  site_generation : Int32,
+  bundle : String,
+) -> Result[
+  @publication_host.ClientRetainedTaskRoute,
+  @publication_host.ClientRetainedTaskInputIssue,
+] {
+  let edge = @publication_host.client_retained_input_producer_edge(producer)
+  let ports = @publication_host.client_retained_input_edge_projection(edge)
+  let consumer = @remote.prepare_dispatch_request(
+    standard_transfer_input_cid("c"),
+    ports[0],
+    ports[5],
+    1,
+    "consumer-dispatch",
+    site_key,
+    site_generation,
+    bundle,
+    "local",
+    "local/1",
+    "strategy/1",
+    @remote.remote_input_binding_cid(binding),
+    standard_transfer_input_cid("2"),
+    standard_transfer_input_cid("3"),
+    standard_transfer_input_cid("4"),
+    standard_transfer_input_cid("5"),
+  ).unwrap()
+  @publication_host.admit_client_retained_task_route(
+    binding, edge, consumer, 262144, 8, 4096, 1024L,
+  )
+}
+
+///|
 test "saved retained binding restores its checked material use through the existing input Owner" {
   let (producer, transfer, receipt, site) = retained_transfer_fixture(true)
   let current = retained_transfer_current(
@@ -1017,17 +1054,28 @@ test "saved retained binding restores its checked material use through the exist
     producer, transfer, receipt, "original-use", current, 262144,
   ).unwrap()
   let saved = native_remote_retained_task_input_binding(value)
-  let limits : NativeRemoteStandardTransferBindingLimits = {
-    max_binding_bytes: 262144,
-    max_chunks: 100,
-    max_manifest_bytes: 4096,
-    max_referenced_bytes: 1048576L,
-  }
+  let route = retained_fixture_consumer_route(
+    producer,
+    saved,
+    "site-a",
+    1,
+    standard_transfer_input_cid("a"),
+  ).unwrap()
   let before = @site.site_status(site)
   let revision = @transfer.record_revision(transfer)
   let restored = restore_native_remote_retained_task_input(
-    saved, producer, transfer, receipt, current, limits,
+    route, producer, transfer, receipt, current,
   ).unwrap()
+  let (replacement, _, _, _) = retained_transfer_fixture(
+    true,
+    producer_attempt=2,
+  )
+  assert_true(
+    restore_native_remote_retained_task_input(
+      route, replacement, transfer, receipt, current,
+    )
+    is Err(InvalidBinding),
+  )
   assert_eq(
     native_remote_retained_task_input_destination_use_id(restored),
     "original-use",
@@ -1046,10 +1094,14 @@ test "saved retained binding restores its checked material use through the exist
     262144,
   ).unwrap()
   assert_true(
-    restore_native_remote_retained_task_input(
-      foreign, producer, transfer, receipt, current, limits,
+    retained_fixture_consumer_route(
+      producer,
+      foreign,
+      "site-a",
+      1,
+      standard_transfer_input_cid("a"),
     )
-    is Err(InvalidBinding),
+    is Err(@publication_host.InvalidBinding),
   )
   let stale = retained_transfer_current(
     @site.create_site(
@@ -1065,7 +1117,7 @@ test "saved retained binding restores its checked material use through the exist
   )
   assert_true(
     restore_native_remote_retained_task_input(
-      saved, producer, transfer, receipt, stale, limits,
+      route, producer, transfer, receipt, stale,
     )
     is Err(StaleSiteGeneration),
   )

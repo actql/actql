@@ -122,13 +122,34 @@ fn retained_consumer_input_from_edge(
     handoff.require_current() is Err(_) {
     return Err(@output.ProducerUnavailable)
   }
-  let projection = @host.client_retained_input_edge_projection(edge)
-  if @remote.dispatch_request_task_scope(request) !=
-    (projection[0], projection[5]) ||
-    !@remote.remote_input_binding_matches_dispatch(binding, request) ||
-    @remote.dispatch_request_execution_scope(request) !=
+  if @remote.dispatch_request_execution_scope(request) !=
     @remote.dispatch_request_execution_scope(handoff.dispatch) {
     return Err(@output.InvalidBinding)
+  }
+  let route = match
+    @host.admit_client_retained_task_route(
+      binding,
+      edge,
+      request,
+      limits.max_binding_bytes,
+      limits.max_chunks,
+      limits.max_manifest_bytes,
+      limits.max_referenced_bytes,
+    ) {
+    Ok(value) => value
+    Err(Encoding) => return Err(@output.Encoding)
+    Err(ForeignTransfer) => return Err(@output.ForeignTransfer)
+    Err(_) => return Err(@output.InvalidBinding)
+  }
+  guard @transfer.request_cid(@host.client_retained_task_route_transfer(route)) ==
+    @transfer.request_cid(handoff.request) &&
+    handoff.receipt_cid ==
+    Some(
+      @transfer.destination_receipt_cid(
+        @host.client_retained_task_route_receipt(route),
+      ),
+    ) else {
+    return Err(@output.ForeignTransfer)
   }
   let observation = match producer_journal.observation(handoff.dispatch) {
     Ok(value) => value
@@ -146,18 +167,12 @@ fn retained_consumer_input_from_edge(
     Ok(value) => value
     Err(_) => return Err(@output.ProducerUnavailable)
   }
-  guard handoff.receipt_cid is Some(receipt_cid) else {
-    return Err(@output.ForeignTransfer)
-  }
   let input = match
     @output.restore_native_retained_input_from_destination(
-      binding,
+      route,
       producer,
       handoff.journal,
-      handoff.request,
-      receipt_cid,
       current,
-      limits,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
