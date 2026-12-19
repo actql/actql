@@ -174,13 +174,14 @@ pub fn InstalledCapturedSitePlacement::prepare_dispatch(
 ///|
 /// Admit the original task's verified managed output through the common
 /// completion port. The opaque material remains owned by that transport.
-pub fn[P, T] InstalledCapturedSiteDispatch::complete(
+pub fn[P] InstalledCapturedSiteDispatch::complete(
   self : Self,
-  port : @remote_completion.RemoteManagedCompletionPort[P, T],
+  port : @remote_completion.RemoteManagedCompletionPort[P, Int32],
   proof : @remote_completion.RemoteManagedCompletionProof[P],
-  managed_inputs? : Array[@execution.ManagedProducerRead[T]],
+  read_row : (Int32, Int32) -> Result[String, LocalValuesExecutionIssue],
+  managed_inputs? : Array[@execution.ManagedProducerRead[Int32]],
 ) -> Result[
-  @execution.ManagedCompletedOutput[T],
+  InstalledPlacedValuesResult,
   @remote_completion.RemoteManagedTaskCompletionIssue,
 ] {
   let request = @remote_site.coordinator_dispatch_admission_request(
@@ -194,5 +195,8 @@ pub fn[P, T] InstalledCapturedSiteDispatch::complete(
     request,
     proof,
     managed_inputs?,
-  )
+  ).map(pair => {
+    let (completed, material) = pair
+    placed_values_result(completed, material, read_row)
+  })
 }

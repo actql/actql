@@ -201,7 +201,10 @@ fn[P, T] bind_remote_managed_completion_task(
 pub fn[P, T] finish_remote_managed_completion(
   port : RemoteManagedCompletionPort[P, T],
   proof : RemoteManagedCompletionProof[P],
-) -> Result[@execution.ManagedCompletedOutput[T], RemoteManagedCompletionIssue] {
+) -> Result[
+  (@execution.ManagedCompletedOutput[T], @execution.ManagedRetainedOutput[T]),
+  RemoteManagedCompletionIssue,
+] {
   if !port.open {
     return Err(Closed)
   }
@@ -260,10 +263,9 @@ pub fn[P, T] finish_remote_managed_completion(
     }
   }
   port.material.val = Some(retained)
-  match @execution.complete_managed_output(port.completion, retained) {
-    Ok(value) => Ok(value)
-    Err(issue) => Err(Completion(issue))
-  }
+  @execution.complete_managed_output(port.completion, retained)
+  .map(value => (value, retained))
+  .map_err(issue => Completion(issue))
 }
 
 ///|
@@ -280,13 +282,13 @@ pub fn[P, T] finish_remote_managed_task_completion(
   proof : RemoteManagedCompletionProof[P],
   managed_inputs? : Array[@execution.ManagedProducerRead[T]],
 ) -> Result[
-  @execution.ManagedCompletedOutput[T],
+  (@execution.ManagedCompletedOutput[T], @execution.ManagedRetainedOutput[T]),
   RemoteManagedTaskCompletionIssue,
 ] {
   if !bind_remote_managed_completion_task(port, run, task, execution, request) {
     return Err(Task(@strategy.NotReady))
   }
-  let output = match finish_remote_managed_completion(port, proof) {
+  let (output, material) = match finish_remote_managed_completion(port, proof) {
     Ok(value) => value
     Err(issue) => return Err(Remote(issue))
   }
@@ -313,7 +315,7 @@ pub fn[P, T] finish_remote_managed_task_completion(
       allocation?,
       managed_inputs?,
     ) {
-    Ok(_) => Ok(output)
+    Ok(_) => Ok((output, material))
     Err(issue) => {
       if allocation is Some(owned) {
         @strategy.release_task_execution_allocation(owned) |> ignore

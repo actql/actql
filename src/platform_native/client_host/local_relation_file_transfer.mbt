@@ -192,18 +192,20 @@ struct NativePlacedFileCompute {
 }
 
 ///|
-pub fn[P, T] NativePlacedFileCompute::complete(
+pub fn[P] NativePlacedFileCompute::complete(
   self : Self,
-  port : @remote_completion.RemoteManagedCompletionPort[P, T],
+  port : @remote_completion.RemoteManagedCompletionPort[P, Int32],
   material : P,
-  managed_inputs? : Array[@execution.ManagedProducerRead[T]],
+  read_row : (Int32, Int32) -> Result[String, @local.LocalValuesExecutionIssue],
+  managed_inputs? : Array[@execution.ManagedProducerRead[Int32]],
 ) -> Result[
-  @execution.ManagedCompletedOutput[T],
+  @local.InstalledPlacedValuesResult,
   @remote_completion.RemoteManagedTaskCompletionIssue,
 ] {
   self.dispatched.complete(
     port,
     { coordinator: self.record, output: self.output, material, },
+    read_row,
     managed_inputs?,
   )
 }

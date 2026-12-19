@@ -3100,7 +3100,7 @@ type ClosedValuesLexicalFacts
 
 type InstalledCapturedSiteDispatch
 pub fn InstalledCapturedSiteDispatch::begin_physical_use(Self) -> Result[Unit, @physical_resources.LedgerIssue]
-pub fn[P, T] InstalledCapturedSiteDispatch::complete(Self, @remote_site_completion.RemoteManagedCompletionPort[P, T], @remote_site_completion.RemoteManagedCompletionProof[P], managed_inputs? : Array[@execution_relation.ManagedProducerRead[T]]) -> Result[@execution_relation.ManagedCompletedOutput[T], @remote_site_completion.RemoteManagedTaskCompletionIssue]
+pub fn[P] InstalledCapturedSiteDispatch::complete(Self, @remote_site_completion.RemoteManagedCompletionPort[P, Int32], @remote_site_completion.RemoteManagedCompletionProof[P], (Int32, Int32) -> Result[String, LocalValuesExecutionIssue], managed_inputs? : Array[@execution_relation.ManagedProducerRead[Int32]]) -> Result[InstalledPlacedValuesResult, @remote_site_completion.RemoteManagedTaskCompletionIssue]
 pub fn InstalledCapturedSiteDispatch::current(Self) -> Bool
 pub fn InstalledCapturedSiteDispatch::delivery(Self) -> @run_publication_host.ClientCapturedSiteDispatch
 
@@ -3148,11 +3148,7 @@ type InstalledEffectResultProposal
 pub fn InstalledEffectResultProposal::field_at(Self, Int32) -> (String, @value_admission.CheckedValue)?
 pub fn InstalledEffectResultProposal::selector(Self) -> @value_admission.CheckedValue
 
-pub(all) struct InstalledPlacedValuesResult {
-  completed : @execution_relation.ManagedCompletedOutput[Int32]
-  material : @execution_relation.ManagedRetainedOutput[Int32]
-  read_row : (Int32) -> Result[String, LocalValuesExecutionIssue]
-}
+type InstalledPlacedValuesResult
 
 pub(all) struct InstalledPlacedValuesTask {
   execute : async () -> Result[InstalledPlacedValuesResult, LocalValuesExecutionIssue] noraise

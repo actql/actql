@@ -307,11 +307,10 @@ test "remote proof creates one exact common managed completion" {
     @remote_completion.bind_remote_managed_completion_attempt(port, attempt),
   )
   let (coordinator, output) = remote_completion_proof(request, profile_cid)
-  let completed = @remote_completion.finish_remote_managed_completion(port, {
-    coordinator,
-    output,
-    material: "opaque-handle-a",
-  }).unwrap()
+  let (completed, material) = @remote_completion.finish_remote_managed_completion(
+    port,
+    { coordinator, output, material: "opaque-handle-a", },
+  ).unwrap()
   assert_true(checked_physical.val)
   assert_true(
     @execution.managed_completed_output_matches_port(
@@ -324,12 +323,31 @@ test "remote proof creates one exact common managed completion" {
     @execution.managed_completed_output_matches_attempt(completed, attempt),
   )
   assert_eq(@execution.managed_completed_output_row_count(completed), 2)
+  assert_true(
+    @execution.managed_completed_output_matches_material(completed, material),
+  )
+  assert_eq(
+    @execution.managed_retained_output_payload(material),
+    Some("opaque-handle-a"),
+  )
+  assert_eq(
+    @execution.managed_completed_output_payload(completed),
+    Some("opaque-handle-a"),
+  )
   assert_eq(
     @execution.managed_completed_output_storage_bytes(completed),
     Some(8L),
   )
+  assert_true(@execution.revoke_unpublished_managed_completed_output(completed))
+  assert_eq(@execution.managed_completed_output_payload(completed), None)
+  assert_eq(
+    @execution.managed_retained_output_payload(material),
+    Some("opaque-handle-a"),
+  )
   live.val = false
   assert_false(@execution.managed_completed_output_available(completed))
+  assert_eq(@execution.managed_retained_output_payload(material), None)
+  assert_eq(@execution.managed_completed_output_payload(completed), None)
 }
 
 ///|
@@ -466,7 +484,10 @@ test "remote completion commits only its selected task and registration" {
   )
   assert_false(@strategy.captured_task_completed(run, 1))
   @strategy.begin_task_execution_use(run, execution).unwrap()
-  let completed = complete(1, request).unwrap()
+  let (completed, material) = complete(1, request).unwrap()
+  assert_true(
+    @execution.managed_completed_output_matches_material(completed, material),
+  )
   assert_true(@strategy.captured_task_completed(run, 1))
   assert_true(
     @strategy.captured_managed_task_output_matches(

@@ -1185,13 +1185,18 @@ fn placed_join_fixture(
       retained.val
     }).unwrap()
     task.completed = Some(completed)
-    Ok({
-      completed,
-      material: (original.material)().unwrap(),
-      read_row: row => {
-        (original.output_row)(row).map_err(issue => Driver(issue))
-      },
+    let material = (original.material)().unwrap()
+    let original_handle = @execution.managed_retained_output_payload(material)
+    let result = placed_values_result(completed, material, (handle, row) => {
+      if Some(handle) != original_handle {
+        return Err(MissingOutput)
+      }
+      (original.output_row)(row).map_err(issue => Driver(issue))
     })
+    if !((result.read_row)(-1) is Err(MissingOutput)) {
+      return Err(UnsupportedGraph)
+    }
+    Ok(result)
   }
   {
     execute: turn,

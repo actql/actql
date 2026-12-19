@@ -3540,7 +3540,7 @@ pub(all) enum NativeOriginalValuesPublicationPreparationIssue {
 pub fn NativeOriginalValuesPublicationPreparationIssue::save_was_cancelled(Self) -> Bool
 
 type NativePlacedFileCompute
-pub fn[P, T] NativePlacedFileCompute::complete(Self, @remote_site_completion.RemoteManagedCompletionPort[P, T], P, managed_inputs? : Array[@execution_relation.ManagedProducerRead[T]]) -> Result[@execution_relation.ManagedCompletedOutput[T], @remote_site_completion.RemoteManagedTaskCompletionIssue]
+pub fn[P] NativePlacedFileCompute::complete(Self, @remote_site_completion.RemoteManagedCompletionPort[P, Int32], P, (Int32, Int32) -> Result[String, @client_local_host.LocalValuesExecutionIssue], managed_inputs? : Array[@execution_relation.ManagedProducerRead[Int32]]) -> Result[@client_local_host.InstalledPlacedValuesResult, @remote_site_completion.RemoteManagedTaskCompletionIssue]
 
 pub struct NativePreparedModelResume {
   // private fields
