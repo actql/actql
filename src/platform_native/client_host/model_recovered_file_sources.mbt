@@ -344,12 +344,12 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
     returned.bind(_ => {
       let result = match saved {
         Ok(pending) =>
-          self.finish_original_pure_publication(
+          self.finish_original_local_publication(
             publisher,
             reference,
             run.compiled,
             pending,
-            terminal,
+            Atomic(terminal),
             evidence_entries,
             retain,
             model=Some(model),

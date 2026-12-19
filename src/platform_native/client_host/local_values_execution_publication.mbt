@@ -11,6 +11,7 @@ pub(all) enum NativeLocalValuesPublicationStage {
   CommitEntered
   CommitObserved(@native_publication.NativeLocalPublicationAcknowledgement)
   ObservedReceipt(NativeLocalObservedRunState)
+  AbandonedTerminalContent
 }
 
 ///|
@@ -29,6 +30,7 @@ pub(all) enum NativeLocalValuesExecutionPublicationIssue {
   SourceWork(NativeClientSourceWorkIssue)
   SourceSave(NativeLocalSourceSavePreparationIssue)
   TerminalObservation(NativeLocalObservedRunStateIssue)
+  TerminalRetention(NativeLocalAdoptionIssue)
 }
 
 ///|
@@ -172,8 +174,14 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   match saved.bind(value => returned.map(_ => value)) {
     Ok(Some((pending, terminal, evidence_entries))) =>
       self
-      .finish_original_pure_publication(
-        publisher, reference, compiled, pending, terminal, evidence_entries, retain,
+      .finish_original_local_publication(
+        publisher,
+        reference,
+        compiled,
+        pending,
+        Atomic(terminal),
+        evidence_entries,
+        retain,
       )
       .map(value => (value, None))
       .map_err(refuse)
@@ -337,16 +345,43 @@ pub fn NativeLocalPublisherBinding::original_values_publication_intent(
 }
 
 ///|
-fn NativeLocalJournalCapture::finish_original_pure_cancelled(
+fn return_original_publication_to_read(
+  operation : NativeLocalStoreOperation?,
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
+) -> Result[Unit, NativeLocalValuesExecutionPublicationIssue] {
+  match operation {
+    None => Ok(())
+    Some(operation) =>
+      operation
+      .return_business_to_original_read()
+      .map(_ => retain(BusinessEntered(false)))
+      .map_err(issue => BusinessReturn(issue))
+  }
+}
+
+///|
+pub fn NativeLocalJournalCapture::finish_original_pure_cancelled(
   self : Self,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
   model~ : NativeClientMockModelWork? = None,
+  operation~ : NativeLocalStoreOperation? = None,
+  terminal_content~ : @publication_store.CapturedContentCustody? = None,
+  retain~ : (NativeLocalValuesPublicationStage) -> Unit = _ => (),
 ) -> Result[
   NativeClientSavedRunState,
   NativeLocalValuesExecutionPublicationIssue,
 ] {
+  if return_original_publication_to_read(operation, retain) is Err(issue) {
+    return Err(issue)
+  }
+  if terminal_content is Some(custody) {
+    guard custody.abandon_unpublished_generated() is Ok(true) else {
+      return Err(CancelUnconfirmed)
+    }
+    retain(AbandonedTerminalContent)
+  }
   self
   .finish_cancelled_local_values_in_original_read(
     publisher,
@@ -358,32 +393,75 @@ fn NativeLocalJournalCapture::finish_original_pure_cancelled(
 }
 
 ///|
-fn NativeLocalJournalCapture::finish_original_pure_publication(
+pub(all) enum NativeLocalPublicationObservation {
+  Atomic(NativeAtomicValuesTerminal)
+  SavedRead(() -> String, () -> Double)
+}
+
+///|
+/// Finish the original pending Save once. Atomic Values and captured output
+/// use the same acknowledgement. Separately retained output still requires
+/// its original independent RunRead and receipt before recording saved state.
+pub fn NativeLocalJournalCapture::finish_original_local_publication(
   self : Self,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
   pending : @native_publication.NativePreparedCapturedRunPublication,
-  terminal : NativeAtomicValuesTerminal,
+  observation : NativeLocalPublicationObservation,
   evidence_entries : Int32,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   model~ : NativeClientMockModelWork? = None,
+  operation~ : NativeLocalStoreOperation? = None,
+  terminal_content~ : @publication_store.CapturedContentCustody? = None,
 ) -> Result[
   NativeClientSavedRunState,
   NativeLocalValuesExecutionPublicationIssue,
 ] {
+  if return_original_publication_to_read(operation, retain) is Err(issue) {
+    return Err(issue)
+  }
   retain(CommitEntered)
   let acknowledgement = pending.commit_original_local_save()
   retain(CommitObserved(acknowledgement))
   match acknowledgement {
     Published(_) =>
-      match terminal.observe_publication(pending, evidence_entries) {
-        Some(Ok((saved, receipt))) => {
-          retain(ObservedReceipt(receipt))
-          Ok(saved)
+      match observation {
+        Atomic(terminal) =>
+          match terminal.observe_publication(pending, evidence_entries) {
+            Some(Ok((saved, receipt))) => {
+              retain(ObservedReceipt(receipt))
+              Ok(saved)
+            }
+            Some(Err(issue)) => Err(TerminalObservation(issue))
+            None => Err(TerminalMissing)
+          }
+        SavedRead(now, retained_at) => {
+          let authority = publisher.authority
+          authority.host
+          .observe_publication_run_state(
+            publisher,
+            pending,
+            now(),
+            evidence_entries,
+            16,
+            1000,
+          )
+          .map_err(issue => TerminalObservation(issue))
+          .bind(receipt => {
+            retain(ObservedReceipt(receipt))
+            self
+            .retain_observed_run_state_in_original_read(
+              authority.principal,
+              authority.connection,
+              reference,
+              publisher.request,
+              receipt,
+              retained_at(),
+            )
+            .map_err(issue => TerminalRetention(issue))
+          })
         }
-        Some(Err(issue)) => Err(TerminalObservation(issue))
-        None => Err(TerminalMissing)
       }
     RecordedIndexOnly(_) => Err(ConfirmedIndexOnly)
     SaveCancellationConfirmed =>
@@ -392,6 +470,8 @@ fn NativeLocalJournalCapture::finish_original_pure_publication(
         reference,
         compiled,
         model~,
+        terminal_content~,
+        retain~,
       )
     SaveCancellationCleanupPending => Err(CancelUnconfirmed)
     SaveOutcomeUnconfirmed(issue) => Err(Commit(issue))
@@ -558,12 +638,12 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
   match saved {
     Ok((pending, evidence_entries)) =>
       self
-      .finish_original_pure_publication(
+      .finish_original_local_publication(
         publisher,
         reference,
         run.compiled,
         pending,
-        terminal,
+        Atomic(terminal),
         evidence_entries,
         retain,
       )
@@ -916,12 +996,12 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
     return Err(issue)
   }
   self
-  .finish_original_pure_publication(
+  .finish_original_local_publication(
     publisher,
     reference,
     compiled,
     pending,
-    terminal,
+    Atomic(terminal),
     evidence_entries,
     retain,
     model~,

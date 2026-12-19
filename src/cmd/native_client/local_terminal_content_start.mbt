@@ -136,7 +136,7 @@ fn local_execute_original_publish_terminal_content(
   }
   business.publication_pending = Some(pending)
   local_commit_original_publication(
-    selection, settings, request, reference, business, operation, publisher, pending,
-    evidence_entries, compiled,
+    selection, settings, reference, business, operation, publisher, pending, evidence_entries,
+    compiled,
   )
 }

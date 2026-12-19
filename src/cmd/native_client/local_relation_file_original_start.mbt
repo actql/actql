@@ -182,7 +182,6 @@ async fn local_execute_original_publish_model_file(
   local_commit_original_publication(
     selection,
     settings,
-    request,
     reference,
     business,
     operation,

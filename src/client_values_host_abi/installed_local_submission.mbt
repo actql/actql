@@ -1321,7 +1321,8 @@ fn InstalledLocalSubmission::publication_issue(
     }
     CancelUnconfirmed => Commit(SaveCancelled)
     Commit(original) => Commit(original)
-    CancelledTerminal(original) => Journal(original)
+    CancelledTerminal(original) | TerminalRetention(original) =>
+      Journal(original)
     TerminalObservation(original) => Observation(original)
     ValuesWork(Some(original)) => Work(original)
     ValuesWork(None) => PublicationUnavailable

@@ -2019,6 +2019,8 @@ pub fn NativeLocalJournalCapture::declared_file_source_current(Self, NativeLocal
 pub fn NativeLocalJournalCapture::descriptor_cleanup_acknowledged(Self) -> Bool
 pub fn NativeLocalJournalCapture::file_source_alias_visible_in_original_read(Self, String, LocalProjectMockSourceDeclaration, String) -> Bool
 pub fn NativeLocalJournalCapture::finish_cancelled_local_values_in_original_read(Self, NativeLocalPublisherBinding, NativeClientSubmissionReference, @run_publication_host.ClientCompiledRun, model? : NativeClientMockModelWork?) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::finish_original_local_publication(Self, NativeLocalPublisherBinding, NativeClientSubmissionReference, @run_publication_host.ClientCompiledRun, @actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, NativeLocalPublicationObservation, Int32, (NativeLocalValuesPublicationStage) -> Unit, model? : NativeClientMockModelWork?, operation? : NativeLocalStoreOperation?, terminal_content? : @publication_store.CapturedContentCustody?) -> Result[NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue]
+pub fn NativeLocalJournalCapture::finish_original_pure_cancelled(Self, NativeLocalPublisherBinding, NativeClientSubmissionReference, @run_publication_host.ClientCompiledRun, model? : NativeClientMockModelWork?, operation? : NativeLocalStoreOperation?, terminal_content? : @publication_store.CapturedContentCustody?, retain? : (NativeLocalValuesPublicationStage) -> Unit) -> Result[NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue]
 pub fn NativeLocalJournalCapture::finish_pending_original_scope(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::fund_saved_result_read_metadata(Self, Int64, Int64) -> Bool
 pub fn NativeLocalJournalCapture::graph_snapshot_store_selected(Self) -> Bool
@@ -2432,6 +2434,11 @@ type NativeLocalProductConfigurationCapture
 pub fn NativeLocalProductConfigurationCapture::close(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalProductConfigurationCapture::descriptor_cleanup_acknowledged(Self) -> Bool
 pub fn NativeLocalProductConfigurationCapture::stage_installation_configuration(Self, Array[(String, Bytes)], effect_http? : NativeLocalHttpEffectFiles?) -> Result[Unit, NativeLocalAdoptionIssue]
+
+pub(all) enum NativeLocalPublicationObservation {
+  Atomic(NativeAtomicValuesTerminal)
+  SavedRead(() -> String, () -> Double)
+}
 
 type NativeLocalPublisherBinding
 pub fn NativeLocalPublisherBinding::atomic_values_terminal(Self, NativeClientSubmissionReference) -> NativeAtomicValuesTerminal
@@ -3055,6 +3062,7 @@ pub(all) enum NativeLocalValuesExecutionPublicationIssue {
   SourceWork(NativeClientSourceWorkIssue)
   SourceSave(NativeLocalSourceSavePreparationIssue)
   TerminalObservation(NativeLocalObservedRunStateIssue)
+  TerminalRetention(NativeLocalAdoptionIssue)
 }
 
 pub(all) enum NativeLocalValuesPublicationStage {
@@ -3066,6 +3074,7 @@ pub(all) enum NativeLocalValuesPublicationStage {
   CommitEntered
   CommitObserved(@actql/actql/platform_native/run_publication.NativeLocalPublicationAcknowledgement)
   ObservedReceipt(NativeLocalObservedRunState)
+  AbandonedTerminalContent
 }
 
 pub(all) enum NativeLocalValuesRequestCleanupIssue {

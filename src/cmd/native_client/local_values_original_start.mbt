@@ -293,7 +293,7 @@ async fn local_run_prepared_computation(
                 }
                 local_file_result_publication_failure_message(original)
               }
-              TerminalMissing | TerminalObservation(_) =>
+              TerminalMissing | TerminalObservation(_) | TerminalRetention(_) =>
                 "LocalRunStateNeedsReconciliation"
             }
             ClientStop(message)
@@ -667,7 +667,6 @@ async fn local_execute_original_publish_model_values(
   local_commit_original_publication(
     selection,
     settings,
-    request,
     reference,
     business,
     operation,
@@ -684,11 +683,9 @@ async fn local_execute_original_publish_model_values(
 extern "C" fn native_publication_commit_race_barrier() = "actql_native_publication_commit_race_barrier"
 
 ///|
-// The same original Journal/Store/Saved continuation for each selected Work.
 fn local_commit_original_publication(
   selection : LocalCommandBusinessPreparation,
   settings : LocalHostSettings,
-  request : @run_host.ClientRequestIdentity,
   reference : @local_host.NativeClientSubmissionReference,
   business : LocalCommandBusinessOriginal,
   operation : @local_host.NativeLocalStoreOperation,
@@ -699,100 +696,42 @@ fn local_commit_original_publication(
   terminal~ : @local_host.NativeAtomicValuesTerminal? = None,
   model~ : @local_host.NativeClientMockModelWork? = None,
 ) -> String raise ClientStop {
-  // The existing Journal fence owns the parent Read, while each Store method
-  // owns its individual SQL exchange. No whole-publication Store flight.
-  operation
-  .return_business_to_original_read()
-  .unwrap_or_else(() => stop("LocalBusinessScopeReturnPending"))
-  business.active = false
-  let saved = {
-    native_timing_begin(4)
-    defer native_timing_end(4)
-    business.publication_attempted = true
-    match pending.commit_original_local_save() {
-      Published(value) => business.publication_result = Some(value)
-      RecordedIndexOnly(value) => {
-        business.publication_result = Some(value)
-        stop("LocalPublicationNeedsReconciliation")
-      }
-      SaveCancellationConfirmed => {
-        business.publication_attempted = false
-        business.publication_pending = None
-        return local_finish_original_cancelled_save(
-          selection,
-          reference,
-          business,
-          operation,
-          publisher,
-          compiled,
-          model~,
-        )
-      }
-      SaveCancellationCleanupPending => {
-        business.publication_attempted = false
-        stop("LocalPublicationCleanupPending")
-      }
-      SaveOutcomeUnconfirmed(issue) => {
-        business._retained_publication_commit_failure = Some(issue)
-        local_publication_commit_failure_tags(issue, native_timing_amount)
-        stop("LocalPublicationNeedsReconciliation")
-      }
-    }
-    native_publication_commit_race_barrier()
-    let observed = match terminal {
-      Some(original) => {
-        guard original.observe_publication(pending, evidence_entries)
-          is Some(observed) else {
-          stop("LocalRunStateNeedsReconciliation")
-        }
-        observed.map(pair => (Some(pair.0), pair.1))
-      }
-      None =>
-        selection.host
-        .observe_publication_run_state(
-          publisher,
-          pending,
-          local_utc_now(),
-          evidence_entries,
-          16,
-          1000,
-        )
-        .map(receipt => (None, receipt))
-    }
-    let saved = match observed {
-      Ok((atomic_saved, receipt)) => {
-        // Retain the same accepted receipt before the following Journal action.
-        business.run_receipt_original = Some(FreshRunReceipt(receipt))
-        match atomic_saved {
-          Some(saved) => saved
-          None =>
-            selection.capture
-            .retain_observed_run_state_in_original_read(
-              settings.principal,
-              settings.connection,
-              reference,
-              request,
-              receipt,
-              @env.now().to_double(),
-            )
-            .unwrap_or_else(() => stop("LocalRunStateNeedsReconciliation"))
-        }
-      }
-      Err(Journal(@local_host.AuthorizationDenied)) => {
-        if !publisher.current() ||
-          !selection.current(selection.host, settings, selection.environment) {
-          stop("LocalRunStateNeedsReconciliation")
-        }
-        stop("LocalRunStateUnavailable")
-      }
-      Err(_) => stop("LocalRunStateNeedsReconciliation")
-    }
-    saved
+  let timing = Ref(false)
+  defer (if timing.val { native_timing_end(4) })
+  let observation : @local_host.NativeLocalPublicationObservation = match
+    terminal {
+    Some(original) => Atomic(original)
+    None => SavedRead(local_utc_now, () => @env.now().to_double())
   }
-  // The existing saved-State Owner finished its original reference/request,
-  // revision and independent RunRead/current fences. Do not select by an
-  // inferred ID or enter the legacy unscoped reader after this boundary.
-  saved.wire()
+  match
+    selection.capture.finish_original_local_publication(
+      publisher,
+      reference,
+      compiled,
+      pending,
+      observation,
+      evidence_entries,
+      stage => {
+        business.retain_original_values_publication_stage(stage, () => {
+          native_timing_begin(4)
+          timing.val = true
+        })
+      },
+      model~,
+      operation=Some(operation),
+      terminal_content=business.terminal_content_custody,
+    ) {
+    Ok(saved) => saved.wire()
+    Err(ConfirmedIndexOnly) => stop("LocalPublicationNeedsReconciliation")
+    Err(Commit(issue)) => {
+      local_publication_commit_failure_tags(issue, native_timing_amount)
+      stop("LocalPublicationNeedsReconciliation")
+    }
+    Err(TerminalObservation(Journal(@local_host.AuthorizationDenied))) if publisher.current() &&
+      selection.current(selection.host, settings, selection.environment) =>
+      stop("LocalRunStateUnavailable")
+    Err(issue) => local_stop_original_publication(issue)
+  }
 }
 
 ///|
@@ -805,27 +744,33 @@ fn local_finish_original_cancelled_save(
   compiled : @run_host.ClientCompiledRun,
   model~ : @local_host.NativeClientMockModelWork? = None,
 ) -> String raise ClientStop {
-  if business.active {
-    operation
-    .return_business_to_original_read()
-    .unwrap_or_else(() => stop("LocalBusinessScopeReturnPending"))
-    business.active = false
+  match
+    selection.capture.finish_original_pure_cancelled(
+      publisher,
+      reference,
+      compiled,
+      model~,
+      operation=if business.active { Some(operation) } else { None },
+      terminal_content=business.terminal_content_custody,
+      retain=stage => {
+        business.retain_original_values_publication_stage(stage, () => ())
+      },
+    ) {
+    Ok(saved) => saved.wire()
+    Err(issue) => local_stop_original_publication(issue)
   }
-  if business.terminal_content_custody is Some(custody) {
-    if !(custody.abandon_unpublished_generated() is Ok(true)) {
-      stop("LocalPublicationCleanupPending")
-    }
-    business.terminal_content_custody = None
+}
+
+///|
+fn[T] local_stop_original_publication(
+  issue : @local_host.NativeLocalValuesExecutionPublicationIssue,
+) -> T raise ClientStop {
+  match issue {
+    BusinessReturn(_) => stop("LocalBusinessScopeReturnPending")
+    CancelUnconfirmed => stop("LocalPublicationCleanupPending")
+    CancelledTerminal(_) => stop("LocalCancellationNeedsReconciliation")
+    _ => stop("LocalRunStateNeedsReconciliation")
   }
-  selection.capture
-  .finish_cancelled_local_values_in_original_read(
-    publisher,
-    reference,
-    compiled,
-    model~,
-  )
-  .unwrap_or_else(() => stop("LocalCancellationNeedsReconciliation"))
-  .wire()
 }
 
 ///|
@@ -863,5 +808,6 @@ fn LocalCommandBusinessOriginal::retain_original_values_publication_stage(
       }
     ObservedReceipt(receipt) =>
       business.run_receipt_original = Some(FreshRunReceipt(receipt))
+    AbandonedTerminalContent => business.terminal_content_custody = None
   }
 }
