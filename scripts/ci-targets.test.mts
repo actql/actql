@@ -1777,6 +1777,9 @@ test('REST demand controls have one prepared public package owner without narrow
   }
   const adapters = steps.findIndex(step => stepCalls(step, 'scripts/build-local-node-adapters.mjs'));
   assert(adapters >= 0 && adapters < steps.indexOf(owner));
+  assert(jobs.host.needs.includes('native-cli-linux-local'));
+  assert.deepEqual(jobs['host-connectors'].needs, ['select-targets']);
+  assert(jobs.check.needs.includes('host-connectors'));
   for (const prepare of ['scripts/build-runtime-packages.mjs', 'scripts/build-local-node-adapters.mjs']) {
     const localPrepared = local.calls.findIndex(call => call.argv.includes(prepare));
     assert(localPrepared >= 0 && localPrepared < local.calls.indexOf(localOwners[0]));
@@ -1790,11 +1793,15 @@ test('REST demand controls have one prepared public package owner without narrow
     // The prior Host owner and new prepared owner retain the SAME runtime
     // applicability. Draft preparation is not silently promoted to acceptance.
     assert.equal(gateJobRequired(selection, 'host'), full);
+    assert.equal(gateJobRequired(selection, 'host-connectors'), full);
     for (const name of ['host', 'client-distribution']) {
     }
     if (full) {
       verifyGate(plan(selection), results(selection), {...context, event: selection.event});
       for (const result of ['failure', 'cancelled', 'skipped', undefined]) {
+        assert.throws(() => verifyGate(plan(selection),
+          {...results(selection), 'host-connectors': {result}},
+          {...context, event: selection.event}));
         assert.throws(() => verifyGate(plan(selection),
           {...results(selection), 'client-distribution': {result}},
           {...context, event: selection.event}));

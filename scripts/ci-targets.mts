@@ -111,7 +111,7 @@ export const toolingRoots = Object.freeze(['proofs/']);
 function toolingOnly(paths: readonly string[]) {
   return paths.length > 0 && paths.every(path => toolingRoots.some(root => path.startsWith(root)));
 }
-export const gateJobs = Object.freeze(['select-targets', 'preflight', 'lint', 'core', 'host', 'client',
+export const gateJobs = Object.freeze(['select-targets', 'preflight', 'lint', 'core', 'host', 'host-connectors', 'client',
   'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'spec', 'proof-checks', 'pipeline-differential', 'native-macos', 'python-wheels', 'python-native-linux',
   'native-separated-network', 'workers', 'connector-addition', 'duckdb-node', 'focused-tests', 'main-performance', 'health-quick', 'client-readme-packed', 'client-direct-model']);
 const validPath = (path: unknown): path is string => typeof path === 'string' && path.length > 0 && !/[\0\r\n]/u.test(path)
