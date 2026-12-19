@@ -59,7 +59,7 @@ let retained_fanout_document : String = retained_chain_document
   .replace(old="\"n * 2\"", new="\"id * 2\"")
 
 ///|
-test "resident linear profile refuses legal fanout without changing common graph admission" {
+test "resident retained input admits the original branch only when its predecessors are supplied" {
   let (admission, request, body, binding, prepared) = resident_source_dispatch_fixture(
     document=retained_fanout_document,
   )
@@ -67,7 +67,12 @@ test "resident linear profile refuses legal fanout without changing common graph
     @strategy.graph_task_count(@host.prepared_client_graph(prepared)),
     3,
   )
-  assert_false(resident_linear_graph(@host.prepared_client_graph(prepared)))
+  let branch = resident_retained_task_projection(prepared, 1).unwrap()
+  assert_eq(@strategy.retained_task_projection_producer(branch), 0)
+  assert_eq(@strategy.retained_task_projection_consumer(branch), 1)
+  // The second branch also has a control dependency on task 1, which the
+  // Source output alone cannot establish.
+  assert_true(resident_retained_task_projection(prepared, 2) is None)
   let materials = admit_materials(
     admission, request, body, binding, "2026-10-06T00:00:00.000Z",
   ).unwrap()

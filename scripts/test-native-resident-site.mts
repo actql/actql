@@ -100,7 +100,8 @@ const repository = fileURLToPath(new URL('../', import.meta.url));
 const retainedChainMode = process.argv.includes('--retained-chain-only') ||
   process.env.ACTQL_TEST_RESIDENT_RETAINED_CHAIN_ONLY === '1';
 const maximumTransferChunks = retainedChainMode ? retainedChainInput.length : 8;
-const retainedPlacedMode = process.argv.includes('--retained-placed-only');
+const retainedPlacedBranchMode = process.argv.includes('--retained-placed-branch-only');
+const retainedPlacedMode = retainedPlacedBranchMode || process.argv.includes('--retained-placed-only');
 const retainedMiddleRecreation =
   process.env.ACTQL_TEST_RESIDENT_RETAINED_MIDDLE_RECREATION === '1';
 const effectComputationMode = process.argv.includes('--effect-computation-only') ||
@@ -479,7 +480,16 @@ try {
   await writeFile(join(engineRoot, 'fragment.json'), fragment);
 
   // The issuing side (the Cloud's role) prepares and authorizes the Run.
-  const programText = effectComputationMode ? await readFile(join(repository,
+  const placedBranchProgram = () => {
+    const program = JSON.parse(retainedSourceProgram) as {stages: unknown[]; results: Record<string, unknown>};
+    program.stages.push({id: 'sibling',
+      inputs: {input: {result: {stage: 'acquire', result: 'rows'}}},
+      steps: [{filter: 'id < 3', as: 'filtered'}, {select: ['id'], as: 'selected'}],
+      results: {rows: {from: 'selected', fields: ['id']}}});
+    program.results.sibling = {from: {stage: 'sibling', result: 'rows'}};
+    return JSON.stringify(program);
+  };
+  const programText = retainedPlacedBranchMode ? placedBranchProgram() : effectComputationMode ? await readFile(join(repository,
     'packages/run-host-core/fixtures/source-compute-effect.program.json'), 'utf8') : retainedChainMode ? retainedChainProgram : retainedConsumerMode ? retainedSourceProgram : sourceMode ? sourceProgram : await readFile(join(repository,
     'packages/sdk/fixtures/values.json'), 'utf8');
   const environmentWire = effectComputationMode ? await residentEffectSourceEnvironment(repository)
@@ -1233,7 +1243,7 @@ try {
       return;
     }
     if (retainedConsumerMode) {
-      const taskCount = retainedChainMode ? 3 : 2;
+      const taskCount = retainedChainMode || retainedPlacedBranchMode ? 3 : 2;
       const expectedRows = retainedChainMode ? retainedChainRows : retainedSourceRows;
       const expectedSchemaCid = retainedChainMode ? retainedChainSchemaCid : retainedSourceSchemaCid;
       assert.deepEqual(runHost.taskExecutionShape(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation),
@@ -1404,7 +1414,7 @@ try {
         'producer completion is not checked Run completion');
       assert.equal(inspectProgress().publicationReady, false);
       assert.equal(JSON.parse(inspectProgress().stateWire).status, 'running');
-      assert.deepEqual(inspectProgress().resultTasks, [taskCount - 1]);
+      assert.deepEqual(inspectProgress().resultTasks, retainedPlacedBranchMode ? [1, 2] : [taskCount - 1]);
       const edge = runHost.prepareRetainedTaskInputEdge(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation,
         retainedAdmission as RunAdmission, retainedDefinition, 1, 0);
       const producerCurrent = () => ({
@@ -1602,8 +1612,12 @@ try {
         assert.equal((await entries()).length, 1, 'missing current reply cannot enter the receiver executor');
         currentAvailable = true;
         const terminal = await settledQuery(consumerDispatch, 'placed consumer');
-        assert.equal(inspectProgress().executionComplete, true);
-        assert.equal(inspectProgress().publicationReady, true);
+        assert.equal(inspectProgress().executionComplete, !retainedPlacedBranchMode);
+        assert.equal(inspectProgress().publicationReady, !retainedPlacedBranchMode);
+        if (retainedPlacedBranchMode) {
+          assert.equal(inspectProgress().nextTask, 2,
+            'the sibling still belongs to the original Coordinator graph');
+        }
         const output = await planOutput(consumerDispatch, terminal, 'placed-consumer');
         await within(requestOutput(consumerDispatch, output), 'placed consumer checked Output');
         const resultCid = transferControl.identity(output.planned.transferRequest);
@@ -1620,7 +1634,13 @@ try {
         await waitFor(() => site.lines.some(line => line.kind === 'holder-released'),
           'producer holder physical release');
         assert.deepEqual(await readdir(placedRoot), []);
-        assert.equal(inspectProgress().cleanupComplete, true);
+        const progress = inspectProgress();
+        assert.deepEqual(progress.tasks.slice(0, 2).map(task => task.cleanup), ['released', 'released']);
+        if (retainedPlacedBranchMode) {
+          assert.equal(progress.tasks[2].cleanup, 'unobserved');
+        } else {
+          assert.equal(progress.cleanupComplete, true);
+        }
         assert.equal(site.lines.filter(line => line.kind === 'source-acquisition-entered').length, 1);
         assert.equal(placed.lines.filter(line => line.kind === 'source-acquisition-entered').length, 0);
         assert.equal((await entries()).length, 2);
@@ -1635,7 +1655,8 @@ try {
         console.log(JSON.stringify({kind: 'native-placed-retained-consumer-verified',
           producerSite: siteKey, consumerSite: placement.siteKey, generation: placement.siteGeneration,
           runDefinitionCid: definition.identity, consumerDispatchCid: issued.cid, resultCid,
-          rows: expectedRows, starts: 2, sourceAcquisitions: 1, cleanupComplete: true}));
+          rows: expectedRows, starts: 2, sourceAcquisitions: 1,
+          ...(retainedPlacedBranchMode ? {otherCheckedTask: 2} : {}), cleanupComplete: true}));
         return;
       }
       let resultCid;

@@ -47,16 +47,8 @@ pub fn prepare_resident_saved_output(
     Ok(value) => value
     Err(issue) => return Err(Refused(issue))
   }
-  let graph = @host.prepared_client_graph(materials.prepared)
-  guard materials.compilation is @host.Tasks(_) &&
-    admission.source is Some((source_ref, source_contract)) &&
-    !@strategy.graph_program_has_effects(graph) &&
-    resident_linear_task_graph(graph) &&
-    resident_checked_task_index(materials, request) is Some(task) &&
-    task > 0 &&
-    @host.prepared_client_acquisition_count(materials.prepared) == 1 &&
-    @strategy.graph_task_target(graph, 0) is None &&
-    @strategy.graph_task_target(graph, task) is Some(_) &&
+  guard admission.source is Some((source_ref, source_contract)) &&
+    resident_retained_task_index(materials, request) is Some(task) &&
     @host.prepared_client_source_evidence_facts(materials.prepared, 0, 0)
     is Some(facts) else {
     return Err(Refused(@resident.UnsupportedTask))

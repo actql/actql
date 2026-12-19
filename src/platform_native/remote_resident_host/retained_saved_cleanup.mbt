@@ -49,7 +49,7 @@ fn admit_resident_saved_task_input(
       .map(_ => None)
       .map_err(_ => Refused(@resident.ForeignSource))
   }
-  guard resident_linear_task_index(rebuilt, request) is Some(task) && task > 0 else {
+  guard resident_retained_task_index(rebuilt, request) is Some(task) else {
     return Err(Refused(@resident.UnsupportedTask))
   }
   resident_retained_task_route_at(

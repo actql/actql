@@ -18,17 +18,13 @@ pub fn open_resident_retained_compute(
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
 ] {
-  let graph = @host.prepared_client_graph(prepared)
   let (_, task_key) = @remote.dispatch_request_task_scope(dispatch)
-  guard resident_linear_graph(graph) &&
-    @host.prepared_client_acquisition_count(prepared) == 1 &&
-    @host.prepared_client_result_count(prepared) == 1 &&
-    resident_prepared_task_index(prepared, task_key) is Some(consumer) &&
-    consumer > 0 else {
+  guard resident_prepared_task_index(prepared, task_key) is Some(consumer) &&
+    resident_retained_task_projection(prepared, consumer) is Some(projection) else {
     return reject_unsupported_retained_consumer()
   }
   open_checked_resident_retained_compute(
-    prepared, consumer, configuration, input, material, dispatch, codec, input_limits,
+    prepared, projection, configuration, input, material, dispatch, codec, input_limits,
     current, observe,
   )
 }
@@ -52,7 +48,7 @@ fn reject_unsupported_retained_consumer() -> Result[
 ///|
 fn open_checked_resident_retained_compute(
   prepared : @host.PreparedClientProgram,
-  consumer : Int32,
+  projection : @strategy.RetainedTaskProjection,
   configuration : ResidentSourceComputeConfiguration,
   input : @output.NativeRemoteRetainedTaskInput,
   material : @transfer_client.NativeRemoteDestinationMaterialUse,
@@ -65,14 +61,6 @@ fn open_checked_resident_retained_compute(
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
 ] {
-  let projection = match
-    @strategy.prepare_retained_task_projection(
-      @host.prepared_client_graph(prepared),
-      consumer,
-    ) {
-    Ok(value) => value
-    Err(_) => return reject_unsupported_retained_consumer()
-  }
   open_resident_retained_compute_owned(
     Pure(prepared),
     projection,

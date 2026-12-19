@@ -38,7 +38,6 @@ test "resident Effect Source uses the original bound two-task graph" {
   assert_true(resident_source_owner_supported(owner))
   let graph = resident_source_owner_graph(owner)
   assert_true(@strategy.graph_program_has_effects(graph))
-  assert_false(resident_linear_graph(graph))
   assert_eq(@strategy.graph_task_count(graph), 2)
   assert_eq(@strategy.graph_captured_prefix(graph), 1)
   assert_true(

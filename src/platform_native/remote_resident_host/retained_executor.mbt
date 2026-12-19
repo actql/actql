@@ -55,8 +55,9 @@ fn install_resident_retained_consumer(
   (@output.NativeRemoteStandardTaskExecutor, Int32),
   ResidentSourceComputeIssue,
 ] {
-  guard resident_linear_task_index(materials, dispatch) is Some(consumer_task) &&
-    consumer_task > 0 else {
+  guard resident_checked_task_index(materials, dispatch) is Some(consumer_task) &&
+    resident_retained_task_projection(materials.prepared, consumer_task)
+    is Some(projection) else {
     return Err(UnsupportedGraph)
   }
   let (definition_cid, task_key) = @remote.dispatch_request_task_scope(dispatch)
@@ -73,7 +74,7 @@ fn install_resident_retained_consumer(
       let open = () => {
         open_checked_resident_retained_compute(
           materials.prepared,
-          consumer_task,
+          projection,
           configuration,
           input,
           material,

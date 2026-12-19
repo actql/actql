@@ -49,8 +49,7 @@ fn retained_consumer_input(
   @output.NativeRemoteRetainedTaskInputIssue,
 ] {
   guard materials.compilation is @host.Tasks(compilation) &&
-    resident_linear_task_index(materials, request) is Some(task) &&
-    task > 0 else {
+    resident_retained_task_index(materials, request) is Some(task) else {
     return Err(@output.InvalidBinding)
   }
   let edge = match
@@ -254,8 +253,7 @@ fn retained_consumer_checked_edge(
         Err(issue) => return Err(Host(Refused(issue)))
       }
       guard materials.compilation is @host.Tasks(compilation) &&
-        resident_linear_task_index(materials, request) is Some(task) &&
-        task > 0 else {
+        resident_retained_task_index(materials, request) is Some(task) else {
         return Err(Input(@output.InvalidBinding))
       }
       @host.prepare_client_retained_input_edge(

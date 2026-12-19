@@ -1,13 +1,4 @@
 ///|
-/// This installed Native profile composes one acquisition and a linear chain
-/// of single-input tasks. Other legal DAG shapes need their own custody
-/// composition; checked graph admission alone does not install that support.
-fn resident_linear_graph(graph : @strategy.CheckedDAG) -> Bool {
-  !@strategy.graph_program_has_effects(graph) &&
-  resident_linear_computation_graph(graph)
-}
-
-///|
 /// Shape only. Effect callers must also retain their bound Effect Run owner;
 /// this projection neither admits a dispatch nor authorizes an Effect write.
 fn resident_linear_computation_graph(graph : @strategy.CheckedDAG) -> Bool {
@@ -85,16 +76,37 @@ fn resident_prepared_task_index(
 }
 
 ///|
-fn resident_linear_task_index(
+// The current transfer contract supplies one original producer. The checked
+// projection also refuses controls whose completion this input cannot prove.
+fn resident_retained_task_projection(
+  prepared : @host.PreparedClientProgram,
+  task : Int32,
+) -> @strategy.RetainedTaskProjection? {
+  guard @host.prepared_client_acquisition_count(prepared) == 1 &&
+    @strategy.prepare_retained_task_projection(
+      @host.prepared_client_graph(prepared),
+      task,
+    )
+    is Ok(projection) &&
+    @strategy.graph_captured_prefix(
+      @graph.retained_task_projection_graph(projection),
+    ) ==
+    1 else {
+    return None
+  }
+  Some(projection)
+}
+
+///|
+fn resident_retained_task_index(
   materials : @host.ClientRunMaterials,
   request : @remote.DispatchRequest,
 ) -> Int32? {
-  if @host.prepared_client_acquisition_count(materials.prepared) != 1 ||
-    @host.prepared_client_result_count(materials.prepared) != 1 ||
-    !resident_linear_graph(@host.prepared_client_graph(materials.prepared)) {
+  guard resident_checked_task_index(materials, request) is Some(task) &&
+    resident_retained_task_projection(materials.prepared, task) is Some(_) else {
     return None
   }
-  resident_checked_task_index(materials, request)
+  Some(task)
 }
 
 ///|
@@ -165,8 +177,8 @@ fn admit_resident_chain_materials(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match resident_linear_task_index(materials, request) {
-    Some(task) if task > 0 => {
+  match resident_retained_task_index(materials, request) {
+    Some(task) => {
       guard admission.source is Some((source_ref, source_contract_cid)) &&
         @host.prepared_client_source_evidence_facts(materials.prepared, 0, 0)
         is Some(facts) else {
