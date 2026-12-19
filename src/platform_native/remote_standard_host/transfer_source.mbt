@@ -305,15 +305,19 @@ fn pin_native_remote_standard_durable_source(
         reader,
         input.destination_receipt_cid,
       )
-    DirectStream =>
+    DirectStream => {
+      guard input.destination_use_id ==
+        @transfer_client.direct_destination_use_id() else {
+        return Err(Transfer(InvalidRequest))
+      }
       @transfer_client.pin_durable_direct_destination_material(
         journal,
         root,
         request,
         reader,
         input.destination_receipt_cid,
-        use_id=input.destination_use_id,
       )
+    }
   }
   let material = match pinned {
     Ok(value) => value
