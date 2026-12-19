@@ -32,7 +32,26 @@ test "checkpoint ID lookup uses one exact same-transaction original Run locator"
   let row = database
     .read("client_checkpoint_id_index", checkpoint_id_index_key(scope, id))
     .unwrap()
-  let (retained, retained_id, cid) = read_checkpoint_id_index(row.body).unwrap()
+  let locator = @host.decode_client_checkpoint_locator({
+    key: checkpoint_id_index_key(scope, id),
+    body: row.body,
+    revision: row.revision,
+  }).unwrap()
+  let { request: retained, checkpoint_id: retained_id, checkpoint_cid: cid, .. } = locator
+  assert_eq(locator.waiting_revision, waiting.revision)
+  let checkpoint = waiting.checkpoint.unwrap()
+  let (_, pending) = @host.client_waiting_checkpoint_indexes(
+    waiting.request,
+    waiting.definition,
+    checkpoint.artifact,
+    waiting.revision,
+    checkpoint.updated_at,
+  ).unwrap()
+  let ordered = database
+    .read(pending.target.namespace_name, pending.target.key)
+    .unwrap()
+  assert_eq(ordered.revision, 0L)
+  assert_eq(ordered.body, pending.body)
   assert_eq(
     @host.client_request_identity_relation(retained, request),
     @host.SameRequest,
@@ -410,8 +429,12 @@ test "fixed Journal preserves the original checkpoint locator across reopen with
   )
   assert_eq(row.revision, original.revision)
   assert_eq(row.body, original.body)
-  let (_, _, checkpoint) = read_checkpoint_id_index(row.body).unwrap()
-  assert_eq(checkpoint, original_checkpoint)
+  let locator = @host.decode_client_checkpoint_locator({
+    key,
+    body: row.body,
+    revision: row.revision,
+  }).unwrap()
+  assert_eq(locator.checkpoint_cid, original_checkpoint)
   journal
   .transaction(() => {
     database

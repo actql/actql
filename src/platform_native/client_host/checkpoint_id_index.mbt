@@ -76,6 +76,53 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
   let scope = @host.client_request_authority_scope_cid(after.request)
   let previous = before.checkpoint.map(value => value.artifact)
   let next = after.checkpoint.map(value => value.artifact)
+  if before.checkpoint is Some(waiting) &&
+    waiting.state.status == @publication.WaitingCheckpoint &&
+    !before.cancellation_requested() &&
+    waiting.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+    (
+      previous != next ||
+      after.cancellation_requested() ||
+      after.checkpoint.map(value => value.state.status) !=
+      Some(@publication.WaitingCheckpoint)
+    ) {
+    let (_, pending) = match
+      @host.client_waiting_checkpoint_indexes(
+        before.request,
+        before.definition,
+        waiting.artifact,
+        before.revision,
+        waiting.updated_at,
+      ) {
+      Ok(indexes) => indexes
+      Err(_) => return Err(Encoding)
+    }
+    match
+      read_client_journal_value(
+        self.database,
+        pending.target.namespace_name,
+        pending.target.key,
+        reads,
+      ) {
+      Ok(row) if row.revision == 0L && row.body == pending.body =>
+        match
+          remove_exact_client_journal_value(
+            self.database,
+            pending.target.namespace_name,
+            pending.target.key,
+            row.revision,
+            row.body,
+            operations,
+          ) {
+          Ok(_) => ()
+          Err(issue) => return Err(Physical(issue))
+        }
+      // Same Journal formats written before the shared ordering had no row.
+      Err(@sqlite.NotFound) => ()
+      Ok(_) => return Err(CustodyLost)
+      Err(issue) => return Err(Physical(issue))
+    }
+  }
   if previous == next {
     return Ok(())
   }
@@ -91,12 +138,18 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
       Err(@sqlite.NotFound) => ()
       Err(issue) => return Err(Physical(issue))
       Ok(row) => {
-        let expected = match
-          checkpoint_id_index_body(before.request, original) {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
-        if row.revision != 0L || row.body != expected {
+        let location = @host.decode_client_checkpoint_locator({
+          key,
+          body: row.body,
+          revision: row.revision,
+        }).to_option()
+        if !checkpoint_index_matches(
+            location,
+            row,
+            before.request,
+            original,
+            before.revision,
+          ) {
           return Err(CustodyLost)
         }
         match
@@ -114,12 +167,20 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
       }
     }
   }
-  if next is Some(original) {
-    let key = checkpoint_id_index_key(scope, original.checkpoint.checkpoint_id)
-    let body = match checkpoint_id_index_body(after.request, original) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
+  if after.checkpoint is Some(checkpoint) {
+    let original = checkpoint.artifact
+    let (locator, pending) = match
+      @host.client_waiting_checkpoint_indexes(
+        after.request,
+        after.definition,
+        original,
+        after.revision,
+        checkpoint.updated_at,
+      ) {
+      Ok(indexes) => indexes
+      Err(_) => return Err(Encoding)
     }
+    let key = locator.key
     // A live same-scope ID cannot silently select another original Run.
     match
       read_client_journal_value(
@@ -137,14 +198,48 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
         self.database,
         "client_checkpoint_id_index",
         key,
-        body,
+        locator.body,
         operations,
       ) {
       Ok(_) => ()
       Err(issue) => return Err(Physical(issue))
     }
+    if original.checkpoint.kind == @checkpoint.EffectSet &&
+      checkpoint.state.status == @publication.WaitingCheckpoint {
+      match
+        insert_client_journal_value(
+          self.database,
+          pending.target.namespace_name,
+          pending.target.key,
+          pending.body,
+          operations,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(Physical(issue))
+      }
+    }
   }
   Ok(())
+}
+
+///|
+/// Match a saved locator against the original Run before changing its indexes.
+fn checkpoint_index_matches(
+  location : @host.ClientCheckpointLocator?,
+  row : @sqlite.NativeJournalValue,
+  request : @host.ClientRequestIdentity,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  run_revision : Int64,
+) -> Bool {
+  match location {
+    Some(location) =>
+      location.matches_active(row.body, request, checkpoint, run_revision)
+    None =>
+      row.revision == 0L &&
+      checkpoint.checkpoint.kind != @checkpoint.ModelInvocation &&
+      checkpoint_id_index_body(request, checkpoint) is Ok(body) &&
+      body == row.body
+  }
 }
 
 ///|
@@ -203,20 +298,13 @@ fn NativeClientRunJournal::checkpoint_request_by_id_locked(
     checkpoint.artifact.checkpoint_cid == cid else {
     return Err(CustodyLost)
   }
-  let matches = match (checkpoint.artifact.checkpoint.kind, common) {
-    (@checkpoint.ModelInvocation, Ok(location)) =>
-      location.matches_active(
-        row.body,
-        record.request,
-        checkpoint.artifact,
-        record.revision,
-      )
-    (@checkpoint.ModelInvocation, Err(_)) | (_, Ok(_)) => false
-    (_, Err(_)) =>
-      checkpoint_id_index_body(record.request, checkpoint.artifact) is Ok(body) &&
-      body == row.body
-  }
-  if !matches {
+  if !checkpoint_index_matches(
+      common.to_option(),
+      row,
+      record.request,
+      checkpoint.artifact,
+      record.revision,
+    ) {
     return Err(CustodyLost)
   }
   Ok(Some(record.request))

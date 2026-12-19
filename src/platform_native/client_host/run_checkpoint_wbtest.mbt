@@ -162,7 +162,15 @@ test "Native expired signed answer commits retirement before returning Expired" 
   let name = "client-checkpoint-expiry-commit"
   let database = epoch_test_database(name)
   let (journal, request, waiting) = checkpoint_test_waiting(database, [])
-  let artifact = waiting.checkpoint.unwrap().artifact
+  let checkpoint = waiting.checkpoint.unwrap()
+  let artifact = checkpoint.artifact
+  let (_, pending) = @host.client_waiting_checkpoint_indexes(
+    waiting.request,
+    waiting.definition,
+    artifact,
+    waiting.revision,
+    checkpoint.updated_at,
+  ).unwrap()
   let marker_namespace = @checkpoint.EXPIRED_CHECKPOINT_REVIEW_NAMESPACE
   let now = () => "2026-10-11T00:00:00.000Z"
   let operations = standalone_journal_access(database)
@@ -212,6 +220,12 @@ test "Native expired signed answer commits retirement before returning Expired" 
     )
     if refuse {
       assert_true(attempted is Err(CustodyLost))
+      assert_eq(
+        database
+        .read(pending.target.namespace_name, pending.target.key)
+        .unwrap().body,
+        pending.body,
+      )
       assert_true(
         database.read(marker_namespace, artifact.checkpoint_cid)
         is Err(@sqlite.NotFound),
@@ -230,6 +244,10 @@ test "Native expired signed answer commits retirement before returning Expired" 
   assert_eq(original.revision, waiting.revision + 1L)
   assert_eq(original.checkpoint.unwrap().state.status, @publication.Cancelled)
   assert_eq(original.checkpoint.unwrap().resume_intent_id, None)
+  assert_true(
+    reopened.read(pending.target.namespace_name, pending.target.key)
+    is Err(@sqlite.NotFound),
+  )
   assert_eq(
     reopened.read(marker_namespace, artifact.checkpoint_cid).unwrap().body,
     @checkpoint.expired_checkpoint_review_marker(artifact),

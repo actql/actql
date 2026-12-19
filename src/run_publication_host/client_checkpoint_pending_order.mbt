@@ -494,7 +494,8 @@ fn client_checkpoint_pending_run_targets(
 }
 
 ///|
-fn client_waiting_checkpoint_indexes(
+/// Construct both indexes for the same waiting Run revision.
+pub fn client_waiting_checkpoint_indexes(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
   artifact : @checkpoint.SealedCheckpoint,

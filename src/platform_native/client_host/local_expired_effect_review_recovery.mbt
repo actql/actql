@@ -136,37 +136,55 @@ fn NativeLocalHostConnection::recover_expired_review_page(
     }
     // A known refusal leaves that original intact. The same cursor advances
     // for both checkpoint formats and a fenced Journal keeps its own duty.
-    if model_policy is Some(policy) &&
-      @host.decode_client_checkpoint_locator({
-        key,
-        body: row.body,
-        revision: row.revision,
-      })
-      is Ok(location) {
-      let _ = self.expire_answered_model_review(
-        capture,
-        store,
-        namespace_id,
-        binding,
-        policy,
-        location,
-        row.body,
-        now,
-        operations,
-        write,
-      )
-    } else if row.revision == 0L &&
-      read_checkpoint_id_index(row.body)
-      is Ok((request, checkpoint_id, checkpoint_cid)) &&
-      checkpoint_id_index_key(
-        @host.client_request_authority_scope_cid(request),
-        checkpoint_id,
-      ) ==
-      key {
-      let _ = self.expire_original_effect_review(
-        capture, store, binding, authority, request, checkpoint_id, checkpoint_cid,
-        now, operations, write,
-      )
+    let original = @host.decode_client_checkpoint_locator({
+      key,
+      body: row.body,
+      revision: row.revision,
+    })
+    match original {
+      Ok(location) if location.checkpoint_id.has_prefix("model-") =>
+        if model_policy is Some(policy) {
+          let _ = self.expire_answered_model_review(
+            capture,
+            store,
+            namespace_id,
+            binding,
+            policy,
+            location,
+            row.body,
+            now,
+            operations,
+            write,
+          )
+        }
+      Ok(location) if location.state is @host.ActiveCheckpointLocator => {
+        let _ = self.expire_original_effect_review(
+          capture,
+          store,
+          binding,
+          authority,
+          location.request,
+          location.checkpoint_id,
+          location.checkpoint_cid,
+          now,
+          operations,
+          write,
+        )
+      }
+      Err(_) if row.revision == 0L &&
+        read_checkpoint_id_index(row.body)
+        is Ok((request, checkpoint_id, checkpoint_cid)) &&
+        checkpoint_id_index_key(
+          @host.client_request_authority_scope_cid(request),
+          checkpoint_id,
+        ) ==
+        key => {
+        let _ = self.expire_original_effect_review(
+          capture, store, binding, authority, request, checkpoint_id, checkpoint_cid,
+          now, operations, write,
+        )
+      }
+      _ => ()
     }
     match self.journal.check_transaction_context(reads=Some(reads)) {
       Ok(_) => ()
