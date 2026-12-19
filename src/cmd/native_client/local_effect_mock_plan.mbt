@@ -14,7 +14,7 @@ priv struct LocalNativeMockEffectPlan {
   mut lookup : @run_host.ClientKeyedLookupInput?
   mut model_read : LocalNativeMockModelRead?
   mut model_output : @execution.CompletedOutput?
-  mut direct_sources : LocalNativeMockEffectDirectSources?
+  mut direct_sources : @local_host.NativeLocalFileEffectEvidence?
   mut _retained_local_model_observation : @publication.CapturedEffectDependencyBody?
   mut _retained_local_model_dependencies : Array[(String, String, String)]?
   mut model_use : @infer.OutputUse?

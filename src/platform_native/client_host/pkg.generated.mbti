@@ -1743,6 +1743,8 @@ pub struct NativeLocalEffectCompilation {
 }
 pub fn NativeLocalEffectCompilation::accept_in_original_read(Self, NativeLocalJournalCapture, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @actql/actql/run_publication.PublicationContract, String, Double) -> Result[Result[NativeClientSubmittedIntentRecord, NativeClientSubmittedEffectMaterialsIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalEffectCompilation::is_mock_values_create(Self) -> Bool
+pub fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(Self, @client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, Array[@client_row_source_host.RowCapturedInput], Array[@row_source.NativeRelationFileCapture], Array[NativeLocalFileEffectSourceOriginal], String, String, (NativeLocalFileEffectEvidence) -> Unit) -> Result[Unit, NativeLocalEffectSourceIdentityIssue]
+pub fn NativeLocalEffectCompilation::issue_file_effect_values_evidence(Self, @client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, String, (NativeLocalFileEffectEvidence) -> Unit) -> Result[Unit, NativeLocalEffectSourceIdentityIssue]
 pub fn NativeLocalEffectCompilation::matches_model_work_before_store(Self, Array[NativeClientMockModelWork]) -> Bool
 pub fn NativeLocalEffectCompilation::prepare_file_model_demand(Self) -> Result[@client_local_host.ClientInstalledEffectModelDemand, NativeLocalEffectModelDemandIssue]
 pub fn NativeLocalEffectCompilation::prepare_file_plan(Self, Array[LocalProjectMockWriteInstallation], @client_local_host.ClientInstalledSequenceContracts, @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], model? : @client_local_host.ClientInstalledEffectModelDemand?, query_contracts? : (String, String)?, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @client_local_host.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue
@@ -1844,6 +1846,17 @@ pub(all) enum NativeLocalEffectReviewerIssue {
 #derive(Eq)
 type NativeLocalEffectReviewerSelection
 
+pub(all) enum NativeLocalEffectSourceIdentityIssue {
+  Read(@run_publication_host.ClientModelReadPreparationIssue)
+  Capture(@execution_query.CapturedSourceIssue)
+  Logical(@run_publication_host.ClientCapturedSourceLogicalIssue)
+  Observation(@client_row_source_host.RowHostIssue)
+  Installed(@client_local_host.ClientInstalledManagedRunIssue)
+  Ledger(@physical_resources.LedgerIssue)
+  Invocation(@client_local_host.ClientClosedValuesPreparationIssue)
+  Coverage
+}
+
 pub(all) struct NativeLocalExistingAdoptionInput {
   parent_path : String
   state_name : String
@@ -1853,6 +1866,24 @@ pub(all) struct NativeLocalExistingAdoptionInput {
   configuration_files : Array[String]
   managed_root_path : String?
 }
+
+pub struct NativeLocalFileEffectEvidence {
+  ledger : @physical_resources.Ledger
+  capacity : @physical_resources.CapacityReservation
+  captures : Array[@execution_query.CapturedInputSource]
+  identities : Array[@execution_query.CapturedSourceRelationIdentity]
+  logicals : Array[@actql/actql/run_publication.RunEvidenceValue]
+  observations : Array[@actql/actql/run_publication.RunEvidenceValue]
+  mut scan : @execution_query.CapturedSourceCellIdentityScan?
+  mut _retained_publication : @run_publication_host.ClientEffectDirectSourcesPublication?
+  mut _retained_values_publication : @run_publication_host.ClientEffectSourceFreeInvocationOriginal?
+  mut retained : Int64
+  mut reserved_r : Int64
+  mut reserved_e : Int64
+}
+pub fn NativeLocalFileEffectEvidence::close(Self) -> Result[Unit, NativeLocalEffectSourceIdentityIssue]
+pub fn NativeLocalFileEffectEvidence::publication_originals(Self) -> (@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract)?
+pub fn NativeLocalFileEffectEvidence::stop_scan(Self) -> Bool
 
 pub(all) enum NativeLocalFileEffectSourceIssue {
   Route

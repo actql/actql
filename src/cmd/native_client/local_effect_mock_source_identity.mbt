@@ -1,14 +1,5 @@
 ///|
-priv enum LocalNativeMockSourceIdentityIssue {
-  Read(@run_host.ClientModelReadPreparationIssue)
-  Capture(@query.CapturedSourceIssue)
-  Logical(@run_host.ClientCapturedSourceLogicalIssue)
-  Observation(@row_host.RowHostIssue)
-  Installed(@local_values.ClientInstalledManagedRunIssue)
-  Ledger(@initial_resources.LedgerIssue)
-  Invocation(@local_values.ClientClosedValuesPreparationIssue)
-  Coverage
-}
+type LocalNativeMockSourceIdentityIssue = @local_host.NativeLocalEffectSourceIdentityIssue
 
 ///|
 fn[T] Result::native_source_identity(
