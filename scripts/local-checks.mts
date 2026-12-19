@@ -100,6 +100,11 @@ function commands(name: string, target: string, raw = false) {
         name: step.name!.replace('${{ matrix.mutation }}', row.mutation),
         run: step.run!.replace('${{ matrix.script }}', row.script)})) : [step]);
   }
+  if (name === 'client-packed' && !raw && workflow.jobs['client-packed-connectors']) {
+    // The full local command still includes connector cases and the original
+    // unpartitioned portable campaign.
+    steps = [...workflow.jobs['client-packed-connectors'].steps!, ...steps];
+  }
   if (name === 'native' && !raw && workflow.jobs['native-workloads']) {
     const plan = (JSON.parse(readFileSync(join(root, 'scripts/ci-native-background-groups.json'), 'utf8')) as
       {native: {steps: WorkflowStep[]}[]}).native;

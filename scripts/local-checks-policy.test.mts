@@ -80,7 +80,7 @@ test('hosted-only job wrappers require CI provenance, not a heavy override', () 
   const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   assert.deepEqual(Object.keys(ciOnlyPipelineJobs), [
     'native-workloads', 'native-macos-workloads',
-    'client-supported-versions', 'client-direct-model', 'main-performance',
+    'client-supported-sdk-versions', 'client-supported-versions', 'client-direct-model', 'main-performance',
   ]);
   for (const name of Object.keys(ciOnlyPipelineJobs)) {
     assert.equal(heavyJobs.includes(name), false);

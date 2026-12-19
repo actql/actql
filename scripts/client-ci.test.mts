@@ -75,13 +75,13 @@ type ScriptSelection = readonly string[];
 const root = fileURLToPath(new URL('../', import.meta.url));
 const {jobs} = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')) as Workflow;
 const normal = "${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}";
-const groups = ['client-packages', 'client-supported-versions', 'client-supported-sdk-versions', 'client-distribution', 'client-distribution-callers', 'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-composition', 'client-salesforce', 'client-model-packed'];
+const groups = ['client-packages', 'client-supported-versions', 'client-supported-sdk-versions', 'client-distribution', 'client-distribution-callers', 'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-connectors', 'client-packed-composition', 'client-salesforce', 'client-model-packed'];
 // Mutation checks run on schedule and manual dispatch only; the aggregate does not wait for them.
 const scheduledOnly = 'client-distribution-mutations';
 const acceptanceGroups = [...groups, 'native-cli-installed', 'client-packed-query-native']
   .filter(name => name !== scheduledOnly);
 const consumers = ['client-distribution', 'client-distribution-callers',
-  'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-composition', 'client-model-packed'];
+  'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-connectors', 'client-packed-composition', 'client-model-packed'];
 const runs = (name: string) => jobs[name].steps.filter(step => step!.run!).flatMap(step => {
   const command = step!.run!!.trim();
   if (name !== 'client-distribution-mutations' || !command.includes('${{ matrix.script }}')) return [command];
@@ -895,7 +895,7 @@ test('three-Source packed approval publishes three distinct bound input names', 
   assert.deepEqual(selectedCatalog, originalCatalog);
   selectedFiles['mock/catalog.json'] = originalFiles['mock/catalog.json'];
   assert.deepEqual(selectedFiles, originalFiles);
-  assert(runs('client-packed').includes('node scripts/test-packed-hubspot-source.mjs --ci --mock-hubspot-three-source-approval'));
+  assert(runs('client-packed-connectors').includes('node scripts/test-packed-hubspot-source.mjs --ci --mock-hubspot-three-source-approval'));
   const application = mkdtempSync(join(tmpdir(), 'actql-packed-three-source-'));
   t.after(() => rmSync(application, {recursive: true, force: true}));
   const packedSelection = {application, approvalConnector: 'hubspot', mockConnector: 'hubspot', mockVariant: 'three-source'};
