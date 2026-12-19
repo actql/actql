@@ -903,7 +903,7 @@ async fn InstalledLocalSubmission::run_pure(
       }
       AwaitingAdmission =>
         if input_problem is Some(problem) {
-          require_installed_local_submission(
+          let refused = require_installed_local_submission(
             journal
             .record_local_preparation_refusal_in_original_read(
               policy,
@@ -913,18 +913,8 @@ async fn InstalledLocalSubmission::run_pure(
             )
             .map_err(issue => Journal(issue)),
           )
-          let reference_json = @json.parse(
-            @installed_host.native_client_submission_reference_wire(reference),
-          ) catch {
-            _ => return Err(InvalidInput)
-          }
-          let outcome = installed_local_preparation_problem_outcome(
-            reference_json,
-            input.intent(),
-            problem,
-          )
-          return Ok(
-            installed_local_submit_reply(submitted, "recorded", outcome),
+          return installed_local_preparation_failed_reply(
+            refused, submitted, "recorded",
           )
         }
     }
@@ -1597,6 +1587,62 @@ async fn submit_installed_local(
       let resumed = journal
         .resume_original_read_after_preparation()
         .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+      if resumed is Ok(_) &&
+        prepared is Err(Preparation(issue)) &&
+        issue.source_selector_problem() is Some(problem) {
+        let recorded = journal.record_rejected_local_submission_in_original_read(
+          policy,
+          scope,
+          submitted.reference,
+          input.intent(),
+          submitted.attempt,
+          problem,
+          now,
+          name=submitted.name.map(pair => pair.0),
+          restart=submitted.restart.map(restart => {
+            (restart.previous, restart.acknowledgement)
+          }),
+        )
+        match recorded {
+          Err(Journal(ChangedIntent)) =>
+            return installed_local_submit_conflict(
+              submitted,
+              @host.client_submitted_intent_cid(input.intent()),
+              "intent",
+            )
+          Err(issue) => return Err(Journal(issue))
+          Ok((record, fresh)) => {
+            let original = @installed_host.native_client_submitted_intent_reference(
+              record,
+            )
+            let reference = @json.parse(
+              @installed_host.native_client_submission_reference_wire(original),
+            ) catch {
+              _ => return Err(InvalidInput)
+            }
+            return installed_local_recorded_submission_projection(
+                journal,
+                reference,
+                record,
+                installation.namespace_id,
+                scope,
+                () => journal.admit_submission_run_read_in_original_read(policy),
+              )
+              .map(outcome => {
+                installed_local_submit_reply(
+                  submitted,
+                  if fresh {
+                    "recorded"
+                  } else {
+                    "already_satisfied"
+                  },
+                  outcome,
+                )
+              })
+              .map_err(_ => PublicationUnavailable)
+          }
+        }
+      }
       let (preparation, authoring, selected, input_problem) = require_installed_local_submission(
         prepared.bind(value => resumed.map(_ => value)),
       )

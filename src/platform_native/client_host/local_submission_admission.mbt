@@ -111,6 +111,103 @@ pub fn NativeLocalJournalCapture::record_checked_local_submission(
 }
 
 ///|
+/// Only authored selector failures have a confirmed preparation result here.
+/// Funding, configuration and unacknowledged operations still return their
+/// original issues. No Source or Run has been acquired.
+pub fn NativeClientSubmittedPreparationIssue::source_selector_problem(
+  self : NativeClientSubmittedPreparationIssue,
+) -> (String, String)? {
+  match self {
+    Request(
+      QueryLowering(
+        Publication(
+          Frontend(
+            QueryLowering(
+              UnresolvedRelation(_)
+              | FileListing(
+                MissingProfile
+                | InvalidSelector
+                | UnsupportedSelector,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ) => Some(("ClientProgramInvalidInput", "invalid_input"))
+    _ => None
+  }
+}
+
+///|
+/// Record the already-checked original intent, including its ingress attempt,
+/// when the checker rejected the Source selector before a Plan exists.
+pub fn NativeLocalJournalCapture::record_rejected_local_submission_in_original_read(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  scope : String,
+  reference : NativeClientSubmissionReference,
+  intent : @host.ClientSubmittedIntent,
+  attempt : String,
+  problem : (String, String),
+  now : Double,
+  name~ : String? = None,
+  restart~ : (NativeClientSubmissionReference, String)? = None,
+) -> Result[(NativeClientSubmittedIntentRecord, Bool), NativeLocalAdoptionIssue] {
+  guard policy.sdk_publication_store() is Some(installation) else {
+    return Err(InvalidInput)
+  }
+  let (principal, connection) = policy.subjects()
+  let record = match name {
+    Some(name) =>
+      self
+      .resolve_local_submission_name_in_original_read(
+        policy,
+        name,
+        intent,
+        Some(reference),
+        scope,
+        now,
+      )
+      .bind(selected => {
+        match selected {
+          NamedSubmission(_, original) => Ok(original)
+          _ => Err(Journal(CustodyLost))
+        }
+      })
+    None =>
+      self.record_submitted_intent_in_original_read(
+        principal,
+        connection,
+        scope,
+        reference,
+        intent,
+        now,
+        https_write=policy.https_write,
+        restart~,
+        initial_problem=Some({
+          namespace_id: installation.namespace_id,
+          attempt_id: attempt,
+          problem,
+        }),
+      )
+  }
+  record.bind(original => {
+    match native_local_submission_record_phase(original) {
+      AwaitingAdmission =>
+        self
+        .record_local_preparation_refusal_in_original_read(
+          policy,
+          original,
+          problem,
+          () => now,
+        )
+        .map(record => (record, true))
+      _ => Ok((original, original.recorded_initial_refusal()))
+    }
+  })
+}
+
+///|
 /// Persist a confirmed preparation refusal for the same recorded intent.
 /// Recheck the exact preparing revision after the caller has returned its
 /// preparation loan. A lost Write acknowledgement stays unresolved.
@@ -120,7 +217,7 @@ pub fn NativeLocalJournalCapture::record_local_preparation_refusal_in_original_r
   expected : NativeClientSubmittedIntentRecord,
   problem : (String, String),
   clock : () -> Double,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
+) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue] {
   guard native_local_submission_record_phase(expected) is AwaitingAdmission else {
     return Err(Journal(CustodyLost))
   }
@@ -180,7 +277,7 @@ fn NativeClientRunJournal::record_local_preparation_refusal_with_operations(
   problem : (String, String),
   current : () -> Bool,
   operations : NativeClientJournalOperationAccess,
-) -> Result[Unit, NativeClientRunJournalIssue] {
+) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   let reference = expected.reference
   self.transaction_with_reads(
@@ -242,7 +339,8 @@ fn NativeClientRunJournal::record_local_preparation_refusal_with_operations(
           body,
           operations,
         ) {
-        Ok(_) if current() => Ok(())
+        Ok(revision) if current() =>
+          Ok({ ..expected, revision, preparation_problem: Some(problem), })
         Ok(_) => Err(AuthorizationDenied)
         Err(issue) => Err(Physical(issue))
       }

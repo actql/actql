@@ -682,14 +682,17 @@ test "Native preparation refusal settles only the exact original preparing revis
         .bind_adopted_sdk_run_policy_in_original_read()
         .unwrap()
       let problem = ("ClientProgramRejected", "operation_failed")
-      capture
-      .record_local_preparation_refusal_in_original_read(
-        policy,
-        preparing,
-        problem,
-        () => 1002.0,
+      let refused = capture
+        .record_local_preparation_refusal_in_original_read(
+          policy,
+          preparing,
+          problem,
+          () => 1002.0,
+        )
+        .unwrap()
+      assert_true(
+        native_local_submission_record_phase(refused) is PreparationRefused,
       )
-      .unwrap()
       assert_true(
         capture.record_local_preparation_refusal_in_original_read(
           policy,
