@@ -40,3 +40,7 @@ export const graphPublicHostPattern = (name: string) => '^' +
 export function graphTraversalStateName(mode: string, index: number) {
   return `graph-traversal-${mode}-${index}`;
 }
+
+export function graphKeyedStateName(mode: string) {
+  return `graph-keyed-${mode}`;
+}

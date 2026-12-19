@@ -10,7 +10,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {type TestContext} from 'node:test';
-import {graphPublicHostCases, graphTraversalStateName} from './fixtures/graph-host-cases.mjs';
+import {graphKeyedStateName, graphPublicHostCases, graphTraversalStateName} from './fixtures/graph-host-cases.mjs';
 import {observeGraphSnapshotFiles} from './fixtures/graph-snapshot-observation.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {graphPresenceOracle, deltaApplicationScenario as deltaScenario,
@@ -583,9 +583,7 @@ async function checkGraphTraversal(client: Client, mode: 'local' | 'remote', ind
   assert.deepEqual(await (await client.attach(traversed.ref)).result('answer').all(),expected,scenario.name);
 }
 
-async function checkAdoptedGraphTraversals(t: TestContext, profile: string, mode: 'local' | 'remote') {
-  const {connect: connectNode} = await import('@actql/node');
-  const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
+async function useGraphFixtureTls(t: TestContext, mode: 'local' | 'remote') {
   const readTls = (name: string) => readFile(new URL(`./tls/${name}`, import.meta.url));
   const tls = mode === 'remote' ? await Promise.all([readTls('ca.crt'), readTls('site.key'), readTls('site.crt')]) : undefined;
   if (tls) {
@@ -593,82 +591,173 @@ async function checkAdoptedGraphTraversals(t: TestContext, profile: string, mode
     setDefaultCACertificates([...previous, tls[0].toString('utf8')]);
     t.after(() => setDefaultCACertificates(previous));
   }
-  for (const [index, scenario] of traversalCases(profile)) {
-    const directory = fileURLToPath(new URL(graphTraversalStateName(mode, index), import.meta.url));
-    const journal = join(directory, 'state', 'client.sqlite3');
-    const snapshots = observeGraphSnapshotFiles(t, await realpath(join(directory, 'results')), journal);
-    const starts: string[] = [];
-    const observe: NonNullable<Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['observe']> =
-      (operation, detail) => {
-        if (operation === 'physical_start_reserved') starts.push(detail.ref.runDefinitionCid);
-      };
-    let client: Client | undefined;
-    let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
-    let server: Server | undefined;
+  return tls;
+}
+
+async function withAdoptedGraphStore(t: TestContext, mode: 'local' | 'remote', name: string,
+  tls: Awaited<ReturnType<typeof useGraphFixtureTls>>, use: (client: Client, observation: {
+    starts: readonly string[];
+    snapshots: ReturnType<typeof observeGraphSnapshotFiles>;
+  }) => Promise<void>) {
+  const {connect: connectNode} = await import('@actql/node');
+  const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
+  const directory = fileURLToPath(new URL(name, import.meta.url));
+  const journal = join(directory, 'state', 'client.sqlite3');
+  const snapshots = observeGraphSnapshotFiles(t, await realpath(join(directory, 'results')), journal);
+  const starts: string[] = [];
+  const observe: NonNullable<Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['observe']> =
+    (operation, detail) => {
+      if (operation === 'physical_start_reserved') starts.push(detail.ref.runDefinitionCid);
+    };
+  let client: Client | undefined;
+  let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
+  let server: Server | undefined;
+  try {
+    if (mode === 'local') {
+      client = await connectNode({mode, owner: 'local', installation: {directory, authorization: {observe}}});
+    } else {
+      const account = await readFile(join(directory, 'source', 'account.json'));
+      host = await openInstalledRemoteHttpHost({directory, authorization: {
+        principal: 'operator', connection: 'cli', realization: 'source-free-values',
+        currentAccount: subject => subject === 'operator' ? account : undefined, observe,
+      }, authenticate: header => header === 'Bearer fixture-token' ? 'operator' : undefined});
+      const listening = createServer({key: tls![1], cert: tls![2]}, host.handler);
+      server = listening;
+      await new Promise<void>((resolve, reject) => {
+        listening.once('error', reject);
+        listening.listen(0, '127.0.0.1', resolve);
+      });
+      client = await connect({mode, endpoint: `https://127.0.0.1:${(listening.address() as AddressInfo).port}/`,
+        token: 'fixture-token'});
+    }
+    await use(client, {starts, snapshots});
+    const database = new DatabaseSync(journal, {readOnly: true});
     try {
-      if (mode === 'local') {
-        client = await connectNode({mode, owner: 'local', installation: {directory, authorization: {observe}}});
-      } else {
-        const account = await readFile(join(directory, 'source', 'account.json'));
-        host = await openInstalledRemoteHttpHost({directory, authorization: {
-          principal: 'operator', connection: 'cli', realization: 'source-free-values',
-          currentAccount: subject => subject === 'operator' ? account : undefined, observe,
-        }, authenticate: header => header === 'Bearer fixture-token' ? 'operator' : undefined});
-        const listening = createServer({key: tls![1], cert: tls![2]}, host.handler);
-        server = listening;
-        await new Promise<void>((resolve, reject) => {
-          listening.once('error', reject);
-          listening.listen(0, '127.0.0.1', resolve);
-        });
-        client = await connect({mode, endpoint: `https://127.0.0.1:${(listening.address() as AddressInfo).port}/`,
-          token: 'fixture-token'});
+      const pending = database.prepare(`SELECT 1 FROM actql_records
+        WHERE namespace = 'publication_result_staging' LIMIT 1`).get();
+      assert.equal(pending, undefined, 'reclaimed snapshots leave no Store staging reservation');
+    } finally { database.close(); }
+  } finally {
+    try {
+      await client?.close();
+    } finally {
+      try {
+        if (server?.listening) {
+          server.closeAllConnections();
+          await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()));
+        }
+      } finally {
+        try { if (host !== undefined) assert.deepEqual(await host.close(), {pending: false}); }
+        finally { snapshots.close(); }
       }
+    }
+  }
+}
+
+async function checkAdoptedGraphTraversals(t: TestContext, profile: string, mode: 'local' | 'remote') {
+  const tls = await useGraphFixtureTls(t, mode);
+  for (const [index, scenario] of traversalCases(profile)) {
+    await withAdoptedGraphStore(t, mode, graphTraversalStateName(mode, index), tls, async (client, {starts, snapshots}) => {
       let establishedSnapshots: ReturnType<typeof snapshots> | undefined;
       let originalRef: string | undefined;
       await checkGraphTraversal(client, mode, index, scenario, async (run, rows) => {
         originalRef = run.ref.runDefinitionCid;
         establishedSnapshots = snapshots();
         const relation = canonicalText(rows);
-        for (const [task, body, rowCount] of [[2, traversalSnapshot, undefined],
-          [scenario.relation_start ? 4 : 3, relation, rows.length]] as const) {
-          const bytes = Buffer.byteLength(body);
-          assert.deepEqual(establishedSnapshots.filter(item => item.original?.task === task)
-            .map(({path: _, ...item}) => item), [{original: {run: originalRef, task},
-              cid: 'sha256:' + createHash('sha256').update(body).digest('hex'),
-              bytes, verifiedReadBytes: bytes, reclaimed: true, rowCount}], scenario.name);
-        }
+        assertFixedGraphSnapshot(establishedSnapshots, run, 2, traversalSnapshot, undefined, scenario.name);
+        assertFixedGraphSnapshot(establishedSnapshots, run, scenario.relation_start ? 4 : 3, relation, rows.length, scenario.name);
         assert.equal(establishedSnapshots.length, 2);
       });
       assert.ok(originalRef);
       assert.deepEqual(starts, [originalRef], 'reattachment uses the original published result');
       assert.deepEqual(snapshots(), establishedSnapshots);
-      const database = new DatabaseSync(journal, {readOnly: true});
-      try {
-        const pending = database.prepare(`SELECT 1 FROM actql_records
-          WHERE namespace = 'publication_result_staging' LIMIT 1`).get();
-        assert.equal(pending, undefined, 'reclaimed snapshots leave no Store staging reservation');
-      } finally { database.close(); }
-    } finally {
-      try {
-        await client?.close();
-      } finally {
-        try {
-          if (server?.listening) {
-            server.closeAllConnections();
-            await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()));
-          }
-        } finally {
-          try { if (host !== undefined) assert.deepEqual(await host.close(), {pending: false}); }
-          finally { snapshots.close(); }
-        }
-      }
-    }
+    });
   }
+}
+
+function assertFixedGraphSnapshot(observed: ReturnType<ReturnType<typeof observeGraphSnapshotFiles>>, run: Run,
+  task: number, body: string, rowCount?: number, label?: string) {
+  const bytes = Buffer.byteLength(body);
+  const original = {run: run.ref.runDefinitionCid, task};
+  assert.deepEqual(observed.filter(item => item.original?.run === original.run && item.original.task === task)
+    .map(({path: _, ...item}) => item), [{original,
+      cid: 'sha256:' + createHash('sha256').update(body).digest('hex'),
+      bytes, verifiedReadBytes: bytes, reclaimed: true, rowCount}], label);
+}
+
+async function checkAdoptedKeyedGraph(t: TestContext, mode: 'local' | 'remote') {
+  const tls = await useGraphFixtureTls(t, mode);
+  await withAdoptedGraphStore(t, mode, graphKeyedStateName(mode), tls, async (client, {starts, snapshots}) => {
+    const evidence: string[] = [];
+    await checkKeyedGraph(client, mode, t, {starts, snapshotCount: () => snapshots().length}, async run => {
+      const carriers = snapshots().filter(item => item.original?.run === run.ref.runDefinitionCid && item.rowCount === undefined);
+      assert.equal(carriers.length, 1);
+      assertFixedGraphSnapshot(carriers, run, 2, expectedSnapshot);
+      evidence.push(run.ref.runDefinitionCid);
+    });
+    assert.deepEqual(starts, evidence, 'each Graph is executed once and attach uses the published original');
+  });
+}
+
+async function checkKeyedGraph(client: Client, mode: 'local' | 'remote', t: TestContext,
+  observation: {starts: readonly string[]; snapshotCount(): number}, assertSnapshot: (run: Run) => Promise<void>) {
+  // Both public transports must refuse before durable Run acceptance,
+  // acquisition I/O or dispatch. A checker-only verdict is not enough.
+  for (const entry of unsupported) for (const externalInput of [false,true] as const) {
+    const requestId = `unsupported-${entry.operation}-${mode}-${externalInput}`;
+    const submissionRef = client.newSubmission({nonce: requestId});
+    const rejected = structuredClone(fixture);
+    rejected.id = requestId;
+    // An unavailable external binding must not turn an unsupported
+    // consumer into a Source acquisition or obscure the typed refusal.
+    if (externalInput) rejected.stages[0].inputs = {
+      unopened:{connector:'unavailable/graph-source',resource:'never-read'},
+    };
+    rejected.stages[0].steps[3] = {
+      from:'g', [entry.operation]:true, as:'matched',
+    };
+    const before = observation.starts.length;
+    await assertRejectedSubmission(client, canonicalText(rejected), submissionRef, 'ClientProgramImplementationLimit');
+    assert.deepEqual(observation.starts.slice(before), [],
+      `${entry.operation} reached Run admission, acquisition or dispatch`);
+    assert.equal(observation.snapshotCount(), 0);
+  }
+  t.diagnostic(`${unsupported.length} inventory-classified unsupported consumers refused with and without external input; no Run or physical work`);
+  const run = await client.startSource(canonicalText(fixture), {format:'json',submissionRef:client.newSubmission({nonce:`property-match-${mode}`})});
+  const state = await run.wait();
+  assert.equal(state.status,'succeeded',JSON.stringify(state));
+  const result = run.result('answer');
+  const description = await result.describe();
+  assert.deepEqual(description.columns,[{name:'key',contract:{type:'number',nullable:false}}]);
+  assert.deepEqual(await result.all(),[{key:10},{key:11}]);
+  await assertSnapshot(run);
+  assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),[{key:10},{key:11}]);
+
+  const trail = structuredClone(fixture);
+  trail.id = 'graph-trail';
+  trail.stages[0].steps.splice(3,1,
+    {from:'g',match_nodes:{definition:'N',label:'Node',bindings:{identity:'element'},where:'true',fields:['element']},as:'seeds'},
+    {from:'g',traverse:{start:{from:'seeds',id:'element'},direction:'out',min_hops:2,max_hops:2,path_mode:'trail',emit:'paths'},as:'paths'});
+  trail.stages[0].results.out = {from:'paths',fields:['start_id','end_id','hop_count','node_ids','edge_ids']};
+  const paths = await client.startSource(canonicalText(trail), {format:'json',submissionRef:client.newSubmission({nonce:`property-trail-${mode}`})});
+  const pathsState = await paths.wait();
+  assert.equal(pathsState.status,'succeeded',JSON.stringify(pathsState));
+  const rows = await paths.result('answer').all();
+  // Independent TRAIL oracle: two different self-loop keys can each be used
+  // once; the two ordered two-hop permutations survive. No order is invented.
+  const expected = [[10,11],[11,10]].map(keys => ({start_id:identity('N',1),end_id:identity('N',1),
+    hop_count:2,node_ids:[identity('N',1),identity('N',1),identity('N',1)],edge_ids:keys.map(key=>identity('E',key))}));
+  assert.deepEqual(rows.map(canonicalText).sort(),graphIdentityRowWire(expected).map(canonicalText).sort());
+  await assertSnapshot(paths);
 }
 
 // The shared registration retains scientific names and drives packed selection.
 for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (typeof graphPublicHostCases[number] & {mode: 'local'|'remote';partition?: string})[]) {
   test(name, {timeout:60_000}, async t => {
+    if (packed && profile === 'graph') {
+      await checkAdoptedKeyedGraph(t, mode);
+      return;
+    }
     if (packed && (profile === 'graph-traversal-modes' || profile === 'graph-traversal-selectors')) {
       await checkAdoptedGraphTraversals(t, profile, mode);
       return;
@@ -1428,54 +1517,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       return;
     }
     if (profile === 'graph') {
-      // Both public transports must refuse before durable Run acceptance,
-      // acquisition I/O or dispatch. A checker-only verdict is not enough.
-      for (const entry of unsupported) for (const externalInput of [false,true] as const) {
-        const requestId = `unsupported-${entry.operation}-${mode}-${externalInput}`;
-        const submissionRef = client.newSubmission({nonce: requestId});
-        const rejected = structuredClone(fixture);
-        rejected.id = requestId;
-        // An unavailable external binding must not turn an unsupported
-        // consumer into a Source acquisition or obscure the typed refusal.
-        if (externalInput) rejected.stages[0].inputs = {
-          unopened:{connector:'unavailable/graph-source',resource:'never-read'},
-        };
-        rejected.stages[0].steps[3] = {
-          from:'g', [entry.operation]:true, as:'matched',
-        };
-        const before = physicalSteps.length;
-        await assertRejectedSubmission(client, canonicalText(rejected), submissionRef, 'ClientProgramImplementationLimit');
-        assert.deepEqual(physicalSteps.slice(before), [],
-          `${entry.operation} reached Run admission, acquisition or dispatch`);
-        assert.equal(snapshots.size, 0);
-      }
-      t.diagnostic(`${unsupported.length} inventory-classified unsupported consumers refused with and without external input; no Run or physical work`);
-      const run = await client.startSource(canonicalText(fixture), {format:'json',submissionRef:client.newSubmission({nonce:`property-match-${mode}`})});
-      const state = await run.wait();
-      assert.equal(state.status,'succeeded',JSON.stringify(state));
-      const result = run.result('answer');
-      const description = await result.describe();
-      assert.deepEqual(description.columns,[{name:'key',contract:{type:'number',nullable:false}}]);
-      assert.deepEqual(await result.all(),[{key:10},{key:11}]);
-      await assertSnapshot(run);
-      assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),[{key:10},{key:11}]);
-
-      const trail = structuredClone(fixture);
-      trail.id = 'graph-trail';
-      trail.stages[0].steps.splice(3,1,
-        {from:'g',match_nodes:{definition:'N',label:'Node',bindings:{identity:'element'},where:'true',fields:['element']},as:'seeds'},
-        {from:'g',traverse:{start:{from:'seeds',id:'element'},direction:'out',min_hops:2,max_hops:2,path_mode:'trail',emit:'paths'},as:'paths'});
-      trail.stages[0].results.out = {from:'paths',fields:['start_id','end_id','hop_count','node_ids','edge_ids']};
-      const paths = await client.startSource(canonicalText(trail), {format:'json',submissionRef:client.newSubmission({nonce:`property-trail-${mode}`})});
-      const pathsState = await paths.wait();
-      assert.equal(pathsState.status,'succeeded',JSON.stringify(pathsState));
-      const rows = await paths.result('answer').all();
-      // Independent TRAIL oracle: two different self-loop keys can each be used
-      // once; the two ordered two-hop permutations survive. No order is invented.
-      const expected = [[10,11],[11,10]].map(keys => ({start_id:identity('N',1),end_id:identity('N',1),
-        hop_count:2,node_ids:[identity('N',1),identity('N',1),identity('N',1)],edge_ids:keys.map(key=>identity('E',key))}));
-      assert.deepEqual(rows.map(canonicalText).sort(),graphIdentityRowWire(expected).map(canonicalText).sort());
-      await assertSnapshot(paths);
+      await checkKeyedGraph(client, mode, t, {starts: physicalSteps, snapshotCount: () => snapshots.size}, assertSnapshot);
       return;
     }
     if (profile === 'graph-projections') {

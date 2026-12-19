@@ -14,7 +14,7 @@ import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed
 import {exercisePackedInferSource} from './packed-infer-source-acceptance.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 import {graphPublicHostCases, graphPublicHostPattern} from './fixtures/graph-host-cases.mjs';
-import {adoptNativeGraphResultFixture, adoptNativeGraphTraversalFixtures} from './fixtures/native-graph-source-host.mjs';
+import {adoptNativeGraphResultFixture, adoptNativePackedGraphFixtures} from './fixtures/native-graph-source-host.mjs';
 import {validatePackedPublicQueryArguments} from './packed-public-query-options.mjs';
 import {selectAcceptanceTimeout} from './fixtures/packed-query-transport-owner.mjs';
 import {registeredPublicQueryInventory} from './public-query-inventory.mjs';
@@ -1224,7 +1224,7 @@ await mkdir(join(root, 'tls'));
 await writeFile(join(root, 'tls/site.key'), await readFile(join(root, 'remote.key')));
 await writeFile(join(root, 'tls/site.crt'), await readFile(join(root, 'remote.crt')));
 await writeFile(join(root, 'tls/ca.crt'), await readFile(join(root, 'remote.crt')));
-await adoptNativeGraphTraversalFixtures(root);
+await adoptNativePackedGraphFixtures(root);
 // Each independent family retains its original 60s case / 180s process bound.
 // The shared registration selects every Local and HTTPS family exactly once.
 for (const {name} of graphPublicHostCases) {

@@ -80,10 +80,10 @@ await copyFile(join(repository,'scripts/fixtures/graph-profile-classification.js
 await mkdir(join(root,'tls'));
 await certificates(join(root,'tls'));
 if (selectedProfiles === 0) {
-  const {adoptNativeGraphResultFixture, adoptNativeGraphTraversalFixtures} =
+  const {adoptNativeGraphResultFixture, adoptNativePackedGraphFixtures} =
     await import('./fixtures/native-graph-source-host.mjs');
   await adoptNativeGraphResultFixture(root, join(root, 'endpoint-match'), 'main');
-  await adoptNativeGraphTraversalFixtures(root);
+  await adoptNativePackedGraphFixtures(root);
 }
 if (remainingFailuresOnly) {
   const {openNativeGraphSourceHost} = await import('./fixtures/native-graph-source-host.mjs');
