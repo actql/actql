@@ -637,6 +637,12 @@ try {
         return response;
       };
       try {
+        const report = await client.check('SELECT 42 AS answer', {
+          kind: 'text', format: 'sql', scope: 'bound_input',
+        });
+        assert.equal(report.outcome, 'completed');
+        assert.equal(report.report?.verdict, 'verified');
+        assert.deepEqual(report.report?.runnable, {verdict: 'yes', reasons: []});
         await assert.rejects(start());
         assert.deepEqual(refused, {status: 403, body: {code: 'ACTQL_E_ACCOUNT_NO_MATCH'}});
         assert.deepEqual(starts, []);

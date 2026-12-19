@@ -29,11 +29,19 @@ priv struct InstalledLocalCheckInput {
 
 ///|
 priv struct InstalledLocalCheckWork {
-  connection : @host.ClientLocalConnectionLease
+  connection : @host.ClientLocalConnectionLease?
   file : @installed_host.NativeLocalFileRun
   scope : @installed_arena.InstalledLocalRequestScope[InstalledLocalCheckInput]
   mut parent : @client.ClientRequestPreparation[InstalledLocalCheckInput]?
   mut entered : Bool
+}
+
+///|
+fn InstalledLocalRuntime::return_static_check(
+  self : Self,
+  check : InstalledLocalCheckWork,
+) -> Result[Unit, String] {
+  check.close().map(_ => self.static_check = None)
 }
 
 ///|
@@ -297,10 +305,56 @@ pub fn client_installed_local_check(
   lease : InstalledLocalSdkLease,
   request : InstalledLocalCheckRequest,
 ) -> Result[String, String] {
-  let original = lease.original
-  guard lease.connection.is_open() &&
-    original.journal is Some(journal) &&
-    original.runtime is Some(runtime) else {
+  guard lease.connection.is_open() else { return Err("ClientConnectionDenied") }
+  lease.original.check_installed_request(
+    request,
+    connection=Some(lease.connection),
+  )
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsCheck")
+pub fn client_installed_configured_https_check(
+  original : InstalledLocalRuntime,
+  principal : String,
+  account : () -> Bytes?,
+  request : InstalledLocalCheckRequest,
+  site : NodeConfiguredHttpsSite,
+) -> Result[String, String] {
+  guard original.configured_https_scope is Some(_) else {
+    return Err("ClientConnectionDenied")
+  }
+  original.check_installed_request(
+    request,
+    https=Some((principal, account())),
+    describe_site=site.physical_ports().map(ports => ports.describe),
+  )
+}
+
+///|
+#export_name("clientInstalledCheckUnavailable")
+pub fn client_installed_check_unavailable(
+  original : InstalledLocalRuntime,
+) -> Result[String, String] {
+  original.crypto
+  .random_bytes(16)
+  .map(correlation => {
+    @local.client_program_check_unavailable(
+      "corr:" + @sha.hex_bytes(correlation),
+    )
+  })
+  .map_err(_ => "ClientHostFailure")
+}
+
+///|
+fn InstalledLocalRuntime::check_installed_request(
+  original : Self,
+  request : InstalledLocalCheckRequest,
+  connection~ : @host.ClientLocalConnectionLease? = None,
+  https~ : (String, Bytes?)? = None,
+  describe_site~ : ((String) -> @installed_host.NativeLocalSiteProfile?)? = None,
+) -> Result[String, String] {
+  guard original.journal is Some(journal) && original.runtime is Some(runtime) else {
     return Err("ClientConnectionDenied")
   }
   guard original.static_check is None && original.submission is None else {
@@ -310,6 +364,17 @@ pub fn client_installed_local_check(
     return Err("InvalidCheckRequest")
   }
   let result = journal.with_original_read(_ => {
+    let https_subject = if https is Some((principal, account)) {
+      guard journal.configured_https_check_subject_in_original_read(
+          principal, account,
+        )
+        is Ok(selected) else {
+        return client_installed_check_unavailable(original)
+      }
+      Some(selected)
+    } else {
+      None
+    }
     guard journal.bind_adopted_sdk_run_policy_in_original_read() is Ok(policy) &&
       journal.bind_adopted_sdk_runtime_in_original_read(
         runtime,
@@ -319,10 +384,23 @@ pub fn client_installed_local_check(
       is Ok(_) else {
       return Err("ClientConnectionDenied")
     }
-    let (principal, connection) = policy.subjects()
-    guard journal.authority_scope_cid_in_original_read(principal, connection)
-      is Ok(scope) else {
-      return Err("ClientConnectionDenied")
+    let (principal, subject_connection) = policy.subjects()
+    let (scope, https_visibility) = match https_subject {
+      Some((caller, caller_connection, scope, visible)) => {
+        guard caller == principal && caller_connection == subject_connection else {
+          return client_installed_check_unavailable(original)
+        }
+        (scope, Some(visible))
+      }
+      None => {
+        guard journal.authority_scope_cid_in_original_read(
+            principal, subject_connection,
+          )
+          is Ok(scope) else {
+          return Err("ClientConnectionDenied")
+        }
+        (scope, None)
+      }
     }
     guard runtime.installed_assets() is Ok((assets, _)) &&
       journal.adopted_sdk_request_environment_in_original_read(policy, assets)
@@ -338,6 +416,8 @@ pub fn client_installed_local_check(
         principal,
         context.environment,
         checking=true,
+        https_visibility~,
+        describe_site~,
       )
       is Ok((environment, publication, publication_wire)) &&
       original.read.prepare_local_request_scope(input) is Some(scope_owner) &&
@@ -345,7 +425,7 @@ pub fn client_installed_local_check(
       return Err("ClientHostFailure")
     }
     let check : InstalledLocalCheckWork = {
-      connection: lease.connection,
+      connection,
       file,
       scope: scope_owner,
       parent: None,
@@ -356,16 +436,15 @@ pub fn client_installed_local_check(
     let report = check.run(
       original, input, scope, environment, publication, publication_wire,
     )
-    let cleanup = check.close()
-    if cleanup is Ok(_) {
-      original.static_check = None
-    }
+    let cleanup = original.return_static_check(check)
     let returned = journal.resume_original_read_after_preparation()
     guard cleanup is Ok(_) && returned is Ok(_) else {
       return Err("ClientDispatchCleanupPending")
     }
-    guard lease.connection.is_open() &&
-      journal.authority_scope_cid_in_original_read(principal, connection)
+    guard connection.map(lease => lease.is_open()).unwrap_or(true) &&
+      journal.authority_scope_cid_in_original_read(
+        principal, subject_connection,
+      )
       is Ok(current) &&
       current == scope else {
       return Err("ClientConnectionDenied")

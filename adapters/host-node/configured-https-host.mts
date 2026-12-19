@@ -46,6 +46,9 @@ export type ConfiguredHttpsAbi = Readonly<{
     }>>, construct: (value: ConfiguredHttpsSiteMaterial, runtimeIdentity: string) => Promise<boolean>): Promise<Reply<boolean>>;
   clientInstalledConfiguredHttpsConnect(original: unknown, principal: string, account: CurrentAccount,
     workspace: string, now: number): Reply<string>;
+  clientInstalledConfiguredHttpsCheck(original: unknown, principal: string, account: CurrentAccount,
+    request: unknown, site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined): Reply<string>;
+  clientInstalledCheckUnavailable(original: unknown): Reply<string>;
   clientInstalledConfiguredHttpsSubmit(original: unknown, principal: string, realization: string,
     account: CurrentAccount, wire: string, now: number, read: Read, compute: Compute,
     yieldTurn: () => Promise<boolean>,
@@ -226,6 +229,10 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         request[configuredRequestBody]);
       return JSON.parse(operationReply(result));
     }
+    const check = Object.assign(({principalId, signal, ...request}: Request) => {
+      return JSON.parse(reply(abi.clientInstalledConfiguredHttpsCheck(original, principalId,
+        observedAccount(principalId), request, hasSite ? site.request(signal) : undefined), 'ClientHostFailure'));
+    }, {unavailable: () => JSON.parse(reply(abi.clientInstalledCheckUnavailable(original), 'ClientHostFailure'))});
     const handler = createClientHttpHandler({...ingress,
       prepareRequest: configuredRequestPreparation(abi, original),
       negotiate({principalId, connection}) {
@@ -233,6 +240,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
           observedAccount(principalId), connection.workspaceId ?? '', now()),
         'ClientConnectionDenied'));
       },
+      check,
       submitIntent,
       submitNamedIntent: submitIntent,
       lookupSubmission(request) {

@@ -931,11 +931,11 @@ pub fn client_close_installed_local_sdk(
     let original = lease.original
     lease.connection.seal()
     if original.static_check is Some(check) &&
-      physical_equal(check.connection, lease.connection) {
-      if check.close() is Err(_) {
+      check.connection is Some(connection) &&
+      physical_equal(connection, lease.connection) {
+      if original.return_static_check(check) is Err(_) {
         return Err(Adoption(OriginalResourceScopePending))
       }
-      original.static_check = None
     }
     if original.checkpoint_answer is Some(answer) &&
       physical_equal(answer.connection, lease.connection) {

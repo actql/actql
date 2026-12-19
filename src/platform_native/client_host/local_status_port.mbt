@@ -438,6 +438,42 @@ fn NativeLocalJournalCapture::observe_configured_https_subject(
 }
 
 ///|
+/// Static checking borrows only the authenticated subject and Source metadata
+/// visibility. It issues neither a RunRead grant nor a submission epoch.
+pub fn NativeLocalJournalCapture::configured_https_check_subject_in_original_read(
+  self : Self,
+  authenticated_principal : String,
+  current_account_wire : Bytes?,
+) -> Result[
+  (String, String, String, (String, String) -> Bool),
+  NativeLocalRunReadAdmissionIssue,
+] {
+  self
+  .select_configured_https_subject_in_original_read(authenticated_principal)
+  .bind(pair => {
+    let (host, (principal, connection, scope)) = pair
+    let visible = match current_account_wire {
+      Some(wire) =>
+        self
+        .configured_https_account_in_original_read(host, wire)
+        .map(account => {
+          (connection, resource) => {
+            self.evaluate_read_account(account, {
+              principal,
+              connection,
+              resource,
+              operation: "read",
+            })
+            is @authorization.Allow(_)
+          }
+        })
+      None => Ok((_, _) => false)
+    }
+    visible.map(visible => (principal, connection, scope, visible))
+  })
+}
+
+///|
 /// An authenticated HTTPS caller can discover the profile with no current
 /// Account. The subject by itself cannot issue an epoch or authorize a Run.
 pub fn NativeLocalJournalCapture::configured_https_discovery_scope_in_original_read(

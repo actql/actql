@@ -47,6 +47,8 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
   principal : String,
   environment : @checked.CheckEnvironment,
   checking~ : Bool = false,
+  https_visibility~ : ((String, String) -> Bool)? = None,
+  describe_site~ : ((String) -> NativeLocalSiteProfile?)? = None,
 ) -> Result[
   (
     @checked.CheckEnvironment,
@@ -55,16 +57,28 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
   ),
   NativeLocalFilePreparationIssue,
 ] {
-  // Configured HTTPS submission checks the selected Source in its original Run.
-  // Local static checks have no configured HTTPS Account to disclose aliases.
-  if !checking && installation is Some(HttpsSite(source)) {
-    return native_local_https_site_source_publication(environment, source).map(pair => {
-      (environment, pair.0, pair.1)
-    })
+  if installation is Some(HttpsSite(source)) &&
+    (!checking || https_visibility is Some(_)) {
+    return native_local_https_site_source_publication(
+      environment,
+      source,
+      checking=https_visibility.map(allowed => (journal, allowed, describe_site)),
+    ).map(pair => (environment, pair.0, pair.1))
   }
   self
   .prepare_installation(journal, installation, principal, environment)
   .bind(environment => {
+    if https_visibility is Some(allowed) &&
+      self.declared_sources() is Some(sources) {
+      return sources
+        .prepare_source_publication(
+          environment,
+          visible=Some((source, resource) => {
+            allowed(source._retained_connection, resource)
+          }),
+        )
+        .map(pair => (environment, pair.0, pair.1))
+    }
     native_local_request_source_publication(
       environment,
       self.declared_sources(),

@@ -305,14 +305,70 @@ pub fn native_local_file_publication(
 fn native_local_https_site_source_publication(
   environment : @checked.CheckEnvironment,
   source : NativeLocalHttpsSiteSourceOriginal,
+  checking~ : (
+    NativeLocalJournalCapture,
+    (String, String) -> Bool,
+    ((String) -> NativeLocalSiteProfile?)?,
+  )? = None,
 ) -> Result[
   (@source_publication.PreparedPublishedQueryEnvironment, String),
   NativeLocalFilePreparationIssue,
 ] {
+  let aliases = match checking {
+    Some((journal, allowed, Some(describe))) => {
+      let original = native_local_operator_settings_cursor(
+        Some((retained, working) => {
+          journal.fund_saved_result_read_metadata(retained, working)
+        }),
+        source.query_aliases_wire,
+        max_input_bytes=65536,
+      ) catch {
+        _ => return Err(Environment)
+      }
+      guard @decode.array_length(original) is Some(count) else {
+        return Err(Environment)
+      }
+      let units = source.query_aliases_wire.length().to_int64()
+      // The projection copies selected spans out of the admitted UTF-8 wire.
+      guard journal.fund_saved_result_read_metadata(2L * units, 3L * units) else {
+        return Err(Environment)
+      }
+      let wire = @utf8.encode(source.query_aliases_wire)
+      let output = StringBuilder()
+      output.write_char('[')
+      let mut separated = false
+      for index in 0..<count {
+        guard @decode.element_at(original, index) is Some(entry) &&
+          @decode.lookup_original_field(entry, "sourceRef") is Some(field) &&
+          @decode.text(field) is Ok(reference) else {
+          return Err(Environment)
+        }
+        guard describe(reference) is Some(profile) &&
+          @rows.row_declaration_view(profile.declaration, reference)
+          is Some(view) &&
+          allowed(profile.connection, view.resource) else {
+          continue
+        }
+        let span = @decode.cursor_span(entry)
+        let item = @utf8.decode(wire[span.start_byte:span.end_byte]) catch {
+          _ => return Err(Environment)
+        }
+        if separated {
+          output.write_char(',')
+        }
+        output.write_string(item)
+        separated = true
+      }
+      output.write_char(']')
+      output.to_string()
+    }
+    Some(_) => "[]"
+    None => source.query_aliases_wire
+  }
   let wire = "{\"environmentCid\":\"" +
     @checked.checking_environment_cid(environment) +
     "\",\"aliases\":" +
-    source.query_aliases_wire +
+    aliases +
     "}"
   @source_publication.prepare_published_query_environment(environment, wire)
   .map(value => (value, wire))

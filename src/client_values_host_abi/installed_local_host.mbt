@@ -316,7 +316,13 @@ async fn InstalledLocalRuntime::close_runtime(
 fn InstalledLocalRuntime::close_runtime_resources(
   original : Self,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
-  if original.static_check is Some(_) || original.checkpoint_answer is Some(_) {
+  if original.static_check is Some(check) {
+    guard check.connection is None &&
+      original.return_static_check(check) is Ok(_) else {
+      return Err(Adoption(OriginalResourceScopePending))
+    }
+  }
+  if original.checkpoint_answer is Some(_) {
     return Err(Adoption(OriginalResourceScopePending))
   }
   if original.submission is Some(submission) {
