@@ -61,8 +61,8 @@ DuckDBPreparedStatement.prototype.stream = function(this: NativeStatement, ...ar
 const {openInstalledRemoteHttpHost} = await import(pathToFileURL(
   requireInstalled.resolve('@actql/local-node/http-host')).href) as
   {openInstalledRemoteHttpHost: typeof OpenInstalledRemote};
-const {openHost, journalPath} = await openNativeGraphSourceHost({
-  sourceOnly, installation, cases,
+const adoptOriginal = (name: string) => openNativeGraphSourceHost({
+  sourceOnly, installation, cases, stateDirectory: join(installation, `sga-native-state-${name}`),
   observeDispatch(operation) {
     if (operation === 'physical_start_reserved') dispatches++;
   },
@@ -71,7 +71,9 @@ const {openHost, journalPath} = await openNativeGraphSourceHost({
   return {openHost: () => openInstalledRemoteHttpHost(options),
     journalPath: join(options.directory, stateDirectory, journalDatabaseFile)};
 });
-let host: Awaited<ReturnType<typeof openHost>> | undefined = await openHost();
+type AdoptedOriginal = Awaited<ReturnType<typeof adoptOriginal>>;
+let original: AdoptedOriginal | undefined;
+let host: Awaited<ReturnType<AdoptedOriginal['openHost']>> | undefined;
 let lostSubmit: {status: number; body: string | undefined} | undefined;
 let loseSubmitReply = false;
 const server = createServer({
@@ -91,17 +93,33 @@ const server = createServer({
 await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
 const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 let client: Client | undefined;
-const reopenHost = async () => {
-  assert(host);
+const closeHost = async () => {
+  if (!host) return;
   server.closeAllConnections();
   await host.close();
   host = undefined;
-  host = await openHost();
+};
+const reopenHost = async () => {
+  assert(original);
+  await closeHost();
+  host = await original.openHost();
+};
+const selectOriginal = async (name: string) => {
+  client?.close();
+  client = undefined;
+  await closeHost();
+  // Earlier Results must not spend the object quota of an independent case.
+  original = await adoptOriginal(name);
+  host = await original.openHost();
+  const connected = await connect({mode: 'remote', endpoint, token: 'fixture-token', durability: 'durable'});
+  client = connected;
+  return connected;
 };
 const observe = () => {
   // The fixed-fork Host owns the product connection. Observe only committed
   // rows from the adopted Journal after each public operation returns.
-  const journal = new DatabaseSync(journalPath, {readOnly: true});
+  assert(original);
+  const journal = new DatabaseSync(original.journalPath, {readOnly: true});
   try {
     journal.exec('BEGIN');
     assert.equal(journal.prepare('PRAGMA application_id').get()?.application_id,
@@ -156,15 +174,16 @@ const run = async (...args: string[]) => {
 });
 };
 try {
+  await selectOriginal('lost-reply');
   const profile = JSON.parse(await run('connect'));
   assert.equal(profile.mode, 'remote');
-  client = await connect({mode: 'remote', endpoint, token: 'fixture-token', durability: 'durable'});
   const retained = graphSourceSuccesses.find(item => item.name === 'data-retained-results');
   assert(retained, 'The original two-Result Values control is required');
   const retainedFile = 'lost-reply.native-source';
   await writeFile(join(installation, retainedFile), retained.text);
   const retainedRequest = `sga-native-lost-reply-${randomUUID()}`;
   const beforeLoss = observe();
+  assert.equal(beforeLoss.acceptedRuns, 0);
   loseSubmitReply = true;
   await assert.rejects(run('aql', '--program-file', retainedFile,
     '--format', retained.format, '--request-id', retainedRequest), /SubmissionUnknown/u);
@@ -197,10 +216,12 @@ try {
   assert.deepEqual(observe(), afterLoss, 'Cold lookup/read must preserve the accepted Run without another start');
   console.log('native lost submit response retains both Named Results across Host reopen');
   for (const {name, text, format, results} of cases) {
+    const active = await selectOriginal(name);
     const sourceFile = `${name}.native-source`;
     await writeFile(join(installation, sourceFile), text);
     const requestId = `sga-native-${name}-${randomUUID()}`;
     const beforeSubmit = observe();
+    assert.equal(beforeSubmit.acceptedRuns, 0, name);
     const accepted = JSON.parse(await run('aql', '--program-file',
       sourceFile, '--format', format, '--request-id', requestId));
     assert.ok(accepted.ref, name);
@@ -218,7 +239,7 @@ try {
       assert.equal(recovered.kind, 'ready', name);
       assert.deepEqual(recovered.admission.ref, accepted.ref, name);
     }
-    const attached = await client.attach(accepted.ref);
+    const attached = await active.attach(accepted.ref);
     for (const [resultName, result] of Object.entries(results as Record<string, ExpectedResult>)) {
       const payload = (await run('read', '--ref-file', refFile,
         '--result-name', resultName,
@@ -244,10 +265,12 @@ try {
   const inputCodes = new Set<string | undefined>(['ClientProgramInvalidInput', 'ClientParametersInvalid',
     'ClientParametersTooLarge', 'ClientProgramUnsupported', 'ClientProgramNeedsInputs', 'ClientProgramRejected']);
   for (const {name, text, format, expectedCode} of graphSourceRefusals) {
+    await selectOriginal(name);
     const sourceFile = `${name}.native-source`;
     await writeFile(join(installation, sourceFile), text);
     const requestId = `sga-native-refuse-${name}-${randomUUID()}`;
     const before = observe();
+    assert.equal(before.acceptedRuns, 0, name);
     await assert.rejects(run('aql', '--program-file', sourceFile, '--format', format,
       '--request-id', requestId), error => {
       const code = /^aql: actql-native-client: (\w+)\s*$/u.exec(String((error as Error).message))?.[1];

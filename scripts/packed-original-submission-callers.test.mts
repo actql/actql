@@ -23,6 +23,7 @@ type SubmissionPorts = {
 };
 type RefusalPorts = {
   refusals: readonly object[];
+  selectOriginal(name: string): Promise<void>;
   writeFile(path: string, body: string): Promise<void>;
   observe(): {providerIo: number; dispatches: number; acceptedRuns: number};
   run(...args: string[]): Promise<string>; console: {log(line: string): unknown};
@@ -95,14 +96,16 @@ test('Native Graph source-only Host retains default policy without reading a pro
   const host = {};
   let adopted = false;
   const actual = await openNativeGraphSourceHost({
-    sourceOnly: true, installation: 'fixture-root', cases: [{results: {answer: {}}}], observeDispatch() {},
+    sourceOnly: true, installation: 'fixture-root', stateDirectory: 'fixture-root/case-original',
+    cases: [{results: {answer: {}}}], observeDispatch() {},
   }, async options => {
-    assert.equal(options.directory, 'fixture-root/sga-native-state');
+    assert.equal(options.directory, 'fixture-root/case-original');
     assert.equal(adopted, true);
     return host;
   }, {
     readProfile: () => assert.fail('Source-only must not read a profile'),
-    async adopt(_, __, capacity) {
+    async adopt(_, directory, capacity) {
+      assert.equal(directory, 'fixture-root/case-original');
       assert.equal(capacity, undefined);
       adopted = true;
     },
@@ -263,11 +266,11 @@ function nativeGraphRefusalCaller(ports: RefusalPorts) {
   assert.equal(declarations.length, 1); assert.equal(loops.length, 1);
   // Exercise the actual refusal loop, including its original lookup/no-I/O
   // checks, with explicit process/file ports and no Native or product import.
-  return new Function('assert', 'graphSourceRefusals', 'writeFile', 'join', 'installation',
+  return new Function('assert', 'graphSourceRefusals', 'selectOriginal', 'writeFile', 'join', 'installation',
     'randomUUID', 'observe', 'run', 'console', 'return (async () => {\n' +
     text.slice(declarations[0].start, declarations[0].end) + '\n' +
     text.slice(loops[0].start, loops[0].end) + '\n})();')(
-    assert, ports.refusals, ports.writeFile, (...parts: string[]) => parts.join('/'), 'fixture-root',
+    assert, ports.refusals, ports.selectOriginal, ports.writeFile, (...parts: string[]) => parts.join('/'), 'fixture-root',
     () => 'original-nonce', ports.observe, ports.run, ports.console);
 }
 
@@ -280,6 +283,10 @@ test('Native Graph refusals preserve exact authored codes and closed fallback', 
     const calls: string[][] = [], writes: {path: string; body: string}[] = [], logs: string[] = [];
     let observations = 0;
     const result = nativeGraphRefusalCaller({refusals: [item],
+      async selectOriginal(name) {
+        assert.equal(name, item.name);
+        assert.equal(calls.length + writes.length + observations, 0);
+      },
       async writeFile(path, body) {writes.push({path, body});},
       observe() {observations++;return {providerIo: 0, dispatches: 0,
         acceptedRuns: changed && observations > 1 ? 1 : 0};},

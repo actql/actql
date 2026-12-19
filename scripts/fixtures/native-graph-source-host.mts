@@ -11,6 +11,7 @@ export type NativeGraphHostOptions = InstalledRemoteHostOptions;
 type SourceHostInput = {
   sourceOnly: boolean;
   installation: string;
+  stateDirectory?: string;
   cases: readonly {results: object}[];
   observeDispatch: NonNullable<NativeGraphHostOptions['authorization']['observe']>;
 };
@@ -53,11 +54,10 @@ async function adoptGraphOperator(installation: string, directory: string,
 }
 
 export async function openNativeGraphSourceHost<Host>({
-  sourceOnly, installation, cases, observeDispatch,
+  sourceOnly, installation, stateDirectory = join(installation, 'sga-native-state'), cases, observeDispatch,
 }: SourceHostInput, openHost: (options: NativeGraphHostOptions) => Promise<Host>, {
   readProfile = readFile, adopt = adoptGraphOperator,
 }: FixtureInputs = {}) {
-  const directory = join(installation, 'sga-native-state');
   let capacity: HostCapacityPolicy | undefined;
   if (!sourceOnly) {
     const profile = JSON.parse(await readProfile(join(installation, 'source-profile.json'), 'utf8'));
@@ -75,8 +75,8 @@ export async function openNativeGraphSourceHost<Host>({
     entries: [grant('publish', ['run'], ['publish', 'submit']),
       grant('read-original', ['run', ...names.map(name => 'result/' + name)], ['read']),
       grant('request-original', [realization], ['write'])]}));
-  await adopt(installation, directory, capacity, names, account);
-  return openHost({directory,
+  await adopt(installation, stateDirectory, capacity, names, account);
+  return openHost({directory: stateDirectory,
     authorization: {principal, connection, realization,
       currentAccount: subject => subject === principal ? account : undefined,
       observe: observeDispatch},
