@@ -157,9 +157,7 @@ fn client_require_node_publication_answer(
 ///|
 pub(all) struct NodeHostPublicationSelection {
   deferred : Bool
-  remote : Bool
   read_only : Bool
-  configured_source_only : Bool
   checkpoint_signer : Bool
 }
 
@@ -199,19 +197,6 @@ extern "js" fn node_active_publication_field(
   active : NodePublicationActivationValue,
   field : String,
 ) -> NodePublicationActivationValue = "(active, field) => active[field]"
-
-///|
-extern "js" fn deny_node_publication_acquisition_inspection() -> NodePublicationActivationValue =
-  #|() => async () => { throw new Error("AcquisitionInspectionDenied"); }
-
-///|
-extern "js" fn node_publication_remote_host(
-  host : NodePublicationActivationValue,
-  active : NodePublicationActivationValue,
-  inspect : NodePublicationActivationValue,
-) -> NodePublicationActivationValue =
-  #|(host, active, inspectAcquisition) =>
-  #|  Object.assign(host, active.lifespan, {hostOperations: active.hostOperations, inspectAcquisition})
 
 ///|
 extern "js" fn node_publication_local_host(
@@ -278,14 +263,6 @@ async fn node_publication_open_host(
 ) -> NodePublicationActivationValue raise NodeEffectRestoreFailure {
   if !selection.deferred {
     let active = await_effect_restore_port(ports.initialize)
-    if selection.remote {
-      let inspect = if selection.configured_source_only {
-        node_active_publication_field(active, "inspectAcquisition")
-      } else {
-        deny_node_publication_acquisition_inspection()
-      }
-      return node_publication_remote_host(host, active, inspect)
-    }
     let answer = if selection.read_only {
       no_node_active_publication()
     } else {

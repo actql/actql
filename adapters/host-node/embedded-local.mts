@@ -34,7 +34,7 @@ import type {HostInstallation} from '../../packages/local-node/index.d.ts';
 import type {ValuesEpochOptions} from './ordinary-host-journal.mjs';
 import type {createClientDispatchSourceAcquisition} from './client-dispatch-source-acquisition.mjs';
 import type {CapturedTaskJournalVisit, prepareOrdinarySourceManagedInstallation} from './ordinary-source-managed.mjs';
-import type {ClientHostOperation, WireClientBodyByOperation, WireConnection, WireResolveItem, WireResolveResult, WireRunRef, WireRunState} from '../../packages/client-wire/index.d.ts';
+import type {WireClientBodyByOperation, WireConnection, WireResolveItem, WireResolveResult, WireRunRef, WireRunState} from '../../packages/client-wire/index.d.ts';
 import {hostResultReadPolicy, hostResultStorePolicy} from './host-result-service-recipe.cjs';
 import {mkdir, readFile} from 'node:fs/promises';
 import {userInfo} from 'node:os';
@@ -487,21 +487,12 @@ type EmbeddedComputeRun = (EffectPlanRun | LocalPlanRun) & ComputeRunRetention;
 type LiveComputeRun = EmbeddedComputeRun | EffectCaptureFrame;
 type HttpOperations = Parameters<typeof createClientHttpHandler>[0];
 type HttpTransportOptions = Pick<HttpOperations, 'authenticate' | 'loopbackHttp' | 'maxRequestBytes'>;
-type HttpHost = Readonly<{
-  hostOperations: Omit<HttpOperations, keyof HttpTransportOptions | 'prepareRequest'>;
-  assertRequestCurrent?: (operation: ClientHostOperation) => void;
-  observation?: ReturnType<typeof installHostObservation>;
-  inspectAcquisition: unknown; diagnostic: DiagnosticDelivery;
-}>;
 type HostOperationTableRuntime = Readonly<{
-  clientNodeHostOperationTables<Connection extends object, Local extends object, Result extends object,
+  clientNodeHostIngress<Connection extends object, Local extends object, Result extends object,
     Operations extends object>(connections: Connection, local: Local, results: Result, operations: Operations):
-      Readonly<{host_operations: Connection & Operations; ingress: Local & Connection & Operations & Result}>;
+      Local & Connection & Operations & Result;
   clientNodeHostRecoveryConnection(mode: 'local' | 'remote', workspace: unknown):
     Extract<WireConnection, {mode: 'local' | 'remote'}>;
-}>;
-type ActivatedEmbeddedHost = HttpHost & Parameters<typeof installedHostShutdown>[0] & Readonly<{
-  answerCheckpoint?: LocalCheckpointAnswer;
 }>;
 type InstalledLocalHost = Parameters<typeof installedHostShutdown>[0] & Readonly<{port: BootstrapPort}>;
 type HostEntry = 'connect' | 'open';
@@ -889,9 +880,6 @@ type BootstrapPort = ReturnType<typeof createNodeInProcessClientHost> &
   Readonly<{answerCheckpoint?: LocalCheckpointAnswer}>;
 type InProcessInstall = Parameters<typeof createNodeInProcessClientHost>[0];
 type RestoreInferArguments = Parameters<ReturnType<typeof runtimeCore>['publicationControl']['admitStoredClientInferRunOriginal']>;
-type AcquisitionInspection = Readonly<{state: 'not_started'} |
-  {state: 'completed_retained'; ref: WireRunRef; resultNames: readonly string[]} |
-  {state: 'started_unknown'; ref: WireRunRef}>;
 type EmbeddedPreparationRecord = {
   runtime?: PreparationRuntime; installation?: EmbeddedInstallation;
   input?: unknown; openOptions?: unknown; connectOptions?: unknown;
@@ -984,7 +972,7 @@ import {bindNodeModelCapturedInput, bindNodeModelContinuationCalls, bindNodeMode
   bindNodeSourceCaptureFiles, nodeEffectCaptureModelJournalOriginal, nodeResumedModelJournalOriginal, readNodeModelCapturedInput, readNodeModelScopes,
   retireNodeModelSourceCaptureFiles, type NodeModelJournalOriginal} from './model-entry-journal.mjs';
 import {openSourceCaptureFiles} from './local-continuation-evidence.mjs';
-import {checkNodeSavedModelSourceAcquisition, inspectNodeSourcePhysicalStart, installNodeValuesPublicationBinding} from './client-values-first-write.mjs';
+import {checkNodeSavedModelSourceAcquisition, installNodeValuesPublicationBinding} from './client-values-first-write.mjs';
 import {bindNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
 import {MAX_MODEL_INPUT_BYTES} from './installed-model-input-custody.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
@@ -1026,7 +1014,8 @@ import {installedSourceIdentity, installedSourcePaths, loadInstalledSources,
 import {installedEffectCapturePorts, type SourceEffectInstallation, type SourceEffectRuntime} from './installed-source-inventory.mjs';
 import {createDiagnosticObserver} from
   '../host-common/diagnostic-observer.mjs';
-import {createClientHttpHandler, EffectResumeAuthorizationDenied} from './client-http.mjs';
+import {EffectResumeAuthorizationDenied} from './client-http.mjs';
+import type {createClientHttpHandler} from './client-http.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {installHostObservation,
   captureManagedRunObservation, projectEffectPreflightFailure} from '../host-common/observation.mjs';
@@ -2229,7 +2218,7 @@ function bindInstalledLocalPort(sourcePreparation: ReturnType<EmbeddedHostPrepar
 function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation,
     preparation: EmbeddedHostPreparation): Promise<InstalledLocalHost>;
 async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation | undefined,
-    preparation: EmbeddedHostPreparation): Promise<InstalledLocalHost | ActivatedEmbeddedHost> {
+    preparation: EmbeddedHostPreparation): Promise<InstalledLocalHost> {
   if (preparation === undefined || typeof preparation.fundedPreparation !== 'function' ||
       typeof preparation.requestPreparation !== 'function') {
     throw new TypeError('InstalledRequestPreparationUnavailable');
@@ -4140,7 +4129,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       (cause: unknown) => diagnostic('effect_capture_retirement_failed', {cause}));
     const publicationActivationRuntime = moon as unknown as Readonly<{
       clientOpenNodeHostPublication(host: object, selection: Readonly<{
-        deferred: boolean; remote: boolean; read_only: boolean; configured_source_only: boolean; checkpoint_signer: boolean;
+        deferred: boolean; read_only: boolean; checkpoint_signer: boolean;
       }>, metadata: () => object, ports: Readonly<{
         initialize(): Promise<object>; current(): void; probe_retirement(): boolean;
         bind_eager_local(ingress: Parameters<typeof createNodeInProcessClientHost>[0],
@@ -4149,7 +4138,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           read: NonNullable<Parameters<typeof createNodeInProcessClientHost>[2]>,
           answer: LocalCheckpointAnswer | undefined): BootstrapPort;
         stop_model(): void;
-      }>): Promise<InstalledLocalHost | ActivatedEmbeddedHost>;
+      }>): Promise<InstalledLocalHost>;
       clientStartNodePublicationActivationRecovery(retainedCheckpoints: boolean, readOnly: boolean, ports: Readonly<{
         start_retirement(): Promise<unknown>; recover_approved(): void; recover_models(): void;
         start_clock(): void;
@@ -5946,8 +5935,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         finish_input(input: RequestInputRetention): void; retain_failure(input: RequestInputRetention, cause: unknown): unknown;
         resume_live(): PromiseLike<Value>;
       }>): Promise<Value>;
-      clientInspectNodeQueryAcquisition<Found>(lookup: () => Promise<Found>, physicalStart: (ref: WireRunRef) => boolean,
-        observe: (ref: WireRunRef) => Promise<WireRunState>): Promise<AcquisitionInspection>;
       clientOwnNodeQueryMetadata(): object;
       clientAuthorizeNodeQueryRead(connected: () => boolean, allowed: () => Promise<boolean>, current: () => boolean): Promise<boolean>;
       clientAuthorizeNodeQueryHistory(connected: () => boolean, allowed: () => boolean): boolean;
@@ -6201,25 +6188,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       completeResume: moon.clientNodeProjectDebugResumeReply,
       resumeOriginal: resumeCombinedDebug,
     }) : undefined;
-    async function inspectAcquisition(input: HostConnectionInput & Readonly<{requestId: string}>): Promise<AcquisitionInspection> {
-      if (sourceProfile === undefined || !hostConnection(input)) throw clientOperationError('AcquisitionInspectionDenied');
-      const request = input as HostRequest<'lookup-request'>;
-      return withSubmissionWork(request, owned => queryRuntime.clientInspectNodeQueryAcquisition(
-        async () => submission.lookupRequest(owned), ref => {
-          const {fund} = requireSubmissionWork(owned);
-          const checkCurrent = () => {
-            current();
-            local.publisher.authorityInScope();
-            return hostConnection({...owned, ref});
-          };
-          return local.journal.scopedFacts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
-            if (policy === undefined) throw clientOperationError('AcquisitionInspectionDenied');
-            const {original: saved} = readSaved(ref, rows, checkCurrent, fund, policy);
-            return inspectNodeSourcePhysicalStart(moon, saved, rows, words => fund.body(journalNonnegativeI64(words)),
-              fund.nested, checkCurrent);
-          }));
-        }, ref => observeRun({...owned, ref})));
-    }
     const combinedRunSample = installClientRunSample({
       control, readWorkspace: workspace,
       authorize(request) {
@@ -8709,8 +8677,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         payloadLimits,
       }),
       observe: diagnostic,
-    } satisfies Omit<HttpHost['hostOperations'], keyof typeof connectionPorts>;
-    const {host_operations: hostOperations, ingress} = operationTableRuntime.clientNodeHostOperationTables(
+    } satisfies Omit<HttpOperations, keyof HttpTransportOptions | 'prepareRequest' | keyof typeof connectionPorts>;
+    const ingress = operationTableRuntime.clientNodeHostIngress(
       connectionPorts, localConnectionPorts, resultObservation, bindings);
     const lifespan = clockRuntime.clientNodeHostPublicationLifespan(checkpointClock, sourceCaptureRetirements, {
       diagnostic, observation,
@@ -8737,11 +8705,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         recover_models: recoverDirectModels,
         start_clock: () => clockRuntime.clientStartNodeCheckpointClock(checkpointClock),
       });
-    return {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition, ingress};
+    return {lifespan, answerScopedCheckpoint, ingress};
     }
     return await publicationActivationRuntime.clientOpenNodeHostPublication(host, {
-      deferred: deferPublication, remote: false, read_only: retainedHttpsReadOnly,
-      configured_source_only: configuredSourceOnly, checkpoint_signer: checkpointSigning !== undefined,
+      deferred: deferPublication, read_only: retainedHttpsReadOnly,
+      checkpoint_signer: checkpointSigning !== undefined,
     }, () => ({sourceProfile, installedEffect, observation,
       initialControl: preparation.initialControl, retireModelRuntime,
       closeRequestJournal: closeValuesJournal, diagnostic,

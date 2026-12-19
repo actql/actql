@@ -765,6 +765,8 @@ pub fn client_node_finish_host_journal_initialization(ClientNodeHostInitializati
 
 pub fn client_node_host_connection_matches(String, String, String, String, String, String, String, Bool, String, String) -> Bool
 
+pub fn client_node_host_ingress(NodeRunRequestValue, NodeRunRequestValue, NodeRunRequestValue, NodeRunRequestValue) -> NodeRunRequestValue
+
 pub fn client_node_host_initialization_flights_open() -> ClientNodeHostInitializationFlights
 
 pub fn client_node_host_initialization_values_flight(ClientNodeHostInitializationFlights, NodeRunRequestValue) -> NodeRunRequestValue
@@ -772,8 +774,6 @@ pub fn client_node_host_initialization_values_flight(ClientNodeHostInitializatio
 pub fn client_node_host_journal_original(ClientNodeHostInitializationFlights, NodeRunRequestValue) -> NodeRunRequestValue
 
 pub fn client_node_host_journal_publication_ownership(ClientNodeHostInitializationFlights, (String) -> NodeRunRequestValue) -> NodeRunRequestValue
-
-pub fn client_node_host_operation_tables(NodeRunRequestValue, NodeRunRequestValue, NodeRunRequestValue, NodeRunRequestValue) -> NodeHostOperationTables
 
 pub fn client_node_host_publication_lifespan(ClientNodeCheckpointClock, ClientNodeSourceCaptureRetirements, NodeRunRequestValue, NodeRunRequestValue, NodeRunRequestValue, ClientNodePublicationShutdownPorts) -> NodeRunRequestValue
 
@@ -10984,11 +10984,6 @@ pub type NodeExplorerSubmitFlights
 #external
 pub type NodeFileEffectValue
 
-pub(all) struct NodeHostOperationTables {
-  host_operations : NodeRunRequestValue
-  ingress : NodeRunRequestValue
-}
-
 pub(all) struct NodeHostPublicationPorts {
   initialize : () -> @js_async.Promise[NodePublicationActivationValue]
   current : () -> Unit
@@ -11000,9 +10995,7 @@ pub(all) struct NodeHostPublicationPorts {
 
 pub(all) struct NodeHostPublicationSelection {
   deferred : Bool
-  remote : Bool
   read_only : Bool
-  configured_source_only : Bool
   checkpoint_signer : Bool
 }
 

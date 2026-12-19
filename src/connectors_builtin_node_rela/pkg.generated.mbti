@@ -320,6 +320,8 @@ pub fn client_node_finish_host_compute_initialization(ClientNodeHostInitializati
 
 pub fn client_node_finish_host_journal_initialization(ClientNodeHostInitializationFlights) -> Unit
 
+pub fn client_node_host_ingress(NodeRunRequestValue, NodeRunRequestValue, NodeRunRequestValue, NodeRunRequestValue) -> NodeRunRequestValue
+
 pub fn client_node_host_initialization_flights_open() -> ClientNodeHostInitializationFlights
 
 pub fn client_node_host_initialization_values_flight(ClientNodeHostInitializationFlights, NodeRunRequestValue) -> NodeRunRequestValue
@@ -327,8 +329,6 @@ pub fn client_node_host_initialization_values_flight(ClientNodeHostInitializatio
 pub fn client_node_host_journal_original(ClientNodeHostInitializationFlights, NodeRunRequestValue) -> NodeRunRequestValue
 
 pub fn client_node_host_journal_publication_ownership(ClientNodeHostInitializationFlights, (String) -> NodeRunRequestValue) -> NodeRunRequestValue
-
-pub fn client_node_host_operation_tables(NodeRunRequestValue, NodeRunRequestValue, NodeRunRequestValue, NodeRunRequestValue) -> NodeHostOperationTables
 
 pub fn client_node_host_recovery_connection(String, NodeRunRequestValue) -> NodeRunRequestValue
 
@@ -5986,11 +5986,6 @@ pub type NodeExplorerSubmitClock
 
 #external
 pub type NodeExplorerSubmitFlights
-
-pub(all) struct NodeHostOperationTables {
-  host_operations : NodeRunRequestValue
-  ingress : NodeRunRequestValue
-}
 
 type NodeInspectProjection
 

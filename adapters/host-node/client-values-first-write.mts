@@ -70,7 +70,6 @@ type Runtime = Readonly<{
     request: object, publication: NodeValuesPublicationBinding, installed: object,
     sources: SourceAcquisitionOriginals['originals'] | undefined, retention: object | undefined,
     read: ReadBody, fund: FundConstruction, current: () => boolean, reopenDebug: boolean): unknown;
-  clientInspectNodeSourcePhysicalStart(saved: object, read: ReadBody, fund: FundConstruction, current: () => boolean): unknown;
   clientCheckNodeSavedModelSourceAcquisition(saved: object, sources: SourceAcquisitionOriginals['originals'],
     read: ReadBody, fund: FundConstruction, current: () => boolean): boolean;
 }>;
@@ -161,14 +160,6 @@ export function restoreNodeValuesStart(moon: unknown, store: Store,
     }
     return Object.freeze({pending, acceptedPublication});
   });
-}
-
-export function inspectNodeSourcePhysicalStart(moon: unknown, saved: object, rows: Rows,
-    fundBody: FundBody, fund: FundConstruction, current: () => boolean) {
-  const runtime = moon as Pick<Runtime, 'clientInspectNodeSourcePhysicalStart'>;
-  const observed = checked(runtime.clientInspectNodeSourcePhysicalStart(saved, currentBody(rows, fundBody), fund, current));
-  if (typeof observed !== 'boolean') throw new TypeError('ClientNodeValuesSourceStartUnavailable');
-  return observed;
 }
 
 export function checkNodeSavedModelSourceAcquisition(moon: unknown, saved: object, rows: Rows,
