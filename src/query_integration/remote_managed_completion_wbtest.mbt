@@ -35,13 +35,15 @@ fn remote_completion_owner() -> @lower.BoundPrepared {
 }
 
 ///|
-fn remote_completion_request() -> @remote.DispatchRequest {
+fn remote_completion_request(
+  dispatch_id~ : String = "dispatch-a",
+) -> @remote.DispatchRequest {
   @remote.prepare_dispatch_request(
     "coordinator-a",
     remote_completion_cid("0"),
     "task-a",
     1,
-    "dispatch-a",
+    dispatch_id,
     "site-a",
     1,
     remote_completion_cid("a"),
@@ -446,17 +448,25 @@ test "remote completion commits only its selected task and registration" {
     },
     inputs=[input],
   ).unwrap()
-  assert_true(
-    @remote_completion.bind_remote_managed_completion_task(port, run, execution),
-  )
-  @strategy.settle_task_execution(run, execution, true).unwrap()
   let (coordinator, output) = remote_completion_proof(request, profile_cid)
-  let completed = @remote_completion.finish_remote_managed_task_completion(
-    port,
-    run,
-    execution,
-    { coordinator, output, material: "opaque-handle-a", },
-  ).unwrap()
+  let proof : @remote_completion.RemoteManagedCompletionProof[String] = {
+    coordinator,
+    output,
+    material: "opaque-handle-a",
+  }
+  let complete = (task, dispatch) => {
+    @remote_completion.finish_remote_managed_task_completion(
+      port, run, task, execution, dispatch, proof,
+    )
+  }
+  assert_true(complete(0, request) is Err(Task(NotReady)))
+  assert_true(
+    complete(1, remote_completion_request(dispatch_id="other-dispatch"))
+    is Err(Task(NotReady)),
+  )
+  assert_false(@strategy.captured_task_completed(run, 1))
+  @strategy.begin_task_execution_use(run, execution).unwrap()
+  let completed = complete(1, request).unwrap()
   assert_true(@strategy.captured_task_completed(run, 1))
   assert_true(
     @strategy.captured_managed_task_output_matches(
@@ -497,10 +507,11 @@ test "remote completion commits only its selected task and registration" {
     },
     inputs=[foreign_input],
   ).unwrap()
-  assert_false(
-    @remote_completion.bind_remote_managed_completion_task(
-      foreign_port, foreign_run, foreign_execution,
-    ),
+  assert_true(
+    @remote_completion.finish_remote_managed_task_completion(
+      foreign_port, foreign_run, 1, foreign_execution, request, proof,
+    )
+    is Err(Task(NotReady)),
   )
   assert_false(@strategy.captured_task_completed(foreign_run, 1))
 }

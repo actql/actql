@@ -19,6 +19,8 @@ struct RetainedCleanupFixture {
 fn retained_cleanup_fixture(
   route~ : @transfer.RemoteTransferRoute = @transfer.DirectStream,
   destination_use_id~ : String = "direct-destination",
+  authority~ : String = "authority-a",
+  destination~ : ClientRetainedInputDestination? = None,
 ) -> RetainedCleanupFixture raise {
   let (prepared, compilation, admission, definition) = retained_input_run(
     "cleanup-run",
@@ -60,19 +62,24 @@ fn retained_cleanup_fixture(
     client_retained_input_edge_schema_cid(edge),
     measurement_cid=@remote.remote_managed_output_measurement_cid(measurement),
     manifest_cid=@cleanup_manifest.manifest_cid(manifest),
+    authority~,
   )
   let producer = prepare_client_retained_input_producer(
     edge, record, evidence, subject,
   ).unwrap()
   let facts = @remote.remote_managed_output_subject_projection(subject)
+  let target_site = destination.map(value => value.site_key).unwrap_or("site-a")
+  let target_generation = destination
+    .map(value => value.site_generation)
+    .unwrap_or(1)
   let request = @transfer.prepare_request(
-    "authority-a",
+    authority,
     "cleanup-transfer",
     route,
     "site-a",
     1,
-    "site-a",
-    1,
+    target_site,
+    target_generation,
     facts[1],
     manifest,
     8L,
@@ -106,11 +113,24 @@ fn retained_cleanup_fixture(
   ).unwrap()
   let current = install_client_retained_input_owner_current(
     (key, generation, bundle) => {
-      key == "site-a" && generation == "1" && bundle == retained_input_cid("a")
+      (
+        key == "site-a" &&
+        generation == "1" &&
+        bundle == retained_input_cid("a")
+      ) ||
+      (
+        key == target_site &&
+        generation == target_generation.to_string() &&
+        bundle ==
+        destination
+        .map(value => value.runtime_bundle_cid)
+        .unwrap_or(retained_input_cid("a"))
+      )
     },
-    () => "authority-a",
+    () => authority,
     () => 1791200000000L,
     (_, _) => true,
+    destination~,
   )
   let input = prepare_client_retained_task_input(
     producer, transfer_record, receipt, destination_use_id, current, 100000,
@@ -120,10 +140,12 @@ fn retained_cleanup_fixture(
     ports[0],
     ports[5],
     1,
-    1,
+    target_generation,
     client_retained_input_edge_schema_cid(edge),
     measurement_cid=@remote.remote_managed_output_measurement_cid(measurement),
     input_binding_cid=@remote.remote_input_binding_cid(binding),
+    authority~,
+    site_key=target_site,
   )
   {
     materials: {
@@ -145,6 +167,279 @@ fn retained_cleanup_fixture(
     transfer_record,
     receipt,
   }
+}
+
+///|
+test "captured dependent dispatch uses the live Transfer at its placed Site" {
+  let authority = retained_input_cid("b")
+  let bundle = retained_input_cid("a")
+  let destination : ClientRetainedInputDestination = {
+    site_key: "site-b",
+    site_generation: 2,
+    runtime_bundle_cid: bundle,
+  }
+  let f = retained_cleanup_fixture(authority~, destination=Some(destination))
+  let prepared = f.materials.prepared
+  guard f.materials.compilation is Tasks(compilation) else {
+    fail("retained fixture must have an original Task compilation")
+  }
+  let compiled = issue_client_task_compiled_run(
+    prepared,
+    compilation,
+    retained_input_cid("a"),
+    retained_input_cid("b"),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  // Keep the original Run Definition and compiler, with a non-sentinel
+  // Submission intent as used by the adopted Host.
+  let definition = issue_client_compiled_run_definition(
+    compiled, "retained-scope", "cleanup-run", "2026-10-05T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let request = prepare_client_request_identity(
+    prepared,
+    authority,
+    "captured-retained",
+    retained_input_cid("d"),
+  ).unwrap()
+  let materials = issue_original_client_captured_task_run_materials(
+    request,
+    compiled,
+    definition,
+    None,
+    (_, _, _, _) => true,
+  ).unwrap()
+  let producer = prepare_client_retained_input_producer(
+    f.edge,
+    f.producer,
+    f.producer_evidence,
+    f.producer_subject,
+  ).unwrap()
+  let transfer = @transfer.remote_transfer_record_durable_json(
+    f.transfer_record,
+  ).unwrap()
+  let transfer_live = Ref(true)
+  let destination_live = Ref(true)
+  let transfer_reads = Ref(0)
+  let authorizations = Ref(0)
+  let withdraw_during_authorization = Ref(false)
+  let site_current = (key, generation, bundles) => {
+    bundles == bundle &&
+    (
+      (key == "site-a" && generation == "1") ||
+      (key == "site-b" && generation == "2" && destination_live.val)
+    )
+  }
+  let handoff = prepare_client_retained_task_handoff(
+    producer,
+    () => {
+      transfer_reads.val += 1
+      if transfer_live.val {
+        transfer
+      } else {
+        ""
+      }
+    },
+    @transfer.destination_receipt_json(f.receipt).unwrap(),
+    @transfer.destination_receipt_cid(f.receipt),
+    "direct-destination",
+    site_current,
+    () => authority,
+    () => 1791200000000L,
+    (_, _) => {
+      authorizations.val += 1
+      if withdraw_during_authorization.val {
+        transfer_live.val = false
+      }
+      true
+    },
+    4,
+    4096,
+    8L,
+    100000,
+    destination=Some(destination),
+  ).unwrap()
+  let offer = (site_key, site_generation, duration) => {
+    let site = @site.create_site(
+      site_key, site_generation, bundle, 4, 4, 1048576L, 1048576L,
+    ).unwrap()
+    let selection : ClientValuesSiteSelection = {
+      site_key,
+      site_generation,
+      runtime_bundle_cid: bundle,
+      connector_registration: "local",
+      connector_revision: "local/1",
+      strategy_revision: "strategy/1",
+      obligations_cid: retained_input_cid("2"),
+      budget_cid: retained_input_cid("3"),
+      evidence_issuer_capability_cid: retained_input_cid("4"),
+      grant_cid: retained_input_cid("5"),
+    }
+    let result : ClientRemoteTaskPlacementOffer = {
+      key: site_key,
+      site: selection,
+      capability: @remote.register_remote_execution_capability(
+        site,
+        bundle,
+        "local",
+        "local/1",
+        "strategy/1",
+        retained_input_cid("5"),
+      ).unwrap(),
+      issuer: @remote.register_remote_evidence_issuer(
+        site,
+        bundle,
+        "local",
+        "local/1",
+        "strategy/1",
+        @remote.remote_managed_output_evidence_kind(),
+        retained_input_cid("4"),
+      ).unwrap(),
+      estimate: @strategy.SiteCandidateAccepted(duration),
+    }
+    result
+  }
+  let coordinator = @remote.create_coordinator_dispatch_journal(authority).unwrap()
+  let offers = [offer("site-a", 1, 1L), offer("site-b", 2, 4L)]
+  let observed_offers : Array[String] = []
+  let observe_adopted_site = fn(
+    key : String,
+    generation : Int32,
+    bundles : String,
+  ) {
+    observed_offers.push(key)
+    key == "site-b" && site_current(key, generation.to_string(), bundles)
+  }
+  let wrong_destination = plan_client_captured_site_placement(
+    materials,
+    1,
+    offers[:],
+    (_, _, _) => true,
+  ).unwrap()
+  assert_true(
+    prepare_placed_client_site_dispatch(
+      wrong_destination, coordinator, 1, "foreign-destination", handoff,
+    )
+    is Err(RetainedInput(ForeignConsumer)),
+  )
+  let placement = plan_client_captured_site_placement(
+    materials,
+    1,
+    offers[:],
+    observe_adopted_site,
+  ).unwrap()
+  let placed = placement.destination()
+  assert_eq(
+    (placed.site_key, placed.site_generation, placed.runtime_bundle_cid),
+    (
+      destination.site_key,
+      destination.site_generation,
+      destination.runtime_bundle_cid,
+    ),
+  )
+  let issue = () => {
+    prepare_placed_client_site_dispatch(
+      placement, coordinator, 1, "captured-consumer", handoff,
+    )
+  }
+  let reads_at_placement = transfer_reads.val
+  let grants_at_placement = authorizations.val
+  let issued = issue().unwrap()
+  assert_eq(transfer_reads.val, reads_at_placement + 2)
+  assert_eq(authorizations.val, grants_at_placement + 2)
+  assert_eq(observed_offers, ["site-a", "site-b"])
+  let poll = @remote.admit_remote_poll_dispatch_json(issued.wire).unwrap()
+  let scope = @remote.dispatch_request_execution_scope(
+    @remote.remote_poll_dispatch_request(poll),
+  )
+  assert_eq((scope[0], scope[1], scope[2]), ("site-b", "2", bundle))
+  assert_eq(
+    @remote.remote_input_binding_cid(
+      @remote.remote_poll_dispatch_input_binding(poll),
+    ),
+    @remote.remote_input_binding_cid(f.binding),
+  )
+  destination_live.val = false
+  assert_true(issue() is Err(RetainedInput(Input(StaleSiteGeneration))))
+  assert_eq(observed_offers, ["site-a", "site-b"])
+  destination_live.val = true
+  transfer_live.val = false
+  assert_true(issue() is Err(RetainedInput(Input(ForeignTransfer))))
+  transfer_live.val = true
+  withdraw_during_authorization.val = true
+  assert_true(issue() is Err(RetainedInput(Input(ForeignTransfer))))
+}
+
+///|
+test "unplaced retained dispatch keeps the producer's exact runtime bundle" {
+  let authority = retained_input_cid("c")
+  let f = retained_cleanup_fixture(authority~)
+  let run = f.materials
+  guard run.compilation is Tasks(compilation) else {
+    fail("fixture must have an original task compilation")
+  }
+  let caller = prepare_source_free_client_request_identity(
+    run.prepared,
+    authority,
+    "original-receiver",
+  ).unwrap()
+  let producer = prepare_client_retained_input_producer(
+    f.edge,
+    f.producer,
+    f.producer_evidence,
+    f.producer_subject,
+  ).unwrap()
+  let checked_bundles : Array[String] = []
+  let current = install_client_retained_input_owner_current(
+    (_, _, bundle) => {
+      checked_bundles.push(bundle)
+      true
+    },
+    () => authority,
+    () => 1791200000000L,
+    (_, _) => true,
+  )
+  let input = prepare_client_retained_task_input(
+    producer,
+    f.transfer_record,
+    f.receipt,
+    "direct-destination",
+    current,
+    100000,
+  ).unwrap()
+  let bundle = retained_input_cid("a")
+  let selection : ClientValuesSiteSelection = {
+    site_key: "site-a",
+    site_generation: 1,
+    runtime_bundle_cid: bundle,
+    connector_registration: "local",
+    connector_revision: "local/1",
+    strategy_revision: "strategy/1",
+    obligations_cid: retained_input_cid("2"),
+    budget_cid: retained_input_cid("3"),
+    evidence_issuer_capability_cid: retained_input_cid("4"),
+    grant_cid: retained_input_cid("5"),
+  }
+  let issue = selected => {
+    prepare_client_retained_task_dispatch(
+      run.prepared,
+      compilation,
+      run.admission,
+      run.run_definition,
+      caller,
+      1,
+      1,
+      "checked-receiver",
+      selected,
+      input,
+      current,
+    )
+  }
+  assert_true(issue(selection) is Ok(_))
+  assert_true(
+    issue({ ..selection, runtime_bundle_cid: retained_input_cid("f"), })
+    is Err(ForeignConsumer),
+  )
+  assert_eq(checked_bundles, [bundle, bundle])
 }
 
 ///|

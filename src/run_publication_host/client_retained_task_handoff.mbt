@@ -202,7 +202,7 @@ pub fn prepare_client_retained_task_handoff_dispatch(
     value,
     issue => ClientRetainedTaskDispatchIssue::Input(issue),
     input => {
-      prepare_client_retained_task_dispatch(
+      issue_client_retained_task_dispatch(
         prepared,
         compilation,
         admission,
@@ -214,7 +214,7 @@ pub fn prepare_client_retained_task_handoff_dispatch(
         selected,
         input,
         value.current,
-        source~,
+        source,
       )
     },
   )
@@ -234,7 +234,7 @@ pub fn prepare_client_effect_retained_task_handoff_dispatch(
     value,
     issue => ClientEffectRetainedInputIssue::Input(issue),
     input => {
-      prepare_client_effect_retained_task_dispatch(
+      issue_client_effect_retained_task_dispatch(
         allowed,
         definition,
         request,
@@ -249,15 +249,17 @@ pub fn prepare_client_effect_retained_task_handoff_dispatch(
 }
 
 ///|
-fn[Issue] with_current_client_retained_task_handoff(
+fn[Output, Issue] with_current_client_retained_task_handoff(
   value : ClientRetainedTaskHandoff,
   input_issue : (ClientRetainedTaskInputIssue) -> Issue,
-  prepare : (ClientRetainedTaskInput) -> Result[@remote.DispatchRequest, Issue],
-) -> Result[@remote.DispatchRequest, Issue] {
+  prepare : (ClientRetainedTaskInput) -> Result[Output, Issue],
+) -> Result[Output, Issue] {
   read_client_retained_task_handoff(value)
   .map_err(input_issue)
   .bind(prepare)
   .bind(dispatch => {
+    // The first authorization callback can return after the Transfer owner
+    // has withdrawn custody. Observe the durable Transfer at that boundary.
     read_client_retained_task_handoff(value)
     .map_err(input_issue)
     .map(_ => dispatch)
