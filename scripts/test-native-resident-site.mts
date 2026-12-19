@@ -437,9 +437,11 @@ try {
     {keyId: 'key-a', privateKey: runtimeKeys.privateKey});
   const bundleInput = join(root, 'bundle-input');
   const runtimeRoot = join(root, 'runtime');
+  const placedRuntimeRoot = retainedPlacedMode ? join(root, 'placed-runtime') : undefined;
   const engineRoot = join(root, 'engine');
   await Promise.all([mkdir(bundleInput), mkdir(runtimeRoot), mkdir(engineRoot),
-    mkdir(join(root, 'publication'), {mode: 0o700})]);
+    mkdir(join(root, 'publication'), {mode: 0o700}),
+    ...(placedRuntimeRoot === undefined ? [] : [mkdir(placedRuntimeRoot)])]);
   await writeFile(join(bundleInput, 'runtime-public.pem'),
     runtimeKeys.publicKey.export({type: 'spki', format: 'pem'}), {mode: 0o600});
   await writeFile(join(bundleInput, 'trust.json'), JSON.stringify({
@@ -452,18 +454,22 @@ try {
   await writeFile(join(bundleInput, 'signature.txt'), envelope.signature,
     {mode: 0o600});
   await writeFile(join(bundleInput, 'component.bin'), component, {mode: 0o700});
-  const bundleCommon = ['--store-root', runtimeRoot, '--sqlite-library',
+  const bundleCommon = ['--sqlite-library',
     bundleLibraries.sqliteLibrary, '--crypto-library', bundleLibraries.cryptoLibrary, '--target-triple',
     targetTriple!, '--authority-root', bundleInput, '--trust-config-name',
     'trust.json', '--capacity-bytes', '268435456', '--max-bundles', '4',
     '--max-owners', '8', '--max-record-bytes', '1048576'];
-  execFileSync(bundleTool, [...bundleCommon, 'install', '--install-id',
-    'resident-install', '--signature-key-id', 'key-a', '--bundle-cid',
-    envelope.runtimeBundleCid, '--input-root', bundleInput, '--manifest-name',
-    'manifest.json', '--signature-name', 'signature.txt', '--component-name',
-    'component.bin'], {env: siteProcessEnvironment, stdio: 'inherit'});
-  execFileSync(bundleTool, [...bundleCommon, 'activate', '--bundle-cid',
-    envelope.runtimeBundleCid], {env: siteProcessEnvironment, stdio: 'inherit'});
+  for (const bundleRoot of [runtimeRoot, placedRuntimeRoot]) {
+    if (bundleRoot === undefined) continue;
+    const scope = ['--store-root', bundleRoot, ...bundleCommon];
+    execFileSync(bundleTool, [...scope, 'install', '--install-id',
+      'resident-install', '--signature-key-id', 'key-a', '--bundle-cid',
+      envelope.runtimeBundleCid, '--input-root', bundleInput, '--manifest-name',
+      'manifest.json', '--signature-name', 'signature.txt', '--component-name',
+      'component.bin'], {env: siteProcessEnvironment, stdio: 'inherit'});
+    execFileSync(bundleTool, [...scope, 'activate', '--bundle-cid',
+      envelope.runtimeBundleCid], {env: siteProcessEnvironment, stdio: 'inherit'});
+  }
   residentPhase('bundle-activated');
   residentPhase('engine-contracts-enter');
   const [registry, values, fragment] = await pinnedEngineContracts(repository);
@@ -717,13 +723,16 @@ try {
     transferJournal = join(root, 'site-transfer.sqlite3'),
     publication = join(root, 'publication'),
     siteJournal = join(root, 'journal.sqlite3'),
+    bundleRoot = runtimeRoot,
     site = {siteKey, siteGeneration: 1},
     usePlacedCertificate = false,
   }: {origin?: string; controlOrigin?: string; observationOrigin?: string; transferJournal?: string;
-    publication?: string; siteJournal?: string; site?: typeof placedSite; usePlacedCertificate?: boolean} = {}): ResidentSite => {
+    publication?: string; siteJournal?: string; bundleRoot?: string;
+    site?: typeof placedSite; usePlacedCertificate?: boolean} = {}): ResidentSite => {
     const configured = [...common];
     configured[configured.indexOf('--publication-root') + 1] = publication;
     configured[configured.indexOf('--journal') + 1] = siteJournal;
+    configured[configured.indexOf('--runtime-root') + 1] = bundleRoot;
     configured[configured.indexOf('--site-key') + 1] = site.siteKey;
     configured[configured.indexOf('--site-generation') + 1] = String(site.siteGeneration);
     if (usePlacedCertificate) {
@@ -1358,7 +1367,8 @@ try {
           '--retained-source-grant-cid', sourceGrantCid, '--retained-destination-grant-cid', destinationGrantCid,
           '--retained-route-capability-cid', routeCapabilityCid, '--retained-consumer-engine-bytes', '67108864'],
         {site: placedSite, usePlacedCertificate: true, transferJournal: placedJournal,
-          publication: placedPublication, siteJournal: placedSiteJournal}) : undefined;
+          publication: placedPublication, siteJournal: placedSiteJournal,
+          bundleRoot: placedRuntimeRoot}) : undefined;
       const producerDispatch = dispatchFor('retained-producer', 1);
       ensureOutputReceiver(producerDispatch);
       let cancellationRequested = false;
