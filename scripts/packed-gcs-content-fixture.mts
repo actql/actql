@@ -12,8 +12,7 @@ export const packedGcsFixtureInputs = Object.freeze([
   'scripts/gcs-files-content-credential.mjs',
   'adapters/site-node/https-exchange-fixture.mjs',
 ]);
-const productImports = new Set(['@actql/local-node', '@actql/local-node/http-host',
-  '@actql/sdk', '@actql/sdk/host-port', '@actql/local-node/runtime']);
+const productImports = new Set(['@actql/node', '@actql/local-node/http-host', '@actql/sdk', '@actql/sdk/host-port']);
 export const packedGcsDeclarationAsset = 'node_modules/@actql/local-node/adapters/connectors/gcs/host/gcs-source-declaration.mjs';
 const inside = (root: string, path: string): boolean => {
   const suffix = relative(root, path);

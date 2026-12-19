@@ -23,7 +23,7 @@ import {restoreGcsSourceDeclaration} from '../adapters/connectors/gcs/host/gcs-s
 import {fixtureCertificates} from '../adapters/site-node/https-exchange-fixture.mjs';
 import {createCommandEvidence} from './packed-query-evidence.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
-import {checkGcsAcceptanceEnvironment, gcsAcceptancePrograms} from './gcs-files-content-environment.mjs';
+import {checkGcsAcceptanceEnvironment, gcsAcceptancePrograms, gcsContentFixturePageBytes as pageBytes} from './gcs-files-content-environment.mjs';
 import {createGcsAcceptanceCredential} from './gcs-files-content-credential.mjs';
 
 type Environment = ReturnType<typeof checkGcsAcceptanceEnvironment>;
@@ -56,7 +56,6 @@ const repository = fileURLToPath(new URL('../', import.meta.url));
 const configurationPath = process.argv[2];
 assert.ok(isAbsolute(configurationPath ?? ''), 'Explicit absolute authorized environment manifest required');
 const configuration = checkGcsAcceptanceEnvironment(JSON.parse(await readFile(configurationPath, 'utf8')));
-const pageBytes = 8192;
 assert.ok(configuration.expectedObjects.length <= 3 &&
   configuration.expectedObjects.every(object => object.sizeBytes <= pageBytes),
 'This finite acceptance profile supports at most three objects of at most 8192 bytes');

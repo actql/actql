@@ -358,7 +358,9 @@ the same explicit source-built limitation above.
 
 ### Packed real GCS Content campaign
 
-With a clean source revision and its normal five-package producer, run
+With a clean source revision and its normal five-package producer, set
+`ACTQL_TEST_NATIVE_LOCAL_CLI` to the matching staged Native Local executable
+used to adopt the two Site configurations. Then run
 `node scripts/test-packed-gcs-content.mjs /absolute/authorized-environment.json`.
 Set `ACTQL_PACKED_CLIENT_PACKAGES` to that exact verified producer directory
 to reuse the packages. Stale source, changed tarballs and dirty build inputs

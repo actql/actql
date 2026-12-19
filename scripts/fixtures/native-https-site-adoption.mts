@@ -6,11 +6,12 @@ import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from 
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 
 export async function adoptHttpsSiteForTest({directory, profile, site, environment, realization,
-  sourceConnection, resources, results, cancellation = false}: {
+  sourceConnection, resources, results, cancellation = false,
+  artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')))}: {
   directory: string; profile: object; site: object; environment: string; realization: string;
   sourceConnection: string; resources: readonly string[]; results: readonly string[]; cancellation?: boolean;
+  artifactDirectory?: string;
 }) {
-  const artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')));
   const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory});
   const read = async (name: string) => JSON.parse(await readFile(join(source, name), 'utf8'));

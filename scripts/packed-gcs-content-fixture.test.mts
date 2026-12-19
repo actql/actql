@@ -15,7 +15,7 @@ async function fixture(t: TestContext) {
   for (const path of packedGcsFixtureInputs) {
     await mkdir(dirname(join(repository, path)), {recursive: true});
     await writeFile(join(repository, path), path === packedGcsFixtureInputs[0]
-      ? 'import {connect} from "@actql/local-node"; import {connect as remote} from "@actql/sdk"; export {connect, remote};\n'
+      ? 'import {connect} from "@actql/node"; import {connect as remote} from "@actql/sdk"; export {connect, remote};\n'
       : 'export const fixture = true;\n');
   }
   return {root, repository, application};
@@ -27,7 +27,7 @@ test('staging keeps product imports external and records authored inputs, not ch
   assert.equal(staged.inputs.length, 4);
   assert.match(staged.sha256, /^[0-9a-f]{64}$/u);
   const output = await readFile(staged.entry, 'utf8');
-  assert.ok(output.includes('@actql/local-node'));
+  assert.ok(output.includes('@actql/node'));
   assert.ok(output.includes('@actql/sdk'));
   assert.equal(output.includes(value.repository), false);
 });
@@ -54,7 +54,7 @@ test('staging uses public Client and runtime entrances plus the recorded install
   const value = await fixture(t);
   const staged = await stagePackedGcsFixture({repository: process.cwd(), application: value.application});
   assert.deepEqual(staged.productImports,
-    ['@actql/local-node', '@actql/local-node/http-host', '@actql/sdk', '@actql/sdk/host-port', '@actql/local-node/runtime']);
+    ['@actql/node', '@actql/local-node/http-host', '@actql/sdk', '@actql/sdk/host-port']);
   assert.deepEqual(staged.productAssets.map(value => value.path), [packedGcsDeclarationAsset]);
   assert.equal(staged.copiedProductSources, 0);
 });

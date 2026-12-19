@@ -2,6 +2,8 @@
 // is test configuration, not a Source grant, policy attestation or new owner.
 import {isAbsolute} from 'node:path';
 
+export const gcsContentFixturePageBytes = 8192;
+
 type Credential = {kind: 'gcloud-impersonation'; account: string; serviceAccount: string; executable: string};
 type Limits = {maxRequests: number; maxResponseBytes: number; maxDurationMs: number; maxObjectBytes: number};
 type ExpectedObject = {name: string; mediaType: string; contentCid: string; sizeBytes: number};

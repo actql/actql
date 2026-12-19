@@ -12,6 +12,7 @@ import {createCommandEvidence} from './packed-query-evidence.mjs';
 import {checkGcsAcceptanceEnvironment} from './gcs-files-content-environment.mjs';
 import {stagePackedGcsFixture} from './packed-gcs-content-fixture.mjs';
 import {verifyPackedGcsObservations} from './packed-gcs-content-observations.mjs';
+import {adoptPackedGcsFixture} from './fixtures/packed-gcs-adoption.mjs';
 
 type GcsObservation = Parameters<typeof verifyPackedGcsObservations>[0];
 type GcsReceipt = {
@@ -26,6 +27,7 @@ type GcsReceipt = {
 const repository = fileURLToPath(new URL('../', import.meta.url));
 assert.ok(isAbsolute(process.argv[2] ?? ''), 'Explicit authorized GCS manifest required');
 const manifest = checkGcsAcceptanceEnvironment(JSON.parse(await readFile(process.argv[2], 'utf8')));
+assert.ok(process.env.ACTQL_TEST_NATIVE_LOCAL_CLI, 'Stage the matching Native Local executable for Site adoption');
 const initial = checkoutState(repository);
 assert.ok(initial.clean, 'Packed GCS requires committed source');
 const scratchParent = join(repository, '..', '.codex-scratch');
@@ -78,8 +80,10 @@ try {
     await mkdir(root, {recursive: true, mode: 0o700});
     const configuration = join(root, 'fixture.json');
     const keys = generateKeyPairSync('ed25519');
-    await writeFile(configuration, JSON.stringify({root, entrance, manifest: childManifest, deadlineUnixMs,
-      privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})}), {flag: 'wx', mode: 0o600});
+    await adoptPackedGcsFixture({application, root, entrance, manifest: childManifest,
+      privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})});
+    await writeFile(configuration, JSON.stringify({root, entrance, manifest: childManifest, deadlineUnixMs}),
+      {flag: 'wx', mode: 0o600});
     const phases: [...Partial<GcsObservation['phases']>] = [];
     for (const phase of ['capture', 'read']) {
       const output = capture(process.execPath, [record.fixture.entry, configuration, phase],
