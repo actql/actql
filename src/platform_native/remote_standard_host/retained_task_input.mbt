@@ -181,6 +181,20 @@ pub fn native_remote_retained_task_input_binding(
 }
 
 ///|
+/// Dispatch admission and Transfer receipt admission each have their own
+/// Site scope. Matching the input body does not bind those two scopes.
+pub fn native_remote_retained_task_dispatch_matches(
+  value : NativeRemoteRetainedTaskInput,
+  dispatch : @remote.DispatchRequest,
+) -> Bool {
+  let scope = @remote.dispatch_request_execution_scope(dispatch)
+  let transfer = @transfer.request_projection(value.physical.request)
+  scope[0] == transfer[4] &&
+  scope[1] == transfer[5] &&
+  @remote.remote_input_binding_matches_dispatch(value.binding, dispatch)
+}
+
+///|
 fn native_retained_task_input_current(
   value : NativeRemoteRetainedTaskInput,
   current : NativeRemoteRetainedInputCurrent,

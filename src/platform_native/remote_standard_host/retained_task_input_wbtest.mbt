@@ -333,6 +333,41 @@ test "placed retained input requires the exact second Site and its committed rec
       issued,
     ),
   )
+  let owned = prepare_native_remote_retained_task_input(
+    producer,
+    transfer,
+    receipt,
+    "use-a",
+    install_native_remote_retained_input_owner_current(current),
+    262144,
+  ).unwrap()
+  assert_true(native_remote_retained_task_dispatch_matches(owned, issued))
+  let (run, task) = @remote.dispatch_request_task_scope(issued)
+  let binding = native_remote_retained_task_input_binding(owned)
+  let stale_dispatch = @remote.prepare_dispatch_request(
+    authority(),
+    run,
+    task,
+    1,
+    "consumer-dispatch",
+    placed.site_key,
+    8,
+    placed.runtime_bundle_cid,
+    placed.connector_registration,
+    placed.connector_revision,
+    placed.strategy_revision,
+    @remote.remote_input_binding_cid(binding),
+    placed.obligations_cid,
+    placed.budget_cid,
+    placed.evidence_issuer_capability_cid,
+    placed.grant_cid,
+  ).unwrap()
+  assert_true(
+    @remote.remote_input_binding_matches_dispatch(binding, stale_dispatch),
+  )
+  assert_false(
+    native_remote_retained_task_dispatch_matches(owned, stale_dispatch),
+  )
   assert_true(
     dispatch({ ..placed, site_generation: 8, })
     is Err(@publication_host.ForeignConsumer),

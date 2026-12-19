@@ -49,10 +49,6 @@ fn install_resident_retained_consumer(
     return Err(UnsupportedGraph)
   }
   let (definition_cid, task_key) = @remote.dispatch_request_task_scope(dispatch)
-  let binding = @output.native_remote_retained_task_input_binding(input)
-  if !@remote.remote_input_binding_matches_dispatch(binding, dispatch) {
-    return Err(Source(ForeignInput))
-  }
   install_resident_retained_executor_owned(
     configuration,
     input,
@@ -110,9 +106,7 @@ pub fn install_resident_effect_retained_compute_executor(
     materials.run_definition,
   )
   let task_key = @host.client_task_fragment_node_id(fragment)
-  let binding = @output.native_remote_retained_task_input_binding(input)
-  if @remote.dispatch_request_task_scope(dispatch) != (definition_cid, task_key) ||
-    !@remote.remote_input_binding_matches_dispatch(binding, dispatch) {
+  if @remote.dispatch_request_task_scope(dispatch) != (definition_cid, task_key) {
     return Err(Source(ForeignInput))
   }
   install_resident_retained_executor_owned(
@@ -160,6 +154,9 @@ fn install_resident_retained_executor_owned(
   @output.NativeRemoteStandardTaskExecutor,
   ResidentSourceComputeIssue,
 ] {
+  if !@output.native_remote_retained_task_dispatch_matches(input, dispatch) {
+    return Err(Source(ForeignInput))
+  }
   let binding = @output.native_remote_retained_task_input_binding(input)
   // A completed consumer must retain its exact output independently of the
   // process-local Compute owner. Reuse the same physical file/custody path as
