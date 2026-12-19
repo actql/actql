@@ -1256,7 +1256,7 @@ pub(all) enum NativeClientSubmittedPreparationIssue {
   RequestAuthoring(@client_local_host.ClientRequestAuthoringIssue)
   RequestBranchUnavailable
 }
-pub fn NativeClientSubmittedPreparationIssue::source_selector_problem(Self) -> (String, String)?
+pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(Self) -> (String, String)?
 
 pub enum NativeClientSubmittedRequestBody {
   Program(@physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientProgram])

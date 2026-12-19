@@ -263,10 +263,9 @@ fn NativeLocalJournalCapture::record_checked_local_submission(
 }
 
 ///|
-/// Only authored selector failures have a confirmed preparation result here.
-/// Funding, configuration and unacknowledged operations still return their
-/// original issues. No Source or Run has been acquired.
-pub fn NativeClientSubmittedPreparationIssue::source_selector_problem(
+/// Preserve a confirmed authored refusal on the original Submission.
+/// No Source or Run has been acquired at this point.
+pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
   self : NativeClientSubmittedPreparationIssue,
 ) -> (String, String)? {
   match self {
@@ -286,13 +285,17 @@ pub fn NativeClientSubmittedPreparationIssue::source_selector_problem(
         ),
       ),
     ) => Some(("ClientProgramInvalidInput", "invalid_input"))
+    Request(
+      QuerySyntax(Frontend(issue))
+      | QueryLowering(Publication(Frontend(issue))),
+    ) => @local_input.client_query_frontend_submission_problem(issue)
     _ => None
   }
 }
 
 ///|
-/// Record the already-checked original intent, including its ingress attempt,
-/// when the checker rejected the Source selector before a Plan exists.
+/// Record the original intent and its ingress attempt when preparation
+/// confirmed a refusal before a Plan exists.
 pub fn NativeLocalJournalCapture::record_rejected_local_submission_in_original_read(
   self : Self,
   policy : NativeLocalRunPolicyBinding,

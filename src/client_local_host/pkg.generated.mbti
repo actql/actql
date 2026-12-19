@@ -129,6 +129,8 @@ pub fn attach_installed_logical_observation(ClientLogicalObservation, @physical_
 
 pub fn attach_installed_source_read_acquisition(ClientInstalledSourceRead, @client_row_source_host.RowDeclaration, @query_planning.QueryRequirement, @client_row_source_host.RowAcquisition, Int32, Int32) -> Result[Unit, ClientInstalledSourceReadIssue]
 
+pub fn authored_query_refusal_report(String, String) -> @json.Json?
+
 pub fn[I] begin_backed_host_initialization_preparation(@physical_resources.BackedInitializationAdmission[I], I, ClientLocalResourcePolicy) -> Result[ClientHostInitializationPreparation[I], ClientHostInitializationIssue]
 
 pub fn[I] begin_backed_request_preparation(@physical_resources.BackedPreparationAdmission[I], I, ClientLocalResourcePolicy, memory? : (Int64, Int64)?) -> Result[ClientRequestPreparation[I], ClientRequestPreparationIssue]
@@ -1198,6 +1200,8 @@ pub fn open_source_free_local_retained_host_on_ledger(@run_publication_host.Prep
 pub fn open_source_free_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
 pub fn[I] original_effect_run_explanation_facets(ClientRequestEffectRunExplanation[I], @run_publication.PublicationContract) -> Result[ClientRequestEffectRunExplanationFacets, ClientRequestStaticContextIssue]
+
+pub fn[I] original_failed_query_text(ClientRequestPreparation[I], I) -> (String, @source_frontend.Format)?
 
 pub fn original_recursive_result_snapshot_capacity(@execution_relation.ManagedResultOccurrence, Int32, Int32, Int32) -> (Int64, Int64)?
 

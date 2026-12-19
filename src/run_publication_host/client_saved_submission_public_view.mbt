@@ -193,6 +193,19 @@ pub(all) enum ClientSubmissionProblemEvidence {
 }
 
 ///|
+pub fn client_submit_problem_classification(code : String) -> String {
+  match code {
+    "ClientProgramInvalidInput" | "ClientParametersInvalid" => "invalid_input"
+    "ClientProgramNeedsInputs" => "requirements"
+    "ClientProgramUnsupported"
+    | "ClientParametersTooLarge"
+    | "ClientProgramAnalysisLimit"
+    | "ClientProgramImplementationLimit" => "implementation_limit"
+    _ => "operation_failed"
+  }
+}
+
+///|
 pub fn client_submission_problem_evidence(
   code : String,
 ) -> ClientSubmissionProblemEvidence {

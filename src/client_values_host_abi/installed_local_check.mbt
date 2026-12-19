@@ -227,6 +227,48 @@ fn InstalledLocalRuntime::check_observation(
 }
 
 ///|
+fn InstalledLocalRuntime::authored_submit_refusal_report(
+  self : Self,
+  submission : InstalledLocalSubmission,
+  input : InstalledLocalSubmissionInput,
+  scope : String,
+  environment : @checked.CheckEnvironment,
+  publication_wire : String,
+  issue : @client.ClientRequestTerminalIssue,
+  code : String,
+) -> Json? {
+  guard submission.parent is Some(owner) &&
+    @client.original_failed_query_text(owner, input) is Some((document, format)) &&
+    self.check_observation(
+      {
+        document,
+        format,
+        scope: "bound_input",
+        declarations: None,
+        parameters: None,
+      },
+      scope,
+      environment,
+      publication_wire,
+    )
+    is Some(observation) &&
+    @client.project_local_bound_check(
+      owner,
+      input,
+      Err(issue),
+      document,
+      format,
+      None,
+      None,
+      observation,
+    )
+    is Ok(wire) else {
+    return None
+  }
+  @client.authored_query_refusal_report(wire, code)
+}
+
+///|
 fn InstalledLocalCheckWork::run(
   self : Self,
   original : InstalledLocalRuntime,

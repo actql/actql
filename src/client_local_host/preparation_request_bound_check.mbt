@@ -16,6 +16,61 @@ pub(all) enum LocalBoundCheckIssue {
 }
 
 ///|
+/// Borrow the source text for a bound report while the failed Request owns it.
+pub fn[I] original_failed_query_text(
+  owner : ClientRequestPreparation[I],
+  input : I,
+) -> (String, @frontend.Format)? {
+  guard owner.input is Some(original) &&
+    physical_equal(original, input) &&
+    (owner.phase == QuerySyntaxFailed || owner.phase == QueryLoweringFailed) &&
+    owner.native_query_declarations is None &&
+    owner.native_parameters is None &&
+    owner.query_syntax is Some(query) else {
+    return None
+  }
+  Some((query.document, query.format))
+}
+
+///|
+/// This accepts the report produced by the original Query owner. A report
+/// with only masked Source findings cannot justify disclosing the issue.
+pub fn authored_query_refusal_report(wire : String, code : String) -> Json? {
+  let value = @json.parse(wire) catch { _ => return None }
+  guard value is Object(fields) && fields.get("report") is Some(Object(report)) else {
+    return None
+  }
+  match @publication_host.client_submission_problem_evidence(code) {
+    InvalidInput =>
+      if report.get("verdict") == Some(Json::string("invalid")) {
+        Some(value)
+      } else {
+        None
+      }
+    AnalysisBudget | ImplementationLimit as evidence => {
+      let expected = if evidence is AnalysisBudget {
+        "analysis_budget_exhausted"
+      } else {
+        "implementation_limit"
+      }
+      if report.get("coverage") is Some(Object(coverage)) &&
+        coverage.get("limits") is Some(Array(limits)) &&
+        limits
+        .iter()
+        .any(limit => {
+          limit is Object(fields) &&
+          fields.get("code") == Some(Json::string(expected))
+        }) {
+        Some(value)
+      } else {
+        None
+      }
+    }
+    NoneRequired => None
+  }
+}
+
+///|
 /// Project the same bounded Request's static observation without running the
 /// checker, creating a Plan or admitting a Run.
 pub fn[I] project_local_bound_check(

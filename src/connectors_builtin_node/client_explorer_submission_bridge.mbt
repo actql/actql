@@ -478,29 +478,6 @@ pub fn client_values_submission_clock() -> NodeExplorerSubmitClock {
 }
 
 ///|
-priv enum SubmitProblemEvidence {
-  NoneRequired
-  InvalidInput
-  AnalysisBudget
-  ImplementationLimit
-}
-
-///|
-fn submit_problem_evidence(code : String) -> SubmitProblemEvidence {
-  match code {
-    "ClientProgramInvalidInput"
-    | "ClientProgramParameterUndeclared"
-    | "ClientProgramTimestampPatternInvalid"
-    | "ClientProgramAggregateOrderRequired"
-    | "ClientProgramOrderUnresolved"
-    | "ClientSuppliedParameterUndeclared" => InvalidInput
-    "ClientProgramAnalysisLimit" => AnalysisBudget
-    "ClientProgramImplementationLimit" => ImplementationLimit
-    _ => NoneRequired
-  }
-}
-
-///|
 extern "js" fn explorer_submit_report(
   value : ExplorerHostValue,
 ) -> ExplorerHostValue = "value => value?.report ?? value?.partial_report"
@@ -534,7 +511,7 @@ pub fn client_values_supports_submitted_check(
 ///|
 fn explorer_submit_report_disclosable(
   intent : ExplorerHostValue,
-  evidence : SubmitProblemEvidence,
+  evidence : @publication_host.ClientSubmissionProblemEvidence,
   report : ExplorerHostValue,
   observed : ExplorerHostValue,
   valid_report : (ExplorerHostValue) -> Bool,
@@ -582,7 +559,7 @@ async fn drive_submit_problem_disclosure(
   guard kind == "not_accepted" || kind == "preparation_failed" else {
     return outcome
   }
-  let evidence = submit_problem_evidence(
+  let evidence = @publication_host.client_submission_problem_evidence(
     explorer_text(explorer_field(explorer_field(outcome, "problem"), "code")),
   )
   let has_original = !explorer_missing(original)
@@ -657,15 +634,7 @@ pub fn client_values_disclose_submit_problem(
 ///|
 #export_name("clientValuesClassifySubmitProblem")
 pub fn client_values_classify_submit_problem(code : String) -> String {
-  match code {
-    "ClientProgramInvalidInput" | "ClientParametersInvalid" => "invalid_input"
-    "ClientProgramNeedsInputs" => "requirements"
-    "ClientProgramUnsupported"
-    | "ClientParametersTooLarge"
-    | "ClientProgramAnalysisLimit"
-    | "ClientProgramImplementationLimit" => "implementation_limit"
-    _ => "operation_failed"
-  }
+  @publication_host.client_submit_problem_classification(code)
 }
 
 ///|

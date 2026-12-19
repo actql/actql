@@ -82,6 +82,7 @@ fn installed_local_recorded_submission_projection(
   namespace_id : String,
   scope : String,
   require_run_read : () -> Result[Unit, String],
+  refusal_report~ : Json? = None,
 ) -> Result[Json, String] {
   let intent = @installed_host.native_client_submitted_intent(record)
   let outcome = match
@@ -108,7 +109,11 @@ fn installed_local_recorded_submission_projection(
         "intentCid": @host.client_submitted_intent_cid(intent),
       })
     PreparationRefused =>
-      installed_local_preparation_failed_outcome(record, ref_json)
+      installed_local_preparation_failed_outcome(
+        record,
+        ref_json,
+        refusal_report~,
+      )
   }
   outcome.bind(reply => {
     guard @installed_host.native_client_submitted_restart_history(record)
@@ -131,6 +136,7 @@ fn installed_local_recorded_submission_projection(
 fn installed_local_preparation_failed_outcome(
   record : @installed_host.NativeClientSubmittedIntentRecord,
   ref_json : Json,
+  refusal_report~ : Json? = None,
 ) -> Result[Json, String] {
   guard @installed_host.native_client_submitted_preparation_problem(record)
     is Some(problem) else {
@@ -141,6 +147,7 @@ fn installed_local_preparation_failed_outcome(
       ref_json,
       @installed_host.native_client_submitted_intent(record),
       problem,
+      refusal_report~,
       phase=@host.client_saved_preparation_refusal_phase(
         @installed_host.native_client_submitted_intent_revision(record),
       ),
@@ -154,17 +161,26 @@ fn installed_local_preparation_problem_outcome(
   intent : @host.ClientSubmittedIntent,
   problem : (String, String),
   phase~ : String = "preparation_failed",
+  refusal_report~ : Json? = None,
 ) -> Json {
-  let (code, classification) = @host.client_submission_problem_without_report(
-    problem.0,
-    problem.1,
-  )
-  {
-    "kind": phase,
-    "submissionRef": reference,
-    "intentCid": @host.client_submitted_intent_cid(intent),
-    "problem": { "code": code, "classification": classification },
+  let (code, classification) = if refusal_report is Some(_) {
+    problem
+  } else {
+    @host.client_submission_problem_without_report(problem.0, problem.1)
   }
+  let outcome : Json = {
+    "kind": Json::string(phase),
+    "submissionRef": reference,
+    "intentCid": Json::string(@host.client_submitted_intent_cid(intent)),
+    "problem": {
+      "code": Json::string(code),
+      "classification": Json::string(classification),
+    },
+  }
+  if outcome is Object(fields) && refusal_report is Some(report) {
+    fields["checkObservation"] = report
+  }
+  outcome
 }
 
 ///|

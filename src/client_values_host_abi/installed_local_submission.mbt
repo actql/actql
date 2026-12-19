@@ -1565,7 +1565,7 @@ async fn submit_installed_local(
         .adopted_sdk_request_environment_in_original_read(policy, assets)
         .map_err(issue => Journal(issue)),
       )
-      let (environment, publication, _) = require_installed_local_submission(
+      let (environment, publication, publication_wire) = require_installed_local_submission(
         submission.file
         .prepare_request_source_context(
           journal,
@@ -1594,6 +1594,18 @@ async fn submit_installed_local(
         original.source_free_max_work,
         physical.site is Some(_),
       )
+      // With no installed Source, the original publication already has the
+      // same visibility as Check. Other submissions retain the masked problem.
+      let refusal_report = if context.source is None &&
+        prepared is Err(Preparation(issue)) &&
+        issue is Request(terminal) &&
+        issue.confirmed_problem() is Some((code, _)) {
+        original.authored_submit_refusal_report(
+          submission, input, scope, environment, publication_wire, terminal, code,
+        )
+      } else {
+        None
+      }
       if prepared is Err(_) || prepared is Ok((_, _, _, Some(_))) {
         require_installed_local_submission(submission.close_request())
       }
@@ -1602,7 +1614,7 @@ async fn submit_installed_local(
         .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
       if resumed is Ok(_) &&
         prepared is Err(Preparation(issue)) &&
-        issue.source_selector_problem() is Some(problem) {
+        issue.confirmed_problem() is Some(problem) {
         let recorded = journal.record_rejected_local_submission_in_original_read(
           policy,
           scope,
@@ -1642,6 +1654,15 @@ async fn submit_installed_local(
                   journal
                   .require_submitted_run_read_in_original_read(policy, scope)
                   .map_err(installed_local_submission_lookup_issue)
+                },
+                refusal_report=if fresh &&
+                  @installed_host.native_client_submitted_preparation_problem(
+                    record,
+                  ) ==
+                  Some(problem) {
+                  refusal_report
+                } else {
+                  None
                 },
               )
               .map(outcome => {

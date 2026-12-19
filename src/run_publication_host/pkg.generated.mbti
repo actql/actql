@@ -2445,6 +2445,8 @@ pub fn client_submission_reference_record_wire(ClientSubmissionReferenceRecord) 
 
 pub fn client_submit_attempt_rejected(String) -> Bool
 
+pub fn client_submit_problem_classification(String) -> String
+
 pub fn client_submit_retained_attempt_kind(String?, String, Bool) -> String?
 
 pub fn client_submitted_intent_attempt_kind(ClientSubmittedIntentObservation, Bool) -> String?
