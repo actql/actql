@@ -130,33 +130,22 @@ fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
       if !fund(bytes, bytes) {
         raise FilePreparationStop(Funding)
       }
-      let (entry, declaration, files, scope) = native_local_file_preparation_result(
-        local_native_file_source_declaration(
+      let source = native_local_file_preparation_result(
+        prepare_local_project_file_declaration(
           connection,
           provider,
           catalog.original_wire(),
           wire,
           data_file,
-        ).map_err(issue => DeclarationRow(issue)),
+        ).map_err(issue => {
+          match issue {
+            Source(cause) => DeclarationRow(cause)
+            Mapping(_) | OverlappingWritableCollections => Layout
+          }
+        }),
       )
-      let rows = native_local_file_preparation_result(
-        local_project_mock_row_bindings(entry, declaration, files, data_file).map_err(issue => {
-            DeclarationRow(issue)
-          },
-        ),
-      )
-      let source : LocalProjectMockSourceDeclaration = {
-        _retained_provider_namespace: provider,
-        _retained_connection: connection,
-        _retained_entry: entry,
-        _retained_scope_cid: scope,
-        _retained_declaration: declaration,
-        _retained_files: files,
-        _retained_rows: rows,
-        _retained_writes: [],
-      }
       declarations.push(source)
-      if !files.is_empty() {
+      if !source._retained_files.is_empty() {
         let authority = native_local_file_preparation_result(
           self
           .authority_scope_cid_in_original_read(principal, connection)

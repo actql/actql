@@ -813,7 +813,7 @@ fn native_project_mock_write_mapping_in_original_read(
       spec["primary_identity"] = Json::string("name")
     }
     assert_true(
-      local_project_mock_write_declarations(
+      @local_host.local_project_mock_write_declarations(
         Json::object(body),
         source._retained_declaration,
       )
@@ -845,7 +845,7 @@ test "Native Mock Mapping carries only an explicit nullable write field" {
   let declaration = source._retained_declaration
   let legacy = source._retained_writes[0].mapping
   write["write_null_fields"] = Json::array([Json::string("NextStep")])
-  let mapped = local_project_mock_write_declarations(
+  let mapped = @local_host.local_project_mock_write_declarations(
       Json::object(entry),
       declaration,
     ).unwrap()[0].mapping
@@ -864,13 +864,16 @@ test "Native Mock Mapping carries only an explicit nullable write field" {
     fields in [["NextStep", "NextStep"], ["id"], ["StageName"], ["undeclared"]] {
     write["write_null_fields"] = Json::array(fields.map(Json::string))
     assert_true(
-      local_project_mock_write_declarations(Json::object(entry), declaration)
+      @local_host.local_project_mock_write_declarations(
+        Json::object(entry),
+        declaration,
+      )
       is Err(_),
     )
   }
   write["write_null_fields"] = Json::array([Json::string("NextStep")])
   write["update_fields"] = Json::array([Json::string("StageName")])
-  let subset = local_project_mock_write_declarations(
+  let subset = @local_host.local_project_mock_write_declarations(
       Json::object(entry),
       declaration,
     ).unwrap()[0]
@@ -885,7 +888,7 @@ test "Native Mock Mapping carries only an explicit nullable write field" {
     ),
   )
   write["update_fields"] = Json::array([Json::string("NextStep")])
-  let clear = local_project_mock_write_declarations(
+  let clear = @local_host.local_project_mock_write_declarations(
       Json::object(entry),
       declaration,
     ).unwrap()[0].mapping
@@ -898,14 +901,17 @@ test "Native Mock Mapping carries only an explicit nullable write field" {
   for fields in [[], ["id"], ["undeclared"], ["NextStep", "NextStep"]] {
     write["update_fields"] = Json::array(fields.map(Json::string))
     assert_true(
-      local_project_mock_write_declarations(Json::object(entry), declaration)
+      @local_host.local_project_mock_write_declarations(
+        Json::object(entry),
+        declaration,
+      )
       is Err(InvalidSpecification),
     )
   }
   ignore(write.remove("update_fields"))
   ignore(write.remove("write_null_fields"))
   write["operation"] = Json::string("update")
-  let explicit = local_project_mock_write_declarations(
+  let explicit = @local_host.local_project_mock_write_declarations(
       Json::object(entry),
       declaration,
     ).unwrap()[0]
@@ -914,11 +920,14 @@ test "Native Mock Mapping carries only an explicit nullable write field" {
   write["operation"] = Json::string("delete")
   write["permission"] = Json::string("salesforce:record:delete")
   assert_true(
-    local_project_mock_write_declarations(Json::object(entry), declaration)
+    @local_host.local_project_mock_write_declarations(
+      Json::object(entry),
+      declaration,
+    )
     is Err(InvalidSpecification),
   )
   ignore(write.remove("writable_fields"))
-  let removal = local_project_mock_write_declarations(
+  let removal = @local_host.local_project_mock_write_declarations(
       Json::object(entry),
       declaration,
     ).unwrap()[0]
@@ -933,14 +942,20 @@ test "Native Mock Mapping carries only an explicit nullable write field" {
   for forbidden in ["writable_fields", "write_null_fields", "update_fields"] {
     write[forbidden] = Json::array([])
     assert_true(
-      local_project_mock_write_declarations(Json::object(entry), declaration)
+      @local_host.local_project_mock_write_declarations(
+        Json::object(entry),
+        declaration,
+      )
       is Err(InvalidSpecification),
     )
     ignore(write.remove(forbidden))
   }
   write["operation"] = Json::string("create")
   assert_true(
-    local_project_mock_write_declarations(Json::object(entry), declaration)
+    @local_host.local_project_mock_write_declarations(
+      Json::object(entry),
+      declaration,
+    )
     is Err(InvalidSpecification),
   )
 }

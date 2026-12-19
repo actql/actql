@@ -1115,7 +1115,9 @@ test "Native Mock Catalog prepares CREATE with the original nullable file schema
     @local_host.local_project_mock_relation_input(entry).unwrap(),
     None,
   ).unwrap()
-  let write = local_project_mock_write_declarations(entry, declaration).unwrap()[0]
+  let write = @local_host.local_project_mock_write_declarations(
+      entry, declaration,
+    ).unwrap()[0]
   assert_eq(write.operation, "create")
   assert_eq(write.writable_fields, ["group", "value"])
   assert_eq(write.mapping.omittable, [])
@@ -1149,7 +1151,10 @@ test "Native Mock Catalog prepares CREATE with the original nullable file schema
       ),
     ] {
     assert_true(
-      local_project_mock_write_declarations(@json.parse(invalid), declaration)
+      @local_host.local_project_mock_write_declarations(
+        @json.parse(invalid),
+        declaration,
+      )
       is Err(InvalidSpecification),
     )
   }
@@ -1170,7 +1175,9 @@ test "Native Mock Catalog binds ordered write declarations to the physical key" 
     @local_host.local_project_mock_relation_input(entry).unwrap(),
     None,
   ).unwrap()
-  let writes = local_project_mock_write_declarations(entry, declaration).unwrap()
+  let writes = @local_host.local_project_mock_write_declarations(
+    entry, declaration,
+  ).unwrap()
   assert_eq(writes.map(write => write.operation), ["update", "delete", "upsert"])
   for
     (index, operation, selector) in [
@@ -1243,7 +1250,10 @@ test "Native Mock Catalog binds ordered write declarations to the physical key" 
   assert_true(foreign != original && reversed != original)
   for invalid in [foreign, reversed] {
     assert_true(
-      local_project_mock_write_declarations(@json.parse(invalid), declaration)
+      @local_host.local_project_mock_write_declarations(
+        @json.parse(invalid),
+        declaration,
+      )
       is Err(_),
     )
   }

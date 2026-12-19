@@ -87,3 +87,77 @@ pub fn LocalProjectMockWriteInstallation::target_row(
   .iter()
   .find_first(row => row.view.resource == self.write.mapping.resource)
 }
+
+///|
+pub(all) enum NativeLocalFileWriteInstallationIssue {
+  Source(@rows.RowHostIssue)
+  WriteInstallation(@host.ClientEffectUpdateTargetIssue)
+  ForeignOriginal
+}
+
+///|
+/// Project the write installation from the adopted declaration, runtime
+/// manifest and authority scope. This is metadata for the checked plan.
+pub fn local_project_mock_write_installations(
+  source : LocalProjectMockSourceDeclaration,
+  runtime_cid : String,
+  scope : String,
+) -> Result[
+  Array[LocalProjectMockWriteInstallation],
+  NativeLocalFileWriteInstallationIssue,
+] {
+  let result : Array[LocalProjectMockWriteInstallation] = []
+  let binding = match
+    local_project_mock_file_cid({
+      "source_scope_cid": Json::string(source._retained_scope_cid),
+      "authority_scope_cid": Json::string(scope),
+      "mapping_cids": Json::array(
+        source._retained_writes.map(write => {
+          Json::string(write.mapping.mapping_cid)
+        }),
+      ),
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(Source(issue))
+  }
+  let facts : Json = {
+    "connector_registration": Json::string(
+      source._retained_declaration.connector_registration,
+    ),
+    "connector_revision": Json::string(
+      source._retained_declaration.connector_version,
+    ),
+    "runtime_bundle_cid": Json::string(runtime_cid),
+    "binding_cid": Json::string(binding),
+    "connection": Json::string(source._retained_connection),
+    "continuation_binding": Json::string(binding),
+    "profile": {
+      "continuation": "actql-installed-row-effect-continuation/0.1",
+      "continuationBinding": "binding_cid",
+      "dispatch": "actql-installed-row-effect-dispatch/0.1",
+      "recovery": "actql-installed-row-effect-recovery/0.1",
+      "source": "actql-installed-row-effect-source/0.1",
+      "targetCheck": "actql-installed-row-effect-check/0.1",
+      "unit": "actql-installed-row-effect-unit/0.1",
+    },
+  }
+  let wire = match local_project_mock_relation_wire(facts) {
+    Ok(value) => value
+    Err(issue) => return Err(Source(issue))
+  }
+  let owner = match @host.issue_client_effect_target_installation(wire) {
+    Ok(value) => value
+    Err(issue) => return Err(WriteInstallation(issue))
+  }
+  for write in source._retained_writes {
+    // Target identity comes from Common's SAME full Mapping, never its alias.
+    let body = @json.parse(write.mapping.body) catch { _ => Json::null() }
+    let target = match body {
+      Object(fields) => fields.get("target_ref")
+      _ => None
+    }
+    guard target is Some(String(target)) else { return Err(ForeignOriginal) }
+    result.push({ _retained_source: source, write, binding, owner, target, })
+  }
+  Ok(result)
+}
