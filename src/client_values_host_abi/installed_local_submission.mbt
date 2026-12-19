@@ -1525,6 +1525,7 @@ async fn submit_installed_local(
           input,
           wire,
           original.request_limits,
+          grow_window=original.retained_carrier_cleanup is Some(_),
         ),
       )
       let existing = if submitted.name is Some((name, _)) {
@@ -1564,6 +1565,11 @@ async fn submit_installed_local(
       }
       if existing is Some(reply) {
         return Ok(reply)
+      }
+      // A retained Graph cleanup still owns this Store loan. An already
+      // accepted intent can be observed through the original Read above.
+      guard original.retained_carrier_cleanup is None else {
+        return Err(PublicationUnavailable)
       }
       guard runtime.installed_assets() is Ok((assets, contracts)) else {
         return Err(Environment)
@@ -1723,6 +1729,15 @@ async fn submit_installed_local(
     Ok(reply) => reply.map_err(issue => Submission(issue))
   }
   if original.submission is Some(submission) {
+    if reply is Ok(_) &&
+      submission.work_failure is Some(failure) &&
+      failure.retained_carrier_run_definition() is Some(_) {
+      // Only the physical return is still pending. Keep the exact submission
+      // owner for close and release the foreground submission slot for Reads.
+      original.retained_carrier_cleanup = Some(submission)
+      original.submission = None
+      return reply
+    }
     let cleanup = submission
       .finish_original_model_transport()
       .bind(_ => submission.close())
@@ -1743,6 +1758,7 @@ fn InstalledLocalSubmission::admit_submit_intent(
   input : InstalledLocalSubmissionInput,
   wire : String,
   limits : @resources.LedgerLimits,
+  grow_window~ : Bool = false,
 ) -> Result[InstalledLocalSubmissionReference, InstalledLocalSubmissionIssue] {
   let extent = wire.length().to_int64() * 3L
   guard extent > 0L && extent < 2147483519L else { return Err(InvalidInput) }
@@ -1759,6 +1775,7 @@ fn InstalledLocalSubmission::admit_submit_intent(
           input,
           @client.client_local_resource_policy(),
           limits,
+          grow_window~,
         )
     }
     let admitted = parent.bind(parent => {

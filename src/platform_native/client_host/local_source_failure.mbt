@@ -99,8 +99,8 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
 }
 
 ///|
-/// Retain an unpublished failure after the original Work stopped. The Store
-/// owner has returned Business to the original Read before this Write.
+/// Retain the original unpublished Run observation. A pending return keeps
+/// physical stop unknown. The Store has returned Business before this Write.
 fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   self : Self,
   start : NativeClientWorkFirstStart,
@@ -108,6 +108,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
   observed_at : String,
+  execution_unknown~ : Bool = false,
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   let max_wire = 65536
   let max_nodes = 8192
@@ -152,7 +153,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
           // A saved terminal can change the Submission without advancing
           // the Run's control revision, so both originals matter here.
           guard run.revision == start.observed_revision &&
-            run.work_control(true) is Some(control) &&
+            run.work_control(!execution_unknown) is Some(control) &&
             original.run_state_original is None &&
             original.run_state_observation == Some((0L, None)) else {
             return Err(CustodyLost)
@@ -186,7 +187,12 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
               max_wire,
               max_nodes,
               max_depth,
-              observed_terminal_outcome=Some(Failed),
+              observed_terminal_outcome=if execution_unknown {
+                None
+              } else {
+                Some(Failed)
+              },
+              execution_unknown~,
             )
             is Ok(wire) else {
             return Err(CustodyLost)

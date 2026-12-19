@@ -77,6 +77,8 @@ struct NativeClientValuesWorkFailure {
   mut original_access : NativeLocalValuesOriginalAccess?
   requires_execution_scope : Bool
   failed_start : NativeClientWorkFirstStart?
+  carrier_start : NativeClientWorkFirstStart?
+  mut carrier_reconciliation_retained : Bool
 }
 
 ///|
@@ -87,9 +89,26 @@ pub fn native_client_values_work_failure_issue(
 }
 
 ///|
+pub fn NativeClientValuesWorkFailure::retained_carrier_run_definition(
+  self : Self,
+) -> String? {
+  guard self.carrier_reconciliation_retained else { return None }
+  self.carrier_start.map(start => start.definition_cid)
+}
+
+///|
 pub fn NativeClientValuesWorkFailure::close(
   self : NativeClientValuesWorkFailure,
 ) -> Bool {
+  if !self.cleaned &&
+    self.carrier_start is Some(_) &&
+    self.original_access is Some(access) &&
+    !access.operation.receiver.capture.read_operation.is_entered() {
+    // The submission returned its Read after the original failed task. A
+    // bare execution scope has no Journal Read to lend to the Store retry.
+    self.cleaned = access.retry_carrier_cleanup_in_original_read(self.cleanup)
+    return self.cleaned
+  }
   if !self.cleaned {
     if self.requires_execution_scope &&
       !values_original_cleanup_entered(self.original_access) {
@@ -107,6 +126,7 @@ fn local_values_work_failure(
   original_access~ : NativeLocalValuesOriginalAccess? = None,
   requires_execution_scope~ : Bool = false,
   failed_start~ : NativeClientWorkFirstStart? = None,
+  carrier_start~ : NativeClientWorkFirstStart? = None,
 ) -> NativeClientValuesWorkFailure {
   {
     issue,
@@ -115,6 +135,8 @@ fn local_values_work_failure(
     original_access,
     requires_execution_scope,
     failed_start,
+    carrier_start,
+    carrier_reconciliation_retained: false,
   }
 }
 
@@ -183,10 +205,12 @@ fn NativeLocalPreparedValuesTasks::finish(
       Ok(self.work)
     }
     Err(failure) => {
-      let issue = values_original_issue(
-        access,
-        Execution(@local.local_values_execution_failure_issue(failure)),
-      )
+      let execution_issue = @local.local_values_execution_failure_issue(failure)
+      let carrier_start = match (self.work.start, execution_issue) {
+        (FirstValuesStart(start), Driver(CarrierSnapshot(_))) => Some(start)
+        _ => None
+      }
+      let issue = values_original_issue(access, Execution(execution_issue))
       // These failures come from the entered row kernel. Other refusals
       // may precede the claim or leave physical execution unconfirmed.
       let failed_start = if issue
@@ -222,6 +246,7 @@ fn NativeLocalPreparedValuesTasks::finish(
           original_access=access,
           requires_execution_scope=access is Some(_),
           failed_start~,
+          carrier_start~,
         ),
       )
     }

@@ -56,6 +56,7 @@ struct InstalledLocalRuntime {
     NodeConfiguredHttpsSiteMaterialInput,
   ]?
   mut submission : InstalledLocalSubmission?
+  mut retained_carrier_cleanup : InstalledLocalSubmission?
   mut saved_read : InstalledLocalSavedRead?
   mut static_check : InstalledLocalCheckWork?
   mut checkpoint_answer : InstalledLocalCheckpointAnswerWork?
@@ -151,6 +152,7 @@ fn open_installed_local_runtime(
       site_close: None,
       site_material: None,
       submission: None,
+      retained_carrier_cleanup: None,
       saved_read: None,
       static_check: None,
       checkpoint_answer: None,
@@ -354,6 +356,12 @@ fn InstalledLocalRuntime::close_runtime_resources(
     match submission.close() {
       Err(issue) => return Err(Submission(issue))
       Ok(_) => original.submission = None
+    }
+  }
+  if original.retained_carrier_cleanup is Some(submission) {
+    match submission.close() {
+      Err(issue) => return Err(Submission(issue))
+      Ok(_) => original.retained_carrier_cleanup = None
     }
   }
   if original.retained is Some(retained) {

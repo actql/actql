@@ -71,7 +71,8 @@ fn InstalledLocalRuntime::begin_configured_https_request_body(
       input,
       @client.client_local_resource_policy(),
       original.request_limits,
-      grow_window=lane is SourceControl,
+      grow_window=lane is SourceControl ||
+        original.retained_carrier_cleanup is Some(_),
     )
     .map_err(issue => Submission(issue))
   })

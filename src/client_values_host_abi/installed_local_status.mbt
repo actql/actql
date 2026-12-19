@@ -58,12 +58,21 @@ fn installed_local_saved_status_original(
   @installed_host.NativeClientSavedRunState,
   InstalledLocalRuntimeIssue,
 ] {
-  installed_local_with_saved_run(lease, reference, (
-    journal,
-    authority,
-    selected,
-    _,
-  ) => {
+  InstalledPublicationStatusOwner::LocalStatus(lease).saved_status(
+    reference, now,
+  )
+}
+
+///|
+fn InstalledPublicationStatusOwner::saved_status(
+  self : Self,
+  reference : InstalledLocalRunRef,
+  now : Double,
+) -> Result[
+  @installed_host.NativeClientSavedRunState,
+  InstalledLocalRuntimeIssue,
+] {
+  self.with_saved_run(reference, (journal, authority, selected, _) => {
     journal
     .restore_status_original_in_original_read(authority, selected, now)
     .map_err(issue => Adoption(issue))
@@ -208,7 +217,7 @@ pub fn client_installed_configured_https_status(
       installed_local_run_ref(parsed) is Some(reference) else {
       return Err(("RunStateObservationUnavailable", Adoption(InvalidInput)))
     }
-    refresh_original_publication_status(
+    observe_configured_https_original_status(
       original,
       None,
       ConfiguredHttpsStatus(original, authenticated_principal, current_account),
@@ -221,6 +230,28 @@ pub fn client_installed_configured_https_status(
 }
 
 ///|
+async fn observe_configured_https_original_status(
+  original : InstalledLocalRuntime,
+  connection : @host.ClientLocalConnectionLease?,
+  owner : InstalledPublicationStatusOwner,
+  reference : InstalledLocalRunRef,
+  now : () -> Double,
+) -> Result[String, InstalledLocalRuntimeIssue] {
+  if original.retained_carrier_cleanup is Some(submission) &&
+    submission.work_failure is Some(failure) &&
+    failure.retained_carrier_run_definition() == Some(reference.definition_cid) {
+    // The saved unpublished observation has no Result index to refresh.
+    // Query it without opening or returning the parked task's Store loan.
+    return owner
+      .saved_status(reference, now())
+      .bind(installed_local_project_saved_status)
+  }
+  refresh_original_publication_status(
+    original, connection, owner, reference, now,
+  )
+}
+
+///|
 fn configured_https_run_read_issue(
   issue : InstalledLocalRuntimeIssue,
   fallback : String,
@@ -230,6 +261,31 @@ fn configured_https_run_read_issue(
     _ => fallback
   }
   (code, issue)
+}
+
+///|
+/// The read-only reconciliation of an ordinary Run uses the same original
+/// saved observation as Local. This entry never claims or resumes Model Work.
+#export_name("clientInstalledConfiguredHttpsReconcile")
+pub fn client_installed_configured_https_reconcile(
+  original : InstalledLocalRuntime,
+  authenticated_principal : String,
+  current_account : () -> Bytes?,
+  wire : String,
+  now : Double,
+) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
+  let parsed = @json.parse(wire) catch {
+    _ => return Err(("RunStateObservationUnavailable", Adoption(InvalidInput)))
+  }
+  guard installed_local_run_ref(parsed) is Some(reference) else {
+    return Err(("RunStateObservationUnavailable", Adoption(InvalidInput)))
+  }
+  ConfiguredHttpsStatus(original, authenticated_principal, current_account)
+  .saved_status(reference, now)
+  .bind(installed_local_project_saved_status)
+  .map_err(issue => {
+    configured_https_run_read_issue(issue, "RunStateObservationUnavailable")
+  })
 }
 
 ///|
@@ -264,13 +320,14 @@ async fn refresh_original_publication_status(
     terminal: None,
   }
   original.saved_read = Some(read)
-  let store = match owner {
-    ConfiguredHttpsStatus(_, _, _) =>
-      original.submission
-      .map(submission => submission.publication_store)
-      .unwrap_or(read.publication_store)
-    LocalStatus(_) => read.publication_store
+  let live = match owner {
+    ConfiguredHttpsStatus(_, _, _) if original.submission is Some(active) =>
+      Some(active)
+    _ => original.retained_carrier_cleanup
   }
+  let store = live
+    .map(submission => submission.publication_store)
+    .unwrap_or(read.publication_store)
   let reply = @installed_host.native_local_status_saved_run(
       reference.namespace_id,
       {

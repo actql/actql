@@ -258,10 +258,19 @@ fn InstalledLocalRuntime::prepare_saved_read_in_original(
       Ok(_) => ()
       Err(issue) => return Err(Adoption(issue))
     }
-    read.publication_store
-    .open(runtime, journal, installation, self.root_primitives)
-    .map_err(issue => Submission(issue))
-    .bind(store => {
+    // A stopped Graph still has the admitted Store for its pending physical
+    // return. Observe Results using that same loan without closing it.
+    let store = match
+      self.retained_carrier_cleanup.bind(submission => {
+        submission.publication_store.store
+      }) {
+      Some(store) => Ok(store)
+      None =>
+        read.publication_store
+        .open(runtime, journal, installation, self.root_primitives)
+        .map_err(issue => Submission(issue))
+    }
+    store.bind(store => {
       journal
       .bind_requested_original_result_read_in_original_read(
         policy,

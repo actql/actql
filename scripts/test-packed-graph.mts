@@ -55,6 +55,7 @@ for (const name of ['graph-public-host.test.mjs','check-canonical-json.mjs',
   'graph-public-failure.test.mjs',
   'fixtures/input-stage-result.mjs',
   'fixtures/graph-snapshot-failure-store.mjs',
+  'fixtures/graph-original-carrier-cleanup.mjs',
   'fixtures/retained-graph-observer.mjs',
   'fixtures/graph-host-cases.mjs',
   'fixtures/packed-graph-endpoint-match.mjs',
@@ -76,6 +77,17 @@ await copyFile(join(repository,'scripts/fixtures/graph-profile-classification.js
   join(root,'graph-profile-classification.json'));
 await mkdir(join(root,'tls'));
 await certificates(join(root,'tls'));
+if (remainingFailuresOnly) {
+  const {openNativeGraphSourceHost} = await import('./fixtures/native-graph-source-host.mjs');
+  const {graphGraftSourceSuccesses} = await import('./fixtures/graph-graft-source-input.mjs');
+  const parent = join(root, 'carrier-failure-adopted');
+  await mkdir(parent);
+  for (const mode of ['local', 'remote']) {
+    await openNativeGraphSourceHost({sourceOnly: true, installation: root,
+      stateDirectory: join(parent, mode), cases: [graphGraftSourceSuccesses[0]!],
+      observeDispatch() {}}, async () => {});
+  }
+}
 const output = await run(process.execPath,nodeTestArguments([
   ...(selectorDeriveOnly ? ['--test-name-pattern','selector property derive'] : []),
   ...(deltaApplicationOnly ? ['--test-name-pattern','complete Delta application'] : []),

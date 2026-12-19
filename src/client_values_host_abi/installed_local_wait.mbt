@@ -152,7 +152,7 @@ async fn wait_original_installed_run(
       LocalStatus(lease) =>
         installed_local_observe_status(lease, reference, now)
       ConfiguredHttpsStatus(_, _, _) =>
-        refresh_original_publication_status(
+        observe_configured_https_original_status(
           original,
           Some(connection),
           owner,

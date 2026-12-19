@@ -1296,6 +1296,7 @@ pub fn NativeClientValuesWork::usage(Self) -> @physical_resources.LedgerUsage
 
 type NativeClientValuesWorkFailure
 pub fn NativeClientValuesWorkFailure::close(Self) -> Bool
+pub fn NativeClientValuesWorkFailure::retained_carrier_run_definition(Self) -> String?
 
 pub(all) enum NativeClientValuesWorkIssue {
   AuthorizationDenied

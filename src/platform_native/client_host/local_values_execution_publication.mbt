@@ -82,6 +82,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
     return Err(refuse(BusinessEntry(issue)))
   }
   let stopped : Ref[NativeClientWorkFirstStart?] = Ref(None)
+  let pending_carrier : Ref[NativeClientValuesWorkFailure?] = Ref(None)
   async fn prepare_save() -> Result[
     (
       @native_publication.NativePreparedCapturedRunPublication,
@@ -122,10 +123,17 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
         value
       }
       Err(issue) => {
-        if issue.failed_start is Some(start) && issue.close() {
+        let first = match issue.failed_start {
+          Some(_) as original => original
+          None => issue.carrier_start
+        }
+        if first is Some(start) && issue.close() {
           stopped.val = Some(start)
         } else {
           (input.retain_work)(opened)
+          if issue.carrier_start is Some(_) {
+            pending_carrier.val = Some(issue)
+          }
         }
         return Err(
           refuse(
@@ -158,6 +166,22 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
     .return_business_to_original_read()
     .map(_ => retain(BusinessEntered(false)))
     .map_err(issue => refuse(BusinessReturn(issue)))
+  if returned is Ok(_) &&
+    saved is Err(work_issue) &&
+    pending_carrier.val is Some(failure) &&
+    failure.carrier_start is Some(start) &&
+    self.retain_original_work_failure_in_original_read(
+      start,
+      publisher,
+      reference,
+      compiled,
+      now(),
+      execution_unknown=true,
+    )
+    is Ok(observed) {
+    failure.carrier_reconciliation_retained = true
+    return Ok((observed, Some(work_issue)))
+  }
   if returned is Ok(_) &&
     saved is Err(work_issue) &&
     stopped.val is Some(start) &&

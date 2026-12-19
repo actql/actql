@@ -644,6 +644,42 @@ fn NativeLocalValuesOriginalAccess::cleanup_entered(
 }
 
 ///|
+fn NativeLocalValuesOriginalAccess::retry_carrier_cleanup_in_original_read(
+  self : Self,
+  cleanup : () -> Bool,
+) -> Bool {
+  let operation = self.operation
+  let receiver = operation.receiver
+  guard receiver.domain is StoreBusinessDomain(execution) &&
+    receiver.original is Some(original) else {
+    return false
+  }
+  let was_entered = match
+    original.host.observe_domain_retained_execution_scope(execution) {
+    Ok(@resources.RetainedReadEntered) => true
+    Ok(@resources.RetainedReadUnentered) => false
+    Err(_) => return false
+  }
+  if was_entered &&
+    original.host.leave_domain_retained_execution(execution) is Err(_) {
+    return false
+  }
+  let returned = receiver.capture.with_original_read(_ => {
+    if operation.enter_business_from_original_read() is Err(_) {
+      return false
+    }
+    let cleaned = cleanup()
+    operation.return_business_to_original_read() is Ok(_) && cleaned
+  })
+  guard returned is Ok(cleaned) else { return false }
+  if was_entered &&
+    original.host.enter_domain_retained_execution(execution) is Err(_) {
+    return false
+  }
+  cleaned
+}
+
+///|
 fn values_unstarted_failure(
   run : @strategy.CapturedDAG,
   access : NativeLocalValuesOriginalAccess?,

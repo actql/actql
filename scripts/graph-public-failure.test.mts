@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, readFile, readdir} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
+import {join} from 'node:path';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
@@ -19,12 +20,6 @@ import {inputStageResultSuccesses} from './fixtures/input-stage-result.mjs';
 
 const packed = process.env.ACTQL_GRAPH_PACKED === '1';
 const {connect}: Sdk = await import(packed ? '@actql/sdk' : '../packages/sdk/index.mjs');
-const {connectEmbeddedLocal, openInstalledRemoteHttpHost}: LocalHost = await import(packed
-  ? new URL('./adapters/host-node/embedded-local.mjs', import.meta.resolve('@actql/local-node')).href
-  : '../adapters/host-node/embedded-local.mjs');
-const {createLocalRetainedStore}: typeof import('../adapters/store-local/files.mjs') = await import(packed
-  ? new URL('./adapters/store-local/files.mjs', import.meta.resolve('@actql/local-node')).href
-  : '../adapters/store-local/files.mjs');
 const scratch = new URL(packed ? './failure-state/' : '../_build/graph-public-failure/', import.meta.url);
 await mkdir(scratch, {recursive:true});
 
@@ -48,6 +43,32 @@ for (const mode of ['local', 'remote'] as const) for (const scenario of cases) {
     {timeout:60_000}, async t => {
       const directory = await mkdtemp(fileURLToPath(new URL(`${scenario.family}-${mode}-`, scratch)));
       t.diagnostic(`Public Graph failure evidence: ${directory}`);
+      if (scenario.family === 'carrier') {
+        const {checkOriginalCarrierCleanup} = await import('./fixtures/graph-original-carrier-cleanup.mjs');
+        const adopted = packed ? fileURLToPath(new URL(`./carrier-failure-adopted/${mode}`, import.meta.url))
+          : join(directory, 'adopted');
+        if (!packed) {
+          const {openNativeGraphSourceHost} = await import('./fixtures/native-graph-source-host.mjs');
+          await openNativeGraphSourceHost({sourceOnly: true,
+            installation: fileURLToPath(new URL('../', import.meta.url)),
+            stateDirectory: adopted, cases: [scenario.sample!], observeDispatch() {}}, async () => {});
+        }
+        await checkOriginalCarrierCleanup(t, mode, adopted, scenario.sample!, mode === 'remote' ? async () => {
+          if (packed) {
+            const read = (name: string) => readFile(new URL(`./tls/${name}`, import.meta.url));
+            return {ca: await read('ca.crt'), siteKey: await read('site.key'), siteCertificate: await read('site.crt')};
+          }
+          const {certificates} = await import('../adapters/site-node/https-test-certificates.mjs');
+          return certificates(await mkdtemp(fileURLToPath(new URL('tls-', scratch))));
+        } : undefined);
+        return;
+      }
+      const {connectEmbeddedLocal, openInstalledRemoteHttpHost}: LocalHost = await import(packed
+        ? new URL('./adapters/host-node/embedded-local.mjs', import.meta.resolve('@actql/local-node')).href
+        : '../adapters/host-node/embedded-local.mjs');
+      const {createLocalRetainedStore}: typeof import('../adapters/store-local/files.mjs') = await import(packed
+        ? new URL('./adapters/store-local/files.mjs', import.meta.resolve('@actql/local-node')).href
+        : '../adapters/store-local/files.mjs');
       const faults = graphSnapshotFailureStore({createStore:createLocalRetainedStore,
         targetKey:scenario.key,failure:scenario.failure});
       const physical: {name: string; task: unknown}[] = [];
