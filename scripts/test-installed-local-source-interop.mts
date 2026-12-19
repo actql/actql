@@ -702,14 +702,27 @@ try {
         await assert.rejects(client.checkpoints({limit: 1}), {code: 'ClientConnectionDenied'});
         await assert.rejects(client.lookupRequest(requestId), {code: 'ClientConnectionDenied'});
         currentAccount = Buffer.from(JSON.stringify(withoutWrite));
-        const checkSource = () => client.check('SELECT id FROM fixture.records', {
+        const checkSource = (relation = 'fixture.records') => client.check('SELECT id FROM ' + relation, {
           kind: 'text', format: 'sql', scope: 'bound_input',
         });
         assert.equal((await checkSource()).report?.verdict, 'verified');
         const withoutSource = {...withoutWrite,
           entries: withoutWrite.entries.filter(entry => entry.entry_id !== 'read-source-0')};
         currentAccount = Buffer.from(JSON.stringify(withoutSource));
-        assert.equal((await checkSource()).report?.verdict, 'program_invalid');
+        const deniedSource = await checkSource();
+        const absentSource = await checkSource('fixture.absent');
+        for (const result of [deniedSource, absentSource]) {
+          assert.equal(result.outcome, 'completed');
+          assert.equal(result.report?.verdict, 'undetermined');
+          assert.deepEqual(result.report?.coverage, {
+            limits: [],
+            unresolved: [{boundary: 'source_resolution', reason: 'unresolved_protected'}],
+          });
+          assert.deepEqual(result.report?.reasons, []);
+          assert.deepEqual(result.report?.requirements, []);
+          assert.equal(result.report?.runnable.verdict, 'no');
+        }
+        assert.deepEqual(deniedSource.report?.runnable, absentSource.report?.runnable);
         currentAccount = Buffer.from(JSON.stringify(withoutWrite));
         await assert.rejects(start());
         assert.deepEqual(refused, {status: 403, body: {code: 'ACTQL_E_ACCOUNT_NO_MATCH'}});
