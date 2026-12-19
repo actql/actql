@@ -146,12 +146,10 @@ pub fn NativeLocalEffectResumeOriginal::stage_file_effect_publication_in_origina
     started_at: now,
     committed_at: now,
   }
-  let service = match
-    self.install_saved_publication_service_in_original_read(
-      publisher,
-      store,
-      publisher.namespace_id,
-    ) {
+  guard !self.settlement_only && self.action is Some(Claimed(_)) else {
+    raise FileEffectServiceFailed(Construction)
+  }
+  let service = match self.saved_publication_service(publisher) {
     Ok(value) => value
     Err(issue) => raise FileEffectServiceFailed(issue)
   }

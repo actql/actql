@@ -370,8 +370,6 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
   let service = match
     self.saved_publication_service(
       publisher,
-      store,
-      publisher.namespace_id,
       recover_prepared=prepared is Some(_),
     ) {
     Ok(value) => value

@@ -95,35 +95,15 @@ fn saved_effect_publication_geometry(
 }
 
 ///|
-/// Install the existing publication service for this SAME resumed Request.
-/// Store operations retain their own Read flights; the Journal fence never
-/// encloses a whole Store SQLite exchange. No new Request or publisher exists.
-pub fn NativeLocalEffectResumeOriginal::install_saved_publication_service_in_original_read(
-  self : Self,
-  publisher : NativeLocalPublisherBinding,
-  store : @publication_store.Store,
-  namespace_id : String,
-) -> Result[
-  @native_publication.NativeRunPublicationService,
-  NativeLocalSavedEffectPublicationIssue,
-] {
-  guard !self.settlement_only && self.action is Some(Claimed(_)) else {
-    return Err(Construction)
-  }
-  self.saved_publication_service(publisher, store, namespace_id)
-}
-
-///|
 fn NativeLocalEffectResumeOriginal::saved_publication_service(
   self : Self,
   publisher : NativeLocalPublisherBinding,
-  store : @publication_store.Store,
-  namespace_id : String,
   recover_prepared~ : Bool = false,
 ) -> Result[
   @native_publication.NativeRunPublicationService,
   NativeLocalSavedEffectPublicationIssue,
 ] {
+  let store = publisher.store
   let original = match self.application_original_in_original_read() {
     Ok(value) => value
     Err(issue) => return Err(Original(issue))
@@ -133,9 +113,7 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
     publisher.authority.capture is Some(capture) &&
     physical_equal(capture, read.owner.capture) &&
     publisher.journal_operation is Some(_) &&
-    physical_equal(publisher.store, store) &&
     publisher.request == self.request &&
-    publisher.namespace_id == namespace_id &&
     @publication.publication_contract_identity(publisher.definition) ==
     @publication.publication_contract_identity(
       original.materials.run_definition,
@@ -164,7 +142,7 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
     current,
     live,
     store,
-    namespace_id,
+    publisher.namespace_id,
     _ => publisher.current(),
     original.wire_limits.max_wire_bytes,
     original.wire_limits.max_nodes,
