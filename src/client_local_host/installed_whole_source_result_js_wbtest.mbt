@@ -902,7 +902,15 @@ fn whole_source_result_publication_fixture(
         }),
       ).bind(drive_local_task_execution_scope)
     } else {
-      execute_source_free_local_tasks_guarded(host, 64, 10000, () => true)
+      prepare_installed_whole_source_values_scope(
+        owner,
+        prepared,
+        request,
+        host,
+        64,
+        10000,
+        () => true,
+      ).bind(drive_local_task_execution_scope)
     }) {
     Ok(value) => value
     Err(original) => {
