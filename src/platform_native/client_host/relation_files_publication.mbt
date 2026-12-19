@@ -5,7 +5,11 @@
 fn NativeClientRelationFileWork::managed_query_publication_invocation(
   self : NativeClientRelationFileWork,
   owner : @local.ClientInstalledManagedRun,
-  sources : Array[NativeRelationFileQuerySource],
+  count : Int32,
+  capture_at : (Int32) -> Result[
+    @rows.RowSourceCapture,
+    NativeClientSourceWorkIssue,
+  ],
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -21,18 +25,18 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
   ),
   NativeClientSourceWorkIssue,
 ] {
-  guard self.source is Managed(physical, _) &&
-    sources.length() > 0 &&
-    physical.length() == sources.length() &&
-    sources.length() <= 1073741822 &&
+  guard count > 0 &&
+    count <= 1073741822 &&
+    count ==
+    @strategy.graph_captured_prefix(@strategy.captured_dag_graph(self.run)) &&
     self.capture_times is Some((started, completed)) &&
     self.identity_scan is None &&
-    managed_relation_file_sources_match(
+    @local.installed_managed_capture_plan(
       owner,
       self.prepared,
       self.start.request(),
-      sources,
-    ) else {
+    )
+    is Ok(plan) else {
     return Err(Configuration)
   }
   // Two original artifacts per Source plus observation/invocation/retention;
@@ -50,7 +54,7 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     @host.client_protocol_metadata_construction_bytes(
       max_wire_bytes,
       max_nodes.to_int64(),
-      copies=2 * sources.length() + 3,
+      copies=2 * count + 3,
       extra_controls=controls,
     )
     is Some((metadata, _)) else {
@@ -58,8 +62,8 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
   }
   // No new arrays/identity serialization before the selected original body
   // grows through its actual native backing/current boundary.
-  let first_capture = match physical[0].capture() {
-    Err(issue) => return Err(RelationFile(issue))
+  let first_capture = match capture_at(0) {
+    Err(issue) => return Err(issue)
     Ok(value) => value
   }
   let first_input = match @rows.row_capture_source(first_capture) {
@@ -98,20 +102,27 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
   let evidences = []
   let logicals = []
   let cids = []
-  for index in 0..<sources.length() {
+  for index in 0..<count {
     match self.require_current() {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
-    let captured = match physical[index].capture() {
-      Err(issue) => return Err(RelationFile(issue))
-      Ok(value) => value
+    let captured = if index == 0 {
+      first_capture
+    } else {
+      match capture_at(index) {
+        Err(issue) => return Err(issue)
+        Ok(value) => value
+      }
     }
     let input = match @rows.row_capture_source(captured) {
       Err(issue) => return Err(CaptureIdentity(issue))
       Ok(value) => value
     }
-    let acquisition = sources[index].acquisition
+    guard @local.prepared_installed_managed_capture_acquisition(plan, index)
+      is Some(acquisition) else {
+      return Err(Configuration)
+    }
     let requirement = @rows.row_acquisition_requirement(acquisition)
     let bounds = @rows.row_query_acquisition_completion_limits(acquisition)
     let values = bounds.execution.rows.output_values
