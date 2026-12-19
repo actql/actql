@@ -460,3 +460,40 @@ test "keyed canonical slot index cannot admit foreign or stopped Request origina
   assert_true(cleanup())
   assert_true(cleanup_foreign())
 }
+
+///|
+test "cooperative keyed selection seals the original request set before exposing a read" {
+  let (lookup, cleanup, _) = keyed_work_original_fixture(
+    keyed_work_rows(2),
+    2,
+    1000000,
+  )
+  defer cleanup() |> ignore
+  start_client_keyed_lookup_request_plan(lookup).unwrap()
+  let mut planned = 0
+  let mut yielded = false
+  let mut dispatched = false
+  for _ in 0..<10000 {
+    match next_client_keyed_lookup_read(lookup, 1, 4096, 1024, 32).unwrap() {
+      LookupYield => yielded = true
+      LookupPlanProgress => {
+        planned += 1
+        assert_true(lookup.publication_identity is None)
+      }
+      LookupRead(request, -1) => {
+        assert_eq(planned, 2)
+        assert_true(lookup.publication_identity is Some(_))
+        assert_true(
+          lookup.planned_requests is Some(requests) &&
+          physical_equal(requests[0].0, request),
+        )
+        assert_eq(request.attempts, 0L)
+        dispatched = true
+        break
+      }
+      _ => fail("request schedule did not select the original first read")
+    }
+  }
+  assert_true(yielded)
+  assert_true(dispatched)
+}

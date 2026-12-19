@@ -3889,7 +3889,7 @@ pub fn client_program_keyed_lookup_join_work(@local.ManagedProviderExecution) ->
 
 pub fn client_program_keyed_lookup_left(@run_publication_host.ClientKeyedLookupInput) -> @run_publication_host.ClientKeyedLeftRead
 
-pub fn client_program_keyed_lookup_next_planned_row(@run_publication_host.ClientKeyedLookupInput) -> Result[Int32, @run_publication_host.ClientKeyedRequestIssue]
+pub fn client_program_keyed_lookup_next_read(@run_publication_host.ClientKeyedLookupInput, Int32, Int32, Int32, Int32) -> Result[(Int32, @run_publication_host.ClientKeyedRequest?, Int32, @run_publication_host.ClientKeyedRequestIssue?), @run_publication_host.ClientKeyedRequestIssue]
 
 pub fn client_program_keyed_lookup_observation_originals(@run_publication_host.ClientKeyedLookupObservation) -> (@run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String)?
 
@@ -3898,8 +3898,6 @@ pub fn client_program_keyed_lookup_observation_wires(@run_publication_host.Clien
 pub fn client_program_keyed_lookup_open_dag(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientKeyedLookupInput, @physical_resources.Ledger) -> Result[@physical_strategy_host.CapturedDAG, @run_publication_host.ClientKeyedRequestIssue]
 
 pub fn client_program_keyed_lookup_open_local_host(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientKeyedLookupInput, @physical_resources.Ledger, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Bool) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
-
-pub fn client_program_keyed_lookup_planned_request(@run_publication_host.ClientKeyedLookupInput, Int32) -> Result[@run_publication_host.ClientKeyedRequest, @run_publication_host.ClientKeyedRequestIssue]
 
 pub fn client_program_keyed_lookup_prepare_activation(@run_publication_host.ClientKeyedLookupInput, @run_publication_host.ClientKeyedRequest, @run_publication_host.ClientRequestIdentity, String, String, Int64, Int32, Int32, Int32) -> Result[@run_publication_host.ClientKeyedNativeActivation, @run_publication_host.ClientKeyedRequestIssue]
 
@@ -3920,12 +3918,6 @@ pub fn client_program_keyed_lookup_raw_store_binding(@run_publication_host.Clien
 pub fn client_program_keyed_lookup_read(@run_publication_host.ClientKeyedLookupInput) -> Result[@execution_relation.SuppliedRelationRead, @run_publication_host.ClientKeyedRequestIssue]
 
 pub fn client_program_keyed_lookup_request_advance(@run_publication_host.ClientKeyedLookupInput, @run_publication_host.ClientKeyedRequestPreparation) -> (Int32, Int32, @run_publication_host.ClientKeyedRequest?, @run_publication_host.ClientKeyedRequestIssue?)
-
-pub fn client_program_keyed_lookup_request_plan_finish(@run_publication_host.ClientKeyedLookupInput, Int32, Int32, Int32) -> Result[Unit, @run_publication_host.ClientKeyedRequestIssue]
-
-pub fn client_program_keyed_lookup_request_plan_retain(@run_publication_host.ClientKeyedLookupInput, @run_publication_host.ClientKeyedRequest) -> Result[Unit, @run_publication_host.ClientKeyedRequestIssue]
-
-pub fn client_program_keyed_lookup_request_plan_start(@run_publication_host.ClientKeyedLookupInput) -> Result[Unit, @run_publication_host.ClientKeyedRequestIssue]
 
 pub fn client_program_keyed_lookup_request_start(@run_publication_host.ClientKeyedLookupInput, Int32) -> Result[@run_publication_host.ClientKeyedRequestPreparation, @run_publication_host.ClientKeyedRequestIssue]
 
@@ -3948,8 +3940,6 @@ pub fn client_program_keyed_lookup_usage__js(@run_publication_host.ClientKeyedLe
 pub fn client_program_keyed_lookup_work(@run_publication_host.ClientKeyedLookupInput) -> Int64
 
 pub fn client_program_keyed_request_advance(@run_publication_host.ClientKeyedRequestPreparation) -> (Int32, Int32, @run_publication_host.ClientKeyedRequest?, @run_publication_host.ClientKeyedRequestIssue?)
-
-pub fn client_program_keyed_request_cancel(@run_publication_host.ClientKeyedRequestPreparation) -> Unit
 
 pub fn client_program_keyed_request_fail_io(@run_publication_host.ClientKeyedRequest) -> Unit
 

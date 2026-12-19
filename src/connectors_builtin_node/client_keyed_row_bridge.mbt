@@ -206,14 +206,6 @@ pub fn client_program_keyed_request_advance(
 }
 
 ///|
-#export_name("clientProgramKeyedRequestCancel")
-pub fn client_program_keyed_request_cancel(
-  preparation : @publication_host.ClientKeyedRequestPreparation,
-) -> Unit {
-  @publication_host.cancel_client_keyed_row_request(preparation)
-}
-
-///|
 #export_name("clientProgramKeyedRequestWork")
 pub fn client_program_keyed_request_work(
   preparation : @publication_host.ClientKeyedRequestPreparation,
@@ -688,64 +680,6 @@ pub fn client_program_keyed_lookup_find(
 }
 
 ///|
-/// Prepare the original complete request inventory before any physical send.
-/// These ports retain the existing lookup owner, work and reservation.
-#export_name("clientProgramKeyedLookupRequestPlanStart")
-pub fn client_program_keyed_lookup_request_plan_start(
-  lookup : @publication_host.ClientKeyedLookupInput,
-) -> Result[Unit, @publication_host.ClientKeyedRequestIssue] {
-  @publication_host.start_client_keyed_lookup_request_plan(lookup)
-}
-
-///|
-#export_name("clientProgramKeyedLookupRequestPlanRetain")
-pub fn client_program_keyed_lookup_request_plan_retain(
-  lookup : @publication_host.ClientKeyedLookupInput,
-  request : @publication_host.ClientKeyedRequest,
-) -> Result[Unit, @publication_host.ClientKeyedRequestIssue] {
-  @publication_host.retain_client_keyed_lookup_planned_request(lookup, request)
-}
-
-///|
-#export_name("clientProgramKeyedLookupRequestPlanFinish")
-pub fn client_program_keyed_lookup_request_plan_finish(
-  lookup : @publication_host.ClientKeyedLookupInput,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[Unit, @publication_host.ClientKeyedRequestIssue] {
-  @publication_host.finish_client_keyed_capture_request_plan(
-    lookup, max_bytes, max_nodes, max_depth,
-  )
-}
-
-///|
-/// Borrow the original row already selected by the SAME frozen schedule.
-/// This projects control DATA only; Source permission still precedes IO.
-#export_name("clientProgramKeyedLookupNextPlannedRow")
-pub fn client_program_keyed_lookup_next_planned_row(
-  lookup : @publication_host.ClientKeyedLookupInput,
-) -> Result[Int32, @publication_host.ClientKeyedRequestIssue] {
-  match @publication_host.client_keyed_lookup_next_planned_row(lookup) {
-    Some(row) => Ok(row)
-    None => Err(@publication_host.Assembly("unavailable_planned_request"))
-  }
-}
-
-///|
-/// Borrow the same prepared occurrence, without another request cursor.
-#export_name("clientProgramKeyedLookupPlannedRequest")
-pub fn client_program_keyed_lookup_planned_request(
-  lookup : @publication_host.ClientKeyedLookupInput,
-  row : Int32,
-) -> Result[
-  @publication_host.ClientKeyedRequest,
-  @publication_host.ClientKeyedRequestIssue,
-] {
-  @publication_host.client_keyed_lookup_planned_request(lookup, row)
-}
-
-///|
 #export_name("clientProgramKeyedLookupRequestStart")
 pub fn client_program_keyed_lookup_request_start(
   lookup : @publication_host.ClientKeyedLookupInput,
@@ -786,6 +720,36 @@ pub fn client_program_keyed_lookup_request_advance(
     ClientKeyedRequestComplete(request, work~) => (1, work, Some(request), None)
     ClientKeyedRequestFailed(issue, work~) => (2, work, None, Some(issue))
   }
+}
+
+///|
+#export_name("clientProgramKeyedLookupNextRead")
+pub fn client_program_keyed_lookup_next_read(
+  lookup : @publication_host.ClientKeyedLookupInput,
+  quantum : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  (
+    Int32,
+    @publication_host.ClientKeyedRequest?,
+    Int32,
+    @publication_host.ClientKeyedRequestIssue?,
+  ),
+  @publication_host.ClientKeyedRequestIssue,
+] {
+  @publication_host.next_client_keyed_lookup_read(
+    lookup, quantum, max_bytes, max_nodes, max_depth,
+  ).map(turn => {
+    match turn {
+      LookupFinished => (0, None, -1, None)
+      LookupYield => (1, None, -1, None)
+      LookupPlanProgress => (2, None, -1, None)
+      LookupRead(request, index) => (3, Some(request), index, None)
+      LookupRequestFailed(issue) => (4, None, -1, Some(issue))
+    }
+  })
 }
 
 ///|

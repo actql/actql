@@ -64,14 +64,9 @@ type LookupRuntime = Readonly<{
   clientProgramInstalledEffectKeyedLookupOriginal(run: unknown, effect: unknown, sourceLookup: unknown): unknown;
   clientProgramKeyedLookupLeft(lookup: unknown): unknown;
   clientProgramKeyedLookupStop(lookup: unknown): void;
-  clientProgramKeyedRequestCancel(preparation: unknown): void;
   clientProgramKeyedLookupCleanup(lookup: unknown, quantum: number): unknown;
-  clientProgramKeyedLookupNextPlannedRow(lookup: unknown): unknown;
-  clientProgramKeyedLookupPlannedRequest(lookup: unknown, row: number): unknown;
-  clientProgramKeyedLookupRequestStart(lookup: unknown, row: number): unknown;
-  clientProgramKeyedLookupRequestAdvance(lookup: unknown, preparation: unknown): unknown;
-  clientProgramKeyedLookupRequestPlanRetain(lookup: unknown, request: unknown): unknown;
-  clientProgramKeyedLookupFind(lookup: unknown, request: unknown): unknown;
+  clientProgramKeyedLookupNextRead(lookup: unknown, quantum: number, maxBytes: number,
+    maxNodes: number, maxDepth: number): unknown;
   clientProgramKeyedLookupReuse(lookup: unknown, request: unknown, index: number): unknown;
   clientProgramComposedKeyedFileLocatorStart(lookup: unknown, request: unknown,
     captures: readonly unknown[], reads: readonly unknown[]): unknown;
@@ -80,7 +75,6 @@ type LookupRuntime = Readonly<{
   clientProgramKeyedFileLocatorCancel(locator: unknown): void;
   clientProgramKeyedLookupChargeVerification(lookup: unknown, request: unknown, bytes: number): unknown;
   clientProgramKeyedLookupAdvance(lookup: unknown, quantum: number): unknown;
-  clientProgramKeyedLookupRequestPlanFinish(lookup: unknown, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   clientProgramKeyedLookupPublicationInput(lookup: unknown, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   clientProgramKeyedLookupRead(lookup: unknown): unknown;
   clientProgramKeyedLookupIdentity(lookup: unknown): string | undefined;
@@ -143,16 +137,9 @@ export function createInstalledRowSourceKeyedLookup({moon, limits, originalReade
     const released = new Set<LookupChild>();
     let pendingRecovery: AcquisitionRecovery | undefined;
     let unownedUncertainty = false;
-    let preparation: unknown;
     let ioStarted = false;
     let closed = false;
-    const stop = () => {
-      moon.clientProgramKeyedLookupStop(lookup);
-      if (preparation !== undefined) {
-        moon.clientProgramKeyedRequestCancel(preparation);
-        preparation = undefined;
-      }
-    };
+    const stop = () => moon.clientProgramKeyedLookupStop(lookup);
     const cleanup = async () => {
       if (closed) return true;
       stop();
@@ -198,100 +185,78 @@ export function createInstalledRowSourceKeyedLookup({moon, limits, originalReade
         }
         publication.initialize(lookup);
       }
-      // Prepare each original request once, then dispatch those SAME originals.
-      // No response or Model read can precede the closed typed key inventory.
-      for (let phase = 0; phase < (nativePublication ? 2 : 1); phase++) {
-        for (let row = 0; row < rows; row++) {
+      for (;;) {
+        signal?.throwIfAborted();
+        const turn = checked(moon.clientProgramKeyedLookupNextRead(lookup, quantum,
+          limits.maxPageBytes, maxNodes, publicationDepth));
+        const status = runtimeField(turn, 0);
+        if (status === 0) break;
+        if (status === 1) {await yieldEventLoop(); continue;}
+        if (status === 2) continue;
+        if (status === 4) fail('InstalledKeyedRequestFailed', runtimeField(turn, 3));
+        if (status !== 3) fail('InstalledKeyedRequestFailed');
+        const request = runtimeField(turn, 1);
+        const index = runtimeField(turn, 2) as number;
+        if (index >= 0) {
+          await children[index].verifyRead();
           signal?.throwIfAborted();
-          let request: unknown;
-          if (nativePublication && phase === 1) {
-            const originalRow = checked(moon.clientProgramKeyedLookupNextPlannedRow(lookup)) as number;
-            request = checked(moon.clientProgramKeyedLookupPlannedRequest(lookup, originalRow));
-          } else {
-            preparation = checked(moon.clientProgramKeyedLookupRequestStart(lookup, row));
-            while (request === undefined) {
-              signal?.throwIfAborted();
-              for (let poll = 0; poll < quantum; poll++) {
-                let compilerTuple1 = moon.clientProgramKeyedLookupRequestAdvance(lookup, preparation);
-                const status = runtimeField(compilerTuple1, 0), value = runtimeField(compilerTuple1, 2), issue = runtimeField(compilerTuple1, 3);
-                compilerTuple1 = undefined;
-                if (status === 2) fail('InstalledKeyedRequestFailed', issue);
-                if (status === 1) { request = value; break; }
-              }
-              if (request === undefined) await yieldEventLoop();
-            }
-            preparation = undefined;
-          }
-          if (nativePublication && phase === 0) {
-            checked(moon.clientProgramKeyedLookupRequestPlanRetain(lookup, request));
-            continue;
-          }
-          const index = checked(moon.clientProgramKeyedLookupFind(lookup, request)) as number;
-          if (index >= 0) {
-            await children[index].verifyRead();
-            signal?.throwIfAborted();
-            checked(moon.clientProgramKeyedLookupReuse(lookup, request, index));
-            continue;
-          }
-          let acquired;
-          try {
-            acquired = await openKeyed({preparedProgram, preparedEffect,
-              keyedContent, managedRun,
-              lookupPublication: nativePublication ? publication as KeyedReadPublication : undefined, lookupOriginal: lookup,
-              keyedAcquisition, request, ledger, signal, preparedKeyed, sourceAccess: access,
-              capturedResourcePath: async (verifyRead, activeSignal) => {
-                let locator;
-                if (originalCaptures !== undefined) {
-                  if (!Array.isArray(originalCaptures) || originalCaptures.length !== 2) fail('InstalledFileLocatorUnavailable');
-                  locator = checked(moon.clientProgramComposedKeyedFileLocatorStart(lookup, request,
-                    originalCaptures.map(capture => capture.source()),
-                    originalCaptures.map(capture => capture.originalRead?.())));
-                } else {
-                  if (typeof originalCapture?.originalRead !== 'function') fail('InstalledFileLocatorUnavailable');
-                  const read = originalCapture.originalRead();
-                  if (read === undefined) fail('InstalledFileLocatorUnavailable');
-                  locator = checked(moon.clientProgramKeyedFileLocatorStart(lookup, request,
-                    originalCapture.source(), read));
-                }
-                try {
-                  for (;;) {
-                    await verifyRead();
-                    activeSignal?.throwIfAborted();
-                    for (let poll = 0; poll < quantum; poll++) {
-                      const path = checked(moon.clientProgramKeyedFileLocatorAdvance(locator)) as string | undefined;
-                      if (path !== undefined) return path;
-                    }
-                    await yieldEventLoop();
-                  }
-                } finally {
-                  moon.clientProgramKeyedFileLocatorCancel(locator);
-                }
-              },
-              chargeVerification: bytes => checked(
-                moon.clientProgramKeyedLookupChargeVerification(lookup, request, bytes))});
-            ioStarted = true;
-          } catch (error) {
-            const end = acquisitionOutcome(error);
-            if (end.outcome !== 'not_started') ioStarted = true;
-            if (end.outcome === 'unknown') {
-              pendingRecovery = end.recovery as AcquisitionRecovery | undefined;
-              unownedUncertainty = end.recovery === undefined;
-            }
-            throw error;
-          }
-          // Preserve the physical close handle before copying can fail.
-          children.push(acquired);
-          acquired.acceptLookup(lookup);
-          while (!checked(moon.clientProgramKeyedLookupAdvance(lookup, quantum))) {
-            signal?.throwIfAborted();
-            await acquired.verifyRead();
-            signal?.throwIfAborted();
-            await yieldEventLoop();
-          }
+          checked(moon.clientProgramKeyedLookupReuse(lookup, request, index));
+          continue;
         }
-        if (nativePublication && phase === 0) {
-          checked(moon.clientProgramKeyedLookupRequestPlanFinish(lookup,
-            limits.maxPageBytes, maxNodes, publicationDepth));
+        let acquired;
+        try {
+          acquired = await openKeyed({preparedProgram, preparedEffect,
+            keyedContent, managedRun,
+            lookupPublication: nativePublication ? publication as KeyedReadPublication : undefined, lookupOriginal: lookup,
+            keyedAcquisition, request, ledger, signal, preparedKeyed, sourceAccess: access,
+            capturedResourcePath: async (verifyRead, activeSignal) => {
+              let locator;
+              if (originalCaptures !== undefined) {
+                if (!Array.isArray(originalCaptures) || originalCaptures.length !== 2) fail('InstalledFileLocatorUnavailable');
+                locator = checked(moon.clientProgramComposedKeyedFileLocatorStart(lookup, request,
+                  originalCaptures.map(capture => capture.source()),
+                  originalCaptures.map(capture => capture.originalRead?.())));
+              } else {
+                if (typeof originalCapture?.originalRead !== 'function') fail('InstalledFileLocatorUnavailable');
+                const read = originalCapture.originalRead();
+                if (read === undefined) fail('InstalledFileLocatorUnavailable');
+                locator = checked(moon.clientProgramKeyedFileLocatorStart(lookup, request,
+                  originalCapture.source(), read));
+              }
+              try {
+                for (;;) {
+                  await verifyRead();
+                  activeSignal?.throwIfAborted();
+                  for (let poll = 0; poll < quantum; poll++) {
+                    const path = checked(moon.clientProgramKeyedFileLocatorAdvance(locator)) as string | undefined;
+                    if (path !== undefined) return path;
+                  }
+                  await yieldEventLoop();
+                }
+              } finally {
+                moon.clientProgramKeyedFileLocatorCancel(locator);
+              }
+            },
+            chargeVerification: bytes => checked(
+              moon.clientProgramKeyedLookupChargeVerification(lookup, request, bytes))});
+          ioStarted = true;
+        } catch (error) {
+          const end = acquisitionOutcome(error);
+          if (end.outcome !== 'not_started') ioStarted = true;
+          if (end.outcome === 'unknown') {
+            pendingRecovery = end.recovery as AcquisitionRecovery | undefined;
+            unownedUncertainty = end.recovery === undefined;
+          }
+          throw error;
+        }
+        // Preserve the physical close handle before copying can fail.
+        children.push(acquired);
+        acquired.acceptLookup(lookup);
+        while (!checked(moon.clientProgramKeyedLookupAdvance(lookup, quantum))) {
+          signal?.throwIfAborted();
+          await acquired.verifyRead();
+          signal?.throwIfAborted();
+          await yieldEventLoop();
         }
       }
       for (const child of children) {

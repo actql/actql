@@ -85,37 +85,28 @@ async function fixture({failCurrent = false, failReader = false, transport, effe
     clientProgramKeyedLeftReadRows: () => 2,
     clientProgramKeyedLeftMatchesAcquisition: () => true,
     clientProgramKeyedLookupStart: () => ok(lookup),
-    clientProgramKeyedLookupRequestPlanStart(value) {
-      assert.strictEqual(value, lookup); calls.push('plan-start'); return ok(undefined);
-    },
-    clientProgramKeyedLookupRequestStart(value, row) {
-      assert.strictEqual(value, lookup); calls.push(`prepare-request-${row}`); return ok({row});
-    },
-    clientProgramKeyedLookupRequestAdvance(value, preparation) {
-      assert.strictEqual(value, lookup); return runtimeTupleFromFields([1, 1, originalRequests[preparation.row], undefined]);
-    },
-    clientProgramKeyedLookupRequestPlanRetain(value, original) {
-      assert.strictEqual(value, lookup); assert.strictEqual(original, originalRequests[planned++]);
-      calls.push('plan-retain'); return ok(undefined);
-    },
-    clientProgramKeyedLookupRequestPlanFinish(value, _bytes, nodes) {
-      publicationBounds?.(nodes);
-      assert.strictEqual(value, lookup); assert.equal(planned, 2);
-      calls.push('plan-finish'); if (failPlan) throw planFailure;
-      planReady = true; return ok(undefined);
-    },
-    clientProgramKeyedLookupNextPlannedRow(value) {
-      assert.strictEqual(value, lookup); assert.equal(planReady, true);
-      const row = selectedRows === undefined ? accepted : selectedRows[accepted];
-      assert(Number.isSafeInteger(row)); calls.push(`next-original-row-${row}`); return ok(row);
-    },
-    clientProgramKeyedLookupPlannedRequest(value, row) {
-      assert.strictEqual(value, lookup); assert.equal(planReady, true);
-      calls.push(`borrow-request-${row}`); return ok(originalRequests[row]);
-    },
-    clientProgramKeyedLookupFind(value, original) {
+    clientProgramKeyedLookupNextRead(value, _quantum, _bytes, nodes) {
       assert.strictEqual(value, lookup);
-      return ok(selectedRows === undefined && original === duplicate && responseRetained ? 0 : -1);
+      const turn = (code, original, index = -1) => ok(runtimeTupleFromFields([code, original, index, undefined]));
+      if (effect && !generic) {
+        if (planned < 2) {
+          calls.push(`prepare-request-${planned++}`, 'plan-retain');
+          return turn(2);
+        }
+        if (!planReady) {
+          publicationBounds?.(nodes);
+          calls.push('plan-finish');
+          if (failPlan) throw planFailure;
+          planReady = true;
+        }
+      }
+      if (accepted === 2) return turn(0);
+      const row = selectedRows?.[accepted] ?? accepted;
+      if (planReady) calls.push(`next-original-row-${row}`, `borrow-request-${row}`);
+      else calls.push(`prepare-request-${row}`);
+      const original = originalRequests[row];
+      const index = selectedRows === undefined && original === duplicate && responseRetained ? 0 : -1;
+      return turn(3, original, index);
     },
     clientProgramKeyedLookupAcceptCapture(value, selected, original, actual) {
       assert.strictEqual(value, lookup); assert.strictEqual(original, physicalRequest);

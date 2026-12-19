@@ -3277,6 +3277,8 @@ pub fn new_client_journal_point_selection() -> ClientJournalPointSelection
 
 pub fn new_client_project_salesforce_mock_aliases(ClientProjectConnections) -> Result[ClientProjectSalesforceMockAliases, Unit]
 
+pub fn next_client_keyed_lookup_read(ClientKeyedLookupInput, Int32, Int32, Int32, Int32) -> Result[ClientKeyedLookupReadTurn, ClientKeyedRequestIssue]
+
 pub fn normalize_client_project_model_task(ClientProjectModelTaskSelection, ClientProjectModelRegistry, @check_environment.PublicModelTaskDeclaration, ClientModelProviderDefaults, @check_environment.ModelTaskLimits) -> Result[@check_environment.NormalizedPublicModelTask, @check_environment.ModelTaskIssue]
 
 pub fn[E] observe_client_accepted_cancellation_head(ClientAcceptedCancellationHead, String, ClientCancellationRunOperationFacts, (String, String) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[ClientCancellationJournalEncoding, E]
@@ -6986,6 +6988,14 @@ type ClientKeyedLeftRead
 type ClientKeyedLookupInput
 
 type ClientKeyedLookupObservation
+
+pub(all) enum ClientKeyedLookupReadTurn {
+  LookupFinished
+  LookupYield
+  LookupPlanProgress
+  LookupRead(ClientKeyedRequest, Int32)
+  LookupRequestFailed(ClientKeyedRequestIssue)
+}
 
 type ClientKeyedLookupRequestIdentity
 
