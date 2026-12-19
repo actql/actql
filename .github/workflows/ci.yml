@@ -1884,7 +1884,6 @@ jobs:
           adapters/host-node/configured-https-host.test.mjs
           adapters/host-node/in-process-client.test.mjs
           adapters/host-node/client-workspace-binding.test.mjs
-          adapters/host-node/client-workspace-installed.test.mjs
           adapters/host-node/client-read-progress.test.mjs
           adapters/host-node/client-read-opening-local.test.mjs
           adapters/host-node/client-read-opening-https.test.mjs
@@ -2036,6 +2035,7 @@ jobs:
           adapters/host-node/client-values-row-limit.test.mjs
           scripts/connector-authoring.cli.test.mjs
           scripts/fixtures/external-rest/preparation.test.mjs
+          adapters/host-node/client-workspace-installed.test.mjs
       - name: Test declarative REST Sources through the public Host
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
@@ -2382,7 +2382,7 @@ jobs:
         run: node scripts/${{ matrix.script }}
   client-distribution-packed:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
-    needs: [select-targets, client-packages]
+    needs: [select-targets, client-packages, native-cli-linux-local]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -2400,6 +2400,15 @@ jobs:
         with:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/actql-client-packages
+      - name: Stage the Native adopter for the Workspace fixture
+        uses: ./.github/actions/stage-linux-local-runtime
+        with:
+          artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          artifact-run-id: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
+          artifact-run-attempt: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
+          artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
+          manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
+          test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
       - name: Prepare SDK runtime for packed fixture sources
         id: packed-sdk-source
         if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
@@ -2422,6 +2431,7 @@ jobs:
       - name: Test distribution test-packed-workspace-connection
         if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
         env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/test-packed-workspace-connection.mjs
       - name: Test distribution test-packed-graph

@@ -1,14 +1,13 @@
 // The same independent public-path fixture is used from repository source and
 // an external packed installation. Product imports are supplied by that entry.
 import assert from 'node:assert/strict';
-import {generateKeyPairSync} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {readdir, readFile, writeFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
 import {createServer} from 'node:https';
 import {createServer as createHttpServer} from 'node:http';
 import {join} from 'node:path';
-import {userInfo} from 'node:os';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import type {IncomingMessage, ServerResponse, Server} from 'node:http';
 import type {AddressInfo} from 'node:net';
@@ -20,10 +19,10 @@ type Workspace = 'A' | 'B';
 type WorkspacePorts = {
   directory: string; sdk: Pick<typeof Sdk, 'connect' | 'getSubmissionInput'>;
   node: {connect(connectionString: string): Promise<Client>}; openHost: typeof openInstalledRemoteHttpHost;
-  loopbackHttp?: boolean; address?: string; installation?: 'checkpoint' | 'values';
+  loopbackHttp?: boolean; address?: string; reopen?: boolean;
+  adopt(directory: string): Promise<{accountWire: string; namespace: string}>;
 };
 type Host = Awaited<ReturnType<typeof openInstalledRemoteHttpHost>>;
-type CloseObservation = {storeCleanupPending: boolean; authorizationCleanupPending: boolean; pendingRetention: readonly unknown[]};
 
 const program = {version: 'actql/0.1', id: 'workspace-connection-values',
   stages: [{id: 'source', inputs: {}, steps: [{values: {
@@ -31,7 +30,7 @@ const program = {version: 'actql/0.1', id: 'workspace-connection-values',
   as: 'selected'}], results: {rows: {from: 'selected', fields: ['id']}}}],
   results: {answer: {from: {stage: 'source', result: 'rows'}}}};
 
-function observeJournalReads(read: () => void) {
+function observeJournalReads(read: (namespace: unknown) => void) {
   const probe = new DatabaseSync(':memory:');
   const statement = Object.getPrototypeOf(probe.prepare('SELECT 1'));
   probe.close();
@@ -39,7 +38,7 @@ function observeJournalReads(read: () => void) {
   const originals = methods.map(name => statement[name]);
   for (const [index, name] of methods.entries()) {
     statement[name] = function(this: {sourceSQL: string}, ...args: unknown[]) {
-      if (/\bactql_records\b/i.test(this.sourceSQL)) read();
+      if (/\bactql_records\b/i.test(this.sourceSQL)) read(args[0]);
       return originals[index].apply(this, args);
     };
   }
@@ -49,7 +48,7 @@ function observeJournalReads(read: () => void) {
 }
 
 export async function exerciseWorkspaceConnection({directory, sdk, node, openHost,
-  loopbackHttp = false, address = '127.0.0.1', installation = 'checkpoint'}: WorkspacePorts) {
+  adopt, loopbackHttp = false, address = '127.0.0.1', reopen = false}: WorkspacePorts) {
   let key: Buffer | undefined, cert: Buffer | undefined;
   if (!loopbackHttp) {
     execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
@@ -61,46 +60,38 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
   if (originalCAs !== undefined) setDefaultCACertificates([...originalCAs, cert!.toString('utf8')]);
   const originalFetch = globalThis.fetch;
   if (loopbackHttp) globalThis.fetch = () => {throw new Error('LoopbackUsedGlobalFetch');};
-  const principal = userInfo().username;
+  const principal = 'operator';
   const counts = {A: 0, B: 0};
   const credentials = new Map<string, Workspace>([
     ['fixture-A:+/@?#%', 'A'], ['fixture-A-refreshed', 'A'], ['fixture-B', 'B'],
   ]);
   const clients: Client[] = [], hosts: Host[] = [];
   let server: Server | undefined;
-  const signing = installation === 'checkpoint' ? generateKeyPairSync('ed25519') : undefined;
-  const accountWire = (runRead = true) => JSON.stringify({version: 'actql-execution-account-config/0.1',
-      account_id: 'workspace-fixture', entries: [
-        {entry_id: 'host-read', outcome: 'allow', principal: {any_of: [principal]},
-          connection: {any_of: ['actql-remote-host']}, resource: {any_of: runRead ? ['result/answer', 'run'] : ['result/answer']},
-          operation: {any_of: ['read']}, exclusions: []},
-        {entry_id: 'values-write', outcome: 'allow',
-        principal: {all: true}, connection: {all: true}, resource: {all: true},
-        operation: {any_of: ['write']}, exclusions: []}]});
+  const original = new Map<Workspace, Awaited<ReturnType<WorkspacePorts['adopt']>>>();
+  const hostDirectory = (label: Workspace) => join(directory, `host-${label}`);
   const accountFile = (label: Workspace) => join(directory, `account-${label}.json`);
-  const authorization = (label: Workspace) => ({
-    ...(installation === 'values' ? {accountConfig: accountFile(label)} : {accountConfiguration: accountWire()}),
-    ...(signing === undefined ? {} : {
-      reviewers: [{keyId: 'fixture-reviewer', reviewerId: 'fixture-reviewer', principalId: principal,
-        publicKey: signing.publicKey.export({type: 'spki', format: 'pem'})}],
-      hostKey: {keyId: 'fixture-host', privateKey: signing.privateKey.export({type: 'pkcs8', format: 'pem'})},
-    }),
-    observe(event: string) {if (event === 'computed') counts[label]++;},
+  const openWorkspace = (label: Workspace) => openHost({
+    directory: hostDirectory(label), workspaceId: `workspace-${label}`, loopbackHttp,
+    authorization: {
+      principal, connection: 'cli', realization: 'source-free-values',
+      currentAccount: requested => requested === principal ? readFileSync(accountFile(label)) : undefined,
+      observe(operation) { if (operation === 'physical_start_reserved') counts[label]++; },
+    },
+    authenticate: header => credentials.get(header?.slice('Bearer '.length)!) === label ? principal : undefined,
   });
-  const openWorkspace = (label: Workspace) => openHost({directory: join(directory, `host-${label}`),
-    workspaceId: `workspace-${label}`, authorization: authorization(label), loopbackHttp,
-    authenticate: header => credentials.get(header?.slice('Bearer '.length)!) === label ? principal : undefined});
   async function closeWorkspace(host: Host) {
-    const closed = await host.close() as CloseObservation;
-    assert.equal(closed.storeCleanupPending, false);
-    assert.equal(closed.authorizationCleanupPending, false);
-    assert.deepEqual(closed.pendingRetention, []);
+    assert.deepEqual(await host.close(), {pending: false});
   }
-  let reads = 0;
-  const restoreSql = installation === 'values' ? observeJournalReads(() => {reads++;}) : undefined;
+  let protectedReads = 0;
+  const restoreSql = reopen ? observeJournalReads(namespace => {
+    if (namespace === 'client_runs' || namespace === 'client_effect_custody' ||
+        namespace === 'effect_review_custody') protectedReads++;
+  }) : undefined;
   try {
     for (const label of ['A', 'B'] as const) {
-      if (installation === 'values') await writeFile(accountFile(label), accountWire(), {mode: 0o600});
+      const installed = await adopt(hostDirectory(label));
+      original.set(label, installed);
+      await writeFile(accountFile(label), installed.accountWire, {mode: 0o600});
       hosts.push(await openWorkspace(label));
     }
     const handler = (request: IncomingMessage, response: ServerResponse) => {
@@ -126,8 +117,6 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
     const b = await sdk.connect(uri('B'), {token: 'fixture-B'}); clients.push(b);
     assert.equal(a.profile.workspaceId, 'workspace-A');
     assert.equal(b.profile.workspaceId, 'workspace-B');
-    // Legacy Local profile scopeRef can name the principal; do not invent
-    // a Workspace-to-scope conversion. Actual Run refs retain owner scopes.
     const submissionA = a.newSubmission({nonce: 'same-business-id'});
     const submissionB = b.newSubmission({nonce: 'same-business-id'});
     const rejectedSubmission = rotating.newSubmission({nonce: 'must-not-start'});
@@ -138,15 +127,16 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
     assert.equal((await runA.wait()).status, 'succeeded');
     assert.equal((await runB.wait()).status, 'succeeded');
     assert.notEqual(runA.ref.authorityScopeCid, runB.ref.authorityScopeCid);
-    assert.equal(runA.ref.namespaceId, 'local'); // Not the service Workspace ID.
+    assert.equal(runA.ref.namespaceId, original.get('A')!.namespace);
+    assert.equal(runB.ref.namespaceId, original.get('B')!.namespace);
     assert.deepEqual(await runA.result('answer').all(), [{id: 1}, {id: 2}]);
     assert.deepEqual(await runB.result('answer').all(), [{id: 1}, {id: 2}]);
     assert.deepEqual(counts, {A: 1, B: 1});
-    const original = sdk.getSubmissionInput(runA)!;
-    assert.equal(original.lookupContext.endpoint, endpoint);
-    assert.equal(original.connection.workspaceId, 'workspace-A');
-    assert.deepEqual(original.submissionRef, submissionA);
-    assert.equal(JSON.stringify(original).includes('fixture-A'), false);
+    const originalInput = sdk.getSubmissionInput(runA)!;
+    assert.equal(originalInput.lookupContext.endpoint, endpoint);
+    assert.equal(originalInput.connection.workspaceId, 'workspace-A');
+    assert.deepEqual(originalInput.submissionRef, submissionA);
+    assert.equal(JSON.stringify(originalInput).includes('fixture-A'), false);
     assert.deepEqual((await rotating.lookupSubmission(submissionA) as Extract<SubmissionLookup, {kind: 'ready'}>).admission.ref, runA.ref);
     assert.deepEqual((await rotating.attach(runA.ref)).ref, runA.ref);
     // A refreshed credential for the same authenticated principal but another
@@ -181,7 +171,7 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
       assert.equal(Object.hasOwn(legacy.profile, 'workspaceId'), false);
       assert.deepEqual((await legacy.attach(runA.ref)).ref, runA.ref);
     }
-    if (installation === 'values') {
+    if (reopen) {
       const originalExplanation = await runA.explain();
       assert.equal(originalExplanation.explanation.state, 'projected');
       await closeWorkspace(hosts[0]);
@@ -193,19 +183,22 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
       assert.deepEqual(await saved.explain(), originalExplanation);
       assert.deepEqual((await saved.explainContext()).explanation, {state: 'not_projected', reason: 'not_retained'});
 
-      await writeFile(accountFile('A'), accountWire(false));
-      reads = 0;
+      const {accountWire} = original.get('A')!;
+      const currentAccount = JSON.parse(accountWire) as {entries: {entry_id: string}[]};
+      currentAccount.entries = currentAccount.entries.filter(entry => entry.entry_id !== 'run-read');
+      await writeFile(accountFile('A'), JSON.stringify(currentAccount));
+      protectedReads = 0;
       await assert.rejects(afterRestart.lookupRequest('same-business-id'), {code: 'ClientConnectionDenied'});
       await assert.rejects(afterRestart.lookupSubmission(submissionA), {code: 'ClientConnectionDenied'});
-      assert.equal(reads, 0);
-      await writeFile(accountFile('A'), accountWire());
+      assert.equal(protectedReads, 0);
+      await writeFile(accountFile('A'), accountWire);
       assert.equal((await afterRestart.lookupSubmission(submissionA)).kind, 'ready');
-      assert(reads > 0);
+      assert(protectedReads > 0);
       assert.deepEqual(counts, {A: 1, B: 1});
       for (const label of ['A', 'B'] as const) {
         const files = await readdir(join(directory, `host-${label}`), {recursive: true});
         assert.deepEqual(files.filter(name => name.endsWith('.sqlite3')).sort(),
-          [join('publication', ['.actql-publication-owner', 'sqlite3'].join('.')), join('state', 'client.sqlite3')]);
+          [join('state', 'client.sqlite3')]);
       }
     }
     return {counts: {...counts}, rows: [{id: 1}, {id: 2}],
