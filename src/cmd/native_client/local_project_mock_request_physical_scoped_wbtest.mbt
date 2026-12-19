@@ -2664,7 +2664,7 @@ fn native_shared_file_effect_observes_and_previews(
               stop("fixture Account or progress ran inside the Request")
             }
             if state.targets.get(completed_a) is Some(target) &&
-              target.observed is Some(_) {
+              target.observed() is Some(_) {
               completed_a += 1
               events.push("read A " + completed_a.to_string())
               if completed_a == 2 {
@@ -2689,9 +2689,9 @@ fn native_shared_file_effect_observes_and_previews(
       assert_eq(read_file(), before)
       facility.arena.enter_domain_retained_execution(facility.physical).unwrap()
       for target in state.targets {
-        assert_true(target.child.original() is None && target.observed is None)
-        assert_true(target._retained_request is Some(_))
-        assert_true(target.close().unwrap())
+        assert_true(target.physical_read_retired() && target.observed() is None)
+        assert_true(target.prepared_request() is Some(_))
+        assert_true(target.close())
       }
       state.targets.clear()
       assert_true(proposals.close())
@@ -2824,7 +2824,7 @@ fn native_shared_file_effect_observes_and_previews(
     )
     assert_eq(state.targets.length(), selectors.length())
     if deleting {
-      let (wire, _) = state.targets[0]._retained_request.unwrap()
+      let (wire, _) = state.targets[0].prepared_request().unwrap()
       guard @json.parse(wire) is Object(request) else {
         fail("expected original DELETE request")
       }
@@ -3099,7 +3099,7 @@ fn native_shared_file_effect_observes_and_previews(
     }
     state.preview = None
     for target in state.targets {
-      assert_true(target.close().unwrap())
+      assert_true(target.close())
     }
     state.targets.clear()
     assert_eq(read_file(), before)

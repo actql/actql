@@ -300,10 +300,11 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
         }
       }
       for target in state.targets {
-        match target.close() {
-          Err(issue) => return Err(issue)
-          Ok(false) => return Err(CommandBusinessChildren)
-          Ok(true) => ()
+        let closed = target.close() catch {
+          issue => return Err(local_effect_target_cause(issue))
+        }
+        if !closed {
+          return Err(CommandBusinessChildren)
         }
       }
       state.targets.clear()

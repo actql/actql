@@ -405,6 +405,8 @@ pub fn native_status_journal_write_issue(NativeLocalAdoptionIssue) -> @run_publi
 
 pub fn native_status_retained_observation(NativeClientSavedRunState) -> Result[@run_publication_host.ClientStatusObservation[NativeClientStatusEvidence], @run_publication_host.ClientStatusIssue[NativeClientStatusCause]]
 
+pub fn observe_native_local_file_effect_targets(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledEffectManagedPlan, @physical_strategy_host.CapturedEffectInputs, Int32, (Int32) -> Array[(String, String)], Array[LocalProjectMockWriteInstallation], Array[NativeLocalFileEffectTarget], (String, String) -> Unit raise, () -> Unit raise, (() -> Unit raise) -> Unit raise, (NativeLocalFileEffectTargetIssue) -> Unit) -> Unit raise
+
 pub fn observe_native_local_packaged_product_reply(NativeLocalPackagedRuntime, String, String, String, Int32) -> NativeLocalPackagedProductReply
 
 pub fn open_native_client_effect_source_work(NativeClientRunJournal, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectRunMaterials, @remote_resident_host.ResidentSourceComputeConfiguration, String, () -> String, () -> Bool, observe? : (@remote_resident_host.ResidentSourceComputeEvent) -> Bool) -> Result[NativeClientEffectSourceWork, NativeClientSourceWorkIssue]
@@ -529,6 +531,17 @@ pub(all) suberror NativeLocalFileEffectPlanIssue {
   TargetUnavailable
   CapacityUnavailable
   Managed(@client_local_host.ClientInstalledManagedRunIssue)
+}
+
+pub(all) suberror NativeLocalFileEffectTargetIssue {
+  Unavailable
+  SelectorUnavailable
+  ObservationUnavailable
+  RequestUnavailable
+  ChangesUnavailable
+  CleanupPending
+  Managed(@client_local_host.ClientInstalledManagedRunIssue)
+  Physical(@row_source.NativeRelationFileIssue)
 }
 
 pub(all) suberror NativeLocalOperatorSettingsIssue {
@@ -1778,6 +1791,12 @@ pub(all) struct NativeLocalExistingAdoptionInput {
   configuration_files : Array[String]
   managed_root_path : String?
 }
+
+type NativeLocalFileEffectTarget
+pub fn NativeLocalFileEffectTarget::close(Self) -> Bool raise NativeLocalFileEffectTargetIssue
+pub fn NativeLocalFileEffectTarget::observed(Self) -> (String, String)?
+pub fn NativeLocalFileEffectTarget::physical_read_retired(Self) -> Bool
+pub fn NativeLocalFileEffectTarget::prepared_request(Self) -> (String, String)?
 
 pub(all) enum NativeLocalFileModelPreparationIssue {
   ModelFileSourceSelection(@client_local_host.ClientRequestProgramPlanIssue)

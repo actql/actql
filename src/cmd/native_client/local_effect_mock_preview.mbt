@@ -547,7 +547,7 @@ fn LocalNativeMockEffectPlan::build_mock_effect_preview(
         let requests : Array[Json] = []
         for _ in 0..<entry.rows.length() {
           guard state.targets.get(target_index) is Some(target) &&
-            target._retained_request is Some((request_wire, request_cid)) else {
+            target.prepared_request() is Some((request_wire, request_cid)) else {
             stop("LocalOriginalEffectPreviewTargetUnavailable")
           }
           if measured_preview {

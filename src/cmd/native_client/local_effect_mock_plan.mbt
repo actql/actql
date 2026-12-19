@@ -27,7 +27,7 @@ priv struct LocalNativeMockEffectPlan {
   mut computation : LocalNativeMockEffectComputation?
   mut source_review : @local_host.NativeMockEffectReview?
   read_lifetime : @checkpoint.EffectReadLifetime
-  targets : Array[LocalNativeMockEffectTarget]
+  targets : Array[@local_host.NativeLocalFileEffectTarget]
   keyed_reads : Array[
     @checkpoint.EffectReadGate[@local_values.ClientInstalledKeyedSourceRead],
   ]
