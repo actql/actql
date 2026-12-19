@@ -147,18 +147,19 @@ pub fn prepare_client_retained_task_handoff(
 }
 
 ///|
-/// Reconstruct a saved binding only after current custody has been restored.
-/// No reservation or borrow is created by admission.
-pub fn admit_client_retained_task_handoff(
+/// Check the saved canonical identity of an already prepared handoff.
+/// Preparation observed current custody. Using the handoff still requires
+/// observation at the next dispatch or borrow boundary.
+pub fn match_saved_client_retained_task_handoff(
   value : ClientRetainedTaskHandoff,
   saved_wire : String,
   saved_cid : String,
-) -> Result[ClientRetainedTaskHandoff, ClientRetainedTaskInputIssue] {
+) -> Result[Unit, ClientRetainedTaskInputIssue] {
   if @remote.remote_input_binding_body(value.saved) != saved_wire ||
     @remote.remote_input_binding_cid(value.saved) != saved_cid {
     return Err(InvalidBinding)
   }
-  read_client_retained_task_handoff(value).map(_ => value)
+  Ok(())
 }
 
 ///|

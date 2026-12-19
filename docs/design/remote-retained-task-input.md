@@ -211,7 +211,10 @@ The portable retained-input handle installs ports to the existing current
 Transfer, Site and authorization owners. It re-admits the current durable
 Transfer record and exact destination receipt before issuing a binding, when
 restoring saved binding bytes, and before and after consumer dispatch issuance.
-Canonical equality ties restoration to the original producer and checked edge.
+During restoration, preparation checks the destination again after the current
+authority callbacks, which can release the destination. The saved bytes and
+CID then match the immutable binding from that same preparation. Canonical
+equality ties restoration to the original producer and checked edge.
 The historical binding projection grants no borrow, physical payload access or
 start claim. Admission creates no reservation and cannot refund one.
 
