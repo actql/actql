@@ -1184,10 +1184,18 @@ jobs:
     timeout-minutes: 30
     outputs:
       artifact-id: ${{ steps.runtime.outputs.artifact-id }}
+      package-artifact-id: ${{ steps.early-packages.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.21.0'
+      - name: Retain the ordinary compatibility executable for this platform
+        run: |
+          printf 'ACTQL_NODE_ORDINARY_COMPATIBILITY_EXECUTABLE=%s\n' \
+            "$(node -p 'require("node:fs").realpathSync(process.execPath)')" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup-toolchain
         with:
           python: 'true'
@@ -1202,13 +1210,29 @@ jobs:
           path: ${{ runner.temp }}/actql-distribution-runtime/
           if-no-files-found: error
           retention-days: 7
+      - name: Prepare the locked optional SDK image for the ordinary producer
+        run: npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
+      - name: Pack Client packages that do not carry the Native Local runtime
+        id: client-package-prepack
+        run: node scripts/ci-client-packages.mjs prepare "$RUNNER_TEMP/actql-client-packages"
+      - name: Retain early Client package tarballs
+        id: early-packages
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: actql-client-packages-early-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/actql-client-packages/*.tgz
+            ${{ runner.temp }}/actql-client-packages/optional-provider/packed-client-packages.json
+            ${{ runner.temp }}/actql-client-packages/optional-provider/*.tgz
+          if-no-files-found: error
+          retention-days: 7
   # Share only clean-checkout tarballs and their source/digest manifest.
   # Consumers retain fresh installs and private target/native build outputs.
   client-packages:
-    needs: [select-targets, native-cli-linux-local]
+    needs: [select-targets, native-cli-linux-local, client-distribution-runtime]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !cancelled() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe &&
       needs.select-targets.result == 'success' && needs.select-targets.outputs.profile == 'full' &&
-      needs.native-cli-linux-local.result == 'success' && needs.native-cli-linux-local.outputs['local-release-ready'] == 'true' }}
+      needs.client-distribution-runtime.result == 'success' && needs.native-cli-linux-local.result == 'success' && needs.native-cli-linux-local.outputs['local-release-ready'] == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
@@ -1227,8 +1251,18 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
         with:
           python: 'true'
-      - name: Prepare the locked optional SDK image for the ordinary producer
-        run: npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
+      - name: Download the early Client package tarballs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.client-distribution-runtime.outputs.package-artifact-id }}
+          path: ${{ runner.temp }}/actql-client-packages
+      - name: Download the source-backed distribution runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.client-distribution-runtime.outputs.artifact-id }}
+          path: ${{ runner.temp }}/actql-distribution-runtime
+      - name: Restore shared JS inputs for the Local Node package
+        run: node scripts/ci-distribution-runtime.mjs restore "$RUNNER_TEMP/actql-distribution-runtime"
       - uses: ./.github/actions/stage-linux-local-runtime
         with:
           artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
@@ -1236,17 +1270,8 @@ jobs:
           artifact-run-attempt: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
           artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
           manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
-      - name: Pack the Client packages once for these jobs
-        run: node scripts/packed-client-packages.mjs "$RUNNER_TEMP/actql-client-packages"
-      - name: Pack the optional provider from the same original source
-        run: |
-          node --input-type=module <<'JS'
-          import {join} from 'node:path';
-          import {packClientPackages} from './scripts/packed-client-packages.mjs';
-          await packClientPackages({repository: process.cwd(),
-            destination: join(process.env.RUNNER_TEMP, 'actql-client-packages/optional-provider'),
-            names: ['provider-ai-sdk']});
-          JS
+      - name: Pack the Local Node package and record all Client packages
+        run: node scripts/ci-client-packages.mjs complete "$RUNNER_TEMP/actql-client-packages"
       - name: Retain immutable Client package inputs
         id: packages
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

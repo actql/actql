@@ -100,6 +100,10 @@ function commands(name: string, target: string, raw = false) {
         name: step.name!.replace('${{ matrix.mutation }}', row.mutation),
         run: step.run!.replace('${{ matrix.script }}', row.script)})) : [step]);
   }
+  if (name === 'client-packages' && !raw && workflow.jobs['client-distribution-runtime']) {
+    const prepack = workflow.jobs['client-distribution-runtime'].steps!.find(step => step.id === 'client-package-prepack');
+    if (prepack) steps = [prepack, ...steps.filter(step => !step.run?.startsWith('node scripts/ci-distribution-runtime.mjs restore '))];
+  }
   if (name === 'client-distribution' && !raw && workflow.jobs['client-distribution-native']) {
     const source = steps.find(step => step.name === 'Test source-backed distribution contracts')!;
     steps = workflow.jobs['client-distribution-native'].steps!.flatMap(step =>
