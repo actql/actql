@@ -125,11 +125,9 @@ pub(all) enum NativeLocalFileEffectSourceOriginal {
 ///|
 /// Borrow the Effect's checked Source Read, then hand the caller its
 /// cleanup owner before the physical constructor can fail.
-pub fn prepare_native_local_file_effect_source_capture(
-  selected : LocalProjectMockEffectSourceInput,
+pub fn NativeLocalEffectCompilation::open_file_effect_source_capture(
+  self : Self,
   run : @local.ClientInstalledManagedRun,
-  prepared : @host.PreparedClientEffectComputation,
-  request : @host.ClientRequestIdentity,
   index : Int32,
   arena : @arena.InstalledArenaHost,
   execution : @arena.InstalledArenaRetainedExecution,
@@ -142,6 +140,11 @@ pub fn prepare_native_local_file_effect_source_capture(
   @row_file.NativeRelationFileCapture,
   NativeLocalFileEffectSourceIssue,
 ] {
+  guard self._retained_sources.get(index) is Some(selected) else {
+    return Err(Route)
+  }
+  let prepared = self.materials.prepared
+  let request = self.request
   let declaration = selected._retained_source._retained_declaration
   let capture = match
     @local.installed_effect_managed_source_input_kind(
@@ -210,4 +213,74 @@ pub fn prepare_native_local_file_effect_source_capture(
     Err(issue) => return Err(Read(issue))
   }
   capture.map_err(failure => Physical(failure))
+}
+
+///|
+/// Borrow the completed inputs for this Effect and attach them to its managed DAG.
+pub fn NativeLocalEffectCompilation::open_file_effect_source_host(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  bound : @host.PreparedClientEffectRun,
+  captured_inputs : Array[@rows.RowCapturedInput],
+) -> Result[
+  (
+    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+    @strategy.CapturedEffectRunDAG,
+  ),
+  @local.ClientInstalledManagedRunIssue,
+] {
+  guard self._retained_models.is_empty() &&
+    captured_inputs.length() == self._retained_sources.length() &&
+    (!captured_inputs.is_empty() || self.is_mock_values_create()) else {
+    return Err(ForeignOriginal)
+  }
+  let sources = []
+  for input in captured_inputs {
+    guard @rows.row_captured_input_source(input) is Some(source) else {
+      return Err(ForeignOriginal)
+    }
+    sources.push(source)
+  }
+  @local.open_installed_effect_managed_host(run, bound, sources).bind(opened => {
+    match opened {
+      Some((host, captured, _)) => Ok((host, captured))
+      None => Err(Unsupported)
+    }
+  })
+}
+
+///|
+/// Advance the selected Effect on the captured graph under its managed Run.
+pub fn NativeLocalEffectCompilation::drive_file_effect_tasks(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  captured : @strategy.CapturedEffectRunDAG,
+  current : () -> Bool,
+  start_time~ : (() -> String)? = None,
+) -> Result[@local.LocalValuesExecution, @local.LocalValuesExecutionFailure] {
+  @local.execute_retained_effect_local_tasks_guarded(
+    host,
+    captured,
+    256,
+    100000,
+    () => {
+      current() &&
+      @local.check_installed_effect_managed_run(
+        run,
+        self.materials.prepared,
+        self.request,
+      )
+      is Ok(_) &&
+      start_time
+      .map(now => {
+        @host.client_effect_run_start_current(
+          self.allowed,
+          self.definition,
+          now(),
+        )
+      })
+      .unwrap_or(true)
+    },
+  )
 }
