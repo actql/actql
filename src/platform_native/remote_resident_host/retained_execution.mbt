@@ -158,6 +158,7 @@ fn execute_resident_retained_original_attempt(
           execution.limits.output,
           Some(issue => compute_failure.val = Some(issue)),
           release_retired_input,
+          placed,
         ) {
         Ok(value) => value
         Err(issue) => return Err(retained_execution_failed(Compute(issue)))

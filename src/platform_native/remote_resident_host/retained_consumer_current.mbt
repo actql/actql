@@ -66,6 +66,8 @@ pub struct ResidentPlacedRetainedInput {
   materials : @host.ClientRunMaterials
   input : @output.NativeRemoteRetainedTaskInput
   current : @output.NativeRemoteRetainedInputCurrent
+  observe_current : () -> @host.ClientRetainedConsumerCurrent?
+  borrowed_current : Ref[@host.ClientRetainedConsumerCurrent?]
   route : @host.ClientRetainedTaskRoute
   journal : @transfer_journal.Journal
   root : @filesystem.Root
@@ -179,7 +181,7 @@ fn restore_resident_placed_retained_input(
     selected[1] == generation.to_string() else {
     return Err(retained_execution_failed(Input(StaleSiteGeneration)))
   }
-  let producer = @host.prepare_client_placed_retained_input_producer(route, () => {
+  let observe_current = () => {
     guard next_challenge() is Some(challenge) else { return None }
     match
       read_resident_retained_consumer_current(
@@ -187,6 +189,13 @@ fn restore_resident_placed_retained_input(
       ) {
       Ok(current) => Some(current)
       Err(_) => None
+    }
+  }
+  let borrowed_current = Ref(None)
+  let producer = @host.prepare_client_placed_retained_input_producer(route, () => {
+    match borrowed_current.val {
+      Some(observed) => Some(observed)
+      None => observe_current()
     }
   })
   let current = @host.install_client_retained_input_owner_current(
@@ -238,11 +247,52 @@ fn restore_resident_placed_retained_input(
     materials,
     input,
     current,
+    observe_current,
+    borrowed_current,
     route,
     journal: destination,
     root,
     cleanup: None,
   })
+}
+
+///|
+/// One physical input opening borrows the current observation between its
+/// entry and exit. Nested checks still check the local reader and cancellation.
+/// Reobserve the remote producer before making the prepared compute available.
+fn ResidentPlacedRetainedInput::open_current_compute(
+  self : ResidentPlacedRetainedInput,
+  open : () -> Result[
+    ResidentSourceCompute,
+    (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
+  ],
+) -> Result[
+  ResidentSourceCompute,
+  (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
+] {
+  let refused = (cleanup : () -> Bool) => {
+    let failure = @output.prepare_native_remote_standard_input_failure(
+      "placed-input-current-unavailable", cleanup,
+    ).unwrap()
+    Err(
+      (
+        ResidentSourceComputeIssue::RetainedInput(Input(ProducerUnavailable)),
+        failure,
+      ),
+    )
+  }
+  guard self.borrowed_current.val is None &&
+    (self.observe_current)() is Some(current) else {
+    return refused(() => true)
+  }
+  self.borrowed_current.val = Some(current)
+  let opened = open()
+  self.borrowed_current.val = None
+  match opened {
+    Ok(owner) if (self.observe_current)() is None =>
+      refused(() => owner.close())
+    _ => opened
+  }
 }
 
 ///|

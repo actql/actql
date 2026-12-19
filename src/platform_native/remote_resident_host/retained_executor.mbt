@@ -22,8 +22,18 @@ pub fn install_resident_retained_compute_executor(
   ResidentSourceComputeIssue,
 ] {
   install_resident_retained_consumer(
-    materials, configuration, input, material, dispatch, codec, input_limits, current,
-    output_limits, observe_failure, release_retired_input,
+    materials,
+    configuration,
+    input,
+    material,
+    dispatch,
+    codec,
+    input_limits,
+    current,
+    output_limits,
+    observe_failure,
+    release_retired_input,
+    None,
   ).map(pair => pair.0)
 }
 
@@ -40,6 +50,7 @@ fn install_resident_retained_consumer(
   output_limits : @output.NativeRemoteStandardTaskLimits,
   observe_failure : ((ResidentSourceComputeIssue) -> Unit)?,
   release_retired_input : (() -> Bool)?,
+  placed : ResidentPlacedRetainedInput?,
 ) -> Result[
   (@output.NativeRemoteStandardTaskExecutor, Int32),
   ResidentSourceComputeIssue,
@@ -59,18 +70,24 @@ fn install_resident_retained_consumer(
     output_limits,
     release_retired_input,
     () => {
-      open_checked_resident_retained_compute(
-        materials.prepared,
-        consumer_task,
-        configuration,
-        input,
-        material,
-        dispatch,
-        codec,
-        input_limits,
-        current,
-        None,
-      )
+      let open = () => {
+        open_checked_resident_retained_compute(
+          materials.prepared,
+          consumer_task,
+          configuration,
+          input,
+          material,
+          dispatch,
+          codec,
+          input_limits,
+          current,
+          None,
+        )
+      }
+      match placed {
+        Some(owner) => owner.open_current_compute(open)
+        None => open()
+      }
     },
     observe_failure,
   ).map(executor => (executor, consumer_task))
