@@ -8,18 +8,21 @@ import type {AddressInfo} from 'node:net';
 import {join} from 'node:path';
 import {userInfo} from 'node:os';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from '../adapters/host-node/embedded-local.mjs';
+import {connectEmbeddedLocal} from '../adapters/host-node/embedded-local.mjs';
+import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
+import type {HostLookupExecutionPolicy} from '../packages/local-node/host-policy.js';
 import {connect as connectRemote, type Client, type RunReference} from '../packages/sdk/index.mjs';
 import {fixtureCertificates} from '../adapters/site-node/https-exchange-fixture.mjs';
 import {canonicalJson} from '../packages/sdk/host-port.mjs';
 
-type InstalledOptions = Parameters<typeof openInstalledRemoteHttpHost>[0];
 type RestartCase = Readonly<{name: string; runRef: RunReference; description: unknown; rows: readonly unknown[]}>;
 type RestartConfiguration = Readonly<{
-  version: string; entrance: 'Local' | 'HTTPS'; evidenceDirectory: string; privateKeyPath: string;
-  installation: Pick<InstalledOptions, 'directory' | 'sourceProfilePath' | 'hostLookupExecutionPolicy'>;
-  authorization: {accountConfiguration: string}; cases: readonly RestartCase[];
-}>;
+  version: string; evidenceDirectory: string; cases: readonly RestartCase[];
+}> & (Readonly<{entrance: 'HTTPS'; installation: {directory: string}}> | Readonly<{
+  entrance: 'Local'; privateKeyPath: string;
+  installation: {directory: string; sourceProfilePath: string; hostLookupExecutionPolicy: HostLookupExecutionPolicy};
+  authorization: {accountConfiguration: string};
+}>);
 type RestartObservation = {
   version: string; pid: number; entrance: RestartConfiguration['entrance']; complete: boolean;
   cases: {name: string; runRef: RunReference; rows: number; orderedRowsSha256: string}[];
@@ -28,25 +31,25 @@ type RestartObservation = {
 const configuration: RestartConfiguration = JSON.parse(await readFile(process.argv[2], 'utf8'));
 assert.equal(configuration.version, 'actql-gcs-content-restart-fixture/0.1');
 assert.ok(['Local', 'HTTPS'].includes(configuration.entrance));
-const keys = createPrivateKey(await readFile(configuration.privateKeyPath));
-const principalId = userInfo().username;
 let credentialCalls = 0;
 let client: Pick<Client, 'attach' | 'close'> | undefined;
 let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
 let server: Server | undefined;
 let previousCertificates: string[] | undefined;
-const installation = {...configuration.installation,
-  resolveSourceSecret() {
-    credentialCalls++;
-    throw Object.assign(new Error('RestartMustNotReacquireGcs'), {code: 'RestartMustNotReacquireGcs'});
-  }, authorization: {...configuration.authorization,
-    reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId,
-      publicKey: createPublicKey(keys).export({type: 'spki', format: 'pem'})}],
-    hostKey: {keyId: 'host', privateKey: keys.export({type: 'pkcs8', format: 'pem'})}}};
+function resolveSourceSecret() {
+  credentialCalls++;
+  throw Object.assign(new Error('RestartMustNotReacquireGcs'), {code: 'RestartMustNotReacquireGcs'});
+}
 const result: RestartObservation = {version: 'actql-gcs-content-restart-observation/0.1', pid: process.pid,
   entrance: configuration.entrance, complete: false, cases: []};
 try {
   if (configuration.entrance === 'Local') {
+    const keys = createPrivateKey(await readFile(configuration.privateKeyPath));
+    const installation = {...configuration.installation, resolveSourceSecret,
+      authorization: {...configuration.authorization,
+        reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
+          publicKey: createPublicKey(keys).export({type: 'spki', format: 'pem'})}],
+        hostKey: {keyId: 'host', privateKey: keys.export({type: 'pkcs8', format: 'pem'})}}};
     client = await connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable', installation});
   } else {
     const tlsRoot = join(configuration.evidenceDirectory, 'restart-tls');
@@ -54,8 +57,12 @@ try {
     const {key, cert, ca} = await fixtureCertificates(tlsRoot);
     previousCertificates = getCACertificates('default');
     setDefaultCACertificates([...previousCertificates, ca.toString('utf8')]);
-    host = await openInstalledRemoteHttpHost({...installation,
-      authenticate: header => header === 'Bearer restart-fixture-only' ? principalId : undefined});
+    const {directory} = configuration.installation;
+    const account = await readFile(join(directory, 'source', 'account.json'));
+    host = await openInstalledRemoteHttpHost({directory, resolveSourceSecret,
+      authenticate: header => header === 'Bearer restart-fixture-only' ? 'operator' : undefined,
+      authorization: {principal: 'operator', connection: 'cli', realization: 'row-source-acquired',
+        currentAccount: principal => principal === 'operator' ? account : undefined}});
     server = createServer({key, cert}, host.handler);
     const listener = server;
     await new Promise<void>((resolve, reject) => {

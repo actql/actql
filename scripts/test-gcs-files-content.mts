@@ -9,7 +9,13 @@ import {isAbsolute, join} from 'node:path';
 import {userInfo} from 'node:os';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
-import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from '../adapters/host-node/embedded-local.mjs';
+import * as moon from '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {connectEmbeddedLocal} from '../adapters/host-node/embedded-local.mjs';
+import {loadInstalledSource} from '../adapters/host-node/installed-source.mjs';
+import {selectInstalledHostEnvironment} from '../adapters/host-node/installed-host-policy.mjs';
+import {createInstalledLoaderParent} from '../adapters/host-node/fixtures/installed-loader-parent.fixture.mjs';
+import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
+import {adoptHttpsSiteForTest} from './fixtures/native-https-site-adoption.mjs';
 import {connect as connectRemote, type CheckOutcome, type Client, type DynamicRow, type Execution, type RunReference} from '../packages/sdk/index.mjs';
 import type {HostLookupExecutionPolicy} from '../packages/local-node/host-policy.d.ts';
 import {canonicalJson} from '../packages/sdk/host-port.mjs';
@@ -43,7 +49,8 @@ type ContentEvidence = {
 };
 
 const runtimeUrl = new URL('../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
-const moon = await import(runtimeUrl.href) as Parameters<typeof restoreGcsSourceDeclaration>[0];
+const runtime = moon as typeof moon & Parameters<typeof createInstalledLoaderParent>[0]['moon'] &
+  Parameters<typeof loadInstalledSource>[1]['moon'];
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const configurationPath = process.argv[2];
@@ -97,12 +104,13 @@ try {
     signal.throwIfAborted();
     const root = join(scratch.path, entrance);
     await mkdir(root, {mode: 0o700});
-    const siteProfilePath = join(root, 'site.json');
-    await writeFile(siteProfilePath, JSON.stringify({version: 'actql-installed-gcs-site/0.1',
+    const siteProfilePath = join(root, 'installed-site.json');
+    const site = {version: 'actql-installed-gcs-site/0.1',
       credentialAuthorityId: 'gcs-acceptance', credentialKeyId: 'gcs-acceptance',
       credentialPrivateKeyPath: privateKeyPath, environment: 'authorized-gcs-acceptance',
       journalRoot: join(root, 'credential-journal'), namespaceId: 'gcs-acceptance',
-      siteGeneration: 1, siteKey: entrance, tokenEnvironment: 'ACTQL_GCS_UNUSED_TOKEN'}), {mode: 0o600});
+      siteGeneration: 1, siteKey: entrance, tokenEnvironment: 'ACTQL_GCS_UNUSED_TOKEN'};
+    await writeFile(siteProfilePath, JSON.stringify(site), {mode: 0o600});
     const profile = {version: 'actql-installed-gcs-source/0.1', connectorId: 'gcs-acceptance',
       project: configuration.project, bucket: configuration.bucket, prefix: configuration.prefix,
       mediaType: configuration.expectedObjects[0].mediaType, siteProfilePath,
@@ -112,7 +120,7 @@ try {
         maxListingBytes: 32768, maxDurationMs: 30000, maxPathBytes: 1024,
         maxPageBytes: pageBytes, maxPageItems: 1, maxRequestBytes: 4096,
         maxContentBytes: Math.min(pageBytes, configuration.limits.maxObjectBytes)}};
-    const {declared} = restoreGcsSourceDeclaration(moon, profile);
+    const {declared} = restoreGcsSourceDeclaration(moon, profile, undefined, {includeObjects: entrance === 'HTTPS'});
     const queryAliases = declared.views.map(view => ({name: `docs.${view.resource}`,
       sourceRef: view.source_ref, sourceViewContractCid: (view as typeof view & {readonly view_cid: string}).view_cid,
       schemaContractCid: view.carrier_schema_cid}));
@@ -145,8 +153,30 @@ try {
         const {key, cert, ca} = await fixtureCertificates(root);
         previousCertificates = getCACertificates('default');
         setDefaultCACertificates([...previousCertificates, ca.toString('utf8')]);
-        host = await openInstalledRemoteHttpHost({...installation,
-          authenticate: header => header === 'Bearer gcs-fixture-only' ? principalId : undefined});
+        const realization = 'row-source-acquired';
+        const base = selectInstalledHostEnvironment(moon, baseEnvironmentWire.trimEnd(), undefined,
+          hostLookupExecutionPolicy);
+        const parent = createInstalledLoaderParent({root, principalId, moon: runtime});
+        parent.open();
+        let environment: string;
+        try {
+          const declared = await parent.load(loadInstalledSource, sourceProfilePath, {
+            root, principalId, moon: runtime, runtimeUrl, baseEnvironmentWire: base,
+          });
+          assert(declared);
+          environment = declared.environmentWire;
+        } finally {
+          await parent.close();
+        }
+        const adoptedAccount = await adoptHttpsSiteForTest({directory: installation.directory,
+          profile: {...profile, queryAliases}, site, environment, realization,
+          sourceConnection: `gcs:${profile.project}/${profile.bucket}`, resources: ['contents', 'files'],
+          results: ['files']});
+        host = await openInstalledRemoteHttpHost({directory: installation.directory,
+          resolveSourceSecret: credential.resolveSecret,
+          authenticate: header => header === 'Bearer gcs-fixture-only' ? 'operator' : undefined,
+          authorization: {principal: 'operator', connection: 'cli', realization,
+            currentAccount: principal => principal === 'operator' ? adoptedAccount : undefined}});
         server = createServer({key, cert}, host.handler);
         const listener = server;
         await new Promise<void>((resolve, reject) => {
@@ -205,10 +235,11 @@ try {
     const restartConfiguration = join(root, 'restart.json');
     await writeFile(restartConfiguration, JSON.stringify({
       version: 'actql-gcs-content-restart-fixture/0.1', entrance,
-      evidenceDirectory: root, privateKeyPath,
-      installation: {directory: installation.directory, sourceProfilePath,
-        hostLookupExecutionPolicy},
-      authorization: {accountConfiguration: installation.authorization.accountConfiguration},
+      evidenceDirectory: root,
+      ...(entrance === 'HTTPS' ? {installation: {directory: installation.directory}} : {
+        privateKeyPath, installation: {directory: installation.directory, sourceProfilePath, hostLookupExecutionPolicy},
+        authorization: {accountConfiguration: installation.authorization.accountConfiguration},
+      }),
       cases: record.cases.filter(value => value.entrance === entrance),
     }), {flag: 'wx', mode: 0o600});
     const beforeRestart = credential.observation();
