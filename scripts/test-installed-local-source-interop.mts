@@ -7,10 +7,10 @@ import {tmpdir} from 'node:os';
 import {basename, isAbsolute, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
-import {installedLocalRuntimeEnvironment} from '../packages/native-cli/lib/local-runtime.mjs';
 import {admitInstalledNativeArtifact} from './native-cli-artifact-reader.mjs';
 import {runInstalledSaveCancellationReplay} from './native-save-cancellation-scenario.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
+import {nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 import {nativeJoinedFileInput} from './fixtures/native-joined-model-run.mjs';
 import {nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
@@ -113,8 +113,14 @@ try {
     const source = await readFile(input, 'utf8');
     if (action === 'refuse') {
       await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), {code: 'SubmissionPreparationFailed'});
-    } else if (action === 'fail-acquisition') {
+    } else if (action === 'fail-acquisition' && delayedClose) {
       await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), {code: 'SubmissionUnknown'});
+    } else if (action === 'fail-acquisition') {
+      const execution = await client.startSource(source, {format: 'json', submissionRef});
+      expectedPhysicalStarts = [execution.ref];
+      const state = await execution.status();
+      assert.equal(state.status, 'failed');
+      console.log(JSON.stringify({ref: execution.ref, runId: state.run_id}));
     } else {
       const execution = await client.startSource(source, {format: 'json', submissionRef});
       expectedPhysicalStarts = [execution.ref];
@@ -164,7 +170,7 @@ try {
   }
 } finally {
   await client.close();
-  if (action !== 'fail-acquisition') assert.deepEqual(physicalStarts, expectedPhysicalStarts);
+  if (!(action === 'fail-acquisition' && delayedClose)) assert.deepEqual(physicalStarts, expectedPhysicalStarts);
 }`;
 
 const httpsRealization = 'https-source-query';
@@ -475,13 +481,14 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = fals
   cliCall('adopt-before-acquisition-failure', ['adopt', '--json']);
   await rename(unavailable, unavailable + '.withheld');
   let submitPid: number;
+  let failedReply: unknown;
   if (producer === 'sdk') {
     const failed = sdkCall('fail-acquisition');
     submitPid = failed.pid;
     if (delayedClose) {
       assert.match(failed.stderr, /^Source close 1: false$/mu);
       assert.match(failed.stderr, /^Source close 2: true$/mu);
-    }
+    } else failedReply = JSON.parse(failed.stdout);
   } else {
     const original = cliCall('cli-new-failed-source-submission', ['new-submission', '--request-id', 'failed-acquisition']);
     await writeFile(submission, original.stdout);
@@ -496,6 +503,7 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = fals
   const observed = sdkCall('failed-run-status');
   assert.notEqual(observed.pid, submitPid);
   const originalStatus: {ref: RunReference; runId: string} = JSON.parse(observed.stdout);
+  if (failedReply !== undefined) assert.deepEqual(failedReply, originalStatus);
   assert.match(originalStatus.ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
   assert.equal(typeof originalStatus.runId, 'string');
   function failedOriginal() {
@@ -838,12 +846,8 @@ async function checkHttpsSourceReplay() {
 }
 
 async function checkCancelledSaveReplay() {
-  const metadata = artifact.localRuntime;
-  assert(metadata);
-  const {header} = process.report.getReport() as {header: {glibcVersionRuntime?: string}};
-  const environment = installedLocalRuntimeEnvironment({root: platformPackage,
-    expected: {sourceSha, platform: artifact.platform, localRuntimeSha256: metadata.sha256},
-    platformFacts: {glibc: header.glibcVersionRuntime}, metadata, environment: process.env});
+  const environment = {...process.env,
+    ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(platformPackage)};
   await runInstalledSaveCancellationReplay({root: scratch.path, consumer,
     binary: join(platformPackage, 'bin/actql-native-client'), environment,
     prepare: async producer => {
