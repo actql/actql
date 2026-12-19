@@ -10,7 +10,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {type TestContext} from 'node:test';
-import {graphKeyedStateName, graphPublicHostCases, graphTraversalStateName} from './fixtures/graph-host-cases.mjs';
+import {graphKeyedStateName, graphPresenceStateName, graphPublicHostCases, graphTraversalStateName} from './fixtures/graph-host-cases.mjs';
 import {observeGraphSnapshotFiles} from './fixtures/graph-snapshot-observation.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {graphPresenceOracle, deltaApplicationScenario as deltaScenario,
@@ -751,9 +751,44 @@ async function checkKeyedGraph(client: Client, mode: 'local' | 'remote', t: Test
   await assertSnapshot(paths);
 }
 
+async function checkPresenceFilter(client: Client, mode: 'local' | 'remote', empty: boolean, profile: string,
+  assertSnapshots: (run: Run, expected: readonly (readonly GraphRow[])[]) => Promise<void>) {
+  const {document,snapshots,expected} = presenceFilterScenario(empty, profile === 'presence-selection');
+  const run = await client.startSource(canonicalText(document),
+    {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
+  const state = await run.wait();
+  assert.equal(state.status,'succeeded',JSON.stringify(state));
+  assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected));
+  assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected));
+  assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),
+    ['id','labels','person_key']);
+  await assertSnapshots(run, snapshots.map(graphIdentityRowWire));
+}
+
+async function checkAdoptedPresenceFilter(t: TestContext, profile: string, mode: 'local' | 'remote') {
+  const tls = await useGraphFixtureTls(t, mode);
+  for (const empty of [false,true] as const) {
+    const name = graphPresenceStateName(profile, mode, empty);
+    await withAdoptedGraphStore(t, mode, name, tls, async (client, {starts, snapshots}) => {
+      await checkPresenceFilter(client, mode, empty, profile, async (run, expected) => {
+        const relations = snapshots().filter(item => item.rowCount !== undefined);
+        assert.equal(relations.length, expected.length);
+        for (const [index, rows] of expected.entries()) {
+          assertFixedGraphSnapshot(relations, run, 4 + index, canonicalText(rows), rows.length, name);
+        }
+        assert.deepEqual(starts, [run.ref.runDefinitionCid]);
+      });
+    });
+  }
+}
+
 // The shared registration retains scientific names and drives packed selection.
 for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (typeof graphPublicHostCases[number] & {mode: 'local'|'remote';partition?: string})[]) {
   test(name, {timeout:60_000}, async t => {
+    if (packed && (profile === 'presence-filter' || profile === 'presence-selection')) {
+      await checkAdoptedPresenceFilter(t, profile, mode);
+      return;
+    }
     if (packed && profile === 'graph') {
       await checkAdoptedKeyedGraph(t, mode);
       return;
@@ -1495,24 +1530,17 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
     }
     if (profile === 'presence-filter' || profile === 'presence-selection') {
       for (const empty of [false,true] as const) {
-        const {document,snapshots:expectedSnapshots,expected} = presenceFilterScenario(empty, profile === 'presence-selection');
-        const run = await client.startSource(canonicalText(document),
-          {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
-        const state = await run.wait();
-        assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),
-          ['id','labels','person_key']);
-        // Save each sparse intermediate through the real Relation Store,
-        // revoke source cell access, and reload before the next operation.
-        assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid),
-          expectedSnapshots.map((rows,index)=>{
-            const bytes = canonicalText(graphIdentityRowWire(rows));
-            return {task:4+index,cid:cid(graphIdentityRowWire(rows)),bytes:Buffer.byteLength(bytes),
-              verifiedReadBytes:Buffer.byteLength(bytes),rows:rows.length,
-              sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true};
-          }));
+        await checkPresenceFilter(client, mode, empty, profile, async (run, expectedSnapshots) => {
+          // Save each sparse intermediate through the real Relation Store,
+          // revoke source cell access, and reload before the next operation.
+          assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid),
+            expectedSnapshots.map((rows,index) => {
+              const bytes = canonicalText(rows);
+              return {task:4+index,cid:cid(rows),bytes:Buffer.byteLength(bytes),
+                verifiedReadBytes:Buffer.byteLength(bytes),rows:rows.length,
+                sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true};
+            }));
+        });
       }
       return;
     }

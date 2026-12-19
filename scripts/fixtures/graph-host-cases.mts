@@ -44,3 +44,7 @@ export function graphTraversalStateName(mode: string, index: number) {
 export function graphKeyedStateName(mode: string) {
   return `graph-keyed-${mode}`;
 }
+
+export function graphPresenceStateName(profile: string, mode: string, empty: boolean) {
+  return `${profile}-${mode}-${empty ? 'empty' : 'values'}`;
+}
