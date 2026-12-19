@@ -118,8 +118,10 @@ test('configured HTTPS initializes and returns its adopted Notion Site from the 
     const capacity=runtimeField(checked(runtime.clientProgramTakeHostInitializationSourceCapacity(parent)),1);
     const selected=failBeforeConstruction ? {...runtime,clientProgramContinueInstalledSourceMaterial:undefined} : runtime;
     const site=configuredHttpsSite(selected,{runtimeUrl:new URL(f.commonUrl),resolveSecret:f.options.resolveSecret});
+    let cleanupHandoffs=0;
     try{
       const initialized=site.load({input,capacity,root:f.root,prepare_publication,
+        accept_cleanup(){cleanupHandoffs++;},
         base_environment_wire:f.options.baseEnvironmentWire},f.options.runtimeBundleCid);
       if(failBeforeConstruction) await assert.rejects(initialized,{code:'InstalledSourceInitializationRuntimeUnavailable'});
       else {
@@ -130,6 +132,7 @@ test('configured HTTPS initializes and returns its adopted Notion Site from the 
         assert.equal(declared.connection,original.sourceReadAccesses[0].connection);
         assert.equal(operation.describe('connector://foreign/site/users'),undefined);
       }
+      assert.equal(cleanupHandoffs,1);
       assert.equal(f.state.requests.length,0);
       assert.equal(f.state.resolutions,0);
     }finally{
