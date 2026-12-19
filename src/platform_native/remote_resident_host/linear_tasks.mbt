@@ -120,21 +120,6 @@ fn resident_checked_task_index(
 }
 
 ///|
-fn resident_retained_task_route(
-  materials : @host.ClientRunMaterials,
-  request : @remote.DispatchRequest,
-  binding : @remote.RemoteInputBinding,
-  max_referenced_bytes : Int64,
-) -> Result[@host.ClientRetainedTaskRoute, ResidentHostIssue] {
-  guard resident_linear_task_index(materials, request) is Some(task) && task > 0 else {
-    return Err(Refused(@resident.UnsupportedTask))
-  }
-  resident_retained_task_route_at(
-    materials, request, binding, task, max_referenced_bytes,
-  )
-}
-
-///|
 // The task coordinate is from the admission of these same Run materials.
 fn resident_retained_task_route_at(
   materials : @host.ClientRunMaterials,

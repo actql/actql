@@ -80,8 +80,8 @@ pub fn prepare_resident_saved_input_cleanup(
     return Err(Refused(@resident.UnsupportedTask))
   }
   let route = match
-    resident_retained_task_route(
-      materials, request, binding, max_referenced_bytes,
+    resident_retained_task_route_at(
+      materials, request, binding, task, max_referenced_bytes,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -187,8 +187,8 @@ pub fn resident_holder_process_hold_identity(
     Ok("runtime-process:resident-holder:" + claimant)
   } else {
     match
-      resident_retained_task_route(
-        materials, request, binding, 9223372036854775807L,
+      resident_retained_task_route_at(
+        materials, request, binding, task, 9223372036854775807L,
       ) {
       Ok(_) => Ok("consumer:" + @remote.dispatch_request_identity(request))
       Err(issue) => Err(issue)

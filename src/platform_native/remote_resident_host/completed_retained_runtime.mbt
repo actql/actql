@@ -24,7 +24,9 @@ fn open_resident_completed_runtime(
       None,
     )
   }
-  if resident_retained_task_route(materials, request, binding, input_max_bytes)
+  if resident_retained_task_route_at(
+      materials, request, binding, task, input_max_bytes,
+    )
     is Err(_) {
     return Err(failed(Refused(@resident.ForeignSource)))
   }
