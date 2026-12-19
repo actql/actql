@@ -284,7 +284,8 @@ async function loadEffect(path: unknown, {root, principalId, moon,
       finishInstalledSourceInitialization(sourceInitialization, installed);
       return retainInstalledTableEffectAdapter(installed, adapter);
     } catch (cause) {
-      const failure = await retainBoundInstalledSourceFailure(sourceInitialization!, cause, installed);
+      if (sourceInitialization === undefined) throw cause;
+      const failure = await retainBoundInstalledSourceFailure(sourceInitialization, cause, installed);
       finishInstalledSourceInitialization(sourceInitialization, installed, failure, true);
       own(undefined);
       throw failure;
