@@ -1,4 +1,10 @@
 ///|
+priv enum InstalledLocalSubmitAuthority {
+  AdoptedLocal
+  ConfiguredHttps(String, String, () -> Bytes?)
+}
+
+///|
 priv struct InstalledLocalSubmissionInput {
   mut admitted_intent : @host.ClientSubmittedIntent?
 }
@@ -48,6 +54,7 @@ priv struct InstalledLocalSubmission {
 ///|
 pub(all) enum InstalledLocalSubmissionIssue {
   InvalidInput
+  ConfiguredHttpsWrite(@installed_host.NativeLocalConfiguredHttpsWriteIssue)
   Environment
   Configuration
   RequestScope(@installed_arena.InstalledLocalRequestScopeIssue)
@@ -554,6 +561,7 @@ fn installed_local_observe_accepted_reply(
       scope,
       submitted.reference,
       now,
+      https_write=policy.configured_https_write().map(pair => pair.1),
     ) {
     Ok(Submitted(record)) => {
       let phase = @installed_host.native_local_submission_record_phase(record)
@@ -698,6 +706,7 @@ async fn InstalledLocalSubmission::run_pure(
   }
   let (principal, connection) = policy.subjects()
   let reference = submitted.reference
+  let https_write = policy.configured_https_write().map(pair => pair.1)
   try {
     let original = require_installed_local_submission(
       journal
@@ -709,6 +718,7 @@ async fn InstalledLocalSubmission::run_pure(
         preparation,
         input.intent(),
         () => now,
+        https_write~,
       )
       .map_err(issue => {
         match issue {
@@ -827,7 +837,10 @@ async fn InstalledLocalSubmission::run_pure(
       Some(Values(requirements)) => {
         let (assets, contracts) = match
           journal.runtime_submission_assets_in_original_read(
-            reference, preparation, 1000,
+            reference,
+            preparation,
+            1000,
+            https_write~,
           ) {
           Ok(Accepted) => return observe_accepted()
           Ok(Pending(Some(original))) => original
@@ -891,6 +904,7 @@ async fn InstalledLocalSubmission::run_pure(
               managed,
               configuration,
               installations,
+              https_write~,
             )
             .map_err(issue => SourceWork(issue))
           },
@@ -1185,22 +1199,92 @@ pub fn client_installed_local_submit(
   yield_turn : () -> @js_async.Promise[Bool],
 ) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]] {
   @js_async.Promise::from_async(() => {
-    submit_installed_local(lease, wire, now, { read, compute, }, () => {
-      await_installed_local_turn(yield_turn)
-    })
+    submit_installed_local(
+      lease.original,
+      lease.connection,
+      AdoptedLocal,
+      wire,
+      now,
+      { read, compute, },
+      () => await_installed_local_turn(yield_turn),
+    )
   })
 }
 
 ///|
+#export_name("clientInstalledConfiguredHttpsSubmit")
+pub fn client_installed_configured_https_submit(
+  original : InstalledLocalRuntime,
+  authenticated_principal : String,
+  installed_realization : String,
+  current_account : () -> Bytes?,
+  wire : String,
+  now : Double,
+  read : @duckdb_node.NodeInstalledCooperativeSourceRead,
+  compute : @duckdb_node.NodeInstalledCooperativeCompute,
+  yield_turn : () -> @js_async.Promise[Bool],
+) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]] {
+  @js_async.Promise::from_async(() => {
+    guard original.configured_https_scope is Some(_) &&
+      original.connections.connect() is Some(lease) else {
+      return Err(Adoption(Closed))
+    }
+    defer {
+      lease.seal()
+      lease.release()
+    }
+    submit_installed_local(
+      original,
+      lease,
+      ConfiguredHttps(
+        authenticated_principal, installed_realization, current_account,
+      ),
+      wire,
+      now,
+      { read, compute, },
+      () => await_installed_local_turn(yield_turn),
+    )
+  })
+}
+
+///|
+fn installed_local_submit_policy(
+  journal : @installed_host.NativeLocalJournalCapture,
+  authority : InstalledLocalSubmitAuthority,
+) -> Result[
+  @installed_host.NativeLocalRunPolicyBinding,
+  InstalledLocalSubmissionIssue,
+] {
+  match authority {
+    AdoptedLocal =>
+      journal
+      .bind_adopted_sdk_run_policy_in_original_read()
+      .map_err(issue => Journal(issue))
+    ConfiguredHttps(principal, realization, account) =>
+      journal
+      .admit_configured_https_write_in_original_read(
+        principal, account, realization,
+      )
+      .map_err(issue => ConfiguredHttpsWrite(issue))
+      .bind(write => {
+        journal
+        .bind_configured_https_write_policy_in_original_read(write)
+        .map_err(issue => Journal(issue))
+      })
+  }
+}
+
+///|
 async fn submit_installed_local(
-  lease : InstalledLocalSdkLease,
+  original : InstalledLocalRuntime,
+  lease : @host.ClientLocalConnectionLease,
+  authority : InstalledLocalSubmitAuthority,
   wire : String,
   now : Double,
   physical : InstalledLocalSourcePorts,
   yield_turn : async () -> Bool noraise,
 ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
-  let original = lease.original
-  guard lease.connection.is_open() &&
+  guard lease.is_open() &&
     original.journal is Some(journal) &&
     original.runtime is Some(runtime) &&
     original.static_check is None &&
@@ -1210,16 +1294,29 @@ async fn submit_installed_local(
   let submitted = journal.with_original_read_async(host => {
     try {
       let policy = require_installed_local_submission(
-        journal
-        .bind_adopted_sdk_run_policy_in_original_read()
-        .map_err(issue => Journal(issue)),
+        installed_local_submit_policy(journal, authority),
       )
       let (principal, connection) = policy.subjects()
-      let scope = require_installed_local_submission(
-        journal
-        .authority_scope_cid_in_original_read(principal, connection)
-        .map_err(issue => Journal(issue)),
-      )
+      let scope = match policy.configured_https_write() {
+        Some((scope, _)) => {
+          require_installed_local_submission(
+            journal
+            .bind_adopted_sdk_runtime_in_original_read(
+              runtime,
+              policy,
+              capacity_policy=original.capacity_policy,
+            )
+            .map_err(issue => Journal(issue)),
+          )
+          scope
+        }
+        None =>
+          require_installed_local_submission(
+            journal
+            .authority_scope_cid_in_original_read(principal, connection)
+            .map_err(issue => Journal(issue)),
+          )
+      }
       guard policy.sdk_publication_store() is Some(installation) else {
         return Err(Configuration)
       }
@@ -1228,10 +1325,7 @@ async fn submit_installed_local(
         is Some(request_scope) else {
         return Err(Configuration)
       }
-      let submission = new_installed_local_submission(
-        lease.connection,
-        request_scope,
-      )
+      let submission = new_installed_local_submission(lease, request_scope)
       original.submission = Some(submission)
       let submitted = require_installed_local_submission(
         submission.admit_submit_intent(

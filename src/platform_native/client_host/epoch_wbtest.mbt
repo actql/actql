@@ -173,6 +173,109 @@ test "Native epoch authentication and expiry watermark survive SQLite reopen" {
 }
 
 ///|
+test "retained HTTPS issues and reopens a seven-day epoch in the fixed Journal" {
+  let day = 86400000.0
+  let ttl = 7.0 * day
+  let profile = @host.ConfiguredHttpsHost
+  assert_true(valid_local_journal_options(day, 8, 65536L))
+  assert_false(valid_local_journal_options(day + 1.0, 8, 65536L))
+  assert_false(
+    valid_local_journal_options(
+      day + 1.0,
+      8,
+      65536L,
+      epoch_profile=@host.ConfiguredHost,
+    ),
+  )
+  assert_true(
+    valid_local_journal_options(ttl, 8, 65536L, epoch_profile=profile),
+  )
+  assert_false(
+    valid_local_journal_options(ttl + 1.0, 8, 65536L, epoch_profile=profile),
+  )
+
+  let directory = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  let root = @filesystem.open_private_root(directory).unwrap()
+  let name = "retained-https-epoch.sqlite3"
+  root
+  .create_writer("retained-https-epoch-stage", 0L)
+  .unwrap()
+  .seal(name)
+  .unwrap()
+  |> ignore
+  let path = directory + "/" + name
+  let database = @local_journal.open_host_journal(path, true, 65536L).unwrap()
+  let crypto = epoch_test_crypto()
+  database.begin_immediate().unwrap()
+  database.initialize_local_journal_catalog().unwrap()
+  initialize_native_client_epoch_in_transaction(database, crypto).unwrap()
+  database.commit().unwrap()
+  assert_true(
+    open_native_client_epoch_authority(database, crypto, ttl)
+    is Err(InvalidInput),
+  )
+  assert_true(
+    open_native_client_epoch_authority_with_reads(
+      database,
+      crypto,
+      ttl + 1.0,
+      profile~,
+    )
+    is Err(InvalidInput),
+  )
+  let authority = open_native_client_epoch_authority_with_reads(
+    database,
+    crypto,
+    ttl,
+    profile~,
+  ).unwrap()
+  let scope = "sha256:" + "a".repeat(64)
+  let start = 1000.0
+  let issued = authority.issue_epoch(scope, true, start).unwrap()
+  let wire = native_client_submission_epoch_wire(issued)
+  database.close_checked().unwrap()
+
+  let database = @local_journal.open_host_journal(path, false, 65536L).unwrap()
+  let restored = open_native_client_epoch_authority_with_reads(
+    database,
+    crypto,
+    ttl,
+    profile~,
+  ).unwrap()
+  let epoch = admit_native_client_submission_epoch(wire).unwrap()
+  let operations = standalone_journal_access(database)
+  assert_eq(
+    restored
+    .verify_epoch_with_operations(
+      epoch,
+      scope,
+      true,
+      start + day + 1.0,
+      operations~,
+    )
+    .unwrap(),
+    @scope.Admissible,
+  )
+  assert_eq(
+    restored
+    .verify_epoch_with_operations(epoch, scope, true, start + ttl, operations~)
+    .unwrap(),
+    @scope.Expired,
+  )
+  let last = 9007199254740991.0 - ttl
+  let (_, before, revision) = read_epoch_custody(database).unwrap()
+  assert_true(
+    restored.issue_epoch(scope, true, last + 1.0) is Err(InvalidInput),
+  )
+  let (_, observed, after) = read_epoch_custody(database).unwrap()
+  assert_eq((observed, after), (before, revision))
+  restored.issue_epoch(scope, true, last).unwrap() |> ignore
+  database.close_checked().unwrap()
+  crypto.close_checked().unwrap()
+  root.close().unwrap()
+}
+
+///|
 test "Native epoch authentication binds every body field and current authority" {
   let database = epoch_test_database("client-epoch-binding")
   let crypto = epoch_test_crypto()

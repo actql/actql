@@ -71,6 +71,7 @@ pub fn prepare_native_local_journal_capture_with_original_resources(
     read_operation: @host.client_journal_read_operation_idle(),
     read_material: None,
     read_accounts: None,
+    read_configured_account: None,
     read_bindings: [],
     read_committed_results: [],
     read_preimages: [],
@@ -284,6 +285,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
       self.max_records,
       self.max_snapshot_bytes,
       max_retained_intent_bytes=self.max_retained_intent_bytes,
+      epoch_profile=self.session.submission_epoch_profile(),
     ) {
     return Err(InvalidInput)
   }
@@ -355,6 +357,24 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
   let database_path = self.session.state_path +
     "/" +
     self.session.journal_filename()
+  let configured_https_policy = match self.session.initialization {
+    ConfiguredHttpsGenesis(principal, connection, scope) => {
+      guard first else { return Err(CustodyLost) }
+      match
+        original.stage(@arena.HostRead, () => {
+          self.session.select_initial_configured_https_policy(
+            principal, connection, scope, adoption_body,
+          )
+        }) {
+        Ok(policy) => Some(policy)
+        Err(issue) => return Err(issue)
+      }
+    }
+    SharedGenesis | WithOperationCustody =>
+      self.session.retained_product.bind(opening => {
+        opening.configured_https_policy
+      })
+  }
   let database = if self.session.retained_product is Some(retained) {
     guard !first &&
       canonical &&
@@ -464,6 +484,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     closed: false,
     database_closed: false,
     session_closed: false,
+    configured_https_policy,
     packaged_runtime: None,
     worker_provisioning_attempt: None,
     reviewer_signing_attempt: None,

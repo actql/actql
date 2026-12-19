@@ -220,18 +220,12 @@ async function rowFixture({pending = false, empty = true, readFailure, recoveryG
     clientProgramDirectSourceCoordinates(checked: unknown) {
       assert.strictEqual(checked, owner); return ok([[0, 0, 0, 0]]);
     },
-    clientProgramInstalledManagedSourceOccurrence(run: unknown, checked: unknown, intent: unknown, task: number) {
-      assert.strictEqual(run, parent); assert.strictEqual(checked, owner);
-      assert.strictEqual(intent, request); assert.equal(task, occurrence.task);
-      return ok({_0: occurrence.stage, _1: occurrence.input, _2: occurrence.task});
-    },
-    clientProgramInstalledManagedSourceInputKind(run: unknown, checked: unknown, intent: unknown) {
-      assert.strictEqual(run, parent); assert.strictEqual(checked, owner);
-      assert.strictEqual(intent, request); return ok('query');
-    },
-    clientProgramInstalledManagedCaptureSourceRead(run: unknown, checked: unknown, intent: unknown, selected: unknown, index: number) {
-      assert.deepEqual([run, checked, intent, selected, index], [parent, owner, request, declaration, 0]);
-      calls.push('same-plan-tuple'); return ok({_0: originalRead, _1: requirement, _2: acquisition, _3: capacity});
+    clientProgramInstalledOriginalSourceRead(run: unknown, checked: unknown, intent: unknown,
+      selected: unknown, index: number, stage: number, input: number, task: number) {
+      assert.deepEqual([run, checked, intent, selected, index, stage, input, task],
+        [parent, owner, request, declaration, occurrence.task, occurrence.stage, occurrence.input, occurrence.task]);
+      calls.push('same-plan-tuple');
+      return ok({$tag: 0, _0: originalRead, _1: requirement, _2: acquisition, _3: capacity});
     },
     clientProgramInstalledSourceReadCheckCurrent: () => assert.fail('Bind already checks the same current boundary'),
     clientProgramInstalledSourceReadBindProgram(read: unknown, checked: unknown) {

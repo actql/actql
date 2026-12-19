@@ -4,6 +4,7 @@
 priv enum NativeLocalPolicyAuthorityPurpose {
   SubmitOriginals
   PublishRun
+  WriteConfiguredHttps(String, String, () -> Bytes?)
   ReadRunMaterials
   ReadResultPolicy(String)
 }
@@ -22,6 +23,7 @@ struct NativeLocalPolicyAuthority {
     @sqlite.Database,
     NativeLocalAdoptionIssue,
   ]?
+  configured_read_account : @authorization.AccountDecisionMemo?
 }
 
 ///|
@@ -30,10 +32,15 @@ fn NativeLocalPolicyAuthority::current_for(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
 ) -> Bool {
+  if self.purpose is WriteConfiguredHttps(_, _, _) {
+    return physical_equal(self.host.journal, journal) &&
+      @host.client_request_authority_scope_cid(request) == self.scope &&
+      self.configured_https_write_current()
+  }
   if self.material is None && self.capture is Some(capture) {
     return physical_equal(self.host.journal, journal) &&
       @host.client_request_authority_scope_cid(request) == self.scope &&
-      capture.check_current_in_original_read() is Ok(_)
+      self.current_in_original_run_read(capture)
   }
   guard self.current_material_for(journal, request) is Some(material) else {
     return false
@@ -93,6 +100,9 @@ fn NativeLocalPolicyAuthority::current_with_material_for(
     @host.client_request_authority_scope_cid(request) != self.scope {
     return false
   }
+  if self.purpose is WriteConfiguredHttps(_, _, _) {
+    return self.configured_https_write_current()
+  }
   let scope = match self.capture {
     Some(capture) =>
       match
@@ -147,6 +157,7 @@ fn native_local_policy_account_allowed(
   let operation = match purpose {
     SubmitOriginals => "submit"
     PublishRun => "publish"
+    WriteConfiguredHttps(_, _, _) => return false
     ReadRunMaterials | ReadResultPolicy(_) => "read"
   }
   let resources = match purpose {
@@ -222,6 +233,7 @@ fn native_local_policy_authority_for(
     purpose,
     capture,
     material: Some(material),
+    configured_read_account: None,
   }
   let allowed = if fresh_account {
     authority.current_signing_for(host.journal, request)

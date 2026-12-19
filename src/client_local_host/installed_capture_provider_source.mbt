@@ -1,4 +1,60 @@
 ///|
+pub(all) enum ClientInstalledOriginalSourceRead {
+  OriginalQueryRead(
+    ClientInstalledSourceRead,
+    @planning.QueryRequirement,
+    @row_source_host.RowAcquisition,
+    ClientInstalledCaptureCapacity,
+  )
+  OriginalWholeRead(
+    ClientInstalledSourceRead,
+    @sourceviews.SourceAcquisition,
+    @row_source_host.RowInputAcquisition,
+    ClientInstalledWholeSourceCapacity,
+  )
+  SourceOccurrenceMismatch
+}
+
+///|
+/// Lend the declared provider the selected acquisition from its original Pure
+/// Plan. Both the occurrence check and the choice of acquisition use the
+/// retained plan, before opening any read.
+pub fn begin_installed_original_source_read(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  declaration : @row_source_host.RowDeclaration,
+  slot : Int32,
+  coordinates~ : (Int32, Int32, Int32)? = None,
+) -> Result[ClientInstalledOriginalSourceRead, ClientInstalledManagedRunIssue] {
+  if coordinates is Some((stage, input, task)) {
+    match installed_managed_source_occurrence(owner, prepared, request, slot) {
+      Err(issue) => return Err(issue)
+      Ok((expected_stage, expected_input, expected_task)) =>
+        if expected_stage != stage ||
+          expected_input != input ||
+          expected_task != task {
+          return Ok(SourceOccurrenceMismatch)
+        }
+    }
+  }
+  if owner.captured_preparation is Some(plan) && !plan.whole_sources.is_empty() {
+    return begin_installed_managed_whole_source_read_at(
+      owner, prepared, request, declaration, slot,
+    ).map(data => {
+      let (read, original, acquisition, capacity) = data
+      OriginalWholeRead(read, original, acquisition, capacity)
+    })
+  }
+  begin_installed_managed_capture_source_read(
+    owner, prepared, request, declaration, slot,
+  ).map(data => {
+    let (read, requirement, acquisition, capacity) = data
+    OriginalQueryRead(read, requirement, acquisition, capacity)
+  })
+}
+
+///|
 /// Borrow the original Row acquisition retained by this Pure Plan. The
 /// existing Run owns admission/current/cleanup; this tuple creates no query,
 /// declaration, provider quote, permission or replacement resource owner.

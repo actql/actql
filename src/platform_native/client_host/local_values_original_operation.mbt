@@ -27,6 +27,7 @@ priv struct NativeLocalValuesOriginalAccess {
   principal : String
   connection : String
   request : @host.ClientRequestIdentity
+  configured_https : NativeLocalPolicyAuthority?
   mut primary : NativeClientValuesWorkIssue?
 }
 
@@ -131,92 +132,33 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read(
   // can fail. A committed claim remains one-shot even if that return is lost.
   let output : Ref[Result[T, NativeClientValuesWorkIssue]?] = Ref(None)
   let captured = self.operation.receiver.capture
-  let current = match source {
-    SourceFree =>
-      captured.with_current_adoption_material_in_original_read((
-        host,
-        material,
-        operations,
-      ) => {
-        if !physical_equal(host, self.host) {
-          return Err(CustodyLost)
-        }
-        let scope = @host.client_request_authority_scope_cid(self.request)
-        let direct_current = () => {
-          captured.original_submit_allowed(
-            host,
-            material,
-            self.principal,
-            self.connection,
-            scope,
-          )
-          is Ok(true)
-        }
+  let current = captured.with_current_adoption_material_in_original_read((
+    host,
+    material,
+    operations,
+  ) => {
+    if !physical_equal(host, self.host) {
+      return Err(CustodyLost)
+    }
+    let direct_current = () => {
+      self.work_allowed_in_original_read(source, captured, host, material)
+    }
 
-        // Every closed caller below invokes this actual current port before its
-        // first Journal read or write. Start/claim retain their later checks after
-        // durable boundaries. Do not add an entry check immediately before that
-        // same observation, or retain an Allow between calls or SQL operations.
-        let result : Result[T, NativeClientValuesWorkIssue] = match
-          call(operations, direct_current) {
-          Err(Journal(AuthorizationDenied) | Start(AuthorizationDenied)) =>
-            Err(AuthorizationDenied)
-          result => result
-        }
-        output.val = Some(result)
-        // Preserve the existing combined Read/COMMIT-Unknown return rule, rather
-        // than hiding a committed/lost reply inside an otherwise successful value.
-        match result {
-          Err(Journal(issue) | Start(Journal(issue))) if issue.requires_transaction_reconciliation() =>
-            Err(Journal(issue))
-          _ => Ok(())
-        }
-      })
-    ResidentSourceRefs(_)
-    | RelationFile(_, _, _)
-    | ManagedRelationFiles(_, _)
-    | ManagedWholeRelationFiles(_, _) =>
-      captured.with_current_adoption_material_in_original_read((
-        host,
-        material,
-        operations,
-      ) => {
-        if !physical_equal(host, self.host) {
-          return Err(CustodyLost)
-        }
-        let scope = @host.client_request_authority_scope_cid(self.request)
-        let direct_current = () => {
-          captured.original_submit_allowed(
-            host,
-            material,
-            self.principal,
-            self.connection,
-            scope,
-          )
-          is Ok(true) &&
-          self.source_allowed_in_original_read(source, captured, host, material)
-        }
-
-        // Every closed caller below invokes this actual current port before its
-        // first Journal read or write. Start/claim retain their later checks after
-        // durable boundaries. Do not add an entry check immediately before that
-        // same observation, or retain an Allow between calls or SQL operations.
-        let result : Result[T, NativeClientValuesWorkIssue] = match
-          call(operations, direct_current) {
-          Err(Journal(AuthorizationDenied) | Start(AuthorizationDenied)) =>
-            Err(AuthorizationDenied)
-          result => result
-        }
-        output.val = Some(result)
-        // Preserve the existing combined Read/COMMIT-Unknown return rule, rather
-        // than hiding a committed/lost reply inside an otherwise successful value.
-        match result {
-          Err(Journal(issue) | Start(Journal(issue))) if issue.requires_transaction_reconciliation() =>
-            Err(Journal(issue))
-          _ => Ok(())
-        }
-      })
-  }
+    // The existing Journal operations invoke current before their read or
+    // write. A committed claim remains visible even when Read return fails.
+    let result : Result[T, NativeClientValuesWorkIssue] = match
+      call(operations, direct_current) {
+      Err(Journal(AuthorizationDenied) | Start(AuthorizationDenied)) =>
+        Err(AuthorizationDenied)
+      result => result
+    }
+    output.val = Some(result)
+    match result {
+      Err(Journal(issue) | Start(Journal(issue))) if issue.requires_transaction_reconciliation() =>
+        Err(Journal(issue))
+      _ => Ok(())
+    }
+  })
   let body : Result[T, NativeClientValuesWorkIssue] = match
     (current, output.val) {
     (Err(issue), value) =>
@@ -510,6 +452,7 @@ pub async fn NativeLocalHostConnection::open_original_values_work(
   ordered_body : String?,
   requirements : @local.ClientLocalRequirements,
   managed~ : @local.ClientInstalledManagedRun? = None,
+  publisher~ : NativeLocalPublisherBinding? = None,
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
   resumed_model~ : (NativeClaimedModelResume, String, () -> String)? = None,
@@ -537,6 +480,7 @@ pub async fn NativeLocalHostConnection::open_original_values_work(
     rounds,
     requirements=Some(requirements),
     managed~,
+    publisher~,
     decision_store~,
     scheduled_model~,
     resumed_model~,
@@ -566,6 +510,7 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
   max_finalization_rounds : Int32,
   requirements~ : @local.ClientLocalRequirements? = None,
   managed~ : @local.ClientInstalledManagedRun? = None,
+  publisher~ : NativeLocalPublisherBinding? = None,
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
   resumed_model~ : (NativeClaimedModelResume, String, () -> String)? = None,
@@ -611,12 +556,17 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
       )
     Ok(value) => value
   }
+  guard configured_https_work_publisher_authority(operation, request, publisher)
+    is Ok(configured_https) else {
+    return Err(local_values_work_failure(AuthorizationDenied))
+  }
   let access : NativeLocalValuesOriginalAccess = {
     operation,
     host,
     principal,
     connection,
     request,
+    configured_https,
     primary: None,
   }
   let prepared = prepare_native_client_local_values_work(
@@ -717,31 +667,94 @@ fn values_unstarted_failure(
 }
 
 ///|
-// The variant is closed and private. SourceFree keeps the original Values
-// decision unchanged. RelationFile derives the actual Source tuple anew from
-// retained checking originals, never from caller selection strings or Allow.
-fn NativeLocalValuesOriginalAccess::source_allowed_in_original_read(
-  self : NativeLocalValuesOriginalAccess,
+fn configured_https_work_publisher_authority(
+  operation : NativeLocalStoreOperation,
+  request : @host.ClientRequestIdentity,
+  publisher : NativeLocalPublisherBinding?,
+) -> Result[NativeLocalPolicyAuthority?, Unit] {
+  match publisher {
+    Some(selected) if selected.authority.purpose
+      is WriteConfiguredHttps(_, _, _) => {
+      guard selected.operation is Some(original) &&
+        physical_equal(operation, original) &&
+        @host.client_request_identity_relation(request, selected.request)
+        is SameRequest else {
+        return Err(())
+      }
+      Ok(Some(selected.authority))
+    }
+    _ => Ok(None)
+  }
+}
+
+///|
+fn NativeLocalValuesOriginalAccess::work_allowed_in_original_read(
+  self : Self,
   source : NativeLocalWorkSourceOriginal,
-  captured : NativeLocalJournalCapture,
+  capture : NativeLocalJournalCapture,
   host : NativeLocalHostConnection,
-  material : @host.ClientLocalAdoptedHostMaterial[
-    @sqlite.Database,
-    NativeLocalAdoptionIssue,
-  ],
+  material : NativeLocalAdoptionMaterial,
+  require_local_submit~ : Bool = true,
+) -> Bool {
+  let scope = @host.client_request_authority_scope_cid(self.request)
+  if self.configured_https is Some(authority) {
+    return physical_equal(authority.host, host) &&
+      authority.scope == scope &&
+      authority.configured_https_source_current(source, capture)
+  }
+  if require_local_submit &&
+    !(capture.original_submit_allowed(
+      host,
+      material,
+      self.principal,
+      self.connection,
+      scope,
+    )
+    is Ok(true)) {
+    return false
+  }
+  native_local_work_source_allowed(self.principal, self.connection, source, tuple => {
+    capture.operation_account(host, material, tuple)
+    is Ok(@authorization.Allow(_))
+  })
+}
+
+///|
+/// One current Account supplies both the retained realization decision and
+/// the selected Source decisions. Credential grants and uses stay at the Site.
+fn NativeLocalPolicyAuthority::configured_https_source_current(
+  self : Self,
+  source : NativeLocalWorkSourceOriginal,
+  capture : NativeLocalJournalCapture,
+) -> Bool {
+  guard self.configured_https_write_account() is Some(account) else {
+    return false
+  }
+  native_local_work_source_allowed(self.principal, self.connection, source, tuple => {
+    capture.evaluate_read_account(account, tuple) is @authorization.Allow(_)
+  })
+}
+
+///|
+/// The checked Plan supplies the Source tuple. The physical caller cannot
+/// substitute a different resource or infer authority from a write decision.
+fn native_local_work_source_allowed(
+  principal : String,
+  connection : String,
+  source : NativeLocalWorkSourceOriginal,
+  allows : (@authorization.AccessTuple) -> Bool,
 ) -> Bool {
   match source {
     SourceFree => true
     ResidentSourceRefs(sources) =>
       !sources.is_empty() &&
       sources.all(source_ref => {
-        captured.operation_account(host, material, {
-          principal: self.principal,
-          connection: self.connection,
+        allows({
+          principal,
+          connection,
           resource: source_ref,
           operation: "read",
         })
-        is Ok(@authorization.Allow(_))
       })
     ManagedRelationFiles(_, sources) => {
       for source in sources {
@@ -752,15 +765,14 @@ fn NativeLocalValuesOriginalAccess::source_allowed_in_original_read(
             requirement,
           )
           is Ok(_) &&
-          captured.operation_account(host, material, {
-            principal: self.principal,
+          allows({
+            principal,
             connection: source.declaration.connector_id,
             resource: @rows.row_query_acquisition_target_resource(
               source.acquisition,
             ),
             operation: "read",
-          })
-          is Ok(@authorization.Allow(_)) else {
+          }) else {
           return false
         }
       }
@@ -778,13 +790,12 @@ fn NativeLocalValuesOriginalAccess::source_allowed_in_original_read(
             original,
           )
           is Ok(_) &&
-          captured.operation_account(host, material, {
-            principal: self.principal,
+          allows({
+            principal,
             connection: source.declaration.connector_id,
             resource: @rows.row_input_acquisition_target_resource(acquisition),
             operation: "read",
-          })
-          is Ok(@authorization.Allow(_)) else {
+          }) else {
           return false
         }
       }
@@ -798,13 +809,12 @@ fn NativeLocalValuesOriginalAccess::source_allowed_in_original_read(
         @rows.row_source_target(declaration, requirement) is Ok((resource, _)) else {
         return false
       }
-      captured.operation_account(host, material, {
-        principal: self.principal,
+      allows({
+        principal,
         connection: declaration.connector_id,
         resource,
         operation: "read",
       })
-      is Ok(@authorization.Allow(_))
     }
   }
 }

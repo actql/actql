@@ -121,7 +121,7 @@ type CaptureProof = Parameters<ReturnType<typeof import('../host-common/runtime-
 type ManagedSource = Parameters<ReturnType<typeof import('../host-common/runtime-core.mjs').runtimeCore>['publicationControl']['bindCheckedClientSerializationManagedCaptures']>[4][number];
 type AcquiredContent = CaptureProof & Readonly<{
   ledger: CommonObject;
-  captured: Readonly<{capture: Readonly<{source(): CommonObject; originalRowCapture(): unknown}>}>;
+  captured: Readonly<{inputKind?: string; capture: Readonly<{source(): CommonObject; originalCapture(): unknown}>}>;
   keyedLookup?: CommonObject;
   keyedContent?: CapturedFrame;
   managedSources?: readonly (ManagedSource & Readonly<{sourceEvidence: unknown}>)[];
@@ -392,8 +392,8 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
       if (acquiredContent !== undefined && (original.acquiredLedger !== acquiredContent.ledger ||
           (managedSources !== undefined
             ? !original.ordinarySource || intermediate || typeof control.startRequestWholePrefix !== 'function'
-            : original.model === undefined ||
-              typeof acquiredContent.captured?.capture?.originalRowCapture !== 'function' ||
+            : original.model === undefined || acquiredContent.captured?.inputKind === 'whole-input' ||
+              typeof acquiredContent.captured?.capture?.originalCapture !== 'function' ||
               typeof control.startRequestAcquiredPrefix !== 'function'))) {
         throw new TypeError('InstalledCapturedContentPreparationUnavailable');
       }
@@ -561,12 +561,12 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
             ? control.startRequestPrefix(managed.value, preparedProgram, managed.serialization)
             : managedSources === undefined
               ? control.startRequestAcquiredPrefix(managed.value, preparedProgram, managed.serialization,
-                acquiredContent.captured.capture.originalRowCapture())
+                acquiredContent.captured.capture.originalCapture())
               : managedSources.length === 1 && managedSources[0].captured.inputKind !== 'whole-input' && managedSources[0].captured.requirement !== undefined
                 ? control.startRequestAcquiredPrefix(managed.value, preparedProgram, managed.serialization,
-                  managedSources[0].captured.capture!.originalRowCapture!())
+                  managedSources[0].captured.capture!.originalCapture!())
                 : control.startRequestWholePrefix(managed.value, preparedProgram, managed.serialization,
-                  managedSources.map(item => item.captured.capture!.originalWholeInput!()))
+                  managedSources.map(item => item.captured.capture!.originalCapture!()))
           : control.startRequestKeyedPrefix(managed.value, preparedProgram, selectedKeyed,
             source, acquiredContent!.keyedLookup);
       await faultInjection?.('content_workspace_reserved', {capacity});

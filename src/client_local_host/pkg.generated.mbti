@@ -203,6 +203,8 @@ pub fn begin_installed_managed_whole_source_read_at(ClientInstalledManagedRun, @
 
 pub fn begin_installed_managed_whole_source_read_on_ledger(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_row_source_host.RowDeclaration, ClientInstalledWholeSourceCapacity, @physical_resources.Ledger, Int64, Int64) -> Result[(ClientInstalledSourceRead, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition, ClientInstalledWholeSourceCapacity), ClientInstalledManagedRunIssue]
 
+pub fn begin_installed_original_source_read(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_row_source_host.RowDeclaration, Int32, coordinates? : (Int32, Int32, Int32)?) -> Result[ClientInstalledOriginalSourceRead, ClientInstalledManagedRunIssue]
+
 pub fn begin_installed_source_read(@physical_resources.ImportedChildLedger) -> Result[ClientInstalledSourceRead, ClientInstalledSourceReadIssue]
 
 pub fn[I] begin_preparation_owned_installed_capture_run(@physical_resources.NodePreparationAdmission[I], I, @physical_resources.PreparationCapacity[I, @run_publication_host.PreparedClientProgram], @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledManagedCapturePlan) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue]
@@ -1355,7 +1357,7 @@ pub fn prepare_installed_node_infer_journal_materials(ClientInstalledManagedRun,
 
 pub fn prepare_installed_original_composed_keyed_host_input_left(ClientInstalledManagedRun, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowCapturedInput], @physical_strategy_host.CapturedEffectRunDAG, Int32, Int32) -> Result[@run_publication_host.ClientKeyedLeftRead?, @run_publication_host.ClientKeyedRequestIssue]
 
-pub fn prepare_installed_pending_source_scope(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, (Int32, Int32) -> Result[Unit, LocalValuesExecutionIssue], cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
+pub fn prepare_installed_pending_source_scope(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, async (Int32, Int32) -> Result[@client_row_source_host.RowSourceCapture, LocalValuesExecutionIssue] noraise, (ClientInstalledPendingCaptureIssue) -> LocalValuesExecutionIssue, capture_received? : (() -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
 pub fn[I] prepare_installed_saved_model_recovery(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, String, @run_publication_host.ClientModelResumePreparationOriginal, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation, @run_publication_host.ClientCompiledRun) raise ClientRequestModelRecoveryMaterialsIssue
 
@@ -2493,6 +2495,19 @@ type ClientInstalledManagedSerializationPreparation
 
 type ClientInstalledManagedSourceFreePreparation
 pub fn ClientInstalledManagedSourceFreePreparation::model_local_requirements(Self, @run_publication_host.PreparedClientProgram) -> ClientLocalRequirements?
+
+pub(all) enum ClientInstalledOriginalSourceRead {
+  OriginalQueryRead(ClientInstalledSourceRead, @query_planning.QueryRequirement, @client_row_source_host.RowAcquisition, ClientInstalledCaptureCapacity)
+  OriginalWholeRead(ClientInstalledSourceRead, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition, ClientInstalledWholeSourceCapacity)
+  SourceOccurrenceMismatch
+}
+
+pub(all) enum ClientInstalledPendingCaptureIssue {
+  PendingCapturePlan
+  PendingQueryReceipt(@client_row_source_host.RowHostIssue)
+  PendingWholeCapture(@execution_query.CapturedSourceIssue)
+  PendingWholeInput(ClientInstalledCaptureHostIssue)
+}
 
 type ClientInstalledSequenceContracts
 

@@ -196,8 +196,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       match access.source {
         ManagedRelationFiles(_, inputs) => {
           let input = inputs[index]
-          let (read, _, acquisition, capacity) = match
-            @local.begin_installed_managed_capture_source_read(
+          let (read, acquisition, capacity) = match
+            @local.begin_installed_original_source_read(
               managed,
               prepared,
               request,
@@ -205,7 +205,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
               index,
             ) {
             Err(issue) => return refuse(InstalledRun(issue))
-            Ok(value) => value
+            Ok(OriginalQueryRead(read, _, acquisition, capacity)) =>
+              (read, acquisition, capacity)
+            Ok(_) => return refuse(Configuration)
           }
           reads.push(read)
           if !physical_equal(acquisition, input.acquisition) ||
@@ -220,7 +222,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         ManagedWholeRelationFiles(_, inputs) => {
           let input = inputs[index]
           let (read, original, acquisition, capacity) = match
-            @local.begin_installed_managed_whole_source_read_at(
+            @local.begin_installed_original_source_read(
               managed,
               prepared,
               request,
@@ -228,7 +230,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
               index,
             ) {
             Err(issue) => return refuse(InstalledRun(issue))
-            Ok(value) => value
+            Ok(OriginalWholeRead(read, original, acquisition, capacity)) =>
+              (read, original, acquisition, capacity)
+            Ok(_) => return refuse(Configuration)
           }
           reads.push(read)
           if !physical_equal(capacity, input.capacity) ||
@@ -614,43 +618,33 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     retire.map(close => close()).unwrap_or(true)
   })
   let mut acquisition_failure : (NativeClientSourceWorkIssue, Bool)? = None
-  let acquire_task = (task, index) => {
-    let acquired = acquire(index)
-    let physical_failed = acquired is Err(RelationFile(_))
-    let received = acquired.bind(capture => {
-      match access.source {
-        ManagedRelationFiles(_, _) =>
-          @rows.complete_row_capture_task(capture, run, task).map_err(issue => {
-            SourceEvidence(issue)
-          })
-        ManagedWholeRelationFiles(_, _) =>
-          @rows.row_capture_source(capture)
-          .map_err(issue => CaptureIdentity(issue))
-          .bind(input => {
-            Ok(
-              @local.complete_installed_whole_source_input(
-                managed, run, task, index, input,
-              ),
-            ) catch {
-              issue => Err(InstalledCapture(issue))
-            }
-          })
-        _ => Err(Configuration)
-      }
+  let acquire_task = (_, index) => {
+    acquire(index).map_err(issue => {
+      acquisition_failure = Some((issue, issue is RelationFile(_)))
+      @local.Fenced
     })
-    received
-    .bind(_ => {
-      if sources.length() == count {
-        capture_finished().map(value => {
-          owner.source_usage = value.0
-          owner.capture_times = Some((started, value.1))
-        })
-      } else {
-        Ok(())
-      }
+  }
+  let refuse_capture = (issue : @local.ClientInstalledPendingCaptureIssue) => {
+    let original = match issue {
+      PendingCapturePlan => NativeClientSourceWorkIssue::Configuration
+      PendingQueryReceipt(issue) => SourceEvidence(issue)
+      PendingWholeCapture(issue) => CaptureIdentity(issue)
+      PendingWholeInput(issue) => InstalledCapture(issue)
+    }
+    acquisition_failure = Some((original, false))
+    @local.Fenced
+  }
+  let capture_received = () => {
+    if sources.length() != count {
+      return Ok(())
+    }
+    capture_finished()
+    .map(value => {
+      owner.source_usage = value.0
+      owner.capture_times = Some((started, value.1))
     })
     .map_err(issue => {
-      acquisition_failure = Some((issue, physical_failed))
+      acquisition_failure = Some((issue, false))
       @local.Fenced
     })
   }
@@ -688,7 +682,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       () => {
         access.base.require_execution_scope() is Ok(_) && current(true) is Ok(_)
       },
-      acquire_task,
+      (task, occurrence) => acquire_task(task, occurrence),
+      refuse_capture,
+      capture_received=Some(capture_received),
       cleanup_ready~,
       on_first_compute_yield~,
     )

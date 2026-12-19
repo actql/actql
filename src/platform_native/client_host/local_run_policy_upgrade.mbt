@@ -1007,6 +1007,7 @@ fn policy_binding_from_upgrade(
     read_selection_cid: cid,
     sdk_read: None,
     sdk_store: None,
+    https_write: None,
   })
 }
 

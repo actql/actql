@@ -119,9 +119,21 @@ test "one original Request Plan captures whole unfiltered Source and leaves auth
     installed_managed_source_input_kind(owner, prepared, request).unwrap(),
     "whole-input",
   )
-  let (read, original, acquisition, _) = begin_installed_managed_whole_source_read(
-    owner, prepared, request, declaration,
+  let (stage, input, task) = installed_managed_source_occurrence(
+    owner, prepared, request, 0,
   ).unwrap()
+  guard begin_installed_original_source_read(
+      owner,
+      prepared,
+      request,
+      declaration,
+      0,
+      coordinates=Some((stage, input, task)),
+    )
+    is Ok(OriginalWholeRead(read, original, acquisition, capacity)) else {
+    fail("expected the original Whole read")
+  }
+  assert_true(physical_equal(capacity, source))
   assert_true(physical_equal(original, source.original))
   assert_true(physical_equal(acquisition, source.acquisition))
   let stopped = Ref(false)

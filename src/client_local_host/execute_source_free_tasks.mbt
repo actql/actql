@@ -449,7 +449,8 @@ fn execute_local_tasks_guarded(
 
 ///|
 /// The common task scope selects both the acquisition and the Compute that
-/// can consume it. The installed physical port receives only that occurrence.
+/// can consume it. The physical port lends the original capture. Completion
+/// always uses the task selected by this scope and the open capture plan.
 pub fn prepare_installed_pending_source_scope(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
@@ -458,7 +459,12 @@ pub fn prepare_installed_pending_source_scope(
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
-  acquire : (Int32, Int32) -> Result[Unit, LocalValuesExecutionIssue],
+  acquire : async (Int32, Int32) -> Result[
+    @row_source_host.RowSourceCapture,
+    LocalValuesExecutionIssue,
+  ] noraise,
+  refuse_capture : (ClientInstalledPendingCaptureIssue) -> LocalValuesExecutionIssue,
+  capture_received~ : (() -> Result[Unit, LocalValuesExecutionIssue])? = None,
   cleanup_ready~ : (() -> Bool)? = None,
   on_first_compute_yield~ : (() -> Unit)? = None,
 ) -> Result[
@@ -476,19 +482,33 @@ pub fn prepare_installed_pending_source_scope(
     physical_equal(plan.graph, @strategy.captured_dag_graph(run)) else {
     return Err(failed_local_values_execution(UnsupportedGraph))
   }
+  let receive = async fn(task, occurrence) noraise {
+    acquire(task, occurrence).bind(capture => {
+      complete_installed_pending_source_capture(
+        owner, run, task, occurrence, capture,
+      )
+      .map_err(refuse_capture)
+      .bind(_ => {
+        match capture_received {
+          Some(record) => record()
+          None => Ok(())
+        }
+      })
+    })
+  }
   let whole = !plan.whole_sources.is_empty()
-  let prepare_whole_task = if whole {
+  let wait_whole_task = if whole {
     guard plan.direct_occurrences is Some(direct) else {
       return Err(failed_local_values_execution(UnsupportedGraph))
     }
-    Some(fn(task, _) {
+    Some(task => {
       for occurrence in 0..<plan.whole_sources.length() {
         if @publication_host.client_direct_acquisition_occurrence_at(
             direct, occurrence,
           )
           is Some((_, _, receiving_task)) &&
           receiving_task == task {
-          match acquire(task, occurrence) {
+          match receive(task, occurrence) {
             Ok(_) => ()
             Err(issue) => return Err(issue)
           }
@@ -507,10 +527,10 @@ pub fn prepare_installed_pending_source_scope(
     first=@strategy.graph_captured_prefix(plan.graph),
     whole_source=if whole { Some(plan) } else { None },
     captured_source=if whole { None } else { Some(plan) },
-    acquire_prefix=if whole { None } else { Some(task => acquire(task, task)) },
+    acquire_prefix=if whole { None } else { Some(task => receive(task, task)) },
     cleanup_ready~,
     on_first_compute_yield~,
-    prepare_whole_task~,
+    wait_whole_task~,
   )
 }
 
@@ -532,6 +552,7 @@ struct LocalValuesTaskExecutionScope[Output] {
 ///|
 priv struct LocalComputeTaskPlan {
   index : Int32
+  await_inputs : (async () -> Result[Unit, LocalValuesExecutionIssue] noraise)?
   start_original : () -> Result[
     LocalValuesPreparedTask?,
     LocalValuesExecutionFailure,
@@ -645,11 +666,12 @@ fn prepare_local_tasks_guarded(
   whole_source~ : ClientInstalledManagedCapturePlan? = None,
   on_first_compute_yield~ : (() -> Unit)? = None,
   captured_source~ : ClientInstalledManagedCapturePlan? = None,
-  acquire_prefix~ : ((Int32) -> Result[Unit, LocalValuesExecutionIssue])? = None,
+  acquire_prefix~ : (async (Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise)? = None,
   prepare_whole_task~ : ((Int32, LocalWholeTaskPreparation) -> Result[
     Unit,
     LocalValuesExecutionIssue,
   ])? = None,
+  wait_whole_task~ : (async (Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise)? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -702,6 +724,8 @@ fn prepare_local_tasks_guarded(
   // Only the original Whole Plan entrance above supplies this private binding.
   // The public Source-free entry still has no such input or purpose switch.
   let supplied_whole = whole_source is Some(_)
+  let prepares_whole_inputs = prepare_whole_task is Some(_) ||
+    wait_whole_task is Some(_)
   let first_pending = if acquire_prefix is Some(_) { 0 } else { first }
   if @strategy.graph_captured_prefix(graph) != first ||
     (
@@ -770,7 +794,7 @@ fn prepare_local_tasks_guarded(
     let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int32]] = []
     for input_index, producer in producers {
       if supplied_whole &&
-        prepare_whole_task is Some(_) &&
+        prepares_whole_inputs &&
         producer >= 0 &&
         @strategy.captured_next_task_has_prepared_input(run, input_index) {
         inputs.push(@local_driver.local_managed_captured_relation_input())
@@ -1077,11 +1101,12 @@ fn prepare_local_tasks_guarded(
           Ok(
             Some({
               index,
+              await_inputs: None,
               start_original: () => {
                 Ok(
                   Some(
                     local_cooperative_task(run, index, current, reject, () => {
-                      ComputePhysical(() => acquire(index))
+                      ComputeWaitIo(() => acquire(index))
                     }),
                   ),
                 )
@@ -1089,7 +1114,23 @@ fn prepare_local_tasks_guarded(
             }),
           )
         Some(index) =>
-          Ok(Some({ index, start_original: () => start_original(expected), }))
+          Ok(
+            Some({
+              index,
+              await_inputs: wait_whole_task.map(wait => {
+                () => {
+                  if !current() {
+                    return Err(Fenced)
+                  }
+                  if @local_driver.local_dispatch_next_carrier_path(installed) {
+                    return Err(UnsupportedGraph)
+                  }
+                  wait(index)
+                }
+              }),
+              start_original: () => start_original(expected),
+            }),
+          )
         None if continuation => Ok(None)
         None => Err(reject(UnsupportedGraph))
       }

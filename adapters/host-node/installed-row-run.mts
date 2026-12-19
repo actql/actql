@@ -438,23 +438,17 @@ export function startInstalledRowRun({moon, acquisition, nonce, ledger,
     const evidenceIssuer = wholeInput ? moon.clientProgramWholeSourceIssueSourceEvidenceOriginal
       : moon.clientProgramRowSourceIssueSourceEvidenceOriginal;
     const captureAccess = Object.freeze({source,
-      ...(wholeInput ? {originalWholeInput(): unknown {
+      originalCapture(): unknown {
         if (this !== captureAccess || closed) fail('ForeignInstalledSourceCapture');
-        // The same native capture owns its Run association and live input.
-        // This private view cannot create a Source observation or permission.
+        // Query and Whole lend the same accounted RowRun capture. The
+        // selected consumer owns slot validation and any holding transfer.
         source();
         return captured;
-      }, originalCapturedInput(): unknown {
+      },
+      ...(wholeInput ? {originalCapturedInput(): unknown {
         if (this !== captureAccess || closed) fail('ForeignInstalledSourceCapture');
         source();
         return checked(moon.clientProgramWholeSourceCaptureInput(captured));
-      }} : {}),
-      ...(!wholeInput ? {originalRowCapture(): unknown {
-        if (this !== captureAccess || closed) fail('ForeignInstalledSourceCapture');
-        // This is the SAME accounted capture retained above, not a second
-        // capture, permission, Source observation or cleanup acknowledgement.
-        source();
-        return captured;
       }} : {}),
       originalRead: () => {
         if (closed) fail('InstalledSourceClosed');

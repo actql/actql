@@ -49,6 +49,25 @@ pub fn ClientLocalNodeValuesInstalledPolicy::saved_policy(
 }
 
 ///|
+/// Select the Account ID for opening this exact retained HTTPS installation.
+/// Opening observes originals. Each operation still evaluates the live Account.
+pub fn ClientLocalNodeValuesInstalledPolicy::configured_https_adoption_account(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  adoption_cid : String,
+) -> String? {
+  guard self.profile.bootstrap is ConfiguredHttpsHost &&
+    !self.retained_https_read_only &&
+    !self.accountless_checkpoints &&
+    self.adoption_cid == adoption_cid &&
+    self.account is ConfiguredAccount(original) &&
+    original.configuration_cid() == account.configuration_cid() else {
+    return None
+  }
+  Some(account.account_id())
+}
+
+///|
 pub fn select_client_local_node_values_installed_policy(
   installation : ClientLocalJournalInstallationOriginal,
   originals : ClientLocalProductCommonOriginals,
@@ -515,19 +534,36 @@ pub fn client_local_node_values_submission_decision(
   let (principal, connection, named) = client_local_node_values_installed_control(
     selected,
   )
-  let (resource, operation) = if named {
-    (named_realization, "write")
-  } else {
-    ("run", "submit")
+  if named {
+    return Some(
+      client_named_realization_write_decision(
+        current_account, principal, connection, named_realization,
+      ),
+    )
   }
   Some(
     @authorization.evaluate_account(current_account, {
       principal,
       connection,
-      resource,
-      operation,
+      resource: "run",
+      operation: "submit",
     }),
   )
+}
+
+///|
+pub fn client_named_realization_write_decision(
+  account : @authorization.AdmittedAccountConfiguration,
+  principal : String,
+  connection : String,
+  realization : String,
+) -> @authorization.AccountOutcome {
+  @authorization.evaluate_account(account, {
+    principal,
+    connection,
+    resource: realization,
+    operation: "write",
+  })
 }
 
 ///|

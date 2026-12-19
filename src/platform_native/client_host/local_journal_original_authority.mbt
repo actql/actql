@@ -621,6 +621,33 @@ pub fn NativeLocalJournalCapture::issue_epoch_in_original_read(
 }
 
 ///|
+/// The authenticated HTTPS connection can request a Submission reference.
+/// This reference carries no permission to submit a named realization.
+pub fn NativeLocalJournalCapture::issue_configured_https_epoch_in_original_read(
+  self : Self,
+  authenticated_principal : String,
+  current_account_wire : Bytes,
+  now : Double,
+) -> Result[(String, NativeClientSubmissionEpoch), NativeLocalAdoptionIssue] {
+  let (owned, (_, _, scope), _) = match
+    self.observe_configured_https_subject(
+      authenticated_principal, current_account_wire,
+    ) {
+    Ok(value) => value
+    Err(RunReadScope(issue)) => return Err(issue)
+    Err(RunReadUnavailable | RunReadDenied) =>
+      return Err(Journal(AuthorizationDenied))
+  }
+  self.with_current_adoption_material_in_original_read((host, _, operations) => {
+    guard physical_equal(host, owned) else { return Err(CustodyLost) }
+    host.epoch
+    .issue_epoch_with_operations(scope, true, now, operations~)
+    .map(epoch => (scope, epoch))
+    .map_err(issue => Epoch(issue))
+  })
+}
+
+///|
 /// The Local submission stays bound to its original scope and current Submit
 /// authority. Concrete callers check the lifetime of any physical inputs
 /// through their existing owners before entering this common boundary.
@@ -650,7 +677,11 @@ fn NativeLocalJournalCapture::original_submit_allowed(
   principal : String,
   connection : String,
   expected_scope : String,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[Bool, NativeLocalAdoptionIssue] {
+  if https_write is Some(write) {
+    return Ok(write.current(self, principal, connection, expected_scope))
+  }
   self.original_run_operation_allowed(
     host, material, principal, connection, expected_scope, "submit",
   )
@@ -704,6 +735,7 @@ pub fn NativeLocalJournalCapture::record_submitted_intent_in_original_read(
   reference : NativeClientSubmissionReference,
   intent : @host.ClientSubmittedIntent,
   now : Double,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
@@ -712,7 +744,12 @@ pub fn NativeLocalJournalCapture::record_submitted_intent_in_original_read(
   ) => {
     let allowed = match
       self.original_submit_allowed(
-        host, material, principal, connection, expected_scope,
+        host,
+        material,
+        principal,
+        connection,
+        expected_scope,
+        https_write~,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)

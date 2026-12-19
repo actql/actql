@@ -58,6 +58,7 @@ priv struct InstalledQueryTasksFixture {
   plan : ClientInstalledManagedCapturePlan
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue]
   captures : Array[@row_source_host.RowSourceCapture]
+  acquire : (Int32) -> @row_source_host.RowSourceCapture raise
   controls : @resources.CapacityReservation
   ledger : @resources.Ledger
   verify_hooks : Array[Ref[(() -> Unit)?]]
@@ -70,6 +71,7 @@ fn installed_query_tasks_fixture(
   original_filter~ : Bool = false,
   retained_provider~ : Bool = false,
   compiled_body~ : Bool = false,
+  pending~ : Bool = false,
 ) -> InstalledQueryTasksFixture raise {
   let declaration = if original_filter {
     installed_usage_table_declaration()
@@ -254,7 +256,7 @@ fn installed_query_tasks_fixture(
   let verify_hooks : Array[Ref[(() -> Unit)?]] = Array::makei(count, _ => {
     Ref(None)
   })
-  for index in 0..<count {
+  let acquire = fn(index) raise {
     let (read, _, acquisition, _) = begin_installed_managed_capture_source_read(
       owner, prepared, request, declaration, index,
     ).unwrap()
@@ -324,7 +326,8 @@ fn installed_query_tasks_fixture(
       }
     }
     assert_true(complete)
-    captures.push(@row_source_host.capture_row_run(source).unwrap())
+    let capture = @row_source_host.capture_row_run(source).unwrap()
+    captures.push(capture)
     if retained_provider {
       let after_capture = @resources.ledger_usage(parent.ledger)
       // The declared provider's original Row token must coexist with the
@@ -338,15 +341,23 @@ fn installed_query_tasks_fixture(
         before_capture.reserved_execution_bytes,
       )
     }
+    capture
   }
-  let (setup, _, _) = open_installed_managed_capture_host(
-    owner,
-    prepared,
-    request,
-    captures.map(capture => {
-      @row_source_host.row_capture_source(capture).unwrap()
-    }),
-  )
+  let (setup, _, _) = if pending {
+    open_installed_managed_pending_capture_host(owner, prepared, request)
+  } else {
+    for index in 0..<count {
+      acquire(index) |> ignore
+    }
+    open_installed_managed_capture_host(
+      owner,
+      prepared,
+      request,
+      captures.map(capture => {
+        @row_source_host.row_capture_source(capture).unwrap()
+      }),
+    )
+  }
   let capacity = installed_captured_local_tasks_control_capacity(plan.graph).unwrap()
   let controls = @resources.reserve_capacity(
     parent.ledger,
@@ -359,6 +370,7 @@ fn installed_query_tasks_fixture(
     plan,
     setup,
     captures,
+    acquire,
     controls,
     ledger: parent.ledger,
     verify_hooks,
@@ -375,13 +387,22 @@ fn close_installed_query_tasks_fixture(
   for original in value.provider_pages {
     original.val = None
   }
-  for index = value.owner.reads.length() - 1; index >= 0; index = index - 1 {
-    retire_installed_source_read(value.owner.reads[index].unwrap()).unwrap()
-  }
+  retire_installed_query_task_reads(value)
   retire_installed_managed_run(value.owner).unwrap()
   let usage = @resources.ledger_usage(value.ledger)
   assert_eq(usage.live_reservations, 0)
   assert_eq(usage.held_bytes, 0L)
+}
+
+///|
+fn retire_installed_query_task_reads(
+  value : InstalledQueryTasksFixture,
+) -> Unit {
+  for index = value.owner.reads.length() - 1; index >= 0; index = index - 1 {
+    if value.owner.reads[index] is Some(read) {
+      retire_installed_source_read(read).unwrap()
+    }
+  }
 }
 
 ///|
@@ -975,5 +996,76 @@ test "the shared scope covers all slots but does not redispatch captured inputs"
   assert_true(retry_local_values_execution_failure_cleanup(failure))
   assert_eq(calls, [2])
   assert_eq(@strategy.next_captured_task(run), Some(2))
+  close_installed_query_tasks_fixture(value)
+}
+
+///|
+async test "cooperative Source waits return both captures to their checked JOIN slots" {
+  check_pending_query_sources(refuse_right=false)
+}
+
+///|
+async test "a refused cooperative Source does not start its dependent JOIN" {
+  check_pending_query_sources(refuse_right=true)
+}
+
+///|
+async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
+  let value = installed_query_tasks_fixture(pending=true)
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(value.setup),
+  )
+  let calls : Array[(Int32, Int32)] = []
+  let selected : Array[Int32] = []
+  let scope = prepare_installed_pending_source_scope(
+    value.owner,
+    value.plan.prepared,
+    value.plan.request,
+    value.setup,
+    1,
+    10000,
+    () => true,
+    async fn(task, occurrence) noraise {
+      @async.pause()
+      guard @strategy.next_captured_task(run) == Some(task) &&
+        task == occurrence &&
+        calls.length() == occurrence else {
+        return Err(UnsupportedGraph)
+      }
+      calls.push((task, occurrence))
+      if refuse_right && occurrence == 1 {
+        return Err(Fenced)
+      }
+      Ok(try! (value.acquire)(occurrence))
+    },
+    _ => MissingOutput,
+  ).unwrap()
+  assert_true(value.captures.is_empty())
+  let authorize : async (Int32) -> Result[Unit, Unit] noraise = task => {
+    selected.push(task)
+    Ok(())
+  }
+  let driven = drive_scheduled_local_task_execution(
+    scope,
+    1,
+    authorize,
+    () => 0.0,
+    () => true,
+  )
+  assert_eq(calls, [(0, 0), (1, 1)])
+  retire_installed_query_task_reads(value)
+  if refuse_right {
+    guard driven is Err((failure, None)) else {
+      fail("refused acquisition must fail the original scope")
+    }
+    assert_true(local_values_execution_failure_issue(failure) is Fenced)
+    assert_eq(selected, [0, 1])
+    assert_true(retry_local_values_execution_failure_cleanup(failure))
+  } else {
+    let (execution, _) = driven.unwrap()
+    assert_eq(selected, [0, 1, 2])
+    assert_eq(execution.rows().unwrap(), ["{\"id\":2}"])
+    assert_true(execution.close())
+  }
   close_installed_query_tasks_fixture(value)
 }

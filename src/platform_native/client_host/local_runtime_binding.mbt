@@ -721,7 +721,7 @@ fn NativeLocalHostConnection::runtime_policy_pair(
           if physical_equal(host, self) &&
             local_runtime_binding_current_with_access(
               binding,
-              original.runtime_binding_access(host, material),
+              original.runtime_binding_access(host, material, None),
             ) {
             Ok(binding.pair)
           } else {

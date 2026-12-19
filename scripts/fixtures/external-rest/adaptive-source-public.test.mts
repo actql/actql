@@ -324,14 +324,14 @@ requestMemory?: HostInstallation['requestMemory'], open: typeof connectFixture =
   return run.result('rows').all();
 }
 
-async function connectNotionHttps(t: TestContext, installation: HostInstallation) {
+async function connectSourceHttps(t: TestContext, installation: HostInstallation) {
   const {directory} = installation;
   assert(directory);
   const certRoot = join(dirname(directory), 'public-host-tls');
   await mkdir(certRoot, {recursive: true});
   const {key, cert, ca} = await fixtureCertificates(certRoot);
   const host = await openInstalledRemoteHttpHost({...installation, directory,
-    authenticate: value => value === 'Bearer notion-list-fixture' ? userInfo().username : undefined});
+    authenticate: value => value === 'Bearer source-list-fixture' ? userInfo().username : undefined});
   const defaults = getCACertificates('default');
   setDefaultCACertificates([...defaults, ca.toString('utf8')]);
   const server = createServer({key, cert}, host.handler);
@@ -352,11 +352,11 @@ async function connectNotionHttps(t: TestContext, installation: HostInstallation
   const address = server.address();
   assert(address && typeof address !== 'string');
   client = await connectRemote({mode: 'remote', endpoint: `https://127.0.0.1:${address.port}/`,
-    token: 'notion-list-fixture', durability: 'durable'});
+    token: 'source-list-fixture', durability: 'durable'});
   return client;
 }
 
-for (const [entrance, open] of [['Local', connectFixture], ['HTTPS', connectNotionHttps]] as const) {
+for (const [entrance, open] of [['Local', connectFixture], ['HTTPS', connectSourceHttps]] as const) {
   test(`the public ${entrance} Notion users Source follows the continuation flag and projects person email`, async t => {
     const fixture = await installedNotionFixture(t);
     const rows = await readInstalledList(t, fixture, 'notion', 'users', ['id', 'email'], undefined, open);
@@ -388,26 +388,31 @@ function rateLimitedSlackCatalog(fixture: Awaited<ReturnType<typeof installedSla
 }
 const slackCatalogMemory = {retainedBytes: 95_000_000, executionBytes: 256_000_000};
 
-test('the public Slack catalog sends the configured filters and follows the generated channels cursor', async t => {
-  const fixture = await installedSlackChannelsFixture(t);
-  const assertRetry = rateLimitedSlackCatalog(fixture);
-  assert.deepEqual(await readInstalledList(t, fixture, 'slack', 'channels', ['id', 'name'], slackCatalogMemory), [
-    {id: 'C1', name: 'one'}, {id: 'C2', name: 'two'},
-  ]);
-  const requests = fixture.state.requests.map(request => new URL(request.path!, fixture.scope.resourceOrigin));
-  assert.deepEqual(requests.map(request => request.pathname), [
-    '/api/auth.test', '/api/conversations.list', '/api/conversations.list', '/api/conversations.list',
-  ]);
-  assert.deepEqual(requests.slice(1).map(request => [
-    request.searchParams.get('types'), request.searchParams.get('exclude_archived'),
-    request.searchParams.get('limit'), request.searchParams.get('cursor'),
-  ]), [
-    ['public_channel,private_channel', 'false', '10', null],
-    ['public_channel,private_channel', 'false', '10', 'opaque+/= cursor'],
-    ['public_channel,private_channel', 'false', '10', 'opaque+/= cursor'],
-  ]);
-  assertRetry();
-});
+for (const [title, open] of [
+  ['the public Slack catalog sends the configured filters and follows the generated channels cursor', connectFixture],
+  ['the public HTTPS Slack catalog retries the same authorized cursor', connectSourceHttps],
+] as const) {
+  test(title, async t => {
+    const fixture = await installedSlackChannelsFixture(t);
+    const assertRetry = rateLimitedSlackCatalog(fixture);
+    assert.deepEqual(await readInstalledList(t, fixture, 'slack', 'channels', ['id', 'name'], slackCatalogMemory, open), [
+      {id: 'C1', name: 'one'}, {id: 'C2', name: 'two'},
+    ]);
+    const requests = fixture.state.requests.map(request => new URL(request.path!, fixture.scope.resourceOrigin));
+    assert.deepEqual(requests.map(request => request.pathname), [
+      '/api/auth.test', '/api/conversations.list', '/api/conversations.list', '/api/conversations.list',
+    ]);
+    assert.deepEqual(requests.slice(1).map(request => [
+      request.searchParams.get('types'), request.searchParams.get('exclude_archived'),
+      request.searchParams.get('limit'), request.searchParams.get('cursor'),
+    ]), [
+      ['public_channel,private_channel', 'false', '10', null],
+      ['public_channel,private_channel', 'false', '10', 'opaque+/= cursor'],
+      ['public_channel,private_channel', 'false', '10', 'opaque+/= cursor'],
+    ]);
+    assertRetry();
+  });
+}
 
 test('the public Slack conversations Source keeps direct conversations in its generated catalog', async t => {
   const fixture = await installedSlackChannelsFixture(t, {resource: 'conversations'});

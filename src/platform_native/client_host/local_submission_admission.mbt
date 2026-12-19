@@ -39,6 +39,7 @@ pub fn NativeLocalJournalCapture::record_checked_local_submission(
   intent : @host.ClientSubmittedIntent,
   now : () -> Double,
   selection_current~ : (() -> Bool)? = None,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeLocalSubmissionRecordIssue] {
   let current = () => selection_current.map(check => check()).unwrap_or(true)
   match
@@ -62,6 +63,7 @@ pub fn NativeLocalJournalCapture::record_checked_local_submission(
       reference,
       intent,
       now(),
+      https_write~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
@@ -96,7 +98,14 @@ pub fn NativeLocalJournalCapture::record_local_preparation_refusal_in_original_r
     let reference = expected.reference
     let scope = reference.epoch.authority_scope_cid
     let allowed = () => {
-      self.original_submit_allowed(host, material, principal, connection, scope)
+      self.original_submit_allowed(
+        host,
+        material,
+        principal,
+        connection,
+        scope,
+        https_write=policy.https_write,
+      )
     }
     match allowed() {
       Ok(true) => ()

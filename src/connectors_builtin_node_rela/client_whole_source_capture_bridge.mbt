@@ -160,18 +160,6 @@ pub fn client_program_whole_source_capacity_matches(
 }
 
 ///|
-#export_name("clientProgramInstalledManagedSourceInputKind")
-pub fn client_program_installed_managed_source_input_kind(
-  owner : @client_local_host.ClientInstalledManagedRun,
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
-) -> Result[String, @client_local_host.ClientInstalledManagedRunIssue] {
-  @client_local_host.installed_managed_source_input_kind(
-    owner, prepared, request,
-  )
-}
-
-///|
 #export_name("clientProgramWholeSourceCheckComputeBinding")
 pub fn client_program_whole_source_check_compute_binding(
   capture : @client_row_source_host.RowSourceCapture,
@@ -1295,24 +1283,27 @@ pub fn client_program_direct_source_coordinates(
 }
 
 ///|
-#export_name("clientProgramInstalledManagedWholeSourceReadAt")
-pub fn client_program_installed_managed_whole_source_read_at(
+#export_name("clientProgramInstalledOriginalSourceRead")
+pub fn client_program_installed_original_source_read(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   declaration : @client_row_source_host.RowDeclaration,
   occurrence : Int32,
+  stage : Int32,
+  input : Int32,
+  task : Int32,
 ) -> Result[
-  (
-    @client_local_host.ClientInstalledSourceRead,
-    @acquisition.SourceAcquisition,
-    @client_row_source_host.RowInputAcquisition,
-    @client_local_host.ClientInstalledWholeSourceCapacity,
-  ),
+  @client_local_host.ClientInstalledOriginalSourceRead,
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
-  @client_local_host.begin_installed_managed_whole_source_read_at(
-    owner, prepared, request, declaration, occurrence,
+  @client_local_host.begin_installed_original_source_read(
+    owner,
+    prepared,
+    request,
+    declaration,
+    occurrence,
+    coordinates=Some((stage, input, task)),
   )
 }
 

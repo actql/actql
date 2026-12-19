@@ -1,6 +1,6 @@
 import {types as nodeTypes} from 'node:util';
 import {authorizationRuntimeCode} from '../host-common/authorization-gate.mjs';
-import {runtimeField, runtimeOptionalField} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField, runtimeOptionalField, runtimeTag} from '../host-common/compiler-binding.generated.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {rejectInstalledRowSource as fail} from './installed-row-source-mapping.mjs';
 import {prepareOriginalSourceQuery} from './original-query-preparation.mjs';
@@ -79,10 +79,8 @@ type PreparationRuntime = QueryOptions['moon'] & Readonly<{
   clientProgramInstalledEffectManagedSourceOccurrence?: AtOccurrence;
   clientProgramInstalledEffectManagedRunCheck(run: unknown, owner: unknown, request: unknown): unknown;
   clientProgramInstalledEffectManagedWholeSourceRead?: ReadAtOccurrence;
-  clientProgramInstalledManagedSourceOccurrence?: AtOccurrence;
-  clientProgramInstalledManagedCaptureSourceRead?: ReadAtOccurrence;
-  clientProgramInstalledManagedSourceInputKind?(run: unknown, owner: unknown, request: unknown): unknown;
-  clientProgramInstalledManagedWholeSourceReadAt?: ReadAtOccurrence;
+  clientProgramInstalledOriginalSourceRead?(run: unknown, owner: unknown, request: unknown, declaration: unknown,
+    slot: number, stage: number, input: number, task: number): unknown;
   clientProgramInstalledSourceReadBindEffectProgram(read: unknown, owner: unknown): unknown;
   clientProgramInstalledSourceReadBindProgram(read: unknown, owner: unknown): unknown;
   clientProgramInstalledSourceReadAttachAcquisition(read: unknown, declaration: unknown, requirement: unknown,
@@ -261,33 +259,14 @@ export function createInstalledRowSourcePreparation({moon, declaration, sourceRe
           managedRun, checkedOwner, requestIdentity, declaration, occurrence.task))
         : checked(moon.clientProgramInstalledEffectManagedSourceRead(managedRun, declaration, occurrence.task));
     } else if (managedRun !== undefined && managedRowRead) {
-      if (typeof moon.clientProgramInstalledManagedSourceOccurrence !== 'function') fail('InstalledSourcePlanUnavailable');
-      const selected = checked(moon.clientProgramInstalledManagedSourceOccurrence(
-        managedRun, checkedOwner, requestIdentity, occurrence.task));
-      if (runtimeOptionalField(selected, 0) !== occurrence.stage ||
-          runtimeOptionalField(selected, 1) !== occurrence.input ||
-          runtimeOptionalField(selected, 2) !== (occurrence.computeTask ?? occurrence.task)) {
-        fail('InstalledSourcePreparationMismatch');
-      }
-      if (typeof moon.clientProgramInstalledManagedCaptureSourceRead !== 'function') {
-        fail('InstalledSourcePlanUnavailable');
-      }
-      // Pure provider and Host reads consume the SAME original Plan acquisition.
-      // Missing retained-plan support cannot fall back to another equal query.
-      if (typeof moon.clientProgramInstalledManagedSourceInputKind !== 'function') {
-        fail('InstalledSourcePlanUnavailable');
-      }
-      const kind = checked(moon.clientProgramInstalledManagedSourceInputKind(managedRun, checkedOwner, requestIdentity));
-      if (kind !== 'query' && kind !== 'whole-input') fail('InstalledSourcePlanUnavailable');
-      wholeInput = kind === 'whole-input';
-      if (wholeInput && typeof moon.clientProgramInstalledManagedWholeSourceReadAt !== 'function') {
-        fail('InstalledSourcePlanUnavailable');
-      }
-      planned = wholeInput
-        ? checked(moon.clientProgramInstalledManagedWholeSourceReadAt!(
-          managedRun, checkedOwner, requestIdentity, declaration, occurrence.task))
-        : checked(moon.clientProgramInstalledManagedCaptureSourceRead(
-          managedRun, checkedOwner, requestIdentity, declaration, occurrence.task));
+      if (typeof moon.clientProgramInstalledOriginalSourceRead !== 'function') fail('InstalledSourcePlanUnavailable');
+      planned = checked(moon.clientProgramInstalledOriginalSourceRead(
+        managedRun, checkedOwner, requestIdentity, declaration,
+        occurrence.task, occurrence.stage, occurrence.input, occurrence.computeTask ?? occurrence.task));
+      const kind = runtimeTag(planned);
+      if (kind === 2) fail('InstalledSourcePreparationMismatch');
+      if (kind !== 0 && kind !== 1) fail('InstalledSourcePlanUnavailable');
+      wholeInput = kind === 1;
     }
     const plannedRead = planned === undefined ? undefined : runtimeField(planned, 0);
     if (plannedRead !== undefined) preparingSourceReads.add(plannedRead);

@@ -8,6 +8,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_intent_in_original_read(
   expected_scope : String,
   reference : NativeClientSubmissionReference,
   now : Double,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[NativeClientSubmittedIntentLookup, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
@@ -16,7 +17,12 @@ pub fn NativeLocalJournalCapture::lookup_submitted_intent_in_original_read(
   ) => {
     match
       self.original_submit_allowed(
-        host, material, principal, connection, expected_scope,
+        host,
+        material,
+        principal,
+        connection,
+        expected_scope,
+        https_write~,
       ) {
       Ok(true) => ()
       Ok(false) => return Err(Journal(AuthorizationDenied))
@@ -37,7 +43,12 @@ pub fn NativeLocalJournalCapture::lookup_submitted_intent_in_original_read(
     // The durable clock and Journal transaction may change current originals.
     match
       self.original_submit_allowed(
-        host, material, principal, connection, expected_scope,
+        host,
+        material,
+        principal,
+        connection,
+        expected_scope,
+        https_write~,
       ) {
       Ok(true) => Ok(observed)
       Ok(false) => Err(Journal(AuthorizationDenied))

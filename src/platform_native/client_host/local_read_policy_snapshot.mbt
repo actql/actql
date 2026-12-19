@@ -92,6 +92,15 @@ fn NativeLocalReadPolicyBinding::require_request_in_snapshot(
         Err(Journal(AuthorizationDenied))
       }
     Some(capture) => {
+      if self.account_purpose is ConfiguredHttpsResultDescription(authority) {
+        return if authority.purpose is ReadResultPolicy(name) &&
+          name == request.result_name &&
+          authority.belongs_to_original_read(capture) {
+          Ok(())
+        } else {
+          Err(Journal(AuthorizationDenied))
+        }
+      }
       if self.account_purpose is InstalledOriginalResultRead(_, _) {
         let run_tuple : @authorization.AccessTuple = {
           principal: self.principal,
@@ -143,6 +152,17 @@ fn NativeLocalReadPolicyBinding::require_current_in_snapshot(
     Err(issue) => return Err(issue)
   }
   let scope = match self.capture {
+    Some(capture) if self.account_purpose
+      is ConfiguredHttpsResultDescription(authority) =>
+      if authority.belongs_to_original_read(capture) {
+        Ok(authority.scope)
+      } else {
+        Err(
+          NativeLocalAdoptionIssue::Journal(
+            NativeClientRunJournalIssue::AuthorizationDenied,
+          ),
+        )
+      }
     Some(capture) =>
       capture.operation_scope(
         self.host,

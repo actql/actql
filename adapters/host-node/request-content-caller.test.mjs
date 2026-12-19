@@ -526,7 +526,7 @@ test('Request acquired Model Content borrows its adopted Source Ledger and start
   const capacity = {managedRun: managed.value, capacity: sourceCapacity, transferBytes: 512n, executionBytes: 256n};
   assert.equal(run.prepareAcquiredLedger({preparedProgram, plan, sourceCapacity: capacity}), ledger);
   const acquiredContent = {ledger, captured: {capture: {source: () => source,
-    originalRowCapture() {assert.equal(this, acquiredContent.captured.capture); captures++; return rawCapture;}}}};
+    originalCapture() {assert.equal(this, acquiredContent.captured.capture); captures++; return rawCapture;}}}};
   const store = {storeAuthorityCid: 'store', status: () => ({closed: false}), confirmCommittedIndex: async () => undefined};
   await assert.rejects(run.generate({preparedProgram, plan, store, principalId: 'principal', acquiredContent,
     retainExecution: value => {execution = value;}}), cause => cause === primary);

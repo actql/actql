@@ -10,15 +10,27 @@ pub fn NativeLocalJournalCapture::retain_admitted_values_policy_in_original_read
   prepared : @host.PreparedClientProgram,
   compiled : @host.ClientCompiledRun,
   definition : @publication.PublicationContract,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[NativeClientRunRecord, NativeLocalAdoptionIssue]? {
-  if !self.local_submission_current_in_original_read(
-      principal, connection, scope,
-    ) {
+  let current = match https_write {
+    None =>
+      self.local_submission_current_in_original_read(
+        principal, connection, scope,
+      )
+    Some(write) => write.current(self, principal, connection, scope)
+  }
+  if !current {
     return None
   }
   Some(
     self.retain_publication_policy_in_original_read(
-      principal, connection, request, prepared, compiled, definition,
+      principal,
+      connection,
+      request,
+      prepared,
+      compiled,
+      definition,
+      https_write~,
     ),
   )
 }
@@ -35,6 +47,7 @@ pub fn NativeLocalJournalCapture::retain_publication_policy_in_original_read(
   prepared : @host.PreparedClientProgram,
   compiled : @host.ClientCompiledRun,
   definition : @publication.PublicationContract,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[NativeClientRunRecord, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
@@ -42,14 +55,8 @@ pub fn NativeLocalJournalCapture::retain_publication_policy_in_original_read(
     operations,
   ) => {
     let authority = match
-      native_local_policy_authority_for(
-        host,
-        self.crypto,
-        principal,
-        connection,
-        request,
-        SubmitOriginals,
-        capture=Some(self),
+      self.original_publication_submit_authority(
+        host, principal, connection, request, https_write,
       ) {
       Ok(value) => value
       Err(issue) => return Err(Journal(issue))

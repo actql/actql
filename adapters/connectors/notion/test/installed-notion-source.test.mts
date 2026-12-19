@@ -59,7 +59,10 @@ test('installed Notion actual SQL and AQL retain original multi-page users and c
   for(const format of ['sql','aql'] as const){
     const f=await installedNotionFixture(t),source=await f.load(),preparation=await f.prepare(source,{format});
     const opened=await source.openCapture(preparation);await f.retain(opened,preparation.ledger);
-    const exported=checked(f.common.clientProgramExportSourceCapture(opened.capture.source(),
+    const original = opened.capture.originalCapture();
+    const captured = opened.capture.source();
+    assert.strictEqual(checked(f.common.clientProgramRowSourceCaptureSource(original)), captured);
+    const exported=checked(f.common.clientProgramExportSourceCapture(captured,
       (opened as typeof opened & {requirement:unknown}).requirement,'installed-notion-user-test'));
     // AcquisitionSelect retains only these query-required original columns.
     // The complete Source schema and provider-row admission remain unchanged.
@@ -71,6 +74,19 @@ test('installed Notion actual SQL and AQL retain original multi-page users and c
     await opened.close();
     assert.equal(ledgerUsageHasPendingResources(f.common.clientProgramMultiCapturedLedgerUsage(preparation.ledger)),false);
     assert.equal(f.state.requests.length,2);
+    await source.close();
+    const verifier = createPublicKey(await readFile(join(f.root, 'credential-authority.pub')));
+    const journal = openSqliteCredentialJournal(f.site.journalRoot, {credentialAuthorities: new Map([
+      [f.site.credentialAuthorityId, new Map([[f.site.credentialKeyId, verifier]])],
+    ])});
+    try {
+      const uses = [...journal.recover()].sort((left, right) => left.useOrdinal - right.useOrdinal);
+      assert.deepEqual(uses.map(use => [use.useOrdinal, use.outcome]), [[1, 'succeeded'], [2, 'succeeded']]);
+      assert.equal(uses[1].grantCid, uses[0].grantCid);
+      assert.notEqual(uses[1].useCid, uses[0].useCid);
+    } finally {
+      journal.close();
+    }
   }
 });
 

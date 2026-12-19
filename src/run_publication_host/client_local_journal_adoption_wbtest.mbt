@@ -405,6 +405,10 @@ test "retained product settings are selected by the original manifest and adopti
       model_files~,
       model_bindings~,
     ).unwrap()
+    assert_eq(
+      client_local_retained_product_manifest_files(body).unwrap(),
+      rows.map(file => (file.name, file.content_cid)),
+    )
     let init = client_local_initialization_body(
       account, account_bytes, body, physical,
     ).unwrap()

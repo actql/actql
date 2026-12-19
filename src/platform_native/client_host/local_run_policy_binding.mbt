@@ -18,11 +18,19 @@ struct NativeLocalRunPolicyBinding {
   read_selection_cid : String
   sdk_read : @publication.LocalSDKResultReadSelection?
   sdk_store : @local.ClientLocalRunInstallationData?
+  https_write : NativeLocalConfiguredHttpsWrite?
 }
 
 ///|
 pub fn NativeLocalRunPolicyBinding::subjects(self : Self) -> (String, String) {
   (self.principal, self.connection)
+}
+
+///|
+pub fn NativeLocalRunPolicyBinding::configured_https_write(
+  self : Self,
+) -> (String, NativeLocalConfiguredHttpsWrite)? {
+  self.https_write.map(write => (self.scope, write))
 }
 
 ///|
@@ -199,6 +207,7 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
   capture~ : NativeLocalJournalCapture? = None,
   reads~ : NativeClientJournalReadAccess? = None,
   sdk_roles~ : @host.ClientLocalProductSDKSettings? = None,
+  https_authority~ : NativeLocalPolicyAuthority? = None,
 ) -> Result[NativeLocalRunPolicyBinding, NativeClientRunJournalIssue] {
   if sdk_roles is Some(roles) &&
     (
@@ -279,12 +288,24 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     }
   }
   let text = @utf8.decode(files[0].body) catch { _ => return Err(Encoding) }
-  let profile = match
-    @host.admit_client_local_run_policy_profile(text, originals) {
-    Ok(value) => value
-    Err(_) => return Err(CustodyLost)
+  let https_originals = https_authority.bind(_ => self.configured_https_policy)
+  let profile = if https_originals is Some(selected) {
+    selected.saved_policy().0
+  } else {
+    match @host.admit_client_local_run_policy_profile(text, originals) {
+      Ok(value) => value
+      Err(_) => return Err(CustodyLost)
+    }
   }
-  let (principal, connection, sdk_read) = if sdk_roles is Some(_) {
+  let (principal, connection, sdk_read) = if https_originals is Some(selected) {
+    let (read, _, _) = @host.client_local_node_values_installed_read_originals(
+      selected,
+    )
+    let (principal, connection, _) = @host.client_local_node_values_installed_control(
+      selected,
+    )
+    (principal, connection, Some(read))
+  } else if sdk_roles is Some(_) {
     let sdk_read = files[1]
     guard run_metadata_construction(self.database, reads) is Some(prepare) &&
       @scalar.admit_utf8_length(text, SAVED_SDK_READ_BYTES) is Ok(profile_bytes) &&
@@ -337,10 +358,16 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
   } else {
     (principal, connection, None)
   }
-  let selected_scope = match capture {
-    Some(original) =>
+  let selected_scope = match (capture, https_authority) {
+    (Some(original), Some(authority)) =>
+      if authority.belongs_to_original_read(original) {
+        Ok(authority.scope)
+      } else {
+        Err(NativeLocalAdoptionIssue::CustodyLost)
+      }
+    (Some(original), None) =>
       original.authority_scope_cid_in_original_read(principal, connection)
-    None => self.authority_scope_cid(principal, connection, crypto)
+    (None, _) => self.authority_scope_cid(principal, connection, crypto)
   }
   let scope = match selected_scope {
     Ok(value) => value
@@ -380,10 +407,13 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     read_selection_cid: files[1].content_cid,
     sdk_read,
     sdk_store,
+    https_write: None,
   }
-  let current = match capture {
-    Some(original) => binding.current_in_original_read(original, None, false)
-    None => binding.current_for(self.journal, None, false)
+  let current = match (capture, https_authority) {
+    (Some(_), Some(_)) => true
+    (Some(original), None) =>
+      binding.current_in_original_read(original, None, false)
+    (None, _) => binding.current_for(self.journal, None, false)
   }
   if !current {
     return Err(AuthorizationDenied)
@@ -1089,20 +1119,33 @@ fn NativeLocalRunPolicyBinding::lookup_submitted_run_policy_with_operations(
   operations~ : NativeClientJournalOperationAccess,
   stdout_restore~ : NativeLocalJournalCapture? = None,
   require_published_result~ : Bool = false,
+  retained_result_reference~ : Bool = false,
 ) -> Result[@host.ClientLocalRunPolicyOriginal, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
-  let submission = match
-    self.host.journal.lookup_submitted_intent_with_operations(
-      self.host.epoch,
-      reference,
-      self.scope,
-      current(),
-      now,
-      operations~,
-    ) {
-    Ok(Submitted(value)) => value
-    Ok(UnresolvedSubmissionHistory) => return Err(CustodyLost)
-    Err(issue) => return Err(issue)
+  let submission = if retained_result_reference {
+    // The configured Result operation resolved the reference from the Run
+    // index in this Read. Looking up a caller's submission epoch here would
+    // advance its clock during an unrelated metadata operation.
+    guard current() else { return Err(AuthorizationDenied) }
+    match self.host.journal.retained_submission(reference, reads~) {
+      Ok(Some(value)) => value
+      Ok(None) => return Err(CustodyLost)
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    match
+      self.host.journal.lookup_submitted_intent_with_operations(
+        self.host.epoch,
+        reference,
+        self.scope,
+        current(),
+        now,
+        operations~,
+      ) {
+      Ok(Submitted(value)) => value
+      Ok(UnresolvedSubmissionHistory) => return Err(CustodyLost)
+      Err(issue) => return Err(issue)
+    }
   }
   guard submission.run_admission is Some(admission) &&
     @host.client_request_identity_relation(admission.request, request) ==

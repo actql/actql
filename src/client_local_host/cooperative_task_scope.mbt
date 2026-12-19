@@ -36,6 +36,7 @@ pub fn[Output] open_local_cooperative_task_scope(
       Ok(
         Some({
           index,
+          await_inputs: None,
           start_original: () => {
             Ok(
               Some(

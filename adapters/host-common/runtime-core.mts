@@ -70,8 +70,7 @@ type SourceCapture = Readonly<{
   logicalInput?: unknown; wholeCapacity?: unknown;
   capture: Readonly<{
     source(): unknown;
-    originalWholeInput(): unknown;
-    originalRowCapture(): unknown;
+    originalCapture(): unknown;
     originalCapturedInput(): unknown;
   }>;
 }>;
@@ -1237,14 +1236,12 @@ function publicationControl(moon: RuntimeBindings) {
       const value = compiledRunTokens.get(compiled);
       if (value === undefined || compiled.kind !== 'effect-keyed' ||
           !Array.isArray(captures) || captures.some(value =>
-            typeof (value.inputKind === 'whole-input'
-              ? value.capture?.originalWholeInput : value.capture?.originalRowCapture) !== 'function')) {
+            typeof value.capture?.originalCapture !== 'function')) {
         throw new TypeError('Foreign original keyed Effect capture');
       }
       return checked(moon.clientProgramStartInstalledEffectKeyedCaptureInput(
         managedRun, prepared, request, value, token(definition), keyedPlan, keyed,
-        captures.map(value => value.inputKind === 'whole-input'
-          ? value.capture.originalWholeInput() : value.capture.originalRowCapture()),
+        captures.map(value => value.capture.originalCapture()),
         limits.maxEntries, limits.maxNameBytes, limits.maxBytes, limits.maxWork));
     },
     // Borrow the original admitted Effect compilation. No fresh Program,
@@ -1504,7 +1501,7 @@ function publicationControl(moon: RuntimeBindings) {
           const originals = sources.map(({captured}) => {
             if (captured.inputKind !== 'whole-input') throw new TypeError('Invalid original whole Source capture');
             const capture = captured.capture;
-            const original = Object.getOwnPropertyDescriptor(capture, 'originalWholeInput');
+            const original = Object.getOwnPropertyDescriptor(capture, 'originalCapture');
             if (original === undefined || !Object.hasOwn(original, 'value') || typeof original.value !== 'function') {
               throw new TypeError('Invalid original whole Source capture');
             }
@@ -1582,12 +1579,13 @@ function publicationControl(moon: RuntimeBindings) {
     },
     startOriginalComposedKeyedPrefix(compiled: CompiledRun, definition: unknown, graph: unknown, scope: unknown, keyed: unknown, captures: readonly SourceCapture[], prefix: unknown) {
       const value = compiledRunTokens.get(compiled);
-      if (value === undefined || compiled.kind !== 'infer') {
+      if (value === undefined || compiled.kind !== 'infer' ||
+          captures.some(value => value.inputKind === 'whole-input')) {
         throw new TypeError('Foreign Client compiled Infer preparation');
       }
       return checked(moon.clientProgramStartOriginalComposedKeyedPrefix(scope,
         value, token(definition), graph, keyed,
-        captures.map(value => value.capture.originalRowCapture()), prefix));
+        captures.map(value => value.capture.originalCapture()), prefix));
     },
     startInstalledOriginalComposedKeyedPrefix(managedRun: unknown, compiled: CompiledRun, definition: unknown, graph: unknown, scope: unknown, keyed: unknown, captures: readonly SourceCapture[]) {
       const value = compiledRunTokens.get(compiled);
@@ -1605,7 +1603,7 @@ function publicationControl(moon: RuntimeBindings) {
       }
       return checked(moon.clientProgramStartInstalledOriginalComposedKeyedPrefix(managedRun,
         scope, value, token(definition), graph, keyed,
-        captures.map(value => value.capture.originalRowCapture())));
+        captures.map(value => value.capture.originalCapture())));
     },
     prepareInstalledOriginalComposedKeyedHostInput(managedRun: unknown, compiled: CompiledRun, definition: unknown, graph: unknown, scope: unknown, keyed: unknown, captures: readonly SourceCapture[], host: unknown) {
       const value = compiledRunTokens.get(compiled);

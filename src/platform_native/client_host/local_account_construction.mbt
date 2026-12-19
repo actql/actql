@@ -85,6 +85,7 @@ fn local_account_read(
 fn local_account_decode(
   body : Bytes,
   construction : ((@authorization.AccountConfigurationConstruction) -> Bool)?,
+  retained_wire_bytes~ : Int64 = 0L,
 ) -> Result[
   @authorization.AdmittedAccountConfiguration,
   NativeLocalAdoptionIssue,
@@ -95,7 +96,7 @@ fn local_account_decode(
       reference_slots: 0L,
       scalar_words: 0L,
       owned_utf16_units: body.length().to_int64(),
-      owned_wire_bytes: 0L,
+      owned_wire_bytes: retained_wire_bytes,
     }
     // Native UTF8 decoding first writes its bounded UTF16 array, then creates
     // the returned String. It may fail after either constructor has started.
@@ -106,7 +107,7 @@ fn local_account_decode(
           reference_slots: 8L,
           scalar_words: 8L,
           owned_utf16_units: 2L * body.length().to_int64(),
-          owned_wire_bytes: 0L,
+          owned_wire_bytes: retained_wire_bytes,
         },
       }) {
       return Err(ConfigurationLimit)

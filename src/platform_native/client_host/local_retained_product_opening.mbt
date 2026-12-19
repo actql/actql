@@ -27,11 +27,14 @@ struct NativeLocalRetainedProductOpening {
   mut physical : NativeLocalRetainedProductPhysical?
   mut db : @sqlite.Database?
   mut db_failure : @sqlite.NativeSqliteOpenFailure?
-  mut settings : (Bytes, @host.ClientLocalRetainedProductSettings)?
+  mut settings : (Bytes, @host.ClientLocalRetainedProductSettings, String)?
+  mut configured_https_product : NativeLocalProductConfigurationCapture?
   mut operator_host : NativeLocalOperatorHostCapture?
   mut operator_settings : (LocalHostSettings, String, String)?
   mut operator_source : NativeLocalSourceInstallation?
   mut sdk_adoption_started : Bool
+  mut configured_https_policy : @host.ClientLocalNodeValuesInstalledPolicy?
+  mut configured_https_operator : (String, String, String)?
 }
 
 ///|
@@ -63,10 +66,13 @@ pub fn prepare_native_local_retained_product_opening(
     db: None,
     db_failure: None,
     settings: None,
+    configured_https_product: None,
     operator_host: None,
     operator_settings: None,
     operator_source: None,
     sdk_adoption_started: false,
+    configured_https_policy: None,
+    configured_https_operator: None,
   }
 }
 
@@ -264,8 +270,109 @@ fn check_configured_https_journal_extent(
 ///|
 pub fn NativeLocalRetainedProductOpening::observe(
   self : NativeLocalRetainedProductOpening,
-  configured_https~ : Bool = false,
 ) -> Result[@host.ClientLocalRetainedProductSettings, NativeLocalAdoptionIssue] {
+  self.observe_product((_, _, _, _, role) => Ok(role))
+}
+
+///|
+/// Select the configured policy from the same original installation snapshot
+/// that opens the retained Journal. The current Account is a separate input.
+pub fn NativeLocalRetainedProductOpening::observe_configured_https_policy(
+  self : Self,
+  observed_principal : String,
+  connection : String,
+  scope : String,
+  current_account_wire : Bytes,
+) -> Result[
+  @host.ClientLocalNodeValuesInstalledPolicy?,
+  NativeLocalAdoptionIssue,
+] {
+  self.observe_product(
+    (queries, physical, installation, manifest, role) => {
+      // The Operator selects its own Run and Source originals during adoption.
+      // It still uses the configured transport's fixed Journal opener.
+      if role is @host.OperatorProduct(_) {
+        return Ok(None)
+      }
+      guard role is (@host.SdkProduct(_) | @host.SdkEffectProduct(_)) else {
+        return Err(UninstalledBootstrapProfile)
+      }
+      try {
+        let current_account = retained_product_value(
+          local_account_decode(
+            current_account_wire,
+            Some(units => self.resources.prepare_account_construction(units)),
+          ),
+        )
+        guard current_account.account_id() == physical.account.account_id() else {
+          return Err(ForeignAccount)
+        }
+        let files = retained_product_value(
+          @host.client_local_retained_product_manifest_files(manifest).map_err(_ => {
+            CustodyLost
+          }),
+        )
+        fn original(name : String) -> Bytes raise RetainedProductOpeningStop {
+          guard files.iter().find_first(file => file.0 == name)
+            is Some((_, expected)) else {
+            raise RetainedProductOpeningStop(CustodyLost)
+          }
+          let target = @host.client_local_journal_settings_file_point(name)
+          let row = retained_product_value(
+            queries
+            .funded_row(
+              @host.ReadKey(target.key),
+              target.max_body_bytes,
+              NativeLocalJournalReadQueries::fund_bounded_row,
+            )
+            .map_err(issue => Physical(issue)),
+          )
+          guard row.revision == 0L && "sha256:" + @sha.hex(row.body) == expected else {
+            raise RetainedProductOpeningStop(CustodyLost)
+          }
+          row.body
+        }
+        let settings = @host.client_local_product_sdk_settings()
+        @host.select_client_local_node_values_installed_policy(
+          installation,
+          {
+            account: physical.account_original,
+            retention_dependencies: original(settings.retention),
+            retention_policy: original(settings.retention_policy),
+            store: original(settings.store),
+            result_policy: original(settings.result_policy),
+          },
+          original(settings.profile),
+          original(settings.sdk_read),
+          observed_principal,
+          Some(connection),
+          physical.markers.journal,
+          bootstrap=@host.ConfiguredHttpsHost,
+          https_scope=Some(scope),
+          current_account=Some(current_account),
+        )
+        .map(selected => Some(selected.0))
+        .map_err(_ => CustodyLost)
+      } catch {
+        RetainedProductOpeningStop(issue) => Err(issue)
+      }
+    },
+    configured_https=true,
+  )
+}
+
+///|
+fn[T] NativeLocalRetainedProductOpening::observe_product(
+  self : Self,
+  select : (
+    NativeLocalJournalReadQueries,
+    NativeLocalRetainedProductPhysical,
+    @host.ClientLocalJournalInstallationOriginal,
+    Bytes,
+    @host.ClientLocalRetainedProductSettings,
+  ) -> Result[T, NativeLocalAdoptionIssue],
+  configured_https~ : Bool = false,
+) -> Result[T, NativeLocalAdoptionIssue] {
   if self.attempted {
     return Err(CustodyLost)
   }
@@ -330,7 +437,7 @@ pub fn NativeLocalRetainedProductOpening::observe(
               ).map_err(_ => CustodyLost),
             )
             let markers = physical.markers
-            let (selection, _) = retained_product_value(
+            let (selection, custody_cid) = retained_product_value(
               @host.select_client_local_combined_store_adoption(
                 installed,
                 markers.state_identity,
@@ -359,14 +466,16 @@ pub fn NativeLocalRetainedProductOpening::observe(
                 manifest,
               ).map_err(_ => CustodyLost),
             )
-            Ok((manifest.body, role))
+            select(queries, physical, installed, manifest.body, role).map(value => {
+              ((manifest.body, role, custody_cid), value)
+            })
           } catch {
             RetainedProductOpeningStop(issue) => Err(issue)
           }
         })
       }),
     )
-    self.settings = Some(selected)
+    self.settings = Some(selected.0)
     Ok(selected.1)
   } catch {
     RetainedProductOpeningStop(issue) => Err(issue)
@@ -573,6 +682,16 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
 }
 
 ///|
+/// The existing HTTPS installation's selected policy and Journal limits.
+pub(all) struct NativeLocalConfiguredHttpsJournalSelection {
+  policy : @host.ClientLocalNodeValuesInstalledPolicy
+  ttl_ms : Double
+  max_records : Int32
+  max_snapshot_bytes : Int64
+  max_retained_intent_bytes : Int64
+}
+
+///|
 /// Transfer the already opened Journal and verified Root to the ordinary SDK
 /// adoption. This remains under the existing crossed Read/SQL owner.
 pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
@@ -582,9 +701,27 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
   operator_home~ : String = "",
   require_mock~ : Bool = false,
   model_http_limits~ : @environment.Limits? = None,
+  configured_https~ : NativeLocalConfiguredHttpsJournalSelection? = None,
 ) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
-  guard !self.sdk_adoption_started && self.settings is Some((_, role)) else {
+  guard !self.sdk_adoption_started &&
+    self.settings is Some((_, role, custody_cid)) else {
     return Err(AdoptionOriginal(UninstalledBootstrapProfile))
+  }
+  let configured_account = match configured_https {
+    None => None
+    Some(https) => {
+      guard !require_mock &&
+        role is (@host.SdkProduct(_) | @host.SdkEffectProduct(_)) &&
+        self.physical is Some(physical) &&
+        https.policy.configured_https_adoption_account(
+          physical.account,
+          custody_cid,
+        )
+        is Some(account) else {
+        return Err(AdoptionOriginal(ForeignAccount))
+      }
+      Some(account)
+    }
   }
   if require_mock &&
     !(self.physical is Some(original) &&
@@ -593,6 +730,7 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
     return Err(AdoptionOriginal(UninstalledBootstrapProfile))
   }
   self.sdk_adoption_started = true
+  self.configured_https_policy = configured_https.map(https => https.policy)
   let roles = @host.client_local_product_sdk_settings()
   let parent = self.parent_path
   let resources = self.resources
@@ -611,12 +749,18 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
     }
     let (input, operator_host, initialization) = match operator {
       Some(value) => (value.input, value.host, WithOperationCustody)
-      None =>
-        (
-          native_local_sdk_adoption_input(parent, parent + "/source", roles),
-          None,
-          SharedGenesis,
+      None => {
+        let input = native_local_sdk_adoption_input(
+          parent,
+          parent + "/source",
+          roles,
         )
+        let input = match configured_account {
+          Some(account_id) => { ..input, account_id, }
+          None => input
+        }
+        (input, None, SharedGenesis)
+      }
     }
     let adoption = match
       prepare_native_local_existing_adoption_capture_in_current_read_context(
@@ -649,7 +793,7 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
         additional_resident_sources=resident
           .map(value => value.additional)
           .unwrap_or([]),
-        retained_sdk_read=operator is None,
+        retained_sdk_read=operator is None && configured_account is None,
         read_effective_account~,
         retained_product=Some(self),
         initialization~,
@@ -661,8 +805,9 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
         _ => Ok(Err(issue))
       }
     }
-    let (ttl, records, bytes) = match (role, operator) {
-      (@host.OperatorProduct(name), Some(selection)) => {
+    let (ttl, records, bytes, intent_bytes) = match
+      (role, operator, configured_https) {
+      (@host.OperatorProduct(name), Some(selection), None) => {
         guard adoption.original_session() is Some(session) else {
           return Err(CustodyLost)
         }
@@ -692,13 +837,21 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
           (settings, selection.environment, selection.environment_evidence),
         )
         self.operator_source = selection.source
-        (settings.ttl_ms, settings.record_limit, settings.snapshot_bytes)
+        (settings.ttl_ms, settings.record_limit, settings.snapshot_bytes, None)
       }
+      (_, None, Some(https)) =>
+        (
+          https.ttl_ms,
+          https.max_records,
+          https.max_snapshot_bytes,
+          Some(https.max_retained_intent_bytes),
+        )
       _ =>
         (
           roles.journal_ttl_ms,
           roles.journal_record_limit,
           roles.journal_snapshot_bytes,
+          None,
         )
     }
     Ok(
@@ -709,6 +862,7 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
         ttl,
         records,
         bytes,
+        max_retained_intent_bytes?=intent_bytes,
         metadata_retained=resources.metadata_retained,
         signing_installations=operator
           .bind(value => value.model_authorization)
@@ -765,6 +919,14 @@ pub fn NativeLocalRetainedProductOpening::close(
         }
         Ok(())
       },
+      cleanup=true,
+    )
+  })
+  .bind(_ => {
+    guard self.configured_https_product is Some(product) else { return Ok(()) }
+    self.resources.stage(
+      @arena.HostRead,
+      () => product.close().map(_ => self.configured_https_product = None),
       cleanup=true,
     )
   })

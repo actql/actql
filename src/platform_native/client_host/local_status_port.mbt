@@ -305,8 +305,196 @@ pub fn NativeLocalJournalCapture::admit_run_read_in_original_read(
         purpose: ReadRunMaterials,
         capture: Some(self),
         material: None,
+        configured_read_account: None,
       } : NativeLocalPolicyAuthority)
   })
+}
+
+///|
+/// Admit the authenticated HTTPS subject under the adopted owner and the
+/// current Account borrowed for this Read.
+pub fn NativeLocalJournalCapture::admit_configured_https_run_read_in_original_read(
+  self : Self,
+  authenticated_principal : String,
+  current_account_wire : Bytes,
+) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue] {
+  self.admit_configured_https_read_in_original_read(
+    authenticated_principal,
+    current_account_wire,
+    ReadRunMaterials,
+    "run",
+  )
+}
+
+///|
+pub fn NativeLocalJournalCapture::admit_configured_https_result_read_in_original_read(
+  self : Self,
+  authenticated_principal : String,
+  current_account_wire : Bytes,
+  result_name : String,
+) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue] {
+  if result_name.is_empty() {
+    return Err(RunReadDenied)
+  }
+  self.admit_configured_https_read_in_original_read(
+    authenticated_principal,
+    current_account_wire,
+    ReadResultPolicy(result_name),
+    "result/" + result_name,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::admit_configured_https_read_in_original_read(
+  self : Self,
+  authenticated_principal : String,
+  current_account_wire : Bytes,
+  purpose : NativeLocalPolicyAuthorityPurpose,
+  resource : String,
+) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue] {
+  let (host, (principal, connection, scope), account) = match
+    self.observe_configured_https_subject(
+      authenticated_principal, current_account_wire,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let memo = self.read_account_memo(account)
+  guard observe_read_account_evaluations(memo, () => {
+      memo.evaluate({ principal, connection, resource, operation: "read", })
+    })
+    is @authorization.Allow(_) else {
+    return Err(RunReadDenied)
+  }
+  Ok({
+    host,
+    crypto: self.crypto,
+    principal,
+    connection,
+    scope,
+    purpose,
+    capture: Some(self),
+    material: None,
+    configured_read_account: Some(memo),
+  })
+}
+
+///|
+/// Mount HTTPS on the Operator's retained subject and original authority scope.
+/// The transport's current Account must match the adopted Account identity.
+pub fn NativeLocalJournalCapture::bind_configured_https_operator_in_original_read(
+  self : Self,
+  principal : String,
+  connection : String,
+  account : Bytes,
+) -> Result[String, NativeLocalAdoptionIssue] {
+  guard self.read_operation.may_reuse() &&
+    self.opening is JournalAcquired(host) &&
+    host.session.retained_product is Some(opening) &&
+    opening.operator_settings is Some((settings, _, _)) &&
+    settings.principal == principal &&
+    settings.connection == connection else {
+    return Err(Journal(AuthorizationDenied))
+  }
+  match self.configured_https_account_in_original_read(host, account) {
+    Ok(_) => ()
+    Err(RunReadScope(issue)) => return Err(issue)
+    Err(_) => return Err(Journal(AuthorizationDenied))
+  }
+  self
+  .authority_scope_cid_in_original_read(principal, connection)
+  .map(scope => {
+    opening.configured_https_operator = Some((principal, connection, scope))
+    scope
+  })
+}
+
+///|
+// This is the adopted HTTPS subject in the entered Read. Each consumer
+// separately checks the permission for its operation.
+fn NativeLocalJournalCapture::observe_configured_https_subject(
+  self : Self,
+  authenticated_principal : String,
+  current_account_wire : Bytes,
+) -> Result[
+  (
+    NativeLocalHostConnection,
+    (String, String, String),
+    @authorization.AdmittedAccountConfiguration,
+  ),
+  NativeLocalRunReadAdmissionIssue,
+] {
+  guard self.read_operation.may_reuse() && self.opening is JournalAcquired(host) else {
+    return Err(RunReadUnavailable)
+  }
+  let selected = match host.configured_https_policy {
+    Some(policy) => {
+      let (principal, connection, _) = @host.client_local_node_values_installed_control(
+        policy,
+      )
+      Some(
+        (
+          principal,
+          connection,
+          @host.client_local_node_values_installed_scope_cid(policy),
+        ),
+      )
+    }
+    None =>
+      host.session.retained_product.bind(opening => {
+        opening.configured_https_operator
+      })
+  }
+  guard selected is Some((principal, _, _) as subject) &&
+    authenticated_principal == principal else {
+    return Err(RunReadDenied)
+  }
+  self
+  .configured_https_account_in_original_read(host, current_account_wire)
+  .map(account => (host, subject, account))
+}
+
+///|
+fn NativeLocalJournalCapture::configured_https_account_in_original_read(
+  self : Self,
+  host : NativeLocalHostConnection,
+  current_account_wire : Bytes,
+) -> Result[
+  @authorization.AdmittedAccountConfiguration,
+  NativeLocalRunReadAdmissionIssue,
+] {
+  guard self.original_resources is Some(resources) else {
+    return Err(RunReadUnavailable)
+  }
+  let account_id = host.session.configuration.account_id()
+  let account = match self.read_configured_account {
+    Some((wire, admitted)) if wire == current_account_wire => admitted
+    _ =>
+      // A changed current Account in the same Read is possible. Admit its
+      // actual new bytes with the same Read budget; unchanged bytes refer to
+      // the immutable Account already admitted for this Read.
+      match
+        local_account_decode(
+          current_account_wire,
+          Some(units => resources.prepare_account_construction(units)),
+          retained_wire_bytes=current_account_wire.length().to_int64(),
+        ) {
+        Ok(account) if account.account_id() == account_id => {
+          self.read_configured_account = Some(
+            (
+              Bytes::makei(current_account_wire.length(), i => {
+                current_account_wire[i]
+              }),
+              account,
+            ),
+          )
+          account
+        }
+        Ok(_) | Err(Configuration(_) | Encoding) => return Err(RunReadDenied)
+        Err(issue) => return Err(RunReadScope(issue))
+      }
+  }
+  Ok(account)
 }
 
 ///|
@@ -319,11 +507,26 @@ pub fn NativeLocalPolicyAuthority::belongs_to_original_run_read(
   self : Self,
   capture : NativeLocalJournalCapture,
 ) -> Bool {
+  self.purpose is ReadRunMaterials && self.belongs_to_original_read(capture)
+}
+
+///|
+fn NativeLocalPolicyAuthority::belongs_to_original_read(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+) -> Bool {
   self.material is None &&
   self.capture is Some(original) &&
   physical_equal(original, capture) &&
   capture.opening is JournalAcquired(host) &&
-  physical_equal(self.host, host)
+  physical_equal(self.host, host) &&
+  (match self.configured_read_account {
+    None => true
+    Some(expected) =>
+      capture.read_operation.may_reuse() &&
+      capture.read_accounts is Some(current) &&
+      physical_equal(expected, current)
+  })
 }
 
 ///|

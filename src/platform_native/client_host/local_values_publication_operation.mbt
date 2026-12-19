@@ -92,17 +92,12 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
       return Err(CustodyLost)
     }
     let current = () => {
-      receiver.capture.original_submit_allowed(
-        host,
-        material,
-        self.principal,
-        self.connection,
-        @host.client_request_authority_scope_cid(self.request),
-      )
-      is Ok(true) &&
-      self.source_allowed_in_original_read(source, capture, host, material)
+      self.work_allowed_in_original_read(source, capture, host, material)
     }
+    // The existing HTTPS named write authorizes this private terminal write.
+    // Public Run reads still enter separately under the RunRead purpose.
     if terminal is Some(terminal) &&
+      self.configured_https is None &&
       !terminal.read_allowed(host, self.request, material) {
       return Err(Journal(AuthorizationDenied))
     }

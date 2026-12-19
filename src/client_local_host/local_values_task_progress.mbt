@@ -2,6 +2,7 @@
 priv enum LocalValuesTaskContinuation {
   NextTask
   StartTask(LocalComputeTaskPlan)
+  StartAfterInputs(LocalComputeTaskPlan)
   ComputeTask(Int32, LocalValuesPreparedTask)
 }
 
@@ -58,6 +59,10 @@ fn local_values_model_compute_turn(
 priv enum LocalValuesTaskTurn[Output] {
   AwaitAuthorization(LocalComputeTaskPlan)
   AwaitSchedule(Int32, LocalValuesPreparedTask)
+  AwaitSourceInputs(
+    LocalComputeTaskPlan,
+    async () -> Result[Unit, LocalValuesExecutionIssue] noraise,
+  )
   AwaitIo(
     Int32,
     LocalValuesPreparedTask,
@@ -91,6 +96,11 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
         return Ok(AwaitAuthorization(plan))
       }
       StartTask(plan) =>
+        match plan.await_inputs {
+          Some(wait) => return Ok(AwaitSourceInputs(plan, wait))
+          None => continue StartAfterInputs(plan)
+        }
+      StartAfterInputs(plan) =>
         match (plan.start_original)() {
           Ok(Some(task)) => continue ComputeTask(plan.index, task)
           Ok(None) => break
@@ -131,6 +141,10 @@ pub fn[Output] drive_local_task_execution_scope(
     match scope.drive_until_wait(slots, 1024, step, _ => ()) {
       Ok(AwaitAuthorization(plan)) => continue StartTask(plan)
       Ok(AwaitSchedule(index, task)) => continue ComputeTask(index, task)
+      Ok(AwaitSourceInputs(_, _)) =>
+        return Err(
+          (scope.refuse_original)(Driver(Configuration(InputUnavailable))),
+        )
       Ok(AwaitIo(_, task, _)) =>
         return Err((task.refuse)(Driver(Configuration(InputUnavailable))))
       Ok(AllTasksComplete(output)) => return Ok(output)
@@ -140,8 +154,9 @@ pub fn[Output] drive_local_task_execution_scope(
 }
 
 ///|
-/// Drive the accepted task scope with the installed scheduler. Only a
-/// selected Model can lend a physical wait after returning its original Read.
+/// Drive the accepted task scope with the installed scheduler. Physical
+/// waits retain the selected task and continue it when its original port
+/// returns.
 pub async fn[Output, Cause] drive_scheduled_local_task_execution(
   scope : LocalValuesTaskExecutionScope[Output],
   quantum : Int32,
@@ -170,6 +185,12 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
           return Err(((scope.refuse_original)(Fenced), None))
         }
         continue ComputeTask(index, task)
+      }
+      Ok(AwaitSourceInputs(plan, wait)) => {
+        if wait() is Err(issue) {
+          return Err(((scope.refuse_original)(issue), None))
+        }
+        continue StartAfterInputs(plan)
       }
       Ok(AwaitIo(index, task, wait)) => {
         if wait() is Err(issue) {

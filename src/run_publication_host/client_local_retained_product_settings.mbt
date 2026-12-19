@@ -10,6 +10,19 @@ pub fn client_local_journal_settings_manifest_point() -> ClientJournalPhysicalBo
 }
 
 ///|
+pub fn client_local_journal_settings_file_point(
+  name : String,
+) -> ClientJournalPhysicalBodyTarget {
+  {
+    key: {
+      namespace_name: CLIENT_LOCAL_SETTINGS_NAMESPACE,
+      key: CLIENT_LOCAL_SETTINGS_FILE_KEY_PREFIX + name,
+    },
+    max_body_bytes: 65536L,
+  }
+}
+
+///|
 /// The adopted role inventory selects the command's settings input. Its
 /// physical contents and the current Account still belong to their Read.
 #derive(Eq, Debug)
@@ -20,9 +33,10 @@ pub(all) enum ClientLocalRetainedProductSettings {
 }
 
 ///|
-fn local_product_manifest_names(
+/// The file names and content CIDs from the already adopted settings manifest.
+pub fn client_local_retained_product_manifest_files(
   body : Bytes,
-) -> Result[Array[String], ClientLocalOriginalCodecIssue] {
+) -> Result[Array[(String, String)], ClientLocalOriginalCodecIssue] {
   let bindings = client_local_model_configuration_limit()
   let model_files = client_local_model_configuration_file_limit(bindings)
   guard client_local_configuration_selection_limits(
@@ -63,7 +77,7 @@ fn local_product_manifest_names(
     version == CLIENT_LOCAL_SETTINGS_MANIFEST_VERSION else {
     return Err(InvalidOriginal)
   }
-  let names : Array[String] = []
+  let originals : Array[(String, String)] = []
   for file in files {
     guard @decode.closed_object(file, [
         "content_cid", "device", "inode", "name", "size",
@@ -75,12 +89,18 @@ fn local_product_manifest_names(
       name != "account.json" &&
       !name.contains("/") &&
       !name.contains("\\") &&
-      (names.is_empty() || names[names.length() - 1].lexical_compare(name) < 0) else {
+      (
+        originals.is_empty() ||
+        originals[originals.length() - 1].0.lexical_compare(name) < 0
+      ) &&
+      @decode.lookup(fields, "content_cid") is Some(content_cid) &&
+      @decode.text(content_cid) is Ok(content_cid) &&
+      valid_client_request_cid(content_cid) else {
       return Err(InvalidOriginal)
     }
-    names.push(name)
+    originals.push((name, content_cid))
   }
-  Ok(names)
+  Ok(originals)
 }
 
 ///|
@@ -172,8 +192,9 @@ pub fn select_client_local_retained_product_settings_from_adoption(
     manifest.body == installation.settings_original else {
     return Err(InvalidOriginal)
   }
-  let names = match local_product_manifest_names(manifest.body) {
-    Ok(value) => value
+  let names = match
+    client_local_retained_product_manifest_files(manifest.body) {
+    Ok(value) => value.map(file => file.0)
     Err(issue) => return Err(issue)
   }
   let sdk = client_local_product_sdk_settings()

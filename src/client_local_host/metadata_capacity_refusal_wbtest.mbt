@@ -187,6 +187,7 @@ test "actual metadata growth exhaustion preserves the same Run attempt and clean
       Ok(
         Some({
           ..plan,
+          await_inputs: None,
           start_original: () => {
             let started = (plan.start_original)()
             guard started is Ok(Some(task)) && task.finalization is Some(work) else {

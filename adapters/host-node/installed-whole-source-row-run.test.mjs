@@ -100,10 +100,10 @@ test('whole input consumes the same Run/reader/evidence originals without Query 
   assert.equal(result.inputKind, 'whole-input');
   assert.strictEqual(result.wholeCapacity, capacity);
   assert.equal(Object.hasOwn(result, 'requirement'), false);
-  assert.equal(result.capture.originalWholeInput(), capture);
+  assert.equal(result.capture.originalCapture(), capture);
   assert.strictEqual(result.capture.originalCapturedInput(), originalInput);
   const copied = {...result.capture};
-  assert.throws(() => copied.originalWholeInput(), {code: 'ForeignInstalledSourceCapture'});
+  assert.throws(() => copied.originalCapture(), {code: 'ForeignInstalledSourceCapture'});
   assert.throws(() => copied.originalCapturedInput(), {code: 'ForeignInstalledSourceCapture'});
   result.capture.retainTask(dag, 0);
   await result.prepareSourceEvidenceOriginal({authorityScopeCid: 'scope', effectiveDataPolicyCid: 'policy'});
@@ -114,7 +114,7 @@ test('whole input consumes the same Run/reader/evidence originals without Query 
   stopped = true;
   assert.equal(await session.cleanup(), true);
   assert.equal(retired, true);
-  assert.throws(() => result.capture.originalWholeInput(), {code: 'ForeignInstalledSourceCapture'});
+  assert.throws(() => result.capture.originalCapture(), {code: 'ForeignInstalledSourceCapture'});
   assert.throws(() => result.capture.originalCapturedInput(), {code: 'ForeignInstalledSourceCapture'});
   assert.equal(calls.filter(value => value === 'start').length, 1);
   assert.equal(calls.filter(value => value === 'read').length, 1);
@@ -175,10 +175,6 @@ async function failedPreparationFixture({pendingRetirement = false, validFacts =
     clientProgramEffectDirectSourceCoordinates() {
       metadataCalls.wholeCensus++;assert.fail('A retained Effect Plan must not be enumerated at read preparation');
     },
-    clientProgramInstalledManagedSourceOccurrence(actual, owner, request, slot) {
-      assert.equal(actual, managedRun);assert.equal(owner, preparedProgram);assert.equal(slot, 0);
-      metadataCalls.slot++;return ok({_0: 0, _1: 0, _2: 0});
-    },
     clientProgramInstalledEffectManagedSourceOccurrence(actual, owner, request, slot) {
       assert.equal(actual, managedRun);assert.equal(owner, preparedProgram);assert.equal(slot, 1);
       metadataCalls.slot++;return ok({_0: 0, _1: 1, _2: 0});
@@ -194,14 +190,11 @@ async function failedPreparationFixture({pendingRetirement = false, validFacts =
       assert.equal(actual, managedRun);assert.equal(owner, preparedProgram);assert.equal(declared, declaration);assert.equal(slot, 1);
       return ok({_0: read, _1: {}, _2: {}, _3: {}});
     },
-    clientProgramInstalledManagedSourceInputKind(actual, owner) {
-      assert.equal(actual, managedRun); assert.equal(owner, preparedProgram); return ok('whole-input');
-    },
-    clientProgramInstalledManagedCaptureSourceRead() {assert.fail('whole Source must retain its own acquisition');},
-    clientProgramInstalledManagedWholeSourceReadAt(actual, owner, request, declared, slot) {
+    clientProgramInstalledOriginalSourceRead(actual, owner, request, declared, slot, stage, input, task) {
       assert.equal(actual, managedRun); assert.equal(owner, preparedProgram); assert.equal(declared, declaration);
-      assert.equal(slot, 0);
-      return ok({_0: read, _1: {}, _2: {}, _3: {}});
+      assert.deepEqual([slot, stage, input, task], [0, 0, 0, 0]);
+      metadataCalls.slot++;
+      return ok({$tag: 1, _0: read, _1: {}, _2: {}, _3: {}});
     },
     // This deliberately malformed DATA observation fails AFTER the same
     // original read has been opened, before any provider/RowRun/send exists.

@@ -20,6 +20,9 @@ pub fn[Cause] NativeLocalReadPolicyBinding::read_saved_result_in_original_read(
   cause : (NativeSavedResultCause) -> Cause,
   file~ : (String, String, String)? = None,
 ) -> NativeSavedResultReadObservation[Cause] {
+  if self.account_purpose is ConfiguredHttpsResultDescription(_) {
+    return { artifact_cid: None, reply: Err(SavedResultAccessDenied), }
+  }
   let artifact = Ref(None)
   let reply = self.with_saved_result_original_in_original_read(
     run,

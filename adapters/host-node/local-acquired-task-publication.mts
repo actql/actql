@@ -9,7 +9,7 @@ type SourceFreePorts<Retention> = Parameters<typeof sourceFreeTaskPlan<Retention
 type PublicationOriginal = SourceFreePorts<unknown>['publicationOriginal'];
 type SourceCapture = Readonly<{
   source(): unknown;
-  originalWholeInput?: () => unknown;
+  originalCapture?: () => unknown;
 }>;
 type CapturedSource = Readonly<{
   logicalInput?: unknown;
@@ -127,7 +127,7 @@ export function acquiredMultiTaskPublicationPlan<Retention>({moon, control, acqu
         sourceEvidence === undefined || captured?.logicalInput === undefined ||
         captured?.identity === undefined || (whole
           ? captured.inputKind !== 'whole-input' || captured.wholeCapacity === undefined ||
-            typeof captured.capture?.originalWholeInput !== 'function' || acquired.publicationPreparation === undefined
+            typeof captured.capture?.originalCapture !== 'function' || acquired.publicationPreparation === undefined
           : captured?.requirement === undefined ||
             !moon.clientProgramCapturedTaskSourceMatches(preparedProgram, captured.capture.source(), task)))) {
     throw new TypeError('InvalidAcquiredTaskPublication');
