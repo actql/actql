@@ -1769,6 +1769,7 @@ test('REST demand controls have one prepared public package owner without narrow
     const restore = job.steps.findIndex(step => step.id === 'distribution-runtime');
     const adapters = job.steps.findIndex(step => stepCalls(step, 'scripts/build-local-node-adapters.mjs'));
     assert(download >= 0 && download < restore && restore < adapters, consumer);
+    assert.equal(job.steps[download].with['merge-multiple'], true, consumer);
     const restored = shell.run(job.steps[restore].run!, {env: {GITHUB_ENV: join(shell.root, 'environment')}});
     assert.equal(restored.status, 0, restored.stderr);
     assert(restored.calls.some(call => call.argv[0] === 'scripts/ci-distribution-runtime.mjs' &&
