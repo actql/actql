@@ -34,6 +34,7 @@ import {
   "actql/actql/query_planning",
   "actql/actql/query_program",
   "actql/actql/query_syntax",
+  "actql/actql/remote_site_completion",
   "actql/actql/remote_site_protocol",
   "actql/actql/run_publication",
   "actql/actql/run_publication_host",
@@ -3090,6 +3091,12 @@ pub fn ClientWholeSourceSnapshot::restore(Self, ClientInstalledWholeSourceCapaci
 #derive(Eq, @debug.Debug)
 type ClosedValuesLexicalFacts
 
+type InstalledCapturedSiteDispatch
+pub fn InstalledCapturedSiteDispatch::begin_physical_use(Self) -> Result[Unit, @physical_resources.LedgerIssue]
+pub fn[P, T] InstalledCapturedSiteDispatch::complete(Self, @remote_site_completion.RemoteManagedCompletionPort[P, T], @remote_site_completion.RemoteManagedCompletionProof[P], managed_inputs? : Array[@execution_relation.ManagedProducerRead[T]]) -> Result[@execution_relation.ManagedCompletedOutput[T], @remote_site_completion.RemoteManagedTaskCompletionIssue]
+pub fn InstalledCapturedSiteDispatch::current(Self) -> Bool
+pub fn InstalledCapturedSiteDispatch::delivery(Self) -> @run_publication_host.ClientCapturedSiteDispatch
+
 pub(all) enum InstalledCapturedSiteDispatchIssue {
   ForeignRun
   TaskNotCurrent
@@ -3099,7 +3106,7 @@ pub(all) enum InstalledCapturedSiteDispatchIssue {
 type InstalledCapturedSitePlacement
 pub fn InstalledCapturedSitePlacement::current_slot(Self, @physical_strategy_host.CapturedDAG) -> Int32?
 pub fn InstalledCapturedSitePlacement::destination(Self) -> @remote_site_protocol.RemoteRetainedInputDestination
-pub fn InstalledCapturedSitePlacement::prepare_dispatch(Self, @physical_strategy_host.CapturedDAG, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, @run_publication_host.ClientRetainedTaskHandoff) -> Result[@run_publication_host.ClientCapturedSiteDispatch, InstalledCapturedSiteDispatchIssue]
+pub fn InstalledCapturedSitePlacement::prepare_dispatch(Self, @physical_strategy_host.CapturedDAG, @physical_strategy_host.TaskExecution, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, @run_publication_host.ClientRetainedTaskHandoff) -> Result[InstalledCapturedSiteDispatch, InstalledCapturedSiteDispatchIssue]
 
 type InstalledDuckDBAcquisition
 

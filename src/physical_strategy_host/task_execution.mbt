@@ -830,6 +830,20 @@ fn task_execution_matches(run : CapturedDAG, execution : TaskExecution) -> Bool 
 }
 
 ///|
+/// Observe the exact active execution of a checked slot. A task's retained
+/// registration can still be read after it has stopped.
+pub fn captured_task_execution_current(
+  run : CapturedDAG,
+  task : Int32,
+  execution : TaskExecution,
+) -> Bool {
+  !run.stopped &&
+  run.running is Some((active, original)) &&
+  active == task &&
+  physical_equal(original, execution)
+}
+
+///|
 /// Account possible physical use at the installed driver's actual execution
 /// boundary. Registration/preparation alone does not consume an attempt.
 /// Repeated bounded advances of this same original consume it only once;

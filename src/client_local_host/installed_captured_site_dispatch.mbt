@@ -104,18 +104,48 @@ pub fn plan_installed_captured_site_placement(
 }
 
 ///|
+/// The chosen dispatch is carried by the same running task that owns its
+/// resources and will receive its completion.
+struct InstalledCapturedSiteDispatch {
+  run : @strategy.CapturedDAG
+  task : Int32
+  execution : @strategy.TaskExecution
+  delivery : @publication_host.ClientCapturedSiteDispatch
+}
+
+///|
+pub fn InstalledCapturedSiteDispatch::delivery(
+  self : Self,
+) -> @publication_host.ClientCapturedSiteDispatch {
+  self.delivery
+}
+
+///|
+pub fn InstalledCapturedSiteDispatch::current(self : Self) -> Bool {
+  @strategy.captured_task_execution_current(self.run, self.task, self.execution)
+}
+
+///|
+pub fn InstalledCapturedSiteDispatch::begin_physical_use(
+  self : Self,
+) -> Result[Unit, @resources.LedgerIssue] {
+  @strategy.begin_task_execution_use(self.run, self.execution)
+}
+
+///|
 pub fn InstalledCapturedSitePlacement::prepare_dispatch(
   self : Self,
   run : @strategy.CapturedDAG,
+  execution : @strategy.TaskExecution,
   coordinator : @remote_site.CoordinatorDispatchJournal,
   task_attempt : Int32,
   dispatch_id : String,
   handoff : @publication_host.ClientRetainedTaskHandoff,
-) -> Result[
-  @publication_host.ClientCapturedSiteDispatch,
-  InstalledCapturedSiteDispatchIssue,
-] {
-  if self.current_slot(run) is None {
+) -> Result[InstalledCapturedSiteDispatch, InstalledCapturedSiteDispatchIssue] {
+  let current = () => {
+    @strategy.captured_task_execution_current(self.run, self.slot, execution)
+  }
+  if !physical_equal(self.run, run) || !current() {
     return Err(TaskNotCurrent)
   }
   @publication_host.prepare_placed_client_site_dispatch(
@@ -126,12 +156,43 @@ pub fn InstalledCapturedSitePlacement::prepare_dispatch(
     handoff,
   )
   .map_err(issue => Placement(issue))
-  .bind(dispatch => {
+  .bind(delivery => {
+    let request = @remote_site.coordinator_dispatch_admission_request(
+      delivery.admission,
+    )
     // Live Transfer and authority callbacks can invalidate the selected task.
-    if self.current_slot(run) is Some(_) {
-      Ok(dispatch)
-    } else {
+    if !current() ||
+      @strategy.task_execution_registration_key(run, execution) !=
+      Some(@remote_site.dispatch_request_connector_registration(request)) {
       Err(TaskNotCurrent)
+    } else {
+      Ok({ run, task: self.slot, execution, delivery, })
     }
   })
+}
+
+///|
+/// Admit the original task's verified managed output through the common
+/// completion port. The opaque material remains owned by that transport.
+pub fn[P, T] InstalledCapturedSiteDispatch::complete(
+  self : Self,
+  port : @remote_completion.RemoteManagedCompletionPort[P, T],
+  proof : @remote_completion.RemoteManagedCompletionProof[P],
+  managed_inputs? : Array[@execution.ManagedProducerRead[T]],
+) -> Result[
+  @execution.ManagedCompletedOutput[T],
+  @remote_completion.RemoteManagedTaskCompletionIssue,
+] {
+  let request = @remote_site.coordinator_dispatch_admission_request(
+    self.delivery.admission,
+  )
+  @remote_completion.finish_remote_managed_task_completion(
+    port,
+    self.run,
+    self.task,
+    self.execution,
+    request,
+    proof,
+    managed_inputs?,
+  )
 }

@@ -4,6 +4,7 @@ pub(all) enum NativeLocalFileTransferIssue {
   ForeignAcquisition
   Output(@host.PublicationOutputExportIssue)
   Placement(@local.InstalledCapturedSiteDispatchIssue)
+  Physical(@resources.LedgerIssue)
   Delivery(NativeLocalPublisherBindingIssue)
 }
 
@@ -78,16 +79,14 @@ pub async fn NativeClientRelationFileWork::send_original_file_compute(
   self : Self,
   publisher : NativeLocalPublisherBinding,
   placement : @local.InstalledCapturedSitePlacement,
+  execution : @strategy.TaskExecution,
   coordinator : @remote_site.CoordinatorDispatchJournal,
   task_attempt : Int32,
   dispatch_id : String,
   site_current : (@remote_site.RemoteRetainedInputDestination) -> Bool,
   handoff : @host.ClientRetainedTaskHandoff,
   send : async (String) -> @remote_site.RemoteDispatchResponse? noraise,
-) -> Result[
-  @remote_site.CoordinatorDispatchIntentRecord?,
-  NativeLocalFileTransferIssue,
-] noraise {
+) -> Result[NativePlacedFileCompute?, NativeLocalFileTransferIssue] noraise {
   match self.require_current(observe_fresh_run=true) {
     Ok(_) => ()
     Err(issue) => return Err(FileWork(issue))
@@ -95,12 +94,10 @@ pub async fn NativeClientRelationFileWork::send_original_file_compute(
   guard self.start is FirstValuesStart(start) else {
     return Err(ForeignAcquisition)
   }
-  let selected_current = destination => {
-    site_current(destination) && placement.current_slot(self.run) is Some(_)
-  }
-  let placed = match
+  let dispatched = match
     placement.prepare_dispatch(
       self.run,
+      execution,
       coordinator,
       task_attempt,
       dispatch_id,
@@ -108,6 +105,10 @@ pub async fn NativeClientRelationFileWork::send_original_file_compute(
     ) {
     Ok(value) => value
     Err(issue) => return Err(Placement(issue))
+  }
+  let placed = dispatched.delivery()
+  let selected_current = destination => {
+    site_current(destination) && dispatched.current()
   }
   let request = @remote_site.coordinator_dispatch_admission_request(
     placed.admission,
@@ -123,19 +124,61 @@ pub async fn NativeClientRelationFileWork::send_original_file_compute(
       request,
       placed.destination,
       selected_current,
-      send,
+      async fn(body) noraise {
+        match dispatched.begin_physical_use() {
+          Ok(_) => Ok(send(body))
+          Err(issue) => Err(issue)
+        }
+      },
     ) {
-    Ok(Some(Some(value))) => value
+    Ok(Some(Ok(Some(value)))) => value
+    Ok(Some(Err(issue))) => return Err(Physical(issue))
     Ok(_) => return Ok(None)
     Err(issue) => return Err(Delivery(issue))
   }
   if !selected_current(placed.destination) {
     return Err(Placement(@local.TaskNotCurrent))
   }
-  publisher
-  .record_original_placed_compute_response(
-    start, coordinator, request, response,
+  let record = match
+    publisher.record_original_placed_compute_response(
+      start, coordinator, request, response,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Delivery(issue))
+  }
+  guard @remote_site.remote_dispatch_response_evidence(response)
+    is Some(evidence) &&
+    @remote_site.remote_dispatch_response_subject(response) is Some(subject) &&
+    @remote_site.remote_dispatch_response_measurement(response)
+    is Some(measurement) else {
+    return Ok(None)
+  }
+  Ok(Some({ dispatched, record, output: { evidence, subject, measurement, }, }))
+}
+
+///|
+/// Observed output from the original Publisher after its Write returned.
+/// The physical receiver still owns the output material and must lend it
+/// through the existing managed completion port.
+struct NativePlacedFileCompute {
+  dispatched : @local.InstalledCapturedSiteDispatch
+  record : @remote_site.CoordinatorDispatchIntentRecord
+  output : @remote_completion.RemoteManagedOutputProof
+}
+
+///|
+pub fn[P, T] NativePlacedFileCompute::complete(
+  self : Self,
+  port : @remote_completion.RemoteManagedCompletionPort[P, T],
+  material : P,
+  managed_inputs? : Array[@execution.ManagedProducerRead[T]],
+) -> Result[
+  @execution.ManagedCompletedOutput[T],
+  @remote_completion.RemoteManagedTaskCompletionIssue,
+] {
+  self.dispatched.complete(
+    port,
+    { coordinator: self.record, output: self.output, material, },
+    managed_inputs?,
   )
-  .map(record => Some(record))
-  .map_err(issue => Delivery(issue))
 }

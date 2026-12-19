@@ -50,6 +50,7 @@ import {
   "actql/actql/query_planning",
   "actql/actql/query_program",
   "actql/actql/remote_credential",
+  "actql/actql/remote_site_completion",
   "actql/actql/remote_site_protocol",
   "actql/actql/run_publication_host",
   "actql/actql/source_frontend",
@@ -1043,7 +1044,7 @@ pub fn NativeClientRelationFileWork::publication_invocation(Self, Int32, Int32, 
 pub fn NativeClientRelationFileWork::publication_invocation_failure(Self) -> NativeClientSourceWorkIssue?
 pub fn NativeClientRelationFileWork::publication_limits(Self, Int32) -> (@execution_relation.RetainedRowDecodeLimits, @run_publication_host.PublicationOutputExportLimits)?
 pub fn NativeClientRelationFileWork::retire_model_publication(Self) -> Bool
-pub async fn NativeClientRelationFileWork::send_original_file_compute(Self, NativeLocalPublisherBinding, @client_local_host.InstalledCapturedSitePlacement, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool, @run_publication_host.ClientRetainedTaskHandoff, async (String) -> @remote_site_protocol.RemoteDispatchResponse? noraise) -> Result[@remote_site_protocol.CoordinatorDispatchIntentRecord?, NativeLocalFileTransferIssue] noraise
+pub async fn NativeClientRelationFileWork::send_original_file_compute(Self, NativeLocalPublisherBinding, @client_local_host.InstalledCapturedSitePlacement, @physical_strategy_host.TaskExecution, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool, @run_publication_host.ClientRetainedTaskHandoff, async (String) -> @remote_site_protocol.RemoteDispatchResponse? noraise) -> Result[NativePlacedFileCompute?, NativeLocalFileTransferIssue] noraise
 pub fn NativeClientRelationFileWork::source_capture_usage(Self) -> @physical_resources.LedgerUsage
 pub fn NativeClientRelationFileWork::usage(Self) -> @physical_resources.LedgerUsage
 
@@ -1854,6 +1855,7 @@ pub(all) enum NativeLocalFileTransferIssue {
   ForeignAcquisition
   Output(@run_publication_host.PublicationOutputExportIssue)
   Placement(@client_local_host.InstalledCapturedSiteDispatchIssue)
+  Physical(@physical_resources.LedgerIssue)
   Delivery(NativeLocalPublisherBindingIssue)
 }
 
@@ -3440,6 +3442,9 @@ pub(all) enum NativeOriginalValuesPublicationPreparationIssue {
   Prepare(NativeClientValuesPublicationIssue)
 }
 pub fn NativeOriginalValuesPublicationPreparationIssue::save_was_cancelled(Self) -> Bool
+
+type NativePlacedFileCompute
+pub fn[P, T] NativePlacedFileCompute::complete(Self, @remote_site_completion.RemoteManagedCompletionPort[P, T], P, managed_inputs? : Array[@execution_relation.ManagedProducerRead[T]]) -> Result[@execution_relation.ManagedCompletedOutput[T], @remote_site_completion.RemoteManagedTaskCompletionIssue]
 
 pub struct NativePreparedModelResume {
   // private fields
