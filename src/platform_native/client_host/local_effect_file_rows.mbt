@@ -16,57 +16,148 @@ pub(all) struct NativeLocalSavedEffectFileRow {
 }
 
 ///|
-pub fn NativeLocalSavedEffectFileRow::file_write_construction(
+priv enum NativeLocalFileWriteKind {
+  Insert
+  Delete
+  Update
+}
+
+///|
+fn NativeLocalSavedEffectFileRow::file_write_kind(
   self : Self,
-  observed_bytes : Int32?,
-) -> (@execution.ExecutionCapacity, Int64)? {
-  let provider = self._retained_row_binding.provider
-  if provider.has_ordered_key() {
-    guard self.ordered_file_mutation("") is Some(mutation) else { return None }
-    return @row_file.native_relation_file_ordered_target_construction(
-      provider,
-      self._retained_installation.write.writable_fields.length(),
-      self.identity,
-      mutation,
-      observed_bytes,
-    )
-  }
+  ordered : Bool,
+) -> NativeLocalFileWriteKind? {
   match self._retained_installation.write.operation {
-    "create" =>
-      @row_file.native_relation_file_target_insert_construction(
-        provider,
-        observed_bytes,
-        Some(self.changes_wire),
-      )
-    "delete" =>
-      @row_file.native_relation_file_target_delete_construction(
-        provider,
-        observed_bytes.unwrap_or(0),
-      )
-    "update" =>
-      @row_file.native_relation_file_target_update_construction(
-        provider,
-        self._retained_installation.write.writable_fields.length(),
-        observed_bytes.unwrap_or(0),
-        self.changes_wire,
-      )
+    "delete" => Some(Delete)
+    "create" if !ordered => Some(Insert)
+    "upsert" if ordered && self.version.is_empty() => Some(Insert)
+    "update" => Some(Update)
+    "upsert" if ordered => Some(Update)
     _ => None
   }
 }
 
 ///|
-pub fn NativeLocalSavedEffectFileRow::ordered_file_mutation(
+fn NativeLocalSavedEffectFileRow::ordered_mutation(
+  self : Self,
+  kind : NativeLocalFileWriteKind,
+  staging : String,
+) -> @row_file.NativeRelationFileTargetMutation {
+  match kind {
+    Insert => InsertTarget(self.changes_wire, staging)
+    Delete => DeleteTarget(self.version, staging)
+    Update => UpdateTarget(self.version, self.changes_wire, staging)
+  }
+}
+
+///|
+pub fn NativeLocalSavedEffectFileRow::file_write_construction(
+  self : Self,
+  observed_bytes : Int32?,
+) -> (@execution.ExecutionCapacity, Int64)? {
+  let provider = self._retained_row_binding.provider
+  let ordered = provider.has_ordered_key()
+  guard self.file_write_kind(ordered) is Some(kind) else { return None }
+  let fields = self._retained_installation.write.writable_fields.length()
+  if ordered {
+    return @row_file.native_relation_file_ordered_target_construction(
+      provider,
+      fields,
+      self.identity,
+      self.ordered_mutation(kind, ""),
+      observed_bytes,
+    )
+  }
+  match kind {
+    Insert =>
+      @row_file.native_relation_file_target_insert_construction(
+        provider,
+        observed_bytes,
+        Some(self.changes_wire),
+      )
+    Delete =>
+      @row_file.native_relation_file_target_delete_construction(
+        provider,
+        observed_bytes.unwrap_or(0),
+      )
+    Update =>
+      @row_file.native_relation_file_target_update_construction(
+        provider,
+        fields,
+        observed_bytes.unwrap_or(0),
+        self.changes_wire,
+      )
+  }
+}
+
+///|
+pub(all) enum NativeLocalSavedEffectFileWriteIssue {
+  TargetUnavailable
+  Physical(@row_file.NativeRelationFileIssue)
+}
+
+///|
+/// Open the same mutation selected for the row's construction quote.
+pub fn NativeLocalSavedEffectFileRow::prepare_file_write(
   self : Self,
   staging : String,
-) -> @row_file.NativeRelationFileTargetMutation? {
-  match self._retained_installation.write.operation {
-    "delete" => Some(@row_file.DeleteTarget(self.version, staging))
-    "upsert" if self.version.is_empty() =>
-      Some(@row_file.InsertTarget(self.changes_wire, staging))
-    "update" | "upsert" =>
-      Some(@row_file.UpdateTarget(self.version, self.changes_wire, staging))
-    _ => None
+  prepare_response : (Int32) -> Bool,
+  predecessor : @row_file.NativeRelationFileReplacementAck?,
+) -> Result[
+  @row_file.NativeRelationFileTargetIO,
+  NativeLocalSavedEffectFileWriteIssue,
+] {
+  let provider = self._retained_row_binding.provider
+  let ordered = provider.has_ordered_key()
+  guard self.file_write_kind(ordered) is Some(kind) else {
+    return Err(TargetUnavailable)
   }
+  let fields = self._retained_installation.write.writable_fields
+  let opened = if ordered {
+    @row_file.prepare_native_relation_file_ordered_target_io(
+      provider,
+      if kind is Insert {
+        []
+      } else {
+        fields
+      },
+      self.identity,
+      self.ordered_mutation(kind, staging),
+      prepare_response,
+      predecessor~,
+    )
+  } else {
+    match kind {
+      Insert =>
+        @row_file.prepare_native_relation_file_target_insert_io(
+          provider,
+          self.identity,
+          self.changes_wire,
+          staging,
+          prepare_response,
+          predecessor~,
+        )
+      Delete =>
+        @row_file.prepare_native_relation_file_target_delete_io(
+          provider,
+          self.identity,
+          self.version,
+          staging,
+          prepare_response,
+          predecessor~,
+        )
+      Update =>
+        @row_file.prepare_native_relation_file_target_update_io(
+          provider,
+          fields,
+          self.identity,
+          (self.version, self.changes_wire, staging),
+          prepare_response,
+          predecessor~,
+        )
+    }
+  }
+  opened.map_err(issue => Physical(issue))
 }
 
 ///|

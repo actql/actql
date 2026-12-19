@@ -2950,7 +2950,12 @@ pub(all) struct NativeLocalSavedEffectFileRow {
   version : String
 }
 pub fn NativeLocalSavedEffectFileRow::file_write_construction(Self, Int32?) -> (@execution_relation.ExecutionCapacity, Int64)?
-pub fn NativeLocalSavedEffectFileRow::ordered_file_mutation(Self, String) -> @row_source.NativeRelationFileTargetMutation?
+pub fn NativeLocalSavedEffectFileRow::prepare_file_write(Self, String, (Int32) -> Bool, @row_source.NativeRelationFileReplacementAck?) -> Result[@row_source.NativeRelationFileTargetIO, NativeLocalSavedEffectFileWriteIssue]
+
+pub(all) enum NativeLocalSavedEffectFileWriteIssue {
+  TargetUnavailable
+  Physical(@row_source.NativeRelationFileIssue)
+}
 
 pub(all) enum NativeLocalSavedEffectPublicationIssue {
   Original(NativeLocalInitialHostAttestationIssue)

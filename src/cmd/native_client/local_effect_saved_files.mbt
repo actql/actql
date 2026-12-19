@@ -449,7 +449,6 @@ fn LocalCommandPreparationOriginal::apply_saved_effect_files(
     // Only this application's last acknowledged replacement of the exact file
     // sets its next physical generation. Logical target authority stays with
     // the current row and provider, even when another collection wrote last.
-    let provider = row._retained_row_binding.provider
     let selection = row._retained_row_binding._retained_selection
     let mut predecessor = None
     for (prior, ack) in work.acknowledgments {
@@ -489,56 +488,10 @@ fn LocalCommandPreparationOriginal::apply_saved_effect_files(
         )
       }
       let child = match
-        (if provider.has_ordered_key() {
-          let mutation = row
-            .ordered_file_mutation(staging)
-            .unwrap_or_else(() => stop("LocalOriginalEffectTargetUnavailable"))
-          @row_file.prepare_native_relation_file_ordered_target_io(
-            provider,
-            if mutation is @row_file.InsertTarget(_, _) {
-              []
-            } else {
-              row._retained_installation.write.writable_fields
-            },
-            row.identity,
-            mutation,
-            prepare_response,
-            predecessor~,
-          )
-        } else {
-          match operation {
-            "create" =>
-              @row_file.prepare_native_relation_file_target_insert_io(
-                provider,
-                row.identity,
-                row.changes_wire,
-                staging,
-                prepare_response,
-                predecessor~,
-              )
-            "delete" =>
-              @row_file.prepare_native_relation_file_target_delete_io(
-                provider,
-                row.identity,
-                row.version,
-                staging,
-                prepare_response,
-                predecessor~,
-              )
-            "update" =>
-              @row_file.prepare_native_relation_file_target_update_io(
-                provider,
-                row._retained_installation.write.writable_fields,
-                row.identity,
-                (row.version, row.changes_wire, staging),
-                prepare_response,
-                predecessor~,
-              )
-            _ => stop("LocalOriginalEffectTargetUnavailable")
-          }
-        }) {
+        row.prepare_file_write(staging, prepare_response, predecessor) {
         Ok(value) => value
-        Err(issue) => {
+        Err(TargetUnavailable) => stop("LocalOriginalEffectTargetUnavailable")
+        Err(Physical(issue)) => {
           self.retain_primary(CommandBusinessSource(issue))
           stop("LocalOriginalEffectTargetUnavailable")
         }
