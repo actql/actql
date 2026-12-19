@@ -49,19 +49,19 @@ pub fn prepare_client_captured_site_dispatch(
       continue
     }
     let site = offer.site
-    guard site_current(
-      site.site_key,
-      site.site_generation,
-      site.runtime_bundle_cid,
-    ) else {
-      continue
-    }
     if handoff is Some(retained) &&
       !retained_input_consumer_site_matches(
         retained.current,
         client_retained_input_producer_dispatch(retained.producer),
         site,
       ) {
+      continue
+    }
+    guard site_current(
+      site.site_key,
+      site.site_generation,
+      site.runtime_bundle_cid,
+    ) else {
       continue
     }
     let scope = @remote.remote_managed_runtime_registration_scope(

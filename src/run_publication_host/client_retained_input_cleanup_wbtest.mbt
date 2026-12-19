@@ -218,6 +218,9 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     f.transfer_record,
   ).unwrap()
   let transfer_live = Ref(true)
+  let transfer_reads = Ref(0)
+  let authorizations = Ref(0)
+  let withdraw_during_authorization = Ref(false)
   let site_current = (key, generation, bundles) => {
     bundles == bundle &&
     (
@@ -227,14 +230,27 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   }
   let handoff = prepare_client_retained_task_handoff(
     producer,
-    () => if transfer_live.val { transfer } else { "" },
+    () => {
+      transfer_reads.val += 1
+      if transfer_live.val {
+        transfer
+      } else {
+        ""
+      }
+    },
     @transfer.destination_receipt_json(f.receipt).unwrap(),
     @transfer.destination_receipt_cid(f.receipt),
     "direct-destination",
     site_current,
     () => authority,
     () => 1791200000000L,
-    (_, _) => true,
+    (_, _) => {
+      authorizations.val += 1
+      if withdraw_during_authorization.val {
+        transfer_live.val = false
+      }
+      true
+    },
     4,
     4096,
     8L,
@@ -283,6 +299,7 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   }
   let coordinator = @remote.create_coordinator_dispatch_journal(authority).unwrap()
   let offers = [offer("site-a", 1, 1L), offer("site-b", 2, 4L)]
+  let observed_offers : Array[String] = []
   let issue = () => {
     prepare_client_captured_site_dispatch(
       materials,
@@ -292,12 +309,18 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
       "captured-consumer",
       offers[:],
       (key, generation, bundles) => {
+        observed_offers.push(key)
         site_current(key, generation.to_string(), bundles)
       },
       handoff=Some(handoff),
     )
   }
+  assert_eq(transfer_reads.val, 2)
+  assert_eq(authorizations.val, 2)
   let issued = issue().unwrap()
+  assert_eq(transfer_reads.val, 4)
+  assert_eq(authorizations.val, 4)
+  assert_eq(observed_offers, ["site-b"])
   let poll = @remote.admit_remote_poll_dispatch_json(issued.wire).unwrap()
   let scope = @remote.dispatch_request_execution_scope(
     @remote.remote_poll_dispatch_request(poll),
@@ -311,6 +334,82 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   )
   transfer_live.val = false
   assert_true(issue() is Err(RetainedInput(Input(ForeignTransfer))))
+  transfer_live.val = true
+  withdraw_during_authorization.val = true
+  assert_true(issue() is Err(RetainedInput(Input(ForeignTransfer))))
+}
+
+///|
+test "unplaced retained dispatch keeps the producer's exact runtime bundle" {
+  let authority = retained_input_cid("c")
+  let f = retained_cleanup_fixture(authority~)
+  let run = f.materials
+  guard run.compilation is Tasks(compilation) else {
+    fail("fixture must have an original task compilation")
+  }
+  let caller = prepare_source_free_client_request_identity(
+    run.prepared,
+    authority,
+    "original-receiver",
+  ).unwrap()
+  let producer = prepare_client_retained_input_producer(
+    f.edge,
+    f.producer,
+    f.producer_evidence,
+    f.producer_subject,
+  ).unwrap()
+  let checked_bundles : Array[String] = []
+  let current = install_client_retained_input_owner_current(
+    (_, _, bundle) => {
+      checked_bundles.push(bundle)
+      true
+    },
+    () => authority,
+    () => 1791200000000L,
+    (_, _) => true,
+  )
+  let input = prepare_client_retained_task_input(
+    producer,
+    f.transfer_record,
+    f.receipt,
+    "direct-destination",
+    current,
+    100000,
+  ).unwrap()
+  let bundle = retained_input_cid("a")
+  let selection : ClientValuesSiteSelection = {
+    site_key: "site-a",
+    site_generation: 1,
+    runtime_bundle_cid: bundle,
+    connector_registration: "local",
+    connector_revision: "local/1",
+    strategy_revision: "strategy/1",
+    obligations_cid: retained_input_cid("2"),
+    budget_cid: retained_input_cid("3"),
+    evidence_issuer_capability_cid: retained_input_cid("4"),
+    grant_cid: retained_input_cid("5"),
+  }
+  let issue = selected => {
+    prepare_client_retained_task_dispatch(
+      run.prepared,
+      compilation,
+      run.admission,
+      run.run_definition,
+      caller,
+      1,
+      1,
+      "checked-receiver",
+      selected,
+      input,
+      current,
+    )
+  }
+  assert_true(issue(selection) is Ok(_))
+  assert_true(
+    issue({ ..selection, runtime_bundle_cid: retained_input_cid("f"), })
+    is Err(ForeignConsumer),
+  )
+  assert_eq(checked_bundles, [bundle, bundle])
 }
 
 ///|

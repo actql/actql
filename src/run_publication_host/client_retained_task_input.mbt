@@ -70,16 +70,29 @@ fn retained_input_consumer_site_matches(
       selected.runtime_bundle_cid == destination.runtime_bundle_cid
     None => {
       let scope = @remote.dispatch_request_execution_scope(producer)
-      let generation = selected.site_generation.to_string()
       selected.site_key == scope[0] &&
-      generation == scope[1] &&
-      (current.site_binding_current)(
-        selected.site_key,
-        generation,
-        selected.runtime_bundle_cid,
-      )
+      selected.site_generation.to_string() == scope[1] &&
+      selected.runtime_bundle_cid == scope[2]
     }
   }
+}
+
+///|
+/// The current-input check has already bound the producer authority and
+/// observed the destination. Resolving a checked edge uses those identities.
+fn retained_input_consumer_matches(
+  input : ClientRetainedTaskInput,
+  current : ClientRetainedInputCurrent,
+  request : ClientRequestIdentity,
+  selected : ClientValuesSiteSelection,
+) -> Bool {
+  retained_input_consumer_site_matches(
+    current,
+    input.producer.request,
+    selected,
+  ) &&
+  client_request_authority_scope_cid(request) ==
+  @remote.dispatch_request_journal_key(input.producer.request)[0]
 }
 
 ///|
@@ -271,10 +284,6 @@ pub fn prepare_client_retained_task_input(
   current : ClientRetainedInputCurrent,
   max_binding_bytes : Int32,
 ) -> Result[ClientRetainedTaskInput, ClientRetainedTaskInputIssue] {
-  match retained_task_input_current(producer, transfer_record, current) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
   let request = @transfer.record_request(transfer_record)
   let receipt_json = match @transfer.destination_receipt_json(receipt) {
     Ok(value) => value
@@ -323,11 +332,12 @@ pub fn prepare_client_retained_task_input(
     Ok(value) => value
     Err(_) => return Err(InvalidBinding)
   }
-  match retained_task_input_current(producer, transfer_record, current) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  Ok({ producer, transfer_record, physical, binding, })
+  retained_task_input_current(producer, transfer_record, current).map(_ => {
+    producer,
+    transfer_record,
+    physical,
+    binding,
+  })
 }
 
 ///|
@@ -534,15 +544,35 @@ pub fn prepare_client_retained_task_dispatch(
   current : ClientRetainedInputCurrent,
   source~ : ClientSourcePreparation? = None,
 ) -> Result[@remote.DispatchRequest, ClientRetainedTaskDispatchIssue] {
-  match
-    validate_client_retained_task_dispatch_input(
-      prepared, compilation, admission, definition, request, task, selected, input,
-      current,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  let dispatch = match
+  issue_client_retained_task_dispatch(
+    prepared, compilation, admission, definition, request, task, task_attempt, dispatch_id,
+    selected, input, current, source,
+  ).bind(dispatch => {
+    validate_client_retained_task_input_current(input, current)
+    .map_err(issue => ClientRetainedTaskDispatchIssue::Input(issue))
+    .map(_ => dispatch)
+  })
+}
+
+///|
+fn issue_client_retained_task_dispatch(
+  prepared : PreparedClientProgram,
+  compilation : ClientTaskCompilation,
+  admission : @publication.RunPublicationAdmission,
+  definition : @publication.PublicationContract,
+  request : ClientRequestIdentity,
+  task : Int32,
+  task_attempt : Int32,
+  dispatch_id : String,
+  selected : ClientValuesSiteSelection,
+  input : ClientRetainedTaskInput,
+  current : ClientRetainedInputCurrent,
+  source : ClientSourcePreparation?,
+) -> Result[@remote.DispatchRequest, ClientRetainedTaskDispatchIssue] {
+  validate_client_retained_task_dispatch_input(
+    prepared, compilation, admission, definition, request, task, selected, input,
+    current,
+  ).bind(_ => {
     client_task_dispatch_with_input(
       prepared,
       compilation,
@@ -555,14 +585,8 @@ pub fn prepare_client_retained_task_dispatch(
       selected,
       () => Ok(input.binding),
       source,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Dispatch(issue))
-  }
-  match validate_client_retained_task_input_current(input, current) {
-    Ok(_) => Ok(dispatch)
-    Err(issue) => Err(Input(issue))
-  }
+    ).map_err(issue => Dispatch(issue))
+  })
 }
 
 ///|
@@ -577,10 +601,6 @@ fn validate_client_retained_task_dispatch_input(
   input : ClientRetainedTaskInput,
   current : ClientRetainedInputCurrent,
 ) -> Result[Unit, ClientRetainedTaskDispatchIssue] {
-  match validate_client_retained_task_input_current(input, current) {
-    Ok(_) => ()
-    Err(issue) => return Err(Input(issue))
-  }
   let graph = prepared_client_graph(prepared)
   // This first profile owns one checked incoming edge, never a fabricated
   // aggregate binding for multiple inputs.
@@ -600,12 +620,7 @@ fn validate_client_retained_task_dispatch_input(
     client_retained_input_edge_schema_cid(input.producer.edge) {
     return Err(ForeignConsumer)
   }
-  if !retained_input_consumer_site_matches(
-      current,
-      client_retained_input_producer_dispatch(input.producer),
-      selected,
-    ) ||
-    client_request_authority_scope_cid(request) != (current.authority)() {
+  if !retained_input_consumer_matches(input, current, request, selected) {
     return Err(ForeignConsumer)
   }
   Ok(())
