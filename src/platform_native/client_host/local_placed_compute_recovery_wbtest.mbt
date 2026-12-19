@@ -90,3 +90,55 @@ async test "placed File compute queries its original attempt without resending" 
   assert_true(run(Some("original")) is Err(Placement(@local.TaskNotCurrent)))
   assert_eq(calls, ["begin", "original"])
 }
+
+///|
+test "placed File waits for evidence only while the exact attempt remains usable" {
+  let cid = "sha256:" + "a".repeat(64)
+  let request = @remote_site.prepare_dispatch_request(
+    "coordinator-a", cid, "task-a", 1, "dispatch-a", "site-a", 4, cid, "local", "local/1",
+    "strategy/1", cid, cid, cid, cid, cid,
+  ).unwrap()
+  let coordinator = @remote_site.create_coordinator_dispatch_journal(
+    "coordinator-a",
+  ).unwrap()
+  let (_, saved) = @remote_site.commit_coordinator_dispatch_intent(
+    @remote_site.prepare_coordinator_dispatch_intent(coordinator, request).unwrap(),
+    true,
+  ).unwrap()
+  let site = @site.create_site("site-a", 4, cid, 4, 4, 1048576L, 1048576L).unwrap()
+  let journal = @remote_site.create_site_dispatch_journal(
+    site, "actql-remote-site/0.1",
+  ).unwrap()
+  let (_, record) = @remote_site.commit_dispatch_acceptance(
+    @remote_site.prepare_dispatch_acceptance(journal, request).unwrap(),
+    true,
+  ).unwrap()
+  let accept = fn() {
+    let response = @remote_site.admit_remote_dispatch_response_json(
+      @remote_site.remote_dispatch_status_json(record, None, None, None).unwrap(),
+      request,
+      @remote_site.StatusReply,
+    ).unwrap()
+    @remote_site.commit_coordinator_dispatch_transition(
+      @remote_site.prepare_coordinator_response_observation(saved, response).unwrap(),
+      true,
+    ).unwrap()
+    response
+  }
+  let active = accept()
+  assert_true(confirmed_placed_file_output(saved, request, active) is Ok(None))
+
+  @remote_site.commit_dispatch_transition(
+    @remote_site.prepare_confirm_execution_cancelled(record).unwrap(),
+    true,
+  ).unwrap()
+  let cancelled = accept()
+  assert_true(
+    confirmed_placed_file_output(saved, request, cancelled)
+    is Err(DispatchUnavailable({ execution: Some(ExecutionCancelled), .. })),
+  )
+  assert_true(
+    confirmed_placed_file_output(saved, request, active)
+    is Err(DispatchUnavailable({ execution: Some(ExecutionCancelled), .. })),
+  )
+}

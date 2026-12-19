@@ -6,6 +6,8 @@ pub(all) enum NativeLocalFileTransferIssue {
   Placement(@local.InstalledCapturedSiteDispatchIssue)
   Physical(@resources.LedgerIssue)
   Delivery(NativeLocalPublisherBindingIssue)
+  DispatchUnconfirmed
+  DispatchUnavailable(@remote_site.CoordinatorExecutionObservation)
 }
 
 ///|
@@ -111,22 +113,48 @@ pub fn NativeClientRelationFileWork::start_original_file_compute(
 }
 
 ///|
-/// Dispatch the original downstream task after its destination owns the
-/// committed Transfer. Borrow its handoff on both dispatch and observation.
-/// A lost response only permits observing the same saved attempt.
-/// The physical ports share the selected Site and its authenticated channel.
-pub async fn NativeClientRelationFileWork::send_original_file_compute(
+/// Bind an already committed Transfer once. Status observation borrows this
+/// same delivery and never opens another Transfer or execution reservation.
+pub fn NativeClientRelationFileWork::prepare_original_file_compute_dispatch(
   self : Self,
-  publisher : NativeLocalPublisherBinding,
   execution : @local.InstalledCapturedSiteExecution,
   coordinator : @remote_site.CoordinatorDispatchJournal,
   task_attempt : Int32,
   dispatch_id : String,
-  site_current : (@remote_site.RemoteRetainedInputDestination) -> Bool,
   handoff : @host.ClientRetainedTaskHandoff,
+) -> Result[NativePlacedFileDispatch, NativeLocalFileTransferIssue] {
+  execution
+  .prepare_dispatch(self.run, coordinator, task_attempt, dispatch_id, handoff)
+  .map(dispatch => { dispatch, coordinator, observe_only: false, })
+  .map_err(issue => Placement(issue))
+}
+
+///|
+/// A prepared delivery keeps the original attempt across cooperative waits.
+/// Once this owner tries its durable claim, it can only observe the outcome.
+struct NativePlacedFileDispatch {
+  dispatch : @local.InstalledCapturedSiteDispatch
+  coordinator : @remote_site.CoordinatorDispatchJournal
+  mut observe_only : Bool
+}
+
+///|
+pub(all) enum NativePlacedFileProgress {
+  AwaitingFileEvidence
+  PlacedFileOutput(NativePlacedFileCompute)
+}
+
+///|
+/// Send the original dispatch only if its durable claim supplies its body.
+/// Later turns query the same admitted attempt through the authenticated Site.
+pub async fn NativeClientRelationFileWork::advance_original_file_compute(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  original : NativePlacedFileDispatch,
+  site_current : (@remote_site.RemoteRetainedInputDestination) -> Bool,
   send : async (String) -> @remote_site.RemoteDispatchResponse? noraise,
   observe : async (@remote_site.DispatchRequest) -> @remote_site.RemoteDispatchResponse? noraise,
-) -> Result[NativePlacedFileCompute?, NativeLocalFileTransferIssue] noraise {
+) -> Result[NativePlacedFileProgress, NativeLocalFileTransferIssue] noraise {
   match self.require_current(observe_fresh_run=true) {
     Ok(_) => ()
     Err(issue) => return Err(FileWork(issue))
@@ -134,33 +162,32 @@ pub async fn NativeClientRelationFileWork::send_original_file_compute(
   guard self.start is FirstValuesStart(start) else {
     return Err(ForeignAcquisition)
   }
-  let dispatched = match
-    execution.prepare_dispatch(
-      self.run,
-      coordinator,
-      task_attempt,
-      dispatch_id,
-      handoff,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Placement(issue))
+  let dispatched = original.dispatch
+  let coordinator = original.coordinator
+  if !dispatched.current(self.run) {
+    return Err(Placement(@local.TaskNotCurrent))
   }
   let placed = dispatched.delivery()
   let selected_current = destination => {
-    site_current(destination) && dispatched.current()
+    site_current(destination) && dispatched.current(self.run)
   }
   let request = @remote_site.coordinator_dispatch_admission_request(
     placed.admission,
   )
   let operation = self.access.base.operation
-  let body = match
-    operation.with_original_file_delivery_read(() => {
-      publisher.claim_original_placed_compute(
-        start, coordinator, placed, selected_current,
-      )
-    }) {
-    Ok(body) => body
-    Err(issue) => return Err(issue)
+  let body = if original.observe_only {
+    None
+  } else {
+    original.observe_only = true
+    match
+      operation.with_original_file_delivery_read(() => {
+        publisher.claim_original_placed_compute(
+          start, coordinator, placed, selected_current,
+        )
+      }) {
+      Ok(body) => body
+      Err(issue) => return Err(issue)
+    }
   }
   let response = match
     await_original_placed_file_compute(
@@ -172,7 +199,7 @@ pub async fn NativeClientRelationFileWork::send_original_file_compute(
       observe,
     ) {
     Ok(Some(response)) => response
-    Ok(None) => return Ok(None)
+    Ok(None) => return Err(DispatchUnconfirmed)
     Err(issue) => return Err(issue)
   }
   if !selected_current(placed.destination) {
@@ -187,14 +214,63 @@ pub async fn NativeClientRelationFileWork::send_original_file_compute(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard @remote_site.remote_dispatch_response_evidence(response)
-    is Some(evidence) &&
-    @remote_site.remote_dispatch_response_subject(response) is Some(subject) &&
-    @remote_site.remote_dispatch_response_measurement(response)
-    is Some(measurement) else {
-    return Ok(None)
+  match confirmed_placed_file_output(record, request, response) {
+    Ok(Some(output)) => Ok(PlacedFileOutput({ dispatched, record, output, }))
+    Ok(None) => Ok(AwaitingFileEvidence)
+    Err(issue) => Err(issue)
   }
-  Ok(Some({ dispatched, record, output: { evidence, subject, measurement, }, }))
+}
+
+///|
+fn confirmed_placed_file_output(
+  record : @remote_site.CoordinatorDispatchIntentRecord,
+  request : @remote_site.DispatchRequest,
+  response : @remote_site.RemoteDispatchResponse,
+) -> Result[
+  @remote_completion.RemoteManagedOutputProof?,
+  NativeLocalFileTransferIssue,
+] {
+  let (definition, task) = @remote_site.dispatch_request_task_scope(request)
+  guard @remote_site.coordinator_execution_observation(
+      record,
+      @remote_site.dispatch_request_journal_key(request)[0],
+      definition,
+      task,
+    )
+    is Ok(observation) else {
+    return Err(DispatchUnconfirmed)
+  }
+  guard observation.cleanup is Some(@remote_site.CleanupActive) &&
+    !observation.evidence_rejected else {
+    return Err(DispatchUnavailable(observation))
+  }
+  match observation.execution {
+    Some(
+      @remote_site.Accepted
+      | @remote_site.Provisioning
+      | @remote_site.Running,
+    ) => Ok(None)
+    Some(@remote_site.NativeSettled) =>
+      match
+        (
+          @remote_site.remote_dispatch_response_evidence(response),
+          @remote_site.remote_dispatch_response_subject(response),
+          @remote_site.remote_dispatch_response_measurement(response),
+        ) {
+        (Some(evidence), Some(subject), Some(measurement)) =>
+          if @remote_site.coordinator_managed_output_matches(
+              record, request, evidence, subject, measurement,
+            ) {
+            Ok(Some({ evidence, subject, measurement, }))
+          } else {
+            Err(DispatchUnconfirmed)
+          }
+        _ => Ok(None)
+      }
+    Some(@remote_site.ExecutionFailed | @remote_site.ExecutionCancelled) =>
+      Err(DispatchUnavailable(observation))
+    Some(@remote_site.ExecutionUnknown) | None => Err(DispatchUnconfirmed)
+  }
 }
 
 ///|

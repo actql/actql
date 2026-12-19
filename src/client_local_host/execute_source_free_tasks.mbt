@@ -905,16 +905,24 @@ fn prepare_local_tasks_guarded(
         Err(issue) => return Err(reject(issue))
         Ok(None) => ()
         Ok(Some(physical)) => {
-          let owner : PlacedValuesTaskOwner = { physical, result: None, }
+          let owner : PlacedValuesTaskOwner = {
+            physical,
+            result: None,
+            yield_before_observation: false,
+          }
           table[index] = owner
           if !current() || @strategy.next_captured_task(run) != Some(index) {
             return Err(reject(Fenced))
           }
           return Ok(
             Some(
-              local_cooperative_task(run, index, current, reject, () => {
-                ComputeWaitIo(() => owner.receive(run, index))
-              }),
+              local_cooperative_task_with_progress(
+                run,
+                index,
+                current,
+                reject,
+                () => owner.advance(run, index),
+              ),
             ),
           )
         }

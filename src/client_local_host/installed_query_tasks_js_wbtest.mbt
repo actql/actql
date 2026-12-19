@@ -1348,6 +1348,15 @@ async test "a refused placed Compute retains cleanup and never starts Local" {
 }
 
 ///|
+async test "stopping a placed Compute at its yield does not query or start Local" {
+  check_pending_query_sources(
+    refuse_right=false,
+    placed=Some(false),
+    stop_at_placed_yield=true,
+  )
+}
+
+///|
 // The fixture's physical capability produces a real managed output on the
 // supplied graph. Only the task selected by the common driver can reach it.
 fn placed_join_fixture(
@@ -1355,6 +1364,7 @@ fn placed_join_fixture(
   index : Int32,
   refuse : Bool,
   starts : Ref[Int32],
+  observations : Ref[Int32],
   returns : Ref[Int32],
 ) -> InstalledPlacedValuesTask {
   let run = @host_driver.dispatch_driver_run(
@@ -1364,10 +1374,14 @@ fn placed_join_fixture(
   let retained = Ref(true)
   let turn = async fn() noraise {
     @async.pause()
-    starts.val += 1
-    if refuse {
-      return Err(Fenced)
+    if starts.val == 0 {
+      starts.val += 1
+      if refuse {
+        return Err(Fenced)
+      }
+      return Ok(AwaitingPlacedEvidence)
     }
+    observations.val += 1
     let installed = @builtin.configured_local_module(
       @builtin.configured_host_modules(setup),
     ).unwrap()
@@ -1419,10 +1433,10 @@ fn placed_join_fixture(
     if !((result.read_row)(-1) is Err(MissingOutput)) {
       return Err(UnsupportedGraph)
     }
-    Ok(result)
+    Ok(PlacedValuesCompleted(result))
   }
   {
-    execute: turn,
+    advance: turn,
     close: () => {
       retained.val = false
       if operations.val is Some(original) {
@@ -1443,6 +1457,7 @@ fn placed_join_fixture(
 async fn check_pending_query_sources(
   refuse_right~ : Bool,
   placed~ : Bool? = None,
+  stop_at_placed_yield~ : Bool = false,
 ) -> Unit {
   let value = installed_query_tasks_fixture(pending=true)
   let run = @host_driver.dispatch_driver_run(
@@ -1451,6 +1466,7 @@ async fn check_pending_query_sources(
   let calls : Array[(Int32, Int32, Int32, Int32)] = []
   let selected : Array[Int32] = []
   let starts = Ref(0)
+  let observations = Ref(0)
   let returns = Ref(0)
   let select_placed = placed.map(refuse => {
     index => {
@@ -1458,7 +1474,16 @@ async fn check_pending_query_sources(
         Err(UnsupportedGraph)
       } else {
         Ok(
-          Some(placed_join_fixture(value.setup, index, refuse, starts, returns)),
+          Some(
+            placed_join_fixture(
+              value.setup,
+              index,
+              refuse,
+              starts,
+              observations,
+              returns,
+            ),
+          ),
         )
       }
     }
@@ -1521,7 +1546,7 @@ async fn check_pending_query_sources(
     1,
     authorize,
     () => 0.0,
-    () => true,
+    () => !stop_at_placed_yield || starts.val == 0,
   )
   assert_eq(calls, [(0, 0, 0, 0), (1, 1, 1, 0)])
   guard installed_pending_source_capture_original(value.owner, 0) is Some(left) else {
@@ -1551,6 +1576,16 @@ async fn check_pending_query_sources(
     assert_true(local_values_execution_failure_issue(failure) is Fenced)
     assert_eq(selected, [0, 1])
     assert_true(retry_local_values_execution_failure_cleanup(failure))
+  } else if stop_at_placed_yield {
+    guard driven is Err((failure, None)) else {
+      fail("the original task must stop before the next observation")
+    }
+    assert_true(local_values_execution_failure_issue(failure) is Fenced)
+    assert_eq(selected, [0, 1, 2])
+    assert_eq(starts.val, 1)
+    assert_eq(observations.val, 0)
+    assert_eq(returns.val, 1)
+    assert_false(@strategy.captured_task_completed(run, 2))
   } else if placed == Some(true) {
     guard driven is Err((failure, None)) else {
       fail("a selected failure must not start the default compute")
@@ -1559,6 +1594,7 @@ async fn check_pending_query_sources(
     assert_true(local_values_execution_failure_cleanup_pending(failure))
     assert_false(@strategy.captured_task_completed(run, 2))
     assert_eq(starts.val, 1)
+    assert_eq(observations.val, 0)
     assert_true(retry_local_values_execution_failure_cleanup(failure))
     assert_eq(returns.val, 2)
   } else {
@@ -1589,6 +1625,7 @@ async fn check_pending_query_sources(
     assert_true(execution.close())
     if placed == Some(false) {
       assert_eq(starts.val, 1)
+      assert_eq(observations.val, 1)
       assert_eq(returns.val, 1)
     }
   }

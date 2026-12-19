@@ -1048,11 +1048,13 @@ pub(all) enum NativeClientPreparationIssue {
 }
 
 type NativeClientRelationFileWork
+pub async fn NativeClientRelationFileWork::advance_original_file_compute(Self, NativeLocalPublisherBinding, NativePlacedFileDispatch, (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool, async (String) -> @remote_site_protocol.RemoteDispatchResponse? noraise, async (@remote_site_protocol.DispatchRequest) -> @remote_site_protocol.RemoteDispatchResponse? noraise) -> Result[NativePlacedFileProgress, NativeLocalFileTransferIssue] noraise
 pub fn NativeClientRelationFileWork::bind_model_publication(Self, NativeClientMockModelWork) -> Result[Unit, NativeClientSourcePublicationIssue]
 pub fn NativeClientRelationFileWork::close(Self) -> Bool
 pub fn NativeClientRelationFileWork::install_publication_service(Self, @publication_store.Store, String, (@actql/actql/platform_native/run_publication.NativeRunPublicationAuthorization) -> Bool, Int32, Int32, Int32, request_authorize? : ((@actql/actql/run_publication.PublicationRequestContext, @actql/actql/platform_native/run_publication.NativeRunPublicationAuthorization) -> Bool)?, terminal? : NativeAtomicValuesTerminal?) -> Result[@actql/actql/platform_native/run_publication.NativeRunPublicationService, NativeClientSourcePublicationIssue]
 pub fn NativeClientRelationFileWork::plan_original_file_compute_placement(Self, @run_publication_host.ClientCapturedTaskRunMaterials, Int32, ArrayView[@run_publication_host.ClientRemoteTaskPlacementOffer], (String, Int32, String) -> Bool, (@remote_site_protocol.RemoteRetainedInputDestination) -> @connector_sdk.CapabilityRegistration?) -> Result[@client_local_host.InstalledCapturedSitePlacement, NativeLocalFileTransferIssue]
 pub fn NativeClientRelationFileWork::prepare_local_publication(Self, @actql/actql/platform_native/run_publication.NativeRunPublicationService, Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext], @run_publication_host.ClientLocalNormalization, @actql/actql/run_publication.RunEvidenceValue, @actql/actql/platform_native/run_publication.NativeRunPublicationIntent, @actql/actql/platform_native/run_publication.NativeRunPublicationOccurrence, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32, model_leader? : NativeClientMockModelWork?) -> Result[@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, NativeClientSourcePublicationIssue]
+pub fn NativeClientRelationFileWork::prepare_original_file_compute_dispatch(Self, @client_local_host.InstalledCapturedSiteExecution, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, @run_publication_host.ClientRetainedTaskHandoff) -> Result[NativePlacedFileDispatch, NativeLocalFileTransferIssue]
 pub fn NativeClientRelationFileWork::prepare_original_file_transfer_export(Self, @client_local_host.InstalledCapturedSitePlacement, Int32, @run_publication_host.PublicationOutputExportLimits) -> Result[(Int32, @run_publication_host.PublicationOutputExport), NativeLocalFileTransferIssue]
 pub fn NativeClientRelationFileWork::prepare_original_local_file_publication(Self, NativeLocalPublisherBinding, @run_publication_host.ClientLocalNormalization, NativeLocalValuesRunDefinition, Array[String], Int64, @actql/actql/run_publication.RunEvidenceValue, @actql/actql/platform_native/run_publication.NativeRunPublicationIntent, @actql/actql/platform_native/run_publication.NativeRunPublicationOccurrence, @run_publication_host.PublicationOutputExportLimits, (NativeLocalValuesPublicationStage) -> Unit, model? : NativeClientMockModelWork?, terminal? : NativeAtomicValuesTerminal?) -> Result[@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, NativeLocalValuesExecutionPublicationIssue]
 pub fn NativeClientRelationFileWork::prepare_result_exports(Self, @run_publication_host.PublicationOutputExportLimits) -> Result[Array[@run_publication_host.PublicationOutputExport], NativeClientSourceWorkIssue]
@@ -1061,7 +1063,6 @@ pub fn NativeClientRelationFileWork::publication_invocation(Self, Int32, Int32, 
 pub fn NativeClientRelationFileWork::publication_invocation_failure(Self) -> NativeClientSourceWorkIssue?
 pub fn NativeClientRelationFileWork::publication_limits(Self, Int32) -> (@execution_relation.RetainedRowDecodeLimits, @run_publication_host.PublicationOutputExportLimits)?
 pub fn NativeClientRelationFileWork::retire_model_publication(Self) -> Bool
-pub async fn NativeClientRelationFileWork::send_original_file_compute(Self, NativeLocalPublisherBinding, @client_local_host.InstalledCapturedSiteExecution, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool, @run_publication_host.ClientRetainedTaskHandoff, async (String) -> @remote_site_protocol.RemoteDispatchResponse? noraise, async (@remote_site_protocol.DispatchRequest) -> @remote_site_protocol.RemoteDispatchResponse? noraise) -> Result[NativePlacedFileCompute?, NativeLocalFileTransferIssue] noraise
 pub fn NativeClientRelationFileWork::source_capture_usage(Self) -> @physical_resources.LedgerUsage
 pub fn NativeClientRelationFileWork::start_original_file_compute(Self, @client_local_host.InstalledCapturedSitePlacement, @connector_sdk.PreparedManagedExecution[Int32, Unit, @physical_strategy_host.RunIssue]) -> Result[@client_local_host.InstalledCapturedSiteExecution, NativeLocalFileTransferIssue]
 pub fn NativeClientRelationFileWork::usage(Self) -> @physical_resources.LedgerUsage
@@ -1950,6 +1951,8 @@ pub(all) enum NativeLocalFileTransferIssue {
   Placement(@client_local_host.InstalledCapturedSiteDispatchIssue)
   Physical(@physical_resources.LedgerIssue)
   Delivery(NativeLocalPublisherBindingIssue)
+  DispatchUnconfirmed
+  DispatchUnavailable(@remote_site_protocol.CoordinatorExecutionObservation)
 }
 
 pub(all) struct NativeLocalFileWorkInputs[Failure] {
@@ -3541,6 +3544,13 @@ pub fn NativeOriginalValuesPublicationPreparationIssue::save_was_cancelled(Self)
 
 type NativePlacedFileCompute
 pub fn[P] NativePlacedFileCompute::complete(Self, @remote_site_completion.RemoteManagedCompletionPort[P, Int32], P, (Int32, Int32) -> Result[String, @client_local_host.LocalValuesExecutionIssue], managed_inputs? : Array[@execution_relation.ManagedProducerRead[Int32]]) -> Result[@client_local_host.InstalledPlacedValuesResult, @remote_site_completion.RemoteManagedTaskCompletionIssue]
+
+type NativePlacedFileDispatch
+
+pub(all) enum NativePlacedFileProgress {
+  AwaitingFileEvidence
+  PlacedFileOutput(NativePlacedFileCompute)
+}
 
 pub struct NativePreparedModelResume {
   // private fields

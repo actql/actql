@@ -191,8 +191,11 @@ pub fn InstalledCapturedSiteDispatch::delivery(
 }
 
 ///|
-pub fn InstalledCapturedSiteDispatch::current(self : Self) -> Bool {
-  self.original.current()
+pub fn InstalledCapturedSiteDispatch::current(
+  self : Self,
+  run : @strategy.CapturedDAG,
+) -> Bool {
+  physical_equal(self.original.placement.run, run) && self.original.current()
 }
 
 ///|

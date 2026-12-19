@@ -31,11 +31,18 @@ fn placed_values_result(
 }
 
 ///|
-/// The installed physical owner supplies the wait and its original cleanup.
-/// Once selected, a failure returns through this owner without a Local start.
+/// An active exact observation waits without completing the checked task.
+pub(all) enum InstalledPlacedValuesProgress {
+  AwaitingPlacedEvidence
+  PlacedValuesCompleted(InstalledPlacedValuesResult)
+}
+
+///|
+/// Advance the original physical owner. After a confirmed active observation,
+/// subsequent calls observe that same attempt. Failure uses its own cleanup.
 pub(all) struct InstalledPlacedValuesTask {
-  execute : async () -> Result[
-    InstalledPlacedValuesResult,
+  advance : async () -> Result[
+    InstalledPlacedValuesProgress,
     LocalValuesExecutionIssue,
   ] noraise
   close : () -> Unit
@@ -52,6 +59,7 @@ pub type InstalledPlacedValuesSelection = (Int32) -> Result[
 priv struct PlacedValuesTaskOwner {
   physical : InstalledPlacedValuesTask
   mut result : ValuesResultRead?
+  mut yield_before_observation : Bool
 }
 
 ///|
@@ -60,8 +68,12 @@ async fn PlacedValuesTaskOwner::receive(
   run : @strategy.CapturedDAG,
   task : Int32,
 ) -> Result[Unit, LocalValuesExecutionIssue] noraise {
-  let output = match (self.physical.execute)() {
-    Ok(value) => value
+  let output = match (self.physical.advance)() {
+    Ok(PlacedValuesCompleted(value)) => value
+    Ok(AwaitingPlacedEvidence) => {
+      self.yield_before_observation = true
+      return Ok(())
+    }
     Err(issue) => return Err(issue)
   }
   let completed = output.completed
@@ -77,6 +89,22 @@ async fn PlacedValuesTaskOwner::receive(
     original_output: () => None,
   })
   Ok(())
+}
+
+///|
+fn PlacedValuesTaskOwner::advance(
+  self : Self,
+  run : @strategy.CapturedDAG,
+  task : Int32,
+) -> LocalValuesComputeTurn {
+  if self.result is Some(_) {
+    ComputeFinished
+  } else if self.yield_before_observation {
+    self.yield_before_observation = false
+    ComputeNextTurn
+  } else {
+    ComputeWaitIo(() => self.receive(run, task))
+  }
 }
 
 ///|

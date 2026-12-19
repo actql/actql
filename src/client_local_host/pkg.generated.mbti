@@ -3101,7 +3101,7 @@ type ClosedValuesLexicalFacts
 type InstalledCapturedSiteDispatch
 pub fn InstalledCapturedSiteDispatch::begin_physical_use(Self) -> Result[Unit, @physical_resources.LedgerIssue]
 pub fn[P] InstalledCapturedSiteDispatch::complete(Self, @remote_site_completion.RemoteManagedCompletionPort[P, Int32], @remote_site_completion.RemoteManagedCompletionProof[P], (Int32, Int32) -> Result[String, LocalValuesExecutionIssue], managed_inputs? : Array[@execution_relation.ManagedProducerRead[Int32]]) -> Result[InstalledPlacedValuesResult, @remote_site_completion.RemoteManagedTaskCompletionIssue]
-pub fn InstalledCapturedSiteDispatch::current(Self) -> Bool
+pub fn InstalledCapturedSiteDispatch::current(Self, @physical_strategy_host.CapturedDAG) -> Bool
 pub fn InstalledCapturedSiteDispatch::delivery(Self) -> @run_publication_host.ClientCapturedSiteDispatch
 
 pub(all) enum InstalledCapturedSiteDispatchIssue {
@@ -3155,10 +3155,15 @@ type InstalledEffectResultProposal
 pub fn InstalledEffectResultProposal::field_at(Self, Int32) -> (String, @value_admission.CheckedValue)?
 pub fn InstalledEffectResultProposal::selector(Self) -> @value_admission.CheckedValue
 
+pub(all) enum InstalledPlacedValuesProgress {
+  AwaitingPlacedEvidence
+  PlacedValuesCompleted(InstalledPlacedValuesResult)
+}
+
 type InstalledPlacedValuesResult
 
 pub(all) struct InstalledPlacedValuesTask {
-  execute : async () -> Result[InstalledPlacedValuesResult, LocalValuesExecutionIssue] noraise
+  advance : async () -> Result[InstalledPlacedValuesProgress, LocalValuesExecutionIssue] noraise
   close : () -> Unit
   reclaim : () -> Bool
 }
