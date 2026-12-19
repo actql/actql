@@ -478,37 +478,41 @@ test "placed Query compute reserves its selected task's original Transfer budget
   let graph = @strategy.captured_dag_graph(run)
   let slot = @strategy.next_captured_task(run).unwrap()
   let cid = "sha256:" + "a".repeat(64)
-  let site = @test_site.create_site(
-    "placed-site", 4, cid, 2, 2, 1048576L, 1048576L,
-  ).unwrap()
-  let offer : @publication_host.ClientRemoteTaskPlacementOffer = {
-    key: "placed-site",
-    site: {
-      site_key: "placed-site",
-      site_generation: 4,
-      runtime_bundle_cid: cid,
-      connector_registration: "local",
-      connector_revision: "local/1",
-      strategy_revision: "strategy/1",
-      obligations_cid: cid,
-      budget_cid: cid,
-      evidence_issuer_capability_cid: cid,
-      grant_cid: cid,
-    },
-    capability: @remote_site.register_remote_execution_capability(
-      site, cid, "local", "local/1", "strategy/1", cid,
-    ).unwrap(),
-    issuer: @remote_site.register_remote_evidence_issuer(
-      site,
-      cid,
-      "local",
-      "local/1",
-      "strategy/1",
-      @remote_site.remote_managed_output_evidence_kind(),
-      cid,
-    ).unwrap(),
-    estimate: @strategy.SiteCandidateAccepted(1L),
+  let offer = fn(
+    key : String,
+    milliseconds : Int64,
+  ) -> @publication_host.ClientRemoteTaskPlacementOffer {
+    let site = @test_site.create_site(key, 4, cid, 2, 2, 1048576L, 1048576L).unwrap()
+    {
+      key,
+      site: {
+        site_key: key,
+        site_generation: 4,
+        runtime_bundle_cid: cid,
+        connector_registration: "local",
+        connector_revision: "local/1",
+        strategy_revision: "strategy/1",
+        obligations_cid: cid,
+        budget_cid: cid,
+        evidence_issuer_capability_cid: cid,
+        grant_cid: cid,
+      },
+      capability: @remote_site.register_remote_execution_capability(
+        site, cid, "local", "local/1", "strategy/1", cid,
+      ).unwrap(),
+      issuer: @remote_site.register_remote_evidence_issuer(
+        site,
+        cid,
+        "local",
+        "local/1",
+        "strategy/1",
+        @remote_site.remote_managed_output_evidence_kind(),
+        cid,
+      ).unwrap(),
+      estimate: @strategy.SiteCandidateAccepted(milliseconds),
+    }
   }
+  let offers = [offer("unbound-site", 1L), offer("placed-site", 2L)]
   let registry = () => {
     @connector.prepare_capability_registry(
       [
@@ -531,19 +535,21 @@ test "placed Query compute reserves its selected task's original Transfer budget
       value.owner,
       materials,
       slot,
-      [offer],
+      offers[:],
       (_, _, _) => true,
       _ => None,
     )
-    is Err(ForeignRegistration),
+    is Err(Placement(NoEligibleRemoteSite)),
   )
+  let visited : Array[String] = []
   let selected = plan_installed_captured_site_placement(
     value.owner,
     materials,
     slot,
-    [offer],
+    offers[:],
     (_, _, _) => true,
     destination => {
+      visited.push(destination.site_key)
       if destination.site_key == "placed-site" &&
         destination.site_generation == 4 &&
         destination.runtime_bundle_cid == cid {
@@ -553,6 +559,8 @@ test "placed Query compute reserves its selected task's original Transfer budget
       }
     },
   ).unwrap()
+  assert_eq(visited, ["unbound-site", "placed-site"])
+  assert_eq(selected.destination().site_key, "placed-site")
   let owner = @strategy.graph_task_owner(graph, slot).unwrap()
   let read = @strategy.captured_task_input(run, slot, 100, 10000).unwrap()
   let binding = @execution.ordinary_relation_input_binding(read)

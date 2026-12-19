@@ -321,11 +321,12 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     observed_offers.push(key)
     key == "site-b" && site_current(key, generation.to_string(), bundles)
   }
-  let wrong_destination = plan_client_captured_site_placement(
+  let (wrong_destination, _) = plan_client_captured_site_placement(
     materials,
     1,
     offers[:],
     (_, _, _) => true,
+    _ => Some(()),
   ).unwrap()
   assert_true(
     prepare_placed_client_site_dispatch(
@@ -333,11 +334,12 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     )
     is Err(RetainedInput(ForeignConsumer)),
   )
-  let placement = plan_client_captured_site_placement(
+  let (placement, _) = plan_client_captured_site_placement(
     materials,
     1,
     offers[:],
     observe_adopted_site,
+    _ => Some(()),
   ).unwrap()
   let placed = placement.destination()
   assert_eq(

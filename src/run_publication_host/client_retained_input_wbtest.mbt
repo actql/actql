@@ -221,10 +221,16 @@ test "retained transfer selects the checked producer for each JOIN receiving por
   )
   let observations = Ref(0)
   assert_true(
-    plan_client_captured_site_placement(original, consumer, [site], (_, _, _) => {
-      observations.val += 1
-      true
-    })
+    plan_client_captured_site_placement(
+      original,
+      consumer,
+      [site],
+      (_, _, _) => {
+        observations.val += 1
+        true
+      },
+      _ => Some(()),
+    )
     is Err(RetainedInput(ForeignConsumer)),
   )
   assert_eq(observations.val, 0)

@@ -3377,7 +3377,7 @@ pub fn park_client_model_read_consumer_for_state_write(ClientModelReadScope, Cli
 
 pub fn parse_client_cancellation_receipt_kind(String) -> ClientRunCancellationAction?
 
-pub fn plan_client_captured_site_placement(ClientCapturedTaskRunMaterials, Int32, ArrayView[ClientRemoteTaskPlacementOffer], (String, Int32, String) -> Bool) -> Result[ClientCapturedSitePlacement, ClientCapturedSiteDispatchIssue]
+pub fn[T] plan_client_captured_site_placement(ClientCapturedTaskRunMaterials, Int32, ArrayView[ClientRemoteTaskPlacementOffer], (String, Int32, String) -> Bool, (ClientValuesSiteSelection) -> T?) -> Result[(ClientCapturedSitePlacement, T), ClientCapturedSiteDispatchIssue]
 
 pub fn[E] plan_client_content_evidence_key(ClientPublicationLogicalStoreBinding, ClientContentKeySource, publication_contract? : Bytes) -> ClientContentKeyStep[E]
 
@@ -4747,7 +4747,6 @@ pub(all) enum ClientCapturedSiteDispatchIssue {
 
 type ClientCapturedSitePlacement
 pub fn ClientCapturedSitePlacement::destination(Self) -> @remote_site_protocol.RemoteRetainedInputDestination
-pub fn ClientCapturedSitePlacement::registration_key(Self) -> String
 
 pub(all) enum ClientCapturedSourceLogicalIssue {
   ForeignPrepared

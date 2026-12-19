@@ -93,21 +93,31 @@ pub fn plan_installed_captured_site_placement(
     is Some(task) else {
     return Err(TaskNotCurrent)
   }
+  let borrow = (site : @publication_host.ClientValuesSiteSelection) => {
+    let destination : @remote_site.RemoteRetainedInputDestination = {
+      site_key: site.site_key,
+      site_generation: site.site_generation,
+      runtime_bundle_cid: site.runtime_bundle_cid,
+    }
+    guard registration_at(destination) is Some(registration) &&
+      @connector.capability_registration_selection_key(registration) ==
+      site.connector_registration &&
+      @connector.capability_description(registration).fixed_compute &&
+      @connector.capability_registration_available(registration) else {
+      return None
+    }
+    Some(registration)
+  }
   @publication_host.plan_client_captured_site_placement(
-    materials, task, offers, site_current,
+    materials, task, offers, site_current, borrow,
   )
   .map_err(issue => Placement(issue))
-  .bind(placement => {
-    guard registration_at(placement.destination()) is Some(registration) &&
-      @connector.capability_registration_selection_key(registration) ==
-      placement.registration_key() &&
-      @connector.capability_description(registration).fixed_compute else {
-      return Err(ForeignRegistration)
-    }
-    // The installed registration lookup may let the original Run stop.
+  .bind(choice => {
+    // An installed registration lookup can re-enter and stop the original Run.
     if @strategy.next_captured_task(run) != Some(selected_slot) {
       return Err(TaskNotCurrent)
     }
+    let (placement, registration) = choice
     Ok({ run, slot: selected_slot, placement, registration, })
   })
 }

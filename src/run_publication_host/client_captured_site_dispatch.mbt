@@ -45,11 +45,6 @@ pub fn ClientCapturedSitePlacement::destination(
 }
 
 ///|
-pub fn ClientCapturedSitePlacement::registration_key(self : Self) -> String {
-  self.selected.connector_registration
-}
-
-///|
 fn selected_site_destination(
   selected : ClientValuesSiteSelection,
 ) -> @remote.RemoteRetainedInputDestination {
@@ -61,12 +56,13 @@ fn selected_site_destination(
 }
 
 ///|
-pub fn plan_client_captured_site_placement(
+pub fn[T] plan_client_captured_site_placement(
   original : ClientCapturedTaskRunMaterials,
   task : Int32,
   offers : ArrayView[ClientRemoteTaskPlacementOffer],
   site_current : (String, Int32, String) -> Bool,
-) -> Result[ClientCapturedSitePlacement, ClientCapturedSiteDispatchIssue] {
+  borrow : (ClientValuesSiteSelection) -> T?,
+) -> Result[(ClientCapturedSitePlacement, T), ClientCapturedSiteDispatchIssue] {
   if offers.is_empty() {
     return Err(NoEligibleRemoteSite)
   }
@@ -92,11 +88,9 @@ pub fn plan_client_captured_site_placement(
     Ok(value) => value
     Err(issue) => return Err(RetainedInput(issue))
   }
-  choose_client_captured_site(offers, site_current).map(selected => {
-    original,
-    run,
-    edge,
-    selected,
+  choose_client_captured_site(offers, site_current, borrow).map(candidate => {
+    let (selected, original_registration) = candidate
+    ({ original, run, edge, selected, }, original_registration)
   })
 }
 
@@ -163,8 +157,9 @@ pub fn prepare_client_captured_site_dispatch(
   offers : ArrayView[ClientRemoteTaskPlacementOffer],
   site_current : (String, Int32, String) -> Bool,
 ) -> Result[ClientCapturedSiteDispatch, ClientCapturedSiteDispatchIssue] {
-  let selected = match choose_client_captured_site(offers, site_current) {
-    Ok(value) => value
+  let selected = match
+    choose_client_captured_site(offers, site_current, _ => Some(())) {
+    Ok((value, _)) => value
     Err(issue) => return Err(issue)
   }
   issue_client_captured_site_dispatch(
@@ -173,10 +168,11 @@ pub fn prepare_client_captured_site_dispatch(
 }
 
 ///|
-fn choose_client_captured_site(
+fn[T] choose_client_captured_site(
   offers : ArrayView[ClientRemoteTaskPlacementOffer],
   site_current : (String, Int32, String) -> Bool,
-) -> Result[ClientValuesSiteSelection, ClientCapturedSiteDispatchIssue] {
+  borrow : (ClientValuesSiteSelection) -> T?,
+) -> Result[(ClientValuesSiteSelection, T), ClientCapturedSiteDispatchIssue] {
   let estimates = []
   let keys = []
   let sites = []
@@ -210,9 +206,10 @@ fn choose_client_captured_site(
       ] else {
       return Err(ForeignSiteRegistration)
     }
+    guard borrow(site) is Some(original) else { continue }
     estimates.push(duration)
     keys.push(offer.key)
-    sites.push(site)
+    sites.push((site, original))
   }
   match @strategy.plan_placement_index(estimates[:], keys[:]) {
     -1 => Err(NoEligibleRemoteSite)
