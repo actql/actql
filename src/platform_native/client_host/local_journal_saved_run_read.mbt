@@ -544,3 +544,72 @@ pub fn NativeLocalJournalCapture::lookup_original_checkpoint_by_id_in_original_r
     }
   })
 }
+
+///|
+pub fn NativeLocalJournalCapture::select_configured_https_saved_run_in_original_read(
+  self : Self,
+  principal : String,
+  account : Bytes,
+  namespace_id : String,
+  scope : String,
+  definition_cid : String,
+) -> Result[
+  (NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, Int64),
+  NativeLocalAdoptionIssue,
+] {
+  let authority = match
+    self.admit_configured_https_run_read_in_original_read(principal, account) {
+    Ok(value) => value
+    Err(RunReadScope(issue)) => return Err(issue)
+    Err(RunReadUnavailable | RunReadDenied) =>
+      return Err(Journal(AuthorizationDenied))
+  }
+  self
+  .lookup_configured_https_run_in_original_read(
+    authority, namespace_id, scope, definition_cid,
+  )
+  .map(value => (authority, value.0, value.1))
+}
+
+///|
+pub fn NativeLocalJournalCapture::select_configured_https_result_run_in_original_read(
+  self : Self,
+  principal : String,
+  account : Bytes,
+  namespace_id : String,
+  scope : String,
+  definition_cid : String,
+  name : String,
+) -> Result[
+  (
+    NativeLocalRunPolicyBinding,
+    @local.ClientLocalRunInstallationData,
+    NativeClientOriginalRunSelection,
+    NativeLocalPolicyAuthority?,
+  ),
+  NativeLocalAdoptionIssue,
+] {
+  let authority = match
+    self.admit_configured_https_result_read_in_original_read(
+      principal, account, name,
+    ) {
+    Ok(value) => value
+    Err(RunReadScope(issue)) => return Err(issue)
+    Err(RunReadUnavailable | RunReadDenied) =>
+      return Err(Journal(AuthorizationDenied))
+  }
+  self
+  .lookup_configured_https_result_run_in_original_read(
+    authority, namespace_id, scope, definition_cid,
+  )
+  .bind(original => {
+    self
+    .bind_configured_https_read_policy_in_original_read(authority)
+    .bind(policy => {
+      guard policy.sdk_publication_store() is Some(installation) else {
+        return Err(CustodyLost)
+      }
+      Ok((policy, installation, original, Some(authority)))
+    })
+  })
+}

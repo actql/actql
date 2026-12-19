@@ -115,43 +115,18 @@ pub fn client_installed_configured_https_attach(
   }
   journal
   .with_original_read(_ => {
-    select_configured_https_saved_run(
-      journal, authenticated_principal, current_account_wire, run_ref,
-    ).map(value => installed_local_attach_reply(run_ref, value.2))
+    journal
+    .select_configured_https_saved_run_in_original_read(
+      authenticated_principal,
+      current_account_wire,
+      run_ref.namespace_id,
+      run_ref.scope,
+      run_ref.definition_cid,
+    )
+    .map(value => installed_local_attach_reply(run_ref, value.2))
   })
   .map_err(issue => Adoption(issue))
   .bind(value => value.map_err(issue => Adoption(issue)))
-}
-
-///|
-fn select_configured_https_saved_run(
-  journal : @installed_host.NativeLocalJournalCapture,
-  principal : String,
-  account : Bytes,
-  run_ref : InstalledLocalRunRef,
-) -> Result[
-  (
-    @installed_host.NativeLocalPolicyAuthority,
-    @installed_host.NativeClientOriginalRunSelection,
-    Int64,
-  ),
-  @installed_host.NativeLocalAdoptionIssue,
-] {
-  let authority = match
-    journal.admit_configured_https_run_read_in_original_read(principal, account) {
-    Ok(value) => value
-    Err(@installed_host.RunReadScope(issue)) => return Err(issue)
-    Err(@installed_host.RunReadUnavailable | @installed_host.RunReadDenied) =>
-      return Err(Journal(AuthorizationDenied))
-  }
-  journal
-  .lookup_configured_https_run_in_original_read(
-    authority,
-    run_ref.namespace_id,
-    run_ref.scope,
-    run_ref.definition_cid,
-  )
-  .map(value => (authority, value.0, value.1))
 }
 
 ///|
@@ -254,15 +229,22 @@ fn InstalledLocalRuntime::prepare_saved_read_in_original(
         (policy, installation, original, None)
       })
     Some((principal, account)) =>
-      installed_configured_https_result_run(
-        journal, principal, account, run_ref, name,
+      journal
+      .select_configured_https_result_run_in_original_read(
+        principal,
+        account,
+        run_ref.namespace_id,
+        run_ref.scope,
+        run_ref.definition_cid,
+        name,
       )
+      .map_err(issue => Adoption(issue))
   }
   selected.bind(selected => {
     let (policy, installation, original, https_authority) = selected
     let (principal, _) = policy.subjects()
     let download = if https_download {
-      Some(Int64::min(2147483646L, self.request_limits.transfer_bytes))
+      Some(self.request_limits.transfer_bytes)
     } else {
       None
     }
@@ -298,84 +280,22 @@ fn InstalledLocalRuntime::prepare_saved_read_in_original(
       .map_err(issue => SavedRead(Binding(issue)))
       .bind(binding => {
         binding
-        .disclosure_parameters()
+        .saved_result_delivery_request(principal, name, attempt, format)
         .map_err(issue => SavedRead(Binding(issue)))
-        .map(parameters => {
-          original,
-          binding,
-          store,
-          namespace_id: run_ref.namespace_id,
-          request: {
-            principal_id: principal,
-            purpose: parameters.purpose,
-            result_name: name,
-            attempt_id: attempt,
-            format,
-            chunk_bytes: match download {
-              Some(maximum) =>
-                Int32::min(
-                  maximum.to_int(),
-                  @publication.PUBLICATION_STORE_WINDOW_TARGET_BYTES,
-                )
-              None => 16384
-            },
-            max_output_bytes: None,
-            limits: if https_authority is Some(_) && !https_download {
-              { wire_bytes: 1000000, nodes: 100000, depth: 64, }
-            } else {
-              { wire_bytes: 65536, nodes: 8192, depth: 64, }
-            },
-          },
-          row_bytes: Int64::min(parameters.max_output_bytes, 2147483647L).to_int(),
+        .map(projected => {
+          let (request, row_bytes) = projected
+          {
+            original,
+            binding,
+            store,
+            namespace_id: run_ref.namespace_id,
+            request,
+            row_bytes,
+          }
         })
       })
     })
   })
-}
-
-///|
-fn installed_configured_https_result_run(
-  journal : @installed_host.NativeLocalJournalCapture,
-  principal : String,
-  account : Bytes,
-  reference : InstalledLocalRunRef,
-  name : String,
-) -> Result[
-  (
-    @installed_host.NativeLocalRunPolicyBinding,
-    @client.ClientLocalRunInstallationData,
-    @installed_host.NativeClientOriginalRunSelection,
-    @installed_host.NativeLocalPolicyAuthority?,
-  ),
-  InstalledLocalRuntimeIssue,
-] {
-  let authority = match
-    journal.admit_configured_https_result_read_in_original_read(
-      principal, account, name,
-    ) {
-    Ok(value) => value
-    Err(@installed_host.RunReadScope(issue)) => return Err(Adoption(issue))
-    Err(@installed_host.RunReadUnavailable | @installed_host.RunReadDenied) =>
-      return Err(Adoption(Journal(AuthorizationDenied)))
-  }
-  journal
-  .lookup_configured_https_result_run_in_original_read(
-    authority,
-    reference.namespace_id,
-    reference.scope,
-    reference.definition_cid,
-  )
-  .bind(original => {
-    journal
-    .bind_configured_https_read_policy_in_original_read(authority)
-    .bind(policy => {
-      guard policy.sdk_publication_store() is Some(installation) else {
-        return Err(CustodyLost)
-      }
-      Ok((policy, installation, original, Some(authority)))
-    })
-  })
-  .map_err(issue => Adoption(issue))
 }
 
 ///|

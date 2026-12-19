@@ -156,7 +156,14 @@ fn[T] InstalledPublicationStatusOwner::with_saved_run(
         guard account() is Some(wire) else {
           return Err(Adoption(Journal(AuthorizationDenied)))
         }
-        select_configured_https_saved_run(journal, principal, wire, reference)
+        journal
+        .select_configured_https_saved_run_in_original_read(
+          principal,
+          wire,
+          reference.namespace_id,
+          reference.scope,
+          reference.definition_cid,
+        )
         .map_err(issue => Adoption(issue))
         .bind(selected => {
           let (authority, run, _) = selected

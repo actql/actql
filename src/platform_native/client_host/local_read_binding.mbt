@@ -422,7 +422,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
           ..selection,
           purpose: "download",
           formats: ["csv", "json", "jsonl"],
-          max_bytes,
+          max_bytes: max_bytes.min(2147483646L),
           max_uses: 1,
         }
       _ => selection

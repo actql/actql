@@ -23,3 +23,47 @@ pub fn NativeLocalReadPolicyBinding::disclosure_parameters(
   }
   Ok(parameters)
 }
+
+///|
+/// Project the common result request from the selected read policy and its
+/// original transport authority. The transport supplies the requested format.
+pub fn NativeLocalReadPolicyBinding::saved_result_delivery_request(
+  self : Self,
+  principal : String,
+  result_name : String,
+  attempt_id : String,
+  format : String,
+) -> Result[
+  (@host.ClientSavedResultReadRequest, Int32),
+  NativeLocalReadBindingIssue,
+] {
+  self
+  .disclosure_parameters()
+  .map(parameters => {
+    let row_bytes = parameters.max_output_bytes.min(2147483647L).to_int()
+    let chunk_bytes = match self.account_purpose {
+      ConfiguredHttpsResultDelivery(_) =>
+        row_bytes.min(@publication.PUBLICATION_STORE_WINDOW_TARGET_BYTES)
+      _ => 16384
+    }
+    let limits : @publication.CommittedPublicationLimits = match
+      self.account_purpose {
+      ConfiguredHttpsResultDescription(_) =>
+        { wire_bytes: 1000000, nodes: 100000, depth: 64, }
+      _ => { wire_bytes: 65536, nodes: 8192, depth: 64, }
+    }
+    (
+      {
+        principal_id: principal,
+        purpose: parameters.purpose,
+        result_name,
+        attempt_id,
+        format,
+        chunk_bytes,
+        max_output_bytes: None,
+        limits,
+      },
+      row_bytes,
+    )
+  })
+}
