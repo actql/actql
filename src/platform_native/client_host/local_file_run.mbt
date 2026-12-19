@@ -145,48 +145,26 @@ pub fn[I] NativeLocalFileRun::prepare_request(
   contracts : @local.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
   query_contracts : (String, String)?,
+  declarations~ : NativeLocalDeclaredFileSources? = None,
   site~ : NativeLocalSiteSources? = None,
 ) -> Result[Unit, NativeLocalFilePreparationIssue] {
   if self.sources is Some(_) {
     return Err(InputOriginalUnavailable)
   }
-  prepare_native_local_file_request_module(
-    parent,
-    input,
-    prepared,
-    request,
-    self.declarations,
-    contracts,
-    assets,
-    query_contracts,
-    site~,
-  ).map(sources => self.sources = Some(sources))
-}
-
-///|
-pub fn[I] NativeLocalFileRun::prepare_request_with_declarations(
-  self : Self,
-  parent : @local.ClientRequestPreparation[I],
-  input : I,
-  prepared : @host.PreparedClientProgram,
-  request : @host.ClientRequestIdentity,
-  declarations : NativeLocalDeclaredFileSources,
-  contracts : @local.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
-  query_contracts : (String, String)?,
-) -> Result[Unit, NativeLocalFilePreparationIssue] {
-  if self.sources is Some(_) {
-    return Err(InputOriginalUnavailable)
+  let declarations = match declarations {
+    Some(_) => declarations
+    None => self.declarations
   }
   prepare_native_local_file_request_module(
     parent,
     input,
     prepared,
     request,
-    Some(declarations),
+    declarations,
     contracts,
     assets,
     query_contracts,
+    site~,
   ).map(sources => self.sources = Some(sources))
 }
 

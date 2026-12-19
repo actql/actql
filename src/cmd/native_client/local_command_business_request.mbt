@@ -394,15 +394,15 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
           stop("LocalBusinessOriginalUnavailable")
         }
         match
-          business.file.prepare_request_with_declarations(
+          business.file.prepare_request(
             parent,
             input,
             prepared,
             request,
-            sources,
             self.installed_contracts,
             self.assets,
             query_contracts,
+            declarations=Some(sources),
           ) {
           Ok(_) => ()
           Err(issue) =>
