@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import test from 'node:test';
 import {readmeQuickstart} from './readme-quickstart.mjs';
-import {parse, type AwaitExpression, type CallExpression, type Identifier, type ObjectExpression, type Property} from 'acorn';
+import {finiteValuesOperatorAccount} from './test-native-local-source-result.mjs';
+import {parse, type AwaitExpression, type CallExpression, type Identifier} from 'acorn';
 
 const markdown = await readFile(new URL('../docs/development.md', import.meta.url), 'utf8');
 test('README has one executable Program, Client, expected output and command set', () => {
@@ -31,21 +33,39 @@ test('README HTTPS operator selects only current principal reads and the origina
   const syntax = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
   const declarations = syntax.body.filter(node => node.type === 'VariableDeclaration')
     .flatMap(node => node.declarations);
-  const original = declarations.find(node => (node.id as Identifier).name === 'httpAuthorization');
-  assert(original);
-  const authorization = Function('userInfo', `return (${source.slice(original.init!.start, original.init!.end)});`)(
-    () => ({username: 'readme-operator'}));
-  assert.deepEqual(JSON.parse(authorization.accountConfiguration), {
-    version: 'actql-execution-account-config/0.1', account_id: 'readme-http',
-    entries: [{entry_id: 'read-original', outcome: 'allow',
-      principal: {any_of: ['readme-operator']}, connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: ['result/main', 'run']}, operation: {any_of: ['read']}, exclusions: []},
-    {entry_id: 'request-original', outcome: 'allow',
-      principal: {any_of: ['readme-operator']}, connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: ['source-free-values']}, operation: {any_of: ['write']}, exclusions: []}],
-  });
+  const directory = 'readme-http-state';
+  const account = finiteValuesOperatorAccount();
+  assert.equal(account.version, 'actql-execution-account-config/0.1');
+  assert.equal(account.account_id, 'operator');
+  assert.deepEqual(account.entries.map(entry => [entry.entry_id, entry.resource.any_of, entry.operation.any_of]), [
+    ['compute-write', ['source-free-values'], ['write']],
+    ['publish', ['run'], ['publish', 'submit']],
+    ['result-main-read', ['result/main'], ['read']],
+    ['run-read', ['run'], ['read']],
+  ]);
+  for (const entry of account.entries) {
+    assert.equal(entry.outcome, 'allow');
+    assert.deepEqual(entry.principal, {any_of: ['operator']});
+    assert.deepEqual(entry.connection, {any_of: ['cli']});
+    assert.deepEqual(entry.exclusions, []);
+  }
+  const bytes = Buffer.from(JSON.stringify(account));
+  const original = declarations.find(node => (node.id as Identifier).name === 'account')?.init;
+  assert(original?.type === 'AwaitExpression');
+  const read = original.argument;
+  const readAccount = Function('readFile', 'join', 'directory', `return (${source.slice(read.start, read.end)});`);
+  assert.equal(readAccount((path: string) => {
+    assert.equal(path, join(directory, 'source', 'account.json'));
+    return bytes;
+  }, join, directory), bytes);
   const host = (declarations.find(node => (node.id as Identifier).name === 'host')!.init as AwaitExpression).argument as CallExpression;
   assert.equal((host.callee as Identifier).name, 'openInstalledRemoteHttpHost');
-  const selected = (host.arguments[0] as ObjectExpression).properties.find(node => ((node as Property).key as Identifier).name === 'authorization') as Property;
-  assert.equal((selected.value as Identifier).name, 'httpAuthorization');
+  const options = host.arguments[0];
+  const selected = Function('directory', 'account', `return (${source.slice(options.start, options.end)});`)(directory, bytes);
+  assert.equal(selected.directory, directory);
+  assert.equal(selected.authorization.principal, 'operator');
+  assert.equal(selected.authorization.connection, 'cli');
+  assert.equal(selected.authorization.realization, 'source-free-values');
+  assert.equal(selected.authorization.currentAccount('operator'), bytes);
+  assert.equal(selected.authorization.currentAccount('other'), undefined);
 });
