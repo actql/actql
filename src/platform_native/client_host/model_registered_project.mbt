@@ -107,6 +107,46 @@ fn NativeLocalRegisteredModelProject::registered_task_file(
 }
 
 ///|
+/// Admit the full constructor peak in the caller's working window. Only the
+/// parsed Task and its checked contracts contribute to the retained quota.
+pub fn[E] read_funded_native_model_task_document(
+  wire : String,
+  format : String,
+  limits : @environment.ModelTaskLimits,
+  fund : (Int64, Int64) -> Result[Unit, E],
+  invalid : E,
+  capacity : E,
+) -> Result[@environment.PublicModelTaskDeclaration, E] {
+  guard @environment.public_model_task_document_construction_extent(
+      wire, format, limits,
+    ).bind(extent => {
+      @execution.preparation_representation_cost(
+        native_model_http_metadata_units(extent),
+      )
+    })
+    is Some(peak) else {
+    return Err(capacity)
+  }
+  fund(0L, peak).bind(_ => {
+    guard @environment.read_public_model_task_document(wire, format, limits)
+      is Ok(original) else {
+      return Err(invalid)
+    }
+    guard @environment.public_model_task_declaration_retained_extent(original).bind(extent => {
+          @execution.preparation_representation_cost(
+            native_model_http_metadata_units(extent),
+          )
+        },
+      )
+      is Some(retained) &&
+      retained <= peak else {
+      return Err(capacity)
+    }
+    fund(retained, retained).map(_ => original)
+  })
+}
+
+///|
 pub fn NativeLocalRegisteredModelProject::select_task_in_original_read(
   self : Self,
   capture : NativeLocalJournalCapture,
@@ -126,20 +166,24 @@ pub fn NativeLocalRegisteredModelProject::select_task_in_original_read(
   })
   .bind(wire => {
     let format = if path.has_suffix(".json") { "json" } else { "yaml" }
-    guard @environment.public_model_task_document_construction_extent(
-        wire, format, limits,
-      ).bind(units => {
-        @execution.preparation_representation_cost(
-          native_model_http_metadata_units(units),
-        )
-      })
-      is Some(amount) &&
-      capture.fund_saved_result_read_metadata(amount, amount) else {
-      return Err(ConfigurationLimit)
-    }
-    guard @environment.read_public_model_task_document(wire, format, limits)
-      is Ok(declaration) &&
-      @environment.public_model_task_declaration_identity(declaration).0 == name &&
+    read_funded_native_model_task_document(
+      wire,
+      format,
+      limits,
+      (retained, working) => {
+        if capture.fund_saved_result_read_metadata(retained, working) {
+          Ok(())
+        } else {
+          Err(ConfigurationLimit)
+        }
+      },
+      CustodyLost,
+      ConfigurationLimit,
+    )
+  })
+  .bind(declaration => {
+    guard @environment.public_model_task_declaration_identity(declaration).0 ==
+      name &&
       @host.select_client_project_model_task(
         registry,
         declaration,

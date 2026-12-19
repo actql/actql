@@ -454,6 +454,8 @@ pub fn[Providers, Issue] prepare_native_saved_model_work(@run_publication_host.C
 
 pub fn[Input] prepare_original_model_read_ownership(@client_local_host.ClientRequestPreparation[Input], Input, @client_local_host.ClientInstalledManagedModelPlan, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, Array[@run_publication_host.ClientInferPlanGraph], @physical_resources.QuantityAmounts) -> Result[NativeLocalModelReadOwnership, @client_local_host.ClientInstalledManagedRunIssue]
 
+pub fn[E] read_funded_native_model_task_document(String, String, @check_environment.ModelTaskLimits, (Int64, Int64) -> Result[Unit, E], E, E) -> Result[@check_environment.PublicModelTaskDeclaration, E]
+
 pub fn read_native_local_packaged_product_reply(NativeLocalPackagedRuntime) -> NativeLocalPackagedProductReply
 
 pub fn[Mark, Evidence, Cause] read_native_saved_result_attempt(@publication_store.Store, NativeSavedResultWriteAttempt, @run_publication_host.ClientSavedResultReadPlan[Mark], (@run_publication_host.ClientJournalReadReply[@run_publication_host.ClientSavedResultOriginal[Evidence], Mark]) -> Bool, (@publication_store.NativePublicationStoreIssue) -> Cause) -> Result[Bool, @run_publication_host.ClientSavedResultReadIssue[Cause]]

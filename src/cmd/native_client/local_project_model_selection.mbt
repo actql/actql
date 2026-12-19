@@ -39,33 +39,28 @@ fn local_project_read_selected_model_task(
     Err(original) => return Err(original)
   }
   let format = if path.has_suffix(".json") { "json" } else { "yaml" }
-  let construction = if fund_document {
-    let extent = @compiler_environment.public_model_task_document_construction_extent(
-      wire, format, limits,
-    ).unwrap_or_else(() => stop("LocalCommandPreparationLayoutUnavailable"))
-    let peak = local_project_model_extent_bytes(extent)
-    // This original Read covers the complete synchronous constructor,
-    // including its returned candidate, in its working window. The candidate
-    // stays private until its retained inventory is admitted below.
-    local_host_metadata_prepare(0L, peak)
-    Some(peak)
-  } else {
-    None
-  }
-  let task = @compiler_environment.read_public_model_task_document(
-    wire, format, limits,
-  ).unwrap_or_else(() => stop("InvalidProjectBindings"))
-  if construction is Some(peak) {
-    let extent = @compiler_environment.public_model_task_declaration_retained_extent(
-      task,
-    ).unwrap_or_else(() => stop("LocalCommandPreparationLayoutUnavailable"))
-    let retained = local_project_model_extent_bytes(extent)
-    if retained > peak {
-      stop("LocalCommandPreparationLayoutUnavailable")
+  let task = if fund_document {
+    match
+      @local_host.read_funded_native_model_task_document(
+        wire,
+        format,
+        limits,
+        (retained, working) => {
+          Ok(local_host_metadata_prepare(retained, working)) catch {
+            ClientStop(message) => Err(message)
+          }
+        },
+        "InvalidProjectBindings",
+        "LocalCommandPreparationLayoutUnavailable",
+      ) {
+      Ok(original) => original
+      Err(message) => stop(message)
     }
-    // Admit the actual retained candidate before exposing its original. The
-    // Read's working high-water remains with that same owner until close.
-    local_host_metadata_prepare(retained, retained)
+  } else {
+    @compiler_environment.read_public_model_task_document(wire, format, limits).unwrap_or_else(() => {
+        stop("InvalidProjectBindings")
+      },
+    )
   }
   if @compiler_environment.public_model_task_declaration_identity(task).0 !=
     name {
