@@ -2692,7 +2692,7 @@ jobs:
   client-packed-query-native:
     name: client-packed (query-native)
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' && needs.native-cli-installed.result == 'success' }}
-    needs: [select-targets, client-packages, native-cli-installed]
+    needs: [select-targets, client-packages, native-cli-installed, native-cli-linux-local]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -2725,12 +2725,23 @@ jobs:
           artifact-ids: ${{ needs.native-cli-installed.outputs.artifact-id }}
           path: ${{ runner.temp }}/native-cli-installed
           merge-multiple: true
+      - name: Stage the Native adopter for the Graph Host
+        id: graph-adopter
+        uses: ./.github/actions/stage-linux-local-runtime
+        with:
+          artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          artifact-run-id: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
+          artifact-run-attempt: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
+          artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
+          manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
+          test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
       - name: Test the complete packed Native Graph campaign
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' && steps.native-inputs.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' && steps.native-inputs.outcome == 'success' && steps.graph-adopter.outcome == 'success' }}
         id: packed-query-native
         env:
           ACTQL_TEST_QUERY_TIMEOUT_MS: '1800000'
           ACTQL_PACKED_NATIVE_GRAPH_RELEASE: ${{ runner.temp }}/native-cli-installed/release
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-public-query.mjs --ci-part=native
       - name: Retain packed Native query evidence
         if: always() && steps.packed-query-native.outputs.evidence-directory != ''

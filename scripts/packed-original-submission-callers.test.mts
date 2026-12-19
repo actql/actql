@@ -57,19 +57,18 @@ function nodes(value: unknown, predicate: (value: SyntaxNode) => boolean, found:
 }
 
 test('Native Graph Source Host forwards its exact selected profile policy once', async () => {
-  const beforeDispatch = () => {};
+  const observeDispatch = () => {};
   for (const capacity of [{max_analytic_frame_memberships: 37},
     {max_analytic_frame_memberships: 53, max_graph_construction_nodes: 71}]) {
     const reads: string[] = [], host = {};
+    let adopted = 0;
     const actual = await openNativeGraphSourceHost({
-      sourceOnly: false, installation: 'fixture-root', cases: [{results: {answer: {}}}], beforeDispatch,
+      sourceOnly: false, installation: 'fixture-root', cases: [{results: {answer: {}}}], observeDispatch,
     }, async options => {
       assert.equal(options.directory, 'fixture-root/sga-native-state');
-      assert.equal(options.sourceProfilePath, 'fixture-root/source-profile.json');
-      assert.deepEqual(options.hostCapacityPolicy, capacity);
-      assert.equal(options.beforeDispatch, beforeDispatch);
-      assert.equal(typeof options.authorization?.accountConfiguration, 'string');
-      assert.equal(await options.authenticate('Bearer fixture-token'), 'fixture-owner');
+      assert.equal(adopted, 1);
+      assert.equal(options.authorization.observe, observeDispatch);
+      assert.equal(await options.authenticate('Bearer fixture-token'), 'operator');
       assert.equal(await options.authenticate('Bearer foreign'), undefined);
       return host;
     }, {
@@ -79,7 +78,13 @@ test('Native Graph Source Host forwards its exact selected profile policy once',
         assert.equal(path, 'fixture-root/source-profile.json');
         return JSON.stringify({checkEnvironmentWire: JSON.stringify({host_policy_profile: {capacity}})});
       },
-      currentUser: () => ({username: 'fixture-owner'}),
+      async adopt(installation, directory, selected, names) {
+        assert.equal(installation, 'fixture-root');
+        assert.equal(directory, 'fixture-root/sga-native-state');
+        assert.deepEqual(selected, capacity);
+        assert.deepEqual(names, ['answer']);
+        adopted++;
+      },
     });
     assert.equal(actual, host);
     assert.deepEqual(reads, ['fixture-root/source-profile.json']);
@@ -88,16 +93,19 @@ test('Native Graph Source Host forwards its exact selected profile policy once',
 
 test('Native Graph source-only Host retains default policy without reading a profile', async () => {
   const host = {};
+  let adopted = false;
   const actual = await openNativeGraphSourceHost({
-    sourceOnly: true, installation: 'fixture-root', cases: [{results: {answer: {}}}], beforeDispatch() {},
+    sourceOnly: true, installation: 'fixture-root', cases: [{results: {answer: {}}}], observeDispatch() {},
   }, async options => {
     assert.equal(options.directory, 'fixture-root/sga-native-state');
-    assert.equal(Object.hasOwn(options, 'sourceProfilePath'), false);
-    assert.equal(Object.hasOwn(options, 'hostCapacityPolicy'), false);
+    assert.equal(adopted, true);
     return host;
   }, {
     readProfile: () => assert.fail('Source-only must not read a profile'),
-    currentUser: () => ({username: 'fixture-owner'}),
+    async adopt(_, __, capacity) {
+      assert.equal(capacity, undefined);
+      adopted = true;
+    },
   });
   assert.equal(actual, host);
 });
@@ -106,28 +114,40 @@ test('Native Graph Host policy scopes observation to its original principal site
   for (const sourceOnly of [false, true]) {
     const cases = [{results: {answer: {}, second: {}}}, {results: {answer: {}}}];
     const before = structuredClone(cases);
+    let adoptedAccount: Uint8Array | undefined;
     const selected = await openNativeGraphSourceHost({
-      sourceOnly, installation: 'fixture-root', cases, beforeDispatch() {},
+      sourceOnly, installation: 'fixture-root', cases, observeDispatch() {},
     }, async (options: NativeGraphHostOptions) => options, {
       readProfile: async () => JSON.stringify({
         checkEnvironmentWire: JSON.stringify({host_policy_profile: {capacity: {selected: 1}}}),
       }),
-      currentUser: () => ({username: 'fixture-owner'}),
+      async adopt(_, __, ___, names, account) {
+        assert.deepEqual(names, ['answer', 'second']);
+        adoptedAccount = account;
+      },
     });
-    const accountConfiguration = selected.authorization?.accountConfiguration;
-    assert.ok(typeof accountConfiguration === 'string');
-    const account = JSON.parse(accountConfiguration);
+    assert(adoptedAccount);
+    const {principal, connection, realization, currentAccount} = selected.authorization;
+    assert.equal(currentAccount(principal), adoptedAccount);
+    assert.equal(currentAccount('foreign-owner'), undefined);
+    assert.equal(realization, sourceOnly ? 'source-free-values' : 'duckdb-acquired');
+    const account = JSON.parse(new TextDecoder().decode(adoptedAccount));
     assert.deepEqual(account, {version: 'actql-execution-account-config/0.1',
-      account_id: 'native-graph-http', entries: [
-        {entry_id: 'read-original', outcome: 'allow', principal: {any_of: ['fixture-owner']},
-          connection: {any_of: ['actql-remote-host']}, resource: {any_of: ['result/answer', 'result/second', 'run']},
+      account_id: 'operator', entries: [
+        {entry_id: 'publish', outcome: 'allow', principal: {any_of: [principal]},
+          connection: {any_of: [connection]}, resource: {any_of: ['run']},
+          operation: {any_of: ['publish', 'submit']}, exclusions: []},
+        {entry_id: 'read-original', outcome: 'allow',
+          principal: {any_of: [principal]},
+          connection: {any_of: [connection]}, resource: {any_of: ['result/answer', 'result/second', 'run']},
           operation: {any_of: ['read']}, exclusions: []},
-        {entry_id: 'request-original', outcome: 'allow', principal: {any_of: ['fixture-owner']},
-          connection: {any_of: ['actql-remote-host']},
+        {entry_id: 'request-original', outcome: 'allow',
+          principal: {any_of: [principal]},
+          connection: {any_of: [connection]},
           resource: {any_of: [sourceOnly ? 'source-free-values' : 'duckdb-acquired']},
           operation: {any_of: ['write']}, exclusions: []},
       ]});
-    const read = account.entries[0], write = account.entries[1];
+    const [, read, write] = account.entries;
     assert.equal(read.principal.any_of.includes('foreign-owner'), false);
     assert.equal(read.connection.any_of.includes('foreign-site'), false);
     assert.equal(read.resource.any_of.includes('result/foreign'), false);

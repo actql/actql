@@ -341,7 +341,8 @@ if (environment.NODE_EXTRA_CA_CERTS) {
 }
 const runtimeEnvironment: NodeJS.ProcessEnv = {...environment,
   PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
-  NODE_EXTRA_CA_CERTS: runtimeCaPath};
+  NODE_EXTRA_CA_CERTS: runtimeCaPath,
+  ACTQL_TEST_QUERY_DUCKDB_ADOPTER: join(repository, 'scripts/fixtures/native-duckdb-query-adoption.mjs')};
 if (process.argv.includes('--distinct-join-order-only')) {
   runtimeEnvironment.ACTQL_TEST_DISTINCT_JOIN_ORDER_ONLY = '1';
 }

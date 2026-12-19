@@ -1286,53 +1286,65 @@ if (transport === undefined || transport === 'local') {
 // Extend the same public harness; no second lifecycle/fault matrix. Each
 // physical spelling has independently authored rows and its own explicit Host.
 async function exerciseExactPhysicalTargets() {
-  const baseProfile = JSON.parse(await readFile(sourceProfilePath, 'utf8'));
+  const setup = process.env.ACTQL_TEST_QUERY_DUCKDB_ADOPTER;
+  assert(setup, 'Packed DuckDB targets need their same-version Native adopter');
+  const authority = {principal: 'operator', connection: 'cli', realization: 'duckdb-acquired'};
+  const tls = {key: await readFile('remote.key'), cert: await readFile('remote.crt')};
+  async function adopt(directory: string, target: {schema: string; table: string}, reverseSourceFields = false) {
+    execFileSync(process.execPath, [setup!, JSON.stringify({
+      directory, database, schema: target.schema, table: target.table,
+      alias: 'records', capacity: hostCapacityPolicy, reverseSourceFields,
+    })], {timeout: 30000});
+    return readFile(`${directory}/source/account.json`);
+  }
+  const localOptions = (directory: string): EmbeddedLocalOptions => ({
+    mode: 'local', owner: 'local', durability: 'durable', installation: {directory},
+  });
   for (const {field, targets} of exactTargetPairs) {
-    const path = resolve(`exact-${field}-source.json`);
     const firstDirectory = resolve(`exact-${field}-local-0`);
-    const firstOptions: EmbeddedLocalOptions = {mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory: firstDirectory, sourceProfilePath: path, hostCapacityPolicy}};
-    // Configuration comparison belongs to the same live Host, before final close.
     let original;
     try {
       for (const [index, target] of targets.entries()) {
-        const profile = {...baseProfile, schema: target.schema, table: target.table};
-        await writeFile(path, JSON.stringify(profile));
         if (index === 1) {
+          const configuration = `${firstDirectory}/source/source-installation.json`;
+          const wire = await readFile(configuration, 'utf8');
+          const changed = JSON.parse(wire);
+          Object.assign(changed.native.source, {schema: target.schema, table: target.table});
           const before = observe(firstDirectory)();
-          await assert.rejects(connect(firstOptions),
-            {name: 'TypeError', message: 'InstalledHostConfigurationMismatch'});
-          assert.deepEqual(observe(firstDirectory)(), before,
-            'changing only the physical target must refuse without provider I/O');
+          await writeFile(configuration, JSON.stringify(changed));
+          try {
+            await assert.rejects(connect(localOptions(firstDirectory)), {code: 'LocalHostOpeningUnavailable'});
+            assert.deepEqual(observe(firstDirectory)(), before,
+              'changing only the physical target must refuse without provider I/O');
+          } finally {
+            await writeFile(configuration, wire);
+          }
         }
         const directory = resolve(`exact-${field}-local-${index}`);
-        const options = {...firstOptions, installation: {directory, sourceProfilePath: path, hostCapacityPolicy}};
+        const options = localOptions(directory);
         const fixture: PublicQuerySuccess<QueryRows> = {name: `exact-${field}-${index}`, format: 'sql',
           text: 'SELECT id, amount FROM records ORDER BY id',
           expected: target.rows, columns: [
             {name: 'id', contract: {type: 'number', nullable: false}},
             {name: 'amount', contract: {type: 'number', nullable: true}},
           ]};
-        adoptLocalQueryDirectory(directory);
+        await adopt(directory, target);
         await exercisePublicQueryInput(connect, options, {
           requestPrefix: 'exact-local', observe: observe(directory),
           successes: [fixture], refusals: []});
         const before = observe(directory)();
-        await writeFile(path, JSON.stringify(Object.fromEntries(
-          Object.entries(profile).reverse()), null, 2) + '\n');
-        const unchanged = await connect(options);
+        const unchanged = await connect({installation: options.installation,
+          durability: 'durable', owner: 'local', mode: 'local'});
         if (index === 0) original = unchanged;
         else await unchanged.close();
         assert.deepEqual(observe(directory)(), before,
-          'unchanged target with reordered JSON must reuse without provider I/O');
+          'same adopted target and reordered connection fields must reopen without provider I/O');
         const remoteDirectory = resolve(`exact-${field}-remote-${index}`);
+        const account = await adopt(remoteDirectory, target, true);
         const remoteHost = await openInstalledRemoteHttpHost({directory: remoteDirectory,
-          sourceProfilePath: path, hostCapacityPolicy,
-          authorization: createPublicQueryHttpAuthorization({successes: [fixture]}),
-          authenticate: header => header === 'Bearer fixture-token'
-            ? userInfo().username : undefined});
-        const remoteServer = createServer({key: await readFile('remote.key'),
-          cert: await readFile('remote.crt')}, remoteHost.handler);
+          authorization: {...authority, currentAccount: principal => principal === authority.principal ? account : undefined},
+          authenticate: header => header === 'Bearer fixture-token' ? authority.principal : undefined});
+        const remoteServer = createServer(tls, remoteHost.handler);
         try {
           await new Promise<void>(resolve => remoteServer.listen(0, '127.0.0.1', resolve));
           await exercisePublicQueryInput(connect, {mode: 'remote',

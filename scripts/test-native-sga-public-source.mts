@@ -11,7 +11,7 @@ import {observeSourceRequestJournal} from '../adapters/host-node/fixtures/source
 import {pathToFileURL} from 'node:url';
 import type {AddressInfo} from 'node:net';
 import type {Client} from '@actql/node';
-import type {openInstalledRemoteHttpHost as OpenInstalledRemote} from '../adapters/host-node/embedded-local.mjs';
+import type {openInstalledRemoteHttpHost as OpenInstalledRemote} from '@actql/local-node/http-host';
 
 type NativeStatement = {stream(...args: unknown[]): unknown};
 type ExpectedResult = {rows: readonly unknown[]; columns: readonly unknown[]; unordered?: boolean};
@@ -61,7 +61,7 @@ const {openInstalledRemoteHttpHost} = await import(pathToFileURL(
   {openInstalledRemoteHttpHost: typeof OpenInstalledRemote};
 const journal = observeSourceRequestJournal({mock}, join(installation, 'sga-native-state'));
 const host = await openNativeGraphSourceHost({
-  sourceOnly, installation, cases, beforeDispatch: () => { dispatches++; },
+  sourceOnly, installation, cases, observeDispatch: () => { dispatches++; },
 }, openInstalledRemoteHttpHost);
 const server = createServer({
   key: await readFile(join(installation, 'remote.key')),

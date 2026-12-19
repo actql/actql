@@ -1,55 +1,80 @@
 // The configuration used by the packed Native Graph acceptance Host.
-import {readFile} from 'node:fs/promises';
-import {userInfo} from 'node:os';
+import {readFile, realpath, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import type {openInstalledRemoteHttpHost as OpenInstalledRemote} from '../../adapters/host-node/embedded-local.mjs';
+import type {InstalledRemoteHostOptions, HostCapacityPolicy} from '@actql/local-node/http-host';
+import {canonicalText} from '../check-canonical-json.mjs';
+import {writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
+import {nativeFixtureContractCid} from './native-finite-run-policy.mjs';
+import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 
-export type NativeGraphHostOptions = Parameters<typeof OpenInstalledRemote>[0];
+export type NativeGraphHostOptions = InstalledRemoteHostOptions;
 type SourceHostInput = {
   sourceOnly: boolean;
   installation: string;
   cases: readonly {results: object}[];
-  beforeDispatch(): void;
+  observeDispatch(): void;
 };
 type FixtureInputs = {
   readProfile?: (path: string, encoding: 'utf8') => Promise<string>;
-  currentUser?: () => {username: string};
+  adopt?: typeof adoptGraphOperator;
 };
 
+async function adoptGraphOperator(installation: string, directory: string,
+  capacity: HostCapacityPolicy | undefined, resultNames: readonly string[], account: Uint8Array) {
+  const runtime = await realpath(join(installation, 'node_modules/@actql/local-node/_build/local-runtime'));
+  const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+  const source = await writeFiniteValuesOperatorFixture({artifactDirectory: runtime, artifact, directory});
+  const configPath = join(source, 'config.json'), readPath = join(source, 'read-installation.json');
+  const config = JSON.parse(await readFile(configPath, 'utf8'));
+  const read = JSON.parse(await readFile(readPath, 'utf8'));
+  config.native.local.submission_ttl_ms = 86400000;
+  config.native.local.journal_record_limit = 1024;
+  read.native.result_read.result_names = resultNames;
+  if (capacity !== undefined) {
+    const path = join(source, 'environment.json');
+    const environment = JSON.parse(await readFile(path, 'utf8'));
+    delete environment.evidence_bundle_cid;
+    environment.host_policy_profile.capacity = capacity;
+    const evidence = nativeFixtureContractCid(environment);
+    await writeFile(path, canonicalText({...environment, evidence_bundle_cid: evidence}));
+    config.native.check_environment.evidence_bundle_cid = evidence;
+  }
+  await Promise.all([
+    writeFile(configPath, canonicalText(config)),
+    writeFile(readPath, canonicalText(read)),
+    writeFile(join(source, 'account.json'), account),
+  ]);
+  await adoptNativeLocalForTest({runtime, directory, configurationDirectory: source});
+}
+
 export async function openNativeGraphSourceHost<Host>({
-  sourceOnly, installation, cases, beforeDispatch,
+  sourceOnly, installation, cases, observeDispatch,
 }: SourceHostInput, openHost: (options: NativeGraphHostOptions) => Promise<Host>, {
-  readProfile = readFile, currentUser = userInfo,
+  readProfile = readFile, adopt = adoptGraphOperator,
 }: FixtureInputs = {}) {
-  const sourceProfilePath = sourceOnly ? undefined : join(installation, 'source-profile.json');
-  const sourceProfile = sourceOnly ? undefined :
-    JSON.parse(await readProfile(sourceProfilePath!, 'utf8')) as {checkEnvironmentWire: string};
-  const hostCapacityPolicy: NativeGraphHostOptions['hostCapacityPolicy'] = sourceOnly ? undefined :
-    JSON.parse(sourceProfile!.checkEnvironmentWire).host_policy_profile.capacity;
-  // Source input permission is separate from public Run/Result observation.
-  // Match the current packed Host fixture's original principal, Site and targets.
-  const authorization = {accountConfiguration: JSON.stringify({
-    version: 'actql-execution-account-config/0.1', account_id: 'native-graph-http',
-    entries: [{entry_id: 'read-original', outcome: 'allow',
-      principal: {any_of: [currentUser().username]},
-      connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: ['run', ...new Set(cases.flatMap(item =>
-        Object.keys(item.results).map(name => 'result/' + name)))].sort()},
-      operation: {any_of: ['read']}, exclusions: []},
-    {entry_id: 'request-original', outcome: 'allow',
-      principal: {any_of: [currentUser().username]},
-      connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: [sourceOnly ? 'source-free-values' : 'duckdb-acquired']},
-      operation: {any_of: ['write']}, exclusions: []}],
-  })};
-  return await openHost({
-    directory: join(installation, 'sga-native-state'),
-    // This isolated source-only corpus uses Values producers, so it needs no
-    // external alias profile or provider schema injected by another test.
-    ...(sourceOnly ? {} : {sourceProfilePath, hostCapacityPolicy}),
-    authorization,
-    beforeDispatch,
-    authenticate: header => header === 'Bearer fixture-token'
-      ? currentUser().username : undefined,
+  const directory = join(installation, 'sga-native-state');
+  let capacity: HostCapacityPolicy | undefined;
+  if (!sourceOnly) {
+    const profile = JSON.parse(await readProfile(join(installation, 'source-profile.json'), 'utf8'));
+    capacity = JSON.parse(profile.checkEnvironmentWire).host_policy_profile.capacity;
+  }
+  // Both Graph corpora use Values. The full campaign still uses the selected
+  // standard fixture capacity and its exact realization write grant.
+  const principal = 'operator', connection = 'cli';
+  const realization = sourceOnly ? 'source-free-values' : 'duckdb-acquired';
+  const names = [...new Set(cases.flatMap(item => Object.keys(item.results)))].sort();
+  const grant = (entry_id: string, resources: string[], operations: string[]) => ({entry_id,
+    outcome: 'allow', principal: {any_of: [principal]}, connection: {any_of: [connection]},
+    resource: {any_of: resources.sort()}, operation: {any_of: operations.sort()}, exclusions: []});
+  const account = Buffer.from(canonicalText({version: 'actql-execution-account-config/0.1', account_id: 'operator',
+    entries: [grant('publish', ['run'], ['publish', 'submit']),
+      grant('read-original', ['run', ...names.map(name => 'result/' + name)], ['read']),
+      grant('request-original', [realization], ['write'])]}));
+  await adopt(installation, directory, capacity, names, account);
+  return openHost({directory,
+    authorization: {principal, connection, realization,
+      currentAccount: subject => subject === principal ? account : undefined,
+      observe: observeDispatch},
+    authenticate: header => header === 'Bearer fixture-token' ? principal : undefined,
   });
 }

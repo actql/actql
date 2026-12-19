@@ -193,36 +193,54 @@ test('exact physical HTTPS targets forward only their authored Run and Result ob
   visit(syntax as unknown as SyntaxNode);
   const declaration = (name: string) => nodes.find(node =>
     node.type === 'FunctionDeclaration' && node.id.name === name);
-  const policy = declaration('createPublicQueryHttpAuthorization');
-  const create = Function('userInfo', 'canonical', 'publicQueryResultOracles',
-    `return (${source.slice(policy!.start, policy!.end)});`)(
-      () => ({username: 'exact-operator'}), JSON.stringify, publicQueryResultOracles);
   const entry = declaration('exerciseExactPhysicalTargets');
   const targets = nodes.find(node => node.type === 'VariableDeclarator' && node.id.name === 'exactTargetPairs')!.init;
   const exactTargetPairs = Function(`return (${source.slice(targets.start, targets.end)});`)();
-  const files = new Map(), installed = new Map(), opened: HostOptions[] = [], calls: QueryInvocation[] = [];
-  const adoptions: string[] = [];
-  let hostCloses = 0, serverCloses = 0;
-  const baseProfile = {original: 'source-profile'};
+  type Target = {directory: string; database: string; schema: string; table: string; alias: string;
+    capacity: object; reverseSourceFields: boolean};
+  type Authority = {principal: string; connection: string; realization: string;
+    currentAccount(principal: string): Buffer | undefined};
+  type HttpHost = {directory: string; authorization: Authority; authenticate(header: string): string | undefined};
+  const files = new Map<string, string>(), installed = new Map<string, number>();
+  const adoptions: Target[] = [], opened: HttpHost[] = [], calls: QueryInvocation[] = [];
+  const originals = new Map<string, string>();
+  let hostCloses = 0, serverCloses = 0, rejectedChanges = 0;
+  const capacity = {original: 'capacity'};
+  const account = Buffer.from(JSON.stringify({entries: [{resource: {any_of: ['result/main']}},
+    {resource: {any_of: ['run']}}]}));
   const ports = {
-    assert, exactTargetPairs, sourceProfilePath: 'source.json', hostCapacityPolicy: {original: 'capacity'},
+    assert, exactTargetPairs, database: 'physical.duckdb', hostCapacityPolicy: capacity,
+    process: {execPath: 'node', env: {ACTQL_TEST_QUERY_DUCKDB_ADOPTER: 'native-adopter.mjs'}},
     resolve: (path: string) => path,
-    adoptLocalQueryDirectory(directory: string) {adoptions.push(directory);},
-    async readFile(path: string) {return path === 'source.json' ? JSON.stringify(baseProfile) : 'fixture-TLS';},
-    async writeFile(path: string, bytes: string) {files.set(path, JSON.parse(bytes));},
+    execFileSync(executable: string, args: [string, string]) {
+      assert.equal(executable, 'node');
+      assert.equal(args[0], 'native-adopter.mjs');
+      const target: Target = JSON.parse(args[1]);
+      adoptions.push(target);
+      const wire = JSON.stringify({native: {source: {table: target.table, schema: target.schema}}});
+      originals.set(target.directory, wire);
+      files.set(target.directory + '/source/source-installation.json', wire);
+    },
+    async readFile(path: string) {
+      if (path.endsWith('/source/account.json')) return account;
+      return files.get(path) ?? 'fixture-TLS';
+    },
+    async writeFile(path: string, bytes: string) {files.set(path, bytes);},
     observe: () => () => ({original: 'no-provider-I/O'}),
     async connect(options: ConnectionOptions) {
-      const {directory, sourceProfilePath} = options.installation;
-      const profile = files.get(sourceProfilePath), original = installed.get(directory);
-      if (original !== undefined && (profile.schema !== original.profile.schema || profile.table !== original.profile.table)) {
-        throw new TypeError('InstalledHostConfigurationMismatch');
+      const {directory} = options.installation;
+      assert.deepEqual(Object.keys(options.installation), ['directory']);
+      if (files.get(directory + '/source/source-installation.json') !== originals.get(directory)) {
+        rejectedChanges++;
+        throw Object.assign(new Error('Changed physical target'), {code: 'LocalHostOpeningUnavailable'});
       }
-      const entry = original ?? {profile, leases: 0};
-      entry.leases++;
-      installed.set(directory, entry);
-      return {async close() {if (--entry.leases === 0) installed.delete(directory);}};
+      installed.set(directory, (installed.get(directory) ?? 0) + 1);
+      return {async close() {
+        const remaining = installed.get(directory)! - 1;
+        if (remaining === 0) installed.delete(directory);
+        else installed.set(directory, remaining);
+      }};
     },
-    createPublicQueryHttpAuthorization: create,
     async exercisePublicQueryInput(_connect: unknown, options: ConnectionOptions, input: QueryInput) {
       calls.push({options, input});
       if (options.mode === 'local') {
@@ -230,18 +248,17 @@ test('exact physical HTTPS targets forward only their authored Run and Result ob
         await client.close();
         return;
       }
-      const host = opened.at(-1);
-      assert.ok(host!.authorization, 'the actual exact-target HTTP Host must receive its operator policy');
-      const account = JSON.parse(host!.authorization.accountConfiguration);
-      assert.deepEqual(account, JSON.parse(create({successes: input.successes}).accountConfiguration));
-      assert.deepEqual(account.entries[0].resource, {any_of: ['result/main', 'run']});
-      assert.deepEqual(account.entries[0].principal, {any_of: ['exact-operator']});
-      assert.deepEqual(account.entries[0].connection, {any_of: ['actql-remote-host']});
-      assert.deepEqual(account.entries[0].operation, {any_of: ['read']});
-      assert.equal(host!.authenticate!('Bearer fixture-token'), 'exact-operator');
-      assert.equal(host!.authenticate!('Bearer other-token'), undefined);
+      const host = opened.at(-1)!;
+      assert.deepEqual(Object.keys(host).sort(), ['authenticate', 'authorization', 'directory']);
+      assert.deepEqual({principal: host.authorization.principal, connection: host.authorization.connection,
+        realization: host.authorization.realization}, {principal: 'operator', connection: 'cli', realization: 'duckdb-acquired'});
+      assert.strictEqual(host.authorization.currentAccount('operator'), account);
+      assert.equal(host.authorization.currentAccount('foreign'), undefined);
+      assert.equal(host.authenticate('Bearer fixture-token'), 'operator');
+      assert.equal(host.authenticate('Bearer other-token'), undefined);
+      assert.equal(adoptions.at(-1)!.directory, host.directory, 'the HTTP Host uses the selected Native original');
     },
-    async openInstalledRemoteHttpHost(options: HostOptions) {
+    async openInstalledRemoteHttpHost(options: HttpHost) {
       opened.push(options);
       return {handler() {}, async close() {hostCloses++;}};
     },
@@ -249,7 +266,6 @@ test('exact physical HTTPS targets forward only their authored Run and Result ob
       return {listen(_port: number, _host: string, callback: () => void) {callback();}, address() {return {port: 443};},
         closeAllConnections() {}, close(callback: () => void) {serverCloses++; callback();}};
     },
-    userInfo: () => ({username: 'exact-operator'}),
   };
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
   await AsyncFunction(...Object.keys(ports),
@@ -258,7 +274,11 @@ test('exact physical HTTPS targets forward only their authored Run and Result ob
   assert.equal(hostCloses, 4);
   assert.equal(serverCloses, 4);
   assert.equal(calls.length, 8);
-  assert.deepEqual(adoptions, ['exact-table-local-0', 'exact-table-local-1', 'exact-schema-local-0', 'exact-schema-local-1']);
+  assert.equal(rejectedChanges, 2);
+  assert.deepEqual(adoptions, exactTargetPairs.flatMap(({field, targets}: {field: string;
+    targets: {schema: string; table: string}[]}) => targets.flatMap(({schema, table}, index) =>
+    ['local', 'remote'].map(mode => ({directory: `exact-${field}-${mode}-${index}`,
+      database: 'physical.duckdb', schema, table, alias: 'records', capacity, reverseSourceFields: mode === 'remote'})))));
   assert.equal(installed.size, 0, 'every retained original Host lease must be closed');
   assert.deepEqual(calls.map(({input}) => input.successes[0].expected), [
     [{id: 101, amount: 11}], [{id: 101, amount: 11}],

@@ -239,10 +239,10 @@ export const residentSourceFixturePermission = (entry_id: string, resource: stri
   resource: {any_of: [resource]}, operation: {any_of: typeof operation === 'string' ? [operation] : operation}, exclusions: []});
 
 export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifact, root, run, read, source, configured,
-  managed = root, sourceDirectory = root, environmentName = 'source-environment.json'}: {
+  managed = root, sourceDirectory = root, environmentName = 'source-environment.json', capacity}: {
   artifactDirectory: string; artifact: Pick<Awaited<ReturnType<typeof admitNativeArtifact>>, 'localRuntime' | 'sourceSha' | 'platform'>;
   root: string; run: RunFixture; read: ReadFixture; source?: SourceFixture; configured?: Environment;
-  managed?: string; sourceDirectory?: string; environmentName?: string;
+  managed?: string; sourceDirectory?: string; environmentName?: string; capacity?: JsonObject;
 }) {
   const metadata = artifact.localRuntime;
   assert(metadata, 'Ordinary Native Local run requires the selected runtime originals');
@@ -276,12 +276,17 @@ export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifac
   const capabilities = configured?.connector_capabilities.map(capability =>
     ({...capability, capability_contract_cids: [evidenceCid]}));
   if (configured) assert(catalogs?.length, 'Use the checked catalogs for the installed Sources');
-  const environment = configured ? {...originalEnvironment,
+  const environment: JsonObject = configured ? {...originalEnvironment,
     connector_catalogs: canonicalOrder([...installed.connector_catalogs, ...catalogs!]),
     connector_capabilities: canonicalOrder([...installed.connector_capabilities, ...capabilities!]),
     contract_registry: canonicalOrder([...installed.contract_registry, ...configured.contract_registry]),
     schema_snapshots: canonicalOrder([...installed.schema_snapshots, ...configured.schema_snapshots]),
     source_views: canonicalOrder(configured.source_views)} : originalEnvironment;
+  if (capacity !== undefined) {
+    const profile = environment.host_policy_profile;
+    assert(profile && typeof profile === 'object' && !Array.isArray(profile));
+    environment.host_policy_profile = {...profile, capacity};
+  }
   const environmentCid = nativeFixtureContractCid(environment);
   await writeFile(join(sourceDirectory, environmentName), canonicalText({...environment, evidence_bundle_cid: environmentCid}));
   const definition = run.native.run;
