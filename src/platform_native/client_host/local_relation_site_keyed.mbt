@@ -203,7 +203,6 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
   current : () -> Bool,
   yield_turn : async () -> Bool noraise,
   retain_cleanup : (() -> Bool) -> Unit,
-  failed_read : (Bool) -> Unit,
 ) -> Result[@host.ClientKeyedLookupInput, NativeClientSourceWorkIssue] noraise {
   let source = match @rows.row_capture_source(capture) {
     Ok(value) => value
@@ -349,7 +348,6 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
         })
         retain_cleanup(observed.close)
         guard observed.capture is Some(original) else {
-          failed_read(observed.stopped)
           return Err(Configuration)
         }
         match

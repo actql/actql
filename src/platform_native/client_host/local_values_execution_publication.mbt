@@ -653,10 +653,8 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                   original.work = None
                   stopped_source = Some((start, entry.managed))
                 } else {
-                  original.acquisition_failure = Some({
-                    managed: entry.managed,
-                    managed_return: None,
-                    finish: self.finish_late_source_failure(
+                  original.acquisition_failure = Some(
+                    self.defer_late_source_failure(
                       operation,
                       entry.managed,
                       start,
@@ -665,7 +663,7 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                       run.compiled,
                       now,
                     ),
-                  })
+                  )
                 }
               }
               Err(SourceWork(issue))
@@ -695,9 +693,7 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
   generations : Array[String],
   authoring : @publication.RunEvidenceValue,
   now : () -> String,
-  retain_work : (
-    Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure],
-  ) -> Unit,
+  original : NativeLocalFileRun,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   stop : (() -> Unit)?,
   yield_turn : async () -> Bool noraise,
@@ -731,10 +727,27 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
       )
       let stopped_source = match opened {
         Ok(_) => None
-        Err(failure) => failure.take_closed_acquisition()
+        Err(failure) => {
+          let stopped = failure.take_closed_acquisition()
+          if failure.failed_acquisition is Some((start, managed)) {
+            original.acquisition_failure = Some(
+              self.defer_late_source_failure(
+                operation,
+                managed,
+                start,
+                publisher,
+                selection.original.reference,
+                run.compiled,
+                now,
+              ),
+            )
+            failure.failed_acquisition = None
+          }
+          stopped
+        }
       }
       if stopped_source is None {
-        retain_work(opened)
+        original.retain_work(opened)
       }
       let saved = opened
         .map_err(failure => SourceWork(failure.issue()))

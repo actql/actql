@@ -734,7 +734,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         generations,
         authoring,
         ports.publication_time,
-        opened => file.original.retain_work(opened),
+        file.original,
         ports.retain,
         file.stop,
         file.yield_turn,

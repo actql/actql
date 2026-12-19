@@ -196,19 +196,25 @@ fn InstalledLocalSubmission::close_work(
     if !self.resident.close_work() {
       return Err(PublicationUnavailable)
     }
-    if self.resident.has_acquisition_failure() {
+    if !self.file.close_work() {
+      return Err(PublicationUnavailable)
+    }
+    if @installed_host.original_local_source_failure_pending(
+        self.resident,
+        self.file,
+      ) {
       if self.entered {
         require_installed_local_submission(
           self.scope.leave().map_err(issue => RequestScope(issue)),
         )
         self.entered = false
       }
-      if !self.resident.finish_acquisition_failure() {
+      if !@installed_host.finish_original_local_source_failure(
+          self.resident,
+          self.file,
+        ) {
         return Err(PublicationUnavailable)
       }
-    }
-    if !self.file.close_work() {
-      return Err(PublicationUnavailable)
     }
     self.file.retire_declarations()
     if @installed_host.close_original_local_values_work(

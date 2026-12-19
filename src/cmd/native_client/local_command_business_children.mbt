@@ -583,7 +583,10 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
       Ok(_) => business.active = false
     }
   }
-  if !business.resident.finish_acquisition_failure() {
+  if !@local_host.finish_original_local_source_failure(
+      business.resident,
+      business.file,
+    ) {
     return Err(CommandBusinessChildren)
   }
   Ok(())

@@ -1,7 +1,60 @@
 ///|
+struct NativeLocalSourceAcquisitionFailure {
+  managed : @local.ClientInstalledManagedRun
+  mut managed_return : Result[Unit, @local.ClientInstalledManagedRunIssue]?
+  finish : (Result[Unit, @local.ClientInstalledManagedRunIssue]) -> Bool
+}
+
+///|
+fn retire_late_source_acquisition(
+  pending : NativeLocalSourceAcquisitionFailure?,
+) -> Unit {
+  if pending is Some(failure) {
+    failure.managed_return = Some(
+      @local.retire_installed_managed_run(failure.managed),
+    )
+  }
+}
+
+///|
+pub fn original_local_source_failure_pending(
+  resident : NativeLocalResidentSourceRun,
+  file : NativeLocalFileRun,
+) -> Bool {
+  resident.acquisition_failure is Some(_) || file.acquisition_failure is Some(_)
+}
+
+///|
+fn finish_late_source_acquisition(
+  pending : NativeLocalSourceAcquisitionFailure?,
+  clear : () -> Unit,
+) -> Bool {
+  guard pending is Some(failure) else { return true }
+  guard failure.managed_return is Some(returned) && (failure.finish)(returned) else {
+    return false
+  }
+  clear()
+  true
+}
+
+///|
+/// The caller has returned the execution scope and still holds the Store.
+pub fn finish_original_local_source_failure(
+  resident : NativeLocalResidentSourceRun,
+  file : NativeLocalFileRun,
+) -> Bool {
+  finish_late_source_acquisition(resident.acquisition_failure, () => {
+    resident.acquisition_failure = None
+  }) &&
+  finish_late_source_acquisition(file.acquisition_failure, () => {
+    file.acquisition_failure = None
+  })
+}
+
+///|
 /// Resume only the original failed acquisition after its physical close.
 /// Once the terminal Write has been attempted, the Journal owns its outcome.
-fn NativeLocalJournalCapture::finish_late_source_failure(
+fn NativeLocalJournalCapture::defer_late_source_failure(
   self : Self,
   operation : NativeLocalStoreOperation,
   managed : @local.ClientInstalledManagedRun,
@@ -10,23 +63,31 @@ fn NativeLocalJournalCapture::finish_late_source_failure(
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
   now : () -> String,
-) -> (Result[Unit, @local.ClientInstalledManagedRunIssue]) -> Bool {
+) -> NativeLocalSourceAcquisitionFailure {
+  let cancelled = operation.receiver.source_control
+    .map(control => control.stop_requested)
+    .unwrap_or(false)
   let attempted = Ref(false)
-  returned => {
+  let finish = returned => {
     if attempted.val {
       return true
     }
     self.with_original_read(_ => {
       if finish_stopped_source_execution(operation, managed, returned) {
         attempted.val = true
-        self.retain_original_work_failure_in_original_read(
-          start,
-          publisher,
-          reference,
-          compiled,
-          now(),
-        )
-        |> ignore
+        if cancelled {
+          self.finish_original_pure_cancelled(publisher, reference, compiled)
+          |> ignore
+        } else {
+          self.retain_original_work_failure_in_original_read(
+            start,
+            publisher,
+            reference,
+            compiled,
+            now(),
+          )
+          |> ignore
+        }
         true
       } else {
         false
@@ -34,6 +95,7 @@ fn NativeLocalJournalCapture::finish_late_source_failure(
     })
     is Ok(true)
   }
+  { managed, managed_return: None, finish, }
 }
 
 ///|

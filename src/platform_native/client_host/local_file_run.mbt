@@ -6,6 +6,7 @@ pub struct NativeLocalFileRun {
   mut entry : NativeClientRelationFileWorkEntry?
   mut work : NativeClientRelationFileWork?
   mut failure : NativeClientRelationFileWorkFailure?
+  mut acquisition_failure : NativeLocalSourceAcquisitionFailure?
   mut model_recovery : NativeRecoveredWholeModelFiles?
 }
 
@@ -17,6 +18,7 @@ pub fn NativeLocalFileRun::new() -> Self {
     entry: None,
     work: None,
     failure: None,
+    acquisition_failure: None,
     model_recovery: None,
   }
 }
@@ -266,6 +268,7 @@ pub fn NativeLocalFileRun::close_work(self : Self) -> Bool {
       return false
     }
     self.failure = None
+    retire_late_source_acquisition(self.acquisition_failure)
   }
   self.sources = None
   self.model_recovery = None

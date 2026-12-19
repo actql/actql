@@ -719,7 +719,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     close_site_reads() &&
     retire.map(close => close()).unwrap_or(true)
   })
-  let mut acquisition_failure : (NativeClientSourceWorkIssue, Bool)? = None
+  let mut acquisition_failure : NativeClientSourceWorkIssue? = None
   let acquire_task = async fn(
     slot : @local.ClientInstalledPendingSourceSlot,
     original : @local.ClientInstalledManagedRun,
@@ -771,13 +771,13 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       let observed = read(() => access.require_execution_current(first) is Ok(_))
       retain_site_cleanup(observed.close)
       guard observed.capture is Some(capture) else {
-        acquisition_failure = Some((Configuration, observed.stopped))
+        acquisition_failure = Some(Configuration)
         return Err(@local.Fenced)
       }
       return Ok(capture)
     }
     acquire(slot.occurrence, Some((slot, original))).map_err(issue => {
-      acquisition_failure = Some((issue, issue is RelationFile(_)))
+      acquisition_failure = Some(issue)
       @local.Fenced
     })
   }
@@ -789,7 +789,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       PendingWholeCapture(issue) => CaptureIdentity(issue)
       PendingWholeInput(issue) => InstalledCapture(issue)
     }
-    acquisition_failure = Some((original, false))
+    acquisition_failure = Some(original)
     @local.Fenced
   }
   let capture_received = () => {
@@ -803,7 +803,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       owner.capture_times = Some((started, value.1))
     })
     .map_err(issue => {
-      acquisition_failure = Some((issue, false))
+      acquisition_failure = Some(issue)
       @local.Fenced
     })
   }
@@ -819,7 +819,6 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     @local.ClientInstalledPendingKeyedInput::{
       acquisition: plan.acquisition,
       receive: async fn(capture, ledger) noraise {
-        let mut stopped = false
         let result = owner.receive_site_keyed_input(
           plan,
           managed,
@@ -833,7 +832,6 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           },
           yield_turn,
           retain_site_cleanup,
-          confirmed => stopped = confirmed,
         )
         result
         .bind(lookup => {
@@ -844,12 +842,12 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           })
         })
         .map_err(issue => {
-          acquisition_failure = Some((issue, stopped))
+          acquisition_failure = Some(issue)
           @local.Fenced
         })
       },
       refuse: issue => {
-        acquisition_failure = Some((KeyedSource(issue), false))
+        acquisition_failure = Some(KeyedSource(issue))
         @local.Fenced
       },
     }
@@ -908,7 +906,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         relation_file_work_failure(
           match (access.base.primary, acquisition_failure) {
             (Some(issue), _) => OriginalOperation(issue)
-            (None, Some((issue, _))) => issue
+            (None, Some(issue)) => issue
             (None, None) =>
               model_failure_holder
               .bind(value => value.val)
@@ -920,7 +918,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           },
           access=Some(access.base),
           entry=Some(entry),
-          failed_acquisition=if acquisition_failure is Some((_, true)) &&
+          failed_acquisition=if acquisition_failure is Some(_) &&
             start is FirstValuesStart(start) {
             Some((start, managed))
           } else {
