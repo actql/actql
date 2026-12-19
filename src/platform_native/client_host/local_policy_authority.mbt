@@ -5,6 +5,7 @@ priv enum NativeLocalPolicyAuthorityPurpose {
   SubmitOriginals
   PublishRun
   WriteConfiguredHttps(String, String, () -> Bytes?)
+  CancelConfiguredHttps(() -> Bytes?)
   ReadRunMaterials
   ReadResultPolicy(String)
 }
@@ -157,7 +158,7 @@ fn native_local_policy_account_allowed(
   let operation = match purpose {
     SubmitOriginals => "submit"
     PublishRun => "publish"
-    WriteConfiguredHttps(_, _, _) => return false
+    WriteConfiguredHttps(_, _, _) | CancelConfiguredHttps(_) => return false
     ReadRunMaterials | ReadResultPolicy(_) => "read"
   }
   let resources = match purpose {

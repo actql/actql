@@ -8,6 +8,51 @@ pub fn client_installed_local_cancellation(
   guard lease.connection.is_open() && lease.original.journal is Some(journal) else {
     return Err("ClientConnectionDenied")
   }
+  parse_installed_local_cancellation(wire, record).bind(request => {
+    journal
+    .with_original_read(_ => {
+      journal.retained_adopted_cancellation_in_original_read(request)
+    })
+    .bind(value => value)
+    .map_err(installed_local_submission_lookup_issue)
+  })
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsCancellation")
+pub fn client_installed_configured_https_cancellation(
+  original : InstalledLocalRuntime,
+  principal : String,
+  current_account : () -> Bytes?,
+  wire : String,
+  record : Bool,
+) -> Result[String, String] {
+  guard original.configured_https_scope is Some(_) &&
+    original.journal is Some(journal) else {
+    return Err("ClientConnectionDenied")
+  }
+  parse_installed_local_cancellation(wire, record).bind(request => {
+    journal
+    .with_original_read(_ => {
+      journal.retained_configured_https_cancellation_in_original_read(
+        principal, current_account, request,
+      )
+    })
+    .bind(value => value)
+    .map_err(issue => {
+      match issue {
+        Journal(AuthorizationDenied) => "ClientCancellationDenied"
+        _ => installed_local_submission_lookup_issue(issue)
+      }
+    })
+  })
+}
+
+///|
+fn parse_installed_local_cancellation(
+  wire : String,
+  record : Bool,
+) -> Result[@installed_host.NativeRetainedCancellationRequest, String] {
   let parsed = @json.parse(wire) catch {
     _ => return Err("InvalidCancellationRef")
   }
@@ -30,37 +75,12 @@ pub fn client_installed_local_cancellation(
   } else {
     None
   }
-  let request : @installed_host.NativeRetainedCancellationRequest = {
+  Ok({
     namespace_id: reference.namespace_id,
     scope: reference.scope,
     definition_cid: reference.definition_cid,
     cancel_id,
     expected_revision: revision.to_int(),
     attempt_id: attempt,
-  }
-  journal
-  .with_original_read(_ => {
-    journal
-    .bind_adopted_sdk_run_policy_in_original_read()
-    .bind(policy => {
-      journal.retained_cancellation_in_original_read(
-        policy.subjects(),
-        AdoptedCancellationRun(policy),
-        request,
-        () => {
-          guard policy.sdk_publication_store() is Some(store) else {
-            return Err(@installed_host.CustodyLost)
-          }
-          Ok((store.store_authority_cid, store.store_record_bytes))
-        },
-        _ => Ok(()),
-        (identity, result) => {
-          @installed_host.retained_cancellation_reply(request, identity, result)
-        },
-        issue => issue,
-      )
-    })
   })
-  .bind(value => value)
-  .map_err(installed_local_submission_lookup_issue)
 }

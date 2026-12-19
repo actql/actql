@@ -74,6 +74,7 @@ fn NativeLocalJournalCapture::lookup_cancellation_in_original_read(
   namespace_id : String,
   cancel_id : String,
   expected_revision : Int32,
+  https_authority : NativeLocalPolicyAuthority?,
 ) -> Result[NativeClientCancellationLookup, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
@@ -85,6 +86,9 @@ fn NativeLocalJournalCapture::lookup_cancellation_in_original_read(
     }
     let failure : Ref[NativeLocalAdoptionIssue?] = Ref(None)
     let current = () => {
+      if https_authority is Some(authority) {
+        return self.configured_https_cancellation_current(authority)
+      }
       match
         self.original_run_operation_allowed(
           host, material, principal, connection, expected_scope, "cancel",
@@ -127,6 +131,7 @@ fn NativeLocalJournalCapture::cancel_operation_in_original_read(
   cancel_id : String,
   expected_revision : Int32,
   publication : NativeClientCancellationPublication,
+  https_authority : NativeLocalPolicyAuthority?,
 ) -> Result[NativeClientCancellationRecord, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
@@ -138,6 +143,9 @@ fn NativeLocalJournalCapture::cancel_operation_in_original_read(
     }
     let failure : Ref[NativeLocalAdoptionIssue?] = Ref(None)
     let current = () => {
+      if https_authority is Some(authority) {
+        return self.configured_https_cancellation_current(authority)
+      }
       match
         self.original_run_operation_allowed(
           host, material, principal, connection, expected_scope, "cancel",
@@ -166,6 +174,7 @@ fn NativeLocalJournalCapture::cancel_operation_in_original_read(
 pub(all) enum NativeRetainedCancellationRun {
   AdoptedCancellationRun(NativeLocalRunPolicyBinding)
   SubmittedCancellationRun(NativeClientSubmissionReference, Double)
+  ConfiguredHttpsCancellationRun(NativeLocalPolicyAuthority)
 }
 
 ///|
@@ -213,6 +222,16 @@ pub fn[T, Issue] NativeLocalJournalCapture::retained_cancellation_in_original_re
         policy, namespace_id, scope, definition_cid, "cancel",
       )
       .map(pair => pair.0)
+    ConfiguredHttpsCancellationRun(authority) => {
+      guard authority.purpose is CancelConfiguredHttps(_) else {
+        return Err(issue(Journal(AuthorizationDenied)))
+      }
+      self
+      .lookup_configured_https_reference_in_original_read(
+        authority, namespace_id, scope, definition_cid,
+      )
+      .map(pair => pair.0)
+    }
     SubmittedCancellationRun(reference, now) =>
       self
       .lookup_submitted_run_for_cancellation_in_original_read(
@@ -251,6 +270,10 @@ pub fn[T, Issue] NativeLocalJournalCapture::retained_cancellation_in_original_re
     Err(cause) => return Err(issue(Journal(CancellationIdentity(cause))))
     Ok(value) => value
   }
+  let https_authority = match locator {
+    ConfiguredHttpsCancellationRun(authority) => Some(authority)
+    _ => None
+  }
   if attempt_id is None {
     return project(
       identity,
@@ -262,6 +285,7 @@ pub fn[T, Issue] NativeLocalJournalCapture::retained_cancellation_in_original_re
         namespace_id,
         cancel_id,
         expected_revision,
+        https_authority,
       ),
     )
   }
@@ -291,6 +315,7 @@ pub fn[T, Issue] NativeLocalJournalCapture::retained_cancellation_in_original_re
           cancel_id,
           expected_revision,
           publication,
+          https_authority,
         )
         .map(record => OriginalCancellation(record)),
       )
@@ -299,7 +324,111 @@ pub fn[T, Issue] NativeLocalJournalCapture::retained_cancellation_in_original_re
 }
 
 ///|
-/// Render the public SDK operation reply from the common cancellation record.
+/// Resolve the current HTTPS Account on entry and at the cancellation transaction fence.
+fn NativeLocalJournalCapture::configured_https_cancellation_current(
+  self : Self,
+  authority : NativeLocalPolicyAuthority,
+) -> Bool {
+  guard authority.purpose is CancelConfiguredHttps(current_account) &&
+    authority.belongs_to_original_read(self) &&
+    current_account() is Some(wire) &&
+    self.observe_configured_https_subject(authority.principal, wire)
+    is Ok((_, (principal, connection, scope), account)) &&
+    scope == authority.scope else {
+    return false
+  }
+  self
+  .read_account_memo(account)
+  .evaluate({ principal, connection, resource: "run", operation: "cancel", })
+  is @authorization.Allow(_)
+}
+
+///|
+pub fn NativeLocalJournalCapture::retained_configured_https_cancellation_in_original_read(
+  self : Self,
+  principal : String,
+  current_account : () -> Bytes?,
+  request : NativeRetainedCancellationRequest,
+) -> Result[String, NativeLocalAdoptionIssue] {
+  guard current_account() is Some(account) &&
+    self.admit_configured_https_operation_in_original_read(
+      principal,
+      account,
+      CancelConfiguredHttps(current_account),
+      "run",
+      "cancel",
+    )
+    is Ok(authority) else {
+    return Err(Journal(AuthorizationDenied))
+  }
+  if request.attempt_id is None {
+    return self.retained_public_cancellation_in_original_read(
+      (authority.principal, authority.connection),
+      ConfiguredHttpsCancellationRun(authority),
+      () => Err(CustodyLost),
+      request,
+    )
+  }
+  self
+  .bind_configured_https_policy_in_original_read(authority)
+  .bind(policy => {
+    self.retained_public_cancellation_in_original_read(
+      policy.subjects(),
+      ConfiguredHttpsCancellationRun(authority),
+      () => {
+        guard policy.sdk_publication_store() is Some(store) else {
+          return Err(CustodyLost)
+        }
+        Ok((store.store_authority_cid, store.store_record_bytes))
+      },
+      request,
+    )
+  })
+}
+
+///|
+pub fn NativeLocalJournalCapture::retained_adopted_cancellation_in_original_read(
+  self : Self,
+  request : NativeRetainedCancellationRequest,
+) -> Result[String, NativeLocalAdoptionIssue] {
+  self
+  .bind_adopted_sdk_run_policy_in_original_read()
+  .bind(policy => {
+    self.retained_public_cancellation_in_original_read(
+      policy.subjects(),
+      AdoptedCancellationRun(policy),
+      () => {
+        guard policy.sdk_publication_store() is Some(store) else {
+          return Err(CustodyLost)
+        }
+        Ok((store.store_authority_cid, store.store_record_bytes))
+      },
+      request,
+    )
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::retained_public_cancellation_in_original_read(
+  self : Self,
+  subjects : (String, String),
+  locator : NativeRetainedCancellationRun,
+  open_store : () -> Result[(String, Int64), NativeLocalAdoptionIssue],
+  request : NativeRetainedCancellationRequest,
+) -> Result[String, NativeLocalAdoptionIssue] {
+  self.retained_cancellation_in_original_read(
+    subjects,
+    locator,
+    request,
+    open_store,
+    _ => Ok(()),
+    (identity, result) => retained_cancellation_reply(request, identity, result),
+    issue => issue,
+  )
+}
+
+///|
+/// Render the public operation reply from the common cancellation record.
 pub fn retained_cancellation_reply(
   request : NativeRetainedCancellationRequest,
   identity : @host.ClientCancellationIdentity,

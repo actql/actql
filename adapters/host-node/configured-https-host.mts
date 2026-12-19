@@ -35,6 +35,8 @@ type ConfiguredHttpsAbi = Readonly<{
     site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined): Promise<Reply<string>>;
   clientInstalledConfiguredHttpsLookupSubmission(original: unknown, principal: string, realization: string,
     account: CurrentAccount, wire: string, now: number): Reply<string>;
+  clientInstalledConfiguredHttpsCancellation(original: unknown, principal: string, account: CurrentAccount,
+    wire: string, record: boolean): Reply<string>;
   clientInstalledConfiguredHttpsAttach(original: unknown, principal: string, account: Uint8Array,
     wire: string): Reply<string>;
   clientInstalledConfiguredHttpsStatus(original: unknown, principal: string, account: CurrentAccount,
@@ -120,6 +122,9 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
   const readRun = (operation: AccountRead, request: Request) => JSON.parse(reply(
     operation(original, request.principalId, observedAccount(request.principalId), requestWire(request)),
     'RunStateObservationUnavailable'));
+  const cancellation = (request: Request, record: boolean) => JSON.parse(reply(
+    abi.clientInstalledConfiguredHttpsCancellation(original, request.principalId,
+      observedAccount(request.principalId), requestWire(request), record), 'ClientCancellationDenied'));
   try {
     const scope = reply(abi.clientInstalledConfiguredHttpsScope(original), 'LocalHostOpeningUnavailable');
     let siteFailure: {cause: unknown} | undefined;
@@ -152,6 +157,8 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         return JSON.parse(reply(abi.clientInstalledConfiguredHttpsAttach(original, principalId,
           accountBytes(principalId, 'RunStateAccessDenied'), requestWire(request)), 'RunStateAccessDenied'));
       },
+      cancel: request => cancellation(request, true),
+      lookupCancellation: request => cancellation(request, false),
       async observeRun(request) {
         const {principalId} = request;
         return JSON.parse(reply(await abi.clientInstalledConfiguredHttpsStatus(original, principalId,

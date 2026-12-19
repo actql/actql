@@ -60,7 +60,16 @@ test "configured HTTPS records a named write only in its authorized original Rea
     64,
   ).unwrap()
   let current_account = Ref(Some(account))
-  let (write, refused, did_deny_read, did_deny_other, stored, accepted, request) = journal
+  let (
+    write,
+    refused,
+    did_deny_read,
+    did_deny_other,
+    stored,
+    accepted,
+    request,
+    cancellation,
+  ) = journal
     .with_original_read(host => {
       let did_deny_read = journal.admit_configured_https_run_read_in_original_read(
           principal, account,
@@ -236,7 +245,26 @@ test "configured HTTPS records a named write only in its authorized original Rea
         abort("a Source read did not authorize the realization")
       }
       current_account.val = Some(account)
-      (write, refused, did_deny_read, did_deny_other, stored, accepted, request)
+      let revision = journal
+        .with_original_journal_queries((owner, queries) => {
+          owner.journal
+          .retained(request, reads=Some(queries.access()))
+          .map_err(issue => Journal(issue))
+        })
+        .unwrap()
+        .unwrap().revision
+      let cancellation : NativeRetainedCancellationRequest = {
+        namespace_id: installation.namespace_id,
+        scope,
+        definition_cid: @publication.publication_contract_identity(definition),
+        cancel_id: "https-cancel",
+        attempt_id: Some("https-cancel-attempt"),
+        expected_revision: revision.to_int(),
+      }
+      (
+        write, refused, did_deny_read, did_deny_other, stored, accepted, request,
+        cancellation,
+      )
     })
     .unwrap()
   assert_true(did_deny_read)
@@ -290,4 +318,69 @@ test "configured HTTPS records a named write only in its authorized original Rea
     .unwrap()
   assert_false(revoked)
   assert_true(absent is Ok(None))
+  let cancel_account = @utf8.encode(
+    (
+      #|{"version":"actql-execution-account-config/0.1","account_id":"configured-fixture","entries":[{"entry_id":"cancel","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["actql-remote-host"]},"resource":{"any_of":["run"]},"operation":{"any_of":["cancel"]},"exclusions":[]}]}
+    ),
+  )
+  let cancel = (who, read_account, selection) => {
+    journal
+    .with_original_read(_ => {
+      journal.retained_configured_https_cancellation_in_original_read(
+        who, read_account, selection,
+      )
+    })
+    .unwrap()
+  }
+  assert_true(
+    cancel(principal, () => Some(account), cancellation)
+    is Err(Journal(AuthorizationDenied)),
+  )
+  assert_true(
+    cancel("foreign", () => Some(cancel_account), cancellation)
+    is Err(Journal(AuthorizationDenied)),
+  )
+  let selected = Ref(true)
+  let changed = cancel(
+    principal,
+    () => {
+      if selected.val {
+        selected.val = false
+        Some(cancel_account)
+      } else {
+        Some(account)
+      }
+    },
+    cancellation,
+  )
+  let refused = @json.parse(changed.unwrap())
+  guard refused is Object(fields) else {
+    abort("missing authorization refusal")
+  }
+  assert_eq(fields.get("kind"), Some(Json::string("refused")))
+  assert_eq(fields.get("reason"), Some(Json::string("authorization")))
+  let lookup = { ..cancellation, attempt_id: None, }
+  let unseen = @json.parse(
+    cancel(principal, () => Some(cancel_account), lookup).unwrap(),
+  )
+  guard unseen is Object(fields) else { abort("missing cancellation lookup") }
+  assert_eq(fields.get("kind"), Some(Json::string("unknown")))
+  let recorded = @json.parse(
+    cancel(principal, () => Some(cancel_account), cancellation).unwrap(),
+  )
+  guard recorded is Object(fields) else {
+    abort("missing recorded cancellation")
+  }
+  assert_eq(fields.get("kind"), Some(Json::string("accepted")))
+  let restored = @json.parse(
+    cancel(principal, () => Some(cancel_account), lookup).unwrap(),
+  )
+  guard restored is Object(fields) else {
+    abort("missing recorded cancellation lookup")
+  }
+  assert_eq(fields.get("kind"), Some(Json::string("found")))
+  assert_true(
+    cancel(principal, () => Some(account), lookup)
+    is Err(Journal(AuthorizationDenied)),
+  )
 }
