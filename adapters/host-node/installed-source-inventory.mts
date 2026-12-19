@@ -91,6 +91,7 @@ export type LoadOptions = Readonly<{
   root: string;
   principalId: string;
   runtimeUrl?: string | URL;
+  readRuntimeIdentity?: (path: unknown) => Promise<string>;
   resolveSecret?: unknown;
   connectorTable?: unknown;
 }>;

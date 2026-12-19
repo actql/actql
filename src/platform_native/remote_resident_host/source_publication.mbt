@@ -166,19 +166,9 @@ pub fn issue_resident_source_publication_invocation(
     max_nodes,
     max_depth,
   ).map(result => {
-    // Derivation identifies a set of input relations. Each occurrence above
-    // still has its own original capture, logical record and Source evidence.
-    let input_relations : Array[String] = []
-    let seen : Set[String] = Set([])
-    for observation in observations {
-      let cid = @query.captured_source_relation_logical_cid(
-        observation.identity,
-      )
-      if !seen.contains(cid) {
-        seen.insert(cid)
-        input_relations.push(cid)
-      }
-    }
+    let input_relations = @host.client_result_input_relation_cids(
+      observations.iter().map(observation => observation.identity),
+    )
     (sources, input_relations, policy, result.0, result.1)
   })
 }

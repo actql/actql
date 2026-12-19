@@ -67,7 +67,7 @@ pub fn client_drive_authorized_result(@run_publication_js.JsResultDeliveryIO) ->
 
 pub fn client_drive_result_delivery(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]
 
-pub fn client_initialize_configured_https_site_material(InstalledLocalRuntime, (ConfiguredHttpsSiteMaterial) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[Bool, String]]
+pub fn client_initialize_configured_https_site_material(InstalledLocalRuntime, Int64, (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[ConfiguredHttpsRuntimeObservation], (ConfiguredHttpsSiteMaterial, String) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[Bool, String]]
 
 pub fn client_initialize_installed_configured_https(String, String, String, String, @client_host.NativeLocalConfiguredHttpsOpening, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], Double) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
@@ -2808,6 +2808,19 @@ pub(all) enum ClientValuesHostTaskResultSchemaIssue {
 }
 
 type ConfiguredHttpsRequestBody
+
+pub struct ConfiguredHttpsRuntimeIo {
+  begin : (Int64) -> Result[@physical_resources.PreparationIo, @physical_resources.PreparationCapacityIssue]
+  charge : (@physical_resources.PreparationIo, Int64) -> Result[Unit, @physical_resources.PreparationCapacityIssue]
+  uncertain : (@physical_resources.PreparationIo) -> Result[Unit, @physical_resources.PreparationCapacityIssue]
+  finish : (@physical_resources.PreparationIo) -> Result[Unit, @physical_resources.PreparationCapacityIssue]
+}
+
+pub(all) struct ConfiguredHttpsRuntimeObservation {
+  cid : String
+  returned : Bool
+  recover : () -> @js_async.Promise[Bool]
+}
 
 pub struct ConfiguredHttpsSiteMaterial {
   input : NodeConfiguredHttpsSiteMaterialInput

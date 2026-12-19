@@ -134,3 +134,21 @@ fn seal_client_source_input_logical(
     Err(issue) => Err(Admission(issue))
   }
 }
+
+///|
+/// Result derivation refers to distinct relation identities. The Run's
+/// separately retained Source evidence still records every capture occurrence.
+pub fn client_result_input_relation_cids(
+  identities : Iter[@query.CapturedSourceRelationIdentity],
+) -> Array[String] {
+  let result = []
+  let seen : Set[String] = Set([])
+  for identity in identities {
+    let cid = @query.captured_source_relation_logical_cid(identity)
+    if !seen.contains(cid) {
+      seen.insert(cid)
+      result.push(cid)
+    }
+  }
+  result
+}

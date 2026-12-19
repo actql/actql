@@ -282,15 +282,15 @@ export async function publishInstalledSourceProfile(path: unknown, {root, princi
 export function loadInstalledSource(selection: string | AdoptedSourceDocuments, options: LoadOptions): Promise<InventoryMember>;
 export function loadInstalledSource(selection: string | AdoptedSourceDocuments | undefined, options: LoadOptions): Promise<InventoryMember | undefined>;
 export async function loadInstalledSource(selection: string | AdoptedSourceDocuments | undefined, {root, principalId, moon,
-  runtimeUrl, baseEnvironmentWire, resolveSecret, connectorTable, installationServices}: LoadOptions) {
+  runtimeUrl, readRuntimeIdentity, baseEnvironmentWire, resolveSecret, connectorTable, installationServices}: LoadOptions) {
   if (selection === undefined) return undefined;
   return withInstalledSourceLoading(installationServices, () => loadInstalledSourceMember(selection,
-    {root, principalId, moon, runtimeUrl, baseEnvironmentWire, resolveSecret, connectorTable, installationServices}),
+    {root, principalId, moon, runtimeUrl, readRuntimeIdentity, baseEnvironmentWire, resolveSecret, connectorTable, installationServices}),
     typeof selection === 'string' ? undefined : selection);
 }
 
 async function loadInstalledSourceMember(selection: string | AdoptedSourceDocuments, {root, principalId, moon,
-  runtimeUrl, baseEnvironmentWire, resolveSecret, connectorTable, installationServices}: LoadOptions): Promise<InventoryMember> {
+  runtimeUrl, readRuntimeIdentity, baseEnvironmentWire, resolveSecret, connectorTable, installationServices}: LoadOptions): Promise<InventoryMember> {
   // The original initial reservation precedes shared profile parsing and
   // identity metadata reads, not merely the selected provider's load call.
   const configurationReader = installationServices === undefined ? undefined
@@ -329,9 +329,9 @@ async function loadInstalledSourceMember(selection: string | AdoptedSourceDocume
   if (identityParts !== undefined) {
     publicationRevision = constructAliasIdentity(construct, identityParts, queryAliases);
   }
-  const readRuntimeIdentity = installationServices === undefined ? undefined
-    : reserveInstalledSourceRuntimeIdentity(installationServices);
-  const runtime = await providerRuntime(entry, runtimeUrl, readRuntimeIdentity);
+  const observeRuntime = readRuntimeIdentity ?? (installationServices === undefined ? undefined
+    : reserveInstalledSourceRuntimeIdentity(installationServices));
+  const runtime = await providerRuntime(entry, runtimeUrl, observeRuntime);
   retainInstalledHostServiceInstallation(installationServices, entry, runtime.runtimeBundleCid);
   const publication = installationServices === undefined ? undefined : module.publishedEnvironment?.(checked);
   const sourceInitialization = installationServices === undefined ? undefined

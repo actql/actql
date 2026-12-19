@@ -4,6 +4,7 @@ import {closeInstalledAccountConstruction, completeInstalledSourceInitialization
   createInstalledHostServices, retireInstalledSourceInitialization} from './installed-host-services.mjs';
 import {readInstalledSourceEnvironment} from './installed-funded-environment.mjs';
 import {loadInstalledSource} from './installed-source.mjs';
+import {installedRuntimeBundleCid} from './source-profile-json.mjs';
 import type {createInstalledRowSource} from './installed-row-source.mjs';
 
 type Load = Parameters<typeof loadInstalledSource>[1];
@@ -20,6 +21,16 @@ export type ConfiguredHttpsSiteMaterial = Readonly<{
 type SiteAdapter = Pick<Awaited<ReturnType<typeof createInstalledRowSource>>,
   'managedEffectPlanSelection' | 'openPhysicalCapture'>;
 type Source = Awaited<ReturnType<typeof loadInstalledSource>> & Partial<SiteAdapter>;
+export type ConfiguredHttpsRuntimeIo = Readonly<{
+  begin(bytes: bigint): unknown;
+  charge(operation: unknown, bytes: bigint): unknown;
+  uncertain(operation: unknown): unknown;
+  finish(operation: unknown): unknown;
+}>;
+export type ConfiguredHttpsRuntimeReadFailure = Readonly<{cleanupHandle?: Readonly<{
+  retry(): Promise<Readonly<{pending: boolean}>>;
+}>; cleanupPending?: boolean}>;
+
 type Occurrence = Readonly<{stage: number; input: number; task: number; computeTask: number}>;
 type Recovery = {close(): unknown; cleanup(): unknown; cleanupPending(): boolean};
 
@@ -32,7 +43,16 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
     return undefined;
   };
   return {
-    async load(original: ConfiguredHttpsSiteMaterial) {
+    async readRuntimeIdentity(io: ConfiguredHttpsRuntimeIo) {
+      if (ports?.runtimeUrl === undefined) throw new Error('InstalledRuntimeIdentityUnavailable');
+      return installedRuntimeBundleCid(ports.runtimeUrl, {io: Object.freeze({
+        begin: (bytes: bigint) => checked(io.begin(bytes)),
+        charge: (operation: unknown, bytes: bigint) => {checked(io.charge(operation, bytes));},
+        uncertain: (operation: unknown) => {checked(io.uncertain(operation));},
+        finish: (operation: unknown) => {checked(io.finish(operation));},
+      })});
+    },
+    async load(original: ConfiguredHttpsSiteMaterial, runtimeIdentity: string) {
       const {input, capacity, root, base_environment_wire: baseEnvironmentWire} = original;
       services = createInstalledHostServices({
         root, principalId: input.principal, moon: runtime, assertCurrent, accountCurrent: assertCurrent,
@@ -40,7 +60,8 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       });
       source = await loadInstalledSource({
         profile: input.profile, siteFile: input.site_file, site: input.site, current: assertCurrent,
-      }, {...ports, root, principalId: input.principal, moon: runtime, baseEnvironmentWire, installationServices: services});
+      }, {...ports, root, principalId: input.principal, moon: runtime, baseEnvironmentWire,
+        installationServices: services, readRuntimeIdentity: async () => runtimeIdentity});
       const loaded = source.environmentOriginal;
       if (loaded === undefined) throw new Error('ForeignInstalledEnvironmentOriginal');
       const environment = readInstalledSourceEnvironment(services, runtime, loaded);
@@ -60,13 +81,14 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
             transfer_bytes: profile.transferBytes, execution_bytes: profile.executionBytes};
         },
         async read(ref: string, preparedProgram: unknown, requestIdentity: unknown,
-          occurrence: Occurrence, managedRun: unknown, ledger: unknown, current: () => boolean) {
+          occurrence: Occurrence, managedRun: unknown, ledger: unknown, current: () => boolean,
+          sourceFacts: (original: unknown) => unknown) {
           if (!source?.admitsSource(ref) || source.openPhysicalCapture === undefined) {
             return {capture: undefined, close: () => true, stopped: true};
           }
           try {
             const {capture, close} = await source.openPhysicalCapture({preparedProgram, requestIdentity,
-              occurrence, managedRun, ledger, current, signal});
+              occurrence, managedRun, ledger, current, sourceFacts, signal});
             return {capture, close: () => {try {close(); return true;} catch {return false;}}, stopped: false};
           } catch (cause) {
             const {outcome, recovery} = acquisitionOutcome(cause);

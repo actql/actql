@@ -31,7 +31,11 @@ pub struct ConfiguredHttpsSiteMaterial {
 #export_name("clientInitializeConfiguredHttpsSiteMaterial")
 pub fn client_initialize_configured_https_site_material(
   original : InstalledLocalRuntime,
-  construct : (ConfiguredHttpsSiteMaterial) -> @js_async.Promise[Bool],
+  runtime_window : Int64,
+  observe_runtime : (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[
+    ConfiguredHttpsRuntimeObservation,
+  ],
+  construct : (ConfiguredHttpsSiteMaterial, String) -> @js_async.Promise[Bool],
 ) -> @js_async.Promise[Result[Bool, String]] {
   @js_async.Promise::from_async(async fn() noraise {
     guard original.configured_https_scope is Some(_) &&
@@ -49,6 +53,13 @@ pub fn client_initialize_configured_https_site_material(
       guard context is Some(adopted) && adopted.https_site is Some(input) else {
         return Ok(false)
       }
+      let runtime_cid = match
+        original.observe_configured_https_runtime(
+          runtime_window, observe_runtime,
+        ) {
+        Ok(cid) => cid
+        Err(issue) => return Err(issue)
+      }
       let physical_input = NodeConfiguredHttpsSiteMaterialInput::from_original(
         input,
       )
@@ -60,20 +71,23 @@ pub fn client_initialize_configured_https_site_material(
       let environment_cid = @checked.checking_environment_cid(
         adopted.environment,
       )
-      let retained = construct({
-        input: physical_input,
-        capacity,
-        root,
-        base_environment_wire: assets.environment,
-        prepare_publication: loaded => {
-          guard @checked.checking_environment_cid(loaded) == environment_cid else {
-            return Err("ForeignInstalledEnvironmentOriginal")
-          }
-          input
-          .prepare_publication(loaded)
-          .map_err(_ => "InvalidPublicSourcePublication")
+      let retained = construct(
+        {
+          input: physical_input,
+          capacity,
+          root,
+          base_environment_wire: assets.environment,
+          prepare_publication: loaded => {
+            guard @checked.checking_environment_cid(loaded) == environment_cid else {
+              return Err("ForeignInstalledEnvironmentOriginal")
+            }
+            input
+            .prepare_publication(loaded)
+            .map_err(_ => "InvalidPublicSourcePublication")
+          },
         },
-      }).wait() catch {
+        runtime_cid,
+      ).wait() catch {
         _ => false
       }
       if retained {

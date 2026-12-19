@@ -2153,6 +2153,8 @@ pub fn client_restart_prior_unresolvable(String, () -> Bool) -> Bool
 
 pub fn client_result_delivery_receipt_file(Array[String], Int32) -> Result[String, ClientResultDeliveryReceiptIssue]
 
+pub fn client_result_input_relation_cids(Iter[@execution_query.CapturedSourceRelationIdentity]) -> Array[String]
+
 pub fn client_result_plan_cid(ClientResultPlanIdentity) -> String
 
 pub fn client_result_plan_name(ClientResultPlanIdentity) -> String

@@ -101,7 +101,6 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
   let requirements = []
   let evidences = []
   let logicals = []
-  let cids = []
   for index in 0..<count {
     match self.require_current() {
       Err(issue) => return Err(issue)
@@ -215,7 +214,6 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     requirements.push(requirement)
     evidences.push(evidence)
     logicals.push(logical)
-    cids.push(@execution_query.captured_source_relation_logical_cid(identity))
   }
   let (observation, invocation) = match
     @local.issue_program_captured_publication_invocation(
@@ -240,6 +238,7 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     Err(issue) => return Err(Preparation(issue))
     Ok(value) => value
   }
+  let cids = @host.client_result_input_relation_cids(identities.iter())
   let original = (evidences, logicals, observation, invocation, cids, policy)
   self.publication_original = Some(original)
   self.require_current().map(_ => original)

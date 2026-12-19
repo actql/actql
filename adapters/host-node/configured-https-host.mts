@@ -1,11 +1,12 @@
 import {setTimeout as sleep} from 'node:timers/promises';
 import {bindRemoteHttpTransport, createClientHttpHandler} from './client-http.mjs';
 import {configuredHttpsSite} from './configured-https-site.mjs';
+import {installedConfigurationChunkBytes} from './source-profile-json.mjs';
 import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
 import {bindPhysicalStartObserver} from '../host-common/diagnostic-observer.mjs';
 import {finishResultDeliverySink, writeResultDeliverySink} from '../host-common/result-delivery.mjs';
 
-import type {ConfiguredHttpsSiteMaterial, ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
+import type {ConfiguredHttpsRuntimeIo, ConfiguredHttpsRuntimeReadFailure, ConfiguredHttpsSiteMaterial, ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
 import type {RemoteHostRequestRuntime} from './client-http.mjs';
 import type {bindCooperativeDuckDBCompute, bindCooperativeDuckDBRead} from '../connectors/duckdb/node/host.mjs';
 
@@ -40,7 +41,9 @@ export type ConfiguredHttpsAbi = Readonly<{
   clientPrepareConfiguredHttpsRequestBody(body: unknown, wire: string): Reply<void>;
   clientCloseConfiguredHttpsRequestBody(body: unknown): Reply<void>;
   clientInitializeConfiguredHttpsSiteMaterial(original: unknown,
-    construct: (value: ConfiguredHttpsSiteMaterial) => Promise<boolean>): Promise<Reply<boolean>>;
+    window: bigint, readRuntime: (io: ConfiguredHttpsRuntimeIo) => Promise<Readonly<{
+      cid: string; returned: boolean; recover(): Promise<boolean>;
+    }>>, construct: (value: ConfiguredHttpsSiteMaterial, runtimeIdentity: string) => Promise<boolean>): Promise<Reply<boolean>>;
   clientInstalledConfiguredHttpsConnect(original: unknown, principal: string, account: CurrentAccount,
     workspace: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsSubmit(original: unknown, principal: string, realization: string,
@@ -197,8 +200,19 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       emit => abi.clientInstallLocalAuthorizationObserver(original, emit),
       () => failure('LocalHostOpeningUnavailable'));
     let siteFailure: {cause: unknown} | undefined;
-    const initialized = await abi.clientInitializeConfiguredHttpsSiteMaterial(original, async input => {
-      try {return await site.load(input);}
+    const initialized = await abi.clientInitializeConfiguredHttpsSiteMaterial(original,
+      BigInt(installedConfigurationChunkBytes), async io => {
+        try {
+          return {cid: await site.readRuntimeIdentity(io), returned: true, recover: async () => true};
+        } catch (cause) {
+          siteFailure = {cause};
+          const pending = cause as ConfiguredHttpsRuntimeReadFailure | null | undefined;
+          const cleanup = pending?.cleanupHandle;
+          return {cid: '', returned: cleanup === undefined && pending?.cleanupPending !== true,
+            recover: async () => cleanup !== undefined && !(await cleanup.retry()).pending};
+        }
+      }, async (input, runtimeIdentity) => {
+      try {return await site.load(input, runtimeIdentity);}
       catch (cause) {siteFailure = {cause}; return false;}
     });
     if (siteFailure !== undefined) throw siteFailure.cause;

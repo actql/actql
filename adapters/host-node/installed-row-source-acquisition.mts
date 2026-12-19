@@ -26,7 +26,7 @@ type SourceAccess = PreparePorts['sourceAccess'];
 type PrepareOptions = Parameters<Prepare>[0];
 type ContractInputs = Pick<PrepareOptions, 'registry' | 'values' | 'fragment' | 'ordered'>;
 type OpenOptions = Pick<PrepareOptions,
-  'preparedProgram' | 'preparedEffect' | 'sourceAccess' | 'occurrence' | 'managedRun' | 'requestIdentity'> & Readonly<{
+  'preparedProgram' | 'preparedEffect' | 'sourceAccess' | 'occurrence' | 'managedRun' | 'requestIdentity' | 'sourceFacts'> & Readonly<{
   signal?: AbortSignal;
   current?: () => boolean;
   retainedRelationOutput?: boolean;
@@ -183,13 +183,13 @@ export function createInstalledRowSourceAcquisition({prepare, prepareOriginal, p
     values, fragment, ordered, sourceAccess: access = sourceAccess, signal, current,
     preparedSource, retainedRelationOutput = false,
     occurrence = {stage: 0, input: 0, task: 0}, ledger,
-    originalOperationScope, managedRun, requestIdentity, ...mode}: AcquisitionOptions,
+    originalOperationScope, managedRun, requestIdentity, sourceFacts, ...mode}: AcquisitionOptions,
     finish: (session: RowRun, context: Completion) => Promise<Output>) {
     const selected = {preparedProgram, sourceAccess: access, occurrence, managedRun, requestIdentity};
     let prepared: Prepared;
     if ('originalOnly' in mode && mode.originalOnly) {
       if (prepareOriginal === undefined) fail('InstalledSourcePlanUnavailable');
-      prepared = await prepareOriginal!(selected);
+      prepared = await prepareOriginal!({...selected, sourceFacts});
     } else {
       prepared = preparedSource ?? await prepare({...selected, preparedEffect,
         registry: registry!, values: values!, fragment, ordered});

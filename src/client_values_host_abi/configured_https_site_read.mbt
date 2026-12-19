@@ -43,6 +43,23 @@ extern "js" fn NodeConfiguredHttpsSiteProfile::profile_fields(
   #|   : convert_provider(profile.connection, profile.declaration, profile.provider, profile.input_limits, profile.transfer_bytes, profile.execution_bytes)
 
 ///|
+fn configured_https_source_facts(
+  original : @client.ClientInstalledOriginalSourceRead,
+) -> Result[FixedArray[String], String] {
+  let facts = match original {
+    OriginalQueryRead(_, requirement, _, _) =>
+      @planning.query_requirement_source_evidence_facts(requirement)
+    OriginalWholeRead(_, acquisition, _, _) =>
+      @planning.source_acquisition_evidence_facts(acquisition)
+    SourceOccurrenceMismatch => None
+  }
+  guard facts is Some(value) else {
+    return Err("CheckedSourceEvidenceFactsUnavailable")
+  }
+  Ok(@planning.query_source_evidence_fact_values_fixed(value))
+}
+
+///|
 extern "js" fn NodeConfiguredHttpsSite::read_original(
   self : Self,
   source_ref : String,
@@ -55,7 +72,11 @@ extern "js" fn NodeConfiguredHttpsSite::read_original(
   managed : @client.ClientInstalledManagedRun,
   ledger : @resources.Ledger,
   current : () -> Bool,
-) -> @js_async.Promise[NodeConfiguredHttpsSiteOutcome] = "(owner, source, prepared, request, occurrence, stage, input, task, managed, ledger, current) => owner.read(source, prepared, request, {task:occurrence, stage, input, computeTask:task}, managed, ledger, current)"
+  source_facts : (@client.ClientInstalledOriginalSourceRead) -> Result[
+    FixedArray[String],
+    String,
+  ],
+) -> @js_async.Promise[NodeConfiguredHttpsSiteOutcome] = "(owner, source, prepared, request, occurrence, stage, input, task, managed, ledger, current, sourceFacts) => owner.read(source, prepared, request, {task:occurrence, stage, input, computeTask:task}, managed, ledger, current, sourceFacts)"
 
 ///|
 extern "js" fn NodeConfiguredHttpsSiteOutcome::read_fields(
@@ -168,6 +189,7 @@ fn NodeConfiguredHttpsSite::physical_ports(
           managed,
           ledger,
           current,
+          configured_https_source_facts,
         )
         .wait() catch {
           _ => return { capture: None, close: () => false, stopped: false, }

@@ -199,7 +199,6 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
   let identities = []
   let evidences = []
   let logicals = []
-  let cids = []
   for index in 0..<sources.length() {
     match self.require_current() {
       Err(issue) => return Err(issue)
@@ -331,14 +330,13 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
     identities.push(identity)
     evidences.push(evidence)
     logicals.push(logical)
-    cids.push(@execution_query.captured_source_relation_logical_cid(identity))
   }
   Ok({
     captures,
     identities,
     evidences,
     logicals,
-    cids,
+    cids: @host.client_result_input_relation_cids(identities.iter()),
     scope,
     policy,
     started,

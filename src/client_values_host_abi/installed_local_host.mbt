@@ -48,6 +48,7 @@ struct InstalledLocalRuntime {
   mut configured_https_scope : String?
   https_body_turn : @async.Mutex
   mut https_body : ConfiguredHttpsRequestBody?
+  mut https_runtime_material : ConfiguredHttpsRuntimeMaterial?
   mut submission : InstalledLocalSubmission?
   mut saved_read : InstalledLocalSavedRead?
   mut static_check : InstalledLocalCheckWork?
@@ -136,6 +137,7 @@ fn open_installed_local_runtime(
       configured_https_scope: None,
       https_body_turn: @async.Mutex(),
       https_body: None,
+      https_runtime_material: None,
       submission: None,
       saved_read: None,
       static_check: None,
@@ -280,6 +282,12 @@ async fn InstalledLocalRuntime::close_runtime(
   }
   guard self.connections.begin_close() else {
     return Err(Adoption(OriginalResourceScopePending))
+  }
+  if self.https_runtime_material is Some(material) {
+    guard material.close() else {
+      return Err(Adoption(OriginalResourceScopePending))
+    }
+    self.https_runtime_material = None
   }
   if self.saved_read is Some(read) {
     guard read.connection is None else { return Err(SavedRead(ReadPending)) }

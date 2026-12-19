@@ -48,10 +48,11 @@ type PreparationSelection = Readonly<{
   preparedSource?: Prepared;
   occurrence?: Occurrence;
   requireSourceReadBeforeAdmission?: boolean;
+  sourceFacts?: (original: unknown) => unknown;
 }>;
 type PrepareOptions = ContractInputs & PreparationSelection;
 type OriginalPrepareOptions = Pick<PreparationSelection,
-  'preparedProgram' | 'sourceAccess' | 'requestIdentity' | 'managedRun' | 'occurrence'>;
+  'preparedProgram' | 'sourceAccess' | 'requestIdentity' | 'managedRun' | 'occurrence' | 'sourceFacts'>;
 type PreparationInput = PrepareOptions | (OriginalPrepareOptions & Partial<PrepareOptions>);
 type SourceReadInput = Readonly<{
   checkedOwner: unknown;
@@ -118,9 +119,9 @@ export function createInstalledRowSourcePreparation({moon, declaration, sourceRe
   prepareOriginalAcquisition(requirement: unknown): unknown;
 }) {
   function describePreparedSource(requirement: unknown, occurrence: Occurrence, checkedOwner: unknown,
-    wholeInput = false, plannedAcquisition?: unknown, effectful = false) {
-    const facts = wholeInput ? moon.clientProgramWholeSourceFacts(plannedAcquisition)
-      : checked(moon.clientProgramQueryRequirementSourceEvidenceFacts(requirement));
+    wholeInput = false, plannedAcquisition?: unknown, effectful = false, receivedFacts?: unknown) {
+    const facts = receivedFacts ?? (wholeInput ? moon.clientProgramWholeSourceFacts(plannedAcquisition)
+      : checked(moon.clientProgramQueryRequirementSourceEvidenceFacts(requirement)));
     if (!Array.isArray(facts) || facts.length !== 6 ||
         !facts.every(value => typeof value === 'string')) {
       fail('InstalledSourceEvidenceFactsUnavailable');
@@ -184,7 +185,7 @@ export function createInstalledRowSourcePreparation({moon, declaration, sourceRe
 
   async function prepareInput({preparedProgram, preparedEffect, registry, values,
     fragment, ordered, sourceAccess: access = sourceAccess,
-    queryTimePreparation, requestIdentity, managedRun, preparedSource,
+    queryTimePreparation, requestIdentity, managedRun, preparedSource, sourceFacts,
     requireSourceReadBeforeAdmission = false,
     occurrence = {stage: 0, input: 0, task: 0}}: PreparationInput, originalOnly: boolean) {
     if (immutableTargets !== undefined && currentPhysicalTargetGeneration() === undefined) {
@@ -282,7 +283,10 @@ export function createInstalledRowSourcePreparation({moon, declaration, sourceRe
         registry: registry!, values: values!, fragment, ordered, queryTimePreparation, requestIdentity}).requirement
         : runtimeField(planned, 1);
       const plannedAcquisition = wholeInput ? runtimeField(planned, 2) : undefined;
-      const {prepared, resource} = describePreparedSource(requirement, occurrence, checkedOwner, wholeInput, plannedAcquisition, effectful);
+      const receivedFacts = sourceFacts === undefined ? undefined : checked(sourceFacts(planned));
+      if (sourceFacts !== undefined && !Array.isArray(receivedFacts)) fail('InstalledSourceEvidenceFactsUnavailable');
+      const {prepared, resource} = describePreparedSource(
+        requirement, occurrence, checkedOwner, wholeInput, plannedAcquisition, effectful, receivedFacts);
       const physicalBindingCid = valueCid(prepared.physicalBinding);
       const authorizePreparation = async () => {
         const decision = await decideRead(prepared, access);

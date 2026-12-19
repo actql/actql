@@ -516,6 +516,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     guard sources.get(index) is Some(source) else { return Err(Configuration) }
     source.capture().map_err(issue => RelationFile(issue))
   }
+  let mut received_count = 0
   let owner : NativeClientRelationFileWork = {
     access,
     start,
@@ -524,7 +525,18 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     definition,
     source: match resumed {
       Some((recovery, _)) => RestoredWhole(restored, recovery.snapshots)
-      None => Managed(() => sources.length(), capture_at, close_sources)
+      None =>
+        Managed(
+          () => {
+            if pre_captured is Some(_) {
+              sources.length()
+            } else {
+              received_count
+            }
+          },
+          capture_at,
+          close_sources,
+        )
     },
     run,
     source_usage: pre_captured.map(value => value.0).unwrap_or(diagnostic_usage),
@@ -745,7 +757,6 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     acquisition_failure = Some((original, false))
     @local.Fenced
   }
-  let mut received_count = 0
   let capture_received = () => {
     received_count += 1
     if received_count != count {
