@@ -1549,7 +1549,7 @@ pub fn EffectCheckpointCustody::reobserve_saved_pair(
     self.saved_observation is Some(prior) &&
     retained_bytes >= 0L &&
     workspace_bytes >= 0L &&
-    contiguous_bytes > 0L &&
+    @resources.valid_working_placement(contiguous_bytes) &&
     @execution.checked_preparation_add_product(
       retained_bytes, workspace_bytes, 1L,
     )
