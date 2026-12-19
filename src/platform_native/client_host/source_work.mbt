@@ -690,3 +690,36 @@ pub fn NativeClientSourceWork::usage(
 pub fn NativeClientSourceWork::close(self : NativeClientSourceWork) -> Bool {
   self.owner.close()
 }
+
+///|
+/// Project the local Source failure without exposing the physical receiver.
+pub fn NativeClientSourceWorkIssue::resident_failure_suffix(
+  self : Self,
+) -> String? {
+  let issue = match self {
+    Open(issue, _) | Work(issue) => issue
+    _ => return None
+  }
+  Some(
+    match issue {
+      UnsupportedGraph => ":graph"
+      Source(Acquisition(InvalidContracts)) => ":contracts"
+      Source(Acquisition(Candidate | Selection)) => ":acquisition-candidate"
+      Source(Binding(_)) => ":binding"
+      Source(_) => ":source"
+      Acquisition(_) => ":acquisition"
+      Execution(_) => ":execution"
+      Capture => ":capture"
+      RetainedInput(_) => ":retained-input"
+      Run(_) => ":run"
+      Dispatch(InvalidConfiguration) => ":dispatch-configuration"
+      Dispatch(_) => ":dispatch"
+      Compute(_) => ":compute"
+      Capacity(ExecutionLimit) => ":execution-limit"
+      Capacity(RetentionLimit) => ":retention-limit"
+      Capacity(_) => ":capacity"
+      ObservationUnrecorded(_) => ":observation"
+      _ => ""
+    },
+  )
+}

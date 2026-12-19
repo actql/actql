@@ -43,8 +43,6 @@ import {
   "actql/actql/platform_native/result_access" @local_result,
   "actql/actql/platform_native/publication_store" @local_store,
   "actql/actql/platform_native/run_publication" @local_publication,
-  "actql/actql/platform_native/remote_resident_host" @source_owner,
-  "actql/actql/connectors/duckdb/adapters/native" @duckdb,
   "actql/actql/execution_relation" @execution,
   "actql/actql/execution_query" @query,
   "actql/actql/query_planning" @planning,
@@ -79,6 +77,7 @@ import {
 
 import {
   "actql/actql/publication_payload" @test_payload,
+  "actql/actql/platform_native/remote_resident_host" @source_owner,
   "actql/actql/infer_typing" @test_infer,
   "actql/actql/numeric_reduction" @numeric,
   "moonbitlang/core/debug",

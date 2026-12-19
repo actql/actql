@@ -93,61 +93,19 @@ fn LocalCommandBusinessPreparation::prepare_resident_source_entry(
     stop("LocalSourceWorkEntryUnavailable")
   }
   match
-    self.host.prepare_original_resident_source_work(
+    self.host.prepare_original_native_source_work(
       operation,
-      settings.principal,
-      settings.connection,
+      (settings.principal, settings.connection),
       request,
       prepared,
-      accepted.compiled,
-      accepted.definition,
+      accepted,
       managed,
-      () => {
-        guard @duckdb.load_library(source.settings.duckdb_library)
-          is Ok(library) else {
-          return Err(ClientStop("LocalSourceLibraryUnavailable"))
-        }
-        let sources = source.settings.sources.map(installed => {
-          installed.physical_source(
-            source.settings,
-            @source_owner.native_resident_source_physical(library),
-            managed_root,
-          )
-        })
-        Ok((source.settings.physical_configuration(sources[0]), sources))
-      },
+      source,
+      managed_root,
+      ClientStop("LocalSourceLibraryUnavailable"),
       _ => ClientStop("LocalSourceWorkEntryUnavailable"),
     ) {
     Ok(entry) => entry
     Err(issue) => raise issue
-  }
-}
-
-///|
-fn local_resident_source_failure(
-  issue : @source_owner.ResidentSourceComputeIssue,
-) -> String {
-  match issue {
-    UnsupportedGraph => "LocalSourceWorkUnavailable:graph"
-    Source(Acquisition(InvalidContracts)) =>
-      "LocalSourceWorkUnavailable:contracts"
-    Source(Acquisition(Candidate | Selection)) =>
-      "LocalSourceWorkUnavailable:acquisition-candidate"
-    Source(Binding(_)) => "LocalSourceWorkUnavailable:binding"
-    Source(_) => "LocalSourceWorkUnavailable:source"
-    Acquisition(_) => "LocalSourceWorkUnavailable:acquisition"
-    Execution(_) => "LocalSourceWorkUnavailable:execution"
-    Capture => "LocalSourceWorkUnavailable:capture"
-    RetainedInput(_) => "LocalSourceWorkUnavailable:retained-input"
-    Run(_) => "LocalSourceWorkUnavailable:run"
-    Dispatch(InvalidConfiguration) =>
-      "LocalSourceWorkUnavailable:dispatch-configuration"
-    Dispatch(_) => "LocalSourceWorkUnavailable:dispatch"
-    Compute(_) => "LocalSourceWorkUnavailable:compute"
-    Capacity(ExecutionLimit) => "LocalSourceWorkUnavailable:execution-limit"
-    Capacity(RetentionLimit) => "LocalSourceWorkUnavailable:retention-limit"
-    Capacity(_) => "LocalSourceWorkUnavailable:capacity"
-    ObservationUnrecorded(_) => "LocalSourceWorkUnavailable:observation"
-    _ => "LocalSourceWorkUnavailable"
   }
 }

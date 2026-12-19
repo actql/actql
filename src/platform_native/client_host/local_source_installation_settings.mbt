@@ -775,6 +775,28 @@ pub fn NativeLocalResidentSourceSettings::physical_configuration(
 }
 
 ///|
+/// Build the selected installation's physical Source ports on the Host.
+fn NativeLocalResidentSourceSettingsOriginal::native_bindings(
+  self : Self,
+  root : String,
+) -> Result[
+  (
+    @resident.ResidentSourceComputeConfiguration,
+    Array[@resident.ResidentSourceConfiguration],
+  ),
+  @duckdb.NativeDuckDBIssue,
+] {
+  let settings = self.settings
+  @duckdb.load_library(settings.duckdb_library).map(library => {
+    let physical = @resident.native_resident_source_physical(library)
+    let sources = settings.sources.map(source => {
+      source.physical_source(settings, physical, root)
+    })
+    (settings.physical_configuration(sources[0]), sources)
+  })
+}
+
+///|
 /// Bind each installation to the captured operator file and the same physical
 /// reader. The original Run checks that custody before starting acquisition.
 pub fn NativeLocalResidentSourceSettingsOriginal::cooperative_bindings(

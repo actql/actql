@@ -26,15 +26,7 @@ fn NativeLocalHostConnection::check_effect_source_work(
   if @host.prepared_client_effect_request_scope(prepared, request) is Err(_) {
     return Err(Journal(ChangedIntent))
   }
-  let checked = match
-    @host.bind_client_effect_compiled_run(prepared, allowed, definition) {
-    Ok(value) => value
-    Err(issue) => return Err(Work(EffectRun(issue)))
-  }
-  if !@resident.resident_effect_source_compute_shape_supported(checked) {
-    return Err(Work(UnsupportedGraph))
-  }
-  Ok(checked)
+  check_native_effect_source_run(allowed, definition)
 }
 
 ///|
@@ -58,7 +50,7 @@ pub fn NativeLocalHostConnection::open_effect_source_work(
   observe? : (@resident.ResidentSourceComputeEvent) -> Bool,
 ) -> Result[NativeClientEffectSourceWork, NativeClientSourceWorkIssue] {
   let source = configuration.source
-  match
+  let checked = match
     self.check_effect_source_work(
       crypto,
       principal,
@@ -68,7 +60,7 @@ pub fn NativeLocalHostConnection::open_effect_source_work(
       definition,
       source.source_ref,
     ) {
-    Ok(_) => ()
+    Ok(checked) => checked
     Err(issue) => return Err(issue)
   }
   let prepared = @host.client_effect_compilation_owner(allowed.compilation)
@@ -90,7 +82,7 @@ pub fn NativeLocalHostConnection::open_effect_source_work(
     return Err(Work(Source(ForeignInput)))
   }
   let scope = @host.client_request_authority_scope_cid(request)
-  open_native_client_effect_source_work(
+  open_native_client_effect_source_work_in_original(
     self.journal,
     request,
     allowed,
@@ -109,6 +101,7 @@ pub fn NativeLocalHostConnection::open_effect_source_work(
         source.source_ref,
       )
     },
-    observe?,
+    Some(checked),
+    observe,
   )
 }

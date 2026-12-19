@@ -334,13 +334,6 @@ fn local_effect_prepare_start_with_clocks(
     }
     _ => false
   }
-  if !values_supported &&
-    !native_mock &&
-    !@source_owner.resident_effect_source_compute_shape_supported(
-      original.bound,
-    ) {
-    stop("LocalEffectSourceExecutionProfileNotSupported")
-  }
   if !local_submit_allowed(host, settings, crypto, scope, business~) {
     stop("LocalSubmissionAuthorizationDenied")
   }

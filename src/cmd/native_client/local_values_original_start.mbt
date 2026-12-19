@@ -240,8 +240,9 @@ async fn local_run_pure(
                   selection.environment,
                 ) => "LocalRunStateUnavailable"
               SourceGeometry => "LocalSourcePublicationLimit"
-              SourceWork(Open(original, _) | Work(original)) if selection.resident_source
-                is Some(_) => local_resident_source_failure(original)
+              SourceWork(original) if selection.resident_source is Some(_) &&
+                original.resident_failure_suffix() is Some(suffix) =>
+                "LocalSourceWorkUnavailable" + suffix
               SourceWork(original) => local_file_open_failure_message(original)
               SourceSave(ResultContexts(Retention(_))) =>
                 "LocalSourceResultRetentionUnavailable"

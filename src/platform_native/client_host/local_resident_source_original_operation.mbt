@@ -551,3 +551,33 @@ pub fn[I] prepare_native_local_resident_capture_module(
   }
   Ok(())
 }
+
+///|
+/// Lend the original Native installation to the same Source Work preparation.
+pub fn[E] NativeLocalHostConnection::prepare_original_native_source_work(
+  self : NativeLocalHostConnection,
+  operation : NativeLocalStoreOperation,
+  subjects : (String, String),
+  request : @host.ClientRequestIdentity,
+  prepared : @host.PreparedClientProgram,
+  run : NativeLocalValuesRunDefinition,
+  managed : @local.ClientInstalledManagedRun,
+  source : NativeLocalResidentSourceSettingsOriginal,
+  root : String,
+  library_failure : E,
+  refuse : (NativeClientSourceWorkIssue) -> E,
+) -> Result[NativeLocalResidentSourceEntry, E] {
+  let (principal, connection) = subjects
+  self.prepare_original_resident_source_work(
+    operation,
+    principal,
+    connection,
+    request,
+    prepared,
+    run.compiled,
+    run.definition,
+    managed,
+    () => source.native_bindings(root).map_err(_ => library_failure),
+    refuse,
+  )
+}
