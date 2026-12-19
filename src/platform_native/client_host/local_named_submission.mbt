@@ -55,46 +55,140 @@ pub fn NativeLocalHostConnection::resolve_or_bind_submitted_name(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  // Preserve the Epoch Owner's independent monotonic watermark COMMIT.
-  match
-    self.epoch.clock(
-      now,
-      operations=standalone_journal_access(self.epoch.database),
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Epoch(issue))
-  }
-  if !current() {
-    return Err(AuthorizationDenied)
-  }
-  let selected = match
-    self.journal.transaction(() => {
-      if !current() {
-        return Err(AuthorizationDenied)
+  self.journal
+  .resolve_submitted_name(
+    self.epoch,
+    key,
+    index,
+    intent,
+    candidate,
+    scope,
+    now,
+    current,
+    standalone_journal_access(self.database),
+  )
+  .bind(value => if current() { Ok(value) } else { Err(AuthorizationDenied) })
+}
+
+///|
+/// Resolve the original name using the same adopted policy and funded Journal
+/// operations as the unnamed Submission. A retained name never starts work.
+pub fn NativeLocalJournalCapture::resolve_local_submission_name_in_original_read(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  name : String,
+  intent : @host.ClientSubmittedIntent,
+  candidate : NativeClientSubmissionReference?,
+  scope : String,
+  now : Double,
+) -> Result[NativeClientNamedSubmissionLookup, NativeLocalAdoptionIssue] {
+  self.with_original_journal_queries((host, queries) => {
+    let material = match
+      self.current_original_adoption_material(host, queries) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard physical_equal(policy.host, host) &&
+      policy.sdk_publication_store() is Some(installation) else {
+      return Err(CustodyLost)
+    }
+    let (principal, connection) = policy.subjects()
+    let current = () => {
+      self.original_submit_allowed(
+        host,
+        material,
+        principal,
+        connection,
+        scope,
+        https_write=policy.https_write,
+      )
+      is Ok(true)
+    }
+    if !current() {
+      return Err(Journal(AuthorizationDenied))
+    }
+    let (key, index) = match
+      native_client_submitted_name_index(
+        installation.namespace_id,
+        principal,
+        name,
+        scope,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(Journal(issue))
+    }
+    let operations = queries.operation_access()
+    if candidate is None {
+      // The presence check does not advance the clock or take the writer.
+      // The commit path checks the same name again if preparation succeeded.
+      let reads = operations.reads
+      match host.journal.check_transaction_context(reads=Some(reads)) {
+        Ok(_) => ()
+        Err(issue) => return Err(Journal(issue))
       }
-      let selected = match
-        self.journal.resolve_submitted_name_locked(
-          self.epoch,
+      return queries.with_original_journal_snapshot(reads, () => {
+        host.journal
+        .resolve_submitted_name_locked(
+          host.epoch,
           key,
           index,
           intent,
-          candidate,
+          None,
           scope,
           true,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
+          operations,
+        )
+        .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+        .bind(value => {
+          if current() {
+            Ok(value)
+          } else {
+            Err(Journal(AuthorizationDenied))
+          }
+        })
+      })
+    }
+    host.journal
+    .resolve_submitted_name(
+      host.epoch,
+      key,
+      index,
+      intent,
+      candidate,
+      scope,
+      now,
+      current,
+      operations,
+    )
+    .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+    .bind(value => {
+      if current() {
+        Ok(value)
+      } else {
+        Err(Journal(AuthorizationDenied))
       }
-      if !current() {
-        return Err(AuthorizationDenied)
+    })
+  })
+}
+
+///|
+/// RunRead is independent of a name lookup and the realization's Write.
+pub fn NativeLocalJournalCapture::admit_submission_run_read_in_original_read(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue] {
+  match policy.https_write {
+    None => {
+      let (principal, connection) = policy.subjects()
+      self.admit_run_read_in_original_read(principal, connection)
+    }
+    Some(write) => {
+      guard write.authority.purpose
+        is WriteConfiguredHttps(principal, _, account) &&
+        account() is Some(current) else {
+        return Err(RunReadDenied)
       }
-      Ok(selected)
-    }) {
-    Ok(value) => value
-    Err(issue) => return Err(issue) // COMMIT Unknown is not an absent name.
+      self.admit_configured_https_run_read_in_original_read(principal, current)
+    }
   }
-  if !current() {
-    return Err(AuthorizationDenied)
-  }
-  Ok(selected)
 }

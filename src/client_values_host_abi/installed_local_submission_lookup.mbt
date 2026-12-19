@@ -33,6 +33,23 @@ fn installed_local_submission_lookup_projection(
       "problem": { "code": code },
     })
   }
+  installed_local_recorded_submission_projection(
+    journal, ref_json, record, namespace_id, scope, read,
+  )
+}
+
+///|
+fn installed_local_recorded_submission_projection(
+  journal : @installed_host.NativeLocalJournalCapture,
+  ref_json : Json,
+  record : @installed_host.NativeClientSubmittedIntentRecord,
+  namespace_id : String,
+  scope : String,
+  read : () -> Result[
+    @installed_host.NativeLocalPolicyAuthority,
+    @installed_host.NativeLocalRunReadAdmissionIssue,
+  ],
+) -> Result[Json, String] {
   let intent = @installed_host.native_client_submitted_intent(record)
   let outcome = match
     @installed_host.native_local_submission_record_phase(record) {
@@ -224,23 +241,108 @@ fn lookup_installed_submission(
         observed,
         installation.namespace_id,
         scope,
-        () => {
-          match authority {
-            AdoptedLocal =>
-              journal.admit_run_read_in_original_read(principal, connection)
-            ConfiguredHttps(authenticated, _, account) =>
-              match account() {
-                Some(current) =>
-                  journal.admit_configured_https_run_read_in_original_read(
-                    authenticated, current,
-                  )
-                None => Err(RunReadDenied)
-              }
-          }
-        },
+        () => journal.admit_submission_run_read_in_original_read(policy),
       ).map(reply => reply.stringify())
     })
   })
   .map_err(installed_local_submission_lookup_issue)
   .bind(reply => reply)
+}
+
+///|
+fn installed_local_named_existing_reply(
+  journal : @installed_host.NativeLocalJournalCapture,
+  policy : @installed_host.NativeLocalRunPolicyBinding,
+  submitted : InstalledLocalSubmissionReference,
+  scope : String,
+  selected : Result[
+    @installed_host.NativeClientNamedSubmissionLookup,
+    @installed_host.NativeLocalSubmissionRecordIssue,
+  ],
+) -> Result[String?, InstalledLocalSubmissionIssue] {
+  guard submitted.name is Some((name, intent_cid)) &&
+    policy.sdk_publication_store() is Some(installation) else {
+    return Err(Configuration)
+  }
+  match selected {
+    Ok(UnresolvedName) => Ok(None)
+    Ok(UnresolvedNamedSubmissionHistory) => Err(PublicationUnavailable)
+    Ok(NamedSubmission(_, record)) => {
+      let original = @installed_host.native_client_submitted_intent_reference(
+        record,
+      )
+      let reference = @json.parse(
+        @installed_host.native_client_submission_reference_wire(original),
+      ) catch {
+        _ => return Err(InvalidInput)
+      }
+      installed_local_recorded_submission_projection(
+        journal,
+        reference,
+        record,
+        installation.namespace_id,
+        scope,
+        () => journal.admit_submission_run_read_in_original_read(policy),
+      )
+      .map(outcome => {
+        Some(installed_local_submit_reply(submitted, "observed", outcome))
+      })
+      .map_err(_ => PublicationUnavailable)
+    }
+    Err(Journal(Journal(ChangedIntent))) => {
+      let conflict : Json = {
+        "kind": "conflict",
+        "requestName": name,
+        "intentCid": intent_cid,
+        "attemptRef": { "operation": "submit", "attemptId": submitted.attempt },
+        "reason": "intent",
+      }
+      Ok(Some(conflict.stringify()))
+    }
+    Err(JournalCapacity(CapacityExceeded) | Journal(Journal(CapacityExceeded))) =>
+      Ok(
+        Some(
+          installed_local_named_refusal(
+            submitted, name, intent_cid, "admission_capacity",
+          ),
+        ),
+      )
+    Err(Journal(Journal(SubmissionEpochRejected(Expired)))) =>
+      Ok(
+        Some(
+          installed_local_named_refusal(
+            submitted, name, intent_cid, "epoch_expired",
+          ),
+        ),
+      )
+    Err(Journal(Journal(SubmissionEpochRejected(NotYetValid)))) =>
+      Ok(
+        Some(
+          installed_local_named_refusal(
+            submitted, name, intent_cid, "epoch_not_yet_valid",
+          ),
+        ),
+      )
+    Err(Authority) => Err(PublicationUnavailable)
+    Err(JournalCapacity(issue)) => Err(JournalCapacity(issue))
+    Err(Journal(issue)) => Err(Journal(issue))
+  }
+}
+
+///|
+fn installed_local_named_refusal(
+  submitted : InstalledLocalSubmissionReference,
+  name : String,
+  intent_cid : String,
+  reason : String,
+) -> String {
+  let refusal : Json = {
+    "kind": "refused",
+    "requestName": name,
+    "intentCid": intent_cid,
+    "attemptRef": { "operation": "submit", "attemptId": submitted.attempt },
+    "guarantee": "attempt_uncommitted_unconsumed",
+    "reason": reason,
+  }
+  refusal.stringify()
 }

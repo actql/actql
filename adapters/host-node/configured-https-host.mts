@@ -122,7 +122,7 @@ function configuredRequestPreparation(abi: ConfiguredHttpsAbi, host: unknown) {
         reply(abi.clientPrepareConfiguredHttpsRequestBody(body, wire), 'InvalidClientRequest');
       },
       prepareRequest(request: Request) {
-        const submitting = operation === 'submit-intent' || operation === 'restart-intent';
+        const submitting = operation === 'submit-intent' || operation === 'submit-named-intent' || operation === 'restart-intent';
         if (!submitting) finish('returned');
         return {body: submitting ? Object.freeze({...request, [configuredRequestBody]: body}) : request,
           beforeReply() {}, bindRequest() {}, finish};
@@ -198,6 +198,16 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
     });
     if (siteFailure !== undefined) throw siteFailure.cause;
     const hasSite = reply(initialized, 'InstalledSourceInitializationUnavailable');
+    async function submitIntent(request: Request) {
+      const {principalId, signal} = request;
+      const {read, compute} = duckdb(signal);
+      const result = await abi.clientInstalledConfiguredHttpsSubmit(original, principalId, realization,
+        observedAccount(principalId), requestWire(request), now(), read, compute,
+        () => sleep(0, true, {signal}).catch(() => false), hasSite ? site.request(signal) : undefined,
+        request[configuredRequestBody]);
+      if (result.$tag === 0) throw failure(result._0._0, result._0._1);
+      return JSON.parse(result._0);
+    }
     const handler = createClientHttpHandler({...ingress,
       prepareRequest: configuredRequestPreparation(abi, original),
       negotiate({principalId, connection}) {
@@ -205,16 +215,8 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
           accountBytes(principalId, 'ClientConnectionDenied'), connection.workspaceId ?? '', now()),
         'ClientConnectionDenied'));
       },
-      async submitIntent(request: Request) {
-        const {principalId, signal} = request;
-        const {read, compute} = duckdb(signal);
-        const result = await abi.clientInstalledConfiguredHttpsSubmit(original, principalId, realization,
-          observedAccount(principalId), requestWire(request), now(), read, compute,
-          () => sleep(0, true, {signal}).catch(() => false), hasSite ? site.request(signal) : undefined,
-          request[configuredRequestBody]);
-        if (result.$tag === 0) throw failure(result._0._0, result._0._1);
-        return JSON.parse(result._0);
-      },
+      submitIntent,
+      submitNamedIntent: submitIntent,
       lookupSubmission(request) {
         const {principalId} = request;
         return JSON.parse(reply(abi.clientInstalledConfiguredHttpsLookupSubmission(original, principalId, realization,

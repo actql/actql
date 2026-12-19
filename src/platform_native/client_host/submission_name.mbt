@@ -64,11 +64,12 @@ fn NativeClientRunJournal::authenticated_name_row(
 fn NativeClientRunJournal::submitted_name_custody(
   self : NativeClientRunJournal,
   authority : NativeClientEpochAuthority,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[(Int32, Int64), NativeClientRunJournalIssue] {
   if !physical_equal(self.database, authority.database) {
     return Err(InvalidSubmission)
   }
-  self.submitted_name_control()
+  self.submitted_name_control(reads~)
 }
 
 ///|
@@ -122,21 +123,54 @@ pub fn NativeClientRunJournal::resolve_or_bind_submitted_name(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  // Exactly the original monotonic epoch clock: its COMMIT is independent of
-  // the following append transaction, including when that transaction refuses.
-  match
-    authority.clock(
-      now,
-      operations=standalone_journal_access(authority.database),
-    ) {
+  let operations = standalone_journal_access(self.database)
+  self.resolve_submitted_name(
+    authority,
+    key,
+    index,
+    intent,
+    candidate,
+    authority_scope_cid,
+    now,
+    () => current_authorization,
+    operations,
+  )
+}
+
+///|
+fn NativeClientRunJournal::resolve_submitted_name(
+  self : NativeClientRunJournal,
+  authority : NativeClientEpochAuthority,
+  key : @host.ClientSubmittedNameKey,
+  index : String,
+  intent : @host.ClientSubmittedIntent,
+  candidate : NativeClientSubmissionReference?,
+  scope : String,
+  now : Double,
+  current : () -> Bool,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[NativeClientNamedSubmissionLookup, NativeClientRunJournalIssue] {
+  // The independent epoch watermark and subsequent name Write are fenced
+  // separately. Neither an uncertain COMMIT nor a denied Read is absence.
+  match authority.clock(now, operations~) {
     Ok(_) => ()
     Err(issue) => return Err(Epoch(issue))
   }
-  self.transaction(() => {
-    self.resolve_submitted_name_locked(
-      authority, key, index, intent, candidate, authority_scope_cid, current_authorization,
-    )
-  })
+  self.transaction_with_reads(
+    () => {
+      if !current() {
+        return Err(AuthorizationDenied)
+      }
+      let selected = self.resolve_submitted_name_locked(
+        authority, key, index, intent, candidate, scope, true, operations,
+      )
+      if !current() {
+        return Err(AuthorizationDenied)
+      }
+      selected
+    },
+    reads=Some(operations.reads),
+  )
 }
 
 ///|
@@ -151,8 +185,10 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
   candidate : NativeClientSubmissionReference?,
   authority_scope_cid : String,
   current_authorization : Bool,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientNamedSubmissionLookup, NativeClientRunJournalIssue] {
-  let (count, revision) = match self.submitted_name_custody(authority) {
+  let reads = Some(operations.reads)
+  let (count, revision) = match self.submitted_name_custody(authority, reads~) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -161,18 +197,25 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
       self.database,
       "client_submitted_intent_custody",
       self.max_records,
+      reads~,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let retained = match self.database.read("client_submission_names", index) {
+  let retained = match
+    read_client_journal_value(
+      self.database,
+      "client_submission_names",
+      index,
+      reads,
+    ) {
     Ok(row) => Some(row)
     Err(@sqlite.NotFound) => None
     Err(issue) => return Err(Physical(issue))
   }
   if retained is Some(retained) {
     let row = match
-      self.authenticated_name_row(authority, index, retained.body) {
+      self.authenticated_name_row(authority, index, retained.body, reads~) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -188,7 +231,12 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
       return Err(ChangedIntent)
     }
     let saved = match
-      self.database.read("client_submitted_intents", submission_id) {
+      read_client_journal_value(
+        self.database,
+        "client_submitted_intents",
+        submission_id,
+        reads,
+      ) {
       Ok(row) =>
         match @host.decode_client_submitted_journal_row(row.body) {
           Ok(value) => value
@@ -212,13 +260,17 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
     }
     match
       self.verify_submission_locked(
-        authority, original, authority_scope_cid, current_authorization,
+        authority,
+        original,
+        authority_scope_cid,
+        current_authorization,
+        reads~,
       ) {
       Ok(_) => () // Expired is an authenticated historical lookup only.
       Err(issue) => return Err(issue)
     }
     return self
-      .retained_submission(original)
+      .retained_submission(original, reads~)
       .map(record => {
         match record {
           Some(record) => NamedSubmission(false, record)
@@ -232,14 +284,24 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
   }
   match
     self.verify_submission_locked(
-      authority, candidate, authority_scope_cid, current_authorization,
+      authority,
+      candidate,
+      authority_scope_cid,
+      current_authorization,
+      reads~,
     ) {
     Ok(@scope.Admissible) => ()
     Ok(value) => return Err(SubmissionEpochRejected(value))
     Err(issue) => return Err(issue)
   }
   // Naming an already used nonce would retroactively change its identity.
-  match self.database.read("client_submitted_intents", candidate.request_id) {
+  match
+    read_client_journal_value(
+      self.database,
+      "client_submitted_intents",
+      candidate.request_id,
+      reads,
+    ) {
     Ok(_) => return Err(SubmissionReferenceUsed)
     Err(@sqlite.NotFound) => ()
     Err(issue) => return Err(Physical(issue))
@@ -259,7 +321,7 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
     Ok(value) => value
     Err(issue) => return Err(NamedSubmission(issue))
   }
-  let (secret, _, _) = match read_epoch_custody(self.database) {
+  let (secret, _, _) = match read_epoch_custody(self.database, reads~) {
     Ok(value) => value
     Err(issue) => return Err(Epoch(issue))
   }
@@ -280,26 +342,35 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
       intent,
       authority_scope_cid,
       current_authorization,
-      operations=standalone_journal_access(self.database),
+      operations~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match self.database.insert("client_submission_names", index, body) {
-    Ok(_) => ()
-    Err(issue) => return Err(Physical(issue))
-  }
   match
-    self.database.compare_exchange(
-      "client_submission_name_custody",
-      "issued",
-      revision,
-      @utf8.encode((count + 1).to_string()),
+    insert_client_journal_value(
+      self.database,
+      "client_submission_names",
+      index,
+      body,
+      operations,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(Physical(issue))
   }
-  match self.submitted_name_custody(authority) {
+  match
+    compare_exchange_client_journal_value(
+      self.database,
+      "client_submission_name_custody",
+      "issued",
+      revision,
+      @utf8.encode((count + 1).to_string()),
+      operations,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(Physical(issue))
+  }
+  match self.submitted_name_custody(authority, reads~) {
     Ok(_) => Ok(NamedSubmission(true, record))
     Err(issue) => Err(issue)
   }

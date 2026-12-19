@@ -20,6 +20,7 @@ fn InstalledLocalSubmissionInput::intent(
 priv struct InstalledLocalSubmissionReference {
   reference : @installed_host.NativeClientSubmissionReference
   attempt : String
+  name : (String, String)?
   restart : InstalledLocalSubmissionRestart?
 }
 
@@ -312,10 +313,15 @@ fn installed_local_request_input(
     }
     Some(_) => return Err(InvalidInput)
   }
+  let name = match request.get("requestName") {
+    None => None
+    Some(String(name)) if restart is None => Some((name, expected))
+    _ => return Err(InvalidInput)
+  }
   @installed_host.admit_native_client_submission_reference(
     reference.stringify(),
   )
-  .map(reference => (intent, { reference, attempt, restart, }))
+  .map(reference => (intent, { reference, attempt, name, restart, }))
   .map_err(issue => Reference(issue))
 }
 
@@ -485,6 +491,16 @@ fn installed_local_submit_reply(
 ) -> String {
   if submitted.restart is Some(restart) && outcome is Object(fields) {
     fields["unresolvedHistory"] = restart.wire
+  }
+  if submitted.name is Some((name, intent_cid)) {
+    return (
+      {
+        "kind": "observed",
+        "requestName": name,
+        "intentCid": intent_cid,
+        "attemptRef": { "operation": "submit", "attemptId": submitted.attempt },
+        "outcome": outcome,
+      } : Json).stringify()
   }
   let reply : Json = {
     "kind": kind,
@@ -726,30 +742,55 @@ async fn InstalledLocalSubmission::run_pure(
   let reference = submitted.reference
   let https_write = policy.configured_https_write().map(pair => pair.1)
   try {
-    let original = require_installed_local_submission(
-      journal
-      .record_checked_local_submission(
-        principal,
-        connection,
+    let original = if submitted.name is Some((name, _)) {
+      let result = journal.record_checked_named_local_submission(
+        policy,
+        name,
         scope,
         reference,
         preparation,
         input.intent(),
-        () => now,
-        https_write~,
-        restart=submitted.restart.map(restart => {
-          (restart.previous, restart.acknowledgement)
+        now,
+      )
+      match result {
+        Ok(NamedSubmission(true, original)) => original
+        other =>
+          return installed_local_named_existing_reply(
+            journal, policy, submitted, scope, other,
+          ).bind(reply => {
+            match reply {
+              Some(value) => Ok(value)
+              None => Err(PublicationUnavailable)
+            }
+          })
+      }
+    } else {
+      require_installed_local_submission(
+        journal
+        .record_checked_local_submission(
+          principal,
+          connection,
+          scope,
+          reference,
+          preparation,
+          input.intent(),
+          () => now,
+          https_write~,
+          restart=submitted.restart.map(restart => {
+            (restart.previous, restart.acknowledgement)
+          }),
+        )
+        .map_err(issue => {
+          match issue {
+            JournalCapacity(original) =>
+              InstalledLocalSubmissionIssue::JournalCapacity(original)
+            Journal(original) =>
+              InstalledLocalSubmissionIssue::Journal(original)
+            Authority => InstalledLocalSubmissionIssue::PublicationUnavailable
+          }
         }),
       )
-      .map_err(issue => {
-        match issue {
-          JournalCapacity(original) =>
-            InstalledLocalSubmissionIssue::JournalCapacity(original)
-          Journal(original) => InstalledLocalSubmissionIssue::Journal(original)
-          Authority => InstalledLocalSubmissionIssue::PublicationUnavailable
-        }
-      }),
-    )
+    }
     match @installed_host.native_local_submission_record_phase(original) {
       PreparationRefused =>
         return installed_local_preparation_failed_reply(
@@ -1392,18 +1433,41 @@ async fn submit_installed_local(
           original.request_limits,
         ),
       )
-      let existing = require_installed_local_submission(
-        installed_local_observe_accepted_reply(
-          journal,
-          policy,
-          submitted,
-          input,
-          installation.namespace_id,
-          scope,
-          now,
-          defer_cancelled_save=true,
-        ),
-      )
+      let existing = if submitted.name is Some((name, _)) {
+        require_installed_local_submission(
+          installed_local_named_existing_reply(
+            journal,
+            policy,
+            submitted,
+            scope,
+            journal
+            .resolve_local_submission_name_in_original_read(
+              policy,
+              name,
+              input.intent(),
+              None,
+              scope,
+              now,
+            )
+            .map_err(issue => {
+              @installed_host.NativeLocalSubmissionRecordIssue::Journal(issue)
+            }),
+          ),
+        )
+      } else {
+        require_installed_local_submission(
+          installed_local_observe_accepted_reply(
+            journal,
+            policy,
+            submitted,
+            input,
+            installation.namespace_id,
+            scope,
+            now,
+            defer_cancelled_save=true,
+          ),
+        )
+      }
       if existing is Some(reply) {
         return Ok(reply)
       }

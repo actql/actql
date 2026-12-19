@@ -16,6 +16,10 @@ import {checkoutState} from './packed-client-packages.mjs';
 import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
 import {stageOrdinaryParityTransport, verifyInstalledOrdinaryParityTransport} from './ordinary-parity-transport.mjs';
 import {originalDescriptor, verifiedNativeRemoteHttpPackage} from './native-preparation-originals.mjs';
+import {admitInstalledNativeArtifact} from './native-cli-artifact-reader.mjs';
+import {canonicalText} from './check-canonical-json.mjs';
+import {inspectNativeLocalSourceFixture, residentSourceFixturePermission, writeFiniteSourcePolicyFixture}
+  from './test-native-local-source-result.mjs';
 
 type SharedCommand = Awaited<ReturnType<typeof runNativeInstallCommand>>;
 type CommandRecord = {command: string; args: readonly string[]; code: number | null;
@@ -104,6 +108,44 @@ async function run(command: string, args: readonly string[], cwd = root, expecte
   records.push(record); assert.equal(record.code, expectedCode, `${command}: code=${record.code} signal=${record.signal} reason=${record.terminationReason}\n${record.stdout}\n${record.stderr}`);
   console.log(record.stdout.trimEnd()); return record;
 }
+
+async function adoptPythonRemoteFixture(executable: string, artifactDirectory: string) {
+  const state = join(consumer, 'host-state');
+  const sourceDirectory = join(state, 'source');
+  await mkdir(state, {mode: 0o700});
+  await mkdir(sourceDirectory, {mode: 0o700});
+  const artifact = await admitInstalledNativeArtifact(artifactDirectory, cli.sourceSha);
+  const {runOriginal, readOriginal} = await inspectNativeLocalSourceFixture();
+  const policy = await writeFiniteSourcePolicyFixture({artifactDirectory, artifact, root: state, sourceDirectory,
+    run: runOriginal, read: readOriginal, environmentName: 'environment.json'});
+  const runPolicy = runOriginal.native.run;
+  assert(runPolicy.source_free);
+  readOriginal.native.result_read.result_names = ['main'];
+  readOriginal.native.result_read.data_policy_cids = [runPolicy.source_free.result_policy_cid];
+  await mkdir(join(state, runPolicy.store_name), {mode: 0o700});
+  const permission = residentSourceFixturePermission;
+  const entries = [permission('compute-write', 'source-free-values', 'write'),
+    permission('publish', 'run', ['publish', 'submit']),
+    permission('result-main-read', 'result/main', 'read'), permission('run-read', 'run', 'read')];
+  const documents = {
+    'account.json': {version: 'actql-execution-account-config/0.1', account_id: 'operator', entries},
+    'config.json': {version: 'actql-config/0.1', account_config: 'account.json', native: {
+      check_environment: {file: 'environment.json', evidence_bundle_cid: policy.environmentCid},
+      local: {account_id: 'operator', principal: 'operator', connection: 'cli', state_parent: state, state_name: 'state',
+        managed_root: state, sqlite_library: policy.sqlite, signature_library: policy.crypto,
+        submission_ttl_ms: 60000, journal_record_limit: 32, journal_snapshot_bytes: 8388608,
+        installation_files: [...policy.files, 'read-installation.json', 'run-installation.json'].sort(),
+        run_policy_profile_file: 'profile.json', read_file: 'read-installation.json', run_file: 'run-installation.json'},
+    }},
+    'read-installation.json': readOriginal,
+    'run-installation.json': runOriginal,
+  };
+  await Promise.all(Object.entries(documents).map(([name, document]) =>
+    writeFile(join(sourceDirectory, name), canonicalText(document), {flag: 'wx'})));
+  await run(executable, ['--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
+    'adopt', '--json'], state);
+}
+
 try {
   await run('npm', ['install', '-g', '--prefix', prefix, '--no-audit', '--no-fund', `actql@${cli.cohort.packageVersion}`]);
   const installed = join(prefix, 'lib/node_modules'), executable = join(prefix, 'bin/actql');
@@ -148,6 +190,7 @@ try {
   let sharedHost: {original: unknown; reopened: unknown} | undefined, sourceControl: unknown[] | undefined;
   if (sdkWheel) {
     env.ACTQL_TEST_NATIVE_HTTP_LIBRARY = sdkWheel.transport.library.path;
+    await adoptPythonRemoteFixture(executable, installedPlatform);
     await copyFile(join(repository, 'scripts/fixtures/python-sdk-native-acceptance.py'), join(consumer, 'python-sdk-native-acceptance.py'));
     const venv = join(root, 'python');
     await run('python3', ['-I', '-B', '-m', 'venv', venv]);

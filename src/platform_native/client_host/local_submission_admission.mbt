@@ -27,6 +27,38 @@ pub fn native_local_submission_record_phase(
 }
 
 ///|
+pub fn NativeLocalJournalCapture::record_checked_named_local_submission(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  name : String,
+  scope : String,
+  reference : NativeClientSubmissionReference,
+  preparation : NativeClientSubmittedPreparation,
+  intent : @host.ClientSubmittedIntent,
+  now : Double,
+) -> Result[NativeClientNamedSubmissionLookup, NativeLocalSubmissionRecordIssue] {
+  let checked = check_native_client_submission_journal_capacity(
+    native_client_submitted_preparation(preparation),
+    reference,
+    intent,
+  )
+  checked
+  .map_err(issue => NativeLocalSubmissionRecordIssue::JournalCapacity(issue))
+  .bind(_ => {
+    self
+    .resolve_local_submission_name_in_original_read(
+      policy,
+      name,
+      intent,
+      Some(reference),
+      scope,
+      now,
+    )
+    .map_err(issue => NativeLocalSubmissionRecordIssue::Journal(issue))
+  })
+}
+
+///|
 /// Check the encoded journal budget before recording the original intent.
 /// The CLI may still need its original physical selection around that Write.
 pub fn NativeLocalJournalCapture::record_checked_local_submission(
