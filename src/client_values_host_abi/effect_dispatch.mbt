@@ -97,38 +97,24 @@ pub fn client_values_host_prepare_effect_retained_task_dispatch(
   grant_cid : String,
   value : ClientValuesHostRetainedTaskInput,
 ) -> Result[@remote.DispatchRequest, @host.ClientEffectRetainedInputIssue] {
-  let input = match client_host_retained_transfer(value) {
-    Ok(value) => value
-    Err(issue) => return Err(@host.Input(issue))
-  }
-  let dispatch = match
-    @host.prepare_client_effect_retained_task_dispatch(
-      allowed,
-      definition,
-      request,
-      task_attempt,
-      dispatch_id,
-      {
-        site_key,
-        site_generation,
-        runtime_bundle_cid,
-        connector_registration,
-        connector_revision,
-        strategy_revision,
-        obligations_cid,
-        budget_cid,
-        evidence_issuer_capability_cid,
-        grant_cid,
-      },
-      input,
-      value.current,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  // An authorization callback may have changed the durable destination.
-  match client_host_retained_transfer(value) {
-    Ok(_) => Ok(dispatch)
-    Err(issue) => Err(@host.Input(issue))
-  }
+  @host.prepare_client_effect_retained_task_handoff_dispatch(
+    allowed,
+    definition,
+    request,
+    task_attempt,
+    dispatch_id,
+    {
+      site_key,
+      site_generation,
+      runtime_bundle_cid,
+      connector_registration,
+      connector_revision,
+      strategy_revision,
+      obligations_cid,
+      budget_cid,
+      evidence_issuer_capability_cid,
+      grant_cid,
+    },
+    value,
+  )
 }

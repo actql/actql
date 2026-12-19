@@ -211,6 +211,8 @@ pub fn admit_client_result_delivery_receipts(String) -> Result[ClientResultDeliv
 
 pub fn admit_client_retained_run_state_original(@run_publication.PublicationContract, String, Int64, String) -> Result[ClientRetainedRunStateOriginal, ClientJournalDecodingIssue]
 
+pub fn admit_client_retained_task_handoff(ClientRetainedTaskHandoff, String, String) -> Result[ClientRetainedTaskHandoff, ClientRetainedTaskInputIssue]
+
 pub fn admit_client_retained_task_input(@remote_site_protocol.RemoteInputBinding, ClientRetainedInputProducer, @remote_transfer.RemoteTransferRecord, @remote_transfer.RemoteTransferDestinationReceipt, String, ClientRetainedInputCurrent, Int32) -> Result[ClientRetainedTaskInput, ClientRetainedTaskInputIssue]
 
 pub fn admit_client_retained_task_route(@remote_site_protocol.RemoteInputBinding, ClientRetainedInputEdge, @remote_site_protocol.DispatchRequest, Int32, Int32, Int32, Int64) -> Result[ClientRetainedTaskRoute, ClientRetainedTaskInputIssue]
@@ -2207,6 +2209,8 @@ pub fn client_retained_run_journal_row(ClientRetainedRunJournalRow) -> ClientJou
 
 pub fn client_retained_source_cleanup_requests(ClientRetainedSourceCleanup) -> (@remote_site_protocol.DispatchRequest, @remote_site_protocol.DispatchRequest)
 
+pub fn client_retained_task_handoff_facts(ClientRetainedTaskHandoff) -> Array[String]
+
 pub fn client_retained_task_input_binding(ClientRetainedTaskInput) -> @remote_site_protocol.RemoteInputBinding
 
 pub fn client_retained_task_input_physical(ClientRetainedTaskInput) -> ClientTransferInput
@@ -3441,6 +3445,8 @@ pub fn prepare_client_effect_retained_submission_input(ClientSubmissionReference
 
 pub fn prepare_client_effect_retained_task_dispatch(ClientEffectAllowedRun, @run_publication.PublicationContract, ClientRequestIdentity, Int32, String, ClientValuesSiteSelection, ClientRetainedTaskInput, ClientRetainedInputCurrent) -> Result[@remote_site_protocol.DispatchRequest, ClientEffectRetainedInputIssue]
 
+pub fn prepare_client_effect_retained_task_handoff_dispatch(ClientEffectAllowedRun, @run_publication.PublicationContract, ClientRequestIdentity, Int32, String, ClientValuesSiteSelection, ClientRetainedTaskHandoff) -> Result[@remote_site_protocol.DispatchRequest, ClientEffectRetainedInputIssue]
+
 pub fn prepare_client_effect_run_explanation_record(ClientRequestIdentity, @run_publication.PublicationContract, ClientEffectRunExplanationWires) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue]
 
 pub fn[E] prepare_client_effect_run_journal_append(ClientSavedSubmissionSnapshot, ClientSubmittedIntent, ClientEffectJournalMaterials, ClientLocalRunPolicyProfile, @run_publication.PublicationContract, String, String, Double, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], () -> Result[Unit, E], E, indexed_store? : Bool, publication_store? : ClientLocalNodeValuesPublicationBinding?, source_free_policy? : @run_publication.CapturedEffectDependencyBody?, before_ready_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectRunJournalAppend, ClientRunJournalAppendIssue[E]]
@@ -3630,6 +3636,10 @@ pub fn prepare_client_retained_source_cleanup(ClientRunMaterials, @remote_site_p
 pub fn prepare_client_retained_source_cleanup_from_recorded(ClientRecordedSourceCleanup, @remote_site_protocol.RemoteInputBinding, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, Int32, Int32, Int32, Int64) -> Result[ClientRetainedSourceCleanup, ClientRetainedTaskInputIssue]
 
 pub fn prepare_client_retained_task_dispatch(PreparedClientProgram, ClientTaskCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, ClientRequestIdentity, Int32, Int32, String, ClientValuesSiteSelection, ClientRetainedTaskInput, ClientRetainedInputCurrent, source? : ClientSourcePreparation?) -> Result[@remote_site_protocol.DispatchRequest, ClientRetainedTaskDispatchIssue]
+
+pub fn prepare_client_retained_task_handoff(ClientRetainedInputProducer, () -> String, String, String, String, (String, String, String) -> Bool, () -> String, () -> Int64, (String, String) -> Bool, Int32, Int32, Int64, Int32) -> Result[ClientRetainedTaskHandoff, ClientRetainedTaskInputIssue]
+
+pub fn prepare_client_retained_task_handoff_dispatch(PreparedClientProgram, ClientTaskCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, ClientRequestIdentity, Int32, Int32, String, ClientValuesSiteSelection, ClientRetainedTaskHandoff, source? : ClientSourcePreparation?) -> Result[@remote_site_protocol.DispatchRequest, ClientRetainedTaskDispatchIssue]
 
 pub fn prepare_client_retained_task_input(ClientRetainedInputProducer, @remote_transfer.RemoteTransferRecord, @remote_transfer.RemoteTransferDestinationReceipt, String, ClientRetainedInputCurrent, Int32) -> Result[ClientRetainedTaskInput, ClientRetainedTaskInputIssue]
 
@@ -4336,6 +4346,8 @@ pub fn validate_client_retained_input_intent(ClientRetainedInputProducer, @remot
 pub fn validate_client_retained_input_plan(ClientRetainedInputProducer, @remote_site_protocol.RemoteRetainedInputIntent, @remote_site_protocol.RemoteRetainedInputPlan, ClientRetainedInputCurrent) -> Result[Unit, ClientRetainedTaskInputIssue]
 
 pub fn validate_client_retained_input_transfer_current(ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest, ClientRetainedInputCurrent) -> Result[Unit, ClientRetainedTaskInputIssue]
+
+pub fn validate_client_retained_task_handoff(ClientRetainedTaskHandoff) -> Result[Unit, ClientRetainedTaskInputIssue]
 
 pub fn validate_client_retained_task_input_current(ClientRetainedTaskInput, ClientRetainedInputCurrent) -> Result[Unit, ClientRetainedTaskInputIssue]
 
@@ -8945,6 +8957,20 @@ pub(all) enum ClientRetainedTaskDispatchIssue {
   Edge(ClientRetainedInputIssue)
   ForeignConsumer
   Dispatch(ClientTaskDispatchIssue)
+}
+
+pub struct ClientRetainedTaskHandoff {
+  producer : ClientRetainedInputProducer
+  saved : @remote_site_protocol.RemoteInputBinding
+  read_transfer : () -> String
+  receipt_wire : String
+  receipt_cid : String
+  destination_use_id : String
+  current : ClientRetainedInputCurrent
+  max_chunks : Int32
+  max_manifest_bytes : Int32
+  max_referenced_bytes : Int64
+  max_binding_bytes : Int32
 }
 
 pub struct ClientRetainedTaskInput {

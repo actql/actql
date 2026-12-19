@@ -1,57 +1,5 @@
 ///|
-/// A replayable binding and ports to current existing owners. The first
-/// successful Transfer snapshot is never retained as permanent authority.
-pub struct ClientValuesHostRetainedTaskInput {
-  producer : @host.ClientRetainedInputProducer
-  saved : @remote.RemoteInputBinding
-  read_transfer : () -> String
-  receipt_wire : String
-  receipt_cid : String
-  destination_use_id : String
-  current : @host.ClientRetainedInputCurrent
-  max_chunks : Int32
-  max_manifest_bytes : Int32
-  max_referenced_bytes : Int64
-  max_binding_bytes : Int32
-}
-
-///|
-fn client_host_retained_transfer(
-  value : ClientValuesHostRetainedTaskInput,
-) -> Result[@host.ClientRetainedTaskInput, @host.ClientRetainedTaskInputIssue] {
-  let durable = match
-    @transfer.admit_durable_remote_transfer_record(
-      @utf8.encode((value.read_transfer)()),
-      value.max_chunks,
-      value.max_manifest_bytes,
-      value.max_referenced_bytes,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(@host.ForeignTransfer)
-  }
-  let record = match @transfer.restore_durable_remote_transfer_record(durable) {
-    Ok(value) => value
-    Err(_) => return Err(@host.ForeignTransfer)
-  }
-  let receipt = match
-    @transfer.admit_destination_receipt_json(
-      value.receipt_wire,
-      @transfer.record_request(record),
-      value.receipt_cid,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(@host.ForeignTransfer)
-  }
-  @host.admit_client_retained_task_input(
-    value.saved,
-    value.producer,
-    record,
-    receipt,
-    value.destination_use_id,
-    value.current,
-    value.max_binding_bytes,
-  )
-}
+pub type ClientValuesHostRetainedTaskInput = @host.ClientRetainedTaskHandoff
 
 ///|
 /// Current ports must query the trusted Host/Site/Transfer owners. A receipt
@@ -75,68 +23,11 @@ pub fn client_values_host_prepare_retained_task_input(
   ClientValuesHostRetainedTaskInput,
   @host.ClientRetainedTaskInputIssue,
 ] {
-  let current = @host.install_client_retained_input_owner_current(
-    site_current,
-    authority,
-    now_unix_ms,
-    (producer, request) => {
-      match @transfer.request_json(request) {
-        Ok(wire) =>
-          authorized(
-            @remote.dispatch_request_identity(
-              @host.client_retained_input_producer_dispatch(producer),
-            ),
-            wire,
-          )
-        Err(_) => false
-      }
-    },
-  )
-  let durable = match
-    @transfer.admit_durable_remote_transfer_record(
-      @utf8.encode(read_transfer()),
-      max_chunks,
-      max_manifest_bytes,
-      max_referenced_bytes,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(@host.ForeignTransfer)
-  }
-  let record = match @transfer.restore_durable_remote_transfer_record(durable) {
-    Ok(value) => value
-    Err(_) => return Err(@host.ForeignTransfer)
-  }
-  let receipt = match
-    @transfer.admit_destination_receipt_json(
-      receipt_wire,
-      @transfer.record_request(record),
-      receipt_cid,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(@host.ForeignTransfer)
-  }
-  let input = match
-    @host.prepare_client_retained_task_input(
-      producer, record, receipt, destination_use_id, current, max_binding_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let value = {
-    producer,
-    saved: @host.client_retained_task_input_binding(input),
-    read_transfer,
-    receipt_wire,
-    receipt_cid,
-    destination_use_id,
-    current,
-    max_chunks,
-    max_manifest_bytes,
-    max_referenced_bytes,
+  @host.prepare_client_retained_task_handoff(
+    producer, read_transfer, receipt_wire, receipt_cid, destination_use_id, site_current,
+    authority, now_unix_ms, authorized, max_chunks, max_manifest_bytes, max_referenced_bytes,
     max_binding_bytes,
-  }
-  // Detect a replaced/reclaimed destination across the initial handoff too.
-  client_host_retained_transfer(value).map(_ => value)
+  )
 }
 
 ///|
@@ -151,11 +42,7 @@ pub fn client_values_host_admit_retained_task_input(
   ClientValuesHostRetainedTaskInput,
   @host.ClientRetainedTaskInputIssue,
 ] {
-  if @remote.remote_input_binding_body(value.saved) != saved_wire ||
-    @remote.remote_input_binding_cid(value.saved) != saved_cid {
-    return Err(@host.InvalidBinding)
-  }
-  client_host_retained_transfer(value).map(_ => value)
+  @host.admit_client_retained_task_handoff(value, saved_wire, saved_cid)
 }
 
 ///|
@@ -163,7 +50,7 @@ pub fn client_values_host_admit_retained_task_input(
 pub fn client_values_host_validate_retained_task_input(
   value : ClientValuesHostRetainedTaskInput,
 ) -> Result[Unit, @host.ClientRetainedTaskInputIssue] {
-  client_host_retained_transfer(value).map(_ => ())
+  @host.validate_client_retained_task_handoff(value)
 }
 
 ///|
@@ -171,10 +58,7 @@ pub fn client_values_host_validate_retained_task_input(
 pub fn client_values_host_retained_task_input_facts(
   value : ClientValuesHostRetainedTaskInput,
 ) -> Array[String] {
-  [
-    @remote.remote_input_binding_cid(value.saved),
-    @remote.remote_input_binding_body(value.saved),
-  ]
+  @host.client_retained_task_handoff_facts(value)
 }
 
 ///|
@@ -200,43 +84,29 @@ pub fn client_values_host_prepare_retained_task_dispatch(
   grant_cid : String,
   value : ClientValuesHostRetainedTaskInput,
 ) -> Result[@remote.DispatchRequest, @host.ClientRetainedTaskDispatchIssue] {
-  let input = match client_host_retained_transfer(value) {
-    Ok(value) => value
-    Err(issue) => return Err(@host.Input(issue))
-  }
-  let dispatch = match
-    @host.prepare_client_retained_task_dispatch(
-      prepared,
-      compilation,
-      admission,
-      definition,
-      request,
-      task,
-      task_attempt,
-      dispatch_id,
-      {
-        site_key,
-        site_generation,
-        runtime_bundle_cid,
-        connector_registration,
-        connector_revision,
-        strategy_revision,
-        obligations_cid,
-        budget_cid,
-        evidence_issuer_capability_cid,
-        grant_cid,
-      },
-      input,
-      value.current,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  // Re-read the destination owner after all trusted authorization callbacks.
-  match client_host_retained_transfer(value) {
-    Ok(_) => Ok(dispatch)
-    Err(issue) => Err(@host.Input(issue))
-  }
+  @host.prepare_client_retained_task_handoff_dispatch(
+    prepared,
+    compilation,
+    admission,
+    definition,
+    request,
+    task,
+    task_attempt,
+    dispatch_id,
+    {
+      site_key,
+      site_generation,
+      runtime_bundle_cid,
+      connector_registration,
+      connector_revision,
+      strategy_revision,
+      obligations_cid,
+      budget_cid,
+      evidence_issuer_capability_cid,
+      grant_cid,
+    },
+    value,
+  )
 }
 
 ///|
@@ -263,44 +133,30 @@ pub fn client_values_host_prepare_retained_task_dispatch_with_source(
   value : ClientValuesHostRetainedTaskInput,
   source : @host.ClientSourcePreparation,
 ) -> Result[@remote.DispatchRequest, @host.ClientRetainedTaskDispatchIssue] {
-  let input = match client_host_retained_transfer(value) {
-    Ok(value) => value
-    Err(issue) => return Err(@host.Input(issue))
-  }
-  let dispatch = match
-    @host.prepare_client_retained_task_dispatch(
-      prepared,
-      compilation,
-      admission,
-      definition,
-      request,
-      task,
-      task_attempt,
-      dispatch_id,
-      {
-        site_key,
-        site_generation,
-        runtime_bundle_cid,
-        connector_registration,
-        connector_revision,
-        strategy_revision,
-        obligations_cid,
-        budget_cid,
-        evidence_issuer_capability_cid,
-        grant_cid,
-      },
-      input,
-      value.current,
-      source=Some(source),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  // Re-read the destination owner after all trusted authorization callbacks.
-  match client_host_retained_transfer(value) {
-    Ok(_) => Ok(dispatch)
-    Err(issue) => Err(@host.Input(issue))
-  }
+  @host.prepare_client_retained_task_handoff_dispatch(
+    prepared,
+    compilation,
+    admission,
+    definition,
+    request,
+    task,
+    task_attempt,
+    dispatch_id,
+    {
+      site_key,
+      site_generation,
+      runtime_bundle_cid,
+      connector_registration,
+      connector_revision,
+      strategy_revision,
+      obligations_cid,
+      budget_cid,
+      evidence_issuer_capability_cid,
+      grant_cid,
+    },
+    value,
+    source=Some(source),
+  )
 }
 
 ///|
