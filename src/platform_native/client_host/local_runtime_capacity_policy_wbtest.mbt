@@ -258,6 +258,43 @@ test "Runtime admits only the acquired installation's additive Source evidence" 
   }
   let reference = "connector://crm/main/rows#orders"
   assert_true(accepts(authored, reference, "source-original"))
+  let manifest =
+    #|"connector_manifest":{"version":"actql-connectors/0.1","connectors":[{"connector":"fixture","connector_id":"crm/main","connector_version":"fixture/0.1"}]}
+  let configured = authored.replace(
+    old="\"mapping_contracts\":[]",
+    new="\"mapping_contracts\":[]," + manifest,
+  )
+  assert_true(
+    local_runtime_source_installations_environment_compatible(
+      configured_source_environment_fixture(configured),
+      installed,
+      [],
+      site_connector=Some("crm/main"),
+    ),
+  )
+  for
+    text in [
+      authored,
+      configured.replace(
+        old="\"connector_id\":\"crm/main\"",
+        new="\"connector_id\":\"different\"",
+      ),
+      configured.replace(old="\"commands\":[]", new="\"commands\":[{}]"),
+      configured.replace(
+        old="\"mapping_contracts\":[]",
+        new="\"mapping_contracts\":[{}]",
+      ),
+    ] {
+    assert_false(
+      local_runtime_source_installations_environment_compatible(
+        configured_source_environment_fixture(text),
+        installed,
+        [],
+        site_connector=Some("crm/main"),
+      ),
+    )
+  }
+
   assert_false(
     accepts(authored, "connector://crm/main/foreign#orders", "source-original"),
   )

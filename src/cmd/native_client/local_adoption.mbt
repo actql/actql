@@ -192,9 +192,9 @@ async fn execute_native_local_adoption(
   ) catch {
     @local_host.NativeLocalOperatorSettingsIssue(issue) => stop(issue)
   }
-  let (selected_source, declared_file_source, resident_source) = match
+  let (selected_source, declared_file_source, resident_source, https_source) = match
     settings.source_file {
-    None => (None, None, None)
+    None => (None, None, None, None)
     Some(file) => {
       if !settings.installation_files.contains(file) {
         stop("LocalSourceOriginalNotSelected")
@@ -206,15 +206,16 @@ async fn execute_native_local_adoption(
       }
       match installation {
         DeclaredFile(original) =>
-          (Some((original.name, original.body)), Some(original), None)
+          (Some((original.name, original.body)), Some(original), None, None)
         Resident(original) =>
           (
             Some((original.binding.name, original.binding.body)),
             None,
             Some(original),
+            None,
           )
         HttpsSite(original) =>
-          (Some((original.name, original.body)), None, None)
+          (Some((original.name, original.body)), None, None, Some(original))
       }
     }
   }
@@ -280,6 +281,7 @@ async fn execute_native_local_adoption(
       run_original,
       declared_file_source,
       resident_source,
+      https_source,
       model_authorization,
     },
     selected_files,

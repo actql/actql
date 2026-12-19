@@ -911,6 +911,12 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
         canonical_journal=true,
         journal_open=Some(self.journal_open),
         resident_source=resident.map(value => value.binding),
+        https_source=operator.bind(value => {
+          match value.source {
+            Some(HttpsSite(site)) => Some(site)
+            _ => None
+          }
+        }),
         additional_resident_sources=resident
           .map(value => value.additional)
           .unwrap_or([]),

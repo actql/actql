@@ -1424,6 +1424,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
   model_authorization~ : @local_host.NativeLocalModelAuthorizationOriginal? = None,
   retained_sdk_read~ : Bool = false,
   resident_source~ : @local_host.NativeLocalRuntimeSourceOriginal? = None,
+  https_source~ : @local_host.NativeLocalHttpsSiteSourceOriginal? = None,
   additional_resident_sources~ : Array[(String, String)] = [],
   initialization~ : @local_host.NativeLocalJournalInitialization,
 ) -> Result[
@@ -1485,6 +1486,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         canonical_journal=true,
         journal_open=Some(@local_journal.open_host_journal),
         resident_source~,
+        https_source~,
         additional_resident_sources~,
         retained_sdk_read~,
         read_effective_account=@effective_account.read_native_effective_account,

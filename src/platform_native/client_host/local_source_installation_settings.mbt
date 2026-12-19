@@ -473,6 +473,7 @@ pub struct NativeLocalHttpsSiteSourceOriginal {
   body : Bytes
   profile_wire : String
   query_aliases_wire : String
+  connector_id : String?
   site_file : String
 }
 
@@ -572,7 +573,7 @@ fn prepare_native_local_source_installation(
         site_file != "host.json" else {
         operator_settings_stop(invalid)
       }
-      let query_aliases_wire = native_https_site_query_aliases(
+      let (query_aliases_wire, connector_id) = native_https_site_profile_selection(
         profile_wire, funding,
       )
       return HttpsSite({
@@ -580,6 +581,7 @@ fn prepare_native_local_source_installation(
         body,
         profile_wire,
         query_aliases_wire,
+        connector_id,
         site_file,
       })
     }
@@ -616,10 +618,10 @@ fn prepare_native_local_source_installation(
 }
 
 ///|
-fn native_https_site_query_aliases(
+fn native_https_site_profile_selection(
   profile : String,
   funding : ((Int64, Int64) -> Bool)?,
-) -> String raise NativeLocalOperatorSettingsIssue {
+) -> (String, String?) raise NativeLocalOperatorSettingsIssue {
   let invalid = "InvalidLocalHttpsSiteSourceInstallation"
   let source = native_local_operator_settings_cursor(
     funding,
@@ -629,8 +631,21 @@ fn native_https_site_query_aliases(
   guard @decode.object_length(source) is Some(_) else {
     operator_settings_stop(invalid)
   }
+  let connector_id = match
+    @decode.lookup_original_field(source, "connectorId") {
+    Some(cursor) =>
+      match @decode.text(cursor) {
+        Ok(value) if !value.is_empty() => {
+          let bytes = 2L * value.length().to_int64()
+          fund_operator_settings(funding, bytes, bytes)
+          Some(value)
+        }
+        _ => None
+      }
+    None => None
+  }
   guard @decode.lookup_original_field(source, "queryAliases") is Some(aliases) else {
-    return "[]"
+    return ("[]", connector_id)
   }
   guard @decode.array_length(aliases) is Some(count) && count <= 1024 else {
     operator_settings_stop(invalid)
@@ -642,9 +657,10 @@ fn native_https_site_query_aliases(
   let retained = 2L * (span.end_byte - span.start_byte).to_int64()
   fund_operator_settings(funding, retained, working + retained)
   let bytes = @utf8.encode(profile)
-  @utf8.decode(bytes[span.start_byte:span.end_byte]) catch {
+  let aliases = @utf8.decode(bytes[span.start_byte:span.end_byte]) catch {
     _ => operator_settings_stop(invalid)
   }
+  (aliases, connector_id)
 }
 
 ///|

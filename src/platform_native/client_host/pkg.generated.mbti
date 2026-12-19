@@ -1368,7 +1368,7 @@ pub fn NativeLocalAdoptionCapture::capture_journal_with_original_resources(Self,
 pub fn NativeLocalAdoptionCapture::check_current(Self, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> NativeLocalAdoptionCaptureReply
 pub fn NativeLocalAdoptionCapture::close(Self) -> NativeLocalAdoptionCaptureReply
 pub fn NativeLocalAdoptionCapture::descriptor_cleanup_acknowledged(Self) -> Bool
-pub fn NativeLocalAdoptionCapture::open(Self, product? : NativeLocalProductConfigurationCapture?, operator_host? : NativeLocalOperatorHostOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?, canonical_journal? : Bool, journal_open? : ((String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue])?, resident_source? : NativeLocalRuntimeSourceOriginal?, additional_resident_sources? : Array[(String, String)], retained_sdk_read? : Bool, read_effective_account? : (Bytes) -> Int32, retained_product? : NativeLocalRetainedProductOpening?, initialization? : NativeLocalJournalInitialization) -> NativeLocalAdoptionCaptureReply
+pub fn NativeLocalAdoptionCapture::open(Self, product? : NativeLocalProductConfigurationCapture?, operator_host? : NativeLocalOperatorHostOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?, canonical_journal? : Bool, journal_open? : ((String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue])?, resident_source? : NativeLocalRuntimeSourceOriginal?, https_source? : NativeLocalHttpsSiteSourceOriginal?, additional_resident_sources? : Array[(String, String)], retained_sdk_read? : Bool, read_effective_account? : (Bytes) -> Int32, retained_product? : NativeLocalRetainedProductOpening?, initialization? : NativeLocalJournalInitialization) -> NativeLocalAdoptionCaptureReply
 pub fn NativeLocalAdoptionCapture::original_failure(Self) -> NativeLocalAdoptionOpenFailure?
 pub fn NativeLocalAdoptionCapture::original_journal(Self) -> NativeLocalJournalCapture?
 pub fn NativeLocalAdoptionCapture::original_session(Self) -> NativeLocalAdoptionSession?
@@ -1820,6 +1820,7 @@ pub struct NativeLocalHttpsSiteSourceOriginal {
   body : Bytes
   profile_wire : String
   query_aliases_wire : String
+  connector_id : String?
   site_file : String
 }
 

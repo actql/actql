@@ -12,6 +12,7 @@ priv struct LocalCommandConfiguration {
   run_original : LocalCommandRunInstallationOriginal?
   declared_file_source : @local_host.NativeLocalDeclaredFileSourceOriginal?
   resident_source : @local_host.NativeLocalResidentSourceSettingsOriginal?
+  https_source : @local_host.NativeLocalHttpsSiteSourceOriginal?
   model_authorization : @local_host.NativeLocalModelAuthorizationOriginal?
 }
 

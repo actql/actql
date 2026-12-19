@@ -190,6 +190,7 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
       }),
       declared_file_source: None,
       resident_source: None,
+      https_source: None,
       model_authorization: None,
     }
   }

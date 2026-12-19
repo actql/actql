@@ -768,6 +768,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
       resident_source=configuration.resident_source.map(original => {
         original.binding
       }),
+      https_source=configuration.https_source,
       additional_resident_sources=configuration.resident_source
         .map(original => original.additional)
         .unwrap_or([]),
