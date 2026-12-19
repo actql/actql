@@ -96,6 +96,7 @@ extern "js" fn NodeConfiguredHttpsSite::read_keyed_original(
   prepared : @host.PreparedClientProgram,
   acquisition : @host.ClientKeyedAcquisition,
   request : @host.ClientKeyedRequest,
+  request_identity : @host.ClientRequestIdentity,
   managed : @client.ClientInstalledManagedRun,
   ledger : @resources.Ledger,
   current : () -> Bool,
@@ -105,11 +106,11 @@ extern "js" fn NodeConfiguredHttpsSite::read_keyed_original(
   ],
   locate : () -> @js_async.Promise[Result[String, String]],
   charge : (Int32) -> Result[Unit, String],
-  capture_content : (Bytes, String, String) -> Result[String, String],
+  capture_content : (Bytes, String, String, String) -> Result[String, String],
   issuer : @values.ReferenceIssuer,
 ) -> @js_async.Promise[NodeConfiguredHttpsSiteKeyedOutcome] =
-  #| (site, source, prepared, acquisition, request, managed, ledger, current, sourceFacts, locate, charge, capture, issuer) =>
-  #|   site.readKeyed(source, prepared, acquisition, request, managed, ledger, current, sourceFacts, locate, charge, capture, issuer)
+  #| (site, source, prepared, acquisition, request, identity, managed, ledger, current, sourceFacts, locate, charge, capture, issuer) =>
+  #|   site.readKeyed(source, prepared, acquisition, request, identity, managed, ledger, current, sourceFacts, locate, charge, capture, issuer)
 
 ///|
 extern "js" fn NodeConfiguredHttpsSiteKeyedOutcome::read_fields(
@@ -291,6 +292,7 @@ fn NodeConfiguredHttpsSite::physical_ports(
           input.prepared,
           input.acquisition,
           input.request,
+          input.request_identity,
           input.managed,
           input.ledger,
           input.current,

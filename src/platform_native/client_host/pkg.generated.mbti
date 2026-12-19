@@ -2780,12 +2780,13 @@ pub(all) struct NativeLocalSiteKeyedRequest {
   prepared : @run_publication_host.PreparedClientProgram
   acquisition : @run_publication_host.ClientKeyedAcquisition
   request : @run_publication_host.ClientKeyedRequest
+  request_identity : @run_publication_host.ClientRequestIdentity
   managed : @client_local_host.ClientInstalledManagedRun
   ledger : @physical_resources.Ledger
   current : () -> Bool
   locate : async () -> Result[String, String] noraise
   charge_verification : (Int32) -> Result[Unit, String]
-  capture_content : (Bytes, String, String) -> Result[String, String]
+  capture_content : (Bytes, String, String, String) -> Result[String, String]
   issuer : @value_admission.ReferenceIssuer
 }
 

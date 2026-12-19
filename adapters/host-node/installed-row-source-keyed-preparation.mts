@@ -26,6 +26,7 @@ type PrepareKeyedOptions = Readonly<{
   keyedAcquisition: unknown;
   requestIdentity: unknown;
   sourceAccess?: SourceAccess;
+  sourceFacts?(acquisition: unknown): unknown;
 }>;
 type VerifyKeyedReadOptions = Readonly<{
   preparedProgram: unknown;
@@ -69,7 +70,7 @@ export function createInstalledRowSourceKeyedPreparation({keyedPreparations, ori
 }) {
   // A declared keyed response port is selected before observing any left
   // rows. It is not a fabricated Direct requirement or an individual GET.
-  async function prepareKeyed({preparedProgram, preparedEffect, keyedAcquisition, requestIdentity,
+  async function prepareKeyed({preparedProgram, preparedEffect, keyedAcquisition, requestIdentity, sourceFacts,
     sourceAccess: access = sourceAccess}: PrepareKeyedOptions) {
     // This selected declaration covers the Direct reader only, not a keyed
     // child or listing report. Other original profiles retain their behavior.
@@ -84,7 +85,9 @@ export function createInstalledRowSourceKeyedPreparation({keyedPreparations, ori
     }
     const capacity = checked(moon.clientProgramKeyedRowPrepareCapacity(keyedAcquisition,
       declaration, limits.maxPageBytes, limits.maxPageBytes, 1000000));
-    const facts = checked(moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(keyedAcquisition));
+    const facts = checked(sourceFacts === undefined
+      ? moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(keyedAcquisition)
+      : sourceFacts(keyedAcquisition));
     if (!Array.isArray(facts) || facts.length !== 6 || !sourceRefs.has(facts[0])) {
       fail('InstalledSourceEvidenceFactsUnavailable');
     }

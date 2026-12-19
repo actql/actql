@@ -99,7 +99,6 @@ type OpenKeyedOptions = {
   originalSite?: Readonly<{
     source: string;
     current(): boolean;
-    sourceFacts(acquisition: unknown): unknown;
   }>;
 };
 type KeyedOwner = Readonly<{
@@ -220,9 +219,13 @@ export function createInstalledRowSourceKeyedRead({originalReader, captureConten
               preparedEffect)) !== true) {
         fail('InstalledSourceProgramMismatch');
       }
-      const facts = checked(originalSite === undefined
-        ? moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(keyedAcquisition)
-        : originalSite.sourceFacts(keyedAcquisition));
+      const originalFacts = preparedKeyed?.checkedSource;
+      const facts = originalSite === undefined
+        ? checked(moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(keyedAcquisition))
+        : originalFacts === undefined ? undefined : [originalFacts.sourceRef,
+          originalFacts.sourceContractCid, originalFacts.carrierSchemaContractCid,
+          originalFacts.sourceDataPolicyCid, originalFacts.dataClassification,
+          originalFacts.sourceViewContractCid];
       if (!Array.isArray(facts) || facts.length !== 6 ||
           !facts.every(text) || !sourceRefs.has(facts[0]) ||
           originalSite !== undefined && originalSite.source !== facts[0]) {

@@ -20,7 +20,7 @@ export type ConfiguredHttpsSiteMaterial = Readonly<{
   prepare_publication(environment: unknown): unknown;
 }>;
 type SiteAdapter = Pick<Awaited<ReturnType<typeof createInstalledRowSource>>,
-  'managedEffectPlanSelection' | 'openPhysicalCapture' | 'openKeyed'>;
+  'managedEffectPlanSelection' | 'openPhysicalCapture' | 'prepareKeyed' | 'openKeyed'>;
 type Source = Awaited<ReturnType<typeof loadInstalledSource>> & Partial<SiteAdapter>;
 export type ConfiguredHttpsRuntimeIo = Readonly<{
   begin(bytes: bigint): unknown;
@@ -87,6 +87,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
     request(signal: AbortSignal | undefined) {
       const stop = new AbortController();
       const sourceSignal = signal === undefined ? stop.signal : AbortSignal.any([signal, stop.signal]);
+      let keyedPreparation: ReturnType<NonNullable<SiteAdapter['prepareKeyed']>> | undefined;
       return {
         abort() {queueMicrotask(() => stop.abort());},
         describe(ref: string) {
@@ -114,21 +115,31 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
           }
         },
         async readKeyed(ref: string, preparedProgram: unknown, keyedAcquisition: unknown,
-          request: unknown, managedRun: unknown, ledger: unknown, current: () => boolean,
+          request: unknown, requestIdentity: unknown, managedRun: unknown, ledger: unknown, current: () => boolean,
           sourceFacts: (acquisition: unknown) => unknown,
           locator: () => Promise<unknown>, chargeVerification: (bytes: number) => unknown,
-          captureContent: (bytes: Uint8Array, mediaType: string, cid: string) => unknown,
+          captureContent: (bytes: Uint8Array, mediaType: string, cid: string, readSubjectCid: string) => unknown,
           referenceIssuer: unknown) {
-          if (!source?.admitsSource(ref) || source.openKeyed === undefined) return stoppedRead();
+          if (!source?.admitsSource(ref) || source.prepareKeyed === undefined ||
+              source.openKeyed === undefined || !current()) return stoppedRead();
+          let preparedKeyed;
+          try {
+            keyedPreparation ??= source.prepareKeyed({
+              preparedProgram, keyedAcquisition, requestIdentity, sourceFacts,
+            });
+            ({prepared: preparedKeyed} = await keyedPreparation);
+          } catch {
+            return stoppedRead();
+          }
           try {
             const {originalCapture, verifyRead, close} = await source.openKeyed({
-              preparedProgram, keyedAcquisition, request, managedRun, ledger, signal: sourceSignal,
-              originalSite: {source: ref, current, sourceFacts},
+              preparedProgram, keyedAcquisition, request, managedRun, ledger, preparedKeyed, signal: sourceSignal,
+              originalSite: {source: ref, current},
               capturedResourcePath: async () => checked(await locator()) as string,
               chargeVerification: bytes => checked(chargeVerification(bytes)),
               keyedContent: {referenceIssuer,
-                capture: async ({bytes, mediaType, contentCid}) => JSON.parse(checked(
-                  await captureContent(bytes, mediaType, contentCid)) as string)},
+                capture: async ({bytes, mediaType, contentCid, readSubjectCid}) => JSON.parse(checked(
+                  await captureContent(bytes, mediaType, contentCid, readSubjectCid)) as string)},
             });
             return {capture: originalCapture, current: async () => {await verifyRead(); return true;},
               close: async () => {await close(); return true;}};

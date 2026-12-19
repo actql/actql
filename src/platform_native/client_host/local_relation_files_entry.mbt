@@ -44,12 +44,13 @@ pub(all) struct NativeLocalSiteKeyedRequest {
   prepared : @host.PreparedClientProgram
   acquisition : @host.ClientKeyedAcquisition
   request : @host.ClientKeyedRequest
+  request_identity : @host.ClientRequestIdentity
   managed : @local.ClientInstalledManagedRun
   ledger : @resources.Ledger
   current : () -> Bool
   locate : async () -> Result[String, String] noraise
   charge_verification : (Int32) -> Result[Unit, String]
-  capture_content : (Bytes, String, String) -> Result[String, String]
+  capture_content : (Bytes, String, String, String) -> Result[String, String]
   issuer : @values.ReferenceIssuer
 }
 

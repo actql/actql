@@ -14,7 +14,7 @@ async function fixture({failCurrent = false, failReader = false, transport, effe
   const duplicate = {}, originalRequests = [request, duplicate], lookup = {};
   let planned = 0, planReady = false, responseRetained = false, accepted = 0, physicalRequest = request;
   const planFailure = new Error('original-request-plan');
-  const original = {}, acquisition = {}, run = {}, capture = {}, calls = [];
+  const original = {}, acquisition = {}, run = {}, capture = {}, calls = [], authorizedSubjects = [];
   const expectedTransfer = Object.getOwnPropertyDescriptor(transport ?? {}, 'transferBytes')?.value ?? 2048n;
   const expectedExecution = Object.getOwnPropertyDescriptor(transport ?? {}, 'executionBytes')?.value ?? 1024n;
   const currentFailure = new Error('original-current'), readerFailure = new Error('original-reader');
@@ -31,6 +31,7 @@ async function fixture({failCurrent = false, failReader = false, transport, effe
     clientProgramEffectRequestScope: () => ({}),
     clientProgramKeyedAcquisitionMatchesEffectProgram: () => true,
     clientProgramKeyedAcquisitionMatchesProgram: () => true,
+    clientProgramRowContentReferenceIssuer: (_resource, content) => content,
     clientProgramKeyedRowPrepareCapacity: (...args) => {
       capacityObserved?.(args.at(-1)); return ok({});
     },
@@ -138,7 +139,8 @@ async function fixture({failCurrent = false, failReader = false, transport, effe
     site: {connection: 'local', issueReadGrant() {
       if (effect && !generic) assert.equal(planReady, true, 'All Native original requests precede the first grant');
       calls.push('grant'); return {};}, close() {}},
-    authorization: {authorize: async () => {
+    authorization: {authorize: async (_kind, _scope, {subjectCid}) => {
+      authorizedSubjects.push(subjectCid);
       if (responsePending) { responsePending = false; mutateResponse?.(responseRows); }
       return {action: 'dispatch'};
     }, context: {contextCid: 'context'}},
@@ -163,6 +165,7 @@ async function fixture({failCurrent = false, failReader = false, transport, effe
       await options.beginRequest(new Uint8Array([1]));
       if (failReader) throw new AcquisitionOpenError(readerFailure, 'unknown', physicalRecovery);
       const rawBytes = new Uint8Array([2, 3]);
+      await options.captureContent?.({bytes: rawBytes, mediaType: 'text/plain', contentCid: 'content'});
       const rawCharge = options.chargePage(rawBytes);
       if (!identityResponse) await options.retainRawResponse?.(rawBytes);
       calls.push('decode-page');
@@ -203,14 +206,20 @@ async function fixture({failCurrent = false, failReader = false, transport, effe
       return {};
     },
   };
-  return {calls, publication, capture, facts, keyedAcquisition,
+  return {calls, publication, capture, facts, keyedAcquisition, authorizedSubjects,
     get rawBody() {return observedBody;}, get decodedBody() {return decodedBody;},
     backingStopped: () => cleanupConfirmed(), releaseRaw() { observedBody = undefined; rawReleased = true; },
     currentFailure, readerFailure, planFailure, get finished() {return finished;},
     acknowledgePhysical() {physicalAcknowledged = true;},
     capacity: options => adapter.keyedLedgerCapacity(keyedAcquisition, options),
-    open: originalSite => adapter.openKeyed({preparedProgram, keyedAcquisition, request, ledger,
-      preparedKeyed: selected.prepared, originalSite}),
+    openFixed: async (originalSite, keyedContent) => {
+      const {prepared: preparedKeyed} = await adapter.prepareKeyed({preparedProgram, keyedAcquisition,
+        requestIdentity: {}, sourceFacts: originalSite.sourceFacts});
+      return adapter.openKeyed({preparedProgram, keyedAcquisition, request, ledger,
+        preparedKeyed, originalSite, keyedContent});
+    },
+    open: (originalSite, keyedContent) => adapter.openKeyed({preparedProgram, keyedAcquisition, request, ledger,
+      preparedKeyed: selected.prepared, originalSite, keyedContent}),
     openLookup: (limits = {}) => adapter.openKeyedLookup({preparedEffect, managedRun, publication, keyedAcquisition, left: {}, ledger,
       preparedKeyed: selected.prepared, ...limits})};
 }
@@ -254,8 +263,18 @@ test('fixed Site borrows the original keyed request and stops reuse after the Ru
       return ok(f.facts);
     },
   };
-  const acquired = await f.open(originalSite);
+  let captureAuthority;
+  const acquired = await f.openFixed(originalSite, {
+    referenceIssuer: {},
+    capture({bytes, keyedAcquisition, readSubjectCid}) {
+      assert.deepEqual(bytes, new Uint8Array([2, 3]));
+      assert.strictEqual(keyedAcquisition, f.keyedAcquisition);
+      captureAuthority = readSubjectCid;
+    },
+  });
   assert.strictEqual(acquired.originalCapture, f.capture);
+  assert.match(captureAuthority, /^sha256:[a-f0-9]{64}$/u);
+  assert.equal(f.authorizedSubjects.at(-1), captureAuthority);
   assert.equal(f.calls.filter(name => name === 'grant').length, 1);
   current = false;
   await assert.rejects(acquired.verifyRead(), {code: 'InstalledSourceAuthorityChanged'});
