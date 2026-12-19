@@ -456,6 +456,17 @@ pub struct ClientInstalledPendingSourceSlot {
 }
 
 ///|
+/// The keyed lookup borrows the original Direct capture at its receiving task.
+pub(all) struct ClientInstalledPendingKeyedInput {
+  acquisition : @publication_host.ClientKeyedAcquisition
+  receive : async (@row_source_host.RowSourceCapture, @resources.Ledger) -> Result[
+    @publication_host.ClientKeyedLookupInput,
+    LocalValuesExecutionIssue,
+  ] noraise
+  refuse : (@publication_host.ClientKeyedRequestIssue) -> LocalValuesExecutionIssue
+}
+
+///|
 /// The common task scope selects both the acquisition and the Compute that
 /// can consume it. The physical port borrows the same managed Run and Ledger
 /// to acquire the selected slot. Completion uses that slot's original Read.
@@ -476,6 +487,7 @@ pub fn prepare_installed_pending_source_scope(
   capture_received~ : (() -> Result[Unit, LocalValuesExecutionIssue])? = None,
   cleanup_ready~ : (() -> Bool)? = None,
   on_first_compute_yield~ : (() -> Unit)? = None,
+  keyed~ : ClientInstalledPendingKeyedInput? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -517,7 +529,30 @@ pub fn prepare_installed_pending_source_scope(
     })
   }
   let whole = !plan.whole_sources.is_empty()
-  let wait_whole_task = if whole {
+  let wait_supplied_inputs = if keyed is Some(input) {
+    guard !whole &&
+      @publication_host.client_keyed_pending_dag_input(
+        prepared,
+        input.acquisition,
+      )
+      is Some(consumer) else {
+      return Err(failed_local_values_execution(UnsupportedGraph))
+    }
+    Some(task => {
+      if task != consumer {
+        return Ok(())
+      }
+      guard installed_pending_source_capture_original(owner, 0) is Some(capture) else {
+        return Err(UnsupportedGraph)
+      }
+      let lookup = (input.receive)(capture, @strategy.captured_dag_ledger(run))
+      lookup.bind(value => {
+        @publication_host.complete_client_keyed_lookup_dag_input(value, run).map_err(
+          input.refuse,
+        )
+      })
+    })
+  } else if whole {
     Some(task => {
       for occurrence in 0..<plan.whole_sources.length() {
         if @publication_host.client_direct_acquisition_occurrence_at(
@@ -552,7 +587,7 @@ pub fn prepare_installed_pending_source_scope(
     acquire_prefix~,
     cleanup_ready~,
     on_first_compute_yield~,
-    wait_whole_task~,
+    wait_supplied_inputs~,
   )
 }
 
@@ -693,7 +728,10 @@ fn prepare_local_tasks_guarded(
     Unit,
     LocalValuesExecutionIssue,
   ])? = None,
-  wait_whole_task~ : (async (Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise)? = None,
+  wait_supplied_inputs~ : (async (Int32) -> Result[
+    Unit,
+    LocalValuesExecutionIssue,
+  ] noraise)? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -747,7 +785,7 @@ fn prepare_local_tasks_guarded(
   // The public Source-free entry still has no such input or purpose switch.
   let supplied_whole = whole_source is Some(_)
   let prepares_whole_inputs = prepare_whole_task is Some(_) ||
-    wait_whole_task is Some(_)
+    wait_supplied_inputs is Some(_)
   let first_pending = if acquire_prefix is Some(_) { 0 } else { first }
   if @strategy.graph_captured_prefix(graph) != first ||
     (
@@ -822,7 +860,8 @@ fn prepare_local_tasks_guarded(
         inputs.push(@local_driver.local_managed_captured_relation_input())
         continue
       }
-      if (continuation || supplied_whole) && producer == -1 {
+      if producer == -1 &&
+        (continuation || supplied_whole || wait_supplied_inputs is Some(_)) {
         inputs.push(@local_driver.local_managed_supplied_relation_input())
         continue
       }
@@ -1139,7 +1178,7 @@ fn prepare_local_tasks_guarded(
           Ok(
             Some({
               index,
-              await_inputs: wait_whole_task.map(wait => {
+              await_inputs: wait_supplied_inputs.map(wait => {
                 () => {
                   if !current() {
                     return Err(Fenced)

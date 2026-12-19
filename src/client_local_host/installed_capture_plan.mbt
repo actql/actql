@@ -693,6 +693,7 @@ pub fn open_installed_managed_pending_capture_host(
   value : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
+  keyed~ : @publication_host.ClientKeyedAcquisition? = None,
 ) -> (
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @strategy.CapturedDAG,
@@ -710,13 +711,22 @@ pub fn open_installed_managed_pending_capture_host(
     ledger,
   ) => {
     if !plan.whole_sources.is_empty() {
+      if keyed is Some(_) {
+        raise Managed(ForeignOriginal)
+      }
       @strategy.open_pending_source_inputs_dag(plan.graph, ledger)
     } else {
+      if keyed is Some(acquisition) &&
+        @publication_host.client_keyed_pending_dag_input(prepared, acquisition)
+        is None {
+        raise Managed(ForeignOriginal)
+      }
       @strategy.open_multi_captured_dag(
         plan.graph,
         [],
         ledger,
         pending_acquisitions=true,
+        pending_source_inputs=keyed is Some(_),
       )
     }
   })

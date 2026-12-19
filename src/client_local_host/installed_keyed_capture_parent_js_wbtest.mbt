@@ -172,8 +172,15 @@ test "managed keyed Source borrows its original Request Ledger without another w
 }
 
 ///|
-test "managed keyed Host retains the original configuration and rejects a foreign Ledger" {
-  let (parent, owner, plan, declaration, keyed) = keyed_capture_parent_fixture()
+fn capture_keyed_parent_listing(
+  owner : ClientInstalledManagedRun,
+  plan : ClientInstalledManagedCapturePlan,
+  declaration : @row_source_host.RowDeclaration,
+) -> (
+  ClientInstalledSourceRead,
+  @row_source_host.RowRun,
+  @row_source_host.RowSourceCapture,
+) raise {
   let (read, _, acquisition, _) = begin_installed_managed_capture_source_read(
     owner,
     plan.prepared,
@@ -214,6 +221,15 @@ test "managed keyed Host retains the original configuration and rejects a foreig
   }
   assert_true(complete)
   let capture = @row_source_host.capture_row_run(rows).unwrap()
+  (read, rows, capture)
+}
+
+///|
+test "managed keyed Host retains the original configuration and rejects a foreign Ledger" {
+  let (parent, owner, plan, declaration, keyed) = keyed_capture_parent_fixture()
+  let (read, rows, capture) = capture_keyed_parent_listing(
+    owner, plan, declaration,
+  )
   let source = @row_source_host.row_capture_source(capture).unwrap()
   let left = @publication_host.prepare_client_keyed_capture_left_read(
     keyed, source, 1000, 4096,
@@ -278,6 +294,103 @@ test "managed keyed Host retains the original configuration and rejects a foreig
   while !@publication_host.cleanup_client_keyed_lookup_input(lookup, 10).unwrap() {
 
   }
+  @row_source_host.close_accounted_row_run(rows).unwrap()
+  retire_installed_source_read(read).unwrap()
+  retire_installed_managed_run(owner).unwrap()
+  assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+}
+
+///|
+async test "installed task scope awaits the original keyed input before starting Compute" {
+  let (parent, owner, plan, declaration, keyed) = keyed_capture_parent_fixture()
+  let (setup, run, _) = open_installed_managed_pending_capture_host(
+    owner,
+    plan.prepared,
+    plan.request,
+    keyed=Some(keyed),
+  )
+  let events : Array[String] = []
+  let opened = Ref(None)
+  let lookup = Ref(None)
+  let task = @publication_host.client_keyed_pending_dag_input(
+    plan.prepared,
+    keyed,
+  ).unwrap()
+  let receive = async fn(capture, ledger) noraise {
+    @async.pause()
+    guard events == ["direct"] &&
+      @strategy.captured_task_completed(run, 0) &&
+      @strategy.next_captured_task(run) == Some(task) &&
+      physical_equal(@strategy.captured_dag_ledger(run), ledger) &&
+      @row_source_host.row_capture_source(capture) is Ok(source) else {
+      return Err(Fenced)
+    }
+    let left = @publication_host.prepare_client_keyed_capture_left_read(
+      keyed, source, 1000, 4096,
+    ).map_err(_ => Fenced)
+    let assembled = left.bind(value => {
+      @publication_host.start_client_keyed_lookup_input(
+        value, ledger, 4096, 100000,
+      ).map_err(_ => Fenced)
+    })
+    if assembled is Ok(original) {
+      lookup.val = Some(original)
+      events.push("keyed")
+    }
+    assembled
+  }
+  let scope = prepare_installed_pending_source_scope(
+    owner,
+    plan.prepared,
+    plan.request,
+    setup,
+    64,
+    1000,
+    () => true,
+    async fn(slot, original, ledger) noraise {
+      @async.pause()
+      guard slot.task == 0 &&
+        physical_equal(original, owner) &&
+        physical_equal(parent.ledger, ledger) else {
+        return Err(Fenced)
+      }
+      let value = capture_keyed_parent_listing(owner, plan, declaration) catch {
+        _ => return Err(Fenced)
+      }
+      opened.val = Some((value.0, value.1))
+      events.push("direct")
+      Ok(value.2)
+    },
+    _ => Fenced,
+    keyed=Some({ acquisition: keyed, receive, refuse: _ => Fenced, }),
+  ).unwrap()
+  let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
+  let (executed, _) = drive_scheduled_local_task_execution(
+    scope,
+    128,
+    authorize,
+    () => 0.0,
+    () => true,
+  ).unwrap()
+  assert_eq(executed.rows().unwrap(), [])
+  assert_eq(events, ["direct", "keyed"])
+  assert_true(@strategy.captured_task_completed(run, task))
+  assert_true(
+    @publication_host.complete_client_keyed_lookup_dag_input(
+      lookup.val.unwrap(),
+      run,
+    )
+    is Err(_),
+  )
+  assert_true(executed.close())
+  @publication_host.stop_client_keyed_lookup_input(lookup.val.unwrap())
+  while !@publication_host.cleanup_client_keyed_lookup_input(
+          lookup.val.unwrap(),
+          10,
+        ).unwrap() {
+
+  }
+  let (read, rows) = opened.val.unwrap()
   @row_source_host.close_accounted_row_run(rows).unwrap()
   retire_installed_source_read(read).unwrap()
   retire_installed_managed_run(owner).unwrap()

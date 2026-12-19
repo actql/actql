@@ -1090,11 +1090,7 @@ pub fn open_client_keyed_lookup_dag(
 ) -> Result[@strategy.CapturedDAG, ClientKeyedRequestIssue] {
   let acquisition = client_keyed_lookup_acquisition(lookup)
   guard physical_equal(ledger, lookup.ledger) &&
-    client_keyed_acquisition_matches_program(acquisition, prepared) &&
-    client_keyed_acquisition_coordinates(acquisition) is Some((_, task, step)) &&
-    @strategy.graph_task_selected_step(prepared.graph, task) == Some(step) &&
-    @strategy.graph_captured_prefix(prepared.graph) == 1 &&
-    @strategy.graph_task_prefix_end(prepared.graph, 0) == Some(1) else {
+    client_keyed_pending_dag_input(prepared, acquisition) is Some(task) else {
     return Err(ForeignLeft)
   }
   let read = match finish_client_keyed_lookup_input(lookup) {
@@ -1107,6 +1103,50 @@ pub fn open_client_keyed_lookup_dag(
   @strategy.open_captured_dag(prepared.graph, source, ledger, supplied_reads=[
     (task, 1, read),
   ]).map_err(_ => Assembly("ForeignCapturedGraph"))
+}
+
+///|
+/// Supply the sealed lookup to the selected input of its already-open DAG.
+pub fn complete_client_keyed_lookup_dag_input(
+  lookup : ClientKeyedLookupInput,
+  run : @strategy.CapturedDAG,
+) -> Result[Unit, ClientKeyedRequestIssue] {
+  let acquisition = client_keyed_lookup_acquisition(lookup)
+  guard client_keyed_lookup_dag_matches(lookup, run) &&
+    acquisition.program is KeyedPure(prepared) &&
+    client_keyed_pending_dag_input(prepared, acquisition) is Some(task) &&
+    lookup.left.composed is None &&
+    lookup.left.source is Some(source) &&
+    @strategy.captured_task_source_original_matches(run, 0, source) else {
+    return Err(ForeignLeft)
+  }
+  let read = match finish_client_keyed_lookup_input(lookup) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  @strategy.complete_captured_supplied_input(run, task, 1, read).map_err(_ => {
+    Assembly("ForeignCapturedGraph")
+  })
+}
+
+///|
+/// The checked keyed Join has one direct prefix and one declared right input.
+pub fn client_keyed_pending_dag_input(
+  prepared : PreparedClientProgram,
+  acquisition : ClientKeyedAcquisition,
+) -> Int32? {
+  guard client_keyed_acquisition_matches_program(acquisition, prepared) &&
+    client_keyed_acquisition_coordinates(acquisition) is Some((_, task, step)) &&
+    @strategy.graph_task_selected_step(prepared.graph, task) == Some(step) &&
+    @strategy.graph_captured_prefix(prepared.graph) == 1 &&
+    @strategy.graph_task_prefix_end(prepared.graph, 0) == Some(1) &&
+    prepared.graph.supplied_slots_count() == 1 &&
+    prepared.graph.supplied_slots_at(0) is Some(slot) &&
+    slot.consumer == task &&
+    slot.input == 1 else {
+    return None
+  }
+  Some(task)
 }
 
 ///|

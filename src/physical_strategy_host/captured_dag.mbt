@@ -194,11 +194,19 @@ pub fn open_multi_captured_dag(
   ledger : @resources.Ledger,
   supplied~ : Array[@execution.CapturedRows] = [],
   pending_acquisitions~ : Bool = false,
+  pending_source_inputs~ : Bool = false,
 ) -> Result[CapturedDAG, RunIssue] {
   if graph.captured_prefix_value() < 1 || graph_program_has_effects(graph) {
     return Err(UnsupportedGraph)
   }
-  open_checked_dag(graph, sources, ledger, supplied, pending_acquisitions~)
+  open_checked_dag(
+    graph,
+    sources,
+    ledger,
+    supplied,
+    pending_acquisitions~,
+    pending_source_inputs~,
+  )
 }
 
 ///|
@@ -294,14 +302,43 @@ pub fn complete_captured_source_input(
     run.managed_selections[task] is None &&
     @query.captured_source_ordered_result(source) is None &&
     source_input_original_read(run.graph, source) is Some((slot, read)) &&
-    slot.consumer == task &&
-    run.supplied_reads[task][slot.input] is None &&
-    run.supplied[task][slot.input] is None &&
-    next_captured_task(run) == Some(task) &&
-    run.managed_selections[task] is None else {
+    slot.consumer == task else {
     return Err(ForeignCapture)
   }
-  retain_captured_original_supplied_read(run, task, slot.input, read)
+  attach_pending_captured_input(run, slot, read)
+}
+
+///|
+/// Complete an original supplied input assembled from a checked keyed read.
+pub fn complete_captured_supplied_input(
+  run : CapturedDAG,
+  task : Int32,
+  port : Int32,
+  read : @execution.SuppliedRelationRead,
+) -> Result[Unit, RunIssue] {
+  guard checked_supplied_slot(run.graph, task, port) is Some(slot) &&
+    supplied_read_matches_checked_slot(run.graph, slot, read) else {
+    return Err(ForeignCapture)
+  }
+  attach_pending_captured_input(run, slot, read)
+}
+
+///|
+fn attach_pending_captured_input(
+  run : CapturedDAG,
+  slot : LocalInputSlot,
+  read : @execution.SuppliedRelationRead,
+) -> Result[Unit, RunIssue] {
+  let task = slot.consumer
+  let port = slot.input
+  // A current/read callback can stop the task before custody is transferred.
+  guard next_captured_task(run) == Some(task) &&
+    run.managed_selections[task] is None &&
+    run.supplied_reads[task][port] is None &&
+    run.supplied[task][port] is None else {
+    return Err(ForeignCapture)
+  }
+  retain_captured_original_supplied_read(run, task, port, read)
   run.generation += 1
   Ok(())
 }
@@ -957,28 +994,8 @@ fn open_checked_dag(
       read_inputs[task][port] is Some(_) {
       return Err(ForeignCapture)
     }
-    let mut selected : LocalInputSlot? = None
-    for slot in graph.supplied_slots_iter() {
-      if slot.consumer == task && slot.input == port {
-        selected = Some(slot)
-        break
-      }
-    }
-    guard selected is Some(slot) &&
-      @execution.supplied_relation_read_matches_input(
-        read,
-        graph.owners_at(task).unwrap(),
-        slot.source_input,
-      ) else {
-      return Err(ForeignCapture)
-    }
-    if slot.operation_input is Some((step, operation_input)) &&
-      !@execution.supplied_relation_read_matches_operation_input(
-        read,
-        graph.owners_at(task).unwrap(),
-        step,
-        operation_input,
-      ) {
+    guard checked_supplied_slot(graph, task, port) is Some(slot) &&
+      supplied_read_matches_checked_slot(graph, slot, read) else {
       return Err(ForeignCapture)
     }
     read_inputs[task][port] = Some(read)
@@ -3128,6 +3145,41 @@ pub fn captured_effect_keyed_prefix_input_matches(
     return false
   }
   !run.stopped
+}
+
+///|
+fn checked_supplied_slot(
+  graph : CheckedDAG,
+  task : Int32,
+  port : Int32,
+) -> LocalInputSlot? {
+  for slot in graph.supplied_slots_iter() {
+    if slot.consumer == task && slot.input == port {
+      return Some(slot)
+    }
+  }
+  None
+}
+
+///|
+fn supplied_read_matches_checked_slot(
+  graph : CheckedDAG,
+  slot : LocalInputSlot,
+  read : @execution.SuppliedRelationRead,
+) -> Bool {
+  let owner = graph.owners_at(slot.consumer).unwrap()
+  @execution.supplied_relation_read_matches_input(
+    read,
+    owner,
+    slot.source_input,
+  ) &&
+  (match slot.operation_input {
+    None => true
+    Some((step, input)) =>
+      @execution.supplied_relation_read_matches_operation_input(
+        read, owner, step, input,
+      )
+  })
 }
 
 ///|

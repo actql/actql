@@ -1497,6 +1497,8 @@ pub fn client_keyed_native_left_relation(ClientKeyedLookupInput) -> ClientKeyedN
 
 pub fn client_keyed_native_source_evidence(ClientKeyedLookupInput, Int32) -> ClientKeyedNativeSourceEvidence?
 
+pub fn client_keyed_pending_dag_input(PreparedClientProgram, ClientKeyedAcquisition) -> Int32?
+
 pub fn client_keyed_request_matches_acquisition(ClientKeyedRequest, ClientKeyedAcquisition) -> Bool
 
 pub fn client_keyed_request_preparation_work(ClientKeyedRequestPreparation) -> Int32
@@ -2656,6 +2658,8 @@ pub fn client_whole_model_egress_original_classification(ClientWholeModelEgressO
 pub fn client_whole_model_terminal_output_matches(ClientInferCallScope, @execution_relation.CompletedOutput) -> Bool
 
 pub fn client_worker_resource_original_body(@physical_resources.BackedExecutionOriginalData) -> Result[Bytes, ClientLocalOriginalCodecIssue]
+
+pub fn complete_client_keyed_lookup_dag_input(ClientKeyedLookupInput, @physical_strategy_host.CapturedDAG) -> Result[Unit, ClientKeyedRequestIssue]
 
 pub fn complete_client_serialization_generation(ClientCompiledRun, @run_publication.PublicationContract, ClientSerializationInput, ClientSerializationInputEvidence, @run_publication.GeneratedContentReference, @value_admission.CheckedValue, () -> Bool, @execution_relation.ValueLimits, Int32) -> Result[ClientSerializationGeneration, ClientSerializationGenerationIssue]
 

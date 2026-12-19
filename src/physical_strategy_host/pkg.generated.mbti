@@ -657,6 +657,8 @@ pub fn complete_captured_managed_transfer(CapturedDAG, ManagedTransfer, Int64) -
 
 pub fn complete_captured_source_input(CapturedDAG, Int32, @execution_query.CapturedInputSource) -> Result[Unit, RunIssue]
 
+pub fn complete_captured_supplied_input(CapturedDAG, Int32, Int32, @execution_relation.SuppliedRelationRead) -> Result[Unit, RunIssue]
+
 pub fn complete_carrier_managed_task_execution(CapturedDAG, TaskExecution, @execution_relation.CarrierManagedCompletedOutput, allocation? : TaskRetainedAllocation, managed_inputs? : Array[@execution_relation.CarrierManagedProducerRead]) -> Result[Unit, RunIssue]
 
 pub fn complete_carrier_managed_task_execution_with_inputs(CapturedDAG, TaskExecution, @execution_relation.CarrierManagedCompletedOutput, allocation? : TaskRetainedAllocation, managed_inputs? : Array[@execution_relation.ManagedInputBinding]) -> Result[Unit, RunIssue]
@@ -811,7 +813,7 @@ pub fn open_captured_effect_keyed_source_run_dag(@physical_strategy.CheckedEffec
 
 pub fn open_captured_effect_run_dag(@physical_strategy.CheckedEffectRunDAG, @execution_query.CapturedInputSource, @physical_resources.Ledger, supplied? : Array[@execution_relation.CapturedRows]) -> Result[CapturedEffectRunDAG, RunIssue]
 
-pub fn open_multi_captured_dag(@physical_strategy.CheckedDAG, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, supplied? : Array[@execution_relation.CapturedRows], pending_acquisitions? : Bool) -> Result[CapturedDAG, RunIssue]
+pub fn open_multi_captured_dag(@physical_strategy.CheckedDAG, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, supplied? : Array[@execution_relation.CapturedRows], pending_acquisitions? : Bool, pending_source_inputs? : Bool) -> Result[CapturedDAG, RunIssue]
 
 pub fn open_multi_captured_effect_run_dag(@physical_strategy.CheckedEffectRunDAG, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, supplied? : Array[@execution_relation.CapturedRows], pending_acquisitions? : Bool) -> Result[CapturedEffectRunDAG, RunIssue]
 
