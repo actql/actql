@@ -178,6 +178,11 @@ fn NativeLocalRetainedProductOpening::open_initial_product_journal(
         root_primitives?=self.root_primitives,
       ).bind(product => {
         self.initial_product = Some(product)
+        if initialization is SharedGenesis &&
+          self.acquisition.parent is Some(root) {
+          product.original.root = Some(root)
+          self.acquisition.parent = None
+        }
         product
         .stage_installation_configuration(files.source_files())
         .bind(_ => {

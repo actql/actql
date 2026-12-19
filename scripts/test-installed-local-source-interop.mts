@@ -1,7 +1,7 @@
 // Cross-process acceptance against an already prepared, same-version consumer.
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
-import {mkdir, readFile, rename, stat, writeFile} from 'node:fs/promises';
+import {mkdir, readdir, readFile, rename, stat, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {basename, isAbsolute, join} from 'node:path';
@@ -75,11 +75,16 @@ if (delayedClose) {
 }
 const {connect} = await import('@actql/node');
 const physicalStarts = [];
-const client = await connect({mode: 'local', durability: 'durable', installation: {directory: root,
+const open = () => connect({mode: 'local', durability: 'durable', installation: {directory: root,
   authorization: {observe(name, detail) {
     if (name === 'physical_start_reserved') physicalStarts.push(detail.ref);
     throw new Error('A diagnostic observer cannot change a Run outcome');
   }}}});
+if (action === 'refuse-populated-local') {
+  await assert.rejects(open(), {code: 'LocalHostOpeningUnavailable'});
+  process.exit(0);
+}
+const client = await open();
 let expectedPhysicalStarts = [];
 try {
   if (action === 'plan-values') {
@@ -782,7 +787,20 @@ async function checkCancelledSaveReplay() {
 }
 
 async function checkFirstLocalOpening() {
-  const root = join(scratch.path, 'first-local');
+  await checkLocalOpening(join(scratch.path, 'first-local'));
+  const empty = join(scratch.path, 'first-local-empty');
+  await mkdir(empty, {mode: 0o700});
+  await checkLocalOpening(empty);
+  const occupied = join(scratch.path, 'first-local-occupied');
+  await mkdir(occupied, {mode: 0o700});
+  await writeFile(join(occupied, 'owned.txt'), 'keep this original');
+  child(['--input-type=module', '-e', sdkOperation, occupied, 'refuse-populated-local'],
+    consumer, process.env, 'refuse-populated-local');
+  assert.deepEqual(await readdir(occupied), ['owned.txt']);
+  assert.equal(await readFile(join(occupied, 'owned.txt'), 'utf8'), 'keep this original');
+}
+
+async function checkLocalOpening(root: string) {
   const run = (action: string) =>
     child(['--input-type=module', '-e', sdkOperation, root, action], consumer, process.env, action);
   const first = run('first-open-values');

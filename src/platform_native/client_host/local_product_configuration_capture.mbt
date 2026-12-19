@@ -159,25 +159,10 @@ fn NativeLocalProductConfigurationCapture::create_installation_directories_and_f
   files : Array[(String, Bytes)],
 ) -> Result[NativeLocalStagedProduct, NativeLocalAdoptionIssue] {
   let custody = Some(self.original)
-  let parent = match
-    local_product_open_parent(self.parent_path, custody, self.root_opening) {
+  let (root, root_identity, sync_installation) = match
+    self.prepare_installation_directory(custody) {
     Ok(value) => value
     Err(issue) => return Err(issue)
-  }
-  self.original.parent = Some(parent)
-  let parent_identity = match parent.bootstrap_parent_ownership() {
-    Ok(identity) => identity
-    Err(issue) => return Err(Filesystem(issue))
-  }
-  let (root, root_identity) = match
-    create_product_child(parent, self.directory_name, custody) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  self.original.root = Some(root)
-  guard root.private_ownership() is Ok(opened_root) &&
-    opened_root == root_identity else {
-    return Err(SourceChanged)
   }
   let (source, source_identity) = match
     create_product_child(root, "source", custody) {
@@ -205,24 +190,74 @@ fn NativeLocalProductConfigurationCapture::create_installation_directories_and_f
       Err(issue) => return Err(issue)
     }
   }
-  guard parent.bootstrap_parent_ownership() is Ok(current_parent) &&
-    current_parent == parent_identity &&
-    parent.inspect_directory(self.directory_name) is Ok(Some(current_root)) &&
-    current_root == root_identity &&
-    root.inspect_directory("source") is Ok(Some(current_source)) &&
+  guard root.inspect_directory("source") is Ok(Some(current_source)) &&
     current_source == source_identity &&
     root.inspect_directory(results_name) is Ok(Some(current_results)) &&
     current_results == results_identity else {
     return Err(SourceChanged)
   }
-  parent
-  .sync_directory()
-  .map_err(issue => Filesystem(issue))
-  .map(_ => {
+  sync_installation().map(_ => {
     installation: root_identity,
     source: source_identity,
     results: results_identity,
     files: written,
+  })
+}
+
+///|
+fn NativeLocalProductConfigurationCapture::prepare_installation_directory(
+  self : Self,
+  custody : NativeLocalAdoptionOpenFailure?,
+) -> Result[
+  (
+    @filesystem.Root,
+    @filesystem.NativeFileOwnership,
+    () -> Result[Unit, NativeLocalAdoptionIssue],
+  ),
+  NativeLocalAdoptionIssue,
+] {
+  if self.original.root is Some(root) {
+    return root
+      .private_ownership()
+      .map_err(issue => Filesystem(issue))
+      .map(identity => {
+        (
+          root,
+          identity,
+          () => root.sync_directory().map_err(issue => Filesystem(issue)),
+        )
+      })
+  }
+  local_product_open_parent(self.parent_path, custody, self.root_opening).bind(parent => {
+    self.original.parent = Some(parent)
+    parent
+    .bootstrap_parent_ownership()
+    .map_err(issue => Filesystem(issue))
+    .bind(parent_identity => {
+      create_product_child(parent, self.directory_name, custody).bind(selected => {
+        let (root, root_identity) = selected
+        self.original.root = Some(root)
+        guard root.private_ownership() is Ok(opened) && opened == root_identity else {
+          return Err(SourceChanged)
+        }
+        Ok(
+          (
+            root,
+            root_identity,
+            () => {
+              guard parent.bootstrap_parent_ownership() is Ok(current_parent) &&
+                current_parent == parent_identity &&
+                parent.inspect_directory(self.directory_name)
+                is Ok(Some(current_root)) &&
+                current_root == root_identity else {
+                return Err(SourceChanged)
+              }
+              parent.sync_directory().map_err(issue => Filesystem(issue))
+            },
+          ),
+        )
+      })
+    })
   })
 }
 

@@ -760,21 +760,13 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
   }
   let configured = match observed {
     Ok(value) => value
-    Err(Filesystem(RootOpen(_)) as issue) if fresh_at is Some(at) &&
+    Err(issue) if fresh_at is Some(at) &&
       https is None &&
       !require_mock &&
-      source_profile is None &&
-      self.acquisition.parent is None &&
-      self.root_primitives is Some(filesystem) => {
-      // A failed first Root open permits initialization only after the
-      // physical name is proven absent and its failed capture is retired.
-      let absent = self.resources.stage(@arena.HostRead, () => {
-        guard (filesystem.name_info)(self.parent_path) is Ok(None) else {
-          return Ok(false)
-        }
-        self.acquisition.retry_cleanup().map(_ => true)
-      })
-      guard absent is Ok(true) else { return Err(AdoptedSdkObservation(issue)) }
+      source_profile is None => {
+      guard self.admit_fresh_sdk_installation(issue) else {
+        return Err(AdoptedSdkObservation(issue))
+      }
       self.attempted = false
       return self
         .open_initial_sdk_journal(at, read_effective_account, retain_adoption)
@@ -825,6 +817,43 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
         .map_err(issue => AdoptedSdkObservation(issue))
     }
   })
+}
+
+///|
+fn NativeLocalRetainedProductOpening::admit_fresh_sdk_installation(
+  self : Self,
+  issue : NativeLocalAdoptionIssue,
+) -> Bool {
+  let acquisition = self.acquisition
+  match (issue, acquisition.parent) {
+    (Filesystem(RootOpen(_)), None) if self.root_primitives is Some(filesystem) =>
+      self.resources.stage(@arena.HostRead, () => {
+        guard (filesystem.name_info)(self.parent_path) is Ok(None) else {
+          return Ok(false)
+        }
+        acquisition.retry_cleanup().map(_ => true)
+      })
+      is Ok(true)
+    (Filesystem(GenerationMismatch), Some(root)) if acquisition.root is None &&
+      acquisition.root_acquisition is Some(missing_state) =>
+      self.resources.stage(@arena.HostRead, () => {
+        // One name disproves freshness. Leave that installation untouched.
+        let empty : Result[
+          Result[Unit, Unit],
+          @filesystem.NativeFilesystemIssue,
+        ] = root.scan_file_names(0L, _ => Ok(()))
+        guard empty is Ok(Ok(_)) else { return Ok(false) }
+        missing_state
+        .retry_cleanup()
+        .map_err(issue => Filesystem(issue))
+        .map(_ => {
+          acquisition.root_acquisition = None
+          true
+        })
+      })
+      is Ok(true)
+    _ => false
+  }
 }
 
 ///|
