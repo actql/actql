@@ -2885,7 +2885,7 @@ pub fn install_client_local_node_values_publisher(ClientLocalNodeValuesPublicati
 
 pub fn install_client_retained_input_current(() -> @execution_site.ExecutionSite, () -> String, () -> Int64, (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool) -> ClientRetainedInputCurrent
 
-pub fn install_client_retained_input_owner_current((String, String, String) -> Bool, () -> String, () -> Int64, (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool) -> ClientRetainedInputCurrent
+pub fn install_client_retained_input_owner_current((String, String, String) -> Bool, () -> String, () -> Int64, (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool, destination? : ClientValuesSiteSelection?) -> ClientRetainedInputCurrent
 
 pub fn installed_serialization_output_ceilings() -> (Int32, Int32)
 
@@ -8931,6 +8931,7 @@ pub struct ClientRetainedInputCurrent {
   authority : () -> String
   now_unix_ms : () -> Int64
   authorized : (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool
+  destination : ClientValuesSiteSelection?
 }
 
 pub struct ClientRetainedInputEdge {

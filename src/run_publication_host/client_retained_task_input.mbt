@@ -8,6 +8,7 @@ pub struct ClientRetainedInputCurrent {
   authority : () -> String
   now_unix_ms : () -> Int64
   authorized : (ClientRetainedInputProducer, @transfer.RemoteTransferRequest) -> Bool
+  destination : ClientValuesSiteSelection?
 }
 
 ///|
@@ -37,14 +38,42 @@ pub fn install_client_retained_input_current(
 ///|
 /// Install a trusted Host port to the existing current Site owner. It must
 /// inspect the live identity/generation/bundle and availability, not saved
-/// binding fields. This port creates no Site, reservation or grant.
+/// binding fields. A placed edge lends its selected consumer Site here; an
+/// unplaced edge uses the original single-Site profile.
 pub fn install_client_retained_input_owner_current(
   site_binding_current : (String, String, String) -> Bool,
   authority : () -> String,
   now_unix_ms : () -> Int64,
   authorized : (ClientRetainedInputProducer, @transfer.RemoteTransferRequest) -> Bool,
+  destination~ : ClientValuesSiteSelection? = None,
 ) -> ClientRetainedInputCurrent {
-  { site_binding_current, authority, now_unix_ms, authorized, }
+  { site_binding_current, authority, now_unix_ms, authorized, destination, }
+}
+
+///|
+fn retained_input_consumer_site_matches(
+  current : ClientRetainedInputCurrent,
+  producer : @remote.DispatchRequest,
+  selected : ClientValuesSiteSelection,
+) -> Bool {
+  match current.destination {
+    Some(destination) =>
+      // The preceding input check observed this placed Site's live binding.
+      selected.site_key == destination.site_key &&
+      selected.site_generation == destination.site_generation &&
+      selected.runtime_bundle_cid == destination.runtime_bundle_cid
+    None => {
+      let scope = @remote.dispatch_request_execution_scope(producer)
+      let generation = selected.site_generation.to_string()
+      selected.site_key == scope[0] &&
+      generation == scope[1] &&
+      (current.site_binding_current)(
+        selected.site_key,
+        generation,
+        selected.runtime_bundle_cid,
+      )
+    }
+  }
 }
 
 ///|
@@ -89,9 +118,27 @@ pub fn validate_client_retained_input_transfer_current(
   let facts = @transfer.request_projection(request)
   if !(current.site_binding_current)(scope[0], scope[1], scope[2]) ||
     facts[2] != scope[0] ||
-    facts[3] != scope[1] ||
-    facts[4] != scope[0] ||
-    facts[5] != scope[1] {
+    facts[3] != scope[1] {
+    return Err(StaleSiteGeneration)
+  }
+  let destination_current = match current.destination {
+    Some(destination) => {
+      let generation = destination.site_generation.to_string()
+      facts[4] == destination.site_key &&
+      facts[5] == generation &&
+      (if destination.site_key == scope[0] {
+        generation == scope[1] && destination.runtime_bundle_cid == scope[2]
+      } else {
+        (current.site_binding_current)(
+          destination.site_key,
+          generation,
+          destination.runtime_bundle_cid,
+        )
+      })
+    }
+    None => facts[4] == scope[0] && facts[5] == scope[1]
+  }
+  if !destination_current {
     return Err(StaleSiteGeneration)
   }
   // The trusted caller obtains current authority from the existing owner.
@@ -446,15 +493,10 @@ pub fn prepare_client_retained_task_dispatch(
     client_retained_input_edge_schema_cid(input.producer.edge) {
     return Err(ForeignConsumer)
   }
-  let scope = @remote.dispatch_request_execution_scope(
-    client_retained_input_producer_dispatch(input.producer),
-  )
-  if selected.site_key != scope[0] ||
-    selected.site_generation.to_string() != scope[1] ||
-    !(current.site_binding_current)(
-      selected.site_key,
-      selected.site_generation.to_string(),
-      selected.runtime_bundle_cid,
+  if !retained_input_consumer_site_matches(
+      current,
+      client_retained_input_producer_dispatch(input.producer),
+      selected,
     ) ||
     client_request_authority_scope_cid(request) != (current.authority)() {
     return Err(ForeignConsumer)
