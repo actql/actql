@@ -185,7 +185,7 @@ export async function startHttpsOutboundSiteGateway({
   const entryFor = (
     dispatch,
     operation,
-    inputBindingBody,
+    delivery,
     outputIntent,
     payloadRequest,
     transferRequest,
@@ -195,6 +195,11 @@ export async function startHttpsOutboundSiteGateway({
   ) => {
     const identity = control.identity(dispatch);
     const key = `${operation}:${identity}`;
+    const inputBindingBody = delivery?.inputBindingBody;
+    const suppliedEnvelope = delivery?.dispatchEnvelope;
+    const savedEnvelope = operation === 'dispatch'
+      ? materialsEnvelopes.get(identity)
+      : undefined;
     const outputEnvelope = operation === 'output'
       ? control.pollOutputJson(dispatch, outputIntent)
       : operation === 'plan'
@@ -211,6 +216,11 @@ export async function startHttpsOutboundSiteGateway({
           ? retainedInput.retainedInputCurrentEnvelope(retained.query)
           : undefined;
     let entry = pending.get(key);
+    if (suppliedEnvelope !== undefined &&
+        ((entry !== undefined && entry.envelope !== suppliedEnvelope) ||
+          (savedEnvelope !== undefined && savedEnvelope !== suppliedEnvelope))) {
+      fail('OutboundDispatchMaterialsCollision');
+    }
     if (entry !== undefined) {
       if (retainedEnvelope !== undefined && entry.envelope !== retainedEnvelope) {
         fail('OutboundRetainedInputBindingCollision');
@@ -241,7 +251,8 @@ export async function startHttpsOutboundSiteGateway({
       fail('OutboundSiteGatewayCapacityExceeded');
     }
     const siteBinding = exactBinding(dispatch);
-    const inputBinding = operation === 'dispatch'
+    const originalEnvelope = suppliedEnvelope ?? savedEnvelope;
+    const inputBinding = operation === 'dispatch' && originalEnvelope === undefined
       ? control.prepareInputBinding(inputBindingBody)
       : undefined;
     entry = {
@@ -278,11 +289,12 @@ export async function startHttpsOutboundSiteGateway({
             ? outputEnvelope
           : retainedEnvelope !== undefined
             ? retainedEnvelope
-          : materialsEnvelopes.get(identity) ??
+          : originalEnvelope ??
             control.pollJson(dispatch, inputBinding),
       sequence: sequence++,
       waiters: new Set(),
     };
+    if (suppliedEnvelope !== undefined) materialsEnvelopes.set(identity, suppliedEnvelope);
     pending.set(key, entry);
     wakePolls(siteBinding);
     return entry;
@@ -291,7 +303,7 @@ export async function startHttpsOutboundSiteGateway({
     dispatch,
     signal,
     operation,
-    inputBindingBody,
+    delivery,
     outputIntent,
     payloadRequest,
     transferRequest,
@@ -303,7 +315,7 @@ export async function startHttpsOutboundSiteGateway({
     const entry = entryFor(
       dispatch,
       operation,
-      inputBindingBody,
+      delivery,
       outputIntent,
       payloadRequest,
       transferRequest,
@@ -316,7 +328,8 @@ export async function startHttpsOutboundSiteGateway({
       if (signal !== undefined) {
         waiter.abort = () => {
           entry.waiters.delete(waiter);
-          if (entry.retained?.discardWithoutWaiters && entry.waiters.size === 0 &&
+          if ((entry.operation === 'dispatch' || entry.retained?.discardWithoutWaiters) &&
+              entry.waiters.size === 0 &&
               pending.get(entry.key) === entry) {
             pending.delete(entry.key);
           }
@@ -683,7 +696,7 @@ export async function startHttpsOutboundSiteGateway({
         replyJson(response, 200, {accepted: true});
         return;
       }
-      settle(matched, 'resolve', projected);
+      settle(matched, 'resolve', Object.freeze({...projected, response: admitted}));
       replyJson(response, 200, {accepted: true});
     } catch (error) {
       if (!response.headersSent) {
@@ -720,25 +733,24 @@ export async function startHttpsOutboundSiteGateway({
     origin: `https://${host}:${address.port}`,
     port: address.port,
     dispatch({dispatch, inputBindingBody, dispatchEnvelope, signal} = {}) {
-      if (dispatch === undefined || typeof inputBindingBody !== 'string' ||
-          (dispatchEnvelope !== undefined &&
-          (typeof dispatchEnvelope !== 'string' ||
-          control.identity(control.pollDispatchRequest(
-            control.admitPollDispatch(dispatchEnvelope))) !==
-            control.identity(dispatch) ||
-          control.pollDispatchBindingBody(
-            control.admitPollDispatch(dispatchEnvelope)) !==
-            inputBindingBody))) {
+      if (signal?.aborted) return Promise.reject(signal.reason);
+      if (dispatchEnvelope !== undefined) {
+        if (typeof dispatchEnvelope !== 'string') fail('InvalidOutboundDispatch');
+        const original = control.admitPollDispatch(dispatchEnvelope);
+        const originalRequest = control.pollDispatchRequest(original);
+        const originalBinding = control.pollDispatchBindingBody(original);
+        const identity = control.identity(originalRequest);
+        if ((dispatch !== undefined && control.identity(dispatch) !== identity) ||
+            (inputBindingBody !== undefined && inputBindingBody !== originalBinding)) {
+          fail('InvalidOutboundDispatch');
+        }
+        dispatch = originalRequest;
+        inputBindingBody = originalBinding;
+      }
+      if (dispatch === undefined || typeof inputBindingBody !== 'string') {
         fail('InvalidOutboundDispatch');
       }
-      if (dispatchEnvelope !== undefined) {
-        const retained = materialsEnvelopes.get(control.identity(dispatch));
-        if (retained !== undefined && retained !== dispatchEnvelope) {
-          fail('OutboundDispatchMaterialsCollision');
-        }
-        materialsEnvelopes.set(control.identity(dispatch), dispatchEnvelope);
-      }
-      return waitFor(dispatch, signal, 'dispatch', inputBindingBody);
+      return waitFor(dispatch, signal, 'dispatch', {inputBindingBody, dispatchEnvelope});
     },
     output({
       dispatch,

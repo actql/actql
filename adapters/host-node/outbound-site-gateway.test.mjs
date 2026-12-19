@@ -1097,6 +1097,43 @@ test('outbound cancellation cannot admit work before dispatch', async t => {
   assert.equal(terminal.status, 200);
   assert.equal((await survivor).dispatchRequestCid, control.identity(request));
   assert.equal(gateway.pending(), 0);
+
+  const next = dispatch({dispatchId: 'original-response-lost', taskAttempt: 2});
+  const original = coordinatorCore.pollDispatchMaterialsJson(
+    commonDispatch(next), '{}', 8192, '{}',
+  );
+  assert.throws(
+    () => gateway.dispatch({dispatch: request, dispatchEnvelope: original}),
+    {code: 'InvalidOutboundDispatch'},
+  );
+  const stopWaiting = new AbortController();
+  const pending = gateway.dispatch({
+    dispatchEnvelope: original,
+    signal: stopWaiting.signal,
+  }).catch(error => error);
+  const offered = await post(gateway.origin, `${path}/poll`, siteMaterial);
+  assert.equal(offered.status, 200);
+  assert.equal(offered.body, original);
+  const originalRequest = control.pollDispatchRequest(control.admitPollDispatch(offered.body));
+  const retained = siteStore.accept(control.prepareAdmission(siteJournal, originalRequest),
+    originalRequest, control);
+  const lost = new Error('lost Site response');
+  stopWaiting.abort(lost);
+  assert.equal(await pending, lost);
+  assert.equal(gateway.pending(), 0);
+  assert.equal((await post(gateway.origin, `${path}/poll`, siteMaterial)).status, 204);
+
+  const status = gateway.query({dispatch: originalRequest});
+  const query = await post(gateway.origin, `${path}/poll`, siteMaterial);
+  assert.equal(query.body, control.pollQueryJson(originalRequest));
+  const statusBody = control.statusJson(retained, undefined, undefined, undefined);
+  assert.equal((await post(gateway.origin, `${path}/observations`, siteMaterial, statusBody)).status, 200);
+  const observedStatus = await status;
+  assert.equal(observedStatus.dispatchRequestCid, control.identity(next));
+  assert.equal(observedStatus.revision, control.revision(retained));
+  assert.deepEqual(control.responseProjection(observedStatus.response),
+    control.responseProjection(control.admitResponseJson(statusBody, originalRequest, true)));
+  assert.equal((await post(gateway.origin, `${path}/poll`, siteMaterial)).status, 204);
 });
 
 test('outbound poll waits for work admitted during the idle window', async t => {
