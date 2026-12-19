@@ -1160,7 +1160,23 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
     () => true,
   )
   assert_eq(calls, [(0, 0, 0, 0), (1, 1, 1, 0)])
+  guard installed_pending_source_capture_original(value.owner, 0) is Some(left) else {
+    fail("the accepted left occurrence must retain its original capture")
+  }
+  assert_true(physical_equal(left, value.captures[0]))
+  if refuse_right {
+    assert_true(
+      installed_pending_source_capture_original(value.owner, 1) is None,
+    )
+  } else {
+    guard installed_pending_source_capture_original(value.owner, 1)
+      is Some(right) else {
+      fail("the accepted right occurrence must retain its original capture")
+    }
+    assert_true(physical_equal(right, value.captures[1]))
+  }
   retire_installed_query_task_reads(value)
+  assert_true(installed_pending_source_capture_original(value.owner, 0) is None)
   if refuse_right {
     guard driven is Err((failure, None)) else {
       fail("refused acquisition must fail the original scope")

@@ -69,6 +69,7 @@ test "Source read consumer identity without an original child is unavailable" {
     acquisition: None,
     whole_input: None,
     run: None,
+    capture: None,
     start: Unstarted,
   }
   assert_true(

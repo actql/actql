@@ -13,6 +13,7 @@ struct ClientInstalledSourceRead {
   mut acquisition : @row_source_host.RowAcquisition?
   mut whole_input : ClientInstalledWholeSourceCapacity?
   mut run : @row_source_host.RowRun?
+  mut capture : @row_source_host.RowSourceCapture?
   mut start : InstalledSourceReadStart
 }
 
@@ -56,6 +57,7 @@ pub fn begin_installed_source_read(
     acquisition: None,
     whole_input: None,
     run: None,
+    capture: None,
     start: Unstarted,
   }
   value.original = Some(value)
@@ -533,6 +535,7 @@ pub fn retire_installed_source_read(
     }
   }
   value.run = None
+  value.capture = None
   value.acquisition = None
   value.whole_input = None
   value.requirement = None

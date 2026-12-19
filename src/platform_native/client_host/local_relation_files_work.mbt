@@ -485,6 +485,13 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let capture_at = fn(
     index : Int32,
   ) -> Result[@rows.RowSourceCapture, NativeClientSourceWorkIssue] {
+    if pre_captured is None {
+      guard @local.installed_pending_source_capture_original(managed, index)
+        is Some(capture) else {
+        return Err(RelationFile(@row_file.Unavailable))
+      }
+      return Ok(capture)
+    }
     guard sources.get(index) is Some(source) else { return Err(Configuration) }
     source.capture().map_err(issue => RelationFile(issue))
   }
