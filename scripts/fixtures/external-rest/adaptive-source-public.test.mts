@@ -13,7 +13,6 @@ import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {connect as connectRemote} from '@actql/sdk';
 import {installedNotionFixture} from '../../../adapters/connectors/notion/test/installed-notion.fixture.mjs';
 import {installedSlackChannelsFixture} from '../../../adapters/connectors/slack/test/installed-slack-channels.fixture.mjs';
-import {userListFixture, userListReadLimits} from '../../../adapters/connectors/slack/test/user-list-read.fixture.mjs';
 import {canonicalJson} from '../../../adapters/host-node/local-account-config.mjs';
 import {fixtureCertificates} from '../../../adapters/site-node/https-exchange-fixture.mjs';
 import {writeRestConnector} from '../../connector-authoring.mjs';
@@ -71,38 +70,10 @@ const accountConfigurationWire = canonicalJson({...accountBase, entries: [
 ]});
 
 test('the public Calendar Source reads its declared fields over two pages', async t => {
-  const {calendarFixture} = await import('../../../adapters/connectors/calendar/test/calendar-list.fixture.mjs');
-  const fixture = await calendarFixture(t, {accounted: false});
-  const siteProfilePath = join(fixture.root, 'installed-site.json');
-  const sourceProfilePath = join(fixture.root, 'installed-source.json');
-  const authorization = canonicalJson({...accountBase, entries: [
-    account('calendars', 'calendar:fixture', 'read', 'calendars'), ...accountBase.entries,
-  ]});
-  await writeFile(siteProfilePath, JSON.stringify({
-    version: 'actql-installed-calendar-site/0.1', apiOrigin: fixture.scope.resourceOrigin,
-    credentialAuthorityId: 'calendar-fixture', credentialKeyId: 'key',
-    credentialPrivateKeyPath: join(fixture.root, 'credential-authority.key'),
-    environment: 'test', journalRoot: join(fixture.root, 'installed-journal'),
-    namespaceId: 'fixture', siteGeneration: 1, siteKey: 'site', caPath: join(fixture.root, 'server.crt'),
-  }));
-  await writeFile(sourceProfilePath, JSON.stringify({
-    version: 'actql-installed-calendar-source/0.1', connectorId: 'fixture',
-    siteProfilePath, accountConfigurationWire: authorization,
-    limits: {...fixture.options.limits, maxDeclarationBytes: 4096, maxDeclarationNodes: 1000,
-      maxSecretBytes: 128, maxCaBytes: 16384},
-  }));
-  const client = await connectFixture(t, {
-    directory: join(fixture.root, 'state'), sourceProfilePath,
-    authorization: {accountConfiguration: authorization},
-    resolveSourceSecret: async () => fixture.state.secret,
-  });
-  const program = externalRestProgram('fixture');
-  program.stages[0].inputs.customers.resource = 'calendars';
-  program.stages[0].steps[0].select = ['id', 'summary'];
-  program.stages[0].results.rows.fields = ['id', 'summary'];
-  const run = await client.startSource(JSON.stringify(program), {format: 'json'});
-  await expectRun(run, 'succeeded');
-  assert.deepEqual(await run.result('rows').all(), [{id: 'one', summary: 'one'}, {id: 'two', summary: 'two'}]);
+  const {installedCalendarFixture} = await import('../../../adapters/connectors/calendar/test/installed-calendar.fixture.mjs');
+  const fixture = await installedCalendarFixture(t);
+  assert.deepEqual(await readInstalledList(t, fixture, 'calendar', 'calendars', ['id', 'summary']),
+    [{id: 'one', summary: 'one'}, {id: 'two', summary: 'two'}]);
   assert.deepEqual(fixture.state.requests.map(request => {
     const url = new URL(request.path!, fixture.scope.resourceOrigin);
     return [request.method, url.pathname, [...url.searchParams]];
@@ -234,7 +205,8 @@ test('the public REST Source rejects an oversized second page before a third sen
 });
 
 async function startSlack(t: TestContext, {largeCeiling = false, retry = false} = {}) {
-  const fixture = await userListFixture(t);
+  const {installedSlackFixture} = await import('../../../adapters/connectors/slack/test/installed-slack.fixture.mjs');
+  const fixture = await installedSlackFixture(t);
   const times: number[] = [];
   fixture.state.beforeResponse = (_request, response) => {
     times.push(performance.now());
@@ -245,34 +217,13 @@ async function startSlack(t: TestContext, {largeCeiling = false, retry = false} 
       fixture.state.pages.splice(1, 0, null);
     }
   };
-  const siteProfilePath = join(fixture.root, 'slack-site.json');
-  const sourceProfilePath = join(fixture.root, 'slack-source.json');
-  const authorization = canonicalJson({...accountBase, entries: [
-    ...accountBase.entries, account('users', 'slack:workspace', 'read', 'users'),
-  ]});
-  await writeFile(siteProfilePath, JSON.stringify({
-    version: 'actql-installed-slack-site/0.1', apiOrigin: fixture.scope.resourceOrigin,
-    credentialAuthorityId: 'installed-slack', credentialKeyId: 'key',
-    credentialPrivateKeyPath: join(fixture.root, 'credential-authority.key'), environment: 'test',
-    journalRoot: join(fixture.root, 'installed-journal'), namespaceId: 'installed-slack',
-    siteGeneration: 1, siteKey: 'installed-slack', caPath: join(fixture.root, 'server.crt'),
-  }));
-  await writeFile(sourceProfilePath, JSON.stringify({
-    version: 'actql-installed-slack-source/0.1', connectorId: 'workspace', workspaceId: fixture.workspaceId,
-    siteProfilePath, accountConfigurationWire: authorization, limits: {
-      ...userListReadLimits, maxDeclarationBytes: 4096, maxDeclarationNodes: 1000,
-      maxSecretBytes: 128, maxCaBytes: 16384,
-      ...(largeCeiling ? {maxPages: 100, maxResponseBytes: 1_000_000,
-        maxTotalResponseBytes: 100_000_000, maxTotalRows: 100} : {}),
-    },
-  }));
-  const client = await connectFixture(t, {
-    directory: join(fixture.root, 'state'), sourceProfilePath,
-    authorization: {accountConfiguration: authorization},
-    resolveSourceSecret: async () => fixture.state.secret,
-    // Below the 100 MB raw response-prefix allocation of the fixed recipe.
-    ...(largeCeiling ? {requestMemory: {retainedBytes: 95_000_000, executionBytes: 256_000_000}} : {}),
-  });
+  if (largeCeiling) {
+    Object.assign(fixture.profile.limits, {maxPages: 100, maxResponseBytes: 1_000_000,
+      maxTotalResponseBytes: 100_000_000, maxTotalRows: 100});
+  }
+  // Below the 100 MB raw response-prefix allocation of the fixed recipe.
+  const client = await connectSourceSite(t, fixture, 'slack', 'users',
+    largeCeiling ? slackCatalogMemory : undefined, 'Local');
   const program = externalRestProgram('workspace');
   program.stages[0].inputs.customers.resource = 'users';
   program.stages[0].steps[0].select = ['id', 'name'];
@@ -301,7 +252,13 @@ test('the public Slack users Source fits a small input beneath large configured 
   assert.equal(requests.length, 3);
 });
 
-type SiteListFixture = Awaited<ReturnType<typeof installedNotionFixture | typeof installedSlackChannelsFixture>>;
+type SiteListFixture = Readonly<{
+  root: string;
+  profile: {connectorId: string};
+  site: object;
+  state: {secret: string};
+  load(): Promise<Readonly<{environmentWire: string; close(): unknown}>>;
+}>;
 
 async function readInstalledList(t: TestContext, fixture: SiteListFixture, connector: string, resource: string, fields: string[],
 requestMemory?: HostInstallation['requestMemory'], entrance: 'Local' | 'HTTPS' = 'Local') {
