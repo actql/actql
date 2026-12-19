@@ -5,16 +5,38 @@ const NATIVE_EXPIRED_REVIEW_CURSOR : String = "native_expired_review_cursor"
 const NATIVE_EXPIRED_REVIEW_PAGE_SIZE : Int32 = 16
 
 ///|
-/// Detect outstanding Model Review holdings without opening the result Store.
-pub fn NativeLocalJournalCapture::has_model_review_holdings_in_original_read(
+fn checkpoint_review_holding(
+  reads : NativeClientJournalReadAccess,
+  namespace_name : String,
+) -> Result[Bool, NativeClientRunJournalIssue] {
+  match (reads.observe_scan_body_extent)(namespace_name, "") {
+    Ok(_) => Ok(true)
+    Err(@sqlite.NotFound) => Ok(false)
+    Err(issue) => Err(Physical(issue))
+  }
+}
+
+///|
+/// Check whether the adopted Store has review work before borrowing it.
+pub fn NativeLocalJournalCapture::has_checkpoint_review_holdings_in_original_read(
   self : Self,
 ) -> Result[Bool, NativeLocalAdoptionIssue] {
   self.with_original_journal_queries((_, queries) => {
-    match
-      (queries.access().observe_scan_body_extent)("effect_review_custody", "") {
-      Ok(_) => Ok(true)
-      Err(@sqlite.NotFound) => Ok(false)
-      Err(issue) => Err(Journal(Physical(issue)))
+    has_checkpoint_review_holdings(queries.access()).map_err(issue => {
+      Journal(issue)
+    })
+  })
+}
+
+///|
+fn has_checkpoint_review_holdings(
+  reads : NativeClientJournalReadAccess,
+) -> Result[Bool, NativeClientRunJournalIssue] {
+  checkpoint_review_holding(reads, "effect_review_custody").bind(has_model_review => {
+    if has_model_review {
+      Ok(true)
+    } else {
+      checkpoint_review_holding(reads, "effect_preview_custody")
     }
   })
 }
@@ -35,9 +57,18 @@ pub fn NativeLocalJournalCapture::recover_unselected_expired_reviews_in_original
   }
   let model_policy = match model_policy {
     Some(_) => model_policy
-    None if self.has_model_review_holdings_in_original_read() is Ok(true) =>
-      self.bind_adopted_sdk_run_policy_in_original_read().to_option()
-    None => None
+    None =>
+      match
+        self.with_original_journal_queries((_, queries) => {
+          checkpoint_review_holding(queries.access(), "effect_review_custody").map_err(issue => {
+              Journal(issue)
+            },
+          )
+        }) {
+        Ok(true) =>
+          self.bind_adopted_sdk_run_policy_in_original_read().to_option()
+        _ => None
+      }
   }
   let _ = self.with_borrowed_journal_in_original_read(
     () => Err(OriginalResourceScopePending),
@@ -55,10 +86,9 @@ pub fn NativeLocalJournalCapture::recover_unselected_expired_reviews_in_original
       // Without Review ciphertext there is no expiry work. Reset any old
       // position even if its last pass ended on an exactly full page.
       let has_reviews = match
-        (reads.observe_scan_body_extent)("effect_preview_custody", "") {
-        Ok(_) => true
-        Err(@sqlite.NotFound) => false
-        Err(issue) => return Err(Journal(Physical(issue)))
+        checkpoint_review_holding(reads, "effect_preview_custody") {
+        Ok(value) => value
+        Err(issue) => return Err(Journal(issue))
       }
       let (previous, after) = match
         (reads.read_bounded)(NATIVE_EXPIRED_REVIEW_CURSOR, authority, 512L) {

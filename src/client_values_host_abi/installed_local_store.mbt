@@ -116,7 +116,7 @@ fn InstalledLocalStoreAccess::close(
 }
 
 ///|
-fn InstalledLocalRuntime::recover_installed_model_reviews_in_original_read(
+fn InstalledLocalRuntime::recover_installed_checkpoint_reviews_in_original_read(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
   runtime : @installed_host.NativeLocalPackagedRuntime,
@@ -124,7 +124,7 @@ fn InstalledLocalRuntime::recover_installed_model_reviews_in_original_read(
   now : Double,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   journal
-  .has_model_review_holdings_in_original_read()
+  .has_checkpoint_review_holdings_in_original_read()
   .map_err(issue => Adoption(issue))
   .bind(has_reviews => {
     if !has_reviews {

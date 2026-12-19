@@ -683,7 +683,7 @@ pub fn client_installed_local_connect(
         .map_err(issue => Adoption(issue))
         .bind(profile => {
           original
-          .recover_installed_model_reviews_in_original_read(
+          .recover_installed_checkpoint_reviews_in_original_read(
             journal, runtime, policy, now,
           )
           .map(_ => profile)

@@ -460,3 +460,22 @@ test "fixed Journal preserves the original checkpoint locator across reopen with
   )
   database.close_checked().unwrap()
 }
+
+///|
+test "review recovery detects an adopted Store with only Effect previews" {
+  let (database, clean_journal) = open_test_backend_journal(
+    "checkpoint-effect-only-review",
+  )
+  defer clean_journal()
+  let reads = standalone_journal_access(database).reads
+  assert_true(has_checkpoint_review_holdings(reads) is Ok(false))
+  let key = "effect-preview-fixture"
+  let body = @utf8.encode("held")
+  let revision = database.insert("effect_preview_custody", key, body).unwrap()
+  assert_true(has_checkpoint_review_holdings(reads) is Ok(true))
+  database.begin_immediate().unwrap()
+  database.remove_exact("effect_preview_custody", key, revision, body).unwrap()
+  database.commit().unwrap()
+  assert_true(has_checkpoint_review_holdings(reads) is Ok(false))
+  database.close_checked().unwrap()
+}
