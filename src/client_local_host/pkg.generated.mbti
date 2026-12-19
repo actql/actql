@@ -3294,6 +3294,7 @@ pub(all) struct LocalBoundCheckObservation {
 pub(all) struct LocalCarrierSnapshotStorage {
   released : () -> Bool
   round_trip : (@driver.LocalManagedSnapshot, () -> Bool) -> Result[Unit, LocalValuesExecutionIssue]
+  round_trip_relation : (@driver.LocalManagedRelationSnapshot, () -> Bool) -> Result[Unit, LocalValuesExecutionIssue]
 }
 
 pub(all) enum LocalComputeHostIssue {

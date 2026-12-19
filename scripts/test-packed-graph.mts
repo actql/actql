@@ -80,12 +80,17 @@ await certificates(join(root,'tls'));
 if (remainingFailuresOnly) {
   const {openNativeGraphSourceHost} = await import('./fixtures/native-graph-source-host.mjs');
   const {graphGraftSourceSuccesses} = await import('./fixtures/graph-graft-source-input.mjs');
-  const parent = join(root, 'carrier-failure-adopted');
+  const {graphReachSourceSuccesses} = await import('./fixtures/graph-reach-source-input.mjs');
+  const parent = join(root, 'snapshot-failure-adopted');
   await mkdir(parent);
-  for (const mode of ['local', 'remote']) {
-    await openNativeGraphSourceHost({sourceOnly: true, installation: root,
-      stateDirectory: join(parent, mode), cases: [graphGraftSourceSuccesses[0]!],
-      observeDispatch() {}}, async () => {});
+  const reach = graphReachSourceSuccesses.find(sample => sample.name === 'graph-reach-json-connected-out');
+  if (reach === undefined) throw new Error('Missing Graph Relation snapshot fixture');
+  for (const [family, sample] of [['carrier', graphGraftSourceSuccesses[0]!], ['relation', reach]] as const) {
+    for (const mode of ['local', 'remote']) {
+      await openNativeGraphSourceHost({sourceOnly: true, installation: root,
+        stateDirectory: join(parent, `${family}-${mode}`), cases: [sample],
+        observeDispatch() {}}, async () => {});
+    }
   }
 }
 const output = await run(process.execPath,nodeTestArguments([

@@ -113,6 +113,10 @@ pub(all) struct LocalCarrierSnapshotStorage {
     Unit,
     LocalValuesExecutionIssue,
   ]
+  round_trip_relation : (@local_driver.LocalManagedRelationSnapshot, () -> Bool) -> Result[
+    Unit,
+    LocalValuesExecutionIssue,
+  ]
 }
 
 ///|
@@ -1086,16 +1090,27 @@ fn prepare_local_tasks_guarded(
             Err(issue) => return Err(reject(issue))
           }
         }
-        Ok(false)
-      } else {
-        (operations.prepare_finalization)(
-          index,
-          operations.storage_bytes,
-          retained,
-        )
-        .map(_ => true)
-        .map_err(issue => reject(Driver(issue)))
+        return Ok(false)
       }
+      if carrier_storage is Some(storage) {
+        let port = storage(index)
+        match (operations.prepare_relation_snapshot)(port.released) {
+          Ok(Some(snapshot)) =>
+            match (port.round_trip_relation)(snapshot, current) {
+              Ok(_) => ()
+              Err(issue) => return Err(reject(issue))
+            }
+          Ok(None) => ()
+          Err(issue) => return Err(reject(Driver(issue)))
+        }
+      }
+      (operations.prepare_finalization)(
+        index,
+        operations.storage_bytes,
+        retained,
+      )
+      .map(_ => true)
+      .map_err(issue => reject(Driver(issue)))
     }
     let advance_finalization = () => {
       (operations.advance_finalization)(finalization_quantum).map_err(issue => {

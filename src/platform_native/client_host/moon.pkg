@@ -34,6 +34,7 @@ import {
   "actql/actql/connectors/duckdb/host_native" @source_native,
   "actql/actql/connectors/duckdb/adapters/native" @duckdb,
   "actql/actql/connectors/local/driver" @local_driver,
+  "actql/actql/managed_carrier_runtime" @carrier_runtime,
   "actql/actql/execution_relation" @execution,
   "actql/actql/query_planning" @planning,
   "actql/actql/program_check" @checked,

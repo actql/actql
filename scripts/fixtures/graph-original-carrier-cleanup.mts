@@ -12,15 +12,16 @@ import {fileURLToPath} from 'node:url';
 import {connect, type Client} from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 
-// Inject a lost acknowledgement after the actual directory sync of the
-// selected task's sealed Graph. Keep only that allocation's return pending.
-function holdOriginalCarrier(t: TestContext, directory: string, task: number) {
+// Inject the failure at the selected task's actual fixed-Store file.
+// Keep that same allocation pending until the public owner retries return.
+function holdOriginalSnapshot(t: TestContext, directory: string, task: number, failure: 'append' | 'seal') {
   const store = fs.realpathSync(join(directory, 'results'));
-  const {openSync, closeSync, fsyncSync, linkSync, unlinkSync} = fs;
+  const {openSync, closeSync, fsyncSync, linkSync, unlinkSync, writeSync} = fs;
   const directories = new Map<number, string>();
-  let sealed: string | undefined;
+  const writers = new Map<number, string>();
+  let body: string | undefined;
   let generation: string | undefined;
-  let linked = 0, acknowledged = 0, refused = 0, allowReturn = false;
+  let linked = 0, failures = 0, refused = 0, allowReturn = false;
   const fault = (message: string) => Object.assign(new Error(message), {code: 'EIO'});
   const retained = (key: string) => {
     const db = new DatabaseSync(join(directory, 'state/client.sqlite3'), {readOnly: true});
@@ -32,40 +33,62 @@ function holdOriginalCarrier(t: TestContext, directory: string, task: number) {
       db.close();
     }
   };
+  const selected = (path: string) => {
+    const key = /^alloc-([0-9a-f]{64})-1[/\\](?:stage|output)-graph$/u.exec(relative(store, path))?.[1];
+    if (key === undefined) return undefined;
+    const cid = 'sha256:' + key;
+    const original = retained(cid);
+    return original?.[0] === 'carrier' && original[2] === String(task) ? cid : undefined;
+  };
   t.mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
     const fd = openSync(...args);
     const [path, flags] = args;
-    if (typeof path === 'string' && typeof flags === 'number' && (flags & fs.constants.O_DIRECTORY)) {
-      directories.set(fd, path);
+    if (typeof path === 'string' && typeof flags === 'number') {
+      if (flags & fs.constants.O_DIRECTORY) directories.set(fd, path);
+      if (failure === 'append' && path.endsWith('/stage-graph')) writers.set(fd, path);
     }
     return fd;
   });
-  t.mock.method(fs, 'closeSync', (fd: number) => { closeSync(fd); directories.delete(fd); });
+  t.mock.method(fs, 'closeSync', (fd: number) => {
+    closeSync(fd);
+    directories.delete(fd);
+    writers.delete(fd);
+  });
+  t.mock.method(fs, 'writeSync', (...args: Parameters<typeof writeSync>) => {
+    const path = writers.get(args[0]);
+    const cid = path === undefined ? undefined : selected(path);
+    if (cid !== undefined && path !== undefined) {
+      assert.equal(failures, 0);
+      body = path;
+      generation = cid;
+      failures++;
+      throw fault('Original Graph Relation snapshot append failed');
+    }
+    return writeSync(...args);
+  });
   t.mock.method(fs, 'linkSync', (from: fs.PathLike, to: fs.PathLike) => {
     linkSync(from, to);
-    if (typeof to !== 'string') return;
-    const key = /^alloc-([0-9a-f]{64})-1[/\\]output-graph$/u.exec(relative(store, to))?.[1];
-    if (key === undefined) return;
+    if (typeof to !== 'string' || !to.endsWith('/output-graph')) return;
     linked++;
-    const original = retained('sha256:' + key);
-    if (original?.[0] === 'carrier' && original[2] === String(task)) {
-      assert.equal(sealed, undefined);
-      sealed = to;
-      generation = 'sha256:' + key;
+    const cid = failure === 'seal' ? selected(to) : undefined;
+    if (cid !== undefined) {
+      assert.equal(body, undefined);
+      body = to;
+      generation = cid;
     }
   });
   t.mock.method(fs, 'fsyncSync', (fd: number) => {
     fsyncSync(fd);
-    if (sealed && acknowledged === 0 && directories.get(fd) === dirname(sealed) &&
-        !fs.existsSync(join(dirname(sealed), 'stage-graph'))) {
-      assert.ok(fs.statSync(sealed).size > 0);
-      acknowledged++;
+    if (failure === 'seal' && body && failures === 0 && directories.get(fd) === dirname(body) &&
+        !fs.existsSync(join(dirname(body), 'stage-graph'))) {
+      assert.ok(fs.statSync(body).size > 0);
+      failures++;
       throw fault('Graph seal acknowledgement lost after syncing the original allocation');
     }
   });
   t.mock.method(fs, 'unlinkSync', (path: fs.PathLike) => {
-    if (!allowReturn && acknowledged > 0 && sealed &&
-        typeof path === 'string' && dirname(path) === dirname(sealed)) {
+    if (!allowReturn && failures > 0 && body &&
+        typeof path === 'string' && dirname(path) === dirname(body)) {
       refused++;
       throw fault('Original Graph allocation return is pending');
     }
@@ -76,17 +99,17 @@ function holdOriginalCarrier(t: TestContext, directory: string, task: number) {
     allowReturn() { allowReturn = true; },
     stop() { t.mock.restoreAll(); syncBuiltinESMExports(); },
     status() {
-      return {linked, acknowledged, refused, sealed, present: sealed !== undefined && fs.existsSync(sealed),
+      return {linked, failures, refused, body, present: body !== undefined && fs.existsSync(body),
         original: generation === undefined ? undefined : retained(generation)};
     },
   };
 }
 
-export async function checkOriginalCarrierCleanup(t: TestContext, mode: 'local' | 'remote',
-  directory: string, sample: {text: string; results: object},
+export async function checkOriginalSnapshotCleanup(t: TestContext, mode: 'local' | 'remote',
+  directory: string, sample: {text: string; results: object}, failure: 'append' | 'seal',
   tls: (() => Promise<{ca: Buffer; siteKey: Buffer; siteCertificate: Buffer}>) | undefined,
 ) {
-  const fault = holdOriginalCarrier(t, directory, 3);
+  const fault = holdOriginalSnapshot(t, directory, 3, failure);
   const starts: string[] = [];
   const observe: NonNullable<Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['observe']> =
     (operation, detail) => {
@@ -129,9 +152,9 @@ export async function checkOriginalCarrierCleanup(t: TestContext, mode: 'local' 
       token: 'fixture-token'});
   }
   const document = JSON.parse(sample.text);
-  document.id += `-seal-${mode}`;
+  document.id += `-${failure}-${mode}`;
   const options = {format: 'json' as const, submissionRef: client.newSubmission({
-    nonce: `graph-carrier-seal-${mode}`,
+    nonce: `graph-snapshot-${failure}-${mode}`,
   })};
   const source = JSON.stringify(document);
   const run = await client.startSource(source, options);
@@ -140,7 +163,7 @@ export async function checkOriginalCarrierCleanup(t: TestContext, mode: 'local' 
   assert.deepEqual(state.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
   assert.equal(state.control!.physical_stop, 'unknown');
   const original = fault.status();
-  assert.equal(original.acknowledged, 1);
+  assert.equal(original.failures, 1);
   assert.ok(original.refused > 0);
   assert.ok(original.present);
   assert.deepEqual(original.original?.slice(0, 3), ['carrier', run.ref.runDefinitionCid, '3']);
@@ -161,8 +184,8 @@ export async function checkOriginalCarrierCleanup(t: TestContext, mode: 'local' 
   await closeOwner();
   assert.deepEqual(starts, [run.ref.runDefinitionCid]);
   assert.equal(fault.status().linked, original.linked);
-  assert.equal(fault.status().acknowledged, 1);
+  assert.equal(fault.status().failures, 1);
   assert.equal(fault.status().present, false);
   assert.equal(fault.status().original, undefined);
-  assert.equal(fs.existsSync(dirname(original.sealed!)), false);
+  assert.equal(fs.existsSync(dirname(original.body!)), false);
 }

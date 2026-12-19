@@ -43,9 +43,9 @@ for (const mode of ['local', 'remote'] as const) for (const scenario of cases) {
     {timeout:60_000}, async t => {
       const directory = await mkdtemp(fileURLToPath(new URL(`${scenario.family}-${mode}-`, scratch)));
       t.diagnostic(`Public Graph failure evidence: ${directory}`);
-      if (scenario.family === 'carrier') {
-        const {checkOriginalCarrierCleanup} = await import('./fixtures/graph-original-carrier-cleanup.mjs');
-        const adopted = packed ? fileURLToPath(new URL(`./carrier-failure-adopted/${mode}`, import.meta.url))
+      if (scenario.family !== 'input-only-relation') {
+        const {checkOriginalSnapshotCleanup} = await import('./fixtures/graph-original-carrier-cleanup.mjs');
+        const adopted = packed ? fileURLToPath(new URL(`./snapshot-failure-adopted/${scenario.family}-${mode}`, import.meta.url))
           : join(directory, 'adopted');
         if (!packed) {
           const {openNativeGraphSourceHost} = await import('./fixtures/native-graph-source-host.mjs');
@@ -53,7 +53,7 @@ for (const mode of ['local', 'remote'] as const) for (const scenario of cases) {
             installation: fileURLToPath(new URL('../', import.meta.url)),
             stateDirectory: adopted, cases: [scenario.sample!], observeDispatch() {}}, async () => {});
         }
-        await checkOriginalCarrierCleanup(t, mode, adopted, scenario.sample!, mode === 'remote' ? async () => {
+        await checkOriginalSnapshotCleanup(t, mode, adopted, scenario.sample!, scenario.failure, mode === 'remote' ? async () => {
           if (packed) {
             const read = (name: string) => readFile(new URL(`./tls/${name}`, import.meta.url));
             return {ca: await read('ca.crt'), siteKey: await read('site.key'), siteCertificate: await read('site.crt')};
