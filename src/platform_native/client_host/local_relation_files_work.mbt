@@ -248,12 +248,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             original,
             @local.installed_whole_source_original(input.capacity),
           ) &&
-          input.matches_provider(acquisition) &&
-          @local.check_installed_whole_source_capacity(
-            capacity,
-            acquisition,
-            input.provider_capacity(),
-          ) else {
+          input.matches_capacity(acquisition) else {
           return Err(Configuration)
         }
         Ok(read)

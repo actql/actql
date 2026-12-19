@@ -29,18 +29,22 @@ extern "js" fn NodeConfiguredHttpsSiteProfile::supplied(self : Self) -> Bool =
 extern "js" fn NodeConfiguredHttpsSiteProfile::profile_fields(
   self : Self,
   convert : (String, @rows.RowDeclaration, @rows.RowInputLimits, Int64, Int64) -> @installed_host.NativeLocalSiteProfile,
-  convert_provider : (
+  convert_capacity : (
     String,
     @rows.RowDeclaration,
     @execution.ExecutionCapacity,
+    Bool,
     @rows.RowInputLimits,
     Int64,
     Int64,
   ) -> @installed_host.NativeLocalSiteProfile,
 ) -> @installed_host.NativeLocalSiteProfile =
-  #| (profile, convert, convert_provider) => profile.provider === undefined
-  #|   ? convert(profile.connection, profile.declaration, profile.input_limits, profile.transfer_bytes, profile.execution_bytes)
-  #|   : convert_provider(profile.connection, profile.declaration, profile.provider, profile.input_limits, profile.transfer_bytes, profile.execution_bytes)
+  #| (profile, convert, convert_capacity) => {
+  #|   const {connection, declaration, provider, listing_report, input_limits, transfer_bytes, execution_bytes} = profile
+  #|   if (provider !== undefined) return convert_capacity(connection, declaration, provider, false, input_limits, transfer_bytes, execution_bytes)
+  #|   if (listing_report !== undefined) return convert_capacity(connection, declaration, listing_report, true, input_limits, transfer_bytes, execution_bytes)
+  #|   return convert(connection, declaration, input_limits, transfer_bytes, execution_bytes)
+  #| }
 
 ///|
 fn configured_https_source_facts(
@@ -146,6 +150,7 @@ fn NodeConfiguredHttpsSite::physical_ports(
             connection,
             declaration,
             provider: None,
+            listing_report: None,
             input_limits,
             transfer_bytes,
             execution_bytes,
@@ -153,14 +158,24 @@ fn NodeConfiguredHttpsSite::physical_ports(
           (
             connection,
             declaration,
-            provider,
+            capacity,
+            listing,
             input_limits,
             transfer_bytes,
             execution_bytes,
           ) => {
             connection,
             declaration,
-            provider: Some(provider),
+            provider: if listing {
+              None
+            } else {
+              Some(capacity)
+            },
+            listing_report: if listing {
+              Some(capacity)
+            } else {
+              None
+            },
             input_limits,
             transfer_bytes,
             execution_bytes,

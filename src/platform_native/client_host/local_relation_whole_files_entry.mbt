@@ -15,36 +15,41 @@ pub(all) enum NativeRelationWholePhysical {
     @row_file.NativeRelationFileLimits,
     @row_file.NativeRelationFileListingProvider?,
   )
-  SiteInput(String, String, NativeLocalSiteRead, @execution.ExecutionCapacity)
+  SiteInput(String, String, NativeLocalSiteRead, @execution.ExecutionCapacity?)
 }
 
 ///|
-fn NativeRelationFileWholeSource::provider_capacity(
-  self : Self,
-) -> @execution.ExecutionCapacity {
-  match self.physical {
-    FileInput(_, _, _, Some(listing)) => listing.capacity()
-    FileInput(provider, _, _, None) => provider.capacity()
-    SiteInput(_, _, _, provider) => provider
-  }
-}
-
-///|
-fn NativeRelationFileWholeSource::matches_provider(
+fn NativeRelationFileWholeSource::matches_capacity(
   self : Self,
   acquisition : @rows.RowInputAcquisition,
 ) -> Bool {
   let listing = @rows.row_input_acquisition_is_listing(acquisition)
-  match self.physical {
-    FileInput(provider, _, _, Some(selected)) =>
-      listing &&
-      selected.matches_original(
-        self.declaration,
-        @rows.row_input_acquisition_target_resource(acquisition),
-        provider,
+  let provider = match self.physical {
+    FileInput(provider, _, _, Some(selected)) => {
+      guard listing &&
+        selected.matches_original(
+          self.declaration,
+          @rows.row_input_acquisition_target_resource(acquisition),
+          provider,
+        ) else {
+        return false
+      }
+      selected.capacity()
+    }
+    FileInput(provider, _, _, None) if !listing => provider.capacity()
+    SiteInput(_, _, _, Some(provider)) if !listing => provider
+    SiteInput(_, _, _, None) if listing =>
+      return @local.check_installed_whole_listing_capacity(
+        self.capacity,
+        acquisition,
       )
-    FileInput(_, _, _, None) | SiteInput(_, _, _, _) => !listing
+    _ => return false
   }
+  @local.check_installed_whole_source_capacity(
+    self.capacity,
+    acquisition,
+    provider,
+  )
 }
 
 ///|
@@ -93,12 +98,7 @@ fn managed_whole_relation_file_sources_match(
     guard @local.prepared_installed_managed_whole_source_capacity(plan, index)
       is Some(stored) &&
       physical_equal(stored, input.capacity) &&
-      input.matches_provider(acquisition) &&
-      @local.check_installed_whole_source_capacity(
-        input.capacity,
-        acquisition,
-        input.provider_capacity(),
-      ) &&
+      input.matches_capacity(acquisition) &&
       @rows.check_row_input_acquisition_original(
         acquisition,
         input.declaration,

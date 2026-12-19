@@ -496,6 +496,17 @@ pub fn check_installed_whole_source_capacity(
 }
 
 ///|
+/// The Site reader executes the original listing and needs no second provider.
+pub fn check_installed_whole_listing_capacity(
+  value : ClientInstalledWholeSourceCapacity,
+  acquisition : @row_source_host.RowInputAcquisition,
+) -> Bool {
+  physical_equal(value.acquisition, acquisition) &&
+  value.provider is None &&
+  value.listing_report
+}
+
+///|
 /// Borrowed immutable correspondence only. The read entrance still checks
 /// its same current parent and expected physical Ledger before starting work.
 pub fn installed_whole_source_read_capacity_matches(

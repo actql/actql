@@ -68,7 +68,9 @@ type Construction = Readonly<{
   prepareReadTargetWithMappings(projection: Readonly<{
     capacity(): unknown; project(): Readonly<{target: Collection; mappingWires: readonly string[]}>;
   }>): Readonly<{target: Collection}>;
-  createRowSource(options: Readonly<Record<string, unknown>> & {readPages(input: ReadRequest): unknown}): unknown;
+  createRowSource(options: Readonly<Record<string, unknown>> & {
+    listingReader: Readonly<{capacity: object; read(input: ReadRequest): unknown}>;
+  }): unknown;
 }>;
 type Installation = Readonly<{
   root?: string; principalId?: string; moon: Moon; providerMoon?: Provider; baseEnvironmentWire?: string;
@@ -278,10 +280,10 @@ export async function loadInstalledGcsSource(profile: unknown, {root, principalI
       }),
       readOperation: {files: GCS_FILE_LIST_OPERATION, contents: 'gcs:file:read',
         ...(providerMoon === undefined ? {} : {objects: GCS_FILE_LIST_OPERATION})},
-      referenceIssuer, bindingCid, listingReportCapacity,
+      referenceIssuer, bindingCid,
       limits: {maxPages: limits.maxPages, maxPageBytes: limits.maxPageBytes,
         maxPageRows: limits.maxPageItems, maxCaptureRows: limits.maxListingItems},
-      readPages: async options => {
+      listingReader: Object.freeze({capacity: listingReportCapacity, async read(options: ReadRequest) {
         if (options.resource === 'objects') return readGcsObjects({...options,
           moon: providerMoon!, target: {bucket: installed.bucket, prefix: installed.prefix},
           limits: {maxPageBytes: limits.maxPageBytes, maxPageItems: limits.maxPageItems,
@@ -310,6 +312,7 @@ export async function loadInstalledGcsSource(profile: unknown, {root, principalI
             }
             return {bucket: installed.bucket, prefix: installed.prefix, objectName};
           }});
-      }});
+      }}),
+    });
   }
 }

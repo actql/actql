@@ -106,6 +106,7 @@ type SourceOptions<Publication extends object, Surface extends readonly string[]
   listingPolicy?: unknown;
   captureContent?: KeyedRead['captureContent'];
   listingReportCapacity?: object;
+  listingReader?: Readonly<{capacity: object; read: Driver}>;
   prepareAcquisition?: (input: Readonly<{
     declaration: unknown; requirement: unknown; queryContract: string; evidenceContract: string;
   }>) => unknown;
@@ -170,9 +171,9 @@ export async function createInstalledRowSource<Publication extends object = obje
   Surface extends readonly string[] | undefined = undefined, Realization extends string = 'row-source-acquired'>({moon, declaration, commands,
   declared, environmentWire, environment, sourceInitialization, connectorId, connectorRegistration,
   connectorRevision, site, authorization, readOperation, physicalTarget,
-  readPages, bindingCid, publicationBindingCid, tableReadTargets, publication,
+  readPages: compatibilityReadPages, bindingCid, publicationBindingCid, tableReadTargets, publication,
   publicationSurface, realizationKey = 'row-source-acquired' as Realization, limits, referenceIssuer, listingPolicy, captureContent,
-  listingReportCapacity, prepareAcquisition, directReadIdentity,
+  listingReportCapacity: compatibilityListingCapacity, listingReader, prepareAcquisition, directReadIdentity,
   prepareRead, grantBeforeBegin = false, originalSourceAccess, providerReader,
   prepareSourceRead, closeSourceRead, prepareKeyedSourceRead, closeKeyedSourceRead,
   originalKeyedTransport, originalReadTransports, readAsset, originalPageLimits}: SourceOptions<Publication, Surface, Realization>) {
@@ -245,6 +246,16 @@ export async function createInstalledRowSource<Publication extends object = obje
   // Public packets/configuration cannot replace either after preparation.
   // The declaration is DATA; Core still reserves on the original Run Ledger.
   let originalReader: OriginalReader | undefined;
+  if (listingReader !== undefined && (sourceInitialization === undefined ||
+      listingReader === null || typeof listingReader !== 'object' ||
+      nodeTypes.isProxy(listingReader) || !Object.isFrozen(listingReader) ||
+      typeof Object.getOwnPropertyDescriptor(listingReader, 'read')?.value !== 'function' ||
+      !Object.hasOwn(Object.getOwnPropertyDescriptor(listingReader, 'capacity') ?? {}, 'value') ||
+      listingReader.capacity === undefined || listingReader.capacity === null ||
+      compatibilityReadPages !== undefined ||
+      compatibilityListingCapacity !== undefined)) fail('InvalidInstalledListingReader');
+  const listingReportCapacity = listingReader?.capacity ?? compatibilityListingCapacity;
+  const readPages = listingReader?.read ?? compatibilityReadPages;
   // Managed and advanced page readers are distinct installation alternatives.
   // A managed reader never needs a dummy or fallback unaccounted readPages.
   if (providerReader === undefined ? typeof readPages !== 'function' : readPages !== undefined) {
@@ -452,7 +463,8 @@ export async function createInstalledRowSource<Publication extends object = obje
     }
     return acquisition;
   }
-  const providerSiteCurrent = originalReader === undefined ? undefined : site.referenceCurrent;
+  const providerSiteCurrent = originalReader === undefined && listingReader === undefined
+    ? undefined : site.referenceCurrent;
   const managedRowRead = originalReader !== undefined || prepareSourceRead !== undefined ||
     listingReportCapacity !== undefined;
   function managedProviderCaptureCapacity(requirement: unknown) {
@@ -591,10 +603,12 @@ export async function createInstalledRowSource<Publication extends object = obje
             prepareRead !== undefined && originalReader === undefined) {
           fail('InstalledSourcePlanConstructorUnavailable');
         }
-        if (originalReader === undefined && typeof prepareSourceRead !== 'function') {
+        if (originalReader === undefined && typeof prepareSourceRead !== 'function' &&
+            (selection !== undefined || listingReader === undefined)) {
           fail('InstalledSourcePlanConstructorUnavailable');
         }
-        if (originalReader !== undefined && (typeof providerSiteCurrent !== 'function' ||
+        if ((originalReader !== undefined || listingReader !== undefined) &&
+            (typeof providerSiteCurrent !== 'function' ||
             Reflect.apply(providerSiteCurrent, site, []) !== true)) fail('InstalledSourceReaderNotCurrent');
         const selectedPageLimits = managedPageLimits ?? pageLimits;
         let inputLimits;
@@ -614,7 +628,7 @@ export async function createInstalledRowSource<Publication extends object = obje
             selectedPageLimits?.maxNodes ?? 400000, selectedPageLimits?.maxDepth ?? 32, limits.maxPageRows));
         }
         return Object.freeze({declaration, provider: originalReader?.capacity,
-          inputLimits, ...readTransport(sourceRef)});
+          listingReport: listingReader?.capacity, inputLimits, ...readTransport(sourceRef)});
       },
     admitsSource: (sourceRef: string) => sourceRefs.has(sourceRef),
     ordinaryRecoveryBinding,

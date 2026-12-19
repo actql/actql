@@ -9,6 +9,7 @@ pub(all) struct NativeLocalSiteProfile {
   connection : String
   declaration : @rows.RowDeclaration
   provider : @execution.ExecutionCapacity?
+  listing_report : @execution.ExecutionCapacity?
   input_limits : @rows.RowInputLimits
   transfer_bytes : Int64
   execution_bytes : Int64
@@ -176,6 +177,7 @@ fn collect_native_query_capture_inputs(
       declaration,
       physical,
       provider_capacity,
+      listing_report,
       transfer_bytes,
       execution_bytes,
     ) = if site is Some(site) {
@@ -187,6 +189,7 @@ fn collect_native_query_capture_inputs(
         profile.declaration,
         SiteRow(source_ref, profile.connection, site.read),
         profile.provider,
+        profile.listing_report,
         profile.transfer_bytes,
         profile.execution_bytes,
       )
@@ -204,6 +207,7 @@ fn collect_native_query_capture_inputs(
         declaration._retained_declaration,
         FileRow(row.provider, row._retained_selection, row.limits),
         Some(row.provider.capacity()),
+        None,
         bytes,
         bytes,
       )
@@ -221,6 +225,11 @@ fn collect_native_query_capture_inputs(
       ).map_err(issue => AcquisitionRow(issue)),
     )
     let capacity = (match provider_capacity {
+      None if listing_report is Some(_) &&
+        @rows.row_acquisition_is_listing(acquisition) =>
+        @local.installed_listing_row_capture_capacity(
+          acquisition, listing_report,
+        )
       Some(_) =>
         @local.installed_provider_row_capture_capacity(
           acquisition, provider_capacity,
@@ -373,19 +382,38 @@ fn native_local_whole_file_inputs(
       physical,
       limits,
       provider_capacity,
+      listing_report,
       transfer_bytes,
       execution_bytes,
     ) = if site is Some(site) {
       guard @planning.source_acquisition_evidence_facts(source) is Some(facts) &&
-        (site.describe)(facts.source_ref) is Some(profile) &&
-        profile.provider is Some(provider) else {
+        (site.describe)(facts.source_ref) is Some(profile) else {
+        raise FilePreparationStop(Selection)
+      }
+      let source_input = @sourceviews.mode_input(
+        @sourceviews.source_acquisition_mode(source),
+      )
+      guard profile.provider is Some(_) ||
+        (
+          profile.listing_report is Some(_) &&
+          @environment.source_request_file_listing(
+            @sourceviews.selected_contract(source_input),
+          )
+          is Some(_)
+        ) else {
         raise FilePreparationStop(Selection)
       }
       (
         profile.declaration,
-        SiteInput(facts.source_ref, profile.connection, site.read, provider),
+        SiteInput(
+          facts.source_ref,
+          profile.connection,
+          site.read,
+          profile.provider,
+        ),
         profile.input_limits,
-        provider,
+        profile.provider,
+        profile.listing_report,
         profile.transfer_bytes,
         profile.execution_bytes,
       )
@@ -437,7 +465,10 @@ fn native_local_whole_file_inputs(
         declaration._retained_declaration,
         FileInput(provider, selection, file_limits, listing),
         limits,
-        listing.map(value => value.capacity()).unwrap_or(provider.capacity()),
+        Some(
+          listing.map(value => value.capacity()).unwrap_or(provider.capacity()),
+        ),
+        None,
         bytes,
         bytes,
       )
@@ -449,7 +480,8 @@ fn native_local_whole_file_inputs(
         declaration,
         contracts,
         limits,
-        Some(provider_capacity),
+        provider_capacity,
+        listing_report~,
       ) {
       Ok(value) => value
       Err(issue) => raise FilePreparationStop(WholeCapacity(issue))
