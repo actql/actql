@@ -32,6 +32,15 @@ pub fn read_effective_account_name(Int32, (Bytes) -> Int32) -> String?
 // Errors
 
 // Types and methods
+pub(all) struct LocalFileCustodyIoLayout {
+  diagnostic_bytes : Int32
+  record_headers : Int64
+  reference_slots : Int64
+  scalar_words : Int64
+  owned_utf16_units : Int64
+  owned_wire_bytes : Int64
+}
+
 type Lock
 pub fn Lock::close(Self) -> Bool
 pub fn Lock::close_checked(Self) -> Result[Unit, NativeFilesystemIssue]
@@ -154,6 +163,7 @@ pub fn Root::create_file_writer_with_custody(Self, String, Int64) -> Result[Writ
 pub fn Root::create_writer(Self, String, Int64) -> Result[Writer, NativeFilesystemIssue]
 pub fn Root::create_writer_with_custody(Self, String, Int64) -> Result[Writer, NativeWriterOpenFailure]
 pub fn Root::diagnostic_ceiling(Self) -> Int32?
+pub fn Root::file_custody_io_layout(Self, Int32) -> LocalFileCustodyIoLayout?
 pub fn Root::inspect_directory(Self, String) -> Result[NativeFileOwnership?, NativeFilesystemIssue]
 pub fn Root::inspect_file_generation(Self, String) -> Result[NativeFileGeneration?, NativeFilesystemIssue]
 pub fn Root::inspect_generation(Self, String) -> Result[NativeFileGeneration?, NativeFilesystemIssue]

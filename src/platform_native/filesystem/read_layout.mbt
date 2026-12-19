@@ -22,3 +22,15 @@ pub(all) struct NativeFilesystemWriteLayout {
   writer_payload_bytes : Int64
   external_object_overhead_bytes : Int64
 }
+
+///|
+/// This Root's simultaneous file write and confirmation-read workspace.
+/// Backend handles and returned chunk backing use their own representations.
+pub(all) struct LocalFileCustodyIoLayout {
+  diagnostic_bytes : Int32
+  record_headers : Int64
+  reference_slots : Int64
+  scalar_words : Int64
+  owned_utf16_units : Int64
+  owned_wire_bytes : Int64
+}

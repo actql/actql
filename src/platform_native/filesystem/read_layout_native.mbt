@@ -42,3 +42,38 @@ pub fn native_filesystem_write_layout() -> NativeFilesystemWriteLayout? {
     external_object_overhead_bytes: write_layout_field_ffi(1),
   })
 }
+
+///|
+pub fn Root::file_custody_io_layout(
+  self : Self,
+  chunk_bytes : Int32,
+) -> LocalFileCustodyIoLayout? {
+  guard chunk_bytes > 0 &&
+    chunk_bytes <= 1048576 &&
+    self.diagnostic_ceiling() is Some(diagnostics) &&
+    native_filesystem_read_layout() is Some(read) &&
+    native_filesystem_write_layout() is Some(write) &&
+    read.reader_payload_bytes > 0L &&
+    read.external_object_overhead_bytes > 0L &&
+    write.writer_payload_bytes > 0L &&
+    write.external_object_overhead_bytes > 0L else {
+    return None
+  }
+  // C reader/writer, the four existing name frontiers, diagnostic copies
+  // and the simultaneously retained C and returned chunk buffers.
+  Some({
+    diagnostic_bytes: diagnostics,
+    record_headers: 0L,
+    reference_slots: 0L,
+    scalar_words: 0L,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: read.reader_payload_bytes +
+    write.writer_payload_bytes +
+    read.external_object_overhead_bytes +
+    write.external_object_overhead_bytes +
+    4L * 129L +
+    4L * 128L +
+    6L * (diagnostics.to_int64() + 1L) +
+    2L * chunk_bytes.to_int64(),
+  })
+}

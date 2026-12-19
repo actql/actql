@@ -1,80 +1,35 @@
 ///|
-// Native Store alone supplies the actual originals/layouts to this private
-// arithmetic. Keep shared parser/Map inventories in one portable body; the
-// unsupported Store method still returns None and never calls this helper.
+// The selected Store Root supplies its own I/O representation. The closed
+// records, parser and registration inventory are common to both backends.
 #warnings("-unused_value")
 fn captured_content_custody_inventory(
   max_record_bytes : Int32,
   active_writers : Int32,
-  chunk_bytes : Int32,
-  diagnostics : Int32,
-  read : @filesystem.NativeFilesystemReadLayout,
-  write : @filesystem.NativeFilesystemWriteLayout,
+  physical : @filesystem.LocalFileCustodyIoLayout,
   canonical_record_bytes~ : Int32? = None,
 ) -> @execution.PreparationRepresentationUnits? {
-  if max_record_bytes <= 0 ||
-    active_writers < 0 ||
-    chunk_bytes <= 0 ||
-    chunk_bytes > 1048576 ||
-    diagnostics <= 0 {
+  if max_record_bytes <= 0 || active_writers < 0 {
     return None
   }
   let record = canonical_record_bytes.unwrap_or(max_record_bytes)
   if record <= 0 || record > max_record_bytes {
     return None
   }
-  guard read.reader_payload_bytes > 0L &&
-    read.external_object_overhead_bytes > 0L &&
-    write.writer_payload_bytes > 0L &&
-    write.external_object_overhead_bytes > 0L &&
-    @encode.text_writer_construction_inventory(record, 64, 2) is Some(text) &&
+  guard @encode.text_writer_construction_inventory(record, 64, 2) is Some(text) &&
     @decode.preserving_json_admission_construction_inventory(record, 8, 2)
     is Some(parsed) &&
     @shape.map_construction_extent(1L, active_writers.to_int64() + 1L)
     is Some(registration) else {
     return None
   }
-  // C payloads include neither the two existing external-object headers nor
-  // owned names/diagnostics. Four encoded/copied leaf frontiers of at most128
-  // bytes and their terminators cover staging, final and verification names.
-  // Four retained C diagnostics, replacement and one returned Bytes overlap;
-  // decoded/builder detail below adds eight UTF16 copies. Reader frees its old
-  // C chunk BEFORE the next allocation; one C and one returned chunk overlap.
-  guard @execution.checked_preparation_add_product(
-      read.reader_payload_bytes,
-      write.writer_payload_bytes,
-      1L,
-    )
-    is Some(native) &&
-    @execution.checked_preparation_add_product(
-      native,
-      read.external_object_overhead_bytes,
-      1L,
-    )
-    is Some(native) &&
-    @execution.checked_preparation_add_product(
-      native,
-      write.external_object_overhead_bytes,
-      1L,
-    )
-    is Some(native) &&
-    @execution.checked_preparation_add_product(native, 129L, 4L) is Some(native) &&
-    @execution.checked_preparation_add_product(native, 128L, 4L) is Some(native) &&
-    @execution.checked_preparation_add_product(
-      native,
-      diagnostics.to_int64() + 1L,
-      6L,
-    )
-    is Some(native) &&
-    @execution.checked_preparation_add_product(
-      native,
-      chunk_bytes.to_int64(),
-      2L,
-    )
-    is Some(native) else {
-    return None
-  }
   @execution.compose_preparation_representation([
+    {
+      record_headers: physical.record_headers,
+      reference_slots: physical.reference_slots,
+      scalar_words: physical.scalar_words,
+      owned_utf16_units: physical.owned_utf16_units,
+      owned_wire_bytes: physical.owned_wire_bytes,
+    },
     {
       record_headers: parsed.record_headers,
       reference_slots: parsed.reference_slots,
@@ -115,8 +70,11 @@ fn captured_content_custody_inventory(
       scalar_words: 9L + 5L + 4L + 3L + 1L + 2L + 186L + 32L,
       // The original holding CID is71 characters; all private names are ASCII
       // <=128. No original candidate wire or Source content buffer is copied.
-      owned_utf16_units: 4L * 128L + 240L + 526L + 8L * diagnostics.to_int64(),
-      owned_wire_bytes: native + 192L,
+      owned_utf16_units: 4L * 128L +
+      240L +
+      526L +
+      8L * physical.diagnostic_bytes.to_int64(),
+      owned_wire_bytes: 192L,
     },
   ])
 }

@@ -105,18 +105,13 @@ fn Store::captured_payload_construction_inventory(
       Some(bytes)
     }
   }
-  guard self.root.diagnostic_ceiling() is Some(diagnostics) &&
-    @filesystem.native_filesystem_read_layout() is Some(read) &&
-    @filesystem.native_filesystem_write_layout() is Some(write) else {
+  guard self.root.file_custody_io_layout(chunk_bytes) is Some(physical) else {
     return None
   }
   captured_content_custody_inventory(
     self.max_record_bytes,
     self.active_writers.length(),
-    chunk_bytes,
-    diagnostics,
-    read,
-    write,
+    physical,
     canonical_record_bytes=record,
   )
 }
