@@ -27,6 +27,7 @@ pub fn NativeLocalFileRun::new() -> Self {
 pub fn NativeLocalFileRun::prepare_installation(
   self : Self,
   journal : NativeLocalJournalCapture,
+  runtime : NativeLocalPackagedRuntime,
   installation : NativeLocalSourceInstallation?,
   principal : String,
   environment : @checked.CheckEnvironment,
@@ -35,9 +36,15 @@ pub fn NativeLocalFileRun::prepare_installation(
     return Ok(environment)
   }
   self
-  .prepare_declarations(journal, original, principal, (retained, working) => {
-    journal.fund_saved_result_read_metadata(retained, working)
-  })
+  .prepare_declarations(
+    journal,
+    original,
+    principal,
+    (retained, working) => {
+      journal.fund_saved_result_read_metadata(retained, working)
+    },
+    effect_runtime=Some(runtime),
+  )
   .bind(declarations => declarations.prepare_check_environment(environment))
 }
 
@@ -45,6 +52,7 @@ pub fn NativeLocalFileRun::prepare_installation(
 pub fn NativeLocalFileRun::prepare_request_source_context(
   self : Self,
   journal : NativeLocalJournalCapture,
+  runtime : NativeLocalPackagedRuntime,
   installation : NativeLocalSourceInstallation?,
   principal : String,
   connection : String,
@@ -82,19 +90,8 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
     ).map(pair => (environment, pair.0, pair.1))
   }
   self
-  .prepare_installation(journal, installation, principal, environment)
+  .prepare_installation(journal, runtime, installation, principal, environment)
   .bind(environment => {
-    if https_visibility is Some(allowed) &&
-      self.declared_sources() is Some(sources) {
-      return sources
-        .prepare_source_publication(
-          environment,
-          visible=Some((source, resource) => {
-            allowed(source._retained_connection, resource)
-          }),
-        )
-        .map(pair => (environment, pair.0, pair.1))
-    }
     native_local_request_source_publication(
       environment,
       self.declared_sources(),
@@ -119,13 +116,31 @@ pub fn NativeLocalFileRun::prepare_declarations(
   original : NativeLocalDeclaredFileSourceOriginal,
   principal : String,
   fund : (Int64, Int64) -> Bool,
+  effect_runtime~ : NativeLocalPackagedRuntime? = None,
 ) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue] {
-  journal
-  .prepare_declared_file_sources(original, principal, fund)
-  .map(declarations => {
-    self.declarations = Some(declarations)
-    declarations
-  })
+  let declarations = match
+    journal.prepare_declared_file_sources(
+      original,
+      principal,
+      fund,
+      include_writable_mappings=effect_runtime is Some(_),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let declarations = match effect_runtime {
+    Some(runtime) =>
+      match declarations.prepare_effect_authoring(journal, runtime, principal) {
+        Ok(effect_writes) => { ..declarations, effect_writes, }
+        Err(issue) => {
+          declarations.retire()
+          return Err(issue)
+        }
+      }
+    None => declarations
+  }
+  self.declarations = Some(declarations)
+  Ok(declarations)
 }
 
 ///|

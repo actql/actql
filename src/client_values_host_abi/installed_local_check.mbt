@@ -580,6 +580,7 @@ fn InstalledLocalRuntime::check_installed_request(
     defer (if !file_retained { file.retire_declarations() })
     guard file.prepare_request_source_context(
         journal,
+        runtime,
         context.source,
         principal,
         subject_connection,

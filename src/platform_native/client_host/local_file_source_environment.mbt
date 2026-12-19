@@ -390,28 +390,49 @@ pub fn NativeLocalAdoptedHttpsSiteDocuments::prepare_publication(
 }
 
 ///|
-pub fn native_local_file_source_aliases(
-  sources : Array[LocalProjectMockSourceDeclaration],
-  visible : ((LocalProjectMockSourceDeclaration, String) -> Bool)?,
-) -> Result[Array[Json], NativeLocalFilePreparationIssue] {
-  Ok(collect_native_local_file_source_aliases(sources, visible)) catch {
-    FilePreparationStop(issue) => Err(issue)
-  }
-}
-
-///|
-pub fn NativeLocalDeclaredFileSources::prepare_source_publication(
-  self : Self,
+pub fn native_local_file_source_publication(
   environment : @checked.CheckEnvironment,
+  sources : Array[LocalProjectMockSourceDeclaration],
+  writes : Array[LocalProjectMockWriteInstallation],
   visible~ : ((LocalProjectMockSourceDeclaration, String) -> Bool)? = None,
 ) -> Result[
   (@source_publication.PreparedPublishedQueryEnvironment, String),
   NativeLocalFilePreparationIssue,
 ] {
-  match native_local_file_source_aliases(self.declarations, visible) {
-    Ok(aliases) => native_local_file_publication(environment, aliases, [])
-    Err(issue) => Err(issue)
+  let aliases = collect_native_local_file_source_aliases(sources, visible) catch {
+    FilePreparationStop(issue) => return Err(issue)
   }
+  native_local_file_publication(
+    environment,
+    aliases,
+    native_local_file_effect_update_aliases(writes, visible),
+  )
+}
+
+///|
+pub fn native_local_file_effect_update_aliases(
+  writes : Array[LocalProjectMockWriteInstallation],
+  visible : ((LocalProjectMockSourceDeclaration, String) -> Bool)?,
+) -> Array[Json] {
+  let updates : Array[Json] = []
+  for installation in writes {
+    if visible is Some(disclose) &&
+      !disclose(
+        installation._retained_source,
+        installation.write.mapping.resource,
+      ) {
+      continue
+    }
+    for name in installation.write.aliases {
+      updates.push({
+        "name": Json::string(name),
+        "targetRef": Json::string(installation.target),
+        "installationBindingCid": Json::string(installation.binding),
+        "installationOwnerCid": Json::string(installation.owner.0),
+      })
+    }
+  }
+  updates
 }
 
 ///|
@@ -452,16 +473,27 @@ pub fn native_local_request_source_publication(
   NativeLocalFilePreparationIssue,
 ] {
   if sources is Some(sources) {
-    return sources.prepare_source_publication(
+    let visible : ((LocalProjectMockSourceDeclaration, String) -> Bool)? = match
+      https_visibility {
+      Some(allowed) =>
+        Some((source, resource) => {
+          allowed(source._retained_connection, resource)
+        })
+      None =>
+        checking.map(pair => {
+          let (capture, principal, _) = pair
+          (source, resource) => {
+            capture.file_source_alias_visible_in_original_read(
+              principal, source, resource,
+            )
+          }
+        })
+    }
+    return native_local_file_source_publication(
       environment,
-      visible=checking.map(pair => {
-        let (capture, principal, _) = pair
-        (source, resource) => {
-          capture.file_source_alias_visible_in_original_read(
-            principal, source, resource,
-          )
-        }
-      }),
+      sources.declarations,
+      sources.effect_writes,
+      visible~,
     )
   }
   if resident is Some(original) && !original.settings.query_aliases.is_empty() {

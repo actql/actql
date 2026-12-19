@@ -69,10 +69,7 @@ fn LocalProjectMockDeclarations::bind_runtime(
     Err(issue) => return refuse(Runtime(issue))
   }
   self._retained_write_manifest = Some(manifest)
-  let runtime_cid = "sha256:" +
-    @sha.hex(
-      @utf8.encode(@run_host.client_native_local_runtime_original(manifest)),
-    )
+  let runtime_cid = @local_host.native_local_file_effect_runtime_cid(manifest)
   for source in self.sources {
     // A cold approved write has no Model/Source execution originals. Do not
     // issue new ResourceRef identities or rebuild unused file listing hooks.
@@ -115,34 +112,13 @@ fn LocalProjectMockDeclarations::bind_runtime(
 }
 
 ///|
-fn LocalProjectMockDeclarations::update_aliases(
+fn LocalProjectMockDeclarations::live_write_installations(
   self : Self,
-  visible~ : ((LocalProjectMockSourceDeclaration, String) -> Bool)? = None,
-) -> Array[Json] {
-  let result : Array[Json] = []
+) -> Array[LocalProjectMockWriteInstallation] {
   if self.closing || self.retired || self.model_failure is Some(_) {
-    return result
+    return []
   }
-  if self.write_installations is Some(installations) {
-    for installation in installations {
-      if visible is Some(disclose) &&
-        !disclose(
-          installation._retained_source,
-          installation.write.mapping.resource,
-        ) {
-        continue
-      }
-      for name in installation.write.aliases {
-        result.push({
-          "name": Json::string(name),
-          "targetRef": Json::string(installation.target),
-          "installationBindingCid": Json::string(installation.binding),
-          "installationOwnerCid": Json::string(installation.owner.0),
-        })
-      }
-    }
-  }
-  result
+  self.write_installations.unwrap_or([])
 }
 
 ///|

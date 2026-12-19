@@ -323,13 +323,17 @@ pub fn native_local_effect_source_free_mock_create(@run_publication_host.ClientE
 
 pub fn native_local_file_check_environment(@program_check.CheckEnvironment, Array[LocalProjectMockSourceDeclaration], @json.Json?, before_admit? : () -> Unit) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
 
+pub fn native_local_file_effect_runtime_cid(@run_publication_host.ClientNativeLocalRuntime) -> String
+
+pub fn native_local_file_effect_update_aliases(Array[LocalProjectMockWriteInstallation], ((LocalProjectMockSourceDeclaration, String) -> Bool)?) -> Array[@json.Json]
+
 pub fn native_local_file_listing(Array[LocalProjectMockFileSource]?, String, String) -> (LocalProjectMockSourceDeclaration, @row_source.NativeRelationFileListingProvider, LocalProjectMockFileBinding)?
 
 pub fn native_local_file_publication(@program_check.CheckEnvironment, Array[@json.Json], Array[@json.Json]) -> Result[(@client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
 
-pub fn native_local_file_source_aliases(Array[LocalProjectMockSourceDeclaration], ((LocalProjectMockSourceDeclaration, String) -> Bool)?) -> Result[Array[@json.Json], NativeLocalFilePreparationIssue]
-
 pub fn native_local_file_source_lookup_policy(Array[LocalProjectMockFileSource]) -> @json.Json?
+
+pub fn native_local_file_source_publication(@program_check.CheckEnvironment, Array[LocalProjectMockSourceDeclaration], Array[LocalProjectMockWriteInstallation], visible? : ((LocalProjectMockSourceDeclaration, String) -> Bool)?) -> Result[(@client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
 
 pub fn native_local_input_file_location(String, String) -> (String, String)?
 
@@ -1670,10 +1674,10 @@ pub fn NativeLocalDeclaredFileSourceOriginal::select(Self, String, Bytes) -> (@r
 
 pub struct NativeLocalDeclaredFileSources {
   declarations : Array[LocalProjectMockSourceDeclaration]
+  effect_writes : Array[LocalProjectMockWriteInstallation]
   listings : Array[LocalProjectMockFileSource]?
 }
 pub fn NativeLocalDeclaredFileSources::prepare_check_environment(Self, @program_check.CheckEnvironment, before_admit? : () -> Unit) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
-pub fn NativeLocalDeclaredFileSources::prepare_source_publication(Self, @program_check.CheckEnvironment, visible? : ((LocalProjectMockSourceDeclaration, String) -> Bool)?) -> Result[(@client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
 pub fn NativeLocalDeclaredFileSources::retire(Self) -> Unit
 pub fn NativeLocalDeclaredFileSources::verify_request_value_policy(Self, String) -> String?
 
@@ -1846,11 +1850,11 @@ pub fn NativeLocalFileRun::has_work(Self) -> Bool
 pub fn NativeLocalFileRun::matches_unused_entry(Self, NativeClientRelationFileWorkEntry) -> Bool
 pub fn NativeLocalFileRun::model_recovery(Self) -> NativeRecoveredWholeModelFiles?
 pub fn NativeLocalFileRun::new() -> Self
-pub fn NativeLocalFileRun::prepare_declarations(Self, NativeLocalJournalCapture, NativeLocalDeclaredFileSourceOriginal, String, (Int64, Int64) -> Bool) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue]
-pub fn NativeLocalFileRun::prepare_installation(Self, NativeLocalJournalCapture, NativeLocalSourceInstallation?, String, @program_check.CheckEnvironment) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
+pub fn NativeLocalFileRun::prepare_declarations(Self, NativeLocalJournalCapture, NativeLocalDeclaredFileSourceOriginal, String, (Int64, Int64) -> Bool, effect_runtime? : NativeLocalPackagedRuntime?) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue]
+pub fn NativeLocalFileRun::prepare_installation(Self, NativeLocalJournalCapture, NativeLocalPackagedRuntime, NativeLocalSourceInstallation?, String, @program_check.CheckEnvironment) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
 pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientTaskCompilation, NativeLocalDeclaredFileSources, @client_local_host.ClientInstalledSequenceContracts, Int32, ((@execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?, ((Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, NativeLocalFileModelPreparationIssue]
 pub fn[I] NativeLocalFileRun::prepare_request(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (String, String)?, declarations? : NativeLocalDeclaredFileSources?, site? : NativeLocalSiteSources?) -> Result[Unit, NativeLocalFilePreparationIssue]
-pub fn NativeLocalFileRun::prepare_request_source_context(Self, NativeLocalJournalCapture, NativeLocalSourceInstallation?, String, String, @program_check.CheckEnvironment, checking? : Bool, https_visibility? : ((String, String) -> Bool)?, describe_site? : ((String) -> NativeLocalSiteProfile?)?) -> Result[(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
+pub fn NativeLocalFileRun::prepare_request_source_context(Self, NativeLocalJournalCapture, NativeLocalPackagedRuntime, NativeLocalSourceInstallation?, String, String, @program_check.CheckEnvironment, checking? : Bool, https_visibility? : ((String, String) -> Bool)?, describe_site? : ((String) -> NativeLocalSiteProfile?)?) -> Result[(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
 pub fn[I] NativeLocalFileRun::prepare_resident_request(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalResidentSourceSettingsOriginal, String, @run_publication_host.ClientLocalProductAssets, cooperative? : (async (String, Int64, @adapter.TransportColumnLimits, @actql/actql/connectors/duckdb/host.CooperativePhysicalBounds, async (async (@actql/actql/connectors/duckdb/host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @actql/actql/connectors/duckdb/host.CooperativeSourceAccounting) -> @actql/actql/connectors/duckdb/host.CooperativeSourceSettlement noraise)?) -> Result[Unit, NativeLocalResidentRequestIssue]
 pub fn NativeLocalFileRun::prepared_sources(Self) -> NativeLocalManagedFileSources?
 pub fn NativeLocalFileRun::release_returned_store(Self) -> Unit
@@ -2164,7 +2168,7 @@ pub fn NativeLocalJournalCapture::original_issue_family(Self) -> Int32
 pub fn NativeLocalJournalCapture::original_session(Self) -> NativeLocalAdoptionSession
 pub fn[T] NativeLocalJournalCapture::outside_original_read(Self, () -> T) -> Result[T, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String, @publication_store.Store, @run_publication_host.ClientCompiledRun, @checkpoint_runtime.ResumeBinding, FixedArray[@run_publication_host.ClientModelProviderSelection], String, Int64, () -> String, (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue], (Int64) -> Result[Unit, NativeClientRunJournalIssue]) -> Result[NativePreparedModelResume, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::prepare_declared_file_sources(Self, NativeLocalDeclaredFileSourceOriginal, String, (Int64, Int64) -> Bool) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue]
+pub fn NativeLocalJournalCapture::prepare_declared_file_sources(Self, NativeLocalDeclaredFileSourceOriginal, String, (Int64, Int64) -> Bool, include_writable_mappings? : Bool) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue]
 pub fn NativeLocalJournalCapture::prepare_local_compiled_run_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, String, Double) -> Result[NativeLocalCompiledRunPreparation, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(Self, String, Int32, Int32, NativeClientModelHttpPlan, @run_publication_host.ClientModelRawCaptureRegistration, Int64) -> Result[NativeClientModelHttpCall, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(Self, NativeModelHttpConfiguration, @run_publication_host.ClientInferOccurrence, @check_environment.ModelTaskLimits, original? : NativeModelHttpExecution?, saved? : @check_environment.ModelExecutionContract?) -> Result[NativeModelHttpExecution, NativeClientModelHttpIssue]

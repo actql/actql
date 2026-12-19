@@ -1,6 +1,7 @@
 ///|
 pub struct NativeLocalDeclaredFileSources {
   declarations : Array[LocalProjectMockSourceDeclaration]
+  effect_writes : Array[LocalProjectMockWriteInstallation]
   listings : Array[LocalProjectMockFileSource]?
 }
 
@@ -9,7 +10,7 @@ pub fn native_local_project_file_sources(
   declarations : Array[LocalProjectMockSourceDeclaration],
   listings : Array[LocalProjectMockFileSource]?,
 ) -> NativeLocalDeclaredFileSources {
-  { declarations, listings, }
+  { declarations, effect_writes: [], listings, }
 }
 
 ///|
@@ -82,11 +83,17 @@ pub fn NativeLocalJournalCapture::prepare_declared_file_sources(
   original : NativeLocalDeclaredFileSourceOriginal,
   principal : String,
   fund : (Int64, Int64) -> Bool,
+  include_writable_mappings~ : Bool = false,
 ) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue] {
   guard self.declared_file_source_current(original) else {
     return Err(OriginalUnavailable)
   }
-  self.prepare_selected_declared_file_sources(original, principal, fund)
+  self.prepare_selected_declared_file_sources(
+    original,
+    principal,
+    fund,
+    include_writable_mappings~,
+  )
 }
 
 ///|
@@ -95,6 +102,7 @@ fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
   original : NativeLocalDeclaredFileSourceOriginal,
   principal : String,
   fund : (Int64, Int64) -> Bool,
+  include_writable_mappings~ : Bool = false,
 ) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue] {
   let sources = try {
     let (connections, catalog, data_file) = original.material
@@ -105,6 +113,7 @@ fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
     let listings = []
     let sources : NativeLocalDeclaredFileSources = {
       declarations,
+      effect_writes: [],
       listings: Some(listings),
     }
     let mut prepared = false
@@ -137,6 +146,11 @@ fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
           catalog.original_wire(),
           wire,
           data_file,
+          previous_writable_sources=if include_writable_mappings {
+            Some(declarations)
+          } else {
+            None
+          },
         ).map_err(issue => {
           match issue {
             Source(cause) => DeclarationRow(cause)

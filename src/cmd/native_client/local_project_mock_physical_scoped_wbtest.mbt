@@ -706,7 +706,12 @@ fn native_project_mock_write_mapping_in_original_read(
     fields.contains("name") &&
     fields.contains("StageName"),
   )
-  assert_true(original.update_aliases().is_empty())
+  assert_true(
+    @local_host.native_local_file_effect_update_aliases(
+      original.live_write_installations(),
+      None,
+    ).is_empty(),
+  )
   let projected = local_project_mock_write_installations(
     source,
     "sha256:" + "d".repeat(64),
@@ -774,7 +779,12 @@ fn native_project_mock_write_mapping_in_original_read(
     assert_eq(same_wire, wire)
     original.retire_originals().unwrap() |> ignore
     assert_true(original.write_installations is None)
-    assert_true(original.update_aliases().is_empty())
+    assert_true(
+      @local_host.native_local_file_effect_update_aliases(
+        original.live_write_installations(),
+        None,
+      ).is_empty(),
+    )
     return
   }
   let document = local_project_required_declaration(
@@ -822,7 +832,12 @@ fn native_project_mock_write_mapping_in_original_read(
   }
   original.retire_originals().unwrap() |> ignore
   assert_true(original.write_installations is None)
-  assert_true(original.update_aliases().is_empty())
+  assert_true(
+    @local_host.native_local_file_effect_update_aliases(
+      original.live_write_installations(),
+      None,
+    ).is_empty(),
+  )
 }
 
 ///|

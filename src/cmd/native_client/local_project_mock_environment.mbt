@@ -103,19 +103,12 @@ fn LocalProjectMockDeclarations::prepare_source_publication(
       Err(ForeignOriginal)
     }
   }
-  let result = try {
-    let aliases = @local_host.native_local_file_source_aliases(
-      self.sources,
-      visible,
-    ).unwrap_or_else(() => stop("InvalidProjectBindings"))
-    @local_host.native_local_file_publication(
-      environment,
-      aliases,
-      self.update_aliases(visible~),
-    ).map_err(local_file_publication_issue)
-  } catch {
-    _ => Err(Environment)
-  }
+  let result = @local_host.native_local_file_source_publication(
+    environment,
+    self.sources,
+    self.live_write_installations(),
+    visible~,
+  ).map_err(local_file_publication_issue)
   match result {
     Ok((prepared, wire)) =>
       if visible is None {

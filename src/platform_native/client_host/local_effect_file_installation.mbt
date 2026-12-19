@@ -96,6 +96,55 @@ pub(all) enum NativeLocalFileWriteInstallationIssue {
 }
 
 ///|
+pub fn native_local_file_effect_runtime_cid(
+  manifest : @host.ClientNativeLocalRuntime,
+) -> String {
+  "sha256:" +
+  @sha.hex(@utf8.encode(@host.client_native_local_runtime_original(manifest)))
+}
+
+///|
+/// Borrow only installed write definitions for the current File Project.
+/// This is authoring metadata; the Effect must still acquire its own target
+/// read, review, and dispatch authority on the original Run.
+fn NativeLocalDeclaredFileSources::prepare_effect_authoring(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  runtime : NativeLocalPackagedRuntime,
+  principal : String,
+) -> Result[
+  Array[LocalProjectMockWriteInstallation],
+  NativeLocalFilePreparationIssue,
+] {
+  let installations : Array[LocalProjectMockWriteInstallation] = []
+  if !self.declarations.any(source => !source._retained_writes.is_empty()) {
+    return Ok(installations)
+  }
+  guard runtime.manifest() is Ok(manifest) else {
+    return Err(OriginalUnavailable)
+  }
+  let runtime_cid = native_local_file_effect_runtime_cid(manifest)
+  for source in self.declarations {
+    if source._retained_writes.is_empty() {
+      continue
+    }
+    let scope = match
+      journal.authority_scope_cid_in_original_read(
+        principal,
+        source._retained_connection,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(Authority(issue))
+    }
+    match local_project_mock_write_installations(source, runtime_cid, scope) {
+      Ok(writes) => installations.append(writes)
+      Err(_) => return Err(Installation)
+    }
+  }
+  Ok(installations)
+}
+
+///|
 /// Project the write installation from the adopted declaration, runtime
 /// manifest and authority scope. This is metadata for the checked plan.
 pub fn local_project_mock_write_installations(

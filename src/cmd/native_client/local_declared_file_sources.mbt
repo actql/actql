@@ -35,6 +35,7 @@ fn LocalCommandPreparationOriginal::prepare_declared_file_sources(
         }
       }
     },
+    effect_runtime=self.runtime,
   )
   match prepared {
     Ok(_) => ()
