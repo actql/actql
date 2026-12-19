@@ -287,6 +287,62 @@ fn round_trip_packaged_snapshot_in_memory(
 }
 
 ///|
+fn round_trip_packaged_relation_snapshot_in_memory(
+  snapshot : @managed.LocalManagedRelationSnapshot,
+  body : Ref[String?],
+  current : () -> Bool,
+) -> Unit raise {
+  let parts = []
+  let serialized = StringBuilder()
+  let mut saved = false
+  for _ in 0..<10000 {
+    assert_true(current())
+    let observation = (snapshot.advance_save)(32).unwrap()
+    let part = (snapshot.take_output)().unwrap()
+    parts.push(@utf8.encode(part))
+    serialized.write_string(part)
+    if observation.complete {
+      saved = true
+      break
+    }
+  }
+  assert_true(saved)
+  body.val = Some(serialized.to_string())
+  let content = (snapshot.content)().unwrap()
+  assert_eq(content.cid, "sha256:" + @sha.hex(@utf8.encode(body.val.unwrap())))
+  (snapshot.release_source)(content.cid, () => body.val is Some(_)).unwrap()
+  assert_false((snapshot.source_available)())
+  (snapshot.begin_reload)().unwrap()
+  let limits = snapshot.frames
+  let frames = @publication.prepare_durable_result_row_frames(
+    content.bytes.to_int64(),
+    limits.maxRows.to_int64(),
+    limits.maxRowBytes,
+    limits.maxDepth,
+    limits.maxFrameBytes,
+  ).unwrap()
+  defer @publication.cancel_durable_result_row_frames(frames)
+  for part in parts {
+    for
+      row in @publication.feed_durable_result_row_frames(frames, part).unwrap() {
+      (snapshot.append_reload)(row).unwrap()
+    }
+  }
+  @publication.finish_durable_result_row_frames(frames).unwrap() |> ignore
+  (snapshot.finish_reload)().unwrap()
+  body.val = None
+  let mut reclaimed = false
+  for _ in 0..<10000 {
+    if (snapshot.cleanup_references)(32) {
+      reclaimed = true
+      break
+    }
+  }
+  assert_true(reclaimed)
+  (snapshot.finish)().unwrap()
+}
+
+///|
 test "shared Local driver holds and restores an original Graph carrier" {
   exercise_packaged_graph_scope(false)
 }
@@ -391,6 +447,17 @@ fn exercise_packaged_graph_scope(fail_reload : Bool) -> Unit raise {
             snapshots += 1
             Ok(())
           }
+        }
+      },
+      round_trip_relation: (snapshot, current) => {
+        try
+          round_trip_packaged_relation_snapshot_in_memory(
+            snapshot, body, current,
+          )
+        catch {
+          _ => Err(@local.UnsupportedGraph)
+        } noraise {
+          _ => Ok(())
         }
       },
     }),
