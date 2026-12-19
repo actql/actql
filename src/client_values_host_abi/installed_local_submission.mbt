@@ -20,6 +20,14 @@ fn InstalledLocalSubmissionInput::intent(
 priv struct InstalledLocalSubmissionReference {
   reference : @installed_host.NativeClientSubmissionReference
   attempt : String
+  restart : InstalledLocalSubmissionRestart?
+}
+
+///|
+priv struct InstalledLocalSubmissionRestart {
+  previous : @installed_host.NativeClientSubmissionReference
+  acknowledgement : String
+  wire : Json
 }
 
 ///|
@@ -287,10 +295,26 @@ fn installed_local_request_input(
     @host.client_submitted_intent_cid(intent) == expected else {
     return Err(InvalidInput)
   }
+  let restart = match request.get("unresolvedHistory") {
+    None => None
+    Some(Object(fields) as wire) => {
+      guard fields.length() == 2 &&
+        fields.get("submissionRef") is Some(original) &&
+        fields.get("acknowledgement") is Some(String(acknowledgement)) &&
+        @installed_host.admit_native_client_submission_reference(
+          original.stringify(),
+        )
+        is Ok(previous) else {
+        return Err(InvalidInput)
+      }
+      Some({ previous, acknowledgement, wire, })
+    }
+    Some(_) => return Err(InvalidInput)
+  }
   @installed_host.admit_native_client_submission_reference(
     reference.stringify(),
   )
-  .map(reference => (intent, { reference, attempt, }))
+  .map(reference => (intent, { reference, attempt, restart, }))
   .map_err(issue => Reference(issue))
 }
 
@@ -465,6 +489,9 @@ fn installed_local_submit_reply(
   kind : String,
   outcome : Json,
 ) -> String {
+  if submitted.restart is Some(restart) && outcome is Object(fields) {
+    fields["unresolvedHistory"] = restart.wire
+  }
   let reply : Json = {
     "kind": kind,
     "attemptRef": { "operation": "submit", "attemptId": submitted.attempt },
@@ -549,6 +576,18 @@ fn installed_local_observe_accepted_reply(
       https_write=policy.configured_https_write().map(pair => pair.1),
     ) {
     Ok(Submitted(record)) => {
+      let history = submitted.restart.map(restart => {
+        (
+          @installed_host.native_client_submission_reference_wire(
+            restart.previous,
+          ),
+          restart.acknowledgement,
+        )
+      })
+      guard @installed_host.native_client_submitted_restart_history(record) ==
+        history else {
+        return Err(InvalidInput)
+      }
       let phase = @installed_host.native_local_submission_record_phase(record)
       if phase is AwaitingAdmission {
         return Ok(None)
@@ -704,6 +743,9 @@ async fn InstalledLocalSubmission::run_pure(
         input.intent(),
         () => now,
         https_write~,
+        restart=submitted.restart.map(restart => {
+          (restart.previous, restart.acknowledgement)
+        }),
       )
       .map_err(issue => {
         match issue {

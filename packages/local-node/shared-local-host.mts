@@ -172,7 +172,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           maxRowBytes = profile.limits.maxRowWireBytes;
           return profile;
         }
-        if (operation === 'submit-intent') {
+        if (operation === 'submit-intent' || operation === 'restart-intent') {
           const pending = signal === undefined ? lifetime.signal : AbortSignal.any([signal, lifetime.signal]);
           const load = async () => {
             const runtime: DuckDB = await import(duckdb.href);

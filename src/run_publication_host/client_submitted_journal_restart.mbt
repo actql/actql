@@ -188,6 +188,32 @@ fn verify_client_submitted_journal_restart(
 }
 
 ///|
+/// Read the immutable restart link only for a Submission carrying its CID.
+pub fn[E] read_client_submitted_journal_restart(
+  record : ClientSubmittedJournalEncoding,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  custody_lost : E,
+) -> Result[ClientSubmittedJournalRestart?, E] {
+  guard record.restart_cid is Some(_) else { return Ok(None) }
+  read(
+    CLIENT_SUBMISSION_RESTART_NAMESPACE,
+    record.reference.request_id,
+    CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
+  ).bind(row => {
+    verify_client_submitted_journal_restart(record, row).map_err(_ =>
+      custody_lost)
+  })
+}
+
+///|
+/// The public restart acknowledgement excludes the Host-authenticated actor.
+pub fn ClientSubmittedJournalRestart::public_history(
+  self : Self,
+) -> (String, String) {
+  (self.previous.wire, self.acknowledgement)
+}
+
+///|
 /// The retirement operation belongs to the Host. A public restart
 /// acknowledgement does not supply this exact revision or authorize removal.
 priv struct ClientSubmittedJournalRetirement {
@@ -337,17 +363,28 @@ fn[E] client_restart_prior_run_absent(
 ///|
 pub fn[E] validate_client_submitted_journal_restart(
   value : ClientSubmittedJournalRestart,
-  clock : ClientNodeSubmissionEpochClock,
+  observed_at : Int64,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
 ) -> Result[Bool, E] {
   guard submission_epoch_validity(
       value.previous.epoch.body,
-      clock.observed_at.to_double(),
+      observed_at.to_double(),
     )
     is Ok(@request_scope.Expired) else {
     return Ok(false)
   }
+  check_unresolved_client_submitted_restart(value, read, custody_lost)
+}
+
+///|
+/// After the original Host verifies expiry, require absence of both the prior
+/// Submission and any linked Run inside the same Write.
+pub fn[E] check_unresolved_client_submitted_restart(
+  value : ClientSubmittedJournalRestart,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  custody_lost : E,
+) -> Result[Bool, E] {
   match
     read(
       "client_submitted_intents",

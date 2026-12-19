@@ -34,7 +34,8 @@ fn installed_local_submission_lookup_projection(
     })
   }
   let intent = @installed_host.native_client_submitted_intent(record)
-  match @installed_host.native_local_submission_record_phase(record) {
+  let outcome = match
+    @installed_host.native_local_submission_record_phase(record) {
     AlreadyAdmitted(admission) => {
       let authority = match read() {
         Ok(value) => value
@@ -66,6 +67,21 @@ fn installed_local_submission_lookup_projection(
     PreparationRefused =>
       installed_local_preparation_failed_outcome(record, ref_json)
   }
+  outcome.bind(reply => {
+    guard @installed_host.native_client_submitted_restart_history(record)
+      is Some((prior, acknowledgement)) else {
+      return Ok(reply)
+    }
+    guard reply is Object(fields) else { return Err("ClientHostFailure") }
+    let previous = @json.parse(prior) catch {
+      _ => return Err("ClientHostFailure")
+    }
+    fields["unresolvedHistory"] = {
+      "submissionRef": previous,
+      "acknowledgement": acknowledgement,
+    }
+    Ok(reply)
+  })
 }
 
 ///|

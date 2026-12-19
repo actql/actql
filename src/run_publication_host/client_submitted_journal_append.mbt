@@ -7,6 +7,7 @@ pub struct ClientSubmittedJournalAppend {
   issued_revision : Int64
   issued_body : Bytes
   usage : (Int64, Bytes)?
+  restart_cid : String?
   restart : ClientJournalPhysicalMutation?
   restart_custody : ClientJournalPhysicalMutation?
 }
@@ -42,6 +43,16 @@ pub fn client_submitted_journal_append_usage(
   value : ClientSubmittedJournalAppend,
 ) -> (Int64, Bytes)? {
   value.usage
+}
+
+///|
+pub fn ClientSubmittedJournalAppend::restart_rows(
+  self : Self,
+) -> (String, ClientJournalPhysicalMutation, ClientJournalPhysicalMutation)? {
+  match (self.restart_cid, self.restart_custody, self.restart) {
+    (Some(cid), Some(custody), Some(link)) => Some((cid, custody, link))
+    _ => None
+  }
 }
 
 ///|
@@ -135,6 +146,7 @@ pub fn[E] prepare_client_submitted_journal_append(
   max_retained_intent_bytes~ : Int64 = 67108864L,
   retired~ : ClientJournalPhysicalRow? = None,
   check_restart_usage~ : Bool = false,
+  restart~ : ClientSubmittedJournalRestart? = None,
 ) -> Result[
   ClientSubmittedJournalAppendPlan,
   ClientSubmittedJournalAppendIssue[E],
@@ -157,6 +169,7 @@ pub fn[E] prepare_client_submitted_journal_append(
     max_retained_intent_bytes~,
     retired~,
     check_restart_usage~,
+    restart~,
   )
 }
 
@@ -384,6 +397,7 @@ pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(
       body,
       issued_revision: revision,
       issued_body: @utf8.encode((issuance.0 + 1).to_string()),
+      restart_cid,
       restart_custody,
       restart: binding.map(body => {
         target: {

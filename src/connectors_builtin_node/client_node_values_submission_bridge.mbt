@@ -351,7 +351,7 @@ pub fn client_preflight_node_values_submission(
           "retained"
         }
         None => {
-          let (_, _, validity) = @publication_host.client_node_submission_epoch_clock_values(
+          let (observed_at, _, validity) = @publication_host.client_node_submission_epoch_clock_values(
             original.clock,
           )
           match validity {
@@ -360,7 +360,7 @@ pub fn client_preflight_node_values_submission(
                 match
                   @publication_host.validate_client_submitted_journal_restart(
                     candidate,
-                    original.clock,
+                    observed_at,
                     (namespace_name, key, bound) => {
                       client_node_submission_read_point(
                         read, namespace_name, key, bound,

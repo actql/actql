@@ -119,6 +119,7 @@ struct NativeClientSubmittedIntentRecord {
   run_state_observation : (Int64, String?)?
   preparation_problem : (String, String)?
   restart_cid : String?
+  restart : @host.ClientSubmittedJournalRestart?
   // Same immutable state already restored by the selected Common snapshot,
   // bound to its authenticated Run definition. No availability or permission.
   restored_state_original : @host.ClientRetainedRunStateOriginal?
@@ -160,6 +161,13 @@ pub fn native_client_submitted_preparation_problem(
   value : NativeClientSubmittedIntentRecord,
 ) -> (String, String)? {
   value.preparation_problem
+}
+
+///|
+pub fn native_client_submitted_restart_history(
+  value : NativeClientSubmittedIntentRecord,
+) -> (String, String)? {
+  value.restart.map(restart => restart.public_history())
 }
 
 ///|
@@ -274,6 +282,7 @@ fn NativeClientRunJournal::inspect_submitted_intent_row_with_record(
     run_state_observation: original.run_state_observation,
     preparation_problem: original.preparation_problem,
     restart_cid: original.restart_cid,
+    restart: None,
     restored_state_original: None,
     needs_cancelled_save_recovery: false,
   }
@@ -401,9 +410,19 @@ fn NativeClientRunJournal::retained_submission_with_run(
   let selected_run : Ref[NativeClientRunRecord?] = Ref(None)
   let result = self
     .read_saved_submission_snapshot(reference, reads, selected_run)
-    .map(value => {
-      value.map(snapshot => {
-        let decoded = @host.client_saved_submission_record(snapshot)
+    .bind(value => {
+      guard value is Some(snapshot) else { return Ok(None) }
+      let decoded = @host.client_saved_submission_record(snapshot)
+      @host.read_client_submitted_journal_restart(
+        decoded,
+        (namespace_name, key, max_body_bytes) => {
+          self.read_bounded_journal_point(
+            { key: { namespace_name, key, }, max_body_bytes, },
+            reads,
+          )
+        },
+        CustodyLost,
+      ).map(restart => {
         let original : NativeClientSubmittedIntentRecord = {
           reference: native_submission_reference_record(decoded.reference),
           intent: decoded.intent,
@@ -417,14 +436,17 @@ fn NativeClientRunJournal::retained_submission_with_run(
           run_state_observation: decoded.run_state_observation,
           preparation_problem: decoded.preparation_problem,
           restart_cid: decoded.restart_cid,
+          restart,
           restored_state_original: @host.client_saved_submission_retained_state_original(
             snapshot,
           ),
           needs_cancelled_save_recovery: false,
         }
-        (
-          original.with_cancelled_save_recovery(selected_run.val),
-          selected_run.val,
+        Some(
+          (
+            original.with_cancelled_save_recovery(selected_run.val),
+            selected_run.val,
+          ),
         )
       })
     })
@@ -517,6 +539,7 @@ fn NativeClientRunJournal::record_submitted_intent_with_operations(
   current_authorization : Bool,
   now : Double,
   operations~ : NativeClientJournalOperationAccess,
+  restart~ : (NativeClientSubmissionReference, String, String)? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   if !current_authorization {
     return Err(AuthorizationDenied)
@@ -544,6 +567,7 @@ fn NativeClientRunJournal::record_submitted_intent_with_operations(
         authority_scope_cid,
         current_authorization,
         operations~,
+        restart~,
       )
     },
     reads=Some(operations.reads),
@@ -561,6 +585,7 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
   authority_scope_cid : String,
   current_authorization : Bool,
   operations~ : NativeClientJournalOperationAccess,
+  restart~ : (NativeClientSubmissionReference, String, String)? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   let validity = match
@@ -575,6 +600,40 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
     Err(issue) => return Err(issue)
   }
   let original_reference = reference.original
+  let read_bounded = (namespace_name, key, max_body_bytes) => {
+    self.read_bounded_journal_point(
+      { key: { namespace_name, key, }, max_body_bytes, },
+      reads,
+    )
+  }
+  let decision = match restart {
+    None => None
+    Some((prior, actor, acknowledgement)) => {
+      match
+        self.verify_submission_locked(
+          authority,
+          prior,
+          authority_scope_cid,
+          current_authorization,
+          reads~,
+        ) {
+        Ok(Expired) => ()
+        Ok(_) => return Err(InvalidSubmission)
+        Err(issue) => return Err(issue)
+      }
+      match
+        @host.prepare_client_submitted_journal_restart(
+          prior.original,
+          original_reference,
+          actor,
+          @host.client_submitted_intent_cid(intent),
+          acknowledgement,
+        ) {
+        Ok(value) => Some(value)
+        Err(_) => return Err(InvalidSubmission)
+      }
+    }
+  }
   let retired = match
     client_journal_read(
       self.database,
@@ -637,9 +696,19 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
       max_retained_intent_bytes=self.max_retained_intent_bytes,
       retired~,
       check_restart_usage=true,
+      restart=decision,
     ) {
     Ok(@host.Retained(snapshot)) => {
       let original = @host.client_saved_submission_record(snapshot)
+      let restart = match
+        @host.read_client_submitted_journal_restart(
+          original,
+          read_bounded,
+          CustodyLost,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
       return Ok({
         reference: native_submission_reference_record(original.reference),
         intent: original.intent,
@@ -653,6 +722,7 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
         run_state_observation: original.run_state_observation,
         preparation_problem: original.preparation_problem,
         restart_cid: original.restart_cid,
+        restart,
         restored_state_original: @host.client_saved_submission_retained_state_original(
           snapshot,
         ),
@@ -675,6 +745,32 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
     @host.client_submitted_journal_append_usage(plan) {
     Some(value) => value
     None => return Err(CustodyLost)
+  }
+  let restart_cid = match decision {
+    None => None
+    Some(restart) => {
+      match
+        @host.check_unresolved_client_submitted_restart(
+          restart,
+          read_bounded,
+          CustodyLost,
+        ) {
+        Ok(true) => ()
+        Ok(false) => return Err(InvalidSubmission)
+        Err(issue) => return Err(issue)
+      }
+      guard plan.restart_rows() is Some((cid, custody, link)) else {
+        return Err(CustodyLost)
+      }
+      for mutation in [custody, link] {
+        match
+          apply_client_journal_mutation(self.database, mutation, operations) {
+          Ok(_) => ()
+          Err(issue) => return Err(Physical(issue))
+        }
+      }
+      Some(cid)
+    }
   }
   match
     compare_exchange_client_journal_value(
@@ -716,7 +812,8 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
     run_state_original: None,
     run_state_observation: None,
     preparation_problem: None,
-    restart_cid: None,
+    restart_cid,
+    restart: decision,
     restored_state_original: None,
     needs_cancelled_save_recovery: false,
   })

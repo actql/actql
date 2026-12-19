@@ -641,6 +641,92 @@ test "Submission usage CAS refusal rolls back issuance before original intent in
 }
 
 ///|
+test "Explicit restart keeps its acknowledged history across Journal reopen without creating another intent" {
+  let (database, journal, authority, prior) = submitted_test_setup(
+    "journal-original-restart",
+  )
+  let scope = "sha256:" + "a".repeat(64)
+  let intent = submitted_test_intent("SELECT 42 AS n")
+  let known = prepare_native_client_submission_reference(
+    prior.epoch,
+    "older-submission-with-known-history",
+  ).unwrap()
+  ignore(
+    journal
+    .record_submitted_intent(authority, known, intent, scope, true, 1001.0)
+    .unwrap(),
+  )
+  let next = authority.issue_epoch(scope, true, 1200.0).unwrap()
+  let fresh = prepare_native_client_submission_reference(
+    next, "fresh-submission-after-unresolved-history",
+  ).unwrap()
+  let acknowledgement = "possible_prior_execution_and_effects"
+  let restart = Some((prior, "operator", acknowledgement))
+  let calls : Array[String] = []
+  let operations = journal_test_operation_access(database, calls)
+  assert_true(
+    journal.record_submitted_intent_with_operations(
+      authority,
+      fresh,
+      intent,
+      scope,
+      true,
+      1200.0,
+      operations~,
+      restart=Some((known, "operator", acknowledgement)),
+    )
+    is Err(InvalidSubmission),
+  )
+  assert_false(calls.any(call => call.has_prefix("insert:")))
+  let original = journal
+    .record_submitted_intent_with_operations(
+      authority,
+      fresh,
+      intent,
+      scope,
+      true,
+      1200.0,
+      operations~,
+      restart~,
+    )
+    .unwrap()
+  let history = Some((prior.wire, acknowledgement))
+  assert_eq(native_client_submitted_restart_history(original), history)
+  assert_eq(
+    database.read("client_submitted_intent_custody", "issued").unwrap().body,
+    b"2",
+  )
+  let reopened = open_native_client_run_journal(database, 8).unwrap()
+  assert_true(
+    reopened.lookup_submitted_intent(authority, prior, scope, true, 1200.0)
+    is Ok(UnresolvedSubmissionHistory),
+  )
+  guard reopened.lookup_submitted_intent(authority, fresh, scope, true, 1200.0)
+    is Ok(Submitted(retained)) else {
+    fail("Expected the same submitted restart in the reopened Journal")
+  }
+  assert_eq(native_client_submitted_restart_history(retained), history)
+  assert_eq(retained.restart_cid, original.restart_cid)
+  calls.clear()
+  let replayed = reopened
+    .record_submitted_intent_with_operations(
+      authority,
+      fresh,
+      intent,
+      scope,
+      true,
+      1200.0,
+      operations~,
+      restart~,
+    )
+    .unwrap()
+  assert_eq(native_client_submitted_restart_history(replayed), history)
+  assert_false(calls.any(call => call.has_prefix("insert:")))
+  database.close_checked().unwrap()
+  authority.crypto.close_checked().unwrap()
+}
+
+///|
 #cfg(target="native")
 test "Submission original routing retains real commit loss and never creates a replacement admission" {
   for reply_lost in [false, true] {

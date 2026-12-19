@@ -40,6 +40,7 @@ pub fn NativeLocalJournalCapture::record_checked_local_submission(
   now : () -> Double,
   selection_current~ : (() -> Bool)? = None,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
+  restart~ : (NativeClientSubmissionReference, String)? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeLocalSubmissionRecordIssue] {
   let current = () => selection_current.map(check => check()).unwrap_or(true)
   match
@@ -64,6 +65,7 @@ pub fn NativeLocalJournalCapture::record_checked_local_submission(
       intent,
       now(),
       https_write~,
+      restart~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))

@@ -230,22 +230,24 @@ pub fn[E] prepare_client_node_submission_preparing(
     }
     Ok(Append(append)) => {
       if restart is Some(decision) {
-        guard submission_epoch_validity(
-            decision.previous.epoch.body,
-            clock.observed_at.to_double(),
-          )
-          is Ok(@request_scope.Expired) else {
-          return Err(Observation(custody_lost))
-        }
         if retirement is None {
           match
             validate_client_submitted_journal_restart(
-              decision, clock, read, custody_lost,
+              decision,
+              clock.observed_at,
+              read,
+              custody_lost,
             ) {
             Ok(true) => ()
             Ok(false) => return Err(Observation(custody_lost))
             Err(issue) => return Err(Observation(issue))
           }
+        } else if !(submission_epoch_validity(
+            decision.previous.epoch.body,
+            clock.observed_at.to_double(),
+          )
+          is Ok(@request_scope.Expired)) {
+          return Err(Observation(custody_lost))
         }
       }
       guard client_submitted_journal_append_usage(append)
@@ -387,15 +389,16 @@ pub fn visit_client_node_submission_preparing_writes(
       return false
     }
   }
-  for mutation in [append.restart_custody, append.restart] {
-    if mutation is Some(row) &&
-      !write(
-        row.target.namespace_name,
-        row.target.key,
-        row.expected_revision,
-        row.body,
-      ) {
-      return false
+  if append.restart_rows() is Some((_, custody, link)) {
+    for row in [custody, link] {
+      if !write(
+          row.target.namespace_name,
+          row.target.key,
+          row.expected_revision,
+          row.body,
+        ) {
+        return false
+      }
     }
   }
   write(

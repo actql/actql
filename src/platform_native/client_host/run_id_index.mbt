@@ -1,7 +1,7 @@
 ///|
 // Physical adaptation only. Common supplies the typed namespace, key and
 // bounded extent; the active original SQLite reader owns the actual loan.
-fn NativeClientRunJournal::read_saved_run_locator_point(
+fn NativeClientRunJournal::read_bounded_journal_point(
   self : NativeClientRunJournal,
   target : @host.ClientJournalPhysicalBodyTarget,
   reads : NativeClientJournalReadAccess?,
@@ -69,7 +69,7 @@ fn NativeClientRunJournal::apply_saved_run_locators_locked(
       reference.original,
       run.request,
       run.definition,
-      point => self.read_saved_run_locator_point(point, reads),
+      point => self.read_bounded_journal_point(point, reads),
       original => {
         self.inspect_saved_run_locator_reference(
           authority, original, scope, reads,

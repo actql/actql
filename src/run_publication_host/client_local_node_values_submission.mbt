@@ -90,23 +90,10 @@ pub fn[E] read_client_local_node_values_submission(
     client_submission_reference_record_wire(reference) else {
     return Err(custody_lost)
   }
-  let restart = match record.restart_cid {
-    None => None
-    Some(_) => {
-      let binding = match
-        read(
-          CLIENT_SUBMISSION_RESTART_NAMESPACE,
-          target.key,
-          CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      match verify_client_submitted_journal_restart(record, binding) {
-        Ok(value) => value
-        Err(_) => return Err(custody_lost)
-      }
-    }
+  let restart = match
+    read_client_submitted_journal_restart(record, read, custody_lost) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let empty : ClientSavedSubmissionSnapshot = {
     record,
