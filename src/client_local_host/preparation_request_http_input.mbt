@@ -11,6 +11,28 @@ priv struct ClientRequestHttpInput {
 }
 
 ///|
+pub(all) enum ClientHttpRequestBodyLane {
+  Independent
+  SourceControl
+}
+
+///|
+/// These control operations can borrow the Read of an active Source Run.
+pub fn client_http_request_body_lane(
+  wire_operation : String,
+) -> ClientHttpRequestBodyLane {
+  match wire_operation {
+    "lookup-submission"
+    | "attach"
+    | "status"
+    | "wait"
+    | "cancel"
+    | "lookup-cancellation" => SourceControl
+    _ => Independent
+  }
+}
+
+///|
 fn request_http_copy_bytes(
   wire : Int32,
   chunks : Int32,

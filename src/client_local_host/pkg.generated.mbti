@@ -409,6 +409,8 @@ pub fn client_fresh_static_plan_codec_layout(String, (Int32, Int32, Int32), Int3
 
 pub fn client_fresh_static_plan_projection_layout(@run_publication_host.ClientStaticPlanViewConstruction, @run_publication_host.ClientCarrierMeasurementConstruction) -> (ClientStaticPlanProjectionLayout, ClientStaticPlanCodecLayout)?
 
+pub fn client_http_request_body_lane(String) -> ClientHttpRequestBodyLane
+
 pub fn client_infer_completed_input(ClientInferInputExecution) -> @execution_relation.CompletedOutput?
 
 pub fn client_infer_completed_result_artifact_input(ClientInferInputExecution, @run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication_host.ClientEffectLocalManifest) -> Result[@run_publication_host.ClientInferResultArtifactInput, @run_publication_host.ClientInferCallScopeIssue]
@@ -2397,6 +2399,11 @@ pub(all) enum ClientHostInitializationIssue {
 }
 
 type ClientHostInitializationPreparation[I]
+
+pub(all) enum ClientHttpRequestBodyLane {
+  Independent
+  SourceControl
+}
 
 type ClientInferInputExecution
 

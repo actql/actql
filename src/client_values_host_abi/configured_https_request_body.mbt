@@ -5,10 +5,17 @@ struct ConfiguredHttpsRequestBody {
   original : InstalledLocalRuntime
   input : InstalledLocalSubmissionInput
   work : InstalledLocalSubmission
-  control : Bool
-  mut ready : Bool
-  mut transferred : Bool
-  mut owns_turn : Bool
+  lane : @client.ClientHttpRequestBodyLane
+  mut phase : ConfiguredHttpsRequestBodyPhase
+}
+
+///|
+priv enum ConfiguredHttpsRequestBodyPhase {
+  Reading
+  Prepared
+  Submitted
+  Returning
+  Closed
 }
 
 ///|
@@ -23,7 +30,9 @@ pub fn client_begin_configured_https_request_body(
   @js_async.Promise::from_async(
     () => {
       original.https_body_turn.acquire()
-      original.begin_configured_https_request_body(operation)
+      original.begin_configured_https_request_body(
+        @client.client_http_request_body_lane(operation),
+      )
     },
     abort_signal=signal,
   )
@@ -32,20 +41,16 @@ pub fn client_begin_configured_https_request_body(
 ///|
 fn InstalledLocalRuntime::begin_configured_https_request_body(
   original : InstalledLocalRuntime,
-  operation : String,
+  requested : @client.ClientHttpRequestBodyLane,
 ) -> Result[ConfiguredHttpsRequestBody, InstalledLocalRuntimeIssue] {
-  let control = original.submission is Some(_) &&
-    (
-      operation == "lookup-submission" ||
-      operation == "attach" ||
-      operation == "status" ||
-      operation == "wait" ||
-      operation == "cancel" ||
-      operation == "lookup-cancellation"
-    )
+  let lane = if original.submission is Some(_) {
+    requested
+  } else {
+    @client.Independent
+  }
   guard original.configured_https_scope is Some(_) &&
     original.https_body is None &&
-    (original.submission is None || control) &&
+    (original.submission is None || lane is SourceControl) &&
     original.connections.connect() is Some(lease) else {
     original.https_body_turn.release()
     return Err(Adoption(OriginalResourceScopePending))
@@ -58,15 +63,7 @@ fn InstalledLocalRuntime::begin_configured_https_request_body(
     return Err(Adoption(Closed))
   }
   let work = new_installed_local_submission(lease, scope)
-  let body = {
-    original,
-    input,
-    work,
-    control,
-    ready: false,
-    transferred: false,
-    owns_turn: true,
-  }
+  let body = { original, input, work, lane, phase: Reading, }
   original.https_body = Some(body)
   let prepared = body.prepare_in_original_scope(() => {
     work
@@ -74,7 +71,7 @@ fn InstalledLocalRuntime::begin_configured_https_request_body(
       input,
       @client.client_local_resource_policy(),
       original.request_limits,
-      grow_window=control,
+      grow_window=lane is SourceControl,
     )
     .map_err(issue => Submission(issue))
   })
@@ -92,28 +89,16 @@ fn ConfiguredHttpsRequestBody::with_preparation(
     @client.ClientRequestPreparationIssue,
   ],
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
-  guard self.original.https_body is Some(original) &&
-    physical_equal(self, original) &&
-    !self.ready &&
+  guard self.phase is Reading &&
     !self.work.entered &&
     self.work.parent is Some(parent) else {
     return Err(Adoption(Closed))
   }
   self.prepare_in_original_scope(() => {
-    self.work.scope
-    .enter()
-    .map_err(issue => Submission(RequestScope(issue)))
-    .bind(_ => {
-      self.work.entered = true
-      let observed = action(parent).map_err(issue => Submission(Request(issue)))
-      self.work.scope
-      .leave()
-      .map_err(issue => Submission(RequestScope(issue)))
-      .bind(_ => {
-        self.work.entered = false
-        observed
-      })
-    })
+    self.work
+    .with_request_scope(() => action(parent))
+    .map_err(issue => Submission(issue))
+    .bind(value => value.map_err(issue => Submission(Request(issue))))
   })
 }
 
@@ -148,25 +133,23 @@ pub fn client_prepare_configured_https_request_body(
   .with_preparation(parent => {
     @client.prepare_request_http_json(parent, body.input, wire)
   })
-  .map(_ => body.ready = true)
+  .map(_ => body.phase = Prepared)
 }
 
 ///|
 fn ConfiguredHttpsRequestBody::take(
   self : Self,
-  original : InstalledLocalRuntime,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
-  guard original.https_body is Some(owner) &&
-    physical_equal(self, owner) &&
-    self.ready &&
-    !self.control &&
+  let original = self.original
+  guard self.phase is Prepared &&
+    self.lane is Independent &&
     original.submission is None else {
     return Err(Adoption(Closed))
   }
+  self.phase = Submitted
   original.https_body = None
   original.submission = Some(self.work)
-  self.release_turn()
-  self.transferred = true
+  original.https_body_turn.release()
   Ok(())
 }
 
@@ -174,12 +157,15 @@ fn ConfiguredHttpsRequestBody::take(
 fn ConfiguredHttpsRequestBody::close(
   self : Self,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
-  if self.transferred ||
-    !(self.original.https_body is Some(owner) && physical_equal(self, owner)) {
-    return Ok(())
+  match self.phase {
+    Submitted | Closed => Ok(())
+    Returning => self.prepare_in_original_scope(() => self.close_preparation())
+    Reading | Prepared => {
+      self.phase = Returning
+      defer self.original.https_body_turn.release()
+      self.prepare_in_original_scope(() => self.close_preparation())
+    }
   }
-  defer self.release_turn()
-  self.prepare_in_original_scope(() => self.close_preparation())
 }
 
 ///|
@@ -200,15 +186,8 @@ fn ConfiguredHttpsRequestBody::close_preparation(
     work.connection.seal()
     work.connection.release()
     self.original.https_body = None
+    self.phase = Closed
   })
-}
-
-///|
-fn ConfiguredHttpsRequestBody::release_turn(self : Self) -> Unit {
-  if self.owns_turn {
-    self.owns_turn = false
-    self.original.https_body_turn.release()
-  }
 }
 
 ///|
@@ -241,7 +220,7 @@ fn[T] ConfiguredHttpsRequestBody::prepare_in_original_scope(
   self : Self,
   prepare : () -> Result[T, InstalledLocalRuntimeIssue],
 ) -> Result[T, InstalledLocalRuntimeIssue] {
-  if self.control && self.original.submission is Some(_) {
+  if self.lane is SourceControl && self.original.submission is Some(_) {
     self.original
     .with_configured_https_control_read(journal => {
       journal.outside_original_read(prepare)
