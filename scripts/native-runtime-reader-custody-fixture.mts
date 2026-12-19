@@ -2,7 +2,7 @@
 // filesystem Owner. Injection is confined to its child and two owned files.
 import {execFileSync, spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
+import {lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
 import {isAbsolute, join} from 'node:path';
 
 const sourcePath = (root: string) => join(root, 'scripts/fixtures/native-runtime-reader-custody.c');
@@ -56,11 +56,17 @@ export function nativeRuntimeReaderCustodyFixture(root: string, scratch: string)
   // helpers. Both slices serve the same existing Darwin arm64 test profile.
   const compiler = process.platform === 'darwin' && process.env.ACTQL_TEST_NATIVE_CORE_CCACHE !== undefined
     ? execFileSync('/bin/sh', ['-c', 'command -v cc'], {encoding: 'utf8', timeout: 5000}).trim() : undefined;
-  const built = spawnSync('cc', [...flags(), sourcePath(root), '-o', library,
-    ...(process.platform === 'linux' ? ['-ldl'] : [])], {stdio: 'inherit'});
-  if (built.error || built.signal || built.status !== 0) {
-    throw new Error(`Native Reader custody fixture compilation failed: ${
-      built.error?.message ?? built.signal ?? built.status}`);
+  const compilerScratch = mkdtempSync(join(scratch, 'compiler-'));
+  try {
+    const built = spawnSync('cc', [...flags(), sourcePath(root), '-o', library,
+      ...(process.platform === 'linux' ? ['-ldl'] : [])],
+      {stdio: 'inherit', env: {...process.env, TMPDIR: compilerScratch}});
+    if (built.error || built.signal || built.status !== 0) {
+      throw new Error(`Native Reader custody fixture compilation failed: ${
+        built.error?.message ?? built.signal ?? built.status}`);
+    }
+  } finally {
+    rmSync(compilerScratch, {recursive: true, force: true});
   }
   return {ACTQL_TEST_NATIVE_RUNTIME_CUSTODY_ROOT: scratch,
     ...(compiler ? {ACTQL_TEST_NATIVE_RUNTIME_CUSTODY_CACHE_PROFILE:
