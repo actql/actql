@@ -472,6 +472,7 @@ pub struct NativeLocalHttpsSiteSourceOriginal {
   name : String
   body : Bytes
   profile_wire : String
+  query_aliases_wire : String
   site_file : String
 }
 
@@ -571,7 +572,16 @@ fn prepare_native_local_source_installation(
         site_file != "host.json" else {
         operator_settings_stop(invalid)
       }
-      return HttpsSite({ name, body, profile_wire, site_file, })
+      let query_aliases_wire = native_https_site_query_aliases(
+        profile_wire, funding,
+      )
+      return HttpsSite({
+        name,
+        body,
+        profile_wire,
+        query_aliases_wire,
+        site_file,
+      })
     }
     Some(_) =>
       operator_settings_stop("InvalidLocalDeclaredFileSourceInstallation")
@@ -603,6 +613,38 @@ fn prepare_native_local_source_installation(
     additional,
     settings,
   })
+}
+
+///|
+fn native_https_site_query_aliases(
+  profile : String,
+  funding : ((Int64, Int64) -> Bool)?,
+) -> String raise NativeLocalOperatorSettingsIssue {
+  let invalid = "InvalidLocalHttpsSiteSourceInstallation"
+  let source = native_local_operator_settings_cursor(
+    funding,
+    profile,
+    max_input_bytes=65536,
+  )
+  guard @decode.object_length(source) is Some(_) else {
+    operator_settings_stop(invalid)
+  }
+  guard @decode.lookup_original_field(source, "queryAliases") is Some(aliases) else {
+    return "[]"
+  }
+  guard @decode.array_length(aliases) is Some(count) && count <= 1024 else {
+    operator_settings_stop(invalid)
+  }
+  // Byte offsets preserve the original request values and spelling until the
+  // shared publication validator binds the aliases to the adopted Catalog.
+  let span = @decode.cursor_span(aliases)
+  let working = 3L * profile.length().to_int64()
+  let retained = 2L * (span.end_byte - span.start_byte).to_int64()
+  fund_operator_settings(funding, retained, working + retained)
+  let bytes = @utf8.encode(profile)
+  @utf8.decode(bytes[span.start_byte:span.end_byte]) catch {
+    _ => operator_settings_stop(invalid)
+  }
 }
 
 ///|

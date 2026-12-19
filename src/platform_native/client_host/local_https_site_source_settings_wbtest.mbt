@@ -51,3 +51,62 @@ test "HTTPS Site configuration rejects paths and reserved originals" {
     )
   }
 }
+
+///|
+test "adopted HTTPS Site aliases lower SQL against the same checking Catalog" {
+  let declaration = relation_snapshot_fixture_declaration()
+  let (wire, cid) = relation_snapshot_fixture_environment(declaration)
+  let environment = @host.admit_client_check_environment(
+    wire,
+    cid,
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  let view = declaration.views[0]
+  for source_ref in [view.source_ref, "connector://uninstalled/main/records#v"] {
+    let profile : Json = {
+      "name": "日本語",
+      "queryAliases": [
+        {
+          "name": "fixture.records",
+          "sourceRef": Json::string(source_ref),
+          "sourceViewContractCid": Json::string(view.view_cid),
+          "schemaContractCid": Json::string(view.carrier_schema_cid),
+        },
+      ],
+    }
+    let selected : Json = {
+      "version": "actql-config/0.1",
+      "native": {
+        "source": {
+          "kind": "https_site",
+          "profile_wire": Json::string(profile.stringify()),
+          "site_file": "site.json",
+        },
+      },
+    }
+    guard admit_native_local_source_original(
+        "source.json",
+        @utf8.encode(selected.stringify()),
+      )
+      is HttpsSite(site) else {
+      fail("adopted HTTPS Site")
+    }
+    let publication = native_local_https_site_source_publication(
+      environment, site,
+    )
+    if source_ref == view.source_ref {
+      let (prepared, _) = publication.unwrap()
+      let (lowered, _) = @source_publication.lower_prepared_published_query(
+        prepared,
+        environment,
+        "SELECT id FROM fixture.records",
+        @frontend.Sql,
+        None,
+      ).unwrap()
+      assert_true(lowered.program is Some(_))
+    } else {
+      assert_true(publication is Err(Publication(_)))
+    }
+  }
+}

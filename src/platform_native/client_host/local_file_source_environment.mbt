@@ -302,6 +302,24 @@ pub fn native_local_file_publication(
 }
 
 ///|
+fn native_local_https_site_source_publication(
+  environment : @checked.CheckEnvironment,
+  source : NativeLocalHttpsSiteSourceOriginal,
+) -> Result[
+  (@source_publication.PreparedPublishedQueryEnvironment, String),
+  NativeLocalFilePreparationIssue,
+] {
+  let wire = "{\"environmentCid\":\"" +
+    @checked.checking_environment_cid(environment) +
+    "\",\"aliases\":" +
+    source.query_aliases_wire +
+    "}"
+  @source_publication.prepare_published_query_environment(environment, wire)
+  .map(value => (value, wire))
+  .map_err(issue => Publication(issue))
+}
+
+///|
 pub fn native_local_file_source_aliases(
   sources : Array[LocalProjectMockSourceDeclaration],
   visible : ((LocalProjectMockSourceDeclaration, String) -> Bool)?,

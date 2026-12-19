@@ -55,6 +55,13 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
   ),
   NativeLocalFilePreparationIssue,
 ] {
+  // Configured HTTPS submission checks the selected Source in its original Run.
+  // Local static checks have no configured HTTPS Account to disclose aliases.
+  if !checking && installation is Some(HttpsSite(source)) {
+    return native_local_https_site_source_publication(environment, source).map(pair => {
+      (environment, pair.0, pair.1)
+    })
+  }
   self
   .prepare_installation(journal, installation, principal, environment)
   .bind(environment => {
