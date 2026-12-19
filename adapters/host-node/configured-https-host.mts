@@ -1,0 +1,180 @@
+import {setTimeout as sleep} from 'node:timers/promises';
+import {bindRemoteHttpTransport, createClientHttpHandler} from './client-http.mjs';
+import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
+import {finishResultDeliverySink, writeResultDeliverySink} from '../host-common/result-delivery.mjs';
+
+import type {RemoteHostRequestRuntime} from './client-http.mjs';
+import type {bindCooperativeDuckDBCompute, bindCooperativeDuckDBRead} from '../connectors/duckdb/node/host.mjs';
+
+type Reply<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
+type CurrentAccount = () => Uint8Array | undefined;
+type AccountRead = (original: unknown, principal: string, account: CurrentAccount, wire: string) => Reply<string>;
+type Read = (limits: string) => ReturnType<typeof bindCooperativeDuckDBRead>;
+type Compute = (limits: string) => ReturnType<typeof bindCooperativeDuckDBCompute>;
+type ConsumeBytes = (bytes: Uint8Array) => Promise<boolean>;
+type FinishBytes = () => Promise<boolean>;
+type ReadIssue = Readonly<{_0: string; _1: unknown}>;
+
+type ConfiguredHttpsAbi = Readonly<{
+  clientOpenInstalledConfiguredHttps(root: string, artifact: string, state: string,
+    configured: unknown, options: unknown, filesystem: unknown, crypto: unknown, journalOpen: unknown,
+    operatorHome: string): Reply<unknown>;
+  clientInitializeInstalledConfiguredHttps(root: string, artifact: string, parent: string, name: string,
+    configured: unknown, options: unknown, filesystem: unknown, crypto: unknown, journalOpen: unknown,
+    now: number): Reply<unknown>;
+  clientInstalledConfiguredHttpsScope(original: unknown): Reply<string>;
+  clientInstalledConfiguredHttpsConnect(original: unknown, principal: string, account: Uint8Array,
+    workspace: string, now: number): Reply<string>;
+  clientInstalledConfiguredHttpsSubmit(original: unknown, principal: string, realization: string,
+    account: CurrentAccount, wire: string, now: number, read: Read, compute: Compute,
+    yieldTurn: () => Promise<boolean>): Promise<Reply<string>>;
+  clientInstalledConfiguredHttpsLookupSubmission(original: unknown, principal: string, realization: string,
+    account: CurrentAccount, wire: string, now: number): Reply<string>;
+  clientInstalledConfiguredHttpsAttach(original: unknown, principal: string, account: Uint8Array,
+    wire: string): Reply<string>;
+  clientInstalledConfiguredHttpsStatus(original: unknown, principal: string, account: CurrentAccount,
+    wire: string, now: () => number): Promise<Reply<string>>;
+  clientInstalledConfiguredHttpsWait(original: unknown, principal: string, account: CurrentAccount,
+    wire: string, now: () => number, stopped: () => string,
+    delay: (milliseconds: number) => Promise<boolean>): Promise<Reply<string>>;
+  clientInstalledConfiguredHttpsInspect: AccountRead;
+  clientInstalledConfiguredHttpsRunPlan: AccountRead;
+  clientInstalledConfiguredHttpsDescribeResult(original: unknown, principal: string, account: Uint8Array,
+    wire: string, now: number): Reply<string>;
+  clientInstalledConfiguredHttpsDeliveryAttempt(original: unknown, principal: string, account: CurrentAccount,
+    wire: string, now: number): Reply<string>;
+  clientInstalledConfiguredHttpsRead(original: unknown, principal: string, account: CurrentAccount,
+    wire: string, write: ConsumeBytes, finish: FinishBytes, now: () => number,
+    cancelled: () => boolean): Promise<Reply<void, ReadIssue>>;
+  clientCloseInstalledLocalRuntime(original: unknown): Promise<Reply<void>>;
+}>;
+type HttpInputs = Parameters<typeof createClientHttpHandler>[0];
+type Startup = Readonly<{
+  root: string;
+  artifact: string;
+  configured: unknown;
+  options: unknown;
+  filesystem: unknown;
+  crypto: unknown;
+  openConfiguredHttpsJournal: unknown;
+}> & (Readonly<{state: string; operatorHome: string; initialize?: undefined}> |
+  Readonly<{initialize: Readonly<{parent: string; name: string}>}>);
+type Request = Readonly<{principalId: string; connection: unknown; signal?: AbortSignal; preparedProgram?: unknown}>;
+type HttpObservation = Pick<HttpInputs, 'observe' | 'captureResultObservation'>;
+type Ingress = Pick<HttpInputs, 'authenticate' | 'authorizeConnection' | 'workspaceForPrincipal' |
+  'prepareRequest' | 'maxRequestBytes' | 'loopbackHttp'> & HttpObservation;
+
+function failure(code: string, cause?: unknown) {
+  return Object.assign(new Error(code, {cause}), {code});
+}
+
+function reply<T>(result: Reply<T>, fallback: string): T {
+  if (result.$tag === 1) return result._0;
+  throw failure(typeof result._0 === 'string' ? result._0 : fallback, result._0);
+}
+
+function requestWire({principalId: _principal, connection, signal: _signal, preparedProgram: _prepared, ...body}: Request) {
+  return JSON.stringify({...body, connection});
+}
+
+// Installation, Account and Request admission remain with their existing owners.
+// This binder lends them to the fixed Host and adapts the Node wire/sink.
+export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, currentAccount,
+  realization, workspace, duckdb, now = Date.now}: Readonly<{
+  abi: ConfiguredHttpsAbi;
+  runtime: RemoteHostRequestRuntime;
+  startup: Startup;
+  ingress: Ingress;
+  currentAccount(principal: string): Uint8Array | undefined;
+  realization: string;
+  workspace: string;
+  duckdb(signal: AbortSignal | undefined): Readonly<{read: Read; compute: Compute}>;
+  now?: () => number;
+}>) {
+  const {root, artifact, configured, options, filesystem, crypto, openConfiguredHttpsJournal, initialize} = startup;
+  const original = reply(initialize === undefined
+    ? abi.clientOpenInstalledConfiguredHttps(root, artifact, startup.state, configured, options,
+      filesystem, crypto, openConfiguredHttpsJournal, startup.operatorHome)
+    : abi.clientInitializeInstalledConfiguredHttps(root, artifact, initialize.parent, initialize.name,
+      configured, options, filesystem, crypto, openConfiguredHttpsJournal, now()), 'LocalHostOpeningUnavailable');
+  const close = async () => {
+    reply(await abi.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
+    return {pending: false as const};
+  };
+  const observedAccount = (principal: string) => () => currentAccount(principal);
+  const accountBytes = (principal: string, code: string) => {
+    const bytes = currentAccount(principal);
+    if (bytes === undefined) throw failure(code);
+    return bytes;
+  };
+  const readRun = (operation: AccountRead, request: Request) => JSON.parse(reply(
+    operation(original, request.principalId, observedAccount(request.principalId), requestWire(request)),
+    'RunStateObservationUnavailable'));
+  try {
+    const scope = reply(abi.clientInstalledConfiguredHttpsScope(original), 'LocalHostOpeningUnavailable');
+    const handler = createClientHttpHandler({...ingress,
+      negotiate({principalId}) {
+        return JSON.parse(reply(abi.clientInstalledConfiguredHttpsConnect(original, principalId,
+          accountBytes(principalId, 'ClientConnectionDenied'), workspace, now()), 'ClientConnectionDenied'));
+      },
+      async submitIntent(request) {
+        const {principalId, signal} = request;
+        const {read, compute} = duckdb(signal);
+        return JSON.parse(reply(await abi.clientInstalledConfiguredHttpsSubmit(original, principalId, realization,
+          observedAccount(principalId), requestWire(request), now(), read, compute,
+          () => sleep(0, true, {signal}).catch(() => false)), 'ClientHostFailure'));
+      },
+      lookupSubmission(request) {
+        const {principalId} = request;
+        return JSON.parse(reply(abi.clientInstalledConfiguredHttpsLookupSubmission(original, principalId, realization,
+          observedAccount(principalId), requestWire(request), now()), 'ClientConnectionDenied'));
+      },
+      attach(request) {
+        const {principalId} = request;
+        return JSON.parse(reply(abi.clientInstalledConfiguredHttpsAttach(original, principalId,
+          accountBytes(principalId, 'RunStateAccessDenied'), requestWire(request)), 'RunStateAccessDenied'));
+      },
+      async observeRun(request) {
+        const {principalId} = request;
+        return JSON.parse(reply(await abi.clientInstalledConfiguredHttpsStatus(original, principalId,
+          observedAccount(principalId), requestWire(request), now), 'RunStateObservationUnavailable'));
+      },
+      async wait(request) {
+        const {principalId, signal} = request;
+        return JSON.parse(reply(await abi.clientInstalledConfiguredHttpsWait(original, principalId,
+          observedAccount(principalId), requestWire(request), now,
+          () => signal?.aborted ? (signal.reason?.name ?? 'AbortError') : '',
+          milliseconds => sleep(milliseconds, true, {signal}).catch(() => false)), 'RunStateObservationUnavailable'));
+      },
+      inspectRun: (request, consume) => consume(readRun(abi.clientInstalledConfiguredHttpsInspect, request)),
+      runPlan: request => readRun(abi.clientInstalledConfiguredHttpsRunPlan, request),
+      describeResult({indexKey: ref, principalId, resultName, format, attemptId, maxWireBytes, maxNodes, maxDepth}) {
+        return JSON.parse(reply(abi.clientInstalledConfiguredHttpsDescribeResult(original, principalId,
+          accountBytes(principalId, 'ResultAccessDenied'),
+          JSON.stringify({ref, resultName, format, attemptId, maxWireBytes, maxNodes, maxDepth}), now()),
+        'ResultDescriptionUnavailable'));
+      },
+      deliveryAttempt(request) {
+        const {principalId} = request;
+        return JSON.parse(reply(abi.clientInstalledConfiguredHttpsDeliveryAttempt(original, principalId,
+          observedAccount(principalId), requestWire(request), now()), 'ResultAccessDenied'));
+      },
+      async deliverResult({indexKey: ref, principalId, resultName, format, attemptId}, sink, signal) {
+        const result = await abi.clientInstalledConfiguredHttpsRead(original, principalId,
+          observedAccount(principalId), JSON.stringify({ref, resultName, format, attemptId}),
+          async bytes => {
+            const observed = await writeResultDeliverySink(sink, bytes, signal);
+            return observed.kind === 'reply' && observed.count === bytes.byteLength;
+          },
+          async () => {
+            try {await finishResultDeliverySink(sink, signal); return true;}
+            catch {return false;}
+          }, now, () => signal?.aborted === true);
+        if (result.$tag === 0) throw failure(result._0._0, result._0._1);
+      },
+    });
+    return Object.freeze({...bindRemoteHttpTransport(runtime, handler, close), scope});
+  } catch (cause) {
+    throw await retainInstalledHostInitializationFailure(cause, {initialControl: {close}});
+  }
+}

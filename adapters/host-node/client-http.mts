@@ -56,6 +56,28 @@ type HttpInstallation = Omit<HostInstallation, 'authenticate' | 'negotiate' | 'm
 
 const operations = new Set<ClientHostOperation>(clientHostOperations.filter(operation => operation !== 'submit'));
 
+export type RemoteHostRequestRuntime = Readonly<{
+  clientNodeOpenRemoteHostRequests(): object;
+  clientNodeHandleRemoteHostRequest(owner: object, perform: () => Promise<void>, refuse: () => Promise<void>): Promise<void>;
+  clientNodeCloseRemoteHostRequests<Result>(owner: object, closeHost: () => Promise<Result>): Promise<Result>;
+}>;
+
+export function bindRemoteHttpTransport<Result>(runtime: RemoteHostRequestRuntime,
+  handle: (request: IncomingMessage, response: ServerResponse) => Promise<void>,
+  closeHost: () => Promise<Result>) {
+  const handling = runtime.clientNodeOpenRemoteHostRequests();
+  return Object.freeze({
+    handler(request: IncomingMessage, response: ServerResponse) {
+      return runtime.clientNodeHandleRemoteHostRequest(handling, () => handle(request, response), () => {
+        startResponse(response, 503, {'content-type': 'application/json'});
+        finishResponse(response, JSON.stringify({code: 'ClientHostClosing'}));
+        return Promise.resolve();
+      });
+    },
+    close: () => runtime.clientNodeCloseRemoteHostRequests(handling, closeHost),
+  });
+}
+
 function invalid(code: string): never {
   const error = new Error(code) as Error & {code: string};
   error.code = code;

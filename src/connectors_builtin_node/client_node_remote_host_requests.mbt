@@ -3,12 +3,13 @@ pub struct ClientNodeRemoteHostRequests {
   mut accepting : Bool
   mut next : UInt64
   handling : Map[UInt64, NodeRunRequestPromise]
+  mut closing : NodeRunRequestPromise?
 }
 
 ///|
 #export_name("clientNodeOpenRemoteHostRequests")
 pub fn client_node_open_remote_host_requests() -> ClientNodeRemoteHostRequests {
-  { accepting: true, next: 0, handling: {}, }
+  { accepting: true, next: 0, handling: {}, closing: None, }
 }
 
 ///|
@@ -19,7 +20,9 @@ pub fn ClientNodeRemoteHostRequests::handle(
   refuse : () -> NodeRunRequestPromise,
 ) -> NodeRunRequestPromise {
   guard self.accepting else { return refuse() }
-  let handled = perform()
+  // Register before authentication or another synchronous callback can
+  // reenter shutdown from this request.
+  let handled = node_run_request_defer(perform)
   let request = self.next
   self.next += 1
   self.handling[request] = handled
@@ -39,7 +42,13 @@ pub fn ClientNodeRemoteHostRequests::close(
   close_host : () -> NodeRunRequestPromise,
 ) -> NodeRunRequestPromise {
   self.accepting = false
-  self.drain(close_host)
+  if self.closing is Some(closing) {
+    return closing
+  }
+  let closing = node_run_request_defer(() => self.drain(close_host))
+  self.closing = Some(closing)
+  node_run_request_after_settlement(closing, () => self.closing = None)
+  closing
 }
 
 ///|

@@ -1034,8 +1034,8 @@ import {installedSourceIdentity, installedSourcePaths, loadInstalledSources,
 import {installedEffectCapturePorts, type SourceEffectInstallation, type SourceEffectRuntime} from './installed-source-inventory.mjs';
 import {createDiagnosticObserver} from
   '../host-common/diagnostic-observer.mjs';
-import {createClientHttpHandler, EffectResumeAuthorizationDenied} from './client-http.mjs';
-import {finishResponse, startResponse} from '../host-common/http-server-operations.mjs';
+import {bindRemoteHttpTransport, createClientHttpHandler, EffectResumeAuthorizationDenied} from './client-http.mjs';
+import type {RemoteHostRequestRuntime} from './client-http.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {installHostObservation, observationTraceParent,
   captureManagedRunObservation, projectEffectPreflightFailure} from '../host-common/observation.mjs';
@@ -8945,12 +8945,6 @@ export function openInstalledRemoteHttpHost(options: InstalledRemoteHostOptions)
   return openPreparedInstalledHost(options, 'remote');
 }
 
-type RemoteHostRequestRuntime = Readonly<{
-  clientNodeOpenRemoteHostRequests(): object;
-  clientNodeHandleRemoteHostRequest(owner: object, perform: () => Promise<void>, refuse: () => Promise<void>): Promise<void>;
-  clientNodeCloseRemoteHostRequests<Result>(owner: object, closeHost: () => Promise<Result>): Promise<Result>;
-}>;
-
 type LocalHostStartupRuntime = Readonly<{
   clientNodeSelectLocalHostRoot(readOverride: () => string | undefined,
     resolveOverride: (path: string) => string, readProjectDirectory: () => string | undefined,
@@ -8969,18 +8963,14 @@ export function installedRemoteHttpTransport(runtime: RemoteHostRequestRuntime, 
   // its delivery attempt after the last bytes are sent. Close waits for
   // every request still being handled; once closing, new requests are
   // refused before they touch the Store.
-  const handling = runtime.clientNodeOpenRemoteHostRequests();
+  const transport = bindRemoteHttpTransport(runtime,
+    (request, response) => Promise.resolve(host.observation === undefined
+      ? handle(request, response) : host.observation.run('http',
+        observationTraceParent(request.headers as Parameters<typeof observationTraceParent>[0]), () => handle(request, response),
+        {http: {method: request.method, response}})),
+    () => shutdown.close());
   return Object.freeze({
-    handler(request: Parameters<HttpRequestHandler>[0], response: Parameters<HttpRequestHandler>[1]) {
-      return runtime.clientNodeHandleRemoteHostRequest(handling, () => Promise.resolve(host.observation === undefined
-        ? handle(request, response) : host.observation.run('http',
-          observationTraceParent(request.headers as Parameters<typeof observationTraceParent>[0]), () => handle(request, response),
-          {http: {method: request.method, response}})), () => {
-        startResponse(response, 503, {'content-type': 'application/json'});
-        finishResponse(response, JSON.stringify({code: 'ClientHostClosing'}));
-        return Promise.resolve();
-      });
-    },
+    handler: transport.handler,
     inspectAcquisition: host.inspectAcquisition,
     observationStatus: () => host.observation?.status(),
     // Stop accepting requests and wait for those being handled, stop
@@ -8988,7 +8978,7 @@ export function installedRemoteHttpTransport(runtime: RemoteHostRequestRuntime, 
     // ends, settle retention, then release the journals and the Store
     // owner. Returns what remains for the next owner instead of hiding it.
     async close() {
-      const result = await runtime.clientNodeCloseRemoteHostRequests(handling, () => shutdown.close());
+      const result = await transport.close();
       // Failed shutdown still owns retryable physical cleanup. Keep its
       // bounded observation alive until those owners confirm final release.
       return Object.freeze({...result,

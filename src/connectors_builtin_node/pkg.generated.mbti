@@ -10292,6 +10292,7 @@ pub struct ClientNodeRemoteHostRequests {
   mut accepting : Bool
   mut next : UInt64
   handling : Map[UInt64, NodeRunRequestPromise]
+  mut closing : NodeRunRequestPromise?
 }
 pub fn ClientNodeRemoteHostRequests::close(Self, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
 pub fn ClientNodeRemoteHostRequests::handle(Self, () -> NodeRunRequestPromise, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
