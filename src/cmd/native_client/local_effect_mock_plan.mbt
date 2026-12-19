@@ -349,20 +349,17 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
         ).unwrap_or_else(() => stop("LocalOriginalModelScopeUnavailable")),
       )
     }
-    @local_values.complete_request_effect_preparation(parent, input, plan).unwrap_or_else(() => {
-        stop("LocalOriginalEffectPlanUnavailable")
-      },
-    )
-    let run = (match state.scope {
-      Some(scope) =>
-        @local_values.begin_request_effect_model_managed_run(
-          parent,
-          first.request,
-          scope,
-        )
-      None =>
-        @local_values.begin_request_effect_managed_run(parent, first.request)
-    }).unwrap_or_else(() => stop("LocalOriginalEffectPlanUnavailable"))
+    let scopes = match state.scope {
+      Some(scope) => [scope]
+      None => []
+    }
+    let run = @local_values.complete_and_adopt_request_effect_run(
+      parent,
+      input,
+      plan,
+      first.request,
+      scopes,
+    ).unwrap_or_else(() => stop("LocalOriginalEffectPlanUnavailable"))
     business.request_run = Some(run)
     business.request_parent = None
     business.request_initial = None

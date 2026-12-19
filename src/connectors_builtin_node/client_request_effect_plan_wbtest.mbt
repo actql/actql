@@ -176,7 +176,7 @@ test "checked static Effect Explanation bridge reads the original Request and it
 ///|
 test "actual Request Effect bridge completes and adopts original Plan while existing input holder retains retirement" {
   let (parent, receipt, holder, prepared, plan, request) = request_effect_bridge_fixture()
-  client_program_complete_request_effect_preparation(parent, receipt, plan).unwrap()
+  @client_local_host.complete_request_effect_preparation(parent, receipt, plan).unwrap()
   assert_true(
     physical_equal(
       client_program_effect_preparation_input_read(holder).unwrap(),
@@ -190,10 +190,10 @@ test "actual Request Effect bridge completes and adopts original Plan while exis
     "sha256:" + "b".repeat(64),
   ).unwrap()
   assert_true(
-    client_program_adopt_request_effect_preparation(parent, copied)
+    @client_local_host.begin_request_effect_managed_run(parent, copied)
     is Err(ForeignOriginal),
   )
-  let run = client_program_adopt_request_effect_preparation(parent, request).unwrap()
+  let run = @client_local_host.begin_request_effect_managed_run(parent, request).unwrap()
   assert_true(
     physical_equal(
       @client_local_host.installed_effect_managed_operation_plan(
@@ -217,12 +217,14 @@ test "actual Request Effect bridge completes and adopts original Plan while exis
 test "actual Request Effect bridge retains its original after foreign input and rejects repeated handoff" {
   let (parent, receipt, holder, prepared, plan, request) = request_effect_bridge_fixture()
   assert_true(
-    client_program_adopt_request_effect_preparation(parent, request)
+    @client_local_host.begin_request_effect_managed_run(parent, request)
     is Err(ForeignOriginal),
   )
   let foreign = request_diagnostic_test_receipt()
   assert_true(
-    client_program_complete_request_effect_preparation(parent, foreign, plan)
+    @client_local_host.complete_request_effect_preparation(
+      parent, foreign, plan,
+    )
     is Err(ForeignOriginal),
   )
   assert_true(
@@ -231,14 +233,16 @@ test "actual Request Effect bridge retains its original after foreign input and 
       prepared,
     ),
   )
-  client_program_complete_request_effect_preparation(parent, receipt, plan).unwrap()
+  @client_local_host.complete_request_effect_preparation(parent, receipt, plan).unwrap()
   assert_true(
-    client_program_complete_request_effect_preparation(parent, receipt, plan)
+    @client_local_host.complete_request_effect_preparation(
+      parent, receipt, plan,
+    )
     is Err(WrongPhase),
   )
-  let run = client_program_adopt_request_effect_preparation(parent, request).unwrap()
+  let run = @client_local_host.begin_request_effect_managed_run(parent, request).unwrap()
   assert_true(
-    client_program_adopt_request_effect_preparation(parent, request)
+    @client_local_host.begin_request_effect_managed_run(parent, request)
     is Err(ForeignOriginal),
   )
   // Returning a borrow is not retirement of the still-live Run.

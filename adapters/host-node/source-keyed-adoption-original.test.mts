@@ -35,18 +35,16 @@ function fixture({refuse = false} = {}) {
     parent: object; original: object; effectKeyedPlan: object; preparationFailed?: boolean;
     effectBorrowMethods?: {clientProgramEffectPreparationInputRead: (holder: unknown) => object;
       clientProgramPrepareRequestEffectKeyedOriginal(): void;
-      clientProgramCompleteRequestEffectPreparation(...args: unknown[]): {_0: undefined};
-      clientProgramAdoptRequestEffectPreparation(...args: unknown[]): {_0: object}}} = {prepared, holder, compilationKind: 'effectful', context: {runtime},
+      clientProgramCompleteAndAdoptRequestEffectRun(...args: unknown[]): {_0: object}}} = {prepared, holder, compilationKind: 'effectful', context: {runtime},
     parent, original, effectKeyedPlan: graph};
   producer.preparation = state;
   state.effectBorrowMethods = {
     clientProgramEffectPreparationInputRead: h => {assert.strictEqual(h, holder); return prepared;},
     clientProgramPrepareRequestEffectKeyedOriginal: () => {},
-    clientProgramCompleteRequestEffectPreparation: (...args: unknown[]) => {
-      assert.deepEqual(args, [parent, receipt, plan]); events.push('complete'); return {_0: undefined};
-    },
-    clientProgramAdoptRequestEffectPreparation: (...args: unknown[]) => {
-      assert.deepEqual(args, [parent, identity]); events.push('adopt'); return {_0: value};
+    clientProgramCompleteAndAdoptRequestEffectRun: (...args: unknown[]) => {
+      assert.deepEqual(args, [parent, receipt, plan, identity, []]);
+      events.push('complete-and-adopt');
+      return {_0: value};
     },
   };
   const ports = {current() {}, producerForRequest: (actual: unknown) => {assert.strictEqual(actual, request); return producer;},
@@ -69,7 +67,7 @@ test('keyed Effect adoption borrows its same runtime before binding and original
   const f = fixture(), run = f.invoke();
   assert.strictEqual(run.value, f.value);
   assert.strictEqual(f.runs.get(f.prepared), run);
-  assert.deepEqual(f.events, ['bind', 'complete', 'adopt']);
+  assert.deepEqual(f.events, ['bind', 'complete-and-adopt']);
 });
 
 test('keyed Effect adoption retains undefined original bind failure and cannot retry completion', () => {

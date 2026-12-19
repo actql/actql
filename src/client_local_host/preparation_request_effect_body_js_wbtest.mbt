@@ -349,8 +349,13 @@ fn exercise_installed_effect_debug_map(restored : Bool) -> Unit raise {
   }
   assert_true(logical.get("self_cid") is Some(String(value)) && value == cid)
   reserve_request_effect_plan(parent, input).unwrap()
-  complete_request_effect_preparation(parent, input, plan).unwrap()
-  let run = begin_request_effect_managed_run(parent, request).unwrap()
+  let run = complete_and_adopt_request_effect_run(
+    parent,
+    input,
+    plan,
+    request,
+    [],
+  ).unwrap()
   let holder = effect_unit_publication_body(run, plan, request).unwrap()
   let selected_map = if restored {
     // Re-admit the saved bytes. The new path must survive the loss of the

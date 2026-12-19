@@ -1945,29 +1945,26 @@ pub fn client_program_reserve_request_effect_original_material(
 }
 
 ///|
-#export_name("clientProgramCompleteRequestEffectPreparation")
-pub fn client_program_complete_request_effect_preparation(
+#export_name("clientProgramCompleteAndAdoptRequestEffectRun")
+pub fn client_program_complete_and_adopt_request_effect_run(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
-) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
-  @client_local_host.complete_request_effect_preparation(parent, input, plan)
-}
-
-///|
-#export_name("clientProgramAdoptRequestEffectPreparation")
-pub fn client_program_adopt_request_effect_preparation(
-  parent : @client_local_host.ClientRequestPreparation[
-    ClientLocalPreparationInputOriginal,
-  ],
   request : @publication_host.ClientRequestIdentity,
+  scopes : FixedArray[@publication_host.ClientModelReadScope],
 ) -> Result[
   @client_local_host.ClientInstalledManagedRun,
-  @client_local_host.ClientInstalledManagedRunIssue,
+  @client_local_host.ClientEffectRequestAdoptionIssue,
 ] {
-  @client_local_host.begin_request_effect_managed_run(parent, request)
+  @client_local_host.complete_and_adopt_request_effect_run(
+    parent,
+    input,
+    plan,
+    request,
+    Array::from_fixed_array(scopes),
+  )
 }
 
 ///|
@@ -2238,23 +2235,6 @@ pub fn client_program_prepare_request_effect_model_read_scope_with_quantities(
     input,
     plan,
     quantity_limits=Some({ tokens, cost_units, duration_ms, }),
-  )
-}
-
-///|
-#export_name("clientProgramAdoptRequestEffectModelPreparation")
-pub fn client_program_adopt_request_effect_model_preparation(
-  parent : @client_local_host.ClientRequestPreparation[
-    ClientLocalPreparationInputOriginal,
-  ],
-  request : @publication_host.ClientRequestIdentity,
-  scope : @publication_host.ClientModelReadScope,
-) -> Result[
-  @client_local_host.ClientInstalledManagedRun,
-  @client_local_host.ClientInstalledManagedRunIssue,
-] {
-  @client_local_host.begin_request_effect_model_managed_run(
-    parent, request, scope,
   )
 }
 
@@ -3046,28 +3026,6 @@ pub fn client_program_prepare_request_effect_models_read_scopes_with_quantities(
     input,
     plan,
     quantity_limits=Some({ tokens, cost_units, duration_ms, }),
-  )
-}
-
-///|
-pub fn client_program_adopt_request_effect_models_preparation(
-  parent : @client_local_host.ClientRequestPreparation[
-    ClientLocalPreparationInputOriginal,
-  ],
-  request : @publication_host.ClientRequestIdentity,
-  scopes : Array[@publication_host.ClientModelReadScope],
-) -> Result[
-  @client_local_host.ClientInstalledManagedRun,
-  @client_local_host.ClientInstalledManagedRunIssue,
-] {
-  guard scopes.get(0) is Some(scope) else {
-    return Err(@client_local_host.ForeignOriginal)
-  }
-  @client_local_host.begin_request_effect_model_managed_run(
-    parent,
-    request,
-    scope,
-    scopes=Some(scopes),
   )
 }
 
@@ -4596,26 +4554,6 @@ pub fn client_program_prepare_request_effect_models_read_scopes_with_quantities_
       Ok(FixedArray::from_array(js_boundary_success_0[:]))
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
-}
-
-///|
-#export_name("clientProgramAdoptRequestEffectModelsPreparation")
-pub fn client_program_adopt_request_effect_models_preparation__js(
-  js_arg_0 : @client_local_host.ClientRequestPreparation[
-    ClientLocalPreparationInputOriginal,
-  ],
-  js_arg_1 : @publication_host.ClientRequestIdentity,
-  js_arg_2 : FixedArray[@publication_host.ClientModelReadScope],
-) -> Result[
-  @client_local_host.ClientInstalledManagedRun,
-  @client_local_host.ClientInstalledManagedRunIssue,
-] {
-  let js_boundary_export_result = client_program_adopt_request_effect_models_preparation(
-    js_arg_0,
-    js_arg_1,
-    Array::from_fixed_array(js_arg_2),
-  )
-  js_boundary_export_result
 }
 
 ///|

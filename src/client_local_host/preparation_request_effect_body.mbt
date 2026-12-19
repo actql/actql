@@ -600,6 +600,41 @@ pub fn[I] borrow_request_effect_preparation(
 }
 
 ///|
+pub(all) enum ClientEffectRequestAdoptionIssue {
+  Preparation(ClientRequestPreparationIssue)
+  Adoption(ClientInstalledManagedRunIssue)
+}
+
+///|
+/// Complete and adopt the selected Effect plan on its original Request.
+/// Callers that issued Model scopes retain them before this transition so
+/// they can retire them even if the completion or adoption fails.
+pub fn[I] complete_and_adopt_request_effect_run(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  plan : ClientInstalledEffectManagedPlan,
+  request : @publication_host.ClientRequestIdentity,
+  scopes : Array[@publication_host.ClientModelReadScope],
+) -> Result[ClientInstalledManagedRun, ClientEffectRequestAdoptionIssue] {
+  complete_request_effect_preparation(owner, input, plan)
+  .map_err(issue => ClientEffectRequestAdoptionIssue::Preparation(issue))
+  .bind(_ => {
+    let adopted = match scopes {
+      [] => begin_request_effect_managed_run(owner, request)
+      [scope] => begin_request_effect_model_managed_run(owner, request, scope)
+      [scope, ..] =>
+        begin_request_effect_model_managed_run(
+          owner,
+          request,
+          scope,
+          scopes=Some(scopes),
+        )
+    }
+    adopted.map_err(issue => Adoption(issue))
+  })
+}
+
+///|
 /// The existing Effect Run adopts this SAME initial admission and original
 /// Plan body. Existing current permission, dispatch and retirement duties stay.
 pub fn[I] begin_request_effect_managed_run(

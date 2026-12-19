@@ -219,10 +219,8 @@ type EffectBorrowMethods = NonNullable<OrdinarySourceRequestState['effectBorrowM
     clientProgramPrepareRequestEffectModelReadScopeWithQuantities?: EffectScopePreparation;
     clientProgramPrepareRequestEffectModelsReadScopes?: EffectScopePreparation;
     clientProgramPrepareRequestEffectModelsReadScopesWithQuantities?: EffectScopePreparation;
-    clientProgramCompleteRequestEffectPreparation?(parent: unknown, receipt: object, plan: object): unknown;
-    clientProgramAdoptRequestEffectPreparation?(parent: unknown, identity: unknown): unknown;
-    clientProgramAdoptRequestEffectModelPreparation?(parent: unknown, identity: unknown, scope: unknown): unknown;
-    clientProgramAdoptRequestEffectModelsPreparation?(parent: unknown, identity: unknown, scopes: unknown): unknown;
+    clientProgramCompleteAndAdoptRequestEffectRun?(parent: unknown, receipt: object,
+      plan: object, identity: unknown, scopes: readonly unknown[]): unknown;
     clientProgramPrepareRequestEffectKeyedOriginal?(parent: unknown, receipt: unknown, plan: unknown,
       compilation: unknown, compiled: unknown, definition: unknown, keyedPlan: unknown, keyed: unknown): unknown;
   }>;
@@ -1049,7 +1047,7 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
               const names: (keyof EffectBorrowMethods)[] = ['clientProgramBorrowRequestEffectPlanInput',
                 'clientProgramEffectPreparationInputRead', 'clientProgramEffectPreparationInputReturn',
                 'clientProgramEffectPreparationInputSibling', 'clientProgramEffectPreparationInputRetirementStarted',
-                'clientProgramCompleteRequestEffectPreparation', 'clientProgramAdoptRequestEffectPreparation',
+                'clientProgramCompleteAndAdoptRequestEffectRun',
                 'clientProgramReserveRequestEffectOriginalMaterial'];
               const methods = names.map(name => moon[name]);
               if (methods.some(method => typeof method !== 'function')) fail('NodeManagedRunRuntimeUnavailable');
@@ -1058,10 +1056,8 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
               // a different Scope constructor or adoption method.
               for (const name of (['clientProgramPrepareRequestEffectModelReadScope',
                 'clientProgramPrepareRequestEffectModelReadScopeWithQuantities',
-                'clientProgramAdoptRequestEffectModelPreparation',
                 'clientProgramPrepareRequestEffectModelsReadScopes',
                 'clientProgramPrepareRequestEffectModelsReadScopesWithQuantities',
-                'clientProgramAdoptRequestEffectModelsPreparation',
                 'clientProgramPrepareRequestEffectKeyedPlan',
                 'clientProgramPrepareRequestEffectKeyedOriginal',
                 'clientProgramIssueRequestEffectPreparedOriginal',
@@ -2124,8 +2120,8 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
             keyedPreparation.graph, keyedPreparation.acquisition,
             methods.clientProgramPrepareRequestEffectKeyedOriginal!);
         }
-        checked(methods.clientProgramCompleteRequestEffectPreparation!(state.parent, producer!.receipt, operationPlan));
-        const value = checked(methods.clientProgramAdoptRequestEffectPreparation!(state.parent, identity));
+        const value = checked(methods.clientProgramCompleteAndAdoptRequestEffectRun!(
+          state.parent, producer!.receipt, operationPlan, identity, []));
         const run: RegisteredRun = {prepared, request, producer: producer!, purpose: 'source-compute', model: undefined,
           effectful: true, content: undefined, operationPlan, original: state.original,
           ...(keyedPreparation === undefined ? {} : {keyedPreparation}),
@@ -2179,9 +2175,7 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
         : methods.clientProgramPrepareRequestEffectModelsReadScopesWithQuantities
         : quantityLimits === undefined ? methods.clientProgramPrepareRequestEffectModelReadScope
           : methods.clientProgramPrepareRequestEffectModelReadScopeWithQuantities;
-      const adoptModel = plural ? methods.clientProgramAdoptRequestEffectModelsPreparation
-        : methods.clientProgramAdoptRequestEffectModelPreparation;
-      if (typeof prepareScope !== 'function' || typeof adoptModel !== 'function') {
+      if (typeof prepareScope !== 'function') {
         fail('NodeManagedRunRuntimeUnavailable');
       }
       if (methods.clientProgramEffectPreparationInputRead(state.holder) !== prepared) {
@@ -2204,9 +2198,9 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
           Object.freeze(issued);
           for (let index = 0; index < issued.length; index++) retainedRun.modelMembers![index].modelScope = issued[index];
         } else retainedRun.modelScope = issued;
-        checked(methods.clientProgramCompleteRequestEffectPreparation!(state.parent, producer!.receipt, operationPlan));
-        const value = checked(adoptModel(
-          state.parent, identity, plural ? retainedRun.modelScopes : retainedRun.modelScope));
+        const value = checked(methods.clientProgramCompleteAndAdoptRequestEffectRun!(
+          state.parent, producer!.receipt, operationPlan, identity,
+          plural ? retainedRun.modelScopes! : [retainedRun.modelScope]));
         const run: RegisteredRun = {prepared, request, producer: producer!, purpose: 'source-compute', model: retainedRun,
           effectful: true, content: undefined, operationPlan, original: state.original,
           children: [], fileIdentity: undefined, value};

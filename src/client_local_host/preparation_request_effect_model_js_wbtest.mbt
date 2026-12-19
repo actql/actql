@@ -573,9 +573,14 @@ test "Effect Model configures selected quantities on its original preparation be
       before.transferred_bytes,
     )
     assert_true(before.attempts > 0 && before.transferred_bytes > 0L)
-    complete_request_effect_preparation(parent, input, plan).unwrap()
     @resources.return_preparation_body_borrow(construction).unwrap() |> ignore
-    let run = begin_request_effect_model_managed_run(parent, request, scope).unwrap()
+    let run = complete_and_adopt_request_effect_run(
+      parent,
+      input,
+      plan,
+      request,
+      [scope],
+    ).unwrap()
     assert_true(
       @publication_host.finish_client_model_read_scope(
         scope,

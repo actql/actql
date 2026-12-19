@@ -555,6 +555,8 @@ pub fn[I, P] compile_effect_program_check_preparation(ClientProgramCheckPreparat
 
 pub fn[I, P] compile_program_check_preparation(ClientProgramCheckPreparation[I, P], @run_publication_host.ClientProgramPreparationLimits, execution_profile? : @run_publication_host.ClientExecutionProfile) -> @run_publication_host.PreparedClientProgram raise ClientProgramCheckPreparationIssue
 
+pub fn[I] complete_and_adopt_request_effect_run(ClientRequestPreparation[I], I, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, Array[@run_publication_host.ClientModelReadScope]) -> Result[ClientInstalledManagedRun, ClientEffectRequestAdoptionIssue]
+
 pub fn complete_client_broad_query_residual(ClientQueryResidual, @acquisition.DuckDBQueryIssuer, @acquisition.DuckDBBroadAttempt, @acquisition.DuckDBBroadCompletionLimits) -> Result[@acquisition.DuckDBBroadObservation, @acquisition.DuckDBEvidenceIssue]
 
 pub fn complete_client_broad_residual(ClientBroadResidual) -> Result[@acquisition.DuckDBBroadObservation, @host.BroadHostIssue]
@@ -2389,6 +2391,11 @@ type ClientDuckDBCaptureCapacity
 
 pub struct ClientDuckDBOrderedRead {
   // private fields
+}
+
+pub(all) enum ClientEffectRequestAdoptionIssue {
+  Preparation(ClientRequestPreparationIssue)
+  Adoption(ClientInstalledManagedRunIssue)
 }
 
 pub(all) enum ClientEffectUnitPreparationIssue {

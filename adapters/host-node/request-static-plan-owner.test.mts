@@ -110,7 +110,7 @@ test('static Effect Plan manager reads the same checked Request without executio
   };
   moon.clientProgramEffectInferOccurrences = value => {assert.equal(value, prepared); return ok([]);};
   for (const name of ['clientProgramIssueRequestEffectRunMaterials',
-    'clientProgramPrepareRequestProgramModuleBody', 'clientProgramAdoptRequestEffectPreparation'] as const) {
+    'clientProgramPrepareRequestProgramModuleBody', 'clientProgramCompleteAndAdoptRequestEffectRun'] as const) {
     moon[name] = () => assert.fail('Static Effect read cannot enter ' + name);
   }
   try {
