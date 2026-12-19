@@ -135,16 +135,7 @@ jobs:
           printf 'CCACHE_DIR=%s\n' "$RUNNER_TEMP/actql-native-cli-c" >> "$GITHUB_ENV"
           printf 'CCACHE_COMPILERCHECK=content\n' >> "$GITHUB_ENV"
           printf 'CCACHE_MAXSIZE=512M\n' >> "$GITHUB_ENV"
-      - name: Restore selected Linux C objects
-        id: native-cli-ccache
-        continue-on-error: true
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ${{ runner.temp }}/actql-native-cli-c
-          key: native-cli-linux-c-v1-${{ runner.arch }}-${{ github.sha }}
-          restore-keys: native-cli-linux-c-v1-${{ runner.arch }}-
-      - name: Produce normal selected Linux Local artifact
-        id: native-cli-production
+      - name: Produce cold Linux Local artifact
         env:
           SHARED_REMOTE_LINUX: 'false'
         run: |
@@ -161,15 +152,65 @@ jobs:
             --openssl-package-archive "$RUNNER_TEMP/native-cli-linux-local/inputs/libssl-dev.deb" \
             --openssl-package-archive "$RUNNER_TEMP/native-cli-linux-local/inputs/libssl3t64.deb" \
             --component-seconds 300 --compile-seconds 1800 "${http_member[@]}"
-      - name: Show selected Linux C cache statistics
+      - name: Show cold Linux C cache statistics
         run: ccache --show-stats
-      - name: Save selected Linux C objects
-        if: ${{ github.event_name != 'pull_request' && steps.native-cli-production.outcome == 'success' && steps.native-cli-ccache.outcome == 'success' && steps.native-cli-ccache.outputs.cache-hit != 'true' }}
-        continue-on-error: true
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+      - name: Require cold Local payload in the selected npm cohort
+        id: cold_local_cohort
+        run: |
+          printf '%s\n' '{"packageVersion":"0.0.2","registry":"https://registry.npmjs.org/","access":"public","tag":"latest"}' > "$RUNNER_TEMP/native-cli-linux-local/cohort.json"
+          node scripts/native-cli-release.mjs prepare-local \
+            "$RUNNER_TEMP/native-cli-linux-local/release" \
+            "$RUNNER_TEMP/native-cli-linux-local/cohort.json" \
+            "$RUNNER_TEMP/native-cli-linux-local/production/artifact"
+          digest="$(sha256sum "$RUNNER_TEMP/native-cli-linux-local/release/release.json")"
+          printf 'manifest-sha256=%s\n' "${digest%% *}" >> "$GITHUB_OUTPUT"
+      - name: Test Native CLI recovery of the original saved delivery
+        timeout-minutes: 5
+        env:
+          C_INCLUDE_PATH: ${{ runner.temp }}/native-cli-linux-local/production/include
+        run: node scripts/test-native-saved-delivery-recovery.mjs "$RUNNER_TEMP/native-cli-linux-local/production/artifact"
+      - name: Require actual bounded Crypto allocator conformance
+        if: ${{ !cancelled() && steps.cold_local_cohort.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          python3 scripts/test-native-crypto-allocator.py \
+            --source "$(git rev-parse HEAD)" --clang "$(realpath /usr/bin/clang-19)" \
+            --crypto-producer "$RUNNER_TEMP/native-cli-linux-local/production/crypto/producer.json" \
+            --output "$RUNNER_TEMP/native-cli-linux-local/crypto-allocator" --seconds 150
+      - name: Retain the cold CLI cohort before rebuilding
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          path: ${{ runner.temp }}/actql-native-cli-c
-          key: ${{ steps.native-cli-ccache.outputs.cache-primary-key }}
+          name: native-cli-linux-cold-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/native-cli-linux-local/release/*.tgz
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve the cold outputs and reuse the original build paths
+        run: |
+          output="$RUNNER_TEMP/native-cli-linux-local"
+          mv -- "$output/production" "$output/cold-production"
+          mv -- "$output/release" "$output/cold-release"
+          mv -- "$output/crypto-allocator" "$output/cold-crypto-allocator"
+          ccache --zero-stats
+      - name: Produce warm Linux Local artifact
+        env:
+          SHARED_REMOTE_LINUX: 'false'
+        run: |
+          output="$RUNNER_TEMP/native-cli-linux-local"
+          http_member=(--model-http-preparation "$output/model-http/preparation.json")
+          if [ "$SHARED_REMOTE_LINUX" = true ]; then
+            http_member=(--remote-http-preparation "$output/http/preparation.json")
+          fi
+          node scripts/produce-native-cli-linux-local.mjs \
+            --source "$(git rev-parse HEAD)" --package-version 0.0.2 \
+            --output "$RUNNER_TEMP/native-cli-linux-local/production" \
+            --clang "$(realpath /usr/bin/clang-19)" \
+            --sqlite-archive "$RUNNER_TEMP/native-cli-linux-local/inputs/sqlite.zip" \
+            --openssl-package-archive "$RUNNER_TEMP/native-cli-linux-local/inputs/libssl-dev.deb" \
+            --openssl-package-archive "$RUNNER_TEMP/native-cli-linux-local/inputs/libssl3t64.deb" \
+            --component-seconds 300 --compile-seconds 1800 "${http_member[@]}"
+      - name: Show warm Linux C cache statistics
+        run: ccache --show-stats
       - name: Require Local payload in the selected npm cohort
         id: local_cohort
         run: |
