@@ -253,20 +253,65 @@ pub fn client_installed_local_checkpoint_review(
   max_bytes : Int32,
   now : Double,
 ) -> Result[String, String] {
-  with_installed_local_checkpoint_work(lease, (original, work, journal, runtime) => {
-    let policy = match journal.bind_adopted_sdk_run_policy_in_original_read() {
+  read_installed_checkpoint_review(
+    lease.original,
+    Some(lease.connection),
+    None,
+    checkpoint_cid,
+    max_bytes,
+    now,
+  )
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsCheckpointReview")
+pub fn client_installed_configured_https_checkpoint_review(
+  original : InstalledLocalRuntime,
+  principal : String,
+  current_account : Bytes,
+  checkpoint_cid : String,
+  max_bytes : Int32,
+  now : Double,
+) -> Result[String, String] {
+  guard original.configured_https_scope is Some(_) else {
+    return Err("CheckpointReviewDenied")
+  }
+  read_installed_checkpoint_review(
+    original,
+    None,
+    Some((principal, current_account)),
+    checkpoint_cid,
+    max_bytes,
+    now,
+  )
+}
+
+///|
+fn read_installed_checkpoint_review(
+  original : InstalledLocalRuntime,
+  connection : @host.ClientLocalConnectionLease?,
+  https_subject : (String, Bytes)?,
+  checkpoint_cid : String,
+  max_bytes : Int32,
+  now : Double,
+) -> Result[String, String] {
+  with_installed_checkpoint_store(original, connection, (
+    original,
+    work,
+    journal,
+    runtime,
+  ) => {
+    let (authority, installation) = match
+      journal.bind_pending_checkpoint_read_in_original_read(
+        runtime, https_subject,
+      ) {
       Ok(value) => value
       Err(issue) => return Err(Adoption(issue))
     }
-    guard policy.sdk_publication_store() is Some(installation) else {
-      return Err(Adoption(CustodyLost))
-    }
-    let (principal, connection) = policy.subjects()
     work.with_store(original, runtime, journal, installation, store => {
       Ok(
         journal.read_model_checkpoint_public_review_in_original_read(
-          principal,
-          connection,
+          authority,
           installation.namespace_id,
           checkpoint_cid,
           store,
@@ -276,7 +321,12 @@ pub fn client_installed_local_checkpoint_review(
       )
     })
   })
-  .map_err(_ => "CheckpointReviewUnavailable")
+  .map_err(issue => {
+    match issue {
+      Adoption(Journal(AuthorizationDenied)) => "CheckpointReviewDenied"
+      _ => "CheckpointReviewUnavailable"
+    }
+  })
   .bind(review => review)
 }
 

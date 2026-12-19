@@ -8,6 +8,8 @@ import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {join, relative, resolve} from 'node:path';
 import {setTimeout as waitFor} from 'node:timers/promises';
+import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {fileURLToPath} from 'node:url';
 import {adoptedDirectModelProfile, checkAdoptedDirectModelRequest, directPartialResponseBody, directProviderRefusalBody,
   installedDirectDependencyClosure, isAdoptedDirectModelCase} from './direct-model-physical.fixture.mjs';
@@ -34,9 +36,60 @@ for (const name of ['@actql/provider-ai-sdk', '@actql/provider-http', 'ai', '@ai
 const entry = realpathSync(fileURLToPath(import.meta.resolve('@actql/node')));
 assert.equal(relative(modules, entry), '@actql/node/index.mjs');
 const directDependencyClosure = await installedDirectDependencyClosure(modules);
-const {open} = await import('@actql/node');
+const {connect, open} = await import('@actql/node');
 type Client = Awaited<ReturnType<typeof open>>;
 type Run = Awaited<ReturnType<Client['attach']>>;
+async function readOriginalCheckpointOverHttps(directory: string, checkpointId: string,
+  summary: Awaited<ReturnType<Client['checkpoints']>>['items'][number],
+  expected: Awaited<ReturnType<Client['reviewCheckpoint']>>) {
+  const principal = 'numeric-operator';
+  const account = await readFile(join(directory, 'source/account.json'));
+  const denied = JSON.parse(account.toString('utf8')) as {
+    entries: Array<{entry_id: string; operation: {any_of: string[]}}>;
+  };
+  const runGrant = denied.entries.find(entry => entry.entry_id === 'numeric-run');
+  assert(runGrant);
+  runGrant.operation.any_of = runGrant.operation.any_of.filter(operation => operation !== 'read');
+  let selected = account;
+  const host = await openInstalledRemoteHttpHost({directory,
+    authenticate: header => header === 'Bearer direct-checkpoint-fixture' ? principal : undefined,
+    authorization: {principal, connection: 'cli', realization: 'source-free-values',
+      currentAccount: subject => subject === principal ? selected : undefined}});
+  const certificate = await readFile('provider.crt');
+  const previous = getCACertificates('default');
+  const server = createServer({cert: certificate, key: await readFile('provider.key')}, host.handler);
+  let remote: Awaited<ReturnType<typeof connect>> | undefined;
+  try {
+    setDefaultCACertificates([...previous, certificate.toString('utf8')]);
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    remote = await connect({mode: 'remote', durability: 'durable',
+      endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+      token: 'direct-checkpoint-fixture'});
+    assert.deepEqual((await remote.checkpoints({checkpointId})).items, [summary]);
+    assert.deepEqual(await remote.checkpoints({limit: 2}).then(page => page.items), [summary]);
+    assert.deepEqual(await remote.reviewCheckpoint(summary), expected);
+    await assert.rejects(remote.reviewCheckpoint(summary, {maxBytes: 1}),
+      {code: 'CheckpointReviewTooLarge'});
+    selected = Buffer.from(JSON.stringify(denied));
+    await assert.rejects(remote.checkpoints({checkpointId}), {code: 'ClientConnectionDenied'});
+    await assert.rejects(remote.reviewCheckpoint(summary), {code: 'CheckpointReviewDenied'});
+    selected = account;
+    assert.deepEqual(await remote.reviewCheckpoint(summary), expected);
+  } finally {
+    try {await remote?.close();}
+    finally {
+      try {
+        server.closeAllConnections();
+        if (server.listening) await new Promise<void>(resolve => server.close(() => resolve()));
+        await host.close();
+      } finally {setDefaultCACertificates(previous);}
+    }
+  }
+}
+
 const task = {version: 'actql/0.1', id: 'installed-text',
   stages: [{id: 'main', inputs: {}, steps: [
     {values: {schema: {id: {type: 'string', nullable: false}, text: {type: 'string', nullable: false}},
@@ -176,6 +229,17 @@ try {
     assert(id, 'The waiting Run must expose its public checkpoint ID');
     const {items} = await client.checkpoints({checkpointId: id});
     assert.deepEqual(items.map(({kind, checkpointId}) => [kind, checkpointId]), [['model_invocation', id]]);
+    if (caseId === 'direct-project') {
+      const review = await client.reviewCheckpoint(items[0]);
+      const originalRef = run.ref;
+      await client.close();
+      client = undefined;
+      await readOriginalCheckpointOverHttps(project, id, items[0], review);
+      client = await open({stateDir: project, durability: 'durable'});
+      run = await client.attach(originalRef);
+      assert.equal((await run.status()).status, 'waiting_checkpoint');
+      noWork();
+    }
     const reviewer = {keyId: 'direct-model-reviewer-key', reviewerId: 'direct-model-reviewer'};
     const wrong = generateKeyPairSync('ed25519').privateKey;
     const rejected = await client.resolveCheckpoints([{checkpoint: items[0], decision: 'approved'}],

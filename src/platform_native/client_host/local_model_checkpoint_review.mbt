@@ -199,8 +199,7 @@ fn read_native_model_checkpoint_run(
 /// Checkpoint and continuation. The installed review readers govern disclosure.
 pub fn NativeLocalJournalCapture::read_model_checkpoint_public_review_in_original_read(
   self : Self,
-  principal : String,
-  connection : String,
+  authority : NativeLocalPolicyAuthority,
   namespace_id : String,
   checkpoint_cid : String,
   store : @publication_store.Store,
@@ -211,11 +210,12 @@ pub fn NativeLocalJournalCapture::read_model_checkpoint_public_review_in_origina
     @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
     return Err("CheckpointReviewDenied")
   }
-  guard self.adopted_sdk_model_authorization_in_original_read()
+  guard authority.belongs_to_original_run_read(self) &&
+    self.adopted_sdk_model_authorization_in_original_read()
     is Ok(Some((settings, authorization))) &&
-    settings.principal == principal &&
-    settings.connection == connection &&
-    authorization.selection.review_readers.contains(principal) else {
+    settings.principal == authority.principal &&
+    settings.connection == authority.connection &&
+    authorization.selection.review_readers.contains(authority.principal) else {
     return Err("CheckpointReviewDenied")
   }
   let limits = authorization.selection.limits
@@ -226,23 +226,9 @@ pub fn NativeLocalJournalCapture::read_model_checkpoint_public_review_in_origina
   let fund_read = (bytes : Int64) => {
     self.fund_saved_result_read_metadata(bytes, bytes)
   }
+  let scope = authority.run_read_scope()
+  let current = () => authority.current_in_original_run_read(self)
   let observed = self.with_original_journal_queries((host, queries) => {
-    let material = match
-      self.current_original_adoption_material(host, queries) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let scope = match
-      self.operation_scope(host, material, principal, connection) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let current = () => {
-      self.original_run_operation_allowed(
-        host, material, principal, connection, scope, "read",
-      )
-      is Ok(true)
-    }
     let access = queries.access()
     let operations = queries.operation_access()
     let reads = Some(access)

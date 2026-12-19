@@ -54,6 +54,8 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
     body: unknown): Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsCheckpoints(original: unknown, principal: string, account: Uint8Array,
     after: string, limit: number, checkpointId: string, now: number): Reply<string, OperationIssue>;
+  clientInstalledConfiguredHttpsCheckpointReview(original: unknown, principal: string, account: Uint8Array,
+    checkpointCid: string, maxBytes: number, now: number): Reply<string, string>;
   clientInstalledConfiguredHttpsLookupRequest(original: unknown, principal: string, account: Uint8Array,
     requestId: string): Reply<string>;
   clientInstalledConfiguredHttpsLookupSubmission(original: unknown, principal: string, realization: string,
@@ -255,6 +257,13 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         const {principalId} = request;
         return JSON.parse(operationReply(abi.clientInstalledConfiguredHttpsAttach(original, principalId,
           accountBytes(principalId, 'ClientConnectionDenied'), requestWire(request))));
+      },
+      checkpointReview({principalId, signal, checkpointCid, maxBytes}) {
+        signal?.throwIfAborted();
+        const result = abi.clientInstalledConfiguredHttpsCheckpointReview(original, principalId,
+          accountBytes(principalId, 'CheckpointReviewDenied'), checkpointCid, maxBytes, now());
+        if (result.$tag === 0) throw failure(result._0);
+        return JSON.parse(result._0);
       },
       cancel: request => cancellation(request, true),
       lookupCancellation: request => cancellation(request, false),
