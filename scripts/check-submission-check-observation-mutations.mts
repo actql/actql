@@ -12,8 +12,8 @@ const phases = ['not_accepted', 'preparation_failed'];
 const sdk = 'packages/sdk/internal/submission-observation.mjs';
 const tests = 'packages/sdk/submission-check-observations.test.mjs';
 const disclosure = 'src/connectors_builtin_node/client_explorer_submission_bridge.mbt';
-const buildDisclosureRuntime = () => execFileSync('moon',
-  ['build', '--target', 'js', '--release', '--frozen', 'src/connectors_builtin_node'],
+const buildDisclosureRuntime = () => execFileSync(process.execPath,
+  ['scripts/stage-node-runtime.mjs', 'connectors_builtin_node'],
   {stdio: 'inherit', timeout: 120000});
 const mutations: Mutation[] = [
   {name: 'structured preparation loses its original refusal observation', path: sdk,
