@@ -598,6 +598,19 @@ try {
       const recovered = await post(JSON.stringify({connection}));
       assert.equal(recovered.status, 200);
       assert.equal((await recovered.json()).mode, 'remote');
+      currentAccount = undefined;
+      const discovery = await post(JSON.stringify({connection}));
+      assert.equal(discovery.status, 200);
+      assert.equal(Object.hasOwn(await discovery.json(), 'submissionEpoch'), false);
+      const discovered = await connect({mode: 'remote', durability: 'durable',
+        token: 'phase2-source-fixture', endpoint});
+      try {
+        assert.throws(() => discovered.newSubmission({nonce: 'without-account'}),
+          {code: 'SubmissionEpochUnavailable'});
+      } finally {
+        await discovered.close();
+      }
+      assert.deepEqual(starts, []);
     }
   } else {
     const connection = {mode: 'remote', durability: 'durable', token: 'phase2-source-fixture', endpoint};

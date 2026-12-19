@@ -427,6 +427,42 @@ fn NativeLocalJournalCapture::observe_configured_https_subject(
   ),
   NativeLocalRunReadAdmissionIssue,
 ] {
+  self
+  .select_configured_https_subject_in_original_read(authenticated_principal)
+  .bind(selected => {
+    let (host, subject) = selected
+    self
+    .configured_https_account_in_original_read(host, current_account_wire)
+    .map(account => (host, subject, account))
+  })
+}
+
+///|
+/// An authenticated HTTPS caller can discover the profile with no current
+/// Account. The subject by itself cannot issue an epoch or authorize a Run.
+pub fn NativeLocalJournalCapture::configured_https_discovery_scope_in_original_read(
+  self : Self,
+  authenticated_principal : String,
+) -> Result[String, NativeLocalAdoptionIssue] {
+  self
+  .select_configured_https_subject_in_original_read(authenticated_principal)
+  .map(pair => pair.1.2)
+  .map_err(issue => {
+    match issue {
+      RunReadScope(issue) => issue
+      RunReadUnavailable | RunReadDenied => Journal(AuthorizationDenied)
+    }
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::select_configured_https_subject_in_original_read(
+  self : Self,
+  authenticated_principal : String,
+) -> Result[
+  (NativeLocalHostConnection, (String, String, String)),
+  NativeLocalRunReadAdmissionIssue,
+] {
   guard self.read_operation.may_reuse() && self.opening is JournalAcquired(host) else {
     return Err(RunReadUnavailable)
   }
@@ -452,9 +488,7 @@ fn NativeLocalJournalCapture::observe_configured_https_subject(
     authenticated_principal == principal else {
     return Err(RunReadDenied)
   }
-  self
-  .configured_https_account_in_original_read(host, current_account_wire)
-  .map(account => (host, subject, account))
+  Ok((host, subject))
 }
 
 ///|

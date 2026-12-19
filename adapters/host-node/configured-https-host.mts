@@ -41,7 +41,7 @@ export type ConfiguredHttpsAbi = Readonly<{
   clientCloseConfiguredHttpsRequestBody(body: unknown): Reply<void>;
   clientInitializeConfiguredHttpsSiteMaterial(original: unknown,
     construct: (value: ConfiguredHttpsSiteMaterial) => Promise<boolean>): Promise<Reply<boolean>>;
-  clientInstalledConfiguredHttpsConnect(original: unknown, principal: string, account: Uint8Array,
+  clientInstalledConfiguredHttpsConnect(original: unknown, principal: string, account: CurrentAccount,
     workspace: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsSubmit(original: unknown, principal: string, realization: string,
     account: CurrentAccount, wire: string, now: number, read: Read, compute: Compute,
@@ -212,7 +212,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       prepareRequest: configuredRequestPreparation(abi, original),
       negotiate({principalId, connection}) {
         return JSON.parse(reply(abi.clientInstalledConfiguredHttpsConnect(original, principalId,
-          accountBytes(principalId, 'ClientConnectionDenied'), connection.workspaceId ?? '', now()),
+          observedAccount(principalId), connection.workspaceId ?? '', now()),
         'ClientConnectionDenied'));
       },
       submitIntent,

@@ -604,7 +604,7 @@ pub fn client_installed_local_connect(
           journal
           .issue_epoch_in_original_read(principal, connection, scope, now)
           .bind(epoch => {
-            original.installed_profile(false, scope, workspace, epoch)
+            original.installed_profile(false, scope, workspace, Some(epoch))
           })
         })
         .map_err(issue => Adoption(issue))
@@ -630,7 +630,7 @@ pub fn client_installed_local_connect(
 pub fn client_installed_configured_https_connect(
   original : InstalledLocalRuntime,
   authenticated_principal : String,
-  current_account_wire : Bytes,
+  current_account : () -> Bytes?,
   workspace : String,
   now : Double,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
@@ -641,14 +641,22 @@ pub fn client_installed_configured_https_connect(
   }
   journal
   .with_original_read(_ => {
-    journal
-    .issue_configured_https_epoch_in_original_read(
-      authenticated_principal, current_account_wire, now,
-    )
-    .bind(issued => {
-      let (scope, epoch) = issued
-      original.installed_profile(true, scope, workspace, epoch)
-    })
+    match current_account() {
+      Some(account) =>
+        journal
+        .issue_configured_https_epoch_in_original_read(
+          authenticated_principal, account, now,
+        )
+        .bind(pair => {
+          original.installed_profile(true, pair.0, workspace, Some(pair.1))
+        })
+      None =>
+        journal
+        .configured_https_discovery_scope_in_original_read(
+          authenticated_principal,
+        )
+        .bind(scope => original.installed_profile(true, scope, workspace, None))
+    }
   })
   .bind(value => value)
   .map_err(issue => Adoption(issue))
@@ -660,13 +668,8 @@ fn InstalledLocalRuntime::installed_profile(
   remote : Bool,
   scope : String,
   workspace : String,
-  epoch : @installed_host.NativeClientSubmissionEpoch,
+  epoch : @installed_host.NativeClientSubmissionEpoch?,
 ) -> Result[String, @installed_host.NativeLocalAdoptionIssue] {
-  let submission = @json.parse(
-    @installed_host.native_client_submission_epoch_wire(epoch),
-  ) catch {
-    _ => return Err(Encoding)
-  }
   guard @client.installed_client_profile(remote, scope, workspace, false)
     is Object(fields) else {
     return Err(Encoding)
@@ -680,6 +683,13 @@ fn InstalledLocalRuntime::installed_profile(
     return Err(ConfigurationLimit)
   }
   fields["limits"] = limits
-  fields["submissionEpoch"] = submission
+  if epoch is Some(epoch) {
+    let submission = @json.parse(
+      @installed_host.native_client_submission_epoch_wire(epoch),
+    ) catch {
+      _ => return Err(Encoding)
+    }
+    fields["submissionEpoch"] = submission
+  }
   Ok(Json::object(fields).stringify())
 }
