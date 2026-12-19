@@ -106,9 +106,7 @@ fn installed_local_preparation_failed_outcome(
   record : @installed_host.NativeClientSubmittedIntentRecord,
   ref_json : Json,
 ) -> Result[Json, String] {
-  // A first-row refusal needs its separate attempt proof for disclosure.
-  guard @installed_host.native_client_submitted_intent_revision(record) > 0L &&
-    @installed_host.native_client_submitted_preparation_problem(record)
+  guard @installed_host.native_client_submitted_preparation_problem(record)
     is Some(problem) else {
     return Err("ClientHostFailure")
   }
@@ -117,6 +115,9 @@ fn installed_local_preparation_failed_outcome(
       ref_json,
       @installed_host.native_client_submitted_intent(record),
       problem,
+      phase=@host.client_saved_preparation_refusal_phase(
+        @installed_host.native_client_submitted_intent_revision(record),
+      ),
     ),
   )
 }
@@ -126,13 +127,14 @@ fn installed_local_preparation_problem_outcome(
   reference : Json,
   intent : @host.ClientSubmittedIntent,
   problem : (String, String),
+  phase~ : String = "preparation_failed",
 ) -> Json {
   let (code, classification) = @host.client_submission_problem_without_report(
     problem.0,
     problem.1,
   )
   {
-    "kind": "preparation_failed",
+    "kind": phase,
     "submissionRef": reference,
     "intentCid": @host.client_submitted_intent_cid(intent),
     "problem": { "code": code, "classification": classification },
@@ -232,6 +234,7 @@ fn lookup_installed_submission(
       reference,
       now,
       https_write=https_write.map(selected => selected.1),
+      namespace_id=Some(installation.namespace_id),
     )
     .map_err(installed_local_submission_lookup_issue)
     .bind(observed => {

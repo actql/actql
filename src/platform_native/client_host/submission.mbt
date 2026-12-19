@@ -118,6 +118,7 @@ struct NativeClientSubmittedIntentRecord {
   run_state_original : String?
   run_state_observation : (Int64, String?)?
   preparation_problem : (String, String)?
+  recorded_initial_refusal : Bool
   restart_cid : String?
   restart : @host.ClientSubmittedJournalRestart?
   // Same immutable state already restored by the selected Common snapshot,
@@ -138,6 +139,15 @@ pub fn native_client_submitted_intent(
   value : NativeClientSubmittedIntentRecord,
 ) -> @host.ClientSubmittedIntent {
   value.intent
+}
+
+///|
+/// Report the insertion observed by this operation, never a fact inferred
+/// from a retained refusal's revision.
+pub fn NativeClientSubmittedIntentRecord::recorded_initial_refusal(
+  self : Self,
+) -> Bool {
+  self.recorded_initial_refusal
 }
 
 ///|
@@ -281,6 +291,7 @@ fn NativeClientRunJournal::inspect_submitted_intent_row_with_record(
     run_state_original: original.run_state_original,
     run_state_observation: original.run_state_observation,
     preparation_problem: original.preparation_problem,
+    recorded_initial_refusal: false,
     restart_cid: original.restart_cid,
     restart: None,
     restored_state_original: None,
@@ -435,6 +446,7 @@ fn NativeClientRunJournal::retained_submission_with_run(
           run_state_original: decoded.run_state_original,
           run_state_observation: decoded.run_state_observation,
           preparation_problem: decoded.preparation_problem,
+          recorded_initial_refusal: false,
           restart_cid: decoded.restart_cid,
           restart,
           restored_state_original: @host.client_saved_submission_retained_state_original(
@@ -540,6 +552,7 @@ fn NativeClientRunJournal::record_submitted_intent_with_operations(
   now : Double,
   operations~ : NativeClientJournalOperationAccess,
   restart~ : (NativeClientSubmissionReference, String, String)? = None,
+  initial_problem~ : @host.ClientNodeSubmissionInitialProblem? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   if !current_authorization {
     return Err(AuthorizationDenied)
@@ -568,6 +581,7 @@ fn NativeClientRunJournal::record_submitted_intent_with_operations(
         current_authorization,
         operations~,
         restart~,
+        initial_problem~,
       )
     },
     reads=Some(operations.reads),
@@ -586,6 +600,7 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
   current_authorization : Bool,
   operations~ : NativeClientJournalOperationAccess,
   restart~ : (NativeClientSubmissionReference, String, String)? = None,
+  initial_problem~ : @host.ClientNodeSubmissionInitialProblem? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   let validity = match
@@ -697,8 +712,21 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
       retired~,
       check_restart_usage=true,
       restart=decision,
+      preparation_problem=initial_problem.map(refusal => refusal.problem),
     ) {
     Ok(@host.Retained(snapshot)) => {
+      if initial_problem is Some(refusal) {
+        match
+          @host.confirm_client_saved_initial_problem_attempt(
+            snapshot,
+            refusal.namespace_id,
+            read_bounded,
+            CustodyLost,
+          ) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
+      }
       let original = @host.client_saved_submission_record(snapshot)
       let restart = match
         @host.read_client_submitted_journal_restart(
@@ -721,6 +749,7 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
         run_state_original: original.run_state_original,
         run_state_observation: original.run_state_observation,
         preparation_problem: original.preparation_problem,
+        recorded_initial_refusal: false,
         restart_cid: original.restart_cid,
         restart,
         restored_state_original: @host.client_saved_submission_retained_state_original(
@@ -745,6 +774,27 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
     @host.client_submitted_journal_append_usage(plan) {
     Some(value) => value
     None => return Err(CustodyLost)
+  }
+  if initial_problem is Some(refusal) {
+    guard submitted_encode_construction(self.database, operations) is Some(fund) else {
+      return Err(CapacityExceeded)
+    }
+    let attempt = match
+      @host.prepare_client_submission_preparing_attempt(
+        refusal.namespace_id,
+        original_reference,
+        @host.client_submitted_intent_cid(intent),
+        refusal.attempt_id,
+        fund,
+      ) {
+      Ok(value) => value
+      Err(@host.CapacityExceeded) => return Err(CapacityExceeded)
+      Err(_) => return Err(Encoding)
+    }
+    match apply_client_journal_mutation(self.database, attempt, operations) {
+      Ok(_) => ()
+      Err(issue) => return Err(Physical(issue))
+    }
   }
   let restart_cid = match decision {
     None => None
@@ -811,7 +861,8 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
     revision,
     run_state_original: None,
     run_state_observation: None,
-    preparation_problem: None,
+    preparation_problem: initial_problem.map(refusal => refusal.problem),
+    recorded_initial_refusal: initial_problem is Some(_),
     restart_cid,
     restart: decision,
     restored_state_original: None,

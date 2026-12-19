@@ -309,6 +309,8 @@ pub fn native_local_file_source_aliases(Array[LocalProjectMockSourceDeclaration]
 
 pub fn native_local_file_source_lookup_policy(Array[LocalProjectMockFileSource]) -> @json.Json?
 
+pub fn native_local_input_capacity_problem(NativeLocalInstalledPureInputsIssue) -> (String, String)?
+
 pub fn native_local_input_file_location(String, String) -> (String, String)?
 
 pub fn native_local_journal_roots_registrar() -> (() -> Unit)?
@@ -1228,6 +1230,7 @@ pub enum NativeClientSubmittedIntentLookup {
 
 type NativeClientSubmittedIntentRecord
 pub fn NativeClientSubmittedIntentRecord::needs_cancelled_save_recovery(Self) -> Bool
+pub fn NativeClientSubmittedIntentRecord::recorded_initial_refusal(Self) -> Bool
 
 type NativeClientSubmittedPreparation
 
@@ -1980,7 +1983,7 @@ pub fn NativeLocalJournalCapture::lookup_run_policy_upgrade_in_original_read(Sel
 pub fn NativeLocalJournalCapture::lookup_submitted_checkpoint_metadata_in_original_read(Self, String, String, NativeClientSubmissionReference, @run_publication_host.ClientRequestIdentity, Double) -> Result[NativeClientOriginalCheckpointMetadata?, NativeClientOriginalCheckpointLookupIssue]
 pub fn NativeLocalJournalCapture::lookup_submitted_delivery_attempt_in_original_read(Self, NativeClientSubmissionReference, String, () -> Bool, Double, @result_access.NativeResultAccessService, NativeClientDeliveryAttemptSelection) -> Result[@publication_store.NativeResultDeliveryLookup?, NativeClientSubmittedResultIssue]
 pub fn NativeLocalJournalCapture::lookup_submitted_intent_by_request_id_in_original_read(Self, String, String, String, String, Double) -> Result[NativeClientSubmittedIntentLookup?, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::lookup_submitted_intent_in_original_read(Self, String, String, String, NativeClientSubmissionReference, Double, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[NativeClientSubmittedIntentLookup, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::lookup_submitted_intent_in_original_read(Self, String, String, String, NativeClientSubmissionReference, Double, https_write? : NativeLocalConfiguredHttpsWrite?, namespace_id? : String?) -> Result[NativeClientSubmittedIntentLookup, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::lookup_submitted_run_for_cancellation_in_original_read(Self, String, String, String, NativeClientSubmissionReference, Double) -> Result[(NativeClientSubmittedRunAdmission, NativeClientRunRecord), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::lookup_submitted_run_in_original_read(Self, String, String, String, NativeClientSubmittedRunAdmission) -> Result[NativeClientRunRecord, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::lookup_submitted_run_original_by_id_in_original_read(Self, String, String, String) -> Result[Result[NativeClientOriginalRunSelection, NativeClientSavedRunStateIssue], NativeLocalAdoptionIssue]
@@ -2026,10 +2029,10 @@ pub fn NativeLocalJournalCapture::read_pending_checkpoint_summaries_in_original_
 pub fn NativeLocalJournalCapture::read_registered_model_materials_in_original_read(Self, @run_publication_host.ClientInferOccurrence, @check_environment.ModelTaskLimits, saved? : @check_environment.ModelExecutionContract?) -> Result[NativeLocalRegisteredModelMaterials?, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::read_registered_model_project_in_original_read(Self) -> Result[NativeLocalRegisteredModelProject, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::read_saved_submission_original_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, Double) -> Result[Result[@run_publication_host.ClientSavedSubmissionSnapshot?, NativeClientRunJournalIssue], NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::record_checked_local_submission(Self, String, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientSubmittedIntent, () -> Double, selection_current? : (() -> Bool)?, https_write? : NativeLocalConfiguredHttpsWrite?, restart? : (NativeClientSubmissionReference, String)?) -> Result[NativeClientSubmittedIntentRecord, NativeLocalSubmissionRecordIssue]
+pub fn NativeLocalJournalCapture::record_checked_local_submission(Self, String, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientSubmittedIntent, () -> Double, selection_current? : (() -> Bool)?, https_write? : NativeLocalConfiguredHttpsWrite?, restart? : (NativeClientSubmissionReference, String)?, initial_problem? : @run_publication_host.ClientNodeSubmissionInitialProblem?) -> Result[NativeClientSubmittedIntentRecord, NativeLocalSubmissionRecordIssue]
 pub fn NativeLocalJournalCapture::record_checked_named_local_submission(Self, NativeLocalRunPolicyBinding, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientSubmittedIntent, Double) -> Result[NativeClientNamedSubmissionLookup, NativeLocalSubmissionRecordIssue]
 pub fn NativeLocalJournalCapture::record_local_preparation_refusal_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmittedIntentRecord, (String, String), () -> Double) -> Result[Unit, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::record_submitted_intent_in_original_read(Self, String, String, String, NativeClientSubmissionReference, @run_publication_host.ClientSubmittedIntent, Double, https_write? : NativeLocalConfiguredHttpsWrite?, restart? : (NativeClientSubmissionReference, String)?) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::record_submitted_intent_in_original_read(Self, String, String, String, NativeClientSubmissionReference, @run_publication_host.ClientSubmittedIntent, Double, https_write? : NativeLocalConfiguredHttpsWrite?, restart? : (NativeClientSubmissionReference, String)?, initial_problem? : @run_publication_host.ClientNodeSubmissionInitialProblem?) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue]
 pub fn[Failure] NativeLocalJournalCapture::recover_cancelled_local_submission(Self, String, String, NativeClientSubmissionReference, NativeClientSubmittedRunAdmission, NativeClientSubmittedPreparation, () -> String, (@run_publication_host.ClientRequestIdentity, @actql/actql/run_publication.PublicationContract) -> Result[NativeLocalPublisherBinding, Failure], (NativeLocalAdoptionIssue) -> Failure, (NativeLocalAdoptionIssue) -> Failure) -> Result[NativeClientSavedRunState?, Failure]
 pub fn NativeLocalJournalCapture::recover_expired_effect_review_in_original_read(Self, @publication_store.Store, String, Int64, NativeLocalCheckpointSelection) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::recover_unselected_expired_reviews_in_original_read(Self, @publication_store.Store, String, Int64, model_policy? : NativeLocalRunPolicyBinding?) -> Unit

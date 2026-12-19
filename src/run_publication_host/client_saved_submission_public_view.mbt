@@ -91,13 +91,18 @@ pub fn client_saved_submission_public_phase(
   if value.record.run_admission is Some(_) {
     "ready"
   } else if value.record.preparation_problem is Some(_) {
-    if value.submission.revision == 0L {
-      "not_accepted"
-    } else {
-      "preparation_failed"
-    }
+    client_saved_preparation_refusal_phase(value.submission.revision)
   } else {
     "preparing"
+  }
+}
+
+///|
+pub fn client_saved_preparation_refusal_phase(revision : Int64) -> String {
+  if revision == 0L {
+    "not_accepted"
+  } else {
+    "preparation_failed"
   }
 }
 

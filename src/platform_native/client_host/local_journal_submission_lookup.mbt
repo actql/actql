@@ -9,8 +9,9 @@ pub fn NativeLocalJournalCapture::lookup_submitted_intent_in_original_read(
   reference : NativeClientSubmissionReference,
   now : Double,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
+  namespace_id~ : String? = None,
 ) -> Result[NativeClientSubmittedIntentLookup, NativeLocalAdoptionIssue] {
-  self.with_current_adoption_material_in_original_read((
+  let observed = self.with_current_adoption_material_in_original_read((
     host,
     material,
     operations,
@@ -54,6 +55,46 @@ pub fn NativeLocalJournalCapture::lookup_submitted_intent_in_original_read(
       Ok(false) => Err(Journal(AuthorizationDenied))
       Err(issue) => Err(issue)
     }
+  })
+  observed.bind(value => {
+    guard value is Submitted(record) &&
+      record.revision == 0L &&
+      record.preparation_problem is Some(_) else {
+      return Ok(value)
+    }
+    let selected_namespace = match namespace_id {
+      Some(name) => Ok(name)
+      None =>
+        self
+        .bind_adopted_sdk_run_policy_in_original_read()
+        .bind(policy => {
+          guard policy.sdk_publication_store() is Some(store) else {
+            return Err(CustodyLost)
+          }
+          Ok(store.namespace_id)
+        })
+    }
+    selected_namespace.bind(name => {
+      self.with_original_journal_queries((host, queries) => {
+        @host.read_client_submission_preparing_attempt(
+          name,
+          record.reference.original,
+          record.intent,
+          (namespace_name, key, max_body_bytes) => {
+            host.journal.read_bounded_journal_point(
+              { key: { namespace_name, key, }, max_body_bytes, },
+              Some(queries.operation_access().reads),
+            )
+          },
+          CustodyLost,
+        )
+        .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+        .bind(attempt => {
+          guard attempt is Some(_) else { return Err(CustodyLost) }
+          Ok(value)
+        })
+      })
+    })
   })
 }
 

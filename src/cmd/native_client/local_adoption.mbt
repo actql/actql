@@ -519,7 +519,14 @@ fn local_submission_lookup_reply(
             @local_host.native_client_submitted_preparation_problem(record) {
             None => fields.set("phase", Json::string("preparing"))
             Some((code, classification)) => {
-              fields.set("phase", Json::string("preparation_failed"))
+              fields.set(
+                "phase",
+                Json::string(
+                  @run_host.client_saved_preparation_refusal_phase(
+                    @local_host.native_client_submitted_intent_revision(record),
+                  ),
+                ),
+              )
               fields.set(
                 "problem",
                 Json::object(

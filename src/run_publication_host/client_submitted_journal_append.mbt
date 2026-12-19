@@ -147,6 +147,7 @@ pub fn[E] prepare_client_submitted_journal_append(
   retired~ : ClientJournalPhysicalRow? = None,
   check_restart_usage~ : Bool = false,
   restart~ : ClientSubmittedJournalRestart? = None,
+  preparation_problem~ : (String, String)? = None,
 ) -> Result[
   ClientSubmittedJournalAppendPlan,
   ClientSubmittedJournalAppendIssue[E],
@@ -170,6 +171,7 @@ pub fn[E] prepare_client_submitted_journal_append(
     retired~,
     check_restart_usage~,
     restart~,
+    preparation_problem~,
   )
 }
 

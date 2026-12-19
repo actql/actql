@@ -343,6 +343,7 @@ fn InstalledLocalSubmission::prepare(
     @installed_host.NativeClientSubmittedPreparation,
     @host.ClientAuthoringContextPreparation,
     @installed_host.NativeLocalInstalledPureInputs?,
+    (String, String)?,
   ),
   InstalledLocalSubmissionIssue,
 ] {
@@ -372,39 +373,39 @@ fn InstalledLocalSubmission::prepare(
       authoring is Some((normalization, authoring)) else {
       return Err(UnsupportedProfile)
     }
-    let selected = if @host.prepared_client_composed_infer_count(program)
+    let (selected, problem) = if @host.prepared_client_composed_infer_count(
+        program,
+      )
       is Some(count) &&
       count > 0 {
-      None
+      (None, None)
     } else {
-      Some(
-        require_installed_local_submission(
-          self.file
-          .select_installed_run_inputs(
-            program,
-            source,
-            Some(normalization),
-            contracts,
-            assets,
-            limits,
-            source_free_max_work~,
-            site~,
-          )
-          .map_err(issue => {
-            match issue {
-              Unsupported => UnsupportedProfile
-              Capacity(issue) => Capacity(issue)
-              Unavailable => PublicationUnavailable
-            }
-          }),
-        ),
-      )
+      match
+        self.file.select_installed_run_inputs(
+          program,
+          source,
+          Some(normalization),
+          contracts,
+          assets,
+          limits,
+          source_free_max_work~,
+          site~,
+        ) {
+        Ok(value) => (Some(value), None)
+        Err(Unsupported) => return Err(UnsupportedProfile)
+        Err(Unavailable) => return Err(PublicationUnavailable)
+        Err(Capacity(issue) as refusal) =>
+          match @installed_host.native_local_input_capacity_problem(refusal) {
+            Some(problem) => (None, Some(problem))
+            None => return Err(Capacity(issue))
+          }
+      }
     }
     require_installed_local_submission(
       self.scope.leave().map_err(issue => RequestScope(issue)),
     )
     self.entered = false
-    Ok((prepared, authoring, selected))
+    Ok((prepared, authoring, selected, problem))
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
   }
@@ -617,6 +618,7 @@ fn installed_local_observe_accepted_reply(
       submitted.reference,
       now,
       https_write=policy.configured_https_write().map(pair => pair.1),
+      namespace_id=Some(namespace_id),
     ) {
     Ok(Submitted(record)) => {
       let history = submitted.restart.map(restart => {
@@ -769,6 +771,7 @@ async fn InstalledLocalSubmission::run_pure(
   yield_turn : async () -> Bool noraise,
   scope : String,
   now : Double,
+  input_problem~ : (String, String)? = None,
 ) -> Result[String, InstalledLocalSubmissionIssue] noraise {
   guard @installed_host.native_client_submitted_preparation(preparation)
     is Computation(prepared) &&
@@ -814,6 +817,11 @@ async fn InstalledLocalSubmission::run_pure(
         restart=submitted.restart.map(restart => {
           (restart.previous, restart.acknowledgement)
         }),
+        initial_problem=input_problem.map(problem => {
+          namespace_id: installation.namespace_id,
+          attempt_id: submitted.attempt,
+          problem,
+        }),
       )
       if recorded is Err(Journal(Journal(ChangedIntent))) {
         return installed_local_submit_conflict(
@@ -835,10 +843,16 @@ async fn InstalledLocalSubmission::run_pure(
       )
     }
     match @installed_host.native_local_submission_record_phase(original) {
-      PreparationRefused =>
+      PreparationRefused => {
+        let kind = if original.recorded_initial_refusal() {
+          "recorded"
+        } else {
+          "already_satisfied"
+        }
         return installed_local_preparation_failed_reply(
-          original, submitted, "already_satisfied",
+          original, submitted, kind,
         )
+      }
       AlreadyAdmitted(existing) => {
         require_installed_local_submission(
           journal.recover_cancelled_local_submission(
@@ -887,7 +901,32 @@ async fn InstalledLocalSubmission::run_pure(
           "already_satisfied",
         )
       }
-      AwaitingAdmission => ()
+      AwaitingAdmission =>
+        if input_problem is Some(problem) {
+          require_installed_local_submission(
+            journal
+            .record_local_preparation_refusal_in_original_read(
+              policy,
+              original,
+              problem,
+              () => now,
+            )
+            .map_err(issue => Journal(issue)),
+          )
+          let reference_json = @json.parse(
+            @installed_host.native_client_submission_reference_wire(reference),
+          ) catch {
+            _ => return Err(InvalidInput)
+          }
+          let outcome = installed_local_preparation_problem_outcome(
+            reference_json,
+            input.intent(),
+            problem,
+          )
+          return Ok(
+            installed_local_submit_reply(submitted, "recorded", outcome),
+          )
+        }
     }
     guard @installed_host.prepare_native_local_values_submission_identity(
         prepared, scope, reference,
@@ -1552,13 +1591,13 @@ async fn submit_installed_local(
         original.source_free_max_work,
         physical.site is Some(_),
       )
-      if prepared is Err(_) {
+      if prepared is Err(_) || prepared is Ok((_, _, _, Some(_))) {
         require_installed_local_submission(submission.close_request())
       }
       let resumed = journal
         .resume_original_read_after_preparation()
         .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-      let (preparation, authoring, selected) = require_installed_local_submission(
+      let (preparation, authoring, selected, input_problem) = require_installed_local_submission(
         prepared.bind(value => resumed.map(_ => value)),
       )
       submission.run_pure(
@@ -1581,6 +1620,7 @@ async fn submit_installed_local(
         yield_turn,
         scope,
         now,
+        input_problem~,
       )
     } catch {
       InstalledLocalSubmissionStop(issue) => Err(issue)

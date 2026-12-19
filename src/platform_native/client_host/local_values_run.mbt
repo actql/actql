@@ -518,6 +518,18 @@ pub enum NativeLocalInstalledPureInputsIssue {
 }
 
 ///|
+/// An observed Values ceiling is a confirmed refusal before a Run is admitted.
+pub fn native_local_input_capacity_problem(
+  issue : NativeLocalInstalledPureInputsIssue,
+) -> (String, String)? {
+  match issue {
+    Capacity(SequencePreparation(Sequence(ValuesFailure(_, ValuesLimit)))) =>
+      Some(("ClientProgramUnsupported", "implementation_limit"))
+    _ => None
+  }
+}
+
+///|
 pub fn select_native_local_source_inputs(
   prepared : @host.PreparedClientProgram,
   resident : NativeLocalResidentSourceSettingsOriginal?,

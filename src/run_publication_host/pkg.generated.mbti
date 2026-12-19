@@ -2259,6 +2259,8 @@ pub fn client_run_uses_values_compilation(PreparedClientProgram) -> Bool
 
 pub fn client_save_cancellation_cadence(advance_limit? : Int32) -> ClientSaveCancellationCadence
 
+pub fn client_saved_preparation_refusal_phase(Int64) -> String
+
 pub fn client_saved_run_id_locator_matches_candidate(ClientSavedRunIdLocatorPlan, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract) -> Bool
 
 pub fn client_saved_run_id_locator_matches_preimage(ClientSavedRunIdLocatorPlan, ClientJournalPhysicalRow?) -> Bool
@@ -3703,13 +3705,15 @@ pub fn prepare_client_stored_run_captured_content(ClientCompiledRun, @run_public
 
 pub fn prepare_client_submission_epoch_transition(Bytes, (Bytes, Int64)?, Int64?) -> Result[ClientSubmissionEpochTransition, ClientSubmissionEpochTransitionIssue]
 
+pub fn prepare_client_submission_preparing_attempt(String, ClientSubmissionReferenceRecord, String, String, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue]
+
 pub fn prepare_client_submission_reference_record(ClientSubmissionEpochToken, String) -> Result[ClientSubmissionReferenceRecord, ClientSubmissionReferenceRecordIssue]
 
 pub fn prepare_client_submitted_input_parts(String, Int32, Int32, Int32, @decode_core.Limits) -> Result[(ClientSubmittedIntent, @canonical_json.CanonicalValue, @decode_core.Cursor), ClientSubmittedIntentIssue]
 
 pub fn prepare_client_submitted_intent(String, Int32, Int32, Int32) -> Result[ClientSubmittedIntent, ClientSubmittedIntentIssue]
 
-pub fn[E] prepare_client_submitted_journal_append(ClientSubmissionReferenceRecord, ClientSubmittedIntent, @logical_request_scope.SubmissionEpochValidity, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientSubmittedJournalEncoding, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E, before_decode_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, usage? : (() -> Result[ClientJournalPhysicalRow?, E])?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?, max_retained_intent_bytes? : Int64, retired? : ClientJournalPhysicalRow?, check_restart_usage? : Bool, restart? : ClientSubmittedJournalRestart?) -> Result[ClientSubmittedJournalAppendPlan, ClientSubmittedJournalAppendIssue[E]]
+pub fn[E] prepare_client_submitted_journal_append(ClientSubmissionReferenceRecord, ClientSubmittedIntent, @logical_request_scope.SubmissionEpochValidity, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientSubmittedJournalEncoding, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E, before_decode_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, usage? : (() -> Result[ClientJournalPhysicalRow?, E])?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?, max_retained_intent_bytes? : Int64, retired? : ClientJournalPhysicalRow?, check_restart_usage? : Bool, restart? : ClientSubmittedJournalRestart?, preparation_problem? : (String, String)?) -> Result[ClientSubmittedJournalAppendPlan, ClientSubmittedJournalAppendIssue[E]]
 
 pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(ClientSubmissionReferenceRecord, ClientSubmittedIntent, @logical_request_scope.SubmissionEpochValidity, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientSubmittedJournalEncoding, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E, ClientTaskMaterialsOriginal[Plan]?, before_decode_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, usage? : (() -> Result[ClientJournalPhysicalRow?, E])?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?, max_retained_intent_bytes? : Int64, missing_observation? : E?, fresh_store_usage? : Bool, retired? : ClientJournalPhysicalRow?, check_restart_usage? : Bool, restart? : ClientSubmittedJournalRestart?, retired_intent_bytes? : Int64?, preparation_problem? : (String, String)?) -> Result[ClientSubmittedJournalAppendPlan, ClientSubmittedJournalAppendIssue[E]]
 

@@ -73,6 +73,7 @@ pub fn NativeLocalJournalCapture::record_checked_local_submission(
   selection_current~ : (() -> Bool)? = None,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
   restart~ : (NativeClientSubmissionReference, String)? = None,
+  initial_problem~ : @host.ClientNodeSubmissionInitialProblem? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeLocalSubmissionRecordIssue] {
   let current = () => selection_current.map(check => check()).unwrap_or(true)
   match
@@ -98,6 +99,7 @@ pub fn NativeLocalJournalCapture::record_checked_local_submission(
       now(),
       https_write~,
       restart~,
+      initial_problem~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))

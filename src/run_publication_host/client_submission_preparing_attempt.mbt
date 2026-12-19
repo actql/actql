@@ -79,24 +79,40 @@ pub fn bind_client_node_submission_preparing_attempt(
   attempt_id : String,
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
 ) -> Result[ClientNodeSubmissionPreparing, ClientJournalEncodingIssue] {
-  guard plan.preparing is Some(group) &&
-    plan.attempt is None &&
-    valid_client_preparing_attempt_id(namespace_id) &&
+  guard plan.preparing is Some(group) && plan.attempt is None else {
+    return Err(Encoding)
+  }
+  prepare_client_submission_preparing_attempt(
+    namespace_id,
+    plan.reference,
+    group.intent_cid,
+    attempt_id,
+    fund,
+  ).map(attempt => { ..plan, attempt: Some(attempt), })
+}
+
+///|
+/// Bind the original ingress attempt to the same staged Submission insert.
+pub fn prepare_client_submission_preparing_attempt(
+  namespace_id : String,
+  reference : ClientSubmissionReferenceRecord,
+  intent_cid : String,
+  attempt_id : String,
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue] {
+  guard valid_client_preparing_attempt_id(namespace_id) &&
     valid_client_preparing_attempt_id(attempt_id) &&
-    client_preparing_attempt_point(plan.reference) is Some(target) else {
+    client_preparing_attempt_point(reference) is Some(target) else {
     return Err(Encoding)
   }
   fund(CLIENT_SUBMISSION_PREPARING_ATTEMPT_BODY_BYTES, 1, 0).bind(_ => {
     let body = client_preparing_attempt_body(
-      namespace_id,
-      plan.reference,
-      group.intent_cid,
-      attempt_id,
+      namespace_id, reference, intent_cid, attempt_id,
     )
     if body.length() > CLIENT_SUBMISSION_PREPARING_ATTEMPT_BODY_BYTES {
       return Err(CapacityExceeded)
     }
-    Ok({ ..plan, attempt: Some({ target, expected_revision: None, body, }), })
+    Ok({ target, expected_revision: None, body, })
   })
 }
 
