@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
-import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {mkdir, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {dirname, join} from 'node:path';
@@ -17,8 +17,7 @@ import {userListFixture, userListReadLimits} from '../../../adapters/connectors/
 import {canonicalJson} from '../../../adapters/host-node/local-account-config.mjs';
 import {fixtureCertificates} from '../../../adapters/site-node/https-exchange-fixture.mjs';
 import {writeRestConnector} from '../../connector-authoring.mjs';
-import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../../test-native-local-source-result.mjs';
-import {adoptNativeLocalForTest} from '../native-local-adoption.mjs';
+import {adoptHttpsSiteForTest} from '../native-https-site-adoption.mjs';
 import {externalRestConfiguration} from './configuration.mjs';
 import {externalRestDefinition, externalRestProgram} from './provider.fixture.mjs';
 import {createInstalledFamilyScenario} from './fixture-source/adapters/host-node/fixtures/installed-family-scenario.fixture.mjs';
@@ -334,42 +333,13 @@ requestMemory?: HostInstallation['requestMemory'], entrance: 'Local' | 'HTTPS' =
 async function connectSourceHttps(t: TestContext, fixture: SiteListFixture, connector: string,
   resource: string, requestMemory: HostInstallation['requestMemory']) {
   const directory = join(fixture.root, 'public-state');
-  const artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')));
-  const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
-  const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory});
-  const read = async (name: string) => JSON.parse(await readFile(join(source, name), 'utf8'));
-  const write = (name: string, document: object) => writeFile(join(source, name), canonicalJson(document));
   const loaded = await fixture.load();
   const environment = loaded.environmentWire;
   await loaded.close();
-  const environmentCid = JSON.parse(environment).evidence_bundle_cid;
-  const config = await read('config.json');
-  config.native.check_environment.evidence_bundle_cid = environmentCid;
-  config.native.local.source_file = 'source-installation.json';
-  const siteFile = 'installed-site.json';
-  config.native.local.installation_files.push(config.native.local.source_file, siteFile);
-  config.native.local.installation_files.sort();
-  const account = await read('account.json');
   const realization = 'row-source-acquired';
-  account.entries = [residentSourceFixturePermission('publish', 'run', ['publish', 'submit']),
-    residentSourceFixturePermission('run-read', 'run', 'read'),
-    residentSourceFixturePermission('rows-read', 'result/rows', 'read'),
-    residentSourceFixturePermission('source-write', realization, 'write'),
-    {...residentSourceFixturePermission('vendor-read', resource, 'read'),
-      connection: {any_of: [`${connector}:${fixture.profile.connectorId}`]}}]
-    .toSorted((left, right) => left.entry_id.localeCompare(right.entry_id));
-  const retained = await read('read-installation.json');
-  retained.native.result_read.result_names = ['rows'];
-  await Promise.all([
-    write('config.json', config), write('account.json', account),
-    write('read-installation.json', retained), write(siteFile, fixture.site),
-    write('source-installation.json', {version: 'actql-config/0.1', native: {source: {
-      kind: 'https_site', profile_wire: canonicalJson(fixture.profile), site_file: siteFile,
-    }}}),
-    writeFile(join(source, 'environment.json'), environment),
-  ]);
-  await adoptNativeLocalForTest({runtime: artifactDirectory, directory, configurationDirectory: source});
-  const currentAccount = await readFile(join(source, 'account.json'));
+  const currentAccount = await adoptHttpsSiteForTest({directory, profile: fixture.profile, site: fixture.site,
+    environment, realization, sourceConnection: `${connector}:${fixture.profile.connectorId}`,
+    resources: [resource], results: ['rows']});
   const certRoot = join(dirname(directory), 'public-host-tls');
   await mkdir(certRoot, {recursive: true});
   const {key, cert, ca} = await fixtureCertificates(certRoot);

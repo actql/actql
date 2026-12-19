@@ -1,0 +1,44 @@
+import {readFile, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {canonicalJson} from '../../adapters/host-node/local-account-config.mjs';
+import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
+import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
+
+export async function adoptHttpsSiteForTest({directory, profile, site, environment, realization,
+  sourceConnection, resources, results, cancellation = false}: {
+  directory: string; profile: object; site: object; environment: string; realization: string;
+  sourceConnection: string; resources: readonly string[]; results: readonly string[]; cancellation?: boolean;
+}) {
+  const artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')));
+  const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
+  const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory});
+  const read = async (name: string) => JSON.parse(await readFile(join(source, name), 'utf8'));
+  const write = (name: string, document: object) => writeFile(join(source, name), canonicalJson(document));
+  const config = await read('config.json');
+  config.native.check_environment.evidence_bundle_cid = JSON.parse(environment).evidence_bundle_cid;
+  config.native.local.source_file = 'source-installation.json';
+  const siteFile = 'installed-site.json';
+  config.native.local.installation_files.push(config.native.local.source_file, siteFile);
+  config.native.local.installation_files.sort();
+  const permission = residentSourceFixturePermission;
+  const account = await read('account.json');
+  account.entries = [permission('publish', 'run', ['publish', 'submit']), permission('run-read', 'run', 'read'),
+    ...(cancellation ? [permission('cancel', 'run', 'cancel')] : []), permission('source-write', realization, 'write'),
+    ...results.map((name, index) => permission(`result-${index}-read`, `result/${name}`, 'read')),
+    ...resources.map((resource, index) => ({
+      ...permission(`vendor-${index}-read`, resource, 'read'), connection: {any_of: [sourceConnection]},
+    }))].toSorted((left, right) => left.entry_id.localeCompare(right.entry_id));
+  const retained = await read('read-installation.json');
+  retained.native.result_read.result_names = [...results].sort();
+  await Promise.all([
+    write('config.json', config), write('account.json', account),
+    write('read-installation.json', retained), write(siteFile, site),
+    write('source-installation.json', {version: 'actql-config/0.1', native: {source: {
+      kind: 'https_site', profile_wire: canonicalJson(profile), site_file: siteFile,
+    }}}),
+    writeFile(join(source, 'environment.json'), environment),
+  ]);
+  await adoptNativeLocalForTest({runtime: artifactDirectory, directory, configurationDirectory: source});
+  return readFile(join(source, 'account.json'));
+}
