@@ -34,6 +34,28 @@ pub fn client_installed_local_inspect(
   lease : InstalledLocalSdkLease,
   wire : String,
 ) -> Result[String, String] {
+  inspect_installed_run(LocalStatus(lease), wire)
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsInspect")
+pub fn client_installed_configured_https_inspect(
+  original : InstalledLocalRuntime,
+  principal : String,
+  current_account : () -> Bytes?,
+  wire : String,
+) -> Result[String, String] {
+  inspect_installed_run(
+    ConfiguredHttpsStatus(original, principal, current_account),
+    wire,
+  )
+}
+
+///|
+fn inspect_installed_run(
+  owner : InstalledPublicationStatusOwner,
+  wire : String,
+) -> Result[String, String] {
   let parsed = @json.parse(wire) catch {
     _ => return Err("InvalidRunInspectRequest")
   }
@@ -41,15 +63,12 @@ pub fn client_installed_local_inspect(
     installed_local_observation_limits(parsed) is Some(limits) else {
     return Err("InvalidRunInspectRequest")
   }
-  installed_local_with_saved_run(lease, run_ref, (
-    journal,
-    authority,
-    selected,
-    _,
-  ) => {
+  owner
+  .with_saved_run(run_ref, (journal, authority, selected, _) => {
     journal
     .inspect_saved_run_in_original_read(authority, selected, limits)
     .map_err(issue => Adoption(issue))
     .bind(view => view.map_err(issue => SavedState(issue)))
-  }).map_err(installed_local_inspect_failure)
+  })
+  .map_err(installed_local_inspect_failure)
 }

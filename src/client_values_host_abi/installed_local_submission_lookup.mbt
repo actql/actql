@@ -14,11 +14,14 @@ fn installed_local_submission_lookup_issue(
 ///|
 fn installed_local_submission_lookup_projection(
   journal : @installed_host.NativeLocalJournalCapture,
-  policy : @installed_host.NativeLocalRunPolicyBinding,
   ref_json : Json,
   observed : @installed_host.NativeClientSubmittedIntentLookup,
   namespace_id : String,
   scope : String,
+  read : () -> Result[
+    @installed_host.NativeLocalPolicyAuthority,
+    @installed_host.NativeLocalRunReadAdmissionIssue,
+  ],
 ) -> Result[Json, String] {
   guard observed is Submitted(record) else {
     guard @host.client_submission_lookup_problem_code(None) is Some(code) else {
@@ -33,9 +36,7 @@ fn installed_local_submission_lookup_projection(
   let intent = @installed_host.native_client_submitted_intent(record)
   match @installed_host.native_local_submission_record_phase(record) {
     AlreadyAdmitted(admission) => {
-      let (principal, connection) = policy.subjects()
-      let authority = match
-        journal.admit_run_read_in_original_read(principal, connection) {
+      let authority = match read() {
         Ok(value) => value
         Err(RunReadDenied) => return Err("ClientConnectionDenied")
         Err(RunReadScope(issue)) =>
@@ -112,10 +113,41 @@ pub fn client_installed_local_lookup_submission(
   wire : String,
   now : Double,
 ) -> Result[String, String] {
-  let original = lease.original
-  guard lease.connection.is_open() &&
-    original.journal is Some(journal) &&
-    original.submission is None else {
+  guard lease.connection.is_open() else { return Err("ClientConnectionDenied") }
+  lookup_installed_submission(lease.original, AdoptedLocal, wire, now)
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsLookupSubmission")
+pub fn client_installed_configured_https_lookup_submission(
+  original : InstalledLocalRuntime,
+  authenticated_principal : String,
+  installed_realization : String,
+  current_account : () -> Bytes?,
+  wire : String,
+  now : Double,
+) -> Result[String, String] {
+  guard original.configured_https_scope is Some(_) else {
+    return Err("ClientConnectionDenied")
+  }
+  lookup_installed_submission(
+    original,
+    ConfiguredHttps(
+      authenticated_principal, installed_realization, current_account,
+    ),
+    wire,
+    now,
+  )
+}
+
+///|
+fn lookup_installed_submission(
+  original : InstalledLocalRuntime,
+  authority : InstalledLocalSubmitAuthority,
+  wire : String,
+  now : Double,
+) -> Result[String, String] {
+  guard original.journal is Some(journal) && original.submission is None else {
     return Err("ClientConnectionDenied")
   }
   let parsed = @json.parse(wire) catch {
@@ -131,32 +163,65 @@ pub fn client_installed_local_lookup_submission(
   }
   journal
   .with_original_read(_ => {
-    let policy = match journal.bind_adopted_sdk_run_policy_in_original_read() {
+    let policy = match installed_local_submit_policy(journal, authority) {
       Ok(value) => value
-      Err(issue) => return Err(installed_local_submission_lookup_issue(issue))
+      Err(
+        Journal(issue)
+        | ConfiguredHttpsWrite(ConfiguredHttpsWriteAdoption(issue)),
+      ) => return Err(installed_local_submission_lookup_issue(issue))
+      Err(
+        ConfiguredHttpsWrite(
+          ConfiguredHttpsWriteDenied
+          | ConfiguredHttpsWriteDecision(_),
+        ),
+      ) => return Err("ClientConnectionDenied")
+      Err(_) => return Err("ClientHostFailure")
     }
     guard policy.sdk_publication_store() is Some(installation) else {
       return Err("ClientHostFailure")
     }
     let (principal, connection) = policy.subjects()
+    let https_write = policy.configured_https_write()
     let scope = match
-      journal.authority_scope_cid_in_original_read(principal, connection) {
+      https_write
+      .map(selected => Ok(selected.0))
+      .unwrap_or_else(() => {
+        journal.authority_scope_cid_in_original_read(principal, connection)
+      }) {
       Ok(value) => value
       Err(issue) => return Err(installed_local_submission_lookup_issue(issue))
     }
     journal
     .lookup_submitted_intent_in_original_read(
-      principal, connection, scope, reference, now,
+      principal,
+      connection,
+      scope,
+      reference,
+      now,
+      https_write=https_write.map(selected => selected.1),
     )
     .map_err(installed_local_submission_lookup_issue)
     .bind(observed => {
       installed_local_submission_lookup_projection(
         journal,
-        policy,
         ref_json,
         observed,
         installation.namespace_id,
         scope,
+        () => {
+          match authority {
+            AdoptedLocal =>
+              journal.admit_run_read_in_original_read(principal, connection)
+            ConfiguredHttps(authenticated, _, account) =>
+              match account() {
+                Some(current) =>
+                  journal.admit_configured_https_run_read_in_original_read(
+                    authenticated, current,
+                  )
+                None => Err(RunReadDenied)
+              }
+          }
+        },
       ).map(reply => reply.stringify())
     })
   })

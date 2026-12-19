@@ -19,6 +19,28 @@ pub fn client_installed_local_run_plan(
   lease : InstalledLocalSdkLease,
   wire : String,
 ) -> Result[String, String] {
+  plan_installed_run(LocalStatus(lease), wire)
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsRunPlan")
+pub fn client_installed_configured_https_run_plan(
+  original : InstalledLocalRuntime,
+  principal : String,
+  current_account : () -> Bytes?,
+  wire : String,
+) -> Result[String, String] {
+  plan_installed_run(
+    ConfiguredHttpsStatus(original, principal, current_account),
+    wire,
+  )
+}
+
+///|
+fn plan_installed_run(
+  owner : InstalledPublicationStatusOwner,
+  wire : String,
+) -> Result[String, String] {
   let parsed = @json.parse(wire) catch {
     _ => return Err("InvalidRunPlanRequest")
   }
@@ -26,12 +48,8 @@ pub fn client_installed_local_run_plan(
     installed_local_observation_limits(parsed) is Some(limits) else {
     return Err("InvalidRunPlanRequest")
   }
-  installed_local_with_saved_run(lease, run_ref, (
-    journal,
-    authority,
-    selected,
-    _,
-  ) => {
+  owner
+  .with_saved_run(run_ref, (journal, authority, selected, _) => {
     journal
     .lookup_submitted_run_plan_for_original_in_original_read(
       authority, selected, limits,
@@ -47,5 +65,6 @@ pub fn client_installed_local_run_plan(
       )
       .map_err(issue => Adoption(issue))
     })
-  }).map_err(installed_local_plan_failure)
+  })
+  .map_err(installed_local_plan_failure)
 }
