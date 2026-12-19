@@ -4725,6 +4725,7 @@ pub struct ClientCapturedInferRunMaterials {
 pub struct ClientCapturedSiteDispatch {
   admission : @remote_site_protocol.CoordinatorDispatchIntentAdmission
   wire : String
+  destination : @remote_site_protocol.RemoteRetainedInputDestination
 }
 
 pub(all) enum ClientCapturedSiteDispatchIssue {

@@ -1150,6 +1150,28 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
   assert_true(value.captures.is_empty())
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = task => {
     selected.push(task)
+    if task == 2 {
+      for input in 0..<2 {
+        guard borrow_installed_next_acquisition_for_transfer(
+            value.owner,
+            task,
+            input,
+          )
+          is Some((producer, source)) &&
+          producer == input &&
+          @row_source_host.row_capture_source(value.captures[input])
+          is Ok(original) &&
+          physical_equal(source, original) else {
+          return Err(())
+        }
+      }
+      guard borrow_installed_next_acquisition_for_transfer(value.owner, task, 2)
+        is None &&
+        borrow_installed_next_acquisition_for_transfer(value.owner, 1, 0)
+        is None else {
+        return Err(())
+      }
+    }
     Ok(())
   }
   let driven = drive_scheduled_local_task_execution(
@@ -1177,6 +1199,9 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
   }
   retire_installed_query_task_reads(value)
   assert_true(installed_pending_source_capture_original(value.owner, 0) is None)
+  assert_true(
+    borrow_installed_next_acquisition_for_transfer(value.owner, 2, 0) is None,
+  )
   if refuse_right {
     guard driven is Err((failure, None)) else {
       fail("refused acquisition must fail the original scope")

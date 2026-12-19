@@ -6,6 +6,27 @@ pub(all) enum InstalledCapturedSiteDispatchIssue {
 }
 
 ///|
+/// Borrow the acquisition already received at the next task's exact input
+/// port. A supplied Whole input has no acquisition-task dispatch identity.
+pub fn borrow_installed_next_acquisition_for_transfer(
+  owner : ClientInstalledManagedRun,
+  slot : Int32,
+  input : Int32,
+) -> (Int32, @query.CapturedInputSource)? {
+  guard owner.source_free_captured is Some(run) &&
+    @strategy.next_captured_task(run) == Some(slot) &&
+    @strategy.captured_next_managed_producers(run).get(input) is Some(producer) &&
+    producer >= 0 &&
+    producer < @strategy.captured_compute_first_task(run) &&
+    installed_pending_source_capture_original(owner, producer) is Some(capture) &&
+    @row_source_host.row_capture_source(capture) is Ok(source) &&
+    @strategy.captured_task_source_original_matches(run, producer, source) else {
+    return None
+  }
+  Some((producer, source))
+}
+
+///|
 /// Borrow the task selected by the existing installed DAG. The owning Work
 /// supplies the retained material, the adopted Sites and the Coordinator.
 /// A stale slot or a material from another Run grants no new preparation.
@@ -58,5 +79,14 @@ pub fn prepare_installed_captured_site_dispatch(
     offers,
     site_current,
     handoff~,
-  ).map_err(issue => Placement(issue))
+  )
+  .map_err(issue => Placement(issue))
+  .bind(dispatch => {
+    // The current Site and Transfer callbacks may stop this original DAG.
+    if @strategy.next_captured_task(run) == Some(selected_slot) {
+      Ok(dispatch)
+    } else {
+      Err(TaskNotCurrent)
+    }
+  })
 }
