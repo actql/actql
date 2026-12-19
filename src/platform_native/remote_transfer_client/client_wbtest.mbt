@@ -588,13 +588,14 @@ test "native direct retry reconciles a lost commit reply" {
     4096,
     1024L,
   ).unwrap()
-  let committed = send_durable_direct_transfer(
-    journal,
-    client,
-    origin,
-    request,
-    [],
+  let original = journal.require(request).unwrap()
+  let (committed, receipt) = reconcile_settled_direct_destination_receipt(
+    journal, client, origin, original,
   ).unwrap()
+  assert_eq(
+    @transfer.destination_receipt_projection(receipt)[1],
+    @transfer.request_cid(request),
+  )
   assert_eq(@transfer.record_revision(committed), revision + 1)
   assert_true(@transfer.record_is_destination_committed(committed))
   assert_true(journal.close())

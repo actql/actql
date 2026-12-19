@@ -827,6 +827,25 @@ verification: try {
       response.writeHead(409).end();
       return;
     }
+    if (request.url === nativeTransferBase + '/receipt' && request.method === 'POST') {
+      const requestCid = request.headers['actql-transfer-cid'];
+      const manifestCid = request.headers['actql-manifest-cid'];
+      if (!nativeTransferCommitted || requestCid !== nativeTransferCid ||
+          typeof requestCid !== 'string' || typeof manifestCid !== 'string') {
+        response.writeHead(404).end();
+        return;
+      }
+      try {
+        const transfer = transferControl.admitAdmissionEnvelopeJson(body, requestCid, manifestCid,
+          {maxChunks: 8, maxManifestBytes: 4096, maxReferencedBytes: 1048576n});
+        const receipt = transferControl.prepareDestinationReceipt(transfer, 'native-destination-material');
+        response.writeHead(200, {'content-type': 'application/json'});
+        response.end(transferControl.destinationReceiptJson(receipt));
+      } catch {
+        response.writeHead(400).end();
+      }
+      return;
+    }
     if (request.url === nativeTransferBase && request.method === 'POST') {
       let envelope;
       try { envelope = JSON.parse(body); }
