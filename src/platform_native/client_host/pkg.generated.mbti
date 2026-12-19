@@ -295,13 +295,25 @@ pub fn native_local_adoption_roots_registrar() -> (() -> Unit)?
 
 pub fn native_local_check_environment_selection(String) -> (String, String) raise NativeLocalOperatorSettingsIssue
 
+pub fn native_local_effect_artifact_metadata_capacity() -> @execution_relation.ExecutionCapacity?
+
+pub fn native_local_effect_dependency_body_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
+pub fn native_local_effect_extra_unit_results(@run_publication_host.PreparedClientEffectComputation, Int32) -> Int32
+
 pub fn native_local_effect_file_create_preview_row(@json.Json, @json.Json, (String, String, String, String), String, @checkpoint_runtime.WireLimits) -> Result[(@json.Json, String), Unit]
 
 pub fn native_local_effect_file_insert_request_wire(String, String, String, @canonical_json.CanonicalValue, Int32, Int32, Int32, ordered_target~ : @canonical_json.CanonicalValue?) -> Result[String, Unit]
 
 pub fn native_local_effect_file_request_wire(String, String, @canonical_json.CanonicalValue, @canonical_json.CanonicalValue?, @canonical_json.CanonicalValue, String, Int32, Int32, Int32) -> Result[String, Unit]
 
+pub fn native_local_effect_import_construction(@run_publication_host.PreparedClientEffectComputation, @execution_relation.RowWireLimits, values_create? : Bool) -> (@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) raise NativeLocalFileEffectPlanIssue
+
+pub fn native_local_effect_invocation_metadata_capacity() -> @execution_relation.ExecutionCapacity?
+
 pub fn native_local_effect_request_identity(NativeClientSubmittedPreparation, String, String, submitted_input_cid? : String?) -> Result[@run_publication_host.ClientRequestIdentity, NativeLocalEffectCompilationIssue]
+
+pub fn native_local_effect_result_consumed(@run_publication_host.PreparedClientEffectComputation, Int32, String) -> Bool
 
 pub fn native_local_effect_source_free_mock_create(@run_publication_host.ClientEffectAllowedRun) -> Bool
 
@@ -435,7 +447,7 @@ pub fn prepare_native_local_existing_adoption_capture(NativeLocalExistingAdoptio
 
 pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : NativeLocalHttpEffectFiles?, model_authorization? : NativeLocalModelAuthorizationOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
-pub fn prepare_native_local_file_effect_operation_demand(@run_publication_host.PreparedClientEffectComputation, Array[LocalProjectMockWriteInstallation], @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], (@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity)) -> Array[@client_local_host.ClientInstalledEffectOperationDemand] raise NativeLocalFileEffectPlanIssue
+pub fn prepare_native_local_file_effect_operation_demand(@run_publication_host.PreparedClientEffectComputation, Array[LocalProjectMockWriteInstallation], @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], values_create~ : Bool) -> Array[@client_local_host.ClientInstalledEffectOperationDemand] raise NativeLocalFileEffectPlanIssue
 
 pub fn[I] prepare_native_local_file_request_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalDeclaredFileSources?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (String, String)?, site? : NativeLocalSiteSources?) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue]
 

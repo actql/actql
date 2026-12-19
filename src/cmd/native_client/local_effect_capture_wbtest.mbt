@@ -588,7 +588,9 @@ test "Native completed canonical dependencies retain data without accumulating p
     )
     is Err(_),
   )
-  let old = native_mock_effect_dependency_body_capacity(16384, 1024, 20).unwrap()
+  let old = @local_host.native_local_effect_dependency_body_capacity(
+    16384, 1024, 20,
+  ).unwrap()
   let returned = native_mock_effect_canonical_body_capacity(16384, 1024, 20).unwrap()
   // Failure and callback-time backing keep the complete original peak. Only
   // nonescaping parser/index/Unicode families stop accumulating as outputs.
@@ -638,11 +640,17 @@ test "Native complete Unit inventory keeps an unconsumed Result alias" {
     is EffectComputation(prepared) else {
     fail("original Effect owner")
   }
-  assert_true(native_mock_effect_result_consumed(prepared, 0, "out"))
-  assert_false(native_mock_effect_result_consumed(prepared, 0, "unused"))
-  assert_false(native_mock_effect_result_consumed(prepared, 1, "out"))
-  assert_eq(native_mock_effect_extra_unit_results(prepared, 0), 1)
-  assert_eq(native_mock_effect_extra_unit_results(prepared, 1), 0)
+  assert_true(
+    @local_host.native_local_effect_result_consumed(prepared, 0, "out"),
+  )
+  assert_false(
+    @local_host.native_local_effect_result_consumed(prepared, 0, "unused"),
+  )
+  assert_false(
+    @local_host.native_local_effect_result_consumed(prepared, 1, "out"),
+  )
+  assert_eq(@local_host.native_local_effect_extra_unit_results(prepared, 0), 1)
+  assert_eq(@local_host.native_local_effect_extra_unit_results(prepared, 1), 0)
 }
 
 ///|

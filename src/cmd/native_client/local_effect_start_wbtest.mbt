@@ -153,7 +153,7 @@ test "Native Mock CREATE issues original evidence from its installed Result poli
     max_nodes: limits.page.max_nodes,
     max_depth: limits.page.max_depth,
   }
-  let (initial, maximum) = native_mock_effect_import_construction(
+  let (initial, maximum) = @local_host.native_local_effect_import_construction(
     prepared,
     wire,
     values_create=first.is_mock_values_create(),
@@ -166,8 +166,8 @@ test "Native Mock CREATE issues original evidence from its installed Result poli
   assert_true(
     @execution.execution_capacity_execution_bytes(maximum) >= required,
   )
-  let invocation = native_mock_values_invocation_metadata_capacity().unwrap()
-  let artifact = native_mock_values_artifact_metadata_capacity().unwrap()
+  let invocation = @local_host.native_local_effect_invocation_metadata_capacity().unwrap()
+  let artifact = @local_host.native_local_effect_artifact_metadata_capacity().unwrap()
   let together = @execution.add_execution_capacity(invocation, artifact).unwrap()
   assert_eq(@execution.execution_capacity_retained_bytes(together), required)
   let extent = capacity => {

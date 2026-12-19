@@ -1460,7 +1460,7 @@ fn native_mock_readme_effect_recipe(
     control_e + 8L,
   )
   if @env.get_env_var("ACTQL_TEST_NATIVE_IMPORT_QUOTE") == Some("1") {
-    let (imports, maximum) = native_mock_effect_import_construction(
+    let (imports, maximum) = @local_host.native_local_effect_import_construction(
       prepared, wire,
     )
     assert_true(

@@ -64,31 +64,6 @@ fn LocalNativeMockEffectUnitResult::close(self : Self) -> Unit {
 }
 
 ///|
-// Count original declared Results not already supplied by an Effect member.
-// No names are synthesized and no Result/Model is executed by this census.
-fn native_mock_effect_extra_unit_results(
-  prepared : @run_host.PreparedClientEffectComputation,
-  unit : Int32,
-) -> Int32 {
-  let candidate = @run_host.prepared_client_effect_computation_candidate(
-    prepared,
-  )
-  let program = @checked.effect_program_static_checked_computation(candidate)
-  guard @stage_results.stage_at(@checked.checked_stage_results(program), unit)
-    is Some(stage) else {
-    return 0
-  }
-  let mut count = 0
-  for index in 0..<@results.count(stage) {
-    let name = @results.name(@results.result_at(stage, index).unwrap())
-    if !native_mock_effect_result_consumed(prepared, unit, name) {
-      count += 1
-    }
-  }
-  count
-}
-
-///|
 // Complete the SAME Unit Manifest. Select each original borrow's physical
 // exporter, never a Model task number, failed export or equal row contents.
 fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
@@ -111,7 +86,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
   )
   let limits = state.first._retained_models[0]._retained_limits
   let wire = limits.identity.wire
-  let expected = native_mock_effect_extra_unit_results(
+  let expected = @local_host.native_local_effect_extra_unit_results(
     state._retained_prepared,
     unit,
   )
@@ -123,7 +98,11 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
     let borrow = @strategy.captured_effect_local_result_borrow(result)
     let occurrence = @strategy.captured_any_result_borrow_occurrence(borrow)
     let name = @execution.managed_result_occurrence_name(occurrence)
-    if native_mock_effect_result_consumed(state._retained_prepared, unit, name) {
+    if @local_host.native_local_effect_result_consumed(
+        state._retained_prepared,
+        unit,
+        name,
+      ) {
       continue
     }
     let entry = native_mock_effect_unit_result(index)
@@ -330,25 +309,4 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
   if held.unit_results.length() != expected {
     stop("LocalOriginalEffectUnitResultsUnavailable")
   }
-}
-
-///|
-// Immutable checked declaration selection only; actual pins/export/Artifact
-// admission still establish the live original at their existing boundaries.
-fn native_mock_effect_result_consumed(
-  prepared : @run_host.PreparedClientEffectComputation,
-  unit : Int32,
-  name : String,
-) -> Bool {
-  let headers = @checked.effect_program_static_headers(
-    @run_host.prepared_client_effect_computation_candidate(prepared),
-  )
-  for index in 0..<@syntax.effect_header_count(headers) {
-    let header = @syntax.effect_header_at(headers, index).unwrap()
-    if @syntax.effect_header_stage(header) == unit &&
-      @syntax.effect_header_source_result(header) == Some(name) {
-      return true
-    }
-  }
-  false
 }

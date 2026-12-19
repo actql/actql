@@ -275,34 +275,6 @@ fn LocalNativeMockEffectImportConstruction::retain_result_artifact(
 }
 
 ///|
-// The dependency parser actually normalizes keys. Preserve that constructor's
-// complete inventory, plus its owned wire/UTF8 conversion and body carriers.
-// Dimensions come from an original immutable wire, not business policy.
-fn native_mock_effect_dependency_body_capacity(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> @execution.ExecutionCapacity? {
-  guard @execution.execution_capacity(0L, 0L) is Some(empty) &&
-    @local_values.installed_json_effect_response_construction_capacity(
-      empty, bytes, nodes, depth,
-    )
-    is Some(decoded) &&
-    @execution.preparation_representation_cost({
-      record_headers: 4L,
-      reference_slots: 6L + nodes.to_int64(),
-      scalar_words: 2L,
-      owned_utf16_units: bytes.to_int64(),
-      owned_wire_bytes: bytes.to_int64(),
-    })
-    is Some(wire) &&
-    @execution.execution_capacity(wire, wire) is Some(encoded) else {
-    return None
-  }
-  @execution.add_execution_capacity(decoded, encoded)
-}
-
-///|
 // PublicationContract/RunEvidenceValue and CapturedEffectDependencyBody return
 // immutable span-free canonical values, original wire and typed edge records.
 // Their Source parser/index/NFC controls cannot escape. Keep the COMPLETE old
@@ -313,7 +285,9 @@ fn native_mock_effect_canonical_body_capacity(
   nodes : Int32,
   depth : Int32,
 ) -> @execution.ExecutionCapacity? {
-  guard native_mock_effect_dependency_body_capacity(bytes, nodes, depth)
+  guard @local_host.native_local_effect_dependency_body_capacity(
+      bytes, nodes, depth,
+    )
     is Some(peak) &&
     @source.json_tree_retained_construction_extent(
       nodes,
@@ -536,7 +510,7 @@ fn LocalNativeMockEffectImportConstruction::prepare_snapshot(
   depth : Int32,
   previous_workspace_returned~ : Bool = false,
 ) -> Bool {
-  let capacity = native_mock_effect_dependency_body_capacity(
+  let capacity = @local_host.native_local_effect_dependency_body_capacity(
     bytes, nodes, depth,
   ).bind(peak => {
     // The original logical wire also includes the Relation wrapper, so its

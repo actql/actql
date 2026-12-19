@@ -181,7 +181,9 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
         stop("LocalOriginalEffectInvocationUnavailable")
       }
       construction
-      .prepare_body_result(native_mock_values_invocation_metadata_capacity())
+      .prepare_body_result(
+        @local_host.native_local_effect_invocation_metadata_capacity(),
+      )
       .native_effect_proposal_with_cause(report)
       @run_host.issue_source_free_captured_client_effect_local_invocation(
         prepared, inputs, 0, 16384, 1024, 20,
@@ -346,7 +348,9 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
         .native_effect_proposal_with_cause(report)
       } else {
         construction
-        .prepare_body_result(native_mock_values_artifact_metadata_capacity())
+        .prepare_body_result(
+          @local_host.native_local_effect_artifact_metadata_capacity(),
+        )
         .native_effect_proposal_with_cause(report)
         let name = @execution.managed_result_occurrence_name(
           @strategy.captured_any_result_borrow_occurrence(
@@ -383,7 +387,7 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
         .native_effect_proposal_with_cause(report)
       construction
       .prepare_body_result(
-        native_mock_effect_dependency_body_capacity(
+        @local_host.native_local_effect_dependency_body_capacity(
           Int32::max(1, bytes),
           Int32::max(1, nodes),
           Int32::max(1, depth),
@@ -480,23 +484,6 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
       held._retained_direct_source_manifest = Some(manifest)
     }
   }
-}
-
-///|
-// These returned owners remain on the capture through Manifest and review.
-// Plan and runtime use the same quotes.
-fn native_mock_values_invocation_metadata_capacity() -> @execution.ExecutionCapacity? {
-  @run_host.client_protocol_metadata_construction_bytes(16384, 1024L).bind(value => {
-    @execution.execution_capacity(value.0, value.0)
-  })
-}
-
-///|
-fn native_mock_values_artifact_metadata_capacity() -> @execution.ExecutionCapacity? {
-  @run_host.client_protocol_metadata_construction_bytes(16384, 1024L, copies=5).bind(value => {
-      @execution.execution_capacity(value.0, value.0)
-    },
-  )
 }
 
 ///|

@@ -976,7 +976,9 @@ fn LocalNativeMockEffectImportConstruction::prepare_mock_file_create_preview(
   }
   let nodes = Int32::min(limits.max_nodes, largest + 2)
   let depth = Int32::min(limits.max_depth, nodes)
-  guard native_mock_effect_dependency_body_capacity(largest, nodes, depth)
+  guard @local_host.native_local_effect_dependency_body_capacity(
+      largest, nodes, depth,
+    )
     is Some(codec) &&
     @encode.hash_writer_construction_inventory(nodes, depth) is Some(hash) &&
     @execution.preparation_representation_cost({
