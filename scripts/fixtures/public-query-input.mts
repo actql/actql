@@ -1188,6 +1188,86 @@ const inputCodes = new Set(['ClientProgramInvalidInput',
   'ClientProgramUnsupported', 'ClientProgramNeedsInputs',
   'ClientProgramRejected']);
 
+type NativeStatement = {stream(...args: unknown[]): unknown};
+type Extracted = {prepare(index: number): Promise<NativeStatement>};
+type NativeConnection = {extractStatements(sql: string): Promise<Extracted>};
+type NativeInstance = {connect(): Promise<NativeConnection>};
+type NativeDuckDB = {
+  DuckDBInstance: {create(database?: string, ...rest: unknown[]): Promise<NativeInstance>; prototype: NativeInstance};
+  DuckDBConnection: {prototype: NativeConnection};
+  DuckDBExtractedStatements: {prototype: Extracted};
+  DuckDBPreparedStatement: {prototype: NativeStatement};
+};
+type SourceReadCommand = {session: number | undefined; database: string; sql: string | undefined};
+
+// Observe the real Native driver. Equal bytes cannot conceal use of the wrong
+// installed database, and installing an unused source must not open it.
+export function observeTwoSourceProvider(duckdb: NativeDuckDB, databases: Record<string, string>,
+  beforeRead?: (command: SourceReadCommand) => Promise<void>) {
+  const {DuckDBInstance, DuckDBPreparedStatement, DuckDBConnection,
+    DuckDBExtractedStatements} = duckdb;
+  const sourceDatabases = new Set(Object.values(databases));
+  const original = {create: DuckDBInstance.create, connect: DuckDBInstance.prototype.connect,
+    extract: DuckDBConnection.prototype.extractStatements,
+    prepare: DuckDBExtractedStatements.prototype.prepare, stream: DuckDBPreparedStatement.prototype.stream};
+  const instanceDatabase = new WeakMap<NativeInstance, string | undefined>(),
+    connectionDatabase = new WeakMap<NativeConnection, string | undefined>();
+  const extractedSql = new WeakMap<Extracted, string>(), extractedConnection = new WeakMap<Extracted, NativeConnection>();
+  const preparedSql = new WeakMap<NativeStatement, string | undefined>(),
+    preparedConnection = new WeakMap<NativeStatement, NativeConnection | undefined>(),
+    sessions = new WeakMap<NativeConnection, number>();
+  let sourceIo = 0, sourceReads = 0, sourceReadSessions = 0;
+  const sourceReadCommands: SourceReadCommand[] = [],
+    sourceProviderOpens: string[] = [];
+  DuckDBInstance.create = async function(database?: string, ...rest: unknown[]) {
+    if (sourceDatabases.has(database!)) sourceProviderOpens.push(database!);
+    const instance: NativeInstance = await Reflect.apply(original.create, this, [database, ...rest]);
+    instanceDatabase.set(instance, database); return instance;
+  };
+  DuckDBInstance.prototype.connect = async function(...args: Parameters<typeof original.connect>) {
+    const connection: NativeConnection = await Reflect.apply(original.connect, this, args);
+    connectionDatabase.set(connection, instanceDatabase.get(this)); return connection;
+  };
+  DuckDBConnection.prototype.extractStatements = async function(sql: string) {
+    const statements: Extracted = await Reflect.apply(original.extract, this, [sql]);
+    extractedSql.set(statements, sql); extractedConnection.set(statements, this); return statements;
+  };
+  DuckDBExtractedStatements.prototype.prepare = async function(index: number) {
+    const statement: NativeStatement = await Reflect.apply(original.prepare, this, [index]);
+    preparedSql.set(statement, extractedSql.get(this));
+    preparedConnection.set(statement, extractedConnection.get(this)); return statement;
+  };
+  DuckDBPreparedStatement.prototype.stream = function(...args: Parameters<typeof original.stream>) {
+    sourceIo++;
+    if (/\bFROM\s+(?:"main"\.)?"records"(?=\s|$)/iu.test(preparedSql.get(this) ?? '')) {
+      sourceReads++;
+      const connection = preparedConnection.get(this), database = connectionDatabase.get(connection!);
+      if (!connection || !sourceDatabases.has(database!)) {
+        process.stderr.write(`FixtureSourceIdentityMismatch ${JSON.stringify({database,
+          expectedDatabases: [...sourceDatabases], sql: preparedSql.get(this)})}\n`);
+      }
+      assert.ok(connection && sourceDatabases.has(database!),
+        `source scan retains exact physical identity: ${JSON.stringify({database,
+          expectedDatabases: [...sourceDatabases], sql: preparedSql.get(this)})}`);
+      if (!sessions.has(connection)) sessions.set(connection, ++sourceReadSessions);
+      const command = {session: sessions.get(connection), database, sql: preparedSql.get(this)} as SourceReadCommand;
+      sourceReadCommands.push(command);
+      if (beforeRead !== undefined) {
+        return beforeRead(command).then(() => Reflect.apply(original.stream, this, args));
+      }
+    }
+    return Reflect.apply(original.stream, this, args);
+  };
+  return {snapshot: () => ({sourceIo, sourceReads, sourceReadSessions,
+    sourceReadCommands: sourceReadCommands.slice(), sourceProviderOpens: sourceProviderOpens.slice()}),
+  restore() {
+    DuckDBInstance.create = original.create; DuckDBInstance.prototype.connect = original.connect;
+    DuckDBConnection.prototype.extractStatements = original.extract;
+    DuckDBExtractedStatements.prototype.prepare = original.prepare;
+    DuckDBPreparedStatement.prototype.stream = original.stream;
+  }};
+}
+
 // Passed with its assertion port to the packed consumer's separate process.
 export async function observeSiblingResultReaders(
   check: typeof assert, result: ReturnType<Execution['result']>, rows: readonly unknown[],
