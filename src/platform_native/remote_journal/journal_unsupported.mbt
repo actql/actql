@@ -260,12 +260,21 @@ pub fn Journal::close(_self : Journal) -> Bool {
 ///|
 pub fn CoordinatorJournal::accept(
   _self : CoordinatorJournal,
-  request : @remote.DispatchRequest,
+  _request : @remote.DispatchRequest,
+  delivery~ : String? = None,
 ) -> Result[
   (@remote.DispatchAcceptance, @remote.CoordinatorDispatchIntentRecord),
   NativeRemoteJournalIssue,
 ] {
-  ignore(request)
+  ignore(delivery)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn CoordinatorJournal::read_dispatch_delivery(
+  _self : CoordinatorJournal,
+  _request : @remote.DispatchRequest,
+) -> Result[(String, String), NativeRemoteJournalIssue] {
   Err(UnsupportedTarget)
 }
 

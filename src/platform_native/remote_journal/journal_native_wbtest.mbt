@@ -379,6 +379,9 @@ fn test_request_for(
   task_attempt : Int32,
   site_generation : Int32,
   runtime_revision : String,
+  input_binding_cid~ : String = test_cid(
+    "1111111111111111111111111111111111111111111111111111111111111111",
+  ),
 ) -> @remote.DispatchRequest {
   @remote.prepare_dispatch_request(
     "native-coordinator",
@@ -392,7 +395,7 @@ fn test_request_for(
     "local",
     "local/1",
     "strategy/1",
-    test_cid("1111111111111111111111111111111111111111111111111111111111111111"),
+    input_binding_cid,
     test_cid("2222222222222222222222222222222222222222222222222222222222222222"),
     test_cid("3333333333333333333333333333333333333333333333333333333333333333"),
     test_cid("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
@@ -973,6 +976,129 @@ test "native Coordinator journal restores intent and uncertainty" {
   assert_eq(retry_kind, @remote.ExistingDispatch)
   assert_eq(@remote.coordinator_dispatch_record_revision(retry_record), 1)
   assert_true(reopened.close())
+}
+
+///|
+test "native Coordinator lends the original delivery and current revision from one reopened Journal" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY") is Some(path) else {
+    return
+  }
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT") is Some(root) else {
+    return
+  }
+  let library = @sqlite.load_library(path).unwrap()
+  let path = root +
+    "/coordinator-delivery-" +
+    @env.now().to_string() +
+    ".sqlite3"
+  let open = () => {
+    open_coordinator_journal(
+      library,
+      path,
+      1048576L,
+      @remote.create_coordinator_dispatch_journal("native-coordinator").unwrap(),
+    ).unwrap()
+  }
+  let binding = @remote.prepare_remote_input_binding("{}", 16).unwrap()
+  let request = test_request_for(
+    "original-delivery",
+    7,
+    4,
+    test_cid("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+    input_binding_cid=@remote.remote_input_binding_cid(binding),
+  )
+  let delivery = @remote.remote_poll_dispatch_json(request, binding).unwrap()
+  let journal = open()
+  assert_true(journal.read_dispatch_delivery(request) is Err(MissingDispatch))
+  let (acceptance, record) = journal
+    .accept(request, delivery=Some(delivery))
+    .unwrap()
+  assert_eq(acceptance, @remote.NewDispatch)
+  journal
+  .commit_transition(
+    @remote.prepare_coordinator_outcome_unknown(record).unwrap(),
+  )
+  .unwrap()
+  let legacy = test_request_for(
+    "intent-without-delivery",
+    8,
+    4,
+    test_cid("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+    input_binding_cid=@remote.remote_input_binding_cid(binding),
+  )
+  ignore(journal.accept(legacy).unwrap())
+  assert_true(journal.close())
+  let reopened = open()
+  let (history, original) = reopened.read_dispatch_delivery(request).unwrap()
+  assert_eq(original, delivery)
+  let durable = @remote.admit_durable_coordinator_dispatch_record(
+    @utf8.encode(history),
+  ).unwrap()
+  assert_eq(@remote.durable_coordinator_dispatch_record_revision(durable), 1)
+  let (replay, _) = reopened.accept(request, delivery=Some(delivery)).unwrap()
+  assert_eq(replay, @remote.ExistingDispatch)
+  let changed_material = @remote.remote_poll_dispatch_materials_json(
+    request, binding, "{}",
+  ).unwrap()
+  assert_true(
+    reopened.accept(request, delivery=Some(changed_material))
+    is Err(StateCollision),
+  )
+  assert_true(reopened.read_dispatch_delivery(legacy) is Err(MissingDispatch))
+  let offered = @remote.remote_poll_dispatch_json(legacy, binding).unwrap()
+  assert_true(
+    reopened.accept(legacy, delivery=Some(offered)) is Err(MissingDispatch),
+  )
+  assert_true(
+    reopened.accept(request, delivery=Some(offered)) is Err(Protocol(_)),
+  )
+  assert_eq(
+    reopened.read_dispatch_delivery(request).unwrap(),
+    (history, original),
+  )
+  assert_true(reopened.close())
+}
+
+///|
+test "native Coordinator rolls back the intent when the original delivery insert fails" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY") is Some(path) else {
+    return
+  }
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT") is Some(root) else {
+    return
+  }
+  let library = @sqlite.load_library(path).unwrap()
+  let journal = open_coordinator_journal(
+    library,
+    root +
+    "/coordinator-delivery-conflict-" +
+    @env.now().to_string() +
+    ".sqlite3",
+    1048576L,
+    @remote.create_coordinator_dispatch_journal("native-coordinator").unwrap(),
+  ).unwrap()
+  let binding = @remote.prepare_remote_input_binding("{}", 16).unwrap()
+  let request = test_request_for(
+    "blocked-delivery",
+    7,
+    4,
+    test_cid("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+    input_binding_cid=@remote.remote_input_binding_cid(binding),
+  )
+  let delivery = @remote.remote_poll_dispatch_json(request, binding).unwrap()
+  let key = @remote.dispatch_request_attempt_identity(request).unwrap()
+  ignore(
+    journal.database
+    .insert("coordinator_dispatch_delivery", key, @utf8.encode(delivery))
+    .unwrap(),
+  )
+  assert_true(
+    journal.accept(request, delivery=Some(delivery))
+    is Err(Physical(@sqlite.NotFound)),
+  )
+  assert_true(journal.read_dispatch_delivery(request) is Err(MissingDispatch))
+  assert_true(journal.recover_after("") is Ok(None))
+  assert_true(journal.close())
 }
 
 ///|

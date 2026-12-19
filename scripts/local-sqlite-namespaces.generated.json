@@ -111,6 +111,7 @@
   {"name":"site_effect_response_bytes","role":"Run","key":"Same Effect response CID as site_effect_response_meta","owner":"Native Site Effect ledger"},
   {"name":"site_effect_row_receipt","role":"Run","key":"Effect receipt CID","owner":"Native Site Effect ledger"},
   {"name":"coordinator_dispatch","role":"Run","key":"Dispatch attempt identity","owner":"Native Coordinator Journal"},
+  {"name":"coordinator_dispatch_delivery","role":"Run","key":"Same original attempt as coordinator_dispatch","owner":"Native Coordinator Journal"},
   {"name":"native_coordinator_output","role":"Run","key":"Literal plan or result in the dispatch output database","owner":"Native Coordinator command"},
   {"name":"remote_transfer","role":"BothByRow","key":"Transfer request Journal identity","owner":"Native Remote Transfer Journal","controlRows":"Independent transfer admitted by its request identity, with no owning Run","runRows":"Run output transfer linked to the original dispatch by its request"},
   {"name":"remote_transfer_store_use","role":"BothByRow","key":"Store-use CID","owner":"Native Remote Transfer Journal","controlRows":"Store use issued for an independent transfer, linked by its request","runRows":"Store use linked to a Run's output transfer, at the same key shape"},

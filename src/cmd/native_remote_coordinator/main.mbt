@@ -302,7 +302,8 @@ fn execute_checked(matches : @argparse.Matches) -> Unit raise CommandStop {
       stop("Coordinator output journal open failed")
     }
   }
-  let record = match coordinator.accept(dispatch) {
+  let record = match
+    coordinator.accept(dispatch, delivery=Some(poll_dispatch)) {
     Ok((_, value)) => value
     Err(issue) => {
       output_database.close()
@@ -513,7 +514,10 @@ fn execute_checked(matches : @argparse.Matches) -> Unit raise CommandStop {
         // durable observation instead of delivering a second start request.
         poll_query
       } else {
-        poll_dispatch
+        match coordinator.read_dispatch_delivery(dispatch) {
+          Ok((_, original)) => original
+          Err(issue) => stop(coordinator_issue(issue))
+        }
       }
       reply(server, request, 200, envelope)
       continue

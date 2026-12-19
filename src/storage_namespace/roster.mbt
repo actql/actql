@@ -797,6 +797,12 @@ fn other_namespaces() -> Array[Namespace] {
       "Native Coordinator Journal",
     ),
     namespace_row(
+      "coordinator_dispatch_delivery",
+      Run,
+      "Same original attempt as coordinator_dispatch",
+      "Native Coordinator Journal",
+    ),
+    namespace_row(
       "native_coordinator_output",
       Run,
       "Literal plan or result in the dispatch output database",

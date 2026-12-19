@@ -65,7 +65,15 @@ fn[T] Journal::abort_write(
   self : Journal,
   result : Result[T, NativeRemoteJournalIssue],
 ) -> Result[T, NativeRemoteJournalIssue] {
-  match self.database.rollback_journal_write() {
+  stop_journal_transaction(self.database, result)
+}
+
+///|
+fn[T] stop_journal_transaction(
+  database : @sqlite.Database,
+  result : Result[T, NativeRemoteJournalIssue],
+) -> Result[T, NativeRemoteJournalIssue] {
+  match database.rollback_journal_write() {
     Ok(_) => result
     Err(cleanup) => {
       let original = match result {
@@ -1600,13 +1608,9 @@ fn CoordinatorJournal::restore_entry(
 }
 
 ///|
-pub fn CoordinatorJournal::accept(
+fn CoordinatorJournal::require_operational(
   self : CoordinatorJournal,
-  request : @remote.DispatchRequest,
-) -> Result[
-  (@remote.DispatchAcceptance, @remote.CoordinatorDispatchIntentRecord),
-  NativeRemoteJournalIssue,
-] {
+) -> Result[Unit, NativeRemoteJournalIssue] {
   if self.closed {
     return Err(Closed)
   }
@@ -1616,66 +1620,152 @@ pub fn CoordinatorJournal::accept(
   if self.database.transaction_fenced() {
     return Err(TransactionFenced)
   }
+  Ok(())
+}
+
+///|
+fn CoordinatorJournal::restore_request(
+  self : CoordinatorJournal,
+  request : @remote.DispatchRequest,
+  key : String,
+  value : @sqlite.NativeJournalValue,
+) -> Result[@remote.CoordinatorDispatchIntentRecord, NativeRemoteJournalIssue] {
+  self
+  .restore_entry(key, value)
+  .bind(recovered => {
+    if @remote.coordinator_dispatch_intent_matches_request(
+        recovered.record,
+        request,
+      ) {
+      Ok(recovered.record)
+    } else {
+      Err(StateCollision)
+    }
+  })
+}
+
+///|
+fn CoordinatorJournal::delivery_bytes(
+  self : CoordinatorJournal,
+  key : String,
+) -> Result[Bytes, NativeRemoteJournalIssue] {
+  match self.database.read("coordinator_dispatch_delivery", key) {
+    Ok(value) => Ok(value.body)
+    Err(@sqlite.NotFound) => Err(MissingDispatch)
+    Err(issue) => Err(Physical(issue))
+  }
+}
+
+///|
+/// Save the immutable delivery and the initial intent under one commit. An
+/// indeterminate commit leaves the existing Database fence in force.
+fn CoordinatorJournal::insert_intent(
+  self : CoordinatorJournal,
+  key : String,
+  body : Bytes,
+  delivery : Bytes?,
+) -> Result[Unit, NativeRemoteJournalIssue] {
+  guard delivery is Some(delivery) else {
+    return self.database
+      .insert("coordinator_dispatch", key, body)
+      .map(_ => ())
+      .map_err(issue => Physical(issue))
+  }
+  match self.database.begin_journal_write() {
+    Ok(_) => ()
+    Err(failure) => return Err(Physical(failure.issue))
+  }
+  let stored = self.database
+    .insert("coordinator_dispatch", key, body)
+    .bind(_ => {
+      self.database.insert("coordinator_dispatch_delivery", key, delivery)
+    })
+  match stored {
+    Ok(_) =>
+      self.database
+      .commit_journal_write()
+      .map_err(issue => TransactionCommit(issue))
+    Err(issue) => stop_journal_transaction(self.database, Err(Physical(issue)))
+  }
+}
+
+///|
+fn CoordinatorJournal::accept_existing(
+  self : CoordinatorJournal,
+  request : @remote.DispatchRequest,
+  key : String,
+  value : @sqlite.NativeJournalValue,
+  delivery : Bytes?,
+) -> Result[
+  (@remote.DispatchAcceptance, @remote.CoordinatorDispatchIntentRecord),
+  NativeRemoteJournalIssue,
+] {
+  if delivery is Some(delivery) {
+    match self.delivery_bytes(key) {
+      Ok(original) if original == delivery => ()
+      Ok(_) => return Err(StateCollision)
+      Err(issue) => return Err(issue)
+    }
+  }
+  self
+  .restore_request(request, key, value)
+  .map(record => (@remote.ExistingDispatch, record))
+}
+
+///|
+/// When a delivery is offered it must be the original canonical poll. An
+/// existing intent without a delivery cannot acquire one on replay, since its
+/// earlier physical send could already have used different materials.
+pub fn CoordinatorJournal::accept(
+  self : CoordinatorJournal,
+  request : @remote.DispatchRequest,
+  delivery~ : String? = None,
+) -> Result[
+  (@remote.DispatchAcceptance, @remote.CoordinatorDispatchIntentRecord),
+  NativeRemoteJournalIssue,
+] {
+  match self.require_operational() {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
   let key = match @remote.dispatch_request_attempt_identity(request) {
     Ok(value) => value
     Err(issue) => return Err(Protocol(issue))
   }
+  let delivery = match delivery {
+    None => None
+    Some(body) =>
+      match @remote.coordinator_delivery_envelope_json(request, body) {
+        Ok(value) => Some(@utf8.encode(value))
+        Err(issue) => return Err(Protocol(issue))
+      }
+  }
   match self.database.read("coordinator_dispatch", key) {
-    Ok(value) => {
-      let recovered = match self.restore_entry(key, value) {
-        Ok(item) => item
-        Err(issue) => return Err(issue)
-      }
-      if !@remote.coordinator_dispatch_intent_matches_request(
-          recovered.record,
-          request,
-        ) {
-        return Err(StateCollision)
-      }
-      Ok((@remote.ExistingDispatch, recovered.record))
-    }
-    Err(@sqlite.NotFound) => {
-      let admission = match
-        @remote.prepare_coordinator_dispatch_intent(self.control, request) {
-        Ok(value) => value
-        Err(issue) => return Err(Protocol(issue))
-      }
-      let body = match
-        @remote.coordinator_dispatch_admission_durable_json(admission) {
-        Ok(value) => @utf8.encode(value)
-        Err(issue) => return Err(Protocol(issue))
-      }
-      match self.database.insert("coordinator_dispatch", key, body) {
-        Ok(revision) => {
-          if revision != 0L {
-            return Err(StateCollision)
-          }
-          match @remote.commit_coordinator_dispatch_intent(admission, true) {
-            Ok(value) => Ok(value)
-            Err(issue) => Err(Protocol(issue))
-          }
-        }
-        Err(@sqlite.Collision) =>
-          match self.database.read("coordinator_dispatch", key) {
-            Ok(value) => {
-              let recovered = match self.restore_entry(key, value) {
-                Ok(item) => item
-                Err(issue) => return Err(issue)
-              }
-              if !@remote.coordinator_dispatch_intent_matches_request(
-                  recovered.record,
-                  request,
-                ) {
-                return Err(StateCollision)
-              }
-              Ok((@remote.ExistingDispatch, recovered.record))
-            }
-            Err(issue) => Err(Physical(issue))
-          }
+    Ok(value) => return self.accept_existing(request, key, value, delivery)
+    Err(@sqlite.NotFound) => ()
+    Err(issue) => return Err(Physical(issue))
+  }
+  let admission = match
+    @remote.prepare_coordinator_dispatch_intent(self.control, request) {
+    Ok(value) => value
+    Err(issue) => return Err(Protocol(issue))
+  }
+  let body = match
+    @remote.coordinator_dispatch_admission_durable_json(admission) {
+    Ok(value) => @utf8.encode(value)
+    Err(issue) => return Err(Protocol(issue))
+  }
+  match self.insert_intent(key, body, delivery) {
+    Ok(_) =>
+      @remote.commit_coordinator_dispatch_intent(admission, true).map_err(issue => {
+        Protocol(issue)
+      })
+    Err(Physical(@sqlite.Collision)) =>
+      match self.database.read("coordinator_dispatch", key) {
+        Ok(value) => self.accept_existing(request, key, value, delivery)
         Err(issue) => Err(Physical(issue))
       }
-    }
-    Err(issue) => Err(Physical(issue))
+    Err(issue) => Err(issue)
   }
 }
 
@@ -1686,35 +1776,66 @@ pub fn CoordinatorJournal::require(
   self : CoordinatorJournal,
   request : @remote.DispatchRequest,
 ) -> Result[@remote.CoordinatorDispatchIntentRecord, NativeRemoteJournalIssue] {
-  if self.closed {
-    return Err(Closed)
-  }
-  if self.retiring {
-    return Err(CleanupPending)
-  }
-  if self.database.transaction_fenced() {
-    return Err(TransactionFenced)
+  self
+  .require_operational()
+  .bind(_ => {
+    @remote.dispatch_request_attempt_identity(request).map_err(issue => {
+      Protocol(issue)
+    })
+  })
+  .bind(key => {
+    match self.database.read("coordinator_dispatch", key) {
+      Ok(value) => self.restore_request(request, key, value)
+      Err(@sqlite.NotFound) => Err(StateCollision)
+      Err(issue) => Err(Physical(issue))
+    }
+  })
+}
+
+///|
+/// Lend the durable history and immutable delivery from the same original
+/// SQLite Read. The caller still applies the live Site and Run authorization.
+pub fn CoordinatorJournal::read_dispatch_delivery(
+  self : CoordinatorJournal,
+  request : @remote.DispatchRequest,
+) -> Result[(String, String), NativeRemoteJournalIssue] {
+  match self.require_operational() {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   let key = match @remote.dispatch_request_attempt_identity(request) {
     Ok(value) => value
     Err(issue) => return Err(Protocol(issue))
   }
-  let value = match self.database.read("coordinator_dispatch", key) {
-    Ok(value) => value
-    Err(@sqlite.NotFound) => return Err(StateCollision)
-    Err(issue) => return Err(Physical(issue))
+  match self.database.transaction_step(@sqlite.BeginDeferred) {
+    Ok(_) => ()
+    Err(failure) => {
+      if failure.reply is (@sqlite.SqlConfirmed | @sqlite.SqlReplyLost) {
+        self.database.fence_transactions()
+      }
+      return Err(Physical(failure.issue))
+    }
   }
-  let recovered = match self.restore_entry(key, value) {
-    Ok(item) => item
-    Err(issue) => return Err(issue)
+  let result = match self.database.read("coordinator_dispatch", key) {
+    Ok(value) =>
+      self
+      .restore_request(request, key, value)
+      .bind(_ => self.delivery_bytes(key))
+      .bind(delivery => {
+        let history = @utf8.decode(value.body) catch {
+          _ => return Err(StateCollision)
+        }
+        let wire = @utf8.decode(delivery) catch {
+          _ => return Err(StateCollision)
+        }
+        @remote.coordinator_delivery_envelope_json(request, wire)
+        .map(original => (history, original))
+        .map_err(issue => Protocol(issue))
+      })
+    Err(@sqlite.NotFound) => Err(MissingDispatch)
+    Err(issue) => Err(Physical(issue))
   }
-  if !@remote.coordinator_dispatch_intent_matches_request(
-      recovered.record,
-      request,
-    ) {
-    return Err(StateCollision)
-  }
-  Ok(recovered.record)
+  stop_journal_transaction(self.database, result)
 }
 
 ///|
