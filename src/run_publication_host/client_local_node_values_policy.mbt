@@ -336,37 +336,6 @@ pub fn ClientLocalNodeValuesInstalledPolicy::can_answer_without_account(
 }
 
 ///|
-pub(all) enum ClientNodeAccountlessHttpsMetadata {
-  NoAccountlessMetadata
-  EmptyAccountlessMetadata
-  RetainedAccountlessCheckpoints
-}
-
-///|
-/// Choose the metadata available to an HTTPS installation without an Account.
-/// The old marker is observed only for a root eligible for fresh admission.
-pub fn select_client_local_node_accountless_https_metadata(
-  database : Bool,
-  has_host_signing : () -> Bool,
-  settings : () -> String,
-  has_old_marker : () -> Bool,
-) -> ClientNodeAccountlessHttpsMetadata {
-  if database {
-    if has_host_signing() {
-      RetainedAccountlessCheckpoints
-    } else {
-      NoAccountlessMetadata
-    }
-  } else {
-    match settings() {
-      "none" | "signed" | "legacy" if !has_old_marker() =>
-        EmptyAccountlessMetadata
-      _ => NoAccountlessMetadata
-    }
-  }
-}
-
-///|
 /// An HTTPS installation without a current Account can still serve its
 /// Checkpoints and static operations.
 pub fn ClientLocalNodeValuesInstalledPolicy::retained_https_read_only(

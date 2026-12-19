@@ -2698,46 +2698,6 @@ fn client_node_checkpoint_refusal(
 }
 
 ///|
-/// Admit a signed answer against an installation that has no persisted Runs.
-/// An absent original cannot authenticate or commit the answer.
-#export_name("clientResolveNodeCheckpointWithoutOriginal")
-pub fn client_resolve_node_checkpoint_without_original(
-  answer : ClientNodeEffectAnswerInput,
-  at : String,
-  current : () -> Bool,
-  fund_input : (Int32, Int32, Int32) -> Bool,
-  select_reviewer : (String) -> @publication_host.ClientEffectResolutionReviewer?,
-) -> String {
-  let no_original : Result[
-    @publication_host.ClientConfiguredResolutionOriginal,
-    ClientNodeEffectResolutionIssue,
-  ] = Err(NotFound)
-  let result = @publication_host.prepare_client_configured_checkpoint_resolution(
-    answer.checkpointCid,
-    answer.resolutionWire,
-    Some(answer.approvalEvidenceWire),
-    at,
-    current,
-    @checkpoint.installed_checkpoint_wire_limits(),
-    fund_input,
-    select_reviewer,
-    _ => no_original,
-    issue => Resolution(issue),
-    actor_after_original=true,
-  )
-  let (status, reason) = match result {
-    Err(issue) => client_node_checkpoint_refusal(issue)
-    Ok(_) => ("invalid", "InvalidResolution")
-  }
-  (
-    {
-      "checkpointCid": Json(answer.checkpointCid),
-      "status": Json(status),
-      "reason": Json(reason),
-    } : Json).stringify()
-}
-
-///|
 pub(all) struct ClientNodeEffectLiveMaterials {
   cid : String
   materials : @publication_host.ClientEffectRunMaterials

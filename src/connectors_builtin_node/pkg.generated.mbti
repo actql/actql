@@ -691,10 +691,6 @@ pub fn client_new_node_local_checkpoint_answer() -> ClientNodeLocalCheckpointAns
 
 pub fn client_new_node_source_capture_retirements(Bool) -> ClientNodeSourceCaptureRetirements
 
-pub fn client_node_accountless_https_metadata(Bool, () -> Bool, () -> String, () -> Bool) -> String
-
-pub fn client_node_accountless_https_operation(String) -> Bool
-
 pub fn client_node_active_source_approval_current(@sqlite_scope.SqliteRecordLoan, ClientNodeTargetReadResume, String, String, ClientNodeEffectJournalAccess, () -> Int64) -> Bool
 
 pub fn client_node_admits_physical_holding_namespace(String) -> Bool
@@ -7060,8 +7056,6 @@ pub fn client_reserve_node_effect_waiting_capture(@journal.Journal, ClientNodeVa
 pub fn client_reserve_node_model_recovery_materials(NodeModelRecoveryReservation, NodeModelRecoveryMaterialFence) -> Unit
 
 pub fn client_resolve_node_checkpoint(@journal.Journal, String, String, String, UInt64, UInt64, @checkpoint_runtime.ResumeBinding?, ClientNodeEffectAnswerInput, ClientNodeEffectResolutionServices, ClientNodeModelEvidenceStorage?, @run_publication_host.ClientLocalNodeValuesInstalledPolicy) -> ClientNodeEffectAnswer
-
-pub fn client_resolve_node_checkpoint_without_original(ClientNodeEffectAnswerInput, String, () -> Bool, (Int32, Int32, Int32) -> Bool, (String) -> @run_publication_host.ClientEffectResolutionReviewer?) -> String
 
 pub fn client_restart_acknowledged(NodeValuesSubmitData, Bool) -> Bool
 
