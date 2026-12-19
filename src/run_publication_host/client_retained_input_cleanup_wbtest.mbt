@@ -218,6 +218,7 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     f.transfer_record,
   ).unwrap()
   let transfer_live = Ref(true)
+  let destination_live = Ref(true)
   let transfer_reads = Ref(0)
   let authorizations = Ref(0)
   let withdraw_during_authorization = Ref(false)
@@ -225,7 +226,7 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     bundles == bundle &&
     (
       (key == "site-a" && generation == "1") ||
-      (key == "site-b" && generation == "2")
+      (key == "site-b" && generation == "2" && destination_live.val)
     )
   }
   let handoff = prepare_client_retained_task_handoff(
@@ -300,27 +301,52 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   let coordinator = @remote.create_coordinator_dispatch_journal(authority).unwrap()
   let offers = [offer("site-a", 1, 1L), offer("site-b", 2, 4L)]
   let observed_offers : Array[String] = []
+  let observe_adopted_site = fn(
+    key : String,
+    generation : Int32,
+    bundles : String,
+  ) {
+    observed_offers.push(key)
+    key == "site-b" && site_current(key, generation.to_string(), bundles)
+  }
+  let wrong_destination = plan_client_captured_site_placement(
+    materials,
+    1,
+    offers[:],
+    (_, _, _) => true,
+  ).unwrap()
+  assert_true(
+    prepare_placed_client_site_dispatch(
+      wrong_destination, coordinator, 1, "foreign-destination", handoff,
+    )
+    is Err(RetainedInput(ForeignConsumer)),
+  )
+  let placement = plan_client_captured_site_placement(
+    materials,
+    1,
+    offers[:],
+    observe_adopted_site,
+  ).unwrap()
+  let placed = placement.destination()
+  assert_eq(
+    (placed.site_key, placed.site_generation, placed.runtime_bundle_cid),
+    (
+      destination.site_key,
+      destination.site_generation,
+      destination.runtime_bundle_cid,
+    ),
+  )
   let issue = () => {
-    prepare_client_captured_site_dispatch(
-      materials,
-      coordinator,
-      1,
-      1,
-      "captured-consumer",
-      offers[:],
-      (key, generation, bundles) => {
-        observed_offers.push(key)
-        site_current(key, generation.to_string(), bundles)
-      },
-      handoff=Some(handoff),
+    prepare_placed_client_site_dispatch(
+      placement, coordinator, 1, "captured-consumer", handoff,
     )
   }
-  assert_eq(transfer_reads.val, 2)
-  assert_eq(authorizations.val, 2)
+  let reads_at_placement = transfer_reads.val
+  let grants_at_placement = authorizations.val
   let issued = issue().unwrap()
-  assert_eq(transfer_reads.val, 4)
-  assert_eq(authorizations.val, 4)
-  assert_eq(observed_offers, ["site-b"])
+  assert_eq(transfer_reads.val, reads_at_placement + 2)
+  assert_eq(authorizations.val, grants_at_placement + 2)
+  assert_eq(observed_offers, ["site-a", "site-b"])
   let poll = @remote.admit_remote_poll_dispatch_json(issued.wire).unwrap()
   let scope = @remote.dispatch_request_execution_scope(
     @remote.remote_poll_dispatch_request(poll),
@@ -332,6 +358,10 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     ),
     @remote.remote_input_binding_cid(f.binding),
   )
+  destination_live.val = false
+  assert_true(issue() is Err(RetainedInput(Input(StaleSiteGeneration))))
+  assert_eq(observed_offers, ["site-a", "site-b"])
+  destination_live.val = true
   transfer_live.val = false
   assert_true(issue() is Err(RetainedInput(Input(ForeignTransfer))))
   transfer_live.val = true

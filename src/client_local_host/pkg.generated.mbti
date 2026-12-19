@@ -1210,6 +1210,8 @@ pub fn pin_installed_effect_model_unit_results(ClientInstalledManagedRun, Client
 
 pub fn pin_installed_effect_sources(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @physical_strategy_host.CapturedEffectRunDAG, Int32) -> Result[@physical_strategy_host.CapturedEffectInputs, ClientInstalledManagedRunIssue]
 
+pub fn plan_installed_captured_site_placement(ClientInstalledManagedRun, @run_publication_host.ClientCapturedTaskRunMaterials, Int32, ArrayView[@run_publication_host.ClientRemoteTaskPlacementOffer], (String, Int32, String) -> Bool) -> Result[InstalledCapturedSitePlacement, InstalledCapturedSiteDispatchIssue]
+
 pub fn portable_file_model_scope_inventory(ClientInstalledManagedCapturePlan, Int64, Int64) -> (Int32, Int32, Int32)?
 
 pub fn portable_model_scope_inventory(ClientInstalledManagedSourceFreePreparation, Int64, Int64) -> (Int32, Int32, Int32)?
@@ -1279,8 +1281,6 @@ pub fn[I] prepare_host_initialization_account_read(ClientHostInitializationPrepa
 pub fn[I, P] prepare_installed_account_read(@physical_resources.PreparationCapacity[I, P], I) -> Result[@physical_resources.PreparationAccountRead, @physical_resources.PreparationCapacityIssue]
 
 pub fn prepare_installed_capture_plan_for_sources(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledCapturePlanSources, Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], query_time? : @run_publication_host.ClientQueryTimePreparation?, invocation? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?, runtime_admission? : Bool) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue]
-
-pub fn prepare_installed_captured_site_dispatch(ClientInstalledManagedRun, @run_publication_host.ClientCapturedTaskRunMaterials, @remote_site_protocol.CoordinatorDispatchJournal, Int32, Int32, String, ArrayView[@run_publication_host.ClientRemoteTaskPlacementOffer], (String, Int32, String) -> Bool, handoff? : @run_publication_host.ClientRetainedTaskHandoff?) -> Result[@run_publication_host.ClientCapturedSiteDispatch, InstalledCapturedSiteDispatchIssue]
 
 pub fn prepare_installed_catalog_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, ClientInstalledSequenceContracts, String, @client_row_source_host.RowInputLimits, serialization? : @run_publication_host.ClientSerializationPlanGraph?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
@@ -3095,6 +3095,11 @@ pub(all) enum InstalledCapturedSiteDispatchIssue {
   TaskNotCurrent
   Placement(@run_publication_host.ClientCapturedSiteDispatchIssue)
 }
+
+type InstalledCapturedSitePlacement
+pub fn InstalledCapturedSitePlacement::current_slot(Self, @physical_strategy_host.CapturedDAG) -> Int32?
+pub fn InstalledCapturedSitePlacement::destination(Self) -> @remote_site_protocol.RemoteRetainedInputDestination
+pub fn InstalledCapturedSitePlacement::prepare_dispatch(Self, @physical_strategy_host.CapturedDAG, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, @run_publication_host.ClientRetainedTaskHandoff) -> Result[@run_publication_host.ClientCapturedSiteDispatch, InstalledCapturedSiteDispatchIssue]
 
 type InstalledDuckDBAcquisition
 

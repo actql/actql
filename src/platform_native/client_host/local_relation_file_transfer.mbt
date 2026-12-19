@@ -13,7 +13,7 @@ pub(all) enum NativeLocalFileTransferIssue {
 /// of the RowRun or retiring a producer still needed by another branch.
 pub fn NativeClientRelationFileWork::prepare_original_file_transfer_export(
   self : Self,
-  selected_slot : Int32,
+  placement : @local.InstalledCapturedSitePlacement,
   input : Int32,
   limits : @host.PublicationOutputExportLimits,
 ) -> Result[
@@ -24,7 +24,8 @@ pub fn NativeClientRelationFileWork::prepare_original_file_transfer_export(
     Ok(_) => ()
     Err(issue) => return Err(FileWork(issue))
   }
-  guard self.access.source is ManagedRelationFiles(owner, files) &&
+  guard placement.current_slot(self.run) is Some(selected_slot) &&
+    self.access.source is ManagedRelationFiles(owner, files) &&
     @local.borrow_installed_next_acquisition_for_transfer(
       owner, selected_slot, input,
     )
@@ -48,18 +49,38 @@ pub fn NativeClientRelationFileWork::prepare_original_file_transfer_export(
 }
 
 ///|
+/// Choose the exact destination before opening any Transfer writer for the
+/// original File Work. The same placement is used to issue the Compute.
+pub fn NativeClientRelationFileWork::plan_original_file_compute_placement(
+  self : Self,
+  materials : @host.ClientCapturedTaskRunMaterials,
+  selected_slot : Int32,
+  offers : ArrayView[@host.ClientRemoteTaskPlacementOffer],
+  site_current : (String, Int32, String) -> Bool,
+) -> Result[@local.InstalledCapturedSitePlacement, NativeLocalFileTransferIssue] {
+  match self.require_current(observe_fresh_run=true) {
+    Ok(_) => ()
+    Err(issue) => return Err(FileWork(issue))
+  }
+  guard self.access.source is ManagedRelationFiles(owner, _) else {
+    return Err(ForeignAcquisition)
+  }
+  @local.plan_installed_captured_site_placement(
+    owner, materials, selected_slot, offers, site_current,
+  ).map_err(issue => Placement(issue))
+}
+
+///|
 /// Dispatch the original downstream task after its destination owns the
 /// committed Transfer. The selected task uses the same Run and Publisher
 /// throughout preparation, persistence and the physical send.
 pub async fn[Reply] NativeClientRelationFileWork::send_original_file_compute(
   self : Self,
   publisher : NativeLocalPublisherBinding,
-  materials : @host.ClientCapturedTaskRunMaterials,
+  placement : @local.InstalledCapturedSitePlacement,
   coordinator : @remote_site.CoordinatorDispatchJournal,
-  selected_slot : Int32,
   task_attempt : Int32,
   dispatch_id : String,
-  offers : ArrayView[@host.ClientRemoteTaskPlacementOffer],
   site_current : (@remote_site.RemoteRetainedInputDestination) -> Bool,
   handoff : @host.ClientRetainedTaskHandoff,
   send : async (String) -> Reply noraise,
@@ -68,27 +89,19 @@ pub async fn[Reply] NativeClientRelationFileWork::send_original_file_compute(
     Ok(_) => ()
     Err(issue) => return Err(FileWork(issue))
   }
-  guard self.access.source is ManagedRelationFiles(owner, _) &&
-    self.start is FirstValuesStart(start) else {
+  guard self.start is FirstValuesStart(start) else {
     return Err(ForeignAcquisition)
   }
   let selected_current = destination => {
-    site_current(destination) &&
-    @strategy.next_captured_task(self.run) == Some(selected_slot)
+    site_current(destination) && placement.current_slot(self.run) is Some(_)
   }
   let placed = match
-    @local.prepare_installed_captured_site_dispatch(
-      owner,
-      materials,
+    placement.prepare_dispatch(
+      self.run,
       coordinator,
-      selected_slot,
       task_attempt,
       dispatch_id,
-      offers,
-      (site_key, site_generation, runtime_bundle_cid) => {
-        selected_current({ site_key, site_generation, runtime_bundle_cid, })
-      },
-      handoff=Some(handoff),
+      handoff,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Placement(issue))

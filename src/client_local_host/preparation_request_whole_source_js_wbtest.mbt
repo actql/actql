@@ -1558,18 +1558,12 @@ fn check_file_named_result_outputs(
   )
   let scope = @publication.publication_contract_identity(definition)
   let authority = @publication_host.client_request_authority_scope_cid(request)
-  let coordinator = @remote_site.create_coordinator_dispatch_journal(authority).unwrap()
   let placement = task => {
-    prepare_installed_captured_site_dispatch(
-      owner,
-      materials,
-      coordinator,
-      task,
-      1,
-      "captured-file-slot",
-      [][:],
-      (_, _, _) => true,
-    )
+    plan_installed_captured_site_placement(owner, materials, task, [][:], (
+      _,
+      _,
+      _,
+    ) => true)
   }
   let current_task = first.unwrap()
   assert_true(placement(current_task) is Err(Placement(NoEligibleRemoteSite)))
