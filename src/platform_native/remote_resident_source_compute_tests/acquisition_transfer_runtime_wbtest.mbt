@@ -77,6 +77,7 @@ fn acquisition_runtime_transfer_consumer(
     source_grant_cid: retained_compute_cid("7"),
     destination_grant_cid: retained_compute_cid("8"),
     route_capability_cid: retained_compute_cid("6"),
+    destination: None,
   }
   let at = if effect_pair is Some(_) {
     "2026-10-09T00:00:00.000Z"
