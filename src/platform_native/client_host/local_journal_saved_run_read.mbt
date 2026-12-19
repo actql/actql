@@ -355,6 +355,7 @@ fn NativeLocalHostConnection::read_retained_run_reference_locked(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
+  let selected_revision : Ref[Int64?] = Ref(None)
   let snapshot = match
     @host.read_client_saved_run_reference(
       namespace_id,
@@ -373,11 +374,14 @@ fn NativeLocalHostConnection::read_retained_run_reference_locked(
         .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
         .bind(record => {
           confirm_effect_ledger_custody(self.database, record, reads~).map(_ => {
-            request: record.request,
-            definition: record.definition,
-            checkpoint: record.checkpoint.map(value => value.effect_ledger),
-            cancellation_head: record.cancellation_head,
-            task_materials_cid: record.task_materials_cid,
+            selected_revision.val = Some(row.revision)
+            {
+              request: record.request,
+              definition: record.definition,
+              checkpoint: record.checkpoint.map(value => value.effect_ledger),
+              cancellation_head: record.cancellation_head,
+              task_materials_cid: record.task_materials_cid,
+            }
           })
         })
       },
@@ -394,12 +398,14 @@ fn NativeLocalHostConnection::read_retained_run_reference_locked(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  guard saved.run_admission is Some((_, _, revision)) &&
+  guard saved.run_admission is Some(_) &&
+    selected_revision.val is Some(control_revision) &&
+    control_revision <= 9007199254740991L &&
     @host.client_saved_submission_run_identity(snapshot)
     is Some((request, definition)) else {
     return Err(CustodyLost)
   }
-  Ok(({ reference, request, definition, scope, }, revision))
+  Ok(({ reference, request, definition, scope, }, control_revision))
 }
 
 ///|

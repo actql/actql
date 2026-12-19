@@ -643,6 +643,27 @@ try {
     }
     const status = await run.wait({signal: AbortSignal.timeout(10000)});
     assert.equal(status.status, 'succeeded');
+    if (operation === 'read') {
+      const call = async (command, args = {}) => {
+        const response = await fetch(endpoint + 'actql/client/0.1/' + command, {
+          method: 'POST',
+          headers: {'content-type': 'application/json', authorization: 'Bearer phase2-source-fixture'},
+          body: JSON.stringify({connection: {mode: 'remote', owner: 'remote', runners: [], consentRefs: [],
+            workspaceId: 'https-source-interop'}, ref: run.ref, ...args}),
+        });
+        assert.equal(response.status, 200);
+        return response.json();
+      };
+      const attached = await call('attach');
+      const selector = {cancelId: 'https-source-terminal-cancel', expectedRevision: attached.revision};
+      const result = await call('cancel', {...selector,
+        attemptRef: {operation: 'cancel', attemptId: 'https-source-terminal-attempt'}});
+      assert.equal(result.kind, 'already_satisfied');
+      assert.equal(result.cancellation.kind, 'already_terminal');
+      const lookup = await call('lookup-cancellation', selector);
+      assert.equal(lookup.kind, 'found');
+      assert.deepEqual(lookup.cancellation, result.cancellation);
+    }
     const rows = operation === 'read' ? Object.fromEntries(await Promise.all(
       JSON.parse(names).map(async name => [name, await run.result(name).all()]))) : {};
     assert.deepEqual(starts, operation === 'submit' ? [run.ref] : []);
@@ -658,7 +679,7 @@ try {
 
 async function checkHttpsSourceReplay() {
   const {root, sourceDirectory, names, expected, sourceFiles, program, runtime, journal} =
-    await fixture('https-source-replay', {https: true});
+    await fixture('https-source-replay', {https: true, cancellation: true});
   const env = {...process.env, HOME: join(root, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
   child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
     'adopt', '--json'], root, env, 'https-adopt');
