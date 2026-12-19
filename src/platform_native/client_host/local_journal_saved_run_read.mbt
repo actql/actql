@@ -305,7 +305,7 @@ fn NativeLocalJournalCapture::lookup_configured_https_reference_in_original_read
     self.check_current_in_original_read() is Ok(_) else {
     return Err(Journal(AuthorizationDenied))
   }
-  guard namespace_id == "local" && scope == authority.scope else {
+  guard scope == authority.scope else {
     return Err(Journal(ForeignRun))
   }
   self.with_original_journal_queries((host, queries) => {
