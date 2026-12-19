@@ -37,15 +37,14 @@ pub fn LocalValuesExecution::prepare_effect_result_export(
   before_row~ : ((String) -> Bool)? = None,
   reserve_row_copy~ : ((Int64, Int64) -> Bool)? = None,
 ) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue] {
-  let (operations, completed, result) = match
+  let (producer, result) = match
     self.effect_result_export_original(captured, inputs, local_result) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   let (bridge, output) = match
     self.prepare_publication_bridge_for_original(
-      operations,
-      completed,
+      producer,
       row_limits,
       bridge_max_entries,
       bridge_max_name_bytes,
@@ -58,7 +57,14 @@ pub fn LocalValuesExecution::prepare_effect_result_export(
     Err(Bridge(issue)) => return Err(Bridge(issue))
   }
   self.bind_effect_result_export(
-    captured, inputs, local_result, result, completed, bridge, output, limits,
+    captured,
+    inputs,
+    local_result,
+    result,
+    producer.completed,
+    bridge,
+    output,
+    limits,
   )
 }
 
@@ -69,11 +75,7 @@ fn LocalValuesExecution::effect_result_export_original(
   inputs : @strategy.CapturedEffectInputs,
   local_result : Int32,
 ) -> Result[
-  (
-    @local_driver.LocalManagedDispatchOperations[Int32],
-    @execution.ManagedCompletedOutput[Int32],
-    @strategy.CapturedEffectLocalResult,
-  ),
+  (ValuesResultRead, @strategy.CapturedEffectLocalResult),
   LocalValuesEffectResultExportIssue,
 ] {
   if !self.available.val {
@@ -88,17 +90,16 @@ fn LocalValuesExecution::effect_result_export_original(
     return Err(MissingResult)
   }
   let task = @strategy.captured_effect_local_result_task(result)
-  guard self.publication_original_for_task(task)
-    is Some((operations, completed)) else {
+  guard self.publication_original_for_task(task) is Some(producer) else {
     return Err(MissingOutput)
   }
   if !@strategy.captured_any_result_borrow_matches_managed(
       @strategy.captured_effect_local_result_borrow(result),
-      completed,
+      producer.completed,
     ) {
     return Err(ForeignInput)
   }
-  Ok((operations, completed, result))
+  Ok((producer, result))
 }
 
 ///|

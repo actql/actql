@@ -4,17 +4,10 @@
 /// their existing modules; this adapter drives only their installed operations.
 pub struct LocalValuesExecution {
   run : @strategy.CapturedDAG
-  operations : @local_driver.LocalManagedDispatchOperations[Int32]
-  completed : @execution.ManagedCompletedOutput[Int32]
+  priv primary : ValuesResultRead
   available : Ref[Bool]
   priv require_current : () -> Bool
-  tasks : (
-    (Int32) -> (
-      @local_driver.LocalManagedDispatchOperations[Int32],
-      @execution.ManagedCompletedOutput[Int32],
-    )?,
-    () -> Bool,
-  )
+  priv tasks : ((Int32) -> ValuesResultRead?, () -> Bool)
 }
 
 ///|
@@ -22,6 +15,33 @@ priv struct LocalValuesTaskExecution {
   operations : @local_driver.LocalManagedDispatchOperations[Int32]
   mut settled : Bool
   mut completed : @execution.ManagedCompletedOutput[Int32]?
+}
+
+///|
+/// Read and material custody of one completed relation. Publication borrows
+/// these operations without acquiring the producer's execution or cleanup.
+priv struct ValuesResultRead {
+  completed : @execution.ManagedCompletedOutput[Int32]
+  material : () -> @execution.ManagedRetainedOutput[Int32]?
+  output_rows : () -> Int32
+  output_row : (Int32) -> Result[String, LocalValuesExecutionIssue]
+  original_output : () -> @execution.CompletedOutput?
+}
+
+///|
+fn LocalValuesTaskExecution::result_read(self : Self) -> ValuesResultRead? {
+  self.completed.map(completed => {
+    let operations = self.operations
+    {
+      completed,
+      material: operations.material,
+      output_rows: operations.output_rows,
+      output_row: index => {
+        (operations.output_row)(index).map_err(issue => Driver(issue))
+      },
+      original_output: () => (operations.publication_output)(completed),
+    }
+  })
 }
 
 ///|
@@ -107,14 +127,14 @@ fn failed_local_values_execution(
 pub fn LocalValuesExecution::completed_output(
   self : LocalValuesExecution,
 ) -> @execution.ManagedCompletedOutput[Int32] {
-  self.completed
+  self.primary.completed
 }
 
 ///|
 pub fn LocalValuesExecution::material(
   self : LocalValuesExecution,
 ) -> @execution.ManagedRetainedOutput[Int32]? {
-  (self.operations.material)()
+  (self.primary.material)()
 }
 
 ///|
@@ -128,10 +148,10 @@ pub fn LocalValuesExecution::rows(
     return Err(Fenced)
   }
   let rows : Array[String] = []
-  for index in 0..<(self.operations.output_rows)() {
-    match (self.operations.output_row)(index) {
+  for index in 0..<(self.primary.output_rows)() {
+    match (self.primary.output_row)(index) {
       Ok(row) => rows.push(row)
-      Err(issue) => return Err(Driver(issue))
+      Err(issue) => return Err(issue)
     }
   }
   if !(self.require_current)() || !self.available.val {

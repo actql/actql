@@ -1052,7 +1052,7 @@ fn whole_source_result_publication_fixture(
         selection,
         dag,
         0,
-        execution.completed,
+        execution.completed_output(),
         bridge,
         output,
         export_limits,
@@ -1073,7 +1073,7 @@ fn whole_source_result_publication_fixture(
     @publication_host.start_captured_managed_result_publication_export(
       dag,
       0,
-      execution.completed,
+      execution.completed_output(),
       bridge,
       output,
       export_limits,

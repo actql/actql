@@ -1211,27 +1211,16 @@ fn prepare_local_tasks_guarded(
         .map(@strategy.checked_effect_source_task)
         .unwrap_or(-1)
     }
-    guard result >= 0 &&
-      result < count &&
-      tasks[result] is Some(primary) &&
-      primary.completed is Some(completed) else {
+    let lookup = (task : Int32) => {
+      tasks
+      .get(task)
+      .bind(value => value)
+      .bind(LocalValuesTaskExecution::result_read)
+    }
+    guard lookup(result) is Some(primary) else {
       return Err(reject(MissingOutput))
     }
-    let lookup = fn(task : Int32) {
-      guard tasks.get(task) is Some(Some(original)) &&
-        original.completed is Some(output) else {
-        return None
-      }
-      Some((original.operations, output))
-    }
-    Ok({
-      run,
-      operations: primary.operations,
-      completed,
-      available,
-      require_current,
-      tasks: (lookup, cleanup),
-    })
+    Ok({ run, primary, available, require_current, tasks: (lookup, cleanup), })
   }
   Ok({
     run,

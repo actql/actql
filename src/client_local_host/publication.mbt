@@ -46,16 +46,17 @@ pub fn LocalValuesExecution::prepare_result_export(
     @strategy.graph_result_name(graph, result_index) is Some(result_name) else {
     return Err(UnknownResult)
   }
-  guard self.publication_original_for_task(task) is Some((operations, managed)) else {
+  guard self.publication_original_for_task(task) is Some(producer) else {
     return Err(MissingOutput)
   }
+  let managed = producer.completed
   if borrow_original &&
     publication is Some(_) &&
-    (operations.material)() is Some(material) &&
+    (producer.material)() is Some(material) &&
     @execution.managed_publication_original_fits_row_limits(
       managed, material, row_limits, bridge_max_entries, bridge_max_name_bytes,
     ) &&
-    (operations.publication_output)(managed) is Some(output) {
+    (producer.original_output)() is Some(output) {
     if !self.available.val {
       return Err(MissingOutput)
     }
@@ -106,8 +107,7 @@ pub fn LocalValuesExecution::prepare_result_export(
   let (bridge, output) = match
     prepare_publication_bridge_for_original(
       self.available,
-      operations,
-      managed,
+      producer,
       row_limits,
       bridge_max_entries,
       bridge_max_name_bytes,
@@ -210,17 +210,17 @@ pub fn LocalValuesExecution::prepare_captured_result_export(
     is Some(task) else {
     return Err(UnknownResult)
   }
-  guard self.publication_original_for_task(task) is Some((operations, managed)) else {
+  guard self.publication_original_for_task(task) is Some(producer) else {
     return @publication_host.prepare_captured_result_publication_export(
         captured, result_index, limits,
       )
       .map_err(issue => LocalValuesResultExportIssue::Export(issue))
       .map(stream => { stream, bridge: None, closed: false, })
   }
+  let managed = producer.completed
   let (bridge, output) = match
     self.prepare_publication_bridge_for_original(
-      operations,
-      managed,
+      producer,
       row_limits,
       bridge_max_entries,
       bridge_max_name_bytes,
@@ -352,8 +352,7 @@ pub fn installed_single_whole_publication_source(
 /// bridge remains under the same managed task until Finish transfers it.
 struct LocalWholeNamedResultPreparation {
   execution : LocalValuesExecution
-  operations : @local_driver.LocalManagedDispatchOperations[Int32]
-  completed : @execution.ManagedCompletedOutput[Int32]
+  producer : ValuesResultRead
   definition : @publication.PublicationContract
   occurrence : @execution.ManagedResultOccurrence
   result_index : Int32
@@ -421,20 +420,20 @@ pub fn start_installed_whole_named_result_export(
     ) {
     return Err(Transformation(@publication_host.ForeignSelection))
   }
-  guard execution.publication_original_for_task(task)
-    is Some((operations, completed)) else {
+  guard execution.publication_original_for_task(task) is Some(producer) else {
     return Err(MissingOutput)
   }
-  let row_count = @execution.managed_completed_output_row_count(completed)
+  let row_count = @execution.managed_completed_output_row_count(
+    producer.completed,
+  )
   if row_count < 0 ||
     row_count > limits.max_rows ||
-    (operations.output_rows)() != row_count {
+    (producer.output_rows)() != row_count {
     return Err(MissingOutput)
   }
   Ok({
     execution,
-    operations,
-    completed,
+    producer,
     definition,
     occurrence,
     result_index,
@@ -538,8 +537,7 @@ fn LocalWholeNamedResultPreparation::step(
   if self.bridge is None {
     let (bridge, copy) = match
       self.execution.open_publication_bridge_for_original(
-        self.operations,
-        self.completed,
+        self.producer,
         self.row_limits,
         self.bridge_max_entries,
         self.bridge_max_name_bytes,
@@ -557,7 +555,7 @@ fn LocalWholeNamedResultPreparation::step(
   let rows = Int32::min(quantum, self.row_count - self.position)
   if rows > 0 {
     for _ in 0..<rows {
-      let row = match (self.operations.output_row)(self.position) {
+      let row = match (self.producer.output_row)(self.position) {
         Ok(value) => value
         Err(_) => return Err(MissingOutput)
       }
@@ -587,7 +585,7 @@ fn LocalWholeNamedResultPreparation::step(
     @publication_host.start_captured_managed_result_publication_export(
       self.execution.run,
       self.result_index,
-      self.completed,
+      self.producer.completed,
       bridge,
       output,
       self.limits,
@@ -712,14 +710,11 @@ priv enum LocalValuesPublicationBridgeIssue {
 
 ///|
 // Select once from this execution's actual generation inventory. The public
-// Result task and the primary completion do not select another local Result.
+// Result task and the primary completion use this same inventory.
 fn LocalValuesExecution::publication_original_for_task(
   self : LocalValuesExecution,
   task : Int32,
-) -> (
-  @local_driver.LocalManagedDispatchOperations[Int32],
-  @execution.ManagedCompletedOutput[Int32],
-)? {
+) -> ValuesResultRead? {
   if !self.available.val {
     return None
   }
@@ -824,13 +819,12 @@ fn reserve_publication_bridge_row_copy(
 }
 
 ///|
-// Conversion keeps the selected operations and SAME managed completion
+// Conversion keeps the selected relation reader and managed completion
 // together across material/row callbacks. No second task lookup can replace
 // that generation. An optional Host funding boundary precedes row decoding.
 fn LocalValuesExecution::prepare_publication_bridge_for_original(
   self : LocalValuesExecution,
-  operations : @local_driver.LocalManagedDispatchOperations[Int32],
-  completed : @execution.ManagedCompletedOutput[Int32],
+  producer : ValuesResultRead,
   row_limits : @execution.RetainedRowDecodeLimits,
   bridge_max_entries : Int32,
   bridge_max_name_bytes : Int32,
@@ -843,8 +837,7 @@ fn LocalValuesExecution::prepare_publication_bridge_for_original(
 ] {
   prepare_publication_bridge_for_original(
     self.available,
-    operations,
-    completed,
+    producer,
     row_limits,
     bridge_max_entries,
     bridge_max_name_bytes,
@@ -857,8 +850,7 @@ fn LocalValuesExecution::prepare_publication_bridge_for_original(
 ///|
 fn prepare_publication_bridge_for_original(
   available : Ref[Bool],
-  operations : @local_driver.LocalManagedDispatchOperations[Int32],
-  completed : @execution.ManagedCompletedOutput[Int32],
+  producer : ValuesResultRead,
   row_limits : @execution.RetainedRowDecodeLimits,
   bridge_max_entries : Int32,
   bridge_max_name_bytes : Int32,
@@ -871,14 +863,14 @@ fn prepare_publication_bridge_for_original(
 ] {
   let (bridge, copy_funding) = match
     open_publication_bridge_for_original(
-      available, operations, completed, row_limits, bridge_max_entries, bridge_max_name_bytes,
+      available, producer, row_limits, bridge_max_entries, bridge_max_name_bytes,
       limits, reserve_row_copy,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  for index in 0..<(operations.output_rows)() {
-    let row = match (operations.output_row)(index) {
+  for index in 0..<(producer.output_rows)() {
+    let row = match (producer.output_row)(index) {
       Ok(value) => value
       Err(_) => {
         @execution.close_managed_publication_bridge(bridge)
@@ -913,8 +905,7 @@ fn prepare_publication_bridge_for_original(
 ///|
 fn LocalValuesExecution::open_publication_bridge_for_original(
   self : LocalValuesExecution,
-  operations : @local_driver.LocalManagedDispatchOperations[Int32],
-  completed : @execution.ManagedCompletedOutput[Int32],
+  producer : ValuesResultRead,
   row_limits : @execution.RetainedRowDecodeLimits,
   bridge_max_entries : Int32,
   bridge_max_name_bytes : Int32,
@@ -929,8 +920,7 @@ fn LocalValuesExecution::open_publication_bridge_for_original(
 ] {
   open_publication_bridge_for_original(
     self.available,
-    operations,
-    completed,
+    producer,
     row_limits,
     bridge_max_entries,
     bridge_max_name_bytes,
@@ -942,8 +932,7 @@ fn LocalValuesExecution::open_publication_bridge_for_original(
 ///|
 fn open_publication_bridge_for_original(
   available : Ref[Bool],
-  operations : @local_driver.LocalManagedDispatchOperations[Int32],
-  completed : @execution.ManagedCompletedOutput[Int32],
+  producer : ValuesResultRead,
   row_limits : @execution.RetainedRowDecodeLimits,
   bridge_max_entries : Int32,
   bridge_max_name_bytes : Int32,
@@ -959,9 +948,10 @@ fn open_publication_bridge_for_original(
   if !available.val {
     return Err(MissingOutput)
   }
-  guard (operations.material)() is Some(material) else {
+  guard (producer.material)() is Some(material) else {
     return Err(MissingOutput)
   }
+  let completed = producer.completed
   let copy_funding = match reserve_row_copy {
     None => None
     Some(reserve) => {
