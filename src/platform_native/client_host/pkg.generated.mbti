@@ -1721,6 +1721,21 @@ pub(all) struct NativeLocalDirectEffectReviewOwner {
   retain : (NativeMockEffectReview) -> Unit
 }
 
+pub(all) enum NativeLocalEffectCheckpointAction {
+  Approve
+  Reject
+  Reconcile
+}
+
+pub(all) enum NativeLocalEffectCheckpointActionIssue {
+  Observation(NativeLocalAdoptionIssue)
+  Restoration(NativeLocalAdoptionIssue)
+  JournalEntry(NativeLocalStoreOperationIssue)
+  JournalReturn
+  Resolution(NativeLocalSavedEffectResolutionIssue)
+  StateUnavailable
+}
+
 pub struct NativeLocalEffectCompilation {
   request : @run_publication_host.ClientRequestIdentity
   allowed : @run_publication_host.ClientEffectAllowedRun
@@ -2986,6 +3001,7 @@ pub fn NativeLocalSavedEffectReview::display_preview_in_original_read(Self, Doub
 pub fn NativeLocalSavedEffectReview::observe_checkpoint_before_approval_read(Self, NativeLocalStoreOperation) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalSavedEffectReview::prepare_saved_approval_capture_in_original_read(Self, NativeLocalStoreOperation, () -> Double, @checkpoint_runtime.WireLimits, (NativeSavedEffectApprovalCaptureIssue) -> Unit) -> Result[@execution_relation.ExecutionCapacity, NativeSavedEffectApprovalCaptureIssue]
 pub fn NativeLocalSavedEffectReview::prepare_saved_effect_file_entry_in_original_read(Self) -> Result[Unit, NativeLocalInitialHostAttestationIssue]
+pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(Self, NativeLocalStoreOperation, NativeLocalEffectCheckpointAction, String, () -> Double, (NativeLocalEffectResumeOriginal) -> Unit, (NativeLocalStoreOperationIssue) -> Unit) -> Result[String?, NativeLocalEffectCheckpointActionIssue]
 pub fn NativeLocalSavedEffectReview::resolve_initial_in_original_read(Self, String, String) -> Result[NativeClientRunRecord, NativeLocalSavedEffectResolutionIssue]
 pub fn NativeLocalSavedEffectReview::resolve_initial_resume_in_original_read(Self, String) -> Result[(NativeClientRunRecord, NativeLocalEffectResumeOriginal), NativeLocalSavedEffectResolutionIssue]
 pub fn NativeLocalSavedEffectReview::restore_effect_settlement_in_original_read(Self, String) -> Result[NativeLocalEffectResumeOriginal, NativeLocalSavedEffectResolutionIssue]

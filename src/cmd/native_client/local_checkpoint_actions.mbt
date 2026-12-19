@@ -387,81 +387,44 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
       self.retain_primary(CommandAdoption(issue))
     }
   })
-  local_host_result(review.observe_checkpoint_before_approval_read(journal))
-  |> ignore
-  let answer = journal.with_original_checkpoint_read(
-    approval_read => {
-      try {
-        match
-          review.complete_approval_restoration_in_original_read(
-            @env.now().to_double(),
-            approval_read,
-          ) {
-          Ok(_) => ()
-          Err(issue) => {
-            self.retain_primary(CommandAdoption(issue))
-            stop("LocalCheckpointOriginalUnavailable")
-          }
-        }
-        if operation == "reconcile" {
-          match review.restore_effect_settlement_in_original_read("host.json") {
-            Ok(continuation) => observation.effect_resume = Some(continuation)
-            Err(issue) => {
-              self.retain_primary(CommandSavedResolution(issue))
-              stop("LocalPublicationNeedsReconciliation")
-            }
-          }
-          Ok(None)
+  let action : @local_host.NativeLocalEffectCheckpointAction = match operation {
+    "approve" => Approve
+    "reject" => Reject
+    "reconcile" => Reconcile
+    _ => stop("LocalCheckpointResolutionUnavailable")
+  }
+  let answer = match
+    review.resolve_configured_effect_in_original_read(
+      journal,
+      action,
+      "host.json",
+      () => @env.now().to_double(),
+      continuation => observation.effect_resume = Some(continuation),
+      issue => self.retain_primary(CommandStoreOperation(issue)),
+    ) {
+    Ok(value) => value
+    Err(Observation(issue)) => local_host_result(Err(issue))
+    Err(Restoration(issue)) => {
+      self.retain_primary(CommandAdoption(issue))
+      stop("LocalCheckpointOriginalUnavailable")
+    }
+    Err(JournalEntry(issue)) =>
+      command_preparation_result(Err(CommandStoreOperation(issue)))
+    Err(JournalReturn) => stop("LocalCheckpointReadReturnUnavailable")
+    Err(Resolution(issue)) => {
+      self.retain_primary(CommandSavedResolution(issue))
+      stop(
+        if action is Reconcile {
+          "LocalPublicationNeedsReconciliation"
         } else {
-          let record = if operation == "approve" {
-            match review.resolve_initial_resume_in_original_read("host.json") {
-              Ok((record, continuation)) => {
-                // This is the SAME acknowledged Resolution and retained Saved
-                // original. Keep the continuation on the existing command before
-                // any fallible subsequent claim, request projection or physical IO.
-                observation.effect_resume = Some(continuation)
-                record
-              }
-              Err(issue) => {
-                self.retain_primary(CommandSavedResolution(issue))
-                stop("LocalCheckpointResolutionUnavailable")
-              }
-            }
-          } else {
-            match
-              review.resolve_initial_in_original_read(operation, "host.json") {
-              Ok(value) => value
-              Err(issue) => {
-                self.retain_primary(CommandSavedResolution(issue))
-                stop("LocalCheckpointResolutionUnavailable")
-              }
-            }
-          }
-          let state = @local_host.native_client_run_checkpoint_state(record).unwrap_or_else(() => {
-              stop("LocalCheckpointStateUnavailable")
-            },
-          )
-          Ok(Some(state.wire))
-        }
-      } catch {
-        ClientStop(message) => Err(message)
-      }
-    },
-    issue => {
-      let _ : Unit = command_preparation_result(
-        Err(CommandStoreOperation(issue)),
-      ) catch {
-        ClientStop(message) => return message
-      }
-      "LocalCheckpointReadUnavailable"
-    },
-    issue => {
-      self.retain_primary(CommandStoreOperation(issue))
-      "LocalCheckpointReadReturnUnavailable"
-    },
-  )
+          "LocalCheckpointResolutionUnavailable"
+        },
+      )
+    }
+    Err(StateUnavailable) => stop("LocalCheckpointStateUnavailable")
+  }
   match answer {
-    Ok(None) => {
+    None => {
       guard observation.effect_resume is Some(continuation) &&
         observation.store is Some(store) &&
         observation.selected_namespace == Some(installation.namespace_id) &&
@@ -508,7 +471,7 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
         }
       }
     }
-    Ok(Some(wire)) => {
+    Some(wire) => {
       if operation == "approve" &&
         self.business is Some(business) &&
         business.profile.kind == SavedEffectApply {
@@ -583,7 +546,6 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
       }
       wire
     }
-    Err(message) => stop(message)
   }
 }
 
