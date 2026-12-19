@@ -1,57 +1,44 @@
 ///|
-/// A repeated write for this same Submission may finish its cancelled save
-/// after obtaining the original Store's writer lock. This does no Run start,
-/// Source acquisition or preparation of a replacement attempt.
-fn LocalCommandBusinessPreparation::recover_cancelled_submission_save(
+/// Lend the original Store to the Host only after it selects a cancelled Save.
+fn LocalCommandBusinessPreparation::cancelled_submission_save_ports(
   self : Self,
   settings : LocalHostSettings,
   library : @local_sqlite.Library,
-  reference : @local_host.NativeClientSubmissionReference,
-  admission : @local_host.NativeClientSubmittedRunAdmission,
-) -> String? raise ClientStop {
+) -> @local_host.NativeLocalCancelledSaveRecovery[ClientStop] {
   let capture = self.capture
-  match
-    capture.recover_cancelled_local_submission(
-      settings.principal,
-      settings.connection,
-      reference,
-      admission,
-      self.preparation,
-      local_utc_now,
-      (request, definition) => {
-        try {
-          let run_file = settings.run_file.unwrap_or_else(() => {
-            stop("LocalRunInstallationRequired")
-          })
-          let run = self.configuration.run_installation(
-            run_file,
-            local_host_result(
-              capture.selected_configuration_in_original_read(run_file),
-            ),
-          )
-          let managed = local_host_result(
-            capture.managed_root_path_in_original_read(),
-          ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
-          guard self.original.business is Some(business) &&
-            business.operation is Some(operation) else {
-            stop("LocalBusinessOriginalUnavailable")
-          }
-          let store = self.open_store(library, managed, run)
-          let publisher = self
-            .bind_original_publisher(
-              operation, settings, request, definition, store,
-            )
-            .unwrap_or_else(() => stop("LocalPublisherAuthorityUnavailable"))
-          Ok(publisher)
-        } catch {
-          ClientStop(_) as issue => Err(issue)
+  {
+    clock: local_utc_now,
+    bind_publisher: (request, definition) => {
+      try {
+        let run_file = settings.run_file.unwrap_or_else(() => {
+          stop("LocalRunInstallationRequired")
+        })
+        let run = self.configuration.run_installation(
+          run_file,
+          local_host_result(
+            capture.selected_configuration_in_original_read(run_file),
+          ),
+        )
+        let managed = local_host_result(
+          capture.managed_root_path_in_original_read(),
+        ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
+        guard self.original.business is Some(business) &&
+          business.operation is Some(operation) else {
+          stop("LocalBusinessOriginalUnavailable")
         }
-      },
-      issue => ClientStop(local_host_issue(issue)),
-      _ => ClientStop("LocalCancellationNeedsReconciliation"),
-    ) {
-    Ok(saved) => saved.map(value => value.wire())
-    Err(issue) => raise issue
+        let store = self.open_store(library, managed, run)
+        let publisher = self
+          .bind_original_publisher(
+            operation, settings, request, definition, store,
+          )
+          .unwrap_or_else(() => stop("LocalPublisherAuthorityUnavailable"))
+        Ok(publisher)
+      } catch {
+        ClientStop(_) as issue => Err(issue)
+      }
+    },
+    read_error: issue => ClientStop(local_host_issue(issue)),
+    save_error: _ => ClientStop("LocalCancellationNeedsReconciliation"),
   }
 }
 

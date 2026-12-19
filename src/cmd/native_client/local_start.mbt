@@ -200,14 +200,11 @@ async fn local_submission_start(
   child : @argparse.Matches,
   business : LocalCommandBusinessPreparation,
 ) -> String raise ClientStop {
-  if !business.current(host, settings, environment) {
+  let current = () => business.current(host, settings, environment)
+  if !current() {
     stop("LocalBusinessOriginalUnavailable")
   }
   let scope = business.scope
-  let current = () => business.current(host, settings, environment)
-  if !current() {
-    stop("LocalSubmissionAuthorizationDenied")
-  }
   let selection = business.select_run_submission(settings, child)
   let reference = selection.reference
   let attempt = selection.attempt
@@ -233,43 +230,42 @@ async fn local_submission_start(
   }
   try {
     let original = match
-      capture.record_checked_local_submission(
-        settings.principal,
-        settings.connection,
-        scope,
-        reference,
-        business.preparation,
-        business.intent,
+      capture.begin_prepared_local_submission(
+        {
+          authority: SelectedSubjects(
+            settings.principal,
+            settings.connection,
+            current,
+          ),
+          scope,
+          reference,
+          preparation: business.preparation,
+          intent: business.intent,
+        },
         () => @env.now().to_double(),
-        selection_current=Some(current),
+        business.cancelled_submission_save_ports(settings, sqlite),
       ) {
-      Ok(value) => value
-      Err(Authority) => stop("LocalSubmissionAuthorizationDenied")
-      Err(JournalCapacity(@run_host.CapacityExceeded)) => {
+      Ok(PrepareRun(record)) => record
+      Ok(ExistingRun(_, Some(saved))) => return saved.wire()
+      Ok(ExistingRun(_, None)) => return observe_original()
+      Ok(RefusedPreparation(_, _)) => stop("LocalSubmissionPreparationFailed")
+      Ok(ExistingName(_)) => stop("LocalSubmissionAcceptanceUnavailable")
+      Err(Recording(Authority)) => stop("LocalSubmissionAuthorizationDenied")
+      Err(Recording(JournalCapacity(@run_host.CapacityExceeded))) => {
         command_preparation_diagnostic.val = SubmittedJournalCapacity
         stop("LocalSubmittedIntentCapacityExceeded")
       }
-      Err(JournalCapacity(_)) => stop("LocalSubmissionAdmissionUnavailable")
-      Err(Journal(issue)) => {
+      Err(Recording(JournalCapacity(_))) =>
+        stop("LocalSubmissionAdmissionUnavailable")
+      Err(Recording(Journal(issue))) => {
         local_report_submission_failure(issue)
         if issue.requires_transaction_reconciliation() {
           stop("LocalSubmissionAcceptanceUnknown")
         }
         stop("LocalSubmissionAcceptanceUnavailable")
       }
-    }
-    match @local_host.native_local_submission_record_phase(original) {
-      PreparationRefused => stop("LocalSubmissionPreparationFailed")
-      AlreadyAdmitted(admission) => {
-        if business.recover_cancelled_submission_save(
-            settings, sqlite, reference, admission,
-          )
-          is Some(wire) {
-          return wire
-        }
-        return observe_original()
-      }
-      AwaitingAdmission => ()
+      Err(Refusal(issue)) => stop(local_host_issue(issue))
+      Err(Recovery(issue)) => raise issue
     }
     let run_file = settings.run_file.unwrap_or_else(() => {
       stop("LocalRunInstallationRequired")

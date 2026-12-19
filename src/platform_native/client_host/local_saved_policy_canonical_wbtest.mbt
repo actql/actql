@@ -666,30 +666,58 @@ test "Native preparation refusal settles only the exact original preparing revis
       let reference = prepare_native_client_submission_reference(
         epoch, "source-preparation-refused",
       ).unwrap()
-      let (intent, _, _, _, _) = submitted_run_test_input(
+      let (intent, preparation, _, _, _) = submitted_run_test_input(
         reference,
         "source-preparation-refused",
         scope~,
       ) catch {
         _ => abort("Refusal test preparation unavailable")
       }
-      let preparing = capture
-        .record_submitted_intent_in_original_read(
-          principal, connection, scope, reference, intent, 1001.0,
+      let input : NativeLocalPreparedSubmission = {
+        authority: SelectedSubjects(principal, connection, () => true),
+        scope,
+        reference,
+        preparation,
+        intent,
+      }
+      let recovery : NativeLocalCancelledSaveRecovery[Unit] = {
+        clock: () => abort("Unexpected Save recovery clock"),
+        bind_publisher: (_, _) => abort("Unexpected Save recovery Store"),
+        read_error: _ => (),
+        save_error: _ => (),
+      }
+      guard capture.begin_prepared_local_submission(
+          input,
+          () => 1001.0,
+          recovery,
         )
-        .unwrap()
+        is Ok(PrepareRun(preparing)) else {
+        abort("The original Submission did not enter preparation")
+      }
       let policy = capture
         .bind_adopted_sdk_run_policy_in_original_read()
         .unwrap()
       let problem = ("ClientProgramRejected", "operation_failed")
-      let refused = capture
-        .record_local_preparation_refusal_in_original_read(
-          policy,
-          preparing,
-          problem,
+      let refused_input : NativeLocalPreparedSubmission = {
+        ..input,
+        authority: AdoptedPolicy(policy, {
+          name: None,
+          restart: None,
+          initial_problem: Some({
+            namespace_id: "local",
+            attempt_id: "preparation-refusal-attempt",
+            problem,
+          }),
+        }),
+      }
+      guard capture.begin_prepared_local_submission(
+          refused_input,
           () => 1002.0,
+          recovery,
         )
-        .unwrap()
+        is Ok(RefusedPreparation(refused, true)) else {
+        abort("The refusal was not recorded on the original Submission")
+      }
       assert_true(
         native_local_submission_record_phase(refused) is PreparationRefused,
       )
@@ -702,6 +730,15 @@ test "Native preparation refusal settles only the exact original preparing revis
         )
         is Err(Journal(CustodyLost)),
       )
+      guard capture.begin_prepared_local_submission(
+          refused_input,
+          () => 1003.0,
+          recovery,
+        )
+        is Ok(RefusedPreparation(replayed, false)) else {
+        abort("The original preparation refusal was not observed on repeat")
+      }
+      assert_eq(replayed.revision, refused.revision)
       guard capture.lookup_submitted_intent_in_original_read(
           principal, connection, scope, reference, 1004.0,
         )

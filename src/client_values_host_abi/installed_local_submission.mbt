@@ -798,116 +798,69 @@ async fn InstalledLocalSubmission::run_pure(
   let reference = submitted.reference
   let https_write = policy.configured_https_write().map(pair => pair.1)
   try {
-    let original = if submitted.name is Some((name, _)) {
-      let result = journal.record_checked_named_local_submission(
-        policy,
-        name,
+    let outcome = journal.begin_prepared_local_submission(
+      {
+        authority: AdoptedPolicy(policy, {
+          name: submitted.name.map(pair => pair.0),
+          restart: submitted.restart.map(restart => {
+            (restart.previous, restart.acknowledgement)
+          }),
+          initial_problem: input_problem.map(problem => {
+            namespace_id: installation.namespace_id,
+            attempt_id: submitted.attempt,
+            problem,
+          }),
+        }),
         scope,
         reference,
         preparation,
-        input.intent(),
-        now,
-      )
-      match result {
-        Ok(NamedSubmission(true, original)) => original
-        other =>
-          return installed_local_named_existing_reply(
-            journal, policy, submitted, scope, other,
-          ).bind(reply => {
-            match reply {
-              Some(value) => Ok(value)
-              None => Err(PublicationUnavailable)
+        intent: input.intent(),
+      },
+      () => now,
+      {
+        clock: () => {
+          @values.epoch_milliseconds_timestamp(
+            @env.now().reinterpret_as_int64(),
+          ).unwrap_or("")
+        },
+        bind_publisher: (request, definition) => {
+          self.publication_store
+          .open(runtime, journal, installation, root_primitives)
+          .bind(store => {
+            guard self.publication_store.operation is Some(operation) else {
+              return Err(Configuration)
             }
+            host
+            .bind_original_run_publisher(
+              operation,
+              principal,
+              connection,
+              request,
+              definition,
+              policy.run_installation_name(),
+              store,
+              sdk_policy=Some(policy),
+            )
+            .map_err(issue => Publisher(issue))
           })
-      }
-    } else {
-      let recorded = journal.record_checked_local_submission(
-        principal,
-        connection,
-        scope,
-        reference,
-        preparation,
-        input.intent(),
-        () => now,
-        https_write~,
-        restart=submitted.restart.map(restart => {
-          (restart.previous, restart.acknowledgement)
-        }),
-        initial_problem=input_problem.map(problem => {
-          namespace_id: installation.namespace_id,
-          attempt_id: submitted.attempt,
-          problem,
-        }),
-      )
-      if recorded is Err(Journal(Journal(ChangedIntent))) {
-        return installed_local_submit_conflict(
-          submitted,
-          @host.client_submitted_intent_cid(input.intent()),
-          "intent",
-        )
-      }
-      require_installed_local_submission(
-        recorded.map_err(issue => {
-          match issue {
-            JournalCapacity(original) =>
-              InstalledLocalSubmissionIssue::JournalCapacity(original)
-            Journal(original) =>
-              InstalledLocalSubmissionIssue::Journal(original)
-            Authority => InstalledLocalSubmissionIssue::PublicationUnavailable
-          }
-        }),
-      )
-    }
-    match @installed_host.native_local_submission_record_phase(original) {
-      PreparationRefused => {
-        let kind = if original.recorded_initial_refusal() {
-          "recorded"
-        } else {
-          "already_satisfied"
+        },
+        read_error: issue => Journal(issue),
+        save_error: issue => Journal(issue),
+      },
+    )
+    let name_reply = selected => {
+      installed_local_named_existing_reply(
+        journal, policy, submitted, scope, selected,
+      ).bind(reply => {
+        match reply {
+          Some(value) => Ok(value)
+          None => Err(PublicationUnavailable)
         }
-        return installed_local_preparation_failed_reply(
-          original, submitted, kind,
-        )
-      }
-      AlreadyAdmitted(existing) => {
-        require_installed_local_submission(
-          journal.recover_cancelled_local_submission(
-            principal,
-            connection,
-            reference,
-            existing,
-            preparation,
-            () => {
-              @values.epoch_milliseconds_timestamp(
-                @env.now().reinterpret_as_int64(),
-              ).unwrap_or("")
-            },
-            (request, definition) => {
-              self.publication_store
-              .open(runtime, journal, installation, root_primitives)
-              .bind(store => {
-                guard self.publication_store.operation is Some(operation) else {
-                  return Err(Configuration)
-                }
-                host
-                .bind_original_run_publisher(
-                  operation,
-                  principal,
-                  connection,
-                  request,
-                  definition,
-                  policy.run_installation_name(),
-                  store,
-                  sdk_policy=Some(policy),
-                )
-                .map_err(issue => Publisher(issue))
-              })
-            },
-            issue => Journal(issue),
-            issue => Journal(issue),
-          ),
-        )
-        |> ignore
+      })
+    }
+    let original = match outcome {
+      Ok(PrepareRun(record)) => record
+      Ok(ExistingRun(existing, _)) =>
         return installed_local_ready_reply(
           existing,
           submitted,
@@ -916,23 +869,31 @@ async fn InstalledLocalSubmission::run_pure(
           scope,
           "already_satisfied",
         )
-      }
-      AwaitingAdmission =>
-        if input_problem is Some(problem) {
-          let refused = require_installed_local_submission(
-            journal
-            .record_local_preparation_refusal_in_original_read(
-              policy,
-              original,
-              problem,
-              () => now,
-            )
-            .map_err(issue => Journal(issue)),
-          )
-          return installed_local_preparation_failed_reply(
-            refused, submitted, "recorded",
-          )
-        }
+      Ok(RefusedPreparation(record, fresh)) =>
+        return installed_local_preparation_failed_reply(
+          record,
+          submitted,
+          if fresh {
+            "recorded"
+          } else {
+            "already_satisfied"
+          },
+        )
+      Ok(ExistingName(selected)) => return name_reply(Ok(selected))
+      Err(Recording(issue)) if submitted.name is Some(_) =>
+        return name_reply(Err(issue))
+      Err(Recording(Journal(Journal(ChangedIntent)))) =>
+        return installed_local_submit_conflict(
+          submitted,
+          @host.client_submitted_intent_cid(input.intent()),
+          "intent",
+        )
+      Err(Recording(Authority)) => return Err(PublicationUnavailable)
+      Err(Recording(JournalCapacity(issue))) =>
+        return Err(JournalCapacity(issue))
+      Err(Recording(Journal(issue)) | Refusal(issue)) =>
+        return Err(Journal(issue))
+      Err(Recovery(issue)) => return Err(issue)
     }
     guard @installed_host.prepare_native_local_values_submission_identity(
         prepared, scope, reference,

@@ -27,7 +27,159 @@ pub fn native_local_submission_record_phase(
 }
 
 ///|
-pub fn NativeLocalJournalCapture::record_checked_named_local_submission(
+pub(all) struct NativeLocalSubmissionOptions {
+  name : String?
+  restart : (NativeClientSubmissionReference, String)?
+  initial_problem : @host.ClientNodeSubmissionInitialProblem?
+}
+
+///|
+pub(all) enum NativeLocalSubmissionAuthority {
+  SelectedSubjects(String, String, () -> Bool)
+  AdoptedPolicy(NativeLocalRunPolicyBinding, NativeLocalSubmissionOptions)
+}
+
+///|
+pub(all) struct NativeLocalPreparedSubmission {
+  authority : NativeLocalSubmissionAuthority
+  scope : String
+  reference : NativeClientSubmissionReference
+  preparation : NativeClientSubmittedPreparation
+  intent : @host.ClientSubmittedIntent
+}
+
+///|
+pub(all) struct NativeLocalCancelledSaveRecovery[Failure] {
+  clock : () -> String
+  bind_publisher : (
+    @host.ClientRequestIdentity,
+    @publication.PublicationContract,
+  ) -> Result[NativeLocalPublisherBinding, Failure]
+  read_error : (NativeLocalAdoptionIssue) -> Failure
+  save_error : (NativeLocalAdoptionIssue) -> Failure
+}
+
+///|
+pub(all) enum NativeLocalPreparedSubmissionOutcome {
+  PrepareRun(NativeClientSubmittedIntentRecord)
+  ExistingRun(NativeClientSubmittedRunAdmission, NativeClientSavedRunState?)
+  RefusedPreparation(NativeClientSubmittedIntentRecord, Bool)
+  ExistingName(NativeClientNamedSubmissionLookup)
+}
+
+///|
+pub(all) enum NativeLocalPreparedSubmissionIssue[Failure] {
+  Recording(NativeLocalSubmissionRecordIssue)
+  Refusal(NativeLocalAdoptionIssue)
+  Recovery(Failure)
+}
+
+///|
+/// Record the admitted input once. Only a previously accepted Run can
+/// recover a cancelled Save, and only a preparing intent can become a Run.
+pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
+  self : Self,
+  input : NativeLocalPreparedSubmission,
+  clock : () -> Double,
+  recovery : NativeLocalCancelledSaveRecovery[Failure],
+) -> Result[
+  NativeLocalPreparedSubmissionOutcome,
+  NativeLocalPreparedSubmissionIssue[Failure],
+] {
+  let { authority, scope, reference, preparation, intent, } = input
+  let (principal, connection, recorded) = match authority {
+    SelectedSubjects(principal, connection, current) =>
+      (
+        principal,
+        connection,
+        self.record_checked_local_submission(
+          principal,
+          connection,
+          scope,
+          reference,
+          preparation,
+          intent,
+          clock,
+          selection_current=Some(current),
+        ),
+      )
+    AdoptedPolicy(policy, options) => {
+      let (principal, connection) = policy.subjects()
+      let recorded = match options.name {
+        Some(name) =>
+          match
+            self.record_checked_named_local_submission(
+              policy,
+              name,
+              scope,
+              reference,
+              preparation,
+              intent,
+              clock(),
+            ) {
+            Ok(NamedSubmission(true, original)) => Ok(original)
+            Ok(existing) => return Ok(ExistingName(existing))
+            Err(issue) => Err(issue)
+          }
+        None =>
+          self.record_checked_local_submission(
+            principal,
+            connection,
+            scope,
+            reference,
+            preparation,
+            intent,
+            clock,
+            https_write=policy.https_write,
+            restart=options.restart,
+            initial_problem=options.initial_problem,
+          )
+      }
+      (principal, connection, recorded)
+    }
+  }
+  let original = match recorded {
+    Ok(record) => record
+    Err(issue) => return Err(Recording(issue))
+  }
+  match native_local_submission_record_phase(original) {
+    PreparationRefused =>
+      Ok(RefusedPreparation(original, original.recorded_initial_refusal()))
+    AlreadyAdmitted(existing) =>
+      self
+      .recover_cancelled_local_submission(
+        principal,
+        connection,
+        reference,
+        existing,
+        preparation,
+        recovery.clock,
+        recovery.bind_publisher,
+        recovery.read_error,
+        recovery.save_error,
+      )
+      .map(saved => ExistingRun(existing, saved))
+      .map_err(issue => Recovery(issue))
+    AwaitingAdmission => {
+      if authority is AdoptedPolicy(policy, options) &&
+        options.initial_problem is Some(problem) {
+        return self
+          .record_local_preparation_refusal_in_original_read(
+            policy,
+            original,
+            problem.problem,
+            clock,
+          )
+          .map(refused => RefusedPreparation(refused, true))
+          .map_err(issue => Refusal(issue))
+      }
+      Ok(PrepareRun(original))
+    }
+  }
+}
+
+///|
+fn NativeLocalJournalCapture::record_checked_named_local_submission(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   name : String,
@@ -61,7 +213,7 @@ pub fn NativeLocalJournalCapture::record_checked_named_local_submission(
 ///|
 /// Check the encoded journal budget before recording the original intent.
 /// The CLI may still need its original physical selection around that Write.
-pub fn NativeLocalJournalCapture::record_checked_local_submission(
+fn NativeLocalJournalCapture::record_checked_local_submission(
   self : Self,
   principal : String,
   connection : String,

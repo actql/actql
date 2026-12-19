@@ -470,7 +470,7 @@ fn NativeLocalJournalCapture::select_cancelled_save_recovery_in_original_read(
 ///|
 /// Both installed entrypoints reconcile only a cancelled, previously admitted
 /// Save. The original Store may be opened after RunRead selects that Save.
-pub fn[Failure] NativeLocalJournalCapture::recover_cancelled_local_submission(
+fn[Failure] NativeLocalJournalCapture::recover_cancelled_local_submission(
   self : Self,
   principal : String,
   connection : String,
@@ -527,8 +527,7 @@ fn NativeLocalJournalCapture::retain_recovered_cancelled_save_in_original_read(
   guard identity.program_definition_cid ==
     @host.client_request_program_cid(publisher.request) &&
     identity.parameter_values_cid ==
-    @host.client_request_parameters_cid(publisher.request) &&
-    @host.prepared_client_composed_infer_count(prepared) == Some(0) else {
+    @host.client_request_parameters_cid(publisher.request) else {
     return Err(CustodyLost)
   }
   let graph = @strategy.graph_result_count(
