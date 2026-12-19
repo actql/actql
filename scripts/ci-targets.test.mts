@@ -1248,7 +1248,7 @@ test('the gate requires the selected differential pipeline run', () => {
   }
 });
 test('aggregate workflow expressions run on mixed failures and skip only wholly unselected families', () => {
-  for (const [name, groups] of [['client', ['client-packages', 'client-supported-versions', 'client-supported-sdk-versions', 'client-distribution', 'client-distribution-callers', 'client-distribution-packed', 'native-cli-installed', 'client-packed', 'client-packed-connectors', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce', 'client-model-packed', 'phase2-source-run']]] as const) {
+  for (const [name, groups] of [['client', ['client-packages', 'client-supported-versions', 'client-supported-sdk-versions', 'client-distribution', 'client-distribution-native', 'client-distribution-callers', 'client-distribution-packed', 'native-cli-installed', 'client-packed', 'client-packed-connectors', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce', 'client-model-packed', 'phase2-source-run']]] as const) {
     const select = (profile: string) => ({'select-targets': {result: 'success', outputs: {profile}}});
     const skipped = {...select('tooling'), ...Object.fromEntries(groups.map(group => [group, {result: 'skipped'}]))};
     assert.equal(scheduled(name, skipped), false);
@@ -1262,7 +1262,7 @@ test('aggregate workflow expressions run on mixed failures and skip only wholly 
 });
 
 test('every heavy primitive is selected as one complete job and lint/spec always retain their tests', () => {
-  const heavy = ['core', 'host', 'client-packages', 'client-readme-packed', 'client-direct-model', 'client-supported-versions', 'client-supported-sdk-versions', 'client-distribution', 'client-distribution-callers',
+  const heavy = ['core', 'host', 'client-packages', 'client-readme-packed', 'client-direct-model', 'client-supported-versions', 'client-supported-sdk-versions', 'client-distribution', 'client-distribution-native', 'client-distribution-callers',
     'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-connectors', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce',
     'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'proof-checks', 'pipeline-differential', 'native-macos', 'python-wheels',
     'native-separated-network', 'workers', 'connector-addition', 'duckdb-node'];
@@ -1621,7 +1621,7 @@ test('PR lifecycle uses current event Draft state; ready and later heads retain 
 });
 
 test('Unrelated Draft cannot start product, packed, proof or backend jobs; final gate still runs', () => {
-  const heavy = ['core', 'host', 'client-packages', 'client-readme-packed', 'client-direct-model', 'client-supported-versions', 'client-supported-sdk-versions', 'client-distribution', 'client-distribution-callers',
+  const heavy = ['core', 'host', 'client-packages', 'client-readme-packed', 'client-direct-model', 'client-supported-versions', 'client-supported-sdk-versions', 'client-distribution', 'client-distribution-native', 'client-distribution-callers',
     'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-connectors', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce',
     'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'proof-checks', 'pipeline-differential', 'proof-mutations',
     'native-macos', 'python-wheels', 'python-native-linux', 'native-separated-network',
@@ -1761,7 +1761,7 @@ test('REST demand controls have one prepared public package owner without narrow
   assert(produced.calls.some(call => call.argv[0] === 'scripts/ci-distribution-runtime.mjs' &&
     call.argv[1] === 'prepare'));
   assert.deepEqual(producer.needs, ['select-targets']);
-  for (const consumer of ['client-distribution', 'client-distribution-callers', 'client-distribution-mutations']) {
+  for (const consumer of ['client-distribution', 'client-distribution-native', 'client-distribution-callers', 'client-distribution-mutations']) {
     const job = jobs[consumer];
     assert(job.needs.includes('client-distribution-runtime'));
     const download = job.steps.findIndex(step => step.with?.['artifact-ids'] ===

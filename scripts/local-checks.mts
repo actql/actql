@@ -100,6 +100,11 @@ function commands(name: string, target: string, raw = false) {
         name: step.name!.replace('${{ matrix.mutation }}', row.mutation),
         run: step.run!.replace('${{ matrix.script }}', row.script)})) : [step]);
   }
+  if (name === 'client-distribution' && !raw && workflow.jobs['client-distribution-native']) {
+    const source = steps.find(step => step.name === 'Test source-backed distribution contracts')!;
+    steps = workflow.jobs['client-distribution-native'].steps!.flatMap(step =>
+      step.id === 'distribution-native-contracts' ? [source, step] : [step]);
+  }
   if (name === 'client-packed' && !raw && workflow.jobs['client-packed-connectors']) {
     // The full local command still includes connector cases and the original
     // unpartitioned portable campaign.
