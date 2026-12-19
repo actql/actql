@@ -11,7 +11,7 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
 ] raise ClientStop {
   guard self.resident_source is Some(original) &&
     self.original.business is Some(business) &&
-    business.request_body is Some(holder) &&
+    business.request_body is Some(_) &&
     @local_host.native_client_submitted_preparation(self.preparation)
     is Computation(prepared) else {
     stop("LocalBusinessOriginalUnavailable")
@@ -52,18 +52,7 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
     Err(WholePlan(issue)) =>
       local_command_file_preparation_failure(self.original, issue)
   }
-  @local_host.return_native_client_submitted_request_body(holder).unwrap_or_else(() => {
-      stop("LocalRequestBodyReturnPending")
-    },
-  )
-  |> ignore
-  business.request_body = None
-  Ok(
-    @local_values.begin_request_capture_managed_run(parent, request).unwrap_or_else(() => {
-        stop("LocalRequestRunUnavailable")
-      },
-    ),
-  )
+  Ok(business.admit_capture_request(parent, request))
 }
 
 ///|

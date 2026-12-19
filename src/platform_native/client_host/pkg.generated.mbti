@@ -85,6 +85,8 @@ pub fn admit_native_local_source_installation(String, String, funding? : (Int64,
 
 pub fn admit_native_local_source_original(String, Bytes, funding? : (Int64, Int64) -> Bool) -> NativeLocalSourceInstallation raise NativeLocalOperatorSettingsIssue
 
+pub fn[I] admit_original_local_capture_request(@client_local_host.ClientRequestPreparation[I], @run_publication_host.ClientRequestIdentity, NativeClientSubmittedRequestBody?, () -> Unit) -> Result[@client_local_host.ClientInstalledManagedRun, NativeLocalCaptureAdmissionIssue]
+
 pub fn[Input, Providers] admit_original_recovered_model_work(@client_local_host.ClientRequestPreparation[Input], Input, @run_publication_host.ClientRequestIdentity, @actql/actql/run_publication.PublicationContract, NativeSavedModelWorkPreparation[Providers], @client_local_host.ClientInstalledSequenceContracts, (Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit) -> Result[(@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientLocalRequirements), NativeRecoveredModelAdmissionIssue]
 
 pub fn[I] adopt_original_local_values_request(@client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientRequestIdentity) -> Result[@client_local_host.ClientInstalledManagedRun, NativeLocalValuesRequestIssue]
@@ -1482,6 +1484,11 @@ pub(all) struct NativeLocalCancelledSaveRecovery[Failure] {
   bind_publisher : (@run_publication_host.ClientRequestIdentity, @actql/actql/run_publication.PublicationContract) -> Result[NativeLocalPublisherBinding, Failure]
   read_error : (NativeLocalAdoptionIssue) -> Failure
   save_error : (NativeLocalAdoptionIssue) -> Failure
+}
+
+pub enum NativeLocalCaptureAdmissionIssue {
+  BodyReturn(@physical_resources.PreparationCapacityIssue)
+  Run(@client_local_host.ClientInstalledManagedRunIssue)
 }
 
 type NativeLocalCheckpointSelection

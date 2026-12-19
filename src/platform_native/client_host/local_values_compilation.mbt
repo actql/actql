@@ -109,3 +109,29 @@ pub fn[I] adopt_original_local_values_request(
     Run(issue)
   })
 }
+
+///|
+pub enum NativeLocalCaptureAdmissionIssue {
+  BodyReturn(@resources.PreparationCapacityIssue)
+  Run(@local.ClientInstalledManagedRunIssue)
+}
+
+///|
+/// Return the original capture Plan's body before transferring its Request.
+/// The owner can clear that borrow as soon as the return is confirmed.
+pub fn[I] admit_original_local_capture_request(
+  owner : @local.ClientRequestPreparation[I],
+  request : @host.ClientRequestIdentity,
+  body : NativeClientSubmittedRequestBody?,
+  returned : () -> Unit,
+) -> Result[@local.ClientInstalledManagedRun, NativeLocalCaptureAdmissionIssue] {
+  if body is Some(body) {
+    match return_native_client_submitted_request_body(body) {
+      Ok(_) => returned()
+      Err(issue) => return Err(BodyReturn(issue))
+    }
+  }
+  @local.begin_request_capture_managed_run(owner, request).map_err(issue => {
+    Run(issue)
+  })
+}

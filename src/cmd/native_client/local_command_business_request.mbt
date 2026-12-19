@@ -340,6 +340,25 @@ fn local_serialization_host_ceiling(
 }
 
 ///|
+fn LocalCommandBusinessOriginal::admit_capture_request(
+  self : Self,
+  parent : @local_values.ClientRequestPreparation[LocalCommandBusinessInput],
+  request : @run_host.ClientRequestIdentity,
+) -> @local_values.ClientInstalledManagedRun raise ClientStop {
+  match
+    @local_host.admit_original_local_capture_request(
+      parent,
+      request,
+      self.request_body,
+      () => self.request_body = None,
+    ) {
+    Ok(run) => run
+    Err(BodyReturn(_)) => stop("LocalRequestBodyReturnPending")
+    Err(Run(_)) => stop("LocalRequestRunUnavailable")
+  }
+}
+
+///|
 fn LocalCommandBusinessPreparation::adopt_request_run(
   self : LocalCommandBusinessPreparation,
   request : @run_host.ClientRequestIdentity,
@@ -389,18 +408,7 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
           Err(issue) =>
             local_command_file_preparation_failure(self.original, issue)
         }
-        if business.request_body is Some(holder) {
-          @local_host.return_native_client_submitted_request_body(holder).unwrap_or_else(() => {
-              stop("LocalRequestBodyReturnPending")
-            },
-          )
-          |> ignore
-          business.request_body = None
-        }
-        @local_values.begin_request_capture_managed_run(parent, request).unwrap_or_else(() => {
-            stop("LocalRequestRunUnavailable")
-          },
-        )
+        business.admit_capture_request(parent, request)
       }
       None if self.resident_source is Some(_) => {
         guard resident_root is Some(root) else {

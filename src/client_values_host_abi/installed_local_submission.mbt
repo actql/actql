@@ -695,21 +695,20 @@ fn InstalledLocalSubmission::adopt_run(
       self.entered = true
       let original = if prepare_capture is Some(prepare) {
         require_installed_local_submission(prepare(parent))
-        let body = match self.body {
-          Some(value) => value
-          None => raise InstalledLocalSubmissionStop(Configuration)
+        guard self.body is Some(_) else {
+          raise InstalledLocalSubmissionStop(Configuration)
         }
         require_installed_local_submission(
-          @installed_host.return_native_client_submitted_request_body(body).map_err(issue => {
-              RequestBody(issue)
-            },
-          ),
-        )
-        |> ignore
-        self.body = None
-        require_installed_local_submission(
-          @client.begin_request_capture_managed_run(parent, request).map_err(issue => {
-            Managed(issue)
+          @installed_host.admit_original_local_capture_request(
+            parent,
+            request,
+            self.body,
+            () => self.body = None,
+          ).map_err(issue => {
+            match issue {
+              BodyReturn(original) => RequestBody(original)
+              Run(original) => Managed(original)
+            }
           }),
         )
       } else {
@@ -751,7 +750,7 @@ fn InstalledLocalSubmission::adopt_run(
 }
 
 ///|
-async fn InstalledLocalSubmission::run_pure(
+async fn InstalledLocalSubmission::run_computation(
   self : Self,
   host : @installed_host.NativeLocalHostConnection,
   journal : @installed_host.NativeLocalJournalCapture,
@@ -1660,7 +1659,7 @@ async fn submit_installed_local(
       let (preparation, authoring, selected, input_problem) = require_installed_local_submission(
         prepared.bind(value => resumed.map(_ => value)),
       )
-      submission.run_pure(
+      submission.run_computation(
         host,
         journal,
         runtime,
