@@ -767,6 +767,10 @@ pub fn client_composed_keyed_request_retained_model_parent(ClientKeyedRequest, C
 
 pub fn client_configured_host_scope_cid(String, String, String?, String?) -> String
 
+pub fn client_control_history_issue_code(@run_publication.ControlHistoryReadIssue[ClientCombinedControlHistoryIssue]) -> String
+
+pub fn client_control_receipt_construction_bytes(Int32, Int32, Int32, Bool) -> Int64
+
 pub fn client_debug_graph_quotation_control_bytes() -> Int64
 
 pub fn client_delivery_attempt_lookup_wire(@run_publication.PublicationContract, @run_publication.PublicationContract?, @run_publication.PublicationContract?) -> String?

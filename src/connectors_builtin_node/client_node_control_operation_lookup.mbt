@@ -493,24 +493,7 @@ pub fn client_read_node_combined_control_history(
     max_wire_bytes,
     max_nodes,
     max_depth,
-  ).map_err(issue => {
-    match issue {
-      @publication.ControlHistoryReadDenied => "RunObservationAccessDenied"
-      @publication.InvalidControlHistoryLookup =>
-        "InvalidClientHostControlOperationLookup"
-      @publication.ControlHistoryReadLimit => "RunControlReadLimit"
-      @publication.CorruptControlHistoryReceipt => "ClientRunDebugEntryCorrupt"
-      @publication.ControlHistoryOriginalIssue(
-        @publication_host.ForeignControlHistoryRun,
-      ) => "RunObservationAccessDenied"
-      @publication.ControlHistoryOriginalIssue(
-        @publication_host.CombinedControlHistoryReceiptCorrupt,
-      ) => "ClientRunDebugEntryCorrupt"
-      @publication.ControlHistoryOriginalIssue(
-        @publication_host.CombinedControlHistoryReadUnavailable,
-      ) => "RunControlReadLimit"
-    }
-  })
+  ).map_err(@publication_host.client_control_history_issue_code)
 }
 
 ///|

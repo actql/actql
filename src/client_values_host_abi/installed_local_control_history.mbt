@@ -1,0 +1,56 @@
+///|
+#export_name("clientInstalledLocalLookupControlOperation")
+pub fn client_installed_local_lookup_control_operation(
+  lease : InstalledLocalSdkLease,
+  wire : String,
+) -> Result[String, String] {
+  lookup_installed_control_operation(LocalStatus(lease), wire)
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsLookupControlOperation")
+pub fn client_installed_configured_https_lookup_control_operation(
+  original : InstalledLocalRuntime,
+  principal : String,
+  current_account : () -> Bytes?,
+  wire : String,
+) -> Result[String, String] {
+  lookup_installed_control_operation(
+    ConfiguredHttpsStatus(original, principal, current_account),
+    wire,
+  )
+}
+
+///|
+fn lookup_installed_control_operation(
+  owner : InstalledPublicationStatusOwner,
+  wire : String,
+) -> Result[String, String] {
+  let invalid = "InvalidClientHostControlOperationLookup"
+  let request = @json.parse(wire) catch { _ => return Err(invalid) }
+  guard request is Object(fields) &&
+    fields.get("operationRef") is Some(operation) &&
+    installed_local_run_ref(request) is Some(run_ref) &&
+    installed_local_observation_limits(
+      request, @host.client_static_plan_limits_valid,
+    )
+    is Some(limits) else {
+    return Err(invalid)
+  }
+  owner
+  .with_saved_run(run_ref, (journal, authority, selected, _) => {
+    journal
+    .lookup_saved_control_operation_in_original_read(
+      authority, selected, operation, limits,
+    )
+    .map_err(issue => Adoption(issue))
+  })
+  .map_err(issue => {
+    match (owner, issue) {
+      (ConfiguredHttpsStatus(_, _, _), Adoption(Journal(ForeignRun))) =>
+        "ClientConnectionDenied"
+      _ => installed_local_inspect_failure(issue)
+    }
+  })
+  .bind(result => result)
+}

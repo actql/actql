@@ -1,10 +1,13 @@
 ///|
-fn installed_local_observation_limits(request : Json) -> (Int32, Int32, Int32)? {
+fn installed_local_observation_limits(
+  request : Json,
+  valid : (Double, Double, Double) -> Bool,
+) -> (Int32, Int32, Int32)? {
   guard request is Object(fields) &&
     fields.get("maxWireBytes") is Some(Number(bytes, ..)) &&
     fields.get("maxNodes") is Some(Number(nodes, ..)) &&
     fields.get("maxDepth") is Some(Number(depth, ..)) &&
-    @host.client_inspect_limits_valid(bytes, nodes, depth) else {
+    valid(bytes, nodes, depth) else {
     return None
   }
   Some((bytes.to_int(), nodes.to_int(), depth.to_int()))
@@ -60,7 +63,10 @@ fn inspect_installed_run(
     _ => return Err("InvalidRunInspectRequest")
   }
   guard installed_local_run_ref(parsed) is Some(run_ref) &&
-    installed_local_observation_limits(parsed) is Some(limits) else {
+    installed_local_observation_limits(
+      parsed, @host.client_inspect_limits_valid,
+    )
+    is Some(limits) else {
     return Err("InvalidRunInspectRequest")
   }
   owner

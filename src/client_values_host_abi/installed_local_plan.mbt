@@ -48,7 +48,10 @@ fn plan_installed_run(
     _ => return Err("InvalidRunPlanRequest")
   }
   guard installed_local_run_ref(parsed) is Some(run_ref) &&
-    installed_local_observation_limits(parsed) is Some(limits) else {
+    installed_local_observation_limits(
+      parsed, @host.client_inspect_limits_valid,
+    )
+    is Some(limits) else {
     return Err("InvalidRunPlanRequest")
   }
   owner

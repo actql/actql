@@ -69,6 +69,7 @@ export type ConfiguredHttpsAbi = Readonly<{
     delay: (milliseconds: number) => Promise<boolean>): Promise<Reply<string>>;
   clientInstalledConfiguredHttpsInspect: AccountRead;
   clientInstalledConfiguredHttpsRunPlan: AccountRead;
+  clientInstalledConfiguredHttpsLookupControlOperation: AccountRead;
   clientInstalledConfiguredHttpsDescribeResult(original: unknown, principal: string, account: Uint8Array,
     wire: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsDeliveryAttempt(original: unknown, principal: string, account: CurrentAccount,
@@ -277,6 +278,8 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       },
       inspectRun: (request, consume) => consume(readRun(abi.clientInstalledConfiguredHttpsInspect, request)),
       runPlan: request => readRun(abi.clientInstalledConfiguredHttpsRunPlan, request),
+      lookupControlOperation: (request, consume) =>
+        consume(readRun(abi.clientInstalledConfiguredHttpsLookupControlOperation, request)),
       describeResult({indexKey: ref, principalId, resultName, format, attemptId, maxWireBytes, maxNodes, maxDepth}) {
         return JSON.parse(reply(abi.clientInstalledConfiguredHttpsDescribeResult(original, principalId,
           accountBytes(principalId, 'ResultAccessDenied'),

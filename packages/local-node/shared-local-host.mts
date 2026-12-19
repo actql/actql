@@ -52,6 +52,7 @@ type HostPort = {
   clientInstalledLocalCancellation(lease: unknown, request: string, record: boolean): MoonResult<string, string>;
   clientInstalledLocalInspect(lease: unknown, request: string): MoonResult<string, string>;
   clientInstalledLocalRunPlan(lease: unknown, request: string): MoonResult<string, string>;
+  clientInstalledLocalLookupControlOperation(lease: unknown, request: string): MoonResult<string, string>;
   clientInstalledLocalCheckpoints(lease: unknown, after: string, limit: number,
     checkpointId: string, now: number): MoonResult<string>;
   clientInstalledLocalCheckpointReview(lease: unknown, checkpointCid: string,
@@ -234,11 +235,12 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           const reply = await host.clientInstalledLocalStatus(lease, JSON.stringify(request), Date.now);
           return JSON.parse(requireHostReply(reply, 'RunStateObservationUnavailable'));
         }
-        if (operation === 'inspect-run' || operation === 'run-plan') {
+        if (operation === 'inspect-run' || operation === 'run-plan' || operation === 'lookup-control-operation') {
           signal?.throwIfAborted();
           const wire = JSON.stringify(request);
           const reply = operation === 'inspect-run' ? host.clientInstalledLocalInspect(lease, wire) :
-            host.clientInstalledLocalRunPlan(lease, wire);
+            operation === 'run-plan' ? host.clientInstalledLocalRunPlan(lease, wire) :
+            host.clientInstalledLocalLookupControlOperation(lease, wire);
           if (reply.$tag === 0) throw new ClientError(reply._0);
           return JSON.parse(reply._0);
         }
