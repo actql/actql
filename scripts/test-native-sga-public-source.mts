@@ -59,20 +59,33 @@ DuckDBPreparedStatement.prototype.stream = function(this: NativeStatement, ...ar
 const {openInstalledRemoteHttpHost} = await import(pathToFileURL(
   requireInstalled.resolve('@actql/local-node/http-host')).href) as
   {openInstalledRemoteHttpHost: typeof OpenInstalledRemote};
-const {host, journalPath} = await openNativeGraphSourceHost({
+const {openHost, journalPath} = await openNativeGraphSourceHost({
   sourceOnly, installation, cases,
   observeDispatch(operation) {
     if (operation === 'physical_start_reserved') dispatches++;
   },
 }, async options => {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-  return {host: await openInstalledRemoteHttpHost(options),
+  return {openHost: () => openInstalledRemoteHttpHost(options),
     journalPath: join(options.directory, stateDirectory, journalDatabaseFile)};
 });
+let host: Awaited<ReturnType<typeof openHost>> | undefined = await openHost();
+let lostSubmit: {status: number; body: string | undefined} | undefined;
+let loseSubmitReply = false;
 const server = createServer({
   key: await readFile(join(installation, 'remote.key')),
   cert: await readFile(join(installation, 'remote.crt')),
-}, host.handler);
+}, (request, response) => {
+  assert(host);
+  if (loseSubmitReply && request.url === '/actql/client/0.1/submit-intent') {
+    loseSubmitReply = false;
+    response.end = function (body?: unknown) {
+      lostSubmit = {status: this.statusCode, body: typeof body === 'string' ? body : undefined};
+      return this.destroy();
+    };
+  }
+  return host.handler(request, response);
+});
 await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
 const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 let client: Client | undefined;
@@ -137,6 +150,46 @@ try {
   const profile = JSON.parse(await run('connect'));
   assert.equal(profile.mode, 'remote');
   client = await connect({mode: 'remote', endpoint, token: 'fixture-token', durability: 'durable'});
+  const retained = graphSourceSuccesses.find(item => item.name === 'data-retained-results');
+  assert(retained, 'The original two-Result Values control is required');
+  const retainedFile = 'lost-reply.native-source';
+  await writeFile(join(installation, retainedFile), retained.text);
+  const retainedRequest = `sga-native-lost-reply-${randomUUID()}`;
+  const beforeLoss = observe();
+  loseSubmitReply = true;
+  await assert.rejects(run('aql', '--program-file', retainedFile,
+    '--format', retained.format, '--request-id', retainedRequest), /SubmissionUnknown/u);
+  assert.equal(lostSubmit?.status, 200, 'Only the completed Host reply is lost');
+  assert(lostSubmit.body);
+  const recorded = JSON.parse(lostSubmit.body);
+  assert.equal(recorded.kind, 'recorded');
+  assert.equal(recorded.outcome.kind, 'ready');
+  assert.ok(recorded.outcome.admission.ref);
+  const afterLoss = observe();
+  assert.deepEqual(afterLoss, {...beforeLoss,
+    dispatches: beforeLoss.dispatches + 1, acceptedRuns: beforeLoss.acceptedRuns + 1});
+
+  // Reopen the same adopted Journal while retaining the original submission
+  // reference. Every lookup and result read runs in a new Native process.
+  server.closeAllConnections();
+  await host.close();
+  host = undefined;
+  host = await openHost();
+  const recovered = JSON.parse(await run('lookup-submission', '--request-id', retainedRequest));
+  assert.equal(recovered.kind, 'ready');
+  assert.deepEqual(recovered.admission.ref, recorded.outcome.admission.ref);
+  const recoveredFile = 'lost-reply.native-ref.json';
+  await writeFile(join(installation, recoveredFile), JSON.stringify(recovered.admission.ref));
+  assert.equal(JSON.parse(await run('wait', '--ref-file', recoveredFile)).status, 'succeeded');
+  for (const [resultName, result] of Object.entries(retained.results)) {
+    assert(result);
+    const payload = (await run('read', '--ref-file', recoveredFile, '--result-name', resultName,
+      '--attempt-id', `sga-native-recover-${randomUUID()}`)).trimEnd();
+    const rows = payload === '' ? [] : payload.split('\n').map(line => JSON.parse(line));
+    assert.deepEqual(rows, result.rows, resultName);
+  }
+  assert.deepEqual(observe(), afterLoss, 'Cold lookup/read must preserve the accepted Run without another start');
+  console.log('native lost submit response retains both Named Results across Host reopen');
   for (const {name, text, format, results} of cases) {
     const sourceFile = `${name}.native-source`;
     await writeFile(join(installation, sourceFile), text);
@@ -203,6 +256,6 @@ try {
   client?.close();
   server.closeAllConnections();
   await new Promise<Error | undefined>(resolve => server.close(resolve));
-  await host.close();
+  await host?.close();
   DuckDBPreparedStatement.prototype.stream = stream;
 }
