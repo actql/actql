@@ -51,7 +51,7 @@ import {createInstalledSourceInventoryLoader} from './installed-source-inventory
 
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 import {assertInstalledConnectorTable, bindInstalledAcquisitionSelector, installedConnectorForTable,
-  installedSourceEffectAcquisition, loadInstalledConnectorModule, providerBundleUrl, selectInstalledAcquisition,
+  installedSourceEffectAcquisition, installedSourceForRegistration, loadInstalledConnectorModule, providerBundleUrl, selectInstalledAcquisition,
   verifyInstalledConnectorRegistration} from './installed-connectors.mjs';
 
 import type {ConfigurationReader} from './source-alias-construction.mjs';
@@ -60,6 +60,7 @@ import type {AdoptedSourceDocuments} from './installed-source-material-accountin
 
 type PublishSourceOptions = Parameters<typeof import('../../packages/local-node/index.d.ts').publishSource>[0];
 type Installation = ReturnType<typeof installedConnectorForTable>;
+type AdoptedSourceSelection = AdoptedSourceDocuments & Readonly<{registration: string}>;
 type Constructor = ReturnType<typeof captureSourceAliasConstruction>;
 type AliasProfile = ReturnType<typeof splitSourceAliasProfile>;
 type QueryAliases = AliasProfile['queryAliases'];
@@ -99,11 +100,10 @@ export function installedSourcePublicationFacts(source: unknown) {
 // Select the installed connector of a Host profile and load its
 // installation module. An explicit table is complete, including built-ins;
 // an unknown version is refused before any installation I/O.
-async function selectInstallation(profile: unknown, connectorTable: unknown, moon: unknown) {
-  const entry = connectorTable === undefined
-    ? await selectInstalledAcquisition(builtinAcquisition, profile, moon)
+function selectInstallationEntry(profile: unknown, connectorTable: unknown, moon: unknown) {
+  return connectorTable === undefined
+    ? selectInstalledAcquisition(builtinAcquisition, profile, moon)
     : installedConnectorForTable(connectorTable, 'source', profile);
-  return {entry, module: await loadInstalledConnectorModule(entry)};
 }
 
 // The Site binds its credential grants to the exact standard runtime this
@@ -141,7 +141,8 @@ async function identityFromAliasProfile({profile, providerProfile, queryAliases}
   if (queryAliases.length === 0) delete profile.queryAliases;
   let parts: unknown;
   try {
-    const {entry, module} = await selectInstallation(profile, connectorTable, moon);
+    const entry = await selectInstallationEntry(profile, connectorTable, moon);
+    const module = await loadInstalledConnectorModule(entry);
     parts = await module.identityParts(profile, providerProfile, read, entry, {configurationReader});
   } catch (cause) {
     if (!optional || (cause as CleanupFault)?.cleanupHandle !== undefined || (cause as CleanupFault)?.cleanupPending === true) throw cause;
@@ -250,7 +251,8 @@ export async function publishInstalledSourceProfile(path: unknown, {root, princi
       const profile = await readProfile(path);
       // Retain the original before the connector receives its own profile.
       const profileWire = JSON.stringify(profile);
-      const {entry, module} = await selectInstallation(profile, connectorTable, moon);
+      const entry = await selectInstallationEntry(profile, connectorTable, moon);
+      const module = await loadInstalledConnectorModule(entry);
       const publish = module.publish, check = module.check;
       if (publish === undefined) {
         throw Object.assign(new TypeError('InstalledSourcePublicationUnsupported'),
@@ -279,9 +281,9 @@ export async function publishInstalledSourceProfile(path: unknown, {root, princi
 // Load the Host's installed source from `path`, or none. An unknown version
 // or an invalid profile is refused before any provider or Site I/O. Only the
 // selected connector's module and provider bundle are loaded.
-export function loadInstalledSource(selection: string | AdoptedSourceDocuments, options: LoadOptions): Promise<InventoryMember>;
-export function loadInstalledSource(selection: string | AdoptedSourceDocuments | undefined, options: LoadOptions): Promise<InventoryMember | undefined>;
-export async function loadInstalledSource(selection: string | AdoptedSourceDocuments | undefined, {root, principalId, moon,
+export function loadInstalledSource(selection: string | AdoptedSourceSelection, options: LoadOptions): Promise<InventoryMember>;
+export function loadInstalledSource(selection: string | AdoptedSourceSelection | undefined, options: LoadOptions): Promise<InventoryMember | undefined>;
+export async function loadInstalledSource(selection: string | AdoptedSourceSelection | undefined, {root, principalId, moon,
   runtimeUrl, readRuntimeIdentity, baseEnvironmentWire, resolveSecret, connectorTable, installationServices}: LoadOptions) {
   if (selection === undefined) return undefined;
   return withInstalledSourceLoading(installationServices, () => loadInstalledSourceMember(selection,
@@ -289,7 +291,7 @@ export async function loadInstalledSource(selection: string | AdoptedSourceDocum
     typeof selection === 'string' ? undefined : selection);
 }
 
-async function loadInstalledSourceMember(selection: string | AdoptedSourceDocuments, {root, principalId, moon,
+async function loadInstalledSourceMember(selection: string | AdoptedSourceSelection, {root, principalId, moon,
   runtimeUrl, readRuntimeIdentity, baseEnvironmentWire, resolveSecret, connectorTable, installationServices}: LoadOptions): Promise<InventoryMember> {
   // The original initial reservation precedes shared profile parsing and
   // identity metadata reads, not merely the selected provider's load call.
@@ -310,7 +312,10 @@ async function loadInstalledSourceMember(selection: string | AdoptedSourceDocume
     profileOriginal = Object.freeze({...construction.value, construction: construction as ProfileConstruction});
   }
   const {profile, providerProfile, queryAliases, construction} = profileOriginal;
-  const {entry, module} = await selectInstallation(profile, connectorTable, moon);
+  const entry = typeof selection === 'string'
+    ? await selectInstallationEntry(profile, connectorTable, moon)
+    : installedSourceForRegistration(installedConnectors, selection.registration);
+  const module = await loadInstalledConnectorModule(entry);
   const checked = (construction === undefined ? module.check(providerProfile, moon)
     : construction.construct(() => module.check(providerProfile, moon))) as SourceCheck;
   let identityParts: unknown, publicationRevision: string | undefined;

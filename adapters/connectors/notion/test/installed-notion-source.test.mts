@@ -62,7 +62,7 @@ test('adopted Notion Source uses the lent Site document for the existing credent
   const site=await readFile(f.profile.siteProfilePath);
   await rename(f.profile.siteProfilePath,f.profile.siteProfilePath+'.withheld');
   const source=await loadInstalledSource({profile:JSON.stringify(f.profile),
-    siteFile:basename(f.profile.siteProfilePath),site,current(){}},
+    siteFile:basename(f.profile.siteProfilePath),site,registration:'notion',current(){}},
   {...f.options,runtimeUrl:new URL(f.commonUrl),installationServices:f.initial.installationServices});
   const owner=source as unknown as Awaited<ReturnType<typeof loadInstalledNotionSource>>;
   try{
@@ -120,7 +120,7 @@ test('configured HTTPS initializes and returns its adopted Notion Site from the 
     const site=configuredHttpsSite(selected,{runtimeUrl:new URL(f.commonUrl),resolveSecret:f.options.resolveSecret});
     let cleanupHandoffs=0;
     try{
-      const initialized=site.load({input,capacity,root:f.root,prepare_publication,
+      const initialized=site.load({input,capacity,root:f.root,registration:'notion',prepare_publication,
         accept_cleanup(){cleanupHandoffs++;},
         base_environment_wire:f.options.baseEnvironmentWire},f.options.runtimeBundleCid);
       if(failBeforeConstruction) await assert.rejects(initialized,{code:'InstalledSourceInitializationRuntimeUnavailable'});
@@ -147,7 +147,7 @@ test('adopted Notion Source refuses a profile pointing at another Site document'
   const f=await installedNotionFixture(t);
   const site=await readFile(f.profile.siteProfilePath);
   await assert.rejects(loadInstalledSource({profile:JSON.stringify(f.profile),
-    siteFile:'another-site.json',site,current(){}},
+    siteFile:'another-site.json',site,registration:'notion',current(){}},
   {...f.options,runtimeUrl:new URL(f.commonUrl),installationServices:f.initial.installationServices}),
   {code:'ForeignAdoptedSourceSite'});
   assert.equal(f.state.requests.length,0);

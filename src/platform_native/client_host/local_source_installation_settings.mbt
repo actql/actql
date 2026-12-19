@@ -505,6 +505,7 @@ pub struct NativeLocalHttpsSiteSourceOriginal {
   body : Bytes
   profile_wire : String
   query_aliases_wire : String
+  registration : String?
   connector_id : String?
   site_file : String
 }
@@ -605,7 +606,7 @@ fn prepare_native_local_source_installation(
         site_file != "host.json" else {
         operator_settings_stop(invalid)
       }
-      let (query_aliases_wire, connector_id) = native_https_site_profile_selection(
+      let (query_aliases_wire, connector_id, registration) = native_https_site_profile_selection(
         profile_wire, funding,
       )
       return HttpsSite({
@@ -613,6 +614,7 @@ fn prepare_native_local_source_installation(
         body,
         profile_wire,
         query_aliases_wire,
+        registration,
         connector_id,
         site_file,
       })
@@ -653,7 +655,7 @@ fn prepare_native_local_source_installation(
 fn native_https_site_profile_selection(
   profile : String,
   funding : ((Int64, Int64) -> Bool)?,
-) -> (String, String?) raise NativeLocalOperatorSettingsIssue {
+) -> (String, String?, String?) raise NativeLocalOperatorSettingsIssue {
   let invalid = "InvalidLocalHttpsSiteSourceInstallation"
   let source = native_local_operator_settings_cursor(
     funding,
@@ -663,6 +665,10 @@ fn native_https_site_profile_selection(
   guard @decode.object_length(source) is Some(_) else {
     operator_settings_stop(invalid)
   }
+  let registration = @decode.lookup_original_field(source, "version").bind(cursor => {
+    guard @decode.text(cursor) is Ok(version) else { return None }
+    @builtin.installed_source_registration(version)
+  })
   let connector_id = match
     @decode.lookup_original_field(source, "connectorId") {
     Some(cursor) =>
@@ -677,7 +683,7 @@ fn native_https_site_profile_selection(
     None => None
   }
   guard @decode.lookup_original_field(source, "queryAliases") is Some(aliases) else {
-    return ("[]", connector_id)
+    return ("[]", connector_id, registration)
   }
   guard @decode.array_length(aliases) is Some(count) && count <= 1024 else {
     operator_settings_stop(invalid)
@@ -692,7 +698,7 @@ fn native_https_site_profile_selection(
   let aliases = @utf8.decode(bytes[span.start_byte:span.end_byte]) catch {
     _ => operator_settings_stop(invalid)
   }
-  (aliases, connector_id)
+  (aliases, connector_id, registration)
 }
 
 ///|

@@ -11,11 +11,12 @@ import type {InstalledKeyedRowOperations} from './installed-row-run.mjs';
 type Load = Parameters<typeof loadInstalledSource>[1];
 export type ConfiguredHttpsSiteRuntime = Load['moon'] &
   Parameters<typeof createInstalledHostServices>[0]['moon'];
-export type ConfiguredHttpsSitePorts = Pick<Load, 'resolveSecret' | 'runtimeUrl' | 'connectorTable'>;
+export type ConfiguredHttpsSitePorts = Pick<Load, 'resolveSecret' | 'runtimeUrl'>;
 export type ConfiguredHttpsSiteMaterial = Readonly<{
   input: Readonly<{profile: string; site_file: string; site: Uint8Array; principal: string}>;
   capacity: unknown;
   root: string;
+  registration: string;
   base_environment_wire: string;
   accept_cleanup(): void;
   prepare_publication(environment: unknown): unknown;
@@ -68,14 +69,14 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       })});
     },
     async load(original: ConfiguredHttpsSiteMaterial, runtimeIdentity: string) {
-      const {input, capacity, root, base_environment_wire: baseEnvironmentWire} = original;
+      const {input, capacity, root, registration, base_environment_wire: baseEnvironmentWire} = original;
       services = createInstalledHostServices({
         root, principalId: input.principal, moon: runtime, assertCurrent, accountCurrent: assertCurrent,
         sourceMaterial: {input, capacity},
       });
       original.accept_cleanup();
       source = await loadInstalledSource({
-        profile: input.profile, siteFile: input.site_file, site: input.site, current: assertCurrent,
+        profile: input.profile, siteFile: input.site_file, site: input.site, registration, current: assertCurrent,
       }, {...ports, root, principalId: input.principal, moon: runtime, baseEnvironmentWire,
         installationServices: services, readRuntimeIdentity: async () => runtimeIdentity});
       const loaded = source.environmentOriginal;

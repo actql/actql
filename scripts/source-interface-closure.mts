@@ -252,6 +252,9 @@ export async function sourceInterfaceClosure(root: string, {distributionRoots = 
           }
           if ((ownerCall(value, 'installedEffectTable') || ownerCall(value, 'installedConnectorTable')) &&
               (value as OwnerCallOrigin).arguments.length === 1) return entries((value as OwnerCallOrigin).arguments[0]);
+          if (ownerCall(value, 'installedSourceForRegistration') && (value as OwnerCallOrigin).arguments.length === 2) {
+            return entries((value as OwnerCallOrigin).arguments[0]);
+          }
           if (ownerCall(value, 'installedConnectorFor') && (value as OwnerCallOrigin).arguments.length >= 2 && (value as OwnerCallOrigin).arguments.length <= 3) {
             return entries((value as OwnerCallOrigin).arguments[0]);
           }

@@ -15,6 +15,7 @@ test "HTTPS Site configuration retains its provider wire and needs its selected 
   let source = admit_native_local_source_original("source.json", original)
   guard source is HttpsSite(site) else { fail("selected HTTPS Site original") }
   assert_eq(site.profile_wire, profile)
+  assert_eq(site.registration, Some("notion"))
   assert_eq(source.original_configuration(), ("source.json", original))
   assert_true(source.site_file_is_selected(["notion-site.json"]))
   assert_false(source.site_file_is_selected(["foreign-site.json"]))

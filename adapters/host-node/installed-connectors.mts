@@ -230,6 +230,13 @@ export function installedConnectorFor(table: ConnectorTable, profile: unknown,
   return entry;
 }
 
+// The common Host already selected this registration from the adopted profile.
+export function installedSourceForRegistration(entries: readonly DeclaredEntry[], registration: string) {
+  const entry = entries.find(entry => entry.registration === registration);
+  if (entry?.source === undefined) fail('InvalidInstalledSourceProfile');
+  return entry;
+}
+
 // The connector's compiled provider bundle, next to the standard runtime.
 export function providerBundleUrl(entry: Pick<DeclaredEntry, 'providerBundle'>, base: string | URL = import.meta.url) {
   if (entry.providerBundle === undefined) return undefined;

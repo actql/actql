@@ -1868,6 +1868,7 @@ pub struct NativeLocalHttpsSiteSourceOriginal {
   body : Bytes
   profile_wire : String
   query_aliases_wire : String
+  registration : String?
   connector_id : String?
   site_file : String
 }

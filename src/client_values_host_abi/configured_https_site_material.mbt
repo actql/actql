@@ -18,6 +18,7 @@ pub struct ConfiguredHttpsSiteMaterial {
     Unit,
   ]
   root : String
+  registration : String
   base_environment_wire : String
   accept_cleanup : () -> Unit
   prepare_publication : (@checked.CheckEnvironment) -> Result[
@@ -91,6 +92,9 @@ pub fn client_initialize_installed_site_material(
       guard context is Some(adopted) && adopted.https_site is Some(input) else {
         return Ok(false)
       }
+      guard input.installation.registration is Some(registration) else {
+        return Err("InvalidInstalledSourceProfile")
+      }
       guard runtime.installed_assets() is Ok((assets, _)) &&
         journal.configured_https_site_base_in_original_read(
           assets.environment,
@@ -123,6 +127,7 @@ pub fn client_initialize_installed_site_material(
           input: physical_input,
           capacity,
           root,
+          registration,
           base_environment_wire: base_environment,
           accept_cleanup: () => owner.accept_cleanup(),
           prepare_publication: loaded => {
