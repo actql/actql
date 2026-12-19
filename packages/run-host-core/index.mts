@@ -2596,21 +2596,11 @@ export function retainedInputPlanEnvelope(intent: RetainedInputIntent): string {
     owned.producer, owned.value), 'RunHostRetainedInputIntentRejected');
 }
 
-/** Current trusted scope is required even when restoring a saved Native plan. */
-export function admitRetainedInputPlan(intent: RetainedInputIntent, saved: Readonly<{cid: string; wire: string}>, current: RetainedInputPlanCurrent, limits: RetainedInputPlanLimits): RetainedInputPlan {
-  const owned = requireHandle(retainedInputIntents, intent);
-  if (!retainedWire(saved)) throw new TypeError('InvalidRunHostRetainedInputPlanWire');
+function retainedPlanPorts(current: RetainedInputPlanCurrent) {
   if ((!exactRetainedFields(current, retainedPlanCurrentKeys) &&
       !exactRetainedFields(current, [...retainedPlanCurrentKeys, 'destination'])) ||
       retainedPlanCurrentKeys.some(key => typeof current[key] !== 'function')) {
     throw new TypeError('InvalidRunHostRetainedPlanCurrent');
-  }
-  if (!exactRetainedFields(limits, retainedPlanLimitKeys) ||
-      (['maxChunks', 'maxManifestBytes'] as const).some(key =>
-        !Number.isSafeInteger(limits[key]) || limits[key] < 1 || limits[key] > 2147483647) ||
-      typeof limits.maxReferencedBytes !== 'bigint' || limits.maxReferencedBytes < 1n ||
-      limits.maxReferencedBytes > retainedInt64Maximum) {
-    throw new TypeError('InvalidRunHostRetainedPlanLimits');
   }
   // Capture ports, not their first successful answers. Every validation reads
   // current trusted state; changing an object's properties cannot swap ports.
@@ -2620,9 +2610,8 @@ export function admitRetainedInputPlan(intent: RetainedInputIntent, saved: Reado
     if (typeof value !== 'boolean') throw new TypeError(code);
     return value;
   };
-  const value = checked(owner.clientValuesHostAdmitRetainedInputPlan(
-    owned.producer, owned.value, saved.wire, saved.cid,
-    (key, generation, bundle) => booleanResult(
+  return [
+    (key: string, generation: string, bundle: string) => booleanResult(
       siteBindingCurrent(key, Number(generation), bundle), 'InvalidRunHostRetainedSiteCurrent'),
     () => {
       const value = authority();
@@ -2636,8 +2625,30 @@ export function admitRetainedInputPlan(intent: RetainedInputIntent, saved: Reado
       }
       return value;
     },
-    (dispatchCid, requestWire) => booleanResult(authorized(dispatchCid, requestWire),
+    (dispatchCid: string, requestWire: string) => booleanResult(authorized(dispatchCid, requestWire),
       'InvalidRunHostRetainedAuthorization'),
+    placement,
+  ] as const;
+}
+
+function validateRetainedPlanLimits(limits: RetainedInputPlanLimits): void {
+  if (!exactRetainedFields(limits, retainedPlanLimitKeys) ||
+      (['maxChunks', 'maxManifestBytes'] as const).some(key =>
+        !Number.isSafeInteger(limits[key]) || limits[key] < 1 || limits[key] > 2147483647) ||
+      typeof limits.maxReferencedBytes !== 'bigint' || limits.maxReferencedBytes < 1n ||
+      limits.maxReferencedBytes > retainedInt64Maximum) {
+    throw new TypeError('InvalidRunHostRetainedPlanLimits');
+  }
+}
+
+/** Current trusted scope is required even when restoring a saved Native plan. */
+export function admitRetainedInputPlan(intent: RetainedInputIntent, saved: Readonly<{cid: string; wire: string}>, current: RetainedInputPlanCurrent, limits: RetainedInputPlanLimits): RetainedInputPlan {
+  const owned = requireHandle(retainedInputIntents, intent);
+  if (!retainedWire(saved)) throw new TypeError('InvalidRunHostRetainedInputPlanWire');
+  const [siteCurrent, authority, nowUnixMs, authorized, placement] = retainedPlanPorts(current);
+  validateRetainedPlanLimits(limits);
+  const value = checked(owner.clientValuesHostAdmitRetainedInputPlan(
+    owned.producer, owned.value, saved.wire, saved.cid, siteCurrent, authority, nowUnixMs, authorized,
     limits.maxChunks, limits.maxManifestBytes, limits.maxReferencedBytes, placement),
   'RunHostRetainedInputPlanRejected');
   return handle(retainedInputPlans, value, 'retained-input-plan');
@@ -2706,23 +2717,30 @@ export function prepareRetainedInputCurrentQuery(plan: RetainedInputPlan, queryI
   return handle(retainedInputCurrentQueries, value, 'retained-input-current-query');
 }
 
-/** The accepted Dispatch and checked input come from one Coordinator Read. */
+/** Borrow the accepted Dispatch and its original delivery from one Coordinator Read. */
 export function prepareRetainedConsumerCurrentQuery(
-  original: Readonly<{input: RetainedTaskInput;
-    consumer: Readonly<{wire: string; cid: string}>; consumerRecordWire: string}>,
+  original: Readonly<{producer: RetainedInputProducer;
+    consumer: Readonly<{deliveryWire: string; cid: string}>; consumerRecordWire: string;
+    current: RetainedInputPlanCurrent; limits: RetainedInputPlanLimits; maxBindingBytes: number}>,
   peer: Readonly<{siteKey: string; siteGeneration: number}>,
   queryId: string,
 ): RetainedInputCurrentQuery {
-  if (!retainedWire(original.consumer) || typeof original.consumerRecordWire !== 'string' ||
-      typeof queryId !== 'string' ||
+  if (typeof original.consumer.cid !== 'string' || typeof original.consumer.deliveryWire !== 'string' ||
+      typeof original.consumerRecordWire !== 'string' || typeof queryId !== 'string' ||
+      !Number.isSafeInteger(original.maxBindingBytes) ||
+      original.maxBindingBytes < 1 || original.maxBindingBytes > 2147483647 ||
       typeof peer.siteKey !== 'string' || !Number.isSafeInteger(peer.siteGeneration) ||
       peer.siteGeneration < 0 || peer.siteGeneration > 2147483647) {
     throw new TypeError('InvalidRunHostRetainedConsumerCurrentQuery');
   }
+  const [siteCurrent, authority, nowUnixMs, authorized, placement] = retainedPlanPorts(original.current);
+  const {limits} = original;
+  validateRetainedPlanLimits(limits);
   const value = checked(owner.clientValuesHostPrepareRetainedConsumerCurrentQuery(
-    requireHandle(retainedTaskInputs, original.input),
-    original.consumer.wire, original.consumer.cid, original.consumerRecordWire,
-    peer.siteKey, peer.siteGeneration, queryId),
+    requireHandle(retainedInputProducers, original.producer),
+    original.consumer.deliveryWire, original.consumer.cid, original.consumerRecordWire,
+    peer.siteKey, peer.siteGeneration, queryId, siteCurrent, authority, nowUnixMs, authorized, placement,
+    original.maxBindingBytes, limits.maxChunks, limits.maxManifestBytes, limits.maxReferencedBytes),
   'RunHostRetainedConsumerCurrentRejected');
   return handle(retainedInputCurrentQueries, value, 'retained-input-current-query');
 }

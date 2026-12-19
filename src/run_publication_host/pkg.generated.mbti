@@ -209,7 +209,7 @@ pub fn admit_client_restored_infer_occurrence_egress(ClientInferOccurrence, @che
 
 pub fn admit_client_result_delivery_receipts(String) -> Result[ClientResultDeliveryReceipts, ClientResultDeliveryReceiptIssue]
 
-pub fn admit_client_retained_consumer_current(ClientRetainedTaskHandoff, @remote_site_protocol.DispatchRequest, String, String, Int32) -> Result[ClientRetainedConsumerPlan, ClientRetainedTaskInputIssue]
+pub fn admit_client_retained_consumer_current(ClientRetainedInputProducer, @remote_site_protocol.RemotePollDispatch, String, String, Int32, ClientRetainedInputCurrent, Int32, Int32, Int32, Int64) -> Result[ClientRetainedConsumerPlan, ClientRetainedTaskInputIssue]
 
 pub fn admit_client_retained_consumer_current_reply(ClientRetainedTaskRoute, String, String, String, Int32, Int32, Int64) -> Result[ClientRetainedConsumerCurrent, ClientRetainedTaskInputIssue]
 

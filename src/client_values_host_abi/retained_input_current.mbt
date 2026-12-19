@@ -37,25 +37,40 @@ pub fn client_values_host_prepare_retained_input_current_query(
 /// contributes only its authenticated Site identity and fresh challenge.
 #export_name("clientValuesHostPrepareRetainedConsumerCurrentQuery")
 pub fn client_values_host_prepare_retained_consumer_current_query(
-  handoff : @host.ClientRetainedTaskHandoff,
-  consumer_wire : String,
+  producer : @host.ClientRetainedInputProducer,
+  delivery_wire : String,
   consumer_cid : String,
   consumer_record_wire : String,
   peer_site : String,
   peer_generation : Int32,
   query_id : String,
+  site_current : (String, String, String) -> Bool,
+  authority : () -> String,
+  now_unix_ms : () -> Int64,
+  authorized : (String, String) -> Bool,
+  destination : ClientValuesHostRetainedDestination,
+  max_binding_bytes : Int32,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
+  max_referenced_bytes : Int64,
 ) -> Result[
   ClientValuesHostRetainedInputQuery,
   @host.ClientRetainedTaskInputIssue,
 ] {
-  let consumer = match
-    @remote.admit_dispatch_request_json(consumer_wire, consumer_cid) {
-    Ok(value) => value
-    Err(_) => return Err(@host.InvalidBinding)
+  guard @remote.admit_remote_poll_dispatch_json(delivery_wire) is Ok(delivery) &&
+    @remote.dispatch_request_identity(
+      @remote.remote_poll_dispatch_request(delivery),
+    ) ==
+    consumer_cid else {
+    return Err(@host.InvalidBinding)
   }
+  let current = retained_plan_current_ports(
+    site_current, authority, now_unix_ms, authorized, destination,
+  )
   let original = match
     @host.admit_client_retained_consumer_current(
-      handoff, consumer, consumer_record_wire, peer_site, peer_generation,
+      producer, delivery, consumer_record_wire, peer_site, peer_generation, current,
+      max_binding_bytes, max_chunks, max_manifest_bytes, max_referenced_bytes,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

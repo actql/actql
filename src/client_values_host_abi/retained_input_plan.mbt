@@ -112,23 +112,8 @@ pub fn client_values_host_admit_retained_input_plan(
     Ok(value) => value
     Err(_) => return Err(@host.ForeignTransfer)
   }
-  let current = @host.install_client_retained_input_owner_current(
-    site_current,
-    authority,
-    now_unix_ms,
-    (producer, request) => {
-      match @transfer.request_json(request) {
-        Ok(wire) =>
-          authorized(
-            @remote.dispatch_request_identity(
-              @host.client_retained_input_producer_dispatch(producer),
-            ),
-            wire,
-          )
-        Err(_) => false
-      }
-    },
-    destination=destination.placement(),
+  let current = retained_plan_current_ports(
+    site_current, authority, now_unix_ms, authorized, destination,
   )
   @host.validate_client_retained_input_plan(producer, intent, plan, current).map(_ => {
       producer,
@@ -276,4 +261,32 @@ pub fn client_values_host_retained_input_result_facts__js(
       Ok(FixedArray::from_array(js_boundary_success_0[:]))
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
+}
+
+///|
+fn retained_plan_current_ports(
+  site_current : (String, String, String) -> Bool,
+  authority : () -> String,
+  now_unix_ms : () -> Int64,
+  authorized : (String, String) -> Bool,
+  destination : ClientValuesHostRetainedDestination,
+) -> @host.ClientRetainedInputCurrent {
+  @host.install_client_retained_input_owner_current(
+    site_current,
+    authority,
+    now_unix_ms,
+    (producer, request) => {
+      match @transfer.request_json(request) {
+        Ok(wire) =>
+          authorized(
+            @remote.dispatch_request_identity(
+              @host.client_retained_input_producer_dispatch(producer),
+            ),
+            wire,
+          )
+        Err(_) => false
+      }
+    },
+    destination=destination.placement(),
+  )
 }

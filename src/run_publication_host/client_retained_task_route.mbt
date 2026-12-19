@@ -378,3 +378,80 @@ pub fn prepare_client_placed_retained_input_producer(
     },
   }
 }
+
+///|
+pub struct ClientRetainedConsumerPlan {
+  producer : ClientRetainedInputProducer
+  current : ClientRetainedInputCurrent
+  intent : @remote.RemoteRetainedInputIntent
+  plan : @remote.RemoteRetainedInputPlan
+  receipt_cid : String
+}
+
+///|
+/// Lend the producer's current observation only to the exact accepted cross-Site
+/// consumer. The Coordinator supplies the accepted record and checked binding
+/// in the same live Read. The original delivery contains its checked binding.
+pub fn admit_client_retained_consumer_current(
+  producer : ClientRetainedInputProducer,
+  delivery : @remote.RemotePollDispatch,
+  consumer_record_wire : String,
+  peer_site : String,
+  peer_generation : Int32,
+  current : ClientRetainedInputCurrent,
+  max_binding_bytes : Int32,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
+  max_referenced_bytes : Int64,
+) -> Result[ClientRetainedConsumerPlan, ClientRetainedTaskInputIssue] {
+  let edge = client_retained_input_producer_edge(producer)
+  let consumer = @remote.remote_poll_dispatch_request(delivery)
+  let scope = @remote.dispatch_request_execution_scope(consumer)
+  guard current.destination is Some(destination) &&
+    destination.site_key == peer_site &&
+    destination.site_generation == peer_generation &&
+    (scope[0], scope[1], scope[2]) ==
+    (
+      destination.site_key,
+      destination.site_generation.to_string(),
+      destination.runtime_bundle_cid,
+    ) else {
+    return Err(InvalidBinding)
+  }
+  let authority = @remote.dispatch_request_journal_key(consumer)[0]
+  guard read_client_retained_coordinator_snapshot(() => {
+      Some((authority, consumer_record_wire))
+    })
+    is Some((_, record)) &&
+    @remote.coordinator_dispatch_intent_matches_request(record, consumer) &&
+    @remote.coordinator_execution_observation(
+      record,
+      authority,
+      edge.run_definition_cid,
+      edge.consumer.node_id,
+    )
+    is Ok(observed) &&
+    observed.cleanup == Some(@remote.CleanupActive) &&
+    observed.execution
+    is Some(@remote.Accepted | @remote.Provisioning | @remote.Running) else {
+    return Err(AuthorizationUnavailable)
+  }
+  let route = match
+    admit_client_retained_task_route(
+      @remote.remote_poll_dispatch_input_binding(delivery),
+      edge,
+      consumer,
+      max_binding_bytes,
+      max_chunks,
+      max_manifest_bytes,
+      max_referenced_bytes,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let receipt_cid = @transfer.destination_receipt_cid(route.receipt)
+  prepare_client_placed_retained_route_plan(route).map(pair => {
+    let (intent, plan) = pair
+    { producer, current, intent, plan, receipt_cid, }
+  })
+}

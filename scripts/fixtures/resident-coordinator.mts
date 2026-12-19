@@ -69,6 +69,7 @@ export function residentCoordinator(core: typeof Coordinator, directory: string,
       saveDispatch(cid, {wire, delivery});
     },
     delivery: (cid: string) => readDispatch(cid).delivery,
+    readAcceptedDelivery: readDispatch,
     acceptOutput(cid: string, poll: string, plan: string, expectedResultDefinitionCid: string): Output {
       const current = dispatch(cid);
       const original = core.admitCheckedOutputPlan(current.durable, poll, plan, expectedResultDefinitionCid, limits);

@@ -44,7 +44,6 @@ type PlanAnswer = Readonly<{
 type RetainedConsumerCurrent = Parameters<
   typeof import('../../packages/run-host-core/index.mjs').prepareRetainedConsumerCurrentQuery>[0] & {
     dispatch: DispatchOperation['dispatch'];
-    limits: RetainedLimits;
   };
 type GatewayOptions = Required<Pick<TlsOptions, 'key' | 'cert' | 'ca'>> & {
   host?: string;

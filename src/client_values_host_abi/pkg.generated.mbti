@@ -599,7 +599,7 @@ pub fn client_values_host_prepare_result_delivery_success(@actql/actql/run_publi
 
 pub fn client_values_host_prepare_result_material_holds_step(@actql/actql/run_publication.ResultMaterialHolds, String, String) -> @actql/actql/run_publication.ResultMaterialHolds raise ClientValuesHostDeliveryIssue
 
-pub fn client_values_host_prepare_retained_consumer_current_query(@run_publication_host.ClientRetainedTaskHandoff, String, String, String, String, Int32, String) -> Result[ClientValuesHostRetainedInputQuery, @run_publication_host.ClientRetainedTaskInputIssue]
+pub fn client_values_host_prepare_retained_consumer_current_query(@run_publication_host.ClientRetainedInputProducer, String, String, String, String, Int32, String, (String, String, String) -> Bool, () -> String, () -> Int64, (String, String) -> Bool, ClientValuesHostRetainedDestination, Int32, Int32, Int32, Int64) -> Result[ClientValuesHostRetainedInputQuery, @run_publication_host.ClientRetainedTaskInputIssue]
 
 pub fn client_values_host_prepare_retained_input_current_query(ClientValuesHostRetainedInputPlan, String) -> Result[ClientValuesHostRetainedInputQuery, @run_publication_host.ClientRetainedTaskInputIssue]
 

@@ -1590,16 +1590,19 @@ try {
       let consumerEnvelope = coordinator.pollDispatchMaterialsJson(
         coordinator.admitDispatchJson(issued.wire, issued.cid), consumerBinding, 1048576, materials);
       if (placement !== undefined) {
-        const acceptedConsumer = issued;
-        const acceptedInput = input;
-        let currentAvailable = false;
+        ensureOutputReceiver(consumerDispatch, consumerEnvelope);
+        let currentCoordinator: ReturnType<typeof residentCoordinator> | undefined;
         placedCurrent = ({consumerCid, binding}) => {
-          if (!currentAvailable || consumerCid !== acceptedConsumer.cid || binding.siteKey !== placement.siteKey ||
-              binding.siteGeneration !== placement.siteGeneration) return undefined;
-          return {consumer: acceptedConsumer, consumerRecordWire: coordinatorFixture.dispatchWire(consumerCid),
-            input: acceptedInput, dispatch: producerDispatch,
-            limits: {maxChunks: limits.maxChunks, maxManifestBytes: limits.maxManifestBytes,
-              maxReferencedBytes: limits.maxReferencedBytes}};
+          if (currentCoordinator === undefined || consumerCid !== issued.cid ||
+              binding.siteKey !== placement.siteKey || binding.siteGeneration !== placement.siteGeneration) {
+            return undefined;
+          }
+          const {wire: consumerRecordWire, delivery: deliveryWire} = currentCoordinator.readAcceptedDelivery(consumerCid);
+          if (deliveryWire === undefined) return undefined;
+          return {consumer: {cid: consumerCid, deliveryWire}, consumerRecordWire, dispatch: producerDispatch,
+            producer: runHost.prepareRetainedInputProducer(edge, producerCurrent), current,
+            maxBindingBytes: limits.maxBindingBytes, limits: {maxChunks: limits.maxChunks,
+              maxManifestBytes: limits.maxManifestBytes, maxReferencedBytes: limits.maxReferencedBytes}};
         };
         assert.ok(placed);
         currentSite = placed;
@@ -1610,7 +1613,7 @@ try {
           'placed consumer waits for the original current reply');
         assert.equal(inspectProgress().executionComplete, false);
         assert.equal((await entries()).length, 1, 'missing current reply cannot enter the receiver executor');
-        currentAvailable = true;
+        currentCoordinator = residentCoordinator(coordinator, coordinatorRoot, coordinatorAuthority);
         const terminal = await settledQuery(consumerDispatch, 'placed consumer');
         assert.equal(inspectProgress().executionComplete, !retainedPlacedBranchMode);
         assert.equal(inspectProgress().publicationReady, !retainedPlacedBranchMode);
