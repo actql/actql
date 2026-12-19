@@ -63,18 +63,25 @@ test "Node Whole Source Plan uses finite runtime admission for set output expres
   let input = whole_source_runtime_plan_input(
     "whole-input", source, 10000000L, 239908928L,
   )
-  let installed = client_program_prepare_installed_capture_plan(
-    prepared,
-    request,
-    [input],
-    contracts,
-    assets.values,
-    Some(assets.fragment),
-    None,
-    false,
-    None,
-    None,
-  ).unwrap()
+  let (sources, transport, scratch) = client_node_capture_inventory([input]).unwrap()
+  let prepare = query_time => {
+    @client_local_host.prepare_installed_capture_plan_for_sources(
+      prepared,
+      request,
+      sources,
+      transport,
+      scratch,
+      contracts,
+      assets.values,
+      Some(assets.fragment),
+      None,
+      retained_output=false,
+      provider_factory=installed_client_family_providers,
+      query_time~,
+      runtime_admission=true,
+    )
+  }
+  let installed = prepare(None).unwrap()
   let single = @client_local_host.prepare_installed_managed_whole_source_plan(
     prepared,
     request,
@@ -96,39 +103,12 @@ test "Node Whole Source Plan uses finite runtime admission for set output expres
   let unbound = @publication_host.prepare_client_query_time(
     prepared, request, "2026-10-30T00:00:00.000Z",
   ).unwrap()
-  assert_true(
-    client_program_prepare_installed_capture_plan(
-      prepared,
-      request,
-      [input],
-      contracts,
-      assets.values,
-      Some(assets.fragment),
-      None,
-      false,
-      Some(unbound),
-      None,
-    )
-    is Err(@client_local_host.ForeignOriginal),
-  )
+  assert_true(prepare(Some(unbound)) is Err(@client_local_host.ForeignOriginal))
   let mixed = whole_source_runtime_plan_input(
     "query", source, 10000000L, 239908928L,
   )
   assert_true(
-    @node_journal.attempt(() => {
-      client_program_prepare_installed_capture_plan(
-        prepared,
-        request,
-        [input, mixed],
-        contracts,
-        assets.values,
-        Some(assets.fragment),
-        None,
-        false,
-        None,
-        None,
-      )
-    })
+    @node_journal.attempt(() => client_node_capture_inventory([input, mixed]))
     is Err(_),
   )
 }

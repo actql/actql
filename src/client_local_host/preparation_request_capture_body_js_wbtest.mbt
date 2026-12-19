@@ -585,13 +585,29 @@ test "Source Compute Plan retains its checked leaf demand through original Reque
 test "captured Request retains the same accounted compilation for publication without recompiling" {
   let (parent, input, prepared) = request_capture_fixture()
   let holder = borrow_request_program_plan_input(parent, input).unwrap()
-  let (plan, request) = request_capture_plan_fixture(prepared)
-  assert_true(plan.compilation is None)
-  prepare_request_installed_capture_module(
+  let (inventory, request) = request_capture_plan_fixture(prepared)
+  let reads = Ref(0)
+  let selected = Ref(false)
+  prepare_request_installed_capture_inventory(
     parent,
     input,
-    plan.installed_contracts,
-    _ => Ok(plan),
+    prepared,
+    request,
+    inventory.installed_contracts,
+    inventory.values_body,
+    inventory.fragment_body,
+    inventory.ordered_body,
+    () => {
+      selected.val = parent.phase == Selecting
+      reads.val += 1
+      Ok(
+        (
+          CaptureQueries(inventory.captures),
+          inventory.transport_bytes,
+          inventory.transport_execution_bytes,
+        ),
+      )
+    },
     manifests=request_program_module_manifests(),
     retained_output=true,
     provider_factory=_ => [],
@@ -599,6 +615,8 @@ test "captured Request retains the same accounted compilation for publication wi
       @publication_host.client_standard_pure_compilation_limits(),
     ),
   )
+  let plan = parent.program_captured.unwrap()
+  assert_true(physical_equal(plan.captures[0], inventory.captures[0]))
   let compilation = plan.compilation.unwrap()
   let spent = parent.program_artifact_work_spent
   assert_eq(spent, parent.program_artifact_plan_encoding_nodes.val)
@@ -613,6 +631,8 @@ test "captured Request retains the same accounted compilation for publication wi
       ),
     )
   }
+  assert_eq(reads.val, 1)
+  assert_true(selected.val)
   assert_eq(parent.program_artifact_work_spent, spent)
   assert_true(retire_installed_managed_run(run) is Err(CleanupPending))
   assert_true(installed_managed_run_compilation_original(run, prepared) is None)

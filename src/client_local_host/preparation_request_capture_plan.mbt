@@ -6,6 +6,72 @@ pub suberror ClientRequestCapturePlanIssue {
 }
 
 ///|
+pub type ClientInstalledCaptureInventory = (
+  ClientInstalledCapturePlanSources,
+  Array[Int64],
+  Array[Int64],
+)
+
+///|
+/// Retain a provider's selected typed Source capacities under the original
+/// Request, in the same reservation that owns the Query-time invocation.
+pub fn[I] prepare_request_installed_capture_inventory(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  contracts : ClientInstalledSequenceContracts,
+  values : String,
+  fragment : String?,
+  ordered : String?,
+  read_inventory : () -> Result[
+    ClientInstalledCaptureInventory,
+    ClientInstalledManagedRunIssue,
+  ],
+  manifests~ : @publication_host.ClientCompilationManifests,
+  retained_output~ : Bool,
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
+    @local.ManagedProvider,
+  ],
+  module_limits~ : @publication_host.ClientPureCompilationLimits? = None,
+  construct_invocation~ : ((@publication_host.ClientRunCompilation) -> ClientInstalledCapturePlanInvocation?)? = None,
+  current~ : () -> Unit = () => (),
+) -> Unit raise ClientRequestCapturePlanIssue {
+  prepare_request_installed_capture_module(
+    owner,
+    input,
+    contracts,
+    invocation => {
+      read_inventory().bind(inventory => {
+        let (sources, transport, scratch) = inventory
+        prepare_installed_capture_plan_for_sources(
+          prepared,
+          request,
+          sources,
+          transport,
+          scratch,
+          contracts,
+          values,
+          fragment,
+          ordered,
+          retained_output~,
+          provider_factory~,
+          query_time=invocation.map(parts => parts.0),
+          invocation~,
+          runtime_admission=true,
+        )
+      })
+    },
+    manifests~,
+    retained_output~,
+    provider_factory~,
+    module_limits~,
+    construct_invocation~,
+    current~,
+  )
+}
+
+///|
 /// Prepare the captured module on its original Request. A timed invocation
 /// and the physical Source inventory are constructed only after their existing
 /// reservation. Partial preparation stays on this parent for cleanup.

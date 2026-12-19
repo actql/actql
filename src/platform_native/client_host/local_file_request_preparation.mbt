@@ -197,26 +197,16 @@ fn[I] prepare_native_installed_capture_module(
   assets : @host.ClientLocalProductAssets,
   whole : Bool,
 ) -> Unit raise LocalFilePreparationStop {
-  @local.prepare_request_installed_capture_module(
+  @local.prepare_request_installed_capture_inventory(
     parent,
     input,
+    prepared,
+    request,
     contracts,
-    _ => {
-      @local.prepare_installed_capture_plan_for_sources(
-        prepared,
-        request,
-        sources,
-        transport,
-        scratch,
-        contracts,
-        assets.values,
-        Some(assets.fragment),
-        assets.ordered,
-        retained_output=false,
-        provider_factory=native_local_request_provider_factory(),
-        runtime_admission=true,
-      )
-    },
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+    () => Ok((sources, transport, scratch)),
     manifests=native_local_request_compilation_manifests(),
     retained_output=false,
     provider_factory=native_local_request_provider_factory(),
