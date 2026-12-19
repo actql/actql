@@ -67,6 +67,10 @@ declare module '*/adapters/host-node/embedded-local.mjs' {
   export const openInstalledRemoteHttpHost: typeof import('../../adapters/host-node/embedded-local.mjs').openInstalledRemoteHttpHost;
 }
 
+declare module '*/adapters/host-node/configured-https-host.mjs' {
+  export const bindConfiguredHttpsHost: typeof import('../../adapters/host-node/configured-https-host.mjs').bindConfiguredHttpsHost;
+}
+
 // Repository tests use the compiler's qualified output path before staging.
 declare module '*_build/js/release/build/actql/actql/connectors_builtin_node/connectors_builtin_node.js' {
   export * from '*_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
