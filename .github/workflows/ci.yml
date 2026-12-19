@@ -2438,6 +2438,7 @@ jobs:
         if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
         id: packed-graph
         env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/test-packed-graph.mjs
       - name: Retain packed Graph child failure diagnostics
