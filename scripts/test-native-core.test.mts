@@ -1159,6 +1159,11 @@ process.exitCode=process.env.ACTQL_FIXTURE_SOURCE_FAILED==='1'?9:0;
         : 'Original compiler-input fixture\n';
       writeFileSync(join(checkout, 'src/cmd/native_client', name), source);
     }
+    if (effectCapture) {
+      const path = 'src/platform_native/client_host/local_effect_file_capacity_wbtest.mbt';
+      mkdirSync(dirname(join(checkout, path)), {recursive: true});
+      copyFileSync(new URL('../' + path, import.meta.url), join(checkout, path));
+    }
     mkdirSync(join(checkout, 'src/platform_native/host_bootstrap'), {recursive: true});
     for (const name of ['root_control_unavailable_wbtest.mbt', 'root_control_physical_scoped_wbtest.mbt']) {
       writeFileSync(join(checkout, 'src/platform_native/host_bootstrap', name), 'Original compiler-input fixture\n');
@@ -1268,7 +1273,8 @@ if (process.argv[2] === 'generate-test-driver') {
     .map(value => [require('node:path').basename(value), value.startsWith('src/fixture-empty/') ? [] :
       Array.from({length: value.endsWith('/root_control_physical_scoped_wbtest.mbt') ? 3 :
           ['/target_io_physical_scoped_wbtest.mbt','/target_io_lineage_physical_scoped_wbtest.mbt',
-            '/run_effect_file_response_wbtest.mbt','/local_effect_capture_wbtest.mbt']
+            '/run_effect_file_response_wbtest.mbt','/local_effect_capture_wbtest.mbt',
+            '/local_effect_file_capacity_wbtest.mbt']
             .some(name => value.endsWith(name))
             ? [...require('node:fs').readFileSync(value, 'utf8').matchAll(/^test /gm)].length :
           value.endsWith('/local_project_mock_content_physical_scoped_wbtest.mbt') ? 20 : 1},
@@ -1315,10 +1321,14 @@ if (process.argv.includes('--dry-run')) {
         ? 'src/platform_native/row_source/target_io_physical_scoped_wbtest.mbt ' +
           'src/platform_native/row_source/target_io_lineage_physical_scoped_wbtest.mbt ' : '') +
       '--target native --pkg-name fixture/row_source --driver-kind whitebox');
-    if (process.env.ACTQL_FIXTURE_CORE_EFFECT_TARGETS === '1') console.log('moon generate-test-driver ' +
+    if (process.env.ACTQL_FIXTURE_CORE_EFFECT_TARGETS === '1' ||
+        process.env.ACTQL_FIXTURE_CORE_EFFECT_CAPTURE === '1') console.log('moon generate-test-driver ' +
       '--output-driver _build/native/release/test/platform_native/client_host/driver.mbt ' +
       '--output-metadata _build/native/release/test/platform_native/client_host/info.json ' +
-      'src/platform_native/client_host/run_effect_file_response_wbtest.mbt ' +
+      (process.env.ACTQL_FIXTURE_CORE_EFFECT_TARGETS === '1'
+        ? 'src/platform_native/client_host/run_effect_file_response_wbtest.mbt ' : '') +
+      (process.env.ACTQL_FIXTURE_CORE_EFFECT_CAPTURE === '1'
+        ? 'src/platform_native/client_host/local_effect_file_capacity_wbtest.mbt ' : '') +
       '--target native --pkg-name fixture/client_host --driver-kind whitebox');
     if (process.env.ACTQL_FIXTURE_CORE_RELATION_WORK === '1') console.log('moon generate-test-driver ' +
       '--output-driver _build/native/release/test/platform_native/relation_file_work_tests/driver.mbt ' +
@@ -2367,6 +2377,7 @@ test('full Native Core requires both ordinary and selected profiles and propagat
 
 test('Native first-member capture uses the original scoped Request provider and requires execution', t => {
   const captureFile = 'src/cmd/native_client/local_effect_capture_wbtest.mbt';
+  const fileCapacity = 'src/platform_native/client_host/local_effect_file_capacity_wbtest.mbt';
   const capturePath = fileURLToPath(new URL('../' + captureFile, import.meta.url));
   const expectedCases = registeredMoonCases([capturePath]).get(capturePath);
   assert(expectedCases && expectedCases.length > 0);
@@ -2385,6 +2396,7 @@ test('Native first-member capture uses the original scoped Request provider and 
     const ordinary = calls[2];
     assert.equal(ordinary.profile, 'ordinary', 'both original checkpoint producers precede ordinary Core');
     assert(!ordinary.args.includes(captureFile));
+    assert(!ordinary.args.includes(fileCapacity));
     assert(ordinary.args.includes('src/platform_native/host_bootstrap/root_control_unavailable_wbtest.mbt'),
       'the original ordinary provider-absence case remains required');
     const captures = calls.filter(call => call.args.includes(captureFile));
@@ -2404,6 +2416,10 @@ test('Native first-member capture uses the original scoped Request provider and 
     if (zero) assert.match(result.stderr + result.stdout,
       /no successfully executed test cases|expected tests=1/u);
     else {
+      const capacity = calls.filter(call => call.args.includes(fileCapacity));
+      assert.equal(capacity.length, 1);
+      assert.equal(capacity[0].args[capacity[0].args.indexOf('--index') + 1], '0');
+      assert.equal(capacity[0].profile, 'runtime-values');
       assert.equal(calls.length, 27, 'both checkpoints, ordinary Core and all 24 scoped cases execute');
       assert.match(result.stdout, /"ordinary":3,"http":0,"source":0,"scoped":24,"physical":23,"repeatedGeometry":1/u);
     }

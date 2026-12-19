@@ -1036,6 +1036,11 @@ test('Native physical consumers retain scoped file/index identities and exclude 
   const captureFile = 'local_effect_capture_wbtest.mbt';
   const captureSource = readFileSync(new URL('../src/cmd/native_client/' + captureFile, import.meta.url), 'utf8');
   const captureNames = [...captureSource.matchAll(/^test "([^"]+)"/gmu)].map(match => match[1]);
+  const fileCapacity = 'local_effect_file_capacity_wbtest.mbt';
+  const fileCapacitySource = readFileSync(new URL('../src/platform_native/client_host/' + fileCapacity, import.meta.url), 'utf8');
+  assert.deepEqual([...fileCapacitySource.matchAll(/^test "([^"]+)"/gmu)].map(match => match[1]), [
+    'Native serial capture retains every row and one original constructor workspace',
+  ]);
   assert.deepEqual(captureNames, [
     'Native Work capture exposes the original owner method without a supplied journal',
     'Native first member retains one original capture before input and full recipe growth',
@@ -1047,7 +1052,6 @@ test('Native physical consumers retain scoped file/index identities and exclude 
     'Native proposal return drops only its old workspace before the next construction',
     'Native proposal append reserves the returned strings and replacement slots',
     'Native completed canonical dependencies retain data without accumulating parser scratch',
-    'Native serial capture retains every row and one original constructor workspace',
     'Native complete Unit inventory keeps an unconsumed Result alias',
     'Native serial Source snapshots reuse the actual overlapping constructor peak',
     'Native inventory Source binding funds the same operation before checking roots',
@@ -1061,6 +1065,7 @@ test('Native physical consumers retain scoped file/index identities and exclude 
     ['src/platform_native/installed_arena_control', 'publication_read_construction_physical_scoped_wbtest.mbt', 3, 'scoped-review-values'],
     ['src/cmd/native_client', 'local_project_mock_request_physical_scoped_wbtest.mbt', 2, 'runtime-values'],
     ['src/cmd/native_client', captureFile, captureNames.length, 'runtime-values'],
+    ['src/platform_native/client_host', fileCapacity, 1, 'runtime-values'],
     ['src/cmd/native_client', 'local_project_mock_content_physical_scoped_wbtest.mbt', 4, 'runtime-values'],
     ['src/platform_native/row_source', 'target_io_physical_scoped_wbtest.mbt', 4, 'scoped-review-values'],
     ['src/platform_native/row_source', 'target_io_lineage_physical_scoped_wbtest.mbt', 3, 'scoped-review-values'],
