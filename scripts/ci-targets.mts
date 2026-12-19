@@ -215,13 +215,18 @@ const pythonNativeInputs = new Set([
   'scripts/release-native-install.mts', 'scripts/test-native-cli-release-install.mts',
 ]);
 const pythonNativeRoots = [
-  'packages/python-sdk/', 'packages/native-cli/', 'packages/node/', 'packages/local-node/',
-  'src/cmd/native_client/', 'src/platform_native/client_host/', 'adapters/host-node/',
+  'packages/python-sdk/', 'packages/native-cli/', 'packages/sdk/', 'packages/node/', 'packages/local-node/',
+  'src/cmd/native_client/', 'src/cmd/native_remote_resident_site/',
+  'src/client_local_host/', 'src/client_values_host_abi/', 'src/run_publication_host/',
+  'src/platform_native/client_host/', 'src/platform_native/remote_resident_host/',
+  'src/remote_site_protocol/', 'adapters/host-node/', 'adapters/host-common/',
 ];
 
 export function pythonNativeAcceptanceRequired(selection: Selection) {
-  return selection.event === 'pull_request' && selection.paths.some(path => pythonNativeInputs.has(path)
+  const crossClientChange = selection.paths.some(path => pythonNativeInputs.has(path)
     || pythonNativeRoots.some(root => path.startsWith(root)));
+  return crossClientChange && (selection.event === 'pull_request' ||
+    selection.event === 'push' && selection.profile === 'full');
 }
 
 const wheelPlatforms = Object.freeze([

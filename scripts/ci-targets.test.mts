@@ -1971,14 +1971,17 @@ test('select Mac wheel and workload platforms from affected inputs and event sco
   }
 });
 
-test('cross-client changes schedule the hosted Linux consumer and both SDK wheel producers on Draft and Ready', () => {
+test('cross-client changes schedule the hosted Linux consumer and both SDK wheel producers on PRs and pushes', () => {
   const affected = ['scripts/fixtures/python-sdk-native-acceptance.py', '.github/workflows/ci.yml',
     '.github/actions/install-linux-clang/action.yml', 'scripts/ci-install-linux-clang.sh', 'scripts/ci-linux-clang-19.lock',
     'scripts/fixtures/native-local-evidence-binding.mts', 'packages/sdk/fixtures/values.json',
     'packages/python-sdk/src/actql_sdk/client.py', 'packages/native-cli/bin/actql.mjs',
-    'src/cmd/native_client/main.mbt', 'adapters/host-node/installed-effect.mts'];
-  for (const path of affected) for (const draft of [true, false]) {
-    const selection = selectTargets([path], {draft});
+    'src/cmd/native_client/main.mbt', 'adapters/host-node/installed-effect.mts',
+    'src/client_values_host_abi/installed_local_host.mbt',
+    'src/platform_native/remote_resident_host/retained_compute.mbt',
+    'src/remote_site_protocol/dispatch.mbt'];
+  for (const path of affected) for (const options of [{draft: true}, {draft: false}, {event: 'push'}]) {
+    const selection = selectTargets([path], options);
     const needs = {...pythonWheelWorkflowNeeds(selection),
       'native-cli-linux-local': {result: 'success'}, 'python-wheels': {result: 'success'}};
     assert.deepEqual(pythonWheelMatrix(selection).include.map(row => row.platform), ['linux-x64', 'darwin-arm64']);
@@ -1994,6 +1997,7 @@ test('cross-client changes schedule the hosted Linux consumer and both SDK wheel
   const unrelated = selectTargets(['scripts/python_interface_inventory.py'], {draft: true});
   assert.equal(gateJobRequired(unrelated, 'python-native-linux'), false);
   assert.deepEqual(pythonWheelMatrix(unrelated).include.map(row => row.platform), ['linux-x64']);
+  assert.equal(gateJobRequired(selectTargets(['scripts/unrelated.mts'], {event: 'push'}), 'python-native-linux'), false);
 });
 
 test('PR cross-client acceptance consumes producer manifests and uses the ordinary SDK wheel', t => {
