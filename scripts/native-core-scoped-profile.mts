@@ -154,7 +154,9 @@ export function nativeCoreScopedInputs(root: string, plan: string, moonHome: str
         continue;
       }
       if (!args.some(cSource)) {
-        const output = resolve(root, args[args.indexOf('-o') + 1] ?? '.');
+        const outputFlag = args.indexOf('-o');
+        if (outputFlag === -1) continue;
+        const output = resolve(root, args[outputFlag + 1] ?? '.');
         const source = output.slice(0, -4) + '.c';
         if (!generatedTestLink(root, source, output)) continue;
         assert.equal(args.filter(value => value === '-o').length, 1, 'One original scoped object-link output');

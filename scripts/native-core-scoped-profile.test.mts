@@ -122,6 +122,11 @@ test('RC1 object-only links use their exact generated compile and selected provi
   const inputsFor = (args: readonly string[], producer = archiveCommand) => nativeCoreScopedInputs(
     c.repository, [...original, producer, compile, '/original/cc ' + args.join(' ')].join('\n'), c.moonHome);
   const selected = {...c, inputs: inputsFor(link)};
+  assert.deepEqual(nativeCoreScopedInputs(c.repository, [
+    ...original, archiveCommand, compile,
+    '/original/cc ' + link.join(' '),
+    `/usr/bin/dsymutil ${output}`,
+  ].join('\n'), c.moonHome), selected.inputs);
   assert.deepEqual(nativeCoreScopedCArguments(selected, link),
     [...link, ...c.componentProviderOwner.symbols.map(symbol => '-Wl,-exported_symbol,_' + symbol)]);
   const empty = link.filter(value => value !== archive);
