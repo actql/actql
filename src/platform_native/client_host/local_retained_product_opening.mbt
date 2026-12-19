@@ -690,6 +690,119 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
 }
 
 ///|
+pub(all) struct NativeLocalConfiguredHttpsOpening {
+  principal : String
+  connection : String
+  capacity_policy_cid : String?
+  lookup_policy_cid : String?
+  account_wire : Bytes
+  ttl_ms : Double
+  max_records : Int32
+  max_snapshot_bytes : Int64
+  max_retained_intent_bytes : Int64
+}
+
+///|
+pub fn NativeLocalConfiguredHttpsOpening::scope(
+  self : Self,
+  state_parent : String,
+) -> String {
+  @host.client_configured_host_scope_cid(
+    state_parent,
+    self.principal,
+    self.capacity_policy_cid,
+    self.lookup_policy_cid,
+  )
+}
+
+///|
+pub(all) enum NativeLocalAdoptedSdkOpenIssue {
+  AdoptedSdkObservation(NativeLocalAdoptionIssue)
+  AdoptedSdkJournal(NativeLocalAdoptionCaptureIssue)
+}
+
+///|
+/// Open the selected retained transport and bind its original Account under
+/// the same Journal. The caller retains the physical owners from acquisition.
+pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
+  self : Self,
+  read_effective_account : (Bytes) -> Int32,
+  retain_adoption : (NativeLocalAdoptionCapture) -> Unit,
+  retain_journal : (NativeLocalJournalCapture) -> Unit,
+  operator_home~ : String,
+  source_profile~ : String?,
+  require_mock~ : Bool,
+  https~ : NativeLocalConfiguredHttpsOpening?,
+) -> Result[String?, NativeLocalAdoptedSdkOpenIssue] {
+  let observed = match https {
+    None => self.observe().map(_ => None)
+    Some(https) =>
+      self
+      .observe_configured_https_policy(
+        https.principal,
+        https.connection,
+        https.scope(self.parent_path),
+        https.account_wire,
+      )
+      .map(original => {
+        original.map(policy => {
+          let selection : NativeLocalConfiguredHttpsJournalSelection = {
+            policy,
+            ttl_ms: https.ttl_ms,
+            max_records: https.max_records,
+            max_snapshot_bytes: https.max_snapshot_bytes,
+            max_retained_intent_bytes: https.max_retained_intent_bytes,
+          }
+          selection
+        })
+      })
+  }
+  let configured = match observed {
+    Ok(value) => value
+    Err(issue) => return Err(AdoptedSdkObservation(issue))
+  }
+  self
+  .open_sdk_journal(
+    read_effective_account,
+    retain_adoption,
+    operator_home~,
+    require_mock~,
+    model_http_limits=Some(@host.client_local_model_task_limits().bodies),
+    configured_https=configured,
+  )
+  .map_err(issue => AdoptedSdkJournal(issue))
+  .bind(journal => {
+    retain_journal(journal)
+    if source_profile is Some(profile) &&
+      !self.matches_sdk_source_profile(profile) {
+      return Err(AdoptedSdkObservation(SourceChanged))
+    }
+    if configured is Some(selection) {
+      return Ok(
+        Some(
+          @host.client_local_node_values_installed_scope_cid(selection.policy),
+        ),
+      )
+    }
+    match https {
+      None => Ok(None)
+      Some(selection) =>
+        journal
+        .with_original_read(_ => {
+          journal.bind_configured_https_operator_in_original_read(
+            selection.principal,
+            selection.connection,
+            selection.account_wire,
+          )
+        })
+        .bind(value => value)
+        .map(scope => Some(scope))
+        .map_err(issue => AdoptedSdkObservation(issue))
+    }
+  })
+}
+
+///|
 /// The existing HTTPS installation's selected policy and Journal limits.
 pub(all) struct NativeLocalConfiguredHttpsJournalSelection {
   policy : @host.ClientLocalNodeValuesInstalledPolicy

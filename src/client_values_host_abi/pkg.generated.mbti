@@ -63,7 +63,7 @@ pub fn client_drive_authorized_result(@run_publication_js.JsResultDeliveryIO) ->
 
 pub fn client_drive_result_delivery(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]
 
-pub fn client_initialize_installed_configured_https(String, String, String, String, InstalledLocalConfiguredHttps, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], Double) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
+pub fn client_initialize_installed_configured_https(String, String, String, String, @client_host.NativeLocalConfiguredHttpsOpening, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], Double) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
 pub fn client_install_local_model_http(InstalledLocalRuntime, (Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]) -> Bool
 
@@ -133,7 +133,7 @@ pub fn client_installed_local_submit(InstalledLocalSdkLease, String, Double, (St
 
 pub fn client_installed_local_wait(InstalledLocalSdkLease, String, () -> Double, () -> String, (Int32) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, String]]
 
-pub fn client_open_installed_configured_https(String, String, String, InstalledLocalConfiguredHttps, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], String) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
+pub fn client_open_installed_configured_https(String, String, String, @client_host.NativeLocalConfiguredHttpsOpening, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], String) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
 pub fn client_open_installed_local_runtime(@installed_arena_control.InstalledArenaPinnedLocalReadProfile, InstalledLocalRuntimeSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
@@ -2794,18 +2794,6 @@ pub(all) enum ClientValuesHostTaskResultSchemaIssue {
 #external
 pub type InstalledLocalCheckRequest
 
-pub(all) struct InstalledLocalConfiguredHttps {
-  principal : String
-  connection : String
-  capacity_policy_cid : String?
-  lookup_policy_cid : String?
-  account_wire : Bytes
-  ttl_ms : Double
-  max_records : Int32
-  max_snapshot_bytes : Int64
-  max_retained_intent_bytes : Int64
-}
-
 #external
 pub type InstalledLocalOptions
 
@@ -2951,6 +2939,8 @@ pub struct WorkersFiniteRunOwner {
 
 // Type aliases
 pub using @run_publication_host {type ClientRetainedTaskHandoff as ClientValuesHostRetainedTaskInput}
+
+pub using @client_host {type NativeLocalConfiguredHttpsOpening as InstalledLocalConfiguredHttps}
 
 pub type InstalledLocalModelHttpPrepare = (Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]
 
