@@ -40,7 +40,7 @@ test('configured HTTPS drains the request and awaits one close before retrying t
       authorizeConnection() {assert.fail('failed authentication cannot reach authorization');},
     },
     currentAccount() {assert.fail('failed authentication cannot observe an Account');},
-    realization: 'configured-source', workspace: 'configured-workspace',
+    realization: 'configured-source',
     duckdb() {assert.fail('shutdown cannot start acquisition');},
   });
   const server = createServer(host.handler).listen(0, '127.0.0.1');

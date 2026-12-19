@@ -125,14 +125,13 @@ function configuredRequestPreparation(abi: ConfiguredHttpsAbi, host: unknown) {
 // Installation, Account and Request admission remain with their existing owners.
 // This binder lends them to the fixed Host and adapts the Node wire/sink.
 export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, currentAccount,
-  realization, workspace, duckdb, sitePorts, now = Date.now}: Readonly<{
+  realization, duckdb, sitePorts, now = Date.now}: Readonly<{
   abi: ConfiguredHttpsAbi;
   runtime: RemoteHostRequestRuntime & ConfiguredHttpsSiteRuntime;
   startup: Startup;
   ingress: Ingress;
   currentAccount(principal: string): Uint8Array | undefined;
   realization: string;
-  workspace: string;
   sitePorts?: ConfiguredHttpsSitePorts;
   duckdb(signal: AbortSignal | undefined): Readonly<{read: Read; compute: Compute}>;
   now?: () => number;
@@ -172,9 +171,10 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
     const hasSite = reply(initialized, 'InstalledSourceInitializationUnavailable');
     const handler = createClientHttpHandler({...ingress,
       prepareRequest: configuredRequestPreparation(abi, original),
-      negotiate({principalId}) {
+      negotiate({principalId, connection}) {
         return JSON.parse(reply(abi.clientInstalledConfiguredHttpsConnect(original, principalId,
-          accountBytes(principalId, 'ClientConnectionDenied'), workspace, now()), 'ClientConnectionDenied'));
+          accountBytes(principalId, 'ClientConnectionDenied'), connection.workspaceId ?? '', now()),
+        'ClientConnectionDenied'));
       },
       async submitIntent(request: Request) {
         const {principalId, signal} = request;
