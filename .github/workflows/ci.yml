@@ -4,7 +4,7 @@ name: CI
 # evidence probes remain separate modes, never release/deployment actions.
 on:
   push:
-    branches: ['ci/**']
+    branches: ['ci/**', '!ci/a-linux-compile-cache-probe']
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   schedule:
