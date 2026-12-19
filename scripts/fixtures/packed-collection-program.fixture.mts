@@ -1,3 +1,8 @@
+export function collectionStateDirectory(phase: string) {
+  if (phase === 'budget' || phase.endsWith('-recovery')) return phase + '-state';
+  return phase.startsWith('large-row-') ? 'large-row-state' : 'state';
+}
+
 export function collectionProgram(count: number) {
   // Small Program, 100k small rows: no enormous VALUES text.
   const digits = Array.from({length: 10}, (_, n) => `SELECT ${n} AS n`).join(' UNION ALL ');

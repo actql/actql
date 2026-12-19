@@ -1304,12 +1304,8 @@ jobs:
         with:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/client-readme-input
-      - name: Test collection, original README workflows and Effect denial/cancel/current controls
-        env:
-          PYTHONDONTWRITEBYTECODE: '1'
-        run: node scripts/test-packed-readme-workflows.mjs "$RUNNER_TEMP/client-readme-packed"
-      - name: Stage the Native adopter for packed UNION runs
-        id: union-native-adopter
+      - name: Stage the Native adopter for packed README and UNION runs
+        id: packed-native-adopter
         if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
         uses: ./.github/actions/stage-linux-local-runtime
         with:
@@ -1319,9 +1315,14 @@ jobs:
           artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
           manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
           test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
+      - name: Test collection, original README workflows and Effect denial/cancel/current controls
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: node scripts/test-packed-readme-workflows.mjs "$RUNNER_TEMP/client-readme-packed"
       - name: Test direct and CTE UNION budgets through original Results and cold Saved
         id: packed-union-budget
-        if: ${{ !cancelled() && steps.union-native-adopter.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.packed-native-adopter.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-public-query.mjs --union-budget-only

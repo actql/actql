@@ -5,7 +5,7 @@ import {readFile, writeFile, unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {setTimeout} from 'node:timers/promises';
 import {open} from '@actql/node';
-import {collectionProgram} from './packed-collection-program.fixture.mjs';
+import {collectionProgram, collectionStateDirectory} from './packed-collection-program.fixture.mjs';
 import {getSubmissionOutcome, getSubmissionInput, getSubmissionAttempt} from '@actql/sdk';
 import type {Client, Execution, RunReference, RunState} from '@actql/sdk';
 import {observeRecordApprovalDescriptors} from './record-approval/scoped-fds.fixture.mjs';
@@ -59,7 +59,7 @@ type Report = Record<string, unknown> & {
 const [phase, handoffPath] = process.argv.slice(2);
 assert(['budget', 'memory-recovery', 'work-recovery', 'accepted-memory-recovery', 'capture', 'saved', 'large-row-capture', 'large-row-saved'].includes(phase));
 assert.equal(typeof handoffPath, 'string');
-const stateDir = join(process.cwd(), phase === 'budget' || phase.endsWith('-recovery') ? phase + '-state' : phase.startsWith('large-row-') ? 'large-row-state' : 'state');
+const stateDir = join(process.cwd(), collectionStateDirectory(phase));
 const counts = [9999, 10000, 10001, 100000];
 const report: Report = {phase, pid: process.pid, cases: [], submits: 0,
   firstClose: 'unobserved', firstCloseCalls: 0, complete: false, phases: []};

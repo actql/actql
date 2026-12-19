@@ -1,5 +1,5 @@
 import {DatabaseSync} from 'node:sqlite';
-import {collectionProgram} from './fixtures/packed-collection-program.fixture.mjs';
+import {collectionProgram, collectionStateDirectory} from './fixtures/packed-collection-program.fixture.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
@@ -835,11 +835,11 @@ test('budget failure keeps delivered quantities and completed phase bounds befor
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const first = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
     .find(value => value.type !== 'ImportDeclaration');
-  const invoke = Function('collectionProgram', 'ports', `return (async () => {
+  const invoke = Function('collectionProgram', 'collectionStateDirectory', 'ports', `return (async () => {
     const {assert,readFile,writeFile,unlink,join,setTimeout,open,getSubmissionOutcome,getSubmissionInput,getSubmissionAttempt,
       observeRecordApprovalDescriptors,process,console}=ports;
     ${source.slice(first!.start)}
-  })();`).bind(undefined, collectionProgram);
+  })();`).bind(undefined, collectionProgram, collectionStateDirectory);
   const fact = {phase: 'source_free_plan', dimension: 'execution', requiredRetentionBytes: '203770432',
     requiredExecutionBytes: '703186240', availableRetentionBytes: '536870912', availableExecutionBytes: '536870912'};
   for (const mode of ['unrelated-public-failure', 'unexpected-run']) {
@@ -1273,11 +1273,17 @@ test('failed collection capture never runs its dependent Saved and returns its e
   const runCollectionPhase = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure}) as RunCollectionPhase;
   const completedCollectionCapture = load('completedCollectionCapture', {readFile, join, assert});
   const run = load('runCollectionConsumer', {join, dirname, mkdir, copyFile, writeFile,
-    symlink, unlink, readlink, assert, process, nodeBenchmarkFailure, runCollectionPhase, completedCollectionCapture});
+    symlink, unlink, readlink, assert, process, nodeBenchmarkFailure, runCollectionPhase, completedCollectionCapture,
+    collectionStateDirectory,
+    async adoptNativeLocalForTest({runtime, directory}: {runtime: string; directory: string}) {
+      assert.equal(runtime, join(consumer, 'node_modules/@actql/local-node/_build/local-runtime'));
+      assert.equal(directory, join(root, 'collection/state'));
+      commands.push('adopt');
+    }});
   await assert.rejects(run({prepared: {consumer}, root, repository, report, cleanup,
     async command(_executable: string, _args: readonly string[], options: CommandOptions) {commands.push(options.name); throw failure;}}),
   error => error === failure);
-  assert.deepEqual(commands, ['collection-capture']); assert.deepEqual(cleanup, []);
+  assert.deepEqual(commands, ['adopt', 'collection-capture']); assert.deepEqual(cleanup, []);
   assert.equal(report.collection[0].status, 'failed'); assert.equal(report.collection[0].exitCode, 1);
   assert.equal(report.collection[1].status, 'unexecuted');
   assert(!(await readdir(join(root, 'collection'))).includes('node_modules'));
@@ -1402,7 +1408,13 @@ test('completed original collection Saved is independent of a later capture case
   const runCollectionPhase = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure}) as RunCollectionPhase;
   const completedCollectionCapture = load('completedCollectionCapture', {readFile, join, assert});
   const run = load('runCollectionConsumer', {join, dirname, mkdir, copyFile, writeFile,
-    symlink, unlink, readlink, assert, process, nodeBenchmarkFailure, runCollectionPhase, completedCollectionCapture});
+    symlink, unlink, readlink, assert, process, nodeBenchmarkFailure, runCollectionPhase, completedCollectionCapture,
+    collectionStateDirectory,
+    async adoptNativeLocalForTest({runtime, directory}: {runtime: string; directory: string}) {
+      assert.equal(runtime, join(consumer, 'node_modules/@actql/local-node/_build/local-runtime'));
+      assert.equal(directory, join(root, 'collection/state'));
+      commands.push('adopt');
+    }});
   await assert.rejects(run({prepared: {consumer}, root, repository, report, cleanup,
     async command(_executable: string, args: readonly string[], options: CommandOptions) {
       commands.push(args[1]);
@@ -1419,7 +1431,7 @@ test('completed original collection Saved is independent of a later capture case
         cases: [{count: 100000, complete: true}],
         largeRow: {complete: false, unexecutedReason: 'Requires completed original large-row handoff'}})};
     }}), error => error === failure);
-  assert.deepEqual(commands, ['capture', 'saved']);
+  assert.deepEqual(commands, ['adopt', 'capture', 'saved']);
   assert.equal(report.collection[0].status, 'failed'); assert.equal(report.collection[0].completed, false);
   assert.equal(report.collection[1].status, 'passed'); assert.equal(report.collection[1].completed, true);
   assert.deepEqual(cleanup, []);
@@ -1894,11 +1906,11 @@ test('collection progress persists START and original ref before a blocked wait 
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const first = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
     .find(value => value.type !== 'ImportDeclaration');
-  const invoke = Function('collectionProgram', 'ports', `return (async () => {
+  const invoke = Function('collectionProgram', 'collectionStateDirectory', 'ports', `return (async () => {
     const {assert,readFile,writeFile,unlink,join,setTimeout,open,getSubmissionOutcome,getSubmissionInput,getSubmissionAttempt,
       observeRecordApprovalDescriptors,process,console}=ports;
     ${source.slice(first!.start)}
-  })();`).bind(undefined, collectionProgram);
+  })();`).bind(undefined, collectionProgram, collectionStateDirectory);
   const entered = Promise.withResolvers<void>(), waiting = Promise.withResolvers<void>();
   const stored = new Map(), events: string[] = [], ref = {original: 'same-waiting-run'};
   const primary = new Error('Original wait failure'); let closes = 0, submits = 0;
@@ -2115,11 +2127,11 @@ test('accepted Compute fixed512 fixture checks refusal recovery and every legiti
 test('accepted Compute child saves original ref and progress before a blocked wait and closes once', async () => {
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const first = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body.find(value => value.type !== 'ImportDeclaration');
-  const invoke = Function('collectionProgram', 'ports', `return (async () => {
+  const invoke = Function('collectionProgram', 'collectionStateDirectory', 'ports', `return (async () => {
     const {assert,readFile,writeFile,unlink,join,setTimeout,open,getSubmissionOutcome,getSubmissionInput,getSubmissionAttempt,
       observeRecordApprovalDescriptors,process,console}=ports;
     ${source.slice(first!.start)}
-  })();`).bind(undefined, collectionProgram);
+  })();`).bind(undefined, collectionProgram, collectionStateDirectory);
   const entered = Promise.withResolvers<void>(), waiting = Promise.withResolvers(), stored = new Map();
   const ref = {original: 'accepted-before-wait'}, primary = new Error('Original wait failure');
   let starts = 0, closes = 0;
@@ -2601,11 +2613,11 @@ test('normal large-row acceptance keeps a small authored input and independently
 test('required collection Saved consumes the original large-row handoff and checks every field before status', async () => {
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const first = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body.find(node => node.type !== 'ImportDeclaration');
-  const invoke = Function('collectionProgram', 'ports', `return (async () => {
+  const invoke = Function('collectionProgram', 'collectionStateDirectory', 'ports', `return (async () => {
     const {assert,readFile,writeFile,unlink,join,setTimeout,open,getSubmissionOutcome,getSubmissionInput,getSubmissionAttempt,
       observeRecordApprovalDescriptors,process,console}=ports;
     ${source.slice(first!.start)}
-  })();`).bind(undefined, collectionProgram);
+  })();`).bind(undefined, collectionProgram, collectionStateDirectory);
   const expected = Object.fromEntries(Array.from({length: 17}, (_, index) => ['f'+index, 'x'.repeat(64000)]));
   assert.equal(Buffer.byteLength(JSON.stringify(expected)), 1088144);
   for (const mode of ['exact', 'last-field-short', 'missing-field', 'foreign-ref']) {
@@ -2720,11 +2732,11 @@ test('16MiB regression SQL and complete tuple oracles retain263 fields and272 sm
 test('16MiB fixture captures once per SQL, refuses a smaller reader, closes then cold reads SAME Saved without SQL', async () => {
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const first = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body.find(node => node.type !== 'ImportDeclaration');
-  const invoke = Function('collectionProgram', 'ports', `return (async () => {
+  const invoke = Function('collectionProgram', 'collectionStateDirectory', 'ports', `return (async () => {
     const {assert,readFile,writeFile,unlink,join,setTimeout,open,getSubmissionOutcome,getSubmissionInput,getSubmissionAttempt,
       observeRecordApprovalDescriptors,process,console}=ports;
     ${source.slice(first!.start)}
-  })();`).bind(undefined, collectionProgram);
+  })();`).bind(undefined, collectionProgram, collectionStateDirectory);
   const text = 'x'.repeat(64000), files = new Map(), observations: ObservationFile[] = [], events: string[] = [], policies: CollectionOpen[] = [];
   const expected: Record<string, object[]> = {
     'one-row': [Object.fromEntries(Array.from({length: 263}, (_, n) => ['f'+n, text]))],
@@ -2838,7 +2850,11 @@ test('16MiB collection routing uses SAME staged artifact and separate Saved PID 
   const completedCollectionCapture = load('completedCollectionCapture', {readFile,join,assert});
   const completedLargeRowCapture = load('completedLargeRowCapture', {readFile,join,assert});
   const invoke = load('runCollectionConsumer', {join,dirname,mkdir,copyFile,writeFile,symlink,unlink,readlink,assert,process,
-    runCollectionPhase,completedCollectionCapture,completedLargeRowCapture});
+    runCollectionPhase, completedCollectionCapture, completedLargeRowCapture, collectionStateDirectory,
+    async adoptNativeLocalForTest({directory}: {directory: string}) {
+      assert.equal(directory, join(root, 'collection/large-row-state'));
+      phases.push('adopt');
+    }});
   const cases = [{id:'one-row',ref:{run:'one'},resultName:'answer',rows:1,wireBytes:16834521,maxRowWireBytes:16834521,complete:true},
     {id:'many-rows',ref:{run:'many'},resultName:'answer',rows:272,wireBytes:17413654,maxRowWireBytes:64022,complete:true}];
   const report: {collection: RunPhase[]} = {collection: ['large-row-capture','large-row-saved'].map(phase => ({phase,completed:false,status:'unexecuted'}))};
@@ -2858,7 +2874,7 @@ test('16MiB collection routing uses SAME staged artifact and separate Saved PID 
     await writeFile(join(options.cwd,phase+'.observation.json'),JSON.stringify(actual));
     return {pid:actual.pid,code:0,signal:null,wallNs:10,stdout:JSON.stringify(actual)};
   }});
-  assert.deepEqual(phases,['large-row-capture','large-row-saved']); assert(report.collection.every(row=>row.completed));
+  assert.deepEqual(phases,['adopt','large-row-capture','large-row-saved']); assert(report.collection.every(row=>row.completed));
   assert.deepEqual(cleanup,[]); await assert.rejects(readlink(join(root,'collection/node_modules')),{code:'ENOENT'});
 });
 

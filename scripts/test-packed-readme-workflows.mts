@@ -6,6 +6,8 @@ import {execFileSync} from 'node:child_process';
 import {isAbsolute, join, resolve, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {checkoutState} from './packed-client-packages.mjs';
+import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
+import {collectionStateDirectory} from './fixtures/packed-collection-program.fixture.mjs';
 import {prepareHealthPackages, mockWorkflowMetrics, execute} from './health-monitor-adapters.mjs';
 import {packedEffectControlCases, runMockEffectControls} from './packed-mock-effect-controls.mjs';
 import {runPackedAccountControls} from './packed-account-controls.mjs';
@@ -86,10 +88,10 @@ export const packedCompositionCases = Object.freeze([
 ]);
 
 // The existing phase and its complete oracles, independently invocable for the
-// SAME completed original Result. This helper installs nothing and submits no
-// replacement Run. Its caller owns software/fixture correspondence and alias cleanup.
-export async function runCollectionPhase({collection, command, record, capturePid}: {
+// SAME completed original Result. Its caller owns software/fixture correspondence and alias cleanup.
+export async function runCollectionPhase({collection, command, record, capturePid, initialize}: {
   collection: string; command: Command; record: CollectionRecord; capturePid?: number | null;
+  initialize?: () => Promise<void>;
 }) {
   assert(['budget', 'memory-recovery', 'work-recovery', 'accepted-memory-recovery', 'capture', 'saved', 'large-row-capture', 'large-row-saved'].includes(record.phase));
   if (record.phase === 'saved' || record.phase === 'large-row-saved') assert(Number.isSafeInteger(capturePid) && capturePid! > 0);
@@ -101,6 +103,7 @@ export async function runCollectionPhase({collection, command, record, capturePi
   delete record.unexecutedReason;
   let observed: Executed | undefined;
   try {
+    await initialize?.();
     observed = await command(process.execPath, args,
       // Known regression: the 100,000-row capture takes about 105 s on the unified
       // Local path (about 59 s before) and the saved read about 18 s (about 3 s
@@ -392,7 +395,11 @@ async function runCollectionConsumer({prepared, root, repository, command, repor
       if (record.phase === 'large-row-saved' && !await completedLargeRowCapture(collection, largeCapturePid)) {
         record.unexecutedReason = 'Requires both original large Results, SQL removal and FIRST close'; continue;
       }
-      try {await runCollectionPhase({collection, command, record,
+      const initialize = record.phase.endsWith('saved') ? undefined : () => adoptNativeLocalForTest({
+        runtime: join(software, '@actql/local-node/_build/local-runtime'),
+        directory: join(collection, collectionStateDirectory(record.phase)),
+      });
+      try {await runCollectionPhase({collection, command, record, initialize,
         capturePid: record.phase === 'large-row-saved' ? largeCapturePid : capturePid});}
       catch (error) {failures.push(error);}
       if (record.phase === 'capture') capturePid = record.pid;
