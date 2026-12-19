@@ -252,6 +252,65 @@ pub fn client_retained_task_route_consumer_dispatch(
 }
 
 ///|
+// The original consumer binding already owns the checked edge, exact Transfer
+// request, producer evidence and receipt. Reconstructing its plan does not
+// establish current custody or permit a second Transfer.
+fn prepare_client_placed_retained_route_plan(
+  route : ClientRetainedTaskRoute,
+) -> Result[
+  (@remote.RemoteRetainedInputIntent, @remote.RemoteRetainedInputPlan),
+  ClientRetainedTaskInputIssue,
+] {
+  let scope = @remote.dispatch_request_execution_scope(route.consumer_request)
+  let generation : Int32 = @string.from_str(scope[1]) catch {
+    _ => return Err(InvalidBinding)
+  }
+  let transfer = route.physical.request
+  let facts = @transfer.request_projection(transfer)
+  let edge = route.edge
+  let intent = match
+    @remote.prepare_remote_retained_input_intent(
+      route.producer_request,
+      {
+        consumer_input_port: edge.input_port,
+        consumer_logical_cid: edge.consumer.logical_cid,
+        consumer_task_key: edge.consumer.node_id,
+        destination_grant_cid: facts[11],
+        producer_evidence_cid: @remote.remote_execution_evidence_cid(
+          route.producer_evidence,
+        ),
+        producer_logical_cid: edge.producer.logical_cid,
+        producer_output_port: edge.producer.output_port,
+        producer_schema_cid: edge.producer_schema_cid,
+        producer_subject_cid: @remote.remote_managed_output_subject_cid(
+          route.producer_subject,
+        ),
+        route_capability_cid: facts[12],
+        source_grant_cid: facts[10],
+        transfer_attempt: @transfer.request_journal_key(transfer)[3],
+        transfer_expires_unix_ms: @transfer.request_expires_unix_ms(transfer),
+        transfer_max_bytes: @transfer.request_max_bytes(transfer),
+      },
+      destination=Some({
+        site_key: scope[0],
+        site_generation: generation,
+        runtime_bundle_cid: scope[2],
+      }),
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(InvalidBinding)
+  }
+  @remote.prepare_remote_retained_input_plan(
+    intent,
+    route.producer_subject,
+    route.producer_evidence,
+    transfer,
+  )
+  .map(plan => (intent, plan))
+  .map_err(_ => ForeignTransfer)
+}
+
+///|
 /// The destination compares the live response with its checked binding. The
 /// Coordinator cannot substitute another output, consumer port or placement.
 pub fn admit_client_retained_consumer_current_reply(
@@ -268,39 +327,7 @@ pub fn admit_client_retained_consumer_current_reply(
     @remote.remote_retained_input_current_query_identity(query) == challenge else {
     return Err(InvalidBinding)
   }
-  let intent = @remote.remote_retained_input_current_intent(query)
-  let selected = @remote.remote_retained_input_intent_projection(intent)
-  let edge = route.edge
-  let consumer_scope = @remote.dispatch_request_execution_scope(
-    route.consumer_request,
-  )
-  guard @remote.remote_retained_input_intent_destination(intent)
-    is Some(destination) &&
-    (
-      destination.site_key,
-      destination.site_generation.to_string(),
-      destination.runtime_bundle_cid,
-    ) ==
-    (consumer_scope[0], consumer_scope[1], consumer_scope[2]) &&
-    @remote.dispatch_request_identity(
-      @remote.remote_retained_input_intent_request(intent),
-    ) ==
-    @remote.dispatch_request_identity(route.producer_request) &&
-    (
-      selected.consumer_task_key,
-      selected.consumer_logical_cid,
-      selected.consumer_input_port,
-    ) ==
-    (edge.consumer.node_id, edge.consumer.logical_cid, edge.input_port) &&
-    (selected.producer_logical_cid, selected.producer_output_port) ==
-    (edge.producer.logical_cid, edge.producer.output_port) &&
-    @remote.prepare_remote_retained_input_plan(
-      intent,
-      route.producer_subject,
-      route.producer_evidence,
-      route.physical.request,
-    )
-    is Ok(expected) &&
+  guard prepare_client_placed_retained_route_plan(route) is Ok((_, expected)) &&
     @remote.remote_retained_input_plan_identity(expected) ==
     @remote.remote_retained_input_plan_identity(
       @remote.remote_retained_input_current_plan(query),

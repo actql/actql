@@ -490,7 +490,6 @@ declare module '*/dist/client_values_host_abi.js' {
   export function clientValuesHostPrepareResultMaterialHoldsStep(
     value: ResultMaterialHolds, operation: string, identity: string): Result<ResultMaterialHolds>;
   export function clientValuesHostPrepareRetainedConsumerCurrentQuery(
-    plan: ClientValuesHostRetainedInputPlan, result: RemoteRetainedInputResult,
     input: ClientValuesHostRetainedTaskInput, consumerWire: string, consumerCid: string,
     consumerRecordWire: string, peerSite: string, peerGeneration: number, queryId: string): Result<ClientValuesHostRetainedInputQuery>;
   export function clientValuesHostPrepareRetainedInputCurrentQuery(

@@ -149,6 +149,8 @@ pub fn request_cid(RemoteTransferRequest) -> String
 
 pub fn request_codec_contract_cid(RemoteTransferRequest) -> String
 
+pub fn request_expires_unix_ms(RemoteTransferRequest) -> Int64
+
 pub fn request_journal_identity(RemoteTransferRequest) -> Result[String, RemoteTransferIssue]
 
 pub fn request_journal_key(RemoteTransferRequest) -> Array[String]
@@ -158,6 +160,8 @@ pub fn request_json(RemoteTransferRequest) -> Result[String, RemoteTransferIssue
 pub fn request_manifest(RemoteTransferRequest) -> @physical_manifest.PhysicalManifest
 
 pub fn request_manifest_json(RemoteTransferRequest) -> Result[String, RemoteTransferIssue]
+
+pub fn request_max_bytes(RemoteTransferRequest) -> Int64
 
 pub fn request_projection(RemoteTransferRequest) -> Array[String]
 

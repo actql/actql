@@ -265,38 +265,36 @@ fn[Issue] with_current_client_retained_task_handoff(
 }
 
 ///|
+pub struct ClientRetainedConsumerPlan {
+  producer : ClientRetainedInputProducer
+  current : ClientRetainedInputCurrent
+  intent : @remote.RemoteRetainedInputIntent
+  plan : @remote.RemoteRetainedInputPlan
+  receipt_cid : String
+}
+
+///|
 /// Lend the producer's current observation only to the exact accepted cross-Site
-/// consumer. The Coordinator supplies these originals in the same live Read;
-/// the authenticated peer cannot choose the placement, plan, or receipt.
+/// consumer. The Coordinator supplies the accepted record and checked binding
+/// in the same live Read. No peer or separately retained plan supplies them.
 pub fn admit_client_retained_consumer_current(
   handoff : ClientRetainedTaskHandoff,
   consumer : @remote.DispatchRequest,
   consumer_record_wire : String,
-  intent : @remote.RemoteRetainedInputIntent,
-  plan : @remote.RemoteRetainedInputPlan,
-  result : @remote.RemoteRetainedInputResult,
   peer_site : String,
   peer_generation : Int32,
-) -> Result[String, ClientRetainedTaskInputIssue] {
-  guard @remote.remote_retained_input_intent_destination(intent)
-    is Some(destination) else {
-    return Err(InvalidBinding)
-  }
+) -> Result[ClientRetainedConsumerPlan, ClientRetainedTaskInputIssue] {
   let edge = client_retained_input_producer_edge(handoff.producer)
   let scope = @remote.dispatch_request_execution_scope(consumer)
-  if destination.site_key != peer_site ||
-    destination.site_generation != peer_generation ||
-    destination.site_key != scope[0] ||
-    destination.site_generation.to_string() != scope[1] ||
-    destination.runtime_bundle_cid != scope[2] ||
-    handoff.current.destination != Some(destination) ||
-    @remote.dispatch_request_journal_key(consumer)[0] !=
-    @remote.dispatch_request_journal_key(
-      client_retained_input_producer_dispatch(handoff.producer),
-    )[0] ||
-    @remote.dispatch_request_task_scope(consumer) !=
-    (edge.run_definition_cid, edge.consumer.node_id) ||
-    !@remote.remote_input_binding_matches_dispatch(handoff.saved, consumer) {
+  guard handoff.current.destination is Some(destination) &&
+    destination.site_key == peer_site &&
+    destination.site_generation == peer_generation &&
+    (scope[0], scope[1], scope[2]) ==
+    (
+      destination.site_key,
+      destination.site_generation.to_string(),
+      destination.runtime_bundle_cid,
+    ) else {
     return Err(InvalidBinding)
   }
   let authority = @remote.dispatch_request_journal_key(consumer)[0]
@@ -317,20 +315,31 @@ pub fn admit_client_retained_consumer_current(
     is Some(@remote.Accepted | @remote.Provisioning | @remote.Running) else {
     return Err(AuthorizationUnavailable)
   }
-  if @remote.remote_retained_input_plan_identity(plan) !=
-    @remote.remote_retained_input_plan_identity(
-      @remote.remote_retained_input_result_plan(result),
-    ) ||
-    @transfer.destination_receipt_cid(
-      @remote.remote_retained_input_result_receipt(result),
-    ) !=
-    handoff.receipt_cid {
+  let route = match
+    admit_client_retained_task_route(
+      handoff.saved,
+      edge,
+      consumer,
+      handoff.max_binding_bytes,
+      handoff.max_chunks,
+      handoff.max_manifest_bytes,
+      handoff.max_referenced_bytes,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let receipt_cid = @transfer.destination_receipt_cid(route.receipt)
+  if receipt_cid != handoff.receipt_cid {
     return Err(ForeignTransfer)
   }
-  validate_client_retained_input_plan(
-    handoff.producer,
-    intent,
-    plan,
-    handoff.current,
-  ).map(_ => handoff.receipt_cid)
+  prepare_client_placed_retained_route_plan(route).map(pair => {
+    let (intent, plan) = pair
+    {
+      producer: handoff.producer,
+      current: handoff.current,
+      intent,
+      plan,
+      receipt_cid,
+    }
+  })
 }

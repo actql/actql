@@ -1582,15 +1582,13 @@ try {
       if (placement !== undefined) {
         const acceptedConsumer = issued;
         const acceptedInput = input;
-        const acceptedPlan = plan;
-        const acceptedTransfer = result;
         let currentAvailable = false;
         placedCurrent = ({consumerCid, binding}) => {
           if (!currentAvailable || consumerCid !== acceptedConsumer.cid || binding.siteKey !== placement.siteKey ||
               binding.siteGeneration !== placement.siteGeneration) return undefined;
           return {consumer: acceptedConsumer, consumerRecordWire: coordinatorFixture.dispatchWire(consumerCid),
-            input: acceptedInput, dispatch: producerDispatch, plan: acceptedPlan,
-            result: acceptedTransfer, limits: {maxChunks: limits.maxChunks, maxManifestBytes: limits.maxManifestBytes,
+            input: acceptedInput, dispatch: producerDispatch,
+            limits: {maxChunks: limits.maxChunks, maxManifestBytes: limits.maxManifestBytes,
               maxReferencedBytes: limits.maxReferencedBytes}};
         };
         assert.ok(placed);

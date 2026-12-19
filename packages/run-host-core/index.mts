@@ -2706,9 +2706,9 @@ export function prepareRetainedInputCurrentQuery(plan: RetainedInputPlan, queryI
   return handle(retainedInputCurrentQueries, value, 'retained-input-current-query');
 }
 
-/** All fields except peer identity and challenge come from one Coordinator Read. */
+/** The accepted Dispatch and checked input come from one Coordinator Read. */
 export function prepareRetainedConsumerCurrentQuery(
-  original: Readonly<{plan: RetainedInputPlan; result: RetainedInputResult; input: RetainedTaskInput;
+  original: Readonly<{input: RetainedTaskInput;
     consumer: Readonly<{wire: string; cid: string}>; consumerRecordWire: string}>,
   peer: Readonly<{siteKey: string; siteGeneration: number}>,
   queryId: string,
@@ -2720,8 +2720,6 @@ export function prepareRetainedConsumerCurrentQuery(
     throw new TypeError('InvalidRunHostRetainedConsumerCurrentQuery');
   }
   const value = checked(owner.clientValuesHostPrepareRetainedConsumerCurrentQuery(
-    requireHandle(retainedInputPlans, original.plan),
-    requireHandle(retainedInputResults, original.result),
     requireHandle(retainedTaskInputs, original.input),
     original.consumer.wire, original.consumer.cid, original.consumerRecordWire,
     peer.siteKey, peer.siteGeneration, queryId),

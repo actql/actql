@@ -37,8 +37,6 @@ pub fn client_values_host_prepare_retained_input_current_query(
 /// contributes only its authenticated Site identity and fresh challenge.
 #export_name("clientValuesHostPrepareRetainedConsumerCurrentQuery")
 pub fn client_values_host_prepare_retained_consumer_current_query(
-  plan : ClientValuesHostRetainedInputPlan,
-  result : @remote.RemoteRetainedInputResult,
   handoff : @host.ClientRetainedTaskHandoff,
   consumer_wire : String,
   consumer_cid : String,
@@ -55,23 +53,22 @@ pub fn client_values_host_prepare_retained_consumer_current_query(
     Ok(value) => value
     Err(_) => return Err(@host.InvalidBinding)
   }
-  let receipt_cid = match
+  let original = match
     @host.admit_client_retained_consumer_current(
-      handoff,
-      consumer,
-      consumer_record_wire,
-      plan.intent,
-      plan.plan,
-      result,
-      peer_site,
-      peer_generation,
+      handoff, consumer, consumer_record_wire, peer_site, peer_generation,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let plan : ClientValuesHostRetainedInputPlan = {
+    producer: original.producer,
+    current: original.current,
+    intent: original.intent,
+    plan: original.plan,
+  }
   client_values_host_prepare_retained_input_current_query(plan, query_id).map(value => {
     ..value,
-    receipt_cid: Some(receipt_cid),
+    receipt_cid: Some(original.receipt_cid),
   })
 }
 

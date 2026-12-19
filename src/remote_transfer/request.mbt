@@ -619,6 +619,16 @@ pub fn request_row_count(request : RemoteTransferRequest) -> Int32 {
 }
 
 ///|
+pub fn request_max_bytes(request : RemoteTransferRequest) -> Int64 {
+  request.max_bytes
+}
+
+///|
+pub fn request_expires_unix_ms(request : RemoteTransferRequest) -> Int64 {
+  request.expires_unix_ms
+}
+
+///|
 /// The trusted clock is an environment observation. Expiry remains a portable
 /// request decision and never becomes transport-owned policy.
 pub fn request_active_at(

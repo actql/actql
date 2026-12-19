@@ -209,7 +209,7 @@ pub fn admit_client_restored_infer_occurrence_egress(ClientInferOccurrence, @che
 
 pub fn admit_client_result_delivery_receipts(String) -> Result[ClientResultDeliveryReceipts, ClientResultDeliveryReceiptIssue]
 
-pub fn admit_client_retained_consumer_current(ClientRetainedTaskHandoff, @remote_site_protocol.DispatchRequest, String, @remote_site_protocol.RemoteRetainedInputIntent, @remote_site_protocol.RemoteRetainedInputPlan, @remote_site_protocol.RemoteRetainedInputResult, String, Int32) -> Result[String, ClientRetainedTaskInputIssue]
+pub fn admit_client_retained_consumer_current(ClientRetainedTaskHandoff, @remote_site_protocol.DispatchRequest, String, String, Int32) -> Result[ClientRetainedConsumerPlan, ClientRetainedTaskInputIssue]
 
 pub fn admit_client_retained_consumer_current_reply(ClientRetainedTaskRoute, String, String, String, Int32, Int32, Int64) -> Result[ClientRetainedConsumerCurrent, ClientRetainedTaskInputIssue]
 
@@ -8935,6 +8935,14 @@ type ClientRetainedCancellationWrite
 pub struct ClientRetainedConsumerCurrent {
   consumer_cid : String
   transfer_cid : String
+  receipt_cid : String
+}
+
+pub struct ClientRetainedConsumerPlan {
+  producer : ClientRetainedInputProducer
+  current : ClientRetainedInputCurrent
+  intent : @remote_site_protocol.RemoteRetainedInputIntent
+  plan : @remote_site_protocol.RemoteRetainedInputPlan
   receipt_cid : String
 }
 
