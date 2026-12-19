@@ -133,3 +133,32 @@ pub async fn[Reply] NativeLocalPublisherBinding::send_original_placed_compute(
     Err(issue) => Err(issue)
   }
 }
+
+///|
+/// Admit the authenticated response on the underlying Run's original Write.
+/// The returned record becomes available only after the physical return.
+pub fn NativeLocalPublisherBinding::record_original_placed_compute_response(
+  self : Self,
+  start : NativeClientWorkFirstStart,
+  coordinator : @remote_site.CoordinatorDispatchJournal,
+  request : @remote_site.DispatchRequest,
+  response : @remote_site.RemoteDispatchResponse,
+) -> Result[
+  @remote_site.CoordinatorDispatchIntentRecord,
+  NativeLocalPublisherBindingIssue,
+] {
+  let (record, transition) = match
+    self.with_placed_compute_write(start, request, write => {
+      @journal.stage_coordinator_dispatch_response_in_original_write(
+        write, coordinator, request, response,
+      )
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  @remote_site.commit_coordinator_dispatch_transition(transition, true)
+  .map(_ => record)
+  .map_err(issue => {
+    Journal(placed_delivery_journal_issue(@journal.Protocol(issue)))
+  })
+}

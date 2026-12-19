@@ -171,10 +171,112 @@ pub fn claim_coordinator_initial_delivery_in_original_write(
     Ok(value) => value
     Err(issue) => return Err(Protocol(issue))
   }
-  let body = match
-    @remote.coordinator_dispatch_transition_durable_json(current, transition) {
-    Ok(value) => @utf8.encode(value)
+  stage_original_coordinator_transition(write, current, transition).map(_ => {
+    Some(wire)
+  })
+}
+
+///|
+/// Observe the exact attempt in the already entered Read. This also supports
+/// resolving an unknown Write return without accepting or resending a dispatch.
+pub fn read_coordinator_dispatch_observation_in_original_read(
+  read : @sqlite.NativeStoreRead,
+  coordinator : @remote.CoordinatorDispatchJournal,
+  request : @remote.DispatchRequest,
+) -> Result[RecoveredCoordinatorDispatch, NativeRemoteJournalIssue] {
+  let (durable, _) = match
+    read_original_coordinator_delivery(read, coordinator, request) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let key = match
+    @remote.durable_coordinator_dispatch_record_attempt_identity(durable) {
+    Ok(value) => value
     Err(issue) => return Err(Protocol(issue))
+  }
+  @remote.restore_durable_coordinator_dispatch_record(coordinator, durable)
+  .map_err(issue => Protocol(issue))
+  .map(record => {
+    key,
+    record,
+    evidence: @remote.durable_coordinator_dispatch_record_evidence(durable),
+    subject: @remote.durable_coordinator_dispatch_record_subject(durable),
+    measurement: @remote.durable_coordinator_dispatch_record_measurement(
+      durable,
+    ),
+  })
+}
+
+///|
+/// Stage an authenticated Site response on the original Coordinator Write.
+/// Only its owner can confirm COMMIT and commit the returned in-memory
+/// transition. Exact replay keeps the prior revision.
+pub fn stage_coordinator_dispatch_response_in_original_write(
+  write : @sqlite.NativeStoreWrite,
+  coordinator : @remote.CoordinatorDispatchJournal,
+  request : @remote.DispatchRequest,
+  response : @remote.RemoteDispatchResponse,
+) -> Result[
+  (
+    @remote.CoordinatorDispatchIntentRecord,
+    @remote.CoordinatorDispatchTransition,
+  ),
+  NativeRemoteJournalIssue,
+] {
+  let (current, _) = match
+    read_original_coordinator_delivery(
+      write.read_access(),
+      coordinator,
+      request,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let record = match
+    @remote.restore_durable_coordinator_dispatch_record(coordinator, current) {
+    Ok(value) => value
+    Err(issue) => return Err(Protocol(issue))
+  }
+  let transition = match
+    @remote.prepare_coordinator_response_observation(record, response) {
+    Ok(value) => value
+    Err(issue) => return Err(Protocol(issue))
+  }
+  stage_original_coordinator_transition(
+    write,
+    current,
+    transition,
+    response=Some(response),
+  ).map(_ => (record, transition))
+}
+
+///|
+fn stage_original_coordinator_transition(
+  write : @sqlite.NativeStoreWrite,
+  current : @remote.DurableCoordinatorDispatchRecord,
+  transition : @remote.CoordinatorDispatchTransition,
+  response~ : @remote.RemoteDispatchResponse? = None,
+) -> Result[Unit, NativeRemoteJournalIssue] {
+  let body = match
+    @remote.coordinator_dispatch_transition_durable_json(
+      current,
+      transition,
+      evidence=response.bind(@remote.remote_dispatch_response_evidence),
+      subject=response.bind(@remote.remote_dispatch_response_subject),
+      measurement=response.bind(@remote.remote_dispatch_response_measurement),
+      source_observation=response.bind(
+        @remote.remote_dispatch_response_source_observation,
+      ),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Protocol(issue))
+  }
+  if @remote.coordinator_dispatch_transition_is_replay(transition) {
+    return if body == @remote.durable_coordinator_dispatch_record_json(current) {
+      Ok(())
+    } else {
+      Err(StateCollision)
+    }
   }
   let key = match
     @remote.coordinator_dispatch_transition_attempt_identity(transition) {
@@ -184,8 +286,14 @@ pub fn claim_coordinator_initial_delivery_in_original_write(
   let expected = @remote.coordinator_dispatch_transition_expected_revision(
     transition,
   ).to_int64()
-  match write.compare_exchange("coordinator_dispatch", key, expected, body) {
-    Ok(revision) if revision == expected + 1L => Ok(Some(wire))
+  match
+    write.compare_exchange(
+      "coordinator_dispatch",
+      key,
+      expected,
+      @utf8.encode(body),
+    ) {
+    Ok(revision) if revision == expected + 1L => Ok(())
     Ok(_) | Err(@sqlite.Collision) => Err(StateCollision)
     Err(issue) => Err(Physical(issue))
   }

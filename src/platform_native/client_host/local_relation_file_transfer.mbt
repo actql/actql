@@ -74,7 +74,7 @@ pub fn NativeClientRelationFileWork::plan_original_file_compute_placement(
 /// Dispatch the original downstream task after its destination owns the
 /// committed Transfer. The selected task uses the same Run and Publisher
 /// throughout preparation, persistence and the physical send.
-pub async fn[Reply] NativeClientRelationFileWork::send_original_file_compute(
+pub async fn NativeClientRelationFileWork::send_original_file_compute(
   self : Self,
   publisher : NativeLocalPublisherBinding,
   placement : @local.InstalledCapturedSitePlacement,
@@ -83,8 +83,11 @@ pub async fn[Reply] NativeClientRelationFileWork::send_original_file_compute(
   dispatch_id : String,
   site_current : (@remote_site.RemoteRetainedInputDestination) -> Bool,
   handoff : @host.ClientRetainedTaskHandoff,
-  send : async (String) -> Reply noraise,
-) -> Result[Reply?, NativeLocalFileTransferIssue] noraise {
+  send : async (String) -> @remote_site.RemoteDispatchResponse? noraise,
+) -> Result[
+  @remote_site.CoordinatorDispatchIntentRecord?,
+  NativeLocalFileTransferIssue,
+] noraise {
   match self.require_current(observe_fresh_run=true) {
     Ok(_) => ()
     Err(issue) => return Err(FileWork(issue))
@@ -113,14 +116,26 @@ pub async fn[Reply] NativeClientRelationFileWork::send_original_file_compute(
     Ok(_) => ()
     Err(issue) => return Err(Delivery(issue))
   }
+  let response = match
+    publisher.send_original_placed_compute(
+      start,
+      coordinator,
+      request,
+      placed.destination,
+      selected_current,
+      send,
+    ) {
+    Ok(Some(Some(value))) => value
+    Ok(_) => return Ok(None)
+    Err(issue) => return Err(Delivery(issue))
+  }
+  if !selected_current(placed.destination) {
+    return Err(Placement(@local.TaskNotCurrent))
+  }
   publisher
-  .send_original_placed_compute(
-    start,
-    coordinator,
-    request,
-    placed.destination,
-    selected_current,
-    send,
+  .record_original_placed_compute_response(
+    start, coordinator, request, response,
   )
+  .map(record => Some(record))
   .map_err(issue => Delivery(issue))
 }

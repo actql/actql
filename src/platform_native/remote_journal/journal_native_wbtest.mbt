@@ -584,7 +584,14 @@ test "native Site journal atomically restores typed output evidence" {
     1048576L,
     test_control(site),
   ).unwrap()
-  let request = test_request("dispatch-observation")
+  let input = @remote.prepare_remote_input_binding("{}", 16).unwrap()
+  let request = test_request_for(
+    "dispatch-observation",
+    7,
+    4,
+    test_cid("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+    input_binding_cid=@remote.remote_input_binding_cid(input),
+  )
   let (_, record) = journal.accept(request).unwrap()
   journal
   .commit_transition(
@@ -659,6 +666,112 @@ test "native Site journal atomically restores typed output evidence" {
   ).unwrap()
   assert_true(@remote.remote_dispatch_response_evidence(status) is Some(_))
   assert_true(reopened.close())
+  check_borrowed_coordinator_response(
+    library,
+    database_path + ".coordinator",
+    request,
+    input,
+    status,
+    (restored_evidence, restored_subject, restored_measurement),
+  )
+}
+
+///|
+fn check_borrowed_coordinator_response(
+  library : @sqlite.Library,
+  database_path : String,
+  request : @remote.DispatchRequest,
+  input : @remote.RemoteInputBinding,
+  status : @remote.RemoteDispatchResponse,
+  output : (
+    @remote.RemoteExecutionEvidence,
+    @remote.RemoteManagedOutputSubject,
+    @remote.RemoteManagedOutputMeasurement,
+  ),
+) -> Unit raise {
+  let authority = @remote.dispatch_request_journal_key(request)[0]
+  let database = library.open_database(database_path, 1048576L).unwrap()
+  let control = @remote.create_coordinator_dispatch_journal(authority).unwrap()
+  let write = database.enter_store_operation(None).unwrap()
+  let dispatch = @remote.prepare_coordinator_dispatch_intent(control, request).unwrap()
+  let original = @remote.remote_poll_dispatch_json(request, input).unwrap()
+  let binding = @remote.dispatch_request_execution_scope(request)
+  let destination : @remote.RemoteRetainedInputDestination = {
+    site_key: binding[0],
+    site_generation: 4,
+    runtime_bundle_cid: binding[2],
+  }
+  database.begin_journal_write().unwrap()
+  insert_coordinator_dispatch_delivery_in_original_write(
+    write, dispatch, original,
+  ).unwrap()
+  assert_eq(
+    claim_coordinator_initial_delivery_in_original_write(
+      write, control, request, authority, destination, true, false,
+    ).unwrap(),
+    Some(original),
+  )
+  database.commit_journal_write().unwrap()
+
+  let (evidence, subject, measurement) = output
+  let matches = record => {
+    @remote.coordinator_managed_output_matches(
+      record, request, evidence, subject, measurement,
+    )
+  }
+  database.begin_journal_write().unwrap()
+  let (pending, _) = stage_coordinator_dispatch_response_in_original_write(
+    write, control, request, status,
+  ).unwrap()
+  assert_false(matches(pending))
+  database.rollback_journal_write().unwrap()
+
+  database.begin_journal_write().unwrap()
+  let rolled_back = read_coordinator_dispatch_observation_in_original_read(
+    write.read_access(),
+    control,
+    request,
+  ).unwrap()
+  assert_true(recovered_coordinator_dispatch_evidence(rolled_back) is None)
+  assert_false(matches(recovered_coordinator_dispatch_record(rolled_back)))
+  let (record, transition) = stage_coordinator_dispatch_response_in_original_write(
+    write, control, request, status,
+  ).unwrap()
+  assert_false(matches(record))
+  database.commit_journal_write().unwrap()
+  @remote.commit_coordinator_dispatch_transition(transition, true).unwrap()
+  assert_true(matches(record))
+  assert_eq(@remote.coordinator_dispatch_record_revision(record), 2)
+  database.close_checked().unwrap()
+
+  let reopened = library.open_database(database_path, 1048576L).unwrap()
+  let cold = @remote.create_coordinator_dispatch_journal(authority).unwrap()
+  let write = reopened.enter_store_operation(None).unwrap()
+  reopened.begin_journal_write().unwrap()
+  let restored = read_coordinator_dispatch_observation_in_original_read(
+    write.read_access(),
+    cold,
+    request,
+  ).unwrap()
+  let original = recovered_coordinator_dispatch_record(restored)
+  assert_true(matches(original))
+  assert_true(recovered_coordinator_dispatch_evidence(restored) is Some(_))
+  assert_true(recovered_coordinator_dispatch_subject(restored) is Some(_))
+  assert_true(recovered_coordinator_dispatch_measurement(restored) is Some(_))
+  let (record, replay) = stage_coordinator_dispatch_response_in_original_write(
+    write, cold, request, status,
+  ).unwrap()
+  assert_true(@remote.coordinator_dispatch_transition_is_replay(replay))
+  assert_true(
+    claim_coordinator_initial_delivery_in_original_write(
+      write, cold, request, authority, destination, true, false,
+    )
+    is Ok(None),
+  )
+  reopened.commit_journal_write().unwrap()
+  @remote.commit_coordinator_dispatch_transition(replay, true).unwrap()
+  assert_eq(@remote.coordinator_dispatch_record_revision(record), 2)
+  reopened.close_checked().unwrap()
 }
 
 ///|

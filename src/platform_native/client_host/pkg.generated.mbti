@@ -1043,7 +1043,7 @@ pub fn NativeClientRelationFileWork::publication_invocation(Self, Int32, Int32, 
 pub fn NativeClientRelationFileWork::publication_invocation_failure(Self) -> NativeClientSourceWorkIssue?
 pub fn NativeClientRelationFileWork::publication_limits(Self, Int32) -> (@execution_relation.RetainedRowDecodeLimits, @run_publication_host.PublicationOutputExportLimits)?
 pub fn NativeClientRelationFileWork::retire_model_publication(Self) -> Bool
-pub async fn[Reply] NativeClientRelationFileWork::send_original_file_compute(Self, NativeLocalPublisherBinding, @client_local_host.InstalledCapturedSitePlacement, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool, @run_publication_host.ClientRetainedTaskHandoff, async (String) -> Reply noraise) -> Result[Reply?, NativeLocalFileTransferIssue] noraise
+pub async fn NativeClientRelationFileWork::send_original_file_compute(Self, NativeLocalPublisherBinding, @client_local_host.InstalledCapturedSitePlacement, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool, @run_publication_host.ClientRetainedTaskHandoff, async (String) -> @remote_site_protocol.RemoteDispatchResponse? noraise) -> Result[@remote_site_protocol.CoordinatorDispatchIntentRecord?, NativeLocalFileTransferIssue] noraise
 pub fn NativeClientRelationFileWork::source_capture_usage(Self) -> @physical_resources.LedgerUsage
 pub fn NativeClientRelationFileWork::usage(Self) -> @physical_resources.LedgerUsage
 
@@ -2543,6 +2543,7 @@ pub fn NativeLocalPublisherBinding::original_values_publication_intent(Self, Str
 pub fn NativeLocalPublisherBinding::original_values_result_contexts(Self, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, String, Array[String], Int64) -> Result[Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext], NativeLocalPublisherBindingIssue]
 pub fn NativeLocalPublisherBinding::publication_policy_cid(Self) -> String
 pub fn NativeLocalPublisherBinding::record_original_placed_compute_delivery(Self, NativeClientWorkFirstStart, @run_publication_host.ClientCapturedSiteDispatch) -> Result[Unit, NativeLocalPublisherBindingIssue]
+pub fn NativeLocalPublisherBinding::record_original_placed_compute_response(Self, NativeClientWorkFirstStart, @remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteDispatchResponse) -> Result[@remote_site_protocol.CoordinatorDispatchIntentRecord, NativeLocalPublisherBindingIssue]
 pub fn NativeLocalPublisherBinding::sample_original_generation_cid(Self) -> Result[String, NativeLocalPublisherBindingIssue]
 pub async fn[Reply] NativeLocalPublisherBinding::send_original_placed_compute(Self, NativeClientWorkFirstStart, @remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteRetainedInputDestination, (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool, async (String) -> Reply noraise) -> Result[Reply?, NativeLocalPublisherBindingIssue] noraise
 
