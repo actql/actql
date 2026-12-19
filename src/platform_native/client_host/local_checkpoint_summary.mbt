@@ -1,10 +1,68 @@
 ///|
+/// Select the current RunRead authority and the adopted Store in the same Read.
+pub fn NativeLocalJournalCapture::bind_pending_checkpoint_read_in_original_read(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+  https_subject : (String, Bytes)?,
+) -> Result[
+  (NativeLocalPolicyAuthority, @local.ClientLocalRunInstallationData),
+  NativeLocalAdoptionIssue,
+] {
+  let selected = match https_subject {
+    None =>
+      self
+      .bind_adopted_sdk_run_policy_in_original_read()
+      .bind(policy => {
+        let (principal, connection) = policy.subjects()
+        self
+        .admit_run_read_in_original_read(principal, connection)
+        .map_err(checkpoint_run_read_issue)
+        .map(authority => (authority, policy))
+      })
+    Some((principal, account)) =>
+      self
+      .admit_configured_https_run_read_in_original_read(principal, account)
+      .map_err(checkpoint_run_read_issue)
+      .bind(authority => {
+        self
+        .bind_configured_https_read_policy_in_original_read(authority)
+        .bind(policy => {
+          self
+          .bind_adopted_sdk_runtime_in_original_read(
+            runtime,
+            policy,
+            https_authority=Some(authority),
+          )
+          .map(_ => (authority, policy))
+        })
+      })
+  }
+  selected.bind(value => {
+    let (authority, policy) = value
+    match policy.sdk_publication_store() {
+      Some(installation) => Ok((authority, installation))
+      None => Err(CustodyLost)
+    }
+  })
+}
+
+///|
+fn checkpoint_run_read_issue(
+  issue : NativeLocalRunReadAdmissionIssue,
+) -> NativeLocalAdoptionIssue {
+  match issue {
+    RunReadDenied => Journal(AuthorizationDenied)
+    RunReadScope(issue) => issue
+    RunReadUnavailable => CustodyLost
+  }
+}
+
+///|
 /// Read the pending index and its original Run records in one captured Read.
 /// Point lookup and pagination use the same checkpoint admission.
 pub fn NativeLocalJournalCapture::read_pending_checkpoint_summaries_in_original_read(
   self : Self,
-  principal : String,
-  connection : String,
+  authority : NativeLocalPolicyAuthority,
   namespace_id : String,
   store : @publication_store.Store,
   now : Double,
@@ -16,26 +74,15 @@ pub fn NativeLocalJournalCapture::read_pending_checkpoint_summaries_in_original_
     @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
     return Err(InvalidInput)
   }
+  guard authority.belongs_to_original_run_read(self) else {
+    return Err(Journal(AuthorizationDenied))
+  }
+  let scope = authority.run_read_scope()
+  guard @host.client_checkpoint_pending_page(scope, after, limit) is Ok(page) else {
+    return Err(InvalidInput)
+  }
+  let current = () => authority.current_in_original_run_read(self)
   self.with_original_journal_queries((host, queries) => {
-    let material = match
-      self.current_original_adoption_material(host, queries) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let scope = match
-      self.operation_scope(host, material, principal, connection) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    guard @host.client_checkpoint_pending_page(scope, after, limit) is Ok(page) else {
-      return Err(InvalidInput)
-    }
-    let current = () => {
-      self.original_run_operation_allowed(
-        host, material, principal, connection, scope, "read",
-      )
-      is Ok(true)
-    }
     let fund = (bytes, nodes, depth) => {
       self
       .prepare_model_entry_construction(Some(bytes), nodes~, depth~)

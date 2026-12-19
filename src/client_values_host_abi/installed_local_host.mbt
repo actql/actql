@@ -342,8 +342,13 @@ fn InstalledLocalRuntime::close_runtime_resources(
       return Err(Adoption(OriginalResourceScopePending))
     }
   }
-  if original.checkpoint_answer is Some(_) {
-    return Err(Adoption(OriginalResourceScopePending))
+  if original.checkpoint_answer is Some(work) {
+    guard work.connection is None else {
+      return Err(Adoption(OriginalResourceScopePending))
+    }
+    if original.close_checkpoint_answer() is Err(issue) {
+      return Err(issue)
+    }
   }
   if original.submission is Some(submission) {
     match submission.close() {

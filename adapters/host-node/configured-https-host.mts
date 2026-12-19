@@ -51,6 +51,8 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
     yieldTurn: () => Promise<boolean>,
     site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined,
     body: unknown): Promise<Reply<string, OperationIssue>>;
+  clientInstalledConfiguredHttpsCheckpoints(original: unknown, principal: string, account: Uint8Array,
+    after: string, limit: number, checkpointId: string, now: number): Reply<string, OperationIssue>;
   clientInstalledConfiguredHttpsLookupSubmission(original: unknown, principal: string, realization: string,
     account: CurrentAccount, wire: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsCancellation(original: unknown, principal: string, account: CurrentAccount,
@@ -228,6 +230,11 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       },
       submitIntent,
       submitNamedIntent: submitIntent,
+      checkpoints({principalId, after, limit, checkpointId}) {
+        return JSON.parse(operationReply(abi.clientInstalledConfiguredHttpsCheckpoints(
+          original, principalId, accountBytes(principalId, 'RunStateAccessDenied'),
+          after, limit, checkpointId ?? '', now())));
+      },
       lookupSubmission(request) {
         const {principalId} = request;
         return JSON.parse(reply(abi.clientInstalledConfiguredHttpsLookupSubmission(original, principalId, realization,

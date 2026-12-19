@@ -670,6 +670,11 @@ try {
         assert.equal(report.outcome, 'completed');
         assert.equal(report.report?.verdict, 'verified');
         assert.deepEqual(report.report?.runnable, {verdict: 'yes', reasons: []});
+        assert.deepEqual(await client.checkpoints({limit: 1}), {items: []});
+        currentAccount = Buffer.from(JSON.stringify({...withoutWrite,
+          entries: withoutWrite.entries.filter(entry => entry.entry_id !== 'run-read')}));
+        await assert.rejects(client.checkpoints({limit: 1}), {code: 'ClientConnectionDenied'});
+        currentAccount = Buffer.from(JSON.stringify(withoutWrite));
         const checkSource = () => client.check('SELECT id FROM fixture.records', {
           kind: 'text', format: 'sql', scope: 'bound_input',
         });

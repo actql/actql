@@ -936,7 +936,8 @@ pub fn client_close_installed_local_sdk(
       }
     }
     if original.checkpoint_answer is Some(answer) &&
-      physical_equal(answer.connection, lease.connection) {
+      answer.connection is Some(connection) &&
+      physical_equal(connection, lease.connection) {
       if original.close_checkpoint_answer() is Err(issue) {
         return Err(issue)
       }
