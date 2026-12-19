@@ -220,7 +220,7 @@ pub fn prepare_local_compute_task_boundaries(LocalComputeHost) -> Result[@physic
 
 pub fn prepare_local_compute_task_control(LocalComputeHost, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple) -> Result[Unit, @physical_strategy_host.CapturedTaskControlIssue]
 
-pub fn[E] prepare_local_node_values_saved_result_read(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientCommittedResultRead, @run_publication_host.ClientSavedResultReadRequest, String, Int64, (String, String, Int32) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]) -> Result[@run_publication_host.ClientSavedResultReadMaterials, LocalSDKReadDeliveryObservationIssue[E]]
+pub fn[E] prepare_local_node_values_saved_result_read(@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCommittedResultRead, @run_publication_host.ClientSavedResultReadRequest, String, Int64, (String, String, Int32) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]) -> Result[@run_publication_host.ClientSavedResultReadMaterials, LocalSDKReadDeliveryObservationIssue[E]]
 
 pub fn prepare_local_preflight_commit_candidate(LocalPublicationPreflight, LocalRunManifest, LocalRunNormalization, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], String, @execution_authorization.AdmittedAccountConfiguration, LocalPublicationIntentLimits, Int32) -> Result[(@run_publication.PublicationContract, @run_publication.PublicationCommitPreparation), LocalPublicationIntentIssue]
 
@@ -284,7 +284,7 @@ pub fn[E] read_local_current_saved_submission(LocalSubmittedRunRows, LocalRunPla
 
 pub fn[E] read_local_first_saved_submission(LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientJournalPhysicalRow) -> Result[@run_publication_host.ClientRunJournalInspection, E], E) -> Result[LocalSavedSubmissionObservation, LocalSavedSubmissionObservationIssue[E]]
 
-pub fn[E] read_local_node_values_sdk_delivery_attempt(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientCommittedResultRead, String, String, String, String, (String, String, Int32) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]) -> Result[String, LocalSDKReadDeliveryObservationIssue[E]]
+pub fn[E] read_local_node_values_sdk_delivery_attempt(@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCommittedResultRead, String, String, String, String, (String, String, Int32) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]) -> Result[String, LocalSDKReadDeliveryObservationIssue[E]]
 
 pub fn[E] read_local_sdk_saved_points(FixedArray[@run_publication_host.ClientJournalPhysicalBodyTarget], Int64, Int64, (@run_publication_host.ClientJournalPhysicalBodyBatch) -> Result[@run_publication_host.ClientJournalPhysicalBodyBatchResult[E], E]) -> Result[FixedArray[Result[@run_publication_host.ClientJournalPhysicalRow?, E]], LocalSavedReadWindowIssue[E]]
 

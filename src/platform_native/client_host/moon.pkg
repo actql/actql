@@ -48,6 +48,7 @@ import {
   "actql/actql/platform_native/trusted_clock",
   "actql/actql/platform_native/http_client" @http,
   "actql/actql/platform_native/sqlite",
+  "actql/actql/sqlite_journal_batch" @journal_batch,
   "actql/actql/platform_native/filesystem",
   "actql/actql/execution_authorization" @authorization,
   "actql/actql/remote_credential" @credential,

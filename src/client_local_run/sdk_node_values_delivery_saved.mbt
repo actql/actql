@@ -2,7 +2,7 @@
 /// Observe one historical attempt in the original read-only Publication scope.
 /// Its issuance evidence is checked without selecting a new clock or grant.
 fn[E] observe_local_node_values_sdk_delivery_attempt(
-  saved : @host.ClientLocalSavedRunOriginal,
+  request : @host.ClientRequestIdentity,
   original : @host.ClientCommittedResultRead,
   result_name : String,
   principal : String,
@@ -16,7 +16,6 @@ fn[E] observe_local_node_values_sdk_delivery_attempt(
   guard !result_name.is_empty() && !attempt_id.is_empty() else {
     return Err(Store(Preparation(InvalidSelection)))
   }
-  let (_, run) = saved.run()
   let selected = original.selected.selected()
   let attempt_cid = match
     @host.read_client_publication_attempt_pointer(
@@ -92,7 +91,7 @@ fn[E] observe_local_node_values_sdk_delivery_attempt(
   let key = @publication.delivery_attempt_storage_key(attempt_id)
   let packet = match
     encode_local_sdk_read_evidence_packet(
-      run.request,
+      request,
       authorization.0,
       ceiling.0,
       egress.0,
@@ -125,7 +124,7 @@ fn[E] observe_local_node_values_sdk_delivery_attempt(
 
 ///|
 pub fn[E] read_local_node_values_sdk_delivery_attempt(
-  saved : @host.ClientLocalSavedRunOriginal,
+  request : @host.ClientRequestIdentity,
   original : @host.ClientCommittedResultRead,
   result_name : String,
   principal : String,
@@ -134,7 +133,7 @@ pub fn[E] read_local_node_values_sdk_delivery_attempt(
   read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
 ) -> Result[String, LocalSDKReadDeliveryObservationIssue[E]] {
   observe_local_node_values_sdk_delivery_attempt(
-    saved, original, result_name, principal, purpose, attempt_id, read,
+    request, original, result_name, principal, purpose, attempt_id, read,
   ).bind(observed => {
     match observed {
       None => Ok("{\"kind\":\"not_found\"}")
@@ -147,7 +146,7 @@ pub fn[E] read_local_node_values_sdk_delivery_attempt(
 /// Use the original Local grant and evidence preimages with the common START
 /// plan. A retained attempt supplies its saved grant and terminal observation.
 pub fn[E] prepare_local_node_values_saved_result_read(
-  saved : @host.ClientLocalSavedRunOriginal,
+  run_request : @host.ClientRequestIdentity,
   original : @host.ClientCommittedResultRead,
   request : @host.ClientSavedResultReadRequest,
   observed_at : String,
@@ -160,7 +159,7 @@ pub fn[E] prepare_local_node_values_saved_result_read(
   let selected = original.selected.selected()
   let observed = match
     observe_local_node_values_sdk_delivery_attempt(
-      saved,
+      run_request,
       original,
       request.result_name,
       request.principal_id,
@@ -196,7 +195,6 @@ pub fn[E] prepare_local_node_values_saved_result_read(
     Err(issue) => return Err(Issuance(issue))
   }
   let (_, expires_at) = clock.selection()
-  let (_, run) = saved.run()
   let (authorization, ceiling, egress) = match
     node_values_sdk_read_preimages(request.attempt_id) {
     Ok(value) => value
@@ -204,7 +202,7 @@ pub fn[E] prepare_local_node_values_saved_result_read(
   }
   let read_evidence = match
     encode_local_sdk_read_evidence_packet(
-      run.request,
+      run_request,
       authorization.0,
       ceiling.0,
       egress.0,

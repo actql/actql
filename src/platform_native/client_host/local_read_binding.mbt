@@ -23,6 +23,7 @@ pub(all) enum NativeLocalReadBindingIssue {
 priv enum NativeLocalReadAccountPurpose {
   NamedResultRead
   ConfiguredHttpsResultDescription(NativeLocalPolicyAuthority)
+  ConfiguredHttpsResultDelivery(NativeLocalPolicyAuthority)
   InstalledOriginalResultRead(String, String)
   ArchivedOriginalResultRead
 }
@@ -190,6 +191,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
   construction~ : ((Int64, Int64) -> Bool)? = None,
   requested_operations~ : NativeClientJournalOperationAccess,
   https_authority~ : NativeLocalPolicyAuthority? = None,
+  https_download~ : Int64? = None,
 ) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue] {
   if !physical_equal(self, policy.host) {
     return Err(SelectionMismatch)
@@ -314,7 +316,11 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
               authorized_name == name else {
               return Err(Journal(AuthorizationDenied))
             }
-            ConfiguredHttpsResultDescription(authority)
+            if https_download is Some(_) {
+              ConfiguredHttpsResultDelivery(authority)
+            } else {
+              ConfiguredHttpsResultDescription(authority)
+            }
           } else if purpose.names is RequestedOriginalResult {
             // The same prepare callback pays for the retained variant and
             // its binding slot before either construction.
@@ -408,10 +414,18 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
     capture,
     crypto: policy.crypto,
     file,
-    selection: if account_purpose is ConfiguredHttpsResultDescription(_) {
-      { ..selection, purpose: "inspect", }
-    } else {
-      selection
+    selection: match (account_purpose, https_download) {
+      (ConfiguredHttpsResultDescription(_), _) =>
+        { ..selection, purpose: "inspect", }
+      (ConfiguredHttpsResultDelivery(_), Some(max_bytes)) =>
+        {
+          ..selection,
+          purpose: "download",
+          formats: ["csv", "json", "jsonl"],
+          max_bytes,
+          max_uses: 1,
+        }
+      _ => selection
     },
     account_purpose,
     principal: policy.principal,
@@ -654,7 +668,9 @@ fn NativeLocalReadPolicyBinding::require_request_constraints(
     return Err(SelectionMismatch)
   }
   match self.account_purpose {
-    NamedResultRead | ConfiguredHttpsResultDescription(_) => ()
+    NamedResultRead
+    | ConfiguredHttpsResultDescription(_)
+    | ConfiguredHttpsResultDelivery(_) => ()
     InstalledOriginalResultRead(namespace_id, run_cid) =>
       if request.namespace_id != namespace_id ||
         request.run_definition_cid != run_cid {
@@ -689,7 +705,8 @@ fn NativeLocalReadPolicyBinding::require_request_constraints(
   guard @values.timestamp_epoch_milliseconds(self.expires_at) is Some(expiry) else {
     return Err(Selection(InvalidOriginal))
   }
-  if !(self.account_purpose is ConfiguredHttpsResultDescription(_)) &&
+  if !(self.account_purpose
+    is (ConfiguredHttpsResultDescription(_) | ConfiguredHttpsResultDelivery(_))) &&
     observed >= expiry {
     return Err(PolicyExpired)
   }

@@ -92,7 +92,9 @@ fn NativeLocalReadPolicyBinding::require_request_in_snapshot(
         Err(Journal(AuthorizationDenied))
       }
     Some(capture) => {
-      if self.account_purpose is ConfiguredHttpsResultDescription(authority) {
+      if self.account_purpose
+        is (ConfiguredHttpsResultDescription(authority)
+        | ConfiguredHttpsResultDelivery(authority)) {
         return if authority.purpose is ReadResultPolicy(name) &&
           name == request.result_name &&
           authority.belongs_to_original_read(capture) {
@@ -153,7 +155,8 @@ fn NativeLocalReadPolicyBinding::require_current_in_snapshot(
   }
   let scope = match self.capture {
     Some(capture) if self.account_purpose
-      is ConfiguredHttpsResultDescription(authority) =>
+      is (ConfiguredHttpsResultDescription(authority)
+      | ConfiguredHttpsResultDelivery(authority)) =>
       if authority.belongs_to_original_read(capture) {
         Ok(authority.scope)
       } else {

@@ -238,6 +238,7 @@ fn InstalledLocalRuntime::prepare_saved_read_in_original(
   lookup~ : Bool = false,
   format~ : String = "jsonl",
   https_subject~ : (String, Bytes)? = None,
+  https_download~ : Bool = false,
 ) -> Result[InstalledLocalSavedReadSelection, InstalledLocalRuntimeIssue] {
   guard installed_local_run_ref(input) is Some(run_ref) &&
     input is Object(fields) &&
@@ -260,6 +261,11 @@ fn InstalledLocalRuntime::prepare_saved_read_in_original(
   selected.bind(selected => {
     let (policy, installation, original, https_authority) = selected
     let (principal, _) = policy.subjects()
+    let download = if https_download {
+      Some(Int64::min(2147483646L, self.request_limits.transfer_bytes))
+    } else {
+      None
+    }
     if https_authority is Some(_) {
       match
         journal.bind_adopted_sdk_runtime_in_original_read(
@@ -279,7 +285,7 @@ fn InstalledLocalRuntime::prepare_saved_read_in_original(
       .bind_requested_original_result_read_in_original_read(
         policy,
         original,
-        if lookup {
+        if lookup && !https_download {
           Some(store)
         } else {
           None
@@ -289,6 +295,7 @@ fn InstalledLocalRuntime::prepare_saved_read_in_original(
         now,
         (r, e) => journal.fund_saved_result_read_metadata(r, e),
         https_authority~,
+        https_download=download,
       )
       .map_err(issue => SavedRead(Binding(issue)))
       .bind(binding => {
@@ -306,9 +313,16 @@ fn InstalledLocalRuntime::prepare_saved_read_in_original(
             result_name: name,
             attempt_id: attempt,
             format,
-            chunk_bytes: 16384,
+            chunk_bytes: match download {
+              Some(maximum) =>
+                Int32::min(
+                  maximum.to_int(),
+                  @publication.PUBLICATION_STORE_WINDOW_TARGET_BYTES,
+                )
+              None => 16384
+            },
             max_output_bytes: None,
-            limits: if https_authority is Some(_) {
+            limits: if https_authority is Some(_) && !https_download {
               { wire_bytes: 1000000, nodes: 100000, depth: 64, }
             } else {
               { wire_bytes: 65536, nodes: 8192, depth: 64, }
@@ -375,6 +389,7 @@ async fn InstalledLocalSavedReadSelection::deliver(
   finish_sink : () -> @js_async.Promise[Bool],
   now : () -> Double,
   cancelled : () -> Bool,
+  https_account~ : (() -> Bytes?)? = None,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] noraise {
   let scope_failure = issue => @host.SavedResultStorageFailure(Storage(issue))
   let (journal, material) = @installed_host.bind_native_saved_result_ports(
@@ -385,19 +400,41 @@ async fn InstalledLocalSavedReadSelection::deliver(
       capture
       .with_original_read(
         _ => {
-          self.binding.read_saved_result_in_original_read(
+          let binding = match https_account {
+            None => self.binding
+            Some(current) => {
+              guard current() is Some(account) else {
+                return Err(@host.SavedResultAccessDenied)
+              }
+              match
+                self.binding.renew_configured_https_delivery_in_original_read(
+                  account,
+                ) {
+                Ok(value) => value
+                Err(AuthorizationDenied | Journal(AuthorizationDenied)) =>
+                  return Err(@host.SavedResultAccessDenied)
+                Err(issue) =>
+                  return Err(
+                    @host.SavedResultStorageFailure(
+                      InstalledLocalSavedReadIssue::Binding(issue),
+                    ),
+                  )
+              }
+            }
+          }
+          binding.read_saved_result_in_original_read(
             self.original,
             self.store,
             self.namespace_id,
             self.request,
             at,
             cause => Native(cause),
-          )
+          ).reply
         },
         resume_result=Some(self.binding),
       )
       .map_err(scope_failure)
-      .bind(observed => observed.reply)
+      .bind(result => result)
     },
     write => {
       capture
@@ -407,6 +444,11 @@ async fn InstalledLocalSavedReadSelection::deliver(
     },
     () => Ok(()),
     cause => Native(cause),
+    material_nodes=if https_account is Some(_) {
+      Some(self.row_bytes)
+    } else {
+      None
+    },
   )
   let sink : @host.ClientSavedResultSink[InstalledLocalSavedReadIssue] = {
     write: bytes => {
@@ -538,24 +580,73 @@ pub fn client_installed_local_delivery_attempt(
     .bind(selected => {
       journal
       .with_original_read(
-        _ => {
-          selected.binding
-          .lookup_saved_delivery_wire_in_original_read(
-            selected.original,
-            selected.store,
-            selected.namespace_id,
-            selected.request,
-            at,
-            cause => InstalledLocalSavedReadIssue::Native(cause),
-          )
-          .map_err(issue => SavedRead(Result(issue)))
-        },
+        _ => selected.lookup_delivery_in_original_read(at),
         resume_result=Some(selected.binding),
       )
       .map_err(issue => Adoption(issue))
       .bind(value => value)
     })
   original.return_saved_read(read, reply)
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsDeliveryAttempt")
+pub fn client_installed_configured_https_delivery_attempt(
+  original : InstalledLocalRuntime,
+  authenticated_principal : String,
+  current_account : () -> Bytes?,
+  wire : String,
+  now : Double,
+) -> Result[String, InstalledLocalRuntimeIssue] {
+  guard original.configured_https_scope is Some(_) else {
+    return Err(Adoption(Closed))
+  }
+  guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
+    return Err(SavedRead(Clock))
+  }
+  let (journal, runtime, read, parsed) = match
+    original.begin_saved_read(wire, None) {
+    Ok(scope) => scope
+    Err(issue) => return Err(issue)
+  }
+  let reply = journal
+    .with_original_read(_ => {
+      guard current_account() is Some(account) else {
+        return Err(Adoption(Journal(AuthorizationDenied)))
+      }
+      original
+      .prepare_saved_read_in_original(
+        read,
+        journal,
+        runtime,
+        parsed,
+        now,
+        lookup=true,
+        https_subject=Some((authenticated_principal, account)),
+        https_download=true,
+      )
+      .bind(selected => selected.lookup_delivery_in_original_read(at))
+    })
+    .map_err(issue => Adoption(issue))
+    .bind(value => value)
+  original.return_saved_read(read, reply)
+}
+
+///|
+fn InstalledLocalSavedReadSelection::lookup_delivery_in_original_read(
+  self : Self,
+  at : String,
+) -> Result[String, InstalledLocalRuntimeIssue] {
+  self.binding
+  .lookup_saved_delivery_wire_in_original_read(
+    self.original,
+    self.store,
+    self.namespace_id,
+    self.request,
+    at,
+    cause => InstalledLocalSavedReadIssue::Native(cause),
+  )
+  .map_err(issue => SavedRead(Result(issue)))
 }
 
 ///|
@@ -710,36 +801,128 @@ pub fn client_installed_local_read(
   cancelled : () -> Bool,
 ) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
-    let original = lease.original
-    let (journal, runtime, read, parsed) = match lease.begin_saved_read(wire) {
-      Ok(scope) => scope
-      Err(issue) => return Err(("ResultReadFailed", issue))
+    let scope = lease.begin_saved_read(wire)
+    finish_installed_result_read(
+      lease.original,
+      scope,
+      write_chunk,
+      finish_sink,
+      now,
+      cancelled,
+    )
+  })
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsRead")
+pub fn client_installed_configured_https_read(
+  original : InstalledLocalRuntime,
+  authenticated_principal : String,
+  current_account : () -> Bytes?,
+  wire : String,
+  write_chunk : (Bytes) -> @js_async.Promise[Bool],
+  finish_sink : () -> @js_async.Promise[Bool],
+  now : () -> Double,
+  cancelled : () -> Bool,
+) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]] {
+  @js_async.Promise::from_async(() => {
+    guard original.configured_https_scope is Some(_) else {
+      return Err(("ResultAccessDenied", Adoption(Closed)))
     }
-    let reply = match
-      original.prepare_saved_read(read, journal, runtime, parsed, now()) {
-      Ok(selected) =>
-        selected.deliver(
-          journal, read, write_chunk, finish_sink, now, cancelled,
+    let scope = original.begin_saved_read(wire, None)
+    finish_installed_result_read(
+      original,
+      scope,
+      write_chunk,
+      finish_sink,
+      now,
+      cancelled,
+      https=Some((authenticated_principal, current_account)),
+    )
+  })
+}
+
+///|
+async fn finish_installed_result_read(
+  original : InstalledLocalRuntime,
+  scope : Result[
+    (
+      @installed_host.NativeLocalJournalCapture,
+      @installed_host.NativeLocalPackagedRuntime,
+      InstalledLocalSavedRead,
+      Json,
+    ),
+    InstalledLocalRuntimeIssue,
+  ],
+  write_chunk : (Bytes) -> @js_async.Promise[Bool],
+  finish_sink : () -> @js_async.Promise[Bool],
+  now : () -> Double,
+  cancelled : () -> Bool,
+  https~ : (String, () -> Bytes?)? = None,
+) -> Result[Unit, (String, InstalledLocalRuntimeIssue)] noraise {
+  let (journal, runtime, read, parsed) = match scope {
+    Ok(scope) => scope
+    Err(issue) => return Err(("ResultReadFailed", issue))
+  }
+  let at = now()
+  let selected = match https {
+    None => original.prepare_saved_read(read, journal, runtime, parsed, at)
+    Some((principal, current)) =>
+      journal
+      .with_original_read(_ => {
+        guard current() is Some(account) else {
+          return Err(Adoption(Journal(AuthorizationDenied)))
+        }
+        guard parsed is Object(fields) &&
+          fields.get("format")
+          is Some(String("csv" | "json" | "jsonl" as format)) else {
+          return Err(Adoption(InvalidInput))
+        }
+        original.prepare_saved_read_in_original(
+          read,
+          journal,
+          runtime,
+          parsed,
+          at,
+          format~,
+          https_subject=Some((principal, account)),
+          https_download=true,
         )
-      Err(issue) => Err(issue)
+      })
+      .map_err(issue => Adoption(issue))
+      .bind(value => value)
+  }
+  let reply = match selected {
+    Ok(selected) =>
+      selected.deliver(
+        journal,
+        read,
+        write_chunk,
+        finish_sink,
+        now,
+        cancelled,
+        https_account=https.map(subject => subject.1),
+      )
+    Err(issue) => Err(issue)
+  }
+  original
+  .return_saved_read(read, reply)
+  .map_err(issue => {
+    let code = match issue {
+      Adoption(Journal(AuthorizationDenied))
+      | SavedRead(
+        Binding(
+          AuthorizationDenied
+          | Journal(AuthorizationDenied)
+          | Adoption(Journal(PublicationObservation(RecoveryRequired))),
+        )
+        | Result(SavedResultAccessDenied),
+      ) => "ResultAccessDenied"
+      SavedRead(Result(SavedResultUnavailable)) if https is Some(_) =>
+        "ResultUnavailable"
+      _ => "ResultReadFailed"
     }
-    original
-    .return_saved_read(read, reply)
-    .map_err(issue => {
-      let code = match issue {
-        Adoption(Journal(AuthorizationDenied))
-        | SavedRead(
-          Binding(
-            AuthorizationDenied
-            | Journal(AuthorizationDenied)
-            | Adoption(Journal(PublicationObservation(RecoveryRequired))),
-          )
-          | Result(SavedResultAccessDenied),
-        ) => "ResultAccessDenied"
-        _ => "ResultReadFailed"
-      }
-      (code, issue)
-    })
+    (code, issue)
   })
 }
 

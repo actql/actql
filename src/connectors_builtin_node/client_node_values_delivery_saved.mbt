@@ -123,8 +123,9 @@ pub fn client_read_node_values_sdk_delivery_attempt(
     cancelled,
     LookupResultAttempt(now),
     (saved, original, read) => {
+      let (_, run) = saved.run()
       @client_local_run.read_local_node_values_sdk_delivery_attempt(
-        saved,
+        run.request,
         original,
         result_name,
         principal,
@@ -336,7 +337,7 @@ async fn drive_node_values_saved_result(
         (saved, original, read) => {
           let (_, run) = saved.run()
           let prepared = @client_local_run.prepare_local_node_values_saved_result_read(
-            saved,
+            run.request,
             original,
             request,
             at,

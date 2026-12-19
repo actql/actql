@@ -7,6 +7,7 @@ import {
   "actql/actql/checkpoint_runtime",
   "actql/actql/client_infer_host",
   "actql/actql/client_local_host",
+  "actql/actql/client_local_run",
   "actql/actql/client_row_source_host",
   "actql/actql/client_source_publication",
   "actql/actql/connector_io",
@@ -104,7 +105,7 @@ pub fn begin_native_local_host_adoption_in_current_read_context_with_custody(Str
 
 pub fn bind_cooperative_resident_source_installation(NativeLocalRuntimeSourceOriginal, @remote_resident_host.ResidentSourceConfiguration, planning? : @client_local_host.InstalledDuckDBPlanning) -> Result[NativeLocalCooperativeResidentSourceInstallation, NativeClientSourceWorkIssue]
 
-pub fn[Cause] bind_native_saved_result_ports(@publication_store.Store, @run_publication_host.ClientSavedResultReadRequest, Int32, (String) -> Result[@run_publication_host.ClientJournalReadReply[@run_publication_host.ClientSavedResultOriginal[NativeSavedResultEvidence], @run_publication_host.ClientJournalOriginalDataStamp], @run_publication_host.ClientSavedResultReadIssue[Cause]], ((NativeLocalJournalCapture) -> Result[NativeJournalCommitReceipt, NativeLocalAdoptionIssue]) -> Result[NativeJournalCommitReceipt, @run_publication_host.ClientSavedResultReadIssue[Cause]], () -> Result[Unit, NativeClientRunJournalIssue], (NativeSavedResultCause) -> Cause) -> (@run_publication_host.ClientOperationJournal[@run_publication_host.ClientSavedResultReadPlan[@run_publication_host.ClientJournalOriginalDataStamp], @run_publication_host.ClientSavedResultOriginal[NativeSavedResultEvidence], @run_publication_host.ClientJournalOriginalDataStamp, NativeSavedResultEvidence, NativeSavedResultWriteAttempt, Cause, @run_publication_host.ClientSavedResultReadIssue[Cause]], @run_publication_host.ClientSavedResultMaterialPort[NativeSavedResultEvidence, Cause])
+pub fn[Cause] bind_native_saved_result_ports(@publication_store.Store, @run_publication_host.ClientSavedResultReadRequest, Int32, (String) -> Result[@run_publication_host.ClientJournalReadReply[@run_publication_host.ClientSavedResultOriginal[NativeSavedResultEvidence], @run_publication_host.ClientJournalOriginalDataStamp], @run_publication_host.ClientSavedResultReadIssue[Cause]], ((NativeLocalJournalCapture) -> Result[NativeJournalCommitReceipt, NativeLocalAdoptionIssue]) -> Result[NativeJournalCommitReceipt, @run_publication_host.ClientSavedResultReadIssue[Cause]], () -> Result[Unit, NativeClientRunJournalIssue], (NativeSavedResultCause) -> Cause, material_nodes? : Int32?) -> (@run_publication_host.ClientOperationJournal[@run_publication_host.ClientSavedResultReadPlan[@run_publication_host.ClientJournalOriginalDataStamp], @run_publication_host.ClientSavedResultOriginal[NativeSavedResultEvidence], @run_publication_host.ClientJournalOriginalDataStamp, NativeSavedResultEvidence, NativeSavedResultWriteAttempt, Cause, @run_publication_host.ClientSavedResultReadIssue[Cause]], @run_publication_host.ClientSavedResultMaterialPort[NativeSavedResultEvidence, Cause])
 
 pub fn[I] borrow_native_client_content_plan_input(@client_local_host.ClientRequestPreparation[I], I) -> Result[NativeClientSubmittedRequestBody, @client_local_host.ClientRequestPreparationIssue]
 
@@ -1884,7 +1885,7 @@ pub fn NativeLocalJournalCapture::bind_configured_https_write_policy_in_original
 pub fn NativeLocalJournalCapture::bind_installed_publication_in_original_read(Self, String, String, @run_publication_host.ClientRequestIdentity, NativeClientCancellationPublication, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::bind_original_cancellation_publication(Self, String, String, @run_publication_host.ClientRequestIdentity, @publication_store.Store, String, Int32, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[Unit, NativeLocalCancellationPublicationIssue]
 pub fn NativeLocalJournalCapture::bind_packaged_runtime_in_original_read(Self, NativeLocalPackagedRuntime, String, String, String, String, String, capacity_policy? : @json.Json?, https_authority? : NativeLocalPolicyAuthority?) -> Result[Unit, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientOriginalRunSelection, @publication_store.Store?, String, String, Double, (Int64, Int64) -> Bool, material_file? : String?, file_configuration? : String?, https_authority? : NativeLocalPolicyAuthority?) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue]
+pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientOriginalRunSelection, @publication_store.Store?, String, String, Double, (Int64, Int64) -> Bool, material_file? : String?, file_configuration? : String?, https_authority? : NativeLocalPolicyAuthority?, https_download? : Int64?) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue]
 pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(Self, String, String, String, String, String, https_authority? : NativeLocalPolicyAuthority?) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::check_current(Self) -> NativeLocalJournalCaptureReply
 pub fn NativeLocalJournalCapture::check_current_in_original_read(Self) -> Result[Unit, NativeLocalAdoptionIssue]
@@ -2340,6 +2341,7 @@ pub fn NativeLocalReadPolicyBinding::lookup_submitted_result_delivery_in_origina
 pub fn NativeLocalReadPolicyBinding::prepare_material_receiver(Self, @run_publication_host.ClientRequestIdentity, @publication_store.Store, @result_access.NativeResultAccessRequest, String, String, Int32, Int32, Int32, Int32) -> Result[@result_access.NativeResultMaterialReceiver, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::prepare_publication_read_admission(Self, @run_publication_host.ClientRequestIdentity, @publication_store.Store, @result_access.NativeResultReadFacts) -> Result[(@result_access.NativeResultReadAdmission, @publication_store.NativePublicationFirstDeliveryEvidence), NativeLocalReadBindingIssue]
 pub fn[Cause] NativeLocalReadPolicyBinding::read_saved_result_in_original_read(Self, NativeClientOriginalRunSelection, @publication_store.Store, String, @run_publication_host.ClientSavedResultReadRequest, String, (NativeSavedResultCause) -> Cause, file? : (String, String, String)?) -> NativeSavedResultReadObservation[Cause]
+pub fn NativeLocalReadPolicyBinding::renew_configured_https_delivery_in_original_read(Self, Bytes) -> Result[Self, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::require_external_file_output_location(Self, String, String, String) -> Result[Unit, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::resolve_policy_original(Self, @run_publication_host.ClientRequestIdentity, @publication_store.Store, @result_access.NativeResultReadFacts) -> Result[@actql/actql/run_publication.CapturedEffectDependencyBody, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::resolve_submitted_result_in_original_read(Self, NativeClientOriginalRunSelection, @result_access.NativeResultAccessService, @result_access.NativeResultAccessRequest, String, Double) -> Result[NativeClientSubmittedRunAdmission, NativeLocalReadBindingIssue]
@@ -3180,6 +3182,7 @@ pub(all) enum NativeSavedResultCause {
   SavedResultNativeStore(@publication_store.NativePublicationStoreIssue)
   SavedResultNativeJournal(NativeClientRunJournalIssue)
   SavedResultNativeBinding(NativeLocalReadBindingIssue)
+  SavedResultHttpsDelivery(@client_local_run.LocalSDKReadDeliveryObservationIssue[@publication_store.NativePublicationStoreIssue])
 }
 
 type NativeSavedResultEvidence

@@ -32,12 +32,17 @@ pub fn[Cause] NativeLocalReadPolicyBinding::read_saved_result_in_original_read(
     at,
     cause,
     (store_read, record, original, target, read, denied) => {
-      self
-      .prepare_saved_result_read_materials(
-        store, store_read, record, original, target, request, at, read, cause, denied,
-        file, artifact,
-      )
-      .bind(prepared => {
+      let prepared = if self.account_purpose is ConfiguredHttpsResultDelivery(_) {
+        prepare_configured_https_delivery_materials(
+          self, record, original, request, at, read, cause,
+        )
+      } else {
+        self.prepare_saved_result_read_materials(
+          store, store_read, record, original, target, request, at, read, cause,
+          denied, file, artifact,
+        )
+      }
+      prepared.bind(prepared => {
         let (materials, evidence) = prepared
         @host.prepare_client_saved_result_read(
           request,
@@ -105,6 +110,12 @@ fn[T, Cause] NativeLocalReadPolicyBinding::with_saved_result_original_in_origina
     attempt_id: request.attempt_id,
   }
   let storage = issue => cause(SavedResultNativeStore(issue))
+  let original_limits : @publication.CommittedPublicationLimits = if self.account_purpose
+    is ConfiguredHttpsResultDelivery(_) {
+    { wire_bytes: 262144, nodes: 65536, depth: 64, }
+  } else {
+    request.limits
+  }
   let denied = (issue : NativeLocalReadBindingIssue) => {
     match issue {
       AuthorizationDenied | Journal(AuthorizationDenied) | PolicyNotSelected =>
@@ -149,7 +160,7 @@ fn[T, Cause] NativeLocalReadPolicyBinding::with_saved_result_original_in_origina
               original_store,
               policy,
               at,
-              request.limits,
+              original_limits,
               () => {
                 self
                 .require_request_in_snapshot(
@@ -189,7 +200,7 @@ fn[T, Cause] NativeLocalReadPolicyBinding::with_saved_result_original_in_origina
                   policy,
                   record.publication_binding,
                   publication_request,
-                  request.limits,
+                  original_limits,
                 ).map_err(_ => @publication_store.StateCollision)
               },
               (record, policy_cid) => {
@@ -273,6 +284,19 @@ pub fn[Cause] NativeLocalReadPolicyBinding::lookup_saved_delivery_wire_in_origin
     at,
     cause,
     (store_read, record, original, target, read, denied) => {
+      if self.account_purpose is ConfiguredHttpsResultDelivery(_) {
+        return @local_run.read_local_node_values_sdk_delivery_attempt(
+          record.request,
+          original,
+          request.result_name,
+          request.principal_id,
+          request.purpose,
+          request.attempt_id,
+          configured_https_delivery_read(read),
+        ).map_err(issue => {
+          SavedResultStorageFailure(cause(SavedResultHttpsDelivery(issue)))
+        })
+      }
       let attempt = match
         store.read_saved_result_attempt_in_original(
           store_read,
@@ -558,6 +582,99 @@ fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
       },
     ),
   )
+}
+
+///|
+// The retained HTTPS delivery evidence uses the original Node packet. Both
+// the old Journal and the fixed Store pass the same admitted Run request.
+fn configured_https_delivery_read(
+  read : NativeSavedResultBodyRead,
+) -> (String, String, Int32) -> Result[
+  @host.ClientJournalPhysicalRow?,
+  @publication_store.NativePublicationStoreIssue,
+] {
+  (namespace_name, key, maximum) => {
+    read({ key: { namespace_name, key, }, max_body_bytes: maximum.to_int64(), })
+  }
+}
+
+///|
+fn[Cause] prepare_configured_https_delivery_materials(
+  binding : NativeLocalReadPolicyBinding,
+  run : NativeClientRunRecord,
+  original : @host.ClientCommittedResultRead,
+  request : @host.ClientSavedResultReadRequest,
+  at : String,
+  read : NativeSavedResultBodyRead,
+  cause : (NativeSavedResultCause) -> Cause,
+) -> Result[
+  (@host.ClientSavedResultReadMaterials, NativeSavedResultEvidence),
+  @host.ClientSavedResultReadIssue[Cause],
+] {
+  guard binding.capture is Some(capture) &&
+    original.selected.selected().material_schema() is Some(schema) &&
+    @host.local_sdk_delivery_deletion_fence_coordinates(
+      original.request.namespace_id,
+      original.request.authority_scope_cid,
+      original.request.run_definition_cid,
+    )
+    is Ok(deletion) else {
+    return Err(SavedResultOriginalMismatch)
+  }
+  @local_run.prepare_local_node_values_saved_result_read(
+    run.request,
+    original,
+    request,
+    at,
+    binding.selection.max_bytes,
+    configured_https_delivery_read(read),
+  )
+  .map_err(issue => {
+    match issue {
+      Store(Preparation(Expired)) => @host.SavedResultUnavailable
+      _ => SavedResultStorageFailure(cause(SavedResultHttpsDelivery(issue)))
+    }
+  })
+  .map(materials => {
+    (
+      materials,
+      {
+        capture,
+        selected: materials.selected.material(),
+        schema,
+        max_bytes: binding.selection.max_bytes,
+        request_scope: @host.client_request_scope_cid(run.request),
+        maximum_scopes: @journal_batch.LOCAL_SQLITE_ORDINARY_RESERVATION_LIMIT.to_int64(),
+        clock: None,
+        deletion,
+      },
+    )
+  })
+}
+
+///|
+// Reenter the actual named-result permission for a streaming delivery when
+// its initial journal Read has returned before the delivery driver opens it.
+pub fn NativeLocalReadPolicyBinding::renew_configured_https_delivery_in_original_read(
+  self : Self,
+  current_account : Bytes,
+) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue] {
+  guard self.capture is Some(capture) &&
+    self.account_purpose is ConfiguredHttpsResultDelivery(original) &&
+    original.purpose is ReadResultPolicy(name) else {
+    return Err(AuthorizationDenied)
+  }
+  match
+    capture.admit_configured_https_result_read_in_original_read(
+      self.principal,
+      current_account,
+      name,
+    ) {
+    Ok(authority) =>
+      Ok({ ..self, account_purpose: ConfiguredHttpsResultDelivery(authority), })
+    Err(RunReadScope(issue)) => Err(Adoption(issue))
+    Err(RunReadDenied | RunReadUnavailable) => Err(AuthorizationDenied)
+  }
 }
 
 ///|

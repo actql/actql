@@ -160,6 +160,11 @@ pub(all) enum NativeSavedResultCause {
   SavedResultNativeStore(@publication_store.NativePublicationStoreIssue)
   SavedResultNativeJournal(NativeClientRunJournalIssue)
   SavedResultNativeBinding(NativeLocalReadBindingIssue)
+  SavedResultHttpsDelivery(
+    @local_run.LocalSDKReadDeliveryObservationIssue[
+      @publication_store.NativePublicationStoreIssue,
+    ],
+  )
 }
 
 ///|
@@ -204,6 +209,7 @@ pub fn[Cause] bind_native_saved_result_ports(
   ],
   current : () -> Result[Unit, NativeClientRunJournalIssue],
   cause : (NativeSavedResultCause) -> Cause,
+  material_nodes~ : Int32? = None,
 ) -> (
   @host.ClientSavedResultJournal[
     @host.ClientJournalOriginalDataStamp,
@@ -265,7 +271,10 @@ pub fn[Cause] bind_native_saved_result_ports(
             evidence.schema,
             request.chunk_bytes,
             max_row_bytes,
-            request.limits,
+            {
+              ..request.limits,
+              nodes: material_nodes.unwrap_or(request.limits.nodes),
+            },
             Int64::min(
               evidence.max_bytes,
               request.max_output_bytes.unwrap_or(evidence.max_bytes),

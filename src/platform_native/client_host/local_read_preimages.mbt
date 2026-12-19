@@ -245,7 +245,8 @@ fn NativeLocalReadPolicyBinding::read_admission_preimages(
           "decisions",
           match self.account_purpose {
             NamedResultRead => AllowedReads(facts.request.result_name)
-            ConfiguredHttpsResultDescription(_) =>
+            ConfiguredHttpsResultDescription(_)
+            | ConfiguredHttpsResultDelivery(_) =>
               AllowedReadResource("result/" + facts.request.result_name)
             InstalledOriginalResultRead(_, _) | ArchivedOriginalResultRead =>
               AllowedReadResource(
@@ -346,8 +347,9 @@ fn NativeLocalReadPolicyBinding::sdk_read_preimages(
   selection : @publication.LocalSDKResultReadSelection,
 ) -> Result[NativeLocalReadAdmissionOriginals, NativeLocalReadBindingIssue] {
   let resource = match self.account_purpose {
-    NamedResultRead | ConfiguredHttpsResultDescription(_) =>
-      "result/" + facts.request.result_name
+    NamedResultRead
+    | ConfiguredHttpsResultDescription(_)
+    | ConfiguredHttpsResultDelivery(_) => "result/" + facts.request.result_name
     InstalledOriginalResultRead(_, _) =>
       @authorization.local_original_result_read_resource
     ArchivedOriginalResultRead => return Err(AuthorizationDenied)
