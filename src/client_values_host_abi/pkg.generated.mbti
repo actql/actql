@@ -55,7 +55,7 @@ pub fn client_admit_installed_local_options(InstalledLocalOptions) -> Result[Ins
 
 pub fn client_bind_result_access_clock() -> (String, String?) -> Bool
 
-pub fn client_close_installed_local_runtime(InstalledLocalRuntime) -> Result[Unit, InstalledLocalRuntimeIssue]
+pub fn client_close_installed_local_runtime(InstalledLocalRuntime) -> @js_async.Promise[Result[Unit, InstalledLocalRuntimeIssue]]
 
 pub fn client_close_installed_local_sdk(InstalledLocalSdkLease) -> @js_async.Promise[Result[Unit, InstalledLocalRuntimeIssue]]
 

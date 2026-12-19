@@ -509,6 +509,39 @@ fn[T] InstalledLocalRuntime::return_saved_read(
 }
 
 ///|
+// Closing either transport returns the same pending terminal write. Retrying
+// this owner never recreates the read, a delivery attempt, or its sink.
+async fn InstalledLocalSavedRead::close(
+  self : Self,
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  guard !self.running else { return Err(SavedRead(ReadPending)) }
+  if self.terminal is Some(release) {
+    let released = {
+      self.running = true
+      defer {
+        self.running = false
+      }
+      release()
+    }
+    guard released else { return Err(SavedRead(ReadPending)) }
+    self.terminal = None
+  }
+  self.publication_store.close().map_err(issue => Submission(issue))
+}
+
+///|
+async fn InstalledLocalRuntime::close_saved_read(
+  self : Self,
+  read : InstalledLocalSavedRead,
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  let closed = read.close()
+  if closed is Ok(_) {
+    self.saved_read = None
+  }
+  closed
+}
+
+///|
 fn InstalledLocalSdkLease::begin_saved_read(
   self : Self,
   wire : String,
@@ -948,18 +981,9 @@ pub fn client_close_installed_local_sdk(
     if original.saved_read is Some(read) &&
       read.connection is Some(connection) &&
       physical_equal(connection, lease.connection) {
-      if read.running {
-        return Err(SavedRead(ReadPending))
-      }
-      if read.terminal is Some(release) {
-        if !release() {
-          return Err(SavedRead(ReadPending))
-        }
-        read.terminal = None
-      }
-      match read.publication_store.close() {
-        Err(issue) => return Err(Submission(issue))
-        Ok(_) => original.saved_read = None
+      match original.close_saved_read(read) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
       }
     }
     if original.submission is Some(submission) &&
@@ -972,7 +996,7 @@ pub fn client_close_installed_local_sdk(
     }
     lease.connection.release()
     if lease.owns_runtime {
-      client_close_installed_local_runtime(original)
+      original.close_runtime()
     } else {
       Ok(())
     }

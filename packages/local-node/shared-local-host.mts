@@ -33,7 +33,7 @@ type HostPort = {
   clientInstallLocalRegisteredSdk(host: unknown, providerOriginal: (id: string) => string | undefined, prepare: (provider: string, selector: string,
     credential: string, admission: unknown, projection: RegisteredSdkProjection, generation: unknown,
     limits: RegisteredSdkPhysicalLimits) => RegisteredSdkAttempt | undefined): boolean;
-  clientCloseInstalledLocalRuntime(host: unknown): MoonResult<unknown>;
+  clientCloseInstalledLocalRuntime(host: unknown): Promise<MoonResult<unknown>>;
   clientAcquireInstalledLocalSdk(host: unknown, ownsRuntime: boolean): MoonResult<unknown>;
   clientSealInstalledLocalSdk(lease: unknown): void;
   clientInstalledLocalConnect(lease: unknown, workspace: string, now: number): MoonResult<string>;
@@ -130,13 +130,13 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         })) throw new ClientError('LocalHostOpeningUnavailable');
     }
   } catch (error) {
-    requireHostReply(host.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
+    requireHostReply(await host.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
     throw error;
   }
   const {mode, runtime: executionRuntime, durability, consentRefs} = options;
   const connectionOptions = {mode, owner: 'local' as const, runtime: executionRuntime, durability, consentRefs};
-  function closeHost() {
-    requireHostReply(host.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
+  async function closeHost() {
+    requireHostReply(await host.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
   }
 
   async function connect(...options: []) {
@@ -280,7 +280,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
       throw cause;
     }
   }
-  return Object.freeze({connect, async close() {closeHost();}});
+  return Object.freeze({connect, close: closeHost});
 }
 
 export function openSharedLocalHost(options: Options) {

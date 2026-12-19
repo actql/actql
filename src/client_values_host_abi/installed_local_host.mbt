@@ -155,11 +155,13 @@ fn open_installed_local_runtime(
   match
     original.open(selection, journal_open, configured_https, initialize_https~) {
     Ok(_) => Ok(original)
-    Err(primary) =>
-      match client_close_installed_local_runtime(original) {
+    Err(primary) => {
+      original.connections.begin_close() |> ignore
+      match original.close_runtime_resources() {
         Ok(_) => Err(Refused(primary))
         Err(cleanup) => Err(CleanupPending(original, primary, cleanup))
       }
+    }
   }
 }
 
@@ -315,19 +317,31 @@ fn InstalledLocalRuntime::open(
 #export_name("clientCloseInstalledLocalRuntime")
 pub fn client_close_installed_local_runtime(
   original : InstalledLocalRuntime,
+) -> @js_async.Promise[Result[Unit, InstalledLocalRuntimeIssue]] {
+  @js_async.Promise::from_async(() => original.close_runtime())
+}
+
+///|
+async fn InstalledLocalRuntime::close_runtime(
+  self : Self,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
-  guard original.connections.begin_close() else {
+  guard self.connections.begin_close() else {
     return Err(Adoption(OriginalResourceScopePending))
   }
-  if original.saved_read is Some(read) {
-    if read.running || read.connection is Some(_) || read.terminal is Some(_) {
-      return Err(SavedRead(ReadPending))
-    }
-    match read.publication_store.close() {
-      Err(issue) => return Err(Submission(issue))
-      Ok(_) => original.saved_read = None
+  if self.saved_read is Some(read) {
+    guard read.connection is None else { return Err(SavedRead(ReadPending)) }
+    match self.close_saved_read(read) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
     }
   }
+  self.close_runtime_resources()
+}
+
+///|
+fn InstalledLocalRuntime::close_runtime_resources(
+  original : Self,
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
   if original.static_check is Some(_) || original.checkpoint_answer is Some(_) {
     return Err(Adoption(OriginalResourceScopePending))
   }
