@@ -666,7 +666,11 @@ def compile_selected_c(plan_path: Path, arguments: list[str]) -> None:
     for item in plan['allocator_inputs']:
         if original(Path(item['path'])) != item:
             raise ValueError('Selected command source input changed before C compilation')
-    result = subprocess.run(step['selected'], check=False)
+    command = step['selected']
+    ccache = os.environ.get('ACTQL_CI_LINUX_CCACHE')
+    if ccache and sys.platform == 'linux' and '-c' in command:
+        command = [ccache, *command]
+    result = subprocess.run(command, check=False)
     output = Path(step['selected'][step['selected'].index('-o') + 1])
     receipt = {'original': arguments, 'selected': step['selected'], 'exit': result.returncode}
     if result.returncode == 0:
