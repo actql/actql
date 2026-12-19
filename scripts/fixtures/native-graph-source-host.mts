@@ -8,6 +8,13 @@ import {nativeFixtureContractCid} from './native-finite-run-policy.mjs';
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 
 export type NativeGraphHostOptions = InstalledRemoteHostOptions;
+export async function adoptNativeGraphResultFixture(
+  installation: string, stateDirectory: string, resultName: string,
+) {
+  await openNativeGraphSourceHost({sourceOnly: true, installation, stateDirectory,
+    cases: [{results: {[resultName]: {}}}], observeDispatch() {}}, async () => {});
+}
+
 type SourceHostInput = {
   sourceOnly: boolean;
   installation: string;

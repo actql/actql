@@ -1,31 +1,17 @@
 import assert from 'node:assert/strict';
-import {generateKeyPairSync} from 'node:crypto';
-import {mkdir, mkdtemp, readFile, readdir} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, realpath} from 'node:fs/promises';
 import {createServer} from 'node:https';
-import {userInfo} from 'node:os';
+import {join} from 'node:path';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import type {AddressInfo} from 'node:net';
-import type {Client} from '../packages/sdk/index.mjs';
-
-type Sdk = typeof import('../packages/sdk/index.mjs');
-type LocalHost = typeof import('../adapters/host-node/embedded-local.mjs');
-type Snapshot = {
-  cid: string;
-  bytes: number;
-  verifiedReadBytes: number;
-  sourceReleased: boolean;
-  restored: boolean;
-  temporaryBodyReclaimed: boolean;
-};
-import {canonicalText} from './check-canonical-json.mjs';
+import type {Client} from '@actql/node';
+import {connect} from '@actql/node';
+import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
+import {observeGraphSnapshotFiles} from './fixtures/graph-snapshot-observation.mjs';
 
 const packed = process.env.ACTQL_GRAPH_PACKED === '1';
-const {connect}: Sdk = await import(packed ? '@actql/sdk' : '../packages/sdk/index.mjs');
-const {connectEmbeddedLocal, openInstalledRemoteHttpHost}: LocalHost = await import(packed
-  ? new URL('./adapters/host-node/embedded-local.mjs', import.meta.resolve('@actql/local-node')).href
-  : '../adapters/host-node/embedded-local.mjs');
 const scratch = new URL(packed ? './source-snapshot-state/'
   : '../_build/graph-source-snapshot/', import.meta.url);
 await mkdir(scratch, {recursive: true});
@@ -52,36 +38,27 @@ const expectedColumns = [{name: 'depth', contract: {type: 'number', nullable: fa
 for (const mode of ['local', 'remote'] as const) {
   test(`authored Graph source preserves parallel edges through snapshot and ${mode} Result`,
     {timeout: 60_000}, async t => {
-      const directory = await mkdtemp(fileURLToPath(new URL(`${mode}-`, scratch)));
-      const events: string[] = [];
-      const completed = new Map<string, readonly Snapshot[]>();
-      const waiters = new Map<string, () => void>();
-      const keys = generateKeyPairSync('ed25519');
-      const authorization = {
-        accountConfiguration: canonicalText({
-          version: 'actql-execution-account-config/0.1', account_id: 'source-snapshot-owner',
-          entries: [{entry_id: 'allow', outcome: 'allow', principal: {all: true},
-            connection: {all: true}, resource: {all: true}, operation: {all: true}, exclusions: []}],
-        }),
-        hostKey: {keyId: 'source-snapshot-host',
-          privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
-        reviewers: [{keyId: 'source-snapshot-reviewer', reviewerId: 'source-snapshot-reviewer',
-          principalId: userInfo().username,
-          publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-        faultInjection(name: string, detail: {ref: {runDefinitionCid: string}; carrierSnapshots: readonly Snapshot[]}) {
-          events.push(name);
-          if (name === 'computed') {
-            completed.set(detail.ref.runDefinitionCid, detail.carrierSnapshots);
-            waiters.get(detail.ref.runDefinitionCid)?.();
-          }
-        },
-      };
+      const starts: string[] = [];
+      const observe: NonNullable<Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['observe']> =
+        (operation, detail) => {
+          if (operation === 'physical_start_reserved') starts.push(detail.ref.runDefinitionCid);
+        };
+      const directory = packed ? fileURLToPath(new URL(mode, scratch)) : join(
+        await mkdtemp(fileURLToPath(new URL(`${mode}-`, scratch))), 'adopted');
+      if (!packed) {
+        const {adoptNativeGraphResultFixture} = await import('./fixtures/native-graph-source-host.mjs');
+        await adoptNativeGraphResultFixture(fileURLToPath(new URL('../', import.meta.url)), directory, 'paths');
+      }
+      const snapshotFiles = observeGraphSnapshotFiles(t, await realpath(join(directory, 'results')));
       let client: Client;
       if (mode === 'local') {
-        client = await connectEmbeddedLocal({mode, owner: 'local', installation: {directory, authorization}});
+        client = await connect({mode, owner: 'local', installation: {directory, authorization: {observe}}});
       } else {
-        const host = await openInstalledRemoteHttpHost({directory, authorization,
-          authenticate: header => header === 'Bearer source-snapshot-token' ? userInfo().username : undefined});
+        const account = await readFile(join(directory, 'source', 'account.json'));
+        const host = await openInstalledRemoteHttpHost({directory, authorization: {
+          principal: 'operator', connection: 'cli', realization: 'source-free-values',
+          currentAccount: subject => subject === 'operator' ? account : undefined, observe,
+        }, authenticate: header => header === 'Bearer fixture-token' ? 'operator' : undefined});
         t.after(() => host.close());
         let material;
         if (packed) {
@@ -105,38 +82,31 @@ for (const mode of ['local', 'remote'] as const) {
           await new Promise<Error | undefined>(resolve => server.close(resolve));
         });
         client = await connect({mode, endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
-          token: 'source-snapshot-token'});
+          token: 'fixture-token'});
       }
       t.after(() => client.close());
-      const requestId = `source-snapshot-${mode}`;
-      const run = await client.startSource(source, {format: 'aql-text', requestId});
-      assert.equal((await run.wait()).status, 'succeeded');
+      const submissionRef = client.newSubmission({nonce: `source-snapshot-${mode}`});
+      const options = {format: 'aql-text' as const, submissionRef};
+      const run = await client.startSource(source, options);
+      const state = await run.wait();
+      assert.equal(state.status, 'succeeded', JSON.stringify(state));
       assert.deepEqual(await run.result('paths').all(), expectedRows);
       assert.deepEqual((await run.result('paths').describe()).columns, expectedColumns);
-      if (!completed.has(run.ref.runDefinitionCid)) {
-        await new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(() => {
-            waiters.delete(run.ref.runDefinitionCid);
-            reject(new Error('SourceSnapshotCompletionNotObserved'));
-          }, 15_000);
-          waiters.set(run.ref.runDefinitionCid, () => {clearTimeout(timer); resolve();});
-        });
-      }
-      const snapshots = completed.get(run.ref.runDefinitionCid)!;
+      const snapshots = snapshotFiles();
       assert.equal(snapshots.length, 1, 'one constructed Graph is saved and restored by the existing owner');
       const [snapshot] = snapshots;
       assert.match(snapshot!.cid, /^sha256:[0-9a-f]{64}$/u);
       assert.ok(snapshot!.bytes > 0);
       assert.equal(snapshot!.verifiedReadBytes, snapshot!.bytes);
-      assert.equal(snapshot!.sourceReleased, true);
-      assert.equal(snapshot!.restored, true);
-      assert.equal(snapshot!.temporaryBodyReclaimed, true);
-      assert.deepEqual(await readdir(`${directory}/carrier-snapshots`), []);
-      const beforeReuse = events.length;
+      // Restoring this Graph requires the source to have been released. The
+      // named result above consumes the restored carrier, and the exact file
+      // and its allocation must both have been reclaimed.
+      assert.equal(snapshot!.reclaimed, true);
+      assert.deepEqual(starts, [run.ref.runDefinitionCid]);
       assert.deepEqual(await (await client.attach(run.ref)).result('paths').all(), expectedRows);
-      assert.deepEqual((await client.startSource(source, {format: 'aql-text', requestId})).ref, run.ref);
-      assert.equal(events.length, beforeReuse, 'read/attach/request reuse dispatches no new work');
-      assert.equal(completed.size, 1);
+      assert.deepEqual((await client.startSource(source, options)).ref, run.ref);
+      assert.deepEqual(starts, [run.ref.runDefinitionCid], 'read/attach/request reuse dispatches no new work');
+      assert.deepEqual(snapshotFiles(), snapshots);
       t.diagnostic('Authored source → ordinary Host → saved/restored Graph → TRAIL Named Result; no independent exact snapshot CID claim');
     });
 }

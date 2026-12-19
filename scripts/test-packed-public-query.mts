@@ -14,6 +14,7 @@ import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed
 import {exercisePackedInferSource} from './packed-infer-source-acceptance.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 import {graphPublicHostCases, graphPublicHostPattern} from './fixtures/graph-host-cases.mjs';
+import {adoptNativeGraphResultFixture} from './fixtures/native-graph-source-host.mjs';
 import {validatePackedPublicQueryArguments} from './packed-public-query-options.mjs';
 import {selectAcceptanceTimeout} from './fixtures/packed-query-transport-owner.mjs';
 import {registeredPublicQueryInventory} from './public-query-inventory.mjs';
@@ -304,6 +305,7 @@ run('bash', ['-eu', '-c', exampleCommands[0][1]], root,
   {...environment, ACTQL_CHECKOUT: repository});
 await mkdir(join(root, 'fixtures'));
 for (const path of ['fixtures/graph-host-cases.mjs', 'fixtures/graph-delta-application.mjs',
+  'fixtures/graph-snapshot-observation.mjs',
   'fixtures/graph-snapshot-failure-store.mjs', 'fixtures/retained-graph-observer.mjs',
   'fixtures/input-stage-result.mjs',
   'fixtures/graph-union.mjs', 'fixtures/graph-subtraction.mjs', 'fixtures/graph-reach-source-input.mjs',
@@ -1228,6 +1230,10 @@ for (const {name} of graphPublicHostCases) {
   console.log(run(process.execPath, ['--test', '--test-name-pattern',
     graphPublicHostPattern(name), 'graph-public-host.test.mjs'], root,
     {...runtimeEnvironment, ACTQL_GRAPH_PACKED: '1'}, 180000).trimEnd());
+}
+await mkdir(join(root, 'source-snapshot-state'));
+for (const mode of ['local', 'remote']) {
+  await adoptNativeGraphResultFixture(root, join(root, 'source-snapshot-state', mode), 'paths');
 }
 console.log(run(process.execPath, ['--test', 'graph-source-snapshot.test.mjs'], root,
   {...runtimeEnvironment, ACTQL_GRAPH_PACKED: '1'}, 180000).trimEnd());
