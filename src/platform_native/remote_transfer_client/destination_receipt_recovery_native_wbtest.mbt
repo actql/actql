@@ -55,11 +55,28 @@ test "Native direct destination resumes after its receipt was already committed"
     @transfer.record_revision(reopened.require(request).unwrap()),
     revision,
   )
+  assert_true(
+    observe_committed_direct_destination_receipt(reopened, request)
+    is Err(ReconciliationRequired),
+  )
+  assert_eq(
+    @transfer.record_revision(reopened.require(request).unwrap()),
+    revision,
+  )
   let resumed = commit_durable_direct_destination(reopened, root, request).unwrap()
   assert_true(@transfer.record_is_destination_committed(resumed))
   assert_eq(@transfer.record_revision(resumed), revision + 2)
   let again = commit_durable_direct_destination(reopened, root, request).unwrap()
   assert_eq(@transfer.record_revision(again), revision + 2)
+  let observed = observe_committed_direct_destination_receipt(reopened, request).unwrap()
+  assert_eq(
+    @transfer.destination_receipt_cid(observed),
+    @transfer.destination_receipt_cid(receipt),
+  )
+  assert_eq(
+    @transfer.record_revision(reopened.require(request).unwrap()),
+    revision + 2,
+  )
   let after = verify.read("remote_transfer_destination_receipt", key).unwrap()
   assert_eq(after.revision, prior.revision)
   assert_eq(after.body, prior.body)

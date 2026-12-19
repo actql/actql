@@ -132,7 +132,7 @@ fn reply_record(
 }
 
 ///|
-fn admit_request(
+fn handle_transfer_envelope(
   request : @https.NativeHttpsRequest,
   journal : @journal.Journal,
   clock : @clock.NativeTrustedClock,
@@ -150,6 +150,7 @@ fn admit_request(
   max_manifest_bytes : Int32,
   max_bytes : Int64,
   max_objects : Int64,
+  read_receipt : Bool,
 ) -> Result[Bytes, DirectSiteIssue] {
   match require_source_peer(request, source_fingerprint) {
     Ok(_) => ()
@@ -181,6 +182,20 @@ fn admit_request(
   match require_active(clock, admitted) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
+  }
+  if read_receipt {
+    // The authenticated envelope is sufficient after a receiver restart.
+    // Observing a receipt never admits a Transfer or reserves its holding.
+    return match
+      @destination.observe_committed_direct_destination_receipt(
+        journal, admitted,
+      ) {
+      Ok(receipt) =>
+        @transfer.destination_receipt_json(receipt)
+        .map(value => @utf8.encode(value))
+        .map_err(_ => Rejected)
+      Err(_) => Err(Unavailable)
+    }
   }
   if entry_for(entries, @transfer.request_cid(admitted)) is None &&
     entries.length() >= max_entries {
@@ -374,15 +389,30 @@ fn main {
             ),
           )
           running = false
-        } else if request.matches("POST", base) {
+        } else if request.matches("POST", base) ||
+          request.matches("POST", base + "/receipt") {
           respond(
             server,
             request,
-            admit_request(
-              request, journal, clock, entries, source_site, source_generation, source_fingerprint,
-              destination_site, destination_generation, source_grant_cid, destination_grant_cid,
-              route_capability_cid, max_chunks, max_entries, max_manifest_bytes,
-              max_bytes, max_objects,
+            handle_transfer_envelope(
+              request,
+              journal,
+              clock,
+              entries,
+              source_site,
+              source_generation,
+              source_fingerprint,
+              destination_site,
+              destination_generation,
+              source_grant_cid,
+              destination_grant_cid,
+              route_capability_cid,
+              max_chunks,
+              max_entries,
+              max_manifest_bytes,
+              max_bytes,
+              max_objects,
+              request.matches("POST", base + "/receipt"),
             ),
           )
         } else {

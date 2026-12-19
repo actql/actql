@@ -279,6 +279,13 @@ compares it with its selected placement and verifies the current Site
 bindings and Transfer grants before delivery. The receipt still comes from
 the existing destination owner.
 
+The Native Direct receiver accepts the original admission envelope at
+`POST /v1/sites/{site}/generations/{generation}/transfers/receipt`.
+This operation uses the same authenticated peer, grants, and request expiry
+as admission. It reads the exact receiver journal record and returns the
+stored canonical receipt after commit, including after a process restart.
+Observation creates no Transfer, capacity holding, or material reader.
+
 The wire schemas, bounds and fixed preimages are owned by
 `spec/contracts/actql-remote-retained-input-wire.json` and
 `spec/fixtures/remote-retained-input-wire-vectors.json`. The placed profile

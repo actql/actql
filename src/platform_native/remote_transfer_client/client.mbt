@@ -1563,6 +1563,31 @@ pub fn commit_durable_direct_destination(
 }
 
 ///|
+/// Return the receipt already saved by the destination's commit. This is
+/// evidence of the exact transfer, not a reader or a grant to start work.
+pub fn observe_committed_direct_destination_receipt(
+  journal : @journal.Journal,
+  request : @transfer.RemoteTransferRequest,
+) -> Result[
+  @transfer.RemoteTransferDestinationReceipt,
+  NativeRemoteTransferClientIssue,
+] {
+  if @transfer.request_route(request) != @transfer.DirectStream {
+    return Err(InvalidRequest)
+  }
+  match journal.require(request) {
+    Ok(record) if @transfer.record_is_destination_committed(record) => ()
+    Ok(_) => return Err(ReconciliationRequired)
+    Err(issue) => return Err(Durable(issue))
+  }
+  match journal.inspect_destination_receipt(request) {
+    Ok(Some(receipt)) => Ok(receipt)
+    Ok(None) => Err(ReconciliationRequired)
+    Err(issue) => Err(Durable(issue))
+  }
+}
+
+///|
 /// Cancels an uncommitted direct destination and returns its holding only
 /// after every owned generation is durably absent.
 pub fn cancel_durable_direct_destination(
@@ -2138,20 +2163,20 @@ pub fn reclaim_durable_destination_material(
 }
 
 ///|
-fn admit_direct_destination(
+fn direct_destination_envelope_exchange(
   client : @http.Client,
-  base : String,
+  url : String,
   request : @transfer.RemoteTransferRequest,
-) -> Result[@transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue] {
+) -> Result[@http.NativeHttpResponse, NativeRemoteTransferClientIssue] {
   let projection = @transfer.request_projection(request)
   let envelope = match @transfer.transfer_admission_envelope_json(request) {
     Ok(value) => @utf8.encode(value)
     Err(issue) => return Err(Protocol(issue))
   }
-  transfer_exchange(
-    client,
+  client
+  .request(
     @http.Post,
-    base,
+    url,
     [
       { name: "content-type", value: "application/json", },
       { name: "content-length", value: envelope.length().to_string(), },
@@ -2159,8 +2184,55 @@ fn admit_direct_destination(
       { name: "actql-manifest-cid", value: projection[7], },
     ],
     envelope,
-    request,
   )
+  .map_err(issue => Physical(issue))
+}
+
+///|
+fn admit_direct_destination(
+  client : @http.Client,
+  base : String,
+  request : @transfer.RemoteTransferRequest,
+) -> Result[@transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue] {
+  direct_destination_envelope_exchange(client, base, request).bind(response => {
+    transfer_response(response, request)
+  })
+}
+
+///|
+/// Observe the authenticated receiver's original receipt after Direct HTTP
+/// commit, including after either process has restarted.
+pub fn read_direct_destination_receipt(
+  client : @http.Client,
+  origin : String,
+  request : @transfer.RemoteTransferRequest,
+) -> Result[
+  @transfer.RemoteTransferDestinationReceipt,
+  NativeRemoteTransferClientIssue,
+] {
+  let (base, _) = match direct_location(origin, request) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let response = match
+    direct_destination_envelope_exchange(client, base + "/receipt", request) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if response.status != 200 {
+    return Err(Rejected(response.status))
+  }
+  if response.body.length() > 4096 {
+    return Err(Protocol(@transfer.InvalidTransfer))
+  }
+  let body = @utf8.decode(response.body) catch {
+    _ => return Err(Protocol(@transfer.InvalidTransfer))
+  }
+  @transfer.admit_destination_receipt_json(
+    body,
+    request,
+    "sha256:" + @sha.hex(response.body),
+  ).map_err(issue => Protocol(issue))
 }
 
 ///|
