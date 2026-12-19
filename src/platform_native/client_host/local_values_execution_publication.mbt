@@ -328,12 +328,33 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model(
         result_payload_bytes, authoring, intent, occurrence, retain, refuse_model,
         refuse,
       )
-    CompletedOriginalWholeModelFiles(file, generations) =>
+    CompletedOriginalWholeModelFiles(file, generations) => {
+      guard file.work is Some(work) else { return Err(refuse(SourceGeometry)) }
       self.publish_completed_original_model_file(
-        operation, publisher, reference, run, file, leader, models, graphs, generations,
-        result_payload_bytes, authoring, intent, occurrence, retain, refuse_model,
+        operation,
+        publisher,
+        reference,
+        run,
+        work,
+        leader,
+        models,
+        graphs,
+        generations,
+        result_payload_bytes,
+        authoring,
+        intent,
+        occurrence,
+        retain,
+        refuse_model,
+        issue => {
+          match issue {
+            Work(cause) => refuse(SourceWork(cause))
+            _ => refuse(SourceGeometry)
+          }
+        },
         refuse,
       )
+    }
   }
 }
 

@@ -259,14 +259,15 @@ fn NativeClientRelationFileWork::whole_file_evidence_input(
 
 ///|
 /// Publish the completed File continuation through the existing Source
-/// result contexts, original Store, and atomic terminal write.
-fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
+/// result contexts and Store transaction. The publication port supplies the
+/// observation available for its original Store.
+pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
   self : Self,
   operation : NativeLocalStoreOperation,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
   run : NativeLocalValuesRunDefinition,
-  file : NativeLocalFileRun,
+  work : NativeClientRelationFileWork,
   model : NativeClientMockModelWork,
   models : Array[NativeClientMockModelWork],
   graphs : Array[@host.ClientInferPlanGraph],
@@ -277,49 +278,54 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
   occurrence : @native_publication.NativeRunPublicationOccurrence,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   refuse_model : (NativeClientMockModelIssue) -> E,
+  refuse_binding : (NativeClientSourcePublicationIssue) -> E,
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
+  prepared_normalization~ : @host.ClientLocalNormalization? = None,
+  saved_read~ : (() -> String, () -> Double)? = None,
 ) -> Result[NativeClientSavedRunState, E] {
-  guard file.work is Some(work) &&
-    result_payload_bytes > 0L &&
+  guard result_payload_bytes > 0L &&
     result_payload_bytes <= 2147483647L &&
     work.publication_limits(result_payload_bytes.to_int()) is Some((_, limits)) &&
     work.publication_entry_limits() is Some((_, evidence_entries)) else {
     return Err(refuse(SourceGeometry))
   }
-  let normalization = match
-    @host.issue_prepared_client_local_normalization(work.prepared) {
-    Ok(value) => value
-    Err(issue) => return Err(refuse(SourceWork(Normalization(issue))))
+  let normalization = match prepared_normalization {
+    Some(normalization) => normalization
+    None =>
+      match @host.issue_prepared_client_local_normalization(work.prepared) {
+        Ok(value) => value
+        Err(issue) => return Err(refuse(SourceWork(Normalization(issue))))
+      }
   }
-  let terminal = publisher.atomic_values_terminal(reference)
-  if work.start
-    .journal()
-    .validate_prepared_run_binding(
-      work.start.request(),
-      work.prepared,
-      work.compiled,
-      work.definition,
-    )
-    is Err(issue) {
-    return Err(refuse(SourceWork(Journal(issue))))
+  let observation : NativeLocalPublicationObservation = match saved_read {
+    Some((clock, time)) => SavedRead(clock, time)
+    None => Atomic(publisher.atomic_values_terminal(reference))
   }
-  if operation.enter_business_from_original_read() is Err(issue) {
-    return Err(refuse(BusinessEntry(issue)))
+  let terminal = match observation {
+    Atomic(value) => Some(value)
+    SavedRead(_, _) => None
   }
-  retain(BusinessEntered(true))
+  if !operation.receiver.borrowed_read || operation.receiver.business_pending {
+    if work.start
+      .journal()
+      .validate_prepared_run_binding(
+        work.start.request(),
+        work.prepared,
+        work.compiled,
+        work.definition,
+      )
+      is Err(issue) {
+      return Err(refuse(SourceWork(Journal(issue))))
+    }
+    if operation.enter_business_from_original_read() is Err(issue) {
+      return Err(refuse(BusinessEntry(issue)))
+    }
+    retain(BusinessEntered(true))
+  }
   let prepared = model
     .finish_model_run_observation(models, graphs)
     .map_err(refuse_model)
-    .bind(_ => {
-      work
-      .bind_model_publication(model)
-      .map_err(issue => {
-        match issue {
-          Work(cause) => refuse(SourceWork(cause))
-          _ => refuse(SourceGeometry)
-        }
-      })
-    })
+    .bind(_ => work.bind_model_publication(model).map_err(refuse_binding))
     .map(_ => {
       work.prepare_original_local_file_publication(
         publisher,
@@ -332,7 +338,7 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
         occurrence,
         limits,
         retain,
-        terminal=Some(terminal),
+        terminal~,
         model=Some(model),
       )
     })
@@ -349,7 +355,7 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
             reference,
             run.compiled,
             pending,
-            Atomic(terminal),
+            observation,
             evidence_entries,
             retain,
             model=Some(model),
@@ -364,6 +370,7 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
             reference,
             run.compiled,
             model=Some(model),
+            retain~,
           )
         Err(issue) => Err(issue)
       }

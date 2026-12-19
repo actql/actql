@@ -120,9 +120,23 @@ fn local_execute_original_publish_terminal_content(
     ) {
     Ok(value) => value
     Err(TerminalContentPublication(Prepare(Output(_, SaveCancelled)))) =>
-      return local_finish_original_cancelled_save(
-        selection, settings, reference, business, operation, publisher, compiled,
-      )
+      return match
+        selection.capture.finish_original_pure_cancelled(
+          publisher,
+          reference,
+          compiled,
+          operation=Some(operation),
+          terminal_content=business.terminal_content_custody,
+          retain=stage => {
+            business.retain_original_values_publication_stage(stage, () => ())
+          },
+        ) {
+        Ok(saved) => saved.wire()
+        Err(issue) =>
+          raise local_original_publication_issue(
+            selection, settings, business, issue,
+          )
+      }
     Err(TerminalContentPublication(issue)) => {
       let original : @local_host.NativeClientValuesPublicationIssue = Publication(
         issue,
@@ -135,8 +149,29 @@ fn local_execute_original_publish_terminal_content(
     Err(issue) => local_terminal_content_stop(issue)
   }
   business.publication_pending = Some(pending)
-  local_commit_original_publication(
-    selection, settings, reference, business, operation, publisher, pending, evidence_entries,
-    compiled,
-  )
+  let commit_timed = Ref(false)
+  defer (if commit_timed.val { native_timing_end(4) })
+  match
+    selection.capture.finish_original_local_publication(
+      publisher,
+      reference,
+      compiled,
+      pending,
+      SavedRead(local_utc_now, () => @env.now().to_double()),
+      evidence_entries,
+      stage => {
+        business.retain_original_values_publication_stage(stage, () => {
+          native_timing_begin(4)
+          commit_timed.val = true
+        })
+      },
+      operation=Some(operation),
+      terminal_content=business.terminal_content_custody,
+    ) {
+    Ok(saved) => saved.wire()
+    Err(issue) =>
+      raise local_original_publication_issue(
+        selection, settings, business, issue,
+      )
+  }
 }

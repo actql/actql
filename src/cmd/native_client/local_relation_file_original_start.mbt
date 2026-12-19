@@ -51,86 +51,61 @@ async fn local_execute_original_publish_model_file(
   guard business.model_work.get(0) is Some(leader) else {
     stop("LocalOriginalModelUnavailable")
   }
-  selection.original.require_model_step(
-    leader.finish_model_run_observation(
-      business.model_work,
-      model.owner.graphs(),
-    ),
-  )
-  match work.bind_model_publication(leader) {
-    Ok(_) => ()
-    Err(issue) => {
-      business.file_publication_failure = Some(issue)
-      stop("LocalSourcePublicationEvidenceUnavailable")
-    }
-  }
-  let model_leader = Some(leader)
-  let (_, limits) = work
-    .publication_limits(local_values_publication_payload_limit(run))
-    .unwrap_or_else(() => stop("LocalSourcePublicationLimit"))
-  let (_, evidence_entries) = work
-    .publication_entry_limits()
-    .unwrap_or_else(() => stop("LocalSourcePublicationLimit"))
+  local_values_publication_payload_limit(run) |> ignore
   let normalization = selection.normalization.unwrap_or_else(() => {
     stop("LocalOriginalNormalizationNotInstalled")
   })
-  let pending = match
-    work.prepare_original_local_file_publication(
-      publisher,
-      normalization,
-      { compiled, definition, retention: run.retention, },
-      generations,
-      run.result_payload_bytes,
-      authoring,
-      intent,
-      occurrence,
-      limits,
-      stage => {
-        business.retain_original_values_publication_stage(stage, () => ())
-      },
-      model=model_leader,
-    ) {
-    Ok(value) => value
-    Err(
-      SourceSave(
-        Prepare(CapturedPublication(Prepare(Output(_, SaveCancelled)))),
-      ),
-    ) =>
-      return local_finish_original_cancelled_save(
-        selection,
-        settings,
-        reference,
-        business,
-        operation,
-        publisher,
-        compiled,
-        model=model_leader,
-      )
-    Err(SourceSave(PublicationService(issue))) => {
-      business.file_publication_failure = Some(issue)
-      stop("LocalPublicationAuthorityUnavailable")
-    }
-    Err(SourceWork(_)) =>
-      stop(
-        local_file_publication_failure_message(
-          work.publication_invocation_failure(),
-        ),
-      )
-    Err(issue) =>
-      raise local_original_publication_issue(
-        selection, settings, business, issue,
-      )
-  }
-  local_commit_original_publication(
-    selection,
-    settings,
-    reference,
-    business,
+  let commit_timed = Ref(false)
+  defer (if commit_timed.val { native_timing_end(4) })
+  let published = selection.capture.publish_completed_original_model_file(
     operation,
     publisher,
-    pending,
-    evidence_entries,
-    compiled,
-    model=model_leader,
+    reference,
+    { compiled, definition, retention: run.retention, },
+    work,
+    leader,
+    business.model_work,
+    model.owner.graphs(),
+    generations,
+    run.result_payload_bytes,
+    authoring,
+    intent,
+    occurrence,
+    stage => {
+      business.retain_original_values_publication_stage(stage, () => {
+        native_timing_begin(4)
+        commit_timed.val = true
+      })
+    },
+    issue => {
+      selection.original.retain_primary(CommandBusinessModel(issue))
+      ClientStop("LocalOriginalModelExecutionUnavailable")
+    },
+    issue => {
+      business.file_publication_failure = Some(issue)
+      ClientStop("LocalSourcePublicationEvidenceUnavailable")
+    },
+    issue => {
+      match issue {
+        SourceSave(PublicationService(cause)) => {
+          business.file_publication_failure = Some(cause)
+          ClientStop("LocalPublicationAuthorityUnavailable")
+        }
+        SourceWork(_) =>
+          ClientStop(
+            local_file_publication_failure_message(
+              work.publication_invocation_failure(),
+            ),
+          )
+        _ =>
+          local_original_publication_issue(selection, settings, business, issue)
+      }
+    },
+    prepared_normalization=Some(normalization),
+    saved_read=Some((local_utc_now, () => @env.now().to_double())),
   )
+  match published {
+    Ok(saved) => saved.wire()
+    Err(issue) => raise issue
+  }
 }
