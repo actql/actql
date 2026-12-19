@@ -186,6 +186,7 @@ fn NativeLocalJournalCapture::original_resumed_model_group_driver(
           model_issue,
           operation_issue,
           issue => model_issue(Original(issue)),
+          file_work=() => reads.file_work(),
           previous=Some(claim),
         ),
       )
