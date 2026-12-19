@@ -88,14 +88,7 @@ pub fn client_installed_local_wait(
       if interrupted() is Some(issue) {
         return Err(issue)
       }
-      let state = match
-        installed_local_saved_status_original(lease, reference, now()) {
-        Ok(state) if state.has_published_manifest() &&
-          !state.cancellation_requested() =>
-          installed_local_refresh_publication_status(lease, reference, now)
-        other => other.bind(installed_local_project_saved_status)
-      }
-      state.map_err(issue => {
+      installed_local_observe_status(lease, reference, now).map_err(issue => {
         match issue {
           Adoption(
             Journal(AuthorizationDenied | ForeignRun | ChangedIntent)

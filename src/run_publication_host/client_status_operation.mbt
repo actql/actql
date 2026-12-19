@@ -151,7 +151,8 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
   }
   let (project_control, confirm_unclaimed_start, observe_current_time) = match
     observed.basis {
-    RestoredStatus | ResultAvailability => (false, false, false)
+    RestoredStatus => (false, false, false)
+    ResultAvailability => (false, false, true)
     RunControl => (true, false, false)
     RunControlAtCurrentTime(confirm_unclaimed_start~) =>
       (true, confirm_unclaimed_start, true)

@@ -3,17 +3,31 @@
 pub fn client_installed_local_status(
   lease : InstalledLocalSdkLease,
   wire : String,
-  now : Double,
+  now : () -> Double,
+) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]] {
+  @js_async.Promise::from_async(() => {
+    let parsed = @json.parse(wire) catch {
+      _ => return Err(Adoption(InvalidInput))
+    }
+    guard installed_local_run_ref(parsed) is Some(reference) else {
+      return Err(Adoption(InvalidInput))
+    }
+    installed_local_observe_status(lease, reference, now)
+  })
+}
+
+///|
+async fn installed_local_observe_status(
+  lease : InstalledLocalSdkLease,
+  reference : InstalledLocalRunRef,
+  now : () -> Double,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  let parsed = @json.parse(wire) catch {
-    _ => return Err(Adoption(InvalidInput))
+  match installed_local_saved_status_original(lease, reference, now()) {
+    Ok(state) if state.has_published_manifest() &&
+      !state.cancellation_requested() =>
+      installed_local_refresh_publication_status(lease, reference, now)
+    other => other.bind(installed_local_project_saved_status)
   }
-  guard installed_local_run_ref(parsed) is Some(reference) else {
-    return Err(Adoption(InvalidInput))
-  }
-  installed_local_saved_status_original(lease, reference, now).bind(
-    installed_local_project_saved_status,
-  )
 }
 
 ///|

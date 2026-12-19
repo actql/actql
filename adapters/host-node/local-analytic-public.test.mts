@@ -5,10 +5,13 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
 import {prepareSourceNodeClient} from './fixtures/source-node-client.mjs';
+import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
 const {open} = await prepareSourceNodeClient({assemble: true, duckdb: false});
 
 test('ordinary Local SQL evaluates Window functions with installed finite policy', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-local-analytic-'));
+  const root = await mkdtemp(join(tmpdir(), 'actql-local-analytic-'));
+  const directory = join(root, 'state');
+  await adoptNativeLocalForTest({directory});
   const client = await open({stateDir: directory});
   try {
     const prefix = 'WITH t AS (SELECT 1 AS id, 3 AS v UNION ALL SELECT 2 AS id, 5 AS v) ';
@@ -19,12 +22,14 @@ test('ordinary Local SQL evaluates Window functions with installed finite policy
     assert.deepEqual(await client.sql('SELECT 9 AS healthy').all(), [{healthy: 9}]);
   } finally {
     await client.close();
-    await rm(directory, {recursive: true, force: true});
+    await rm(root, {recursive: true, force: true});
   }
 });
 
 test('ordinary Local status keeps the same published revision after reattach', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-local-status-'));
+  const root = await mkdtemp(join(tmpdir(), 'actql-local-status-'));
+  const directory = join(root, 'state');
+  await adoptNativeLocalForTest({directory});
   const client = await open({stateDir: directory});
   let reopened: Awaited<ReturnType<typeof open>> | undefined;
   try {
@@ -65,6 +70,6 @@ test('ordinary Local status keeps the same published revision after reattach', a
   } finally {
     await client.close();
     await reopened?.close();
-    await rm(directory, {recursive: true, force: true});
+    await rm(root, {recursive: true, force: true});
   }
 });
