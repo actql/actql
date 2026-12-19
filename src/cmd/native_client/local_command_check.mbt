@@ -556,6 +556,21 @@ async fn LocalCommandPreparationOriginal::execute_product_command(
       mock~,
       mock_preparation~,
       host_configuration~,
+      declared_file=self.project
+        .bind(project => project.mock_declarations)
+        .bind(declarations => {
+          if declarations._retained_catalog.count() == 0 {
+            None
+          } else {
+            Some(
+              (
+                declarations._retained_connections,
+                declarations._retained_catalog,
+                declarations._retained_data_file,
+              ),
+            )
+          }
+        }),
     ).unwrap_or_else(() => stop("LocalProductDefaultsNotAdmitted"))
     let selected = local_product_policy_originals(
       selected,

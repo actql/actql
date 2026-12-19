@@ -119,16 +119,8 @@ fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
     let mut prepared = false
     defer (if !prepared { sources.retire() })
     for index in 0..<catalog.count() {
-      let (connection, wire) = catalog.at(index).unwrap()
-      let mut selected = None
-      for position in 0..<connections.count() {
-        let (id, provider, _) = connections.at(position).unwrap()
-        if id == connection {
-          selected = Some(provider)
-          break
-        }
-      }
-      guard selected is Some(provider) else {
+      guard catalog.mock_source_at(connections, index)
+        is Some((connection, provider, wire)) else {
         raise FilePreparationStop(OriginalUnavailable)
       }
       guard @rows.relation_public_projection_construction_inventory(wire)

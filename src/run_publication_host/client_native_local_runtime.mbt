@@ -342,6 +342,7 @@ fn assemble_client_native_local_product_originals(
   )? = None,
   host_configuration~ : String? = None,
   query_contracts~ : (String, String)? = None,
+  declared_file~ : (ClientProjectConnections, ClientProjectCatalog, String)? = None,
 ) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue] {
   try {
     // Packaged asset bytes must match this exact original manifest, not merely
@@ -442,6 +443,10 @@ fn assemble_client_native_local_product_originals(
             ("resource", Json::string(resource)),
           ])
         }
+        if declared_file is Some(_) {
+          settings["source_file"] = Json::string("source-installation.json")
+          selected.push("source-installation.json")
+        }
         settings["installation_files"] = product_texts(selected)
         originals[index] = (
           name,
@@ -452,6 +457,30 @@ fn assemble_client_native_local_product_originals(
     // The separate physical operator selection supplies host.json, including
     // its actual file generation, when the settings manifest is assembled.
     originals.push(("runtime.json", @utf8.encode(runtime.wire)))
+    if declared_file is Some((connections, catalog, data_file)) {
+      let wire = product_require(
+        product_wire(
+          product_object([
+            ("version", Json::string("actql-config/0.1")),
+            (
+              "native",
+              product_object([
+                (
+                  "source",
+                  product_object([
+                    ("kind", Json::string("declared_file")),
+                    ("connections", Json::string(connections.original_wire())),
+                    ("catalog", Json::string(catalog.original_wire())),
+                    ("data_file", Json::string(data_file)),
+                  ]),
+                ),
+              ]),
+            ),
+          ]),
+        ),
+      )
+      originals.push(("source-installation.json", @utf8.encode(wire)))
+    }
     Ok(originals)
   } catch {
     ProductConfigurationFailure(issue) => Err(issue)
@@ -500,6 +529,7 @@ pub fn client_native_local_finite_product_originals(
   )? = None,
   host_configuration~ : String? = None,
   query_contracts~ : (String, String)? = None,
+  declared_file~ : (ClientProjectConnections, ClientProjectCatalog, String)? = None,
 ) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue] {
   assemble_client_native_local_product_originals(
     configuration_root,
@@ -514,5 +544,6 @@ pub fn client_native_local_finite_product_originals(
     mock_preparation~,
     host_configuration~,
     query_contracts~,
+    declared_file~,
   )
 }

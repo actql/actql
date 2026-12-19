@@ -20,17 +20,11 @@ fn LocalProjectMockDeclarations::prepare_source_declarations(
     return Err(self.model_failure.unwrap())
   }
   for index in 0..<self._retained_catalog.count() {
-    let (connection, wire) = self._retained_catalog.at(index).unwrap()
-    let mut selected = None
-    for connection_index in 0..<self._retained_connections.count() {
-      if self._retained_connections.at(connection_index).unwrap().0 ==
-        connection {
-        selected = Some(
-          self._retained_connections.at(connection_index).unwrap().1,
-        )
-      }
-    }
-    guard selected is Some(provider) else {
+    guard self._retained_catalog.mock_source_at(
+        self._retained_connections,
+        index,
+      )
+      is Some((connection, provider, wire)) else {
       self.model_failure = Some(ForeignOriginal)
       return Err(ForeignOriginal)
     }
