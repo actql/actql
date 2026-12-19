@@ -448,6 +448,14 @@ fn execute_local_tasks_guarded(
 }
 
 ///|
+/// Address of a pending physical acquisition in the original checked Plan.
+pub struct ClientInstalledPendingSourceSlot {
+  occurrence : Int32
+  task : Int32
+  subject : @checked.SourceExecutionSubject
+}
+
+///|
 /// The common task scope selects both the acquisition and the Compute that
 /// can consume it. The physical port lends the original capture. Completion
 /// always uses the task selected by this scope and the open capture plan.
@@ -459,7 +467,7 @@ pub fn prepare_installed_pending_source_scope(
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
-  acquire : async (Int32, Int32) -> Result[
+  acquire : async (ClientInstalledPendingSourceSlot) -> Result[
     @row_source_host.RowSourceCapture,
     LocalValuesExecutionIssue,
   ] noraise,
@@ -479,11 +487,18 @@ pub fn prepare_installed_pending_source_scope(
     physical_equal(plan.request, request) &&
     owner.source_free_captured is Some(original) &&
     physical_equal(original, run) &&
-    physical_equal(plan.graph, @strategy.captured_dag_graph(run)) else {
+    physical_equal(plan.graph, @strategy.captured_dag_graph(run)) &&
+    plan.direct_occurrences is Some(direct) else {
     return Err(failed_local_values_execution(UnsupportedGraph))
   }
   let receive = async fn(task, occurrence) noraise {
-    acquire(task, occurrence).bind(capture => {
+    guard @publication_host.client_direct_acquisition_occurrence_subject(
+        direct, occurrence,
+      )
+      is Some(subject) else {
+      return Err(UnsupportedGraph)
+    }
+    acquire({ occurrence, task, subject, }).bind(capture => {
       complete_installed_pending_source_capture(
         owner, run, task, occurrence, capture,
       )
@@ -498,9 +513,6 @@ pub fn prepare_installed_pending_source_scope(
   }
   let whole = !plan.whole_sources.is_empty()
   let wait_whole_task = if whole {
-    guard plan.direct_occurrences is Some(direct) else {
-      return Err(failed_local_values_execution(UnsupportedGraph))
-    }
     Some(task => {
       for occurrence in 0..<plan.whole_sources.length() {
         if @publication_host.client_direct_acquisition_occurrence_at(
@@ -519,6 +531,11 @@ pub fn prepare_installed_pending_source_scope(
   } else {
     None
   }
+  let acquire_prefix = if whole {
+    None
+  } else {
+    Some(task => receive(task, task))
+  }
   prepare_local_tasks_guarded(
     setup,
     finalization_quantum,
@@ -527,7 +544,7 @@ pub fn prepare_installed_pending_source_scope(
     first=@strategy.graph_captured_prefix(plan.graph),
     whole_source=if whole { Some(plan) } else { None },
     captured_source=if whole { None } else { Some(plan) },
-    acquire_prefix=if whole { None } else { Some(task => receive(task, task)) },
+    acquire_prefix~,
     cleanup_ready~,
     on_first_compute_yield~,
     wait_whole_task~,

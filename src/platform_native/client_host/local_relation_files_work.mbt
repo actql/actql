@@ -618,15 +618,16 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     retire.map(close => close()).unwrap_or(true)
   })
   let mut acquisition_failure : (NativeClientSourceWorkIssue, Bool)? = None
-  let acquire_task = (_, index) => {
-    acquire(index).map_err(issue => {
+  let acquire_task = (slot : @local.ClientInstalledPendingSourceSlot) => {
+    acquire(slot.occurrence).map_err(issue => {
       acquisition_failure = Some((issue, issue is RelationFile(_)))
       @local.Fenced
     })
   }
   let refuse_capture = (issue : @local.ClientInstalledPendingCaptureIssue) => {
     let original = match issue {
-      PendingCapturePlan => NativeClientSourceWorkIssue::Configuration
+      PendingCapturePlan | PendingCaptureRead =>
+        NativeClientSourceWorkIssue::Configuration
       PendingQueryReceipt(issue) => SourceEvidence(issue)
       PendingWholeCapture(issue) => CaptureIdentity(issue)
       PendingWholeInput(issue) => InstalledCapture(issue)
@@ -682,7 +683,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       () => {
         access.base.require_execution_scope() is Ok(_) && current(true) is Ok(_)
       },
-      (task, occurrence) => acquire_task(task, occurrence),
+      slot => acquire_task(slot),
       refuse_capture,
       capture_received=Some(capture_received),
       cleanup_ready~,

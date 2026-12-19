@@ -1010,12 +1010,81 @@ async test "a refused cooperative Source does not start its dependent JOIN" {
 }
 
 ///|
+async test "the pending DAG refuses a capture outside its selected Read on the same Ledger" {
+  let value = installed_query_tasks_fixture(pending=true)
+  let acquisition = prepared_installed_managed_capture_acquisition(
+    value.plan,
+    0,
+  ).unwrap()
+  let foreign = @row_source_host.start_accounted_row_acquisition(
+    acquisition,
+    "foreign-to-the-installed-read",
+    _ => true,
+    value.ledger,
+    4096L,
+    4096L,
+  ).unwrap()
+  @row_source_host.begin_row_run(foreign, 4096, 3, 3).unwrap()
+  @row_source_host.accept_row_run_page(foreign, @utf8.encode("[{\"id\":2}]")).unwrap()
+  |> ignore
+  @row_source_host.finish_row_run(foreign).unwrap()
+  @row_source_host.begin_row_capture(foreign).unwrap()
+  for _ in 0..<1000 {
+    if @row_source_host.advance_row_capture(foreign, 1).unwrap().0 {
+      break
+    }
+  }
+  let capture = @row_source_host.capture_row_run(foreign).unwrap()
+  let acquired : Array[Int32] = []
+  let scope = prepare_installed_pending_source_scope(
+    value.owner,
+    value.plan.prepared,
+    value.plan.request,
+    value.setup,
+    1,
+    10000,
+    () => true,
+    slot => {
+      acquired.push(slot.occurrence)
+      if slot.occurrence == 0 {
+        Ok(capture)
+      } else {
+        Err(Fenced)
+      }
+    },
+    issue => {
+      if issue is PendingCaptureRead {
+        MissingOutput
+      } else {
+        UnsupportedGraph
+      }
+    },
+  ).unwrap()
+  let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
+  let result = drive_scheduled_local_task_execution(
+    scope,
+    1,
+    authorize,
+    () => 0.0,
+    () => true,
+  )
+  @row_source_host.close_accounted_row_run(foreign).unwrap()
+  guard result is Err((failure, None)) else {
+    fail("the original Read must own the returned capture")
+  }
+  assert_true(retry_local_values_execution_failure_cleanup(failure))
+  assert_eq(acquired, [0])
+  assert_true(local_values_execution_failure_issue(failure) is MissingOutput)
+  close_installed_query_tasks_fixture(value)
+}
+
+///|
 async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
   let value = installed_query_tasks_fixture(pending=true)
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(value.setup),
   )
-  let calls : Array[(Int32, Int32)] = []
+  let calls : Array[(Int32, Int32, Int32, Int32)] = []
   let selected : Array[Int32] = []
   let scope = prepare_installed_pending_source_scope(
     value.owner,
@@ -1025,14 +1094,16 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
     1,
     10000,
     () => true,
-    async fn(task, occurrence) noraise {
+    async fn(slot) noraise {
       @async.pause()
+      let { task, occurrence, subject, } = slot
       guard @strategy.next_captured_task(run) == Some(task) &&
         task == occurrence &&
-        calls.length() == occurrence else {
+        calls.length() == occurrence &&
+        @sourceviews.declaration(subject.source).resource == "records" else {
         return Err(UnsupportedGraph)
       }
-      calls.push((task, occurrence))
+      calls.push((task, occurrence, subject.stage, subject.input))
       if refuse_right && occurrence == 1 {
         return Err(Fenced)
       }
@@ -1052,7 +1123,7 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
     () => 0.0,
     () => true,
   )
-  assert_eq(calls, [(0, 0), (1, 1)])
+  assert_eq(calls, [(0, 0, 0, 0), (1, 1, 1, 0)])
   retire_installed_query_task_reads(value)
   if refuse_right {
     guard driven is Err((failure, None)) else {

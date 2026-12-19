@@ -314,7 +314,7 @@ async fn check_whole_source_publication_fixture(pending~ : Bool) -> Unit {
   assert_false(@strategy.captured_task_completed(dag, 0))
   assert_eq(@strategy.next_captured_task(dag), Some(0))
   let executed = if pending {
-    let acquired : Array[(Int32, Int32)] = []
+    let acquired : Array[(Int32, Int32, Int32, Int32)] = []
     let tasks = prepare_installed_pending_source_scope(
       owner,
       prepared,
@@ -323,13 +323,14 @@ async fn check_whole_source_publication_fixture(pending~ : Bool) -> Unit {
       1,
       10000,
       () => true,
-      async fn(task, occurrence) noraise {
+      async fn(slot) noraise {
         @async.pause()
+        let { task, occurrence, subject, } = slot
         guard @strategy.next_captured_task(dag) == Some(task) &&
           !@strategy.captured_task_completed(dag, task) else {
           return Err(UnsupportedGraph)
         }
-        acquired.push((task, occurrence))
+        acquired.push((task, occurrence, subject.stage, subject.input))
         Ok(capture)
       },
       _ => MissingOutput,
@@ -342,7 +343,7 @@ async fn check_whole_source_publication_fixture(pending~ : Bool) -> Unit {
       () => 0.0,
       () => true,
     ).unwrap()
-    assert_eq(acquired, [(0, 0)])
+    assert_eq(acquired, [(0, 0, 0, 0)])
     let actual = executed.rows().unwrap()
     actual.sort()
     assert_eq(actual, ["{\"id\":1}", "{\"id\":2}"])

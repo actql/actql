@@ -772,6 +772,7 @@ fn open_installed_managed_capture_host_owned(
 ///|
 pub(all) enum ClientInstalledPendingCaptureIssue {
   PendingCapturePlan
+  PendingCaptureRead
   PendingQueryReceipt(@row_source_host.RowHostIssue)
   PendingWholeCapture(@query.CapturedSourceIssue)
   PendingWholeInput(ClientInstalledCaptureHostIssue)
@@ -790,11 +791,23 @@ fn complete_installed_pending_source_capture(
   guard owner.captured_preparation is Some(plan) else {
     return Err(PendingCapturePlan)
   }
+  // Equal data on the same Ledger can come from a different RowRun. Only
+  // the Read retained for this occurrence owns the capture being returned.
+  guard owner.reads.get(occurrence) is Some(Some(read)) &&
+    read.run is Some(original) else {
+    return Err(PendingCaptureRead)
+  }
   if plan.whole_sources.is_empty() {
+    guard @row_source_host.check_row_query_capture_run(capture, original) else {
+      return Err(PendingCaptureRead)
+    }
     return @row_source_host.complete_row_capture_task(capture, run, task).map_err(issue => {
         PendingQueryReceipt(issue)
       },
     )
+  }
+  guard @row_source_host.check_row_input_capture_run(capture, original) is Ok(_) else {
+    return Err(PendingCaptureRead)
   }
   @row_source_host.row_capture_source(capture)
   .map_err(issue => PendingWholeCapture(issue))
