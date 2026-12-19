@@ -628,6 +628,9 @@ The standard Native Site can reopen a committed Direct or Store destination
 from its Transfer journal. It borrows the exact receipt and streams the saved
 generations through the same checked input decoder and task execution.
 Returning the reader leaves the destination holding with the Transfer owner.
+For Direct, the Native receiver command can obtain the input binding from the
+destination's committed local Journal and retained contract files. A later
+reclaim uses that same receipt and the existing destination cleanup operation.
 
 The native Store route uses the same portable request, reply, lifecycle, and
 receipt owners as the Node route. Its HTTPS adapter sends or receives one

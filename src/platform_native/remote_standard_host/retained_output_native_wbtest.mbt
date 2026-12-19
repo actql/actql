@@ -244,6 +244,10 @@ test "standard Site input reopens the exact durable Direct receiver" {
     @transfer_client.reclaim_durable_destination_material(cleanup).unwrap(),
   )
   assert_eq(reopened.destination_capacity_usage().unwrap().reserved_bytes, 0L)
+  // A committed receipt is also historical evidence. It cannot open a new
+  // consumer after its destination holding has been reclaimed.
+  assert_true(resolve("direct-destination", receipt) is Err(_))
+  assert_eq(opened.val, [(1, 8)])
   assert_true(reopened.close())
   root.close().unwrap()
   parent.close().unwrap()

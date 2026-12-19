@@ -85,17 +85,17 @@ fn required_int64(
 fn command() -> @argparse.Command {
   @argparse.Command(
     "actql-native-remote-transfer-receive",
-    about="Receive one durable Store Transfer into a native Site",
+    about="Receive or observe one durable Transfer at a native Site",
     version="0.1",
     options=[
       @argparse.OptionArg("sqlite-library", required=true),
-      @argparse.OptionArg("http-library", required=true),
+      @argparse.OptionArg("http-library"),
       @argparse.OptionArg("journal", required=true),
       @argparse.OptionArg("root", required=true),
-      @argparse.OptionArg("origin", required=true),
-      @argparse.OptionArg("ca", required=true),
-      @argparse.OptionArg("cert", required=true),
-      @argparse.OptionArg("key", required=true),
+      @argparse.OptionArg("origin"),
+      @argparse.OptionArg("ca"),
+      @argparse.OptionArg("cert"),
+      @argparse.OptionArg("key"),
       @argparse.OptionArg("request-root", default_values=[""]),
       @argparse.OptionArg("request-file", default_values=["request.json"]),
       @argparse.OptionArg("manifest-file", default_values=["manifest.json"]),
@@ -178,6 +178,31 @@ fn execute_checked(matches : @argparse.Matches) -> Unit raise CommandStop {
     Ok(value) => value
     Err(_) => stop("Transfer request admission failed")
   }
+  let use_id = required(matches, "use-id")
+  let mode = required(matches, "mode")
+  match mode {
+    "receive" | "receive-output" | "reclaim" => ()
+    _ => stop("invalid Transfer operation")
+  }
+  let route = @transfer.request_route(request)
+  let store_transport = match route {
+    DirectStream => {
+      if use_id != @client.direct_destination_use_id() {
+        stop("invalid Direct destination use")
+      }
+      None
+    }
+    TransferStore =>
+      Some(
+        (
+          required(matches, "http-library"),
+          required(matches, "origin"),
+          required(matches, "ca"),
+          required(matches, "cert"),
+          required(matches, "key"),
+        ),
+      )
+  }
   let sqlite_library = match
     @sqlite.load_library(required(matches, "sqlite-library")) {
     Ok(value) => value
@@ -203,8 +228,6 @@ fn execute_checked(matches : @argparse.Matches) -> Unit raise CommandStop {
       stop("Transfer root open failed")
     }
   }
-  let use_id = required(matches, "use-id")
-  let mode = required(matches, "mode")
   if mode == "reclaim" {
     let receipt = match transfer_journal.inspect_destination_receipt(request) {
       Ok(Some(value)) => value
@@ -213,30 +236,36 @@ fn execute_checked(matches : @argparse.Matches) -> Unit raise CommandStop {
         stop("destination receipt is unavailable")
       }
     }
-    let material = match
-      @client.pin_durable_store_destination_material(
-        transfer_journal,
-        destination_root,
-        request,
-        use_id,
-        "native-transfer-reclaim",
-        @transfer.destination_receipt_cid(receipt),
-      ) {
+    let receipt_cid = @transfer.destination_receipt_cid(receipt)
+    let prepared = match route {
+      TransferStore =>
+        @client.pin_durable_store_destination_material(
+          transfer_journal, destination_root, request, use_id, "native-transfer-reclaim",
+          receipt_cid,
+        )
+      DirectStream =>
+        @client.recover_durable_direct_destination_cleanup(
+          transfer_journal, destination_root, request, receipt_cid,
+        )
+    }
+    let material = match prepared {
       Ok(value) => value
       Err(_) => {
         ignore(transfer_journal.close())
         stop("destination material pin failed")
       }
     }
-    match @client.validate_destination_material_use(material) {
-      Ok(_) => ()
-      Err(_) => {
-        ignore(@client.release_destination_material_use(material))
-        ignore(transfer_journal.close())
-        stop("destination material validation failed")
+    if route == @transfer.TransferStore {
+      match @client.validate_destination_material_use(material) {
+        Ok(_) => ()
+        Err(_) => {
+          ignore(@client.release_destination_material_use(material))
+          ignore(transfer_journal.close())
+          stop("destination material validation failed")
+        }
       }
     }
-    match @client.reclaim_durable_store_destination_material(material) {
+    match @client.reclaim_durable_destination_material(material) {
       Ok(_) => ()
       Err(_) => {
         ignore(transfer_journal.close())
@@ -249,53 +278,48 @@ fn execute_checked(matches : @argparse.Matches) -> Unit raise CommandStop {
     println("{\"reclaimed\":true}")
     return
   }
-  if mode != "receive" && mode != "receive-output" {
-    ignore(transfer_journal.close())
-    stop("invalid Transfer operation")
-  }
-  let http_library = match
-    @http.load_library(required(matches, "http-library")) {
-    Ok(value) => value
-    Err(_) => {
-      ignore(transfer_journal.close())
-      stop("HTTP library load failed")
+  let (received, http_client) = match store_transport {
+    // Direct already committed in this Journal. Observe that original without
+    // opening another transport or copying the body.
+    None => (transfer_journal.require(request).map_err(_ => ()), None)
+    Some((library, origin, ca, cert, key)) => {
+      let http_library = match @http.load_library(library) {
+        Ok(value) => value
+        Err(_) => {
+          ignore(transfer_journal.close())
+          stop("HTTP library load failed")
+        }
+      }
+      let http_client = match
+        http_library.create_client(ca, cert, key, max_record_bytes, 2000, 30000) {
+        Ok(value) => value
+        Err(_) => {
+          ignore(transfer_journal.close())
+          stop("HTTP client creation failed")
+        }
+      }
+      let received = @client.receive_durable_store_transfer(
+        transfer_journal, http_client, destination_root, origin, request, use_id,
+        max_bytes, max_objects,
+      )
+      (received.map_err(_ => ()), Some(http_client))
     }
   }
-  let http_client = match
-    http_library.create_client(
-      required(matches, "ca"),
-      required(matches, "cert"),
-      required(matches, "key"),
-      max_record_bytes,
-      2000,
-      30000,
-    ) {
-    Ok(value) => value
-    Err(_) => {
-      ignore(transfer_journal.close())
-      stop("HTTP client creation failed")
-    }
-  }
-  let received = @client.receive_durable_store_transfer(
-    transfer_journal,
-    http_client,
-    destination_root,
-    required(matches, "origin"),
-    request,
-    use_id,
-    max_bytes,
-    max_objects,
-  )
+  let client_closed = http_client.map(client => client.close()).unwrap_or(true)
   guard received is Ok(record) &&
     @transfer.record_is_destination_committed(record) else {
-    ignore(http_client.close())
     ignore(transfer_journal.close())
-    stop("Store Transfer receive failed")
+    stop(
+      if route == @transfer.TransferStore {
+        "Store Transfer receive failed"
+      } else {
+        "Direct Transfer destination is unavailable"
+      },
+    )
   }
   let receipt = match transfer_journal.inspect_destination_receipt(request) {
     Ok(Some(value)) => value
     _ => {
-      ignore(http_client.close())
       ignore(transfer_journal.close())
       stop("destination receipt is unavailable")
     }
@@ -304,14 +328,12 @@ fn execute_checked(matches : @argparse.Matches) -> Unit raise CommandStop {
     let body = match @transfer.remote_transfer_reply_json(record) {
       Ok(value) => value
       Err(_) => {
-        ignore(http_client.close())
         ignore(transfer_journal.close())
         stop("destination Transfer result is invalid")
       }
     }
-    let close_client = http_client.close()
     let close_journal = transfer_journal.close()
-    if !close_client || !close_journal {
+    if !client_closed || !close_journal {
       stop("native Transfer receiver cleanup remains pending")
     }
     println(body)
@@ -326,16 +348,14 @@ fn execute_checked(matches : @argparse.Matches) -> Unit raise CommandStop {
     ) {
     Ok(value) => value
     Err(_) => {
-      ignore(http_client.close())
       ignore(transfer_journal.close())
       stop("standard input binding failed")
     }
   }
   let binding = @remote_standard.native_remote_standard_transfer_binding(input)
   let body = @remote.remote_input_binding_body(binding)
-  let close_client = http_client.close()
   let close_journal = transfer_journal.close()
-  if !close_client || !close_journal {
+  if !client_closed || !close_journal {
     stop("native Transfer receiver cleanup remains pending")
   }
   println(body)

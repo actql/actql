@@ -44,6 +44,8 @@ import {signRemoteCredentialGrant} from
   '../adapters/site-node/remote-credential-signature.mjs';
 import {uploadHttpsTransferObject} from
   '../adapters/site-node/https-transfer-store.mjs';
+import {sendHttpsDirectTransfer} from
+  '../adapters/site-node/https-direct-transfer.mjs';
 import {canonical, hash as canonicalHash} from
   '../adapters/connectors/duckdb/node/test/typed-catalog.mjs';
 import {pinnedEngineContracts} from
@@ -2382,13 +2384,29 @@ verification: try {
   const inputSchemaCid = `sha256:${'1'.repeat(64)}`;
   const inputViewCid = `sha256:${'2'.repeat(64)}`;
   const inputCodecCid = `sha256:${'3'.repeat(64)}`;
+  // The separated network test keeps its original inbound policy. The
+  // loopback profile also transfers the input into a distinct Site process,
+  // whose committed Journal is later reopened by the Application Site.
+  const inputRoute = nativeSiteNamespace === undefined &&
+    applicationOutputRoute === 'direct' ? 'direct' : 'store';
+  const inputCredential = inputRoute === 'direct' ? 'application-input-client' : 'client';
+  if (inputRoute === 'direct') issue('ca', inputCredential, 'client.ext');
+  const inputSourceSite = 'native-application-source';
+  const applicationSite = 'native-standard-transfer-site';
+  const sourceGrantCid = physicalCid('native-application-input-source-grant');
+  const destinationGrantCid =
+    physicalCid('native-application-input-destination-grant');
+  const routeCapabilityCid =
+    physicalCid(`native-application-input-${inputRoute}-route`);
+  const applicationTransferJournalStem = join(root, 'remote-application-transfer');
+  const applicationTransferJournal = `${applicationTransferJournalStem}.sqlite3`;
   const inputTransfer = transferControl.prepare({
     coordinatorAuthority: 'native-application-coordinator',
     transferAttemptId: 'native-application-input-transfer',
-    route: 'store',
-    sourceSite: 'native-application-source',
+    route: inputRoute,
+    sourceSite: inputSourceSite,
     sourceSiteGeneration: 1,
-    destinationSite: 'native-standard-transfer-site',
+    destinationSite: applicationSite,
     destinationSiteGeneration: 1,
     sourceMaterialGeneration: 'native-application-input-material',
     physicalManifest: {
@@ -2410,46 +2428,106 @@ verification: try {
     },
     capacityBytes: 1048576n,
     expiresAtMilliseconds: 4102444800000n,
-    sourceGrantCid: physicalCid('native-application-input-source-grant'),
-    destinationGrantCid:
-      physicalCid('native-application-input-destination-grant'),
-    routeCapabilityCid:
-      physicalCid('native-application-input-store-route'),
+    sourceGrantCid,
+    destinationGrantCid,
+    routeCapabilityCid,
   });
+  let inputReads = 0;
   const inputSources = inputChunks.map(bytes => Object.freeze({
     cid: physicalCid(bytes),
     bytes: bytes.byteLength,
-    async consume(emit: (frame: Buffer) => void | Promise<void>) { await emit(bytes); },
+    async consume(emit: (frame: Buffer) => void | Promise<void>) {
+      inputReads++;
+      await emit(bytes);
+    },
   }));
-  await uploadHttpsTransferObject({
-    origin: nativeHttpOrigin,
+  const inputTransport = {
     ca: await readFile(join(root, 'ca.crt')),
-    cert: await readFile(join(root, 'client.crt')),
-    key: await readFile(join(root, 'client.key')),
+    cert: await readFile(join(root, `${inputCredential}.crt`)),
+    key: await readFile(join(root, `${inputCredential}.key`)),
     control: transferControl,
     request: inputTransfer,
     sourceBodies: inputSources,
-  });
+  };
+  if (inputRoute === 'direct') {
+    const receiver = await startProductTransferService({
+      mode: inputRoute,
+      host: nativeDestinationHost,
+      port: await allocateNativeTransferPort(),
+      keyPath: join(root, 'destination-server.key'),
+      certificatePath: join(root, 'destination-server.crt'),
+      caPath: join(root, 'ca.crt'),
+      root: applicationTransferRoot,
+      journalPath: applicationTransferJournalStem,
+      sourceAuthority: {
+        certificatePath: join(root, `${inputCredential}.crt`),
+        siteKey: inputSourceSite,
+        siteGeneration: 1,
+      },
+      destinationAuthority: {
+        certificatePath: join(root, 'destination-client.crt'),
+        siteKey: applicationSite,
+        siteGeneration: 1,
+      },
+      destinationSiteKey: applicationSite,
+      destinationSiteGeneration: 1,
+      sourceGrantCid,
+      destinationGrantCid,
+      routeCapabilityCid,
+      maxControlBytes: 131072,
+      maxManifestBytes: 4096,
+      maxChunks: 8,
+      maxBytes: 1048576,
+      maxFrameBytes: 4096,
+      maxObjects: 32,
+    }, {destination: true});
+    try {
+      const sent = await sendHttpsDirectTransfer({
+        ...inputTransport,
+        origin: receiver.origin,
+      });
+      assert.equal(sent.requestCid, transferControl.identity(inputTransfer));
+      assert.deepEqual(sent.state, [3, 2, 0, 1, 0, 1, 1, 1, 1]);
+    } finally {
+      await stopProductTransferService(receiver);
+    }
+  } else {
+    await uploadHttpsTransferObject({...inputTransport, origin: nativeHttpOrigin});
+  }
+  assert.equal(inputReads, inputChunks.length);
   nativeApplicationInputRequestBody =
     transferControl.requestJson(inputTransfer);
   nativeApplicationInputManifestBody =
     transferControl.manifestJson(inputTransfer);
-  const applicationTransferJournal =
-    join(root, 'remote-application-transfer.sqlite3');
-  const inputUseId = 'native-application-input-use';
+  const inputUseId = inputRoute === 'direct' ? 'direct-destination' :
+    'native-application-input-use';
+  if (inputRoute === 'direct') {
+    await Promise.all([
+      writeFile(join(applicationRoot, 'transfer-request.json'),
+        nativeApplicationInputRequestBody),
+      writeFile(join(applicationRoot, 'transfer-manifest.json'),
+        nativeApplicationInputManifestBody),
+    ]);
+  }
   const receiveArguments = [
     '--sqlite-library', testEnvironment.ACTQL_TEST_NATIVE_SQLITE_LIBRARY,
-    '--http-library', library,
     '--journal', applicationTransferJournal,
     '--root', applicationTransferRoot,
-    '--origin', nativeHttpOrigin,
-    '--ca', join(root, 'ca.crt'),
-    '--cert', join(root, 'client.crt'),
-    '--key', join(root, 'client.key'),
-    '--request-url',
-    `${nativeHttpOrigin}/v1/native-application/input/request`,
-    '--manifest-url',
-    `${nativeHttpOrigin}/v1/native-application/input/manifest`,
+    ...(inputRoute === 'direct' ? [
+      '--request-root', applicationRoot,
+      '--request-file', 'transfer-request.json',
+      '--manifest-file', 'transfer-manifest.json',
+    ] : [
+      '--http-library', library,
+      '--origin', nativeHttpOrigin,
+      '--ca', join(root, 'ca.crt'),
+      '--cert', join(root, 'client.crt'),
+      '--key', join(root, 'client.key'),
+      '--request-url',
+      `${nativeHttpOrigin}/v1/native-application/input/request`,
+      '--manifest-url',
+      `${nativeHttpOrigin}/v1/native-application/input/manifest`,
+    ]),
     '--request-cid', transferControl.identity(inputTransfer),
     '--manifest-cid', transferControl.requestProjection(inputTransfer)[7],
     '--use-id', inputUseId,
@@ -2478,7 +2556,7 @@ verification: try {
     taskKey: 'application-task',
     taskAttempt: 1,
     dispatchId: 'native-application-dispatch',
-    siteKey: 'native-standard-transfer-site',
+    siteKey: applicationSite,
     siteGeneration: 1,
     runtimeBundleCid: applicationRuntimeEnvelope.runtimeBundleCid,
     connectorRegistration: 'local',
@@ -3048,6 +3126,15 @@ verification: try {
   assert.equal(reclaimed.code, 0, reclaimed.stderr);
   assert.deepEqual(JSON.parse(reclaimed.stdout), {reclaimed: true});
   assert.deepEqual(await readdir(applicationTransferRoot), []);
+  if (inputRoute === 'direct') {
+    const repeated = await runCaptured(transferReceiver, [
+      ...receiveArguments, '--mode', 'reclaim',
+    ]).completed;
+    assert.equal(repeated.code, 0, repeated.stderr);
+    assert.deepEqual(JSON.parse(repeated.stdout), {reclaimed: true});
+    assert.deepEqual(await readdir(applicationTransferRoot), []);
+  }
+  assert.equal(inputReads, inputChunks.length);
   if (applicationOutputRoute === 'store') {
     assert.notEqual(applicationOutputReceiveArguments, undefined);
     const reclaimedOutputRun = runCapturedAtDestination(transferReceiver, [

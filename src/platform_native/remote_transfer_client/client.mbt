@@ -1421,6 +1421,12 @@ pub fn admit_durable_direct_destination(
 }
 
 ///|
+/// The existing Direct receiver owns one allocation use per Transfer.
+pub fn direct_destination_use_id() -> String {
+  "direct-destination"
+}
+
+///|
 /// Stores one exact direct Transfer chunk in its destination-owned generation.
 /// Replays return the already verified generation without rewriting bytes.
 pub fn write_durable_direct_destination_chunk(
@@ -1450,7 +1456,7 @@ pub fn write_durable_direct_destination_chunk(
     journal,
     root,
     request,
-    "direct-destination",
+    direct_destination_use_id(),
     index,
     cids[index],
     lengths[index],
@@ -1481,7 +1487,7 @@ pub fn commit_durable_direct_destination(
         journal,
         root,
         request,
-        "direct-destination",
+        direct_destination_use_id(),
         index,
         expected_cid,
         lengths[index],
@@ -1595,7 +1601,9 @@ pub fn cancel_durable_direct_destination(
   for index = 0; index < chunk_count; index = index + 1 {
     let allocation = match
       journal.inspect_destination_allocation_if_present(
-        request, "direct-destination", index,
+        request,
+        direct_destination_use_id(),
+        index,
       ) {
       Ok(Some(value)) => value
       Ok(None) => continue
@@ -1736,10 +1744,10 @@ pub fn pin_durable_direct_destination_material(
   request : @transfer.RemoteTransferRequest,
   reader_id : String,
   expected_receipt_cid : String,
-  use_id~ : String = "direct-destination",
+  use_id~ : String = direct_destination_use_id(),
 ) -> Result[NativeRemoteDestinationMaterialUse, NativeRemoteTransferClientIssue] {
   if @transfer.request_route(request) != @transfer.DirectStream ||
-    use_id != "direct-destination" {
+    use_id != direct_destination_use_id() {
     return Err(InvalidRequest)
   }
   pin_durable_destination_material(
@@ -1776,7 +1784,7 @@ pub fn recover_durable_direct_destination_cleanup(
     root,
     request,
     receipt,
-    use_id: "direct-destination",
+    use_id: direct_destination_use_id(),
     reader_id: "receiver-cleanup:" + @transfer.request_cid(request),
     allocations: [],
     generations: [],
