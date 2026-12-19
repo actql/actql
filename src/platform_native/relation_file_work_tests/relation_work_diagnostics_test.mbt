@@ -208,6 +208,7 @@ fn relation_work_issue(issue : @client.NativeClientSourceWorkIssue) -> String {
       "OriginalOperation: " + relation_work_values_issue(reason)
     RelationFile(reason) =>
       "RelationFile: " + relation_work_source_issue(reason)
+    KeyedSource(_) => "KeyedSource (original retained)"
     LocalExecution(reason) =>
       "LocalExecution: " +
       (match reason {
@@ -347,6 +348,7 @@ fn relation_return_work_label(
     RelationFile(Content(_)) => "Work.RelationFile.Content"
     RelationFile(Store(_)) => "Work.RelationFile.Store"
     RelationFile(Lookup(_)) => "Work.RelationFile.Lookup"
+    KeyedSource(_) => "Work.KeyedSource; original custody retained"
     LocalExecution(_) => "Work.LocalExecution; original custody retained"
     LocalExport(_) => "Work.LocalExport; original custody retained"
     WholeModelProducerExport(_) =>
