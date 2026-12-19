@@ -7,6 +7,24 @@ pub struct RemotePollRetainedCurrent {
 }
 
 ///|
+fn retained_poll_current_version(intent : RemoteRetainedInputIntent) -> String {
+  if intent.destination is Some(_) {
+    "actql-remote-poll-placed-retained-input-current/0.1"
+  } else {
+    "actql-remote-poll-retained-input-current/0.1"
+  }
+}
+
+///|
+fn retained_current_reply_version(intent : RemoteRetainedInputIntent) -> String {
+  if intent.destination is Some(_) {
+    "actql-remote-placed-retained-input-current-reply/0.1"
+  } else {
+    "actql-remote-retained-input-current-reply/0.1"
+  }
+}
+
+///|
 pub fn remote_poll_retained_input_current_json(
   plan : RemoteRetainedInputPlan,
   query_id : String,
@@ -30,7 +48,7 @@ pub fn remote_poll_retained_input_current_json(
         ("handoff_json", handoff),
         ("plan_cid", plan.cid),
         ("query_id", query_id),
-        ("version", "actql-remote-poll-retained-input-current/0.1"),
+        ("version", retained_poll_current_version(plan.intent)),
       ] {
       @encode.key(writer, key)
       @encode.string_value(writer, value)
@@ -50,10 +68,6 @@ pub fn admit_remote_poll_retained_input_current_json(
     let fields = evidence_object(evidence_root(body, 1048576, 32, 2), [
       "dispatch_request_cid", "handoff_json", "plan_cid", "query_id", "version",
     ])
-    if evidence_text(fields, "version") !=
-      "actql-remote-poll-retained-input-current/0.1" {
-      raise EvidenceJsonStop
-    }
     let handoff = match
       admit_remote_poll_retained_input_transfer_json(
         evidence_text(fields, "handoff_json"),
@@ -136,7 +150,7 @@ pub fn prepare_remote_retained_input_current_reply(
         ("plan_cid", plan.cid),
         ("query_id", query.query_id),
         ("transfer_record_json", durable),
-        ("version", "actql-remote-retained-input-current-reply/0.1"),
+        ("version", retained_current_reply_version(plan.intent)),
       ] {
       @encode.key(writer, key)
       @encode.string_value(writer, value)
@@ -171,7 +185,7 @@ pub fn admit_remote_retained_input_current_reply_json(
     ])
     let plan = query.handoff.plan
     if evidence_text(fields, "version") !=
-      "actql-remote-retained-input-current-reply/0.1" ||
+      retained_current_reply_version(plan.intent) ||
       evidence_text(fields, "dispatch_request_cid") !=
       dispatch_request_identity(plan.intent.request) ||
       evidence_text(fields, "plan_cid") != plan.cid ||

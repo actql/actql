@@ -11,6 +11,15 @@ pub struct RemoteRetainedInputPlan {
 }
 
 ///|
+fn retained_plan_version(intent : RemoteRetainedInputIntent) -> String {
+  if intent.destination is Some(_) {
+    "actql-remote-placed-retained-input-plan/0.1"
+  } else {
+    "actql-remote-retained-input-plan/0.1"
+  }
+}
+
+///|
 fn retained_plan_valid(
   intent : RemoteRetainedInputIntent,
   subject : RemoteManagedOutputSubject,
@@ -24,6 +33,10 @@ fn retained_plan_valid(
   let key = @transfer.request_journal_key(transfer)
   let managed = remote_managed_output_subject_projection(subject)
   let physical = @transfer.request_manifest(transfer)
+  let (destination, generation) = match intent.destination {
+    Some(site) => (site.site_key, site.site_generation.to_string())
+    None => (scope[0], scope[1])
+  }
   remote_managed_output_subject_matches_evidence(subject, evidence, request) &&
   remote_managed_output_subject_cid(subject) == selected.producer_subject_cid &&
   remote_execution_evidence_cid(evidence) == selected.producer_evidence_cid &&
@@ -32,8 +45,8 @@ fn retained_plan_valid(
   @transfer.request_route(transfer) == @transfer.DirectStream &&
   facts[2] == scope[0] &&
   facts[3] == scope[1] &&
-  facts[4] == scope[0] &&
-  facts[5] == scope[1] &&
+  facts[4] == destination &&
+  facts[5] == generation &&
   facts[6] == managed[1] &&
   facts[7] == managed[7] &&
   facts[8] == selected.transfer_max_bytes.to_string() &&
@@ -97,7 +110,7 @@ pub fn prepare_remote_retained_input_plan(
         ("subject_json", subject_json),
         ("transfer_request_cid", @transfer.request_cid(transfer)),
         ("transfer_request_json", transfer_json),
-        ("version", "actql-remote-retained-input-plan/0.1"),
+        ("version", retained_plan_version(intent)),
       ] {
       @encode.key(writer, key)
       @encode.string_value(writer, value)
@@ -132,8 +145,7 @@ pub fn admit_remote_retained_input_plan_json(
       "physical_manifest_json", "subject_cid", "subject_json", "transfer_request_cid",
       "transfer_request_json", "version",
     ])
-    if evidence_text(fields, "version") !=
-      "actql-remote-retained-input-plan/0.1" ||
+    if evidence_text(fields, "version") != retained_plan_version(intent) ||
       evidence_text(fields, "dispatch_request_cid") !=
       dispatch_request_identity(intent.request) ||
       evidence_text(fields, "intent_cid") != intent.cid {

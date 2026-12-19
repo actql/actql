@@ -203,7 +203,7 @@ pub fn client_values_host_admit_retained_input_current_reply(ClientValuesHostRet
 
 pub fn client_values_host_admit_retained_input_intent(@run_publication_host.ClientRetainedInputProducer, String, String) -> Result[@remote_site_protocol.RemoteRetainedInputIntent, @run_publication_host.ClientRetainedTaskInputIssue]
 
-pub fn client_values_host_admit_retained_input_plan(@run_publication_host.ClientRetainedInputProducer, @remote_site_protocol.RemoteRetainedInputIntent, String, String, (String, String, String) -> Bool, () -> String, () -> Int64, (String, String) -> Bool, Int32, Int32, Int64) -> Result[ClientValuesHostRetainedInputPlan, @run_publication_host.ClientRetainedTaskInputIssue]
+pub fn client_values_host_admit_retained_input_plan(@run_publication_host.ClientRetainedInputProducer, @remote_site_protocol.RemoteRetainedInputIntent, String, String, (String, String, String) -> Bool, () -> String, () -> Int64, (String, String) -> Bool, Int32, Int32, Int64, ClientValuesHostRetainedDestination) -> Result[ClientValuesHostRetainedInputPlan, @run_publication_host.ClientRetainedTaskInputIssue]
 
 pub fn client_values_host_admit_retained_input_result(ClientValuesHostRetainedInputPlan, String, String) -> Result[@remote_site_protocol.RemoteRetainedInputResult, @run_publication_host.ClientRetainedTaskInputIssue]
 
@@ -591,7 +591,7 @@ pub fn client_values_host_prepare_result_material_holds_step(@actql/actql/run_pu
 
 pub fn client_values_host_prepare_retained_input_current_query(ClientValuesHostRetainedInputPlan, String) -> Result[ClientValuesHostRetainedInputQuery, @run_publication_host.ClientRetainedTaskInputIssue]
 
-pub fn client_values_host_prepare_retained_input_intent(@run_publication_host.ClientRetainedInputProducer, String, String, String, String, Int64, Int64) -> Result[@remote_site_protocol.RemoteRetainedInputIntent, @run_publication_host.ClientRetainedTaskInputIssue]
+pub fn client_values_host_prepare_retained_input_intent(@run_publication_host.ClientRetainedInputProducer, String, String, String, String, Int64, Int64, ClientValuesHostRetainedDestination) -> Result[@remote_site_protocol.RemoteRetainedInputIntent, @run_publication_host.ClientRetainedTaskInputIssue]
 
 pub fn client_values_host_prepare_retained_task_dispatch(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientTaskCompilation, @actql/actql/run_publication.RunPublicationAdmission, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity, Int32, Int32, String, String, Int32, String, String, String, String, String, String, String, String, @run_publication_host.ClientRetainedTaskHandoff) -> Result[@remote_site_protocol.DispatchRequest, @run_publication_host.ClientRetainedTaskDispatchIssue]
 

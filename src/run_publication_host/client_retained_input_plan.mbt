@@ -9,6 +9,9 @@ pub fn validate_client_retained_input_plan(
   plan : @remote.RemoteRetainedInputPlan,
   current : ClientRetainedInputCurrent,
 ) -> Result[Unit, ClientRetainedTaskInputIssue] {
+  if !client_retained_input_intent_matches_placement(intent, current) {
+    return Err(ForeignTransfer)
+  }
   match validate_client_retained_input_intent(producer, intent) {
     Ok(_) => ()
     Err(issue) => return Err(issue)

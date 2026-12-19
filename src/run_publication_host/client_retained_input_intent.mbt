@@ -15,32 +15,39 @@ pub(all) struct ClientRetainedInputTransferPolicy {
 pub fn prepare_client_retained_input_intent(
   producer : ClientRetainedInputProducer,
   policy : ClientRetainedInputTransferPolicy,
+  destination~ : ClientRetainedInputDestination? = None,
 ) -> Result[@remote.RemoteRetainedInputIntent, ClientRetainedTaskInputIssue] {
   if !client_retained_input_producer_available(producer) {
     return Err(ProducerUnavailable)
   }
   let edge = client_retained_input_edge_projection(producer.edge)
   match
-    @remote.prepare_remote_retained_input_intent(producer.request, {
-      consumer_input_port: edge[7],
-      consumer_logical_cid: edge[6],
-      consumer_task_key: edge[5],
-      destination_grant_cid: policy.destination_grant_cid,
-      producer_evidence_cid: @remote.remote_execution_evidence_cid(
-        producer.evidence,
-      ),
-      producer_logical_cid: edge[3],
-      producer_output_port: edge[2],
-      producer_schema_cid: client_retained_input_edge_schema_cid(producer.edge),
-      producer_subject_cid: @remote.remote_managed_output_subject_cid(
-        producer.subject,
-      ),
-      route_capability_cid: policy.route_capability_cid,
-      source_grant_cid: policy.source_grant_cid,
-      transfer_attempt: policy.transfer_attempt,
-      transfer_expires_unix_ms: policy.transfer_expires_unix_ms,
-      transfer_max_bytes: policy.transfer_max_bytes,
-    }) {
+    @remote.prepare_remote_retained_input_intent(
+      producer.request,
+      {
+        consumer_input_port: edge[7],
+        consumer_logical_cid: edge[6],
+        consumer_task_key: edge[5],
+        destination_grant_cid: policy.destination_grant_cid,
+        producer_evidence_cid: @remote.remote_execution_evidence_cid(
+          producer.evidence,
+        ),
+        producer_logical_cid: edge[3],
+        producer_output_port: edge[2],
+        producer_schema_cid: client_retained_input_edge_schema_cid(
+          producer.edge,
+        ),
+        producer_subject_cid: @remote.remote_managed_output_subject_cid(
+          producer.subject,
+        ),
+        route_capability_cid: policy.route_capability_cid,
+        source_grant_cid: policy.source_grant_cid,
+        transfer_attempt: policy.transfer_attempt,
+        transfer_expires_unix_ms: policy.transfer_expires_unix_ms,
+        transfer_max_bytes: policy.transfer_max_bytes,
+      },
+      destination~,
+    ) {
     Ok(value) => Ok(value)
     Err(_) => Err(InvalidBinding)
   }
@@ -55,14 +62,18 @@ pub fn validate_client_retained_input_intent(
 ) -> Result[Unit, ClientRetainedTaskInputIssue] {
   let selected = @remote.remote_retained_input_intent_projection(intent)
   let expected = match
-    prepare_client_retained_input_intent(producer, {
-      destination_grant_cid: selected.destination_grant_cid,
-      route_capability_cid: selected.route_capability_cid,
-      source_grant_cid: selected.source_grant_cid,
-      transfer_attempt: selected.transfer_attempt,
-      transfer_expires_unix_ms: selected.transfer_expires_unix_ms,
-      transfer_max_bytes: selected.transfer_max_bytes,
-    }) {
+    prepare_client_retained_input_intent(
+      producer,
+      {
+        destination_grant_cid: selected.destination_grant_cid,
+        route_capability_cid: selected.route_capability_cid,
+        source_grant_cid: selected.source_grant_cid,
+        transfer_attempt: selected.transfer_attempt,
+        transfer_expires_unix_ms: selected.transfer_expires_unix_ms,
+        transfer_max_bytes: selected.transfer_max_bytes,
+      },
+      destination=@remote.remote_retained_input_intent_destination(intent),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -73,4 +84,15 @@ pub fn validate_client_retained_input_intent(
     return Err(InvalidBinding)
   }
   Ok(())
+}
+
+///|
+/// A canonical intent cannot select a different live destination or supply
+/// its own Site authority.
+pub fn client_retained_input_intent_matches_placement(
+  intent : @remote.RemoteRetainedInputIntent,
+  current : ClientRetainedInputCurrent,
+) -> Bool {
+  @remote.remote_retained_input_intent_destination(intent) ==
+  current.destination
 }

@@ -1,10 +1,6 @@
 ///|
 /// The consumer Site selected by the Host for this checked edge.
-pub(all) struct ClientRetainedInputDestination {
-  site_key : String
-  site_generation : Int32
-  runtime_bundle_cid : String
-}
+pub type ClientRetainedInputDestination = @remote.RemoteRetainedInputDestination
 
 ///|
 /// Host-installed access to current trusted owners. None of these values is

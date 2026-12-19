@@ -20,9 +20,20 @@ pub(all) struct RemoteRetainedInputIntentProjection {
 }
 
 ///|
+/// The selected consumer Site for a placed edge. Authentication and the
+/// installed delegation remain separate from this canonical identity.
+#derive(Eq)
+pub(all) struct RemoteRetainedInputDestination {
+  site_key : String
+  site_generation : Int32
+  runtime_bundle_cid : String
+}
+
+///|
 pub struct RemoteRetainedInputIntent {
   request : DispatchRequest
   projection : RemoteRetainedInputIntentProjection
+  destination : RemoteRetainedInputDestination?
   body : String
   cid : String
 }
@@ -37,6 +48,7 @@ pub struct RemotePollRetainedInput {
 pub fn prepare_remote_retained_input_intent(
   request : DispatchRequest,
   projection : RemoteRetainedInputIntentProjection,
+  destination~ : RemoteRetainedInputDestination? = None,
 ) -> Result[RemoteRetainedInputIntent, DispatchIssue] {
   let scope = dispatch_request_task_scope(request)
   if projection.consumer_task_key.is_empty() ||
@@ -57,6 +69,15 @@ pub fn prepare_remote_retained_input_intent(
     !valid_cid(scope.0) {
     return Err(InvalidDispatch)
   }
+  if destination is Some(placed) &&
+    (
+      placed.site_key.is_empty() ||
+      placed.site_key == dispatch_request_execution_scope(request)[0] ||
+      placed.site_generation < 0 ||
+      !valid_cid(placed.runtime_bundle_cid)
+    ) {
+    return Err(InvalidDispatch)
+  }
   let writer = @encode.writer(65536, 64, 2) catch {
     _ => return Err(InvalidDispatch)
   }
@@ -70,6 +91,14 @@ pub fn prepare_remote_retained_input_intent(
     @encode.string_value(writer, projection.consumer_task_key)
     @encode.key(writer, "destination_grant_cid")
     @encode.string_value(writer, projection.destination_grant_cid)
+    if destination is Some(placed) {
+      @encode.key(writer, "destination_runtime_bundle_cid")
+      @encode.string_value(writer, placed.runtime_bundle_cid)
+      @encode.key(writer, "destination_site_generation")
+      @encode.number_value(writer, placed.site_generation.to_double())
+      @encode.key(writer, "destination_site_key")
+      @encode.string_value(writer, placed.site_key)
+    }
     @encode.key(writer, "dispatch_request_cid")
     @encode.string_value(writer, dispatch_request_identity(request))
     @encode.key(writer, "producer_evidence_cid")
@@ -96,7 +125,14 @@ pub fn prepare_remote_retained_input_intent(
     @encode.key(writer, "transfer_max_bytes")
     @encode.string_value(writer, projection.transfer_max_bytes.to_string())
     @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-remote-retained-input-intent/0.1")
+    @encode.string_value(
+      writer,
+      if destination is Some(_) {
+        "actql-remote-placed-retained-input-intent/0.1"
+      } else {
+        "actql-remote-retained-input-intent/0.1"
+      },
+    )
     @encode.end_object(writer)
   } catch {
     _ => return Err(InvalidDispatch)
@@ -105,6 +141,7 @@ pub fn prepare_remote_retained_input_intent(
   Ok({
     request,
     projection,
+    destination,
     body,
     cid: "sha256:" + @sha.hex(@utf8.encode(body)),
   })
@@ -119,15 +156,27 @@ pub fn admit_remote_retained_input_intent_json(
   try {
     let fields = evidence_object(evidence_root(body, 65536, 64, 2), [
       "consumer_input_port", "consumer_logical_cid", "consumer_task_key", "destination_grant_cid",
+      "destination_runtime_bundle_cid", "destination_site_generation", "destination_site_key",
       "dispatch_request_cid", "producer_evidence_cid", "producer_logical_cid", "producer_output_port",
       "producer_schema_cid", "producer_subject_cid", "route_capability_cid", "source_grant_cid",
       "transfer_attempt", "transfer_expires_unix_ms", "transfer_max_bytes", "version",
     ])
-    if evidence_text(fields, "version") !=
-      "actql-remote-retained-input-intent/0.1" ||
-      evidence_text(fields, "dispatch_request_cid") !=
+    if evidence_text(fields, "dispatch_request_cid") !=
       dispatch_request_identity(request) {
       raise EvidenceJsonStop
+    }
+    let destination : RemoteRetainedInputDestination? = match
+      evidence_text(fields, "version") {
+      "actql-remote-retained-input-intent/0.1" => None
+      "actql-remote-placed-retained-input-intent/0.1" =>
+        Some({
+          site_key: evidence_text(fields, "destination_site_key"),
+          site_generation: evidence_int(fields, "destination_site_generation"),
+          runtime_bundle_cid: evidence_text(
+            fields, "destination_runtime_bundle_cid",
+          ),
+        })
+      _ => raise EvidenceJsonStop
     }
     let projection : RemoteRetainedInputIntentProjection = {
       consumer_input_port: evidence_text(fields, "consumer_input_port"),
@@ -148,7 +197,7 @@ pub fn admit_remote_retained_input_intent_json(
       transfer_max_bytes: evidence_text_int64(fields, "transfer_max_bytes"),
     }
     let intent = match
-      prepare_remote_retained_input_intent(request, projection) {
+      prepare_remote_retained_input_intent(request, projection, destination~) {
       Ok(value) => value
       Err(_) => raise EvidenceJsonStop
     }
@@ -190,6 +239,22 @@ pub fn remote_retained_input_intent_request(
 }
 
 ///|
+pub fn remote_retained_input_intent_destination(
+  intent : RemoteRetainedInputIntent,
+) -> RemoteRetainedInputDestination? {
+  intent.destination
+}
+
+///|
+fn retained_poll_plan_version(intent : RemoteRetainedInputIntent) -> String {
+  if intent.destination is Some(_) {
+    "actql-remote-poll-placed-retained-input-plan/0.1"
+  } else {
+    "actql-remote-poll-retained-input-plan/0.1"
+  }
+}
+
+///|
 pub fn remote_poll_retained_input_plan_json(
   intent : RemoteRetainedInputIntent,
 ) -> Result[String, DispatchIssue] {
@@ -211,7 +276,7 @@ pub fn remote_poll_retained_input_plan_json(
     @encode.key(writer, "request_json")
     @encode.string_value(writer, request)
     @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-remote-poll-retained-input-plan/0.1")
+    @encode.string_value(writer, retained_poll_plan_version(intent))
     @encode.end_object(writer)
     Ok(@encode.finish(writer))
   } catch {
@@ -227,10 +292,6 @@ pub fn admit_remote_poll_retained_input_plan_json(
     let fields = evidence_object(evidence_root(body, 524288, 16, 2), [
       "dispatch_request_cid", "intent_cid", "intent_json", "request_json", "version",
     ])
-    if evidence_text(fields, "version") !=
-      "actql-remote-poll-retained-input-plan/0.1" {
-      raise EvidenceJsonStop
-    }
     let request = match
       admit_dispatch_request_json(
         evidence_text(fields, "request_json"),
@@ -247,6 +308,9 @@ pub fn admit_remote_poll_retained_input_plan_json(
       ) {
       Ok(value) => value
       Err(_) => raise EvidenceJsonStop
+    }
+    if evidence_text(fields, "version") != retained_poll_plan_version(intent) {
+      raise EvidenceJsonStop
     }
     Ok({ request, intent, })
   } catch {

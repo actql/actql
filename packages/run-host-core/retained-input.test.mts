@@ -320,9 +320,10 @@ const transferPolicy = {destinationGrantCid: cid('b'), routeCapabilityCid: cid('
   sourceGrantCid: cid('d'), transferAttempt: 'transfer-1',
   transferExpiresUnixMs: 2000000000000n, transferMaxBytes: 8n};
 const planLimits = {maxChunks: 1, maxManifestBytes: 4096, maxReferencedBytes: 8n};
-function retainedPlanFixture(original: Parameters<typeof retainedTransferFixture>[0]) {
-  const fixture = retainedTransferFixture(original);
-  const intent = prepareRetainedInputIntent(fixture.producer, transferPolicy);
+function retainedPlanFixture(original: Parameters<typeof retainedTransferFixture>[0],
+  destination?: Parameters<typeof retainedTransferFixture>[1]) {
+  const fixture = retainedTransferFixture(original, destination);
+  const intent = prepareRetainedInputIntent(fixture.producer, transferPolicy, destination);
   const savedIntent = retainedInputIntentFacts(intent);
   // Independently authored Site protocol response, not Native execution or
   // physical bytes. The actual Native planning entry has separate acceptance.
@@ -331,10 +332,36 @@ function retainedPlanFixture(original: Parameters<typeof retainedTransferFixture
     intent_cid: savedIntent.cid, physical_manifest_cid: fixture.manifest.cid,
     physical_manifest_json: fixture.manifest.wire, subject_cid: fixture.completed.subject.cid,
     subject_json: fixture.completed.subject.wire, transfer_request_cid: fixture.requestWire.cid,
-    transfer_request_json: fixture.requestWire.wire, version: 'actql-remote-retained-input-plan/0.1'});
+    transfer_request_json: fixture.requestWire.wire, version: destination === undefined
+      ? 'actql-remote-retained-input-plan/0.1' : 'actql-remote-placed-retained-input-plan/0.1'});
   const {readTransfer: _unused, ...current} = fixture.current;
-  return {...fixture, intent, savedIntent, reply, planCurrent: current};
+  const planCurrent = destination === undefined ? current : {...current, destination};
+  return {...fixture, intent, savedIntent, reply, planCurrent, destination};
 }
+
+test('Run Host admits the placed plan against the original selected bundle', () => {
+  const destination = {siteKey: 'site-b', siteGeneration: 7, runtimeBundleCid: cid('b')};
+  const fixture = retainedPlanFixture(run(), destination);
+  const savedIntent = JSON.parse(fixture.savedIntent.wire);
+  assert.equal(savedIntent.version, 'actql-remote-placed-retained-input-intent/0.1');
+  assert.equal(savedIntent.destination_site_key, destination.siteKey);
+  assert.equal(savedIntent.destination_site_generation, destination.siteGeneration);
+  assert.equal(savedIntent.destination_runtime_bundle_cid, destination.runtimeBundleCid);
+  assert.equal(JSON.parse(retainedInputPlanEnvelope(fixture.intent)).version,
+    'actql-remote-poll-placed-retained-input-plan/0.1');
+  const restored = admitRetainedInputIntent(fixture.producer, fixture.savedIntent);
+  const foreignPlacement = {...fixture.planCurrent, destination: {...destination, runtimeBundleCid: cid('f')}};
+  assert.throws(() => admitRetainedInputPlan(restored, fixture.reply, foreignPlacement, planLimits),
+    {code: 'RunHostRetainedInputPlanRejected'});
+  const plan = admitRetainedInputPlan(restored, fixture.reply, fixture.planCurrent, planLimits);
+  assert.equal(retainedInputPlanFacts(plan).transfer.cid, fixture.requestWire.cid);
+  assert.equal(JSON.parse(retainedInputTransferEnvelope(plan)).version,
+    'actql-remote-poll-placed-retained-input-transfer/0.1');
+  const result = retainedResultFixture(fixture);
+  assert.deepEqual(retainedInputResultFacts(admitRetainedInputResult(plan, result)).receipt, fixture.receipt);
+  fixture.siteCurrent(false);
+  assert.throws(() => retainedInputTransferEnvelope(plan), {code: 'RunHostRetainedInputPlanRejected'});
+});
 
 test('retained planning restores original intent and checks the current producer before poll', () => {
   const original = run();
@@ -695,7 +722,8 @@ function retainedResultFixture(fixture: ReturnType<typeof retainedPlanFixture>, 
     transfer_reply_json: identifyRetainedWire({requestCid: fixture.requestWire.cid,
       state: [3, 2, 0, 1, 0, 1, 1, 1, 1]}).wire,
     transfer_request_cid: fixture.requestWire.cid,
-    version: 'actql-remote-retained-input-result/0.1', ...changes};
+    version: fixture.destination === undefined
+      ? 'actql-remote-retained-input-result/0.1' : 'actql-remote-placed-retained-input-result/0.1', ...changes};
   return identifyRetainedWire(body);
 }
 

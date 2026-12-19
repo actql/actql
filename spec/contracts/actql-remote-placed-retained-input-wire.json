@@ -1,0 +1,394 @@
+{
+  "version": "actql-remote-placed-retained-input-wire/0.1",
+  "canonicalization": "UTF-8 JSON with sorted object keys, no whitespace and unchanged string values; Int64 policy values are canonical decimal strings.",
+  "scope": "One checked incoming edge with a DirectStream receiver at the separately selected Site. The original single-Site retained input profile has its own message tags.",
+  "bounds": {
+    "intent_bytes": 65536,
+    "poll_plan_bytes": 524288,
+    "plan_bytes": 3145728,
+    "poll_transfer_bytes": 1048576,
+    "result_bytes": 65536,
+    "poll_current_bytes": 1048576,
+    "current_reply_bytes": 1048576
+  },
+  "placement": "The intent identifies the destination Site key, generation and runtime bundle separately from the producer Site. The Transfer and destination receipt must match the selected Site and generation. The consuming dispatch must target that Site, generation and bundle. The installed Host validates the placement, both current Site bindings and movement grants before using the saved message.",
+  "schemas": {
+    "intent": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "consumer_input_port",
+        "consumer_logical_cid",
+        "consumer_task_key",
+        "destination_grant_cid",
+        "destination_runtime_bundle_cid",
+        "destination_site_generation",
+        "destination_site_key",
+        "dispatch_request_cid",
+        "producer_evidence_cid",
+        "producer_logical_cid",
+        "producer_output_port",
+        "producer_schema_cid",
+        "producer_subject_cid",
+        "route_capability_cid",
+        "source_grant_cid",
+        "transfer_attempt",
+        "transfer_expires_unix_ms",
+        "transfer_max_bytes",
+        "version"
+      ],
+      "properties": {
+        "consumer_input_port": {
+          "type": "string",
+          "minLength": 1
+        },
+        "consumer_logical_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "consumer_task_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "destination_grant_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "destination_runtime_bundle_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "destination_site_generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "destination_site_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dispatch_request_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "producer_evidence_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "producer_logical_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "producer_output_port": {
+          "type": "string",
+          "minLength": 1
+        },
+        "producer_schema_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "producer_subject_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "route_capability_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "source_grant_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "transfer_attempt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "transfer_expires_unix_ms": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,18}$"
+        },
+        "transfer_max_bytes": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,18})$"
+        },
+        "version": {
+          "const": "actql-remote-placed-retained-input-intent/0.1"
+        }
+      }
+    },
+    "poll_plan": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch_request_cid",
+        "intent_cid",
+        "intent_json",
+        "request_json",
+        "version"
+      ],
+      "properties": {
+        "dispatch_request_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "intent_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "intent_json": {
+          "type": "string",
+          "minLength": 1
+        },
+        "request_json": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "const": "actql-remote-poll-placed-retained-input-plan/0.1"
+        }
+      }
+    },
+    "plan": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch_request_cid",
+        "evidence_cid",
+        "evidence_json",
+        "intent_cid",
+        "physical_manifest_cid",
+        "physical_manifest_json",
+        "subject_cid",
+        "subject_json",
+        "transfer_request_cid",
+        "transfer_request_json",
+        "version"
+      ],
+      "properties": {
+        "dispatch_request_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "evidence_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "evidence_json": {
+          "type": "string",
+          "minLength": 1
+        },
+        "intent_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "physical_manifest_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "physical_manifest_json": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subject_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "subject_json": {
+          "type": "string",
+          "minLength": 1
+        },
+        "transfer_request_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "transfer_request_json": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "const": "actql-remote-placed-retained-input-plan/0.1"
+        }
+      }
+    },
+    "poll_transfer": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch_request_cid",
+        "intent_cid",
+        "intent_json",
+        "plan_cid",
+        "plan_json",
+        "request_json",
+        "version"
+      ],
+      "properties": {
+        "dispatch_request_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "intent_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "intent_json": {
+          "type": "string",
+          "minLength": 1
+        },
+        "plan_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "plan_json": {
+          "type": "string",
+          "minLength": 1
+        },
+        "request_json": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "const": "actql-remote-poll-placed-retained-input-transfer/0.1"
+        }
+      }
+    },
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "destination_receipt_cid",
+        "destination_receipt_json",
+        "dispatch_request_cid",
+        "intent_cid",
+        "plan_cid",
+        "transfer_reply_json",
+        "transfer_request_cid",
+        "version"
+      ],
+      "properties": {
+        "destination_receipt_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "destination_receipt_json": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dispatch_request_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "intent_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "plan_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "transfer_reply_json": {
+          "type": "string",
+          "minLength": 1
+        },
+        "transfer_request_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "version": {
+          "const": "actql-remote-placed-retained-input-result/0.1"
+        }
+      }
+    },
+    "poll_current": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch_request_cid",
+        "handoff_json",
+        "plan_cid",
+        "query_id",
+        "version"
+      ],
+      "properties": {
+        "dispatch_request_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "handoff_json": {
+          "type": "string",
+          "minLength": 1
+        },
+        "plan_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "query_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "const": "actql-remote-poll-placed-retained-input-current/0.1"
+        }
+      }
+    },
+    "current_reply": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "destination_receipt_cid",
+        "destination_receipt_json",
+        "dispatch_request_cid",
+        "plan_cid",
+        "query_id",
+        "transfer_record_json",
+        "version"
+      ],
+      "properties": {
+        "destination_receipt_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "destination_receipt_json": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dispatch_request_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "plan_cid": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "query_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "transfer_record_json": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "const": "actql-remote-placed-retained-input-current-reply/0.1"
+        }
+      }
+    }
+  },
+  "schema_cids": {
+    "intent": "sha256:674fbdfb5f07a0dfee26aa831b7d7538407c20f44e18f9ea041cd39dc8f27189",
+    "poll_plan": "sha256:52fa0391d2aff9eb2e9b783e64269ce4250ad961843c137f68a8f7545952b2d3",
+    "plan": "sha256:f87a0a93870c068f59503a54bc9aecaf9ee753227aadf380ddd7df4dc7a0dfc9",
+    "poll_transfer": "sha256:8d0dc27bdd4b26339e9d056e6666c54efb2e5521ae7987bd988d1e2e52af35f9",
+    "result": "sha256:4e6aeca9a5eee3cdcfe3e72194cb52054a04e6d3ff8f838c9f3d2f1d7743e166",
+    "poll_current": "sha256:2054c83f6e06c9606cd5f3374ad462d6ceeb754f906919acea21acec23ad6085",
+    "current_reply": "sha256:0d37d546e67fcaef8d4eda196211d06db5f77e4962dd46a456fb2d90e428c443"
+  },
+  "result_admission": "Exact saved plan, original dispatch/intent, committed Direct receiver state and original destination receipt; historical evidence alone grants no current material access, reservation, borrow, cleanup or execution."
+}

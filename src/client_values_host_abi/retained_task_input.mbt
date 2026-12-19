@@ -15,6 +15,15 @@ extern "js" fn ClientValuesHostRetainedDestination::borrow(
   #|   ? absent : accept(value.siteKey, value.siteGeneration, value.runtimeBundleCid)
 
 ///|
+fn ClientValuesHostRetainedDestination::placement(
+  self : Self,
+) -> @host.ClientRetainedInputDestination? {
+  self.borrow(None, (site_key, site_generation, runtime_bundle_cid) => {
+    Some({ site_key, site_generation, runtime_bundle_cid, })
+  })
+}
+
+///|
 /// Current ports must query the trusted Host/Site/Transfer owners. A receipt
 /// is admitted evidence, not physical payload access or a borrower claim.
 #export_name("clientValuesHostPrepareRetainedTaskInput")
@@ -51,11 +60,7 @@ pub fn client_values_host_prepare_retained_task_input(
     max_manifest_bytes,
     max_referenced_bytes,
     max_binding_bytes,
-    destination=destination.borrow(None, (
-      site_key,
-      site_generation,
-      runtime_bundle_cid,
-    ) => Some({ site_key, site_generation, runtime_bundle_cid, })),
+    destination=destination.placement(),
   )
 }
 

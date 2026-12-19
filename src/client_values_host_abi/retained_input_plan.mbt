@@ -8,18 +8,23 @@ pub fn client_values_host_prepare_retained_input_intent(
   transfer_attempt : String,
   transfer_expires_unix_ms : Int64,
   transfer_max_bytes : Int64,
+  destination : ClientValuesHostRetainedDestination,
 ) -> Result[
   @remote.RemoteRetainedInputIntent,
   @host.ClientRetainedTaskInputIssue,
 ] {
-  @host.prepare_client_retained_input_intent(producer, {
-    destination_grant_cid,
-    route_capability_cid,
-    source_grant_cid,
-    transfer_attempt,
-    transfer_expires_unix_ms,
-    transfer_max_bytes,
-  })
+  @host.prepare_client_retained_input_intent(
+    producer,
+    {
+      destination_grant_cid,
+      route_capability_cid,
+      source_grant_cid,
+      transfer_attempt,
+      transfer_expires_unix_ms,
+      transfer_max_bytes,
+    },
+    destination=destination.placement(),
+  )
 }
 
 ///|
@@ -95,6 +100,7 @@ pub fn client_values_host_admit_retained_input_plan(
   max_chunks : Int32,
   max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
+  destination : ClientValuesHostRetainedDestination,
 ) -> Result[
   ClientValuesHostRetainedInputPlan,
   @host.ClientRetainedTaskInputIssue,
@@ -122,6 +128,7 @@ pub fn client_values_host_admit_retained_input_plan(
         Err(_) => false
       }
     },
+    destination=destination.placement(),
   )
   @host.validate_client_retained_input_plan(producer, intent, plan, current).map(_ => {
       producer,
