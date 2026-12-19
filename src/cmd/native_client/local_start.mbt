@@ -617,7 +617,7 @@ async fn local_submission_start(
       ModelFile(model) =>
         local_execute_original_publish_model_file(
           business, settings, run, compiled, definition, prepared, request, reference,
-          attempt, store, owner, operation, publisher, model,
+          attempt, store, owner, operation, publisher, model, record,
         )
     }
   } catch {

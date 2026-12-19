@@ -399,12 +399,21 @@ pub fn[Providers, Issue] prepare_native_saved_model_work(
   fund_bounds : (Int32) -> Bool,
   issue : (NativeSavedModelWorkIssue) -> Issue,
 ) -> Result[NativeSavedModelWorkPreparation[Providers], Issue] {
-  guard @publication.captured_effect_dependency_body_cid(saved.result_policy) ==
-    result_policy_cid else {
-    return Err(issue(SavedModelResultPolicyChanged))
-  }
   compile().bind(original => {
     let (materials, authoring, compiled) = original
+    let saved_policy = @publication.captured_effect_dependency_body_cid(
+      saved.result_policy,
+    )
+    let policy = if @host.prepared_client_has_checked_sources(
+        materials.prepared,
+      ) {
+      @host.client_compiled_run_infer_observation_policy(compiled)
+    } else {
+      Some(result_policy_cid)
+    }
+    guard policy == Some(saved_policy) else {
+      return Err(issue(SavedModelResultPolicyChanged))
+    }
     let graphs = materials.compilation.infers
     guard !graphs.is_empty() && fund_bounds(graphs.length()) else {
       return Err(issue(SavedModelGraphUnavailable))
@@ -631,7 +640,7 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
     }
     let attached = prepare_owned_native_client_model_http_work(
       operation,
-      claim.original.request,
+      claim.selected.request(),
       plan.compiled,
       definition,
       graph,
@@ -1071,20 +1080,11 @@ pub fn native_saved_model_command_preparation(
   selected : NativeLocalCheckpointSelection,
   compiled : @host.ClientCompiledRun,
 ) -> Result[NativeClientSubmittedPreparation, NativeClientRunJournalIssue] {
-  let intent_cid = @host.client_submitted_intent_cid(original.intent)
-  // Source-free admission binds the checked Program and parameters with the
-  // existing no-input identity. Captured Sources bind the submitted intent.
-  let caller_input = if @host.prepared_client_has_checked_sources(
-      compiled.owner,
-    ) {
-    intent_cid
-  } else {
-    @host.source_free_caller_input_intent_cid()
-  }
+  // The Journal has already joined the submitted intent with this Run.
+  // SameRequest includes the original caller input binding.
   guard selected.checkpoint_kind() == @checkpoint.ModelInvocation &&
     @host.client_request_identity_relation(selected.request(), original.request)
     is @host.SameRequest &&
-    @host.client_request_input_cid(selected.request()) == caller_input &&
     selected.run_definition_cid() ==
     @publication.publication_contract_identity(original.definition) &&
     original.effect is None &&
@@ -1095,7 +1095,7 @@ pub fn native_saved_model_command_preparation(
     return Err(ForeignRun)
   }
   Ok({
-    intent_cid,
+    intent_cid: @host.client_submitted_intent_cid(original.intent),
     preparation: Computation(compiled.owner),
     lowered_effect_query: false,
   })

@@ -17,6 +17,7 @@ async fn local_execute_original_publish_model_file(
   operation : @local_host.NativeLocalStoreOperation,
   publisher : @local_host.NativeLocalPublisherBinding,
   model : LocalCommandModelRun,
+  accepted : @local_host.NativeClientSubmittedIntentRecord,
 ) -> String raise ClientStop {
   let authoring = selection.publication_authoring(prepared)
   let now = local_utc_now()
@@ -40,13 +41,28 @@ async fn local_execute_original_publish_model_file(
     prepared, compiled, definition, request, publisher,
   )
   errdefer business.file.cancel_unclaimed_entry()
+  let model_wait_driver = selection.original.configured_model_wait_driver(
+    selection, business, operation, accepted,
+  )
   // The original execution was admitted before epoch/Run admission. Record
   // this attempt before suspending the parent; Err never proves non-entry.
   business.active = true
   operation
   .enter_business_from_original_read()
   .unwrap_or_else(() => stop("LocalBusinessScopeUnavailable"))
-  let work = selection.open_file_work(entry, attempt, run, reference)
+  let work = match
+    selection.open_file_work(entry, attempt, run, reference, model_wait_driver~) {
+    Ok(work) => work
+    Err(waiting) => {
+      command_preparation_result(
+        operation
+        .return_business_to_original_read()
+        .map_err(issue => CommandStoreOperation(issue)),
+      )
+      business.active = false
+      return waiting
+    }
+  }
   guard business.model_work.get(0) is Some(leader) else {
     stop("LocalOriginalModelUnavailable")
   }

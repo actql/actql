@@ -777,7 +777,8 @@ async fn LocalCommandBusinessPreparation::open_file_work(
   occurrence : String,
   run : LocalRunInstallation,
   reference : @local_host.NativeClientSubmissionReference,
-) -> @local_host.NativeClientRelationFileWork raise ClientStop {
+  model_wait_driver~ : @local_values.LocalScheduledModelDriver?,
+) -> Result[@local_host.NativeClientRelationFileWork, String] raise ClientStop {
   guard self.original.business is Some(business) &&
     business.operation is Some(operation) &&
     business.file.matches_unused_entry(entry) &&
@@ -785,9 +786,13 @@ async fn LocalCommandBusinessPreparation::open_file_work(
     !self.original.closed else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  let scheduled_model = business.model_run.map(model => {
-    self.configured_model_task_driver(business, model, run, reference)
-  })
+  let scheduled_model = match model_wait_driver {
+    Some(_) => model_wait_driver
+    None =>
+      business.model_run.map(model => {
+        self.configured_model_task_driver(business, model, run, reference)
+      })
+  }
   let current = model => {
     business.model_run is Some(original) &&
     physical_equal(original, model) &&
@@ -833,8 +838,12 @@ async fn LocalCommandBusinessPreparation::open_file_work(
   )
   business.file.retain_work(opened)
   match opened {
-    Ok(work) => work
-    Err(failure) => stop(local_file_open_failure_message(failure.issue()))
+    Ok(work) => Ok(work)
+    Err(failure) =>
+      match failure.issue() {
+        LocalExecution(ModelApprovalPending(wire)) => Err(wire)
+        issue => stop(local_file_open_failure_message(issue))
+      }
   }
 }
 

@@ -438,8 +438,18 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
     sources.length() == original.evidences.length() else {
     return Err(SourceBindingMismatch)
   }
+  let restored = self.source is RestoredWhole(_)
   for index, source in sources {
-    if !physical_equal(source, original.evidences[index]) {
+    let expected = original.evidences[index]
+    // The saved Model scope and File snapshot independently restore the
+    // same authenticated evidence. Their object identities are process-local.
+    let matches = if restored {
+      @publication.run_evidence_value_identity(source) ==
+      @publication.run_evidence_value_identity(expected)
+    } else {
+      physical_equal(source, expected)
+    }
+    if !matches {
       return Err(SourceBindingMismatch)
     }
   }

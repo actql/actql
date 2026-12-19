@@ -104,11 +104,6 @@ pub fn NativeLocalModelReadOwnership::file_work(
 }
 
 ///|
-pub fn NativeLocalModelReadOwnership::has_whole_sources(self : Self) -> Bool {
-  self.whole_inputs is Some(_)
-}
-
-///|
 pub fn NativeLocalModelReadOwnership::retire_whole_sources(self : Self) -> Unit {
   self.whole_inputs = None
 }
@@ -187,28 +182,37 @@ pub fn NativeLocalModelReadOwnership::open(
   } else {
     None
   }
+  let restored = work.resumption.bind(saved => saved.input()) is Some(_)
+  // The restored Work owns its authenticated Model input. Its File DAG still
+  // checks the producer Reads and runs the original prefix for the other ports.
   work
   .open_with_original_model_scope(
     scope,
     prefix,
     suffix,
-    inputs,
+    if restored {
+      []
+    } else {
+      inputs
+    },
     read => self.reads[index] = Some(read),
-    sources~,
+    sources=if restored { None } else { sources },
   )
   .bind(active => {
     if bindings is Some((original, bindings)) {
-      for (slot, artifact, manifest, _, _) in bindings {
-        match
-          @infer.bind_whole_result_artifact_input(
-            active,
-            slot,
-            artifact,
-            manifest,
-            reader=work.model_output_dependency_reader(slot),
-          ) {
-          Err(issue) => return Err(Model(issue))
-          Ok(_) => ()
+      if !restored {
+        for (slot, artifact, manifest, _, _) in bindings {
+          match
+            @infer.bind_whole_result_artifact_input(
+              active,
+              slot,
+              artifact,
+              manifest,
+              reader=work.model_output_dependency_reader(slot),
+            ) {
+            Err(issue) => return Err(Model(issue))
+            Ok(_) => ()
+          }
         }
       }
       if !self.whole_result_inputs_current(original, task, bindings) {
@@ -279,22 +283,34 @@ pub fn NativeLocalModelReadOwnership::close(
 }
 
 ///|
+fn NativeLocalModelReadOwnership::model_index_for_task(
+  self : Self,
+  task : Int32,
+) -> Result[Int32?, @local.LocalValuesExecutionIssue] {
+  let mut selected = None
+  for index, graph in self.graphs {
+    if @host.client_infer_occurrence_coordinates(graph.occurrence).0 == task {
+      if selected is Some(_) {
+        return Err(UnsupportedGraph)
+      }
+      selected = Some(index)
+    }
+  }
+  Ok(selected)
+}
+
+///|
 /// Bind the selected checked Model occurrence to its original task.
 pub fn NativeLocalModelReadOwnership::scheduled_driver(
   self : Self,
   bind : (Int32) -> @local.LocalScheduledModelDriver?,
 ) -> @local.LocalScheduledModelDriver {
   (task, operations) => {
-    let mut selected = None
-    for index, graph in self.graphs {
-      if @host.client_infer_occurrence_coordinates(graph.occurrence).0 == task {
-        if selected is Some(_) {
-          return Some(_ => Err(UnsupportedGraph))
-        }
-        selected = Some(index)
-      }
+    let index = match self.model_index_for_task(task) {
+      Ok(Some(index)) => index
+      Ok(None) => return None
+      Err(issue) => return Some(_ => Err(issue))
     }
-    guard selected is Some(index) else { return None }
     guard bind(index) is Some(driver) else {
       return Some(_ => Err(UnsupportedGraph))
     }

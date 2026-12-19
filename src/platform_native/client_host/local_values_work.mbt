@@ -47,7 +47,7 @@ fn NativeValuesWorkStart::journal(self : Self) -> NativeClientRunJournal {
 fn NativeValuesWorkStart::request(self : Self) -> @host.ClientRequestIdentity {
   match self {
     FirstValuesStart(start) => start.request
-    ResumedModelValuesStart(start) => start.claim.original.request
+    ResumedModelValuesStart(start) => start.claim.selected.request()
   }
 }
 

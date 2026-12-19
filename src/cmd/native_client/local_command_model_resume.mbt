@@ -196,28 +196,31 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       local_original_model_resume_issue,
       model_issue,
       operation_issue,
-      file_admission=Some((request, recovery, claim) => {
+      file_admission=Some((
+        request,
+        recovery,
+        claim,
+        retain_reads,
+        retain_managed,
+      ) => {
         business.file
         .admit_installed_whole_model_resume(
           capture,
           request,
           recovery,
           claim,
-          (prefix, suffix) => {
+          (index, prefix, suffix) => {
             self.configured_native_model_provider(
               business,
-              recovery.plan.materials.compilation.infers[0],
-              recovery.plan.bounds[0],
-              0,
+              recovery.plan.materials.compilation.infers[index],
+              recovery.plan.bounds[index],
+              index,
               prefix,
               suffix,
             )
           },
-          owner => business.model_run = Some({ owner, requirements: None, }),
-          managed => {
-            business.request_run = Some(managed)
-            business.request_parent = None
-          },
+          retain_reads,
+          retain_managed,
           declared_source=configuration.declared_file_source,
         )
         .map_err(local_whole_model_resume_issue)
@@ -262,7 +265,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       plan.materials.prepared,
       plan.compiled,
       definition,
-      selected.request(),
+      execution.request_identity(),
       publication.publisher,
     )
     Some((entry, generations, model.owner))

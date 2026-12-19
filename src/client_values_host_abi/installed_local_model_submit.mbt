@@ -19,14 +19,7 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   contracts : @client.ClientInstalledSequenceContracts,
 ) -> Result[InstalledLocalModelRequest, InstalledLocalSubmissionIssue] {
   let has_file_sources = @host.prepared_client_has_checked_sources(prepared)
-  guard self.parent is Some(parent) &&
-    self.body is Some(body) &&
-    @host.prepared_client_composed_infer_count(prepared) is Some(count) &&
-    count > 0 &&
-    (
-      !has_file_sources ||
-      (count == 1 && self.file.declared_sources() is Some(_))
-    ) else {
+  guard self.parent is Some(parent) && self.body is Some(body) else {
     return Err(UnsupportedProfile)
   }
   let approval = journal
@@ -213,6 +206,7 @@ fn InstalledLocalSubmission::original_model_provider(
     () => self.model.work.get(index),
     () => self.model.reads,
     issue => if self.model.issue is None { self.model.issue = Some(issue) },
+    group=Some(() => self.model.work),
   )
 }
 
@@ -288,9 +282,6 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
   operation.with_original_business_async(
     async fn() noraise {
       if file_entry is Some(entry) {
-        guard self.model.work.get(0) is Some(work) else {
-          return Err(Configuration)
-        }
         return self.run_original_file_model_to_checkpoint(
           host,
           operation,
@@ -300,7 +291,6 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
           clock,
           model,
           reads,
-          work,
           run.retention,
           () => failure,
           yield_turn,

@@ -30,7 +30,7 @@ pub fn NativeClientMockModelWork::original_model_wait_driver(
       let source_captures = match file_work() {
         None => []
         Some(file) =>
-          match file.capture_model_waiting_sources(self) {
+          match file.capture_model_waiting_sources(self, previous) {
             Ok(value) => value
             Err(issue) => return Err(model_issue(issue))
           }

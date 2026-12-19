@@ -35,15 +35,7 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
 ) -> @local_host.NativeLocalModelModule raise ClientStop {
   let (providers, component_factory, components_factory) = model.plan.managed_provider_factories(
     () => business.model_work,
-    () => {
-      business.model_run.bind(model => {
-        if model.requirements is Some(_) || model.owner.has_whole_sources() {
-          Some(model.owner)
-        } else {
-          None
-        }
-      })
-    },
+    () => business.model_run.map(model => model.owner),
     issue => self.original.retain_primary(CommandBusinessModel(issue)),
   )
   match self.file_source {
