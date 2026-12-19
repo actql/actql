@@ -131,9 +131,24 @@ fn resident_retained_task_route(
   binding : @remote.RemoteInputBinding,
   max_referenced_bytes : Int64,
 ) -> Result[@host.ClientRetainedTaskRoute, ResidentHostIssue] {
-  guard materials.compilation is @host.Tasks(compilation) &&
-    resident_linear_task_index(materials, request) is Some(task) &&
-    task > 0 else {
+  guard resident_linear_task_index(materials, request) is Some(task) && task > 0 else {
+    return Err(Refused(@resident.UnsupportedTask))
+  }
+  resident_retained_task_route_at(
+    materials, request, binding, task, max_referenced_bytes,
+  )
+}
+
+///|
+// The task coordinate is from the admission of these same Run materials.
+fn resident_retained_task_route_at(
+  materials : @host.ClientRunMaterials,
+  request : @remote.DispatchRequest,
+  binding : @remote.RemoteInputBinding,
+  task : Int32,
+  max_referenced_bytes : Int64,
+) -> Result[@host.ClientRetainedTaskRoute, ResidentHostIssue] {
+  guard materials.compilation is @host.Tasks(compilation) else {
     return Err(Refused(@resident.UnsupportedTask))
   }
   let edge = match
@@ -162,7 +177,10 @@ fn admit_resident_chain_materials(
   body : String,
   binding : @remote.RemoteInputBinding,
   at : String,
-) -> Result[@host.ClientRunMaterials, @resident.ResidentDispatchRefusal] {
+) -> Result[
+  (@host.ClientRunMaterials, @host.ClientRetainedTaskRoute?),
+  @resident.ResidentDispatchRefusal,
+] {
   let materials = match rebuild_materials(admission, request, body) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -175,20 +193,22 @@ fn admit_resident_chain_materials(
         return Err(@resident.ForeignSource)
       }
       let source = @planning.query_source_evidence_fact_values(facts)
-      if source[0] != source_ref ||
-        source[1] != source_contract_cid ||
-        resident_retained_task_route(
-          materials, request, binding, 9223372036854775807L,
+      guard source[0] == source_ref &&
+        source[1] == source_contract_cid &&
+        resident_retained_task_route_at(
+          materials, request, binding, task, 9223372036854775807L,
         )
-        is Err(_) {
+        is Ok(route) else {
         return Err(@resident.ForeignSource)
       }
-      match @resident.check_resident_materials_current(materials, at) {
-        Ok(_) => Ok(materials)
-        Err(issue) => Err(issue)
-      }
+      @resident.check_resident_materials_current(materials, at).map(_ => {
+        (materials, Some(route))
+      })
     }
-    _ => admit_materials(admission, request, body, binding, at)
+    _ =>
+      admit_rebuilt_resident_materials(
+        admission, request, materials, binding, at,
+      ).map(rebuilt => (rebuilt, None))
   }
 }
 
@@ -205,17 +225,11 @@ pub fn resident_retained_consumer_producer_identity(
   guard @remote.remote_poll_dispatch_run_materials(dispatch) is Some(body) else {
     return Err(EnvelopeMissing)
   }
-  let materials = match
-    admit_resident_chain_materials(admission, request, body, binding, at) {
-    Ok(value) => value
-    Err(issue) => return Err(Refused(issue))
-  }
   let route = match
-    resident_retained_task_route(
-      materials, request, binding, 9223372036854775807L,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+    admit_resident_chain_materials(admission, request, body, binding, at) {
+    Ok((_, Some(route))) => route
+    Ok((_, None)) => return Err(Refused(@resident.UnsupportedTask))
+    Err(issue) => return Err(Refused(issue))
   }
   Ok(
     @remote.dispatch_request_identity(

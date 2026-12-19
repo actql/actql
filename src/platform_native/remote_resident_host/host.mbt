@@ -68,10 +68,19 @@ fn admit_materials(
   binding : @remote.RemoteInputBinding,
   now : String,
 ) -> Result[@host.ClientRunMaterials, @resident.ResidentDispatchRefusal] {
-  let rebuilt = match rebuild_materials(admission, request, materials) {
-    Ok(value) => value
-    Err(refusal) => return Err(refusal)
-  }
+  rebuild_materials(admission, request, materials).bind(rebuilt => {
+    admit_rebuilt_resident_materials(admission, request, rebuilt, binding, now)
+  })
+}
+
+///|
+fn admit_rebuilt_resident_materials(
+  admission : ResidentRunAdmission,
+  request : @remote.DispatchRequest,
+  rebuilt : @host.ClientRunMaterials,
+  binding : @remote.RemoteInputBinding,
+  now : String,
+) -> Result[@host.ClientRunMaterials, @resident.ResidentDispatchRefusal] {
   if rebuilt.compilation is @host.Tasks(_) {
     // The producer dispatch must name its original checked task. A dependent
     // consumer needs the retained-input connection and remains refused here.

@@ -70,7 +70,7 @@ pub fn prepare_resident_retained_producer_context(
       @remote.remote_poll_dispatch_input_binding(dispatch),
       at,
     ) {
-    Ok(value) => value
+    Ok((materials, _)) => materials
     Err(issue) => return Err(Refused(issue))
   }
   let selected = @remote.remote_retained_input_intent_projection(intent)

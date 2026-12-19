@@ -57,7 +57,7 @@ fn admit_resident_completed_envelope(
   }
   let materials = match
     admit_resident_chain_materials(admission, request, body, binding, at) {
-    Ok(value) => value
+    Ok((materials, _)) => materials
     Err(issue) => return Err(Refused(issue))
   }
   if resident_linear_task_index(materials, request) == Some(0) &&
