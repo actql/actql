@@ -451,15 +451,11 @@ pub fn prepare_native_client_submitted_request(@client_local_host.ClientRequestP
 
 pub fn[I] prepare_native_client_submitted_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?, values_max_rows? : Int32?) -> Result[(NativeClientSubmittedPreparation, NativeClientSubmittedRequestBody), NativeClientSubmittedPreparationIssue]
 
-pub fn prepare_native_local_effect_model_demand(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientEffectCompilation, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @client_infer_host.Limits) -> Result[@client_local_host.ClientInstalledEffectModelDemand, NativeLocalEffectModelDemandIssue]
-
 pub fn prepare_native_local_existing_adoption_capture(NativeLocalExistingAdoptionInput, @signature.Library) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
 pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : NativeLocalHttpEffectFiles?, model_authorization? : NativeLocalModelAuthorizationOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
 pub fn prepare_native_local_file_effect_operation_demand(@run_publication_host.PreparedClientEffectComputation, Array[LocalProjectMockWriteInstallation], @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], values_create~ : Bool) -> Array[@client_local_host.ClientInstalledEffectOperationDemand] raise NativeLocalFileEffectPlanIssue
-
-pub fn prepare_native_local_file_effect_plan(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Array[LocalProjectMockEffectSourceInput], Array[LocalProjectMockWriteInstallation], @client_local_host.ClientInstalledSequenceContracts, @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], values_create~ : Bool, model? : @client_local_host.ClientInstalledEffectModelDemand?, query_contracts? : (String, String)?, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @client_local_host.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue
 
 pub fn prepare_native_local_file_effect_source_capture(LocalProjectMockEffectSourceInput, @client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaRetainedExecution, retain_read~ : (@client_local_host.ClientInstalledSourceRead, NativeLocalFileEffectSourceOriginal) -> Unit, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[@row_source.NativeRelationFileCapture, NativeLocalFileEffectSourceIssue]
 
@@ -1747,6 +1743,8 @@ pub struct NativeLocalEffectCompilation {
 }
 pub fn NativeLocalEffectCompilation::is_mock_values_create(Self) -> Bool
 pub fn NativeLocalEffectCompilation::matches_model_work_before_store(Self, Array[NativeClientMockModelWork]) -> Bool
+pub fn NativeLocalEffectCompilation::prepare_file_model_demand(Self) -> Result[@client_local_host.ClientInstalledEffectModelDemand, NativeLocalEffectModelDemandIssue]
+pub fn NativeLocalEffectCompilation::prepare_file_plan(Self, Array[LocalProjectMockWriteInstallation], @client_local_host.ClientInstalledSequenceContracts, @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], model? : @client_local_host.ClientInstalledEffectModelDemand?, query_contracts? : (String, String)?, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @client_local_host.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue
 
 pub(all) enum NativeLocalEffectCompilationIssue {
   PreparationRequired

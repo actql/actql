@@ -623,29 +623,28 @@ pub fn native_local_effect_result_consumed(
 /// Prepare the selected file Effect with the original checked Source slots
 /// and the installed Compute provider. Both transport budgets use the same
 /// finite file page bound.
-pub fn prepare_native_local_file_effect_plan(
-  prepared : @host.PreparedClientEffectComputation,
-  request : @host.ClientRequestIdentity,
-  sources : Array[LocalProjectMockEffectSourceInput],
+pub fn NativeLocalEffectCompilation::prepare_file_plan(
+  self : Self,
   installations : Array[LocalProjectMockWriteInstallation],
   contracts : @local.ClientInstalledSequenceContracts,
   wire : @execution.RowWireLimits,
   record_bytes : Int32,
   capture_recipes : Array[Array[@execution.ExecutionCapacity]],
-  values_create~ : Bool,
   model~ : @local.ClientInstalledEffectModelDemand? = None,
   query_contracts~ : (String, String)? = None,
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @compute_local.ManagedProvider,
   ],
 ) -> @local.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue {
+  let prepared = self.materials.prepared
+  let sources = self._retained_sources
   let operations = prepare_native_local_file_effect_operation_demand(
     prepared,
     installations,
     wire,
     record_bytes,
     capture_recipes,
-    values_create~,
+    values_create=self.is_mock_values_create(),
   )
   let assets = @host.client_local_product_assets()
   let (query, evidence) = query_contracts.unwrap_or(("", ""))
@@ -658,7 +657,7 @@ pub fn prepare_native_local_file_effect_plan(
   match
     @local.prepare_installed_effect_managed_source_plan(
       prepared,
-      request,
+      self.request,
       sources.map(value => value._retained_input),
       query,
       evidence,

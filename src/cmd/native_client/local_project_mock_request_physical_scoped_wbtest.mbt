@@ -2335,7 +2335,6 @@ fn native_shared_file_effect_observes_and_previews(
   let file_limits = @local_host.local_project_mock_file_limits()
   let capture_recipes = []
   let plan = native_mock_effect_source_plan(
-    prepared,
     original,
     project,
     contracts,
@@ -3219,7 +3218,6 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
   let limits = @local_host.local_project_mock_file_limits()
   let capture_recipes = []
   let plan = native_mock_effect_source_plan(
-    prepared,
     original,
     project,
     contracts,
@@ -3684,7 +3682,6 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
   let file_limits = @local_host.local_project_mock_file_limits()
   let recipes = []
   let plan = native_mock_effect_source_plan(
-    prepared,
     first,
     project,
     contracts,

@@ -394,7 +394,7 @@ fn native_mock_readme_content_join(
       _ => @compute_sdk.ComputeUnsupported,
     )
     let selected = native_mock_effect_managed_plan(
-      prepared, first, original, contracts, provider,
+      first, original, contracts, provider,
       // Existing finite Product record ceiling; explicit component DATA only.
        1048576,
     ) catch {

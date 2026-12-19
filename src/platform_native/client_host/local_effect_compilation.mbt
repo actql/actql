@@ -234,17 +234,19 @@ pub(all) enum NativeLocalEffectModelDemandIssue {
 
 ///|
 /// Reserve the Model and its remaining Effect tasks from the selected bounds.
-pub fn prepare_native_local_effect_model_demand(
-  prepared : @host.PreparedClientEffectComputation,
-  compiled : @host.ClientCompiledRun,
-  effect : @host.ClientEffectCompilation,
-  definition : @publication.PublicationContract,
-  graph : @host.ClientInferPlanGraph,
-  limits : @infer.Limits,
+pub fn NativeLocalEffectCompilation::prepare_file_model_demand(
+  self : Self,
 ) -> Result[
   @local.ClientInstalledEffectModelDemand,
   NativeLocalEffectModelDemandIssue,
 ] {
+  guard self._retained_models is [selected] &&
+    self.model_compiled is Some(compiled) else {
+    return Err(Managed)
+  }
+  let prepared = self.materials.prepared
+  let graph = selected.graph
+  let limits = selected._retained_limits
   let retained = limits.mapping.logical.max_live_value_bytes
   let execution = limits.identity.wire.max_bytes.to_int64()
   guard native_client_effect_model_publication_capacity(limits)
@@ -263,8 +265,8 @@ pub fn prepare_native_local_effect_model_demand(
   @local.prepare_installed_effect_model_demand(
     prepared,
     compiled,
-    effect,
-    definition,
+    self.allowed.compilation,
+    self.definition,
     graph.occurrence,
     graph,
     limits.model.ledger,
