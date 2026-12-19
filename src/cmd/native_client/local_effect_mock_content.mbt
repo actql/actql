@@ -79,34 +79,26 @@ fn native_mock_content_binding(
   keyed : @run_host.ClientKeyedAcquisition,
 ) -> String raise ClientStop {
   let scope = @run_host.client_request_authority_scope_cid(first.request)
-  let definition = @decode.open_object(
-    local_input_cursor(@publication.publication_contract_json(first.definition)),
-  ).unwrap_or_else(() => stop("LocalOriginalContentBindingUnavailable"))
-  let until = run_text(definition, "valid_until")
-  let facts = @run_host.client_keyed_acquisition_source_evidence_facts(keyed).unwrap_or_else(() => {
-      stop("LocalOriginalContentBindingUnavailable")
-    },
-  )
-  let (availability, issuer) = @run_host.local_captured_content_storage_policy(
+  let binding = @run_host.local_keyed_captured_content_binding(
+    first.definition,
+    keyed,
+    installation.namespace_id,
     installation.store_authority_cid,
     scope,
-    @publication.publication_contract_identity(first.definition),
-    until,
-  ) catch {
-    _ => stop("LocalOriginalContentBindingUnavailable")
-  }
+    scope,
+  ).unwrap_or_else(() => stop("LocalOriginalContentBindingUnavailable"))
   @local_host.local_project_mock_relation_wire({
-    "content_store_id": Json::string(installation.namespace_id),
-    "content_store_cid": Json::string(installation.store_authority_cid),
-    "workspace_scope_cid": Json::string(scope),
-    "storage_scope": "workspace",
-    "retention_class": "local-content",
-    "expires_at": Json::string(until),
-    "availability_evidence_cid": Json::string(availability),
-    "effective_data_policy_cid": Json::string(facts.source_data_policy_cid),
-    "data_classification": Json::string(facts.data_classification),
-    "issuer_contract_cid": Json::string(issuer),
-    "capture_authority_cid": Json::string(scope),
+    "content_store_id": Json::string(binding.content_store_id),
+    "content_store_cid": Json::string(binding.content_store_cid),
+    "workspace_scope_cid": Json::string(binding.workspace_scope_cid),
+    "storage_scope": Json::string(binding.storage_scope),
+    "retention_class": Json::string(binding.retention_class),
+    "expires_at": Json::string(binding.expires_at.unwrap()),
+    "availability_evidence_cid": Json::string(binding.availability_evidence_cid),
+    "effective_data_policy_cid": Json::string(binding.effective_data_policy_cid),
+    "data_classification": Json::string(binding.data_classification),
+    "issuer_contract_cid": Json::string(binding.issuer_contract_cid),
+    "capture_authority_cid": Json::string(binding.capture_authority_cid),
   }).unwrap_or_else(() => stop("LocalOriginalContentBindingUnavailable"))
 }
 

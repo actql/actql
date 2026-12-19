@@ -3189,6 +3189,8 @@ pub fn issue_source_free_exported_client_effect_local_result_artifact(PreparedCl
 
 pub fn local_captured_content_storage_policy(String, String, String, String) -> (String, String) raise @encode_core.EncodeFailure
 
+pub fn local_keyed_captured_content_binding(@run_publication.PublicationContract, ClientKeyedAcquisition, String, String, String, String) -> Result[@run_publication.GeneratedContentBinding, @run_publication.GeneratedContentReferenceIssue]
+
 pub fn local_sdk_delivery_deletion_fence(@run_publication.PublicationContract) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
 
 pub fn local_sdk_delivery_deletion_fence_coordinates(String, String, String) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
@@ -3668,6 +3670,8 @@ pub fn prepare_client_retained_task_input(ClientRetainedInputProducer, @remote_t
 pub fn prepare_client_run_cancellation(@run_publication.PublicationContract, String, Bool, Bool, Bool) -> Result[ClientRunCancellationAction, ClientRunStartIssue]
 
 pub fn prepare_client_run_captured_content(ClientCompiledRun, @run_publication.PublicationContract, ClientKeyedAcquisition, ClientKeyedRequest, String, String, String, Int32, @value_admission.ReferenceLimits) -> Result[ClientCapturedContent, @run_publication.GeneratedContentReferenceIssue]
+
+pub fn prepare_client_run_captured_content_with_binding(ClientCompiledRun, @run_publication.PublicationContract, ClientKeyedAcquisition, ClientKeyedRequest, @run_publication.GeneratedContentBinding, String, String, Int32, @value_admission.ReferenceLimits) -> Result[ClientCapturedContent, @run_publication.GeneratedContentReferenceIssue]
 
 pub fn prepare_client_run_execution_decision_write(ClientRetainedRunJournalRow, String, Int32, Int32, Int32, fund_record? : ((Int64) -> Bool)?) -> Result[ClientJournalPhysicalWritePlan, ClientRunExecutionDecisionIssue]
 

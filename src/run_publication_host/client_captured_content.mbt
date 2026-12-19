@@ -36,6 +36,27 @@ pub fn prepare_client_captured_content(
   size_bytes : Int32,
   limits : @values.ReferenceLimits,
 ) -> Result[ClientCapturedContent, @publication.GeneratedContentReferenceIssue] {
+  let facts = match
+    client_captured_content_request_facts(acquisition, request) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  @publication.parse_content_reference_binding(binding_wire, limits).bind(binding => {
+    prepare_client_captured_content_bound(
+      acquisition, request, facts, binding, media_type, content_cid, size_bytes,
+      limits,
+    )
+  })
+}
+
+///|
+fn client_captured_content_request_facts(
+  acquisition : ClientKeyedAcquisition,
+  request : ClientKeyedRequest,
+) -> Result[
+  @planning.QuerySourceEvidenceFacts,
+  @publication.GeneratedContentReferenceIssue,
+] {
   if !client_keyed_request_matches_acquisition(request, acquisition) ||
     request.attempts < 1L ||
     request.io_complete ||
@@ -46,11 +67,20 @@ pub fn prepare_client_captured_content(
     is Some(facts) else {
     return Err(InvalidBinding("source_facts"))
   }
-  let binding = match
-    @publication.parse_content_reference_binding(binding_wire, limits) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
+  Ok(facts)
+}
+
+///|
+fn prepare_client_captured_content_bound(
+  acquisition : ClientKeyedAcquisition,
+  request : ClientKeyedRequest,
+  facts : @planning.QuerySourceEvidenceFacts,
+  binding : @publication.GeneratedContentBinding,
+  media_type : String,
+  content_cid : String,
+  size_bytes : Int32,
+  limits : @values.ReferenceLimits,
+) -> Result[ClientCapturedContent, @publication.GeneratedContentReferenceIssue] {
   if binding.effective_data_policy_cid != facts.source_data_policy_cid ||
     binding.data_classification != facts.data_classification {
     return Err(InvalidBinding("source_policy"))
@@ -102,6 +132,46 @@ pub fn prepare_client_run_captured_content(
   size_bytes : Int32,
   limits : @values.ReferenceLimits,
 ) -> Result[ClientCapturedContent, @publication.GeneratedContentReferenceIssue] {
+  if !client_run_captured_content_matches(compiled, definition, acquisition) {
+    return Err(InvalidBinding("source_run"))
+  }
+  @publication.parse_content_reference_binding(binding_wire, limits).bind(binding => {
+    prepare_client_run_captured_content_bound(
+      definition, acquisition, request, binding, media_type, content_cid, size_bytes,
+      limits,
+    )
+  })
+}
+
+///|
+/// The fixed Store borrows the typed binding from the original Host. Wire
+/// consumers use the same Run, request and media checks after admission.
+pub fn prepare_client_run_captured_content_with_binding(
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  acquisition : ClientKeyedAcquisition,
+  request : ClientKeyedRequest,
+  binding : @publication.GeneratedContentBinding,
+  media_type : String,
+  content_cid : String,
+  size_bytes : Int32,
+  limits : @values.ReferenceLimits,
+) -> Result[ClientCapturedContent, @publication.GeneratedContentReferenceIssue] {
+  if !client_run_captured_content_matches(compiled, definition, acquisition) {
+    return Err(InvalidBinding("source_run"))
+  }
+  prepare_client_run_captured_content_bound(
+    definition, acquisition, request, binding, media_type, content_cid, size_bytes,
+    limits,
+  )
+}
+
+///|
+fn client_run_captured_content_matches(
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  acquisition : ClientKeyedAcquisition,
+) -> Bool {
   let matches = match compiled.compilation {
     Effects(allowed) =>
       client_keyed_acquisition_matches_effect_program(
@@ -110,22 +180,30 @@ pub fn prepare_client_run_captured_content(
       )
     _ => client_keyed_acquisition_matches_program(acquisition, compiled.owner)
   }
-  if !matches ||
-    check_client_compiled_run_definition(compiled, definition) is Err(_) {
-    return Err(InvalidBinding("source_run"))
-  }
-  let binding = match
-    @publication.parse_content_reference_binding(binding_wire, limits) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
+  matches && check_client_compiled_run_definition(compiled, definition) is Ok(_)
+}
+
+///|
+fn prepare_client_run_captured_content_bound(
+  definition : @publication.PublicationContract,
+  acquisition : ClientKeyedAcquisition,
+  request : ClientKeyedRequest,
+  binding : @publication.GeneratedContentBinding,
+  media_type : String,
+  content_cid : String,
+  size_bytes : Int32,
+  limits : @values.ReferenceLimits,
+) -> Result[ClientCapturedContent, @publication.GeneratedContentReferenceIssue] {
   guard @publication.run_definition_lifetime(definition) is Some((_, until)) &&
     binding.expires_at == Some(until) else {
     return Err(InvalidBinding("source_run_lifetime"))
   }
-  prepare_client_captured_content(
-    acquisition, request, binding_wire, media_type, content_cid, size_bytes, limits,
-  ).map(value => { ..value, run_definition: Some(definition), })
+  client_captured_content_request_facts(acquisition, request).bind(facts => {
+    prepare_client_captured_content_bound(
+      acquisition, request, facts, binding, media_type, content_cid, size_bytes,
+      limits,
+    ).map(value => { ..value, run_definition: Some(definition), })
+  })
 }
 
 ///|
@@ -141,16 +219,7 @@ pub fn prepare_client_stored_run_captured_content(
   binding_wire : String,
   limits : @values.ReferenceLimits,
 ) -> Result[ClientCapturedContent, @publication.GeneratedContentReferenceIssue] {
-  let matches = match compiled.compilation {
-    Effects(allowed) =>
-      client_keyed_acquisition_matches_effect_program(
-        acquisition,
-        allowed.compilation.owner,
-      )
-    _ => client_keyed_acquisition_matches_program(acquisition, compiled.owner)
-  }
-  if !matches ||
-    check_client_compiled_run_definition(compiled, definition) is Err(_) {
+  if !client_run_captured_content_matches(compiled, definition, acquisition) {
     return Err(InvalidBinding("source_run"))
   }
   let binding = match

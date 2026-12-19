@@ -34,3 +34,46 @@ pub fn local_captured_content_storage_policy(
   @encode.end_object(issuer)
   (availability_cid, "sha256:" + @encode.finish_hash(issuer))
 }
+
+///|
+/// Select the existing ContentRef binding from the admitted Run and keyed
+/// Source. Capture authority belongs to the particular physical read.
+pub fn local_keyed_captured_content_binding(
+  definition : @publication.PublicationContract,
+  keyed : ClientKeyedAcquisition,
+  namespace_id : String,
+  store : String,
+  scope : String,
+  read_subject : String,
+) -> Result[
+  @publication.GeneratedContentBinding,
+  @publication.GeneratedContentReferenceIssue,
+] {
+  guard @publication.run_definition_lifetime(definition) is Some((_, expires)) else {
+    return Err(InvalidBinding("source_run_lifetime"))
+  }
+  guard client_keyed_acquisition_source_evidence_facts(keyed) is Some(facts) else {
+    return Err(InvalidBinding("source_facts"))
+  }
+  let (availability, issuer) = local_captured_content_storage_policy(
+    store,
+    scope,
+    @publication.publication_contract_identity(definition),
+    expires,
+  ) catch {
+    _ => return Err(Encoding)
+  }
+  Ok({
+    content_store_id: namespace_id,
+    content_store_cid: store,
+    workspace_scope_cid: scope,
+    storage_scope: "workspace",
+    retention_class: "local-content",
+    expires_at: Some(expires),
+    availability_evidence_cid: availability,
+    effective_data_policy_cid: facts.source_data_policy_cid,
+    data_classification: facts.data_classification,
+    issuer_contract_cid: issuer,
+    capture_authority_cid: read_subject,
+  })
+}
