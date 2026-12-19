@@ -144,6 +144,12 @@ if (retainedPlacedMode && (retainedChainMode || effectComputationMode ||
   retainedCompletedConsumerRecreation || retainedHandoffInterruption !== undefined)) {
   throw new Error('select placed retained execution independently from holder fault modes');
 }
+// The standalone Direct server uses the regular SQLite loader. The
+// Resident component below belongs to its scoped command heap instead.
+const directTransferSqliteLibrary = process.env.ACTQL_TEST_NATIVE_SQLITE_LIBRARY;
+if (retainedPlacedMode && !directTransferSqliteLibrary) {
+  throw new Error('Placed transfer requires the configured standalone SQLite library');
+}
 const sourceMode = process.argv.includes('--source-only') || retainedConsumerMode;
 if (retainedChainMode && (retainedCoordinatorReconstruction || retainedCancelBeforeConsumer ||
   retainedProducerHolderRecreation || retainedCompletedConsumerRecreation ||
@@ -1252,7 +1258,7 @@ try {
         destinationProcess = spawn(binary, [
           '--port', String(port), '--cert', join(root, 'server.crt'),
           '--key', join(root, 'server.key'), '--ca', join(root, 'ca.crt'),
-          '--sqlite-library', bundleLibraries.sqliteLibrary,
+          '--sqlite-library', directTransferSqliteLibrary!,
           '--journal', placedJournal, '--clock-journal', join(root, 'placed-transfer-clock.sqlite3'),
           '--root', placedRoot, '--source-site', siteKey, '--source-generation', '1',
           '--source-fingerprint', senderCertificate.fingerprint256,
@@ -1267,7 +1273,9 @@ try {
         // The real receipt endpoint must answer under the expected mTLS
         // identity before the producer offers its first physical output.
         await waitFor(async () => {
-          if (original.exitCode !== null) throw new Error('Native Direct receiver exited');
+          if (original.exitCode !== null || original.signalCode !== null) {
+            throw new Error('Native Direct receiver exited');
+          }
           return new Promise<boolean>(resolve => {
             const probe = httpsRequest(destinationOrigin!, {ca: readFileSync(join(root, 'ca.crt')),
               cert: readFileSync(join(root, 'transfer.crt')), key: readFileSync(join(root, 'transfer.key')),
@@ -1566,8 +1574,9 @@ try {
         const acceptedInput = input;
         const acceptedPlan = plan;
         const acceptedTransfer = result;
+        let currentAvailable = false;
         placedCurrent = ({consumerCid, binding}) => {
-          if (consumerCid !== acceptedConsumer.cid || binding.siteKey !== placement.siteKey ||
+          if (!currentAvailable || consumerCid !== acceptedConsumer.cid || binding.siteKey !== placement.siteKey ||
               binding.siteGeneration !== placement.siteGeneration) return undefined;
           return {consumer: acceptedConsumer, consumerRecordWire: coordinatorFixture.dispatchWire(consumerCid),
             input: acceptedInput, dispatch: producerDispatch, plan: acceptedPlan,
@@ -1579,6 +1588,11 @@ try {
         assert.equal(prepareTaskStart(consumerDispatch, 1), true);
         await within(gateway.dispatch({dispatch: consumerDispatch, inputBindingBody: consumerBinding,
           dispatchEnvelope: consumerEnvelope}), 'placed consumer dispatch');
+        await waitFor(() => placed.lines.some(line => line.kind === 'holder-unclaimed'),
+          'placed consumer waits for the original current reply');
+        assert.equal(inspectProgress().executionComplete, false);
+        assert.equal((await entries()).length, 1, 'missing current reply cannot enter the receiver executor');
+        currentAvailable = true;
         const terminal = await settledQuery(consumerDispatch, 'placed consumer');
         assert.equal(inspectProgress().executionComplete, true);
         assert.equal(inspectProgress().publicationReady, true);
@@ -1602,7 +1616,6 @@ try {
         assert.equal(site.lines.filter(line => line.kind === 'source-acquisition-entered').length, 1);
         assert.equal(placed.lines.filter(line => line.kind === 'source-acquisition-entered').length, 0);
         assert.equal((await entries()).length, 2);
-        assert.deepEqual(await readResult(), expectedRows);
         placed.child.kill('SIGTERM');
         site.child.kill('SIGTERM');
         await within(Promise.all([placed.exited, site.exited]), 'separate Site control shutdown');
@@ -1610,6 +1623,7 @@ try {
           destinationProcess.kill('SIGTERM');
           await within(once(destinationProcess, 'exit'), 'placed receiver shutdown');
         }
+        assert.deepEqual(await readResult(), expectedRows);
         console.log(JSON.stringify({kind: 'native-placed-retained-consumer-verified',
           producerSite: siteKey, consumerSite: placement.siteKey, generation: placement.siteGeneration,
           runDefinitionCid: definition.identity, consumerDispatchCid: issued.cid, resultCid,
