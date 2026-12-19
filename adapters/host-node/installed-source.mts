@@ -56,6 +56,7 @@ import {assertInstalledConnectorTable, bindInstalledAcquisitionSelector, install
 
 import type {ConfigurationReader} from './source-alias-construction.mjs';
 import type {InventoryMember, LoadOptions} from './installed-source-inventory.mjs';
+import type {AdoptedSourceDocuments} from './installed-source-material-accounting.mjs';
 
 type PublishSourceOptions = Parameters<typeof import('../../packages/local-node/index.d.ts').publishSource>[0];
 type Installation = ReturnType<typeof installedConnectorForTable>;
@@ -155,20 +156,21 @@ async function identityFromAliasProfile({profile, providerProfile, queryAliases}
 // either constructor runs. No mutable parsed request crosses a quote callback.
 async function readAliasProfile(path: string, readers: CapturedReaders,
   configurationReader: ConfigurationReader | undefined): Promise<AliasProfileRead> {
-  const snapshot = (profile: unknown) => {
-    const split = splitSourceAliasProfile(profile);
-    // Identity providers borrow the same immutable request DATA. The parsed
-    // caller tree is never left as an unfrozen alias behind a quote callback.
-    if (Object.hasOwn(profile as object, 'queryAliases')) (profile as SnapshottedProfile).queryAliases = split.queryAliases;
-    return Object.freeze({profile: profile as SnapshottedProfile, ...split});
-  };
   // Standalone diagnostics retain their historical read/parse/close ordering.
   // They have no installed material to fund and cannot impersonate its reader.
-  if (configurationReader === undefined) return snapshot(await (readers.readJson as (path: string) => unknown)(path));
+  if (configurationReader === undefined) return snapshotAliasProfile(await (readers.readJson as (path: string) => unknown)(path));
   const wire = await readers.readText(path, {maxBytes: installedConfigurationByteLimit}) as string;
   const construction = (readers as {prepareProfile?: (wire: string, snapshot: () => ProfileSnapshot) => ProfileConstruction})
-    .prepareProfile!(wire, () => snapshot(JSON.parse(wire)));
+    .prepareProfile!(wire, () => snapshotAliasProfile(JSON.parse(wire)));
   return Object.freeze({...construction.value, construction});
+}
+
+function snapshotAliasProfile(profile: unknown): ProfileSnapshot {
+  const split = splitSourceAliasProfile(profile);
+  // Identity providers borrow the same immutable request DATA. The parsed
+  // caller tree is never left as an unfrozen alias behind a quote callback.
+  if (Object.hasOwn(profile as object, 'queryAliases')) (profile as SnapshottedProfile).queryAliases = split.queryAliases;
+  return Object.freeze({profile: profile as SnapshottedProfile, ...split});
 }
 
 function constructAliasIdentity(construct: Constructor, parts: unknown, aliases: QueryAliases) {
@@ -277,40 +279,52 @@ export async function publishInstalledSourceProfile(path: unknown, {root, princi
 // Load the Host's installed source from `path`, or none. An unknown version
 // or an invalid profile is refused before any provider or Site I/O. Only the
 // selected connector's module and provider bundle are loaded.
-export function loadInstalledSource(path: string, options: LoadOptions): Promise<InventoryMember>;
-export function loadInstalledSource(path: string | undefined, options: LoadOptions): Promise<InventoryMember | undefined>;
-export async function loadInstalledSource(path: string | undefined, {root, principalId, moon,
+export function loadInstalledSource(selection: string | AdoptedSourceDocuments, options: LoadOptions): Promise<InventoryMember>;
+export function loadInstalledSource(selection: string | AdoptedSourceDocuments | undefined, options: LoadOptions): Promise<InventoryMember | undefined>;
+export async function loadInstalledSource(selection: string | AdoptedSourceDocuments | undefined, {root, principalId, moon,
   runtimeUrl, baseEnvironmentWire, resolveSecret, connectorTable, installationServices}: LoadOptions) {
-  if (path === undefined) return undefined;
-  return withInstalledSourceLoading(installationServices, () => loadInstalledSourceMember(path,
-    {root, principalId, moon, runtimeUrl, baseEnvironmentWire, resolveSecret, connectorTable, installationServices}));
+  if (selection === undefined) return undefined;
+  return withInstalledSourceLoading(installationServices, () => loadInstalledSourceMember(selection,
+    {root, principalId, moon, runtimeUrl, baseEnvironmentWire, resolveSecret, connectorTable, installationServices}),
+    typeof selection === 'string' ? undefined : selection);
 }
 
-async function loadInstalledSourceMember(path: string, {root, principalId, moon,
+async function loadInstalledSourceMember(selection: string | AdoptedSourceDocuments, {root, principalId, moon,
   runtimeUrl, baseEnvironmentWire, resolveSecret, connectorTable, installationServices}: LoadOptions): Promise<InventoryMember> {
   // The original initial reservation precedes shared profile parsing and
   // identity metadata reads, not merely the selected provider's load call.
   const configurationReader = installationServices === undefined ? undefined
-    : installedSourceConfigurationReader(installationServices) as ConfigurationReader | undefined;
+    : installedSourceConfigurationReader(installationServices);
   const construct = captureSourceAliasConstruction(configurationReader!, moon);
   const readers = captureConfigurationReaders(configurationReader, undefined,
     () => {throw new TypeError('InstalledConfigurationReaderUnavailable');});
   const read = readers.readJson;
-  const {profile, providerProfile, queryAliases, construction} = await readProfile(path,
-    selected => readAliasProfile(selected, readers, configurationReader));
+  let profileOriginal: AliasProfileRead;
+  if (typeof selection === 'string') {
+    profileOriginal = await readProfile(selection,
+      selected => readAliasProfile(selected, readers, configurationReader));
+  } else {
+    if (configurationReader === undefined) throw new TypeError('InstalledConfigurationReaderUnavailable');
+    const construction = configurationReader.readAdoptedProfile(
+      wire => snapshotAliasProfile(JSON.parse(wire)), value => value.profile.siteProfilePath);
+    profileOriginal = Object.freeze({...construction.value, construction: construction as ProfileConstruction});
+  }
+  const {profile, providerProfile, queryAliases, construction} = profileOriginal;
   const {entry, module} = await selectInstallation(profile, connectorTable, moon);
   const checked = (construction === undefined ? module.check(providerProfile, moon)
     : construction.construct(() => module.check(providerProfile, moon))) as SourceCheck;
   let identityParts: unknown, publicationRevision: string | undefined;
-  try {
-    // Metadata reads only: no provider request or credential resolution.
-    const identityProfile = {...profile};
-    if (queryAliases.length === 0) delete identityProfile.queryAliases;
-    identityParts = await module.identityParts(
-      identityProfile, providerProfile, read, entry, {configurationReader});
-  } catch (cause) {
-    if ((cause as CleanupFault)?.cleanupHandle !== undefined || (cause as CleanupFault)?.cleanupPending === true) throw cause;
-    // Usable positive installation metadata alone cannot prove completeness.
+  if (typeof selection === 'string') {
+    try {
+      // Absolute-path profiles still need the legacy publication-generation observation.
+      const identityProfile = {...profile};
+      if (queryAliases.length === 0) delete identityProfile.queryAliases;
+      identityParts = await module.identityParts(
+        identityProfile, providerProfile, read, entry, {configurationReader});
+    } catch (cause) {
+      if ((cause as CleanupFault)?.cleanupHandle !== undefined || (cause as CleanupFault)?.cleanupPending === true) throw cause;
+      // Usable positive installation metadata alone cannot prove completeness.
+    }
   }
   if (identityParts !== undefined) {
     publicationRevision = constructAliasIdentity(construct, identityParts, queryAliases);
@@ -337,11 +351,13 @@ async function loadInstalledSourceMember(path: string, {root, principalId, moon,
     const source = Object.freeze({...adapter, queryAliases,
       effectAcquisition: installedSourceEffectAcquisition(entry),
     });
-    if (publicationRevision !== undefined) {
+    if (typeof selection !== 'string') {
+      selection.current();
+    } else if (publicationRevision !== undefined) {
       let current;
       if (configurationReader === undefined) {
         // Preserve the standalone diagnostic's historical optional reread.
-        try { current = await installedSourceIdentity(path, {connectorTable, moon}); }
+        try { current = await installedSourceIdentity(selection, {connectorTable, moon}); }
         catch (cause) {
           if ((cause as CleanupFault)?.cleanupHandle !== undefined || (cause as CleanupFault)?.cleanupPending === true) throw cause;
         }
@@ -349,12 +365,12 @@ async function loadInstalledSourceMember(path: string, {root, principalId, moon,
         // Managed profile construction is funded before optional identity
         // metadata observation. Its quote/parse/snapshot/hash refusal must
         // propagate unchanged, including an undefined or null thrown cause.
-        const currentProfile = await readAliasProfile(path, readers, configurationReader);
+        const currentProfile = await readAliasProfile(selection, readers, configurationReader);
         current = await identityFromAliasProfile(currentProfile,
           {connectorTable, configurationReader, moon}, read, construct, true);
       }
       if (current === publicationRevision) {
-        sourcePublications.set(source, Object.freeze({path,
+        sourcePublications.set(source, Object.freeze({path: selection,
           revision: publicationRevision, aliases: queryAliases}));
       }
     }

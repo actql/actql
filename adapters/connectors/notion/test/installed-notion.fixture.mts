@@ -29,6 +29,7 @@ type Common = NonNullable<LoadOptions['moon']> & Parameters<typeof loadInstalled
 };
 type Provider = NonNullable<LoadOptions['providerMoon']>;
 type InstalledInitialization = {
+  installationServices: NonNullable<Parameters<typeof loadInstalledSource>[1]['installationServices']>;
   load(factory:typeof loadInstalledNotionSource,profile:{connectorId:string},options:LoadOptions):Promise<Source>;
 };
 type SourceFixtureLifetime = {
@@ -97,5 +98,5 @@ export async function installedNotionFixture(t:TestContext,{account='allow'}:{ac
     await writeFile(join(f.root,'reader-before-close.json'),JSON.stringify({phase:'before original close',
       usage:common.clientProgramMultiCapturedLedgerUsage(ledger).map((v:unknown)=>typeof v==='bigint'?v.toString():v)}));
   };
-  return{...f,profile,site,options,initial,load,prepare,retain,common};
+  return{...f,profile,site,options,initial,load,prepare,retain,common,commonUrl};
 }

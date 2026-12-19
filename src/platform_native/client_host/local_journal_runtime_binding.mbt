@@ -307,6 +307,7 @@ pub fn NativeLocalJournalCapture::runtime_submission_assets_in_original_read(
 ///|
 pub struct NativeLocalAdoptedHttpsSiteDocuments {
   profile : String
+  site_file : String
   site : Bytes
 }
 
@@ -344,7 +345,12 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
         match
           self.selected_configuration_in_original_read(selection.site_file) {
           Err(issue) => return Err(issue)
-          Ok(site) => Some({ profile: selection.profile_wire, site, })
+          Ok(site) =>
+            Some({
+              profile: selection.profile_wire,
+              site_file: selection.site_file,
+              site,
+            })
         }
       }
       _ => None

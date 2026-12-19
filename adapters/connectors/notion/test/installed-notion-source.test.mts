@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readFile,writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {readFile,rename,writeFile} from 'node:fs/promises';
+import {basename,join} from 'node:path';
 import {createPublicKey} from 'node:crypto';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {ledgerUsageSpentFields} from '../../../host-common/ledger-contract.generated.mjs';
@@ -53,6 +53,43 @@ test('installed Notion original strings Site generation and selected TLS remain 
   await writeFile(f.profile.siteProfilePath,JSON.stringify({...f.site,siteGeneration:2}));
   const next=await installedNotionSourceIdentityParts(f.profile,f.profile) as IdentityParts;assert.equal(next[1].siteGeneration,2);
   assert.equal(a[1].siteGeneration,1);assert.equal(typeof next[2].caSha256,'string');assert.equal(f.state.requests.length,0);
+});
+
+test('adopted Notion Source uses the lent Site document for the existing credential reader',async t=>{
+  const f=await installedNotionFixture(t);
+  const site=await readFile(f.profile.siteProfilePath);
+  await rename(f.profile.siteProfilePath,f.profile.siteProfilePath+'.withheld');
+  const source=await loadInstalledSource({profile:JSON.stringify(f.profile),
+    siteFile:basename(f.profile.siteProfilePath),site,current(){}},
+  {...f.options,runtimeUrl:new URL(f.commonUrl),installationServices:f.initial.installationServices});
+  const owner=source as unknown as Awaited<ReturnType<typeof loadInstalledNotionSource>>;
+  try{
+    assert.equal(f.state.requests.length,0);
+    const preparation=await f.prepare(owner);
+    const opened=await owner.openCapture(preparation);
+    try{
+      const original=opened.capture.originalCapture(),captured=opened.capture.source();
+      assert.strictEqual(checked(f.common.clientProgramRowSourceCaptureSource(original)),captured);
+      const exported=checked(f.common.clientProgramExportSourceCapture(captured,
+        (opened as typeof opened & {requirement:unknown}).requirement,'adopted-notion-users'));
+      assert.deepEqual(f.common.clientProgramSourceCaptureExportRows(exported).map(JSON.parse as (row:string)=>CapturedRow),
+        [{id:'U1',name:'one'},{id:'U2',name:'two'}]);
+      assert.equal(f.state.requests.length,2);
+      assert.equal(f.state.resolutions,2);
+    }finally{await opened.close();}
+    assert.equal(ledgerUsageHasPendingResources(f.common.clientProgramMultiCapturedLedgerUsage(preparation.ledger)),false);
+  }finally{await owner.close();}
+});
+
+test('adopted Notion Source refuses a profile pointing at another Site document',async t=>{
+  const f=await installedNotionFixture(t);
+  const site=await readFile(f.profile.siteProfilePath);
+  await assert.rejects(loadInstalledSource({profile:JSON.stringify(f.profile),
+    siteFile:'another-site.json',site,current(){}},
+  {...f.options,runtimeUrl:new URL(f.commonUrl),installationServices:f.initial.installationServices}),
+  {code:'ForeignAdoptedSourceSite'});
+  assert.equal(f.state.requests.length,0);
+  assert.equal(f.state.resolutions,0);
 });
 
 test('installed Notion actual SQL and AQL retain original multi-page users and close the same Host reader',async t=>{

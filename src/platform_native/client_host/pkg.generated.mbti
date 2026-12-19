@@ -1339,6 +1339,7 @@ type NativeJournalCommitReceipt
 
 pub struct NativeLocalAdoptedHttpsSiteDocuments {
   profile : String
+  site_file : String
   site : Bytes
 }
 

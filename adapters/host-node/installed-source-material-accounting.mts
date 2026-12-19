@@ -1,3 +1,4 @@
+import {basename, isAbsolute} from 'node:path';
 import {types as nodeTypes} from 'node:util';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeField, runtimeTag} from '../host-common/compiler-binding.generated.mjs';
@@ -36,9 +37,17 @@ type ProfileOriginal<Value = unknown> = Readonly<{
   construct<Result extends SourceValue>(project: () => Result): Result;
   inspect<Result extends SourceValue>(project: () => Result): Result;
 }>;
+export type AdoptedSourceDocuments = Readonly<{
+  profile: string;
+  siteFile: string;
+  site: Uint8Array;
+  current(): void;
+}>;
+type AdoptedSourceLoan = {documents: AdoptedSourceDocuments; sitePath?: string};
 type InstalledConfigurationReader = ConfigurationReader & Readonly<{
   prepareModelTaskInput(projection: object): object;
   prepareProfile<Value extends SourceValue>(text: unknown, project: () => Value): ProfileOriginal<Value>;
+  readAdoptedProfile<Value extends SourceValue>(project: (text: string) => Value, sitePath: (profile: Value) => unknown): ProfileOriginal<Value>;
   readProfile(path: unknown, options?: object): Promise<ProfileOriginal>;
   parseJsonText(text: unknown): unknown;
   readJson(path: unknown, options?: object): Promise<unknown>;
@@ -63,6 +72,7 @@ type RetirableScope = {
 };
 type Material = Amounts & {
   configurationReader?: InstalledConfigurationReader;
+  adoptedSource?: AdoptedSourceLoan;
   retainEnvironmentNativeOriginal?: ReturnType<typeof bindEnvironmentConstruction>;
   methods: Readonly<Record<MaterialMethod, unknown>> | undefined;
   busy: boolean;
@@ -616,6 +626,15 @@ export function createInstalledSourceMaterialAccounting(
     const material = sourceMaterial(original)!;
     if (material === undefined) return undefined;
     if (material.configurationReader !== undefined) return material.configurationReader;
+    function parseSourceJson(text: string, workspace: Workspace, bytes = 0n): unknown {
+      const geometry = sourceJsonWireGeometry(text);
+      reserveSourceJsonConstruction(original, material, workspace, geometry, bytes);
+      let value;
+      material.busy = true;
+      try {value = JSON.parse(text);}
+      finally {material.busy = false;}
+      return retainCompletedSourceJson(original, material, workspace, value);
+    }
     function read(path: unknown, options: object | undefined, json: true, strictUtf8: false,
       profile: true): Promise<ProfileOriginal>;
     function read(path: unknown, options: object | undefined, json: true): Promise<unknown>;
@@ -636,6 +655,17 @@ export function createInstalledSourceMaterialAccounting(
       material.workspaces.add(workspace);
       let decoded: bigint | undefined;
       try {
+        const adopted = material.adoptedSource;
+        if (adopted?.sitePath !== undefined && adopted.sitePath === path) {
+          if (!json || profile) fail('ForeignAdoptedSourceSite');
+          if (material.busy) fail('InstalledSourceInitializationReentry');
+          const {documents} = adopted;
+          documents.current();
+          if (documents.site.byteLength > maxBytes!) fail('InvalidInstalledSourceProfileByteLimit');
+          const bytes = BigInt(documents.site.byteLength);
+          reserveSource(original, material, 0n, bytes, 0n, workspace);
+          return parseSourceJson(new TextDecoder('utf-8', {fatal: true}).decode(documents.site), workspace, bytes);
+        }
         reserveSource(original, material, 0n, 0n,
           2n * BigInt(maxBytes!) + BigInt(installedConfigurationChunkBytes), workspace);
         const beforeDecode = (bytes: number) => {
@@ -688,6 +718,8 @@ export function createInstalledSourceMaterialAccounting(
     function readOriginal(path: unknown, binary: true): Promise<Buffer>;
     function readOriginal(path: unknown, binary: false): Promise<string>;
     async function readOriginal(path: unknown, binary: boolean) {
+      const sitePath = material.adoptedSource?.sitePath;
+      if (sitePath !== undefined && sitePath === path) fail('ForeignAdoptedSourceSite');
       material.ioPending++;
       const workspace: Workspace = {nodes: 0n, text: 0n, wire: 0n};
       material.workspaces.add(workspace);
@@ -756,6 +788,22 @@ export function createInstalledSourceMaterialAccounting(
         const {parse, ...construction} = profileConstruction(sourceJsonWireGeometry(text, true));
         return Object.freeze({value: parse(project), ...construction});
       },
+      readAdoptedProfile<Value extends SourceValue>(project: (text: string) => Value, readSitePath: (profile: Value) => unknown) {
+        const adopted = material.adoptedSource;
+        if (this !== reader || adopted === undefined || adopted.sitePath !== undefined) {
+          fail('ForeignInstalledConfigurationReader');
+        }
+        const {documents} = adopted;
+        documents.current();
+        const {parse, ...construction} = profileConstruction(sourceJsonWireGeometry(documents.profile, true));
+        const value = parse(() => project(documents.profile));
+        const path = readSitePath(value);
+        if (typeof path !== 'string' || !isAbsolute(path) || basename(path) !== documents.siteFile) {
+          fail('ForeignAdoptedSourceSite');
+        }
+        adopted.sitePath = path;
+        return Object.freeze({value, ...construction});
+      },
       readProfile(path: unknown, options?: object) {
         if (this !== reader) fail('ForeignInstalledConfigurationReader');
         // Preserve native JSON parse BEFORE its SAME actual FD close, including
@@ -770,16 +818,10 @@ export function createInstalledSourceMaterialAccounting(
         if (material.busy) fail('InstalledSourceInitializationReentry');
         // The existing bounded text read owns the input. Reserve the parsed,
         // checked and identity views before JSON.parse, without another read.
-        const geometry = sourceJsonWireGeometry(text);
         const workspace: Workspace = {nodes: 0n, text: 0n, wire: 0n};
         material.workspaces.add(workspace);
         try {
-          reserveSourceJsonConstruction(original, material, workspace, geometry, 0n);
-          let value;
-          material.busy = true;
-          try {value = JSON.parse(text);}
-          finally {material.busy = false;}
-          return retainCompletedSourceJson(original, material, workspace, value);
+          return parseSourceJson(text, workspace);
         } catch (cause) {
           retainSourceFailure(material, cause, workspace.keepFailed ? undefined : workspace);
           throw cause;
@@ -845,19 +887,34 @@ export function createInstalledSourceMaterialAccounting(
     return reader;
   }
 
-  async function withInstalledSourceLoading<Value>(services: object | undefined, construct: () => Value): Promise<Awaited<Value>> {
+  async function withInstalledSourceLoading<Value>(services: object | undefined, construct: () => Value,
+    adopted?: AdoptedSourceDocuments): Promise<Awaited<Value>> {
+    if (adopted !== undefined && services === undefined) fail('ForeignInstalledHostServices');
     if (services === undefined) return construct() as Awaited<Value>;
     const original = installations.get(services);
     if (original === undefined) fail('ForeignInstalledHostServices');
     const material = sourceMaterial(original);
-    if (material === undefined) return construct() as Awaited<Value>;
+    if (material === undefined) {
+      if (adopted !== undefined) fail('ForeignInstalledSourceInitialization');
+      return construct() as Awaited<Value>;
+    }
+    if (material.adoptedSource !== undefined || adopted !== undefined && material.ioPending !== 0) {
+      fail('InstalledSourceInitializationReentry');
+    }
+    if (adopted !== undefined) material.adoptedSource = {documents: adopted};
     // Keep the SAME awaited initializer pending through module selection,
     // runtime identity, provider construction and the final identity reread.
     // Nested reads retain their actual FD cleanup; no wrapper is priced here.
     material.ioPending++;
-    try {return await construct();}
+    try {
+      adopted?.current();
+      return await construct();
+    }
     catch (cause) {retainSourceFailure(material, cause); throw cause;}
-    finally {material.ioPending--;}
+    finally {
+      material.adoptedSource = undefined;
+      material.ioPending--;
+    }
   }
 
   // Nominal admission for the common installed Environment composer. Reused
