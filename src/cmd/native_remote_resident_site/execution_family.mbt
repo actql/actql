@@ -45,6 +45,12 @@ priv enum HolderExecutionFailure {
 fn holder_issue_code(issue : HolderExecutionIssue) -> String {
   match issue {
     Ordinary(value) | Placed(Host(value)) => host_code(value)
+    Placed(Compute(RetainedInput(ForeignConsumer))) =>
+      "placed-retained-consumer"
+    Placed(Compute(RetainedInput(ForeignCapture))) => "placed-retained-capture"
+    Placed(Compute(RetainedInput(Source(failure)))) =>
+      "placed-" + @output.native_remote_standard_input_failure_code(failure)
+    Placed(Compute(value)) => "placed-" + source_compute_issue_code(value)
     Placed(_) => "placed-retained-input"
     Effect(Host(value)) => host_code(value)
     Effect(Dispatch(Refused(value))) => "refused-" + refusal_code(value)
