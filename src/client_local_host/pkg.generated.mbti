@@ -121,6 +121,8 @@ pub fn advance_program_snapshot(ClientProgramSnapshot, Int32) -> Result[(Bool, I
 
 pub fn advance_program_validation(ClientProgramValidation, Int32) -> Result[(Bool, Int32), ClientProgramValidationIssue]
 
+pub fn assemble_installed_capture_inventory(Int32, (Int32) -> ClientInstalledProviderCaptureQuote?) -> Result[(ClientInstalledCapturePlanSources, Array[Int64], Array[Int64]), ClientInstalledManagedRunIssue]
+
 pub fn attach_installed_logical_observation(ClientLogicalObservation, @physical_strategy_host.CapturedDAG) -> Result[Unit, ClientLogicalObservationIssue]
 
 pub fn attach_installed_source_read_acquisition(ClientInstalledSourceRead, @client_row_source_host.RowDeclaration, @query_planning.QueryRequirement, @client_row_source_host.RowAcquisition, Int32, Int32) -> Result[Unit, ClientInstalledSourceReadIssue]
@@ -2528,6 +2530,17 @@ pub struct ClientInstalledPendingSourceSlot {
   occurrence : Int32
   task : Int32
   subject : @program_check.SourceExecutionSubject
+}
+
+pub(all) enum ClientInstalledProviderCapture {
+  Query(ClientInstalledCaptureCapacity)
+  Whole(ClientInstalledWholeSourceCapacity)
+}
+
+pub(all) struct ClientInstalledProviderCaptureQuote {
+  capture : ClientInstalledProviderCapture
+  transfer_bytes : Int64
+  execution_bytes : Int64
 }
 
 type ClientInstalledSequenceContracts

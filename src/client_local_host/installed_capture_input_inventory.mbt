@@ -212,3 +212,43 @@ pub fn[I, T, E] collect_request_native_capture_inputs(
   ignore(return_client_capture_inputs(inventory))
   result
 }
+
+///|
+pub(all) enum ClientInstalledProviderCapture {
+  Query(ClientInstalledCaptureCapacity)
+  Whole(ClientInstalledWholeSourceCapacity)
+}
+
+///|
+pub(all) struct ClientInstalledProviderCaptureQuote {
+  capture : ClientInstalledProviderCapture
+  transfer_bytes : Int64
+  execution_bytes : Int64
+}
+
+///|
+/// Assemble the selected provider quotes in checked occurrence order. The
+/// captured Plan must use one acquisition form throughout its input prefix.
+pub fn assemble_installed_capture_inventory(
+  count : Int32,
+  quote : (Int32) -> ClientInstalledProviderCaptureQuote?,
+) -> Result[ClientInstalledCaptureInventory, ClientInstalledManagedRunIssue] {
+  guard count > 0 && quote(0) is Some(first) else { return Err(Unsupported) }
+  let sources : ClientInstalledCapturePlanSources = match first.capture {
+    Query(value) => CaptureQueries([value])
+    Whole(value) => CaptureWholeInputs([value])
+  }
+  let transfer = [first.transfer_bytes]
+  let execution = [first.execution_bytes]
+  for index in 1..<count {
+    guard quote(index) is Some(value) else { return Err(Unsupported) }
+    match (sources, value.capture) {
+      (CaptureQueries(items), Query(capacity)) => items.push(capacity)
+      (CaptureWholeInputs(items), Whole(capacity)) => items.push(capacity)
+      _ => return Err(Unsupported)
+    }
+    transfer.push(value.transfer_bytes)
+    execution.push(value.execution_bytes)
+  }
+  Ok((sources, transfer, execution))
+}

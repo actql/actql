@@ -304,26 +304,27 @@ fn client_node_capture_inventory(
   @client_local_host.ClientInstalledCaptureInventory,
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
-  guard !inventory.is_empty() else { return node_capture_plan_unavailable() }
-  let kind = inventory[0].kind()
-  let sources : @client_local_host.ClientInstalledCapturePlanSources = match
-    kind {
-    "query" => CaptureQueries([])
-    "whole-input" => CaptureWholeInputs([])
-    _ => return node_capture_plan_unavailable()
+  match
+    @client_local_host.assemble_installed_capture_inventory(
+      inventory.length(),
+      index => {
+        let input = inventory[index]
+        let capture : @client_local_host.ClientInstalledProviderCapture = match
+          input.kind() {
+          "query" => Query(input.capture_capacity())
+          "whole-input" => Whole(input.whole_capacity())
+          _ => return None
+        }
+        Some({
+          capture,
+          transfer_bytes: input.transfer_bytes(),
+          execution_bytes: input.execution_bytes(),
+        })
+      },
+    ) {
+    Ok(value) => Ok(value)
+    Err(_) => node_capture_plan_unavailable()
   }
-  let transport = []
-  let scratch = []
-  for input in inventory {
-    guard input.kind() == kind else { return node_capture_plan_unavailable() }
-    match sources {
-      CaptureQueries(capacities) => capacities.push(input.capture_capacity())
-      CaptureWholeInputs(capacities) => capacities.push(input.whole_capacity())
-    }
-    transport.push(input.transfer_bytes())
-    scratch.push(input.execution_bytes())
-  }
-  Ok((sources, transport, scratch))
 }
 
 ///|
