@@ -50,6 +50,7 @@ import {
   "actql/actql/query_planning",
   "actql/actql/query_program",
   "actql/actql/remote_credential",
+  "actql/actql/remote_site_protocol",
   "actql/actql/run_publication_host",
   "actql/actql/source_frontend",
   "actql/actql/sourceview_resolution",
@@ -2530,7 +2531,9 @@ pub fn NativeLocalPublisherBinding::open_terminal_content_work(Self, @client_loc
 pub fn NativeLocalPublisherBinding::original_values_publication_intent(Self, String, String) -> Result[(@actql/actql/platform_native/run_publication.NativeRunPublicationIntent, @actql/actql/platform_native/run_publication.NativeRunPublicationOccurrence), NativeLocalPublisherBindingIssue]
 pub fn NativeLocalPublisherBinding::original_values_result_contexts(Self, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, String, Array[String], Int64) -> Result[Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext], NativeLocalPublisherBindingIssue]
 pub fn NativeLocalPublisherBinding::publication_policy_cid(Self) -> String
+pub fn NativeLocalPublisherBinding::record_original_placed_compute_delivery(Self, NativeClientWorkFirstStart, @run_publication_host.ClientCapturedSiteDispatch) -> Result[Unit, NativeLocalPublisherBindingIssue]
 pub fn NativeLocalPublisherBinding::sample_original_generation_cid(Self) -> Result[String, NativeLocalPublisherBindingIssue]
+pub async fn[Reply] NativeLocalPublisherBinding::send_original_placed_compute(Self, NativeClientWorkFirstStart, @remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteRetainedInputDestination, (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool, async (String) -> Reply noraise) -> Result[Reply?, NativeLocalPublisherBindingIssue] noraise
 
 pub(all) enum NativeLocalPublisherBindingIssue {
   Adoption(NativeLocalAdoptionIssue)

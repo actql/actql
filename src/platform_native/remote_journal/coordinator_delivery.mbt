@@ -68,6 +68,20 @@ pub fn read_coordinator_dispatch_delivery_in_original_read(
   coordinator : @remote.CoordinatorDispatchJournal,
   request : @remote.DispatchRequest,
 ) -> Result[(String, String), NativeRemoteJournalIssue] {
+  read_original_coordinator_delivery(read, coordinator, request).map(pair => {
+    (@remote.durable_coordinator_dispatch_record_json(pair.0), pair.1)
+  })
+}
+
+///|
+fn read_original_coordinator_delivery(
+  read : @sqlite.NativeStoreRead,
+  coordinator : @remote.CoordinatorDispatchJournal,
+  request : @remote.DispatchRequest,
+) -> Result[
+  (@remote.DurableCoordinatorDispatchRecord, String),
+  NativeRemoteJournalIssue,
+] {
   match original_coordinator_transaction(read) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -101,9 +115,78 @@ pub fn read_coordinator_dispatch_delivery_in_original_read(
   coordinator_original_delivery_bytes(read, attempt).bind(body => {
     let wire = @utf8.decode(body) catch { _ => return Err(StateCollision) }
     @remote.coordinator_delivery_envelope_json(request, wire)
-    .map(original => {
-      (@remote.durable_coordinator_dispatch_record_json(history), original)
-    })
+    .map(original => (history, original))
     .map_err(issue => Protocol(issue))
   })
+}
+
+///|
+/// Stage the initial send barrier on the same Write that reads the original
+/// attempt and envelope. The owner may offer these exact bytes only after
+/// confirmed COMMIT and return of that Write. An existing outcome must go
+/// through the Site's authenticated observation before any retransmission.
+pub fn claim_coordinator_initial_delivery_in_original_write(
+  write : @sqlite.NativeStoreWrite,
+  coordinator : @remote.CoordinatorDispatchJournal,
+  request : @remote.DispatchRequest,
+  authority : String,
+  destination : @remote.RemoteRetainedInputDestination,
+  authorization_current : Bool,
+  cancellation_requested : Bool,
+) -> Result[String?, NativeRemoteJournalIssue] {
+  let scope = @remote.dispatch_request_execution_scope(request)
+  if scope[2] != destination.runtime_bundle_cid {
+    return Err(Protocol(ForeignSite))
+  }
+  let (current, wire) = match
+    read_original_coordinator_delivery(
+      write.read_access(),
+      coordinator,
+      request,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let record = match
+    @remote.restore_durable_coordinator_dispatch_record(coordinator, current) {
+    Ok(value) => value
+    Err(issue) => return Err(Protocol(issue))
+  }
+  match
+    @remote.coordinator_initial_delivery_eligible(
+      record,
+      request,
+      authority,
+      destination.site_key,
+      destination.site_generation,
+      authorization_current,
+      cancellation_requested,
+      true,
+    ) {
+    Ok(true) => ()
+    Ok(false) => return Ok(None)
+    Err(issue) => return Err(Protocol(issue))
+  }
+  let transition = match @remote.prepare_coordinator_outcome_unknown(record) {
+    Ok(value) => value
+    Err(issue) => return Err(Protocol(issue))
+  }
+  let body = match
+    @remote.coordinator_dispatch_transition_durable_json(current, transition) {
+    Ok(value) => @utf8.encode(value)
+    Err(issue) => return Err(Protocol(issue))
+  }
+  let key = match
+    @remote.coordinator_dispatch_transition_attempt_identity(transition) {
+    Ok(value) => value
+    Err(issue) => return Err(Protocol(issue))
+  }
+  let expected = @remote.coordinator_dispatch_transition_expected_revision(
+    transition,
+  ).to_int64()
+  match write.compare_exchange("coordinator_dispatch", key, expected, body) {
+    Ok(revision) if revision == expected + 1L => Ok(Some(wire))
+    Ok(_) | Err(@sqlite.Collision) => Err(StateCollision)
+    Err(issue) => Err(Physical(issue))
+  }
 }

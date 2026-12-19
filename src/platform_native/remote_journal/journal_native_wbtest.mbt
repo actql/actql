@@ -1140,6 +1140,105 @@ test "native Coordinator uses the caller's active Store Write and Read without t
 }
 
 ///|
+test "native Coordinator offers the original delivery once after its borrowed Write commits" {
+  let library_path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap()
+  let root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  let library = @sqlite.load_library(library_path).unwrap()
+  let path = root +
+    "/coordinator-initial-delivery-" +
+    @env.now().to_string() +
+    ".sqlite3"
+  let database = library.open_database(path, 1048576L).unwrap()
+  let binding = @remote.prepare_remote_input_binding("{}", 16).unwrap()
+  let bundle = test_cid(
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  )
+  let request = test_request_for(
+    "borrowed-initial-delivery",
+    7,
+    4,
+    bundle,
+    input_binding_cid=@remote.remote_input_binding_cid(binding),
+  )
+  let scope = @remote.dispatch_request_execution_scope(request)
+  let authority = @remote.dispatch_request_journal_key(request)[0]
+  let destination : @remote.RemoteRetainedInputDestination = {
+    site_key: scope[0],
+    site_generation: 4,
+    runtime_bundle_cid: bundle,
+  }
+  let control = @remote.create_coordinator_dispatch_journal(authority).unwrap()
+  let write = database.enter_store_operation(None).unwrap()
+  let admission = @remote.prepare_coordinator_dispatch_intent(control, request).unwrap()
+  let original = @remote.remote_poll_dispatch_json(request, binding).unwrap()
+  database.begin_journal_write().unwrap()
+  insert_coordinator_dispatch_delivery_in_original_write(
+    write, admission, original,
+  ).unwrap()
+  database.commit_journal_write().unwrap()
+
+  let claim = (destination, current, cancelled) => {
+    claim_coordinator_initial_delivery_in_original_write(
+      write, control, request, authority, destination, current, cancelled,
+    )
+  }
+  database.begin_journal_write().unwrap()
+  assert_true(
+    claim({ ..destination, site_generation: 5, }, true, false)
+    is Err(Protocol(@remote.StaleSiteGeneration)),
+  )
+  assert_true(
+    claim(
+      {
+        ..destination,
+        runtime_bundle_cid: test_cid(
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        ),
+      },
+      true,
+      false,
+    )
+    is Err(Protocol(@remote.ForeignSite)),
+  )
+  assert_true(claim(destination, false, false) is Ok(None))
+  assert_true(claim(destination, true, true) is Ok(None))
+  assert_true(
+    claim(destination, true, false) is Ok(Some(body)) && body == original,
+  )
+  database.rollback_journal_write().unwrap()
+
+  database.begin_journal_write().unwrap()
+  assert_true(
+    claim(destination, true, false) is Ok(Some(body)) && body == original,
+  )
+  database.commit_journal_write().unwrap()
+  database.close_checked().unwrap()
+
+  let reopened = library.open_database(path, 1048576L).unwrap()
+  let fresh = @remote.create_coordinator_dispatch_journal(authority).unwrap()
+  let write = reopened.enter_store_operation(None).unwrap()
+  reopened.begin_journal_write().unwrap()
+  let (history, saved) = read_coordinator_dispatch_delivery_in_original_read(
+    write.read_access(),
+    fresh,
+    request,
+  ).unwrap()
+  assert_eq(saved, original)
+  let durable = @remote.admit_durable_coordinator_dispatch_record(
+    @utf8.encode(history),
+  ).unwrap()
+  assert_eq(@remote.durable_coordinator_dispatch_record_revision(durable), 1)
+  assert_true(
+    claim_coordinator_initial_delivery_in_original_write(
+      write, fresh, request, authority, destination, true, false,
+    )
+    is Ok(None),
+  )
+  reopened.commit_journal_write().unwrap()
+  reopened.close_checked().unwrap()
+}
+
+///|
 test "native Coordinator rolls back the intent when the original delivery insert fails" {
   guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY") is Some(path) else {
     return
