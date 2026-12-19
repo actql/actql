@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
-import {mkdir, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {dirname, join} from 'node:path';
@@ -17,6 +17,8 @@ import {userListFixture, userListReadLimits} from '../../../adapters/connectors/
 import {canonicalJson} from '../../../adapters/host-node/local-account-config.mjs';
 import {fixtureCertificates} from '../../../adapters/site-node/https-exchange-fixture.mjs';
 import {writeRestConnector} from '../../connector-authoring.mjs';
+import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../../test-native-local-source-result.mjs';
+import {adoptNativeLocalForTest} from '../native-local-adoption.mjs';
 import {externalRestConfiguration} from './configuration.mjs';
 import {externalRestDefinition, externalRestProgram} from './provider.fixture.mjs';
 import {createInstalledFamilyScenario} from './fixture-source/adapters/host-node/fixtures/installed-family-scenario.fixture.mjs';
@@ -300,21 +302,26 @@ test('the public Slack users Source fits a small input beneath large configured 
   assert.equal(requests.length, 3);
 });
 
-async function readInstalledList(t: TestContext, fixture: Readonly<{
-  root: string; profile: Readonly<{connectorId: string}>; state: Readonly<{secret: string}>;
-}>, connector: string, resource: string, fields: string[],
-requestMemory?: HostInstallation['requestMemory'], open: typeof connectFixture = connectFixture) {
+type SiteListFixture = Awaited<ReturnType<typeof installedNotionFixture | typeof installedSlackChannelsFixture>>;
+
+async function readInstalledList(t: TestContext, fixture: SiteListFixture, connector: string, resource: string, fields: string[],
+requestMemory?: HostInstallation['requestMemory'], entrance: 'Local' | 'HTTPS' = 'Local') {
   const authorization = canonicalJson({...accountBase, entries: [
     ...accountBase.entries, account('vendor-read', `${connector}:${fixture.profile.connectorId}`, 'read', resource),
   ]});
-  const sourceProfilePath = join(fixture.root, 'public-source.json');
-  await writeFile(sourceProfilePath, JSON.stringify({...fixture.profile, accountConfigurationWire: authorization}));
-  const client = await open(t, {
-    directory: join(fixture.root, 'public-state'), sourceProfilePath,
-    authorization: {accountConfiguration: authorization},
-    resolveSourceSecret: async () => fixture.state.secret,
-    ...(requestMemory === undefined ? {} : {requestMemory}),
-  });
+  let client: Client;
+  if (entrance === 'HTTPS') {
+    client = await connectSourceHttps(t, fixture, connector, resource, requestMemory);
+  } else {
+    const sourceProfilePath = join(fixture.root, 'public-source.json');
+    await writeFile(sourceProfilePath, JSON.stringify({...fixture.profile, accountConfigurationWire: authorization}));
+    client = await connectFixture(t, {
+      directory: join(fixture.root, 'public-state'), sourceProfilePath,
+      authorization: {accountConfiguration: authorization},
+      resolveSourceSecret: async () => fixture.state.secret,
+      ...(requestMemory === undefined ? {} : {requestMemory}),
+    });
+  }
   const program = externalRestProgram(fixture.profile.connectorId);
   program.stages[0].inputs.customers.resource = resource;
   program.stages[0].steps[0].select = fields;
@@ -324,14 +331,55 @@ requestMemory?: HostInstallation['requestMemory'], open: typeof connectFixture =
   return run.result('rows').all();
 }
 
-async function connectSourceHttps(t: TestContext, installation: HostInstallation) {
-  const {directory} = installation;
-  assert(directory);
+async function connectSourceHttps(t: TestContext, fixture: SiteListFixture, connector: string,
+  resource: string, requestMemory: HostInstallation['requestMemory']) {
+  const directory = join(fixture.root, 'public-state');
+  const artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')));
+  const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
+  const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory});
+  const read = async (name: string) => JSON.parse(await readFile(join(source, name), 'utf8'));
+  const write = (name: string, document: object) => writeFile(join(source, name), canonicalJson(document));
+  const loaded = await fixture.load();
+  const environment = loaded.environmentWire;
+  await loaded.close();
+  const environmentCid = JSON.parse(environment).evidence_bundle_cid;
+  const config = await read('config.json');
+  config.native.check_environment.evidence_bundle_cid = environmentCid;
+  config.native.local.source_file = 'source-installation.json';
+  const siteFile = 'installed-site.json';
+  config.native.local.installation_files.push(config.native.local.source_file, siteFile);
+  config.native.local.installation_files.sort();
+  const account = await read('account.json');
+  const realization = 'row-source-acquired';
+  account.entries = [residentSourceFixturePermission('publish', 'run', ['publish', 'submit']),
+    residentSourceFixturePermission('run-read', 'run', 'read'),
+    residentSourceFixturePermission('rows-read', 'result/rows', 'read'),
+    residentSourceFixturePermission('source-write', realization, 'write'),
+    {...residentSourceFixturePermission('vendor-read', resource, 'read'),
+      connection: {any_of: [`${connector}:${fixture.profile.connectorId}`]}}]
+    .toSorted((left, right) => left.entry_id.localeCompare(right.entry_id));
+  const retained = await read('read-installation.json');
+  retained.native.result_read.result_names = ['rows'];
+  await Promise.all([
+    write('config.json', config), write('account.json', account),
+    write('read-installation.json', retained), write(siteFile, fixture.site),
+    write('source-installation.json', {version: 'actql-config/0.1', native: {source: {
+      kind: 'https_site', profile_wire: canonicalJson(fixture.profile), site_file: siteFile,
+    }}}),
+    writeFile(join(source, 'environment.json'), environment),
+  ]);
+  await adoptNativeLocalForTest({runtime: artifactDirectory, directory, configurationDirectory: source});
+  const currentAccount = await readFile(join(source, 'account.json'));
   const certRoot = join(dirname(directory), 'public-host-tls');
   await mkdir(certRoot, {recursive: true});
   const {key, cert, ca} = await fixtureCertificates(certRoot);
-  const host = await openInstalledRemoteHttpHost({...installation, directory,
-    authenticate: value => value === 'Bearer source-list-fixture' ? userInfo().username : undefined});
+  const host = await openInstalledRemoteHttpHost({directory,
+    authenticate: value => value === 'Bearer source-list-fixture' ? 'operator' : undefined,
+    authorization: {principal: 'operator', connection: 'cli', realization,
+      currentAccount: principal => principal === 'operator' ? currentAccount : undefined},
+    resolveSourceSecret: async () => fixture.state.secret,
+    ...(requestMemory === undefined ? {} : {requestMemory}),
+  });
   const defaults = getCACertificates('default');
   setDefaultCACertificates([...defaults, ca.toString('utf8')]);
   const server = createServer({key, cert}, host.handler);
@@ -342,7 +390,8 @@ async function connectSourceHttps(t: TestContext, installation: HostInstallation
     } finally {
       server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve()));
-      try { await host.close(); } finally { setDefaultCACertificates(defaults); }
+      try { assert.deepEqual(await host.close(), {pending: false}); }
+      finally { setDefaultCACertificates(defaults); }
     }
   });
   await new Promise<void>((resolve, reject) => {
@@ -356,10 +405,10 @@ async function connectSourceHttps(t: TestContext, installation: HostInstallation
   return client;
 }
 
-for (const [entrance, open] of [['Local', connectFixture], ['HTTPS', connectSourceHttps]] as const) {
+for (const entrance of ['Local', 'HTTPS'] as const) {
   test(`the public ${entrance} Notion users Source follows the continuation flag and projects person email`, async t => {
     const fixture = await installedNotionFixture(t);
-    const rows = await readInstalledList(t, fixture, 'notion', 'users', ['id', 'email'], undefined, open);
+    const rows = await readInstalledList(t, fixture, 'notion', 'users', ['id', 'email'], undefined, entrance);
     assert.deepEqual(rows, [{id: 'U1', email: 'one@example.test'}, {id: 'U2', email: null}]);
     assert.deepEqual(fixture.state.requests.map(request => [request.method, request.path, request.notionVersion]), [
       ['GET', '/v1/users?page_size=10', '2026-03-11'],
@@ -388,14 +437,14 @@ function rateLimitedSlackCatalog(fixture: Awaited<ReturnType<typeof installedSla
 }
 const slackCatalogMemory = {retainedBytes: 95_000_000, executionBytes: 256_000_000};
 
-for (const [title, open] of [
-  ['the public Slack catalog sends the configured filters and follows the generated channels cursor', connectFixture],
-  ['the public HTTPS Slack catalog retries the same authorized cursor', connectSourceHttps],
+for (const [title, entrance] of [
+  ['the public Slack catalog sends the configured filters and follows the generated channels cursor', 'Local'],
+  ['the public HTTPS Slack catalog retries the same authorized cursor', 'HTTPS'],
 ] as const) {
   test(title, async t => {
     const fixture = await installedSlackChannelsFixture(t);
     const assertRetry = rateLimitedSlackCatalog(fixture);
-    assert.deepEqual(await readInstalledList(t, fixture, 'slack', 'channels', ['id', 'name'], slackCatalogMemory, open), [
+    assert.deepEqual(await readInstalledList(t, fixture, 'slack', 'channels', ['id', 'name'], slackCatalogMemory, entrance), [
       {id: 'C1', name: 'one'}, {id: 'C2', name: 'two'},
     ]);
     const requests = fixture.state.requests.map(request => new URL(request.path!, fixture.scope.resourceOrigin));
