@@ -281,7 +281,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
             Ok(value) => value
             Err(_) => return Err(CustodyLost)
           }
-          guard run.confirmed_work_stop_control() is Some(control) else {
+          guard run.work_control(true) is Some(control) else {
             return Err(CustodyLost)
           }
           match

@@ -36,6 +36,7 @@ priv struct InstalledLocalSourcePorts {
   read : @duckdb_node.NodeInstalledCooperativeSourceRead
   compute : @duckdb_node.NodeInstalledCooperativeCompute
   site : @installed_host.NativeLocalSiteSources?
+  site_stop : (() -> Unit)?
 }
 
 ///|
@@ -1084,6 +1085,11 @@ async fn InstalledLocalSubmission::run_pure(
           InstalledLocalSubmissionIssue,
         ] = {
           normalization,
+          stop: if site is Some(_) {
+            physical.site_stop
+          } else {
+            None
+          },
           original: self.file,
           prepare: (run, publisher) => {
             guard self.managed is Some(managed) &&
@@ -1347,7 +1353,7 @@ pub fn client_installed_local_submit(
       AdoptedLocal,
       wire,
       now,
-      { read, compute, site: None, },
+      { read, compute, site: None, site_stop: None, },
       () => await_installed_local_turn(yield_turn),
     )
   })
@@ -1387,7 +1393,12 @@ pub fn client_installed_configured_https_submit(
       ),
       wire,
       now,
-      { read, compute, site: site.physical_ports(), },
+      {
+        read,
+        compute,
+        site: site.physical_ports(),
+        site_stop: site.stop_port(),
+      },
       () => await_installed_local_turn(yield_turn),
       request_body=Some(request_body),
     ).map_err(issue => {
@@ -1761,15 +1772,27 @@ fn InstalledLocalSubmission::begin_request_preparation(
   input : InstalledLocalSubmissionInput,
   policy : @client.ClientLocalResourcePolicy,
   limits : @resources.LedgerLimits,
+  grow_window~ : Bool = false,
 ) -> Result[
   @client.ClientRequestPreparation[InstalledLocalSubmissionInput],
   InstalledLocalSubmissionIssue,
 ] {
+  let bootstrap_bytes = 1048576L
+  let initial_bytes = if grow_window {
+    2L * bootstrap_bytes
+  } else {
+    limits.retained_bytes + limits.execution_bytes
+  }
   self.scope
-  .acquire(limits.retained_bytes + limits.execution_bytes, limits, {
-    bootstrap_retained: 1048576L,
-    bootstrap_execution: 1048576L,
-  })
+  .acquire(
+    initial_bytes,
+    limits,
+    {
+      bootstrap_retained: bootstrap_bytes,
+      bootstrap_execution: bootstrap_bytes,
+    },
+    grow_in_process_window=grow_window,
+  )
   .map_err(issue => RequestScope(issue))
   .bind(pair => {
     @client.begin_backed_request_preparation(

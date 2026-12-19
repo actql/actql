@@ -27,13 +27,12 @@ pub fn client_installed_configured_https_cancellation(
   wire : String,
   record : Bool,
 ) -> Result[String, String] {
-  guard original.configured_https_scope is Some(_) &&
-    original.journal is Some(journal) else {
+  guard original.configured_https_scope is Some(_) else {
     return Err("ClientConnectionDenied")
   }
   parse_installed_local_cancellation(wire, record).bind(request => {
-    journal
-    .with_original_read(_ => {
+    original
+    .with_configured_https_control_read(journal => {
       journal.retained_configured_https_cancellation_in_original_read(
         principal, current_account, request,
       )

@@ -345,6 +345,7 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
           None,
           () => publisher.current_in_mode(true, reads=Some(reads)),
           operations~,
+          control=if unresolved_effects { None } else { run.work_control(true) },
         )
       },
       reads=Some(reads),
@@ -595,7 +596,13 @@ fn NativeClientRunJournal::observe_unfinished_save(
       )
       is Ok(wire) &&
       @publication.prepare_run_state_observation(
-        wire, run_id, 0L, 65536, 8192, 64,
+        wire,
+        run_id,
+        0L,
+        65536,
+        8192,
+        64,
+        control=run.work_control(false),
       )
       is Ok(projection) &&
       projection.wire(0L) is Ok(state_wire) else {

@@ -217,8 +217,9 @@ fn NativeClientRunJournal::retain_observed_run_state(
 }
 
 ///|
-fn NativeClientRunRecord::confirmed_work_stop_control(
+fn NativeClientRunRecord::work_control(
   self : Self,
+  stop_confirmed : Bool,
 ) -> @publication.RunControlFacts? {
   guard self.revision >= 0L && self.revision <= 2147483647L else { return None }
   Some({
@@ -226,7 +227,7 @@ fn NativeClientRunRecord::confirmed_work_stop_control(
     cancellation_requested: self.cancellation_requested(),
     physically_unstarted: false,
     pre_dispatch_failure_confirmed: false,
-    physical_close_confirmed: true,
+    physical_close_confirmed: stop_confirmed,
   })
 }
 

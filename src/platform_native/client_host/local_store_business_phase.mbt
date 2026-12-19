@@ -213,3 +213,95 @@ pub async fn[T, Issue] NativeLocalStoreOperation::with_original_business_async(
   }
   self.finish_original_business(action(), issue)
 }
+
+///|
+/// Return the existing business scope to its original Read for one
+/// operation, then restore business. Keep a failed restoration separate from
+/// the result so both public entries can retain their original diagnostics.
+pub fn[T, Issue] NativeLocalStoreOperation::with_original_work_read(
+  self : Self,
+  step : (NativeLocalJournalCapture) -> Result[T, Issue],
+  prepare_read : (NativeLocalJournalCapture) -> Result[
+    Unit,
+    NativeLocalStoreOperationIssue,
+  ],
+  reentering : () -> Unit,
+) -> Result[
+  (Result[T, Issue], Result[Unit, NativeLocalStoreOperationIssue]),
+  NativeLocalStoreOperationIssue,
+] {
+  self
+  .return_business_to_original_read()
+  .bind(_ => {
+    let capture = self.receiver.capture
+    prepare_read(capture).map(_ => {
+      let result = step(capture)
+      reentering()
+      (result, self.enter_business_from_original_read())
+    })
+  })
+}
+
+///|
+/// Admit a separate authenticated operation while Source work is outside the
+/// Journal. The same Store receiver exchanges its existing physical scopes.
+pub fn[T] NativeLocalStoreOperation::with_original_source_control_read(
+  self : Self,
+  observe : (NativeLocalJournalCapture) -> T,
+) -> Result[T, NativeLocalAdoptionIssue] {
+  guard self.receiver.source_control is Some(control) && !control.reading else {
+    return Err(OriginalResourceScopePending)
+  }
+  control.reading = true
+  defer {
+    control.reading = false
+  }
+  let adoption = issue => {
+    match issue {
+      StoreOperationCapture(original) => original
+      _ => NativeLocalAdoptionIssue::OriginalResourceScopePending
+    }
+  }
+  self
+  .with_original_work_read(capture => Ok(observe(capture)), _ => Ok(()), () => {
+    ()
+  })
+  .map_err(adoption)
+  .bind(pair => pair.0.bind(value => pair.1.map(_ => value).map_err(adoption)))
+}
+
+///|
+/// Keep a synchronous preparation action outside the active Journal phase.
+/// Restore the same Read even when the action is refused.
+pub fn[T] NativeLocalJournalCapture::outside_original_read(
+  self : Self,
+  action : () -> T,
+) -> Result[T, NativeLocalAdoptionIssue] {
+  self
+  .suspend_original_read_for_preparation()
+  .bind(_ => {
+    let value = action()
+    self.resume_original_read_after_preparation().map(_ => value)
+  })
+}
+
+///|
+/// A committed cancellation can interrupt only the physical work that lends
+/// this exact Run's stop port. The port cannot confirm its own physical stop.
+fn NativeLocalJournalCapture::signal_original_source_stop(
+  self : Self,
+  request : NativeRetainedCancellationRequest,
+) -> Unit {
+  guard self.original_resources is Some(resources) &&
+    resources.combined_store_operation is Some(operation) &&
+    operation.receiver.source_control is Some(control) &&
+    control.stop is Some(stop) &&
+    !control.stop_requested &&
+    request.namespace_id == control.namespace_id &&
+    request.scope == control.scope &&
+    request.definition_cid == control.definition_cid else {
+    return
+  }
+  control.stop_requested = true
+  stop()
+}

@@ -117,8 +117,7 @@ priv enum InstalledPublicationStatusOwner {
 fn InstalledPublicationStatusOwner::current(self : Self) -> Bool {
   match self {
     LocalStatus(lease) => lease.connection.is_open()
-    ConfiguredHttpsStatus(original, _, _) =>
-      original.journal is Some(_) && original.submission is None
+    ConfiguredHttpsStatus(original, _, _) => original.journal is Some(_)
   }
 }
 
@@ -145,14 +144,13 @@ fn[T] InstalledPublicationStatusOwner::with_saved_run(
         installation,
       ) => observe(journal, authority, run, () => Ok(installation)))
     ConfiguredHttpsStatus(original, principal, account) => {
-      guard original.journal is Some(journal) &&
-        original.runtime is Some(runtime) &&
+      guard original.runtime is Some(runtime) &&
         original.configured_https_scope is Some(_) &&
         self.current() else {
         return Err(Adoption(Closed))
       }
-      journal
-      .with_original_read(_ => {
+      original
+      .with_configured_https_control_read(journal => {
         guard account() is Some(wire) else {
           return Err(Adoption(Journal(AuthorizationDenied)))
         }
@@ -266,7 +264,13 @@ async fn refresh_original_publication_status(
     terminal: None,
   }
   original.saved_read = Some(read)
-  let store = read.publication_store
+  let store = match owner {
+    ConfiguredHttpsStatus(_, _, _) =>
+      original.submission
+      .map(submission => submission.publication_store)
+      .unwrap_or(read.publication_store)
+    LocalStatus(_) => read.publication_store
+  }
   let reply = @installed_host.native_local_status_saved_run(
       reference.namespace_id,
       {
@@ -316,11 +320,14 @@ async fn refresh_original_publication_status(
         current: () => owner.current(),
         now,
         fund: (retained, working) => {
-          journal
-          .with_original_read(_ => {
-            journal.fund_saved_result_read_metadata(retained, working)
-          })
-          .unwrap_or(false)
+          let fund = (capture : @installed_host.NativeLocalJournalCapture) => {
+            capture.fund_saved_result_read_metadata(retained, working)
+          }
+          (match owner {
+            ConfiguredHttpsStatus(_, _, _) =>
+              original.with_configured_https_control_read(fund)
+            LocalStatus(_) => journal.with_original_read(_ => fund(journal))
+          }).unwrap_or(false)
         },
       },
     )

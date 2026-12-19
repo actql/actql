@@ -293,6 +293,7 @@ async fn local_run_pure(
       file: if selection.file_source is Some(_) &&
         selection.normalization is Some(normalization) {
         Some({
+          stop: None,
           normalization,
           original: business.file,
           prepare: (accepted, publisher) => {

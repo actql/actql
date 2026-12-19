@@ -565,7 +565,7 @@ fn[T, Issue] NativeLocalStoreOperation::observe_original_model_status(
   map_issue : (NativeLocalStoreOperationIssue) -> Issue,
 ) -> Result[T, Issue] {
   self
-  .with_original_model_step_read(
+  .with_original_work_read(
     observe,
     capture => {
       let current = capture
@@ -592,34 +592,6 @@ fn[T, Issue] NativeLocalStoreOperation::observe_original_model_status(
   .bind(pair => {
     let (result, entered) = pair
     result.bind(value => entered.map(_ => value).map_err(map_issue))
-  })
-}
-
-///|
-/// Return the existing business scope to its original Read for one Model
-/// step, then restore business. Keep a failed restoration separate from
-/// the result so both public entries can retain their original diagnostics.
-pub fn[T, Issue] NativeLocalStoreOperation::with_original_model_step_read(
-  self : Self,
-  step : (NativeLocalJournalCapture) -> Result[T, Issue],
-  prepare_read : (NativeLocalJournalCapture) -> Result[
-    Unit,
-    NativeLocalStoreOperationIssue,
-  ],
-  reentering : () -> Unit,
-) -> Result[
-  (Result[T, Issue], Result[Unit, NativeLocalStoreOperationIssue]),
-  NativeLocalStoreOperationIssue,
-] {
-  self
-  .return_business_to_original_read()
-  .bind(_ => {
-    let capture = self.receiver.capture
-    prepare_read(capture).map(_ => {
-      let result = step(capture)
-      reentering()
-      (result, self.enter_business_from_original_read())
-    })
   })
 }
 

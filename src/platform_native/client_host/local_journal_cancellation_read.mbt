@@ -422,7 +422,15 @@ fn NativeLocalJournalCapture::retained_public_cancellation_in_original_read(
     request,
     open_store,
     _ => Ok(()),
-    (identity, result) => retained_cancellation_reply(request, identity, result),
+    (identity, result) => {
+      let reply = retained_cancellation_reply(request, identity, result)
+      if request.attempt_id is Some(_) &&
+        result is Ok(OriginalCancellation(record)) &&
+        record.action is (AcceptCancellation | AlreadyRequested) {
+        self.signal_original_source_stop(request)
+      }
+      reply
+    },
     issue => issue,
   )
 }

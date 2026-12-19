@@ -54,7 +54,7 @@ fn[T] LocalCommandBusinessPreparation::with_model_driver_read(
     }
     stop("LocalBusinessScopeUnavailable")
   }
-  let observed = operation.with_original_model_step_read(
+  let observed = operation.with_original_work_read(
     _ => {
       let result = Ok(step()) catch { ClientStop(message) => Err(message) }
       if result is Err(message) {

@@ -182,7 +182,7 @@ fn lookup_installed_submission(
   wire : String,
   now : Double,
 ) -> Result[String, String] {
-  guard original.journal is Some(journal) && original.submission is None else {
+  guard !(authority is AdoptedLocal && original.submission is Some(_)) else {
     return Err("ClientConnectionDenied")
   }
   let parsed = @json.parse(wire) catch {
@@ -196,8 +196,8 @@ fn lookup_installed_submission(
     is Ok(reference) else {
     return Err("InvalidSubmissionRef")
   }
-  journal
-  .with_original_read(_ => {
+  original
+  .with_configured_https_control_read(journal => {
     let policy = match installed_local_submit_policy(journal, authority) {
       Ok(value) => value
       Err(

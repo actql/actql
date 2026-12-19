@@ -35,7 +35,7 @@ export type ConfiguredHttpsAbi = Readonly<{
   clientInstalledConfiguredHttpsScope(original: unknown): Reply<string>;
   clientInstallLocalAuthorizationObserver(original: unknown,
     emit: (namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) => void): boolean;
-  clientBeginConfiguredHttpsRequestBody(original: unknown, signal: AbortSignal): Promise<Reply<unknown>>;
+  clientBeginConfiguredHttpsRequestBody(original: unknown, signal: AbortSignal, operation: string): Promise<Reply<unknown>>;
   clientReserveConfiguredHttpsRequestBody(body: unknown, bytes: number, chunks: number,
     quantum: number, limit: number): Reply<void>;
   clientPrepareConfiguredHttpsRequestBody(body: unknown, wire: string): Reply<void>;
@@ -121,7 +121,7 @@ function requestWire({principalId: _principal, connection, signal: _signal, prep
 function configuredRequestPreparation(abi: ConfiguredHttpsAbi, host: unknown) {
   const prepare: HttpInputs['prepareRequest'] = () => {throw failure('InvalidClientHostPreparation');};
   Object.defineProperty(prepare, 'beforeBody', {async value(operation: string, wireLimit: number, signal: AbortSignal) {
-    const body = reply(await abi.clientBeginConfiguredHttpsRequestBody(host, signal), 'ClientHostFailure');
+    const body = reply(await abi.clientBeginConfiguredHttpsRequestBody(host, signal, operation), 'ClientHostFailure');
     function finish(terminal: 'returned' | 'failed') {
       const closed = abi.clientCloseConfiguredHttpsRequestBody(body);
       if (terminal === 'returned') reply(closed, 'ClientCleanupPending');

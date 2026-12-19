@@ -102,9 +102,7 @@ pub fn client_installed_configured_https_attach(
   current_account_wire : Bytes,
   wire : String,
 ) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
-  guard original.journal is Some(journal) &&
-    original.configured_https_scope is Some(_) &&
-    original.submission is None else {
+  guard original.configured_https_scope is Some(_) else {
     return Err(("RunStateAccessDenied", Adoption(Closed)))
   }
   let parsed = @json.parse(wire) catch {
@@ -113,8 +111,8 @@ pub fn client_installed_configured_https_attach(
   guard installed_local_run_ref(parsed) is Some(run_ref) else {
     return Err(("RunStateAccessDenied", Adoption(InvalidInput)))
   }
-  journal
-  .with_original_read(_ => {
+  original
+  .with_configured_https_control_read(journal => {
     journal
     .select_configured_https_saved_run_in_original_read(
       authenticated_principal,

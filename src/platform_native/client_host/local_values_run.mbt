@@ -487,6 +487,7 @@ pub(all) struct NativeLocalResidentWorkInputs[Failure] {
 
 ///|
 pub(all) struct NativeLocalFileWorkInputs[Failure] {
+  stop : (() -> Unit)?
   prepare : (NativeLocalValuesRunDefinition, NativeLocalPublisherBinding) -> Result[
     (NativeClientRelationFileWorkEntry, Array[String]),
     Failure,
@@ -730,6 +731,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         ports.publication_time,
         opened => file.original.retain_work(opened),
         ports.retain,
+        file.stop,
       )
       if published is Err(_) {
         // A refusal before the File claim can abandon the entry in its

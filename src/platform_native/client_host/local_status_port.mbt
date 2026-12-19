@@ -772,6 +772,28 @@ pub fn NativeLocalJournalCapture::observe_status_original_in_original_read(
     original.scope == authority.scope else {
     return Err(@host.StatusForeignOriginal)
   }
+  // The active Source still owns its Store for publication. Observe the same
+  // Run's retained control state before that Store has an outcome to refresh.
+  if operation.receiver.source_control is Some(control) &&
+    control.reading &&
+    namespace_id == control.namespace_id &&
+    original.scope == control.scope &&
+    @publication.publication_contract_identity(original.definition()) ==
+    control.definition_cid {
+    return self
+      .restore_status_original_in_original_read(
+        authority,
+        original,
+        sample.to_double(),
+      )
+      .map_err(issue => @host.StatusObservationFailure(StatusAdoption(issue)))
+      .bind(state => {
+        state.map_err(issue => {
+          @host.StatusObservationFailure(StatusSavedState(issue))
+        })
+      })
+      .bind(native_status_retained_observation)
+  }
   let unavailable : NativeClientSavedRunStateIssue = Journal(CustodyLost)
   let observed_clocks = []
   let result = self.with_original_journal_entries(

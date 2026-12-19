@@ -1728,6 +1728,7 @@ pub fn NativeLocalFileRun::retire_model_publication(Self) -> Bool
 pub fn NativeLocalFileRun::select_installed_run_inputs(Self, @run_publication_host.PreparedClientProgram, NativeLocalSourceInstallation?, @run_publication_host.ClientLocalNormalization?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @physical_resources.LedgerLimits, source_free_max_work? : Int32?, site? : Bool) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue]
 
 pub(all) struct NativeLocalFileWorkInputs[Failure] {
+  stop : (() -> Unit)?
   prepare : (NativeLocalValuesRunDefinition, NativeLocalPublisherBinding) -> Result[(NativeClientRelationFileWorkEntry, Array[String]), Failure]
   normalization : @run_publication_host.ClientLocalNormalization
   original : NativeLocalFileRun
@@ -2003,6 +2004,7 @@ pub fn NativeLocalJournalCapture::original_failure(Self) -> NativeLocalJournalOp
 pub fn NativeLocalJournalCapture::original_host(Self) -> NativeLocalHostConnection?
 pub fn NativeLocalJournalCapture::original_issue_family(Self) -> Int32
 pub fn NativeLocalJournalCapture::original_session(Self) -> NativeLocalAdoptionSession
+pub fn[T] NativeLocalJournalCapture::outside_original_read(Self, () -> T) -> Result[T, NativeLocalAdoptionIssue]
 pub fn[Context, Work, Failure] NativeLocalJournalCapture::prepare_accepted_local_run_publication(Self, NativeLocalHostConnection, NativeLocalRunPolicyBinding, @run_publication_host.PreparedClientProgram, NativeLocalValuesRunDefinition, NativeClientSubmittedIntentRecord, NativeLocalRunPublicationSelection, (() -> Bool)?, () -> Result[(NativeLocalStoreOperation, @publication_store.Store, Context), Failure], (NativeLocalStoreOperation, @publication_store.Store, Context) -> Result[Work, Failure], (NativeLocalValuesRunIssue) -> Failure) -> Result[(NativeLocalStoreOperation, @publication_store.Store, NativeLocalPublisherBinding, Work), Failure]
 pub fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(Self, NativeLocalRunPolicyBinding, @run_publication_host.PreparedClientProgram, NativeLocalCompiledRunSelection, NativeLocalCompiledRunPorts[Failure], infer_materials? : () -> @run_publication_host.ClientLocalNodeInferFirstWriteMaterials?) -> Result[(NativeLocalValuesRunDefinition, NativeClientSubmittedIntentRecord)?, Failure]
 pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String, @publication_store.Store, @run_publication_host.ClientCompiledRun, @checkpoint_runtime.ResumeBinding, FixedArray[@run_publication_host.ClientModelProviderSelection], String, Int64, () -> String, (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue], (Int64) -> Result[Unit, NativeClientRunJournalIssue]) -> Result[NativePreparedModelResume, NativeLocalAdoptionIssue]
@@ -2824,7 +2826,8 @@ pub fn NativeLocalStoreOperation::source_execution_retired(Self) -> Bool
 pub fn NativeLocalStoreOperation::sqlite_original(Self) -> Result[@sqlite.NativeStoreOperationOriginal, NativeLocalStoreOperationIssue]
 pub async fn[T, Issue] NativeLocalStoreOperation::with_original_business_async(Self, async () -> Result[T, Issue] noraise, (NativeLocalStoreOperationIssue) -> Issue) -> Result[T, Issue] noraise
 pub fn[T, Issue] NativeLocalStoreOperation::with_original_checkpoint_read(Self, (@sqlite.NativeStoreRead) -> Result[T, Issue], (NativeLocalStoreOperationIssue) -> Issue, (NativeLocalStoreOperationIssue) -> Issue) -> Result[T, Issue]
-pub fn[T, Issue] NativeLocalStoreOperation::with_original_model_step_read(Self, (NativeLocalJournalCapture) -> Result[T, Issue], (NativeLocalJournalCapture) -> Result[Unit, NativeLocalStoreOperationIssue], () -> Unit) -> Result[(Result[T, Issue], Result[Unit, NativeLocalStoreOperationIssue]), NativeLocalStoreOperationIssue]
+pub fn[T] NativeLocalStoreOperation::with_original_source_control_read(Self, (NativeLocalJournalCapture) -> T) -> Result[T, NativeLocalAdoptionIssue]
+pub fn[T, Issue] NativeLocalStoreOperation::with_original_work_read(Self, (NativeLocalJournalCapture) -> Result[T, Issue], (NativeLocalJournalCapture) -> Result[Unit, NativeLocalStoreOperationIssue], () -> Unit) -> Result[(Result[T, Issue], Result[Unit, NativeLocalStoreOperationIssue]), NativeLocalStoreOperationIssue]
 
 pub(all) enum NativeLocalStoreOperationBacking {
   PinnedJournal

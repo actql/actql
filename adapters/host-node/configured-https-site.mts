@@ -72,7 +72,10 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       return true;
     },
     request(signal: AbortSignal | undefined) {
+      const stop = new AbortController();
+      const sourceSignal = signal === undefined ? stop.signal : AbortSignal.any([signal, stop.signal]);
       return {
+        abort() {queueMicrotask(() => stop.abort());},
         describe(ref: string) {
           if (!source?.admitsSource(ref)) return undefined;
           const connection = source.sourceAccess?.connection;
@@ -91,7 +94,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
           }
           try {
             const {capture, close} = await source.openPhysicalCapture({preparedProgram, requestIdentity,
-              occurrence, managedRun, ledger, current, sourceFacts, signal});
+              occurrence, managedRun, ledger, current, sourceFacts, signal: sourceSignal});
             return {capture, close: () => {try {close(); return true;} catch {return false;}}, stopped: false};
           } catch (cause) {
             const {outcome, recovery} = acquisitionOutcome(cause);

@@ -121,7 +121,7 @@ fn NativeAtomicValuesTerminal::save_locked(
     return Err(CustodyLost)
   }
   let control : @publication.RunControlFacts? = if self.physical_stop_confirmed {
-    guard fenced_run.confirmed_work_stop_control() is Some(control) else {
+    guard fenced_run.work_control(true) is Some(control) else {
       return Err(CustodyLost)
     }
     Some(control)

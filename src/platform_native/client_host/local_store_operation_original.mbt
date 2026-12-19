@@ -73,6 +73,7 @@ priv struct NativeLocalStoreOperationReceiver {
   mut phase : LocalStoreOperationPhase
   mut business_pending : Bool
   mut borrowed_read : Bool
+  mut source_control : NativeLocalSourceControl?
   mut reading_saved_result_chunk : Bool
   mut observing_save_cancellation : Bool
   mut return_acknowledged : Bool
@@ -83,6 +84,16 @@ priv struct NativeLocalStoreOperationReceiver {
   // One fixed scalar on the same outer coordinator. Index output remains
   // additive while later validators borrow it; temporary checks take maxima.
   mut publication_preparation_bytes : Int64
+}
+
+///|
+priv struct NativeLocalSourceControl {
+  namespace_id : String
+  scope : String
+  definition_cid : String
+  stop : (() -> Unit)?
+  mut reading : Bool
+  mut stop_requested : Bool
 }
 
 ///|
@@ -161,6 +172,7 @@ fn native_local_store_operation_receiver(
     phase: StoreRouteIdle,
     business_pending: false,
     borrowed_read: false,
+    source_control: None,
     reading_saved_result_chunk: false,
     observing_save_cancellation: false,
     return_acknowledged: false,

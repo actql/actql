@@ -16,6 +16,18 @@ extern "js" fn NodeConfiguredHttpsSite::supplied(self : Self) -> Bool =
   #| value => value !== undefined
 
 ///|
+extern "js" fn NodeConfiguredHttpsSite::abort(self : Self) -> Unit = "owner => owner.abort()"
+
+///|
+fn NodeConfiguredHttpsSite::stop_port(self : Self) -> (() -> Unit)? {
+  if self.supplied() {
+    Some(() => self.abort())
+  } else {
+    None
+  }
+}
+
+///|
 extern "js" fn NodeConfiguredHttpsSite::describe_original(
   self : Self,
   source_ref : String,

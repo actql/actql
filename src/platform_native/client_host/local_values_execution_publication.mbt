@@ -504,6 +504,7 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
   now : () -> String,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   drive : async (NativeAtomicValuesTerminal) -> NativeLocalSourcePublicationWork noraise,
+  stop~ : (() -> Unit)? = None,
 ) -> Result[
   (NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue?),
   NativeLocalValuesExecutionPublicationIssue,
@@ -513,7 +514,17 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
   if operation.enter_business_from_original_read() is Err(issue) {
     return Err(BusinessEntry(issue))
   }
+  let control : NativeLocalSourceControl = {
+    namespace_id: publisher.namespace_id,
+    scope: publisher.authority.scope,
+    definition_cid: @publication.publication_contract_identity(run.definition),
+    stop,
+    reading: false,
+    stop_requested: false,
+  }
+  operation.receiver.source_control = Some(control)
   let { saved, stopped_source, } = drive(terminal)
+  operation.receiver.source_control = None
   let managed_return = stopped_source.map(source => {
     @local.retire_installed_managed_run(source.1)
   })
@@ -527,16 +538,22 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
   if saved is Err(issue) &&
     stopped_source is Some((start, managed)) &&
     managed_return is Some(returned) &&
-    finish_stopped_source_execution(operation, managed, returned) &&
-    self.retain_original_work_failure_in_original_read(
-      start,
-      publisher,
-      reference,
-      run.compiled,
-      now(),
-    )
-    is Ok(confirmed) {
-    return Ok((confirmed, Some(issue)))
+    finish_stopped_source_execution(operation, managed, returned) {
+    if control.stop_requested {
+      return self
+        .finish_original_pure_cancelled(publisher, reference, run.compiled)
+        .map(value => (value, None))
+    }
+    if self.retain_original_work_failure_in_original_read(
+        start,
+        publisher,
+        reference,
+        run.compiled,
+        now(),
+      )
+      is Ok(confirmed) {
+      return Ok((confirmed, Some(issue)))
+    }
   }
   match saved {
     Ok((pending, evidence_entries)) =>
@@ -682,6 +699,7 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
     Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure],
   ) -> Unit,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
+  stop : (() -> Unit)?,
 ) -> Result[
   (NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue?),
   NativeLocalValuesExecutionPublicationIssue,
@@ -743,6 +761,7 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
         })
       { saved, stopped_source, }
     },
+    stop~,
   )
 }
 
