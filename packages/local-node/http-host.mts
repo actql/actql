@@ -1,6 +1,6 @@
 import {homedir} from 'node:os';
 import {resolve} from 'node:path';
-import {loadInstalledNodeHostAbi, loadInstalledNodeRuntimeOriginals} from './shared-local-host.mjs';
+import {loadInstalledNodeHostAbi, loadInstalledNodeRuntimeOriginals, prepareInstalledNodeModelHttp} from './shared-local-host.mjs';
 
 import type {ConfiguredHttpsAbi} from '../../adapters/host-node/configured-https-host.mjs';
 import type {bindConfiguredHttpsHost} from '../../adapters/host-node/configured-https-host.mjs';
@@ -69,6 +69,7 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
     ingress:{authenticate, loopbackHttp, maxRequestBytes,
       workspaceForPrincipal: () => workspaceId},
     currentAccount, realization, observeAuthorization: authorization.observe,
+    prepareModelHttp: prepareInstalledNodeModelHttp,
     sitePorts:{runtimeUrl, ...(resolveSourceSecret === undefined ? {} : {resolveSecret:resolveSourceSecret})},
     duckdb: signal => ({
       read: limits => async (...args) =>

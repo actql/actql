@@ -116,6 +116,9 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     permit('direct-resolve', 'run', ['resolve']),
     permit('direct-sign', 'key/' + hostKey, ['sign'], connection, attester),
     {...permit('direct-task', configured.task.contract_cid!, ['infer'], provider), outcome: 'delegate'});
+  if (caseId === 'direct-project-https') {
+    account.entries.push(permit('direct-https-submit', 'source-free-values', ['write']));
+  }
   account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) => left.entry_id.localeCompare(right.entry_id));
   await write(join(directory, 'environment.json'), environment);
   await write(join(directory, 'config.json'), configuration);

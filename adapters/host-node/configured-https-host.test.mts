@@ -21,6 +21,10 @@ test('configured HTTPS drains the request and awaits one close before retrying t
     clientAcceptsInstalledConfiguredHttpsPeer() {assert.fail('failed authentication cannot reach authorization');},
     clientInstalledConfiguredHttpsScope: () => ({$tag: 1, _0: 'configured-test-scope'}),
     clientInitializeInstalledSiteMaterial: async () => ({$tag: 1, _0: false}),
+    clientInstallLocalModelHttp(owner: unknown) {
+      assert.strictEqual(owner, original);
+      return true;
+    },
     async clientCloseInstalledLocalRuntime(owner: unknown) {
       assert.strictEqual(owner, original);
       closeOwners.push(owner);
@@ -42,6 +46,7 @@ test('configured HTTPS drains the request and awaits one close before retrying t
     currentAccount() {assert.fail('failed authentication cannot observe an Account');},
     realization: 'configured-source',
     duckdb() {assert.fail('shutdown cannot start acquisition');},
+    async prepareModelHttp() {assert.fail('shutdown cannot prepare Model transport');},
   });
   const server = createServer(host.handler).listen(0, '127.0.0.1');
   t.after(() => {

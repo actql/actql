@@ -108,9 +108,14 @@ export async function loadInstalledNodeRuntimeOriginals() {
   return {runtime: fileURLToPath(runtime).replace(/\/$/u, ''), io, artifact};
 }
 
+export const prepareInstalledNodeModelHttp: ModelHttp['prepareInstalledModelHttp'] = async (...args) => {
+  const url = new URL('./adapters/host-node/original-model-http-transport.mjs', import.meta.url);
+  const transport: ModelHttp = await import(url.href);
+  return transport.prepareInstalledModelHttp(...args);
+};
+
 async function openInstalledLocalHost(options: Options, ownedByClient: boolean) {
   const frames = new URL('./adapters/host-node/in-process-result.mjs', import.meta.url);
-  const modelHttp = new URL('./adapters/host-node/original-model-http-transport.mjs', import.meta.url);
   const duckdb = new URL('./adapters/connectors/duckdb/node/native-runtime.mjs', import.meta.url);
   const registeredSdk = new URL('./adapters/host-node/verified-model-sdk.mjs', import.meta.url);
   const host = await loadInstalledNodeHostAbi<HostPort>();
@@ -149,10 +154,9 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         emit => host.clientInstallLocalAuthorizationObserver(original, emit),
         () => new ClientError('LocalHostOpeningUnavailable'));
     }
-    if (!host.clientInstallLocalModelHttp(original, async (...args) => {
-      const transport: ModelHttp = await import(modelHttp.href);
-      return transport.prepareInstalledModelHttp(...args);
-    })) throw new ClientError('LocalHostOpeningUnavailable');
+    if (!host.clientInstallLocalModelHttp(original, prepareInstalledNodeModelHttp)) {
+      throw new ClientError('LocalHostOpeningUnavailable');
+    }
     if (host.clientInstalledLocalRegisteredSdkSelected(selected._0)) {
       const loader: RegisteredSdk = await import(registeredSdk.href);
       const registrations = Object.getOwnPropertyDescriptor(options.installation!, 'modelSdkRegistrations')!.value;

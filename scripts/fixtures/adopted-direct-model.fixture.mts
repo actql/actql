@@ -39,9 +39,8 @@ const directDependencyClosure = await installedDirectDependencyClosure(modules);
 const {connect, open} = await import('@actql/node');
 type Client = Awaited<ReturnType<typeof open>>;
 type Run = Awaited<ReturnType<Client['attach']>>;
-async function readOriginalCheckpointOverHttps(directory: string, checkpointId: string,
-  summary: Awaited<ReturnType<Client['checkpoints']>>['items'][number],
-  expected: Awaited<ReturnType<Client['reviewCheckpoint']>>) {
+async function withDirectModelHttpsClient<T>(directory: string,
+  exercise: (client: Awaited<ReturnType<typeof connect>>, allowRunRead: (allow: boolean) => void) => Promise<T>) {
   const principal = 'numeric-operator';
   const account = await readFile(join(directory, 'source/account.json'));
   const denied = JSON.parse(account.toString('utf8')) as {
@@ -68,16 +67,9 @@ async function readOriginalCheckpointOverHttps(directory: string, checkpointId: 
     remote = await connect({mode: 'remote', durability: 'durable',
       endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
       token: 'direct-checkpoint-fixture'});
-    assert.deepEqual((await remote.checkpoints({checkpointId})).items, [summary]);
-    assert.deepEqual(await remote.checkpoints({limit: 2}).then(page => page.items), [summary]);
-    assert.deepEqual(await remote.reviewCheckpoint(summary), expected);
-    await assert.rejects(remote.reviewCheckpoint(summary, {maxBytes: 1}),
-      {code: 'CheckpointReviewTooLarge'});
-    selected = Buffer.from(JSON.stringify(denied));
-    await assert.rejects(remote.checkpoints({checkpointId}), {code: 'ClientConnectionDenied'});
-    await assert.rejects(remote.reviewCheckpoint(summary), {code: 'CheckpointReviewDenied'});
-    selected = account;
-    assert.deepEqual(await remote.reviewCheckpoint(summary), expected);
+    return await exercise(remote, allow => {
+      selected = allow ? account : Buffer.from(JSON.stringify(denied));
+    });
   } finally {
     try {await remote?.close();}
     finally {
@@ -218,7 +210,20 @@ try {
     const checked = await client.check(task, {kind: 'program', scope: 'bound_input'});
     assert.equal((checked as {report: {verdict: string}}).report.verdict, 'verified', JSON.stringify(checked));
     noWork();
-    run = await client.start(task, {submissionRef});
+    if (caseId === 'direct-project-https') {
+      await client.close();
+      client = undefined;
+      const submitted = await withDirectModelHttpsClient(project, async remote => {
+        const original = await remote.start(task, {submissionRef});
+        const waiting = await original.wait({signal: AbortSignal.timeout(5000)});
+        assert.equal(waiting.status, 'waiting_checkpoint');
+        return original.ref;
+      });
+      client = await open({stateDir: project, durability: 'durable'});
+      run = await client.attach(submitted);
+    } else {
+      run = await client.start(task, {submissionRef});
+    }
     ref = run.ref;
     await writeFile('run-0.json', JSON.stringify(ref), {flag: 'wx', mode: 0o600});
     await writeFile('submission-0.json', JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
@@ -229,12 +234,23 @@ try {
     assert(id, 'The waiting Run must expose its public checkpoint ID');
     const {items} = await client.checkpoints({checkpointId: id});
     assert.deepEqual(items.map(({kind, checkpointId}) => [kind, checkpointId]), [['model_invocation', id]]);
-    if (caseId === 'direct-project') {
+    if (caseId === 'direct-project' || caseId === 'direct-project-https') {
       const review = await client.reviewCheckpoint(items[0]);
       const originalRef = run.ref;
       await client.close();
       client = undefined;
-      await readOriginalCheckpointOverHttps(project, id, items[0], review);
+      await withDirectModelHttpsClient(project, async (remote, allowRunRead) => {
+        assert.deepEqual((await remote.checkpoints({checkpointId: id})).items, items);
+        assert.deepEqual((await remote.checkpoints({limit: 2})).items, items);
+        assert.deepEqual(await remote.reviewCheckpoint(items[0]), review);
+        await assert.rejects(remote.reviewCheckpoint(items[0], {maxBytes: 1}),
+          {code: 'CheckpointReviewTooLarge'});
+        allowRunRead(false);
+        await assert.rejects(remote.checkpoints({checkpointId: id}), {code: 'ClientConnectionDenied'});
+        await assert.rejects(remote.reviewCheckpoint(items[0]), {code: 'CheckpointReviewDenied'});
+        allowRunRead(true);
+        assert.deepEqual(await remote.reviewCheckpoint(items[0]), review);
+      });
       client = await open({stateDir: project, durability: 'durable'});
       run = await client.attach(originalRef);
       assert.equal((await run.status()).status, 'waiting_checkpoint');

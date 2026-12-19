@@ -11,6 +11,7 @@ import type {bindCooperativeDuckDBCompute, bindCooperativeDuckDBRead} from '../c
 
 type Reply<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
 type CurrentAccount = () => Uint8Array | undefined;
+type ModelHttp = typeof import('./original-model-http-transport.mjs').prepareInstalledModelHttp;
 type AccountRead = (original: unknown, principal: string, account: CurrentAccount, wire: string) => Reply<string>;
 type Read = (limits: string) => ReturnType<typeof bindCooperativeDuckDBRead>;
 type Compute = (limits: string) => ReturnType<typeof bindCooperativeDuckDBCompute>;
@@ -32,6 +33,7 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
     configured: unknown, options: unknown, filesystem: unknown, crypto: unknown, journalOpen: unknown,
     now: number): Reply<unknown, OpenIssue>;
   clientInstalledConfiguredHttpsScope(original: unknown): Reply<string>;
+  clientInstallLocalModelHttp(original: unknown, prepare: ModelHttp): boolean;
   clientInstallLocalAuthorizationObserver(original: unknown,
     emit: (namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) => void): boolean;
   clientBeginConfiguredHttpsRequestBody(original: unknown, signal: AbortSignal, operation: string): Promise<Reply<unknown>>;
@@ -154,7 +156,7 @@ function configuredRequestPreparation(abi: ConfiguredHttpsAbi, host: unknown) {
 // Installation, Account and Request admission remain with their existing owners.
 // This binder lends them to the fixed Host and adapts the Node wire/sink.
 export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, currentAccount,
-  realization, duckdb, sitePorts, observeAuthorization, now = Date.now}: Readonly<{
+  realization, duckdb, prepareModelHttp, sitePorts, observeAuthorization, now = Date.now}: Readonly<{
   abi: ConfiguredHttpsAbi;
   runtime: RemoteHostRequestRuntime & ConfiguredHttpsSiteRuntime;
   startup: Startup;
@@ -164,6 +166,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
   sitePorts?: ConfiguredHttpsSitePorts;
   observeAuthorization?: unknown;
   duckdb(signal: AbortSignal | undefined): Readonly<{read: Read; compute: Compute}>;
+  prepareModelHttp: ModelHttp;
   now?: () => number;
 }>) {
   const {root, artifact, configured, options, filesystem, crypto, openConfiguredHttpsJournal, initialize} = startup;
@@ -204,6 +207,9 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       observedAccount(request.principalId), requestWire(request), record), 'ClientCancellationDenied'));
   try {
     const scope = reply(abi.clientInstalledConfiguredHttpsScope(original), 'LocalHostOpeningUnavailable');
+    if (!abi.clientInstallLocalModelHttp(original, prepareModelHttp)) {
+      throw failure('LocalHostOpeningUnavailable');
+    }
     observer = bindPhysicalStartObserver(observeAuthorization,
       emit => abi.clientInstallLocalAuthorizationObserver(original, emit),
       () => failure('LocalHostOpeningUnavailable'));
