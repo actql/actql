@@ -1,7 +1,7 @@
 // Cross-process acceptance against an already prepared, same-version consumer.
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
-import {mkdir, readFile, rename, writeFile} from 'node:fs/promises';
+import {execFileSync, spawnSync} from 'node:child_process';
+import {mkdir, readFile, rename, stat, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {basename, isAbsolute, join} from 'node:path';
@@ -145,8 +145,11 @@ try {
   if (action !== 'fail-acquisition') assert.deepEqual(physicalStarts, expectedPhysicalStarts);
 }`;
 
-async function fixture(name: string, {repeatedSourceAttempts, observedRows, fileSource = false, cancellation = false}: {
-  repeatedSourceAttempts?: number; observedRows?: number; fileSource?: boolean; cancellation?: boolean;
+const httpsRealization = 'https-source-query';
+
+async function fixture(name: string, {repeatedSourceAttempts, observedRows, fileSource = false, cancellation = false,
+  https = false}: {
+  repeatedSourceAttempts?: number; observedRows?: number; fileSource?: boolean; cancellation?: boolean; https?: boolean;
 } = {}) {
   const root = join(scratch.path, name);
   const sourceDirectory = join(root, 'source');
@@ -213,7 +216,8 @@ async function fixture(name: string, {repeatedSourceAttempts, observedRows, file
   const entries = [permission('submit', 'run', ['publish', 'submit']), permission('run-read', 'run', 'read'),
     ...names.map((result, index) => permission(`read-result-${index}`, `result/${result}`, 'read')),
     ...sourcePermissions,
-    ...(cancellation ? [permission('cancel', 'run', 'cancel')] : [])];
+    ...(cancellation ? [permission('cancel', 'run', 'cancel')] : []),
+    ...(https ? [permission('https-submit', httpsRealization, 'write')] : [])];
   await writeFile(join(sourceDirectory, 'account.json'), JSON.stringify({
     version: 'actql-execution-account-config/0.1', account_id: 'operator',
     entries: entries.toSorted((left, right) => left.entry_id.localeCompare(right.entry_id))}));
@@ -529,6 +533,128 @@ async function checkFileSources() {
   return {nativeFile, sdkFile};
 }
 
+const remoteOperation = `
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {readFile, writeFile} from 'node:fs/promises';
+import {createServer} from 'node:https';
+import {join} from 'node:path';
+import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {connect} from '@actql/node';
+import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
+
+const [state, sourceDirectory, operation, input, names] = process.argv.slice(1);
+const account = await readFile(join(sourceDirectory, 'account.json'));
+const cert = await readFile(join(sourceDirectory, 'host.crt'));
+setDefaultCACertificates([...getCACertificates('default'), cert.toString('utf8')]);
+const host = await openInstalledRemoteHttpHost({
+  directory: state,
+  workspaceId: 'https-source-interop',
+  authenticate: authorization => authorization === 'Bearer phase2-source-fixture' ? 'operator' : undefined,
+  authorization: {principal: 'operator', connection: 'cli', realization: '${httpsRealization}',
+    currentAccount: principal => principal === 'operator' ? account : undefined},
+  maxRequestBytes: operation === 'wide-body' ? 131072 : 65536,
+});
+const server = createServer({cert, key: await readFile(join(sourceDirectory, 'host.key'))}, host.handler);
+let client;
+try {
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const endpoint = 'https://127.0.0.1:' + server.address().port + '/';
+  if (operation === 'wide-body' || operation === 'narrow-body') {
+    const connection = {mode: 'remote', owner: 'remote', runners: [], consentRefs: []};
+    const large = JSON.stringify({connection: {...connection,
+      consentRefs: Array.from({length: 400}, (_, index) => index + ':' + 'x'.repeat(200))}});
+    assert(Buffer.byteLength(large) > 65536 && Buffer.byteLength(large) < 131072);
+    const post = body => fetch(endpoint + 'actql/client/0.1/connect', {method: 'POST', body,
+      headers: {'content-type': 'application/json', authorization: 'Bearer phase2-source-fixture'}});
+    const response = await post(large);
+    if (operation === 'wide-body') {
+      assert.equal(response.status, 200);
+      const result = await response.json();
+      assert.equal(result.version, 'actql-client-host/0.1');
+      assert.equal(result.mode, 'remote');
+      assert.equal(result.owner, 'remote');
+    } else {
+      assert.equal(response.status, 413);
+      assert.deepEqual(await response.json(), {code: 'ClientRequestTooLarge'});
+      const recovered = await post(JSON.stringify({connection}));
+      assert.equal(recovered.status, 200);
+      assert.equal((await recovered.json()).mode, 'remote');
+    }
+  } else {
+    const connection = {mode: 'remote', durability: 'durable', token: 'phase2-source-fixture', endpoint};
+    if (operation === 'read') {
+      await assert.rejects(connect({...connection, workspaceId: 'another-workspace'}),
+        {code: 'ClientConnectionDenied'});
+    }
+    client = await connect(operation === 'read' ? {...connection, workspaceId: 'https-source-interop'} : connection);
+    assert.equal(client.profile.workspaceId, operation === 'read' ? 'https-source-interop' : undefined);
+    const handoff = join(sourceDirectory, 'https-original.json');
+    let run;
+    if (operation === 'submit') {
+      const submission = client.newSubmission({nonce: 'https-source'});
+      run = await client.startSource(await readFile(input, 'utf8'), {format: 'json', submissionRef: submission});
+      await writeFile(handoff, JSON.stringify({submission, ref: run.ref}));
+    } else {
+      const {submission, ref} = JSON.parse(await readFile(handoff, 'utf8'));
+      const lookup = await client.lookupSubmission(submission);
+      assert.equal(lookup.kind, 'ready');
+      assert.deepEqual(lookup.admission.ref, ref);
+      run = await client.attach(ref);
+      assert.deepEqual(run.ref, ref);
+    }
+    const status = await run.wait({signal: AbortSignal.timeout(10000)});
+    assert.equal(status.status, 'succeeded');
+    const rows = operation === 'read' ? Object.fromEntries(await Promise.all(
+      JSON.parse(names).map(async name => [name, await run.result(name).all()]))) : {};
+    console.log(JSON.stringify({ref: run.ref, rows}));
+  }
+} finally {
+  await client?.close();
+  server.closeAllConnections();
+  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  assert.deepEqual(await host.close(), {pending: false});
+}
+`;
+
+async function checkHttpsSourceReplay() {
+  const {root, sourceDirectory, names, expected, sourceFiles, program, runtime, journal} =
+    await fixture('https-source-replay', {https: true});
+  const env = {...process.env, HOME: join(root, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
+  child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
+    'adopt', '--json'], root, env, 'https-adopt');
+  execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
+    '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
+    '-addext', 'subjectAltName=IP:127.0.0.1'], {cwd: sourceDirectory, stdio: 'ignore', timeout: 15000});
+  const remote = (phase: string) => child(['--input-type=module', '-e', remoteOperation,
+    root, sourceDirectory, phase, program, JSON.stringify(names)], consumer, env, 'https-' + phase);
+  remote('wide-body');
+  remote('narrow-body');
+  const submitted = remote('submit');
+  const {ref}: {ref: RunReference} = JSON.parse(submitted.stdout);
+  const original = await stat(journal);
+  const committed = inspectCommittedSourceRun(journal);
+  const manifest = inspectNamedResultManifest(journal, ref.runDefinitionCid);
+  const sources = inspectSourceEvidence(journal);
+  for (const path of [program, ...sourceFiles]) await rename(path, path + '.withheld');
+  const restored = remote('read');
+  assert.notEqual(restored.pid, submitted.pid);
+  const {ref: cold, rows} = JSON.parse(restored.stdout);
+  assert.deepEqual(cold, ref);
+  for (const result of expected) {
+    const actual = rows[result.resultName];
+    assert.deepEqual(result.unordered ? actual.toSorted((a: {id: number}, b: {id: number}) => a.id - b.id) : actual,
+      result.rows);
+  }
+  const reopened = await stat(journal);
+  assert.equal(reopened.dev, original.dev);
+  assert.equal(reopened.ino, original.ino);
+  assert.equal(inspectCommittedSourceRun(journal), committed);
+  assert.deepEqual(inspectNamedResultManifest(journal, ref.runDefinitionCid), manifest);
+  assert.deepEqual(inspectSourceEvidence(journal), sources);
+}
+
 async function checkCancelledSaveReplay() {
   const metadata = artifact.localRuntime;
   assert(metadata);
@@ -552,7 +678,9 @@ async function checkCancelledSaveReplay() {
 }
 
 try {
-  const checks = await Promise.allSettled([checkDuckDBSources(), checkFileSources(), checkCancelledSaveReplay()]);
+  const checks = await Promise.allSettled([
+    checkDuckDBSources(), checkFileSources(), checkCancelledSaveReplay(), checkHttpsSourceReplay(),
+  ]);
   const failures = checks.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
   const [duckdb, file] = checks;
   const comparison = {sourceSha,
