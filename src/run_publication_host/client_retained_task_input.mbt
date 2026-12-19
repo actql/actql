@@ -184,7 +184,7 @@ fn validate_client_retained_input_transfer(
 }
 
 ///|
-fn validate_client_retained_input_transfer_after_producer_observation(
+fn validate_client_retained_input_transfer_scope(
   producer : ClientRetainedInputProducer,
   request : @transfer.RemoteTransferRequest,
   current : ClientRetainedInputCurrent,
@@ -227,6 +227,24 @@ fn validate_client_retained_input_transfer_after_producer_observation(
     @transfer.request_journal_key(request)[0] != current_authority {
     return Err(ForeignAuthority)
   }
+  Ok(())
+}
+
+///|
+fn validate_client_retained_input_transfer_after_producer_observation(
+  producer : ClientRetainedInputProducer,
+  request : @transfer.RemoteTransferRequest,
+  current : ClientRetainedInputCurrent,
+  require_live_destination : Bool,
+) -> Result[Unit, ClientRetainedTaskInputIssue] {
+  match
+    validate_client_retained_input_transfer_scope(
+      producer, request, current, require_live_destination,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  let facts = @transfer.request_projection(request)
   let subject = @remote.remote_managed_output_subject_projection(
     client_retained_input_producer_subject(producer),
   )
