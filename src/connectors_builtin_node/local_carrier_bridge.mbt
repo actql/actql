@@ -51,12 +51,7 @@ pub fn local_managed_carrier_dispatch(
   output_file_bytes : Int64,
 ) -> @local_driver.LocalManagedDispatchConfiguration[Int32]? raise NodeHostFailure {
   let obligations = match
-    @strategy.captured_next_managed_obligations(
-      @host_driver.dispatch_driver_run(@builtin.configured_host_driver(setup)),
-      @host_driver.compute_host_max_entries(
-        @builtin.configured_host_runtime(setup),
-      ),
-    ) {
+    @client_local_host.configured_local_next_managed_obligations(setup) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
   }

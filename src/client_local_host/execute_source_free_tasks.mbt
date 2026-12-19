@@ -63,6 +63,20 @@ fn finish_local_values_task_cleanup(task : LocalValuesTaskExecution) -> Bool {
 }
 
 ///|
+/// Borrow the next task's output obligations from the configured Host. Both
+/// typed Carrier and Relation dispatch use the same captured DAG and bound.
+pub fn configured_local_next_managed_obligations(
+  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+) -> Result[@execution.ManagedObligations, @execution.ManagedObligationIssue] {
+  @strategy.captured_next_managed_obligations(
+    @host_driver.dispatch_driver_run(@builtin.configured_host_driver(setup)),
+    @host_driver.compute_host_max_entries(
+      @builtin.configured_host_runtime(setup),
+    ),
+  )
+}
+
+///|
 /// Execute a finite source-free ordinary Local graph on its already admitted
 /// original Run. Each task is selected by that same DAG; managed predecessor
 /// wire is admitted through the existing exact transfer bridge before Compute.
@@ -888,13 +902,7 @@ fn prepare_local_tasks_guarded(
       }
       inputs.push(@local_driver.local_managed_relation_output(output))
     }
-    let obligations = match
-      @strategy.captured_next_managed_obligations(
-        run,
-        @host_driver.compute_host_max_entries(
-          @builtin.configured_host_runtime(setup),
-        ),
-      ) {
+    let obligations = match configured_local_next_managed_obligations(setup) {
       Ok(value) => value
       Err(_) => return Err(reject(Driver(Configuration(InvalidLimits))))
     }

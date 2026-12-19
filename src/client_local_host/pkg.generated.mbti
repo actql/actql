@@ -597,6 +597,8 @@ pub fn compose_installed_source_construction_capacity(@execution_relation.Execut
 
 pub fn configure_source_free_effect_local_retained_host(@run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, ClientInstalledSequenceContracts, String, String?, String?) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
 
+pub fn configured_local_next_managed_obligations(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Result[@execution_relation.ManagedObligations, @execution_relation.ManagedObligationIssue]
+
 pub fn confirm_installed_effect_preview_dispatch_keys(@run_publication.EffectPreviewIdentity, InstalledEffectPreviewDispatchKeys) -> Result[Array[Array[@effect_application.EffectDispatchKey]], @effect_application.EffectPreviewApplyIdentityIssue]
 
 pub fn construct_installed_update_text_recovery(String, String, Int32, String, String, String, Int32, explicit_null? : Bool) -> (String, String)?
