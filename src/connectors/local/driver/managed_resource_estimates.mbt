@@ -26,7 +26,7 @@ fn[T] estimate_local_managed_resource_peaks(
         @execution.supplied_relation_read_row_count(value),
         Some(@execution.supplied_relation_read_capture_usage(value)),
       )
-    ManagedRelationInput(value) =>
+    ManagedRelationInput(_, value) =>
       (
         @execution.managed_producer_read_row_count(value),
         Some(@execution.managed_producer_read_capture_usage(value)),

@@ -981,7 +981,7 @@ fn prepare_local_tasks_guarded(
       if !current() {
         return Err(reject(Fenced))
       }
-      let input = @execution.managed_producer_read_input_index(transfer.input)
+      let input = transfer.graph_input
       guard input >= 0 &&
         input < producers.length() &&
         tasks[producers[input]] is Some(producer) &&
@@ -1145,7 +1145,7 @@ fn prepare_local_tasks_guarded(
           run,
           index,
           operations.inputs,
-          transfer => transfer.input,
+          transfer => (transfer.graph_input, transfer.input),
         )
         // Completion acknowledges this consumer. Keep the established Model
         // restoration lifetimes and every physical cleanup that is still pending.

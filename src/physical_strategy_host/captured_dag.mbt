@@ -2190,7 +2190,7 @@ pub fn[T, R] acknowledge_captured_local_relation_copies(
   run : CapturedDAG,
   consumer : Int32,
   copies : FixedArray[R],
-  read : (R) -> @execution.ManagedProducerRead[T],
+  read : (R) -> (Int32, @execution.ManagedProducerRead[T]),
 ) -> Unit {
   guard consumer >= 0 &&
     consumer < run.done.length() &&
@@ -2209,8 +2209,8 @@ pub fn[T, R] acknowledge_captured_local_relation_copies(
       if edge.consumer == consumer &&
         edge.producer == parent &&
         !copies.any(copy => {
-          let input = read(copy)
-          @execution.managed_producer_read_input_index(input) == edge.input &&
+          let (graph_input, input) = read(copy)
+          graph_input == edge.input &&
           @execution.managed_producer_read_matches_reference(input, original)
         }) {
         copied = false

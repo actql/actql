@@ -48,3 +48,12 @@ export function graphKeyedStateName(mode: string) {
 export function graphPresenceStateName(profile: string, mode: string, empty: boolean) {
   return `${profile}-${mode}-${empty ? 'empty' : 'values'}`;
 }
+
+export const graphRelationSubgraphCases = [
+  [false,false,false], [true,false,false], [false,true,false],
+  [false,false,true], [true,false,true], [false,true,true],
+] as const;
+
+export function graphRelationSubgraphStateName(mode: string, index: number) {
+  return `graph-relation-subgraph-${mode}-${index}`;
+}

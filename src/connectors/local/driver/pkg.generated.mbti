@@ -293,6 +293,7 @@ pub struct LocalManagedDispatchOperations[T] {
 }
 
 pub struct LocalManagedInputTransfer[T] {
+  graph_input : Int32
   input : @execution_relation.ManagedProducerRead[T]
   append : (String) -> Result[Unit, LocalDispatchIssue]
   finish : () -> Result[Unit, LocalDispatchIssue]

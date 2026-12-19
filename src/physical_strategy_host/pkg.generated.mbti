@@ -35,7 +35,7 @@ pub fn abort_captured_managed_transfer(CapturedDAG, ManagedTransfer, Bool) -> Re
 
 pub fn abort_resident_transfer(CapturedDAG, ResidentTransfer) -> Result[Unit, RunIssue]
 
-pub fn[T, R] acknowledge_captured_local_relation_copies(CapturedDAG, Int32, FixedArray[R], (R) -> @execution_relation.ManagedProducerRead[T]) -> Unit
+pub fn[T, R] acknowledge_captured_local_relation_copies(CapturedDAG, Int32, FixedArray[R], (R) -> (Int32, @execution_relation.ManagedProducerRead[T])) -> Unit
 
 pub fn acknowledge_captured_relation_sample_start(CapturedDAG, CapturedTaskBoundaryHooks, String, String, Int32) -> Result[Unit, CapturedTaskControlIssue]
 

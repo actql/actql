@@ -10,7 +10,8 @@ import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {type TestContext} from 'node:test';
-import {graphKeyedStateName, graphPresenceStateName, graphPublicHostCases, graphTraversalStateName} from './fixtures/graph-host-cases.mjs';
+import {graphKeyedStateName, graphPresenceStateName, graphPublicHostCases, graphRelationSubgraphCases,
+  graphRelationSubgraphStateName, graphTraversalStateName} from './fixtures/graph-host-cases.mjs';
 import {observeGraphSnapshotFiles} from './fixtures/graph-snapshot-observation.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {graphPresenceOracle, deltaApplicationScenario as deltaScenario,
@@ -782,9 +783,53 @@ async function checkAdoptedPresenceFilter(t: TestContext, profile: string, mode:
   }
 }
 
+async function checkRelationSubgraph(client: Client, mode: 'local' | 'remote',
+  [empty, subset, external]: typeof graphRelationSubgraphCases[number], assertSnapshots: (run: Run,
+    carriers: readonly (readonly [number, string])[],
+    relations: readonly (readonly [number, readonly GraphRow[]])[],
+  ) => Promise<void>) {
+  const {document,retained,expected,full,snapshot,columns,graphTasks,relationTasks} =
+    relationSubgraphScenario(empty,subset,external);
+  const run = await client.startSource(canonicalText(document),
+    {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
+  const state = await run.wait();
+  assert.equal(state.status,'succeeded',JSON.stringify(state));
+  assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected));
+  assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected));
+  assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),columns);
+  const rows = graphIdentityRowWire(retained);
+  await assertSnapshots(run, [
+    [graphTasks[0]!,full], [graphTasks[1]!,full], [graphTasks[2]!,snapshot],
+  ], relationTasks.map(task => [task,rows]));
+}
+
+async function checkAdoptedRelationSubgraphs(t: TestContext, mode: 'local' | 'remote') {
+  const tls = await useGraphFixtureTls(t, mode);
+  for (const [index, scenario] of graphRelationSubgraphCases.entries()) {
+    const name = graphRelationSubgraphStateName(mode, index);
+    await withAdoptedGraphStore(t, mode, name, tls, async (client, {starts, snapshots}) => {
+      await checkRelationSubgraph(client, mode, scenario, async (run, carriers, relations) => {
+        const observed = snapshots();
+        assert.equal(observed.length, carriers.length + relations.length, name);
+        for (const [task, body] of carriers) {
+          assertFixedGraphSnapshot(observed, run, task, body, undefined, name);
+        }
+        for (const [task, rows] of relations) {
+          assertFixedGraphSnapshot(observed, run, task, canonicalText(rows), rows.length, name);
+        }
+        assert.deepEqual(starts, [run.ref.runDefinitionCid]);
+      });
+    });
+  }
+}
+
 // The shared registration retains scientific names and drives packed selection.
 for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (typeof graphPublicHostCases[number] & {mode: 'local'|'remote';partition?: string})[]) {
   test(name, {timeout:60_000}, async t => {
+    if (packed && profile === 'relation-subgraph') {
+      await checkAdoptedRelationSubgraphs(t, mode);
+      return;
+    }
     if (packed && (profile === 'presence-filter' || profile === 'presence-selection')) {
       await checkAdoptedPresenceFilter(t, profile, mode);
       return;
@@ -1381,27 +1426,19 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       return;
     }
     if (profile === 'relation-subgraph') {
-      for (const [empty,subset,external] of [[false,false],[true,false],[false,true],
-        [false,false,true],[true,false,true],[false,true,true]] as const) {
-        const {document,retained,expected,full,snapshot,columns,graphTasks,relationTasks} = relationSubgraphScenario(empty,subset,external);
-        const run = await client.startSource(canonicalText(document),
-          {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
-        const state = await run.wait();
-        assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),columns);
-        assert.deepEqual(snapshots.get(run.ref.runDefinitionCid),([[graphTasks[0],full],[graphTasks[1],full],[graphTasks[2],snapshot]] as const).map(([task,bytes])=>({
-          task,cid:cid(JSON.parse(bytes)),bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
-          sourceReleased:true,restored:true,temporaryBodyReclaimed:true,
-        })));
-        const streams = relationTasks.map(task=>[task,retained] as const);
-        assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid),streams.map(([task,rows])=>{
-          const bytes=canonicalText(graphIdentityRowWire(rows));
-          return {task,cid:cid(graphIdentityRowWire(rows)),bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
-            rows:rows.length,sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true};
-        }));
-        assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
+      for (const scenario of graphRelationSubgraphCases) {
+        await checkRelationSubgraph(client, mode, scenario, async (run, carriers, relations) => {
+          assert.deepEqual(snapshots.get(run.ref.runDefinitionCid),carriers.map(([task,bytes])=>({
+            task,cid:cid(JSON.parse(bytes)),bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
+            sourceReleased:true,restored:true,temporaryBodyReclaimed:true,
+          })));
+          assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid),relations.map(([task,rows])=>{
+            const bytes=canonicalText(rows);
+            return {task,cid:cid(rows),bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
+              rows:rows.length,sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true};
+          }));
+          assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
+        });
       }
       return;
     }

@@ -167,7 +167,7 @@ priv enum LocalManagedPreparedInput {
 priv enum LocalManagedRelationInput[T] {
   OrdinaryRelationInput(@execution.ProducerRead)
   SuppliedRelationInput(@execution.SuppliedRelationRead)
-  ManagedRelationInput(@execution.ManagedProducerRead[T])
+  ManagedRelationInput(Int32, @execution.ManagedProducerRead[T])
 }
 
 ///|
@@ -192,6 +192,8 @@ fn bind_physical_operation_input(
 
 ///|
 pub struct LocalManagedInputTransfer[T] {
+  // The checked DAG port can differ from the receiver projection index.
+  graph_input : Int32
   input : @execution.ManagedProducerRead[T]
   append : (String) -> Result[Unit, LocalDispatchIssue]
   priv append_original : (LocalManagedTransferRow) -> Result[
@@ -814,7 +816,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
           ) {
           Ok(value) => {
             let relation_index = relation_inputs.length()
-            relation_inputs.push(ManagedRelationInput(value))
+            relation_inputs.push(ManagedRelationInput(index, value))
             provider_inputs.push(PreparedRelation(relation_index))
             guard bind_physical_operation_input(
                 installed.run,
@@ -915,7 +917,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
       owner,
       relation_inputs.filter_map(input => {
         match input {
-          ManagedRelationInput(value) => Some(value)
+          ManagedRelationInput(_, value) => Some(value)
           OrdinaryRelationInput(_) | SuppliedRelationInput(_) => None
         }
       }),
@@ -942,7 +944,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
             @execution.producer_read_row_count(value)
           SuppliedRelationInput(value) =>
             @execution.supplied_relation_read_row_count(value)
-          ManagedRelationInput(value) =>
+          ManagedRelationInput(_, value) =>
             @execution.managed_producer_read_row_count(value)
         }
       }),
@@ -1060,7 +1062,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
         } else {
           0L
         }
-      ManagedRelationInput(_) => {
+      ManagedRelationInput(_, _) => {
         count += 1L
         // This bridge's append owns its input construction growth even when
         // the selected provider keeps its full prepaid output/workspace quote.
@@ -1244,7 +1246,7 @@ fn[T] local_managed_canonical_transfer_quote(
         if !@execution.producer_read_has_cell_access(read) {
           return None
         }
-      ManagedRelationInput(read) => {
+      ManagedRelationInput(_, read) => {
         guard @execution.managed_producer_read_wire_transfer_bound(
             read,
             setup.imports.wire.max_columns,
@@ -1511,7 +1513,7 @@ pub fn[T] start_local_managed_dispatch(
                 reads.push(None)
                 pending_reads.val += 1
               }
-            ManagedRelationInput(input) => {
+            ManagedRelationInput(_, input) => {
               let bridge = match
                 @execution.prepare_managed_producer_bridge(
                   input,
@@ -1974,7 +1976,7 @@ pub fn[T] start_local_managed_dispatch(
   let transfers = []
   let mut bridge_index = 0
   for read_index, input in relation_inputs {
-    guard input is ManagedRelationInput(managed) else { continue }
+    guard input is ManagedRelationInput(graph_input, managed) else { continue }
     let handle = bridges[bridge_index]
     bridge_index += 1
     let copied_rows = Ref(0L)
@@ -2152,6 +2154,7 @@ pub fn[T] start_local_managed_dispatch(
     // Both input representations share one pinned append. Keep the finished
     // transfer itself in the operations array instead of a second wrapper.
     transfers.push(LocalManagedInputTransfer::{
+      graph_input,
       input: managed,
       append: row => append_row(WireRow(row)),
       append_original: append_row,
