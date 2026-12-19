@@ -45,6 +45,73 @@ fn local_compiled_run_failure(
 }
 
 ///|
+fn local_original_publication_issue(
+  selection : LocalCommandBusinessPreparation,
+  settings : LocalHostSettings,
+  business : LocalCommandBusinessOriginal,
+  issue : @local_host.NativeLocalValuesExecutionPublicationIssue,
+) -> ClientStop {
+  let message = match issue {
+    Generation(_) => "LocalGenerationUnavailable"
+    BusinessEntry(_) => "LocalBusinessScopeUnavailable"
+    BusinessReturn(_) => "LocalBusinessScopeReturnPending"
+    Preparation(Limits) => "LocalValuesPublicationLimit"
+    ValuesWork(None) => "LocalValuesExecutionProfileNotSupported"
+    ValuesWork(Some(original)) => {
+      local_values_command_diagnostic(original)
+      local_values_failure_tags(original, native_timing_amount)
+      local_values_capacity_message(
+        "LocalOriginalValuesWorkUnavailable", original,
+      )
+    }
+    Preparation(Invocation(_)) => "LocalValuesPublicationEvidenceUnavailable"
+    Preparation(Service(original)) => {
+      business.publication_failure = Some(original)
+      "LocalPublicationAuthorityUnavailable"
+    }
+    Preparation(Prepare(original)) => {
+      business.publication_failure = Some(original)
+      local_publication_failure_tags(original, native_timing_amount)
+      if original is Publication(captured) {
+        local_captured_publication_command_diagnostic(captured)
+      }
+      local_values_publication_failure_message(original)
+    }
+    ConfirmedIndexOnly => "LocalPublicationNeedsReconciliation"
+    CancelUnconfirmed => "LocalPublicationCleanupPending"
+    Commit(original) => {
+      local_publication_commit_failure_tags(original, native_timing_amount)
+      "LocalPublicationNeedsReconciliation"
+    }
+    CancelledTerminal(_) => "LocalCancellationNeedsReconciliation"
+    TerminalObservation(Journal(@local_host.AuthorizationDenied)) if business.publication_publisher
+      is Some(publisher) &&
+      publisher.current() &&
+      selection.current(selection.host, settings, selection.environment) =>
+      "LocalRunStateUnavailable"
+    SourceGeometry => "LocalSourcePublicationLimit"
+    SourceWork(original) if selection.resident_source is Some(_) &&
+      original.resident_failure_suffix() is Some(suffix) =>
+      "LocalSourceWorkUnavailable" + suffix
+    SourceWork(original) => local_file_open_failure_message(original)
+    SourceSave(ResultContexts(Retention(_))) =>
+      "LocalSourceResultRetentionUnavailable"
+    SourceSave(ResultContexts(_)) => "LocalSourcePublicationEvidenceUnavailable"
+    SourceSave(PublicationService(_)) => "LocalPublicationAuthorityUnavailable"
+    SourceSave(Prepare(original)) => {
+      business.file_publication_failure = Some(original)
+      if original is CapturedPublication(primary) {
+        local_captured_publication_command_diagnostic(primary)
+      }
+      local_file_result_publication_failure_message(original)
+    }
+    TerminalMissing | TerminalObservation(_) | TerminalRetention(_) =>
+      "LocalRunStateNeedsReconciliation"
+  }
+  ClientStop(message)
+}
+
+///|
 async fn local_run_prepared_computation(
   selection : LocalCommandBusinessPreparation,
   settings : LocalHostSettings,
@@ -230,74 +297,10 @@ async fn local_run_prepared_computation(
             }
             ClientStop("LocalPublisherAuthorityUnavailable")
           }
-          Publication(issue) => {
-            let message = match issue {
-              Generation(_) => "LocalGenerationUnavailable"
-              BusinessEntry(_) => "LocalBusinessScopeUnavailable"
-              BusinessReturn(_) => "LocalBusinessScopeReturnPending"
-              Preparation(Limits) => "LocalValuesPublicationLimit"
-              ValuesWork(None) => "LocalValuesExecutionProfileNotSupported"
-              ValuesWork(Some(original)) => {
-                local_values_command_diagnostic(original)
-                local_values_failure_tags(original, native_timing_amount)
-                local_values_capacity_message(
-                  "LocalOriginalValuesWorkUnavailable", original,
-                )
-              }
-              Preparation(Invocation(_)) =>
-                "LocalValuesPublicationEvidenceUnavailable"
-              Preparation(Service(original)) => {
-                business.publication_failure = Some(original)
-                "LocalPublicationAuthorityUnavailable"
-              }
-              Preparation(Prepare(original)) => {
-                business.publication_failure = Some(original)
-                local_publication_failure_tags(original, native_timing_amount)
-                if original is Publication(captured) {
-                  local_captured_publication_command_diagnostic(captured)
-                }
-                local_values_publication_failure_message(original)
-              }
-              ConfirmedIndexOnly => "LocalPublicationNeedsReconciliation"
-              CancelUnconfirmed => "LocalPublicationCleanupPending"
-              Commit(original) => {
-                local_publication_commit_failure_tags(
-                  original, native_timing_amount,
-                )
-                "LocalPublicationNeedsReconciliation"
-              }
-              CancelledTerminal(_) => "LocalCancellationNeedsReconciliation"
-              TerminalObservation(Journal(@local_host.AuthorizationDenied)) if business.publication_publisher
-                is Some(publisher) &&
-                publisher.current() &&
-                selection.current(
-                  selection.host,
-                  settings,
-                  selection.environment,
-                ) => "LocalRunStateUnavailable"
-              SourceGeometry => "LocalSourcePublicationLimit"
-              SourceWork(original) if selection.resident_source is Some(_) &&
-                original.resident_failure_suffix() is Some(suffix) =>
-                "LocalSourceWorkUnavailable" + suffix
-              SourceWork(original) => local_file_open_failure_message(original)
-              SourceSave(ResultContexts(Retention(_))) =>
-                "LocalSourceResultRetentionUnavailable"
-              SourceSave(ResultContexts(_)) =>
-                "LocalSourcePublicationEvidenceUnavailable"
-              SourceSave(PublicationService(_)) =>
-                "LocalPublicationAuthorityUnavailable"
-              SourceSave(Prepare(original)) => {
-                business.file_publication_failure = Some(original)
-                if original is CapturedPublication(primary) {
-                  local_captured_publication_command_diagnostic(primary)
-                }
-                local_file_result_publication_failure_message(original)
-              }
-              TerminalMissing | TerminalObservation(_) | TerminalRetention(_) =>
-                "LocalRunStateNeedsReconciliation"
-            }
-            ClientStop(message)
-          }
+          Publication(issue) =>
+            local_original_publication_issue(
+              selection, settings, business, issue,
+            )
         }
       },
     },
@@ -480,10 +483,8 @@ fn LocalCommandBusinessPreparation::special_run_execution(
         self.prepare_configured_model_works(owner, request, run, store)
         let values_publication = if profile.source_free {
           values.map(values => {
-            (
-              values.result_policy_cid,
-              local_values_publication_payload_limit(run),
-            )
+            local_values_publication_payload_limit(run) |> ignore
+            values.result_policy_cid
           })
         } else {
           None
@@ -491,12 +492,11 @@ fn LocalCommandBusinessPreparation::special_run_execution(
         Ok(execution => {
           let { accepted, operation, publisher, .. } = execution
           try {
-            if values_publication is Some((result_policy_cid, limit)) {
+            if values_publication is Some(result_policy_cid) {
               Ok(
                 local_execute_original_publish_model_values(
                   self, settings, run, compiled, definition, prepared, request, reference,
                   attempt, owner, operation, publisher, model, accepted, result_policy_cid,
-                  limit,
                 ),
               )
             } else {
@@ -538,26 +538,11 @@ async fn local_execute_original_publish_model_values(
   model : LocalCommandModelRun,
   accepted : @local_host.NativeClientSubmittedIntentRecord,
   result_policy_cid : String,
-  payload_limit : Int32,
 ) -> String raise ClientStop {
   let authoring = selection.publication_authoring(prepared)
-  let now = local_utc_now()
-  let intent : @local_publication.NativeRunPublicationIntent = {
-    namespace_id: run.namespace_id,
-    authority_scope_cid: @run_host.client_request_authority_scope_cid(request),
-    publication_policy_cid: publisher.publication_policy_cid(),
-    publication_target_cid: run.store_authority_cid,
-    requested_at: now,
-  }
-  let occurrence : @local_publication.NativeRunPublicationOccurrence = {
-    attempt_id: attempt,
-    fence_cid: publisher
-    .sample_original_generation_cid()
-    .unwrap_or_else(() => stop("LocalGenerationUnavailable")),
-    external_idempotency_key: None,
-    started_at: now,
-    committed_at: now,
-  }
+  let (intent, occurrence) = publisher
+    .original_values_publication_intent(attempt, local_utc_now())
+    .unwrap_or_else(() => stop("LocalGenerationUnavailable"))
   let model_wait_driver = selection.original.configured_model_wait_driver(
     selection, business, operation, accepted,
   )
@@ -590,93 +575,40 @@ async fn local_execute_original_publish_model_values(
   guard business.model_work.get(0) is Some(leader) else {
     stop("LocalOriginalModelUnavailable")
   }
-  selection.original.require_model_step(
-    leader.prepare_model_run_observation(
-      business.model_work,
-      model.owner.graphs(),
-    ),
-  )
-  while !selection.original.require_model_step(leader.advance_observation()) {
-
-  }
-  let inputs = match work.bind_model_publication(leader) {
-    Ok(value) => value
-    Err(issue) => {
-      business.publication_failure = Some(issue)
-      stop("LocalValuesPublicationEvidenceUnavailable")
-    }
-  }
-  business.publication_results = Some(
-    selection.with_model_driver_read(business, () => {
-      publisher
-      .original_values_result_contexts(
-        compiled,
-        run.retention,
-        result_policy_cid,
-        inputs,
-        run.result_payload_bytes,
-      )
-      .unwrap_or_else(() => stop("LocalGenerationUnavailable"))
-    }),
-  )
-  let results = business.publication_results.unwrap_or_else(() => {
-    stop("LocalResultPublicationNotReady")
-  })
-
-  let (pending, terminal, evidence_entries) = match
-    work.prepare_original_values_publication(
-      publisher,
-      reference,
-      results,
-      authoring,
-      intent,
-      occurrence,
-      payload_limit,
-      model_leader=Some(leader),
-      retain_service=Some(service => {
-        business._retained_publication_service = Some(service)
-      }),
-    ) {
-    Ok(value) => value
-    Err(Limits) => stop("LocalValuesPublicationLimit")
-    Err(Invocation(_)) => stop("LocalValuesPublicationEvidenceUnavailable")
-    Err(Service(issue)) => {
-      business.publication_failure = Some(issue)
-      stop("LocalPublicationAuthorityUnavailable")
-    }
-    Err(issue) if issue.save_was_cancelled() =>
-      return local_finish_original_cancelled_save(
-        selection,
-        reference,
-        business,
-        operation,
-        publisher,
-        compiled,
-        model=Some(leader),
-      )
-    Err(Prepare(issue)) => {
-      business.publication_failure = Some(issue)
-      local_publication_failure_tags(issue, native_timing_amount)
-      if issue is Publication(original) {
-        local_captured_publication_command_diagnostic(original)
-      }
-      stop(local_values_publication_failure_message(issue))
-    }
-  }
-  business.publication_pending = Some(pending)
-  local_commit_original_publication(
-    selection,
-    settings,
-    reference,
-    business,
+  let commit_timed = Ref(false)
+  defer (if commit_timed.val { native_timing_end(4) })
+  let published = selection.capture.publish_completed_original_model_values(
     operation,
     publisher,
-    pending,
-    evidence_entries,
-    compiled,
-    terminal=Some(terminal),
-    model=Some(leader),
+    reference,
+    { compiled, definition, retention: run.retention, },
+    work,
+    leader,
+    business.model_work,
+    model.owner.graphs(),
+    result_policy_cid,
+    run.result_payload_bytes,
+    authoring,
+    intent,
+    occurrence,
+    stage => {
+      business.retain_original_values_publication_stage(stage, () => {
+        native_timing_begin(4)
+        commit_timed.val = true
+      })
+    },
+    issue => {
+      selection.original.retain_primary(CommandBusinessModel(issue))
+      ClientStop("LocalOriginalModelExecutionUnavailable")
+    },
+    issue => {
+      local_original_publication_issue(selection, settings, business, issue)
+    },
   )
+  match published {
+    Ok(saved) => saved.wire()
+    Err(issue) => raise issue
+  }
 }
 
 ///|
@@ -722,15 +654,10 @@ fn local_commit_original_publication(
       terminal_content=business.terminal_content_custody,
     ) {
     Ok(saved) => saved.wire()
-    Err(ConfirmedIndexOnly) => stop("LocalPublicationNeedsReconciliation")
-    Err(Commit(issue)) => {
-      local_publication_commit_failure_tags(issue, native_timing_amount)
-      stop("LocalPublicationNeedsReconciliation")
-    }
-    Err(TerminalObservation(Journal(@local_host.AuthorizationDenied))) if publisher.current() &&
-      selection.current(selection.host, settings, selection.environment) =>
-      stop("LocalRunStateUnavailable")
-    Err(issue) => local_stop_original_publication(issue)
+    Err(issue) =>
+      raise local_original_publication_issue(
+        selection, settings, business, issue,
+      )
   }
 }
 

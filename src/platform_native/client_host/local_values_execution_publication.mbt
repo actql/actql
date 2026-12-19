@@ -221,7 +221,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
 ///|
 /// Publish the scheduled Model's original Values result using the same
 /// prepared save and terminal acknowledgement as ordinary Local execution.
-fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
+pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
   self : Self,
   operation : NativeLocalStoreOperation,
   publisher : NativeLocalPublisherBinding,
@@ -243,10 +243,12 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
   guard result_payload_bytes > 0L && result_payload_bytes <= 2147483647L else {
     return Err(refuse(Preparation(Limits)))
   }
-  if operation.enter_business_from_original_read() is Err(issue) {
-    return Err(refuse(BusinessEntry(issue)))
+  if !operation.receiver.borrowed_read || operation.receiver.business_pending {
+    if operation.enter_business_from_original_read() is Err(issue) {
+      return Err(refuse(BusinessEntry(issue)))
+    }
+    retain(BusinessEntered(true))
   }
-  retain(BusinessEntered(true))
   let observed = model
     .finish_model_run_observation(models, graphs)
     .map_err(refuse_model)
