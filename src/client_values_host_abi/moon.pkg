@@ -61,8 +61,5 @@ import {
   "actql/actql/canonical_json" @identity,
   "actql/actql/execution_authorization" @authorization,
   "moonbitlang/core/debug",
-}
-
-import {
   "moonbitlang/core/async",
-} for "wbtest"
+}

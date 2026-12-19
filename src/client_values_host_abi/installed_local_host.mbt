@@ -46,6 +46,8 @@ struct InstalledLocalRuntime {
   mut adoption : @installed_host.NativeLocalAdoptionCapture?
   mut journal : @installed_host.NativeLocalJournalCapture?
   mut configured_https_scope : String?
+  https_body_turn : @async.Mutex
+  mut https_body : ConfiguredHttpsRequestBody?
   mut submission : InstalledLocalSubmission?
   mut saved_read : InstalledLocalSavedRead?
   mut static_check : InstalledLocalCheckWork?
@@ -132,6 +134,8 @@ fn open_installed_local_runtime(
       adoption: None,
       journal: None,
       configured_https_scope: None,
+      https_body_turn: @async.Mutex(),
+      https_body: None,
       submission: None,
       saved_read: None,
       static_check: None,
@@ -268,6 +272,12 @@ pub fn client_close_installed_local_runtime(
 async fn InstalledLocalRuntime::close_runtime(
   self : Self,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  if self.https_body is Some(body) {
+    match body.close() {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
+  }
   guard self.connections.begin_close() else {
     return Err(Adoption(OriginalResourceScopePending))
   }

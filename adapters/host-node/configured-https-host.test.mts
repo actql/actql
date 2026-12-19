@@ -38,7 +38,6 @@ test('configured HTTPS drains the request and awaits one close before retrying t
         return undefined;
       },
       authorizeConnection() {assert.fail('failed authentication cannot reach authorization');},
-      prepareRequest() {assert.fail('failed authentication cannot reach preparation');},
     },
     currentAccount() {assert.fail('failed authentication cannot observe an Account');},
     realization: 'configured-source', workspace: 'configured-workspace',

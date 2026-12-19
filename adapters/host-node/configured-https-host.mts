@@ -25,6 +25,11 @@ type ConfiguredHttpsAbi = Readonly<{
     configured: unknown, options: unknown, filesystem: unknown, crypto: unknown, journalOpen: unknown,
     now: number): Reply<unknown>;
   clientInstalledConfiguredHttpsScope(original: unknown): Reply<string>;
+  clientBeginConfiguredHttpsRequestBody(original: unknown, signal: AbortSignal): Promise<Reply<unknown>>;
+  clientReserveConfiguredHttpsRequestBody(body: unknown, bytes: number, chunks: number,
+    quantum: number, limit: number): Reply<void>;
+  clientPrepareConfiguredHttpsRequestBody(body: unknown, wire: string): Reply<void>;
+  clientCloseConfiguredHttpsRequestBody(body: unknown): Reply<void>;
   clientInitializeConfiguredHttpsSiteMaterial(original: unknown,
     construct: (value: ConfiguredHttpsSiteMaterial) => Promise<boolean>): Promise<Reply<boolean>>;
   clientInstalledConfiguredHttpsConnect(original: unknown, principal: string, account: Uint8Array,
@@ -32,7 +37,8 @@ type ConfiguredHttpsAbi = Readonly<{
   clientInstalledConfiguredHttpsSubmit(original: unknown, principal: string, realization: string,
     account: CurrentAccount, wire: string, now: number, read: Read, compute: Compute,
     yieldTurn: () => Promise<boolean>,
-    site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined): Promise<Reply<string>>;
+    site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined,
+    body: unknown): Promise<Reply<string>>;
   clientInstalledConfiguredHttpsLookupSubmission(original: unknown, principal: string, realization: string,
     account: CurrentAccount, wire: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsCancellation(original: unknown, principal: string, account: CurrentAccount,
@@ -66,10 +72,12 @@ type Startup = Readonly<{
   openConfiguredHttpsJournal: unknown;
 }> & (Readonly<{state: string; operatorHome: string; initialize?: undefined}> |
   Readonly<{initialize: Readonly<{parent: string; name: string}>}>);
-type Request = Readonly<{principalId: string; connection: unknown; signal?: AbortSignal; preparedProgram?: unknown}>;
+const configuredRequestBody = Symbol('configuredRequestBody');
+type Request = Readonly<{principalId: string; connection: unknown; signal?: AbortSignal; preparedProgram?: unknown;
+  [configuredRequestBody]?: unknown}>;
 type HttpObservation = Pick<HttpInputs, 'observe' | 'captureResultObservation'>;
 type Ingress = Pick<HttpInputs, 'authenticate' | 'authorizeConnection' | 'workspaceForPrincipal' |
-  'prepareRequest' | 'maxRequestBytes' | 'loopbackHttp'> & HttpObservation;
+  'maxRequestBytes' | 'loopbackHttp'> & HttpObservation;
 
 const uncancelledRequest = new AbortController().signal;
 
@@ -84,6 +92,34 @@ function reply<T>(result: Reply<T>, fallback: string): T {
 
 function requestWire({principalId: _principal, connection, signal: _signal, preparedProgram: _prepared, ...body}: Request) {
   return JSON.stringify({...body, connection});
+}
+
+function configuredRequestPreparation(abi: ConfiguredHttpsAbi, host: unknown) {
+  const prepare: HttpInputs['prepareRequest'] = () => {throw failure('InvalidClientHostPreparation');};
+  Object.defineProperty(prepare, 'beforeBody', {async value(operation: string, wireLimit: number, signal: AbortSignal) {
+    const body = reply(await abi.clientBeginConfiguredHttpsRequestBody(host, signal), 'ClientHostFailure');
+    function finish(terminal: 'returned' | 'failed') {
+      const closed = abi.clientCloseConfiguredHttpsRequestBody(body);
+      if (terminal === 'returned') reply(closed, 'ClientCleanupPending');
+    }
+    return {
+      beforeRead(bytes: number, chunks: number, quantum: number) {
+        reply(abi.clientReserveConfiguredHttpsRequestBody(body, bytes, chunks, quantum, wireLimit),
+          'InvalidClientRequest');
+      },
+      beforeJson(wire: string) {
+        reply(abi.clientPrepareConfiguredHttpsRequestBody(body, wire), 'InvalidClientRequest');
+      },
+      prepareRequest(request: Request) {
+        const submitting = operation === 'submit-intent' || operation === 'restart-intent';
+        if (!submitting) finish('returned');
+        return {body: submitting ? Object.freeze({...request, [configuredRequestBody]: body}) : request,
+          beforeReply() {}, bindRequest() {}, finish};
+      },
+      finish,
+    };
+  }});
+  return prepare;
 }
 
 // Installation, Account and Request admission remain with their existing owners.
@@ -135,17 +171,18 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
     if (siteFailure !== undefined) throw siteFailure.cause;
     const hasSite = reply(initialized, 'InstalledSourceInitializationUnavailable');
     const handler = createClientHttpHandler({...ingress,
+      prepareRequest: configuredRequestPreparation(abi, original),
       negotiate({principalId}) {
         return JSON.parse(reply(abi.clientInstalledConfiguredHttpsConnect(original, principalId,
           accountBytes(principalId, 'ClientConnectionDenied'), workspace, now()), 'ClientConnectionDenied'));
       },
-      async submitIntent(request) {
+      async submitIntent(request: Request) {
         const {principalId, signal} = request;
         const {read, compute} = duckdb(signal);
         return JSON.parse(reply(await abi.clientInstalledConfiguredHttpsSubmit(original, principalId, realization,
           observedAccount(principalId), requestWire(request), now(), read, compute,
-          () => sleep(0, true, {signal}).catch(() => false), hasSite ? site.request(signal) : undefined),
-          'ClientHostFailure'));
+          () => sleep(0, true, {signal}).catch(() => false), hasSite ? site.request(signal) : undefined,
+          request[configuredRequestBody]), 'ClientHostFailure'));
       },
       lookupSubmission(request) {
         const {principalId} = request;

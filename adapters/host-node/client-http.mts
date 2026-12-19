@@ -368,8 +368,13 @@ export function createClientHttpHandler({
         invalid('ClientAuthenticationDenied');
       }
       if (rawPort !== undefined) {
-        const original = Reflect.apply(rawPort.value, prepareRequest, [operation, maxRequestBytes]) as
-          Partial<Record<keyof BodyLifetime, unknown>> | undefined;
+        const bodyAttempt = observationAttempt(response);
+        let original: Partial<Record<keyof BodyLifetime, unknown>> | undefined;
+        try {
+          original = await Reflect.apply(rawPort.value, prepareRequest, [operation, maxRequestBytes, bodyAttempt.signal]);
+        } finally {
+          bodyAttempt.release();
+        }
         const methods = ['beforeRead', 'beforeJson', 'prepareRequest', 'finish']
           .map(name => original?.[name as keyof BodyLifetime]);
         if (methods.some(method => typeof method !== 'function')) invalid('InvalidClientHostPreparation');

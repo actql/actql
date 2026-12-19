@@ -1253,16 +1253,19 @@ pub fn client_installed_configured_https_submit(
   compute : @duckdb_node.NodeInstalledCooperativeCompute,
   yield_turn : () -> @js_async.Promise[Bool],
   site : NodeConfiguredHttpsSite,
+  request_body : ConfiguredHttpsRequestBody,
 ) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]] {
   @js_async.Promise::from_async(() => {
     guard original.configured_https_scope is Some(_) &&
-      original.connections.connect() is Some(lease) else {
+      original.https_body is Some(owner) &&
+      physical_equal(owner, request_body) else {
       return Err(Adoption(Closed))
     }
-    defer {
+    let lease = request_body.work.connection
+    defer (if request_body.transferred {
       lease.seal()
       lease.release()
-    }
+    })
     submit_installed_local(
       original,
       lease,
@@ -1273,6 +1276,7 @@ pub fn client_installed_configured_https_submit(
       now,
       { read, compute, site: site.physical_ports(), },
       () => await_installed_local_turn(yield_turn),
+      request_body=Some(request_body),
     )
   })
 }
@@ -1313,6 +1317,7 @@ async fn submit_installed_local(
   now : Double,
   physical : InstalledLocalSourcePorts,
   yield_turn : async () -> Bool noraise,
+  request_body~ : ConfiguredHttpsRequestBody? = None,
 ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
   guard lease.is_open() &&
     original.journal is Some(journal) &&
@@ -1350,13 +1355,22 @@ async fn submit_installed_local(
       guard policy.sdk_publication_store() is Some(installation) else {
         return Err(Configuration)
       }
-      let input : InstalledLocalSubmissionInput = { admitted_intent: None, }
-      guard original.read.prepare_local_request_scope(input)
-        is Some(request_scope) else {
-        return Err(Configuration)
+      let (input, submission) = match request_body {
+        Some(body) => {
+          guard body.take(original) is Ok(_) else { return Err(Configuration) }
+          (body.input, body.work)
+        }
+        None => {
+          let input : InstalledLocalSubmissionInput = { admitted_intent: None, }
+          guard original.read.prepare_local_request_scope(input)
+            is Some(request_scope) else {
+            return Err(Configuration)
+          }
+          let submission = new_installed_local_submission(lease, request_scope)
+          original.submission = Some(submission)
+          (input, submission)
+        }
       }
-      let submission = new_installed_local_submission(lease, request_scope)
-      original.submission = Some(submission)
       let submitted = require_installed_local_submission(
         submission.admit_submit_intent(
           journal,
@@ -1486,43 +1500,46 @@ fn InstalledLocalSubmission::admit_submit_intent(
       .suspend_original_read_for_preparation()
       .map_err(issue => Journal(issue)),
     )
-    let admitted = self
-      .begin_request_preparation(
-        input,
-        @client.client_local_resource_policy(),
-        limits,
-      )
-      .bind(parent => {
+    let parent = match self.parent {
+      Some(parent) => Ok(parent)
+      None =>
+        self.begin_request_preparation(
+          input,
+          @client.client_local_resource_policy(),
+          limits,
+        )
+    }
+    let admitted = parent.bind(parent => {
+      self.scope
+      .enter()
+      .map_err(issue => RequestScope(issue))
+      .bind(_ => {
+        self.entered = true
+        let decoded = @client.reserve_request_native_intake_wire(
+            parent,
+            input,
+            extent.to_int(),
+          )
+          .map_err(issue => Request(issue))
+          .bind(_ => installed_local_request_input(wire, extent.to_int()))
+          .bind(pair => {
+            let (intent, reference) = pair
+            @client.finish_request_native_intake_wire(parent, input, intent)
+            .map_err(issue => Request(issue))
+            .map(_ => {
+              input.admitted_intent = Some(intent)
+              reference
+            })
+          })
         self.scope
-        .enter()
+        .leave()
         .map_err(issue => RequestScope(issue))
         .bind(_ => {
-          self.entered = true
-          let decoded = @client.reserve_request_native_intake_wire(
-              parent,
-              input,
-              extent.to_int(),
-            )
-            .map_err(issue => Request(issue))
-            .bind(_ => installed_local_request_input(wire, extent.to_int()))
-            .bind(pair => {
-              let (intent, reference) = pair
-              @client.finish_request_native_intake_wire(parent, input, intent)
-              .map_err(issue => Request(issue))
-              .map(_ => {
-                input.admitted_intent = Some(intent)
-                reference
-              })
-            })
-          self.scope
-          .leave()
-          .map_err(issue => RequestScope(issue))
-          .bind(_ => {
-            self.entered = false
-            decoded
-          })
+          self.entered = false
+          decoded
         })
       })
+    })
     let returned = journal
       .resume_original_read_after_preparation()
       .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
