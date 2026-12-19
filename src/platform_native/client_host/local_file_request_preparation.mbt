@@ -6,6 +6,7 @@ pub(all) enum NativeLocalManagedFileSources {
 
 ///|
 pub(all) struct NativeLocalSiteProfile {
+  connection : String
   declaration : @rows.RowDeclaration
   provider : @execution.ExecutionCapacity?
   input_limits : @rows.RowInputLimits
@@ -184,7 +185,7 @@ fn collect_native_query_capture_inputs(
       }
       (
         profile.declaration,
-        SiteRow(source_ref, site.read),
+        SiteRow(source_ref, profile.connection, site.read),
         profile.provider,
         profile.transfer_bytes,
         profile.execution_bytes,
@@ -382,7 +383,7 @@ fn native_local_whole_file_inputs(
       }
       (
         profile.declaration,
-        SiteInput(facts.source_ref, site.read, provider),
+        SiteInput(facts.source_ref, profile.connection, site.read, provider),
         profile.input_limits,
         provider,
         profile.transfer_bytes,

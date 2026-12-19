@@ -758,6 +758,10 @@ fn native_local_work_source_allowed(
       })
     ManagedRelationFiles(_, sources) => {
       for source in sources {
+        let read_connection = match source.physical {
+          SiteRow(_, original, _) => original
+          FileRow(_, _, _) => source.declaration.connector_id
+        }
         let requirement = @rows.row_acquisition_requirement(source.acquisition)
         guard @rows.check_row_acquisition_original(
             source.acquisition,
@@ -767,7 +771,7 @@ fn native_local_work_source_allowed(
           is Ok(_) &&
           allows({
             principal,
-            connection: source.declaration.connector_id,
+            connection: read_connection,
             resource: @rows.row_query_acquisition_target_resource(
               source.acquisition,
             ),
@@ -780,6 +784,10 @@ fn native_local_work_source_allowed(
     }
     ManagedWholeRelationFiles(_, sources) => {
       for source in sources {
+        let read_connection = match source.physical {
+          SiteInput(_, original, _, _) => original
+          FileInput(_, _, _, _) => source.declaration.connector_id
+        }
         let original = @local.installed_whole_source_original(source.capacity)
         let acquisition = @local.installed_whole_source_acquisition(
           source.capacity,
@@ -792,7 +800,7 @@ fn native_local_work_source_allowed(
           is Ok(_) &&
           allows({
             principal,
-            connection: source.declaration.connector_id,
+            connection: read_connection,
             resource: @rows.row_input_acquisition_target_resource(acquisition),
             operation: "read",
           }) else {

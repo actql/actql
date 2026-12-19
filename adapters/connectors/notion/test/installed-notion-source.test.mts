@@ -127,6 +127,7 @@ test('configured HTTPS initializes and returns its adopted Notion Site from the 
         const operation=site.request(undefined);
         const declared=operation.describe(original.sourceReadAccesses[0].sourceRef);
         assert.ok(declared?.declaration && declared.provider && declared.input_limits);
+        assert.equal(declared.connection,original.sourceReadAccesses[0].connection);
         assert.equal(operation.describe('connector://foreign/site/users'),undefined);
       }
       assert.equal(f.state.requests.length,0);

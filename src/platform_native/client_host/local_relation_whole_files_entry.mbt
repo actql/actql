@@ -15,7 +15,7 @@ pub(all) enum NativeRelationWholePhysical {
     @row_file.NativeRelationFileLimits,
     @row_file.NativeRelationFileListingProvider?,
   )
-  SiteInput(String, NativeLocalSiteRead, @execution.ExecutionCapacity)
+  SiteInput(String, String, NativeLocalSiteRead, @execution.ExecutionCapacity)
 }
 
 ///|
@@ -25,7 +25,7 @@ fn NativeRelationFileWholeSource::provider_capacity(
   match self.physical {
     FileInput(_, _, _, Some(listing)) => listing.capacity()
     FileInput(provider, _, _, None) => provider.capacity()
-    SiteInput(_, _, provider) => provider
+    SiteInput(_, _, _, provider) => provider
   }
 }
 
@@ -43,7 +43,7 @@ fn NativeRelationFileWholeSource::matches_provider(
         @rows.row_input_acquisition_target_resource(acquisition),
         provider,
       )
-    FileInput(_, _, _, None) | SiteInput(_, _, _) => !listing
+    FileInput(_, _, _, None) | SiteInput(_, _, _, _) => !listing
   }
 }
 
@@ -133,7 +133,7 @@ fn snapshot_managed_whole_relation_file_sources(
           limits,
           listing,
         )
-      SiteInput(_, _, _) => input.physical
+      SiteInput(_, _, _, _) => input.physical
     },
   })
 }

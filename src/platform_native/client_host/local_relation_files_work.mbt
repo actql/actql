@@ -97,13 +97,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let restored = []
   let mut site_reads : Array[() -> Bool]? = None
   let pending : Ref[@row_file.NativeRelationFileFailure?] = Ref(None)
-  let close_sources = () => {
-    if pending.val is Some(failure) {
-      if !(failure.retry_cleanup() is Ok(true)) {
-        return false
-      }
-      pending.val = None
-    }
+  let close_site_reads = () => {
     if site_reads is Some(held) {
       while held.last() is Some(close) {
         if !close() {
@@ -113,11 +107,23 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       }
       site_reads = None
     }
+    true
+  }
+  let close_sources = () => {
+    if pending.val is Some(failure) {
+      if !(failure.retry_cleanup() is Ok(true)) {
+        return false
+      }
+      pending.val = None
+    }
+    close_site_reads() &&
     close_managed_relation_file_sources(sources, reads) &&
     close_recovered_whole_file_captures(restored)
   }
   let cleanup = () => {
-    retire_managed_relation_file_ports(access, prepared) && close_sources()
+    close_site_reads() &&
+    retire_managed_relation_file_ports(access, prepared) &&
+    close_sources()
   }
   let refuse = issue => {
     Err(
@@ -393,7 +399,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
               prepared_provider=Some(provider),
               root_primitives?,
             )
-          SiteInput(_, _, _) => return Err(Configuration)
+          SiteInput(_, _, _, _) => return Err(Configuration)
         }
       }
       _ => return Err(Configuration)
@@ -676,6 +682,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let retire = retire_producer
   let cleanup_ready = Some(() => {
     access.base.cleanup_entered() &&
+    close_site_reads() &&
     retire.map(close => close()).unwrap_or(true)
   })
   let mut acquisition_failure : (NativeClientSourceWorkIssue, Bool)? = None
@@ -687,12 +694,12 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     let site = match access.source {
       ManagedRelationFiles(_, inputs) =>
         match inputs[slot.occurrence].physical {
-          SiteRow(source, read) => Some((source, read))
+          SiteRow(source, _, read) => Some((source, read))
           FileRow(_, _, _) => None
         }
       ManagedWholeRelationFiles(_, inputs) =>
         match inputs[slot.occurrence].physical {
-          SiteInput(source, read, _) => Some((source, read))
+          SiteInput(source, _, read, _) => Some((source, read))
           FileInput(_, _, _, _) => None
         }
       _ => None

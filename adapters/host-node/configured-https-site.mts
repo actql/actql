@@ -23,21 +23,6 @@ type Source = Awaited<ReturnType<typeof loadInstalledSource>> & Partial<SiteAdap
 type Occurrence = Readonly<{stage: number; input: number; task: number; computeTask: number}>;
 type Recovery = {close(): unknown; cleanup(): unknown; cleanupPending(): boolean};
 
-function closeAfterFailure(recovery: Recovery) {
-  let pending = false;
-  let returned = false;
-  return () => {
-    if (returned) return true;
-    if (pending) return false;
-    pending = true;
-    Promise.resolve().then(async () => {
-      await recovery.close();
-      returned = await recovery.cleanup() !== false && recovery.cleanupPending() === false;
-    }).catch(() => {}).finally(() => {pending = false;});
-    return false;
-  };
-}
-
 export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?: ConfiguredHttpsSitePorts) {
   let services: ReturnType<typeof createInstalledHostServices> | undefined;
   let source: Source | undefined;
@@ -67,9 +52,11 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       return {
         describe(ref: string) {
           if (!source?.admitsSource(ref)) return undefined;
+          const connection = source.sourceAccess?.connection;
+          if (connection === undefined) return undefined;
           const profile = source.managedEffectPlanSelection?.(undefined, ref);
           if (profile === undefined) return undefined;
-          return {declaration: profile.declaration, provider: profile.provider, input_limits: profile.inputLimits,
+          return {connection, declaration: profile.declaration, provider: profile.provider, input_limits: profile.inputLimits,
             transfer_bytes: profile.transferBytes, execution_bytes: profile.executionBytes};
         },
         async read(ref: string, preparedProgram: unknown, requestIdentity: unknown,
@@ -86,8 +73,14 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
             if (outcome === 'not_started' || outcome === 'stopped') {
               return {capture: undefined, close: () => true, stopped: true};
             }
-            return {capture: undefined, close: recovery === undefined ? () => false
-              : closeAfterFailure(recovery as Recovery), stopped: false};
+            if (recovery === undefined) {
+              return {capture: undefined, close: () => false, stopped: false};
+            }
+            const held = recovery as Recovery;
+            return {recover: async () => {
+              await held.close();
+              return await held.cleanup() !== false && held.cleanupPending() === false;
+            }};
           }
         },
       };

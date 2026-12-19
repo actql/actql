@@ -28,8 +28,9 @@ extern "js" fn NodeConfiguredHttpsSiteProfile::supplied(self : Self) -> Bool =
 ///|
 extern "js" fn NodeConfiguredHttpsSiteProfile::profile_fields(
   self : Self,
-  convert : (@rows.RowDeclaration, @rows.RowInputLimits, Int64, Int64) -> @installed_host.NativeLocalSiteProfile,
+  convert : (String, @rows.RowDeclaration, @rows.RowInputLimits, Int64, Int64) -> @installed_host.NativeLocalSiteProfile,
   convert_provider : (
+    String,
     @rows.RowDeclaration,
     @execution.ExecutionCapacity,
     @rows.RowInputLimits,
@@ -38,8 +39,8 @@ extern "js" fn NodeConfiguredHttpsSiteProfile::profile_fields(
   ) -> @installed_host.NativeLocalSiteProfile,
 ) -> @installed_host.NativeLocalSiteProfile =
   #| (profile, convert, convert_provider) => profile.provider === undefined
-  #|   ? convert(profile.declaration, profile.input_limits, profile.transfer_bytes, profile.execution_bytes)
-  #|   : convert_provider(profile.declaration, profile.provider, profile.input_limits, profile.transfer_bytes, profile.execution_bytes)
+  #|   ? convert(profile.connection, profile.declaration, profile.input_limits, profile.transfer_bytes, profile.execution_bytes)
+  #|   : convert_provider(profile.connection, profile.declaration, profile.provider, profile.input_limits, profile.transfer_bytes, profile.execution_bytes)
 
 ///|
 extern "js" fn NodeConfiguredHttpsSite::read_original(
@@ -61,10 +62,47 @@ extern "js" fn NodeConfiguredHttpsSiteOutcome::read_fields(
   self : Self,
   captured : (@rows.RowSourceCapture, () -> Bool) -> @installed_host.NativeLocalSiteReadOutcome,
   refused : (() -> Bool, Bool) -> @installed_host.NativeLocalSiteReadOutcome,
+  recovering : (() -> @js_async.Promise[Bool]) -> @installed_host.NativeLocalSiteReadOutcome,
 ) -> @installed_host.NativeLocalSiteReadOutcome =
-  #| (outcome, captured, refused) => outcome.capture === undefined
-  #|   ? refused(outcome.close, outcome.stopped)
-  #|   : captured(outcome.capture, outcome.close)
+  #| (outcome, captured, refused, recovering) => {
+  #|   if (outcome.capture !== undefined) return captured(outcome.capture, outcome.close);
+  #|   if (outcome.recover !== undefined) return recovering(outcome.recover);
+  #|   return refused(outcome.close, outcome.stopped);
+  #| }
+
+///|
+extern "js" fn observe_site_physical_close(
+  close : () -> @js_async.Promise[Bool],
+  observe : (Bool) -> Unit,
+) -> Unit =
+  #| (close, observe) => { Promise.resolve().then(close).then(observe, () => observe(false)); }
+
+///|
+priv enum SitePhysicalClose {
+  ReadyToClose
+  Closing
+  Returned
+}
+
+///|
+fn retry_site_physical_close(
+  close : () -> @js_async.Promise[Bool],
+) -> () -> Bool {
+  let state = Ref(ReadyToClose)
+  () => {
+    match state.val {
+      Returned => true
+      Closing => false
+      ReadyToClose => {
+        state.val = Closing
+        observe_site_physical_close(close, confirmed => {
+          state.val = if confirmed { Returned } else { ReadyToClose }
+        })
+        false
+      }
+    }
+  }
+}
 
 ///|
 fn NodeConfiguredHttpsSite::physical_ports(
@@ -77,14 +115,29 @@ fn NodeConfiguredHttpsSite::physical_ports(
       guard original.supplied() else { return None }
       Some(
         original.profile_fields(
-          (declaration, input_limits, transfer_bytes, execution_bytes) => {
+          (
+            connection,
+            declaration,
+            input_limits,
+            transfer_bytes,
+            execution_bytes,
+          ) => {
+            connection,
             declaration,
             provider: None,
             input_limits,
             transfer_bytes,
             execution_bytes,
           },
-          (declaration, provider, input_limits, transfer_bytes, execution_bytes) => {
+          (
+            connection,
+            declaration,
+            provider,
+            input_limits,
+            transfer_bytes,
+            execution_bytes,
+          ) => {
+            connection,
             declaration,
             provider: Some(provider),
             input_limits,
@@ -122,6 +175,11 @@ fn NodeConfiguredHttpsSite::physical_ports(
       original.read_fields(
         (capture, close) => { capture: Some(capture), close, stopped: false, },
         (close, stopped) => { capture: None, close, stopped, },
+        recover => {
+          capture: None,
+          close: retry_site_physical_close(recover),
+          stopped: false,
+        },
       )
     },
   })

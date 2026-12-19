@@ -2743,6 +2743,7 @@ pub(all) enum NativeLocalSigningOriginalIssue {
 }
 
 pub(all) struct NativeLocalSiteProfile {
+  connection : String
   declaration : @client_row_source_host.RowDeclaration
   provider : @execution_relation.ExecutionCapacity?
   input_limits : @client_row_source_host.RowInputLimits
@@ -3197,12 +3198,12 @@ pub(all) struct NativeRelationFileWholeSource {
 
 pub(all) enum NativeRelationQueryPhysical {
   FileRow(@row_source.NativeRelationFilePreparedProvider, @row_source.NativeRelationFileSelection, @row_source.NativeRelationFileLimits)
-  SiteRow(String, async (String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledPendingSourceSlot, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, () -> Bool) -> NativeLocalSiteReadOutcome noraise)
+  SiteRow(String, String, async (String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledPendingSourceSlot, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, () -> Bool) -> NativeLocalSiteReadOutcome noraise)
 }
 
 pub(all) enum NativeRelationWholePhysical {
   FileInput(@row_source.NativeRelationFilePreparedProvider, @row_source.NativeRelationFileSelection, @row_source.NativeRelationFileLimits, @row_source.NativeRelationFileListingProvider?)
-  SiteInput(String, async (String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledPendingSourceSlot, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, () -> Bool) -> NativeLocalSiteReadOutcome noraise, @execution_relation.ExecutionCapacity)
+  SiteInput(String, String, async (String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledPendingSourceSlot, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, () -> Bool) -> NativeLocalSiteReadOutcome noraise, @execution_relation.ExecutionCapacity)
 }
 
 pub struct NativeResumedModelPublication {

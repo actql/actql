@@ -14,7 +14,7 @@ pub(all) enum NativeRelationQueryPhysical {
     @row_file.NativeRelationFileSelection,
     @row_file.NativeRelationFileLimits,
   )
-  SiteRow(String, NativeLocalSiteRead)
+  SiteRow(String, String, NativeLocalSiteRead)
 }
 
 ///|
@@ -87,7 +87,7 @@ fn snapshot_managed_relation_file_sources(
           },
           limits,
         )
-      SiteRow(_, _) => input.physical
+      SiteRow(_, _, _) => input.physical
     },
   })
 }
