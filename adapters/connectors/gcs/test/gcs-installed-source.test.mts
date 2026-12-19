@@ -11,6 +11,7 @@ import test, {type TestContext} from 'node:test';
 import {inspect} from 'node:util';
 import * as moon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
+import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {ledgerUsageSnapshot, ledgerUsageSnapshotHasPendingResources} from '../../../host-common/ledger-usage.mjs';
 import type {InventoryMember, LoadOptions} from '../../../host-node/installed-source-inventory.mjs';
 import {connect as connectRemote} from '../../../../packages/sdk/index.mjs';
@@ -22,12 +23,16 @@ import {selectInstalledHostEnvironment} from '../../../host-node/installed-host-
 
 // Observe the exact Ledger lent to RowRun. The loader forwards the original
 // constructor and all its arguments and never supplies a replacement Ledger.
-const rowRunModule = new URL('../../../host-node/installed-row-run.mjs', import.meta.url).href;
+const rowRunModules = [
+  new URL('../../../host-node/installed-row-run.mjs', import.meta.url).href,
+  new URL('./adapters/host-node/installed-row-run.mjs', import.meta.resolve('@actql/local-node/http-host')).href,
+];
 const ledgerObserverKey = 'actql.test.gcs-installed-listing-ledger';
 type Usage = ReturnType<typeof ledgerUsageSnapshot>;
 let observeListingUsage: ((usage: () => Usage) => void) | undefined;
 Object.assign(globalThis, {[Symbol.for(ledgerObserverKey)]: (usage: () => Usage) => observeListingUsage?.(usage)});
-const observedRowRunModule = 'data:text/javascript,' + encodeURIComponent(`
+const observedRowRunModules = new Map(rowRunModules.map(rowRunModule => [rowRunModule,
+  'data:text/javascript,' + encodeURIComponent(`
   import {startInstalledRowRun as start} from ${JSON.stringify(rowRunModule)};
   export * from ${JSON.stringify(rowRunModule)};
   export function startInstalledRowRun(options) {
@@ -39,17 +44,19 @@ const observedRowRunModule = 'data:text/javascript,' + encodeURIComponent(`
     return owner;
   }
   import {ledgerUsageSnapshot as readUsage} from ${JSON.stringify(new URL('../../../host-common/ledger-usage.mjs', import.meta.url).href)};
-`);
+`)]));
 const hook = registerHooks({resolve(specifier, context, next) {
   const resolved = next(specifier, context);
-  return resolved.url === rowRunModule && context.parentURL !== observedRowRunModule
-    ? {...resolved, url: observedRowRunModule, shortCircuit: true} : resolved;
+  const observer = observedRowRunModules.get(resolved.url);
+  return observer !== undefined && context.parentURL !== observer
+    ? {...resolved, url: observer, shortCircuit: true} : resolved;
 }});
 const {loadInstalledSource, installedSourceIdentity} = await import('../../../host-node/installed-source.mjs');
 const {createInstalledLoaderParent, installedFailureCode} =
   await import('../../../host-node/fixtures/installed-loader-parent.fixture.mjs');
-const {connectEmbeddedLocal, openInstalledRemoteHttpHost} = await import('../../../host-node/embedded-local.mjs');
-hook.deregister();
+const {connectEmbeddedLocal} = await import('../../../host-node/embedded-local.mjs');
+const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
+test.after(() => hook.deregister());
 
 type LoaderParent = ReturnType<typeof createInstalledLoaderParent>;
 type LoaderRuntime = LoadOptions['moon'] & Parameters<typeof createInstalledLoaderParent>[0]['moon'];
@@ -137,25 +144,23 @@ async function fixture(t: TestContext, {token, largeListing = false}: {token?: s
   const options = {root: scratch.path, principalId: userInfo().username, moon: runtime, runtimeUrl,
     baseEnvironmentWire, resolveSecret};
   let loaderParent: LoaderParent | undefined;
-  const load = async () => {
+  const load = async (baseEnvironmentWire = options.baseEnvironmentWire) => {
     if (loaderParent === undefined) {
       loaderParent = createInstalledLoaderParent({root: options.root, principalId: options.principalId, moon: runtime});
       loaderParent.open();
     }
-    const source = await loaderParent.load(loadInstalledSource, profilePath, options);
+    const source = await loaderParent.load(loadInstalledSource, profilePath, {...options, baseEnvironmentWire});
     assert.ok(source);
     return source as InstalledSource;
   };
-  const loaded: InventoryMember[] = [];
   const closers: (() => Promise<void>)[] = [];
   t.after(async () => {
     for (const close of closers) await close();
-    for (const source of loaded) await source.close();
     await loaderParent?.close();
     scratch.passed();
   });
   return {scratch, site, siteProfilePath, profile, profilePath, declared, queryAliases,
-    load, loaded, closers, authorization, secretCalls: () => secretCalls, resolveSecret, options};
+    load, closers, authorization, secretCalls: () => secretCalls, resolveSecret, options};
 }
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -171,9 +176,9 @@ function acceptancePrograms(value: Fixture) {
   value.profile.connectorId);
 }
 
-async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture) {
-  const installation = {directory: join(value.scratch.path, 'host'), sourceProfilePath: value.profilePath,
-    resolveSourceSecret: value.resolveSecret, authorization: value.authorization, hostLookupExecutionPolicy};
+async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture,
+  {lookup = true, environment}: {lookup?: boolean; environment?: string} = {}) {
+  const directory = join(value.scratch.path, 'host');
   let client: Client | undefined;
   let host: Host | undefined;
   let server: Server | undefined;
@@ -189,14 +194,30 @@ async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture
     if (previousCertificates !== undefined) setDefaultCACertificates(previousCertificates);
   });
   if (entrance === 'Local') {
+    const installation = {directory, sourceProfilePath: value.profilePath,
+      resolveSourceSecret: value.resolveSecret, authorization: value.authorization,
+      ...(lookup ? {hostLookupExecutionPolicy} : {})};
     client = await connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable', installation})
       .catch(error => installationFailure(t, error));
   } else {
+    if (environment === undefined) {
+      const base = lookup ? selectInstalledHostEnvironment(moon,
+        value.options.baseEnvironmentWire.trimEnd(), undefined, hostLookupExecutionPolicy) : undefined;
+      const declared = await value.load(base);
+      environment = declared.environmentWire;
+      await declared.close();
+    }
+    const realization = 'row-source-acquired';
+    const account = await adoptHttpsSiteForTest({directory, profile: {...value.profile, queryAliases: value.queryAliases},
+      site: value.site, environment, realization, sourceConnection: `gcs:${value.profile.project}/${value.profile.bucket}`,
+      resources: ['contents', 'files'], results: ['files'], cancellation: true});
     const {key, cert, ca} = await fixtureCertificates(value.scratch.path);
     previousCertificates = getCACertificates('default');
     setDefaultCACertificates([...previousCertificates, ca.toString('utf8')]);
-    host = await openInstalledRemoteHttpHost({...installation,
-      authenticate: header => header === 'Bearer gcs-fixture' ? userInfo().username : undefined})
+    host = await openInstalledRemoteHttpHost({directory, resolveSourceSecret: value.resolveSecret,
+      authenticate: header => header === 'Bearer gcs-fixture' ? 'operator' : undefined,
+      authorization: {principal: 'operator', connection: 'cli', realization,
+        currentAccount: principal => principal === 'operator' ? account : undefined}})
       .catch(error => installationFailure(t, error));
     server = createServer({key, cert}, host.handler);
     const original = server;
@@ -261,12 +282,13 @@ test(`public ${entrance} GCS acceptance keyed Programs check against the install
   // and both public entrances.
   const baseEnvironmentWire = selectInstalledHostEnvironment(moon,
     value.options.baseEnvironmentWire.trimEnd(), undefined, hostLookupExecutionPolicy);
-  const installed = await loadInstalledSource(value.profilePath, {...value.options, baseEnvironmentWire});
-  value.loaded.push(installed);
-  const environment = moon.clientProgramCheckEnvironment(installed.environmentWire,
-    JSON.parse(installed.environmentWire).evidence_bundle_cid,
+  const installed = await value.load(baseEnvironmentWire);
+  const wire = installed.environmentWire;
+  await installed.close();
+  const environment = moon.clientProgramCheckEnvironment(wire,
+    JSON.parse(wire).evidence_bundle_cid,
     false, false, true, false, false, false, false);
-  const client = await connectFixture(t, entrance, value);
+  const client = await connectFixture(t, entrance, value, {environment: wire});
   for (const program of Object.values(acceptancePrograms(value))) {
     const prepared = moon.clientProgramPrepareEffectFreeWithParameters(JSON.stringify(program),
       'json', environment, undefined);
@@ -284,7 +306,7 @@ test(`public ${entrance} GCS acceptance keyed Programs check against the install
     // Neither exact path literals nor an empty result can narrow its declared
     // capacity; the independent 3 * 2 * 8192 obligation remains unchanged.
     const insufficientWire = selectInstalledHostEnvironment(moon,
-      installed.environmentWire, undefined,
+      wire, undefined,
       {...hostLookupExecutionPolicy, max_total_decoded_response_bytes: 49151});
     const insufficientEnvironment = moon.clientProgramCheckEnvironment(insufficientWire,
       JSON.parse(insufficientWire).evidence_bundle_cid,
@@ -332,41 +354,7 @@ test(`public ${entrance} GCS selector metadata remains protected without namespa
 });
 test(`public ${entrance} LIST_FILES paths=[] uses the standard GCS installation with zero credential calls`, async t => {
   const value = await fixture(t);
-  const installation = {directory: join(value.scratch.path, 'host'), sourceProfilePath: value.profilePath,
-    resolveSourceSecret: value.resolveSecret, authorization: value.authorization};
-  let client: Client | undefined;
-  let host: Host | undefined;
-  let server: Server | undefined;
-  let previousCertificates: string[] | undefined;
-  value.closers.push(async () => {
-    await client?.close();
-    if (server?.listening) {
-      server.closeAllConnections();
-      const original = server;
-      await new Promise<void>(resolve => original.close(() => resolve()));
-    }
-    await host?.close();
-    if (previousCertificates !== undefined) setDefaultCACertificates(previousCertificates);
-  });
-  if (entrance === 'Local') {
-    client = await connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable', installation});
-  } else {
-    const {key, cert, ca} = await fixtureCertificates(value.scratch.path);
-    previousCertificates = getCACertificates('default');
-    setDefaultCACertificates([...previousCertificates, ca.toString('utf8')]);
-    host = await openInstalledRemoteHttpHost({...installation,
-      authenticate: header => header === 'Bearer gcs-fixture' ? userInfo().username : undefined});
-    server = createServer({key, cert}, host.handler);
-    const original = server;
-    await new Promise<void>((resolve, reject) => {
-      original.once('error', reject);
-      original.listen(0, '127.0.0.1', resolve);
-    });
-    const address = original.address();
-    assert.ok(address && typeof address !== 'string');
-    client = await connectRemote({mode: 'remote', endpoint: `https://127.0.0.1:${address.port}/`,
-      token: 'gcs-fixture', durability: 'durable'});
-  }
+  const client = await connectFixture(t, entrance, value, {lookup: false});
   for (const [format, source] of [
     ['sql', 'SELECT f.name FROM LIST_FILES(docs.files, paths => ARRAY<STRING>[]) AS f |> RESULT files'],
     ['aql-text', 'FROM LIST_FILES(docs.files, paths => ARRAY<STRING>[]) AS f |> SELECT f.name |> RESULT files'],
