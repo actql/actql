@@ -566,7 +566,7 @@ pub fn[E] NativeResumedModelPublication::publish(
     self.reference,
     self.run,
     work,
-    self.model,
+    self.models,
     self.graphs,
     self.result_policy_cid,
     self.result_payload_bytes,
@@ -576,6 +576,5 @@ pub fn[E] NativeResumedModelPublication::publish(
     retain,
     refuse_model,
     refuse,
-    models=Some(self.models),
   )
 }

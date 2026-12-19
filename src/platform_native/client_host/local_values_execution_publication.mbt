@@ -188,7 +188,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
 ///|
 /// Publish the scheduled Model's original Values result using the same
 /// prepared save and terminal acknowledgement as ordinary Local execution.
-pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
+fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
   self : Self,
   operation : NativeLocalStoreOperation,
   publisher : NativeLocalPublisherBinding,
@@ -196,6 +196,7 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
   run : NativeLocalValuesRunDefinition,
   work : NativeClientValuesWork,
   model : NativeClientMockModelWork,
+  models : Array[NativeClientMockModelWork],
   graphs : Array[@host.ClientInferPlanGraph],
   result_policy_cid : String,
   result_payload_bytes : Int64,
@@ -205,7 +206,6 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   refuse_model : (NativeClientMockModelIssue) -> E,
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
-  models~ : Array[NativeClientMockModelWork]? = None,
 ) -> Result[NativeClientSavedRunState, E] {
   guard result_payload_bytes > 0L && result_payload_bytes <= 2147483647L else {
     return Err(refuse(Preparation(Limits)))
@@ -215,7 +215,7 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
   }
   retain(BusinessEntered(true))
   let observed = model
-    .finish_model_run_observation(models.unwrap_or([model]), graphs)
+    .finish_model_run_observation(models, graphs)
     .map_err(refuse_model)
     .bind(_ => {
       work
@@ -262,14 +262,14 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
 
 ///|
 /// Publish either recovered Model Work through its original terminal.
-pub fn[E] NativeLocalJournalCapture::publish_completed_original_model(
+fn[E] NativeLocalJournalCapture::publish_completed_original_model(
   self : Self,
   operation : NativeLocalStoreOperation,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
   run : NativeLocalValuesRunDefinition,
   work : NativeCompletedOriginalModelWork,
-  model : NativeClientMockModelWork,
+  models : Array[NativeClientMockModelWork],
   graphs : Array[@host.ClientInferPlanGraph],
   result_policy_cid : String,
   result_payload_bytes : Int64,
@@ -279,33 +279,25 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model(
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   refuse_model : (NativeClientMockModelIssue) -> E,
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
-  models~ : Array[NativeClientMockModelWork]? = None,
 ) -> Result[NativeClientSavedRunState, E] {
+  // The first original Work owns the evidence for every completed Model.
+  // The active claim may have selected a later Work for physical execution.
+  guard models.get(0) is Some(leader) else {
+    return Err(refuse_model(ForeignOriginal))
+  }
   match work {
     WaitingOriginalModel(_) => Err(refuse(TerminalMissing))
     CompletedOriginalModelValues(values) =>
       self.publish_completed_original_model_values(
-        operation,
-        publisher,
-        reference,
-        run,
-        values,
-        model,
-        graphs,
-        result_policy_cid,
-        result_payload_bytes,
-        authoring,
-        intent,
-        occurrence,
-        retain,
-        refuse_model,
+        operation, publisher, reference, run, values, leader, models, graphs, result_policy_cid,
+        result_payload_bytes, authoring, intent, occurrence, retain, refuse_model,
         refuse,
-        models~,
       )
     CompletedOriginalWholeModelFiles(file, generations) =>
       self.publish_completed_original_model_file(
-        operation, publisher, reference, run, file, model, graphs, generations, result_payload_bytes,
-        authoring, intent, occurrence, retain, refuse_model, refuse,
+        operation, publisher, reference, run, file, leader, models, graphs, generations,
+        result_payload_bytes, authoring, intent, occurrence, retain, refuse_model,
+        refuse,
       )
   }
 }

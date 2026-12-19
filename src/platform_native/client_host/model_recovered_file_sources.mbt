@@ -254,7 +254,7 @@ fn NativeClientRelationFileWork::whole_file_evidence_input(
 ///|
 /// Publish the completed File continuation through the existing Source
 /// result contexts, original Store, and atomic terminal write.
-pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
+fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
   self : Self,
   operation : NativeLocalStoreOperation,
   publisher : NativeLocalPublisherBinding,
@@ -262,6 +262,7 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
   run : NativeLocalValuesRunDefinition,
   file : NativeLocalFileRun,
   model : NativeClientMockModelWork,
+  models : Array[NativeClientMockModelWork],
   graphs : Array[@host.ClientInferPlanGraph],
   generations : Array[String],
   result_payload_bytes : Int64,
@@ -290,7 +291,7 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
   }
   retain(BusinessEntered(true))
   let prepared = model
-    .finish_model_run_observation([model], graphs)
+    .finish_model_run_observation(models, graphs)
     .map_err(refuse_model)
     .bind(_ => {
       work
