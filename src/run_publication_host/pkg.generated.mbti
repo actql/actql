@@ -4747,6 +4747,7 @@ pub(all) enum ClientCapturedSiteDispatchIssue {
 
 type ClientCapturedSitePlacement
 pub fn ClientCapturedSitePlacement::destination(Self) -> @remote_site_protocol.RemoteRetainedInputDestination
+pub fn ClientCapturedSitePlacement::registration_key(Self) -> String
 
 pub(all) enum ClientCapturedSourceLogicalIssue {
   ForeignPrepared

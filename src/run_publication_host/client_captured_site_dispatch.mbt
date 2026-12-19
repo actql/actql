@@ -45,6 +45,11 @@ pub fn ClientCapturedSitePlacement::destination(
 }
 
 ///|
+pub fn ClientCapturedSitePlacement::registration_key(self : Self) -> String {
+  self.selected.connector_registration
+}
+
+///|
 fn selected_site_destination(
   selected : ClientValuesSiteSelection,
 ) -> @remote.RemoteRetainedInputDestination {

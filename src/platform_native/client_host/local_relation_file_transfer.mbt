@@ -77,6 +77,7 @@ pub fn NativeClientRelationFileWork::plan_original_file_compute_placement(
   selected_slot : Int32,
   offers : ArrayView[@host.ClientRemoteTaskPlacementOffer],
   site_current : (String, Int32, String) -> Bool,
+  registration_at : (@remote_site.RemoteRetainedInputDestination) -> @connector.CapabilityRegistration?,
 ) -> Result[@local.InstalledCapturedSitePlacement, NativeLocalFileTransferIssue] {
   match self.require_current(observe_fresh_run=true) {
     Ok(_) => ()
@@ -86,19 +87,38 @@ pub fn NativeClientRelationFileWork::plan_original_file_compute_placement(
     return Err(ForeignAcquisition)
   }
   @local.plan_installed_captured_site_placement(
-    owner, materials, selected_slot, offers, site_current,
+    owner, materials, selected_slot, offers, site_current, registration_at,
   ).map_err(issue => Placement(issue))
 }
 
 ///|
+/// Register the adopted Compute against the same File Work before Transfer.
+/// The calling task scope retains this original execution through cleanup.
+pub fn NativeClientRelationFileWork::start_original_file_compute(
+  self : Self,
+  placement : @local.InstalledCapturedSitePlacement,
+  prepared : @connector.PreparedManagedExecution[
+    Int32,
+    Unit,
+    @strategy.RunIssue,
+  ],
+) -> Result[@local.InstalledCapturedSiteExecution, NativeLocalFileTransferIssue] {
+  match self.require_current(observe_fresh_run=true) {
+    Ok(_) => ()
+    Err(issue) => return Err(FileWork(issue))
+  }
+  placement.start(self.run, prepared).map_err(issue => Placement(issue))
+}
+
+///|
 /// Dispatch the original downstream task after its destination owns the
-/// committed Transfer. Observe the same saved attempt after a lost response.
+/// committed Transfer. Borrow its handoff on both dispatch and observation.
+/// A lost response only permits observing the same saved attempt.
 /// The physical ports share the selected Site and its authenticated channel.
 pub async fn NativeClientRelationFileWork::send_original_file_compute(
   self : Self,
   publisher : NativeLocalPublisherBinding,
-  placement : @local.InstalledCapturedSitePlacement,
-  execution : @strategy.TaskExecution,
+  execution : @local.InstalledCapturedSiteExecution,
   coordinator : @remote_site.CoordinatorDispatchJournal,
   task_attempt : Int32,
   dispatch_id : String,
@@ -115,9 +135,8 @@ pub async fn NativeClientRelationFileWork::send_original_file_compute(
     return Err(ForeignAcquisition)
   }
   let dispatched = match
-    placement.prepare_dispatch(
+    execution.prepare_dispatch(
       self.run,
-      execution,
       coordinator,
       task_attempt,
       dispatch_id,

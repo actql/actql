@@ -1213,7 +1213,7 @@ pub fn pin_installed_effect_model_unit_results(ClientInstalledManagedRun, Client
 
 pub fn pin_installed_effect_sources(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @physical_strategy_host.CapturedEffectRunDAG, Int32) -> Result[@physical_strategy_host.CapturedEffectInputs, ClientInstalledManagedRunIssue]
 
-pub fn plan_installed_captured_site_placement(ClientInstalledManagedRun, @run_publication_host.ClientCapturedTaskRunMaterials, Int32, ArrayView[@run_publication_host.ClientRemoteTaskPlacementOffer], (String, Int32, String) -> Bool) -> Result[InstalledCapturedSitePlacement, InstalledCapturedSiteDispatchIssue]
+pub fn plan_installed_captured_site_placement(ClientInstalledManagedRun, @run_publication_host.ClientCapturedTaskRunMaterials, Int32, ArrayView[@run_publication_host.ClientRemoteTaskPlacementOffer], (String, Int32, String) -> Bool, (@remote_site_protocol.RemoteRetainedInputDestination) -> @connector_sdk.CapabilityRegistration?) -> Result[InstalledCapturedSitePlacement, InstalledCapturedSiteDispatchIssue]
 
 pub fn portable_file_model_scope_inventory(ClientInstalledManagedCapturePlan, Int64, Int64) -> (Int32, Int32, Int32)?
 
@@ -3106,14 +3106,21 @@ pub fn InstalledCapturedSiteDispatch::delivery(Self) -> @run_publication_host.Cl
 
 pub(all) enum InstalledCapturedSiteDispatchIssue {
   ForeignRun
+  ForeignRegistration
   TaskNotCurrent
+  Start(@physical_strategy_host.RunIssue)
   Placement(@run_publication_host.ClientCapturedSiteDispatchIssue)
 }
+
+type InstalledCapturedSiteExecution
+pub fn InstalledCapturedSiteExecution::charge_transfer(Self, Int64) -> Result[Unit, @physical_resources.LedgerIssue]
+pub fn InstalledCapturedSiteExecution::execution(Self) -> @physical_strategy_host.TaskExecution
+pub fn InstalledCapturedSiteExecution::prepare_dispatch(Self, @physical_strategy_host.CapturedDAG, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, @run_publication_host.ClientRetainedTaskHandoff) -> Result[InstalledCapturedSiteDispatch, InstalledCapturedSiteDispatchIssue]
 
 type InstalledCapturedSitePlacement
 pub fn InstalledCapturedSitePlacement::current_slot(Self, @physical_strategy_host.CapturedDAG) -> Int32?
 pub fn InstalledCapturedSitePlacement::destination(Self) -> @remote_site_protocol.RemoteRetainedInputDestination
-pub fn InstalledCapturedSitePlacement::prepare_dispatch(Self, @physical_strategy_host.CapturedDAG, @physical_strategy_host.TaskExecution, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, @run_publication_host.ClientRetainedTaskHandoff) -> Result[InstalledCapturedSiteDispatch, InstalledCapturedSiteDispatchIssue]
+pub fn[I] InstalledCapturedSitePlacement::start(Self, @physical_strategy_host.CapturedDAG, @connector_sdk.PreparedManagedExecution[I, Unit, @physical_strategy_host.RunIssue]) -> Result[InstalledCapturedSiteExecution, InstalledCapturedSiteDispatchIssue]
 
 type InstalledDuckDBAcquisition
 

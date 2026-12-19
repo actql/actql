@@ -74,6 +74,7 @@ priv struct InstalledQueryTasksFixture {
 
 ///|
 fn installed_query_tasks_fixture(
+  document~ : String = installed_query_tasks_document,
   request_protocols~ : Bool = false,
   original_filter~ : Bool = false,
   retained_provider~ : Bool = false,
@@ -137,7 +138,7 @@ fn installed_query_tasks_fixture(
     (parent, parent.compiled_program.unwrap(), input)
   } else {
     let (parent, child, _, input) = registration_parent_fixture(
-      text=installed_query_tasks_document,
+      text=document,
       environment=Some(environment),
     )
     guard finish_program_check_preparation(child) is @checked.Checked(_) else {
@@ -161,7 +162,7 @@ fn installed_query_tasks_fixture(
     "sha256:" + "a".repeat(64),
     "same-original-query-join",
   ).unwrap()
-  let count = if original_filter { 1 } else { 2 }
+  let count = @publication_host.prepared_client_acquisition_count(prepared)
   let assets = @publication_host.client_local_product_assets()
   let (registry, values, fragment, ordered) = if original_filter {
     (assets.registry, assets.values, Some(assets.fragment), assets.ordered)
@@ -194,9 +195,16 @@ fn installed_query_tasks_fixture(
     None
   }
   let acquisitions = Array::makei(count, stage => {
-    let requirement = prepare_local_query_requirement(
-      prepared, stage, 0, contracts, values, fragment, ordered,
-    ).unwrap()
+    let requirement = match
+      prepare_local_query_requirement(
+        prepared, stage, 0, contracts, values, fragment, ordered,
+      ) {
+      Ok(value) => value
+      Err(_) =>
+        fail(
+          "could not prepare the original Query requirement for stage \{stage}",
+        )
+    }
     match original_protocols {
       None =>
         @row_source_host.prepare_row_acquisition(
@@ -435,6 +443,221 @@ fn retire_installed_query_task_reads(
       retire_installed_source_read(read).unwrap()
     }
   }
+}
+
+///|
+test "placed Query compute reserves its selected task's original Transfer budget" {
+  let document =
+    #|{"version":"actql/0.1","id":"placed-file-work","stages":[{"id":"capture","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"filter":"id > 0","as":"filtered"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"compute","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}}},"steps":[{"filter":"id > 1","as":"filtered"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"compute","result":"rows"}}}}
+  let value = installed_query_tasks_fixture(document~)
+  let prepared = value.plan.prepared
+  let request = value.plan.request
+  let compilation = @publication_host.issue_prepared_client_task_compilation(
+    prepared,
+    request_program_module_manifests(),
+    @publication_host.client_standard_values_sequence_limits(),
+    1000,
+    1000,
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  let (compiled, definition, _) = prepare_file_named_result_definition(
+    prepared, request, compilation, "2099-01-01T00:00:00.000Z",
+  )
+  let materials = @publication_host.issue_original_client_captured_task_run_materials(
+    request,
+    compiled,
+    definition,
+    None,
+    (_, _, _, _) => true,
+  ).unwrap()
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(value.setup),
+  )
+  let graph = @strategy.captured_dag_graph(run)
+  let slot = @strategy.next_captured_task(run).unwrap()
+  let cid = "sha256:" + "a".repeat(64)
+  let site = @test_site.create_site(
+    "placed-site", 4, cid, 2, 2, 1048576L, 1048576L,
+  ).unwrap()
+  let offer : @publication_host.ClientRemoteTaskPlacementOffer = {
+    key: "placed-site",
+    site: {
+      site_key: "placed-site",
+      site_generation: 4,
+      runtime_bundle_cid: cid,
+      connector_registration: "local",
+      connector_revision: "local/1",
+      strategy_revision: "strategy/1",
+      obligations_cid: cid,
+      budget_cid: cid,
+      evidence_issuer_capability_cid: cid,
+      grant_cid: cid,
+    },
+    capability: @remote_site.register_remote_execution_capability(
+      site, cid, "local", "local/1", "strategy/1", cid,
+    ).unwrap(),
+    issuer: @remote_site.register_remote_evidence_issuer(
+      site,
+      cid,
+      "local",
+      "local/1",
+      "strategy/1",
+      @remote_site.remote_managed_output_evidence_kind(),
+      cid,
+    ).unwrap(),
+    estimate: @strategy.SiteCandidateAccepted(1L),
+  }
+  let registry = () => {
+    @connector.prepare_capability_registry(
+      [
+        {
+          name: "local",
+          acquisition: false,
+          fixed_compute: true,
+          effect: false,
+        },
+      ],
+      1,
+      16,
+    ).unwrap()
+  }
+  let chosen = registry()
+  let registration = @connector.capability_registration_at(chosen, 0).unwrap()
+  value.owner.publication_definition = Some(definition)
+  assert_true(
+    plan_installed_captured_site_placement(
+      value.owner,
+      materials,
+      slot,
+      [offer],
+      (_, _, _) => true,
+      _ => None,
+    )
+    is Err(ForeignRegistration),
+  )
+  let selected = plan_installed_captured_site_placement(
+    value.owner,
+    materials,
+    slot,
+    [offer],
+    (_, _, _) => true,
+    destination => {
+      if destination.site_key == "placed-site" &&
+        destination.site_generation == 4 &&
+        destination.runtime_bundle_cid == cid {
+        Some(registration)
+      } else {
+        None
+      }
+    },
+  ).unwrap()
+  let owner = @strategy.graph_task_owner(graph, slot).unwrap()
+  let read = @strategy.captured_task_input(run, slot, 100, 10000).unwrap()
+  let binding = @execution.ordinary_relation_input_binding(read)
+  let binding = match @strategy.captured_next_managed_operation_input(run, 0) {
+    Some((step, input)) =>
+      @execution.managed_input_binding_for_operation(
+        binding, owner, step, input,
+      ).unwrap()
+    None => binding
+  }
+  let compute : @connector.ManagedFixedComputeRequest[Int32] = @connector.prepare_managed_fixed_compute_request_for_bindings(
+    owner,
+    [binding],
+    {
+      contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
+      max_rows: 10,
+      max_value_bytes: 100,
+      common_fragment: None,
+    },
+    configured_local_next_managed_obligations(value.setup).unwrap(),
+  ).unwrap()
+  let starts = Ref(0)
+  let candidate = fn(
+    registry : @connector.CapabilityRegistry,
+  ) -> @connector.PreparedManagedExecution[Int32, Unit, @strategy.RunIssue] raise {
+    let physical = @connector.bind_managed_compute_candidate(
+      @connector.capability_registration_at(registry, 0).unwrap(),
+      compute,
+      (),
+      1,
+      [{ work_slots: [0], milliseconds: Some(1L), }],
+      { transfer_bytes: Some(8L), retained_bytes: Some(0L), money_units: None, },
+      10,
+    ).unwrap()
+    guard @connector.choose_managed_fixed_compute_candidate(
+        registry,
+        compute,
+        [@connector.prepared_managed_compute_candidate(physical)],
+        None,
+        10,
+      ).unwrap()
+      is Proposed(choice) else {
+      fail("expected selected registration")
+    }
+    @connector.bind_prepared_managed_execution(
+      choice,
+      physical,
+      {
+        transfer_bytes: 8L,
+        retained_bytes: 0L,
+        scratch_bytes: 0L,
+        execution_bytes: 0L,
+      },
+      [],
+      _ => {
+        starts.val += 1
+        Ok(
+          (
+            (),
+            {
+              cancel: () => (),
+              dispose: () => (),
+              settled: () => (),
+              retention_released: () => true,
+              scratch_released: () => true,
+              released: () => (),
+              ready: () => Ok(()),
+            },
+          ),
+        )
+      },
+    ).unwrap()
+  }
+  let before = @resources.ledger_usage(value.ledger)
+  assert_true(
+    selected.start(run, candidate(registry())) is Err(ForeignRegistration),
+  )
+  assert_eq(starts.val, 0)
+  assert_eq(@resources.ledger_usage(value.ledger), before)
+  let started = selected.start(run, candidate(chosen)).unwrap()
+  assert_eq(starts.val, 1)
+  let reserved = @resources.ledger_usage(value.ledger)
+  assert_eq(
+    reserved.reserved_transfer_bytes,
+    before.reserved_transfer_bytes + 8L,
+  )
+  assert_eq(reserved.attempts, before.attempts)
+  assert_true(selected.start(run, candidate(chosen)) is Err(TaskNotCurrent))
+  assert_eq(starts.val, 1)
+  assert_true(started.charge_transfer(9L) is Err(TransferLimit))
+  assert_eq(@resources.ledger_usage(value.ledger), reserved)
+  started.charge_transfer(8L).unwrap()
+  @strategy.begin_task_execution_use(run, started.execution()).unwrap()
+  assert_eq(@resources.ledger_usage(value.ledger).attempts, before.attempts + 1)
+  assert_eq(
+    @resources.ledger_usage(value.ledger).transferred_bytes,
+    before.transferred_bytes + 8L,
+  )
+  @strategy.close_task_execution(run, started.execution())
+  assert_true(started.charge_transfer(1L) is Err(ClosedReservation))
+  @strategy.settle_task_execution(run, started.execution(), true).unwrap()
+  assert_true(
+    @strategy.refresh_task_execution_cleanup(run, started.execution()).unwrap(),
+  )
+  close_installed_query_tasks_fixture(value)
 }
 
 ///|
