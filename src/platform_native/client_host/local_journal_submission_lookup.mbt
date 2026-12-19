@@ -10,7 +10,21 @@ pub fn NativeLocalJournalCapture::lookup_submitted_intent_in_original_read(
   now : Double,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
   namespace_id~ : String? = None,
+  run_read_policy~ : NativeLocalRunPolicyBinding? = None,
 ) -> Result[NativeClientSubmittedIntentLookup, NativeLocalAdoptionIssue] {
+  let before_run = run_read_policy.map(policy => {
+    () => {
+      self
+      .require_submitted_run_read_in_original_read(policy, expected_scope)
+      .map_err(issue => {
+        match issue {
+          Journal(AuthorizationDenied) =>
+            NativeClientRunJournalIssue::AuthorizationDenied
+          _ => CustodyLost
+        }
+      })
+    }
+  })
   let observed = self.with_current_adoption_material_in_original_read((
     host,
     material,
@@ -37,6 +51,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_intent_in_original_read(
         true,
         now,
         operations~,
+        before_run~,
       ) {
       Ok(value) => value
       Err(issue) => return Err(Journal(issue))

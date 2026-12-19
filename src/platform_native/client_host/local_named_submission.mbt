@@ -173,7 +173,7 @@ pub fn NativeLocalJournalCapture::resolve_local_submission_name_in_original_read
 
 ///|
 /// RunRead is independent of a name lookup and the realization's Write.
-pub fn NativeLocalJournalCapture::admit_submission_run_read_in_original_read(
+fn NativeLocalJournalCapture::admit_submission_run_read_in_original_read(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
 ) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue] {
@@ -191,4 +191,24 @@ pub fn NativeLocalJournalCapture::admit_submission_run_read_in_original_read(
       self.admit_configured_https_run_read_in_original_read(principal, current)
     }
   }
+}
+
+///|
+/// Require live RunRead before observing an admitted Submission's original Run.
+pub fn NativeLocalJournalCapture::require_submitted_run_read_in_original_read(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  scope : String,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self
+  .admit_submission_run_read_in_original_read(policy)
+  .map_err(installed_run_read_admission_issue)
+  .bind(authority => {
+    if authority.run_read_scope() == scope &&
+      authority.belongs_to_original_run_read(self) {
+      Ok(())
+    } else {
+      Err(Journal(AuthorizationDenied))
+    }
+  })
 }

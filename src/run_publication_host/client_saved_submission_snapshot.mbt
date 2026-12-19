@@ -254,6 +254,7 @@ fn[Plan, E] read_client_saved_submission_row_with_task_original(
   expected_reference~ : ClientSubmissionReferenceRecord? = None,
   fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
   read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
+  before_run~ : (() -> Result[Unit, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
   let record = match
     decode_client_submitted_journal_row(row.body, before_construction~) {
@@ -268,6 +269,7 @@ fn[Plan, E] read_client_saved_submission_row_with_task_original(
     custody_lost,
     task_original,
     expected_reference~,
+    before_run~,
     read_task_slots~,
     fund_task_read~,
   )
@@ -290,6 +292,7 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
   fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
   read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
   internally_accepted~ : (ClientJournalPhysicalRow, ClientRunJournalInspection)? = None,
+  before_run~ : (() -> Result[Unit, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
   if row.revision < 0L ||
     row.key != client_submission_reference_record_request_id(record.reference) {
@@ -307,6 +310,12 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
         None => (None, None)
       }
     Some(admission) => {
+      if before_run is Some(admit) {
+        match admit() {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
+      }
       let key = client_request_scope_cid(admission.0)
       let retained = match read("client_runs", key) {
         Ok(Some(value)) if value.key == key && value.revision >= 0L => value
@@ -470,6 +479,7 @@ pub fn[E] read_client_saved_submission(
     ClientJournalDecodingIssue,
   ])? = None,
   read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
+  before_run~ : (() -> Result[Unit, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot?, E] {
   let original : ClientTaskMaterialsOriginal[Unit]? = None
   read_client_saved_submission_with_task_original(
@@ -479,6 +489,7 @@ pub fn[E] read_client_saved_submission(
     custody_lost,
     original,
     before_construction~,
+    before_run~,
     read_task_slots~,
   )
 }
@@ -501,6 +512,7 @@ pub fn[Plan, E] read_client_saved_submission_with_task_original(
   ])? = None,
   fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
   read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
+  before_run~ : (() -> Result[Unit, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot?, E] {
   read_client_saved_submission_with_task_original_for_intent(
     reference,
@@ -509,6 +521,7 @@ pub fn[Plan, E] read_client_saved_submission_with_task_original(
     custody_lost,
     task_original,
     before_construction~,
+    before_run~,
     fund_task_read~,
     read_task_slots~,
   )
@@ -530,6 +543,7 @@ fn[Plan, E] read_client_saved_submission_with_task_original_for_intent(
   ])? = None,
   fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
   read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
+  before_run~ : (() -> Result[Unit, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot?, E] {
   let key = client_submission_reference_record_request_id(reference)
   let row = match read("client_submitted_intents", key) {
@@ -547,6 +561,7 @@ fn[Plan, E] read_client_saved_submission_with_task_original_for_intent(
       task_original,
       expected_reference=Some(reference),
       before_construction~,
+      before_run~,
       read_task_slots~,
       fund_task_read~,
     ) {

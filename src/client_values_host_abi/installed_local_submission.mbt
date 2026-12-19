@@ -1639,12 +1639,15 @@ async fn submit_installed_local(
               _ => return Err(InvalidInput)
             }
             return installed_local_recorded_submission_projection(
-                journal,
                 reference,
                 record,
                 installation.namespace_id,
                 scope,
-                () => journal.admit_submission_run_read_in_original_read(policy),
+                () => {
+                  journal
+                  .require_submitted_run_read_in_original_read(policy, scope)
+                  .map_err(installed_local_submission_lookup_issue)
+                },
               )
               .map(outcome => {
                 installed_local_submit_reply(

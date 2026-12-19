@@ -51,15 +51,10 @@ fn installed_local_submission_lookup_issue(
 
 ///|
 fn installed_local_submission_lookup_projection(
-  journal : @installed_host.NativeLocalJournalCapture,
   ref_json : Json,
   observed : @installed_host.NativeClientSubmittedIntentLookup,
   namespace_id : String,
   scope : String,
-  read : () -> Result[
-    @installed_host.NativeLocalPolicyAuthority,
-    @installed_host.NativeLocalRunReadAdmissionIssue,
-  ],
 ) -> Result[Json, String] {
   guard observed is Submitted(record) else {
     guard @host.client_submission_lookup_problem_code(None) is Some(code) else {
@@ -72,36 +67,29 @@ fn installed_local_submission_lookup_projection(
     })
   }
   installed_local_recorded_submission_projection(
-    journal, ref_json, record, namespace_id, scope, read,
+    ref_json,
+    record,
+    namespace_id,
+    scope,
+    () => Ok(()),
   )
 }
 
 ///|
 fn installed_local_recorded_submission_projection(
-  journal : @installed_host.NativeLocalJournalCapture,
   ref_json : Json,
   record : @installed_host.NativeClientSubmittedIntentRecord,
   namespace_id : String,
   scope : String,
-  read : () -> Result[
-    @installed_host.NativeLocalPolicyAuthority,
-    @installed_host.NativeLocalRunReadAdmissionIssue,
-  ],
+  require_run_read : () -> Result[Unit, String],
 ) -> Result[Json, String] {
   let intent = @installed_host.native_client_submitted_intent(record)
   let outcome = match
     @installed_host.native_local_submission_record_phase(record) {
     AlreadyAdmitted(admission) => {
-      let authority = match read() {
-        Ok(value) => value
-        Err(RunReadDenied) => return Err("ClientConnectionDenied")
-        Err(RunReadScope(issue)) =>
-          return Err(installed_local_submission_lookup_issue(issue))
-        Err(RunReadUnavailable) => return Err("ClientHostFailure")
-      }
-      guard authority.run_read_scope() == scope &&
-        authority.belongs_to_original_run_read(journal) else {
-        return Err("ClientConnectionDenied")
+      match require_run_read() {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
       }
       // The Native Submission reader has already validated this stored
       // admission and its original Run in the selected Journal.
@@ -273,16 +261,15 @@ fn lookup_installed_submission(
       now,
       https_write=https_write.map(selected => selected.1),
       namespace_id=Some(installation.namespace_id),
+      run_read_policy=Some(policy),
     )
     .map_err(installed_local_submission_lookup_issue)
     .bind(observed => {
       installed_local_submission_lookup_projection(
-        journal,
         ref_json,
         observed,
         installation.namespace_id,
         scope,
-        () => journal.admit_submission_run_read_in_original_read(policy),
       ).map(reply => reply.stringify())
     })
   })
@@ -318,12 +305,15 @@ fn installed_local_named_existing_reply(
         _ => return Err(InvalidInput)
       }
       installed_local_recorded_submission_projection(
-        journal,
         reference,
         record,
         installation.namespace_id,
         scope,
-        () => journal.admit_submission_run_read_in_original_read(policy),
+        () => {
+          journal
+          .require_submitted_run_read_in_original_read(policy, scope)
+          .map_err(installed_local_submission_lookup_issue)
+        },
       )
       .map(outcome => {
         Some(installed_local_submit_reply(submitted, "observed", outcome))

@@ -334,9 +334,10 @@ fn NativeClientRunJournal::retained_submission(
   self : NativeClientRunJournal,
   reference : NativeClientSubmissionReference,
   reads~ : NativeClientJournalReadAccess? = None,
+  before_run~ : (() -> Result[Unit, NativeClientRunJournalIssue])? = None,
 ) -> Result[NativeClientSubmittedIntentRecord?, NativeClientRunJournalIssue] {
   self
-  .retained_submission_with_run(reference, reads~)
+  .retained_submission_with_run(reference, reads~, before_run~)
   .map(value => value.map(pair => pair.0))
 }
 
@@ -345,6 +346,7 @@ fn NativeClientRunJournal::retained_submission_with_run(
   self : NativeClientRunJournal,
   reference : NativeClientSubmissionReference,
   reads~ : NativeClientJournalReadAccess? = None,
+  before_run~ : (() -> Result[Unit, NativeClientRunJournalIssue])? = None,
 ) -> Result[
   (NativeClientSubmittedIntentRecord, NativeClientRunRecord?)?,
   NativeClientRunJournalIssue,
@@ -360,6 +362,12 @@ fn NativeClientRunJournal::retained_submission_with_run(
   if self.operation_active &&
     self.operation_submission is Some((original, run)) &&
     original.reference.wire == reference.wire {
+    if original.run_admission is Some(_) && before_run is Some(admit) {
+      match admit() {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
     let current = match (original.run_admission, run) {
       (Some(admission), None) => {
         let retained = match self.retained(admission.request, reads~) {
@@ -420,7 +428,7 @@ fn NativeClientRunJournal::retained_submission_with_run(
   }
   let selected_run : Ref[NativeClientRunRecord?] = Ref(None)
   let result = self
-    .read_saved_submission_snapshot(reference, reads, selected_run)
+    .read_saved_submission_snapshot(reference, reads, selected_run, before_run~)
     .bind(value => {
       guard value is Some(snapshot) else { return Ok(None) }
       let decoded = @host.client_saved_submission_record(snapshot)
@@ -483,6 +491,7 @@ fn NativeClientRunJournal::read_saved_submission_snapshot(
   reference : NativeClientSubmissionReference,
   reads : NativeClientJournalReadAccess?,
   selected_run : Ref[NativeClientRunRecord?],
+  before_run~ : (() -> Result[Unit, NativeClientRunJournalIssue])? = None,
 ) -> Result[@host.ClientSavedSubmissionSnapshot?, NativeClientRunJournalIssue] {
   @host.read_client_saved_submission(
     reference.original,
@@ -513,6 +522,7 @@ fn NativeClientRunJournal::read_saved_submission_snapshot(
       })
     },
     CustodyLost,
+    before_run~,
     before_construction=submitted_decode_construction(self.database, reads),
   )
 }
@@ -902,6 +912,7 @@ fn NativeClientRunJournal::lookup_submitted_intent_with_operations(
   current_authorization : Bool,
   now : Double,
   operations~ : NativeClientJournalOperationAccess,
+  before_run~ : (() -> Result[Unit, NativeClientRunJournalIssue])? = None,
 ) -> Result[NativeClientSubmittedIntentLookup, NativeClientRunJournalIssue] {
   self.with_submitted_intent_lookup(
     authority,
@@ -911,7 +922,7 @@ fn NativeClientRunJournal::lookup_submitted_intent_with_operations(
     now,
     (reads, _) => {
       self
-      .retained_submission(reference, reads~)
+      .retained_submission(reference, reads~, before_run~)
       .map(record => {
         match record {
           Some(value) => Submitted(value)
