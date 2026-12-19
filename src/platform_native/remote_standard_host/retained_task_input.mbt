@@ -222,6 +222,33 @@ pub fn native_remote_retained_task_dispatch_matches(
 }
 
 ///|
+fn native_retained_task_consumer_edge(
+  input : NativeRemoteRetainedTaskInput,
+  dispatch : @remote.DispatchRequest,
+  current : NativeRemoteRetainedInputCurrent,
+) -> @publication_host.ClientRetainedInputEdge? {
+  let producer = @publication_host.client_retained_task_input_producer(
+    input.common,
+  )
+  let edge = @publication_host.client_retained_input_producer_edge(producer)
+  let ports = @publication_host.client_retained_input_edge_projection(edge)
+  guard native_remote_retained_task_dispatch_matches(input, dispatch) &&
+    @remote.dispatch_request_task_scope(dispatch) == (ports[0], ports[5]) &&
+    @publication_host.client_retained_task_input_dispatch_site_matches(
+      input.common,
+      dispatch,
+      current.common,
+    ) &&
+    @remote.dispatch_request_journal_key(dispatch)[0] ==
+    @remote.dispatch_request_journal_key(
+      @publication_host.client_retained_input_producer_dispatch(producer),
+    )[0] else {
+    return None
+  }
+  Some(edge)
+}
+
+///|
 fn native_retained_task_input_current(
   value : NativeRemoteRetainedTaskInput,
   current : NativeRemoteRetainedInputCurrent,
