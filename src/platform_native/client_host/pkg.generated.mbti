@@ -153,7 +153,7 @@ pub fn[Issue, Cause] compare_exchange_native_journal_plan(((NativeLocalJournalCa
 
 pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(((NativeLocalJournalCapture) -> Result[NativeJournalCommitReceipt, NativeLocalAdoptionIssue]) -> Result[NativeJournalCommitReceipt, Issue], @run_publication_host.ClientJournalPhysicalWritePlan, () -> Result[Unit, NativeClientRunJournalIssue], (NativeClientRunJournalIssue) -> Issue, (NativeClientRunJournalIssue) -> Cause, (Issue) -> Cause?, delivery_reservation? : (String, Int64)?, delivery_clock? : (@run_publication_host.ClientJournalPhysicalWritePlan, () -> Unit)?, delivery_deletion? : @run_publication_host.LocalSDKDeliveryDeletionFence?) -> @run_publication_host.ClientJournalCommitObservation[Mark, NativeSavedResultWriteAttempt, Cause, Issue]
 
-pub fn compile_native_local_effect(NativeClientSubmittedPreparation, String, String, String, String, String, String, request? : @run_publication_host.ClientRequestIdentity?, infers? : Array[@run_publication_host.ClientInferPlanGraph], allow_file_mutation? : Bool) -> Result[NativeLocalEffectCompilation, NativeLocalEffectCompilationIssue]
+pub fn compile_native_local_effect(NativeClientSubmittedPreparation, String, String, String, String, String, String, request? : @run_publication_host.ClientRequestIdentity?, infers? : Array[@run_publication_host.ClientInferPlanGraph], models? : Array[NativeLocalEffectModelInput], source_inputs? : Array[LocalProjectMockEffectSourceInput]) -> Result[NativeLocalEffectCompilation, NativeLocalEffectCompilationIssue]
 
 pub fn[I] compile_native_local_request(@client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientPureCompilationLimits) -> @run_publication_host.ClientRunCompilation raise @client_local_host.ClientRequestProgramPlanIssue
 
@@ -318,8 +318,6 @@ pub fn native_local_effect_invocation_metadata_capacity() -> @execution_relation
 pub fn native_local_effect_request_identity(NativeClientSubmittedPreparation, String, String, submitted_input_cid? : String?) -> Result[@run_publication_host.ClientRequestIdentity, NativeLocalEffectCompilationIssue]
 
 pub fn native_local_effect_result_consumed(@run_publication_host.PreparedClientEffectComputation, Int32, String) -> Bool
-
-pub fn native_local_effect_source_free_mock_create(@run_publication_host.ClientEffectAllowedRun) -> Bool
 
 pub fn native_local_file_check_environment(@program_check.CheckEnvironment, Array[LocalProjectMockSourceDeclaration], @json.Json?, before_admit? : () -> Unit) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
 
@@ -1744,7 +1742,11 @@ pub struct NativeLocalEffectCompilation {
   materials : @run_publication_host.ClientEffectRunMaterials
   bound : @run_publication_host.PreparedClientEffectRun
   model_compiled : @run_publication_host.ClientCompiledRun?
+  _retained_sources : Array[LocalProjectMockEffectSourceInput]
+  _retained_models : Array[NativeLocalEffectModelInput]
 }
+pub fn NativeLocalEffectCompilation::is_mock_values_create(Self) -> Bool
+pub fn NativeLocalEffectCompilation::matches_model_work_before_store(Self, Array[NativeClientMockModelWork]) -> Bool
 
 pub(all) enum NativeLocalEffectCompilationIssue {
   PreparationRequired
@@ -1762,6 +1764,17 @@ pub(all) enum NativeLocalEffectModelDemandIssue {
   PublicationCapacity
   ExecutionCapacity
   Managed
+}
+
+pub(all) struct NativeLocalEffectModelInput {
+  graph : @run_publication_host.ClientInferPlanGraph
+  provider : NativeLocalEffectModelProvider
+  _retained_limits : @client_infer_host.Limits
+}
+
+pub(all) enum NativeLocalEffectModelProvider {
+  MockModel(@check_environment.ModelMockProfile, @model_execution.ModelProvider)
+  HttpModel(NativeModelHttpInstallation)
 }
 
 type NativeLocalEffectResumeOriginal

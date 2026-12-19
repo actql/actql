@@ -2,7 +2,7 @@
 // Retained by the SAME command before fallible Scope completion/adoption.
 // This is a caller record, never a new Request, grant or resource owner.
 priv struct LocalNativeMockEffectPlan {
-  first : LocalEffectFirstCompilation
+  first : @local_host.NativeLocalEffectCompilation
   _retained_prepared : @run_host.PreparedClientEffectComputation
   _retained_plan : @local_values.ClientInstalledEffectManagedPlan
   _retained_import_recipes : Array[Array[@execution.ExecutionCapacity]]
@@ -49,7 +49,7 @@ fn LocalNativeMockEffectPlan::model_graph(
 
 ///|
 fn retain_native_mock_effect_plan(
-  first : LocalEffectFirstCompilation,
+  first : @local_host.NativeLocalEffectCompilation,
   prepared : @run_host.PreparedClientEffectComputation,
   plan : @local_values.ClientInstalledEffectManagedPlan,
   capture_recipes : Array[Array[@execution.ExecutionCapacity]],
@@ -93,7 +93,7 @@ fn retain_native_mock_effect_plan(
 ///|
 fn native_mock_effect_managed_plan(
   prepared : @run_host.PreparedClientEffectComputation,
-  first : LocalEffectFirstCompilation,
+  first : @local_host.NativeLocalEffectCompilation,
   mock : LocalProjectMockDeclarations,
   contracts : @local_values.ClientInstalledSequenceContracts,
   provider : @local_compute.ManagedProvider,
@@ -139,7 +139,7 @@ fn native_mock_effect_managed_plan(
 ///|
 fn native_mock_effect_source_plan(
   prepared : @run_host.PreparedClientEffectComputation,
-  first : LocalEffectFirstCompilation,
+  first : @local_host.NativeLocalEffectCompilation,
   mock : LocalProjectMockDeclarations,
   contracts : @local_values.ClientInstalledSequenceContracts,
   wire : @execution.RowWireLimits,
@@ -210,7 +210,7 @@ fn native_http_effect_whole_source_matches(
 ///|
 fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
   self : LocalCommandBusinessPreparation,
-  first : LocalEffectFirstCompilation,
+  first : @local_host.NativeLocalEffectCompilation,
   installation : LocalRunInstallation,
 ) -> Unit raise ClientStop {
   guard self.original.business is Some(business) &&

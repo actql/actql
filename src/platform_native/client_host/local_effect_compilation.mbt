@@ -12,6 +12,21 @@ pub(all) enum NativeLocalEffectCompilationIssue {
 }
 
 ///|
+// Per-invocation selection retained by the existing command, not another
+// Model, Resource or cleanup owner. The Limits come from the same Graph.
+pub(all) enum NativeLocalEffectModelProvider {
+  MockModel(@environment.ModelMockProfile, @model.ModelProvider)
+  HttpModel(NativeModelHttpInstallation)
+}
+
+///|
+pub(all) struct NativeLocalEffectModelInput {
+  graph : @host.ClientInferPlanGraph
+  provider : NativeLocalEffectModelProvider
+  _retained_limits : @infer.Limits
+}
+
+///|
 pub struct NativeLocalEffectCompilation {
   request : @host.ClientRequestIdentity
   allowed : @host.ClientEffectAllowedRun
@@ -20,6 +35,38 @@ pub struct NativeLocalEffectCompilation {
   materials : @host.ClientEffectRunMaterials
   bound : @host.PreparedClientEffectRun
   model_compiled : @host.ClientCompiledRun?
+  _retained_sources : Array[LocalProjectMockEffectSourceInput]
+  _retained_models : Array[NativeLocalEffectModelInput]
+}
+
+///|
+pub fn NativeLocalEffectCompilation::matches_model_work_before_store(
+  self : Self,
+  works : Array[NativeClientMockModelWork],
+) -> Bool {
+  match self._retained_models {
+    [] => works.is_empty()
+    [{ provider: HttpModel(_), .. }] =>
+      works.is_empty() && self.model_compiled is Some(_)
+    [selected] =>
+      self.model_compiled is Some(compiled) &&
+      works is [work] &&
+      work.matches_unopened_plan(
+        self.request,
+        compiled,
+        self.definition,
+        selected.graph,
+        selected._retained_limits,
+      )
+    _ => false
+  }
+}
+
+///|
+pub fn NativeLocalEffectCompilation::is_mock_values_create(self : Self) -> Bool {
+  self._retained_models.is_empty() &&
+  self._retained_sources.is_empty() &&
+  native_local_effect_source_free_mock_create(self.allowed)
 }
 
 ///|
@@ -76,16 +123,18 @@ pub fn compile_native_local_effect(
   until : String,
   request~ : @host.ClientRequestIdentity? = None,
   infers~ : Array[@host.ClientInferPlanGraph] = [],
-  allow_file_mutation~ : Bool = false,
+  models~ : Array[NativeLocalEffectModelInput] = [],
+  source_inputs~ : Array[LocalProjectMockEffectSourceInput] = [],
 ) -> Result[NativeLocalEffectCompilation, NativeLocalEffectCompilationIssue] {
   guard native_client_submitted_preparation(preparation)
     is EffectComputation(prepared) else {
     return Err(PreparationRequired)
   }
-  let allow_file_mutation = allow_file_mutation &&
-    (match infers {
-      [] => true
-      [graph] =>
+  let allow_file_mutation = !source_inputs.is_empty() &&
+    (match (models, infers) {
+      ([], []) => true
+      ([selected], [graph]) =>
+        physical_equal(selected.graph, graph) &&
         @host.client_infer_occurrence_matches_effect(graph.occurrence, prepared) &&
         @host.client_infer_occurrence_matches_plan(graph.occurrence, graph)
       _ => false
@@ -163,7 +212,17 @@ pub fn compile_native_local_effect(
     is Ok(materials) else {
     return Err(MaterialsUnavailable)
   }
-  Ok({ request, allowed, definition, issued, materials, bound, model_compiled, })
+  Ok({
+    request,
+    allowed,
+    definition,
+    issued,
+    materials,
+    bound,
+    model_compiled,
+    _retained_sources: source_inputs,
+    _retained_models: models,
+  })
 }
 
 ///|
@@ -221,7 +280,7 @@ pub fn prepare_native_local_effect_model_demand(
 
 ///|
 /// Select the existing source-free mock create shape from the checked plan.
-pub fn native_local_effect_source_free_mock_create(
+fn native_local_effect_source_free_mock_create(
   allowed : @host.ClientEffectAllowedRun,
 ) -> Bool {
   let prepared = @host.client_effect_compilation_owner(allowed.compilation)

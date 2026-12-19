@@ -482,7 +482,7 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
   request : @run_host.ClientRequestIdentity,
   current_time : () -> String,
   http_installations : Array[LocalModelHttpInstallationSettings]?,
-) -> LocalEffectFirstCompilation raise ClientStop {
+) -> @local_host.NativeLocalEffectCompilation raise ClientStop {
   guard self.original.business is Some(business) &&
     business.request_parent is Some(parent) &&
     business.request_input is Some(input) &&
@@ -556,7 +556,8 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
     None
   }
   self.original.with_business_request(self.capture, () => {
-    let models = if http is Some((occurrence, execution, installation)) {
+    let models : Array[@local_host.NativeLocalEffectModelInput] = if http
+      is Some((occurrence, execution, installation)) {
       let caller_material = native_mock_effect_model_selection_storage(
         1,
         mock_work=false,

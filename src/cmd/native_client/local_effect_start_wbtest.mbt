@@ -72,7 +72,7 @@ fn local_effect_prefix_fixture_preparation() -> @local_host.NativeClientSubmitte
 fn local_effect_prefix_fixture_original(
   preparation : @local_host.NativeClientSubmittedPreparation,
   request_id~ : String = "original-request",
-) -> LocalEffectFirstCompilation raise ClientStop {
+) -> @local_host.NativeLocalEffectCompilation raise ClientStop {
   local_effect_first_compilation(
     preparation,
     "sha256:" + "a".repeat(64),

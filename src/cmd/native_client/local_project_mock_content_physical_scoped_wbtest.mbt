@@ -363,7 +363,7 @@ fn native_mock_readme_content_join(
   facility : NativeMockReadmeRequestFacility,
   original : LocalProjectMockDeclarations,
   prepared : @run_host.PreparedClientEffectComputation,
-  first : LocalEffectFirstCompilation,
+  first : @local_host.NativeLocalEffectCompilation,
   contracts : @local_values.ClientInstalledSequenceContracts,
   graph : @run_host.ClientInferPlanGraph,
 ) -> Unit raise {
@@ -546,7 +546,7 @@ fn native_mock_readme_content_join_adopt(
   facility : NativeMockReadmeRequestFacility,
   original : LocalProjectMockDeclarations,
   prepared : @run_host.PreparedClientEffectComputation,
-  first : LocalEffectFirstCompilation,
+  first : @local_host.NativeLocalEffectCompilation,
   graph : @run_host.ClientInferPlanGraph,
   compiled : @run_host.ClientCompiledRun,
   scope : @run_host.ClientModelReadScope,
