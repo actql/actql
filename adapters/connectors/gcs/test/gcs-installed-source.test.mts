@@ -15,6 +15,7 @@ import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-s
 import {ledgerUsageSnapshot, ledgerUsageSnapshotHasPendingResources} from '../../../host-common/ledger-usage.mjs';
 import type {InventoryMember, LoadOptions} from '../../../host-node/installed-source-inventory.mjs';
 import {connect as connectRemote} from '../../../../packages/sdk/index.mjs';
+import type {HostLookupExecutionPolicy} from '../../../../packages/local-node/host-policy.js';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
@@ -64,16 +65,14 @@ type Client = import('@actql/sdk').Client;
 type InstalledSource = InventoryMember & Readonly<{connectorRegistration: string; connectorRevision: string}>;
 type Host = Awaited<ReturnType<typeof openInstalledRemoteHttpHost>>;
 type Entrance = 'Local' | 'HTTPS';
-const runtime = moon as typeof moon & LoaderRuntime & Readonly<{
-  clientProgramPreparationDecodedResponseLimitJson(prepared: unknown): string | undefined;
-}>;
+const runtime = moon as typeof moon & LoaderRuntime;
 const runtimeUrl = new URL('../../../../_build/js/release/build/' +
   'connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
 const baseEnvironmentWire = await readFile(new URL('../../../../spec/local-check-environment.json',
   import.meta.url), 'utf8');
 // Host policy covers the declared three rows, two keyed pages and 8192-byte
 // pages, not just the expected object or an empty selection.
-const hostLookupExecutionPolicy = Object.freeze({version: 'actql-lookup-execution-policy/0.1',
+const hostLookupExecutionPolicy: HostLookupExecutionPolicy = Object.freeze({version: 'actql-lookup-execution-policy/0.1',
   max_network_attempts_per_request: 3, max_request_bytes_per_attempt: 4096,
   max_total_request_bytes: 73728, max_total_response_bytes: 49152,
   max_total_decoded_response_bytes: 49152, max_total_duration_ms: 30000});
@@ -177,7 +176,8 @@ function acceptancePrograms(value: Fixture) {
 }
 
 async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture,
-  {lookup = true, environment}: {lookup?: boolean; environment?: string} = {}) {
+  {lookup = true, lookupPolicy = hostLookupExecutionPolicy}: {lookup?: boolean;
+    lookupPolicy?: HostLookupExecutionPolicy} = {}) {
   const directory = join(value.scratch.path, 'host');
   let client: Client | undefined;
   let host: Host | undefined;
@@ -196,17 +196,15 @@ async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture
   if (entrance === 'Local') {
     const installation = {directory, sourceProfilePath: value.profilePath,
       resolveSourceSecret: value.resolveSecret, authorization: value.authorization,
-      ...(lookup ? {hostLookupExecutionPolicy} : {})};
+      ...(lookup ? {hostLookupExecutionPolicy: lookupPolicy} : {})};
     client = await connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable', installation})
       .catch(error => installationFailure(t, error));
   } else {
-    if (environment === undefined) {
-      const base = lookup ? selectInstalledHostEnvironment(moon,
-        value.options.baseEnvironmentWire.trimEnd(), undefined, hostLookupExecutionPolicy) : undefined;
-      const declared = await value.load(base);
-      environment = declared.environmentWire;
-      await declared.close();
-    }
+    const base = lookup ? selectInstalledHostEnvironment(moon,
+      value.options.baseEnvironmentWire.trimEnd(), undefined, lookupPolicy) : undefined;
+    const declared = await value.load(base);
+    const environment = declared.environmentWire;
+    await declared.close();
     const realization = 'row-source-acquired';
     const account = await adoptHttpsSiteForTest({directory, profile: {...value.profile, queryAliases: value.queryAliases},
       site: value.site, environment, realization, sourceConnection: `gcs:${value.profile.project}/${value.profile.bucket}`,
@@ -273,56 +271,19 @@ test('standard GCS Site rejects arbitrary origins and unknown profile fields bef
 });
 
 for (const entrance of ['Local', 'HTTPS'] as const) {
-test(`public ${entrance} GCS acceptance keyed Programs check against the installed declaration without credential I/O`, async t => {
-  const value = await fixture(t);
-  // Synthetic expected bytes are never consumed here. This case establishes
-  // real public Check/declaration connectivity, not a successful GCS read.
-  // Lookup policy is an explicit Host decision, not a Source-adapter default
-  // or a caller Program claim. Use the same bounded selection for preparation
-  // and both public entrances.
-  const baseEnvironmentWire = selectInstalledHostEnvironment(moon,
-    value.options.baseEnvironmentWire.trimEnd(), undefined, hostLookupExecutionPolicy);
-  const installed = await value.load(baseEnvironmentWire);
-  const wire = installed.environmentWire;
-  await installed.close();
-  const environment = moon.clientProgramCheckEnvironment(wire,
-    JSON.parse(wire).evidence_bundle_cid,
-    false, false, true, false, false, false, false);
-  const client = await connectFixture(t, entrance, value, {environment: wire});
-  for (const program of Object.values(acceptancePrograms(value))) {
-    const prepared = moon.clientProgramPrepareEffectFreeWithParameters(JSON.stringify(program),
-      'json', environment, undefined);
-    assert.ok(moon.clientProgramPreparationReady(prepared),
-      inspect(moon.clientProgramPreparationIssue(prepared), {depth: 8, maxStringLength: 3000}));
-    // The private typed Owner projection is DATA, not an enum-layout read or
-    // a release/minifier-dependent constructor name. Other outcomes are None.
-    assert.equal(typeof runtime.clientProgramPreparationDecodedResponseLimitJson, 'function');
-    assert.equal(runtime.clientProgramPreparationDecodedResponseLimitJson(prepared), undefined);
-    const invalidFormat = moon.clientProgramPrepareEffectFreeWithParameters(JSON.stringify(program),
-      'not-a-program-format', environment, undefined);
-    assert.equal(moon.clientProgramPreparationReady(invalidFormat), undefined);
-    assert.equal(runtime.clientProgramPreparationDecodedResponseLimitJson(invalidFormat), undefined);
-    // A single missing decoded byte must still refuse the admitted extent.
-    // Neither exact path literals nor an empty result can narrow its declared
-    // capacity; the independent 3 * 2 * 8192 obligation remains unchanged.
-    const insufficientWire = selectInstalledHostEnvironment(moon,
-      wire, undefined,
-      {...hostLookupExecutionPolicy, max_total_decoded_response_bytes: 49151});
-    const insufficientEnvironment = moon.clientProgramCheckEnvironment(insufficientWire,
-      JSON.parse(insufficientWire).evidence_bundle_cid,
-      false, false, true, false, false, false, false);
-    const insufficient = moon.clientProgramPrepareEffectFreeWithParameters(JSON.stringify(program),
-      'json', insufficientEnvironment, undefined);
-    assert.equal(moon.clientProgramPreparationReady(insufficient), undefined);
-    const limit = runtime.clientProgramPreparationDecodedResponseLimitJson(insufficient);
-    assert.equal(typeof limit, 'string');
-    assert.equal(limit, '{"stageIndex":0,"stepIndex":2}',
-      'the same checked Program must retain its exact original stage and join-step cause');
-    const checked = await client.check(program, {kind: 'program', scope: 'bound_input'});
-    assert.equal(('report' in checked ? checked.report.verdict : undefined), 'verified', inspect(checked, {depth: 8, maxStringLength: 3000}));
-  }
-  assert.equal(value.secretCalls(), 0, 'public Check cannot mint a token or contact GCS');
-});
+for (const capacity of [49151, 49152]) {
+  test(`public ${entrance} GCS acceptance keyed Programs check with a ${capacity} B decoded response budget without credential I/O`, async t => {
+    const value = await fixture(t);
+    const lookupPolicy = {...hostLookupExecutionPolicy, max_total_decoded_response_bytes: capacity};
+    const client = await connectFixture(t, entrance, value, {lookupPolicy});
+    for (const program of Object.values(acceptancePrograms(value))) {
+      const checked = await client.check(program, {kind: 'program', scope: 'bound_input'});
+      assert.equal(('report' in checked ? checked.report.verdict : undefined), 'verified',
+        inspect(checked, {depth: 8, maxStringLength: 3000}));
+    }
+    assert.equal(value.secretCalls(), 0, 'public Check cannot mint a token or contact GCS');
+  });
+}
 test(`public ${entrance} GCS explicit selectors check without namespace disclosure authority`, async t => {
   const value = await fixture(t);
   const client = await connectFixture(t, entrance, value);

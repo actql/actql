@@ -4,6 +4,7 @@
 fn generic_file_effect_fixture(
   whole~ : Bool = false,
   lookup_bytes~ : Int32 = 32768,
+  lookup_decoded_bytes? : Int32,
   installed_rows~ : Bool = false,
   whole_request~ : Bool = false,
 ) -> (
@@ -162,7 +163,7 @@ fn generic_file_effect_fixture(
   )
   policy["lookup_execution"] = @json.parse(
     "{\"max_network_attempts_per_request\":3,\"max_request_bytes_per_attempt\":4096,\"max_total_decoded_response_bytes\":" +
-    lookup_bytes.to_string() +
+    lookup_decoded_bytes.unwrap_or(lookup_bytes).to_string() +
     ",\"max_total_duration_ms\":30000,\"max_total_request_bytes\":" +
     lookup_bytes.to_string() +
     ",\"max_total_response_bytes\":" +

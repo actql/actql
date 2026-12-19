@@ -12,11 +12,13 @@ fn keyed_work_original_fixture(
   max_rows : Int32,
   max_work : Int32,
   completion~ : Bool = false,
+  lookup_decoded_bytes? : Int32,
   resources~ : Array[String]? = None,
 ) -> (ClientKeyedLookupInput, () -> Bool, @row_host.RowDeclaration) raise {
   let (prepared, keyed, declaration) = generic_file_effect_fixture(
     whole=true,
     lookup_bytes=if completion { 1000000 } else { 32768 },
+    lookup_decoded_bytes?,
   )
   let measured = measure_client_effect_generic_keyed_plan_construction(
     prepared,

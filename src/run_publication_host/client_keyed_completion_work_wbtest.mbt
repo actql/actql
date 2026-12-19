@@ -25,7 +25,10 @@ fn keyed_completion_content() -> String {
 }
 
 ///|
-fn exercise_generic_keyed_dependency_collection(count : Int32) -> Unit raise {
+fn exercise_generic_keyed_dependency_collection(
+  count : Int32,
+  lookup_decoded_bytes? : Int32,
+) -> Unit raise {
   let resources = Array::makei(count, index => {
     let cid = "sha256:" +
       @sha.text_hex("component-file:" + index.to_string()).unwrap()
@@ -47,6 +50,7 @@ fn exercise_generic_keyed_dependency_collection(count : Int32) -> Unit raise {
     count,
     1000000,
     completion=true,
+    lookup_decoded_bytes?,
     resources=Some(resources),
   )
   let children : Array[@row_host.RowRun] = []
@@ -113,17 +117,25 @@ fn exercise_generic_keyed_dependency_collection(count : Int32) -> Unit raise {
       Err(_) => fail("keyed child row=\{row} nonphysical refusal")
     }
     children.push(child)
-    let response = @utf8.encode(
-      "[{\"content\":" +
+    let prefix = "[{\"content\":" +
       content +
       ",\"media_type\":\"application/pdf\",\"path\":\"file-" +
       row.to_string() +
-      ".txt\",\"resource\":" +
+      ".txt"
+    let suffix = "\",\"resource\":" +
       resources[row] +
       ",\"version\":\"v" +
       row.to_string() +
-      "\"}]",
-    )
+      "\"}]"
+    let padding = if lookup_decoded_bytes is Some(_) {
+      "x".repeat(4096 - @utf8.encode(prefix + suffix).length())
+    } else {
+      ""
+    }
+    let response = @utf8.encode(prefix + padding + suffix)
+    if lookup_decoded_bytes is Some(_) {
+      assert_eq(response.length(), 4096)
+    }
     observe_client_keyed_request_attempt(request, 0L, 0L).unwrap()
     @row_host.begin_keyed_row_run(child, reference_issuer=Some(issuer)).unwrap()
     match
@@ -134,6 +146,24 @@ fn exercise_generic_keyed_dependency_collection(count : Int32) -> Unit raise {
         0L,
       ) {
       Ok(_) => ()
+      Err(LookupLimit("total_response_decoded_bytes")) if lookup_decoded_bytes ==
+        Some(49151) => {
+        assert_eq(request.row, 11)
+        assert_eq(lookup.left.decoded_bytes, 49152L)
+        let attempts = lookup.left.attempts
+        assert_true(
+          observe_client_keyed_request_attempt(request, 0L, 0L)
+          is Err(LookupLimit("total_response_decoded_bytes")),
+        )
+        assert_eq(lookup.left.attempts, attempts)
+        assert_true(parent.generic.unwrap().bodies is None)
+        for opened in children {
+          @row_host.close_accounted_row_run(opened).unwrap()
+        }
+        children.clear()
+        assert_true(cleanup())
+        return
+      }
       Err(LookupLimit(reason)) =>
         fail(
           "response row=\{row} limit=\{reason} work=\{client_keyed_lookup_input_work(lookup)}",
@@ -157,6 +187,14 @@ fn exercise_generic_keyed_dependency_collection(count : Int32) -> Unit raise {
     while !advance_client_keyed_lookup_input(lookup, 31).unwrap() {
 
     }
+  }
+  if lookup_decoded_bytes is Some(limit) {
+    assert_eq(
+      limit,
+      49152,
+      msg="the one-byte-short Run must stop before publication",
+    )
+    assert_eq(lookup.left.decoded_bytes, 49152L)
   }
   let before = client_keyed_lookup_input_work(lookup)
   let result = finish_client_effect_keyed_generic_publication_input(
@@ -201,4 +239,14 @@ test "generic captured 101 Ref lookup completes dependency closure within the or
 ///|
 test "generic captured single Ref lookup settles its genuine unmeasured collection" {
   exercise_generic_keyed_dependency_collection(1)
+}
+
+///|
+test "generic captured keyed response stops before publication one decoded byte over the original budget" {
+  exercise_generic_keyed_dependency_collection(12, lookup_decoded_bytes=49151)
+}
+
+///|
+test "generic captured keyed response prepares publication at exactly the original decoded budget" {
+  exercise_generic_keyed_dependency_collection(12, lookup_decoded_bytes=49152)
 }
