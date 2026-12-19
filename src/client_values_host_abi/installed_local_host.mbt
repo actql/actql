@@ -47,9 +47,11 @@ struct InstalledLocalRuntime {
   mut journal : @installed_host.NativeLocalJournalCapture?
   mut configured_https_scope : String?
   https_body_turn : @async.Mutex
+  close_turn : @async.Mutex
   mut https_body : ConfiguredHttpsRequestBody?
   mut https_runtime_material : ConfiguredHttpsRuntimeMaterial?
   site_limits : @resources.LedgerLimits?
+  mut site_close : (() -> @js_async.Promise[Bool])?
   mut site_material : @installed_host.NativeLocalInstalledSiteMaterial[
     NodeConfiguredHttpsSiteMaterialInput,
   ]?
@@ -142,9 +144,11 @@ fn open_installed_local_runtime(
       journal: None,
       configured_https_scope: None,
       https_body_turn: @async.Mutex(),
+      close_turn: @async.Mutex(),
       https_body: None,
       https_runtime_material: None,
       site_limits,
+      site_close: None,
       site_material: None,
       submission: None,
       saved_read: None,
@@ -161,7 +165,7 @@ fn open_installed_local_runtime(
       selection.source,
       selection.manifest,
       profile,
-      grow_in_process_read=configured_https is Some(_),
+      grow_in_process_read=site_limits is Some(_),
     ) {
     Ok(read) => read
     Err(Refused(issue)) => return Err(Refused(Read(issue)))
@@ -290,6 +294,8 @@ pub fn client_close_installed_local_runtime(
 async fn InstalledLocalRuntime::close_runtime(
   self : Self,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  self.close_turn.acquire()
+  defer self.close_turn.release()
   if self.https_body is Some(body) {
     match body.close() {
       Err(issue) => return Err(issue)
@@ -304,6 +310,11 @@ async fn InstalledLocalRuntime::close_runtime(
       return Err(Adoption(OriginalResourceScopePending))
     }
     self.https_runtime_material = None
+  }
+  if self.site_close is Some(close) {
+    let stopped = close().wait() catch { _ => false }
+    guard stopped else { return Err(Adoption(OriginalResourceScopePending)) }
+    self.site_close = None
   }
   if self.site_material is Some(material) {
     guard material.close() else {
@@ -570,14 +581,9 @@ fn open_installed_local_packaged_sdk(
   let backing_bytes = read_limits.retained_bytes + read_limits.execution_bytes
   let journal_bytes = @installed_arena.installed_local_journal_capacity()
   let host_bytes = backing_bytes + journal_bytes + backing_bytes
-  let (read_bytes, site_limits) = if configured is Some(_) {
-    let (initial, site) = @installed_arena.installed_local_site_initial_capacity(
-      read_budget, read_limits,
-    )
-    (initial, Some(site))
-  } else {
-    (backing_bytes, None)
-  }
+  let (read_bytes, site_limits) = @installed_arena.installed_local_site_initial_capacity(
+    read_budget, read_limits,
+  )
   let (host_limits, journal_limits) = @installed_arena.installed_local_host_journal_limits(
     host_bytes,
     journal_bytes,
@@ -618,7 +624,7 @@ fn open_installed_local_packaged_sdk(
     crypto,
     journal_open,
     configured,
-    site_limits~,
+    site_limits=Some(site_limits),
     initialize_https~,
     fresh_at~,
   )

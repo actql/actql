@@ -331,7 +331,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
   guard self.opening is JournalAcquired(host) &&
     host.session.retained_product is Some(owner) &&
     owner.operator_source is Some(source) &&
-    owner.operator_settings is Some((_, name, evidence)) else {
+    owner.operator_settings is Some((settings, name, evidence)) else {
     return Ok(None)
   }
   let (source_name, source_body) = source.original_configuration()
@@ -342,10 +342,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
       return Err(SourceChanged)
     }
     let https_site = match source {
-      HttpsSite(selection) => {
-        guard owner.configured_https_operator is Some((principal, _, _)) else {
-          return Err(Journal(UnsupportedPreparation))
-        }
+      HttpsSite(selection) =>
         if site_material {
           match
             self.selected_configuration_in_original_read(selection.site_file) {
@@ -356,13 +353,12 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
                 site_file: selection.site_file,
                 site,
                 installation: selection,
-                principal,
+                principal: settings.principal,
               })
           }
         } else {
           None
         }
-      }
       _ => None
     }
     self

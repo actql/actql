@@ -19,7 +19,7 @@ test('configured HTTPS drains the request and awaits one close before retrying t
   const abi = {
     clientOpenInstalledConfiguredHttps: () => ({$tag: 1, _0: original}),
     clientInstalledConfiguredHttpsScope: () => ({$tag: 1, _0: 'configured-test-scope'}),
-    clientInitializeConfiguredHttpsSiteMaterial: async () => ({$tag: 1, _0: false}),
+    clientInitializeInstalledSiteMaterial: async () => ({$tag: 1, _0: false}),
     async clientCloseInstalledLocalRuntime(owner: unknown) {
       assert.strictEqual(owner, original);
       closeOwners.push(owner);

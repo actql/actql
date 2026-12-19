@@ -59,21 +59,28 @@ fn InstalledLocalRuntime::prepare_configured_https_site(
 ///|
 /// Lend the adopted Site to the installed constructor inside its original
 /// Read. The constructor must keep its token on failure until cleanup returns.
-#export_name("clientInitializeConfiguredHttpsSiteMaterial")
-pub fn client_initialize_configured_https_site_material(
+#export_name("clientInitializeInstalledSiteMaterial")
+pub fn client_initialize_installed_site_material(
   original : InstalledLocalRuntime,
   runtime_window : Int64,
   observe_runtime : (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[
     ConfiguredHttpsRuntimeObservation,
   ],
   construct : (ConfiguredHttpsSiteMaterial, String) -> @js_async.Promise[Bool],
+  close : () -> @js_async.Promise[Bool],
 ) -> @js_async.Promise[Result[Bool, String]] {
   @js_async.Promise::from_async(async fn() noraise {
-    guard original.configured_https_scope is Some(_) &&
-      original.runtime is Some(runtime) &&
+    guard original.runtime is Some(runtime) &&
       original.journal is Some(journal) &&
-      original.submission is None else {
+      original.submission is None &&
+      original.site_close is None &&
+      original.site_material is None else {
       return Err("InstalledSourceInitializationUnavailable")
+    }
+    if !original.retained
+      .map(owner => owner.has_operator_site())
+      .unwrap_or(false) {
+      return Ok(false)
     }
     journal
     .with_original_read_async(async fn(_) noraise {
@@ -110,6 +117,7 @@ pub fn client_initialize_configured_https_site_material(
       let environment_cid = @checked.checking_environment_cid(
         adopted.environment,
       )
+      original.site_close = Some(close)
       let retained = construct(
         {
           input: physical_input,

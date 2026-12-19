@@ -21,9 +21,13 @@ type DuckDBHost = Awaited<ReturnType<DuckDB['loadDuckDBNativeRuntime']>>['host']
 type ModelHttp = typeof import('../../adapters/host-node/original-model-http-transport.mjs');
 type DiagnosticObserver = typeof import('../../adapters/host-common/diagnostic-observer.mjs');
 
+type InstalledSite = typeof import('../../adapters/host-node/installed-site-initialization.mjs');
+type SiteRuntime = import('../../adapters/host-node/configured-https-site.mjs').ConfiguredHttpsSiteRuntime;
+type Site = Awaited<ReturnType<InstalledSite['initializeInstalledSite']>>;
+type SiteRequest = ReturnType<NonNullable<Site>['request']>;
 type Options = Parameters<typeof import('./index.d.ts').connect>[0];
 type MoonResult<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
-type HostPort = {
+type HostPort = import('../../adapters/host-node/installed-site-initialization.mjs').InstalledSiteAbi & {
   clientAdmitInstalledLocalOptions(options: unknown): MoonResult<unknown, Readonly<{_0: string; _1: string}>>;
   clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
     profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown, now: number): MoonResult<unknown>;
@@ -40,12 +44,12 @@ type HostPort = {
   clientAcquireInstalledLocalSdk(host: unknown, ownsRuntime: boolean): MoonResult<unknown>;
   clientSealInstalledLocalSdk(lease: unknown): void;
   clientInstalledLocalConnect(lease: unknown, workspace: string, now: number): MoonResult<string>;
-  clientInstalledLocalCheck(lease: unknown, request: unknown): MoonResult<string, string>;
-  clientInstalledLocalStaticPlan(lease: unknown, request: unknown): MoonResult<string, string>;
+  clientInstalledLocalCheck(lease: unknown, request: unknown, site: SiteRequest | undefined): MoonResult<string, string>;
+  clientInstalledLocalStaticPlan(lease: unknown, request: unknown, site: SiteRequest | undefined): MoonResult<string, string>;
   clientInstalledLocalSubmit(lease: unknown, request: string, now: number,
     read: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBRead']>,
     compute: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBCompute']>,
-    yieldTurn: () => Promise<boolean>): Promise<MoonResult<string>>;
+    yieldTurn: () => Promise<boolean>, site: SiteRequest | undefined): Promise<MoonResult<string>>;
   clientInstalledLocalLookupSubmission(lease: unknown, request: string, now: number): MoonResult<string, string>;
   clientInstalledLocalAttach(lease: unknown, request: string): MoonResult<string>;
   clientInstalledLocalStatus(lease: unknown, request: string, now: () => number): Promise<MoonResult<string>>;
@@ -127,7 +131,15 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
     Date.now()),
     'LocalHostOpeningUnavailable');
   let observer: ReturnType<DiagnosticObserver['createDiagnosticObserver']> | undefined;
+  let site: Site;
   try {
+    const siteModule = new URL('./adapters/host-node/installed-site-initialization.mjs', import.meta.url);
+    const siteRuntime = new URL('./_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
+    const {initializeInstalledSite}: InstalledSite = await import(siteModule.href);
+    const resolveSecret = options.installation === undefined ? undefined :
+      Object.getOwnPropertyDescriptor(options.installation, 'resolveSourceSecret')?.value;
+    site = await initializeInstalledSite(host, original, async (): Promise<SiteRuntime> => import(siteRuntime.href),
+      {runtimeUrl: siteRuntime, ...(resolveSecret === undefined ? {} : {resolveSecret})});
     if (observe !== undefined) {
       const physical = new URL('./adapters/host-common/diagnostic-observer.mjs', import.meta.url);
       const {bindPhysicalStartObserver}: DiagnosticObserver = await import(physical.href);
@@ -198,19 +210,19 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
               (await load()).bindCooperativeDuckDBRead(JSON.parse(limits), pending)(...args),
             limits => async (...args) =>
               (await load()).bindCooperativeDuckDBCompute(JSON.parse(limits), pending)(...args),
-            () => yieldTurn(pending));
+            () => yieldTurn(pending), site?.request(pending));
           return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
         }
         if (operation === 'check') {
           signal?.throwIfAborted();
-          const reply = host.clientInstalledLocalCheck(lease, request);
+          const reply = host.clientInstalledLocalCheck(lease, request, site?.request(signal));
           signal?.throwIfAborted();
           if (reply.$tag === 0) throw new ClientError(reply._0);
           return JSON.parse(reply._0);
         }
         if (operation === 'plan') {
           signal?.throwIfAborted();
-          const reply = host.clientInstalledLocalStaticPlan(lease, request);
+          const reply = host.clientInstalledLocalStaticPlan(lease, request, site?.request(signal));
           signal?.throwIfAborted();
           return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
         }

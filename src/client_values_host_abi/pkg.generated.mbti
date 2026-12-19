@@ -67,9 +67,9 @@ pub fn client_drive_authorized_result(@run_publication_js.JsResultDeliveryIO) ->
 
 pub fn client_drive_result_delivery(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]
 
-pub fn client_initialize_configured_https_site_material(InstalledLocalRuntime, Int64, (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[ConfiguredHttpsRuntimeObservation], (ConfiguredHttpsSiteMaterial, String) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[Bool, String]]
-
 pub fn client_initialize_installed_configured_https(String, String, String, String, @client_host.NativeLocalConfiguredHttpsOpening, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], Double) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
+
+pub fn client_initialize_installed_site_material(InstalledLocalRuntime, Int64, (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[ConfiguredHttpsRuntimeObservation], (ConfiguredHttpsSiteMaterial, String) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[Bool, String]]
 
 pub fn client_install_local_authorization_observer(InstalledLocalRuntime, (String, String, String) -> Unit) -> Bool
 
@@ -115,7 +115,7 @@ pub fn client_installed_local_attach(InstalledLocalSdkLease, String) -> Result[S
 
 pub fn client_installed_local_cancellation(InstalledLocalSdkLease, String, Bool) -> Result[String, String]
 
-pub fn client_installed_local_check(InstalledLocalSdkLease, InstalledLocalCheckRequest) -> Result[String, String]
+pub fn client_installed_local_check(InstalledLocalSdkLease, InstalledLocalCheckRequest, NodeConfiguredHttpsSite) -> Result[String, String]
 
 pub fn client_installed_local_checkpoint_review(InstalledLocalSdkLease, String, Int32, Double) -> Result[String, String]
 
@@ -147,11 +147,11 @@ pub fn client_installed_local_resolve(InstalledLocalSdkLease, FixedArray[Install
 
 pub fn client_installed_local_run_plan(InstalledLocalSdkLease, String) -> Result[String, String]
 
-pub fn client_installed_local_static_plan(InstalledLocalSdkLease, InstalledLocalCheckRequest) -> Result[String, String]
+pub fn client_installed_local_static_plan(InstalledLocalSdkLease, InstalledLocalCheckRequest, NodeConfiguredHttpsSite) -> Result[String, String]
 
 pub fn client_installed_local_status(InstalledLocalSdkLease, String, () -> Double) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]]
 
-pub fn client_installed_local_submit(InstalledLocalSdkLease, String, Double, (String) -> (String, Int64, Int32, Int32, ((@host_node.NativeNodeReadStatement, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@host_node.NodeSourceSettlement], (String) -> (Int64, Int32, Int32, (Int64) -> Bool, (() -> @js_async.Promise[Bool], (@host_node.NativeNodeReadStatement, Bool, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@host_node.NodeComputeSettlement], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]]
+pub fn client_installed_local_submit(InstalledLocalSdkLease, String, Double, (String) -> (String, Int64, Int32, Int32, ((@host_node.NativeNodeReadStatement, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@host_node.NodeSourceSettlement], (String) -> (Int64, Int32, Int32, (Int64) -> Bool, (() -> @js_async.Promise[Bool], (@host_node.NativeNodeReadStatement, Bool, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@host_node.NodeComputeSettlement], () -> @js_async.Promise[Bool], NodeConfiguredHttpsSite) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]]
 
 pub fn client_installed_local_wait(InstalledLocalSdkLease, String, () -> Double, () -> String, (Int32) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, String]]
 

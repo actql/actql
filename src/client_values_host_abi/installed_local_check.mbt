@@ -371,6 +371,7 @@ fn installed_static_plan_limits(
 pub fn client_installed_local_static_plan(
   lease : InstalledLocalSdkLease,
   request : InstalledLocalCheckRequest,
+  site : NodeConfiguredHttpsSite,
 ) -> Result[String, String] {
   guard lease.connection.is_open() else { return Err("ClientConnectionDenied") }
   guard installed_static_plan_limits(request) is Some(limits) else {
@@ -379,6 +380,7 @@ pub fn client_installed_local_static_plan(
   lease.original.check_installed_request(
     request,
     connection=Some(lease.connection),
+    describe_site=site.physical_ports().map(ports => ports.describe),
     plan_limits=Some(limits),
   )
 }
@@ -411,11 +413,13 @@ pub fn client_installed_configured_https_static_plan(
 pub fn client_installed_local_check(
   lease : InstalledLocalSdkLease,
   request : InstalledLocalCheckRequest,
+  site : NodeConfiguredHttpsSite,
 ) -> Result[String, String] {
   guard lease.connection.is_open() else { return Err("ClientConnectionDenied") }
   lease.original.check_installed_request(
     request,
     connection=Some(lease.connection),
+    describe_site=site.physical_ports().map(ports => ports.describe),
   )
 }
 

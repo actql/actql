@@ -57,12 +57,25 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
   ),
   NativeLocalFilePreparationIssue,
 ] {
-  if installation is Some(HttpsSite(source)) &&
-    (!checking || https_visibility is Some(_)) {
+  if installation is Some(HttpsSite(source)) {
+    let visible = if checking {
+      let allowed = https_visibility.unwrap_or((connection, resource) => {
+        journal.authorize_in_original_read({
+          principal,
+          connection,
+          resource,
+          operation: "read",
+        })
+        is Ok(@authorization.Allow(_))
+      })
+      Some((journal, allowed, describe_site))
+    } else {
+      None
+    }
     return native_local_https_site_source_publication(
       environment,
       source,
-      checking=https_visibility.map(allowed => (journal, allowed, describe_site)),
+      checking=visible,
     ).map(pair => (environment, pair.0, pair.1))
   }
   self

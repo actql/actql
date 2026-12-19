@@ -501,6 +501,13 @@ pub fn NativeLocalRetainedProductOpening::matches_sdk_source_profile(
 }
 
 ///|
+pub fn NativeLocalRetainedProductOpening::has_operator_site(
+  self : Self,
+) -> Bool {
+  self.operator_source is Some(HttpsSite(_))
+}
+
+///|
 /// Borrow the Model settings selected during the retained Operator opening.
 pub fn NativeLocalRetainedProductOpening::operator_model_http_installations(
   self : NativeLocalRetainedProductOpening,

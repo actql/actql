@@ -1345,6 +1345,7 @@ pub fn client_installed_local_submit(
   read : @duckdb_node.NodeInstalledCooperativeSourceRead,
   compute : @duckdb_node.NodeInstalledCooperativeCompute,
   yield_turn : () -> @js_async.Promise[Bool],
+  site : NodeConfiguredHttpsSite,
 ) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]] {
   @js_async.Promise::from_async(() => {
     submit_installed_local(
@@ -1353,7 +1354,12 @@ pub fn client_installed_local_submit(
       AdoptedLocal,
       wire,
       now,
-      { read, compute, site: None, site_stop: None, },
+      {
+        read,
+        compute,
+        site: site.physical_ports(),
+        site_stop: site.stop_port(),
+      },
       () => await_installed_local_turn(yield_turn),
     )
   })

@@ -31,6 +31,9 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
     }))].toSorted((left, right) => left.entry_id.localeCompare(right.entry_id));
   const retained = await read('read-installation.json');
   retained.native.result_read.result_names = [...results].sort();
+  // Read only the effective policy bound to this committed Source Run.
+  delete retained.native.result_read.data_policy_cids;
+  retained.native.result_read.accepted_run_policy = true;
   await Promise.all([
     write('config.json', config), write('account.json', account),
     write('read-installation.json', retained), write(siteFile, site),

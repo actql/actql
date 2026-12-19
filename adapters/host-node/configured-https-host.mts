@@ -1,12 +1,11 @@
 import {setTimeout as sleep} from 'node:timers/promises';
 import {bindRemoteHttpTransport, createClientHttpHandler} from './client-http.mjs';
-import {configuredHttpsSite} from './configured-https-site.mjs';
-import {installedConfigurationChunkBytes} from './source-profile-json.mjs';
+import {initializeInstalledSite, type InstalledSiteAbi} from './installed-site-initialization.mjs';
 import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
 import {bindPhysicalStartObserver} from '../host-common/diagnostic-observer.mjs';
 import {finishResultDeliverySink, writeResultDeliverySink} from '../host-common/result-delivery.mjs';
 
-import type {ConfiguredHttpsRuntimeIo, ConfiguredHttpsRuntimeReadFailure, ConfiguredHttpsSiteMaterial, ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
+import type {configuredHttpsSite, ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
 import type {RemoteHostRequestRuntime} from './client-http.mjs';
 import type {bindCooperativeDuckDBCompute, bindCooperativeDuckDBRead} from '../connectors/duckdb/node/host.mjs';
 
@@ -22,7 +21,7 @@ type OperationIssue = Readonly<{_0: string; _1: unknown}>;
 type OpenIssue = Readonly<{$tag: 0; _0: unknown}> |
   Readonly<{$tag: 1; _0: unknown; _1: unknown; _2: unknown}>;
 
-export type ConfiguredHttpsAbi = Readonly<{
+export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
   clientOpenInstalledConfiguredHttps(root: string, artifact: string, state: string,
     configured: unknown, options: unknown, filesystem: unknown, crypto: unknown, journalOpen: unknown,
     operatorHome: string): Reply<unknown, OpenIssue>;
@@ -40,10 +39,6 @@ export type ConfiguredHttpsAbi = Readonly<{
     quantum: number, limit: number): Reply<void>;
   clientPrepareConfiguredHttpsRequestBody(body: unknown, wire: string): Reply<void>;
   clientCloseConfiguredHttpsRequestBody(body: unknown): Reply<void>;
-  clientInitializeConfiguredHttpsSiteMaterial(original: unknown,
-    window: bigint, readRuntime: (io: ConfiguredHttpsRuntimeIo) => Promise<Readonly<{
-      cid: string; returned: boolean; recover(): Promise<boolean>;
-    }>>, construct: (value: ConfiguredHttpsSiteMaterial, runtimeIdentity: string) => Promise<boolean>): Promise<Reply<boolean>>;
   clientInstalledConfiguredHttpsConnect(original: unknown, principal: string, account: CurrentAccount,
     workspace: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsCheck(original: unknown, principal: string, account: CurrentAccount,
@@ -180,10 +175,8 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         'ClientCleanupPending')}});
   }
   const original = opened._0;
-  const site = configuredHttpsSite(runtime, sitePorts);
   let observer: ReturnType<typeof bindPhysicalStartObserver>;
   const close = async () => {
-    await site.close();
     reply(await abi.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
     observer?.close();
     return {pending: false as const};
@@ -205,36 +198,19 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
     observer = bindPhysicalStartObserver(observeAuthorization,
       emit => abi.clientInstallLocalAuthorizationObserver(original, emit),
       () => failure('LocalHostOpeningUnavailable'));
-    let siteFailure: {cause: unknown} | undefined;
-    const initialized = await abi.clientInitializeConfiguredHttpsSiteMaterial(original,
-      BigInt(installedConfigurationChunkBytes), async io => {
-        try {
-          return {cid: await site.readRuntimeIdentity(io), returned: true, recover: async () => true};
-        } catch (cause) {
-          siteFailure = {cause};
-          const pending = cause as ConfiguredHttpsRuntimeReadFailure | null | undefined;
-          const cleanup = pending?.cleanupHandle;
-          return {cid: '', returned: cleanup === undefined && pending?.cleanupPending !== true,
-            recover: async () => cleanup !== undefined && !(await cleanup.retry()).pending};
-        }
-      }, async (input, runtimeIdentity) => {
-      try {return await site.load(input, runtimeIdentity);}
-      catch (cause) {siteFailure = {cause}; return false;}
-    });
-    if (siteFailure !== undefined) throw siteFailure.cause;
-    const hasSite = reply(initialized, 'InstalledSourceInitializationUnavailable');
+    const site = await initializeInstalledSite(abi, original, async () => runtime, sitePorts);
     async function submitIntent(request: Request) {
       const {principalId, signal} = request;
       const {read, compute} = duckdb(signal);
       const result = await abi.clientInstalledConfiguredHttpsSubmit(original, principalId, realization,
         observedAccount(principalId), requestWire(request), now(), read, compute,
-        () => sleep(0, true, {signal}).catch(() => false), hasSite ? site.request(signal) : undefined,
+        () => sleep(0, true, {signal}).catch(() => false), site?.request(signal),
         request[configuredRequestBody]);
       return JSON.parse(operationReply(result));
     }
     const check = Object.assign(({principalId, signal, ...request}: Request) => {
       return JSON.parse(reply(abi.clientInstalledConfiguredHttpsCheck(original, principalId,
-        observedAccount(principalId), request, hasSite ? site.request(signal) : undefined), 'ClientHostFailure'));
+        observedAccount(principalId), request, site?.request(signal)), 'ClientHostFailure'));
     }, {unavailable: () => JSON.parse(reply(abi.clientInstalledCheckUnavailable(original), 'ClientHostFailure'))});
     const handler = createClientHttpHandler({...ingress,
       prepareRequest: configuredRequestPreparation(abi, original),
@@ -247,7 +223,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       plan({principalId, signal, ...request}, consume) {
         signal?.throwIfAborted();
         const view = reply(abi.clientInstalledConfiguredHttpsStaticPlan(original, principalId,
-          observedAccount(principalId), request, hasSite ? site.request(signal) : undefined), 'ClientHostFailure');
+          observedAccount(principalId), request, site?.request(signal)), 'ClientHostFailure');
         return consume(JSON.parse(view), () => signal?.throwIfAborted());
       },
       submitIntent,

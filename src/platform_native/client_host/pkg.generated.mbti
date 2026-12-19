@@ -2558,6 +2558,7 @@ pub(all) struct NativeLocalResidentWorkInputs[Failure] {
 
 type NativeLocalRetainedProductOpening
 pub fn NativeLocalRetainedProductOpening::close(Self, sdk_adoption? : NativeLocalAdoptionCapture) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalRetainedProductOpening::has_operator_site(Self) -> Bool
 pub fn NativeLocalRetainedProductOpening::matches_sdk_source_profile(Self, String) -> Bool
 pub fn NativeLocalRetainedProductOpening::metadata_retained(Self) -> Int64
 pub fn NativeLocalRetainedProductOpening::observe(Self) -> Result[@run_publication_host.ClientLocalRetainedProductSettings, NativeLocalAdoptionIssue]

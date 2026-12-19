@@ -305,22 +305,7 @@ type SiteListFixture = Awaited<ReturnType<typeof installedNotionFixture | typeof
 
 async function readInstalledList(t: TestContext, fixture: SiteListFixture, connector: string, resource: string, fields: string[],
 requestMemory?: HostInstallation['requestMemory'], entrance: 'Local' | 'HTTPS' = 'Local') {
-  const authorization = canonicalJson({...accountBase, entries: [
-    ...accountBase.entries, account('vendor-read', `${connector}:${fixture.profile.connectorId}`, 'read', resource),
-  ]});
-  let client: Client;
-  if (entrance === 'HTTPS') {
-    client = await connectSourceHttps(t, fixture, connector, resource, requestMemory);
-  } else {
-    const sourceProfilePath = join(fixture.root, 'public-source.json');
-    await writeFile(sourceProfilePath, JSON.stringify({...fixture.profile, accountConfigurationWire: authorization}));
-    client = await connectFixture(t, {
-      directory: join(fixture.root, 'public-state'), sourceProfilePath,
-      authorization: {accountConfiguration: authorization},
-      resolveSourceSecret: async () => fixture.state.secret,
-      ...(requestMemory === undefined ? {} : {requestMemory}),
-    });
-  }
+  const client = await connectSourceSite(t, fixture, connector, resource, requestMemory, entrance);
   const program = externalRestProgram(fixture.profile.connectorId);
   program.stages[0].inputs.customers.resource = resource;
   program.stages[0].steps[0].select = fields;
@@ -330,8 +315,8 @@ requestMemory?: HostInstallation['requestMemory'], entrance: 'Local' | 'HTTPS' =
   return run.result('rows').all();
 }
 
-async function connectSourceHttps(t: TestContext, fixture: SiteListFixture, connector: string,
-  resource: string, requestMemory: HostInstallation['requestMemory']) {
+async function connectSourceSite(t: TestContext, fixture: SiteListFixture, connector: string,
+  resource: string, requestMemory: HostInstallation['requestMemory'], entrance: 'Local' | 'HTTPS') {
   const directory = join(fixture.root, 'public-state');
   const loaded = await fixture.load();
   const environment = loaded.environmentWire;
@@ -340,6 +325,9 @@ async function connectSourceHttps(t: TestContext, fixture: SiteListFixture, conn
   const currentAccount = await adoptHttpsSiteForTest({directory, profile: fixture.profile, site: fixture.site,
     environment, realization, sourceConnection: `${connector}:${fixture.profile.connectorId}`,
     resources: [resource], results: ['rows']});
+  const physical = {resolveSourceSecret: async () => fixture.state.secret,
+    ...(requestMemory === undefined ? {} : {requestMemory})};
+  if (entrance === 'Local') return connectFixture(t, {directory, ...physical});
   const certRoot = join(dirname(directory), 'public-host-tls');
   await mkdir(certRoot, {recursive: true});
   const {key, cert, ca} = await fixtureCertificates(certRoot);
@@ -347,8 +335,7 @@ async function connectSourceHttps(t: TestContext, fixture: SiteListFixture, conn
     authenticate: value => value === 'Bearer source-list-fixture' ? 'operator' : undefined,
     authorization: {principal: 'operator', connection: 'cli', realization,
       currentAccount: principal => principal === 'operator' ? currentAccount : undefined},
-    resolveSourceSecret: async () => fixture.state.secret,
-    ...(requestMemory === undefined ? {} : {requestMemory}),
+    ...physical,
   });
   const defaults = getCACertificates('default');
   setDefaultCACertificates([...defaults, ca.toString('utf8')]);
