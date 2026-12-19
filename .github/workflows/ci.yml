@@ -2530,7 +2530,7 @@ jobs:
   # Ordinary install acceptance is separate from transport mocks and source
   # unit tests. It consumes the same run's prepack-enabled Client tarballs.
   native-cli-installed:
-    needs: [select-targets, client-packages]
+    needs: [select-targets, client-packages, native-cli-linux-local]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
     outputs:
       artifact-id: ${{ steps.native_evidence.outputs.artifact-id }}
@@ -2555,7 +2555,18 @@ jobs:
         with:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/actql-client-packages
+      - name: Stage the Native adopter for the installed HTTPS Host fixture
+        uses: ./.github/actions/stage-linux-local-runtime
+        with:
+          artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          artifact-run-id: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
+          artifact-run-attempt: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
+          artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
+          manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
+          test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
       - name: Build normal CLI packages and exercise fresh installed consumers
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/ci-native-cli-installed.mjs "${{ runner.temp }}/native-cli-installed"
       - name: Retain exact CLI artifact and installed acceptance receipts
         id: native_evidence
