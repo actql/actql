@@ -2167,24 +2167,24 @@ fn direct_destination_envelope_exchange(
   client : @http.Client,
   url : String,
   request : @transfer.RemoteTransferRequest,
+  observe_material~ : Bool = false,
 ) -> Result[@http.NativeHttpResponse, NativeRemoteTransferClientIssue] {
   let projection = @transfer.request_projection(request)
   let envelope = match @transfer.transfer_admission_envelope_json(request) {
     Ok(value) => @utf8.encode(value)
     Err(issue) => return Err(Protocol(issue))
   }
+  let headers : Array[@http.NativeHttpHeader] = [
+    { name: "content-type", value: "application/json", },
+    { name: "content-length", value: envelope.length().to_string(), },
+    { name: "actql-transfer-cid", value: @transfer.request_cid(request), },
+    { name: "actql-manifest-cid", value: projection[7], },
+  ]
+  if observe_material {
+    headers.push({ name: "actql-transfer-observe-material", value: "1", })
+  }
   client
-  .request(
-    @http.Post,
-    url,
-    [
-      { name: "content-type", value: "application/json", },
-      { name: "content-length", value: envelope.length().to_string(), },
-      { name: "actql-transfer-cid", value: @transfer.request_cid(request), },
-      { name: "actql-manifest-cid", value: projection[7], },
-    ],
-    envelope,
-  )
+  .request(@http.Post, url, headers, envelope)
   .map_err(issue => Physical(issue))
 }
 
@@ -2210,16 +2210,39 @@ pub fn read_direct_destination_receipt(
   @transfer.RemoteTransferDestinationReceipt,
   NativeRemoteTransferClientIssue,
 ] {
+  observe_direct_destination_material(client, origin, request, false).map(pair => {
+    pair.0
+  })
+}
+
+///|
+/// The same authenticated receipt request can also observe physical custody.
+/// HTTP 410 includes the exact receipt only after the receiver durably
+/// confirms material release. A missing or reclaiming receiver proves neither.
+pub fn observe_direct_destination_material(
+  client : @http.Client,
+  origin : String,
+  request : @transfer.RemoteTransferRequest,
+  observe_material : Bool,
+) -> Result[
+  (@transfer.RemoteTransferDestinationReceipt, Bool),
+  NativeRemoteTransferClientIssue,
+] {
   let (base, _) = match direct_location(origin, request) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   let response = match
-    direct_destination_envelope_exchange(client, base + "/receipt", request) {
+    direct_destination_envelope_exchange(
+      client,
+      base + "/receipt",
+      request,
+      observe_material~,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if response.status != 200 {
+  if response.status != 200 && !(observe_material && response.status == 410) {
     return Err(Rejected(response.status))
   }
   if response.body.length() > 4096 {
@@ -2232,7 +2255,9 @@ pub fn read_direct_destination_receipt(
     body,
     request,
     "sha256:" + @sha.hex(response.body),
-  ).map_err(issue => Protocol(issue))
+  )
+  .map_err(issue => Protocol(issue))
+  .map(receipt => (receipt, response.status == 410))
 }
 
 ///|

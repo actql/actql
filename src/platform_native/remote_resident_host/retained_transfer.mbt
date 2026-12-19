@@ -440,7 +440,15 @@ pub fn ResidentRetainedTransfer::current_reply(
     Err(issue) => return Err(Journal(issue))
   }
   let receipt = match self.delivery {
-    Some(delivery) => self.read_direct_delivery_receipt(delivery)
+    Some(delivery) =>
+      @transfer_client.observe_direct_destination_material(
+        delivery.client,
+        delivery.origin,
+        self.request,
+        true,
+      )
+      .map_err(issue => Destination(issue))
+      .bind(pair => if pair.1 { Err(CleanupPending) } else { Ok(pair.0) })
     None =>
       self.journal
       .inspect_destination_receipt(self.request)
@@ -586,4 +594,26 @@ pub fn ResidentRetainedTransfer::reclaim(
   self.reclaimed = true
   self.retire_closed_consumer_link()
   Ok(true)
+}
+
+///|
+/// The producer can release an outgoing placed handoff only when the
+/// authenticated destination confirms the exact original material is gone.
+pub fn ResidentRetainedTransfer::placed_destination_released(
+  self : ResidentRetainedTransfer,
+) -> Bool {
+  guard self.delivery is Some(delivery) && self.receipt_cid is Some(expected) else {
+    return false
+  }
+  match
+    @transfer_client.observe_direct_destination_material(
+      delivery.client,
+      delivery.origin,
+      self.request,
+      true,
+    ) {
+    Ok((receipt, true)) =>
+      @transfer.destination_receipt_cid(receipt) == expected
+    _ => false
+  }
 }

@@ -3617,6 +3617,8 @@ pub fn prepare_client_original_composed_keyed_left(ClientModelReadScope, ClientC
 
 pub fn prepare_client_original_effect_request_identity(PreparedClientEffectComputation, String, String, submitted_input_cid? : String?) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
 
+pub fn prepare_client_placed_retained_input_cleanup(ClientRetainedTaskRoute, @remote_site_protocol.DispatchRecord) -> Result[ClientRetainedInputCleanup, ClientRetainedTaskInputIssue]
+
 pub fn prepare_client_placed_retained_input_producer(ClientRetainedTaskRoute, () -> ClientRetainedConsumerCurrent?) -> ClientRetainedInputProducer
 
 pub fn[E] prepare_client_publication_read_evidence_reservation(String, Int64, Int64, (String, ClientJournalPhysicalInventory) -> Result[ClientJournalPhysicalInventory, E]) -> Result[ClientPublicationReadEvidenceReservation?, E]

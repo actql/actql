@@ -1707,6 +1707,7 @@ fn run_control(
   let observation_url = required(matches, "observation-url")
   let dispatch_budget = budget(matches)
   let site_delegation = delegation(matches, dispatch_budget)
+  let placed_input_installed = holder_placed_input_installed(matches)
   let admission = run_admission(matches)
   // Only operator configuration is read here; physical acquisition belongs
   // to the exclusive holder after durable acceptance and a protected claim.
@@ -2319,6 +2320,7 @@ fn run_control(
             effect_configuration,
             dispatch,
             start_timestamp(matches),
+            placed_input_installed,
           ) {
           Ok(Accepted(attempt, request)) =>
             report("accepted", [
@@ -3076,6 +3078,7 @@ fn serve_holder_output(
   claimant : String,
   executor_entry : ((String) -> Bool)?,
   exclusive_current : () -> Bool,
+  retained_consumer~ : @resident_host.ResidentRetainedConsumer? = None,
   effect_producer~ : @resident_host.ResidentEffectProducerExecuted? = None,
   // Independent operator installation remains a separate entry. A missing
   // installation refuses evidence access instead of adopting poll policy.
@@ -3109,7 +3112,7 @@ fn serve_holder_output(
   let original = new_holder_task_custody(
     request,
     Some(executed),
-    None,
+    retained_consumer,
     None,
     effect_producer~,
   )
@@ -4660,10 +4663,27 @@ fn run_holder(
   let effect_producer : Ref[@resident_host.ResidentEffectProducerExecuted?] = Ref(
     None,
   )
+  let placed_consumer : Ref[@resident_host.ResidentRetainedConsumer?] = Ref(
+    None,
+  )
+  // The durable Owner checks the clock at its physical-start barrier.
+  let current_start_time = () => {
+    start_checks[0] += 1
+    if start_checks[0] == 2 {
+      holder_checkpoint(resources)("before-physical-start")
+    }
+    start_timestamp(matches)
+  }
   let result = if saved_completion {
     restore_holder_attempt(
       matches, environment, execution, resources, slot, attempt,
     ).map_err(issue => HolderExecutionFailure::Ordinary(issue))
+  } else if execute_holder_placed(
+      matches, environment, execution, consumer_configuration, resources, attempt,
+      claimant, current_start_time, observer, placed_consumer,
+    )
+    is Some(placed) {
+    placed
   } else {
     execute_holder_source(
       environment.journal,
@@ -4673,18 +4693,7 @@ fn run_holder(
       () => holder_delegation,
       attempt,
       claimant,
-      // Read the holder clock at each authority check, not before rebuilding
-      // materials/claiming. An invalid clock is fail-closed, without throwing
-      // past the runtime's cleanup owner.
-      () => {
-        start_checks[0] += 1
-        if start_checks[0] == 2 {
-          // This point is reached by the runtime's mandatory barrier after
-          // claim/Running persistence, not by the executor evidence observer.
-          holder_checkpoint(resources)("before-physical-start")
-        }
-        start_timestamp(matches)
-      },
+      current_start_time,
       observer,
       event => {
         if event is @resident_host.AcquisitionEntered {
@@ -4734,6 +4743,7 @@ fn run_holder(
         claimant,
         observer,
         () => slot.verify_current_hold() == Ok(()),
+        retained_consumer=placed_consumer.val,
         effect_producer=effect_producer.val,
         effect_host_operator~,
         effect_catalog_review=original => {
@@ -4804,6 +4814,14 @@ fn run_holder(
           ])
         }
         None => ()
+      }
+      if placed_consumer.val is Some(consumer) {
+        let mut wait_ms = 50
+        while !consumer.close() {
+          report("cleanup-pending", [("step", "placed-receiver-borrow")])
+          @slot.native_wait_milliseconds(wait_ms)
+          wait_ms = holder_effect_installation_backoff(wait_ms)
+        }
       }
       match issue {
         Ordinary(Runtime(@runtime.StartClaimLost(_)))

@@ -65,18 +65,101 @@ pub struct ResidentPlacedRetainedInput {
   input : @output.NativeRemoteRetainedTaskInput
   current : @output.NativeRemoteRetainedInputCurrent
   route : @host.ClientRetainedTaskRoute
+  journal : @transfer_journal.Journal
+  root : @filesystem.Root
+  mut cleanup : @transfer_client.NativeRemoteDestinationMaterialUse?
+}
+
+///|
+fn resident_placed_retained_route(
+  admission : ResidentRunAdmission,
+  consumer : @remote.DispatchRequest,
+  materials_body : String,
+  binding : @remote.RemoteInputBinding,
+  now : String,
+) -> Result[
+  (@host.ClientRunMaterials, @host.ClientRetainedTaskRoute)?,
+  @resident.ResidentDispatchRefusal,
+] {
+  match
+    admit_resident_chain_materials(
+      admission, consumer, materials_body, binding, now,
+    ) {
+    Ok((materials, Some(route))) => {
+      let producer = @host.client_retained_task_route_producer_dispatch(route)
+      if @remote.dispatch_request_execution_scope(producer)[0] !=
+        @remote.dispatch_request_execution_scope(consumer)[0] {
+        Ok(Some((materials, route)))
+      } else {
+        Ok(None)
+      }
+    }
+    Ok(_) => Ok(None)
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
+/// The exact accepted envelope selects the same ordinary holder. Rebuild its
+/// current input before the borrow or any attempt to claim a start.
+pub fn prepare_resident_placed_consumer_from_attempt(
+  attempt : String,
+  admission : ResidentRunAdmission,
+  site : @site.ExecutionSite,
+  journal : @journal.Journal,
+  destination : @transfer_journal.Journal,
+  root : @filesystem.Root,
+  client : @http.Client,
+  observations_url : String,
+  now : () -> String,
+  now_unix_ms : () -> Int64,
+  next_challenge : () -> String?,
+  limits : @output.NativeRemoteStandardTransferBindingLimits,
+) -> Result[ResidentRetainedConsumer?, ResidentRetainedExecutionFailure] {
+  let envelope = match journal.dispatch_envelope(attempt) {
+    Ok(Some(value)) => value
+    Ok(None) => return Err(retained_execution_failed(Host(EnvelopeMissing)))
+    Err(issue) => return Err(retained_execution_failed(Host(Journal(issue))))
+  }
+  guard @remote.admit_remote_poll_dispatch_json(envelope) is Ok(dispatch) &&
+    @remote.remote_poll_dispatch_run_materials(dispatch) is Some(body) else {
+    return Err(retained_execution_failed(Host(EnvelopeMissing)))
+  }
+  let consumer = @remote.remote_poll_dispatch_request(dispatch)
+  let binding = @remote.remote_poll_dispatch_input_binding(dispatch)
+  let (materials, route) = match
+    resident_placed_retained_route(admission, consumer, body, binding, now()) {
+    Ok(Some(value)) => value
+    // Other dispatch families still use their existing owner. Its admission
+    // decides the resulting refusal; a placed input never becomes a Source.
+    Ok(None) | Err(_) => return Ok(None)
+  }
+  let placed = match
+    restore_resident_placed_retained_input(
+      consumer, binding, materials, route, site, journal, destination, root, client,
+      observations_url, now, now_unix_ms, next_challenge, limits,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  prepare_resident_placed_retained_consumer(placed, limits).map(value => {
+    Some(value)
+  })
 }
 
 ///|
 /// Restore the exact ordinary consumer from its accepted envelope, the local
 /// destination Journal and the original Coordinator's live read. Start and
 /// physical borrowing remain separate obligations of the existing executor.
-pub fn restore_resident_placed_retained_input(
-  dispatch : @remote.RemotePollDispatch,
-  admission : ResidentRunAdmission,
+fn restore_resident_placed_retained_input(
+  consumer : @remote.DispatchRequest,
+  binding : @remote.RemoteInputBinding,
+  materials : @host.ClientRunMaterials,
+  route : @host.ClientRetainedTaskRoute,
   site : @site.ExecutionSite,
   journal : @journal.Journal,
   destination : @transfer_journal.Journal,
+  root : @filesystem.Root,
   client : @http.Client,
   observations_url : String,
   now : () -> String,
@@ -84,17 +167,6 @@ pub fn restore_resident_placed_retained_input(
   next_challenge : () -> String?,
   limits : @output.NativeRemoteStandardTransferBindingLimits,
 ) -> Result[ResidentPlacedRetainedInput, ResidentRetainedExecutionFailure] {
-  let consumer = @remote.remote_poll_dispatch_request(dispatch)
-  let binding = @remote.remote_poll_dispatch_input_binding(dispatch)
-  guard @remote.remote_poll_dispatch_run_materials(dispatch) is Some(body) else {
-    return Err(retained_execution_failed(Host(EnvelopeMissing)))
-  }
-  let (materials, route) = match
-    admit_resident_chain_materials(admission, consumer, body, binding, now()) {
-    Ok((materials, Some(route))) => (materials, route)
-    Ok(_) => return Err(retained_execution_failed(Input(InvalidBinding)))
-    Err(issue) => return Err(retained_execution_failed(Host(Refused(issue))))
-  }
   let selected = @remote.dispatch_request_execution_scope(consumer)
   let source = @host.client_retained_task_route_producer_dispatch(route)
   let producer_scope = @remote.dispatch_request_execution_scope(source)
@@ -158,5 +230,29 @@ pub fn restore_resident_placed_retained_input(
     !@output.native_remote_retained_task_dispatch_matches(input, consumer) {
     return Err(retained_execution_failed(Input(InvalidBinding)))
   }
-  Ok({ input, current, route, })
+  Ok({ input, current, route, journal: destination, root, cleanup: None, })
+}
+
+///|
+/// Hold the destination's original receipt through execution and return its
+/// direct allocation only after the existing consumer has returned its reader.
+fn ResidentPlacedRetainedInput::retire(
+  self : ResidentPlacedRetainedInput,
+) -> Bool {
+  if self.cleanup is None {
+    self.cleanup = match
+      @transfer_client.recover_durable_direct_destination_cleanup(
+        self.journal,
+        self.root,
+        @host.client_retained_task_route_transfer(self.route),
+        @transfer.destination_receipt_cid(
+          @host.client_retained_task_route_receipt(self.route),
+        ),
+      ) {
+      Ok(owner) => Some(owner)
+      Err(_) => return false
+    }
+  }
+  @transfer_client.reclaim_durable_destination_material(self.cleanup.unwrap())
+  is Ok(_)
 }

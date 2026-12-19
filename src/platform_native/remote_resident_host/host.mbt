@@ -128,6 +128,7 @@ pub fn accept_resident_dispatch(
   admission : ResidentRunAdmission,
   dispatch : @remote.RemotePollDispatch,
   now : String,
+  placed_input_installed~ : Bool = false,
 ) -> Result[ResidentAcceptance, ResidentHostIssue] {
   let request = @remote.remote_poll_dispatch_request(dispatch)
   let binding = @remote.remote_poll_dispatch_input_binding(dispatch)
@@ -143,7 +144,14 @@ pub fn accept_resident_dispatch(
   }
   match admit_materials(admission, request, materials, binding, now) {
     Ok(_) => ()
-    Err(refusal) => return Ok(Refused(refusal))
+    Err(refusal) =>
+      if !placed_input_installed ||
+        !(resident_placed_retained_route(
+          admission, request, materials, binding, now,
+        )
+        is Ok(Some(_))) {
+        return Ok(Refused(refusal))
+      }
   }
   accept_resident_checked_dispatch(
     journal, client, observation_url, queue, request, binding, materials,

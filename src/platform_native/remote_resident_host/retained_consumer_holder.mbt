@@ -4,8 +4,7 @@
 /// receiver and borrow, and Runtime owns its execution/output cleanup.
 /// No Source acquisition, physical borrow or reservation occurs at preparation.
 pub struct ResidentRetainedConsumer {
-  handoff : ResidentRetainedTransfer
-  producer_journal : @journal.Journal
+  custody : ResidentRetainedConsumerCustody
   request : @remote.DispatchRequest
   binding : @remote.RemoteInputBinding
   current : @output.NativeRemoteRetainedInputCurrent
@@ -21,6 +20,12 @@ pub struct ResidentRetainedConsumer {
   mut failure : ResidentRetainedExecutionIssue?
   mut closing : Bool
   mut closed : Bool
+}
+
+///|
+pub enum ResidentRetainedConsumerCustody {
+  Local(ResidentRetainedTransfer, @journal.Journal)
+  Placed(ResidentPlacedRetainedInput)
 }
 
 ///|
@@ -429,19 +434,66 @@ fn prepare_resident_retained_consumer_owned(
     }
     return Err(retained_consumer_failure(Input(@output.InvalidBinding)))
   }
+  let consumer = match
+    new_resident_retained_consumer(
+      Local(handoff, producer_journal),
+      request,
+      binding,
+      current,
+      limits,
+      handoff.request,
+      effect_limits,
+      effect_configuration,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  handoff.consumer = Some(consumer)
+  Ok(consumer)
+}
+
+///|
+/// Placed input uses the same lifetime and existing execution claim as a
+/// locally handed-off input. The only difference is the borrowed custody port.
+pub fn prepare_resident_placed_retained_consumer(
+  placed : ResidentPlacedRetainedInput,
+  limits : @output.NativeRemoteStandardTransferBindingLimits,
+) -> Result[ResidentRetainedConsumer, ResidentRetainedExecutionFailure] {
+  new_resident_retained_consumer(
+    Placed(placed),
+    @host.client_retained_task_route_consumer_dispatch(placed.route),
+    @output.native_remote_retained_task_input_binding(placed.input),
+    placed.current,
+    limits,
+    @host.client_retained_task_route_transfer(placed.route),
+    None,
+    None,
+  )
+}
+
+///|
+fn new_resident_retained_consumer(
+  custody : ResidentRetainedConsumerCustody,
+  request : @remote.DispatchRequest,
+  binding : @remote.RemoteInputBinding,
+  current : @output.NativeRemoteRetainedInputCurrent,
+  limits : @output.NativeRemoteStandardTransferBindingLimits,
+  transfer : @transfer.RemoteTransferRequest,
+  effect_limits : @host.ClientEffectComputationLimits?,
+  effect_configuration : ResidentSourceComputeConfiguration?,
+) -> Result[ResidentRetainedConsumer, ResidentRetainedExecutionFailure] {
   let codec = match
     @output.register_native_remote_standard_row_codec(
-      @transfer.request_schema_contract_cid(handoff.request),
-      @transfer.request_view_contract_cid(handoff.request),
-      @transfer.request_codec_contract_cid(handoff.request),
+      @transfer.request_schema_contract_cid(transfer),
+      @transfer.request_view_contract_cid(transfer),
+      @transfer.request_codec_contract_cid(transfer),
     ) {
     Ok(value) => value
     Err(_) =>
       return Err(retained_consumer_failure(Input(@output.InvalidBinding)))
   }
-  let consumer : ResidentRetainedConsumer = {
-    handoff,
-    producer_journal,
+  Ok({
+    custody,
     request,
     binding,
     current,
@@ -457,9 +509,7 @@ fn prepare_resident_retained_consumer_owned(
     failure: None,
     closing: false,
     closed: false,
-  }
-  handoff.consumer = Some(consumer)
-  Ok(consumer)
+  })
 }
 
 ///|
@@ -488,6 +538,9 @@ pub fn ResidentRetainedConsumer::accept(
     @journal.NativeInitialCatalogUseEnvelope,
   )? = None,
 ) -> Result[ResidentAcceptance, ResidentHostIssue] {
+  guard self.custody is Local(handoff, producer_journal) else {
+    return Ok(Refused(@resident.ForeignSource))
+  }
   if self.closing ||
     @remote.dispatch_request_identity(
       @remote.remote_poll_dispatch_request(dispatch),
@@ -519,7 +572,7 @@ pub fn ResidentRetainedConsumer::accept(
       self.request,
       body,
       at,
-      Some((self.producer_journal, self.handoff.dispatch)),
+      Some((producer_journal, handoff.dispatch)),
     ) {
     Ok(value) => value
     Err(Host(Refused(issue))) => return Ok(Refused(issue))
@@ -543,8 +596,8 @@ pub fn ResidentRetainedConsumer::accept(
   } else {
     match
       retained_consumer_input_from_edge(
-        self.handoff,
-        self.producer_journal,
+        handoff,
+        producer_journal,
         edge,
         self.request,
         self.binding,
@@ -559,10 +612,10 @@ pub fn ResidentRetainedConsumer::accept(
     None => None
     Some((producer, envelope)) => {
       guard self.effect_limits is Some(_) &&
-        physical_equal(producer.executed.runtime, self.handoff.runtime) &&
+        physical_equal(producer.executed.runtime, handoff.runtime) &&
         @remote.dispatch_request_identity(producer.executed.request) ==
-        @remote.dispatch_request_identity(self.handoff.dispatch) &&
-        producer.source_for_capture(self.producer_journal) is Some(source) else {
+        @remote.dispatch_request_identity(handoff.dispatch) &&
+        producer.source_for_capture(producer_journal) is Some(source) else {
         return Ok(Refused(@resident.ForeignSource))
       }
       Some(
@@ -618,24 +671,11 @@ pub fn ResidentRetainedConsumer::execute(
   if !@remote.remote_runtime_record_startable(record) {
     return Err(retained_consumer_failure(Host(Refused(@resident.NotCurrent))))
   }
-  if self.handoff.require_current() is Err(_) {
-    return Err(retained_consumer_failure(Input(@output.ProducerUnavailable)))
-  }
   if self.material is None {
     self.material = Some(
-      match
-        @transfer_client.pin_durable_direct_destination_material(
-          self.handoff.journal,
-          self.handoff.root,
-          self.handoff.request,
-          @remote.dispatch_request_identity(self.request),
-          self.handoff.receipt_cid.unwrap(),
-        ) {
+      match self.pin_destination() {
         Ok(value) => value
-        Err(issue) =>
-          return Err(
-            retained_consumer_failure(Input(@output.InputMaterial(issue))),
-          )
+        Err(issue) => return Err(retained_consumer_failure(Input(issue)))
       },
     )
   }
@@ -647,7 +687,10 @@ pub fn ResidentRetainedConsumer::execute(
     Err(issue) => return Err(retained_consumer_failure(Host(Protocol(issue))))
   }
   let result = match self.effect_limits {
-    Some(effect_limits) =>
+    Some(effect_limits) => {
+      guard self.custody is Local(handoff, producer_journal) else {
+        return Err(retained_consumer_failure(Input(@output.InvalidBinding)))
+      }
       execute_resident_effect_retained_attempt(
         journal,
         execution,
@@ -660,8 +703,8 @@ pub fn ResidentRetainedConsumer::execute(
             return Err(@output.InvalidBinding)
           }
           retained_effect_consumer_input(
-            self.handoff,
-            self.producer_journal,
+            handoff,
+            producer_journal,
             materials,
             self.request,
             binding,
@@ -678,8 +721,9 @@ pub fn ResidentRetainedConsumer::execute(
         current_time,
         executor_entry,
         retain_computation=owner => self.effect_computation = Some(owner),
-        producer_context=Some((self.producer_journal, self.handoff.dispatch)),
+        producer_context=Some((producer_journal, handoff.dispatch)),
       )
+    }
     None =>
       execute_resident_retained_attempt(
         journal,
@@ -691,15 +735,19 @@ pub fn ResidentRetainedConsumer::execute(
             @remote.remote_input_binding_body(self.binding) {
             return Err(@output.InvalidBinding)
           }
-          retained_consumer_input(
-            self.handoff,
-            self.producer_journal,
-            materials,
-            self.request,
-            binding,
-            self.current,
-            self.binding_limits,
-          )
+          match self.custody {
+            Local(handoff, producer_journal) =>
+              retained_consumer_input(
+                handoff,
+                producer_journal,
+                materials,
+                self.request,
+                binding,
+                self.current,
+                self.binding_limits,
+              )
+            Placed(placed) => Ok(placed.input)
+          }
         },
         self.material.unwrap(),
         self.codec,
@@ -710,13 +758,14 @@ pub fn ResidentRetainedConsumer::execute(
         current_time,
         executor_entry,
         release_retired_input=Some(() => {
-          match self.handoff.reclaim() {
-            Ok(_) => {
-              self.material = None
-              true
-            }
-            Err(_) => false
+          let retired = match self.custody {
+            Local(handoff, _) => handoff.reclaim() is Ok(_)
+            Placed(placed) => placed.retire()
           }
+          if retired {
+            self.material = None
+          }
+          retired
         }),
       )
   }
@@ -734,6 +783,44 @@ pub fn ResidentRetainedConsumer::execute(
 }
 
 ///|
+fn ResidentRetainedConsumer::pin_destination(
+  self : ResidentRetainedConsumer,
+) -> Result[
+  @transfer_client.NativeRemoteDestinationMaterialUse,
+  @output.NativeRemoteRetainedTaskInputIssue,
+] {
+  let (journal, root, request, receipt_cid) = match self.custody {
+    Local(handoff, _) => {
+      if handoff.require_current() is Err(_) {
+        return Err(@output.ProducerUnavailable)
+      }
+      (
+        handoff.journal,
+        handoff.root,
+        handoff.request,
+        handoff.receipt_cid.unwrap(),
+      )
+    }
+    Placed(placed) =>
+      (
+        placed.journal,
+        placed.root,
+        @host.client_retained_task_route_transfer(placed.route),
+        @transfer.destination_receipt_cid(
+          @host.client_retained_task_route_receipt(placed.route),
+        ),
+      )
+  }
+  @transfer_client.pin_durable_direct_destination_material(
+    journal,
+    root,
+    request,
+    @remote.dispatch_request_identity(self.request),
+    receipt_cid,
+  ).map_err(issue => @output.InputMaterial(issue))
+}
+
+///|
 /// Keep the exact consumer identity through either pending cleanup order.
 /// Once both existing Owners have completed, retire only their managed
 /// back-reference. The reclaimed handoff still refuses another acquisition;
@@ -744,7 +831,8 @@ fn ResidentRetainedTransfer::retire_closed_consumer_link(
   if self.reclaimed &&
     self.consumer is Some(original) &&
     original.closed &&
-    physical_equal(original.handoff, self) {
+    original.custody is Local(handoff, _) &&
+    physical_equal(handoff, self) {
     self.consumer = None
   }
 }
@@ -755,7 +843,9 @@ fn ResidentRetainedTransfer::retire_closed_consumer_link(
 /// the same Runtime/material for retry and returns no holding reservation.
 pub fn ResidentRetainedConsumer::close(self : ResidentRetainedConsumer) -> Bool {
   if self.closed {
-    self.handoff.retire_closed_consumer_link()
+    if self.custody is Local(handoff, _) {
+      handoff.retire_closed_consumer_link()
+    }
     return true
   }
   self.closing = true
@@ -783,7 +873,9 @@ pub fn ResidentRetainedConsumer::close(self : ResidentRetainedConsumer) -> Bool 
   }
   self.closed = true
   self.effect_computation = None
-  self.handoff.retire_closed_consumer_link()
+  if self.custody is Local(handoff, _) {
+    handoff.retire_closed_consumer_link()
+  }
   true
 }
 
@@ -883,9 +975,10 @@ pub fn ResidentRetainedConsumer::cleanup_initial_catalog_use(
   producer : ResidentEffectProducerExecuted,
 ) -> Bool {
   guard self.closed &&
-    physical_equal(producer.executed.runtime, self.handoff.runtime) &&
+    self.custody is Local(handoff, _) &&
+    physical_equal(producer.executed.runtime, handoff.runtime) &&
     @remote.dispatch_request_identity(producer.executed.request) ==
-    @remote.dispatch_request_identity(self.handoff.dispatch) else {
+    @remote.dispatch_request_identity(handoff.dispatch) else {
     return false
   }
   if self.initial_catalog_use.val is Some(custody) {

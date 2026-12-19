@@ -87,6 +87,27 @@ pub fn prepare_resident_saved_input_cleanup(
     Err(issue) => return Err(issue)
   }
   let producer = @host.client_retained_task_route_producer_dispatch(route)
+  let consumer_record = match journal.require(request) {
+    Ok(value) => value
+    Err(issue) => return Err(Journal(issue))
+  }
+  if @remote.dispatch_request_execution_scope(producer)[0] !=
+    @remote.dispatch_request_execution_scope(request)[0] {
+    let cleanup = match
+      @host.prepare_client_placed_retained_input_cleanup(route, consumer_record) {
+      Ok(value) => value
+      Err(_) => return Err(Refused(@resident.ForeignSource))
+    }
+    return prepare_resident_retained_input_cleanup_retry(
+        cleanup,
+        transfer_journal,
+        root,
+        cleanup_current,
+        allow_unborrowed=true,
+      )
+      .map_err(_ => ResidentHostIssue::Refused(@resident.NotCurrent))
+      .map(retry => Some(() => retry() is Ok(_)))
+  }
   let observation = match journal.observation(producer) {
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
@@ -96,10 +117,6 @@ pub fn prepare_resident_saved_input_cleanup(
     @journal.recovered_site_dispatch_measurement(observation)
     is Some(measurement) else {
     return Err(Runtime(@runtime.CompletedRestorationPending))
-  }
-  let consumer_record = match journal.require(request) {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(issue))
   }
   let cleanup = match
     @host.prepare_client_retained_input_cleanup_for_route(
@@ -190,7 +207,20 @@ pub fn resident_holder_process_hold_identity(
       resident_retained_task_route_at(
         materials, request, binding, task, 9223372036854775807L,
       ) {
-      Ok(_) => Ok("consumer:" + @remote.dispatch_request_identity(request))
+      Ok(route) => {
+        let producer = @host.client_retained_task_route_producer_dispatch(route)
+        if @remote.dispatch_request_execution_scope(producer)[0] ==
+          @remote.dispatch_request_execution_scope(request)[0] {
+          Ok("consumer:" + @remote.dispatch_request_identity(request))
+        } else {
+          match journal.start_claimant(request) {
+            Ok(Some(original)) if original == claimant && claimant != "" =>
+              Ok("runtime-process:resident-holder:" + claimant)
+            Err(issue) => Err(Journal(issue))
+            _ => Err(Refused(@resident.NotCurrent))
+          }
+        }
+      }
       Err(issue) => Err(issue)
     }
   }

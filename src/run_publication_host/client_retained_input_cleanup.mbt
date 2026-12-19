@@ -195,6 +195,34 @@ pub fn prepare_client_retained_input_cleanup_for_route(
 }
 
 ///|
+/// A placed consumer's own terminal record and admitted input identify its
+/// exact receiver cleanup. The receiving Site owns neither the producer
+/// journal nor its release. The caller still has to prove exclusive stop and
+/// observe the destination's durable receipt before releasing the reader.
+pub fn prepare_client_placed_retained_input_cleanup(
+  route : ClientRetainedTaskRoute,
+  consumer_record : @remote.DispatchRecord,
+) -> Result[ClientRetainedInputCleanup, ClientRetainedTaskInputIssue] {
+  let consumer = route.consumer_request
+  let state = @remote.dispatch_record_state_codes(consumer_record)
+  if !@remote.dispatch_record_matches_request(consumer_record, consumer) ||
+    @remote.dispatch_request_execution_scope(consumer)[0] ==
+    @remote.dispatch_request_execution_scope(route.producer_request)[0] ||
+    (state[0] != 3 && state[0] != 4 && state[0] != 5) {
+    return Err(InvalidBinding)
+  }
+  if @transfer.request_route(client_transfer_request(route.physical)) !=
+    @transfer.DirectStream ||
+    client_transfer_destination_use_id(route.physical) != "direct-destination" {
+    return Err(ForeignTransfer)
+  }
+  Ok({
+    physical: route.physical,
+    reader_id: @remote.dispatch_request_identity(consumer),
+  })
+}
+
+///|
 pub fn client_retained_input_cleanup_transfer(
   value : ClientRetainedInputCleanup,
 ) -> @transfer.RemoteTransferRequest {

@@ -3,6 +3,7 @@ priv enum DirectSiteIssue {
   InvalidRequest
   Unauthorized
   Unavailable
+  DestinationReleased(Bytes)
   Rejected
 }
 
@@ -179,23 +180,32 @@ fn handle_transfer_envelope(
     projection[12] != route_capability_cid {
     return Err(Unauthorized)
   }
-  match require_active(clock, admitted) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
+  let active = require_active(clock, admitted)
   if read_receipt {
-    // The authenticated envelope is sufficient after a receiver restart.
-    // Observing a receipt never admits a Transfer or reserves its holding.
-    return match
+    let receipt = match
       @destination.observe_committed_direct_destination_receipt(
         journal, admitted,
       ) {
-      Ok(receipt) =>
-        @transfer.destination_receipt_json(receipt)
-        .map(value => @utf8.encode(value))
-        .map_err(_ => Rejected)
-      Err(_) => Err(Unavailable)
+      Ok(value) => value
+      Err(_) => return Err(Unavailable)
     }
+    let body = match @transfer.destination_receipt_json(receipt) {
+      Ok(value) => @utf8.encode(value)
+      Err(_) => return Err(Rejected)
+    }
+    if request.header("actql-transfer-observe-material") == Some("1") {
+      return match journal.inspect_destination_material(admitted, receipt) {
+        Ok(@journal.DestinationMaterialActive) if active is Ok(_) => Ok(body)
+        Ok(@journal.DestinationMaterialReleased) =>
+          Err(DestinationReleased(body))
+        _ => Err(Unavailable)
+      }
+    }
+    return active.map(_ => body)
+  }
+  match active {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   if entry_for(entries, @transfer.request_cid(admitted)) is None &&
     entries.length() >= max_entries {
@@ -319,6 +329,7 @@ fn respond(
 ) -> Unit {
   let (status, body) = match result {
     Ok(value) => (200, value)
+    Err(DestinationReleased(body)) => (410, body)
     Err(Unauthorized) | Err(Unavailable) => (404, b"{\"error\":\"not_found\"}")
     Err(InvalidRequest) | Err(Rejected) =>
       (409, b"{\"error\":\"transfer_rejected\"}")

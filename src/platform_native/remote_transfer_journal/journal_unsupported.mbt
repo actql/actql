@@ -371,3 +371,15 @@ pub fn Journal::close_checked(
 ) -> Result[Unit, NativeRemoteTransferJournalIssue] {
   Err(UnsupportedTarget)
 }
+
+///|
+pub fn Journal::inspect_destination_material(
+  _self : Journal,
+  _request : @transfer.RemoteTransferRequest,
+  _receipt : @transfer.RemoteTransferDestinationReceipt,
+) -> Result[
+  NativeRemoteDestinationMaterialPhase,
+  NativeRemoteTransferJournalIssue,
+] {
+  Err(UnsupportedTarget)
+}

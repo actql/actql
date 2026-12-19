@@ -41,6 +41,8 @@ pub fn durable_store_object_next_chunk(@remote_transfer_journal.Journal, @filesy
 
 pub fn observe_committed_direct_destination_receipt(@remote_transfer_journal.Journal, @remote_transfer.RemoteTransferRequest) -> Result[@remote_transfer.RemoteTransferDestinationReceipt, NativeRemoteTransferClientIssue]
 
+pub fn observe_direct_destination_material(@http_client.Client, String, @remote_transfer.RemoteTransferRequest, Bool) -> Result[(@remote_transfer.RemoteTransferDestinationReceipt, Bool), NativeRemoteTransferClientIssue]
+
 pub fn pin_durable_direct_destination_material(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest, String, String, use_id? : String) -> Result[NativeRemoteDestinationMaterialUse, NativeRemoteTransferClientIssue]
 
 pub fn pin_durable_store_destination_material(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest, String, String, String) -> Result[NativeRemoteDestinationMaterialUse, NativeRemoteTransferClientIssue]
