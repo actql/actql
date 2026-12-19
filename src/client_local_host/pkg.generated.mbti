@@ -1195,7 +1195,7 @@ pub fn open_source_free_local_retained_host(@run_publication_host.PreparedClient
 
 pub fn open_source_free_local_retained_host_on_ledger(@run_publication_host.PreparedClientProgram, @physical_resources.Ledger, ClientInstalledSequenceContracts, String, String?, String?, requirements? : ClientLocalRequirements?) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
 
-pub fn open_source_free_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
+pub fn open_source_free_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
 pub fn[I] original_effect_run_explanation_facets(ClientRequestEffectRunExplanation[I], @run_publication.PublicationContract) -> Result[ClientRequestEffectRunExplanationFacets, ClientRequestStaticContextIssue]
 
@@ -3285,6 +3285,11 @@ pub(all) struct LocalBoundCheckObservation {
   declarations_revision : String?
   parameters_revision : String?
   correlation : String
+}
+
+pub(all) struct LocalCarrierSnapshotStorage {
+  released : () -> Bool
+  round_trip : (@driver.LocalManagedSnapshot, () -> Bool) -> Result[Unit, LocalValuesExecutionIssue]
 }
 
 pub(all) enum LocalComputeHostIssue {

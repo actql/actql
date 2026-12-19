@@ -104,6 +104,18 @@ pub fn execute_source_free_local_tasks_guarded(
 }
 
 ///|
+/// The installed snapshot owner supplies its original cleanup observation
+/// and a round trip through its Store for an intermediate carrier. The
+/// caller retains any unreturned lease for retry through the existing cleanup.
+pub(all) struct LocalCarrierSnapshotStorage {
+  released : () -> Bool
+  round_trip : (@local_driver.LocalManagedSnapshot, () -> Bool) -> Result[
+    Unit,
+    LocalValuesExecutionIssue,
+  ]
+}
+
+///|
 pub fn open_source_free_local_tasks_guarded(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   finalization_quantum : Int32,
@@ -115,6 +127,7 @@ pub fn open_source_free_local_tasks_guarded(
   ])? = None,
   cleanup_ready~ : (() -> Bool)? = None,
   scheduled_model~ : LocalScheduledModelDriver? = None,
+  carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage)? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -128,6 +141,7 @@ pub fn open_source_free_local_tasks_guarded(
     drive_task~,
     cleanup_ready~,
     scheduled_model~,
+    carrier_storage~,
   )
 }
 
@@ -648,7 +662,7 @@ priv struct LocalValuesPreparedTask {
 priv struct LocalValuesTaskFinalization {
   rounds : Int32
   observe_between_rounds : Bool
-  prepare : () -> Result[Unit, LocalValuesExecutionFailure]
+  prepare : () -> Result[Bool, LocalValuesExecutionFailure]
   advance : () -> Result[
     @local_driver.LocalManagedAdvance,
     LocalValuesExecutionFailure,
@@ -660,35 +674,38 @@ fn LocalValuesPreparedTask::finalize(
   self : Self,
 ) -> Result[Unit, LocalValuesExecutionFailure] {
   if self.finalization is Some(work) {
-    if (work.prepare)() is Err(issue) {
-      return Err(issue)
+    let pending = match (work.prepare)() {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
     }
     if !(self.current)() {
       return Err((self.refuse)(Fenced))
     }
-    let mut complete = false
-    // Whole File work observes durable cancellation between physical slices.
-    for round in 0..<work.rounds {
-      if work.observe_between_rounds && round > 0 && !(self.current)() {
+    if pending {
+      let mut complete = false
+      // Whole File work observes durable cancellation between physical slices.
+      for round in 0..<work.rounds {
+        if work.observe_between_rounds && round > 0 && !(self.current)() {
+          return Err((self.refuse)(Fenced))
+        }
+        let progress = match (work.advance)() {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        if progress.complete {
+          complete = true
+          break
+        }
+        if progress.work <= 0L {
+          break
+        }
+      }
+      if !(self.current)() {
         return Err((self.refuse)(Fenced))
       }
-      let progress = match (work.advance)() {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
+      if !complete {
+        return Err((self.refuse)(FinalizationLimit))
       }
-      if progress.complete {
-        complete = true
-        break
-      }
-      if progress.work <= 0L {
-        break
-      }
-    }
-    if !(self.current)() {
-      return Err((self.refuse)(Fenced))
-    }
-    if !complete {
-      return Err((self.refuse)(FinalizationLimit))
     }
   }
   (self.complete_original)()
@@ -746,6 +763,7 @@ fn prepare_local_tasks_guarded(
     Unit,
     LocalValuesExecutionIssue,
   ] noraise)? = None,
+  carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage)? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -844,9 +862,9 @@ fn prepare_local_tasks_guarded(
       @strategy.graph_task_owner(graph, index) is Some(_) else {
       return Err(reject(UnsupportedGraph))
     }
-    // Carrier snapshots remain with their existing physical Store owner.
-    // This entry does not turn a missing Carrier custody into row storage.
-    if @local_driver.local_dispatch_next_carrier_path(installed) {
+    // Keep carrier custody with the installed Store through finalization.
+    let carrier_path = @local_driver.local_dispatch_next_carrier_path(installed)
+    if carrier_path && carrier_storage is None {
       return Err(reject(UnsupportedGraph))
     }
     if supplied_whole && prepare_whole_task is Some(prepare) {
@@ -896,11 +914,16 @@ fn prepare_local_tasks_guarded(
       }
       guard producer >= first &&
         producer < count &&
-        tasks[producer] is Some(task) &&
-        task.completed is Some(output) else {
+        tasks[producer] is Some(task) else {
         return Err(reject(MissingOutput))
       }
-      inputs.push(@local_driver.local_managed_relation_output(output))
+      if task.completed is Some(output) {
+        inputs.push(@local_driver.local_managed_relation_output(output))
+      } else if (task.operations.completed_carrier_input)() is Some(output) {
+        inputs.push(output)
+      } else {
+        return Err(reject(MissingOutput))
+      }
     }
     let obligations = match configured_local_next_managed_obligations(setup) {
       Ok(value) => value
@@ -1047,13 +1070,32 @@ fn prepare_local_tasks_guarded(
       }
     }
     let prepare_finalization = () => {
-      (operations.prepare_finalization)(
-        index,
-        operations.storage_bytes,
-        retained,
-      )
-      .map(_ => ())
-      .map_err(issue => reject(Driver(issue)))
+      if (operations.carrier_material)() is Some(_) {
+        guard carrier_storage is Some(storage) else {
+          return Err(reject(UnsupportedGraph))
+        }
+        let port = storage(index)
+        let snapshot = match
+          (operations.prepare_carrier_snapshot)(port.released) {
+          Ok(value) => value
+          Err(issue) => return Err(reject(Driver(issue)))
+        }
+        if snapshot is Some(original) {
+          match (port.round_trip)(original, current) {
+            Ok(_) => ()
+            Err(issue) => return Err(reject(issue))
+          }
+        }
+        Ok(false)
+      } else {
+        (operations.prepare_finalization)(
+          index,
+          operations.storage_bytes,
+          retained,
+        )
+        .map(_ => true)
+        .map_err(issue => reject(Driver(issue)))
+      }
     }
     let advance_finalization = () => {
       (operations.advance_finalization)(finalization_quantum).map_err(issue => {
@@ -1068,10 +1110,17 @@ fn prepare_local_tasks_guarded(
       if !current() {
         return Err(reject(Fenced))
       }
-      task.completed = match
-        (operations.complete)(index, operations.storage_bytes, retained) {
-        Ok(value) => Some(value)
-        Err(issue) => return Err(reject(Driver(issue)))
+      if (operations.carrier_material)() is Some(_) {
+        match (operations.complete_carrier)() {
+          Ok(_) => ()
+          Err(issue) => return Err(reject(Driver(issue)))
+        }
+      } else {
+        task.completed = match
+          (operations.complete)(index, operations.storage_bytes, retained) {
+          Ok(value) => Some(value)
+          Err(issue) => return Err(reject(Driver(issue)))
+        }
       }
       if !current() {
         return Err(reject(Fenced))
@@ -1091,6 +1140,18 @@ fn prepare_local_tasks_guarded(
             @strategy.close_consumed_captured_local_producer(
               run, producer, output,
             ) {
+            (original.operations.close)()
+            if finish_local_values_task_cleanup(original) {
+              tasks[producer] = None
+            }
+          }
+        }
+      }
+      if carrier_path {
+        for producer in producers {
+          if tasks.get(producer) is Some(Some(original)) &&
+            (original.operations.completed_carrier_input)() is Some(_) &&
+            @strategy.captured_local_carrier_release_ready(run, producer) {
             (original.operations.close)()
             if finish_local_values_task_cleanup(original) {
               tasks[producer] = None

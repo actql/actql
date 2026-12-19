@@ -365,6 +365,8 @@ pub fn captured_execution_input_statistics(CapturedDAG, Int32) -> CapturedExecut
 
 pub fn captured_execution_root_statistics(CapturedDAG) -> CapturedExecutionRootStatistics?
 
+pub fn captured_local_carrier_release_ready(CapturedDAG, Int32) -> Bool
+
 pub fn captured_logical_observation_construction_bytes() -> Int64
 
 pub fn captured_managed_relation_sample_prefix_current(CapturedDAG, CapturedRelationSamplePrefix) -> (@encode_core.EncodedDocument, Int32, Int32, Int32, Int64, Int32)?

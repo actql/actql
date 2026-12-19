@@ -332,6 +332,7 @@ pub struct LocalManagedDispatchOperations[T] {
   ) -> Bool)?
   material : () -> @execution.ManagedRetainedOutput[T]?
   carrier_material : () -> @carrier_runtime.Material?
+  completed_carrier_input : () -> LocalManagedAvailableOutput[T]?
   prepare_carrier_snapshot : (() -> Bool) -> Result[
     LocalManagedSnapshot?,
     LocalDispatchIssue,
@@ -3637,6 +3638,13 @@ pub fn[T] start_local_managed_dispatch(
     },
     material: fn() { retained.val },
     carrier_material: fn() { carrier.val },
+    completed_carrier_input: fn() {
+      guard carrier_completed.val is Some(output) &&
+        carrier.val is Some(material) else {
+        return None
+      }
+      Some(local_managed_carrier_output(output, material))
+    },
     prepare_relation_snapshot: fn(storage_released) {
       // Retain checked Graph row bridges, sparse selections, derived and
       // grouped rows, Delta rows, and node traversals. Operation keys come from the

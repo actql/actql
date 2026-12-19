@@ -2245,6 +2245,20 @@ pub fn[T] close_consumed_captured_local_producer(
 }
 
 ///|
+/// A carrier owned by the Local task can close after the last checked
+/// consumer finishes and returns its borrow.
+pub fn captured_local_carrier_release_ready(
+  run : CapturedDAG,
+  producer : Int32,
+) -> Bool {
+  producer >= run.graph.captured_prefix_value() &&
+  producer < run.done.length() &&
+  carrier_managed_task_output_reference(run, producer) is Some(_) &&
+  captured_managed_producer_releasable(run, producer) &&
+  !captured_task_has_retention_borrowers(run, producer)
+}
+
+///|
 fn captured_managed_producer_releasable(
   run : CapturedDAG,
   producer : Int32,

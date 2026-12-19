@@ -282,6 +282,7 @@ pub struct LocalManagedDispatchOperations[T] {
   visit_continuation_relation : (((@execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput, () -> Bool) -> Unit) -> Bool)?
   material : () -> @execution_relation.ManagedRetainedOutput[T]?
   carrier_material : () -> @managed_carrier_runtime.Material?
+  completed_carrier_input : () -> LocalManagedAvailableOutput[T]?
   prepare_carrier_snapshot : (() -> Bool) -> Result[LocalManagedSnapshot?, LocalDispatchIssue]
   prepare_relation_snapshot : (() -> Bool) -> Result[LocalManagedRelationSnapshot?, LocalDispatchIssue]
   storage_bytes : Int64

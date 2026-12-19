@@ -235,10 +235,21 @@ fn round_trip_packaged_carrier_in_memory(
     is Some(snapshot) else {
     return
   }
+  round_trip_packaged_snapshot_in_memory(snapshot, body, () => true)
+}
+
+///|
+fn round_trip_packaged_snapshot_in_memory(
+  snapshot : @managed.LocalManagedSnapshot,
+  body : Ref[String?],
+  current : () -> Bool,
+  fail_reload~ : Bool = false,
+) -> Unit raise {
   let buffer = StringBuilder()
   let mut saved = false
   let mut byte_count = 0
   for _ in 0..<10000 {
+    assert_true(current())
     let advance = (snapshot.advance_save)(32).unwrap()
     let piece = (snapshot.take_output)().unwrap()
     let bytes = @utf8.encode(piece).length()
@@ -258,9 +269,13 @@ fn round_trip_packaged_carrier_in_memory(
   assert_eq(content.cid, "sha256:" + @sha.hex(@utf8.encode(serialized)))
   body.val = Some(serialized)
   (snapshot.release_source)(content.cid).unwrap()
+  if fail_reload {
+    fail("the snapshot backing could not return bytes")
+  }
   (snapshot.begin_reload)(body.val.unwrap(), () => body.val is Some(_)).unwrap()
   let mut reloaded = false
   for _ in 0..<10000 {
+    assert_true(current())
     if (snapshot.advance_reload)(32).unwrap().complete {
       reloaded = true
       break
@@ -269,6 +284,108 @@ fn round_trip_packaged_carrier_in_memory(
   assert_true(reloaded)
   body.val = None
   (snapshot.finish)().unwrap()
+}
+
+///|
+test "shared Local driver holds and restores an original Graph carrier" {
+  exercise_packaged_graph_scope(false)
+}
+
+///|
+test "shared Local driver waits for failed Graph snapshot custody to return" {
+  exercise_packaged_graph_scope(true)
+}
+
+///|
+fn exercise_packaged_graph_scope(fail_reload : Bool) -> Unit raise {
+  let text =
+    #|WITH n AS (SELECT 1 AS node_key, 7 AS p), g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)))) FROM GRAPH g |> MATCH WALK (a:Node) |> SELECT a.p AS value |> RESULT answer
+  let input = prepare_ordinary_product_test_input(
+    text,
+    s7_local_memory_environment,
+    local_profiles=true,
+  ).unwrap()
+  let plan = source_free_policy_plan(input).unwrap()
+  let prepared = local_run_prepared(plan)
+  let assets = @host.client_local_product_assets()
+  let contracts = @local.prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  let setup = @local.open_source_free_local_retained_host(
+    prepared,
+    contracts,
+    assets.values,
+    1L,
+    0L,
+    0L,
+    0L,
+    fragment_body=Some(assets.fragment),
+    ordered_body=assets.ordered,
+    provider_factory=@installed_families.providers,
+  ).unwrap()
+  let run = @driver.dispatch_driver_run(@builtin.configured_host_driver(setup))
+  let mut snapshots = 0
+  let body : Ref[String?] = Ref(None)
+  let scope = @local.open_source_free_local_tasks_guarded(
+    setup,
+    32,
+    10000,
+    () => true,
+    cleanup_ready=Some(() => body.val is None),
+    carrier_storage=Some(_ => {
+      released: () => body.val is None,
+      round_trip: (snapshot, current) => {
+        try
+          round_trip_packaged_snapshot_in_memory(
+            snapshot,
+            body,
+            current,
+            fail_reload~,
+          )
+        catch {
+          _ => Err(@local.UnsupportedGraph)
+        } noraise {
+          _ => {
+            snapshots += 1
+            Ok(())
+          }
+        }
+      },
+    }),
+  ).unwrap()
+  match @local.drive_local_task_execution_scope(scope) {
+    Ok(result) if !fail_reload => {
+      assert_true(snapshots > 0)
+      assert_eq(result.rows().unwrap(), ["{\"value\":7}"])
+      assert_true(result.close())
+    }
+    Err(failure) if fail_reload => {
+      assert_true(body.val is Some(_))
+      assert_true(
+        @local.local_values_execution_failure_issue(failure) is UnsupportedGraph,
+      )
+      assert_true(
+        @local.local_values_execution_failure_cleanup_pending(failure),
+      )
+      assert_false(@local.retry_local_values_execution_failure_cleanup(failure))
+      let result = @strategy.graph_result_task(
+        @strategy.captured_dag_graph(run),
+        0,
+      ).unwrap()
+      assert_false(@strategy.captured_task_completed(run, result))
+      body.val = None
+      assert_true(@local.retry_local_values_execution_failure_cleanup(failure))
+    }
+    _ => fail("unexpected outcome for the Graph snapshot")
+  }
+  let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
+  assert_eq(usage.held_bytes, 0L)
+  assert_eq(usage.reserved_retention_bytes, 0L)
+  assert_eq(usage.reserved_execution_bytes, 0L)
+  assert_eq(usage.reserved_transfer_bytes, 0L)
 }
 
 ///|
@@ -458,11 +575,9 @@ fn exercise_packaged_compute(
     outputs[task] = if (operations.carrier_material)() is Some(_) {
       round_trip_packaged_carrier_in_memory(operations)
       (operations.settle)().unwrap()
-      let output = (operations.complete_carrier)().unwrap()
-      @managed.local_managed_carrier_output(
-        output,
-        (operations.carrier_material)().unwrap(),
-      )
+      assert_true((operations.completed_carrier_input)() is None)
+      (operations.complete_carrier)().unwrap() |> ignore
+      (operations.completed_carrier_input)().unwrap()
     } else {
       (operations.prepare_finalization)(task, operations.storage_bytes, () => {
         available.val
