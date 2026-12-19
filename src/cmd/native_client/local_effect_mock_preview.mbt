@@ -456,14 +456,13 @@ fn LocalNativeMockEffectPlan::build_mock_effect_preview(
       let upserting = descriptor.2 == "upsert"
       guard descriptor.0 == index &&
         descriptor.6 is Some(result_name) &&
-        installations
-        .iter()
-        .find_first(selected => {
-          selected.matches_file_operation(descriptor.2) &&
-          selected.target == descriptor.3 &&
-          selected.write.mapping.mapping_ref == descriptor.4 &&
-          selected.write.mapping.mapping_cid == descriptor.5
-        })
+        @local_host.select_native_local_file_effect_installation(
+          installations,
+          descriptor.2,
+          descriptor.3,
+          descriptor.4,
+          descriptor.5,
+        )
         is Some(selected) &&
         entry._retained_artifact is Some(artifact) &&
         native_mock_preview_json(selected.owner.1) is Object(owner) &&

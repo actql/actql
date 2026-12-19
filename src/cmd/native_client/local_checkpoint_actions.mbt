@@ -648,22 +648,16 @@ fn LocalCommandPreparationOriginal::saved_effect_file_constructor_capacity(
       is Some(@publication.Mapping(reference, mapping_cid)) &&
       reference == descriptor.4 &&
       mapping_cid == descriptor.5 &&
-      installations
-      .iter()
-      .find_first(value => {
-        value.matches_file_operation(descriptor.2) &&
-        value.binding == binding_cid &&
-        value.target == descriptor.3 &&
-        value.write.mapping.mapping_ref == reference &&
-        value.write.mapping.mapping_cid == mapping_cid
-      })
+      @local_host.select_native_local_file_effect_installation(
+        installations,
+        descriptor.2,
+        descriptor.3,
+        reference,
+        mapping_cid,
+        binding_cid=Some(binding_cid),
+      )
       is Some(installation) &&
-      installation._retained_source._retained_rows
-      .iter()
-      .find_first(value => {
-        value.view.resource == installation.write.mapping.resource
-      })
-      is Some(row_binding) else {
+      installation.target_row() is Some(row_binding) else {
       stop("LocalOriginalEffectInstallationUnavailable")
     }
     if rows == 0 {

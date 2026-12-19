@@ -435,6 +435,8 @@ pub fn prepare_native_local_existing_adoption_capture(NativeLocalExistingAdoptio
 
 pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : NativeLocalHttpEffectFiles?, model_authorization? : NativeLocalModelAuthorizationOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
+pub fn prepare_native_local_file_effect_operation_demand(@run_publication_host.PreparedClientEffectComputation, Array[LocalProjectMockWriteInstallation], @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], (@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity)) -> Array[@client_local_host.ClientInstalledEffectOperationDemand] raise NativeLocalFileEffectPlanIssue
+
 pub fn[I] prepare_native_local_file_request_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalDeclaredFileSources?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (String, String)?, site? : NativeLocalSiteSources?) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue]
 
 pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : NativeLocalHttpEffectFiles?, model_authorization? : NativeLocalModelAuthorizationOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
@@ -485,6 +487,8 @@ pub fn return_native_client_submitted_request_body(NativeClientSubmittedRequestB
 
 pub fn saved_effect_file_outcome_wire(String, @canonical_json.CanonicalValue?, @client_row_source_host.RowPageLimits) -> String?
 
+pub fn select_native_local_file_effect_installation(Array[LocalProjectMockWriteInstallation], String, String, String, String, binding_cid? : String?) -> LocalProjectMockWriteInstallation?
+
 pub fn select_native_model_http_configuration(@run_publication_host.ClientInferOccurrence, Array[NativeModelHttpConfiguration]) -> Int32?
 
 pub async fn[Failure] watch_original_local_run_status(NativeLocalStatusWatchOptions, NativeLocalStatusWatchPorts[Failure]) -> Result[NativeLocalStatusWatchSample, NativeLocalStatusWatchIssue[Failure]] noraise
@@ -497,6 +501,11 @@ pub(all) suberror NativeFileEffectCompletionIssue {
   FileEffectObservationFailed
   FileEffectSettlementFailed(NativeLocalSavedEffectPublicationIssue)
   FileEffectNeedsReconciliation
+}
+
+pub(all) suberror NativeLocalFileEffectPlanIssue {
+  TargetUnavailable
+  CapacityUnavailable
 }
 
 pub(all) suberror NativeLocalOperatorSettingsIssue {
@@ -612,6 +621,18 @@ pub(all) struct LocalProjectMockWriteDeclaration {
   aliases : Array[String]
   _retained_observe_permission : String
 }
+
+pub(all) struct LocalProjectMockWriteInstallation {
+  _retained_source : LocalProjectMockSourceDeclaration
+  write : LocalProjectMockWriteDeclaration
+  binding : String
+  owner : (String, String)
+  target : String
+}
+pub fn LocalProjectMockWriteInstallation::file_target_initial_read_capacity(Self, @row_source.NativeRelationFilePreparedProvider) -> @execution_relation.ExecutionCapacity?
+pub fn LocalProjectMockWriteInstallation::file_target_read_capacity(Self, @row_source.NativeRelationFilePreparedProvider, response_bytes? : Int32?, ordered_wire_utf16? : Int32?) -> @execution_relation.ExecutionCapacity?
+pub fn LocalProjectMockWriteInstallation::matches_file_operation(Self, String) -> Bool
+pub fn LocalProjectMockWriteInstallation::target_row(Self) -> LocalProjectMockRowBinding?
 
 pub(all) struct LocalRegisteredModelInstallationSettings {
   task_id : String

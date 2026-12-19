@@ -9,3 +9,6 @@ type LocalProjectMockWriteDeclaration = @local_host.LocalProjectMockWriteDeclara
 
 ///|
 type LocalProjectMockFileSource = @local_host.LocalProjectMockFileSource
+
+///|
+type LocalProjectMockWriteInstallation = @local_host.LocalProjectMockWriteInstallation

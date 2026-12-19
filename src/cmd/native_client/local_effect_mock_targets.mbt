@@ -219,21 +219,15 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
     ).unwrap_or_else(() => stop("LocalOriginalEffectTargetsUnavailable"))
     let deleting = descriptor.2 == "delete"
     let upserting = descriptor.2 == "upsert"
-    guard installations
-      .iter()
-      .find_first(value => {
-        value.matches_file_operation(descriptor.2) &&
-        value.target == descriptor.3 &&
-        value.write.mapping.mapping_ref == descriptor.4 &&
-        value.write.mapping.mapping_cid == descriptor.5
-      })
+    guard @local_host.select_native_local_file_effect_installation(
+        installations,
+        descriptor.2,
+        descriptor.3,
+        descriptor.4,
+        descriptor.5,
+      )
       is Some(installation) &&
-      installation._retained_source._retained_rows
-      .iter()
-      .find_first(value => {
-        value.view.resource == installation.write.mapping.resource
-      })
-      is Some(binding) else {
+      installation.target_row() is Some(binding) else {
       stop("LocalOriginalEffectTargetsUnavailable")
     }
     if descriptor.2 == "create" {

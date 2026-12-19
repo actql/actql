@@ -234,67 +234,6 @@ fn local_project_mock_write_declarations(
 }
 
 ///|
-// Same selected implementation originals, retained by the command's Project.
-// Common's owner wire is identity DATA; Account/claim/current stay independent.
-priv struct LocalProjectMockWriteInstallation {
-  _retained_source : LocalProjectMockSourceDeclaration
-  write : LocalProjectMockWriteDeclaration
-  binding : String
-  owner : (String, String)
-  target : String
-}
-
-///|
-fn LocalProjectMockWriteInstallation::matches_file_operation(
-  self : Self,
-  operation : String,
-) -> Bool {
-  match operation {
-    "create" | "update" | "delete" | "upsert" =>
-      self.write.operation == operation
-    _ => false
-  }
-}
-
-///|
-fn LocalProjectMockWriteInstallation::file_target_initial_read_capacity(
-  self : Self,
-  provider : @row_file.NativeRelationFilePreparedProvider,
-) -> @execution.ExecutionCapacity? {
-  if provider.has_ordered_key() {
-    @row_file.native_ordered_target_capture_initial_capacity(
-      provider,
-      self.write.writable_fields.length(),
-    )
-  } else {
-    self.file_target_read_capacity(provider, response_bytes=Some(0))
-  }
-}
-
-///|
-fn LocalProjectMockWriteInstallation::file_target_read_capacity(
-  self : Self,
-  provider : @row_file.NativeRelationFilePreparedProvider,
-  response_bytes~ : Int32? = None,
-  ordered_wire_utf16~ : Int32? = None,
-) -> @execution.ExecutionCapacity? {
-  if self.write.writable_fields.is_empty() {
-    @row_file.native_relation_file_delete_target_read_io_capacity(
-      provider,
-      response_bytes~,
-      ordered_wire_utf16~,
-    )
-  } else {
-    @row_file.native_relation_file_target_read_io_capacity(
-      provider,
-      self.write.writable_fields.length(),
-      response_bytes~,
-      ordered_wire_utf16~,
-    )
-  }
-}
-
-///|
 // Pure metadata projection of the selected implementation. These inputs issue
 // no Runtime, Read, Account or grant. The actual caller obtains them only from
 // its SAME runtime manifest and adopted Read before using this projection.
