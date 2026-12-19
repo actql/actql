@@ -9,7 +9,7 @@ import {userInfo} from 'node:os';
 import {resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {exercisePublicQueryInput, observeSiblingResultReaders, observeTwoSourceProvider} from './public-query-input.mjs';
-import type {PublicQuerySuccess} from './public-query-input.mjs';
+import type {FixtureConnection, PublicQuerySuccess} from './public-query-input.mjs';
 import type {Server, ServerOptions} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import type {Client, EmbeddedLocalOptions, NodeConnectionOptions, RunReference} from '@actql/node';
@@ -33,10 +33,6 @@ type TwoSourceFixture = InstallationFixture & {
 type Databases = Record<string, string>;
 type Installation = {databases: Databases; profiles: Record<string, string>;
   hostCapacityPolicy: Environment['host_policy_profile']['capacity']};
-type FixtureConnection = {
-  run(sql: string, values?: (string | number | null)[]): Promise<unknown>;
-  closeSync(): void;
-};
 type FixtureInstaller = {DuckDBInstance: {create(database?: string): Promise<{
   connect(): Promise<FixtureConnection>; closeSync(): void;
 }>}};

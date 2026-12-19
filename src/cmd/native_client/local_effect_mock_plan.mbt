@@ -2,7 +2,7 @@
 // Retained by the SAME command before fallible Scope completion/adoption.
 // This is a caller record, never a new Request, grant or resource owner.
 priv struct LocalNativeMockEffectPlan {
-  first : LocalEffectFirstCompilation
+  first : @local_host.NativeLocalEffectCompilation
   _retained_prepared : @run_host.PreparedClientEffectComputation
   _retained_plan : @local_values.ClientInstalledEffectManagedPlan
   _retained_import_recipes : Array[Array[@execution.ExecutionCapacity]]
@@ -49,7 +49,7 @@ fn LocalNativeMockEffectPlan::model_graph(
 
 ///|
 fn retain_native_mock_effect_plan(
-  first : LocalEffectFirstCompilation,
+  first : @local_host.NativeLocalEffectCompilation,
   prepared : @run_host.PreparedClientEffectComputation,
   plan : @local_values.ClientInstalledEffectManagedPlan,
   capture_recipes : Array[Array[@execution.ExecutionCapacity]],
@@ -92,8 +92,7 @@ fn retain_native_mock_effect_plan(
 
 ///|
 fn native_mock_effect_managed_plan(
-  prepared : @run_host.PreparedClientEffectComputation,
-  first : LocalEffectFirstCompilation,
+  first : @local_host.NativeLocalEffectCompilation,
   mock : LocalProjectMockDeclarations,
   contracts : @local_values.ClientInstalledSequenceContracts,
   provider : @local_compute.ManagedProvider,
@@ -103,20 +102,8 @@ fn native_mock_effect_managed_plan(
   guard first._retained_models.length() == 1 else {
     stop("LocalOriginalEffectPlanUnavailable")
   }
-  let selected = first._retained_models[0]
-  let limits = selected._retained_limits
-  let compiled = first.model_compiled.unwrap_or_else(() => {
-    stop("LocalOriginalEffectPlanUnavailable")
-  })
-  let model = match
-    @local_host.prepare_native_local_effect_model_demand(
-      prepared,
-      compiled,
-      first.allowed.compilation,
-      first.definition,
-      selected.graph,
-      limits,
-    ) {
+  let limits = first._retained_models[0]._retained_limits
+  let model = match first.prepare_file_model_demand() {
     Ok(demand) => demand
     Err(PublicationCapacity) =>
       stop("LocalOriginalModelPublicationCapacityUnavailable")
@@ -124,7 +111,6 @@ fn native_mock_effect_managed_plan(
     Err(Managed) => stop("LocalOriginalEffectPlanUnavailable")
   }
   native_mock_effect_source_plan(
-    prepared,
     first,
     mock,
     contracts,
@@ -138,8 +124,7 @@ fn native_mock_effect_managed_plan(
 
 ///|
 fn native_mock_effect_source_plan(
-  prepared : @run_host.PreparedClientEffectComputation,
-  first : LocalEffectFirstCompilation,
+  first : @local_host.NativeLocalEffectCompilation,
   mock : LocalProjectMockDeclarations,
   contracts : @local_values.ClientInstalledSequenceContracts,
   wire : @execution.RowWireLimits,
@@ -155,16 +140,12 @@ fn native_mock_effect_source_plan(
   guard mock.write_installations is Some(installations) else {
     stop("LocalOriginalEffectImplementationUnavailable")
   }
-  @local_host.prepare_native_local_file_effect_plan(
-    prepared,
-    first.request,
-    first._retained_sources,
+  first.prepare_file_plan(
     installations,
     contracts,
     wire,
     record_bytes,
     capture_recipes,
-    values_create=first.is_mock_values_create(),
     model~,
     query_contracts~,
     provider_factory~,
@@ -210,7 +191,7 @@ fn native_http_effect_whole_source_matches(
 ///|
 fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
   self : LocalCommandBusinessPreparation,
-  first : LocalEffectFirstCompilation,
+  first : @local_host.NativeLocalEffectCompilation,
   installation : LocalRunInstallation,
 ) -> Unit raise ClientStop {
   guard self.original.business is Some(business) &&
@@ -261,7 +242,6 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
     let plan = if first._retained_models.is_empty() {
       let file_limits = @local_host.local_project_mock_file_limits()
       native_mock_effect_source_plan(
-        prepared,
         first,
         mock,
         self.installed_contracts,
@@ -304,7 +284,6 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
         _ => @compute_sdk.ComputeUnsupported,
       )
       let plan = native_mock_effect_managed_plan(
-        prepared,
         first,
         mock,
         self.installed_contracts,

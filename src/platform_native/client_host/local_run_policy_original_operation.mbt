@@ -543,10 +543,43 @@ fn NativeLocalJournalCapture::lookup_run_policy_in_original_read_for_sink(
 }
 
 ///|
+/// Accept the retained Effect compilation under the selected finite Policy.
+pub fn NativeLocalEffectCompilation::accept_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  binding : NativeLocalRunPolicyBinding,
+  reference : NativeClientSubmissionReference,
+  preparation : NativeClientSubmittedPreparation,
+  retention : @publication.PublicationContract,
+  issued_at : String,
+  now : Double,
+) -> Result[
+  Result[
+    NativeClientSubmittedIntentRecord,
+    NativeClientSubmittedEffectMaterialsIssue,
+  ],
+  NativeLocalAdoptionIssue,
+] {
+  journal.accept_issued_effect_policy_run_in_original_read(
+    binding,
+    reference,
+    preparation,
+    self.request,
+    self.allowed,
+    self.definition,
+    self.issued,
+    retention,
+    issued_at,
+    now,
+    source_free=self.is_mock_values_create(),
+  )
+}
+
+///|
 /// Bind the already selected finite Policy to the SAME first Effect originals.
 /// This uses the existing acceptance transaction and preserves its inner
 /// material result separately from the captured Read's return/current result.
-pub fn NativeLocalJournalCapture::accept_issued_effect_policy_run_in_original_read(
+fn NativeLocalJournalCapture::accept_issued_effect_policy_run_in_original_read(
   self : NativeLocalJournalCapture,
   binding : NativeLocalRunPolicyBinding,
   reference : NativeClientSubmissionReference,

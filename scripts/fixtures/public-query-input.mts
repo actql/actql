@@ -1190,8 +1190,12 @@ const inputCodes = new Set(['ClientProgramInvalidInput',
 
 type NativeStatement = {stream(...args: unknown[]): unknown};
 type Extracted = {prepare(index: number): Promise<NativeStatement>};
-type NativeConnection = {extractStatements(sql: string): Promise<Extracted>};
-type NativeInstance = {connect(): Promise<NativeConnection>};
+export type FixtureConnection = {
+  run(sql: string, values?: (string | number | null)[]): Promise<unknown>;
+  closeSync(): void;
+};
+type NativeConnection = FixtureConnection & {extractStatements(sql: string): Promise<Extracted>};
+type NativeInstance = {connect(): Promise<NativeConnection>; closeSync(): void};
 type NativeDuckDB = {
   DuckDBInstance: {create(database?: string, ...rest: unknown[]): Promise<NativeInstance>; prototype: NativeInstance};
   DuckDBConnection: {prototype: NativeConnection};

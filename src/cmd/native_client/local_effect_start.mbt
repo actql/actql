@@ -8,52 +8,6 @@ priv enum LocalEffectPreflightStatus {
 }
 
 ///|
-// The actual preflight consumes all four original compiler outputs in its
-// material and checked-Run bindings. This intermediate is not a future
-// dispatcher, normalization, cleanup Owner, or public authority supplier.
-priv struct LocalEffectFirstCompilation {
-  request : @run_host.ClientRequestIdentity
-  allowed : @run_host.ClientEffectAllowedRun
-  definition : @publication.PublicationContract
-  issued : @run_host.ClientEffectIssuedNormalizationMaterials
-  materials : @run_host.ClientEffectRunMaterials
-  bound : @run_host.PreparedClientEffectRun
-  model_compiled : @run_host.ClientCompiledRun?
-  _retained_sources : Array[LocalProjectMockEffectSourceInput]
-  _retained_models : Array[LocalEffectModelInput]
-}
-
-///|
-fn LocalEffectFirstCompilation::matches_model_work_before_store(
-  self : Self,
-  works : Array[@local_host.NativeClientMockModelWork],
-) -> Bool {
-  match self._retained_models {
-    [] => works.is_empty()
-    [{ provider: HttpModel(_), .. }] =>
-      works.is_empty() && self.model_compiled is Some(_)
-    [selected] =>
-      self.model_compiled is Some(compiled) &&
-      works is [work] &&
-      work.matches_unopened_plan(
-        self.request,
-        compiled,
-        self.definition,
-        selected.graph,
-        selected._retained_limits,
-      )
-    _ => false
-  }
-}
-
-///|
-fn LocalEffectFirstCompilation::is_mock_values_create(self : Self) -> Bool {
-  self._retained_models.is_empty() &&
-  self._retained_sources.is_empty() &&
-  @local_host.native_local_effect_source_free_mock_create(self.allowed)
-}
-
-///|
 fn[T] local_effect_compilation_result(
   result : Result[T, @local_host.NativeLocalEffectCompilationIssue],
 ) -> T raise ClientStop {
@@ -104,17 +58,11 @@ fn local_effect_first_compilation(
   now : String,
   until : String,
   infers~ : Array[@run_host.ClientInferPlanGraph] = [],
-  models~ : Array[LocalEffectModelInput] = [],
+  models~ : Array[@local_host.NativeLocalEffectModelInput] = [],
   request~ : @run_host.ClientRequestIdentity? = None,
   source_inputs~ : Array[LocalProjectMockEffectSourceInput] = [],
-) -> LocalEffectFirstCompilation raise ClientStop {
-  let allow_file_mutation = !source_inputs.is_empty() &&
-    (match (models, infers) {
-      ([], []) => true
-      ([selected], [graph]) => physical_equal(selected.graph, graph)
-      _ => false
-    })
-  let compiled = local_effect_compilation_result(
+) -> @local_host.NativeLocalEffectCompilation raise ClientStop {
+  local_effect_compilation_result(
     @local_host.compile_native_local_effect(
       preparation,
       scope,
@@ -125,20 +73,10 @@ fn local_effect_first_compilation(
       until,
       request~,
       infers~,
-      allow_file_mutation~,
+      models~,
+      source_inputs~,
     ),
   )
-  {
-    request: compiled.request,
-    allowed: compiled.allowed,
-    definition: compiled.definition,
-    issued: compiled.issued,
-    materials: compiled.materials,
-    bound: compiled.bound,
-    model_compiled: compiled.model_compiled,
-    _retained_sources: source_inputs,
-    _retained_models: models,
-  }
 }
 
 ///|
@@ -341,8 +279,6 @@ fn local_effect_prepare_start_with_clocks(
     selected.capture_mock_effect_sources(
       reference,
       binding,
-      run.retention,
-      original.bound,
       now,
       epoch_now(),
       run,

@@ -424,3 +424,87 @@ pub fn NativeLocalSavedEffectReview::resolve_initial_resume_in_original_read(
     Err(issue) => Err(issue)
   }
 }
+
+///|
+pub(all) enum NativeLocalEffectCheckpointAction {
+  Approve
+  Reject
+  Reconcile
+}
+
+///|
+pub(all) enum NativeLocalEffectCheckpointActionIssue {
+  Observation(NativeLocalAdoptionIssue)
+  Restoration(NativeLocalAdoptionIssue)
+  JournalEntry(NativeLocalStoreOperationIssue)
+  JournalReturn
+  Resolution(NativeLocalSavedEffectResolutionIssue)
+  StateUnavailable
+}
+
+///|
+/// Resolve or recover the same restored checkpoint under its original Read.
+/// Preserve the acknowledged continuation before returning the Journal flight.
+pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
+  self : Self,
+  journal : NativeLocalStoreOperation,
+  action : NativeLocalEffectCheckpointAction,
+  host_configuration_file : String,
+  now : () -> Double,
+  retain_resume : (NativeLocalEffectResumeOriginal) -> Unit,
+  remember_return : (NativeLocalStoreOperationIssue) -> Unit,
+) -> Result[String?, NativeLocalEffectCheckpointActionIssue] {
+  match self.observe_checkpoint_before_approval_read(journal) {
+    Ok(_) => ()
+    Err(issue) => return Err(Observation(issue))
+  }
+  journal.with_original_checkpoint_read(
+    read => {
+      match self.complete_approval_restoration_in_original_read(now(), read) {
+        Ok(_) => ()
+        Err(issue) => return Err(Restoration(issue))
+      }
+      let record = match action {
+        Reconcile =>
+          match
+            self.restore_effect_settlement_in_original_read(
+              host_configuration_file,
+            ) {
+            Ok(continuation) => {
+              retain_resume(continuation)
+              return Ok(None)
+            }
+            Err(issue) => return Err(Resolution(issue))
+          }
+        Approve =>
+          match
+            self.resolve_initial_resume_in_original_read(
+              host_configuration_file,
+            ) {
+            Ok((record, continuation)) => {
+              retain_resume(continuation)
+              record
+            }
+            Err(issue) => return Err(Resolution(issue))
+          }
+        Reject =>
+          match
+            self.resolve_initial_in_original_read(
+              "reject", host_configuration_file,
+            ) {
+            Ok(record) => record
+            Err(issue) => return Err(Resolution(issue))
+          }
+      }
+      match native_client_run_checkpoint_state(record) {
+        Some(state) => Ok(Some(state.wire))
+        None => Err(StateUnavailable)
+      }
+    },
+    issue => JournalEntry(issue),
+    issue => {
+      remember_return(issue)
+      JournalReturn
+    },
+  )
+}

@@ -75,7 +75,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_store(
 // I/O completed. Actual Store persistence/confirmation supplies availability.
 fn native_mock_content_binding(
   installation : LocalRunInstallation,
-  first : LocalEffectFirstCompilation,
+  first : @local_host.NativeLocalEffectCompilation,
   keyed : @run_host.ClientKeyedAcquisition,
 ) -> String raise ClientStop {
   let scope = @run_host.client_request_authority_scope_cid(first.request)

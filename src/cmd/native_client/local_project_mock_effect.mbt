@@ -1,21 +1,6 @@
 ///|
-// Per-invocation selection retained by the existing command, not another
-// Model, Resource or cleanup owner. The Limits come from the same Graph.
-priv enum LocalEffectModelProvider {
-  MockModel(@compiler_environment.ModelMockProfile, @model.ModelProvider)
-  HttpModel(@local_host.NativeModelHttpInstallation)
-}
-
-///|
-priv struct LocalEffectModelInput {
-  graph : @run_host.ClientInferPlanGraph
-  provider : LocalEffectModelProvider
-  _retained_limits : @infer.Limits
-}
-
-///|
 priv enum LocalProjectModelPreparation {
-  ModelsPrepared(Array[LocalEffectModelInput])
+  ModelsPrepared(Array[@local_host.NativeLocalEffectModelInput])
   ModelPlanDeclined(@local_values.ClientRequestProgramPlanIssue)
 }
 
@@ -39,7 +24,7 @@ fn[I] LocalProjectMockDeclarations::prepare_request_models(
     self.model_profile is Some(profile) else {
     stop("LocalOriginalModelUnavailable")
   }
-  let models = []
+  let models : Array[@local_host.NativeLocalEffectModelInput] = []
   for index, occurrence in occurrences {
     let mut selected : LocalProjectMockModelOriginal? = None
     for entry in self.models {
