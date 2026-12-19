@@ -194,16 +194,7 @@ test "retained HTTPS issues and reopens a seven-day epoch in the fixed Journal" 
     valid_local_journal_options(ttl + 1.0, 8, 65536L, epoch_profile=profile),
   )
 
-  let directory = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
-  let root = @filesystem.open_private_root(directory).unwrap()
-  let name = "retained-https-epoch.sqlite3"
-  root
-  .create_writer("retained-https-epoch-stage", 0L)
-  .unwrap()
-  .seal(name)
-  .unwrap()
-  |> ignore
-  let path = directory + "/" + name
+  let path = retained_https_epoch_test_path()
   let database = @local_journal.open_host_journal(path, true, 65536L).unwrap()
   let crypto = epoch_test_crypto()
   database.begin_immediate().unwrap()
@@ -272,7 +263,6 @@ test "retained HTTPS issues and reopens a seven-day epoch in the fixed Journal" 
   restored.issue_epoch(scope, true, last).unwrap() |> ignore
   database.close_checked().unwrap()
   crypto.close_checked().unwrap()
-  root.close().unwrap()
 }
 
 ///|
@@ -553,4 +543,28 @@ test "no-op watermark commit loss remains Unknown and fences its original handle
   assert_eq(restored.body, original.body)
   retained.close_checked().unwrap()
   crypto.close_checked().unwrap()
+}
+
+///|
+#cfg(target="native")
+fn retained_https_epoch_test_path() -> String {
+  let directory = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  let root = @filesystem.open_private_root(directory).unwrap()
+  let name = "retained-https-epoch.sqlite3"
+  root
+  .create_writer("retained-https-epoch-stage", 0L)
+  .unwrap()
+  .seal(name)
+  .unwrap()
+  |> ignore
+  root.close().unwrap()
+  directory + "/" + name
+}
+
+///|
+#cfg(target="js")
+fn retained_https_epoch_test_path() -> String {
+  let path = create_epoch_test_directory() + "/retained-https-epoch.sqlite3"
+  guard create_epoch_test_database_file(path) else { panic() }
+  path
 }
