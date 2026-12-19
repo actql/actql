@@ -11,18 +11,30 @@ type FixedHost = Parameters<typeof bindConfiguredHttpsHost>[0];
 type HostAbi = ConfiguredHttpsAbi & {
   clientAdmitInstalledLocalOptions(options: unknown):
     Readonly<{$tag: 1; _0: unknown}> | Readonly<{$tag: 0; _0: Readonly<{_0: string; _1: string}>}>;
-
 };
 type DuckDBHost = Awaited<ReturnType<typeof loadDuckDBNativeRuntime>>['host'];
+const hostFields = new Set<PropertyKey>([
+  'directory', 'workspaceId', 'authenticate', 'authorization', 'resolveSourceSecret',
+  'loopbackHttp', 'maxRequestBytes', 'requestMemory',
+] satisfies (keyof InstalledRemoteHostOptions)[]);
+const authorityFields = new Set<PropertyKey>([
+  'principal', 'connection', 'realization', 'currentAccount', 'observe',
+] satisfies (keyof InstalledRemoteHostOptions['authorization'])[]);
 
 export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOptions) {
+  if (typeof options !== 'object' || options === null ||
+      Reflect.ownKeys(options).some(key => !hostFields.has(key))) {
+    throw new TypeError('InvalidInstalledRemoteHost');
+  }
   const {directory, workspaceId = '', authenticate, authorization, resolveSourceSecret,
     loopbackHttp = false, maxRequestBytes = 65536, requestMemory} = options;
   if (typeof directory !== 'string' || directory.length === 0 ||
-        typeof workspaceId !== 'string' || typeof authenticate !== 'function' ||
+      typeof workspaceId !== 'string' || typeof authenticate !== 'function' ||
       typeof loopbackHttp !== 'boolean' || !Number.isSafeInteger(maxRequestBytes) ||
       maxRequestBytes <= 0 || maxRequestBytes >= 2147483519 ||
-      typeof authorization?.principal !== 'string' || typeof authorization.connection !== 'string' ||
+      typeof authorization !== 'object' || authorization === null ||
+      Reflect.ownKeys(authorization).some(key => !authorityFields.has(key)) ||
+      typeof authorization.principal !== 'string' || typeof authorization.connection !== 'string' ||
       typeof authorization.realization !== 'string' || typeof authorization.currentAccount !== 'function') {
     throw new TypeError('InvalidInstalledRemoteHost');
   }

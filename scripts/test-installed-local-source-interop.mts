@@ -545,21 +545,33 @@ import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 
 const [state, sourceDirectory, operation, input, names] = process.argv.slice(1);
 const account = await readFile(join(sourceDirectory, 'account.json'));
+let currentAccount = account;
 const cert = await readFile(join(sourceDirectory, 'host.crt'));
 const starts = [];
 setDefaultCACertificates([...getCACertificates('default'), cert.toString('utf8')]);
-const host = await openInstalledRemoteHttpHost({
+const options = {
   directory: state,
   workspaceId: 'https-source-interop',
   authenticate: authorization => authorization === 'Bearer phase2-source-fixture' ? 'operator' : undefined,
   authorization: {principal: 'operator', connection: 'cli', realization: '${httpsRealization}',
-    currentAccount: principal => principal === 'operator' ? account : undefined,
+    currentAccount: principal => principal === 'operator' ? currentAccount : undefined,
     observe(event, detail) {
       if (event === 'physical_start_reserved') starts.push(detail.ref);
       throw new Error('A diagnostic observer cannot change a Run outcome');
     }},
   maxRequestBytes: operation === 'wide-body' ? 131072 : 65536,
-});
+};
+if (operation === 'narrow-body') {
+  const authorization = {...options.authorization, currentAccount: () => assert.fail('Rejected settings opened the Account')};
+  for (const unsupported of [
+    {...options, authorization, sourceProfilePath: 'legacy-source.json'},
+    {...options, authorization: {...authorization, accountConfiguration: '{}'}},
+  ]) {
+    await assert.rejects(openInstalledRemoteHttpHost(unsupported),
+      {name: 'TypeError', message: 'InvalidInstalledRemoteHost'});
+  }
+}
+const host = await openInstalledRemoteHttpHost(options);
 const server = createServer({cert, key: await readFile(join(sourceDirectory, 'host.key'))}, host.handler);
 let client;
 try {
@@ -599,7 +611,27 @@ try {
     let run;
     if (operation === 'submit') {
       const submission = client.newSubmission({nonce: 'https-source'});
-      run = await client.startSource(await readFile(input, 'utf8'), {format: 'json', submissionRef: submission});
+      const program = await readFile(input, 'utf8');
+      const start = () => client.startSource(program, {format: 'json', submissionRef: submission});
+      const withoutWrite = JSON.parse(account);
+      withoutWrite.entries = withoutWrite.entries.filter(entry => entry.entry_id !== 'https-submit');
+      currentAccount = Buffer.from(JSON.stringify(withoutWrite));
+      let refused;
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = async (...args) => {
+        const response = await originalFetch(...args);
+        if (!response.ok) refused = {status: response.status, body: await response.clone().json()};
+        return response;
+      };
+      try {
+        await assert.rejects(start());
+        assert.deepEqual(refused, {status: 403, body: {code: 'ACTQL_E_ACCOUNT_NO_MATCH'}});
+        assert.deepEqual(starts, []);
+      } finally {
+        globalThis.fetch = originalFetch;
+        currentAccount = account;
+      }
+      run = await start();
       await writeFile(handoff, JSON.stringify({submission, ref: run.ref}));
     } else {
       const {submission, ref} = JSON.parse(await readFile(handoff, 'utf8'));

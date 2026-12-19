@@ -1279,6 +1279,8 @@ pub fn client_installed_configured_https_submit(
       request_body=Some(request_body),
     ).map_err(issue => {
       let code = match issue {
+        Submission(ConfiguredHttpsWrite(refusal)) =>
+          refusal.refusal_code().unwrap_or("ClientHostFailure")
         Submission(
           SourceWork(
             AuthorizationDenied

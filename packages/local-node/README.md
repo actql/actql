@@ -290,10 +290,13 @@ on a repository checkout or importing private `adapters` paths.
 ## HTTP Host
 
 `import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host'`
-opens the same installed Host through its HTTP handler. Pass an owned
+opens an adopted Host through its HTTP handler. Pass its state parent as
 `directory` and an `authenticate` callback that maps the Authorization header
-to the authenticated principal (or returns `undefined` to refuse it). Optional
-installation fields match the Embedded Local profile above. Attach
+to the authenticated principal (or returns `undefined` to refuse it). The
+Project and Host configuration select the runtime, Sources, and Store.
+The `authorization` option binds the listener to its adopted principal,
+connection and realization. Its `currentAccount` callback supplies the
+operator's current Account bytes. Attach
 `host.handler` to a Node HTTPS server; close the server and await
 `host.close()` when finished. Authentication and TLS configuration belong to
 the embedding application. Clients use `@actql/node` or `@actql/sdk` with
@@ -307,7 +310,8 @@ and TLS options (including the required client trust policy):
 import {createServer} from 'node:https';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 
-const host = await openInstalledRemoteHttpHost({...installation, authenticate});
+const authorization = {principal, connection, realization, currentAccount};
+const host = await openInstalledRemoteHttpHost({directory, authenticate, authorization});
 const server = createServer(tlsOptions, host.handler);
 await new Promise((resolve, reject) => {
   server.once('error', reject);
@@ -334,9 +338,8 @@ the same state through this same public entry and its ordinary exclusive-owner
 and recovery admission; do not delete locks or resubmit an uncertain operation.
 Read completed Saved results by their original references. An interrupted Run
 may require reconciliation with physical stop still unknown. A listener close,
-client exit or equal result does not settle that obligation. Inspect the actual
-`await stop()` pending/retention fields and preserve cleanup failures before treating
-an orderly owner close as complete.
+client exit or equal result does not settle that obligation. Await `stop()`
+and retain the same Host if cleanup needs to be retried.
 
 To admit `actql://host:port/workspace-id` clients, also supply the Host's
 stable `workspaceId` installation option. It is a service identifier, not a
@@ -354,7 +357,7 @@ the handler to a caller-owned Node HTTP server bound to a literal loopback:
 import {createServer} from 'node:http';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 const host = await openInstalledRemoteHttpHost({
-  directory, workspaceId, authenticate, loopbackHttp: true,
+  directory, workspaceId, authenticate, authorization, loopbackHttp: true,
 });
 const server = createServer(host.handler);
 await new Promise((resolve, reject) => {
@@ -373,11 +376,9 @@ or reconfigure a listener. Close the server, then await `host.close()` as above.
 Loopback is not an identity, and this mode does not provide TLS server
 authentication. Keep ordinary authentication and per-request Workspace checks.
 
-The physical journal and publication Store live under
-`~/.local/share/actql`. Set `ACTQL_LOCAL_STATE_DIR` before process start to
-select a different directory. The Host uses the current OS user's filesystem
-access as its Local security boundary; it does not require Cloud credentials
-or make a Cloud request. The installed profile guarantees durable request and
+The adopted Host selects the physical journal and publication Store. The
+Host runs with the operator's filesystem permissions. The installed profile
+guarantees durable request and
 Result metadata only within the Store's configured retention policy. It does
 not claim uninterrupted Compute or indefinite Result retention. Local-owned
 embedded Hybrid is not yet installed and reports `LocalHybridUnavailable`.
@@ -385,14 +386,13 @@ embedded Hybrid is not yet installed and reports `LocalHybridUnavailable`.
 
 ## Explicit Host capacity and lookup policies
 
-The HTTP Host accepts `hostCapacityPolicy`. Supply the complete existing
-`actql-capacity-host-policy/0.1` object, including its required fields. This
-Host-owned option is detached before asynchronous installation and admitted
-by the existing checker. Adapter publications must carry the same selected
-policy; a single adapter cannot replace it implicitly. `publishEffect` accepts
-the same option when publishing its policy-dependent generation. Source
-publication contains connector declarations; Source loading extends the
-selected Host base.
+The adopted Host owns execution limits. The HTTPS option `maxRequestBytes`
+sets the encoded request body ceiling.
+
+`publishEffect` accepts the complete `actql-capacity-host-policy/0.1`
+object when publishing its policy-dependent generation. Adapter publications
+carry the selected Host policy. Source publication contains connector
+declarations, and Source loading extends the selected Host base.
 
 Omitting the option preserves the installed defaults and historical authority
 scope. An explicit selection is bound into installation identity and the
@@ -400,8 +400,8 @@ Host-issued authority scope used by request journals and Run references. Its
 policy CID covers the effective checker-consumed capacity body, including
 built-in defaults for omitted optional graph limits.
 
-Keyed SourceView JOIN also requires explicit finite lookup ceilings. Supply
-`hostLookupExecutionPolicy` to the HTTP Host or `publishEffect`.
+Keyed SourceView JOIN also requires explicit finite lookup ceilings.
+`publishEffect` takes these in `hostLookupExecutionPolicy`.
 This is the complete registered `actql-lookup-execution-policy/0.1` component:
 network attempts per request, request bytes per attempt, total request bytes,
 total response bytes, total decoded response bytes and total duration. Omission

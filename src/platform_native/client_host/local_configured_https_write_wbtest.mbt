@@ -75,12 +75,16 @@ test "configured HTTPS records a named write only in its authorized original Rea
           principal, account,
         )
         is Err(RunReadDenied)
-      let did_deny_other = journal.admit_configured_https_write_in_original_read(
+      let did_deny_other = match
+        journal.admit_configured_https_write_in_original_read(
           principal,
           () => Some(account),
           "another-realization",
-        )
-        is Err(ConfiguredHttpsWriteDecision(@authorization.Deny(_)))
+        ) {
+        Err(issue) =>
+          issue.refusal_code() is Some(@authorization.ACCOUNT_NO_MATCH_CODE)
+        Ok(_) => false
+      }
       let (_, epoch) = journal
         .issue_configured_https_epoch_in_original_read(
           principal, account, 1000.0,

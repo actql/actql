@@ -1544,6 +1544,7 @@ pub(all) enum NativeLocalConfiguredHttpsWriteIssue {
   ConfiguredHttpsWriteDenied
   ConfiguredHttpsWriteDecision(@execution_authorization.AccountOutcome)
 }
+pub fn NativeLocalConfiguredHttpsWriteIssue::refusal_code(Self) -> String?
 
 type NativeLocalCooperativeResidentSourceInstallation
 pub fn NativeLocalCooperativeResidentSourceInstallation::capture_declaration(Self) -> NativeLocalResidentSourceDeclaration

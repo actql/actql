@@ -13,6 +13,18 @@ pub(all) enum NativeLocalConfiguredHttpsWriteIssue {
 }
 
 ///|
+pub fn NativeLocalConfiguredHttpsWriteIssue::refusal_code(
+  self : Self,
+) -> String? {
+  match self {
+    ConfiguredHttpsWriteDenied => Some("ClientRunStartDenied")
+    ConfiguredHttpsWriteDecision(Deny(reason)) =>
+      Some(@authorization.deny_reason_error_code(reason))
+    _ => None
+  }
+}
+
+///|
 /// Project the installed realization's existing write decision. A delegated
 /// outcome stays with the authorization caller and supplies no Write.
 pub fn NativeLocalJournalCapture::admit_configured_https_write_in_original_read(
