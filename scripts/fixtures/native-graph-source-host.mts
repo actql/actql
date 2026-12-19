@@ -6,7 +6,7 @@ import {canonicalText} from '../check-canonical-json.mjs';
 import {writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
 import {nativeFixtureContractCid} from './native-finite-run-policy.mjs';
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
-import {graphKeyedStateName, graphPresenceStateName, graphRelationSubgraphCases,
+import {graphKeyedStateName, graphPresenceAggregationProfiles, graphPresenceStateName, graphRelationSubgraphCases,
   graphRelationSubgraphStateName, graphTraversalStateName} from './graph-host-cases.mjs';
 
 export type NativeGraphHostOptions = InstalledRemoteHostOptions;
@@ -24,9 +24,11 @@ export async function adoptNativePackedGraphFixtures(installation: string) {
       await adoptNativeGraphResultFixture(installation,
         join(installation, graphRelationSubgraphStateName(mode, index)), 'answer');
     }
-    for (const profile of ['presence-filter', 'presence-selection']) for (const empty of [false, true]) {
-      await adoptNativeGraphResultFixture(installation,
-        join(installation, graphPresenceStateName(profile, mode, empty)), 'answer');
+    for (const profile of ['presence-filter', 'presence-selection', ...graphPresenceAggregationProfiles]) {
+      for (const empty of [false, true]) {
+        await adoptNativeGraphResultFixture(installation,
+          join(installation, graphPresenceStateName(profile, mode, empty)), 'answer');
+      }
     }
   }
   const {cases}: {cases: readonly unknown[]} =

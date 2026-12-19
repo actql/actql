@@ -57,3 +57,13 @@ export const graphRelationSubgraphCases = [
 export function graphRelationSubgraphStateName(mode: string, index: number) {
   return `graph-relation-subgraph-${mode}-${index}`;
 }
+
+export const graphPresenceAggregationProfiles = [
+  'presence-group', 'presence-keyed-distinct', 'presence-whole-distinct',
+] as const;
+
+export type GraphPresenceAggregationProfile = typeof graphPresenceAggregationProfiles[number];
+
+export function isGraphPresenceAggregationProfile(value: string): value is GraphPresenceAggregationProfile {
+  return graphPresenceAggregationProfiles.some(profile => profile === value);
+}

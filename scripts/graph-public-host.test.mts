@@ -11,7 +11,8 @@ import {fileURLToPath} from 'node:url';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {type TestContext} from 'node:test';
 import {graphKeyedStateName, graphPresenceStateName, graphPublicHostCases, graphRelationSubgraphCases,
-  graphRelationSubgraphStateName, graphTraversalStateName} from './fixtures/graph-host-cases.mjs';
+  graphRelationSubgraphStateName, graphTraversalStateName,
+  isGraphPresenceAggregationProfile, type GraphPresenceAggregationProfile} from './fixtures/graph-host-cases.mjs';
 import {observeGraphSnapshotFiles} from './fixtures/graph-snapshot-observation.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {graphPresenceOracle, deltaApplicationScenario as deltaScenario,
@@ -823,9 +824,84 @@ async function checkAdoptedRelationSubgraphs(t: TestContext, mode: 'local' | 're
   }
 }
 
+async function checkPresenceAggregation(client: Client, mode: 'local' | 'remote',
+  profile: GraphPresenceAggregationProfile, empty: boolean,
+  assertSnapshots: (run: Run, expected: readonly (readonly GraphRow[])[]) => Promise<void>,
+  physicalEvents: () => number) {
+  const group = profile === 'presence-group';
+  const whole = profile === 'presence-whole-distinct';
+  const scenario = group ? presenceGroupScenario
+    : whole ? presenceWholeDistinctScenario : presenceKeyedDistinctScenario;
+  const {document,before,expected} = scenario(empty);
+  const run = await client.startSource(canonicalText(document),
+    {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
+  const state = await run.wait();
+  assert.equal(state.status,'succeeded',JSON.stringify(state));
+  const rows = graphIdentityRowWire(expected);
+  assert.deepEqual(await run.result('answer').all(),rows);
+  assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),rows);
+  assert.deepEqual((await run.result('answer').describe()).columns,
+    [{name:'person_key',contract:number},...(group
+      ? [{name:'m',contract:{type:'number',nullable:true}},{name:'n',contract:number}] : [])]);
+  await assertSnapshots(run, [graphIdentityRowWire(before), whole ? graphIdentityRowWire(before) : rows]);
+
+  async function reject(rejected: typeof document, nonce: string) {
+    const submissionRef = client.newSubmission({nonce});
+    const previouslyObserved = physicalEvents();
+    await assertRejectedSubmission(client, canonicalText(rejected), submissionRef, 'ClientProgramInvalidInput');
+    assert.equal(physicalEvents(), previouslyObserved);
+  }
+  if (group) {
+    // Unused lanes and empty Relations do not promote a Conditional field to Required.
+    for (const aggregation of [
+      {by:['p'],aggregates:{n:{fn:'count'}}},
+      {by:['person_key'],aggregates:{n:{fn:'count',field:'p'}}},
+      {by:['person_key'],aggregates:{n:{fn:'max',expr:'if(false, p, person_key)'}}},
+      {by:['person_key'],aggregates:{n:{fn:'count',filter:'false AND p IS NOT NULL'}}},
+      {by:['person_key'],aggregates:{n:{fn:'first',field:'person_key',order_by:[{p:'asc'}]}}},
+    ] as const) {
+      const rejected = scenario(empty).document;
+      rejected.stages[0].steps[5].group = aggregation;
+      await reject(rejected, `conditional-group-${mode}-${empty}-${cid(aggregation)}`);
+    }
+  } else if (!empty) {
+    const rejected = presenceKeyedDistinctScenario(false).document;
+    rejected.stages[0].steps[5].distinct = ['p'];
+    await reject(rejected, `conditional-distinct-${mode}-p`);
+    if (whole) for (const operation of [{select:['p']},{filter:'p IS NOT NULL'},
+      {filter:'true OR p > 0'}] as const) {
+      const rejected = presenceWholeDistinctScenario(false).document;
+      rejected.stages[0].steps[6] = operation;
+      await reject(rejected, `whole-conditional-ref-${mode}-${Object.keys(operation)[0]}-${Object.values(operation)[0]}`);
+    }
+  }
+}
+
+async function checkAdoptedPresenceAggregation(t: TestContext, profile: GraphPresenceAggregationProfile,
+  mode: 'local' | 'remote') {
+  const tls = await useGraphFixtureTls(t, mode);
+  for (const empty of [false,true] as const) {
+    const name = graphPresenceStateName(profile, mode, empty);
+    await withAdoptedGraphStore(t, mode, name, tls, async (client, {starts, snapshots}) => {
+      await checkPresenceAggregation(client, mode, profile, empty, async (run, expected) => {
+        const relations = snapshots().filter(item => item.rowCount !== undefined);
+        assert.equal(relations.length, expected.length);
+        for (const [index, rows] of expected.entries()) {
+          assertFixedGraphSnapshot(relations, run, 4 + index, canonicalText(rows), rows.length, name);
+        }
+        assert.deepEqual(starts, [run.ref.runDefinitionCid]);
+      }, () => starts.length);
+    });
+  }
+}
+
 // The shared registration retains scientific names and drives packed selection.
 for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (typeof graphPublicHostCases[number] & {mode: 'local'|'remote';partition?: string})[]) {
   test(name, {timeout:60_000}, async t => {
+    if (packed && isGraphPresenceAggregationProfile(profile)) {
+      await checkAdoptedPresenceAggregation(t, profile, mode);
+      return;
+    }
     if (packed && profile === 'relation-subgraph') {
       await checkAdoptedRelationSubgraphs(t, mode);
       return;
@@ -1442,86 +1518,17 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       }
       return;
     }
-    if (profile === 'presence-group') {
+    if (isGraphPresenceAggregationProfile(profile)) {
       for (const empty of [false,true] as const) {
-        const {document,before,expected} = presenceGroupScenario(empty);
-        const run = await client.startSource(canonicalText(document),
-          {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
-        const state = await run.wait();
-        assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual((await run.result('answer').describe()).columns,
-          [{name:'person_key',contract:number},
-            {name:'m',contract:{type:'number',nullable:true}},{name:'n',contract:number}]);
-        assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid),
-          ([[4,before],[5,expected]] as const).map(([task,rows])=>{
-            const bytes = canonicalText(graphIdentityRowWire(rows));
-            return {task,cid:cid(graphIdentityRowWire(rows)),bytes:Buffer.byteLength(bytes),
+        await checkPresenceAggregation(client, mode, profile, empty, async (run, expected) => {
+          assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid), expected.map((rows,index) => {
+            const bytes = canonicalText(rows);
+            return {task:4+index,cid:cid(rows),bytes:Buffer.byteLength(bytes),
               verifiedReadBytes:Buffer.byteLength(bytes),rows:rows.length,
               sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true};
           }));
-        assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
-      }
-      // Check all authored reference lanes, even unused/dead branches. An
-      // empty Relation cannot turn a Conditional property into a Required one.
-      for (const empty of [false,true] as const) for (const group of [
-        {by:['p'],aggregates:{n:{fn:'count'}}},
-        {by:['person_key'],aggregates:{n:{fn:'count',field:'p'}}},
-        {by:['person_key'],aggregates:{n:{fn:'max',expr:'if(false, p, person_key)'}}},
-        {by:['person_key'],aggregates:{n:{fn:'count',filter:'false AND p IS NOT NULL'}}},
-        {by:['person_key'],aggregates:{n:{fn:'first',field:'person_key',order_by:[{p:'asc'}]}}},
-      ] as const) {
-        const {document} = presenceGroupScenario(empty);
-        document.stages[0].steps[5].group = group;
-        const requestId = `conditional-group-${mode}-${empty}-${cid(group)}`;
-        const submissionRef = client.newSubmission({nonce: requestId});
-        const before = physicalSteps.length;
-        await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
-        assert.deepEqual(physicalSteps.slice(before),[]);
-      }
-      return;
-    }
-    if (profile === 'presence-keyed-distinct' || profile === 'presence-whole-distinct') {
-      const whole = profile === 'presence-whole-distinct';
-      for (const empty of [false,true] as const) {
-        const {document,before,expected} = whole
-          ? presenceWholeDistinctScenario(empty) : presenceKeyedDistinctScenario(empty);
-        const run = await client.startSource(canonicalText(document),
-          {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
-        const state = await run.wait();
-        assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual((await run.result('answer').describe()).columns,
-          [{name:'person_key',contract:number}]);
-        assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid),
-          ([[4,before],[5,whole ? before : expected]] as const).map(([task,rows])=>{
-            const bytes = canonicalText(graphIdentityRowWire(rows));
-            return {task,cid:cid(graphIdentityRowWire(rows)),bytes:Buffer.byteLength(bytes),
-              verifiedReadBytes:Buffer.byteLength(bytes),rows:rows.length,
-              sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true};
-          }));
-        assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
-      }
-      for (const distinct of [['p']] as const) {
-        const {document} = presenceKeyedDistinctScenario(false);
-        document.stages[0].steps[5].distinct = distinct;
-        const requestId = `conditional-distinct-${mode}-${String(distinct)}`;
-        const submissionRef = client.newSubmission({nonce: requestId});
-        const before = physicalSteps.length;
-        await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
-        assert.deepEqual(physicalSteps.slice(before),[]);
-      }
-      if (whole) for (const operation of [{select:['p']},{filter:'p IS NOT NULL'},
-        {filter:'true OR p > 0'}] as const) {
-        const {document} = presenceWholeDistinctScenario(false);
-        document.stages[0].steps[6] = operation;
-        const requestId = `whole-conditional-ref-${mode}-${Object.keys(operation)[0]}-${Object.values(operation)[0]}`;
-        const submissionRef = client.newSubmission({nonce: requestId});
-        const before = physicalSteps.length;
-        await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
-        assert.deepEqual(physicalSteps.slice(before),[]);
+          await assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
+        }, () => physicalSteps.length);
       }
       return;
     }
