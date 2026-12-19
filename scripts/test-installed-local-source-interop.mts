@@ -465,6 +465,23 @@ async function checkRepeatedAcquisitions(producer: 'sdk' | 'cli', attempts: 1 | 
   } finally { database.close(); }
 }
 
+function inspectFailedOriginal(journal: string) {
+  const database = new DatabaseSync(journal, {readOnly: true});
+  try {
+    const records = database.prepare(`SELECT record_key, revision, CAST(body AS TEXT) AS wire
+      FROM actql_records WHERE namespace = ?`);
+    assert.equal(records.all('public_index').length, 0);
+    assert.equal(records.all('committed_result').length, 0);
+    const runs = records.all('client_runs');
+    assert.equal(runs.length, 1);
+    assert.equal(JSON.parse(String(runs[0].wire)).physical_start_claimed, true);
+    const submissions = records.all('client_submitted_intents');
+    assert.equal(submissions.length, 1);
+    assert.equal(JSON.parse(String(submissions[0].wire)).phase, 'ready');
+    return {run: runs[0], submission: submissions[0]};
+  } finally { database.close(); }
+}
+
 async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = false, delayedClose = false) {
   const name = `${producer}-${fileSource ? 'file' : 'duckdb'}-failed-acquisition${delayedClose ? '-close' : ''}`;
   const {root, sourceDirectory, names, program, runtime, journal, sourceFiles} =
@@ -506,28 +523,12 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = fals
   if (failedReply !== undefined) assert.deepEqual(failedReply, originalStatus);
   assert.match(originalStatus.ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
   assert.equal(typeof originalStatus.runId, 'string');
-  function failedOriginal() {
-    const database = new DatabaseSync(journal, {readOnly: true});
-    try {
-      const records = database.prepare(`SELECT record_key, revision, CAST(body AS TEXT) AS wire
-        FROM actql_records WHERE namespace = ?`);
-      assert.equal(records.all('public_index').length, 0);
-      assert.equal(records.all('committed_result').length, 0);
-      const runs = records.all('client_runs');
-      assert.equal(runs.length, 1);
-      assert.equal(JSON.parse(String(runs[0].wire)).physical_start_claimed, true);
-      const submissions = records.all('client_submitted_intents');
-      assert.equal(submissions.length, 1);
-      assert.equal(JSON.parse(String(submissions[0].wire)).phase, 'ready');
-      return {run: runs[0], submission: submissions[0]};
-    } finally { database.close(); }
-  }
-  const original = failedOriginal();
+  const original = inspectFailedOriginal(journal);
   for (const path of sourceFiles) await rename(path + '.withheld', path);
   const replayed = sdkCall('resubmit-failed');
   assert.notEqual(replayed.pid, observed.pid);
   assert.deepEqual(JSON.parse(replayed.stdout), originalStatus);
-  assert.deepEqual(failedOriginal(), original);
+  assert.deepEqual(inspectFailedOriginal(journal), original);
   const cliReplay = cliCall('cli-resubmit-failed', ['run', '--format', 'json', '--json',
     '--program-file', basename(program), '--submission-ref-file', basename(submission),
     '--operation-attempt-id', 'replay-failed-acquisition']);
@@ -536,7 +537,7 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = fals
   const recovered = JSON.parse(cliReplay.stdout);
   assert.equal(recovered.run_id, originalStatus.runId);
   assert.equal(recovered.status, 'failed');
-  assert.deepEqual(failedOriginal(), original);
+  assert.deepEqual(inspectFailedOriginal(journal), original);
 }
 
 async function checkDuckDBSources() {
@@ -585,7 +586,7 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {connect} from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 
-const [state, sourceDirectory, operation, input, names] = process.argv.slice(1);
+const [state, sourceDirectory, operation, input, names, journal] = process.argv.slice(1);
 const account = await readFile(join(sourceDirectory, 'account.json'));
 let currentAccount = account;
 const cert = await readFile(join(sourceDirectory, 'host.crt'));
@@ -620,6 +621,8 @@ try {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const endpoint = 'https://127.0.0.1:' + server.address().port + '/';
+  const connection = {mode: 'remote', durability: 'durable', token: 'phase2-source-fixture', endpoint};
+  const handoff = join(sourceDirectory, 'https-original.json');
   if (operation === 'wide-body' || operation === 'narrow-body') {
     const connection = {mode: 'remote', owner: 'remote', runners: [], consentRefs: []};
     const large = JSON.stringify({connection: {...connection,
@@ -659,15 +662,44 @@ try {
       }
       assert.deepEqual(starts, []);
     }
+  } else if (operation === 'failed-submit' || operation === 'failed-replay') {
+    client = await connect(connection);
+    const first = operation === 'failed-submit';
+    const previous = first ? undefined : JSON.parse(await readFile(handoff, 'utf8'));
+    const submission = previous?.submission ?? client.newSubmission({nonce: 'https-failed-source'});
+    const run = await client.startSource(await readFile(input, 'utf8'), {format: 'json', submissionRef: submission});
+    const status = await run.status();
+    assert.equal(status.status, 'failed');
+    assert.deepEqual(starts, first ? [run.ref] : []);
+    const lookup = await client.lookupSubmission(submission);
+    assert.equal(lookup.kind, 'ready');
+    assert.deepEqual(lookup.admission.ref, run.ref);
+    if (!first) {
+      const withoutRunRead = JSON.parse(account);
+      withoutRunRead.entries = withoutRunRead.entries.filter(entry => entry.entry_id !== 'run-read');
+      currentAccount = Buffer.from(JSON.stringify(withoutRunRead));
+      try {
+        await assert.rejects(run.reconcile(), {code: 'ClientConnectionDenied'});
+      } finally {
+        currentAccount = account;
+      }
+    }
+    assert.equal((await run.reconcile()).status, 'failed');
+    // The Host still owns its connection. A second writer can start only
+    // after the original acquisition has returned its Journal transaction.
+    const database = new DatabaseSync(journal);
+    try { database.exec('BEGIN IMMEDIATE; ROLLBACK'); } finally { database.close(); }
+    const observed = {submission, ref: run.ref, runId: status.run_id};
+    if (first) await writeFile(handoff, JSON.stringify(observed));
+    else assert.deepEqual(observed, previous);
+    console.log(JSON.stringify({ref: observed.ref, runId: observed.runId, starts: starts.length}));
   } else {
-    const connection = {mode: 'remote', durability: 'durable', token: 'phase2-source-fixture', endpoint};
     if (operation === 'read') {
       await assert.rejects(connect({...connection, workspaceId: 'another-workspace'}),
         {code: 'ClientConnectionDenied'});
     }
     client = await connect(operation === 'read' ? {...connection, workspaceId: 'https-source-interop'} : connection);
     assert.equal(client.profile.workspaceId, operation === 'read' ? 'https-source-interop' : undefined);
-    const handoff = join(sourceDirectory, 'https-original.json');
     let run;
     if (operation === 'submit') {
       const submission = client.newSubmission({nonce: 'https-source'});
@@ -818,9 +850,9 @@ try {
 }
 `;
 
-async function checkHttpsSourceReplay() {
-  const {root, sourceDirectory, names, expected, sourceFiles, program, runtime, journal} =
-    await fixture('https-source-replay', {https: true, cancellation: true, residentQueryAlias: true});
+async function prepareHttpsSourceFixture(name: string) {
+  const installed = await fixture(name, {https: true, cancellation: true, residentQueryAlias: true});
+  const {root, sourceDirectory, names, program, runtime, journal} = installed;
   const env = {...process.env, HOME: join(root, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
   child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
     'adopt', '--json'], root, env, 'https-adopt');
@@ -828,7 +860,13 @@ async function checkHttpsSourceReplay() {
     '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
     '-addext', 'subjectAltName=IP:127.0.0.1'], {cwd: sourceDirectory, stdio: 'ignore', timeout: 15000});
   const remote = (phase: string) => child(['--input-type=module', '-e', remoteOperation,
-    root, sourceDirectory, phase, program, JSON.stringify(names)], consumer, env, 'https-' + phase);
+    root, sourceDirectory, phase, program, JSON.stringify(names), journal], consumer, env, 'https-' + phase);
+  return {...installed, env, remote};
+}
+
+async function checkHttpsSourceReplay() {
+  const {root, expected, sourceFiles, program, journal, env, remote} =
+    await prepareHttpsSourceFixture('https-source-replay');
   remote('wide-body');
   const remotePlan = remote('narrow-body');
   const localPlan = child(['--input-type=module', '-e', sdkOperation, root, 'plan-values', program],
@@ -856,6 +894,24 @@ async function checkHttpsSourceReplay() {
   assert.equal(inspectCommittedSourceRun(journal), committed);
   assert.deepEqual(inspectNamedResultManifest(journal, ref.runDefinitionCid), manifest);
   assert.deepEqual(inspectSourceEvidence(journal), sources);
+}
+
+async function checkHttpsFailedAcquisition() {
+  const {sourceFiles, journal, remote} = await prepareHttpsSourceFixture('https-source-failed-acquisition');
+  const unavailable = sourceFiles.at(-1);
+  assert(unavailable);
+  const withheld = unavailable + '.withheld';
+  await rename(unavailable, withheld);
+  const failed = remote('failed-submit');
+  const original = inspectFailedOriginal(journal);
+  const failedState = JSON.parse(failed.stdout);
+  assert.equal(failedState.starts, 1);
+
+  await rename(withheld, unavailable);
+  const replay = remote('failed-replay');
+  assert.notEqual(replay.pid, failed.pid);
+  assert.deepEqual(JSON.parse(replay.stdout), {...failedState, starts: 0});
+  assert.deepEqual(inspectFailedOriginal(journal), original);
 }
 
 async function checkCancelledSaveReplay() {
@@ -907,7 +963,7 @@ async function checkLocalOpening(root: string) {
 try {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkCancelledSaveReplay(), checkHttpsSourceReplay(),
-    checkFirstLocalOpening(),
+    checkFirstLocalOpening(), checkHttpsFailedAcquisition(),
   ]);
   const failures = checks.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
   const [duckdb, file] = checks;
