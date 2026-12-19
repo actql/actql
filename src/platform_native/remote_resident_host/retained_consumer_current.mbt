@@ -257,9 +257,9 @@ fn restore_resident_placed_retained_input(
 }
 
 ///|
-/// Borrow the current observation for this synchronous task. Its existing
-/// checks still validate the local reader and cancellation. Refresh after
-/// the physical input read so a change during acquisition stops Compute.
+/// Authorize the physical read against the current producer. Compute borrows
+/// the attested input and retains its local reader and cancellation checks.
+/// A fresh producer observation fences the later output handoff.
 fn ResidentPlacedRetainedInput::open_current_compute(
   self : ResidentPlacedRetainedInput,
   open : () -> Result[
@@ -270,39 +270,24 @@ fn ResidentPlacedRetainedInput::open_current_compute(
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
 ] {
-  let refused = (cleanup : () -> Bool) => {
+  guard self.borrowed_current.val is None &&
+    (self.observe_current)() is Some(current) else {
     let failure = @output.prepare_native_remote_standard_input_failure(
-      "placed-input-current-unavailable", cleanup,
+      "placed-input-current-unavailable",
+      () => true,
     ).unwrap()
-    Err(
+    return Err(
       (
         ResidentSourceComputeIssue::RetainedInput(Input(ProducerUnavailable)),
         failure,
       ),
     )
   }
-  guard self.borrowed_current.val is None &&
-    (self.observe_current)() is Some(current) else {
-    return refused(() => true)
-  }
   self.borrowed_current.val = Some(current)
-  match open() {
-    Ok(owner) =>
-      match (self.observe_current)() {
-        Some(fresh) => {
-          self.borrowed_current.val = Some(fresh)
-          Ok(owner)
-        }
-        None => {
-          self.borrowed_current.val = None
-          refused(() => owner.close())
-        }
-      }
-    Err(issue) => {
-      self.borrowed_current.val = None
-      Err(issue)
-    }
-  }
+  open().map_err(issue => {
+    self.borrowed_current.val = None
+    issue
+  })
 }
 
 ///|
