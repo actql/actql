@@ -155,54 +155,23 @@ fn native_mock_effect_source_plan(
   guard mock.write_installations is Some(installations) else {
     stop("LocalOriginalEffectImplementationUnavailable")
   }
-  let operations = @local_host.prepare_native_local_file_effect_operation_demand(
+  @local_host.prepare_native_local_file_effect_plan(
     prepared,
+    first.request,
+    first._retained_sources,
     installations,
+    contracts,
     wire,
     record_bytes,
     capture_recipes,
     values_create=first.is_mock_values_create(),
+    model~,
+    query_contracts~,
+    provider_factory~,
   ) catch {
     TargetUnavailable => stop("LocalOriginalEffectImplementationUnavailable")
     CapacityUnavailable => stop("LocalOriginalEffectCapacityUnavailable")
-  }
-  let assets = @run_host.client_local_product_assets()
-  let sources = first._retained_sources
-  // The checked occurrence chooses the route. Only the direct Source path
-  // supplies the installed Runtime's Query protocol, and Whole inputs ignore it.
-  let (query, evidence) = query_contracts.unwrap_or(("", ""))
-  match
-    @local_values.prepare_installed_effect_managed_source_plan(
-      prepared,
-      first.request,
-      sources.map(value => value._retained_input),
-      query,
-      evidence,
-      sources.map(value => {
-        match value._retained_reader {
-          Rows(row) => row.limits.page.max_bytes.to_int64()
-          Files(_, _) =>
-            @local_host.local_project_mock_file_limits().page.max_bytes.to_int64()
-        }
-      }),
-      sources.map(value => {
-        match value._retained_reader {
-          Rows(row) => row.limits.page.max_bytes.to_int64()
-          Files(_, _) =>
-            @local_host.local_project_mock_file_limits().page.max_bytes.to_int64()
-        }
-      }),
-      contracts,
-      assets.values,
-      Some(assets.fragment),
-      assets.ordered,
-      operations,
-      model~,
-      runtime_admission=true,
-      provider_factory~,
-    ) {
-    Ok(plan) => plan
-    Err(issue) => {
+    Managed(issue) => {
       report(issue)
       stop("LocalOriginalEffectPlanUnavailable")
     }

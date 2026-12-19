@@ -455,6 +455,10 @@ pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(Na
 
 pub fn prepare_native_local_file_effect_operation_demand(@run_publication_host.PreparedClientEffectComputation, Array[LocalProjectMockWriteInstallation], @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], values_create~ : Bool) -> Array[@client_local_host.ClientInstalledEffectOperationDemand] raise NativeLocalFileEffectPlanIssue
 
+pub fn prepare_native_local_file_effect_plan(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Array[LocalProjectMockEffectSourceInput], Array[LocalProjectMockWriteInstallation], @client_local_host.ClientInstalledSequenceContracts, @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], values_create~ : Bool, model? : @client_local_host.ClientInstalledEffectModelDemand?, query_contracts? : (String, String)?, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @client_local_host.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue
+
+pub fn prepare_native_local_file_effect_sources(Array[LocalProjectMockSourceDeclaration], Array[LocalProjectMockFileSource]?, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientDirectAcquisitionOccurrences) -> Array[LocalProjectMockEffectSourceInput]?
+
 pub fn[I] prepare_native_local_file_request_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalDeclaredFileSources?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (String, String)?, site? : NativeLocalSiteSources?) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue]
 
 pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : NativeLocalHttpEffectFiles?, model_authorization? : NativeLocalModelAuthorizationOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
@@ -524,6 +528,7 @@ pub(all) suberror NativeFileEffectCompletionIssue {
 pub(all) suberror NativeLocalFileEffectPlanIssue {
   TargetUnavailable
   CapacityUnavailable
+  Managed(@client_local_host.ClientInstalledManagedRunIssue)
 }
 
 pub(all) suberror NativeLocalOperatorSettingsIssue {
@@ -578,6 +583,18 @@ pub(all) struct LocalModelHttpInstallationSettings {
   response_profile_cid : String
   execution_file : String?
   policy_file : String?
+}
+
+pub(all) enum LocalProjectMockEffectReader {
+  Rows(LocalProjectMockRowBinding)
+  Files(LocalProjectMockFileSource, @row_source.NativeRelationFileListingProvider)
+}
+
+pub(all) struct LocalProjectMockEffectSourceInput {
+  _retained_coordinates : (Int32, Int32, Int32)
+  _retained_source : LocalProjectMockSourceDeclaration
+  _retained_input : @client_local_host.ClientInstalledEffectSourceInput
+  _retained_reader : LocalProjectMockEffectReader
 }
 
 pub(all) struct LocalProjectMockFileBinding {

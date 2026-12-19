@@ -2,6 +2,7 @@
 pub(all) suberror NativeLocalFileEffectPlanIssue {
   TargetUnavailable
   CapacityUnavailable
+  Managed(@local.ClientInstalledManagedRunIssue)
 }
 
 ///|
@@ -616,4 +617,63 @@ pub fn native_local_effect_result_consumed(
     }
   }
   false
+}
+
+///|
+/// Prepare the selected file Effect with the original checked Source slots
+/// and the installed Compute provider. Both transport budgets use the same
+/// finite file page bound.
+pub fn prepare_native_local_file_effect_plan(
+  prepared : @host.PreparedClientEffectComputation,
+  request : @host.ClientRequestIdentity,
+  sources : Array[LocalProjectMockEffectSourceInput],
+  installations : Array[LocalProjectMockWriteInstallation],
+  contracts : @local.ClientInstalledSequenceContracts,
+  wire : @execution.RowWireLimits,
+  record_bytes : Int32,
+  capture_recipes : Array[Array[@execution.ExecutionCapacity]],
+  values_create~ : Bool,
+  model~ : @local.ClientInstalledEffectModelDemand? = None,
+  query_contracts~ : (String, String)? = None,
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
+    @compute_local.ManagedProvider,
+  ],
+) -> @local.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue {
+  let operations = prepare_native_local_file_effect_operation_demand(
+    prepared,
+    installations,
+    wire,
+    record_bytes,
+    capture_recipes,
+    values_create~,
+  )
+  let assets = @host.client_local_product_assets()
+  let (query, evidence) = query_contracts.unwrap_or(("", ""))
+  let page_bytes = sources.map(value => {
+    match value._retained_reader {
+      Rows(row) => row.limits.page.max_bytes.to_int64()
+      Files(_, _) => local_project_mock_file_limits().page.max_bytes.to_int64()
+    }
+  })
+  match
+    @local.prepare_installed_effect_managed_source_plan(
+      prepared,
+      request,
+      sources.map(value => value._retained_input),
+      query,
+      evidence,
+      page_bytes,
+      page_bytes,
+      contracts,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+      operations,
+      model~,
+      runtime_admission=true,
+      provider_factory~,
+    ) {
+    Ok(value) => value
+    Err(issue) => raise NativeLocalFileEffectPlanIssue::Managed(issue)
+  }
 }
