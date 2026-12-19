@@ -47,6 +47,8 @@ pub fn admit_resident_effect_source_dispatch(ResidentRunAdmission, @run_publicat
 
 pub fn begin_resident_output_release(@remote_journal.Journal, @remote_resident_site.ResidentSiteDelegation, Int32, @remote_site_protocol.DispatchRequest) -> Result[Unit, ResidentOutputIssue]
 
+pub fn borrow_resident_retained_direct_delivery(@remote_journal.Journal, @http_client.Client, String) -> ResidentRetainedDirectDelivery
+
 pub fn check_resident_source_installation_limits(Array[ResidentSourceInstallationDemand]) -> Result[Unit, @physical_resources.LedgerIssue]
 
 pub fn complete_resident_output_intent(@remote_journal.Journal, @publication_payload.PublicationPayloadRequest) -> Result[Unit, ResidentOutputIssue]
@@ -97,7 +99,7 @@ pub fn prepare_resident_recorded_output(@remote_journal.Journal, @execution_site
 
 pub fn prepare_resident_retained_consumer(ResidentRetainedTransfer, @remote_journal.Journal, ResidentRunAdmission, @remote_site_protocol.RemotePollDispatch, String, @remote_standard_host.NativeRemoteStandardTransferBindingLimits) -> Result[ResidentRetainedConsumer, ResidentRetainedExecutionFailure]
 
-pub fn prepare_resident_retained_plan_transfer(@remote_runtime.NativeRemoteRuntime, @run_publication_host.ClientRetainedInputProducer, @remote_site_protocol.RemoteRetainedInputIntent, @remote_site_protocol.RemoteRetainedInputPlan, @run_publication_host.ClientRetainedInputCurrent, @execution_site.ExecutionSite, @remote_transfer_journal.Journal, @filesystem.Root, Int32, Int64, Int64) -> Result[ResidentRetainedTransfer, ResidentRetainedTransferIssue]
+pub fn prepare_resident_retained_plan_transfer(@remote_runtime.NativeRemoteRuntime, @run_publication_host.ClientRetainedInputProducer, @remote_site_protocol.RemoteRetainedInputIntent, @remote_site_protocol.RemoteRetainedInputPlan, @run_publication_host.ClientRetainedInputCurrent, @execution_site.ExecutionSite, @remote_transfer_journal.Journal, @filesystem.Root, Int32, Int64, Int64, delivery? : ResidentRetainedDirectDelivery?) -> Result[ResidentRetainedTransfer, ResidentRetainedTransferIssue]
 
 pub fn prepare_resident_retained_producer_context(@remote_journal.Journal, ResidentRunAdmission, @remote_site_protocol.RemoteRetainedInputIntent, String) -> Result[ResidentRetainedProducerContext, ResidentHostIssue]
 
@@ -707,6 +709,13 @@ pub fn ResidentRetainedConsumer::prepare_effect_review_inputs(Self, @remote_jour
 pub fn ResidentRetainedConsumer::read_catalog_preparation_capacity(Self, @remote_journal.Journal, ResidentEffectProducerExecuted, @remote_journal.NativeInitialCatalogUseEnvelope) -> Result[Unit, @remote_journal.NativeInitialCatalogUseIssue]
 pub fn ResidentRetainedConsumer::read_initial_catalog_use(Self, @remote_journal.Journal, ResidentEffectProducerExecuted) -> Result[Unit, @remote_journal.NativeRemoteJournalIssue]
 
+pub struct ResidentRetainedDirectDelivery {
+  producer_journal : @remote_journal.Journal
+  client : @http_client.Client
+  origin : String
+  mut failed_send : @remote_transfer_client.NativeRemoteTransferSendFailure?
+}
+
 pub(all) struct ResidentRetainedExecutionFailure {
   issue : ResidentRetainedExecutionIssue
   pending_runtime : @remote_runtime.NativeRemoteRuntime?
@@ -738,6 +747,7 @@ pub struct ResidentRetainedTransfer {
   site : @execution_site.ExecutionSite
   mut journal : @remote_transfer_journal.Journal
   root : @filesystem.Root
+  mut delivery : ResidentRetainedDirectDelivery?
   max_chunk_bytes : Int32
   max_destination_bytes : Int64
   max_destination_objects : Int64
@@ -763,6 +773,7 @@ pub(all) enum ResidentRetainedTransferIssue {
   Output(@remote_runtime.NativeRemoteRuntimeIssue)
   Destination(@remote_transfer_client.NativeRemoteTransferClientIssue)
   Journal(@remote_transfer_journal.NativeRemoteTransferJournalIssue)
+  Sender(@remote_standard_host.NativeRemoteStandardSiteComponentIssue)
   ForeignProducer
   UnsupportedRoute
   CapacityUnavailable

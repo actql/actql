@@ -4,6 +4,7 @@ pub(all) enum ResidentRetainedTransferIssue {
   Output(@runtime.NativeRemoteRuntimeIssue)
   Destination(@transfer_client.NativeRemoteTransferClientIssue)
   Journal(@transfer_journal.NativeRemoteTransferJournalIssue)
+  Sender(@output.NativeRemoteStandardSiteComponentIssue)
   ForeignProducer
   UnsupportedRoute
   CapacityUnavailable
@@ -27,6 +28,7 @@ pub struct ResidentRetainedTransfer {
   site : @site.ExecutionSite
   mut journal : @transfer_journal.Journal
   root : @filesystem.Root
+  mut delivery : ResidentRetainedDirectDelivery?
   max_chunk_bytes : Int32
   max_destination_bytes : Int64
   max_destination_objects : Int64
@@ -61,6 +63,31 @@ pub fn prepare_resident_retained_transfer(
   max_destination_bytes : Int64,
   max_destination_objects : Int64,
 ) -> Result[ResidentRetainedTransfer, ResidentRetainedTransferIssue] {
+  new_resident_retained_transfer(
+    runtime, dispatch, producer, request, current, site, journal, root, max_chunk_bytes,
+    max_destination_bytes, max_destination_objects, @host.validate_client_retained_input_transfer_current,
+  )
+}
+
+///|
+fn new_resident_retained_transfer(
+  runtime : @runtime.NativeRemoteRuntime,
+  dispatch : @remote.DispatchRequest,
+  producer : @host.ClientRetainedInputProducer,
+  request : @transfer.RemoteTransferRequest,
+  current : @host.ClientRetainedInputCurrent,
+  site : @site.ExecutionSite,
+  journal : @transfer_journal.Journal,
+  root : @filesystem.Root,
+  max_chunk_bytes : Int32,
+  max_destination_bytes : Int64,
+  max_destination_objects : Int64,
+  validate_transfer : (
+    @host.ClientRetainedInputProducer,
+    @transfer.RemoteTransferRequest,
+    @host.ClientRetainedInputCurrent,
+  ) -> Result[Unit, @host.ClientRetainedTaskInputIssue],
+) -> Result[ResidentRetainedTransfer, ResidentRetainedTransferIssue] {
   if @transfer.request_route(request) != @transfer.DirectStream ||
     max_chunk_bytes <= 0 ||
     max_destination_bytes < 0L ||
@@ -83,10 +110,7 @@ pub fn prepare_resident_retained_transfer(
     ) {
     return Err(ForeignProducer)
   }
-  match
-    @host.validate_client_retained_input_transfer_current(
-      producer, request, current,
-    ) {
+  match validate_transfer(producer, request, current) {
     Ok(_) => ()
     Err(issue) => return Err(Input(issue))
   }
@@ -106,6 +130,7 @@ pub fn prepare_resident_retained_transfer(
     site,
     journal,
     root,
+    delivery: None,
     max_chunk_bytes,
     max_destination_bytes,
     max_destination_objects,
@@ -139,18 +164,25 @@ pub fn prepare_resident_retained_plan_transfer(
   max_chunk_bytes : Int32,
   max_destination_bytes : Int64,
   max_destination_objects : Int64,
+  delivery~ : ResidentRetainedDirectDelivery? = None,
 ) -> Result[ResidentRetainedTransfer, ResidentRetainedTransferIssue] {
-  match
-    @host.validate_client_retained_input_plan(producer, intent, plan, current) {
-    Ok(_) => ()
-    Err(issue) => return Err(Input(issue))
+  let transfer = @remote.remote_retained_input_plan_transfer(plan)
+  let route = @transfer.request_projection(transfer)
+  let different_sites = route[2] != route[4]
+  if different_sites != (delivery is Some(_)) {
+    return Err(UnsupportedRoute)
+  }
+  let validate_transfer = if different_sites {
+    @host.validate_client_retained_input_transfer_for_send
+  } else {
+    @host.validate_client_retained_input_transfer_current
   }
   let owner = match
-    prepare_resident_retained_transfer(
+    new_resident_retained_transfer(
       runtime,
       @host.client_retained_input_producer_dispatch(producer),
       producer,
-      @remote.remote_retained_input_plan_transfer(plan),
+      transfer,
       current,
       site,
       journal,
@@ -158,11 +190,13 @@ pub fn prepare_resident_retained_plan_transfer(
       max_chunk_bytes,
       max_destination_bytes,
       max_destination_objects,
+      validate_transfer,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   owner.plan = Some((intent, plan))
+  owner.delivery = delivery
   owner.require_current().map(_ => owner)
 }
 
@@ -179,6 +213,9 @@ pub fn ResidentRetainedTransfer::advance(
   match self.require_current() {
     Ok(_) => ()
     Err(issue) => return Err(issue)
+  }
+  if self.delivery is Some(delivery) {
+    return self.advance_direct_delivery(delivery)
   }
   if self.holding is None {
     self.holding = @site.retain_site_holding(
@@ -206,7 +243,7 @@ pub fn ResidentRetainedTransfer::advance(
   }
   if @transfer.record_is_destination_committed(record) {
     // Reconstructed committed custody needs no source read or new Transfer.
-    match self.remember_receipt() {
+    match self.remember_receipt(record) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -286,7 +323,7 @@ pub fn ResidentRetainedTransfer::advance(
       if !@transfer.record_is_destination_committed(record) {
         return Ok(false)
       }
-      match self.remember_receipt() {
+      match self.remember_receipt(record) {
         Ok(_) => self.require_current().map(_ => true)
         Err(issue) => Err(issue)
       }
@@ -299,6 +336,14 @@ pub fn ResidentRetainedTransfer::advance(
 fn ResidentRetainedTransfer::require_current(
   self : ResidentRetainedTransfer,
 ) -> Result[Unit, ResidentRetainedTransferIssue] {
+  if self.delivery is Some(_) && self.plan is Some((intent, plan)) {
+    return @host.validate_client_retained_input_plan_for_send(
+      self.producer,
+      intent,
+      plan,
+      self.current,
+    ).map_err(issue => Input(issue))
+  }
   match self.plan {
     Some((intent, plan)) =>
       @host.validate_client_retained_input_plan(
@@ -319,22 +364,28 @@ fn ResidentRetainedTransfer::require_current(
 ///|
 fn ResidentRetainedTransfer::remember_receipt(
   self : ResidentRetainedTransfer,
+  record : @transfer.RemoteTransferRecord,
 ) -> Result[Unit, ResidentRetainedTransferIssue] {
   let receipt = match self.journal.inspect_destination_receipt(self.request) {
     Ok(Some(value)) => value
     Ok(None) => return Err(CleanupPending)
     Err(issue) => return Err(Journal(issue))
   }
+  self.remember_destination_receipt(record, receipt)
+}
+
+///|
+fn ResidentRetainedTransfer::remember_destination_receipt(
+  self : ResidentRetainedTransfer,
+  record : @transfer.RemoteTransferRecord,
+  receipt : @transfer.RemoteTransferDestinationReceipt,
+) -> Result[Unit, ResidentRetainedTransferIssue] {
   let cid = @transfer.destination_receipt_cid(receipt)
   if self.receipt_cid is Some(saved) && saved != cid {
     return Err(ForeignProducer)
   }
   self.receipt_cid = Some(cid)
   if self.result is None && self.plan is Some((_, plan)) {
-    let record = match self.journal.require(self.request) {
-      Ok(value) => value
-      Err(issue) => return Err(Journal(issue))
-    }
     self.result = Some(
       match
         @remote.prepare_remote_retained_input_result(plan, record, receipt) {
@@ -369,7 +420,7 @@ pub fn ResidentRetainedTransfer::current_reply(
   if self.reclaimed ||
     self.cleanup_started ||
     !self.source_finished ||
-    self.holding is None ||
+    (self.holding is None && self.delivery is None) ||
     self.result is None {
     return Err(CleanupPending)
   }
@@ -388,17 +439,32 @@ pub fn ResidentRetainedTransfer::current_reply(
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  let receipt = match self.journal.inspect_destination_receipt(self.request) {
-    Ok(Some(value)) if self.receipt_cid ==
+  let receipt = match self.delivery {
+    Some(delivery) => self.read_direct_delivery_receipt(delivery)
+    None =>
+      self.journal
+      .inspect_destination_receipt(self.request)
+      .map_err(issue => ResidentRetainedTransferIssue::Journal(issue))
+      .bind(receipt => {
+        match receipt {
+          Some(value) => Ok(value)
+          None => Err(ForeignProducer)
+        }
+      })
+  }
+  let receipt = match receipt {
+    Ok(value) if self.receipt_cid ==
       Some(@transfer.destination_receipt_cid(value)) => value
     Ok(_) => return Err(ForeignProducer)
-    Err(issue) => return Err(Journal(issue))
+    Err(issue) => return Err(issue)
   }
   match self.require_current() {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  if self.reclaimed || self.cleanup_started || self.holding is None {
+  if self.reclaimed ||
+    self.cleanup_started ||
+    (self.holding is None && self.delivery is None) {
     return Err(CleanupPending)
   }
   @remote.prepare_remote_retained_input_current_reply(query, record, receipt).map_err(_ => {
@@ -415,7 +481,8 @@ pub fn ResidentRetainedTransfer::reopen_completed_destination(
   self : ResidentRetainedTransfer,
   journal : @transfer_journal.Journal,
 ) -> Result[Unit, ResidentRetainedTransferIssue] {
-  guard !self.reclaimed &&
+  guard self.delivery is None &&
+    !self.reclaimed &&
     self.source_finished &&
     self.receipt_cid is Some(saved) else {
     return Err(CleanupPending)
@@ -455,6 +522,12 @@ pub fn ResidentRetainedTransfer::reclaim(
     return Ok(false)
   }
   self.cleanup_started = true
+  if self.delivery is Some(delivery) {
+    match self.close_direct_delivery(delivery) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
   if self.reader is Some(reader) {
     match reader.close() {
       Ok(_) => self.reader = None

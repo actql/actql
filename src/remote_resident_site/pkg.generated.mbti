@@ -52,6 +52,7 @@ pub(all) struct ResidentRetainedInputDelegation {
   source_grant_cid : String
   destination_grant_cid : String
   route_capability_cid : String
+  destination : @remote_site_protocol.RemoteRetainedInputDestination?
 }
 
 pub(all) struct ResidentSiteDelegation {

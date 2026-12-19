@@ -21,6 +21,7 @@ pub fn install_client_retained_input_current(
   authority : () -> String,
   now_unix_ms : () -> Int64,
   authorized : (ClientRetainedInputProducer, @transfer.RemoteTransferRequest) -> Bool,
+  destination~ : ClientRetainedInputDestination? = None,
 ) -> ClientRetainedInputCurrent {
   install_client_retained_input_owner_current(
     (key, generation, bundle) => {
@@ -36,6 +37,7 @@ pub fn install_client_retained_input_current(
     authority,
     now_unix_ms,
     authorized,
+    destination~,
   )
 }
 
@@ -113,6 +115,28 @@ pub fn validate_client_retained_input_transfer_current(
   request : @transfer.RemoteTransferRequest,
   current : ClientRetainedInputCurrent,
 ) -> Result[Unit, ClientRetainedTaskInputIssue] {
+  validate_client_retained_input_transfer(producer, request, current, true)
+}
+
+///|
+/// A sender may lend its exact delegated route to the authenticated Transfer
+/// destination. This checks the producer and the route; consumer admission
+/// must still check live placement before borrowing receiver material.
+pub fn validate_client_retained_input_transfer_for_send(
+  producer : ClientRetainedInputProducer,
+  request : @transfer.RemoteTransferRequest,
+  current : ClientRetainedInputCurrent,
+) -> Result[Unit, ClientRetainedTaskInputIssue] {
+  validate_client_retained_input_transfer(producer, request, current, false)
+}
+
+///|
+fn validate_client_retained_input_transfer(
+  producer : ClientRetainedInputProducer,
+  request : @transfer.RemoteTransferRequest,
+  current : ClientRetainedInputCurrent,
+  require_live_destination : Bool,
+) -> Result[Unit, ClientRetainedTaskInputIssue] {
   if !client_retained_input_producer_available(producer) {
     return Err(ProducerUnavailable)
   }
@@ -133,6 +157,7 @@ pub fn validate_client_retained_input_transfer_current(
       (if destination.site_key == scope[0] {
         generation == scope[1] && destination.runtime_bundle_cid == scope[2]
       } else {
+        !require_live_destination ||
         (current.site_binding_current)(
           destination.site_key,
           generation,

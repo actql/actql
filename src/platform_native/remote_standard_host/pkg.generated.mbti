@@ -168,7 +168,7 @@ pub fn retry_native_remote_standard_input_failure_cleanup(NativeRemoteStandardIn
 
 pub fn retry_native_remote_standard_payload_failure_cleanup(NativeRemoteStandardPayloadFailure) -> Bool
 
-pub fn send_native_remote_observed_output_direct(@remote_runtime.NativeRemoteRuntime, @remote_journal.Journal, @http_client.Client, @remote_transfer_journal.Journal, String, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, @remote_transfer.RemoteTransferRequest, Int32) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteStandardSiteComponentIssue]
+pub fn send_native_remote_observed_output_direct(@remote_runtime.NativeRemoteRuntime, @remote_journal.Journal, @http_client.Client, @remote_transfer_journal.Journal, String, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, @remote_transfer.RemoteTransferRequest, Int32, require_current? : () -> Bool) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteStandardSiteComponentIssue]
 
 pub fn validate_native_remote_retained_task_input_borrow(NativeRemoteRetainedTaskInput, @remote_transfer_client.NativeRemoteDestinationMaterialUse, NativeRemoteRetainedInputCurrent) -> Result[Unit, NativeRemoteRetainedTaskInputIssue]
 

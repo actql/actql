@@ -704,6 +704,7 @@ fn open_native_remote_observed_transfer_source(
   completion : @runtime.NativeRemoteRuntimeCompletion,
   transfer : @transfer.RemoteTransferRequest,
   max_chunk_bytes : Int32,
+  require_current~ : () -> Bool = () => true,
 ) -> Result[
   @transfer_client.NativeRemoteTransferChunkSource,
   NativeRemoteStandardSiteComponentIssue,
@@ -747,13 +748,21 @@ fn open_native_remote_observed_transfer_source(
       material_generation,
       @manifest.manifest_cid(manifest),
       index => {
+        if !require_current() {
+          return Err("retained-source-not-current")
+        }
         match reader.next() {
           Ok(Some(chunk)) if chunk.index == index => Ok(chunk.bytes)
           Ok(_) => Err("manifest-reader-order")
           Err(_) => Err("manifest-reader-read")
         }
       },
-      () => reader.finish().map(_ => ()).map_err(_ => "manifest-reader-finish"),
+      () => {
+        if !require_current() {
+          return Err("retained-source-not-current")
+        }
+        reader.finish().map(_ => ()).map_err(_ => "manifest-reader-finish")
+      },
       () => reader.close().map(_ => ()).map_err(_ => "manifest-reader-close"),
     ) {
     Ok(value) => Ok(value)
@@ -810,13 +819,20 @@ pub fn send_native_remote_observed_output_direct(
   completion : @runtime.NativeRemoteRuntimeCompletion,
   transfer : @transfer.RemoteTransferRequest,
   max_chunk_bytes : Int32,
+  require_current~ : () -> Bool = () => true,
 ) -> Result[
   @transfer.RemoteTransferRecord,
   NativeRemoteStandardSiteComponentIssue,
 ] {
   let source = match
     open_native_remote_observed_transfer_source(
-      runtime, journal, dispatch, completion, transfer, max_chunk_bytes,
+      runtime,
+      journal,
+      dispatch,
+      completion,
+      transfer,
+      max_chunk_bytes,
+      require_current~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

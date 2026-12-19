@@ -65,7 +65,7 @@ pub fn plan_resident_retained_input_transfer(
     Err(_) => return Err(ForeignProducer)
   }
   match
-    @host.validate_client_retained_input_transfer_current(
+    @host.validate_client_retained_input_transfer_for_send(
       producer, request, current,
     ) {
     Ok(_) => ()

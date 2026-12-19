@@ -109,6 +109,9 @@ fn retained_consumer_input_from_edge(
   @output.NativeRemoteRetainedTaskInput,
   @output.NativeRemoteRetainedTaskInputIssue,
 ] {
+  if handoff.delivery is Some(_) {
+    return Err(@output.ForeignTransfer)
+  }
   if handoff.reclaimed ||
     handoff.cleanup_started ||
     handoff.result is None ||

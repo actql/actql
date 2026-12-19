@@ -297,6 +297,7 @@ fn retained_transfer_code(
     Input(@host.Encoding) => "encoding"
     Output(issue) => "output-" + runtime_code(issue)
     Destination(_) => "destination"
+    Sender(_) => "sender"
     Journal(_) => "transfer-journal"
     ForeignProducer => "foreign-producer"
     UnsupportedRoute => "unsupported-route"
@@ -740,13 +741,33 @@ fn delegation(
 fn retained_input_delegation(
   matches : @argparse.Matches,
 ) -> @resident.ResidentRetainedInputDelegation? raise CommandStop {
+  let destination : @remote.RemoteRetainedInputDestination? = match
+    (
+      optional(matches, "retained-destination-site"),
+      optional(matches, "retained-destination-generation"),
+      optional(matches, "retained-destination-runtime-bundle-cid"),
+    ) {
+    (None, None, None) => None
+    (Some(site_key), Some(_), Some(runtime_bundle_cid)) => {
+      let site_generation = required_int(
+        matches, "retained-destination-generation",
+      )
+      if site_generation <= 0 ||
+        site_key.is_empty() ||
+        site_key == required(matches, "site-key") {
+        stop("invalid placed internal Transfer destination")
+      }
+      Some({ site_key, site_generation, runtime_bundle_cid, })
+    }
+    _ => stop("incomplete placed internal Transfer destination")
+  }
   match
     (
       optional(matches, "retained-source-grant-cid"),
       optional(matches, "retained-destination-grant-cid"),
       optional(matches, "retained-route-capability-cid"),
     ) {
-    (None, None, None) => None
+    (None, None, None) if destination is None => None
     (
       Some(source_grant_cid),
       Some(destination_grant_cid),
@@ -757,6 +778,7 @@ fn retained_input_delegation(
         source_grant_cid,
         destination_grant_cid,
         route_capability_cid,
+        destination,
       })
     _ => stop("incomplete internal Transfer delegation")
   }
@@ -3637,6 +3659,7 @@ fn serve_holder_output(
                     current_time(),
                   )
                 },
+                destination=delegated.destination,
               )
               match
                 @resident_host.plan_resident_retained_input_transfer(
@@ -3805,7 +3828,15 @@ fn serve_holder_output(
                         current_time(),
                       )
                     },
+                    destination=delegated.destination,
                   )
+                  let delivery = delegated.destination.map(_ => {
+                    @resident_host.borrow_resident_retained_direct_delivery(
+                      environment.journal,
+                      resources.transfer,
+                      resources.destination_origin,
+                    )
+                  })
                   let owner = match
                     @resident_host.prepare_resident_retained_plan_transfer(
                       producer_executed.runtime,
@@ -3819,6 +3850,7 @@ fn serve_holder_output(
                       65536,
                       resources.retained_max_bytes,
                       resources.retained_max_objects,
+                      delivery~,
                     ) {
                     Ok(value) => value
                     Err(issue) => {
@@ -5296,6 +5328,9 @@ fn command() -> @argparse.Command {
       global("retained-consumer-engine-bytes"),
       global("retained-source-grant-cid"),
       global("retained-destination-grant-cid"),
+      global("retained-destination-site"),
+      global("retained-destination-generation"),
+      global("retained-destination-runtime-bundle-cid"),
       global("retained-route-capability-cid"),
       global("issuer-capability-cid"),
       global("budget-retained-bytes"),
