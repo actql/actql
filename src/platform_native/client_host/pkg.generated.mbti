@@ -391,7 +391,7 @@ pub fn open_native_client_run_journal(@sqlite.Database, Int32, max_retained_inte
 
 pub fn open_native_client_source_work(NativeClientRunJournal, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @remote_resident_host.ResidentSourceComputeConfiguration, String, () -> String, () -> Bool, observe? : (@remote_resident_host.ResidentSourceComputeEvent) -> Bool, inputs? : @remote_resident_host.ResidentPreparedSourceInputs, authorize_source? : (String) -> Bool) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue]
 
-pub fn open_native_local_packaged_read_with_pinned_journal(String, String, @installed_arena_control.InstalledArenaPinnedLocalReadProfile) -> Result[@installed_arena_control.InstalledArenaPinnedLocalRead, @installed_arena_control.InstalledArenaPinnedLocalReadFailure]
+pub fn open_native_local_packaged_read_with_pinned_journal(String, String, @installed_arena_control.InstalledArenaPinnedLocalReadProfile, site_preparation? : Bool) -> Result[@installed_arena_control.InstalledArenaPinnedLocalRead, @installed_arena_control.InstalledArenaPinnedLocalReadFailure]
 
 pub fn open_native_local_packaged_runtime(String, String, String, String) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue]
 

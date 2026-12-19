@@ -134,6 +134,7 @@ type Runtime = Readonly<Partial<Record<`clientProgram${MaterialMethod}`, unknown
 type Owner = {
   readonly moon: Runtime;
   initialPreparation?: unknown;
+  sourceReadMaterial?: Readonly<{input: unknown; capacity: unknown}>;
   readonly restoreDeclaration?: unknown;
   readonly restoreAuthoredDeclaration?: unknown;
   readonly declarationJson?: unknown;
@@ -161,7 +162,7 @@ export function createInstalledSourceMaterialAccounting(
   // methods and control frames belong to the trusted Host baseline.
   function sourceMaterial(original: Owner): Material | undefined {
     if (original.material !== undefined) return original.material;
-    if (original.initialPreparation === undefined) return undefined;
+    if (original.initialPreparation === undefined && original.sourceReadMaterial === undefined) return undefined;
     if (typeof original.restoreDeclaration !== 'function' && typeof original.restoreAuthoredDeclaration !== 'function' ||
         typeof original.declarationJson !== 'function') {
       fail('InstalledSourceInitializationRuntimeUnavailable');
@@ -203,9 +204,13 @@ export function createInstalledSourceMaterialAccounting(
     // current fence. A failed continuation still owns the uncontinued pair.
     original.material = material;
     try {
-      const pair = checked(Reflect.apply(methods.TakeHostInitializationSourceCapacity as CoreMethod,
-        original.moon, [original.initialPreparation]));
-      material.input = runtimeField(pair, 0); material.unit = runtimeField(pair, 1);
+      if (original.sourceReadMaterial === undefined) {
+        const pair = checked(Reflect.apply(methods.TakeHostInitializationSourceCapacity as CoreMethod,
+          original.moon, [original.initialPreparation]));
+        material.input = runtimeField(pair, 0); material.unit = runtimeField(pair, 1);
+      } else {
+        ({input: material.input, capacity: material.unit} = original.sourceReadMaterial);
+      }
       material.capacity = checked(Reflect.apply(methods.ContinueInstalledSourceMaterial as CoreMethod,
         original.moon, [material.unit, material.input]));
       material.phase = 'working';
@@ -1072,7 +1077,7 @@ export function createInstalledSourceMaterialAccounting(
       material.retainEnvironmentNativeOriginal = undefined;
       material.modelRetained = material.modelFailure = material.modelProviderIndex = undefined;
       material.input = material.unit = material.capacity = material.methods = undefined;
-      original.initialPreparation = undefined;
+      original.initialPreparation = original.sourceReadMaterial = undefined;
       material.phase = 'retired';
       releaseRetiredInstalledEnvironmentComposition(services);
     }

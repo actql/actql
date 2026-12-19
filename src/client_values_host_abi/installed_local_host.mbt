@@ -147,6 +147,7 @@ fn open_installed_local_runtime(
       selection.source,
       selection.manifest,
       profile,
+      site_preparation=configured_https is Some(_),
     ) {
     Ok(read) => read
     Err(Refused(issue)) => return Err(Refused(Read(issue)))

@@ -173,6 +173,7 @@ pub fn open_installed_arena_pinned_local_read(
   source : String,
   recipe : Bytes,
   profile : InstalledArenaPinnedLocalReadProfile,
+  site_preparation~ : Bool = false,
 ) -> Result[InstalledArenaPinnedLocalRead, InstalledArenaPinnedLocalReadFailure] {
   let host = match
     prepare_installed_arena_host(
@@ -197,7 +198,7 @@ pub fn open_installed_arena_pinned_local_read(
     pair: None,
     ready: false,
   }
-  match original.acquire(profile) {
+  match original.acquire(profile, site_preparation) {
     Ok(_) => Ok(original)
     Err(primary) =>
       match original.close() {
@@ -211,6 +212,7 @@ pub fn open_installed_arena_pinned_local_read(
 fn InstalledArenaPinnedLocalRead::acquire(
   self : Self,
   profile : InstalledArenaPinnedLocalReadProfile,
+  site_preparation : Bool,
 ) -> Result[Unit, InstalledArenaPinnedLocalReadIssue] {
   let host = self.host
   try {
@@ -245,7 +247,11 @@ fn InstalledArenaPinnedLocalRead::acquire(
     let read = match
       pinned_local_read_require(
         host
-        .prepare_domain_original_read(read_domain, profile.read_budget)
+        .prepare_domain_original_read(
+          read_domain,
+          profile.read_budget,
+          site_preparation~,
+        )
         .map_err(issue => Read(issue)),
       ) {
       ReadyOriginalRead(read) => read

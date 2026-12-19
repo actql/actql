@@ -466,6 +466,7 @@ pub fn open_native_local_packaged_read_with_pinned_journal(
   source_sha : String,
   manifest_sha256 : String,
   profile : @arena.InstalledArenaPinnedLocalReadProfile,
+  site_preparation~ : Bool = false,
 ) -> Result[
   @arena.InstalledArenaPinnedLocalRead,
   @arena.InstalledArenaPinnedLocalReadFailure,
@@ -473,7 +474,12 @@ pub fn open_native_local_packaged_read_with_pinned_journal(
   guard epoch_hex_bytes(manifest_sha256) is Some(recipe) else {
     return Err(Refused(Bootstrap(@bootstrap.Unavailable)))
   }
-  @arena.open_installed_arena_pinned_local_read(source_sha, recipe, profile)
+  @arena.open_installed_arena_pinned_local_read(
+    source_sha,
+    recipe,
+    profile,
+    site_preparation~,
+  )
 }
 
 ///|

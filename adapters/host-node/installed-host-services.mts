@@ -90,6 +90,7 @@ type HostServices = Readonly<{
 type HostServicesInput = Readonly<{
   root: unknown; principalId: unknown; moon: Runtime; assertCurrent: unknown;
   accountCurrent?: () => undefined; receiver?: unknown; initialPreparation?: unknown;
+  sourceMaterial?: Readonly<{input: unknown; capacity: unknown}>;
 }>;
 type RowFactory = (input: Readonly<Record<string, unknown>>) => Promise<NonNullable<Bound['adapter']>>;
 type TableSourceInputs = Parameters<typeof createInstalledTableSource>[0];
@@ -480,7 +481,7 @@ export function bindInstalledSourceConstruction(services: HostServices, context:
   return bound;
 }
 
-export function createInstalledHostServices({root, principalId, moon, assertCurrent, accountCurrent, receiver, initialPreparation}: HostServicesInput): HostServices {
+export function createInstalledHostServices({root, principalId, moon, assertCurrent, accountCurrent, receiver, initialPreparation, sourceMaterial}: HostServicesInput): HostServices {
   if (typeof root !== 'string' || !root || typeof principalId !== 'string' || !principalId ||
       !moon || typeof moon !== 'object' || typeof assertCurrent !== 'function') fail('InvalidInstalledHostServices');
   const selected = new WeakMap<object, string>(), sites = new WeakMap<object, EffectSelection | undefined>(),
@@ -841,7 +842,7 @@ export function createInstalledHostServices({root, principalId, moon, assertCurr
   const prepareDeleteMapping = moon.clientProgramRowSourcePrepareDeleteMapping;
   const prepareUpdateMappingCapacity = moon.clientProgramRowSourceUpdateMappingConstructionCapacity;
   installations.set(services, {selected, current, sites, siteInstallations, implementations,
-    sourceImplementations, sourceProfiles, moon, root, principalId, initialPreparation, accountCurrent, restoreDeclaration, restoreAuthoredDeclaration, declarationJson,
+    sourceImplementations, sourceProfiles, moon, root, principalId, initialPreparation, sourceReadMaterial: sourceMaterial, accountCurrent, restoreDeclaration, restoreAuthoredDeclaration, declarationJson,
     admitAcquisitionContracts, acquisitionContractsCapacity, prepareMapping, prepareFileCreateMapping, prepareUpdateMapping, prepareDeleteMapping,
     prepareUpdateMappingCapacity});
   return services;
@@ -861,7 +862,7 @@ export function installedAccountConstruction(services: object) {
   const original = installations.get(services);
   // Standalone legacy installers have no original numeric carrier. Ordinary
   // Host construction always supplies its actual initialization preparation.
-  if (original !== undefined && original.initialPreparation === undefined) return undefined;
+  if (original !== undefined && original.initialPreparation === undefined && original.sourceReadMaterial === undefined) return undefined;
   if (original === undefined || typeof original.accountCurrent !== 'function') fail('AccountConstructionUnavailable');
   original.accountCurrent();
   const material = sourceMaterial(original);

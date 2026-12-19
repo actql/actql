@@ -63,6 +63,8 @@ pub fn client_drive_authorized_result(@run_publication_js.JsResultDeliveryIO) ->
 
 pub fn client_drive_result_delivery(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]
 
+pub fn client_initialize_configured_https_site_material(InstalledLocalRuntime, (ConfiguredHttpsSiteMaterial) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[Bool, String]]
+
 pub fn client_initialize_installed_configured_https(String, String, String, String, @client_host.NativeLocalConfiguredHttpsOpening, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], Double) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
 pub fn client_install_local_authorization_observer(InstalledLocalRuntime, (String, String, String) -> Unit) -> Bool
@@ -2791,6 +2793,14 @@ pub(all) enum ClientValuesHostTaskResultSchemaIssue {
   MissingResult
   Root(@run_publication_host.ClientDirectResultRootIssue)
   Schema(@run_publication_host.ClientTaskOutputSchemaIssue)
+}
+
+pub struct ConfiguredHttpsSiteMaterial {
+  input : @client_host.NativeLocalAdoptedHttpsSiteDocuments
+  capacity : @physical_resources.PreparationCapacity[@client_host.NativeLocalAdoptedHttpsSiteDocuments, Unit]
+  root : String
+  base_environment_wire : String
+  environment_cid : String
 }
 
 #external

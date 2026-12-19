@@ -1,0 +1,60 @@
+///|
+/// Original input and empty material token for the installed Site constructor.
+pub struct ConfiguredHttpsSiteMaterial {
+  input : @installed_host.NativeLocalAdoptedHttpsSiteDocuments
+  capacity : @resources.PreparationCapacity[
+    @installed_host.NativeLocalAdoptedHttpsSiteDocuments,
+    Unit,
+  ]
+  root : String
+  base_environment_wire : String
+  environment_cid : String
+}
+
+///|
+/// Lend the adopted Site to the installed constructor inside its original
+/// Read. The constructor must keep its token on failure until cleanup returns.
+#export_name("clientInitializeConfiguredHttpsSiteMaterial")
+pub fn client_initialize_configured_https_site_material(
+  original : InstalledLocalRuntime,
+  construct : (ConfiguredHttpsSiteMaterial) -> @js_async.Promise[Bool],
+) -> @js_async.Promise[Result[Bool, String]] {
+  @js_async.Promise::from_async(async fn() noraise {
+    guard original.configured_https_scope is Some(_) &&
+      original.runtime is Some(runtime) &&
+      original.journal is Some(journal) &&
+      original.submission is None else {
+      return Err("InstalledSourceInitializationUnavailable")
+    }
+    journal
+    .with_original_read_async(async fn(_) noraise {
+      guard journal.adopted_sdk_source_in_original_read() is Ok(context) else {
+        return Err("InstalledSourceInitializationUnavailable")
+      }
+      guard context is Some(adopted) && adopted.https_site is Some(input) else {
+        return Ok(false)
+      }
+      guard journal.managed_root_path_in_original_read() is Ok(Some(root)) &&
+        runtime.installed_assets() is Ok((assets, _)) &&
+        original.read.begin_site_material(input) is Ok(capacity) else {
+        return Err("InstalledSourceInitializationUnavailable")
+      }
+      let retained = construct({
+        input,
+        capacity,
+        root,
+        base_environment_wire: assets.environment,
+        environment_cid: @checked.checking_environment_cid(adopted.environment),
+      }).wait() catch {
+        _ => false
+      }
+      if retained {
+        Ok(true)
+      } else {
+        Err("InstalledSourceInitializationUnavailable")
+      }
+    })
+    .map_err(_ => "InstalledSourceInitializationUnavailable")
+    .bind(value => value)
+  })
+}
