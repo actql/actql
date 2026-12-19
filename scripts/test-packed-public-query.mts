@@ -17,6 +17,7 @@ import {graphPublicHostCases, graphPublicHostPattern} from './fixtures/graph-hos
 import {validatePackedPublicQueryArguments} from './packed-public-query-options.mjs';
 import {selectAcceptanceTimeout} from './fixtures/packed-query-transport-owner.mjs';
 import {registeredPublicQueryInventory} from './public-query-inventory.mjs';
+import {writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 
 type PortableParts = {parts: Record<string, {receiptPrefixes: readonly string[]}>};
 type TransportEvidenceFailure = {transportEvidenceErrors?: {name: string; code: string | undefined}[]};
@@ -798,10 +799,18 @@ if (process.argv.includes('--infer-source-only') ||
 // These obligations belong to the portable CI part; Native has its own complete
 // public campaign below and must not repeat the portable cases.
 if (ciPart !== 'native' && portableExtras) {
-await adoptNativeLocalForTest({runtime: join(root, 'node_modules/@actql/local-node/_build/local-runtime'),
+const quickstartRuntime = join(root, 'node_modules/@actql/local-node/_build/local-runtime');
+await adoptNativeLocalForTest({runtime: quickstartRuntime,
   directory: join(root, 'actql-state'), environment: runtimeEnvironment});
 console.log(run('bash', ['-eu', '-c', quickstart.run], root, runtimeEnvironment).trimEnd());
 assert.equal(await readFile(join(root, 'answer.jsonl'), 'utf8'), quickstart.expected);
+const quickstartArtifact = JSON.parse(await readFile(join(quickstartRuntime, 'artifact.json'), 'utf8'));
+assert.equal(quickstartArtifact.sourceSha, revision.stdout.trim());
+const quickstartHttps = join(root, 'readme-http-state');
+const quickstartHttpsConfiguration = await writeFiniteValuesOperatorFixture({
+  artifactDirectory: quickstartRuntime, artifact: quickstartArtifact, directory: quickstartHttps});
+await adoptNativeLocalForTest({runtime: quickstartRuntime, directory: quickstartHttps,
+  configurationDirectory: quickstartHttpsConfiguration, environment: runtimeEnvironment});
 console.log(run(process.execPath, ['readme-acceptance.mjs'], root,
   runtimeEnvironment).trimEnd());
 // A fresh process must fail for a real missing generated wire asset; module

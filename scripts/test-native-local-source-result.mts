@@ -240,7 +240,7 @@ export const residentSourceFixturePermission = (entry_id: string, resource: stri
 
 export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifact, root, run, read, source, configured,
   managed = root, sourceDirectory = root, environmentName = 'source-environment.json'}: {
-  artifactDirectory: string; artifact: Awaited<ReturnType<typeof admitNativeArtifact>>;
+  artifactDirectory: string; artifact: Pick<Awaited<ReturnType<typeof admitNativeArtifact>>, 'localRuntime' | 'sourceSha' | 'platform'>;
   root: string; run: RunFixture; read: ReadFixture; source?: SourceFixture; configured?: Environment;
   managed?: string; sourceDirectory?: string; environmentName?: string;
 }) {
@@ -303,6 +303,44 @@ export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifac
   await copyFile(join(artifactDirectory, metadata.path), join(sourceDirectory, 'runtime.json'));
   return {files: [...Object.keys(files), 'runtime.json'], environmentCid, sqlite: library('sqlite'), crypto: library('crypto'),
     runtime: JSON.stringify({root: artifactDirectory, sourceSha, platform, manifestSha256: metadata.sha256})};
+}
+
+// Install the existing finite Values originals for a public adopted HTTPS fixture.
+export async function writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory}: {
+  artifactDirectory: string; artifact: Parameters<typeof writeFiniteSourcePolicyFixture>[0]['artifact'];
+  directory: string;
+}) {
+  const sourceDirectory = join(directory, 'source');
+  await mkdir(directory, {mode: 0o700});
+  await mkdir(sourceDirectory, {mode: 0o700});
+  const {runOriginal, readOriginal} = await inspectNativeLocalSourceFixture();
+  const policy = await writeFiniteSourcePolicyFixture({artifactDirectory, artifact, root: directory, sourceDirectory,
+    run: runOriginal, read: readOriginal, environmentName: 'environment.json'});
+  const runPolicy = runOriginal.native.run;
+  assert(runPolicy.source_free);
+  readOriginal.native.result_read.result_names = ['main'];
+  readOriginal.native.result_read.data_policy_cids = [runPolicy.source_free.result_policy_cid];
+  await mkdir(join(directory, runPolicy.store_name), {mode: 0o700});
+  const permission = residentSourceFixturePermission;
+  const entries = [permission('compute-write', 'source-free-values', 'write'),
+    permission('publish', 'run', ['publish', 'submit']),
+    permission('result-main-read', 'result/main', 'read'), permission('run-read', 'run', 'read')];
+  const documents = {
+    'account.json': {version: 'actql-execution-account-config/0.1', account_id: 'operator', entries},
+    'config.json': {version: 'actql-config/0.1', account_config: 'account.json', native: {
+      check_environment: {file: 'environment.json', evidence_bundle_cid: policy.environmentCid},
+      local: {account_id: 'operator', principal: 'operator', connection: 'cli', state_parent: directory, state_name: 'state',
+        managed_root: directory, sqlite_library: policy.sqlite, signature_library: policy.crypto,
+        submission_ttl_ms: 60000, journal_record_limit: 32, journal_snapshot_bytes: 8388608,
+        installation_files: [...policy.files, 'read-installation.json', 'run-installation.json'].sort(),
+        run_policy_profile_file: 'profile.json', read_file: 'read-installation.json', run_file: 'run-installation.json'},
+    }},
+    'read-installation.json': readOriginal,
+    'run-installation.json': runOriginal,
+  };
+  await Promise.all(Object.entries(documents).map(([name, document]) =>
+    writeFile(join(sourceDirectory, name), canonicalText(document), {flag: 'wx'})));
+  return sourceDirectory;
 }
 
 // Read-only diagnostics of the existing journal, after each Native process has
