@@ -189,6 +189,7 @@ test "original keyed children share original custody and retain failed physical 
   ).unwrap()
   let stops = Ref(false)
   let children : Array[@row_source_host.RowRun] = []
+  let mut previous_capture = None
   for index in 0..<2 {
     let preparation = @publication_host.start_client_keyed_lookup_request(
       lookup, index,
@@ -298,9 +299,19 @@ test "original keyed children share original custody and retain failed physical 
     @row_source_host.finish_row_run(child).unwrap()
     let retained = @row_source_host.retain_keyed_row_run(child).unwrap()
     @publication_host.finish_client_keyed_request_io(request, 0L).unwrap()
+    if index == 1 {
+      let first_capture = previous_capture.unwrap()
+      assert_true(
+        begin_client_original_keyed_lookup_response(
+          keyed, lookup, request, first_capture,
+        )
+        is Err(Lookup(@publication_host.ForeignLeft)),
+      )
+    }
     begin_client_original_keyed_lookup_response(
       keyed, lookup, request, retained,
     ).unwrap()
+    previous_capture = Some(retained)
     done = false
     for _ in 0..<10000 {
       if @publication_host.advance_client_keyed_lookup_input(lookup, 1).unwrap() {

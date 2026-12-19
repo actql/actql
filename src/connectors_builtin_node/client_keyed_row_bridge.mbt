@@ -808,21 +808,16 @@ pub fn client_program_keyed_lookup_accept_capture(
   request : @publication_host.ClientKeyedRequest,
   capture : @client_row_source_host.RowKeyedSourceCapture,
 ) -> Result[Unit, @publication_host.ClientKeyedRequestIssue] {
-  guard @publication_host.client_keyed_request_value(request, acquisition)
-    is Some(value) &&
-    @client_row_source_host.keyed_row_capture_matches_request(capture, value) else {
-    return Err(Assembly("foreign_capture"))
-  }
-  let read = match @client_row_source_host.keyed_row_capture_read(capture) {
-    Ok(value) => value
-    Err(_) => return Err(Assembly("closed_capture"))
-  }
-  @publication_host.begin_client_keyed_lookup_response(
-    lookup,
-    request,
-    read,
-    capture=Some(capture),
-  )
+  @client_local_host.begin_client_original_keyed_lookup_response(
+    acquisition, lookup, request, capture,
+  ).map_err(issue => {
+    match issue {
+      @client_local_host.Lookup(@publication_host.ForeignLeft) =>
+        Assembly("foreign_capture")
+      @client_local_host.Lookup(issue) => issue
+      @client_local_host.Acquisition(_) => Assembly("closed_capture")
+    }
+  })
 }
 
 ///|
