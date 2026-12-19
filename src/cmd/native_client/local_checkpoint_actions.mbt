@@ -461,7 +461,7 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
             let progress : @publication.ClientEffectDispatchProgress[String] = try {
               if self.prepare_saved_effect_file_rows(continuation)
                 is Some((capacity, raw)) {
-                let capacity = saved_effect_file_application_capacity(
+                let capacity = @local_host.saved_effect_file_application_capacity(
                   business.saved_effect_rows.length(),
                   capacity,
                   0L,

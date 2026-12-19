@@ -26,6 +26,8 @@ pub(all) suberror NativeFileEffectCompletionIssue {
   FileEffectSaveCancelled(NativeLocalPublisherBinding)
   FileEffectCommitFailed(@native_publication.NativeRunPublicationIssue)
   FileEffectServiceFailed(NativeLocalSavedEffectPublicationIssue)
+  FileEffectReceiptUnavailable(NativeFileEffectEvidenceIssue)
+  FileEffectPublisherUnavailable(NativeLocalPublisherBindingIssue)
   FileEffectOutputFailed(@native_publication.NativePublicationOutputIssue)
   FileEffectGenerationUnavailable
   FileEffectResultUnavailable
@@ -110,6 +112,52 @@ pub fn NativeLocalEffectResumeOriginal::publish_completed_file_effect_in_origina
   })
   |> ignore
   retained.val.unwrap_or_else(() => raise FileEffectNeedsReconciliation)
+}
+
+///|
+/// Bind the approved Run's Results and receipts to the caller's existing Store.
+pub fn NativeLocalEffectResumeOriginal::prepare_file_effect_publication_in_original_read(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  selection : NativeLocalSavedEffectApprovalOriginal,
+  work : NativeLocalSavedEffectFileWork,
+  saved : NativeFileEffectPublication,
+  run_installation : String,
+  max_payload_bytes : Int64,
+  now : String,
+  retain_publisher : (NativeLocalPublisherBinding) -> Unit,
+  retain_service : (@native_publication.NativeRunPublicationService) -> Unit,
+  sdk_policy? : NativeLocalRunPolicyBinding,
+) -> NativeFileEffectPreparedPublication raise {
+  let materials = selection.run_materials()
+  guard materials.request is Some(request) else {
+    raise @publication.ClientEffectCaptureRecordUnavailable
+  }
+  let evidence = match
+    saved.prepare_file_effect_evidence(selection, work.receipts) {
+    Ok(value) => value
+    Err(issue) => raise FileEffectReceiptUnavailable(issue)
+  }
+  let publisher = match
+    self.host.bind_original_run_publisher(
+      operation,
+      self.principal,
+      self.connection,
+      request,
+      materials.run_definition,
+      run_installation,
+      store,
+      journal_operation=Some(operation),
+      sdk_policy~,
+    ) {
+    Ok(value) => value
+    Err(issue) => raise FileEffectPublisherUnavailable(issue)
+  }
+  retain_publisher(publisher)
+  self.stage_file_effect_publication_in_original_read(
+    publisher, selection, saved, evidence, max_payload_bytes, now, retain_service,
+  )
 }
 
 ///|

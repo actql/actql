@@ -23,7 +23,7 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
     store.matches_original_operation(bridge) &&
     store.retained_data_current() is Ok(_) &&
     self.host is Some(_) &&
-    capture.original_host() is Some(host) else {
+    capture.original_host() is Some(_) else {
     stop("LocalSavedEffectPublicationUnavailable")
   }
   let saved : @local_host.NativeFileEffectPublication = {
@@ -43,9 +43,19 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
     original => {
       work.publication = Some(saved)
       () => {
-        self.commit_private_file_effect_save(
-          configuration, run, continuation, host, observation, store, business, work,
-          saved, original,
+        continuation.prepare_file_effect_publication_in_original_read(
+          observation.operation,
+          store,
+          original,
+          work,
+          saved,
+          configuration.settings.run_file.unwrap_or_else(() => {
+            stop("LocalRunInstallationRequired")
+          }),
+          run.result_payload_bytes,
+          local_utc_now(),
+          publisher => business.publication_publisher = Some(publisher),
+          service => business._retained_publication_service = Some(service),
         )
       }
     },
@@ -69,6 +79,14 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
       )
     @local_host.FileEffectServiceFailed(issue) =>
       command_preparation_result(Err(CommandSavedEffectPublication(issue)))
+    @local_host.FileEffectReceiptUnavailable(Order) =>
+      stop("LocalSavedEffectReceiptOrderUnavailable")
+    @local_host.FileEffectReceiptUnavailable(issue) =>
+      command_preparation_result(Err(CommandSavedEffectCompletion(issue)))
+    @local_host.FileEffectPublisherUnavailable(issue) => {
+      self.retain_primary(CommandSavedEffectPublication(Publisher(issue)))
+      stop("LocalPublisherAuthorityUnavailable")
+    }
     @local_host.FileEffectOutputFailed(issue) => {
       self.retain_primary(CommandSavedEffectOutput(issue))
       stop("LocalSavedEffectResultPersistenceUnavailable")
@@ -91,65 +109,6 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
     _ => stop("LocalSavedEffectPublicationUnavailable")
   }
   completed.wire()
-}
-
-///|
-fn LocalCommandPreparationOriginal::commit_private_file_effect_save(
-  self : Self,
-  configuration : LocalCommandConfiguration,
-  run : LocalRunInstallation,
-  continuation : @local_host.NativeLocalEffectResumeOriginal,
-  host : @local_host.NativeLocalHostConnection,
-  observation : LocalCommandRunObservationOriginal,
-  store : @local_store.Store,
-  business : LocalCommandBusinessOriginal,
-  work : LocalNativeSavedEffectFileWork,
-  saved : @local_host.NativeFileEffectPublication,
-  original : @local_host.NativeLocalSavedEffectApprovalOriginal,
-) -> @local_host.NativeFileEffectPreparedPublication raise {
-  // Borrow the same original Store route for the checked publisher.
-  let operation = observation.operation
-  let materials = original.run_materials()
-  let request = materials.request.unwrap_or_else(() => {
-    stop("LocalCheckpointOriginalUnavailable")
-  })
-  let evidence = match
-    saved.prepare_file_effect_evidence(original, work.receipts) {
-    Ok(value) => value
-    Err(Order) => stop("LocalSavedEffectReceiptOrderUnavailable")
-    Err(issue) =>
-      command_preparation_result(Err(CommandSavedEffectCompletion(issue)))
-  }
-  let settings = configuration.settings
-  let publisher = match
-    host.bind_original_run_publisher(
-      operation,
-      settings.principal,
-      settings.connection,
-      request,
-      materials.run_definition,
-      settings.run_file.unwrap_or_else(() => {
-        stop("LocalRunInstallationRequired")
-      }),
-      store,
-      journal_operation=Some(observation.operation),
-    ) {
-    Ok(value) => value
-    Err(issue) => {
-      self.retain_primary(CommandSavedEffectPublication(Publisher(issue)))
-      stop("LocalPublisherAuthorityUnavailable")
-    }
-  }
-  business.publication_publisher = Some(publisher)
-  continuation.stage_file_effect_publication_in_original_read(
-    publisher,
-    original,
-    saved,
-    evidence,
-    run.result_payload_bytes,
-    local_utc_now(),
-    service => business._retained_publication_service = Some(service),
-  )
 }
 
 ///|

@@ -105,31 +105,8 @@ fn LocalCommandPreparationOriginal::record_domain_inventory(
 }
 
 ///|
-extern "C" fn native_acceptance_enabled() -> Bool = "actql_native_acceptance_enabled"
-
-///|
 // The existing Model acceptance sink retains only the first fixed labels.
 extern "C" fn native_model_preview_failure(
   stage : Int32,
   managed_reason : Int32,
 ) -> Unit = "actql_native_model_preview_failure"
-
-///|
-#borrow(identity)
-extern "C" fn native_acceptance_identity_raw(
-  tag : Int32,
-  ordinal : Int32,
-  identity : String,
-  length : Int32,
-) -> Unit = "actql_native_acceptance_identity"
-
-///|
-// Borrow original CID DATA; the fixed C recorder validates and copies <=71
-// UTF16 units. No payload allocation, authority or cleanup ACK is introduced.
-fn native_acceptance_identity(
-  tag : Int32,
-  ordinal : Int32,
-  identity : String,
-) -> Unit {
-  native_acceptance_identity_raw(tag, ordinal, identity, identity.length())
-}
