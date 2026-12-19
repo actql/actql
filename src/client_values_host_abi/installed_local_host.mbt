@@ -49,6 +49,10 @@ struct InstalledLocalRuntime {
   https_body_turn : @async.Mutex
   mut https_body : ConfiguredHttpsRequestBody?
   mut https_runtime_material : ConfiguredHttpsRuntimeMaterial?
+  site_limits : @resources.LedgerLimits?
+  mut site_material : @installed_host.NativeLocalInstalledSiteMaterial[
+    NodeConfiguredHttpsSiteMaterialInput,
+  ]?
   mut submission : InstalledLocalSubmission?
   mut saved_read : InstalledLocalSavedRead?
   mut static_check : InstalledLocalCheckWork?
@@ -112,6 +116,7 @@ fn open_installed_local_runtime(
   crypto : @local_crypto.LocalCryptoPrimitives,
   journal_open : @installed_host.NativeLocalJournalOpen,
   configured_https : InstalledLocalConfiguredHttps?,
+  site_limits~ : @resources.LedgerLimits? = None,
   initialize_https~ : (String, String, String)? = None,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   let crypto = match @local_crypto.bind_local_crypto(crypto) {
@@ -138,6 +143,8 @@ fn open_installed_local_runtime(
       https_body_turn: @async.Mutex(),
       https_body: None,
       https_runtime_material: None,
+      site_limits,
+      site_material: None,
       submission: None,
       saved_read: None,
       static_check: None,
@@ -153,7 +160,7 @@ fn open_installed_local_runtime(
       selection.source,
       selection.manifest,
       profile,
-      configured_https~,
+      grow_in_process_read=configured_https is Some(_),
     ) {
     Ok(read) => read
     Err(Refused(issue)) => return Err(Refused(Read(issue)))
@@ -288,6 +295,12 @@ async fn InstalledLocalRuntime::close_runtime(
       return Err(Adoption(OriginalResourceScopePending))
     }
     self.https_runtime_material = None
+  }
+  if self.site_material is Some(material) {
+    guard material.close() else {
+      return Err(Adoption(OriginalResourceScopePending))
+    }
+    self.site_material = None
   }
   if self.saved_read is Some(read) {
     guard read.connection is None else { return Err(SavedRead(ReadPending)) }
@@ -531,9 +544,17 @@ fn open_installed_local_packaged_sdk(
   let (read_budget, read_limits) = @installed_arena.installed_local_read_budget(
     limits, read_extent,
   )
-  let read_bytes = read_limits.retained_bytes + read_limits.execution_bytes
+  let backing_bytes = read_limits.retained_bytes + read_limits.execution_bytes
   let journal_bytes = @installed_arena.installed_local_journal_capacity()
-  let host_bytes = read_bytes + journal_bytes + read_bytes
+  let host_bytes = backing_bytes + journal_bytes + backing_bytes
+  let (read_bytes, site_limits) = if configured is Some(_) {
+    let (initial, site) = @installed_arena.installed_local_site_initial_capacity(
+      read_budget, read_limits,
+    )
+    (initial, Some(site))
+  } else {
+    (backing_bytes, None)
+  }
   let (host_limits, journal_limits) = @installed_arena.installed_local_host_journal_limits(
     host_bytes,
     journal_bytes,
@@ -574,6 +595,7 @@ fn open_installed_local_packaged_sdk(
     crypto,
     journal_open,
     configured,
+    site_limits~,
     initialize_https~,
   )
 }

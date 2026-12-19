@@ -283,6 +283,8 @@ pub fn[T] funded_read_consumer_origin(FundedReadConsumer[T]) -> T?
 
 pub fn[T] funded_read_preparation_available(FundedReadClaim[T], T, Int64, retained_bytes? : Int64) -> Bool
 
+pub fn[P, C, R] grow_backed_in_process_child_window(BackedExecutionLiveProjection[P, C, R], R, Int64) -> Result[Unit, LedgerIssue]
+
 pub fn grow_capacity_reservation(Ledger, CapacityReservation, Int64, Int64) -> Result[Unit, LedgerIssue]
 
 pub fn grow_execution_reservation_capacity(Ledger, Reservation, Int64, Int64) -> Result[Unit, LedgerIssue]
@@ -542,6 +544,8 @@ pub fn quantity_configuration_matches(Ledger, QuantityAmounts?) -> Bool
 pub fn quantity_neutral_amounts(Ledger) -> QuantityAmounts?
 
 pub fn quantity_usage(Ledger) -> QuantityUsage
+
+pub fn[P, C] reconcile_backed_in_process_child_window_after_cleanup(BackedExecutionRegion[P, C], P, C, BackedExecutionDelegation[P, C], ImportedChildLedger) -> Result[Unit, BackedExecutionIssue]
 
 pub fn[I, P] reconcile_current_working_preparation_phase(PreparationCapacity[I, P], I, Int64, Int64) -> Result[Unit, PreparationCapacityIssue]
 

@@ -1,6 +1,6 @@
 ///|
 #cfg(target="js")
-test "adopted Site material releases initialization work and shares the default Host with a Request" {
+test "adopted Site returns construction backing to a Request while keeping its material" {
   let mib = 1048576L
   let limits = @local.client_local_preparation_initial_limits(
     @local.client_local_resource_policy(),
@@ -11,7 +11,18 @@ test "adopted Site material releases initialization work and shares the default 
   )
   let read_bytes = read_limits.retained_bytes + read_limits.execution_bytes
   let journal_bytes = @arena.installed_local_journal_capacity()
-  let host_bytes = read_bytes + journal_bytes + read_bytes
+  let (pinned_bytes, site_limits) = @arena.installed_local_site_initial_capacity(
+    read_budget, read_limits,
+  )
+  let site_bytes = site_limits.retained_bytes + site_limits.execution_bytes
+  assert_eq(pinned_bytes + site_bytes, read_bytes)
+  let retained = 48L * mib
+  let workspace = 56L * mib
+  let host_bytes = read_bytes +
+    journal_bytes +
+    pinned_bytes +
+    retained +
+    2L * mib
   let (host_limits, journal_limits) = @arena.installed_local_host_journal_limits(
     host_bytes,
     journal_bytes,
@@ -25,7 +36,7 @@ test "adopted Site material releases initialization work and shares the default 
       host_limits,
       host_control_bytes: mib,
       journal_wal_bytes: 0L,
-      read_bytes,
+      read_bytes: pinned_bytes,
       read_limits,
       read_budget,
       journal_bytes,
@@ -33,18 +44,23 @@ test "adopted Site material releases initialization work and shares the default 
       consumer_retained: mib,
       consumer_execution: 8L * mib,
     },
-    site_preparation=true,
+    grow_in_process_read=true,
   ).unwrap()
+  let (arena, read, pinned_resources) = host.originals().unwrap()
+  arena.enter_local_host_phase(pinned_resources, HostRead).unwrap()
+  arena.prepare_domain_original_read_construction(read, mib, mib, 0L).unwrap()
+  arena.leave_local_host_phase(pinned_resources).unwrap()
   let environment = source_policy_environment()
   let (publication, _) = native_local_file_publication(environment, [], []).unwrap()
   let input = Ref(7)
-  let seed = host.begin_site_material(input).unwrap()
-  assert_true(host.begin_site_material(input) is Err(ForeignOriginal))
+  let site = prepare_native_local_installed_site_material(host, input).unwrap()
+  let seed = site.acquire(site_limits).unwrap()
+  site.accept_cleanup()
   let material : @resources.PreparationCapacity[
     Ref[Int32],
     (Ref[Int32], @source_publication.PreparedPublishedQueryEnvironment),
   ] = @resources.continue_preparation_capacity(seed, input).unwrap()
-  let quote = @execution.execution_capacity(4096L, 8192L).unwrap()
+  let quote = @execution.execution_capacity(retained + 2L * mib, workspace).unwrap()
   @local.reserve_installed_source_construction(material, input, quote).unwrap()
   let first = @resources.begin_preparation_io(material, input, 16384L).unwrap()
   let second = @resources.begin_preparation_io(material, input, 16384L).unwrap()
@@ -57,13 +73,31 @@ test "adopted Site material releases initialization work and shares the default 
     input,
     input,
     publication,
-    @execution.execution_capacity(4096L, 4096L).unwrap(),
+    @execution.execution_capacity(retained, retained).unwrap(),
   ).unwrap()
+  assert_eq(
+    @resources.preparation_capacity_reserved_extents(material, input).unwrap(),
+    (retained, 0L),
+  )
+
+  assert_true(site.leave())
+  arena.require_local_host_resources_current(pinned_resources).unwrap()
+
+  let unreturned = host.prepare_local_request_scope(Ref(8)).unwrap()
+  assert_true(
+    unreturned.acquire(read_bytes, limits, {
+      bootstrap_retained: mib,
+      bootstrap_execution: mib,
+    })
+    is Err(_),
+  )
+  unreturned.close().unwrap()
+  assert_true(site.finish_construction(true))
 
   let request = Ref(8)
   let scope = host.prepare_local_request_scope(request).unwrap()
   let (_, admission) = scope
-    .acquire(limits.retained_bytes + limits.execution_bytes, limits, {
+    .acquire(read_bytes, limits, {
       bootstrap_retained: mib,
       bootstrap_execution: mib,
     })
@@ -71,5 +105,6 @@ test "adopted Site material releases initialization work and shares the default 
   scope.close().unwrap()
   @resources.cleanup_backed_preparation_admission(admission).unwrap()
   assert_true(@local.retire_installed_source_material(material, input).unwrap())
+  assert_true(site.close())
   host.close().unwrap()
 }

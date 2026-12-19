@@ -16,6 +16,7 @@ export type ConfiguredHttpsSiteMaterial = Readonly<{
   capacity: unknown;
   root: string;
   base_environment_wire: string;
+  accept_cleanup(): void;
   prepare_publication(environment: unknown): unknown;
 }>;
 type SiteAdapter = Pick<Awaited<ReturnType<typeof createInstalledRowSource>>,
@@ -58,6 +59,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
         root, principalId: input.principal, moon: runtime, assertCurrent, accountCurrent: assertCurrent,
         sourceMaterial: {input, capacity},
       });
+      original.accept_cleanup();
       source = await loadInstalledSource({
         profile: input.profile, siteFile: input.site_file, site: input.site, current: assertCurrent,
       }, {...ports, root, principalId: input.principal, moon: runtime, baseEnvironmentWire,

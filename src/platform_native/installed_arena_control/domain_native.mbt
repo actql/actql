@@ -53,7 +53,7 @@ pub fn InstalledArenaHost::prepare_domain(
   if fd < 0 {
     return Err(@bootstrap.Bootstrap(@bootstrap.Unavailable))
   }
-  self.prepare_domain_original(scope, Some(fd), bytes, limits)
+  self.prepare_domain_original(scope, Some(fd), bytes, limits, false)
 }
 
 ///|
@@ -64,11 +64,18 @@ pub fn InstalledArenaHost::prepare_domain_in_process(
   scope : InstalledArenaBackingBorrow,
   bytes : Int64,
   limits : @resources.LedgerLimits,
+  grow_in_process_window~ : Bool = false,
 ) -> Result[
   InstalledArenaDomainAcquisition,
   @bootstrap.NativeBackedExecutionIssue,
 ] {
-  self.prepare_domain_original(scope, None, bytes, limits)
+  self.prepare_domain_original(
+    scope,
+    None,
+    bytes,
+    limits,
+    grow_in_process_window,
+  )
 }
 
 ///|
@@ -78,6 +85,7 @@ fn InstalledArenaHost::prepare_domain_original(
   fd : Int32?,
   bytes : Int64,
   limits : @resources.LedgerLimits,
+  grow_in_process_window : Bool,
 ) -> Result[
   InstalledArenaDomainAcquisition,
   @bootstrap.NativeBackedExecutionIssue,
@@ -109,7 +117,8 @@ fn InstalledArenaHost::prepare_domain_original(
     closed: false,
   }
   self.domains.push(record)
-  match record.prepare_original(scope, fd, bytes, limits) {
+  match
+    record.prepare_original(scope, fd, bytes, limits, grow_in_process_window) {
     Err(issue) => Ok(PendingDomain(record, issue))
     Ok(_) => Ok(PreparedDomain(record))
   }
@@ -172,6 +181,7 @@ fn InstalledArenaDomain::prepare_original(
   fd : Int32?,
   bytes : Int64,
   limits : @resources.LedgerLimits,
+  grow_in_process_window : Bool,
 ) -> Result[Unit, @bootstrap.NativeBackedExecutionIssue] {
   let acquired = match fd {
     Some(_) => self.backing.allocate(self.host, bytes)
@@ -217,6 +227,7 @@ fn InstalledArenaDomain::prepare_original(
         limits,
         0L,
         0L,
+        grow_in_process_window~,
       )
   }
   let loan = match lent {

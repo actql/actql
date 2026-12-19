@@ -24,6 +24,7 @@ struct NativeBackedExecutionLoan[T, C] {
   child : C
   accounting : @resources.BackedExecutionDelegation[NativeHostBootstrap[T], C]
   physical : PhysicalRegionLoan?
+  grow_in_process_window : Bool
   mut physical_returned : Bool
   mut final_request_usage : @resources.LedgerUsage?
   mut settled : Bool
@@ -97,7 +98,7 @@ pub fn[T, C] NativeHostBootstrap::lend_backed_region(
 ) -> Result[NativeBackedExecutionAcquisition[T, C], NativeBackedExecutionIssue] {
   self.lend_region_original(
     original, region, scope, child, extent, access, limits, overhead_retained, overhead_execution,
-    false,
+    false, false,
   )
 }
 
@@ -115,10 +116,11 @@ pub fn[T, C] NativeHostBootstrap::lend_backed_region_in_process(
   limits : @resources.LedgerLimits,
   overhead_retained : Int64,
   overhead_execution : Int64,
+  grow_in_process_window~ : Bool = false,
 ) -> Result[NativeBackedExecutionAcquisition[T, C], NativeBackedExecutionIssue] {
   self.lend_region_original(
     original, region, scope, child, extent, access, limits, overhead_retained, overhead_execution,
-    true,
+    true, grow_in_process_window,
   )
 }
 
@@ -135,6 +137,7 @@ fn[T, C] NativeHostBootstrap::lend_region_original(
   overhead_retained : Int64,
   overhead_execution : Int64,
   in_process : Bool,
+  grow_in_process_window : Bool,
 ) -> Result[NativeBackedExecutionAcquisition[T, C], NativeBackedExecutionIssue] {
   match self.require_borrow_current(original, scope) {
     Err(issue) => return Err(Bootstrap(issue))
@@ -160,6 +163,9 @@ fn[T, C] NativeHostBootstrap::lend_region_original(
       None
     }
   }
+  if grow_in_process_window && physical_backing is Some(_) {
+    return Err(Bootstrap(Unavailable))
+  }
   let accounting = match
     @resources.reserve_backed_execution_delegation(
       region.accounting,
@@ -170,6 +176,11 @@ fn[T, C] NativeHostBootstrap::lend_region_original(
       limits,
       overhead_retained,
       overhead_execution,
+      initial_window=if grow_in_process_window {
+        Some(extent.payload_length)
+      } else {
+        None
+      },
     ) {
     Err(issue) => return Err(Accounting(issue))
     Ok(value) => value
@@ -200,6 +211,7 @@ fn[T, C] NativeHostBootstrap::lend_region_original(
     child,
     accounting,
     physical,
+    grow_in_process_window,
     physical_returned: false,
     final_request_usage: None,
     settled: false,

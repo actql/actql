@@ -204,8 +204,35 @@ pub fn[T, C, R] NativeHostBootstrap::prepare_backed_original_read_ledger(
   guard record.projection is Some(projection) else {
     return Err(Domain(Bootstrap(Unavailable)))
   }
-  @resources.prepare_backed_original_child_ledger(projection, runtime).map_err(issue => {
-    Child(issue)
+  @resources.prepare_backed_original_child_ledger(
+    projection,
+    runtime,
+    acquire_window=record.in_process_child_window(projection, runtime),
+  ).map_err(issue => Child(issue))
+}
+
+///|
+fn[T, C, R] NativeBackedLiveChild::in_process_child_window(
+  self : NativeBackedLiveChild[T, C, R],
+  projection : @resources.BackedExecutionLiveProjection[
+    NativeHostBootstrap[T],
+    C,
+    R,
+  ],
+  runtime : R,
+) -> ((Int64, Int64) -> Result[Unit, @resources.LedgerIssue])? {
+  guard self.domain.view.loan.grow_in_process_window else { return None }
+  Some((retained, execution) => {
+    if retained < 0L ||
+      execution < 0L ||
+      execution > 9223372036854775807L - retained {
+      return Err(@resources.InvalidCharge)
+    }
+    @resources.grow_backed_in_process_child_window(
+      projection,
+      runtime,
+      retained + execution,
+    )
   })
 }
 
@@ -241,10 +268,11 @@ pub fn[T, C, I] NativeHostBootstrap::prepare_backed_original_initialization_admi
   guard record.projection is Some(projection) else {
     return Err(Domain(Bootstrap(Unavailable)))
   }
-  @resources.prepare_backed_initialization_admission(projection, input).map_err(issue => {
-      Child(issue)
-    },
-  )
+  @resources.prepare_backed_initialization_admission(
+    projection,
+    input,
+    acquire_window=record.in_process_child_window(projection, input),
+  ).map_err(issue => Child(issue))
 }
 
 ///|

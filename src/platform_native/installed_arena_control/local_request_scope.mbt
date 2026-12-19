@@ -50,6 +50,28 @@ pub fn[I] InstalledLocalRequestScope::leave(
 }
 
 ///|
+pub fn[I] InstalledLocalRequestScope::return_unused_capacity_after_cleanup(
+  self : Self[I],
+) -> Result[Unit, InstalledLocalRequestScopeIssue] {
+  guard self.execution is Some(execution) &&
+    execution.ready &&
+    !execution.active &&
+    execution.frame is Some(frame) &&
+    self.domain is Some(domain) &&
+    domain.domain is Some(original) else {
+    return Err(Host(@bootstrap.Unavailable))
+  }
+  domain.backing
+  .reconcile_backed_in_process_window_after_cleanup(
+    self.host,
+    original,
+    domain,
+    frame,
+  )
+  .map_err(issue => Domain(issue))
+}
+
+///|
 pub fn[I] InstalledArenaPinnedLocalRead::prepare_local_request_scope(
   self : Self,
   input : I,
@@ -106,6 +128,7 @@ pub fn[I] InstalledLocalRequestScope::acquire(
   bytes : Int64,
   limits : @resources.LedgerLimits,
   budget : @bootstrap.NativeBackedInitializationBudget,
+  grow_in_process_window~ : Bool = false,
 ) -> Result[
   (InstalledArenaRetainedExecution, @resources.BackedPreparationAdmission[I]),
   InstalledLocalRequestScopeIssue,
@@ -133,7 +156,12 @@ pub fn[I] InstalledLocalRequestScope::acquire(
     let domain = match
       require_local_request_scope(
         host
-        .prepare_domain_in_process(backing, bytes, selected)
+        .prepare_domain_in_process(
+          backing,
+          bytes,
+          selected,
+          grow_in_process_window~,
+        )
         .map_err(issue => Domain(issue)),
       ) {
       PreparedDomain(domain) => domain

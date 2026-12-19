@@ -393,7 +393,7 @@ pub fn open_native_client_run_journal(@sqlite.Database, Int32, max_retained_inte
 
 pub fn open_native_client_source_work(NativeClientRunJournal, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @remote_resident_host.ResidentSourceComputeConfiguration, String, () -> String, () -> Bool, observe? : (@remote_resident_host.ResidentSourceComputeEvent) -> Bool, inputs? : @remote_resident_host.ResidentPreparedSourceInputs, authorize_source? : (String) -> Bool) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue]
 
-pub fn open_native_local_packaged_read_with_pinned_journal(String, String, @installed_arena_control.InstalledArenaPinnedLocalReadProfile, configured_https? : NativeLocalConfiguredHttpsOpening?) -> Result[@installed_arena_control.InstalledArenaPinnedLocalRead, @installed_arena_control.InstalledArenaPinnedLocalReadFailure]
+pub fn open_native_local_packaged_read_with_pinned_journal(String, String, @installed_arena_control.InstalledArenaPinnedLocalReadProfile, grow_in_process_read? : Bool) -> Result[@installed_arena_control.InstalledArenaPinnedLocalRead, @installed_arena_control.InstalledArenaPinnedLocalReadFailure]
 
 pub fn open_native_local_packaged_runtime(String, String, String, String) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue]
 
@@ -430,6 +430,8 @@ pub fn[I] prepare_native_local_file_request_module(@client_local_host.ClientRequ
 pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : NativeLocalHttpEffectFiles?, model_authorization? : NativeLocalModelAuthorizationOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
 pub fn prepare_native_local_initial_journal_capture_with_original_resources(NativeLocalAdoptionSession, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaLocalHostResources, @installed_arena_control.InstalledArenaOriginalRead, @signature.Library, NativeLocalInitialSigningMaterial, @run_publication_host.ClientLocalSigningBootstrapPolicy, Double, Int32, Int64, max_retained_intent_bytes? : Int64, metadata_retained? : Int64) -> NativeLocalJournalCapture
+
+pub fn[I] prepare_native_local_installed_site_material(@installed_arena_control.InstalledArenaPinnedLocalRead, I) -> NativeLocalInstalledSiteMaterial[I]?
 
 pub fn prepare_native_local_journal_capture(NativeLocalAdoptionSession, @sqlite.Library, @signature.Library, Double, Int32, Int64, max_retained_intent_bytes? : Int64) -> NativeLocalJournalCapture
 
@@ -1902,6 +1904,12 @@ pub enum NativeLocalInstalledPureInputsIssue {
   Capacity(@client_local_host.ClientLocalRequirementsIssue)
   Unavailable
 }
+
+type NativeLocalInstalledSiteMaterial[I]
+pub fn[I] NativeLocalInstalledSiteMaterial::accept_cleanup(Self[I]) -> Unit
+pub fn[I] NativeLocalInstalledSiteMaterial::acquire(Self[I], @physical_resources.LedgerLimits) -> @physical_resources.PreparationCapacity[I, Unit]?
+pub fn[I] NativeLocalInstalledSiteMaterial::close(Self[I]) -> Bool
+pub fn[I] NativeLocalInstalledSiteMaterial::finish_construction(Self[I], Bool) -> Bool
 
 type NativeLocalJournalCapture
 pub fn NativeLocalJournalCapture::accept_issued_effect_policy_run_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectIssuedNormalizationMaterials, @actql/actql/run_publication.PublicationContract, String, Double, source_free? : Bool) -> Result[Result[NativeClientSubmittedIntentRecord, NativeClientSubmittedEffectMaterialsIssue], NativeLocalAdoptionIssue]

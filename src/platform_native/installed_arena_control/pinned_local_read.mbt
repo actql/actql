@@ -42,6 +42,25 @@ pub fn installed_local_read_budget(
 }
 
 ///|
+/// The configured Site and the adopted Read grow within the same Host backing.
+/// Keep the original Read ceiling, starting with its already-known entry debit.
+pub fn installed_local_site_initial_capacity(
+  budget : InstalledArenaOriginalReadBudget,
+  reserved : @resources.LedgerLimits,
+) -> (Int64, @resources.LedgerLimits) {
+  let retained = budget.bootstrap_retained + budget.read_retained
+  let execution = budget.bootstrap_execution +
+    budget.workspace_execution +
+    budget.read_execution
+  let site = {
+    ..reserved,
+    retained_bytes: reserved.retained_bytes - retained,
+    execution_bytes: reserved.execution_bytes - execution,
+  }
+  (retained + execution, site)
+}
+
+///|
 /// Both Local installations provision the same combined Journal ceiling.
 /// Native can reserve part of it for its physical WAL mapping first.
 pub fn installed_local_journal_capacity() -> Int64 {
@@ -173,7 +192,7 @@ pub fn open_installed_arena_pinned_local_read(
   source : String,
   recipe : Bytes,
   profile : InstalledArenaPinnedLocalReadProfile,
-  site_preparation~ : Bool = false,
+  grow_in_process_read~ : Bool = false,
 ) -> Result[InstalledArenaPinnedLocalRead, InstalledArenaPinnedLocalReadFailure] {
   let host = match
     prepare_installed_arena_host(
@@ -198,7 +217,7 @@ pub fn open_installed_arena_pinned_local_read(
     pair: None,
     ready: false,
   }
-  match original.acquire(profile, site_preparation) {
+  match original.acquire(profile, grow_in_process_read) {
     Ok(_) => Ok(original)
     Err(primary) =>
       match original.close() {
@@ -212,7 +231,7 @@ pub fn open_installed_arena_pinned_local_read(
 fn InstalledArenaPinnedLocalRead::acquire(
   self : Self,
   profile : InstalledArenaPinnedLocalReadProfile,
-  site_preparation : Bool,
+  grow_in_process_read : Bool,
 ) -> Result[Unit, InstalledArenaPinnedLocalReadIssue] {
   let host = self.host
   try {
@@ -230,6 +249,7 @@ fn InstalledArenaPinnedLocalRead::acquire(
       profile.read_bytes,
       profile.read_limits,
       is_journal=false,
+      grow_in_process_window=grow_in_process_read,
     )
     let journal_domain = self.acquire_domain(
       scope,
@@ -247,11 +267,7 @@ fn InstalledArenaPinnedLocalRead::acquire(
     let read = match
       pinned_local_read_require(
         host
-        .prepare_domain_original_read(
-          read_domain,
-          profile.read_budget,
-          site_preparation~,
-        )
+        .prepare_domain_original_read(read_domain, profile.read_budget)
         .map_err(issue => Read(issue)),
       ) {
       ReadyOriginalRead(read) => read
@@ -293,11 +309,12 @@ fn InstalledArenaPinnedLocalRead::acquire_domain(
   bytes : Int64,
   limits : @resources.LedgerLimits,
   is_journal~ : Bool,
+  grow_in_process_window~ : Bool = false,
 ) -> InstalledArenaDomain raise PinnedLocalReadStop {
   let (domain, failure) = match
     pinned_local_read_require(
       self.host
-      .prepare_domain_in_process(scope, bytes, limits)
+      .prepare_domain_in_process(scope, bytes, limits, grow_in_process_window~)
       .map_err(issue => Domain(issue)),
     ) {
     PreparedDomain(domain) => (domain, None)

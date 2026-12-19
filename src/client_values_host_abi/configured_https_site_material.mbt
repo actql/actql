@@ -19,10 +19,41 @@ pub struct ConfiguredHttpsSiteMaterial {
   ]
   root : String
   base_environment_wire : String
+  accept_cleanup : () -> Unit
   prepare_publication : (@checked.CheckEnvironment) -> Result[
     @source_publication.PreparedPublishedQueryEnvironment,
     String,
   ]
+}
+
+///|
+fn InstalledLocalRuntime::prepare_configured_https_site(
+  self : Self,
+  input : NodeConfiguredHttpsSiteMaterialInput,
+) -> Result[
+  (
+    @installed_host.NativeLocalInstalledSiteMaterial[
+      NodeConfiguredHttpsSiteMaterialInput,
+    ],
+    @resources.PreparationCapacity[NodeConfiguredHttpsSiteMaterialInput, Unit],
+  ),
+  String,
+] {
+  let failure = "InstalledSourceInitializationUnavailable"
+  guard self.site_material is None &&
+    self.site_limits is Some(limits) &&
+    @installed_host.prepare_native_local_installed_site_material(
+      self.read,
+      input,
+    )
+    is Some(owner) else {
+    return Err(failure)
+  }
+  self.site_material = Some(owner)
+  match owner.acquire(limits) {
+    Some(capacity) => Ok((owner, capacity))
+    None => Err(failure)
+  }
 }
 
 ///|
@@ -65,7 +96,8 @@ pub fn client_initialize_configured_https_site_material(
       )
       guard journal.managed_root_path_in_original_read() is Ok(Some(root)) &&
         runtime.installed_assets() is Ok((assets, _)) &&
-        original.read.begin_site_material(physical_input) is Ok(capacity) else {
+        original.prepare_configured_https_site(physical_input)
+        is Ok((owner, capacity)) else {
         return Err("InstalledSourceInitializationUnavailable")
       }
       let environment_cid = @checked.checking_environment_cid(
@@ -77,6 +109,7 @@ pub fn client_initialize_configured_https_site_material(
           capacity,
           root,
           base_environment_wire: assets.environment,
+          accept_cleanup: () => owner.accept_cleanup(),
           prepare_publication: loaded => {
             guard @checked.checking_environment_cid(loaded) == environment_cid else {
               return Err("ForeignInstalledEnvironmentOriginal")
@@ -90,7 +123,7 @@ pub fn client_initialize_configured_https_site_material(
       ).wait() catch {
         _ => false
       }
-      if retained {
+      if owner.finish_construction(retained) {
         Ok(true)
       } else {
         Err("InstalledSourceInitializationUnavailable")

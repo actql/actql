@@ -27,7 +27,6 @@ fn original_read_unacquired_carrier(
     claim: None,
     pair: None,
     consumer: None,
-    site_material_available: false,
     funded_retained_bytes: 0L,
     funded_execution_bytes: 0L,
     physical_retired: Ref(false),

@@ -38,7 +38,6 @@ struct InstalledArenaOriginalRead {
   // The same read Owner retains its one issued consumer through physical ACK.
   // This is not another cleanup controller or a reissued available read pair.
   mut consumer : InstalledArenaOriginalReadConsumer?
-  mut site_material_available : Bool
   mut funded_retained_bytes : Int64
   mut funded_execution_bytes : Int64
   // Only the exact original C-context retirement observation sets this cell.
@@ -70,7 +69,6 @@ pub fn InstalledArenaHost::prepare_domain_original_read(
   self : InstalledArenaHost,
   domain : InstalledArenaDomain,
   budget : InstalledArenaOriginalReadBudget,
-  site_preparation~ : Bool = false,
 ) -> Result[
   InstalledArenaOriginalReadAcquisition,
   InstalledArenaOriginalReadIssue,
@@ -104,7 +102,6 @@ pub fn InstalledArenaHost::prepare_domain_original_read(
     claim: None,
     pair: None,
     consumer: None,
-    site_material_available: site_preparation,
     funded_retained_bytes: 0L,
     funded_execution_bytes: 0L,
     physical_retired: Ref(false),
@@ -179,18 +176,10 @@ fn InstalledArenaOriginalRead::prepare_original(
     Ok(value) => value
   }
   self.bootstrap = Some(bootstrap)
-  // The original Read owns its workspace and read tokens. A configured Site
-  // can add one material token and initialization I/O within the same attempt
-  // ceiling. Census slots do not add bytes, transfer, attempts or holdings.
-  let reservations = if self.site_material_available {
-    3 + @resources.ledger_limits(ledger).attempts
-  } else {
-    2
-  }
-  let inventory = match
-    @resources.begin_original_ledger_inventory(
-      ledger, bootstrap, reservations, 0, 0,
-    ) {
+  let reserved_inventory = @resources.begin_original_ledger_inventory(
+    ledger, bootstrap, 2, 0, 0,
+  )
+  let inventory = match reserved_inventory {
     Err(issue) => return Err(Read(issue))
     Ok(value) => value
   }

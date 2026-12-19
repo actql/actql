@@ -401,7 +401,7 @@ fn[P, C] backed_usage_valid(
       let bytes = window.val
       usage.held_bytes <= bytes &&
       usage.reserved_retention_bytes <= bytes - usage.held_bytes &&
-      usage.peak_retention_bytes <= bytes &&
+      usage.peak_retention_bytes <= Int64::max(bytes, ticket.peak_retention) &&
       usage.reserved_execution_bytes <=
       bytes - usage.held_bytes - usage.reserved_retention_bytes
     }
