@@ -2,6 +2,7 @@
 // Host uses the exact checked Core owners; no reconstructed proof or mutable snapshot.
 pub using @graph {
   type RetainedTaskProjection,
+  prepare_source_acquisition_task_projection,
   retained_task_projection_producer,
   retained_task_projection_consumer,
   retained_task_projection_target,

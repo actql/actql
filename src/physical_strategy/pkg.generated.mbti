@@ -143,6 +143,8 @@ pub fn prepare_retained_effect_task_projection(CheckedEffectRunDAG) -> Result[Re
 
 pub fn prepare_retained_task_projection(CheckedDAG, Int32) -> Result[RetainedTaskProjection, RetainedTaskProjectionIssue]
 
+pub fn prepare_source_acquisition_task_projection(CheckedDAG, Int32) -> Result[CheckedDAG, GraphIssue]
+
 pub fn prepare_source_input_dag(CheckedDAG, @sourceview_resolution.SourceAcquisition) -> Result[CheckedDAG, GraphIssue]
 
 pub fn prepare_source_inputs_dag(CheckedDAG, Array[@sourceview_resolution.SourceAcquisition]) -> Result[CheckedDAG, GraphIssue]

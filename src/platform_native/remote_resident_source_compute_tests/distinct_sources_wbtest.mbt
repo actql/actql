@@ -8,6 +8,53 @@ let distinct_resident_source_program : String =
   #|{"id":"fixture.two-independent-duckdb-join","results":{"joined":{"from":{"result":"rows","stage":"join_sources"}},"left":{"from":{"result":"rows","stage":"left_branch"}}},"stages":[{"id":"acquire_left","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id","amount"],"from":"captured"}},"steps":[{"as":"filtered","filter":"id >= 0"},{"as":"captured","select":["id","amount"]}]},{"id":"acquire_right","inputs":{"remote":{"connector":"crm/right","resource":"r"}},"results":{"rows":{"fields":["id","amount"],"from":"captured"}},"steps":[{"as":"filtered","filter":"id >= 0"},{"as":"captured","select":["id","amount"]}]},{"id":"join_sources","inputs":{"left_rows":{"result":{"result":"rows","stage":"acquire_left"}},"right_rows":{"result":{"result":"rows","stage":"acquire_right"}}},"results":{"rows":{"fields":["id","left_amount","right_amount"],"from":"ordered"}},"steps":[{"from":"left_rows","join":{"kind":"inner","max_output_rows":100,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id","left_amount":"left.amount","right_amount":"right.amount"},"with":"right_rows"}},{"as":"ordered","sort":[{"id":"desc"},{"left_amount":"asc"},{"right_amount":"asc"}]}]},{"id":"left_branch","inputs":{"records":{"result":{"result":"rows","stage":"acquire_left"}}},"results":{"rows":{"fields":["id","amount"],"from":"selected"}},"steps":[{"as":"filtered","filter":"id >= 1","from":"records"},{"as":"selected","select":["id","amount"]}]}],"version":"actql/0.1"}
 
 ///|
+test "resident Source projection requires the original acquisition predecessor" {
+  let environment = @host.admit_client_check_environment(
+    distinct_resident_source_environment,
+    "sha256:90a9f9927c31010aa8438cfd925adf75998b40a744710a66ec0fb3c73ea3cfea",
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  let prepared = @host.prepare_effect_free_client_program(
+    distinct_resident_source_program,
+    Json,
+    environment,
+    None,
+    @host.client_standard_program_preparation_limits(),
+  ).unwrap()
+  let graph = @host.prepared_client_graph(prepared)
+  assert_eq(@host.prepared_client_acquisition_count(prepared), 2)
+  let first = @host.prepare_client_acquisition_task_input(prepared, 0).unwrap()
+  let second = @host.prepare_client_acquisition_task_input(prepared, 1).unwrap()
+  assert_eq(first.source_ref, "connector://crm/main/r#v")
+  assert_eq(second.source_ref, "connector://crm/right/r#v")
+  assert_eq(second.stage, 1)
+  assert_eq(
+    @remote.remote_input_binding_cid(second.binding),
+    @remote.remote_input_binding_cid(
+      @host.prepare_client_task_input_binding(prepared, 1).unwrap(),
+    ),
+  )
+  let projected = @strategy.prepare_source_acquisition_task_projection(graph, 0).unwrap()
+  assert_eq(@strategy.graph_task_count(projected), 1)
+  assert_eq(@strategy.graph_task_original_index(projected, 0), Some(0))
+  assert_eq(@strategy.graph_task_unit_index(projected, 0), Some(first.stage))
+  assert_true(
+    physical_equal(
+      @strategy.graph_task_owner(projected, 0).unwrap(),
+      @strategy.graph_task_owner(graph, 0).unwrap(),
+    ),
+  )
+  assert_true(
+    @strategy.prepare_source_acquisition_task_projection(graph, 1)
+    is Err(UnsupportedIncoming(1)),
+  )
+  assert_true(
+    @strategy.prepare_source_acquisition_task_projection(graph, 2) is Err(_),
+  )
+}
+
+///|
 async fn check_resident_distinct_sources(
   use_broad : Bool,
   pending~ : Bool = false,

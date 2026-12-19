@@ -81,27 +81,26 @@ fn admit_rebuilt_resident_materials(
   binding : @remote.RemoteInputBinding,
   now : String,
 ) -> Result[@host.ClientRunMaterials, @resident.ResidentDispatchRefusal] {
-  if rebuilt.compilation is @host.Tasks(_) {
+  if rebuilt.compilation is @host.Tasks(compilation) {
     // The producer dispatch must name its original checked task. A dependent
     // consumer needs the retained-input connection and remains refused here.
-    if resident_source_dispatch_role(rebuilt, request) is Err(_) {
+    guard bind_resident_source_dispatch(rebuilt, compilation, request)
+      is Ok(bound) else {
       return Err(@resident.UnsupportedTask)
     }
-    guard admission.source is Some((source_ref, source_contract_cid)) &&
-      @host.prepared_client_source_evidence_facts(rebuilt.prepared, 0, 0)
-      is Some(facts) else {
+    guard admission.source is Some(configured) else {
       return Err(@resident.ForeignSource)
     }
-    let selected = @planning.query_source_evidence_fact_values(facts)
-    if selected[0] != source_ref || selected[1] != source_contract_cid {
-      return Err(@resident.ForeignSource)
-    }
-    guard @host.prepare_client_task_input_binding(rebuilt.prepared, 0)
+    guard @host.prepare_client_acquisition_task_input(
+        rebuilt.prepared,
+        bound.task,
+      )
       is Ok(expected) else {
       return Err(@resident.UnsupportedTask)
     }
-    if @remote.remote_input_binding_body(binding) !=
-      @remote.remote_input_binding_body(expected) ||
+    if configured != (expected.source_ref, expected.source_contract_cid) ||
+      @remote.remote_input_binding_body(binding) !=
+      @remote.remote_input_binding_body(expected.binding) ||
       !@remote.remote_input_binding_matches_dispatch(binding, request) {
       return Err(@resident.ForeignSource)
     }

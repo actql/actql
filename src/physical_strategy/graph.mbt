@@ -1078,6 +1078,57 @@ pub fn graph_task_original_index(graph : CheckedDAG, task : Int32) -> Int32? {
 }
 
 ///|
+/// Keep the exact checked owner of one independent acquisition. The selected
+/// Site can finish its dispatch without claiming the other roots in the Run.
+/// Retain the original ordinal and the checked Results of this task.
+pub fn prepare_source_acquisition_task_projection(
+  graph : CheckedDAG,
+  task : Int32,
+) -> Result[CheckedDAG, GraphIssue] {
+  if graph_program_has_effects(graph) {
+    return Err(EffectGraphOwnerRequired)
+  }
+  if task < 0 ||
+    task >= graph.captured_prefix ||
+    graph.targets[task] is Some(_) ||
+    graph.data.any(edge => edge.consumer == task) ||
+    graph.control.any(edge => edge.consumer == task) ||
+    graph.supplied_slots.any(slot => slot.consumer == task) {
+    return Err(UnsupportedIncoming(task))
+  }
+  Ok({
+    ..graph,
+    source_free_root: false,
+    captured_prefix: 1,
+    original_tasks: [graph.original_tasks[task]],
+    owners: [graph.owners[task]],
+    stage_tasks: graph.stage_tasks.map(tasks => {
+      if tasks.contains(task) {
+        [0]
+      } else {
+        []
+      }
+    }),
+    targets: [graph.targets[task]],
+    input_counts: [graph.input_counts[task]],
+    selected_steps: [graph.selected_steps[task]],
+    prefix_ends: [graph.prefix_ends[task]],
+    data: [],
+    supplied_slots: [],
+    control: [],
+    operations: [graph.operations[task]],
+    numeric: [graph.numeric[task]],
+    results: graph.results.filter_map(result => {
+      if result.task == task {
+        Some({ ..result, task: 0, })
+      } else {
+        None
+      }
+    }),
+  })
+}
+
+///|
 /// Checked Unit indices follow authored Stages; physical tasks may split a
 /// Unit into several bounded operations and therefore have different indices.
 pub fn graph_task_unit_index(graph : CheckedDAG, task : Int32) -> Int32? {

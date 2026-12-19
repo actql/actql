@@ -9,6 +9,15 @@ pub(all) enum ClientTaskDispatchIssue {
 }
 
 ///|
+pub struct ClientAcquisitionTaskInput {
+  binding : @remote.RemoteInputBinding
+  stage : Int32
+  source_index : Int32
+  source_ref : String
+  source_contract_cid : String
+}
+
+///|
 /// Project one checked task's logical input before physical Site selection.
 /// A Source binding contains only the checked Source identity. Paths, tables
 /// and connection credentials remain trusted Site configuration.
@@ -20,39 +29,62 @@ pub fn prepare_client_task_input_binding(
   if task < 0 || task >= @strategy.graph_task_count(graph) {
     return Err(UnsupportedTask)
   }
-  let body = if task < prepared_client_acquisition_count(prepared) {
-    guard select_client_direct_acquisition_occurrences(prepared, 1000000)
-      is Ok(occurrences) &&
-      client_direct_acquisition_task_coordinates(occurrences, task)
-      is Some((stage, source_index)) &&
-      prepared_client_source_evidence_facts(prepared, stage, source_index)
-      is Some(facts) else {
-      return Err(UnsupportedTask)
-    }
-    let fields = @planning.query_source_evidence_fact_values(facts)
-    let writer = @encode.writer(8192, 3, 1) catch {
-      _ => return Err(InvalidInputBinding)
-    }
-    try {
-      @encode.begin_object(writer)
-      @encode.key(writer, "source_contract_cid")
-      @encode.string_value(writer, fields[1])
-      @encode.key(writer, "source_ref")
-      @encode.string_value(writer, fields[0])
-      @encode.end_object(writer)
-      @encode.finish(writer)
-    } catch {
-      _ => return Err(InvalidInputBinding)
-    }
-  } else {
-    if @strategy.graph_task_input_count(graph, task) != Some(0) {
-      return Err(UnsupportedTask)
-    }
-    "{}"
+  if task < prepared_client_acquisition_count(prepared) {
+    return prepare_client_acquisition_task_input(prepared, task).map(input => {
+      input.binding
+    })
   }
-  @remote.prepare_remote_input_binding(body, 8192).map_err(issue => {
+  if @strategy.graph_task_input_count(graph, task) != Some(0) {
+    return Err(UnsupportedTask)
+  }
+  @remote.prepare_remote_input_binding("{}", 8192).map_err(issue => {
     Protocol(issue)
   })
+}
+
+///|
+/// Keep the Source coordinates, identity, and dispatch bytes from the same
+/// checked acquisition. The Site uses these coordinates for its physical read.
+pub fn prepare_client_acquisition_task_input(
+  prepared : PreparedClientProgram,
+  task : Int32,
+) -> Result[ClientAcquisitionTaskInput, ClientTaskDispatchIssue] {
+  guard task >= 0 &&
+    task < prepared_client_acquisition_count(prepared) &&
+    select_client_direct_acquisition_occurrences(prepared, 1000000)
+    is Ok(occurrences) &&
+    client_direct_acquisition_task_coordinates(occurrences, task)
+    is Some((stage, source_index)) &&
+    prepared_client_source_evidence_facts(prepared, stage, source_index)
+    is Some(facts) else {
+    return Err(UnsupportedTask)
+  }
+  let fields = @planning.query_source_evidence_fact_values(facts)
+  let writer = @encode.writer(8192, 3, 1) catch {
+    _ => return Err(InvalidInputBinding)
+  }
+  let body = try {
+    @encode.begin_object(writer)
+    @encode.key(writer, "source_contract_cid")
+    @encode.string_value(writer, fields[1])
+    @encode.key(writer, "source_ref")
+    @encode.string_value(writer, fields[0])
+    @encode.end_object(writer)
+    @encode.finish(writer)
+  } catch {
+    _ => return Err(InvalidInputBinding)
+  }
+  match @remote.prepare_remote_input_binding(body, 8192) {
+    Ok(binding) =>
+      Ok({
+        binding,
+        stage,
+        source_index,
+        source_ref: fields[0],
+        source_contract_cid: fields[1],
+      })
+    Err(issue) => Err(Protocol(issue))
+  }
 }
 
 ///|

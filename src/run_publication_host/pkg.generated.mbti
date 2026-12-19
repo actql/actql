@@ -3395,6 +3395,8 @@ pub fn prepare_checked_effect_free_client_program(@program_check.CheckedProgram,
 
 pub fn prepare_claimed_client_model_read(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, Int64, Int64, (ClientModelReadPreparation) -> Unit) -> Result[(ClientModelReadPreparation, ClientModelReadConsumer), ClientModelReadPreparationIssue]
 
+pub fn prepare_client_acquisition_task_input(PreparedClientProgram, Int32) -> Result[ClientAcquisitionTaskInput, ClientTaskDispatchIssue]
+
 pub fn prepare_client_authoring_context(PreparedClientProgram, Int32, Int32, Int32) -> Result[ClientAuthoringContextPreparation, ClientAuthoringContextIssue]
 
 pub fn prepare_client_cancellation_identity(String, String, String, @run_publication.PublicationContract, Int32) -> Result[ClientCancellationIdentity, ClientCancellationIdentityIssue]
@@ -4492,6 +4494,14 @@ pub(all) enum ClientAcquisitionIssue {
   MissingStage
   MissingRequests
   UnsupportedAcquisition(@sourceview_resolution.QueryAcquisitionIssue)
+}
+
+pub struct ClientAcquisitionTaskInput {
+  binding : @remote_site_protocol.RemoteInputBinding
+  stage : Int32
+  source_index : Int32
+  source_ref : String
+  source_contract_cid : String
 }
 
 pub(all) enum ClientAllowedRunEvidenceIssue {

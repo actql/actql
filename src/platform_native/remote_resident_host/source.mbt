@@ -109,6 +109,7 @@ priv struct ResidentSourceDispatch {
   role : ResidentSourceDispatchRole
   definition_cid : String
   task_key : String
+  task : Int32
 }
 
 ///|
@@ -133,6 +134,7 @@ fn bind_resident_source_dispatch(
   let prepared = materials.prepared
   let graph = @host.prepared_client_graph(prepared)
   let count = @strategy.graph_task_count(graph)
+  let (definition, task_key) = @remote.dispatch_request_task_scope(request)
   guard resident_linear_graph(graph) &&
     @host.prepared_client_acquisition_count(prepared) == 1 &&
     @host.prepared_client_result_count(prepared) == 1 &&
@@ -145,21 +147,9 @@ fn bind_resident_source_dispatch(
     is Ok(run) else {
     return Err(UnsupportedSource)
   }
-  let fragment = match
-    @host.issue_prepared_client_task_fragment(
-      prepared,
-      0,
-      @host.client_standard_values_sequence_limits(),
-      1000000,
-      100000,
-      100,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Fragment(issue))
-  }
-  let task_key = @host.client_task_fragment_node_id(fragment)
-  if @remote.dispatch_request_task_scope(request) !=
-    (run.run_definition_cid, task_key) {
+  guard definition == run.run_definition_cid &&
+    resident_prepared_task_index(prepared, task_key) is Some(task) &&
+    task < @host.prepared_client_acquisition_count(prepared) else {
     return Err(ForeignInput)
   }
   Ok({
@@ -170,6 +160,7 @@ fn bind_resident_source_dispatch(
     },
     definition_cid: run.run_definition_cid,
     task_key,
+    task,
   })
 }
 
@@ -189,7 +180,7 @@ fn install_resident_source_executor(
 ] {
   bind_resident_source_dispatch(materials, compilation, request).bind(bound => {
     let result_definition_cid = match
-      resident_single_task_result_definition(materials.prepared, 0) {
+      resident_single_task_result_definition(materials.prepared, bound.task) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -246,6 +237,11 @@ fn install_bound_resident_acquisition_task_executor(
   observe : ((ResidentSourceComputeEvent) -> Bool)?,
 ) -> Result[@output.NativeRemoteStandardTaskExecutor, ResidentSourceIssue] {
   let graph = @host.prepared_client_graph(prepared)
+  let projection = match
+    @strategy.prepare_source_acquisition_task_projection(graph, bound.task) {
+    Ok(value) => value
+    Err(_) => return Err(UnsupportedSource)
+  }
   // A dependent consumer must not rely on a process-local capture surviving
   // holder recreation. This is trusted Site configuration, not Run materials.
   if bound.role is InternalSourceProducer && source.retained_output_root is None {
@@ -260,20 +256,21 @@ fn install_bound_resident_acquisition_task_executor(
       ).map_err(_ => "source-output-storage")
     }
   })
-  let expected = match @host.prepare_client_task_input_binding(prepared, 0) {
+  let input = match
+    @host.prepare_client_acquisition_task_input(prepared, bound.task) {
     Ok(value) => value
     Err(issue) => return Err(Task(issue))
   }
   if @remote.remote_input_binding_body(binding) !=
-    @remote.remote_input_binding_body(expected) ||
+    @remote.remote_input_binding_body(input.binding) ||
     !@remote.remote_input_binding_matches_dispatch(binding, request) {
     return Err(ForeignInput)
   }
   let requirement = match
     @local.prepare_local_query_requirement(
       prepared,
-      0,
-      0,
+      input.stage,
+      input.source_index,
       execution.installed_contracts,
       execution.values_body,
       Some(source.fragment_contract_body),
@@ -340,7 +337,7 @@ fn install_bound_resident_acquisition_task_executor(
         }
         let captured = match
           @strategy.open_multi_captured_dag(
-            graph,
+            projection,
             [],
             ledger,
             pending_acquisitions=true,
@@ -408,7 +405,11 @@ fn install_bound_resident_acquisition_task_executor(
           )
           is Ok(identity) &&
           @host.issue_captured_source_input_logical(
-            graph, captured_source, identity, requirement,
+            graph,
+            captured_source,
+            identity,
+            requirement,
+            task=bound.task,
           )
           is Ok(logical) &&
           @duckdb_host.issue_native_host_source_evidence(
@@ -428,7 +429,12 @@ fn install_bound_resident_acquisition_task_executor(
         }
         let observation = Some(dispatch => {
           @remote.prepare_remote_source_observation(
-            dispatch, 0, evidence, logical, started, completed,
+            dispatch,
+            bound.task,
+            evidence,
+            logical,
+            started,
+            completed,
           )
         })
         // A public Source Result still needs its checked Result projection.
@@ -464,7 +470,7 @@ fn install_bound_resident_acquisition_task_executor(
     @output.install_native_remote_standard_bound_task_executor(
       bound.definition_cid,
       bound.task_key,
-      0,
+      bound.task,
       factory,
       execution.limits.output,
     ) {

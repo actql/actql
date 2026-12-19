@@ -832,7 +832,11 @@ fn execute_native_remote_standard_task(
       }
     }
     Acquired(run, result, task) => {
-      if task != expected_task {
+      if @strategy.graph_task_original_index(
+          @strategy.captured_dag_graph(run),
+          task,
+        ) !=
+        Some(expected_task) {
         return remote_standard_failure(bound, "foreign-standard-task")
       }
       match
@@ -846,7 +850,11 @@ fn execute_native_remote_standard_task(
       }
     }
     AcquiredTask(run, task, source) => {
-      if task != expected_task {
+      if @strategy.graph_task_original_index(
+          @strategy.captured_dag_graph(run),
+          task,
+        ) !=
+        Some(expected_task) {
         return remote_standard_failure(bound, "foreign-standard-task")
       }
       match
