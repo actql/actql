@@ -1976,10 +1976,7 @@ test('cross-client changes schedule the hosted Linux consumer and both SDK wheel
     '.github/actions/install-linux-clang/action.yml', 'scripts/ci-install-linux-clang.sh', 'scripts/ci-linux-clang-19.lock',
     'scripts/fixtures/native-local-evidence-binding.mts', 'packages/sdk/fixtures/values.json',
     'packages/python-sdk/src/actql_sdk/client.py', 'packages/native-cli/bin/actql.mjs',
-    'src/cmd/native_client/main.mbt', 'adapters/host-node/installed-effect.mts',
-    'src/client_values_host_abi/installed_local_host.mbt',
-    'src/platform_native/remote_resident_host/retained_compute.mbt',
-    'src/remote_site_protocol/dispatch.mbt'];
+    'src/cmd/native_client/main.mbt', 'adapters/host-node/installed-effect.mts'];
   for (const path of affected) for (const options of [{draft: true}, {draft: false}, {event: 'push'}]) {
     const selection = selectTargets([path], options);
     const needs = {...pythonWheelWorkflowNeeds(selection),
@@ -1997,6 +1994,14 @@ test('cross-client changes schedule the hosted Linux consumer and both SDK wheel
   const unrelated = selectTargets(['scripts/python_interface_inventory.py'], {draft: true});
   assert.equal(gateJobRequired(unrelated, 'python-native-linux'), false);
   assert.deepEqual(pythonWheelMatrix(unrelated).include.map(row => row.platform), ['linux-x64']);
+  for (const path of ['src/client_values_host_abi/installed_local_host.mbt',
+    'src/platform_native/remote_resident_host/retained_compute.mbt', 'src/remote_site_protocol/dispatch.mbt']) {
+    const selection = selectTargets([path], {event: 'push'});
+    const needs = {...pythonWheelWorkflowNeeds(selection),
+      'native-cli-linux-local': {result: 'success'}, 'python-wheels': {result: 'success'}};
+    assert.equal(gateJobRequired(selection, 'python-native-linux'), true, path);
+    assert.equal(scheduled('python-native-linux', needs), true, path);
+  }
   assert.equal(gateJobRequired(selectTargets(['scripts/unrelated.mts'], {event: 'push'}), 'python-native-linux'), false);
 });
 
