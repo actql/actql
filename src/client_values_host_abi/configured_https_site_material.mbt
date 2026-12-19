@@ -84,6 +84,14 @@ pub fn client_initialize_configured_https_site_material(
       guard context is Some(adopted) && adopted.https_site is Some(input) else {
         return Ok(false)
       }
+      guard runtime.installed_assets() is Ok((assets, _)) &&
+        journal.configured_https_site_base_in_original_read(
+          assets.environment,
+          adopted,
+        )
+        is Ok(base_environment) else {
+        return Err("InstalledSourceInitializationUnavailable")
+      }
       let runtime_cid = match
         original.observe_configured_https_runtime(
           runtime_window, observe_runtime,
@@ -95,7 +103,6 @@ pub fn client_initialize_configured_https_site_material(
         input,
       )
       guard journal.managed_root_path_in_original_read() is Ok(Some(root)) &&
-        runtime.installed_assets() is Ok((assets, _)) &&
         original.prepare_configured_https_site(physical_input)
         is Ok((owner, capacity)) else {
         return Err("InstalledSourceInitializationUnavailable")
@@ -108,7 +115,7 @@ pub fn client_initialize_configured_https_site_material(
           input: physical_input,
           capacity,
           root,
-          base_environment_wire: assets.environment,
+          base_environment_wire: base_environment,
           accept_cleanup: () => owner.accept_cleanup(),
           prepare_publication: loaded => {
             guard @checked.checking_environment_cid(loaded) == environment_cid else {

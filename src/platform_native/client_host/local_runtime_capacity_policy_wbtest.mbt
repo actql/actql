@@ -229,6 +229,50 @@ fn configured_source_environment_fixture(
 }
 
 ///|
+test "Site construction keeps the adopted lookup component with the packaged evidence" {
+  let packaged =
+    #|{"command_contracts":[],"evidence_bundle_cid":"fixture","host_policy_profile":{"capacity":{}}}
+  let lookup = configured_source_environment_fixture(
+    (
+      #|{"max_network_attempts_per_request":3,"max_request_bytes_per_attempt":4096,"max_total_decoded_response_bytes":49152,"max_total_duration_ms":30000,"max_total_request_bytes":73728,"max_total_response_bytes":49152,"version":"actql-lookup-execution-policy/0.1"}
+    ),
+  )
+  let expected_body = @canonical.object_with_replaced_fields(
+    @canonical.object_without_field(
+      configured_source_environment_fixture(packaged),
+      "evidence_bundle_cid",
+    ).unwrap(),
+    [
+      (
+        "host_policy_profile",
+        @canonical.object_set_field(
+          configured_source_environment_fixture("{\"capacity\":{}}"),
+          "lookup_execution",
+          lookup,
+        ).unwrap(),
+      ),
+    ],
+  ).unwrap()
+  let (wire, bytes) = native_local_site_base_with_lookup(packaged, lookup).unwrap()
+  assert_eq(bytes, wire.length().to_int64() * 2L)
+  let actual = configured_source_environment_fixture(wire)
+  assert_eq(
+    local_runtime_source_member_text(actual, "evidence_bundle_cid"),
+    Some(@canonical.cid_value(expected_body, 65536, 8192, 64)),
+  )
+  assert_true(
+    native_local_site_base_with_lookup(wire, lookup) == Some((wire, 0L)),
+  )
+  let foreign = @canonical.object_with_replaced_fields(lookup, [
+    (
+      "max_total_decoded_response_bytes",
+      @canonical.from_json(Json::number(49151), 8, 1, 32),
+    ),
+  ]).unwrap()
+  assert_true(native_local_site_base_with_lookup(wire, foreign) is None)
+}
+
+///|
 test "Runtime admits only the acquired installation's additive Source evidence" {
   let view =
     #|{"connector_id":"crm/main","contract_cid":"view-original","view_id":"orders"}
@@ -238,7 +282,7 @@ test "Runtime admits only the acquired installation's additive Source evidence" 
     view +
     "],\"contracts\":[{\"cid\":\"original-registry-entry\"}]}"
   let base =
-    #|{"schema_snapshots":[{}],"connector_capabilities":[],"source_views":[],"connector_catalogs":[],"contract_registry":[],"mapping_contracts":[]}
+    #|{"schema_snapshots":[{}],"connector_capabilities":[],"source_views":[],"connector_catalogs":[],"contract_registry":[],"command_contracts":[],"mapping_contracts":[]}
   let authored = "{\"schema_snapshots\":[{}," +
     snapshot +
     "],\"connector_capabilities\":[" +
@@ -247,7 +291,7 @@ test "Runtime admits only the acquired installation's additive Source evidence" 
     view +
     "],\"connector_catalogs\":[" +
     catalog +
-    "],\"contract_registry\":[{\"cid\":\"original-registry-entry\"}],\"mapping_contracts\":[]}"
+    "],\"contract_registry\":[{\"cid\":\"original-registry-entry\"}],\"command_contracts\":[],\"mapping_contracts\":[]}"
   let installed = configured_source_environment_fixture(base)
   let accepts = (text : String, reference : String, contract : String) => {
     local_runtime_source_installations_environment_compatible(
@@ -272,6 +316,42 @@ test "Runtime admits only the acquired installation's additive Source evidence" 
       site_connector=Some("crm/main"),
     ),
   )
+  let command =
+    #|{"command_id":"command:crm/main.upload","connector_id":"crm/main","contract_cid":"upload-original"}
+  let manifest_cid = @canonical.cid_value(
+    local_runtime_site_manifest_added_connector(
+      configured_source_environment_fixture(configured),
+      installed,
+      "crm/main",
+    ).unwrap(),
+    65536,
+    8192,
+    64,
+  )
+  let mapping = "{\"connector_manifest_cid\":\"" +
+    manifest_cid +
+    "\",\"target_ref\":\"connector://crm/main/objects\",\"store_command\":{\"catalog_cid\":\"site-catalog\",\"command_ref\":\"command:crm/main.upload\",\"command_contract_cid\":\"upload-original\"}}"
+  let declared = configured
+    .replace(
+      old="\"commands\":[]",
+      new="\"catalog_cid\":\"site-catalog\",\"commands\":[" + command + "]",
+    )
+    .replace(
+      old="\"command_contracts\":[]",
+      new="\"command_contracts\":[" + command + "]",
+    )
+    .replace(
+      old="\"mapping_contracts\":[]",
+      new="\"mapping_contracts\":[" + mapping + "]",
+    )
+  assert_true(
+    local_runtime_source_installations_environment_compatible(
+      configured_source_environment_fixture(declared),
+      installed,
+      [],
+      site_connector=Some("crm/main"),
+    ),
+  )
   for
     text in [
       authored,
@@ -283,6 +363,18 @@ test "Runtime admits only the acquired installation's additive Source evidence" 
       configured.replace(
         old="\"mapping_contracts\":[]",
         new="\"mapping_contracts\":[{}]",
+      ),
+      declared.replace(
+        old="connector://crm/main/objects",
+        new="connector://foreign/objects",
+      ),
+      declared.replace(
+        old="\"command_contract_cid\":\"upload-original\"",
+        new="\"command_contract_cid\":\"other\"",
+      ),
+      declared.replace(
+        old="\"command_contracts\":[" + command + "]",
+        new="\"command_contracts\":[]",
       ),
     ] {
     assert_false(

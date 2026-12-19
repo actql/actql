@@ -1954,6 +1954,7 @@ pub fn NativeLocalJournalCapture::combined_cancellation_publication(Self, Native
 pub fn NativeLocalJournalCapture::configuration_in_original_read(Self) -> Result[@execution_authorization.AdmittedAccountConfiguration, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::configured_https_check_subject_in_original_read(Self, String, Bytes?) -> Result[(String, String, String, (String, String) -> Bool), NativeLocalRunReadAdmissionIssue]
 pub fn NativeLocalJournalCapture::configured_https_discovery_scope_in_original_read(Self, String) -> Result[String, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::configured_https_site_base_in_original_read(Self, String, NativeLocalAdoptedRequestEnvironment) -> Result[String, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::declared_file_model_approval_in_original_read(Self, LocalHostSettings, NativeLocalModelAuthorizationOriginal, @program_check.CheckEnvironment, NativeLocalDeclaredFileSourceOriginal) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
 pub fn NativeLocalJournalCapture::declared_file_source_current(Self, NativeLocalDeclaredFileSourceOriginal) -> Bool
 pub fn NativeLocalJournalCapture::descriptor_cleanup_acknowledged(Self) -> Bool
