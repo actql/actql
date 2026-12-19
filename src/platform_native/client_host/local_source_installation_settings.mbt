@@ -303,9 +303,9 @@ fn local_source_installation_kind(
   let count = @decode.object_length(source).unwrap_or_else(() => {
     operator_settings_stop(invalid)
   })
-  // The resident Source's closed object has sixteen fields. Inspect the
-  // discriminator on the original index without constructing a second map.
-  if count > 16 {
+  // Inspect the discriminator on the original index with the same bound as
+  // the resident Source's closed field list.
+  if count > resident_source_installation_fields.length() {
     operator_settings_stop(invalid)
   }
   let fields = @shape.scale_collection_construction_extent(
@@ -762,15 +762,20 @@ fn local_resident_source_query_aliases(
 }
 
 ///|
+let resident_source_installation_fields : Array[String] = [
+  "source_ref", "source_contract_cid", "duckdb_library", "database_file", "memory_bytes",
+  "schema", "table", "contracts", "ledger", "dispatch", "estimates", "search", "imports",
+  "transfer_bytes", "execution_bytes", "additional_sources", "query_aliases",
+]
+
+///|
 fn local_resident_source_installation(
   source : @decode.Cursor,
   funding : ((Int64, Int64) -> Bool)?,
 ) -> NativeLocalResidentSourceSettings raise NativeLocalOperatorSettingsIssue {
-  let source = @decode.closed_object(source, [
-    "source_ref", "source_contract_cid", "duckdb_library", "database_file", "memory_bytes",
-    "schema", "table", "contracts", "ledger", "dispatch", "estimates", "search",
-    "imports", "transfer_bytes", "execution_bytes", "additional_sources", "query_aliases",
-  ]).unwrap_or_else(() => {
+  let source = @decode.closed_object(
+    source, resident_source_installation_fields,
+  ).unwrap_or_else(() => {
     operator_settings_stop("InvalidLocalSourceInstallation")
   })
   let duckdb_library = source_text(source, "duckdb_library")

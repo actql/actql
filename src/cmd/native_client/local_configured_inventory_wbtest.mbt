@@ -95,6 +95,14 @@ test "Native configured Source keeps each distinct retained database binding" {
     "table": Json::string("other_records"),
   }
   source["additional_sources"] = Json::array([Json::object(secondary)])
+  let alias_schema = "sha256:" + "c".repeat(64)
+  source["query_aliases"] = Json::array([
+    Json::object({
+      "name": Json::string("fixture.other"),
+      "source_ref": Json::string(secondary_ref),
+      "schema_contract_cid": Json::string(alias_schema),
+    }),
+  ])
   let selected = original.stringify()
   guard local_prepare_source_installation("source.json", selected)
     is Resident(adopted) else {
@@ -126,6 +134,12 @@ test "Native configured Source keeps each distinct retained database binding" {
   assert_eq(additional.database_file, "other-records.duckdb")
   assert_eq(additional.memory_bytes, 8192L)
   assert_eq(additional.table, "other_records")
+  assert_eq(settings.query_aliases.length(), 1)
+  let query_alias = settings.query_aliases[0]
+  assert_eq(query_alias.name, "fixture.other")
+  assert_eq(query_alias.source_ref, secondary_ref)
+  assert_eq(query_alias.view_cid, secondary_cid)
+  assert_eq(query_alias.schema_cid, alias_schema)
 
   secondary["database_file"] = Json::string("../foreign.duckdb")
   let refused = try {
