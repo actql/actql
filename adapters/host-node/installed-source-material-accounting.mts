@@ -1048,7 +1048,21 @@ export function createInstalledSourceMaterialAccounting(
     const original = installations.get(services);
     if (original === undefined) fail('ForeignInstalledHostServices');
     const material = original.material;
-    if (material === undefined || material.phase === 'retired') return true;
+    if (material === undefined) {
+      // The fixed Read may already have lent the empty token before
+      // construction rejected the runtime bindings. That token still belongs
+      // to this owner even though no constructor or child was entered.
+      const uncontinued = original.sourceReadMaterial;
+      if (uncontinued === undefined) return true;
+      const abort = original.moon.clientProgramAbortUncontinuedSourceMaterial;
+      if (typeof abort !== 'function' ||
+          checked(Reflect.apply(abort, original.moon, [uncontinued.capacity, uncontinued.input])) !== true) {
+        return false;
+      }
+      original.sourceReadMaterial = undefined;
+      return true;
+    }
+    if (material.phase === 'retired') return true;
     if (material.phase === 'opening' || material.busy) return false;
     if (material.ioPending !== 0 || material.constructors !== 0) return false;
     if (material.contexts.some(scope => scope.source !== undefined && scope.closed !== true)) return false;

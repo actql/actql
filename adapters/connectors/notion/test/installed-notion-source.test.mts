@@ -101,20 +101,25 @@ test('configured HTTPS initializes and returns its adopted Notion Site from the 
     Parameters<typeof openHostInitializationPreparation>[1] & {
       clientProgramTakeHostInitializationSourceCapacity(owner:unknown):unknown;
     }=await import(f.commonUrl);
-  const state={};
-  let siteHeld=true;
-  const parent=openHostInitializationPreparation(state,runtime,input,()=>{},()=>siteHeld);
-  const capacity=runtimeField(checked(runtime.clientProgramTakeHostInitializationSourceCapacity(parent)),1);
-  const site=configuredHttpsSite(runtime,{runtimeUrl:new URL(f.commonUrl),resolveSecret:f.options.resolveSecret});
-  try{
-    assert.equal(await site.load({input,capacity,root:f.root,environment_cid:JSON.parse(environment.wire).evidence_bundle_cid,
-      base_environment_wire:f.options.baseEnvironmentWire}),true);
-    assert.equal(f.state.requests.length,0);
-    assert.equal(f.state.resolutions,0);
-  }finally{
-    await site.close();
-    siteHeld=false;
-    closeHostInitializationPreparation(state);
+  for(const failBeforeConstruction of [false,true]){
+    const state={};
+    let siteHeld=true;
+    const parent=openHostInitializationPreparation(state,runtime,input,()=>{},()=>siteHeld);
+    const capacity=runtimeField(checked(runtime.clientProgramTakeHostInitializationSourceCapacity(parent)),1);
+    const selected=failBeforeConstruction ? {...runtime,clientProgramContinueInstalledSourceMaterial:undefined} : runtime;
+    const site=configuredHttpsSite(selected,{runtimeUrl:new URL(f.commonUrl),resolveSecret:f.options.resolveSecret});
+    try{
+      const initialized=site.load({input,capacity,root:f.root,environment_cid:JSON.parse(environment.wire).evidence_bundle_cid,
+        base_environment_wire:f.options.baseEnvironmentWire});
+      if(failBeforeConstruction) await assert.rejects(initialized,{code:'InstalledSourceInitializationRuntimeUnavailable'});
+      else assert.equal(await initialized,true);
+      assert.equal(f.state.requests.length,0);
+      assert.equal(f.state.resolutions,0);
+    }finally{
+      await site.close();
+      siteHeld=false;
+      closeHostInitializationPreparation(state);
+    }
   }
 });
 
