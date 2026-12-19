@@ -1115,13 +1115,126 @@ async test "the pending DAG refuses a capture outside its selected Read on the s
 }
 
 ///|
-async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
+async test "the pending driver publishes a selected task's returned Relation once" {
+  check_pending_query_sources(refuse_right=false, placed=Some(false))
+}
+
+///|
+async test "a refused placed Compute retains cleanup and never starts Local" {
+  check_pending_query_sources(refuse_right=false, placed=Some(true))
+}
+
+///|
+// The fixture's physical capability produces a real managed output on the
+// supplied graph. Only the task selected by the common driver can reach it.
+fn placed_join_fixture(
+  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  index : Int32,
+  refuse : Bool,
+  starts : Ref[Int32],
+  returns : Ref[Int32],
+) -> InstalledPlacedValuesTask {
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(setup),
+  )
+  let operations : Ref[LocalValuesTaskExecution?] = Ref(None)
+  let retained = Ref(true)
+  let turn = async fn() noraise {
+    @async.pause()
+    starts.val += 1
+    if refuse {
+      return Err(Fenced)
+    }
+    let installed = @builtin.configured_local_module(
+      @builtin.configured_host_modules(setup),
+    ).unwrap()
+    let obligations = configured_local_next_managed_obligations(setup).unwrap()
+    let inputs = [
+      @local_driver.local_managed_captured_relation_input(),
+      @local_driver.local_managed_captured_relation_input(),
+    ]
+    let prepared = @local_driver.prepare_local_managed_dispatch_with_outputs(
+        installed, inputs, obligations, 0L,
+      )
+      .unwrap()
+      .unwrap()
+    @strategy.select_captured_managed_registration(
+      run,
+      index,
+      @local_driver.local_dispatch_registration(installed),
+    ).unwrap()
+    let original = @local_driver.start_local_managed_dispatch_node(prepared).unwrap()
+    let task : LocalValuesTaskExecution = {
+      operations: original,
+      settled: false,
+      completed: None,
+    }
+    operations.val = Some(task)
+    (original.execute)().unwrap()
+    (original.prepare_finalization)(index, original.storage_bytes, () => {
+      retained.val
+    }).unwrap()
+    for _ in 0..<10000 {
+      if (original.advance_finalization)(256).unwrap().complete {
+        break
+      }
+    }
+    (original.settle)().unwrap()
+    task.settled = true
+    let completed = (original.complete)(index, original.storage_bytes, () => {
+      retained.val
+    }).unwrap()
+    task.completed = Some(completed)
+    Ok({
+      completed,
+      material: (original.material)().unwrap(),
+      read_row: row => {
+        (original.output_row)(row).map_err(issue => Driver(issue))
+      },
+    })
+  }
+  {
+    execute: turn,
+    close: () => {
+      retained.val = false
+      if operations.val is Some(original) {
+        (original.operations.close)()
+      }
+    },
+    reclaim: () => {
+      returns.val += 1
+      if refuse && returns.val == 1 {
+        return false
+      }
+      operations.val.map(finish_local_values_task_cleanup).unwrap_or(true)
+    },
+  }
+}
+
+///|
+async fn check_pending_query_sources(
+  refuse_right~ : Bool,
+  placed~ : Bool? = None,
+) -> Unit {
   let value = installed_query_tasks_fixture(pending=true)
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(value.setup),
   )
   let calls : Array[(Int32, Int32, Int32, Int32)] = []
   let selected : Array[Int32] = []
+  let starts = Ref(0)
+  let returns = Ref(0)
+  let select_placed = placed.map(refuse => {
+    index => {
+      if index != 2 || value.captures.length() != 2 {
+        Err(UnsupportedGraph)
+      } else {
+        Ok(
+          Some(placed_join_fixture(value.setup, index, refuse, starts, returns)),
+        )
+      }
+    }
+  })
   let scope = prepare_installed_pending_source_scope(
     value.owner,
     value.plan.prepared,
@@ -1146,6 +1259,7 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
       Ok(try! (value.acquire)(occurrence, Some((slot, original, ledger))))
     },
     _ => MissingOutput,
+    select_placed~,
   ).unwrap()
   assert_true(value.captures.is_empty())
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = task => {
@@ -1209,11 +1323,46 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
     assert_true(local_values_execution_failure_issue(failure) is Fenced)
     assert_eq(selected, [0, 1])
     assert_true(retry_local_values_execution_failure_cleanup(failure))
+  } else if placed == Some(true) {
+    guard driven is Err((failure, None)) else {
+      fail("a selected failure must not start the default compute")
+    }
+    assert_true(local_values_execution_failure_issue(failure) is Fenced)
+    assert_true(local_values_execution_failure_cleanup_pending(failure))
+    assert_false(@strategy.captured_task_completed(run, 2))
+    assert_eq(starts.val, 1)
+    assert_true(retry_local_values_execution_failure_cleanup(failure))
+    assert_eq(returns.val, 2)
   } else {
     let (execution, _) = driven.unwrap()
     assert_eq(selected, [0, 1, 2])
     assert_eq(execution.rows().unwrap(), ["{\"id\":2}"])
+    if placed == Some(false) {
+      let capacity = value.plan.capacity_plan
+      let limits = client_node_publication_limits_original(65536, capacity).unwrap()
+      let result = execution
+        .prepare_result_export(
+          0,
+          capacity.imports.row,
+          capacity.metadata.bridge_entries,
+          capacity.metadata.name_bytes,
+          limits,
+        )
+        .unwrap()
+      let stream = result.output_export()
+      let content = StringBuilder()
+      while stream.next().unwrap() is Some(chunk) {
+        content.write_string(chunk)
+      }
+      content.write_string(stream.finish().unwrap())
+      assert_eq(content.to_string(), "[{\"id\":2}]")
+      result.close()
+    }
     assert_true(execution.close())
+    if placed == Some(false) {
+      assert_eq(starts.val, 1)
+      assert_eq(returns.val, 1)
+    }
   }
   close_installed_query_tasks_fixture(value)
 }
