@@ -96,6 +96,11 @@ type OpenKeyedOptions = {
   lookupPublication?: KeyedPublication;
   lookupOriginal?: unknown;
   sourceAccess?: SourceAccess;
+  originalSite?: Readonly<{
+    source: string;
+    current(): boolean;
+    sourceFacts(acquisition: unknown): unknown;
+  }>;
 };
 type KeyedOwner = Readonly<{
   preparedProgram?: unknown;
@@ -173,7 +178,7 @@ export function createInstalledRowSourceKeyedRead({originalReader, captureConten
   };
   async function openKeyed({preparedProgram, preparedEffect, managedRun, keyedAcquisition,
     request, ledger, signal, preparedKeyed, chargeVerification, capturedResourcePath,
-    keyedContent, lookupPublication, lookupOriginal,
+    keyedContent, lookupPublication, lookupOriginal, originalSite,
     sourceAccess: access = sourceAccess}: OpenKeyedOptions) {
     if (originalReader !== undefined) fail('InstalledProviderSourceUnavailable');
     const state: AcquisitionState = {started: false, closeFailed: false, recovery: undefined};
@@ -215,10 +220,12 @@ export function createInstalledRowSourceKeyedRead({originalReader, captureConten
               preparedEffect)) !== true) {
         fail('InstalledSourceProgramMismatch');
       }
-      const facts = checked(
-        moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(keyedAcquisition));
+      const facts = checked(originalSite === undefined
+        ? moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(keyedAcquisition)
+        : originalSite.sourceFacts(keyedAcquisition));
       if (!Array.isArray(facts) || facts.length !== 6 ||
-          !facts.every(text) || !sourceRefs.has(facts[0])) {
+          !facts.every(text) || !sourceRefs.has(facts[0]) ||
+          originalSite !== undefined && originalSite.source !== facts[0]) {
         fail('InstalledSourceEvidenceFactsUnavailable');
       }
       if (prepareKeyedSourceRead !== undefined) {
@@ -269,7 +276,12 @@ export function createInstalledRowSourceKeyedRead({originalReader, captureConten
       const prepared = Object.freeze({...preparedKeyed, readSubjectCid: valueCid(readSubject), physicalBinding,
         readTuple: Object.freeze({connection: site.connection, resource,
           operation: 'read' as const})});
-      const verifyRead = () => currentRead(prepared as CurrentPreparation, access, signal);
+      const verifyRead = async () => {
+        if (originalSite?.current() === false) fail('InstalledSourceAuthorityChanged');
+        const decision = await currentRead(prepared as CurrentPreparation, access, signal);
+        if (originalSite?.current() === false) fail('InstalledSourceAuthorityChanged');
+        return decision;
+      };
       const decision = await verifyRead();
       signal?.throwIfAborted();
       const granted = decision.basis === 'resumed_approval'
@@ -418,7 +430,7 @@ export function createInstalledRowSourceKeyedRead({originalReader, captureConten
         lookupPublication.adopt(lookupOriginal, request, lookupActivation, capture, lookupRaw);
         await verifyRead(); signal?.throwIfAborted();
       }
-      return Object.freeze({capture: Object.freeze({read: () => checked(
+      return Object.freeze({originalCapture: capture, capture: Object.freeze({read: () => checked(
         moon.clientProgramKeyedRowCaptureRead(capture)), identity: () => checked(
         moon.clientProgramKeyedRowCaptureIdentity(capture)) as string}),
         verifyRead,

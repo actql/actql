@@ -12,6 +12,10 @@ priv type NodeConfiguredHttpsSiteProfile
 priv type NodeConfiguredHttpsSiteOutcome
 
 ///|
+#external
+priv type NodeConfiguredHttpsSiteKeyedOutcome
+
+///|
 extern "js" fn NodeConfiguredHttpsSite::supplied(self : Self) -> Bool =
   #| value => value !== undefined
 
@@ -74,6 +78,55 @@ fn configured_https_source_facts(
   }
   Ok(@planning.query_source_evidence_fact_values_fixed(value))
 }
+
+///|
+fn configured_https_keyed_source_facts(
+  acquisition : @host.ClientKeyedAcquisition,
+) -> Result[FixedArray[String], String] {
+  match @host.client_keyed_acquisition_source_evidence_facts(acquisition) {
+    Some(facts) => Ok(@planning.query_source_evidence_fact_values_fixed(facts))
+    None => Err("CheckedSourceEvidenceFactsUnavailable")
+  }
+}
+
+///|
+extern "js" fn NodeConfiguredHttpsSite::read_keyed_original(
+  self : Self,
+  source : String,
+  prepared : @host.PreparedClientProgram,
+  acquisition : @host.ClientKeyedAcquisition,
+  request : @host.ClientKeyedRequest,
+  managed : @client.ClientInstalledManagedRun,
+  ledger : @resources.Ledger,
+  current : () -> Bool,
+  source_facts : (@host.ClientKeyedAcquisition) -> Result[
+    FixedArray[String],
+    String,
+  ],
+  locate : () -> @js_async.Promise[Result[String, String]],
+  charge : (Int32) -> Result[Unit, String],
+  capture_content : (Bytes, String, String) -> Result[String, String],
+  issuer : @values.ReferenceIssuer,
+) -> @js_async.Promise[NodeConfiguredHttpsSiteKeyedOutcome] =
+  #| (site, source, prepared, acquisition, request, managed, ledger, current, sourceFacts, locate, charge, capture, issuer) =>
+  #|   site.readKeyed(source, prepared, acquisition, request, managed, ledger, current, sourceFacts, locate, charge, capture, issuer)
+
+///|
+extern "js" fn NodeConfiguredHttpsSiteKeyedOutcome::read_fields(
+  self : Self,
+  captured : (
+    @rows.RowKeyedSourceCapture,
+    () -> @js_async.Promise[Bool],
+    () -> @js_async.Promise[Bool],
+  ) -> @installed_host.NativeLocalSiteKeyedOutcome,
+  refused : (() -> Bool, Bool) -> @installed_host.NativeLocalSiteKeyedOutcome,
+  recovering : (() -> @js_async.Promise[Bool]) -> @installed_host.NativeLocalSiteKeyedOutcome,
+) -> @installed_host.NativeLocalSiteKeyedOutcome =
+  #| (outcome, captured, refused, recovering) => {
+  #|   if (outcome.capture !== undefined) return captured(outcome.capture, outcome.current, outcome.close);
+  #|   if (outcome.recover !== undefined) return recovering(outcome.recover);
+  #|   return refused(outcome.close, outcome.stopped);
+  #| }
 
 ///|
 extern "js" fn NodeConfiguredHttpsSite::read_original(
@@ -226,6 +279,51 @@ fn NodeConfiguredHttpsSite::physical_ports(
         (close, stopped) => { capture: None, close, stopped, },
         recover => {
           capture: None,
+          close: retry_site_physical_close(recover),
+          stopped: false,
+        },
+      )
+    },
+    read_keyed: async fn(input) noraise {
+      let original = self
+        .read_keyed_original(
+          input.source,
+          input.prepared,
+          input.acquisition,
+          input.request,
+          input.managed,
+          input.ledger,
+          input.current,
+          configured_https_keyed_source_facts,
+          () => @js_async.Promise::from_async(async fn() { (input.locate)() }),
+          input.charge_verification,
+          input.capture_content,
+          input.issuer,
+        )
+        .wait() catch {
+          _ =>
+            return {
+              capture: None,
+              current: None,
+              close: () => false,
+              stopped: false,
+            }
+        }
+      original.read_fields(
+        (capture, current, close) => {
+          capture: Some(capture),
+          current: Some(async fn() noraise {
+            current().wait() catch {
+              _ => false
+            }
+          }),
+          close: retry_site_physical_close(close),
+          stopped: false,
+        },
+        (close, stopped) => { capture: None, current: None, close, stopped, },
+        recover => {
+          capture: None,
+          current: None,
           close: retry_site_physical_close(recover),
           stopped: false,
         },

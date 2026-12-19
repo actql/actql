@@ -37,6 +37,31 @@ pub(all) struct NativeLocalSiteReadOutcome {
 }
 
 ///|
+/// Borrow one selected request. The original Work supplies the locator and
+/// content custody, while the Site owns the credential use and physical read.
+pub(all) struct NativeLocalSiteKeyedRequest {
+  source : String
+  prepared : @host.PreparedClientProgram
+  acquisition : @host.ClientKeyedAcquisition
+  request : @host.ClientKeyedRequest
+  managed : @local.ClientInstalledManagedRun
+  ledger : @resources.Ledger
+  current : () -> Bool
+  locate : async () -> Result[String, String] noraise
+  charge_verification : (Int32) -> Result[Unit, String]
+  capture_content : (Bytes, String, String) -> Result[String, String]
+  issuer : @values.ReferenceIssuer
+}
+
+///|
+pub(all) struct NativeLocalSiteKeyedOutcome {
+  capture : @rows.RowKeyedSourceCapture?
+  current : (async () -> Bool noraise)?
+  close : () -> Bool
+  stopped : Bool
+}
+
+///|
 fn managed_relation_file_sources_match(
   managed : @local.ClientInstalledManagedRun,
   prepared : @host.PreparedClientProgram,

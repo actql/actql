@@ -2767,6 +2767,27 @@ pub(all) enum NativeLocalSigningOriginalIssue {
   SigningJournal(NativeClientRunJournalIssue)
 }
 
+pub(all) struct NativeLocalSiteKeyedOutcome {
+  capture : @client_row_source_host.RowKeyedSourceCapture?
+  current : (async () -> Bool noraise)?
+  close : () -> Bool
+  stopped : Bool
+}
+
+pub(all) struct NativeLocalSiteKeyedRequest {
+  source : String
+  prepared : @run_publication_host.PreparedClientProgram
+  acquisition : @run_publication_host.ClientKeyedAcquisition
+  request : @run_publication_host.ClientKeyedRequest
+  managed : @client_local_host.ClientInstalledManagedRun
+  ledger : @physical_resources.Ledger
+  current : () -> Bool
+  locate : async () -> Result[String, String] noraise
+  charge_verification : (Int32) -> Result[Unit, String]
+  capture_content : (Bytes, String, String) -> Result[String, String]
+  issuer : @value_admission.ReferenceIssuer
+}
+
 pub(all) struct NativeLocalSiteProfile {
   connection : String
   declaration : @client_row_source_host.RowDeclaration
@@ -2786,6 +2807,7 @@ pub(all) struct NativeLocalSiteReadOutcome {
 pub(all) struct NativeLocalSiteSources {
   describe : (String) -> NativeLocalSiteProfile?
   read : async (String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledPendingSourceSlot, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, () -> Bool) -> NativeLocalSiteReadOutcome noraise
+  read_keyed : async (NativeLocalSiteKeyedRequest) -> NativeLocalSiteKeyedOutcome noraise
 }
 
 pub(all) enum NativeLocalSourceInstallation {

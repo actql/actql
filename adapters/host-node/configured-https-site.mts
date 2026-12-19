@@ -20,7 +20,7 @@ export type ConfiguredHttpsSiteMaterial = Readonly<{
   prepare_publication(environment: unknown): unknown;
 }>;
 type SiteAdapter = Pick<Awaited<ReturnType<typeof createInstalledRowSource>>,
-  'managedEffectPlanSelection' | 'openPhysicalCapture'>;
+  'managedEffectPlanSelection' | 'openPhysicalCapture' | 'openKeyed'>;
 type Source = Awaited<ReturnType<typeof loadInstalledSource>> & Partial<SiteAdapter>;
 export type ConfiguredHttpsRuntimeIo = Readonly<{
   begin(bytes: bigint): unknown;
@@ -34,6 +34,20 @@ export type ConfiguredHttpsRuntimeReadFailure = Readonly<{cleanupHandle?: Readon
 
 type Occurrence = Readonly<{stage: number; input: number; task: number; computeTask: number}>;
 type Recovery = {close(): unknown; cleanup(): unknown; cleanupPending(): boolean};
+type OpenKeyed = Parameters<SiteAdapter['openKeyed']>[0];
+
+const stoppedRead = () => ({capture: undefined, close: () => true, stopped: true});
+
+function failedRead(cause: unknown) {
+  const {outcome, recovery} = acquisitionOutcome(cause);
+  if (outcome === 'not_started' || outcome === 'stopped') return stoppedRead();
+  if (recovery === undefined) return {capture: undefined, close: () => false, stopped: false};
+  const held = recovery as Recovery;
+  return {recover: async () => {
+    await held.close();
+    return await held.cleanup() !== false && held.cleanupPending() === false;
+  }};
+}
 
 export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?: ConfiguredHttpsSitePorts) {
   let services: ReturnType<typeof createInstalledHostServices> | undefined;
@@ -90,25 +104,37 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
           occurrence: Occurrence, managedRun: unknown, ledger: unknown, current: () => boolean,
           sourceFacts: (original: unknown) => unknown) {
           if (!source?.admitsSource(ref) || source.openPhysicalCapture === undefined) {
-            return {capture: undefined, close: () => true, stopped: true};
+            return stoppedRead();
           }
           try {
             const {capture, close} = await source.openPhysicalCapture({preparedProgram, requestIdentity,
               occurrence, managedRun, ledger, current, sourceFacts, signal: sourceSignal});
             return {capture, close: () => {try {close(); return true;} catch {return false;}}, stopped: false};
           } catch (cause) {
-            const {outcome, recovery} = acquisitionOutcome(cause);
-            if (outcome === 'not_started' || outcome === 'stopped') {
-              return {capture: undefined, close: () => true, stopped: true};
-            }
-            if (recovery === undefined) {
-              return {capture: undefined, close: () => false, stopped: false};
-            }
-            const held = recovery as Recovery;
-            return {recover: async () => {
-              await held.close();
-              return await held.cleanup() !== false && held.cleanupPending() === false;
-            }};
+            return failedRead(cause);
+          }
+        },
+        async readKeyed(ref: string, preparedProgram: unknown, keyedAcquisition: unknown,
+          request: unknown, managedRun: unknown, ledger: unknown, current: () => boolean,
+          sourceFacts: (acquisition: unknown) => unknown,
+          locator: () => Promise<unknown>, chargeVerification: (bytes: number) => unknown,
+          captureContent: (bytes: Uint8Array, mediaType: string, cid: string) => unknown,
+          referenceIssuer: NonNullable<OpenKeyed['keyedContent']>['referenceIssuer']) {
+          if (!source?.admitsSource(ref) || source.openKeyed === undefined) return stoppedRead();
+          try {
+            const {originalCapture, verifyRead, close} = await source.openKeyed({
+              preparedProgram, keyedAcquisition, request, managedRun, ledger, signal: sourceSignal,
+              originalSite: {source: ref, current, sourceFacts},
+              capturedResourcePath: async () => checked(await locator()) as string,
+              chargeVerification: bytes => checked(chargeVerification(bytes)),
+              keyedContent: {referenceIssuer,
+                capture: async ({bytes, mediaType, contentCid}) => JSON.parse(checked(
+                  await captureContent(bytes, mediaType, contentCid)) as string)},
+            });
+            return {capture: originalCapture, current: async () => {await verifyRead(); return true;},
+              close: async () => {await close(); return true;}};
+          } catch (cause) {
+            return failedRead(cause);
           }
         },
       };

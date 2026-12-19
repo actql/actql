@@ -19,6 +19,7 @@ pub(all) struct NativeLocalSiteProfile {
 pub(all) struct NativeLocalSiteSources {
   describe : (String) -> NativeLocalSiteProfile?
   read : NativeLocalSiteRead
+  read_keyed : async (NativeLocalSiteKeyedRequest) -> NativeLocalSiteKeyedOutcome noraise
 }
 
 ///|

@@ -203,12 +203,14 @@ async function fixture({failCurrent = false, failReader = false, transport, effe
       return {};
     },
   };
-  return {calls, publication, get rawBody() {return observedBody;}, get decodedBody() {return decodedBody;},
+  return {calls, publication, capture, facts, keyedAcquisition,
+    get rawBody() {return observedBody;}, get decodedBody() {return decodedBody;},
     backingStopped: () => cleanupConfirmed(), releaseRaw() { observedBody = undefined; rawReleased = true; },
     currentFailure, readerFailure, planFailure, get finished() {return finished;},
     acknowledgePhysical() {physicalAcknowledged = true;},
     capacity: options => adapter.keyedLedgerCapacity(keyedAcquisition, options),
-    open: () => adapter.openKeyed({preparedProgram, keyedAcquisition, request, ledger, preparedKeyed: selected.prepared}),
+    open: originalSite => adapter.openKeyed({preparedProgram, keyedAcquisition, request, ledger,
+      preparedKeyed: selected.prepared, originalSite}),
     openLookup: (limits = {}) => adapter.openKeyedLookup({preparedEffect, managedRun, publication, keyedAcquisition, left: {}, ledger,
       preparedKeyed: selected.prepared, ...limits})};
 }
@@ -239,6 +241,30 @@ test('installed keyed original drives its same RowRun and consumes native bytes 
   await acquired.close(); await acquired.close();
   assert.equal(f.calls.filter(name => name === 'prepare-original').length, 1);
   assert.equal(f.calls.filter(name => name === 'close-original').length, 1);
+});
+
+test('fixed Site borrows the original keyed request and stops reuse after the Run loses authority', async () => {
+  const f = await fixture();
+  let current = true;
+  const originalSite = {
+    source: f.facts[0],
+    current: () => current,
+    sourceFacts(acquisition) {
+      assert.strictEqual(acquisition, f.keyedAcquisition);
+      return ok(f.facts);
+    },
+  };
+  const acquired = await f.open(originalSite);
+  assert.strictEqual(acquired.originalCapture, f.capture);
+  assert.equal(f.calls.filter(name => name === 'grant').length, 1);
+  current = false;
+  await assert.rejects(acquired.verifyRead(), {code: 'InstalledSourceAuthorityChanged'});
+  await acquired.close();
+  assert.equal(f.calls.filter(name => name === 'close-original').length, 1);
+
+  await assert.rejects(f.open({...originalSite, current: () => true, source: 'local:other'}),
+    error => error.outcome === 'not_started' && error.cause?.code === 'InstalledSourceEvidenceFactsUnavailable');
+  assert.equal(f.calls.filter(name => name === 'grant').length, 1);
 });
 
 test('installed keyed preparation refuses absent or invalid acquisition coordinates', async () => {
