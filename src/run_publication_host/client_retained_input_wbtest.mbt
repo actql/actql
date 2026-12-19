@@ -213,12 +213,21 @@ test "retained transfer selects the checked producer for each JOIN receiving por
   ).unwrap()
   // Both edges exist, but the current wire cannot dispatch both in one
   // retained request. Placement must refuse before a Transfer opens.
+  let site = retained_compute_placement_offer(
+    retained_input_cid("a"),
+    "site-a",
+    1,
+    1L,
+  )
+  let observations = Ref(0)
   assert_true(
-    plan_client_captured_site_placement(original, consumer, [], (_, _, _) => {
+    plan_client_captured_site_placement(original, consumer, [site], (_, _, _) => {
+      observations.val += 1
       true
     })
     is Err(RetainedInput(ForeignConsumer)),
   )
+  assert_eq(observations.val, 0)
   let projection = @strategy_view.prepare_retained_task_projection(
     prepared_client_graph(prepared),
     consumer,

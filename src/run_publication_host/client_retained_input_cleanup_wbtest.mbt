@@ -170,6 +170,53 @@ fn retained_cleanup_fixture(
 }
 
 ///|
+fn retained_compute_placement_offer(
+  bundle : String,
+  site_key : String,
+  site_generation : Int32,
+  duration : Int64,
+) -> ClientRemoteTaskPlacementOffer {
+  let site = @site.create_site(
+    site_key, site_generation, bundle, 4, 4, 1048576L, 1048576L,
+  ).unwrap()
+  let selection : ClientValuesSiteSelection = {
+    site_key,
+    site_generation,
+    runtime_bundle_cid: bundle,
+    connector_registration: "local",
+    connector_revision: "local/1",
+    strategy_revision: "strategy/1",
+    obligations_cid: retained_input_cid("2"),
+    budget_cid: retained_input_cid("3"),
+    evidence_issuer_capability_cid: retained_input_cid("4"),
+    grant_cid: retained_input_cid("5"),
+  }
+  let result : ClientRemoteTaskPlacementOffer = {
+    key: site_key,
+    site: selection,
+    capability: @remote.register_remote_execution_capability(
+      site,
+      bundle,
+      "local",
+      "local/1",
+      "strategy/1",
+      retained_input_cid("5"),
+    ).unwrap(),
+    issuer: @remote.register_remote_evidence_issuer(
+      site,
+      bundle,
+      "local",
+      "local/1",
+      "strategy/1",
+      @remote.remote_managed_output_evidence_kind(),
+      retained_input_cid("4"),
+    ).unwrap(),
+    estimate: @strategy.SiteCandidateAccepted(duration),
+  }
+  result
+}
+
+///|
 test "captured dependent dispatch uses the live Transfer at its placed Site" {
   let authority = retained_input_cid("b")
   let bundle = retained_input_cid("a")
@@ -260,48 +307,11 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   ).unwrap()
   assert_eq(transfer_reads.val, 2)
   assert_eq(authorizations.val, 1)
-  let offer = (site_key, site_generation, duration) => {
-    let site = @site.create_site(
-      site_key, site_generation, bundle, 4, 4, 1048576L, 1048576L,
-    ).unwrap()
-    let selection : ClientValuesSiteSelection = {
-      site_key,
-      site_generation,
-      runtime_bundle_cid: bundle,
-      connector_registration: "local",
-      connector_revision: "local/1",
-      strategy_revision: "strategy/1",
-      obligations_cid: retained_input_cid("2"),
-      budget_cid: retained_input_cid("3"),
-      evidence_issuer_capability_cid: retained_input_cid("4"),
-      grant_cid: retained_input_cid("5"),
-    }
-    let result : ClientRemoteTaskPlacementOffer = {
-      key: site_key,
-      site: selection,
-      capability: @remote.register_remote_execution_capability(
-        site,
-        bundle,
-        "local",
-        "local/1",
-        "strategy/1",
-        retained_input_cid("5"),
-      ).unwrap(),
-      issuer: @remote.register_remote_evidence_issuer(
-        site,
-        bundle,
-        "local",
-        "local/1",
-        "strategy/1",
-        @remote.remote_managed_output_evidence_kind(),
-        retained_input_cid("4"),
-      ).unwrap(),
-      estimate: @strategy.SiteCandidateAccepted(duration),
-    }
-    result
-  }
   let coordinator = @remote.create_coordinator_dispatch_journal(authority).unwrap()
-  let offers = [offer("site-a", 1, 1L), offer("site-b", 2, 4L)]
+  let offers = [
+    retained_compute_placement_offer(bundle, "site-a", 1, 1L),
+    retained_compute_placement_offer(bundle, "site-b", 2, 4L),
+  ]
   let observed_offers : Array[String] = []
   let observe_adopted_site = fn(
     key : String,

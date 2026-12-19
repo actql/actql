@@ -62,6 +62,9 @@ pub fn plan_client_captured_site_placement(
   offers : ArrayView[ClientRemoteTaskPlacementOffer],
   site_current : (String, Int32, String) -> Bool,
 ) -> Result[ClientCapturedSitePlacement, ClientCapturedSiteDispatchIssue] {
+  if offers.is_empty() {
+    return Err(NoEligibleRemoteSite)
+  }
   let compiled = original.compiled
   guard compiled.compilation is Tasks(compilation) &&
     client_task_compilation_infer(compilation) is None else {
