@@ -6,7 +6,7 @@ import {
   "actql/actql/execution_query" @query,
   "actql/actql/physical_resources" @resources,
   "actql/actql/physical_strategy_host" @strategy,
-  "actql/actql/physical_strategy_example" @application,
+  "actql/actql/physical_strategy_application" @application,
   "actql/actql/platform_native/remote_standard_host" @remote_standard,
   "actql/actql/platform_native/remote_transfer_client" @transfer_client,
   "actql/actql/platform_native/remote_transfer_journal" @transfer_journal,

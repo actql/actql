@@ -3,7 +3,7 @@
 /// the native or Wasm linker to create a JavaScript foreign-library ABI.
 #cfg(not(target="js"))
 pub fn application_compute_transfer_capacity(app : Application) -> Int64 {
-  core_application_compute_transfer_capacity(app)
+  @application.application_native_retained_task_transfer_capacity(app)
 }
 
 ///|
@@ -21,7 +21,7 @@ pub fn prepare_application(
   database_schema : String,
   table : String,
 ) -> Application raise {
-  core_prepare_application(
+  @application.prepare_application(
     program_json, environment_json, environment_cid, parameter_json, registry_json,
     values_json, fragment_json, query_json, evidence_json, database_schema, table,
   )
@@ -43,7 +43,7 @@ pub fn prepare_application_with_data(
   table : String,
   data : DataProfile,
 ) -> Application raise {
-  core_prepare_application_with_data(
+  @application.prepare_application_with_data(
     program_json, environment_json, environment_cid, parameter_json, registry_json,
     values_json, fragment_json, query_json, evidence_json, database_schema, table,
     data,
@@ -121,7 +121,7 @@ pub fn application_task_manifest_default__js(
 pub fn application_acquisition(
   app : Application,
 ) -> @acquisition_host.NativeHostConfiguration {
-  core_application_acquisition(app)
+  @application.application_acquisition(app)
 }
 
 ///|
@@ -178,13 +178,13 @@ pub fn application_acquisition_selection_document(
 ///|
 #cfg(not(target="js"))
 pub fn application_graph(app : Application) -> @strategy.CheckedDAG {
-  core_application_graph(app)
+  @application.application_graph(app)
 }
 
 ///|
 #cfg(not(target="js"))
 pub fn application_compute_count(app : Application) -> Int32 {
-  core_application_compute_count(app)
+  @application.application_compute_count(app)
 }
 
 ///|

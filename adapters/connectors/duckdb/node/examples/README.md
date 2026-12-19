@@ -268,7 +268,7 @@ result admission into a new execution process.
 Limits are deliberately small: 100 rows per configured boundary, ten columns,
 100000 transport bytes per attempt, 500000 cumulative transfer bytes, 200000000
 retention-envelope bytes and 268435456 execution-envelope bytes. See the explicit
-application limits in `src/physical_strategy_example/host_limits.mbt` and the
+application limits in `src/physical_strategy_application/host_limits.mbt` and the
 cumulative ledger in `src/physical_strategy_example/application.mbt`. Native
 validation and query receipts both count; 100 source rows plus native result
 rows may exceed the combined receipt limit. Limits are not optimizer estimates.

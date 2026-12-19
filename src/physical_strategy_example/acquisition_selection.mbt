@@ -61,17 +61,23 @@ fn core_application_select_acquisition(
   evidence_json : String,
   priority : Array[Int32],
 ) -> ApplicationAcquisitionSelection raise {
-  guard app.data is Some(_) else {
+  guard @application.application_data_profile(app) is Some(_) else {
     fail("acquisition comparison requires an explicit data profile")
   }
   let requirement = @acquisition_host.configured_capture_requirement(
-    @acquisition_host.native_capture_configuration(app.acquisition),
+    @acquisition_host.native_capture_configuration(
+      @application.application_acquisition(app),
+    ),
   )
-  let limits = @acquisition_host.configured_native_host_limits(app.acquisition)
+  let limits = @acquisition_host.configured_native_host_limits(
+    @application.application_acquisition(app),
+  )
   // Reuse the original checked physical preparation. The logical Source
   // identity is not a SQL schema/table binding, and must not be reinterpreted.
-  let preparation = app.acquisition_preparation
-  let registration = @connector.capability_registration_at(app.registry, 1).unwrap()
+  let (preparation, registry) = @application.application_acquisition_planning(
+    app,
+  )
+  let registration = @connector.capability_registration_at(registry, 1).unwrap()
   let quantities : @connector.QueryQuantities = {
     transfer_bytes: None,
     retained_bytes: None,
@@ -96,7 +102,7 @@ fn core_application_select_acquisition(
     @planning.prepared_acquisition_candidate(broad),
   ]
   let outcome = @planning.choose_acquisition_candidate(
-    app.registry,
+    registry,
     requirement,
     candidates,
     if priority.is_empty() {
@@ -107,8 +113,8 @@ fn core_application_select_acquisition(
     100,
   ).unwrap()
   let contracts = @planning.admit_query_evidence_contracts(
-    contract(query_json),
-    contract(evidence_json),
+    @application.read_application_contract(query_json),
+    @application.read_application_contract(evidence_json),
     { max_bytes: 100000, max_nodes: 10000, max_depth: 100, },
   ).unwrap()
   let mut native_configuration = None
