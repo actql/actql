@@ -19,10 +19,11 @@ const unionOnly = process.argv.includes('--union-only');
 const subtractionOnly = process.argv.includes('--subtraction-only');
 const remainingOperationsOnly = process.argv.includes('--remaining-operations-only');
 const remainingFailuresOnly = process.argv.includes('--remaining-failures-only');
+const selectedProfiles = [selectorDeriveOnly, deltaApplicationOnly, deltaRelationOnly, deltaDiffOnly,
+  unionOnly, subtractionOnly, remainingOperationsOnly, remainingFailuresOnly].filter(Boolean).length;
 if (process.argv.slice(2).some(argument=>!['--selector-derive-only',
   '--delta-application-only','--delta-relation-only','--delta-diff-only','--union-only','--subtraction-only',
-  '--remaining-operations-only','--remaining-failures-only'].includes(argument)) ||
-  Number(selectorDeriveOnly) + Number(deltaApplicationOnly) + Number(deltaRelationOnly) + Number(deltaDiffOnly) + Number(unionOnly) + Number(subtractionOnly) + Number(remainingOperationsOnly) + Number(remainingFailuresOnly) > 1) {
+  '--remaining-operations-only','--remaining-failures-only'].includes(argument)) || selectedProfiles > 1) {
   throw new Error('Unknown packed Graph selection');
 }
 const source = checkoutState(repository);
@@ -77,6 +78,10 @@ await copyFile(join(repository,'scripts/fixtures/graph-profile-classification.js
   join(root,'graph-profile-classification.json'));
 await mkdir(join(root,'tls'));
 await certificates(join(root,'tls'));
+if (selectedProfiles === 0) {
+  const {adoptNativeGraphResultFixture} = await import('./fixtures/native-graph-source-host.mjs');
+  await adoptNativeGraphResultFixture(root, join(root, 'endpoint-match'), 'main');
+}
 if (remainingFailuresOnly) {
   const {openNativeGraphSourceHost} = await import('./fixtures/native-graph-source-host.mjs');
   const {graphGraftSourceSuccesses} = await import('./fixtures/graph-graft-source-input.mjs');

@@ -7,6 +7,7 @@ import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+import {fileURLToPath} from 'node:url';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test from 'node:test';
 import {graphPublicHostCases} from './fixtures/graph-host-cases.mjs';
@@ -61,9 +62,6 @@ const computeHook = registerHooks({
       }\n${boundary}`)};
   },
 });
-const {connectEmbeddedLocal, openInstalledRemoteHttpHost}: Pick<EmbeddedModule, 'connectEmbeddedLocal'|'openInstalledRemoteHttpHost'> = await import(packed
-  ? new URL('./adapters/host-node/embedded-local.mjs', import.meta.resolve('@actql/local-node')) as unknown as string
-  : '../adapters/host-node/embedded-local.mjs');
 
 // Refusal is durable intent evidence, never an accepted Run or a missing legacy ID.
 async function assertRejectedSubmission(client: Client, source: string, submissionRef: ReturnType<Client['newSubmission']>, code: string) {
@@ -100,8 +98,7 @@ await mkdir(scratch, {recursive:true});
 
 test('installed Node preserves both one-hop endpoint occurrences and path controls', {skip: !packed}, async () => {
   const {checkGraphEndpointMatch} = await import('./fixtures/packed-graph-endpoint-match.mjs');
-  const state = await mkdtemp(new URL('./endpoint-match-', scratch) as unknown as string);
-  await checkGraphEndpointMatch(state);
+  await checkGraphEndpointMatch(fileURLToPath(new URL('./endpoint-match/', import.meta.url)));
 });
 const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
 
@@ -616,6 +613,9 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       setDefaultCACertificates([...previousCAs,material!.ca.toString('utf8')]);
       t.after(() => setDefaultCACertificates(previousCAs));
     }
+    const {connectEmbeddedLocal, openInstalledRemoteHttpHost}: Pick<EmbeddedModule, 'connectEmbeddedLocal'|'openInstalledRemoteHttpHost'> = await import(packed
+      ? new URL('./adapters/host-node/embedded-local.mjs', import.meta.resolve('@actql/local-node')) as unknown as string
+      : '../adapters/host-node/embedded-local.mjs');
     async function openClient() {
       let client: Client | undefined;
       let host: Awaited<ReturnType<EmbeddedModule['openInstalledRemoteHttpHost']>> | undefined;
