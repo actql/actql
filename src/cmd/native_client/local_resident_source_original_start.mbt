@@ -4,6 +4,7 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
   parent : @local_values.ClientRequestPreparation[LocalCommandBusinessInput],
   input : LocalCommandBusinessInput,
   request : @run_host.ClientRequestIdentity,
+  root : String,
 ) -> Result[
   @local_values.ClientInstalledManagedRun,
   @initial_resources.LedgerIssue,
@@ -15,9 +16,6 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
     is Computation(prepared) else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  let root = local_host_result(
-    self.capture.managed_root_path_in_original_read(),
-  ).unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
   match
     business.file.prepare_resident_request(
       parent,

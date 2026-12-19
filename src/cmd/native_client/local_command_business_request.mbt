@@ -360,6 +360,12 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
       .unwrap_or_else(() => stop("PackagedLocalRuntimeChanged"))
     None => stop("PackagedLocalRuntimeChanged")
   }
+  let resident_root = if self.file_source is None &&
+    self.resident_source is Some(_) {
+    local_host_result(self.capture.managed_root_path_in_original_read())
+  } else {
+    None
+  }
   self.original.with_business_request(self.capture, () => {
     let run = match self.file_source {
       Some(sources) => {
@@ -395,11 +401,15 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
           },
         )
       }
-      None if self.resident_source is Some(_) =>
-        match self.adopt_resident_request_run(parent, input, request) {
+      None if self.resident_source is Some(_) => {
+        guard resident_root is Some(root) else {
+          stop("LocalBusinessOriginalUnavailable")
+        }
+        match self.adopt_resident_request_run(parent, input, request, root) {
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
+      }
       None if @run_host.client_compiled_run_serialization(compiled) is Some(_) => {
         guard business.request_body is Some(holder) else {
           stop("LocalBusinessOriginalUnavailable")
