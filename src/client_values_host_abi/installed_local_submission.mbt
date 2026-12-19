@@ -335,6 +335,7 @@ fn installed_local_request_input(
 ///|
 fn InstalledLocalSubmission::prepare(
   self : Self,
+  journal : @installed_host.NativeLocalJournalCapture,
   input : InstalledLocalSubmissionInput,
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
@@ -382,6 +383,7 @@ fn InstalledLocalSubmission::prepare(
     }
     let (selected, problem) = match
       self.file.select_original_submission_inputs(
+        journal,
         program,
         source,
         Some(normalization),
@@ -1580,6 +1582,7 @@ async fn submit_installed_local(
         .map_err(issue => Journal(issue)),
       )
       let prepared = submission.prepare(
+        journal,
         input,
         environment,
         publication,

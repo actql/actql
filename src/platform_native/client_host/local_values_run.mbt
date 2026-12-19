@@ -655,6 +655,7 @@ pub fn select_native_local_source_inputs(
 ///|
 pub fn NativeLocalFileRun::select_original_submission_inputs(
   self : Self,
+  capture : NativeLocalJournalCapture,
   prepared : @host.PreparedClientProgram,
   source : NativeLocalSourceInstallation?,
   normalization : @host.ClientLocalNormalization?,
@@ -689,7 +690,8 @@ pub fn NativeLocalFileRun::select_original_submission_inputs(
       None => Err(Unsupported)
     }
   }
-  guard native_client_local_values_profile_supported(prepared) else {
+  let graph_storage = capture.graph_snapshot_store_selected()
+  guard native_client_local_values_profile_supported(prepared, graph_storage~) else {
     return Err(Unsupported)
   }
   match
@@ -700,6 +702,7 @@ pub fn NativeLocalFileRun::select_original_submission_inputs(
       limits,
       use_supplied_runtime_budget=true,
       source_free_max_work~,
+      graph_storage~,
     ) {
     Ok(Some(requirements)) => Ok((Some(Values(requirements)), None))
     Ok(None) => Err(Unavailable)
