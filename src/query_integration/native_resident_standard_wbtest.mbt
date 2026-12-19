@@ -205,6 +205,30 @@ test "native resident Host shares one database and imports each producer once" {
   let (captured, owner, issuer) = prepare_native_resident_run(
     library, retained_root,
   )
+  // Task 1 is next even though task 2 also depends only on the same Source.
+  // A dispatch for task 2 must not run and retain an output from task 1.
+  let (wrong_dispatch, rejected_owner, rejected_issuer) = prepare_native_resident_run(
+    library, retained_root,
+  )
+  assert_eq(@strategy.next_captured_task(wrong_dispatch), Some(1))
+  assert_true(
+    @native_host.execute_next_native_standard_strategy_task(
+      rejected_owner,
+      original_task=2,
+    )
+    is Err(ForeignOriginalTask),
+  )
+  assert_false(@strategy.captured_task_completed(wrong_dispatch, 1))
+  let rejected = @native_host.native_standard_strategy_run_resident_observation(
+    rejected_owner,
+  )
+  assert_eq(rejected.environments, 0)
+  assert_eq(rejected.imports, 0)
+  assert_true(
+    @native_host.close_native_standard_strategy_run(rejected_owner).unwrap(),
+  )
+  assert_native_resident_ledger_released(wrong_dispatch)
+  @mock.close_mock_query_issuer(rejected_issuer)
   // Graph: source(0) -> task 1, source(0) -> task 2, task 1 -> task 3.
   // [imports, borrowed inputs, committed resident tables after the task]
   // Task 1 imports the source once and leaves it for its second consumer.
@@ -216,6 +240,7 @@ test "native resident Host shares one database and imports each producer once" {
   for index, (imports, borrowed, tables) in expected {
     let completion = @native_host.execute_next_native_standard_strategy_task(
         owner,
+        original_task=index + 1,
       )
       .unwrap()
       .unwrap()

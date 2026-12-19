@@ -806,18 +806,16 @@ fn execute_native_remote_standard_task(
   let output_export = match bound.owner.run {
     Compute(run) => {
       let completion = match
-        @native_host.execute_next_native_standard_strategy_task(run) {
+        @native_host.execute_next_native_standard_strategy_task(
+          run,
+          original_task=expected_task,
+        ) {
         Ok(Some(value)) => value
         Ok(None) =>
           return remote_standard_failure(bound, "missing-standard-task")
+        Err(ForeignOriginalTask) =>
+          return remote_standard_failure(bound, "foreign-standard-task")
         Err(_) => return remote_standard_failure(bound, "standard-task-failed")
-      }
-      if @native_host.native_standard_strategy_original_task(
-          run,
-          completion.task,
-        ) !=
-        Some(expected_task) {
-        return remote_standard_failure(bound, "foreign-standard-task")
       }
       if !bound.finish_input() {
         return remote_standard_failure(bound, "standard-input-cleanup")

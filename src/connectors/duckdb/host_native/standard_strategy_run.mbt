@@ -82,6 +82,7 @@ pub(all) struct NativeStandardResidentObservation {
 pub(all) enum NativeStandardStrategyRunIssue {
   Closed
   InvalidSelection
+  ForeignOriginalTask
   DuckDBUnavailable
   Dispatch(@duckdb_standard_host.DispatchIssue)
   Database(@native_duckdb.NativeDuckDBIssue)
@@ -240,17 +241,19 @@ fn NativeStandardStrategyRun::stop_dispatch(
 
 ///|
 /// Execute one checked-ready task through the exact implementation selected by
-/// the portable Host. `None` means the Run has no remaining task. Failure
+/// the portable Host. An assigned task must match the selected original index
+/// before physical execution. `None` means the Run has no remaining task. Failure
 /// stops admission but leaves task runtimes in this owner until explicit
 /// cleanup confirms their release.
 pub fn execute_next_native_standard_strategy_task(
   run : NativeStandardStrategyRun,
+  original_task? : Int32,
 ) -> Result[
   NativeStandardStrategyTaskCompletion?,
   NativeStandardStrategyRunIssue,
 ] {
   let (task, selected, task_index) = match
-    select_native_standard_strategy_task(run) {
+    select_native_standard_strategy_task(run, original_task) {
     Ok(Some(value)) => value
     Ok(None) => return Ok(None)
     Err(issue) => return Err(issue)
@@ -267,6 +270,7 @@ pub fn execute_next_native_standard_strategy_task(
 ///|
 fn select_native_standard_strategy_task(
   run : NativeStandardStrategyRun,
+  original_task : Int32?,
 ) -> Result[
   (@duckdb_standard_host.TaskDispatch, @connector.CapabilityRegistration, Int32)?,
   NativeStandardStrategyRunIssue,
@@ -301,6 +305,12 @@ fn select_native_standard_strategy_task(
     return Ok(None)
   }
   let task_index = @duckdb_standard_host.dispatch_task(task)
+  if original_task is Some(expected) &&
+    native_standard_strategy_original_task(run, task_index) != Some(expected) {
+    run.accepting = false
+    run.stop_dispatch()
+    return Err(ForeignOriginalTask)
+  }
   guard @duckdb_standard_host.dispatch_registration(task) is Some(selected) else {
     run.accepting = false
     run.stop_dispatch()

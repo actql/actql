@@ -554,14 +554,16 @@ pub fn ResidentSourceCompute::execute_task(
   @duckdb_native.NativeStandardStrategyTaskCompletion,
   ResidentSourceComputeIssue,
 ] {
-  let local_task = match self.enter_compute_task(task) {
-    Ok(value) => value
+  match self.enter_compute_task(task) {
+    Ok(_) => ()
     Err(issue) => return Err(issue)
   }
   self.complete_compute_task(
     task,
-    local_task,
-    @duckdb_native.execute_next_native_standard_strategy_task(self.compute),
+    @duckdb_native.execute_next_native_standard_strategy_task(
+      self.compute,
+      original_task=task,
+    ),
   )
 }
 
@@ -578,23 +580,24 @@ pub async fn ResidentSourceCompute::execute_task_cooperative(
   @duckdb_native.NativeStandardStrategyTaskCompletion,
   ResidentSourceComputeIssue,
 ] noraise {
-  let local_task = match self.enter_compute_task(task) {
-    Ok(value) => value
+  match self.enter_compute_task(task) {
+    Ok(_) => ()
     Err(issue) => return Err(issue)
   }
   let outcome = @duckdb_native.execute_next_cooperative_standard_strategy_task(
     self.compute,
     physical,
     current,
+    original_task=task,
   )
-  self.complete_compute_task(task, local_task, outcome)
+  self.complete_compute_task(task, outcome)
 }
 
 ///|
 fn ResidentSourceCompute::enter_compute_task(
   self : ResidentSourceCompute,
   task : Int32,
-) -> Result[Int32, ResidentSourceComputeIssue] {
+) -> Result[Unit, ResidentSourceComputeIssue] {
   guard !self.stopping &&
     @strategy.next_captured_task(self.run) is Some(local_task) &&
     @strategy.graph_task_original_index(
@@ -608,14 +611,13 @@ fn ResidentSourceCompute::enter_compute_task(
     self.stopping = true
     return Err(ObservationUnrecorded(ConsumerEntered(task)))
   }
-  Ok(local_task)
+  Ok(())
 }
 
 ///|
 fn ResidentSourceCompute::complete_compute_task(
   self : ResidentSourceCompute,
   task : Int32,
-  local_task : Int32,
   outcome : Result[
     @duckdb_native.NativeStandardStrategyTaskCompletion?,
     @duckdb_native.NativeStandardStrategyRunIssue,
@@ -625,7 +627,7 @@ fn ResidentSourceCompute::complete_compute_task(
   ResidentSourceComputeIssue,
 ] {
   match outcome {
-    Ok(Some(completion)) if completion.task == local_task => {
+    Ok(Some(completion)) => {
       if self.observe is Some(record) && !record(ConsumerCompleted(task)) {
         self.stopping = true
         return Err(ObservationUnrecorded(ConsumerCompleted(task)))

@@ -23,12 +23,13 @@ pub async fn execute_next_cooperative_standard_strategy_task(
   run : NativeStandardStrategyRun,
   physical : @duckdb_host.CooperativeCompute,
   current : () -> Bool,
+  original_task? : Int32,
 ) -> Result[
   NativeStandardStrategyTaskCompletion?,
   NativeStandardStrategyRunIssue,
 ] noraise {
   let (task, selected, task_index) = match
-    select_native_standard_strategy_task(run) {
+    select_native_standard_strategy_task(run, original_task) {
     Ok(Some(value)) => value
     Ok(None) => return Ok(None)
     Err(issue) => return Err(issue)
