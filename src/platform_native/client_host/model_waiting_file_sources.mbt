@@ -2,12 +2,12 @@
 fn NativeClientRelationFileWork::capture_model_waiting_sources(
   self : Self,
   model : NativeClientMockModelWork,
+  previous : NativeClaimedModelResume?,
 ) -> Result[
   Array[@publication_store.NativeModelWaitingSourceCapture],
   NativeClientMockModelIssue,
 ] {
   guard self.access.source is ManagedWholeRelationFiles(managed, sources) &&
-    self.whole_evidence is Some(evidence) &&
     physical_equal(self.compiled, model.compiled) &&
     physical_equal(self.definition, model.definition) else {
     return Err(ForeignOriginal)
@@ -43,8 +43,24 @@ fn NativeClientRelationFileWork::capture_model_waiting_sources(
   if !fund(0L, 0L) {
     return Err(Start(FileWorkControlQuote))
   }
+  let captures = Array(capacity=sources.length())
+  // A following Model slot in a restored Run keeps its authenticated File
+  // snapshots. The claiming Read already owns those bytes.
+  if self.source is RestoredWhole(_) {
+    guard previous is Some(claim) else { return Err(ForeignOriginal) }
+    for body in claim.source_captures() {
+      match
+        @publication_store.prepare_native_model_waiting_source_capture(body) {
+        Ok(capture) => captures.push(capture)
+        Err(issue) => return Err(Store(issue))
+      }
+    }
+    return Ok(captures)
+  }
+  guard self.whole_evidence is Some(evidence) else {
+    return Err(ForeignOriginal)
+  }
   let domain = @publication.publication_contract_identity(self.definition)
-  let captures = []
   let mut retained = 0L
   for index, source in sources {
     let input = @rows.row_capture_source(evidence.captures[index]).map_err(issue => {

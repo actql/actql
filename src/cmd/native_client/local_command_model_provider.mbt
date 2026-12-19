@@ -17,15 +17,7 @@ fn LocalCommandPreparationOriginal::configured_native_model_provider(
     prefix,
     suffix,
     () => business.model_work.get(index),
-    () => {
-      business.model_run.bind(model => {
-        if model.requirements is Some(_) || model.owner.has_whole_sources() {
-          Some(model.owner)
-        } else {
-          None
-        }
-      })
-    },
+    () => business.model_run.map(model => model.owner),
     issue => self.retain_primary(CommandBusinessModel(issue)),
     group=Some(() => business.model_work),
   )

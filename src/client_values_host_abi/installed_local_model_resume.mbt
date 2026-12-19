@@ -287,27 +287,30 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
             )
             .map(selected => selected.map(value => value.1))
           }),
-          file_admission=Some((request, recovery, claim) => {
+          file_admission=Some((
+            request,
+            recovery,
+            claim,
+            retain_reads,
+            retain_managed,
+          ) => {
             submission.file
             .admit_installed_whole_model_resume(
               journal,
               request,
               recovery,
               claim,
-              (prefix, suffix) => {
+              (index, prefix, suffix) => {
                 submission.original_model_provider(
-                  recovery.plan.materials.compilation.infers[0],
-                  recovery.plan.bounds[0],
-                  0,
+                  recovery.plan.materials.compilation.infers[index],
+                  recovery.plan.bounds[index],
+                  index,
                   prefix,
                   suffix,
                 )
               },
-              reads => submission.model.reads = Some(reads),
-              managed => {
-                submission.managed = Some(managed)
-                submission.parent = None
-              },
+              retain_reads,
+              retain_managed,
             )
             .map_err(installed_whole_model_resume_issue)
           }),
@@ -400,7 +403,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_work(
       publication.publisher,
       principal,
       connection,
-      execution.recovery.original.request,
+      execution.request_identity(),
       execution.recovery.plan.materials.prepared,
       publication.run,
     )

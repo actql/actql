@@ -47,6 +47,13 @@ pub struct NativeOriginalModelResumeExecution {
 }
 
 ///|
+pub fn NativeOriginalModelResumeExecution::request_identity(
+  self : Self,
+) -> @host.ClientRequestIdentity {
+  self.request
+}
+
+///|
 pub enum NativeOriginalModelResumeStart {
   OriginalModelResumeReady(NativeOriginalModelResumeExecution)
   OriginalModelResumeStopped(String)
@@ -84,6 +91,8 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
     NativeOriginalModelResumeRequest[Input],
     NativeOriginalModelHttpRecovery,
     NativeClaimedModelResume,
+    (NativeLocalModelReadOwnership) -> Unit,
+    (@local.ClientInstalledManagedRun) -> Unit,
   ) -> Result[@local.ClientInstalledManagedRun, Issue])? = None,
 ) -> Result[NativeOriginalModelResumeStart, Issue] {
   guard request.store_record_bytes > 0L &&
@@ -156,16 +165,19 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
     let plan = recovery.plan
     let definition = recovery.original.definition
     let read_owner : Ref[NativeLocalModelReadOwnership?] = Ref(None)
+    let keep_reads = reads => {
+      read_owner.val = Some(reads)
+      retain_reads(reads)
+    }
     let admitted = if @host.prepared_client_has_checked_sources(
         plan.materials.prepared,
       ) {
       guard file_admission is Some(admit) else {
         return Err(issue(ResumeFileUnavailable))
       }
-      admit(request, recovery, claim).map(managed => {
+      admit(request, recovery, claim, keep_reads, managed => {
         retain_managed(managed, None)
-        (managed, None)
-      })
+      }).map(managed => (managed, None))
     } else {
       operation
       .enter_business_from_original_read()
@@ -179,10 +191,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
             plan,
             request.contracts,
             (index, prefix, suffix) => provider(plan, index, prefix, suffix),
-            reads => {
-              read_owner.val = Some(reads)
-              retain_reads(reads)
-            },
+            keep_reads,
           )
           .map_err(cause => issue(ResumeAdmission(cause)))
           .map(pair => {
@@ -400,8 +409,18 @@ pub async fn NativeOriginalModelResumeExecution::open_whole_file_work(
   retain_issue : (NativeClientMockModelIssue) -> Unit,
   yield_turn~ : async () -> Bool noraise = () => true,
 ) -> Result[NativeCompletedOriginalModelWork, NativeClientSourceWorkIssue] noraise {
-  file
-  .drive_original_whole_model(
+  let plan = self.recovery.plan
+  match
+    host.journal.validate_prepared_run_binding(
+      self.request,
+      plan.materials.prepared,
+      plan.compiled,
+      self.recovery.original.definition,
+    ) {
+    Err(issue) => return Err(Journal(issue))
+    Ok(_) => ()
+  }
+  let opened = file.drive_original_whole_model(
     host,
     self.operation,
     self.store,
@@ -410,14 +429,21 @@ pub async fn NativeOriginalModelResumeExecution::open_whole_file_work(
     self.clock,
     self.driver,
     reads,
-    self.work,
+    self.works,
     retention,
     retain_issue,
     resumed_namespace=Some(self.namespace_id),
     yield_turn~,
   )
-  .map(_ => CompletedOriginalWholeModelFiles(file, generations))
-  .map_err(failure => failure.issue())
+  match opened {
+    Ok(_) => Ok(CompletedOriginalWholeModelFiles(file, generations))
+    Err(failure) =>
+      match failure.issue() {
+        LocalExecution(ModelApprovalPending(wire)) =>
+          Ok(WaitingOriginalModel(wire))
+        issue => Err(issue)
+      }
+  }
 }
 
 ///|
@@ -461,6 +487,16 @@ pub fn NativeOriginalModelResumeExecution::prepare_publication(
   let (principal, connection) = self.subjects
   let plan = self.recovery.plan
   let saved = self.recovery.original
+  if self.requirements is None &&
+    host.journal.validate_prepared_run_binding(
+      self.request,
+      plan.materials.prepared,
+      plan.compiled,
+      saved.definition,
+    )
+    is Err(_) {
+    return Err(ResumePublisher(InvalidOriginal))
+  }
   let retention = match saved.retention {
     Some(retention) => retention
     None if sdk_policy is None => retention

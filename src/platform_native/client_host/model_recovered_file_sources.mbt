@@ -30,7 +30,11 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   request : NativeOriginalModelResumeRequest[Input],
   recovery : NativeOriginalModelHttpRecovery,
   claim : NativeClaimedModelResume,
-  provider : (@execution.GeneratedSequence, @execution.GeneratedSequence?) -> @compute_local.ManagedProvider,
+  provider : (
+    Int32,
+    @execution.GeneratedSequence,
+    @execution.GeneratedSequence?,
+  ) -> @compute_local.ManagedProvider,
   retain_reads : (NativeLocalModelReadOwnership) -> Unit,
   retain_managed : (@local.ClientInstalledManagedRun) -> Unit,
   declared_source~ : NativeLocalDeclaredFileSourceOriginal? = None,
@@ -70,7 +74,7 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
         .admit_recovered_whole_model(
           request.parent,
           request.input,
-          claim.original.request,
+          claim.selected.request(),
           recovery.original.definition,
           recovery.plan,
           request.contracts,
@@ -93,7 +97,7 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
 ///|
 /// Admit the existing File capacities and Model scopes on the same recovery
 /// Request, using the authenticated captures from the acknowledged claim.
-pub fn[Input, Providers] NativeLocalFileRun::admit_recovered_whole_model(
+fn[Input, Providers] NativeLocalFileRun::admit_recovered_whole_model(
   self : Self,
   parent : @local.ClientRequestPreparation[Input],
   input : Input,
@@ -102,7 +106,11 @@ pub fn[Input, Providers] NativeLocalFileRun::admit_recovered_whole_model(
   prepared : NativeSavedModelWorkPreparation[Providers],
   contracts : @local.ClientInstalledSequenceContracts,
   claim : NativeClaimedModelResume,
-  component : (@execution.GeneratedSequence, @execution.GeneratedSequence?) -> @compute_local.ManagedProvider,
+  component : (
+    Int32,
+    @execution.GeneratedSequence,
+    @execution.GeneratedSequence?,
+  ) -> @compute_local.ManagedProvider,
   retain_reads : (NativeLocalModelReadOwnership) -> Unit,
 ) -> Result[
   @local.ClientInstalledManagedRun,
@@ -200,7 +208,7 @@ pub fn[Input, Providers] NativeLocalFileRun::admit_recovered_whole_model(
     scopes,
     1,
     native_local_request_provider_factory(),
-    (_, _, prefix, suffix) => component(prefix, suffix),
+    (index, _, prefix, suffix) => component(index, prefix, suffix),
     { occurrences, sources: capacities, snapshots, },
   ) catch {
     issue => return Err(RecoveredFileModel(RecoveredModelModule(issue)))
@@ -286,6 +294,17 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
     Err(issue) => return Err(refuse(SourceWork(Normalization(issue))))
   }
   let terminal = publisher.atomic_values_terminal(reference)
+  if work.start
+    .journal()
+    .validate_prepared_run_binding(
+      work.start.request(),
+      work.prepared,
+      work.compiled,
+      work.definition,
+    )
+    is Err(issue) {
+    return Err(refuse(SourceWork(Journal(issue))))
+  }
   if operation.enter_business_from_original_read() is Err(issue) {
     return Err(refuse(BusinessEntry(issue)))
   }
@@ -368,7 +387,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
   clock : () -> String,
   driver : @local.LocalScheduledModelDriver,
   reads : NativeLocalModelReadOwnership,
-  work : NativeClientMockModelWork,
+  works : Array[NativeClientMockModelWork],
   retention : @publication.PublicationContract,
   retain_issue : (NativeClientMockModelIssue) -> Unit,
   resumed_namespace~ : String? = None,
@@ -384,11 +403,14 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
     completed: index => reads.completions().get(index).bind(value => value),
     retention,
     retain: (task, inputs, fund) => {
+      guard reads.model_index_for_task(task) is Ok(Some(index)) &&
+        works.get(index) is Some(work) else {
+        return false
+      }
       reads.retain_whole_result_inputs(task, inputs, () => {
         if !work.requires_model_output_dependencies() {
           return true
         }
-        let works = [work]
         let staged = work
           .with_scheduled_model_original_read(
             operation,
