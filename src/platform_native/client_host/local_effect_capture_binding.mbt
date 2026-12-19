@@ -20,41 +20,26 @@ fn check_local_effect_capture_binding(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let binding = (fn() -> Result[Unit, NativeClientSubmittedEffectMaterialsIssue] {
-    if !physical_equal(host.journal, journal) {
-      return Err(ForeignPreparation)
-    }
-    if materials.request != Some(original.request) {
-      return Err(ChangedIntent)
-    }
-    let run_cid = @publication.publication_contract_identity(
-      original.definition,
-    )
-    if @publication.publication_contract_identity(definition) != run_cid ||
-      @publication.publication_contract_identity(materials.run_definition) !=
-      run_cid {
-      return Err(ForeignRun)
-    }
-    if @host.client_effect_normalization_materials_cid(materials) !=
-      Some(original.materials_cid) {
-      return Err(ForeignPreparation)
-    }
-    Ok(())
-  })()
-  // A mismatch does not bypass the terminal current Account/custody check.
-  // This lookup never changes control revision, claims work or repairs bytes.
-  let current = match
-    host.lookup_submitted_effect_material_original(
-      crypto, principal, connection, reference, request, now,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  // The reader already authenticates the packet and observes Run-read
+  // authority after reading it. These comparisons use only that packet and
+  // the supplied in-memory binding.
+  if !physical_equal(host.journal, journal) {
+    return Err(ForeignPreparation)
   }
-  if current.materials_cid != original.materials_cid ||
-    current.materials_wire != original.materials_wire {
-    return Err(Journal(CustodyLost))
+  if materials.request != Some(original.request) {
+    return Err(ChangedIntent)
   }
-  binding
+  let run_cid = @publication.publication_contract_identity(original.definition)
+  if @publication.publication_contract_identity(definition) != run_cid ||
+    @publication.publication_contract_identity(materials.run_definition) !=
+    run_cid {
+    return Err(ForeignRun)
+  }
+  if @host.client_effect_normalization_materials_cid(materials) !=
+    Some(original.materials_cid) {
+    return Err(ForeignPreparation)
+  }
+  Ok(())
 }
 
 ///|

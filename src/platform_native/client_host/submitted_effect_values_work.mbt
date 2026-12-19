@@ -69,9 +69,8 @@ fn NativeSubmittedEffectValuesBinding::require_current(
     }
     let now = (self.epoch_clock)()
     // The epoch clock callback may revoke adoption/current or close the Work.
-    // The existing reader checks current RunRead before and after both original
-    // lookups, independently of Submit. It authenticates the retained reference,
-    // intent/request/Run, packet HMAC/canonical bytes and exact materials CID.
+    // The reader checks current RunRead around the retained packet read,
+    // independently of Submit. It authenticates the reference, Run and CID.
     let original = check_local_effect_capture_binding(
       host,
       self.authority.crypto,
