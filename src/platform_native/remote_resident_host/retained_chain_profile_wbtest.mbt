@@ -60,7 +60,7 @@ let retained_fanout_document : String = retained_chain_document
 
 ///|
 test "resident linear profile refuses legal fanout without changing common graph admission" {
-  let (_, _, _, _, prepared) = resident_source_dispatch_fixture(
+  let (admission, request, body, binding, prepared) = resident_source_dispatch_fixture(
     document=retained_fanout_document,
   )
   assert_eq(
@@ -68,6 +68,13 @@ test "resident linear profile refuses legal fanout without changing common graph
     3,
   )
   assert_false(resident_linear_graph(@host.prepared_client_graph(prepared)))
+  let materials = admit_materials(
+    admission, request, body, binding, "2026-10-06T00:00:00.000Z",
+  ).unwrap()
+  assert_true(
+    resident_source_dispatch_role(materials, request)
+    is Ok(InternalSourceProducer),
+  )
 }
 
 ///|

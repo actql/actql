@@ -4,16 +4,12 @@
 fn open_resident_completed_runtime(
   journal : @journal.Journal,
   execution : ResidentExecution,
-  materials : @host.ClientRunMaterials,
-  binding : @remote.RemoteInputBinding,
-  request : @remote.DispatchRequest,
+  completed : ResidentCompletedDispatch,
   current_time : () -> String,
   input_max_bytes : Int64,
 ) -> Result[(@runtime.NativeRemoteRuntime, String?), ResidentExecutionFailure] {
-  guard resident_linear_task_index(materials, request) is Some(task) else {
-    return Err(failed(Refused(@resident.UnsupportedTask)))
-  }
-  if task == 0 {
+  let { materials, binding, request, task, retained_input, } = completed
+  if !retained_input {
     return open_resident_attempt_runtime(
       journal,
       execution,

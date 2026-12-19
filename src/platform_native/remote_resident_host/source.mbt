@@ -108,8 +108,10 @@ priv enum ResidentSourceDispatchRole {
 priv struct ResidentSourceDispatch {
   role : ResidentSourceDispatchRole
   definition_cid : String
+  result_definition_cid : String?
   task_key : String
   task : Int32
+  projection : @strategy.CheckedDAG
 }
 
 ///|
@@ -133,12 +135,8 @@ fn bind_resident_source_dispatch(
 ) -> Result[ResidentSourceDispatch, ResidentSourceIssue] {
   let prepared = materials.prepared
   let graph = @host.prepared_client_graph(prepared)
-  let count = @strategy.graph_task_count(graph)
   let (definition, task_key) = @remote.dispatch_request_task_scope(request)
-  guard resident_linear_graph(graph) &&
-    @host.prepared_client_acquisition_count(prepared) == 1 &&
-    @host.prepared_client_result_count(prepared) == 1 &&
-    @host.bind_client_task_run(
+  guard @host.bind_client_task_run(
       prepared,
       compilation,
       materials.admission,
@@ -148,19 +146,40 @@ fn bind_resident_source_dispatch(
     return Err(UnsupportedSource)
   }
   guard definition == run.run_definition_cid &&
-    resident_prepared_task_index(prepared, task_key) is Some(task) &&
-    task < @host.prepared_client_acquisition_count(prepared) else {
+    resident_prepared_task_index(prepared, task_key) is Some(task) else {
     return Err(ForeignInput)
   }
+  let projection = match
+    @strategy.prepare_source_acquisition_task_projection(graph, task) {
+    Ok(value) => value
+    Err(_) => return Err(UnsupportedSource)
+  }
+  let result_definition_cid = match
+    resident_single_task_result_definition(prepared, task) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  // A dispatch currently installs one output owner. It cannot publish and
+  // retain the same acquisition for another task under two release lifetimes.
+  if result_definition_cid is Some(_) {
+    for index in 0..<@strategy.graph_data_count(graph) {
+      if @strategy.graph_data_at(graph, index) is Some(edge) &&
+        @strategy.data_edge_producer(edge) == task {
+        return Err(UnsupportedSource)
+      }
+    }
+  }
   Ok({
-    role: if count == 1 {
+    role: if result_definition_cid is Some(_) {
       PublicSourceResult
     } else {
       InternalSourceProducer
     },
     definition_cid: run.run_definition_cid,
+    result_definition_cid,
     task_key,
     task,
+    projection,
   })
 }
 
@@ -179,11 +198,6 @@ fn install_resident_source_executor(
   ResidentSourceIssue,
 ] {
   bind_resident_source_dispatch(materials, compilation, request).bind(bound => {
-    let result_definition_cid = match
-      resident_single_task_result_definition(materials.prepared, bound.task) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
     install_bound_resident_acquisition_task_executor(
       materials.prepared,
       bound,
@@ -193,7 +207,7 @@ fn install_resident_source_executor(
       source,
       current_time,
       observe,
-    ).map(executor => (executor, result_definition_cid))
+    ).map(executor => (executor, bound.result_definition_cid))
   })
 }
 
@@ -237,11 +251,6 @@ fn install_bound_resident_acquisition_task_executor(
   observe : ((ResidentSourceComputeEvent) -> Bool)?,
 ) -> Result[@output.NativeRemoteStandardTaskExecutor, ResidentSourceIssue] {
   let graph = @host.prepared_client_graph(prepared)
-  let projection = match
-    @strategy.prepare_source_acquisition_task_projection(graph, bound.task) {
-    Ok(value) => value
-    Err(_) => return Err(UnsupportedSource)
-  }
   // A dependent consumer must not rely on a process-local capture surviving
   // holder recreation. This is trusted Site configuration, not Run materials.
   if bound.role is InternalSourceProducer && source.retained_output_root is None {
@@ -337,7 +346,7 @@ fn install_bound_resident_acquisition_task_executor(
         }
         let captured = match
           @strategy.open_multi_captured_dag(
-            projection,
+            bound.projection,
             [],
             ledger,
             pending_acquisitions=true,

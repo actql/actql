@@ -1,11 +1,15 @@
 ///|
-fn completed_envelope_fixture() -> (
+fn completed_envelope_fixture(
+  document~ : String = resident_source_dispatch_document,
+) -> (
   ResidentRunAdmission,
   @resident.ResidentSiteDelegation,
   @remote.DispatchRequest,
   String,
 ) {
-  let (admission, request, materials, binding, _) = resident_source_dispatch_fixture()
+  let (admission, request, materials, binding, _) = resident_source_dispatch_fixture(
+    document~,
+  )
   let scope = @remote.dispatch_request_execution_scope(request)
   let delegation : @resident.ResidentSiteDelegation = {
     coordinator_authority: @remote.dispatch_request_journal_key(request)[0],
@@ -29,7 +33,7 @@ fn completed_envelope_fixture() -> (
 ///|
 test "resident completed envelope keeps the original checked producer and binding" {
   let (admission, delegation, original, envelope) = completed_envelope_fixture()
-  let (request, binding, materials) = admit_resident_completed_envelope(
+  let completed = admit_resident_completed_envelope(
     admission,
     delegation,
     1,
@@ -37,6 +41,9 @@ test "resident completed envelope keeps the original checked producer and bindin
     envelope,
     "2026-10-06T00:00:00.000Z",
   ).unwrap()
+  let { request, binding, materials, task, retained_input, } = completed
+  assert_eq(task, 0)
+  assert_false(retained_input)
   assert_eq(
     @remote.dispatch_request_identity(request),
     @remote.dispatch_request_identity(original),
@@ -49,6 +56,27 @@ test "resident completed envelope keeps the original checked producer and bindin
   assert_eq(
     @strategy.graph_task_count(@host.prepared_client_graph(materials.prepared)),
     2,
+  )
+}
+
+///|
+test "resident completed routing keeps the acquisition owner of a branched Run" {
+  let (admission, delegation, original, envelope) = completed_envelope_fixture(
+    document=retained_fanout_document,
+  )
+  let completed = admit_resident_completed_envelope(
+    admission,
+    delegation,
+    1,
+    @remote.dispatch_request_attempt_identity(original).unwrap(),
+    envelope,
+    "2026-10-06T00:00:00.000Z",
+  ).unwrap()
+  assert_eq(completed.task, 0)
+  assert_false(completed.retained_input)
+  assert_eq(
+    @remote.dispatch_request_identity(completed.request),
+    @remote.dispatch_request_identity(original),
   )
 }
 

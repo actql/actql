@@ -8,6 +8,7 @@ let resident_source_dispatch_document : String =
 ///|
 fn resident_source_dispatch_fixture(
   document~ : String = resident_source_dispatch_document,
+  task~ : Int32 = 0,
 ) -> (
   ResidentRunAdmission,
   @remote.DispatchRequest,
@@ -66,7 +67,7 @@ fn resident_source_dispatch_fixture(
     @host.client_compiled_run_admission(allowed),
     definition,
     caller,
-    0,
+    task,
     1,
     "original-producer",
     {
@@ -121,7 +122,7 @@ fn resident_source_dispatch_fixture(
     admission,
     request,
     materials,
-    @host.prepare_client_task_input_binding(prepared, 0).unwrap(),
+    @host.prepare_client_task_input_binding(prepared, task).unwrap(),
     prepared,
   )
 }
@@ -220,5 +221,32 @@ test "resident admission retains the one-task public Source Result role" {
   ).unwrap()
   assert_true(
     resident_source_dispatch_role(materials, request) is Ok(PublicSourceResult),
+  )
+}
+
+///|
+test "resident admission selects one acquisition in a multi-Source Run" {
+  let document =
+    #|{"id":"two-source-results","results":{"left":{"from":{"result":"r","stage":"acquire_left"}},"right":{"from":{"result":"r","stage":"acquire_right"}}},"stages":[{"id":"acquire_left","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"r":{"fields":["id"],"from":"captured"}},"steps":[{"as":"filtered","filter":"id > 0"},{"as":"captured","select":["id"]}]},{"id":"acquire_right","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"r":{"fields":["id"],"from":"captured"}},"steps":[{"as":"filtered","filter":"id > 2"},{"as":"captured","select":["id"]}]}],"version":"actql/0.1"}
+  let (admission, request, wire, binding, prepared) = resident_source_dispatch_fixture(
+    document~,
+  )
+  assert_eq(@host.prepared_client_acquisition_count(prepared), 2)
+  assert_eq(@host.prepared_client_result_count(prepared), 2)
+  let materials = admit_materials(
+    admission, request, wire, binding, "2026-10-05T00:00:00.000Z",
+  ).unwrap()
+  assert_true(
+    resident_source_dispatch_role(materials, request) is Ok(PublicSourceResult),
+  )
+  let (_, dependent, _, dependent_binding, _) = resident_source_dispatch_fixture(
+    document~,
+    task=1,
+  )
+  assert_true(
+    admit_materials(
+      admission, dependent, wire, dependent_binding, "2026-10-05T00:00:00.000Z",
+    )
+    is Err(@resident.UnsupportedTask),
   )
 }

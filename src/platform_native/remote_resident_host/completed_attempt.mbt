@@ -21,6 +21,15 @@ pub(all) enum ResidentCompletedRestoration {
 }
 
 ///|
+priv struct ResidentCompletedDispatch {
+  request : @remote.DispatchRequest
+  binding : @remote.RemoteInputBinding
+  materials : @host.ClientRunMaterials
+  task : Int32
+  retained_input : Bool
+}
+
+///|
 /// Admission of the saved envelope precedes native registry selection and I/O.
 fn admit_resident_completed_envelope(
   admission : ResidentRunAdmission,
@@ -29,14 +38,7 @@ fn admit_resident_completed_envelope(
   attempt_identity : String,
   envelope : String,
   at : String,
-) -> Result[
-  (
-    @remote.DispatchRequest,
-    @remote.RemoteInputBinding,
-    @host.ClientRunMaterials,
-  ),
-  ResidentHostIssue,
-] {
+) -> Result[ResidentCompletedDispatch, ResidentHostIssue] {
   let dispatch = match @remote.admit_remote_poll_dispatch_json(envelope) {
     Ok(value) => value
     Err(issue) => return Err(Protocol(issue))
@@ -55,17 +57,24 @@ fn admit_resident_completed_envelope(
     Ok(_) => ()
     Err(issue) => return Err(Refused(issue))
   }
-  let materials = match
+  let (materials, route) = match
     admit_resident_chain_materials(admission, request, body, binding, at) {
-    Ok((materials, _)) => materials
+    Ok(value) => value
     Err(issue) => return Err(Refused(issue))
   }
-  if resident_linear_task_index(materials, request) == Some(0) &&
+  let (_, task_key) = @remote.dispatch_request_task_scope(request)
+  guard materials.compilation is @host.Tasks(_) &&
+    @host.prepared_client_task_index_for_node(materials.prepared, task_key)
+    is Some(task) else {
+    return Err(Refused(@resident.UnsupportedTask))
+  }
+  let retained_input = route is Some(_)
+  if !retained_input &&
     @strategy.graph_task_count(@host.prepared_client_graph(materials.prepared)) ==
     1 {
     return Err(Refused(@resident.UnsupportedTask))
   }
-  Ok((request, binding, materials))
+  Ok({ request, binding, materials, task, retained_input, })
 }
 
 ///|
@@ -156,7 +165,7 @@ pub fn prepare_resident_completed_attempt(
     Ok(None) => return Err(failed(EnvelopeMissing))
     Err(issue) => return Err(failed(Journal(issue)))
   }
-  let (request, binding, materials) = match
+  let completed = match
     admit_resident_completed_envelope(
       admission,
       delegation,
@@ -168,6 +177,7 @@ pub fn prepare_resident_completed_attempt(
     Ok(value) => value
     Err(issue) => return Err(failed(issue))
   }
+  let { request, binding, materials, .. } = completed
   guard execution.source is Some(source) &&
     source.retained_output_root is Some(root) else {
     return Err(failed(Source(UnsupportedSource)))
@@ -221,29 +231,25 @@ pub fn prepare_resident_completed_attempt(
     is Err(issue) {
     return Err(failed(Protocol(issue)))
   }
-  let release_input = match resident_linear_task_index(materials, request) {
-    Some(0) => () => true
-    Some(_) => {
-      guard retained_cleanup is Some((transfers, input_root, input_max_bytes)) else {
-        return Err(failed(Refused(@resident.UnsupportedTask)))
-      }
-      match
-        prepare_resident_saved_input_cleanup(
-          journal, transfers, input_root, admission, request, input_max_bytes, cleanup_current,
-        ) {
-        Ok(Some(cleanup)) => cleanup
-        _ => return Err(failed(Refused(@resident.ForeignSource)))
-      }
+  let release_input = if completed.retained_input {
+    guard retained_cleanup is Some((transfers, input_root, input_max_bytes)) else {
+      return Err(failed(Refused(@resident.UnsupportedTask)))
     }
-    None => return Err(failed(Refused(@resident.UnsupportedTask)))
+    match
+      prepare_resident_saved_input_cleanup(
+        journal, transfers, input_root, admission, request, input_max_bytes, cleanup_current,
+      ) {
+      Ok(Some(cleanup)) => cleanup
+      _ => return Err(failed(Refused(@resident.ForeignSource)))
+    }
+  } else {
+    () => true
   }
   let (runtime, result_definition_cid) = match
     open_resident_completed_runtime(
       journal,
       execution,
-      materials,
-      binding,
-      request,
+      completed,
       current_time,
       retained_cleanup.map(value => value.2).unwrap_or(0L),
     ) {
