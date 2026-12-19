@@ -730,6 +730,8 @@ pub fn remote_poll_retained_transfer_intent(RemotePollRetainedTransfer) -> Remot
 
 pub fn remote_poll_retained_transfer_plan(RemotePollRetainedTransfer) -> RemoteRetainedInputPlan
 
+pub fn remote_retained_input_current_intent(RemotePollRetainedCurrent) -> RemoteRetainedInputIntent
+
 pub fn remote_retained_input_current_plan(RemotePollRetainedCurrent) -> RemoteRetainedInputPlan
 
 pub fn remote_retained_input_current_query_identity(RemotePollRetainedCurrent) -> String

@@ -115,6 +115,8 @@ pub fn prepare_resident_source_inputs(@run_publication_host.PreparedClientProgra
 
 pub fn[T] prepare_resident_source_occurrences(@run_publication_host.PreparedClientProgram, Array[T], (T) -> (String, String), (T) -> String, @client_local_host.ClientInstalledSequenceContracts, String, requirements? : Array[@query_planning.QueryRequirement]) -> Result[Array[(Int32, T, @query_planning.QueryRequirement)], ResidentSourceComputeIssue]
 
+pub fn read_resident_retained_consumer_current(@http_client.Client, String, @run_publication_host.ClientRetainedTaskRoute, String, @remote_standard_host.NativeRemoteStandardTransferBindingLimits) -> Result[@run_publication_host.ClientRetainedConsumerCurrent, @remote_standard_host.NativeRemoteRetainedTaskInputIssue]
+
 pub fn reclaim_resident_dispatch_output_intents(@remote_journal.Journal, @publication_store.Store, @remote_site_protocol.DispatchRequest) -> Result[Int32, ResidentOutputIssue]
 
 pub fn reclaim_resident_output_intents(@remote_journal.Journal, @publication_store.Store) -> Result[Int32, ResidentOutputIssue]
@@ -152,6 +154,8 @@ pub fn resident_retained_producer_authorized(ResidentRetainedProducerContext, @r
 pub fn resident_source_compute_shape_supported(@run_publication_host.PreparedClientProgram) -> Bool
 
 pub fn resident_source_publication_observation_values(ResidentSourcePublicationObservation) -> (@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.RunEvidenceValue, String, String, String)
+
+pub fn restore_resident_placed_retained_input(@remote_site_protocol.RemotePollDispatch, ResidentRunAdmission, @execution_site.ExecutionSite, @remote_journal.Journal, @remote_transfer_journal.Journal, @http_client.Client, String, () -> String, () -> Int64, () -> String?, @remote_standard_host.NativeRemoteStandardTransferBindingLimits) -> Result[ResidentPlacedRetainedInput, ResidentRetainedExecutionFailure]
 
 pub fn retry_resident_output_cleanup(ResidentOutputIssue) -> Bool
 
@@ -671,6 +675,12 @@ pub(all) enum ResidentOutputIssue {
   OutputIntent(@remote_journal.NativeRemoteJournalIssue)
   OutputIntentInvalid
   OutputReportPending(@remote_site_protocol.RemoteOutputReportCustody, @remote_journal.NativeRemoteJournalIssue)
+}
+
+pub struct ResidentPlacedRetainedInput {
+  input : @remote_standard_host.NativeRemoteRetainedTaskInput
+  current : @remote_standard_host.NativeRemoteRetainedInputCurrent
+  route : @run_publication_host.ClientRetainedTaskRoute
 }
 
 type ResidentPreparedSourceInputs

@@ -2706,6 +2706,29 @@ export function prepareRetainedInputCurrentQuery(plan: RetainedInputPlan, queryI
   return handle(retainedInputCurrentQueries, value, 'retained-input-current-query');
 }
 
+/** All fields except peer identity and challenge come from one Coordinator Read. */
+export function prepareRetainedConsumerCurrentQuery(
+  original: Readonly<{plan: RetainedInputPlan; result: RetainedInputResult; input: RetainedTaskInput;
+    consumer: Readonly<{wire: string; cid: string}>; consumerRecordWire: string}>,
+  peer: Readonly<{siteKey: string; siteGeneration: number}>,
+  queryId: string,
+): RetainedInputCurrentQuery {
+  if (!retainedWire(original.consumer) || typeof original.consumerRecordWire !== 'string' ||
+      typeof queryId !== 'string' ||
+      typeof peer.siteKey !== 'string' || !Number.isSafeInteger(peer.siteGeneration) ||
+      peer.siteGeneration < 0 || peer.siteGeneration > 2147483647) {
+    throw new TypeError('InvalidRunHostRetainedConsumerCurrentQuery');
+  }
+  const value = checked(owner.clientValuesHostPrepareRetainedConsumerCurrentQuery(
+    requireHandle(retainedInputPlans, original.plan),
+    requireHandle(retainedInputResults, original.result),
+    requireHandle(retainedTaskInputs, original.input),
+    original.consumer.wire, original.consumer.cid, original.consumerRecordWire,
+    peer.siteKey, peer.siteGeneration, queryId),
+  'RunHostRetainedConsumerCurrentRejected');
+  return handle(retainedInputCurrentQueries, value, 'retained-input-current-query');
+}
+
 /** Revalidate current plan authority before offering the same exact query. */
 export function retainedInputCurrentEnvelope(query: RetainedInputCurrentQuery): string {
   return checked(owner.clientValuesHostRetainedInputCurrentEnvelope(

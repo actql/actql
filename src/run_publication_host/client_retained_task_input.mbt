@@ -83,6 +83,31 @@ fn retained_input_consumer_site_matches(
 }
 
 ///|
+/// Unplaced edges retain the original same-Site scope. Placed edges use the
+/// checked consumer's own Site, generation and runtime.
+pub fn client_retained_task_input_dispatch_site_matches(
+  input : ClientRetainedTaskInput,
+  dispatch : @remote.DispatchRequest,
+  current : ClientRetainedInputCurrent,
+) -> Bool {
+  let scope = @remote.dispatch_request_execution_scope(dispatch)
+  match current.destination {
+    Some(destination) =>
+      (scope[0], scope[1], scope[2]) ==
+      (
+        destination.site_key,
+        destination.site_generation.to_string(),
+        destination.runtime_bundle_cid,
+      )
+    None =>
+      scope ==
+      @remote.dispatch_request_execution_scope(
+        client_retained_input_producer_dispatch(input.producer),
+      )
+  }
+}
+
+///|
 /// A checked consumer edge joined to the original durable producer and an
 /// independently committed Transfer destination. The bytes are replayable
 /// evidence, not a borrow, start claim or proof of physical cleanup.

@@ -80,11 +80,12 @@ fn retained_task_source_semantics(
   )
   let edge = @publication_host.client_retained_input_producer_edge(producer)
   let ports = @publication_host.client_retained_input_edge_projection(edge)
-  if !@remote.remote_input_binding_matches_dispatch(input.binding, dispatch) ||
+  if !native_remote_retained_task_dispatch_matches(input, dispatch) ||
     @remote.dispatch_request_task_scope(dispatch) != (ports[0], ports[5]) ||
-    @remote.dispatch_request_execution_scope(dispatch) !=
-    @remote.dispatch_request_execution_scope(
-      @publication_host.client_retained_input_producer_dispatch(producer),
+    !@publication_host.client_retained_task_input_dispatch_site_matches(
+      input.common,
+      dispatch,
+      current.common,
     ) ||
     @remote.dispatch_request_journal_key(dispatch)[0] !=
     @remote.dispatch_request_journal_key(

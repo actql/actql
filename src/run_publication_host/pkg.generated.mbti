@@ -209,6 +209,10 @@ pub fn admit_client_restored_infer_occurrence_egress(ClientInferOccurrence, @che
 
 pub fn admit_client_result_delivery_receipts(String) -> Result[ClientResultDeliveryReceipts, ClientResultDeliveryReceiptIssue]
 
+pub fn admit_client_retained_consumer_current(ClientRetainedTaskHandoff, @remote_site_protocol.DispatchRequest, String, @remote_site_protocol.RemoteRetainedInputIntent, @remote_site_protocol.RemoteRetainedInputPlan, @remote_site_protocol.RemoteRetainedInputResult, String, Int32) -> Result[String, ClientRetainedTaskInputIssue]
+
+pub fn admit_client_retained_consumer_current_reply(ClientRetainedTaskRoute, String, String, String, Int32, Int32, Int64) -> Result[ClientRetainedConsumerCurrent, ClientRetainedTaskInputIssue]
+
 pub fn admit_client_retained_run_state_original(@run_publication.PublicationContract, String, Int64, String) -> Result[ClientRetainedRunStateOriginal, ClientJournalDecodingIssue]
 
 pub fn admit_client_retained_task_input(@remote_site_protocol.RemoteInputBinding, ClientRetainedInputProducer, @remote_transfer.RemoteTransferRecord, @remote_transfer.RemoteTransferDestinationReceipt, String, ClientRetainedInputCurrent, Int32) -> Result[ClientRetainedTaskInput, ClientRetainedTaskInputIssue]
@@ -2223,6 +2227,8 @@ pub fn client_retained_task_handoff_facts(ClientRetainedTaskHandoff) -> Array[St
 
 pub fn client_retained_task_input_binding(ClientRetainedTaskInput) -> @remote_site_protocol.RemoteInputBinding
 
+pub fn client_retained_task_input_dispatch_site_matches(ClientRetainedTaskInput, @remote_site_protocol.DispatchRequest, ClientRetainedInputCurrent) -> Bool
+
 pub fn client_retained_task_input_physical(ClientRetainedTaskInput) -> ClientTransferInput
 
 pub fn client_retained_task_input_producer(ClientRetainedTaskInput) -> ClientRetainedInputProducer
@@ -2231,11 +2237,15 @@ pub fn client_retained_task_input_transfer_record(ClientRetainedTaskInput) -> @r
 
 pub fn client_retained_task_producer_lookup(@remote_site_protocol.RemoteInputBinding, @remote_site_protocol.DispatchRequest, Int32) -> Result[@remote_site_protocol.DispatchRequest, ClientRetainedTaskInputIssue]
 
+pub fn client_retained_task_route_consumer_dispatch(ClientRetainedTaskRoute) -> @remote_site_protocol.DispatchRequest
+
 pub fn client_retained_task_route_physical(ClientRetainedTaskRoute) -> ClientTransferInput
 
 pub fn client_retained_task_route_producer_dispatch(ClientRetainedTaskRoute) -> @remote_site_protocol.DispatchRequest
 
 pub fn client_retained_task_route_receipt(ClientRetainedTaskRoute) -> @remote_transfer.RemoteTransferDestinationReceipt
+
+pub fn client_retained_task_route_transfer(ClientRetainedTaskRoute) -> @remote_transfer.RemoteTransferRequest
 
 pub fn client_run_execution_attempts_wire(Array[ClientRunExecutionDecision], Int32, Int32, Int32, fund_output? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String?, ClientRunExecutionDecisionIssue]
 
@@ -3606,6 +3616,8 @@ pub fn prepare_client_original_composed_keyed_inputs(ClientModelReadScope, Clien
 pub fn prepare_client_original_composed_keyed_left(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@execution_query.CapturedInputSource], @client_row_source_host.RowCapturedInputs, @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.ProducerRead)], @execution_relation.CompletedOutput, @physical_resources.Reservation, Int64, Int32, Int32, producers? : Array[ClientComposedKeyedProducer], host? : @physical_strategy_host.CapturedEffectRunDAG?, host_sources? : Array[@sourceview_resolution.SourceAcquisition]) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue]
 
 pub fn prepare_client_original_effect_request_identity(PreparedClientEffectComputation, String, String, submitted_input_cid? : String?) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
+
+pub fn prepare_client_placed_retained_input_producer(ClientRetainedTaskRoute, () -> ClientRetainedConsumerCurrent?) -> ClientRetainedInputProducer
 
 pub fn[E] prepare_client_publication_read_evidence_reservation(String, Int64, Int64, (String, ClientJournalPhysicalInventory) -> Result[ClientJournalPhysicalInventory, E]) -> Result[ClientPublicationReadEvidenceReservation?, E]
 
@@ -8913,6 +8925,12 @@ pub fn ClientResultTransformationPreparation::finish(Self) -> Result[Publication
 pub fn ClientResultTransformationPreparation::matches_serialization_export(Self, PublicationOutputExport, ClientSerializationGeneration, @run_publication.PublicationContract) -> Bool
 
 type ClientRetainedCancellationWrite
+
+pub struct ClientRetainedConsumerCurrent {
+  consumer_cid : String
+  transfer_cid : String
+  receipt_cid : String
+}
 
 pub struct ClientRetainedExplanationContext {
   plan : @canonical_json.CanonicalValue

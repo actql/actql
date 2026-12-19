@@ -18,7 +18,7 @@ import {admitEnvironment, prepare, compileTasks, taskExecutionShape, taskKeys,
   prepareRetainedInputIntent, admitRetainedInputIntent, retainedInputIntentFacts,
   retainedInputPlanEnvelope, admitRetainedInputPlan, validateRetainedInputPlan,
   retainedInputPlanFacts, retainedInputTransferEnvelope, admitRetainedInputResult,
-  retainedInputResultFacts, prepareRetainedInputCurrentQuery, retainedInputCurrentEnvelope,
+  retainedInputResultFacts, prepareRetainedInputCurrentQuery, prepareRetainedConsumerCurrentQuery, retainedInputCurrentEnvelope,
   admitRetainedInputCurrentReply, retainedInputCurrentReplyFacts,
   prepareRetainedTaskInput, admitRetainedTaskInput, validateRetainedTaskInput,
   retainedTaskInputFacts, issueRetainedTaskDispatch, inspectTaskProgress, projectTaskSiteRun, projectSiteRun,
@@ -1105,6 +1105,56 @@ function retainedCurrentReplyFixture(fixture: ReturnType<typeof retainedPlanFixt
     transfer_record_json: fixture.wire(),
     version: 'actql-remote-retained-input-current-reply/0.1', ...changes});
 }
+
+test('placed consumer current binds its accepted Dispatch, peer generation and saved receipt', () => {
+  const original = run();
+  const peer = {siteKey: 'site-b', siteGeneration: 7, runtimeBundleCid: cid('b')};
+  const fixture = retainedPlanFixture(original, peer);
+  const plan = admitRetainedInputPlan(fixture.intent, fixture.reply, fixture.planCurrent, planLimits);
+  const result = admitRetainedInputResult(plan, retainedResultFixture(fixture));
+  fixture.commit();
+  const input = prepareRetainedTaskInput(fixture.producer, fixture.receipt, 'receiver-use',
+    {...fixture.current, destination: peer}, inputLimits);
+  const consumer = issueConsumer(original, fixture, input, {...fixture.completed.selection, ...peer});
+  const accepted = coordinatorProducerFixture(original, 1, cid('7'), consumer);
+  assert.throws(() => prepareRetainedConsumerCurrentQuery(
+    {consumer, consumerRecordWire: accepted.current().durableRecordWire, plan, result, input},
+    peer, 'lent-once'), {code: 'RunHostRetainedConsumerCurrentRejected'});
+  accepted.observe([0, 0, 0, 0, 0], 0, false);
+  const scope = {consumer, consumerRecordWire: accepted.current().durableRecordWire, plan, result, input};
+  const authorize = () => prepareRetainedConsumerCurrentQuery(scope, peer, 'lent-once');
+  const query = authorize();
+  const old = retainedCurrentReplyFixture(fixture, 'older-query', {
+    version: 'actql-remote-placed-retained-input-current-reply/0.1'});
+  const exact = retainedCurrentReplyFixture(fixture, 'lent-once', {
+    version: 'actql-remote-placed-retained-input-current-reply/0.1'});
+  assert.deepEqual(retainedInputCurrentReplyFacts(
+    admitRetainedInputCurrentReply(query, exact, planLimits)).receipt, fixture.receipt);
+  assert.throws(() => admitRetainedInputCurrentReply(query, old, planLimits),
+    {code: 'RunHostRetainedInputCurrentRejected'});
+  assert.throws(() => prepareRetainedConsumerCurrentQuery(scope,
+    {...peer, siteGeneration: 8}, 'lent-once'), {code: 'RunHostRetainedConsumerCurrentRejected'});
+  assert.throws(() => prepareRetainedConsumerCurrentQuery(
+    {...scope, consumer: fixture.completed.issued}, peer, 'lent-once'),
+  {code: 'RunHostRetainedConsumerCurrentRejected'});
+  const replacement = identifyRetainedWire({...JSON.parse(fixture.receipt.wire),
+    destination_material_generation: 'foreign-receiver-material'});
+  const changedReceipt = {destination_receipt_cid: replacement.cid,
+    destination_receipt_json: replacement.wire};
+  const changed = admitRetainedInputResult(plan, retainedResultFixture(fixture, changedReceipt));
+  assert.throws(() => prepareRetainedConsumerCurrentQuery(
+    {...scope, result: changed}, peer, 'lent-once'), {code: 'RunHostRetainedConsumerCurrentRejected'});
+  assert.throws(() => admitRetainedInputCurrentReply(query,
+    retainedCurrentReplyFixture(fixture, 'lent-once', {...changedReceipt,
+      version: 'actql-remote-placed-retained-input-current-reply/0.1'}), planLimits),
+  {code: 'RunHostRetainedInputCurrentRejected'});
+  accepted.observe([5, 0, 2, 0, 0], 1, false);
+  assert.throws(() => prepareRetainedConsumerCurrentQuery(
+    {...scope, consumerRecordWire: accepted.current().durableRecordWire}, peer, 'lent-once'),
+  {code: 'RunHostRetainedConsumerCurrentRejected'});
+  fixture.authorized(false);
+  assert.throws(authorize, {code: 'RunHostRetainedConsumerCurrentRejected'});
+});
 
 test('retained current query joins actual durable protocol record and rejects stale challenges', () => {
   const fixture = retainedPlanFixture(run());

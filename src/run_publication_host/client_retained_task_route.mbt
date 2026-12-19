@@ -3,6 +3,7 @@
 /// This value owns no current authority, borrow, start claim or reservation.
 struct ClientRetainedTaskRoute {
   binding : @remote.RemoteInputBinding
+  edge : ClientRetainedInputEdge
   consumer_request : @remote.DispatchRequest
   producer_request : @remote.DispatchRequest
   producer_evidence : @remote.RemoteExecutionEvidence
@@ -196,6 +197,7 @@ pub fn admit_client_retained_task_route(
   }
   Ok({
     binding: saved,
+    edge,
     consumer_request: consumer,
     producer_request,
     producer_evidence: evidence,
@@ -220,8 +222,132 @@ pub fn client_retained_task_route_physical(
 }
 
 ///|
+pub fn client_retained_task_route_transfer(
+  route : ClientRetainedTaskRoute,
+) -> @transfer.RemoteTransferRequest {
+  route.physical.request
+}
+
+///|
 pub fn client_retained_task_route_receipt(
   value : ClientRetainedTaskRoute,
 ) -> @transfer.RemoteTransferDestinationReceipt {
   value.receipt
+}
+
+///|
+/// A single authenticated observation bound to the checked consumer. It is
+/// consumed through a live read port and is never a persisted start permit.
+pub struct ClientRetainedConsumerCurrent {
+  consumer_cid : String
+  transfer_cid : String
+  receipt_cid : String
+}
+
+///|
+pub fn client_retained_task_route_consumer_dispatch(
+  route : ClientRetainedTaskRoute,
+) -> @remote.DispatchRequest {
+  route.consumer_request
+}
+
+///|
+/// The destination compares the live response with its checked binding. The
+/// Coordinator cannot substitute another output, consumer port or placement.
+pub fn admit_client_retained_consumer_current_reply(
+  route : ClientRetainedTaskRoute,
+  query_wire : String,
+  reply_wire : String,
+  challenge : String,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
+  max_referenced_bytes : Int64,
+) -> Result[ClientRetainedConsumerCurrent, ClientRetainedTaskInputIssue] {
+  guard @remote.admit_remote_poll_retained_input_current_json(query_wire)
+    is Ok(query) &&
+    @remote.remote_retained_input_current_query_identity(query) == challenge else {
+    return Err(InvalidBinding)
+  }
+  let intent = @remote.remote_retained_input_current_intent(query)
+  let selected = @remote.remote_retained_input_intent_projection(intent)
+  let edge = route.edge
+  let consumer_scope = @remote.dispatch_request_execution_scope(
+    route.consumer_request,
+  )
+  guard @remote.remote_retained_input_intent_destination(intent)
+    is Some(destination) &&
+    (
+      destination.site_key,
+      destination.site_generation.to_string(),
+      destination.runtime_bundle_cid,
+    ) ==
+    (consumer_scope[0], consumer_scope[1], consumer_scope[2]) &&
+    @remote.dispatch_request_identity(
+      @remote.remote_retained_input_intent_request(intent),
+    ) ==
+    @remote.dispatch_request_identity(route.producer_request) &&
+    (
+      selected.consumer_task_key,
+      selected.consumer_logical_cid,
+      selected.consumer_input_port,
+    ) ==
+    (edge.consumer.node_id, edge.consumer.logical_cid, edge.input_port) &&
+    (selected.producer_logical_cid, selected.producer_output_port) ==
+    (edge.producer.logical_cid, edge.producer.output_port) &&
+    @remote.prepare_remote_retained_input_plan(
+      intent,
+      route.producer_subject,
+      route.producer_evidence,
+      route.physical.request,
+    )
+    is Ok(expected) &&
+    @remote.remote_retained_input_plan_identity(expected) ==
+    @remote.remote_retained_input_plan_identity(
+      @remote.remote_retained_input_current_plan(query),
+    ) &&
+    @sha.text_hex(reply_wire) is Ok(hash) &&
+    @remote.admit_remote_retained_input_current_reply_json(
+      reply_wire,
+      "sha256:" + hash,
+      query,
+      max_chunks,
+      max_manifest_bytes,
+      max_referenced_bytes,
+    )
+    is Ok(reply) &&
+    @transfer.destination_receipt_cid(
+      @remote.remote_retained_input_current_reply_receipt(reply),
+    ) ==
+    @transfer.destination_receipt_cid(route.receipt) else {
+    return Err(ForeignTransfer)
+  }
+  Ok({
+    consumer_cid: @remote.dispatch_request_identity(route.consumer_request),
+    transfer_cid: @transfer.request_cid(route.physical.request),
+    receipt_cid: @transfer.destination_receipt_cid(route.receipt),
+  })
+}
+
+///|
+/// Project the re-admitted checked producer. Every availability check borrows
+/// current Coordinator evidence through the Site's actual authenticated port.
+pub fn prepare_client_placed_retained_input_producer(
+  route : ClientRetainedTaskRoute,
+  read_current : () -> ClientRetainedConsumerCurrent?,
+) -> ClientRetainedInputProducer {
+  let consumer_cid = @remote.dispatch_request_identity(route.consumer_request)
+  let transfer_cid = @transfer.request_cid(route.physical.request)
+  let receipt_cid = @transfer.destination_receipt_cid(route.receipt)
+  {
+    edge: route.edge,
+    request: route.producer_request,
+    evidence: route.producer_evidence,
+    subject: route.producer_subject,
+    available: () => {
+      read_current() is Some(current) &&
+      current.consumer_cid == consumer_cid &&
+      current.transfer_cid == transfer_cid &&
+      current.receipt_cid == receipt_cid
+    },
+  }
 }

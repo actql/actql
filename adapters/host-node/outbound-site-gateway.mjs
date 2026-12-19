@@ -75,6 +75,7 @@ export async function startHttpsOutboundSiteGateway({
   receiveObservation,
   retainedInput,
   receiveRetainedInput,
+  readRetainedConsumerCurrent,
   maxRequestBytes = 65_536,
   maxPendingDispatches = 1024,
   idlePollMilliseconds = 1000,
@@ -107,6 +108,10 @@ export async function startHttpsOutboundSiteGateway({
             'retainedInputTransferEnvelope', 'admitRetainedInputResult']
             .some(name => typeof retainedInput[name] !== 'function') ||
           typeof receiveRetainedInput !== 'function')) ||
+      (readRetainedConsumerCurrent !== undefined &&
+        (typeof readRetainedConsumerCurrent !== 'function' ||
+          typeof retainedInput?.prepareRetainedConsumerCurrentQuery !== 'function' ||
+          typeof retainedInput?.retainedInputCurrentReplyFacts !== 'function')) ||
       !Number.isSafeInteger(maxRequestBytes) || maxRequestBytes <= 0 ||
       !Number.isSafeInteger(maxPendingDispatches) ||
       maxPendingDispatches <= 0 ||
@@ -311,6 +316,10 @@ export async function startHttpsOutboundSiteGateway({
       if (signal !== undefined) {
         waiter.abort = () => {
           entry.waiters.delete(waiter);
+          if (entry.retained?.discardWithoutWaiters && entry.waiters.size === 0 &&
+              pending.get(entry.key) === entry) {
+            pending.delete(entry.key);
+          }
           reject(signal.reason);
         };
         signal.addEventListener('abort', waiter.abort, {once: true});
@@ -319,7 +328,7 @@ export async function startHttpsOutboundSiteGateway({
     });
   };
   const settle = (entry, operation, value) => {
-    pending.delete(entry.key);
+    if (pending.get(entry.key) === entry) pending.delete(entry.key);
     for (const waiter of entry.waiters) {
       if (waiter.abort !== undefined) {
         waiter.signal.removeEventListener('abort', waiter.abort);
@@ -341,6 +350,53 @@ export async function startHttpsOutboundSiteGateway({
     .filter(entry => entry.binding === binding && !queryPreemptsDispatch(entry))
     .sort((left, right) => left.sequence - right.sequence)[0];
 
+  const lendRetainedCurrent = async (request, response, binding) => {
+    const consumerCid = request.headers['actql-dispatch-cid'];
+    const queryId = request.headers['actql-retained-current-query'];
+    const scope = {binding, consumerCid};
+    const original = typeof consumerCid === 'string' && typeof queryId === 'string'
+      ? readRetainedConsumerCurrent(scope)
+      : undefined;
+    if (original === undefined || original.consumer.cid !== consumerCid) {
+      replyJson(response, 404, {error: 'not_found'});
+      return;
+    }
+    const abort = new AbortController();
+    const close = () => abort.abort();
+    response.once('close', close);
+    try {
+      const query = retainedInput.prepareRetainedConsumerCurrentQuery(original, binding, queryId);
+      const envelope = retainedInput.retainedInputCurrentEnvelope(query);
+      if (JSON.parse(envelope).dispatch_request_cid !== control.identity(original.dispatch)) {
+        fail('OutboundRetainedInputDispatchMismatch');
+      }
+      const producerReply = await waitFor(original.dispatch, abort.signal,
+        'retained-current', undefined, undefined, undefined, undefined, undefined, undefined,
+        {query, limits: original.limits, discardWithoutWaiters: true});
+      // The producer round trip has completed. Borrow the original scope
+      // again so a replacement or cancellation during I/O cannot be returned.
+      const latest = readRetainedConsumerCurrent(scope);
+      if (latest === undefined || latest.consumer.cid !== consumerCid) {
+        replyJson(response, 404, {error: 'not_found'});
+        return;
+      }
+      const checked = retainedInput.prepareRetainedConsumerCurrentQuery(latest, binding, queryId);
+      if (retainedInput.retainedInputCurrentEnvelope(checked) !== envelope) {
+        replyJson(response, 404, {error: 'not_found'});
+        return;
+      }
+      const saved = retainedInput.retainedInputCurrentReplyFacts(producerReply);
+      const admitted = retainedInput.admitRetainedInputCurrentReply(checked,
+        {cid: saved.cid, wire: saved.wire}, latest.limits);
+      replyJson(response, 200, {query: envelope,
+        reply: retainedInput.retainedInputCurrentReplyFacts(admitted).wire});
+    } catch {
+      if (!abort.signal.aborted) replyJson(response, 503, {error: 'current_unavailable'});
+    } finally {
+      response.removeListener('close', close);
+    }
+  };
+
   const server = createServer({
     key,
     cert,
@@ -358,21 +414,32 @@ export async function startHttpsOutboundSiteGateway({
         ? bearers.get(createHash('sha256')
           .update(authorization.slice('Bearer '.length)).digest('hex'))
         : undefined;
-      const binding = bearer ?? (request.socket.authorized
-        ? fingerprints.get(peer.fingerprint256) : undefined);
+      const certificateBinding = request.socket.authorized
+        ? fingerprints.get(peer.fingerprint256) : undefined;
+      const binding = bearer ?? certificateBinding;
       if (binding === undefined) {
         replyJson(response, 404, {error: 'not_found'});
         return;
       }
       const poll = endpoint(binding, 'poll');
       const observation = endpoint(binding, 'observations');
+      const retainedCurrent = endpoint(binding, 'retained-consumer-current');
       if (request.method !== 'POST' ||
-          (request.url !== poll && request.url !== observation) ||
+          (request.url !== poll && request.url !== observation && request.url !== retainedCurrent) ||
           request.headers['content-type'] !== 'application/json') {
         replyJson(response, 404, {error: 'not_found'});
         return;
       }
       const body = await readBounded(request, maxRequestBytes);
+      if (request.url === retainedCurrent) {
+        if (body !== '{}' || readRetainedConsumerCurrent === undefined ||
+            certificateBinding !== binding) {
+          replyJson(response, 404, {error: 'not_found'});
+          return;
+        }
+        await lendRetainedCurrent(request, response, binding);
+        return;
+      }
       if (request.url === poll) {
         if (body !== '{}') {
           replyJson(response, 400, {error: 'invalid_request'});

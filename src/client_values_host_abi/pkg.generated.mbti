@@ -589,6 +589,8 @@ pub fn client_values_host_prepare_result_delivery_success(@actql/actql/run_publi
 
 pub fn client_values_host_prepare_result_material_holds_step(@actql/actql/run_publication.ResultMaterialHolds, String, String) -> @actql/actql/run_publication.ResultMaterialHolds raise ClientValuesHostDeliveryIssue
 
+pub fn client_values_host_prepare_retained_consumer_current_query(ClientValuesHostRetainedInputPlan, @remote_site_protocol.RemoteRetainedInputResult, @run_publication_host.ClientRetainedTaskHandoff, String, String, String, String, Int32, String) -> Result[ClientValuesHostRetainedInputQuery, @run_publication_host.ClientRetainedTaskInputIssue]
+
 pub fn client_values_host_prepare_retained_input_current_query(ClientValuesHostRetainedInputPlan, String) -> Result[ClientValuesHostRetainedInputQuery, @run_publication_host.ClientRetainedTaskInputIssue]
 
 pub fn client_values_host_prepare_retained_input_intent(@run_publication_host.ClientRetainedInputProducer, String, String, String, String, Int64, Int64, ClientValuesHostRetainedDestination) -> Result[@remote_site_protocol.RemoteRetainedInputIntent, @run_publication_host.ClientRetainedTaskInputIssue]
@@ -2783,6 +2785,7 @@ pub struct ClientValuesHostRetainedInputQuery {
   plan : ClientValuesHostRetainedInputPlan
   query : @remote_site_protocol.RemotePollRetainedCurrent
   envelope : String
+  receipt_cid : String?
 }
 
 pub(all) enum ClientValuesHostRunAdmissionIssue {

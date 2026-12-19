@@ -97,6 +97,13 @@ pub fn remote_retained_input_current_plan(
 }
 
 ///|
+pub fn remote_retained_input_current_intent(
+  query : RemotePollRetainedCurrent,
+) -> RemoteRetainedInputIntent {
+  query.handoff.intent
+}
+
+///|
 /// This response is an observation tied to a fresh authenticated query. The
 /// transport must not replay it as current authority after reconstruction.
 /// Native still admits current holding/delegation before physical borrow/start.

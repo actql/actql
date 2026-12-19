@@ -90,7 +90,7 @@ async function certificates(root) {
   });
 }
 
-function post(origin, path, material, body = '{}') {
+function post(origin, path, material, body = '{}', extraHeaders = {}) {
   const bytes = Buffer.from(body, 'utf8');
   return new Promise((resolve, reject) => {
     const request = httpsRequest(new URL(path, origin), {
@@ -103,6 +103,7 @@ function post(origin, path, material, body = '{}') {
       headers: {
         'content-type': 'application/json',
         'content-length': String(bytes.byteLength),
+        ...extraHeaders,
       },
     }, response => {
       const chunks = [];
@@ -1437,4 +1438,81 @@ test('retained current receiver query keeps delivery pending across stale replie
     assert.equal(await pending, admitted);
     assert.equal(custodyCalls, 2);
     assert.equal(gateway.pending(), 0);
+  });
+
+test('authenticated placed consumer borrows the original producer current reply',
+  {timeout: 15_000}, async t => {
+    await mkdir(scratch, {recursive: true});
+    const root = await mkdtemp(join(scratch, 'placed-current-lend-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const material = await certificates(root);
+    const producer = dispatch({dispatchId: 'placed-producer'});
+    const producerCid = control.identity(producer);
+    const consumer = physicalCid('placed-consumer');
+    const consumerSite = {siteKey: 'site-b', siteGeneration: 7};
+    const sourceTls = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
+    const consumerTls = {ca: material.ca, cert: material.foreignCertificate,
+      key: material.foreignKey};
+    let current = true;
+    let revokeOnReply = true;
+    let reads = 0;
+    const unused = () => { throw new Error('unused'); };
+    const gateway = await startHttpsOutboundSiteGateway({
+      key: material.serverKey, cert: material.serverCertificate, ca: material.ca, control,
+      siteAuthorities: new Map([
+        [material.siteFingerprint, {siteKey: 'site-a', siteGeneration: 1}],
+        [new X509Certificate(material.foreignCertificate).fingerprint256, consumerSite],
+      ]),
+      retainedInput: {
+        retainedInputIntentFacts: unused, retainedInputPlanEnvelope: unused,
+        admitRetainedInputPlan: unused, retainedInputTransferEnvelope: unused,
+        admitRetainedInputResult: unused, retainedInputPlanFacts: unused,
+        prepareRetainedConsumerCurrentQuery: (original, peer, challenge) => {
+          assert.equal(original.consumer.cid, consumer);
+          assert.deepEqual(peer, consumerSite);
+          return {dispatch_request_cid: producerCid, challenge};
+        },
+        retainedInputCurrentEnvelope: query => JSON.stringify(query),
+        admitRetainedInputCurrentReply: (query, saved) => {
+          assert.equal(saved.cid, physicalCid(saved.wire));
+          assert.deepEqual(JSON.parse(saved.wire), {challenge: query.challenge});
+          return saved;
+        },
+        retainedInputCurrentReplyFacts: reply => reply,
+      },
+      readRetainedConsumerCurrent: ({binding, consumerCid}) => {
+        reads += 1;
+        if (!current || binding.siteKey !== consumerSite.siteKey || consumerCid !== consumer) {
+          return undefined;
+        }
+        return {consumer: {cid: consumer}, dispatch: producer, limits: {}};
+      },
+      receiveRetainedInput: () => { if (revokeOnReply) current = false; },
+    });
+    t.after(() => gateway.close());
+    const route = '/v1/sites/site-b/generations/7/outbound/retained-consumer-current';
+    const headers = challenge => ({'actql-dispatch-cid': consumer,
+      'actql-retained-current-query': challenge});
+    assert.equal((await post(gateway.origin, route, sourceTls, '{}', headers('foreign'))).status, 404);
+    assert.equal(reads, 0);
+    for (const challenge of ['revoked-during-io', 'same-current']) {
+      current = true;
+      const waiting = post(gateway.origin, route, consumerTls, '{}', headers(challenge));
+      waiting.catch(() => {});
+      const source = '/v1/sites/site-a/generations/1/outbound';
+      const query = await post(gateway.origin, source + '/poll', sourceTls);
+      assert.deepEqual(JSON.parse(query.body), {dispatch_request_cid: producerCid, challenge});
+      const response = JSON.stringify({challenge});
+      assert.equal((await post(gateway.origin, source + '/observations', sourceTls, response)).status, 200);
+      const received = await waiting;
+      if (revokeOnReply) {
+        assert.equal(received.status, 404);
+        revokeOnReply = false;
+      } else {
+        assert.equal(received.status, 200);
+        assert.deepEqual(JSON.parse(received.body), {query: query.body, reply: response});
+      }
+      assert.equal(gateway.pending(), 0);
+    }
+    assert.equal(reads, 4);
   });

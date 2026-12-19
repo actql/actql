@@ -64,6 +64,7 @@ fn retained_source_setup(
     @publication_host.ClientCompiledRun,
     @publication.PublicationContract,
   )? = None,
+  placed~ : Bool = false,
 ) -> (
   NativeRemoteRetainedTaskInput,
   @remote.DispatchRequest,
@@ -83,14 +84,48 @@ fn retained_source_setup(
     1,
     0,
   ).unwrap()
+  let destination : @remote.RemoteRetainedInputDestination = {
+    site_key: if placed {
+      "site-b"
+    } else {
+      "site-a"
+    },
+    site_generation: if placed {
+      7
+    } else {
+      1
+    },
+    runtime_bundle_cid: standard_transfer_input_cid(
+      if placed {
+        "b"
+      } else {
+        "a"
+      },
+    ),
+  }
   let (producer, transfer, receipt, site) = retained_transfer_fixture(
     true,
     edge=Some(edge),
+    destination=(destination.site_key, destination.site_generation),
   )
-  let current = retained_transfer_current(
-    site,
-    standard_transfer_input_cid("c"),
-  )
+  let current = if placed {
+    install_native_remote_retained_input_owner_current(
+      @publication_host.install_client_retained_input_owner_current(
+        (key, generation, bundle) => {
+          (key, generation, bundle) ==
+          ("site-a", "1", standard_transfer_input_cid("a")) ||
+          (key, generation, bundle) ==
+          ("site-b", "7", standard_transfer_input_cid("b"))
+        },
+        () => standard_transfer_input_cid("c"),
+        () => 1791158400000L,
+        (_, _) => true,
+        destination=Some(destination),
+      ),
+    )
+  } else {
+    retained_transfer_current(site, standard_transfer_input_cid("c"))
+  }
   let input = prepare_native_remote_retained_task_input(
     producer, transfer, receipt, "use-a", current, 262144,
   ).unwrap()
@@ -100,9 +135,9 @@ fn retained_source_setup(
     "retained-caller",
   ).unwrap()
   let selected : @publication_host.ClientValuesSiteSelection = {
-    site_key: "site-a",
-    site_generation: 1,
-    runtime_bundle_cid: standard_transfer_input_cid("a"),
+    site_key: destination.site_key,
+    site_generation: destination.site_generation,
+    runtime_bundle_cid: destination.runtime_bundle_cid,
     connector_registration: "local",
     connector_revision: "local/1",
     strategy_revision: "strategy/1",
@@ -135,69 +170,78 @@ fn retained_source_setup(
 
 ///|
 test "checked retained physical input returns its borrow without reclaiming either holding" {
-  let (input, dispatch, sequence, program, current, codec) = retained_source_setup()
-  let streams : Ref[Int32] = { val: 0, }
-  let releases : Ref[Int32] = { val: 0, }
-  let live : Ref[Bool] = { val: true, }
-  let physical = register_native_remote_standard_physical_source(
-    input.physical,
-    () => live.val,
-    (max_bytes, emit) => {
-      streams.val += 1
-      let row = b"{\"id\":3}"
-      let mut offset = 0
-      while offset < row.length() {
-        let count = Int32::min(max_bytes, row.length() - offset)
-        match
-          emit(0, Bytes::from_array(Array::makei(count, i => row[offset + i]))) {
-          Ok(_) => ()
-          Err(issue) => return Err(issue)
+  for placed in [false, true] {
+    let (input, dispatch, sequence, program, current, codec) = retained_source_setup(
+      placed~,
+    )
+    let streams : Ref[Int32] = { val: 0, }
+    let releases : Ref[Int32] = { val: 0, }
+    let live : Ref[Bool] = { val: true, }
+    let physical = register_native_remote_standard_physical_source(
+      input.physical,
+      () => live.val,
+      (max_bytes, emit) => {
+        streams.val += 1
+        let row = b"{\"id\":3}"
+        let mut offset = 0
+        while offset < row.length() {
+          let count = Int32::min(max_bytes, row.length() - offset)
+          match
+            emit(
+              0,
+              Bytes::from_array(Array::makei(count, i => row[offset + i])),
+            ) {
+            Ok(_) => ()
+            Err(issue) => return Err(issue)
+          }
+          offset += count
         }
-        offset += count
-      }
-      Ok(())
-    },
-    () => {
-      releases.val += 1
-      live.val = false
-      true
-    },
-  )
-  let source = acquire_native_remote_retained_physical_source(
-    input,
-    physical,
-    dispatch,
-    codec,
-    sequence,
-    program,
-    retained_source_limits(),
-    current,
-  ).unwrap()
-  assert_eq(streams.val, 1)
-  assert_eq(releases.val, 0)
-  assert_true(
-    @query.captured_source_available(
-      native_remote_standard_transfer_captured_source(source),
-    ),
-  )
-  assert_true(finish_native_remote_standard_transfer_source(source))
-  assert_true(finish_native_remote_standard_transfer_source(source))
-  assert_eq(releases.val, 1)
-  assert_false(
-    @query.captured_source_available(
-      native_remote_standard_transfer_captured_source(source),
-    ),
-  )
-  assert_true(
-    @publication_host.client_retained_input_producer_available(
-      @publication_host.client_retained_task_input_producer(input.common),
-    ),
-  )
-  assert_true(
-    @transfer.record_is_destination_committed(
-      @publication_host.client_retained_task_input_transfer_record(input.common),
-    ),
-  )
+        Ok(())
+      },
+      () => {
+        releases.val += 1
+        live.val = false
+        true
+      },
+    )
+    let source = acquire_native_remote_retained_physical_source(
+      input,
+      physical,
+      dispatch,
+      codec,
+      sequence,
+      program,
+      retained_source_limits(),
+      current,
+    ).unwrap()
+    assert_eq(streams.val, 1)
+    assert_eq(releases.val, 0)
+    assert_true(
+      @query.captured_source_available(
+        native_remote_standard_transfer_captured_source(source),
+      ),
+    )
+    assert_true(finish_native_remote_standard_transfer_source(source))
+    assert_true(finish_native_remote_standard_transfer_source(source))
+    assert_eq(releases.val, 1)
+    assert_false(
+      @query.captured_source_available(
+        native_remote_standard_transfer_captured_source(source),
+      ),
+    )
+    assert_true(
+      @publication_host.client_retained_input_producer_available(
+        @publication_host.client_retained_task_input_producer(input.common),
+      ),
+    )
+    assert_true(
+      @transfer.record_is_destination_committed(
+        @publication_host.client_retained_task_input_transfer_record(
+          input.common,
+        ),
+      ),
+    )
+  }
 }
 
 ///|
