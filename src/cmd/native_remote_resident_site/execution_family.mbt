@@ -31,18 +31,27 @@ fn resident_effect_limits(
 priv enum HolderExecutionIssue {
   Ordinary(@resident_host.ResidentHostIssue)
   Effect(@resident_host.ResidentEffectProducerExecutionIssue)
+  Placed(@resident_host.ResidentRetainedExecutionIssue)
 }
 
 ///|
 priv enum HolderExecutionFailure {
   Ordinary(@resident_host.ResidentExecutionFailure)
   Effect(@resident_host.ResidentEffectProducerExecutionFailure)
+  Placed(@resident_host.ResidentRetainedExecutionFailure)
 }
 
 ///|
 fn holder_issue_code(issue : HolderExecutionIssue) -> String {
   match issue {
-    Ordinary(value) => host_code(value)
+    Ordinary(value) | Placed(Host(value)) => host_code(value)
+    Placed(Compute(RetainedInput(ForeignConsumer))) =>
+      "placed-retained-consumer"
+    Placed(Compute(RetainedInput(ForeignCapture))) => "placed-retained-capture"
+    Placed(Compute(RetainedInput(Source(failure)))) =>
+      "placed-" + @output.native_remote_standard_input_failure_code(failure)
+    Placed(Compute(value)) => "placed-" + source_compute_issue_code(value)
+    Placed(_) => "placed-retained-input"
     Effect(Host(value)) => host_code(value)
     Effect(Dispatch(Refused(value))) => "refused-" + refusal_code(value)
     Effect(Dispatch(Materials(_))) => "effect-materials"
@@ -92,6 +101,7 @@ fn HolderExecutionFailure::issue(
   match self {
     Ordinary(value) => Ordinary(value.issue)
     Effect(value) => Effect(value.issue)
+    Placed(value) => Placed(value.issue)
   }
 }
 
@@ -102,6 +112,7 @@ fn HolderExecutionFailure::runtime(
   match self {
     Ordinary(value) => value.pending_runtime
     Effect(value) => value.pending_runtime
+    Placed(value) => value.pending_runtime
   }
 }
 
@@ -143,6 +154,7 @@ fn accept_site_dispatch(
   configuration : @resident_host.ResidentSourceComputeConfiguration?,
   dispatch : @remote.RemotePollDispatch,
   now : String,
+  placed_input_installed : Bool,
 ) -> Result[@resident_host.ResidentAcceptance, HolderExecutionIssue] {
   if @remote.remote_poll_dispatch_run_materials(dispatch) is None {
     return Ok(Refused(@resident.MaterialsMissing))
@@ -156,8 +168,16 @@ fn accept_site_dispatch(
   match family {
     EffectFreeComputation =>
       @resident_host.accept_resident_dispatch(
-        journal, client, observation_url, delegation, generation, queue, admission,
-        dispatch, now,
+        journal,
+        client,
+        observation_url,
+        delegation,
+        generation,
+        queue,
+        admission,
+        dispatch,
+        now,
+        placed_input_installed~,
       ).map_err(issue => Ordinary(issue))
     EffectComputation => {
       guard configuration is Some(configuration) else {

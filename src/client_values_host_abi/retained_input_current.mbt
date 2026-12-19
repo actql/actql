@@ -3,6 +3,7 @@ pub struct ClientValuesHostRetainedInputQuery {
   plan : ClientValuesHostRetainedInputPlan
   query : @remote.RemotePollRetainedCurrent
   envelope : String
+  receipt_cid : String?
 }
 
 ///|
@@ -28,7 +29,50 @@ pub fn client_values_host_prepare_retained_input_current_query(
     Ok(value) => value
     Err(_) => return Err(@host.Encoding)
   }
-  Ok({ plan, query, envelope, })
+  Ok({ plan, query, envelope, receipt_cid: None, })
+}
+
+///|
+/// All saved values are lent by the Coordinator's current Read. The peer
+/// contributes only its authenticated Site identity and fresh challenge.
+#export_name("clientValuesHostPrepareRetainedConsumerCurrentQuery")
+pub fn client_values_host_prepare_retained_consumer_current_query(
+  plan : ClientValuesHostRetainedInputPlan,
+  result : @remote.RemoteRetainedInputResult,
+  handoff : @host.ClientRetainedTaskHandoff,
+  consumer_wire : String,
+  consumer_cid : String,
+  consumer_record_wire : String,
+  peer_site : String,
+  peer_generation : Int32,
+  query_id : String,
+) -> Result[
+  ClientValuesHostRetainedInputQuery,
+  @host.ClientRetainedTaskInputIssue,
+] {
+  let consumer = match
+    @remote.admit_dispatch_request_json(consumer_wire, consumer_cid) {
+    Ok(value) => value
+    Err(_) => return Err(@host.InvalidBinding)
+  }
+  let receipt_cid = match
+    @host.admit_client_retained_consumer_current(
+      handoff,
+      consumer,
+      consumer_record_wire,
+      plan.intent,
+      plan.plan,
+      result,
+      peer_site,
+      peer_generation,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  client_values_host_prepare_retained_input_current_query(plan, query_id).map(value => {
+    ..value,
+    receipt_cid: Some(receipt_cid),
+  })
 }
 
 ///|
@@ -71,6 +115,13 @@ pub fn client_values_host_admit_retained_input_current_reply(
     ) {
     Ok(value) => value
     Err(_) => return Err(@host.ForeignTransfer)
+  }
+  if query.receipt_cid is Some(expected) &&
+    @transfer.destination_receipt_cid(
+      @remote.remote_retained_input_current_reply_receipt(reply),
+    ) !=
+    expected {
+    return Err(@host.ForeignTransfer)
   }
   client_values_host_validate_retained_input_plan(query.plan).map(_ => reply)
 }

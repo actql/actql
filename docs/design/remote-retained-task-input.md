@@ -270,9 +270,27 @@ profile uses one independent receiver on the same original Site generation;
 it does not authorize generation migration. Physical handoff must revalidate
 current Owners, rather than treating a historical plan as permission to send.
 
+The placed retained input profile carries the checked edge over the same
+control operations, with separate message tags and a destination Site key,
+generation, and runtime bundle CID in the intent. The saved plan binds the
+placed intent to the existing Direct Transfer request and its destination
+coordinates. A restored intent is evidence of the old placement. The Host
+compares it with its selected placement and verifies the current Site
+bindings and Transfer grants before delivery. The receipt still comes from
+the existing destination owner.
+
+The Native Direct receiver accepts the original admission envelope at
+`POST /v1/sites/{site}/generations/{generation}/transfers/receipt`.
+This operation uses the same authenticated peer, grants, and request expiry
+as admission. It reads the exact receiver journal record and returns the
+stored canonical receipt after commit, including after a process restart.
+Observation creates no Transfer, capacity holding, or material reader.
+
 The wire schemas, bounds and fixed preimages are owned by
 `spec/contracts/actql-remote-retained-input-wire.json` and
-`spec/fixtures/remote-retained-input-wire-vectors.json`. String values preserve
+`spec/fixtures/remote-retained-input-wire-vectors.json`. The placed profile
+has independent pins in `spec/contracts/actql-remote-placed-retained-input-wire.json`.
+String values preserve
 original Unicode and newline bytes; Int64 policy values use canonical decimal
 strings. Structural schema admission is followed by Int64-range, exact
 canonical identity and semantic cross-binding checks. The Coordinator must

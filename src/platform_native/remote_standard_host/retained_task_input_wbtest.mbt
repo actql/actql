@@ -76,6 +76,7 @@ fn retained_transfer_fixture(
   edge~ : @publication_host.ClientRetainedInputEdge? = None,
   release~ : Ref[(() -> Unit)?]? = None,
   destination~ : (String, Int32) = ("site-a", 1),
+  route~ : @transfer.RemoteTransferRoute = @transfer.TransferStore,
 ) -> (
   @publication_host.ClientRetainedInputProducer,
   @transfer.RemoteTransferRecord,
@@ -182,7 +183,7 @@ fn retained_transfer_fixture(
   let request = @transfer.prepare_request(
     standard_transfer_input_cid("c"),
     "transfer-a",
-    @transfer.TransferStore,
+    route,
     "site-a",
     1,
     destination.0,
@@ -261,7 +262,11 @@ test "placed retained input requires the exact second Site and its committed rec
     authority,
     clock,
     permit,
-    destination=Some(placed),
+    destination=Some({
+      site_key: placed.site_key,
+      site_generation: placed.site_generation,
+      runtime_bundle_cid: placed.runtime_bundle_cid,
+    }),
   )
   let single_site = @publication_host.install_client_retained_input_owner_current(
     site_current, authority, clock, permit,
@@ -291,6 +296,22 @@ test "placed retained input requires the exact second Site and its committed rec
     prepare(transfer, stale_receipt, current)
     is Err(@publication_host.ForeignTransfer),
   )
+  // The active producer may send to the exact delegated destination, while
+  // the receiver still needs live placement at that same generation.
+  live_generation.val = 8
+  assert_true(
+    @publication_host.validate_client_retained_input_transfer_for_send(
+      producer,
+      @transfer.record_request(transfer),
+      current,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    prepare(transfer, receipt, current)
+    is Err(@publication_host.StaleSiteGeneration),
+  )
+  live_generation.val = 7
   let input = prepare(transfer, receipt, current).unwrap()
   let caller = @publication_host.prepare_source_free_client_request_identity(
     prepared,
@@ -328,6 +349,41 @@ test "placed retained input requires the exact second Site and its committed rec
       @publication_host.client_retained_task_input_binding(input),
       issued,
     ),
+  )
+  let owned = prepare_native_remote_retained_task_input(
+    producer,
+    transfer,
+    receipt,
+    "use-a",
+    install_native_remote_retained_input_owner_current(current),
+    262144,
+  ).unwrap()
+  assert_true(native_remote_retained_task_dispatch_matches(owned, issued))
+  let (run, task) = @remote.dispatch_request_task_scope(issued)
+  let binding = native_remote_retained_task_input_binding(owned)
+  let stale_dispatch = @remote.prepare_dispatch_request(
+    authority(),
+    run,
+    task,
+    1,
+    "consumer-dispatch",
+    placed.site_key,
+    8,
+    placed.runtime_bundle_cid,
+    placed.connector_registration,
+    placed.connector_revision,
+    placed.strategy_revision,
+    @remote.remote_input_binding_cid(binding),
+    placed.obligations_cid,
+    placed.budget_cid,
+    placed.evidence_issuer_capability_cid,
+    placed.grant_cid,
+  ).unwrap()
+  assert_true(
+    @remote.remote_input_binding_matches_dispatch(binding, stale_dispatch),
+  )
+  assert_false(
+    native_remote_retained_task_dispatch_matches(owned, stale_dispatch),
   )
   assert_true(
     dispatch({ ..placed, site_generation: 8, })

@@ -7,6 +7,15 @@ pub struct RemotePollRetainedTransfer {
 }
 
 ///|
+fn retained_poll_transfer_version(intent : RemoteRetainedInputIntent) -> String {
+  if intent.destination is Some(_) {
+    "actql-remote-poll-placed-retained-input-transfer/0.1"
+  } else {
+    "actql-remote-poll-retained-input-transfer/0.1"
+  }
+}
+
+///|
 pub fn remote_poll_retained_input_transfer_json(
   plan : RemoteRetainedInputPlan,
 ) -> Result[String, DispatchIssue] {
@@ -29,7 +38,7 @@ pub fn remote_poll_retained_input_transfer_json(
         ("plan_cid", plan.cid),
         ("plan_json", plan.body),
         ("request_json", request),
-        ("version", "actql-remote-poll-retained-input-transfer/0.1"),
+        ("version", retained_poll_transfer_version(plan.intent)),
       ] {
       @encode.key(writer, key)
       @encode.string_value(writer, value)
@@ -50,10 +59,6 @@ pub fn admit_remote_poll_retained_input_transfer_json(
       "dispatch_request_cid", "intent_cid", "intent_json", "plan_cid", "plan_json",
       "request_json", "version",
     ])
-    if evidence_text(fields, "version") !=
-      "actql-remote-poll-retained-input-transfer/0.1" {
-      raise EvidenceJsonStop
-    }
     let request = match
       admit_dispatch_request_json(
         evidence_text(fields, "request_json"),
@@ -166,7 +171,7 @@ pub fn prepare_remote_retained_input_result(
         ("plan_cid", plan.cid),
         ("transfer_reply_json", transfer_reply),
         ("transfer_request_cid", @transfer.request_cid(plan.transfer)),
-        ("version", "actql-remote-retained-input-result/0.1"),
+        ("version", retained_result_version(plan.intent)),
       ] {
       @encode.key(writer, key)
       @encode.string_value(writer, value)
@@ -196,8 +201,7 @@ pub fn admit_remote_retained_input_result_json(
       "destination_receipt_cid", "destination_receipt_json", "dispatch_request_cid",
       "intent_cid", "plan_cid", "transfer_reply_json", "transfer_request_cid", "version",
     ])
-    if evidence_text(fields, "version") !=
-      "actql-remote-retained-input-result/0.1" ||
+    if evidence_text(fields, "version") != retained_result_version(plan.intent) ||
       evidence_text(fields, "dispatch_request_cid") !=
       dispatch_request_identity(plan.intent.request) ||
       evidence_text(fields, "intent_cid") != plan.intent.cid ||
@@ -234,6 +238,15 @@ pub fn admit_remote_retained_input_result_json(
     Ok(result)
   } catch {
     EvidenceJsonStop => Err(InvalidDispatch)
+  }
+}
+
+///|
+fn retained_result_version(intent : RemoteRetainedInputIntent) -> String {
+  if intent.destination is Some(_) {
+    "actql-remote-placed-retained-input-result/0.1"
+  } else {
+    "actql-remote-retained-input-result/0.1"
   }
 }
 

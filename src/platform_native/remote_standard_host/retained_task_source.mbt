@@ -75,21 +75,8 @@ fn retained_task_source_semantics(
   program : @context.ProgramSourceIdentity,
   current : NativeRemoteRetainedInputCurrent,
 ) -> Result[Unit, NativeRemoteRetainedTaskSourceIssue] {
-  let producer = @publication_host.client_retained_task_input_producer(
-    input.common,
-  )
-  let edge = @publication_host.client_retained_input_producer_edge(producer)
-  let ports = @publication_host.client_retained_input_edge_projection(edge)
-  if !@remote.remote_input_binding_matches_dispatch(input.binding, dispatch) ||
-    @remote.dispatch_request_task_scope(dispatch) != (ports[0], ports[5]) ||
-    @remote.dispatch_request_execution_scope(dispatch) !=
-    @remote.dispatch_request_execution_scope(
-      @publication_host.client_retained_input_producer_dispatch(producer),
-    ) ||
-    @remote.dispatch_request_journal_key(dispatch)[0] !=
-    @remote.dispatch_request_journal_key(
-      @publication_host.client_retained_input_producer_dispatch(producer),
-    )[0] {
+  guard native_retained_task_consumer_edge(input, dispatch, current)
+    is Some(edge) else {
     return Err(ForeignConsumer)
   }
   if !@publication_host.client_retained_input_capture_owner_matches(

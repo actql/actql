@@ -195,3 +195,147 @@ test "retained result refuses another plan or receiver occurrence and noncanonic
     is Err(InvalidDispatch),
   )
 }
+
+///|
+test "placed retained control binds the existing Transfer to the selected second Site" {
+  let (original, _, _, _) = retained_handoff_fixture()
+  let legacy = original.intent
+  let projection = legacy.projection
+  let destination : @remote_site_protocol.RemoteRetainedInputDestination = {
+    site_key: "site-b",
+    site_generation: 7,
+    runtime_bundle_cid: "sha256:" + "e".repeat(64),
+  }
+  let intent = @remote_site_protocol.prepare_remote_retained_input_intent(
+    legacy.request,
+    projection,
+    destination=Some(destination),
+  ).unwrap()
+  let poll_plan = @remote_site_protocol.remote_poll_retained_input_plan_json(
+    intent,
+  ).unwrap()
+  let observed = @remote_site_protocol.admit_remote_poll_retained_input_plan_json(
+    poll_plan,
+  ).unwrap()
+  let restored_intent = @remote_site_protocol.remote_poll_retained_input_intent(
+    observed,
+  )
+  assert_true(restored_intent.destination == Some(destination))
+  assert_true(
+    @remote_site_protocol.admit_remote_poll_retained_input_plan_json(
+      poll_plan.replace(
+        old="actql-remote-poll-placed-retained-input-plan/0.1",
+        new="actql-remote-poll-retained-input-plan/0.1",
+      ),
+    )
+    is Err(InvalidDispatch),
+  )
+  let make_request = fn(generation : Int32) {
+    @transfer.prepare_request(
+      "coordinator-a",
+      projection.transfer_attempt,
+      @transfer.DirectStream,
+      "site-a",
+      1,
+      destination.site_key,
+      generation,
+      "material-generation-a",
+      @transfer.request_manifest(original.transfer),
+      projection.transfer_max_bytes,
+      projection.transfer_expires_unix_ms,
+      projection.source_grant_cid,
+      projection.destination_grant_cid,
+      projection.route_capability_cid,
+    ).unwrap()
+  }
+  let transfer_request = make_request(7)
+  for
+    rejected in [
+      @remote_site_protocol.prepare_remote_retained_input_plan(
+        legacy,
+        original.subject,
+        original.evidence,
+        transfer_request,
+      ),
+      @remote_site_protocol.prepare_remote_retained_input_plan(
+        intent,
+        original.subject,
+        original.evidence,
+        make_request(8),
+      ),
+    ] {
+    assert_true(rejected is Err(InvalidDispatch))
+  }
+  let plan = @remote_site_protocol.prepare_remote_retained_input_plan(
+    intent,
+    original.subject,
+    original.evidence,
+    transfer_request,
+  ).unwrap()
+  let poll_transfer = @remote_site_protocol.remote_poll_retained_input_transfer_json(
+    plan,
+  ).unwrap()
+  let admitted = @remote_site_protocol.admit_remote_poll_retained_input_transfer_json(
+    poll_transfer,
+  ).unwrap()
+  assert_eq(
+    @remote_site_protocol.remote_poll_retained_transfer_plan(admitted).cid,
+    plan.cid,
+  )
+  let record = @transfer.open_record(transfer_request)
+  @transfer.commit_transition(@transfer.prepare_start(record).unwrap(), true).unwrap()
+  |> ignore
+  @transfer.commit_transition(
+    @transfer.prepare_source_settled(record, true, false).unwrap(),
+    true,
+  ).unwrap()
+  |> ignore
+  @transfer.commit_transition(
+    @transfer.prepare_destination_commit(record).unwrap(),
+    true,
+  ).unwrap()
+  |> ignore
+  let receipt = @transfer.prepare_destination_receipt(
+    transfer_request, "destination-generation-a",
+  ).unwrap()
+  let stale = @transfer.prepare_destination_receipt(
+    make_request(8),
+    "destination-generation-a",
+  ).unwrap()
+  assert_true(
+    @remote_site_protocol.prepare_remote_retained_input_result(
+      plan, record, stale,
+    )
+    is Err(InvalidDispatch),
+  )
+  let result = @remote_site_protocol.prepare_remote_retained_input_result(
+    plan, record, receipt,
+  ).unwrap()
+  assert_true(
+    @remote_site_protocol.admit_remote_retained_input_result_json(
+      @remote_site_protocol.remote_retained_input_result_json(result),
+      @remote_site_protocol.remote_retained_input_result_identity(result),
+      plan,
+    )
+    is Ok(_),
+  )
+  let query = @remote_site_protocol.admit_remote_poll_retained_input_current_json(
+    @remote_site_protocol.remote_poll_retained_input_current_json(
+      plan, "query-placed",
+    ).unwrap(),
+  ).unwrap()
+  let reply = @remote_site_protocol.prepare_remote_retained_input_current_reply(
+    query, record, receipt,
+  ).unwrap()
+  assert_true(
+    @remote_site_protocol.admit_remote_retained_input_current_reply_json(
+      @remote_site_protocol.remote_retained_input_current_reply_json(reply),
+      @remote_site_protocol.remote_retained_input_current_reply_identity(reply),
+      query,
+      8,
+      4096,
+      12L,
+    )
+    is Ok(_),
+  )
+}

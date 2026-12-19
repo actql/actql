@@ -297,6 +297,7 @@ fn retained_transfer_code(
     Input(@host.Encoding) => "encoding"
     Output(issue) => "output-" + runtime_code(issue)
     Destination(_) => "destination"
+    Sender(_) => "sender"
     Journal(_) => "transfer-journal"
     ForeignProducer => "foreign-producer"
     UnsupportedRoute => "unsupported-route"
@@ -740,13 +741,33 @@ fn delegation(
 fn retained_input_delegation(
   matches : @argparse.Matches,
 ) -> @resident.ResidentRetainedInputDelegation? raise CommandStop {
+  let destination : @remote.RemoteRetainedInputDestination? = match
+    (
+      optional(matches, "retained-destination-site"),
+      optional(matches, "retained-destination-generation"),
+      optional(matches, "retained-destination-runtime-bundle-cid"),
+    ) {
+    (None, None, None) => None
+    (Some(site_key), Some(_), Some(runtime_bundle_cid)) => {
+      let site_generation = required_int(
+        matches, "retained-destination-generation",
+      )
+      if site_generation <= 0 ||
+        site_key.is_empty() ||
+        site_key == required(matches, "site-key") {
+        stop("invalid placed internal Transfer destination")
+      }
+      Some({ site_key, site_generation, runtime_bundle_cid, })
+    }
+    _ => stop("incomplete placed internal Transfer destination")
+  }
   match
     (
       optional(matches, "retained-source-grant-cid"),
       optional(matches, "retained-destination-grant-cid"),
       optional(matches, "retained-route-capability-cid"),
     ) {
-    (None, None, None) => None
+    (None, None, None) if destination is None => None
     (
       Some(source_grant_cid),
       Some(destination_grant_cid),
@@ -757,6 +778,7 @@ fn retained_input_delegation(
         source_grant_cid,
         destination_grant_cid,
         route_capability_cid,
+        destination,
       })
     _ => stop("incomplete internal Transfer delegation")
   }
@@ -1685,6 +1707,7 @@ fn run_control(
   let observation_url = required(matches, "observation-url")
   let dispatch_budget = budget(matches)
   let site_delegation = delegation(matches, dispatch_budget)
+  let placed_input_installed = holder_placed_input_installed(matches)
   let admission = run_admission(matches)
   // Only operator configuration is read here; physical acquisition belongs
   // to the exclusive holder after durable acceptance and a protected claim.
@@ -2297,6 +2320,7 @@ fn run_control(
             effect_configuration,
             dispatch,
             start_timestamp(matches),
+            placed_input_installed,
           ) {
           Ok(Accepted(attempt, request)) =>
             report("accepted", [
@@ -3054,6 +3078,7 @@ fn serve_holder_output(
   claimant : String,
   executor_entry : ((String) -> Bool)?,
   exclusive_current : () -> Bool,
+  retained_consumer~ : @resident_host.ResidentRetainedConsumer? = None,
   effect_producer~ : @resident_host.ResidentEffectProducerExecuted? = None,
   // Independent operator installation remains a separate entry. A missing
   // installation refuses evidence access instead of adopting poll policy.
@@ -3087,7 +3112,7 @@ fn serve_holder_output(
   let original = new_holder_task_custody(
     request,
     Some(executed),
-    None,
+    retained_consumer,
     None,
     effect_producer~,
   )
@@ -3637,6 +3662,7 @@ fn serve_holder_output(
                     current_time(),
                   )
                 },
+                destination=delegated.destination,
               )
               match
                 @resident_host.plan_resident_retained_input_transfer(
@@ -3805,7 +3831,15 @@ fn serve_holder_output(
                         current_time(),
                       )
                     },
+                    destination=delegated.destination,
                   )
+                  let delivery = delegated.destination.map(_ => {
+                    @resident_host.borrow_resident_retained_direct_delivery(
+                      environment.journal,
+                      resources.transfer,
+                      resources.destination_origin,
+                    )
+                  })
                   let owner = match
                     @resident_host.prepare_resident_retained_plan_transfer(
                       producer_executed.runtime,
@@ -3819,6 +3853,7 @@ fn serve_holder_output(
                       65536,
                       resources.retained_max_bytes,
                       resources.retained_max_objects,
+                      delivery~,
                     ) {
                     Ok(value) => value
                     Err(issue) => {
@@ -4628,10 +4663,27 @@ fn run_holder(
   let effect_producer : Ref[@resident_host.ResidentEffectProducerExecuted?] = Ref(
     None,
   )
+  let placed_consumer : Ref[@resident_host.ResidentRetainedConsumer?] = Ref(
+    None,
+  )
+  // The durable Owner checks the clock at its physical-start barrier.
+  let current_start_time = () => {
+    start_checks[0] += 1
+    if start_checks[0] == 2 {
+      holder_checkpoint(resources)("before-physical-start")
+    }
+    start_timestamp(matches)
+  }
   let result = if saved_completion {
     restore_holder_attempt(
       matches, environment, execution, resources, slot, attempt,
     ).map_err(issue => HolderExecutionFailure::Ordinary(issue))
+  } else if execute_holder_placed(
+      matches, environment, execution, consumer_configuration, resources, attempt,
+      claimant, current_start_time, observer, placed_consumer,
+    )
+    is Some(placed) {
+    placed
   } else {
     execute_holder_source(
       environment.journal,
@@ -4641,18 +4693,7 @@ fn run_holder(
       () => holder_delegation,
       attempt,
       claimant,
-      // Read the holder clock at each authority check, not before rebuilding
-      // materials/claiming. An invalid clock is fail-closed, without throwing
-      // past the runtime's cleanup owner.
-      () => {
-        start_checks[0] += 1
-        if start_checks[0] == 2 {
-          // This point is reached by the runtime's mandatory barrier after
-          // claim/Running persistence, not by the executor evidence observer.
-          holder_checkpoint(resources)("before-physical-start")
-        }
-        start_timestamp(matches)
-      },
+      current_start_time,
       observer,
       event => {
         if event is @resident_host.AcquisitionEntered {
@@ -4702,6 +4743,7 @@ fn run_holder(
         claimant,
         observer,
         () => slot.verify_current_hold() == Ok(()),
+        retained_consumer=placed_consumer.val,
         effect_producer=effect_producer.val,
         effect_host_operator~,
         effect_catalog_review=original => {
@@ -4772,6 +4814,14 @@ fn run_holder(
           ])
         }
         None => ()
+      }
+      if placed_consumer.val is Some(consumer) {
+        let mut wait_ms = 50
+        while !consumer.close() {
+          report("cleanup-pending", [("step", "placed-receiver-borrow")])
+          @slot.native_wait_milliseconds(wait_ms)
+          wait_ms = holder_effect_installation_backoff(wait_ms)
+        }
       }
       match issue {
         Ordinary(Runtime(@runtime.StartClaimLost(_)))
@@ -5296,6 +5346,9 @@ fn command() -> @argparse.Command {
       global("retained-consumer-engine-bytes"),
       global("retained-source-grant-cid"),
       global("retained-destination-grant-cid"),
+      global("retained-destination-site"),
+      global("retained-destination-generation"),
+      global("retained-destination-runtime-bundle-cid"),
       global("retained-route-capability-cid"),
       global("issuer-capability-cid"),
       global("budget-retained-bytes"),

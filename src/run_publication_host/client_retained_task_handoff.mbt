@@ -97,6 +97,7 @@ pub fn prepare_client_retained_task_handoff(
   max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
   max_binding_bytes : Int32,
+  destination~ : ClientRetainedInputDestination? = None,
 ) -> Result[ClientRetainedTaskHandoff, ClientRetainedTaskInputIssue] {
   let current = install_client_retained_input_owner_current(
     site_current,
@@ -114,6 +115,7 @@ pub fn prepare_client_retained_task_handoff(
         Err(_) => false
       }
     },
+    destination~,
   )
   let (record, receipt) = match
     read_client_retained_task_transfer(
@@ -260,4 +262,75 @@ fn[Issue] with_current_client_retained_task_handoff(
     .map_err(input_issue)
     .map(_ => dispatch)
   })
+}
+
+///|
+/// Lend the producer's current observation only to the exact accepted cross-Site
+/// consumer. The Coordinator supplies these originals in the same live Read;
+/// the authenticated peer cannot choose the placement, plan, or receipt.
+pub fn admit_client_retained_consumer_current(
+  handoff : ClientRetainedTaskHandoff,
+  consumer : @remote.DispatchRequest,
+  consumer_record_wire : String,
+  intent : @remote.RemoteRetainedInputIntent,
+  plan : @remote.RemoteRetainedInputPlan,
+  result : @remote.RemoteRetainedInputResult,
+  peer_site : String,
+  peer_generation : Int32,
+) -> Result[String, ClientRetainedTaskInputIssue] {
+  guard @remote.remote_retained_input_intent_destination(intent)
+    is Some(destination) else {
+    return Err(InvalidBinding)
+  }
+  let edge = client_retained_input_producer_edge(handoff.producer)
+  let scope = @remote.dispatch_request_execution_scope(consumer)
+  if destination.site_key != peer_site ||
+    destination.site_generation != peer_generation ||
+    destination.site_key != scope[0] ||
+    destination.site_generation.to_string() != scope[1] ||
+    destination.runtime_bundle_cid != scope[2] ||
+    handoff.current.destination != Some(destination) ||
+    @remote.dispatch_request_journal_key(consumer)[0] !=
+    @remote.dispatch_request_journal_key(
+      client_retained_input_producer_dispatch(handoff.producer),
+    )[0] ||
+    @remote.dispatch_request_task_scope(consumer) !=
+    (edge.run_definition_cid, edge.consumer.node_id) ||
+    !@remote.remote_input_binding_matches_dispatch(handoff.saved, consumer) {
+    return Err(InvalidBinding)
+  }
+  let authority = @remote.dispatch_request_journal_key(consumer)[0]
+  guard read_client_retained_coordinator_snapshot(() => {
+      Some((authority, consumer_record_wire))
+    })
+    is Some((_, record)) &&
+    @remote.coordinator_dispatch_intent_matches_request(record, consumer) &&
+    @remote.coordinator_execution_observation(
+      record,
+      authority,
+      edge.run_definition_cid,
+      edge.consumer.node_id,
+    )
+    is Ok(observed) &&
+    observed.cleanup == Some(@remote.CleanupActive) &&
+    observed.execution
+    is Some(@remote.Accepted | @remote.Provisioning | @remote.Running) else {
+    return Err(AuthorizationUnavailable)
+  }
+  if @remote.remote_retained_input_plan_identity(plan) !=
+    @remote.remote_retained_input_plan_identity(
+      @remote.remote_retained_input_result_plan(result),
+    ) ||
+    @transfer.destination_receipt_cid(
+      @remote.remote_retained_input_result_receipt(result),
+    ) !=
+    handoff.receipt_cid {
+    return Err(ForeignTransfer)
+  }
+  validate_client_retained_input_plan(
+    handoff.producer,
+    intent,
+    plan,
+    handoff.current,
+  ).map(_ => handoff.receipt_cid)
 }

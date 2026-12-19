@@ -22,8 +22,18 @@ pub fn install_resident_retained_compute_executor(
   ResidentSourceComputeIssue,
 ] {
   install_resident_retained_consumer(
-    materials, configuration, input, material, dispatch, codec, input_limits, current,
-    output_limits, observe_failure, release_retired_input,
+    materials,
+    configuration,
+    input,
+    material,
+    dispatch,
+    codec,
+    input_limits,
+    current,
+    output_limits,
+    observe_failure,
+    release_retired_input,
+    None,
   ).map(pair => pair.0)
 }
 
@@ -40,6 +50,7 @@ fn install_resident_retained_consumer(
   output_limits : @output.NativeRemoteStandardTaskLimits,
   observe_failure : ((ResidentSourceComputeIssue) -> Unit)?,
   release_retired_input : (() -> Bool)?,
+  placed : ResidentPlacedRetainedInput?,
 ) -> Result[
   (@output.NativeRemoteStandardTaskExecutor, Int32),
   ResidentSourceComputeIssue,
@@ -49,10 +60,6 @@ fn install_resident_retained_consumer(
     return Err(UnsupportedGraph)
   }
   let (definition_cid, task_key) = @remote.dispatch_request_task_scope(dispatch)
-  let binding = @output.native_remote_retained_task_input_binding(input)
-  if !@remote.remote_input_binding_matches_dispatch(binding, dispatch) {
-    return Err(Source(ForeignInput))
-  }
   install_resident_retained_executor_owned(
     configuration,
     input,
@@ -63,20 +70,27 @@ fn install_resident_retained_consumer(
     output_limits,
     release_retired_input,
     () => {
-      open_checked_resident_retained_compute(
-        materials.prepared,
-        consumer_task,
-        configuration,
-        input,
-        material,
-        dispatch,
-        codec,
-        input_limits,
-        current,
-        None,
-      )
+      let open = () => {
+        open_checked_resident_retained_compute(
+          materials.prepared,
+          consumer_task,
+          configuration,
+          input,
+          material,
+          dispatch,
+          codec,
+          input_limits,
+          current,
+          None,
+        )
+      }
+      match placed {
+        Some(owner) => owner.open_current_compute(open)
+        None => open()
+      }
     },
     observe_failure,
+    placed~,
   ).map(executor => (executor, consumer_task))
 }
 
@@ -110,9 +124,7 @@ pub fn install_resident_effect_retained_compute_executor(
     materials.run_definition,
   )
   let task_key = @host.client_task_fragment_node_id(fragment)
-  let binding = @output.native_remote_retained_task_input_binding(input)
-  if @remote.dispatch_request_task_scope(dispatch) != (definition_cid, task_key) ||
-    !@remote.remote_input_binding_matches_dispatch(binding, dispatch) {
+  if @remote.dispatch_request_task_scope(dispatch) != (definition_cid, task_key) {
     return Err(Source(ForeignInput))
   }
   install_resident_retained_executor_owned(
@@ -156,10 +168,14 @@ fn install_resident_retained_executor_owned(
     (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
   ],
   observe_failure : ((ResidentSourceComputeIssue) -> Unit)?,
+  placed~ : ResidentPlacedRetainedInput? = None,
 ) -> Result[
   @output.NativeRemoteStandardTaskExecutor,
   ResidentSourceComputeIssue,
 ] {
+  if !@output.native_remote_retained_task_dispatch_matches(input, dispatch) {
+    return Err(Source(ForeignInput))
+  }
   let binding = @output.native_remote_retained_task_input_binding(input)
   // A completed consumer must retain its exact output independently of the
   // process-local Compute owner. Reuse the same physical file/custody path as
@@ -194,11 +210,19 @@ fn install_resident_retained_executor_owned(
         Ok(
           @output.prepare_native_remote_standard_captured_run_owner(
             consumer.compute,
-            () => consumer.close(),
+            () => {
+              if placed is Some(owner) {
+                owner.borrowed_current.val = None
+              }
+              consumer.close()
+            },
             () => true,
             output_storage=Some(output_storage),
             retire_run_after_file_handoff=release_retired_input is Some(_),
             retired_input_cleanup=release_retired_input,
+            confirm_output=placed.map(owner => {
+              () => owner.confirm_current_output()
+            }),
           ),
         )
       },

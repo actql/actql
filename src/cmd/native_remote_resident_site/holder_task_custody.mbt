@@ -176,10 +176,11 @@ fn close_holder_task(
   // A saved outgoing transfer can still be awaiting its consumer. An ordinary
   // producer release does not revoke that responsibility. Control termination
   // or a durable cancellation selects teardown through the existing Owners.
-  if task.handoff is Some(_) &&
+  if task.handoff is Some((_, handoff)) &&
     task.successor_identity is None &&
     !control_ended &&
-    !(environment.journal.cancellation_requested(task.request) is Ok(true)) {
+    !(environment.journal.cancellation_requested(task.request) is Ok(true)) &&
+    !handoff.placed_destination_released() {
     return false
   }
   if !retain_holder_task_reports(task, environment.journal) {

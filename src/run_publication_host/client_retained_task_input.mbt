@@ -1,4 +1,8 @@
 ///|
+/// The consumer Site selected by the Host for this checked edge.
+pub type ClientRetainedInputDestination = @remote.RemoteRetainedInputDestination
+
+///|
 /// Host-installed access to current trusted owners. None of these values is
 /// reconstructed from the saved input body. Authorization must cover the
 /// original Run/edge and both current Transfer grants; this port issues no
@@ -8,7 +12,7 @@ pub struct ClientRetainedInputCurrent {
   authority : () -> String
   now_unix_ms : () -> Int64
   authorized : (ClientRetainedInputProducer, @transfer.RemoteTransferRequest) -> Bool
-  destination : ClientValuesSiteSelection?
+  destination : ClientRetainedInputDestination?
 }
 
 ///|
@@ -17,6 +21,7 @@ pub fn install_client_retained_input_current(
   authority : () -> String,
   now_unix_ms : () -> Int64,
   authorized : (ClientRetainedInputProducer, @transfer.RemoteTransferRequest) -> Bool,
+  destination~ : ClientRetainedInputDestination? = None,
 ) -> ClientRetainedInputCurrent {
   install_client_retained_input_owner_current(
     (key, generation, bundle) => {
@@ -32,6 +37,7 @@ pub fn install_client_retained_input_current(
     authority,
     now_unix_ms,
     authorized,
+    destination~,
   )
 }
 
@@ -45,7 +51,7 @@ pub fn install_client_retained_input_owner_current(
   authority : () -> String,
   now_unix_ms : () -> Int64,
   authorized : (ClientRetainedInputProducer, @transfer.RemoteTransferRequest) -> Bool,
-  destination~ : ClientValuesSiteSelection? = None,
+  destination~ : ClientRetainedInputDestination? = None,
 ) -> ClientRetainedInputCurrent {
   { site_binding_current, authority, now_unix_ms, authorized, destination, }
 }
@@ -73,6 +79,31 @@ fn retained_input_consumer_site_matches(
         selected.runtime_bundle_cid,
       )
     }
+  }
+}
+
+///|
+/// Unplaced edges retain the original same-Site scope. Placed edges use the
+/// checked consumer's own Site, generation and runtime.
+pub fn client_retained_task_input_dispatch_site_matches(
+  input : ClientRetainedTaskInput,
+  dispatch : @remote.DispatchRequest,
+  current : ClientRetainedInputCurrent,
+) -> Bool {
+  let scope = @remote.dispatch_request_execution_scope(dispatch)
+  match current.destination {
+    Some(destination) =>
+      (scope[0], scope[1], scope[2]) ==
+      (
+        destination.site_key,
+        destination.site_generation.to_string(),
+        destination.runtime_bundle_cid,
+      )
+    None =>
+      scope ==
+      @remote.dispatch_request_execution_scope(
+        client_retained_input_producer_dispatch(input.producer),
+      )
   }
 }
 
@@ -109,6 +140,28 @@ pub fn validate_client_retained_input_transfer_current(
   request : @transfer.RemoteTransferRequest,
   current : ClientRetainedInputCurrent,
 ) -> Result[Unit, ClientRetainedTaskInputIssue] {
+  validate_client_retained_input_transfer(producer, request, current, true)
+}
+
+///|
+/// A sender may lend its exact delegated route to the authenticated Transfer
+/// destination. This checks the producer and the route; consumer admission
+/// must still check live placement before borrowing receiver material.
+pub fn validate_client_retained_input_transfer_for_send(
+  producer : ClientRetainedInputProducer,
+  request : @transfer.RemoteTransferRequest,
+  current : ClientRetainedInputCurrent,
+) -> Result[Unit, ClientRetainedTaskInputIssue] {
+  validate_client_retained_input_transfer(producer, request, current, false)
+}
+
+///|
+fn validate_client_retained_input_transfer(
+  producer : ClientRetainedInputProducer,
+  request : @transfer.RemoteTransferRequest,
+  current : ClientRetainedInputCurrent,
+  require_live_destination : Bool,
+) -> Result[Unit, ClientRetainedTaskInputIssue] {
   if !client_retained_input_producer_available(producer) {
     return Err(ProducerUnavailable)
   }
@@ -129,6 +182,7 @@ pub fn validate_client_retained_input_transfer_current(
       (if destination.site_key == scope[0] {
         generation == scope[1] && destination.runtime_bundle_cid == scope[2]
       } else {
+        !require_live_destination ||
         (current.site_binding_current)(
           destination.site_key,
           generation,

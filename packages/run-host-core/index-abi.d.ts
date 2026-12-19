@@ -101,7 +101,8 @@ declare module '*/dist/client_values_host_abi.js' {
     siteCurrent: (argument1: string, argument2: string, argument3: string) => boolean,
     authority: () => string, nowUnixMs: () => bigint,
     authorized: (argument1: string, argument2: string) => boolean, maxChunks: number,
-    maxManifestBytes: number, maxReferencedBytes: bigint): Result<ClientValuesHostRetainedInputPlan>;
+    maxManifestBytes: number, maxReferencedBytes: bigint,
+    destination: {siteKey: string; siteGeneration: number; runtimeBundleCid: string} | undefined): Result<ClientValuesHostRetainedInputPlan>;
   export function clientValuesHostAdmitRetainedInputResult(
     value: ClientValuesHostRetainedInputPlan, body: string, cid: string): Result<RemoteRetainedInputResult>;
   export function clientValuesHostAdmitRun(
@@ -488,12 +489,17 @@ declare module '*/dist/client_values_host_abi.js' {
     maxNodes: number, maxDepth: number): Result<ResultDeliverySerializer>;
   export function clientValuesHostPrepareResultMaterialHoldsStep(
     value: ResultMaterialHolds, operation: string, identity: string): Result<ResultMaterialHolds>;
+  export function clientValuesHostPrepareRetainedConsumerCurrentQuery(
+    plan: ClientValuesHostRetainedInputPlan, result: RemoteRetainedInputResult,
+    input: ClientValuesHostRetainedTaskInput, consumerWire: string, consumerCid: string,
+    consumerRecordWire: string, peerSite: string, peerGeneration: number, queryId: string): Result<ClientValuesHostRetainedInputQuery>;
   export function clientValuesHostPrepareRetainedInputCurrentQuery(
     plan: ClientValuesHostRetainedInputPlan, queryId: string): Result<ClientValuesHostRetainedInputQuery>;
   export function clientValuesHostPrepareRetainedInputIntent(
     producer: ClientRetainedInputProducer, destinationGrantCid: string, routeCapabilityCid: string,
     sourceGrantCid: string, transferAttempt: string, transferExpiresUnixMs: bigint,
-    transferMaxBytes: bigint): Result<RemoteRetainedInputIntent>;
+    transferMaxBytes: bigint,
+    destination: {siteKey: string; siteGeneration: number; runtimeBundleCid: string} | undefined): Result<RemoteRetainedInputIntent>;
   export function clientValuesHostPrepareRetainedTaskDispatch(
     prepared: PreparedClientProgram, compilation: ClientTaskCompilation,
     admission: RunPublicationAdmission, definition: PublicationContract, request: ClientRequestIdentity,
@@ -515,7 +521,8 @@ declare module '*/dist/client_values_host_abi.js' {
     siteCurrent: (argument1: string, argument2: string, argument3: string) => boolean,
     authority: () => string, nowUnixMs: () => bigint,
     authorized: (argument1: string, argument2: string) => boolean, maxChunks: number,
-    maxManifestBytes: number, maxReferencedBytes: bigint, maxBindingBytes: number): Result<ClientValuesHostRetainedTaskInput>;
+    maxManifestBytes: number, maxReferencedBytes: bigint, maxBindingBytes: number,
+    destination: {siteKey: string; siteGeneration: number; runtimeBundleCid: string} | undefined): Result<ClientValuesHostRetainedTaskInput>;
   export function clientValuesHostPrepareRunStart(
     requested: ClientRequestIdentity, retained: ClientRequestIdentity, definition: PublicationContract,
     retainedRunDefinitionCid: string, dispatchReserved: boolean, currentAuthorization: boolean): Result<number>;

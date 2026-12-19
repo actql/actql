@@ -2,6 +2,28 @@
 pub type ClientValuesHostRetainedTaskInput = @host.ClientRetainedTaskHandoff
 
 ///|
+#external
+pub type ClientValuesHostRetainedDestination
+
+///|
+extern "js" fn ClientValuesHostRetainedDestination::borrow(
+  self : Self,
+  absent : @host.ClientRetainedInputDestination?,
+  accept : (String, Int32, String) -> @host.ClientRetainedInputDestination?,
+) -> @host.ClientRetainedInputDestination? =
+  #| (value, absent, accept) => value === undefined
+  #|   ? absent : accept(value.siteKey, value.siteGeneration, value.runtimeBundleCid)
+
+///|
+fn ClientValuesHostRetainedDestination::placement(
+  self : Self,
+) -> @host.ClientRetainedInputDestination? {
+  self.borrow(None, (site_key, site_generation, runtime_bundle_cid) => {
+    Some({ site_key, site_generation, runtime_bundle_cid, })
+  })
+}
+
+///|
 /// Current ports must query the trusted Host/Site/Transfer owners. A receipt
 /// is admitted evidence, not physical payload access or a borrower claim.
 #export_name("clientValuesHostPrepareRetainedTaskInput")
@@ -19,14 +41,26 @@ pub fn client_values_host_prepare_retained_task_input(
   max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
   max_binding_bytes : Int32,
+  destination : ClientValuesHostRetainedDestination,
 ) -> Result[
   ClientValuesHostRetainedTaskInput,
   @host.ClientRetainedTaskInputIssue,
 ] {
   @host.prepare_client_retained_task_handoff(
-    producer, read_transfer, receipt_wire, receipt_cid, destination_use_id, site_current,
-    authority, now_unix_ms, authorized, max_chunks, max_manifest_bytes, max_referenced_bytes,
+    producer,
+    read_transfer,
+    receipt_wire,
+    receipt_cid,
+    destination_use_id,
+    site_current,
+    authority,
+    now_unix_ms,
+    authorized,
+    max_chunks,
+    max_manifest_bytes,
+    max_referenced_bytes,
     max_binding_bytes,
+    destination=destination.placement(),
   )
 }
 

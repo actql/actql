@@ -49,6 +49,7 @@ struct NativeRemoteStandardRunOwner {
   output_storage : (() -> Result[@retained_file.NativeRetainedTaskFile, String])?
   retire_run_after_file_handoff : Bool
   retired_input_cleanup : (() -> Bool)?
+  confirm_output : (() -> Bool)?
   source_observation : ((@remote.DispatchRequest) -> Result[
     @remote.RemoteSourceObservation,
     @remote.DispatchIssue,
@@ -193,6 +194,7 @@ pub fn prepare_native_remote_standard_captured_run_owner(
   output_storage~ : (() -> Result[@retained_file.NativeRetainedTaskFile, String])? = None,
   retire_run_after_file_handoff~ : Bool = false,
   retired_input_cleanup~ : (() -> Bool)? = None,
+  confirm_output~ : (() -> Bool)? = None,
 ) -> NativeRemoteStandardRunOwner {
   {
     run: Compute(run),
@@ -205,6 +207,7 @@ pub fn prepare_native_remote_standard_captured_run_owner(
     output_storage,
     retire_run_after_file_handoff,
     retired_input_cleanup,
+    confirm_output,
   }
 }
 
@@ -239,6 +242,7 @@ pub fn prepare_native_remote_standard_acquired_run_owner(
     output_storage,
     retire_run_after_file_handoff: false,
     retired_input_cleanup: None,
+    confirm_output: None,
   })
 }
 
@@ -271,6 +275,7 @@ pub fn prepare_native_remote_standard_acquired_task_owner(
     output_storage,
     retire_run_after_file_handoff: false,
     retired_input_cleanup: None,
+    confirm_output: None,
   })
 }
 
@@ -888,6 +893,7 @@ fn execute_native_remote_standard_task(
     retained_file~,
     retire_run_after_file_handoff=bound.owner.retire_run_after_file_handoff,
     retired_input_cleanup=bound.owner.retired_input_cleanup,
+    confirm_output=bound.owner.confirm_output,
   )
   match observation {
     Some(value) =>
@@ -916,6 +922,7 @@ pub fn prepare_native_remote_standard_output_from_export(
   retained_file~ : @retained_file.NativeRetainedTaskFile? = None,
   retire_run_after_file_handoff~ : Bool = false,
   retired_input_cleanup~ : (() -> Bool)? = None,
+  confirm_output~ : (() -> Bool)? = None,
 ) -> @runtime.NativeRemotePhysicalExecution {
   // The same cleanup callback is retained on every failure, including append
   // and seal failures. Run cleanup cannot hide unconfirmed physical custody.
@@ -1153,6 +1160,10 @@ pub fn prepare_native_remote_standard_output_from_export(
         }
       }
     }
+  }
+  if confirm_output is Some(confirm) && !confirm() {
+    output_export.cancel()
+    return remote_standard_release_failure(release_run, "output-input-current")
   }
   let owner : NativeRemoteStandardOutputOwner = {
     output_export: Some(output_export),

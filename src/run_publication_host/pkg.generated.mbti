@@ -209,6 +209,10 @@ pub fn admit_client_restored_infer_occurrence_egress(ClientInferOccurrence, @che
 
 pub fn admit_client_result_delivery_receipts(String) -> Result[ClientResultDeliveryReceipts, ClientResultDeliveryReceiptIssue]
 
+pub fn admit_client_retained_consumer_current(ClientRetainedTaskHandoff, @remote_site_protocol.DispatchRequest, String, @remote_site_protocol.RemoteRetainedInputIntent, @remote_site_protocol.RemoteRetainedInputPlan, @remote_site_protocol.RemoteRetainedInputResult, String, Int32) -> Result[String, ClientRetainedTaskInputIssue]
+
+pub fn admit_client_retained_consumer_current_reply(ClientRetainedTaskRoute, String, String, String, Int32, Int32, Int64) -> Result[ClientRetainedConsumerCurrent, ClientRetainedTaskInputIssue]
+
 pub fn admit_client_retained_run_state_original(@run_publication.PublicationContract, String, Int64, String) -> Result[ClientRetainedRunStateOriginal, ClientJournalDecodingIssue]
 
 pub fn admit_client_retained_task_input(@remote_site_protocol.RemoteInputBinding, ClientRetainedInputProducer, @remote_transfer.RemoteTransferRecord, @remote_transfer.RemoteTransferDestinationReceipt, String, ClientRetainedInputCurrent, Int32) -> Result[ClientRetainedTaskInput, ClientRetainedTaskInputIssue]
@@ -2201,6 +2205,8 @@ pub fn client_retained_input_edge_schema_cid(ClientRetainedInputEdge) -> String
 
 pub fn client_retained_input_edge_target(ClientRetainedInputEdge) -> @pipeline_typing.Target
 
+pub fn client_retained_input_intent_matches_placement(@remote_site_protocol.RemoteRetainedInputIntent, ClientRetainedInputCurrent) -> Bool
+
 pub fn client_retained_input_output_owner_matches(ClientRetainedInputEdge, @execution_relation.CompletionPreparation, @pipeline_check_context.ProgramSourceIdentity) -> Bool
 
 pub fn client_retained_input_producer_available(ClientRetainedInputProducer) -> Bool
@@ -2221,6 +2227,8 @@ pub fn client_retained_task_handoff_facts(ClientRetainedTaskHandoff) -> Array[St
 
 pub fn client_retained_task_input_binding(ClientRetainedTaskInput) -> @remote_site_protocol.RemoteInputBinding
 
+pub fn client_retained_task_input_dispatch_site_matches(ClientRetainedTaskInput, @remote_site_protocol.DispatchRequest, ClientRetainedInputCurrent) -> Bool
+
 pub fn client_retained_task_input_physical(ClientRetainedTaskInput) -> ClientTransferInput
 
 pub fn client_retained_task_input_producer(ClientRetainedTaskInput) -> ClientRetainedInputProducer
@@ -2229,11 +2237,15 @@ pub fn client_retained_task_input_transfer_record(ClientRetainedTaskInput) -> @r
 
 pub fn client_retained_task_producer_lookup(@remote_site_protocol.RemoteInputBinding, @remote_site_protocol.DispatchRequest, Int32) -> Result[@remote_site_protocol.DispatchRequest, ClientRetainedTaskInputIssue]
 
+pub fn client_retained_task_route_consumer_dispatch(ClientRetainedTaskRoute) -> @remote_site_protocol.DispatchRequest
+
 pub fn client_retained_task_route_physical(ClientRetainedTaskRoute) -> ClientTransferInput
 
 pub fn client_retained_task_route_producer_dispatch(ClientRetainedTaskRoute) -> @remote_site_protocol.DispatchRequest
 
 pub fn client_retained_task_route_receipt(ClientRetainedTaskRoute) -> @remote_transfer.RemoteTransferDestinationReceipt
+
+pub fn client_retained_task_route_transfer(ClientRetainedTaskRoute) -> @remote_transfer.RemoteTransferRequest
 
 pub fn client_run_execution_attempts_wire(Array[ClientRunExecutionDecision], Int32, Int32, Int32, fund_output? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String?, ClientRunExecutionDecisionIssue]
 
@@ -2883,9 +2895,9 @@ pub fn[E] inspect_client_submitted_name_selection(ClientSubmittedNameKey, Client
 
 pub fn install_client_local_node_values_publisher(ClientLocalNodeValuesPublicationOriginal, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> @execution_authorization.AdmittedAccountConfiguration?, () -> Bool, (@run_publication.PublicationPublisherAuthorization) -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
 
-pub fn install_client_retained_input_current(() -> @execution_site.ExecutionSite, () -> String, () -> Int64, (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool) -> ClientRetainedInputCurrent
+pub fn install_client_retained_input_current(() -> @execution_site.ExecutionSite, () -> String, () -> Int64, (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool, destination? : @remote_site_protocol.RemoteRetainedInputDestination?) -> ClientRetainedInputCurrent
 
-pub fn install_client_retained_input_owner_current((String, String, String) -> Bool, () -> String, () -> Int64, (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool, destination? : ClientValuesSiteSelection?) -> ClientRetainedInputCurrent
+pub fn install_client_retained_input_owner_current((String, String, String) -> Bool, () -> String, () -> Int64, (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool, destination? : @remote_site_protocol.RemoteRetainedInputDestination?) -> ClientRetainedInputCurrent
 
 pub fn installed_serialization_output_ceilings() -> (Int32, Int32)
 
@@ -3605,6 +3617,10 @@ pub fn prepare_client_original_composed_keyed_left(ClientModelReadScope, ClientC
 
 pub fn prepare_client_original_effect_request_identity(PreparedClientEffectComputation, String, String, submitted_input_cid? : String?) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
 
+pub fn prepare_client_placed_retained_input_cleanup(ClientRetainedTaskRoute, @remote_site_protocol.DispatchRecord) -> Result[ClientRetainedInputCleanup, ClientRetainedTaskInputIssue]
+
+pub fn prepare_client_placed_retained_input_producer(ClientRetainedTaskRoute, () -> ClientRetainedConsumerCurrent?) -> ClientRetainedInputProducer
+
 pub fn[E] prepare_client_publication_read_evidence_reservation(String, Int64, Int64, (String, ClientJournalPhysicalInventory) -> Result[ClientJournalPhysicalInventory, E]) -> Result[ClientPublicationReadEvidenceReservation?, E]
 
 pub fn prepare_client_query_acquisition(PreparedClientProgram, Int32, Int32) -> Result[@sourceview_resolution.QueryAcquisition, ClientAcquisitionIssue]
@@ -3649,7 +3665,7 @@ pub fn prepare_client_retained_input_edge(PreparedClientProgram, ClientTaskCompi
 
 pub fn prepare_client_retained_input_edge_by_port(PreparedClientProgram, ClientTaskCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, Int32, String) -> Result[ClientRetainedInputEdge, ClientRetainedInputIssue]
 
-pub fn prepare_client_retained_input_intent(ClientRetainedInputProducer, ClientRetainedInputTransferPolicy) -> Result[@remote_site_protocol.RemoteRetainedInputIntent, ClientRetainedTaskInputIssue]
+pub fn prepare_client_retained_input_intent(ClientRetainedInputProducer, ClientRetainedInputTransferPolicy, destination? : @remote_site_protocol.RemoteRetainedInputDestination?) -> Result[@remote_site_protocol.RemoteRetainedInputIntent, ClientRetainedTaskInputIssue]
 
 pub fn prepare_client_retained_input_producer(ClientRetainedInputEdge, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject) -> Result[ClientRetainedInputProducer, ClientRetainedInputIssue]
 
@@ -3663,7 +3679,7 @@ pub fn prepare_client_retained_source_cleanup_from_recorded(ClientRecordedSource
 
 pub fn prepare_client_retained_task_dispatch(PreparedClientProgram, ClientTaskCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, ClientRequestIdentity, Int32, Int32, String, ClientValuesSiteSelection, ClientRetainedTaskInput, ClientRetainedInputCurrent, source? : ClientSourcePreparation?) -> Result[@remote_site_protocol.DispatchRequest, ClientRetainedTaskDispatchIssue]
 
-pub fn prepare_client_retained_task_handoff(ClientRetainedInputProducer, () -> String, String, String, String, (String, String, String) -> Bool, () -> String, () -> Int64, (String, String) -> Bool, Int32, Int32, Int64, Int32) -> Result[ClientRetainedTaskHandoff, ClientRetainedTaskInputIssue]
+pub fn prepare_client_retained_task_handoff(ClientRetainedInputProducer, () -> String, String, String, String, (String, String, String) -> Bool, () -> String, () -> Int64, (String, String) -> Bool, Int32, Int32, Int64, Int32, destination? : @remote_site_protocol.RemoteRetainedInputDestination?) -> Result[ClientRetainedTaskHandoff, ClientRetainedTaskInputIssue]
 
 pub fn prepare_client_retained_task_handoff_dispatch(PreparedClientProgram, ClientTaskCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, ClientRequestIdentity, Int32, Int32, String, ClientValuesSiteSelection, ClientRetainedTaskHandoff, source? : ClientSourcePreparation?) -> Result[@remote_site_protocol.DispatchRequest, ClientRetainedTaskDispatchIssue]
 
@@ -4379,7 +4395,11 @@ pub fn validate_client_retained_input_intent(ClientRetainedInputProducer, @remot
 
 pub fn validate_client_retained_input_plan(ClientRetainedInputProducer, @remote_site_protocol.RemoteRetainedInputIntent, @remote_site_protocol.RemoteRetainedInputPlan, ClientRetainedInputCurrent) -> Result[Unit, ClientRetainedTaskInputIssue]
 
+pub fn validate_client_retained_input_plan_for_send(ClientRetainedInputProducer, @remote_site_protocol.RemoteRetainedInputIntent, @remote_site_protocol.RemoteRetainedInputPlan, ClientRetainedInputCurrent) -> Result[Unit, ClientRetainedTaskInputIssue]
+
 pub fn validate_client_retained_input_transfer_current(ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest, ClientRetainedInputCurrent) -> Result[Unit, ClientRetainedTaskInputIssue]
+
+pub fn validate_client_retained_input_transfer_for_send(ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest, ClientRetainedInputCurrent) -> Result[Unit, ClientRetainedTaskInputIssue]
 
 pub fn validate_client_retained_task_handoff(ClientRetainedTaskHandoff) -> Result[Unit, ClientRetainedTaskInputIssue]
 
@@ -8910,6 +8930,12 @@ pub fn ClientResultTransformationPreparation::matches_serialization_export(Self,
 
 type ClientRetainedCancellationWrite
 
+pub struct ClientRetainedConsumerCurrent {
+  consumer_cid : String
+  transfer_cid : String
+  receipt_cid : String
+}
+
 pub struct ClientRetainedExplanationContext {
   plan : @canonical_json.CanonicalValue
   facts : @canonical_json.CanonicalValue
@@ -8933,7 +8959,7 @@ pub struct ClientRetainedInputCurrent {
   authority : () -> String
   now_unix_ms : () -> Int64
   authorized : (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool
-  destination : ClientValuesSiteSelection?
+  destination : @remote_site_protocol.RemoteRetainedInputDestination?
 }
 
 pub struct ClientRetainedInputEdge {
@@ -10661,6 +10687,8 @@ pub type ClientModelCurrentStateWrite = @physical_resources.OriginalCurrentState
 pub type ClientModelResourceInvalidationRequest = @physical_resources.OriginalResourceInvalidationRequest[ClientModelReadOrigin]
 
 pub type ClientModelResourcePark = @physical_resources.OriginalResourcePark[ClientModelReadOrigin]
+
+pub using @remote_site_protocol {type RemoteRetainedInputDestination as ClientRetainedInputDestination}
 
 pub type ClientSavedResultJournal[Mark, Evidence, Attempt, Cause] = ClientOperationJournal[ClientSavedResultReadPlan[Mark], ClientSavedResultOriginal[Evidence], Mark, Evidence, Attempt, Cause, ClientSavedResultReadIssue[Cause]]
 

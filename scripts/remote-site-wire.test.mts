@@ -139,6 +139,33 @@ test('Retained input wire pins enforce exact fields and separate value identity'
     hash(canonical({...intent, transfer_attempt: 'é\n'})));
 });
 
+test('Placed retained wire has separate pins and requires exact destination coordinates', () => {
+  const wire = read<WireRegistry>('spec/contracts/actql-remote-placed-retained-input-wire.json');
+  const legacy = read<WireRegistry>('spec/contracts/actql-remote-retained-input-wire.json');
+  for (const [name, schema] of Object.entries(wire.schemas)) {
+    assert.equal(hash(canonical(schema)), wire.schema_cids[name]);
+    assert.notEqual(wire.schema_cids[name], legacy.schema_cids[name]);
+  }
+  const fixed = read<{vectors: NamedFixture[]}>('spec/fixtures/remote-retained-input-wire-vectors.json');
+  for (const {name, body} of fixed.vectors) {
+    const schemaName = name === 'plan_intent' ? 'intent' : name;
+    const coordinates = schemaName === 'intent' ? {destination_site_key: 'site-b',
+      destination_site_generation: 7, destination_runtime_bundle_cid: 'sha256:' + 'e'.repeat(64)} : {};
+    const placed = {...body, ...coordinates,
+      version: (body.version as string).replace('retained-input', 'placed-retained-input')};
+    const shape = project(wire.schemas[schemaName]);
+    assert(validate(placed, shape));
+    assert(!validate(body, shape));
+    assert(!validate(placed, project(legacy.schemas[schemaName])));
+    assert(!validate({...placed, unexpected: true}, shape));
+    for (const key of Object.keys(placed)) {
+      const missing: WireBody = {...placed};
+      delete missing[key];
+      assert(!validate(missing, shape), `${name}: missing ${key}`);
+    }
+  }
+});
+
 
 test('Retained handoff preserves the saved plan and exact committed receipt', () => {
   const fixed = read<{vectors: NamedFixture[]}>('spec/fixtures/remote-retained-input-wire-vectors.json').vectors;

@@ -16,7 +16,7 @@ import {once} from 'node:events';
 import {request as httpsRequest} from 'node:https';
 import {chmod, mkdir, mkdtemp, open, readdir, readFile, rm, rmdir, stat, writeFile} from
   'node:fs/promises';
-import {existsSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {createServer, type AddressInfo} from 'node:net';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -100,11 +100,12 @@ const repository = fileURLToPath(new URL('../', import.meta.url));
 const retainedChainMode = process.argv.includes('--retained-chain-only') ||
   process.env.ACTQL_TEST_RESIDENT_RETAINED_CHAIN_ONLY === '1';
 const maximumTransferChunks = retainedChainMode ? retainedChainInput.length : 8;
+const retainedPlacedMode = process.argv.includes('--retained-placed-only');
 const retainedMiddleRecreation =
   process.env.ACTQL_TEST_RESIDENT_RETAINED_MIDDLE_RECREATION === '1';
 const effectComputationMode = process.argv.includes('--effect-computation-only') ||
   process.env.ACTQL_TEST_RESIDENT_EFFECT_COMPUTATION_ONLY === '1';
-const retainedConsumerMode = effectComputationMode || retainedChainMode || process.argv.includes('--retained-consumer-only') ||
+const retainedConsumerMode = retainedPlacedMode || effectComputationMode || retainedChainMode || process.argv.includes('--retained-consumer-only') ||
   process.env.ACTQL_TEST_RESIDENT_RETAINED_CONSUMER_ONLY === '1';
 const retainedCoordinatorReconstruction =
   process.env.ACTQL_TEST_RESIDENT_RETAINED_COORDINATOR_RECONSTRUCTION === '1';
@@ -137,6 +138,17 @@ if (effectComputationMode && (retainedChainMode || retainedMiddleRecreation ||
   retainedProducerHolderRecreation || retainedCompletedConsumerRecreation ||
   retainedHandoffInterruption !== undefined)) {
   throw new Error('select private Effect computation independently from pure Run faults');
+}
+if (retainedPlacedMode && (retainedChainMode || effectComputationMode ||
+  retainedCoordinatorReconstruction || retainedCancelBeforeConsumer || retainedProducerHolderRecreation ||
+  retainedCompletedConsumerRecreation || retainedHandoffInterruption !== undefined)) {
+  throw new Error('select placed retained execution independently from holder fault modes');
+}
+// The standalone Direct server uses the regular SQLite loader. The
+// Resident component below belongs to its scoped command heap instead.
+const directTransferSqliteLibrary = process.env.ACTQL_TEST_NATIVE_SQLITE_LIBRARY;
+if (retainedPlacedMode && !directTransferSqliteLibrary) {
+  throw new Error('Placed transfer requires the configured standalone SQLite library');
 }
 const sourceMode = process.argv.includes('--source-only') || retainedConsumerMode;
 if (retainedChainMode && (retainedCoordinatorReconstruction || retainedCancelBeforeConsumer ||
@@ -264,6 +276,17 @@ try {
   await writeFile(tokenFile, `${token}\n`, {mode: 0o600});
   await chmod(tokenFile, 0o600);
   const siteKey = 'resident-site';
+  const placedSite = {siteKey: 'resident-receiver', siteGeneration: 7};
+  let placedCertificate: Buffer | undefined;
+  if (retainedPlacedMode) {
+    openssl('genrsa', '-out', 'placed.key', '2048');
+    openssl('req', '-new', '-key', 'placed.key', '-out', 'placed.csr', '-subj', '/CN=resident-receiver');
+    openssl('x509', '-req', '-in', 'placed.csr', '-CA', 'ca.crt', '-CAkey', 'ca.key',
+      '-CAcreateserial', '-out', 'placed.crt', '-days', '1', '-extfile', 'client.ext');
+    placedCertificate = await readFile(join(root, 'placed.crt'));
+  }
+  type RetainedConsumerRead = NonNullable<Parameters<typeof startHttpsOutboundSiteGateway>[0]['readRetainedConsumerCurrent']>;
+  let placedCurrent: RetainedConsumerRead = () => undefined;
   const coordinatorRoot = join(root, 'resident-coordinator');
   const coordinatorFixture = residentCoordinator(coordinator, coordinatorRoot, coordinatorAuthority);
   const retainedDispatches = new Set<string>();
@@ -283,6 +306,10 @@ try {
       {siteKey, siteGeneration: 1},
     ]]),
     control: siteControl,
+    ...(placedCertificate === undefined ? {} : {
+      siteAuthorities: new Map([[new X509Certificate(placedCertificate).fingerprint256, placedSite]]),
+      readRetainedConsumerCurrent: (value: Parameters<RetainedConsumerRead>[0]) => placedCurrent(value),
+    }),
     ...(retainedConsumerMode ? {retainedInput: runHost,
       receiveRetainedInput: async value => {
         const file = await open(join(root,
@@ -295,15 +322,17 @@ try {
     receiveObservation: async value => {
         try {
           const hint = JSON.parse(value.body);
+          const reportVersion = typeof hint.version === 'string'
+            ? hint.version.replace('actql-remote-placed-retained-', 'actql-remote-retained-') : undefined;
           if (retainedConsumerMode &&
               ['actql-remote-retained-input-plan/0.1', 'actql-remote-retained-input-result/0.1',
                 'actql-remote-retained-input-current-reply/0.1']
-                .includes(hint.version)) {
+                .includes(reportVersion!)) {
             // A queued duplicate can arrive after its transport waiter has
             // settled. Confirm the exact admitted report custody and current
             // authenticated Site; never ACK an unadmitted report here.
-            const operation = hint.version === 'actql-remote-retained-input-plan/0.1'
-              ? 'retained-plan' : hint.version === 'actql-remote-retained-input-result/0.1'
+            const operation = reportVersion === 'actql-remote-retained-input-plan/0.1'
+              ? 'retained-plan' : reportVersion === 'actql-remote-retained-input-result/0.1'
                 ? 'retained-transfer' : 'retained-current';
             const saved = await readFile(join(root,
               `${operation}-${createHash('sha256').update(value.body).digest('hex')}.json`), 'utf8');
@@ -374,7 +403,9 @@ try {
       new X509Certificate(await readFile(join(root, 'transfer.crt')))
         .fingerprint256,
       Object.freeze({siteKey, siteGeneration: 1}),
-    ]]),
+    ], ...(placedCertificate === undefined ? [] : [
+      [new X509Certificate(placedCertificate).fingerprint256, placedSite] as const,
+    ])]),
     destinationSiteKey: 'cloud-results',
     destinationSiteGeneration: 1,
     control: transferControl,
@@ -406,9 +437,11 @@ try {
     {keyId: 'key-a', privateKey: runtimeKeys.privateKey});
   const bundleInput = join(root, 'bundle-input');
   const runtimeRoot = join(root, 'runtime');
+  const placedRuntimeRoot = retainedPlacedMode ? join(root, 'placed-runtime') : undefined;
   const engineRoot = join(root, 'engine');
   await Promise.all([mkdir(bundleInput), mkdir(runtimeRoot), mkdir(engineRoot),
-    mkdir(join(root, 'publication'), {mode: 0o700})]);
+    mkdir(join(root, 'publication'), {mode: 0o700}),
+    ...(placedRuntimeRoot === undefined ? [] : [mkdir(placedRuntimeRoot)])]);
   await writeFile(join(bundleInput, 'runtime-public.pem'),
     runtimeKeys.publicKey.export({type: 'spki', format: 'pem'}), {mode: 0o600});
   await writeFile(join(bundleInput, 'trust.json'), JSON.stringify({
@@ -421,18 +454,22 @@ try {
   await writeFile(join(bundleInput, 'signature.txt'), envelope.signature,
     {mode: 0o600});
   await writeFile(join(bundleInput, 'component.bin'), component, {mode: 0o700});
-  const bundleCommon = ['--store-root', runtimeRoot, '--sqlite-library',
+  const bundleCommon = ['--sqlite-library',
     bundleLibraries.sqliteLibrary, '--crypto-library', bundleLibraries.cryptoLibrary, '--target-triple',
     targetTriple!, '--authority-root', bundleInput, '--trust-config-name',
     'trust.json', '--capacity-bytes', '268435456', '--max-bundles', '4',
     '--max-owners', '8', '--max-record-bytes', '1048576'];
-  execFileSync(bundleTool, [...bundleCommon, 'install', '--install-id',
-    'resident-install', '--signature-key-id', 'key-a', '--bundle-cid',
-    envelope.runtimeBundleCid, '--input-root', bundleInput, '--manifest-name',
-    'manifest.json', '--signature-name', 'signature.txt', '--component-name',
-    'component.bin'], {env: siteProcessEnvironment, stdio: 'inherit'});
-  execFileSync(bundleTool, [...bundleCommon, 'activate', '--bundle-cid',
-    envelope.runtimeBundleCid], {env: siteProcessEnvironment, stdio: 'inherit'});
+  for (const bundleRoot of [runtimeRoot, placedRuntimeRoot]) {
+    if (bundleRoot === undefined) continue;
+    const scope = ['--store-root', bundleRoot, ...bundleCommon];
+    execFileSync(bundleTool, [...scope, 'install', '--install-id',
+      'resident-install', '--signature-key-id', 'key-a', '--bundle-cid',
+      envelope.runtimeBundleCid, '--input-root', bundleInput, '--manifest-name',
+      'manifest.json', '--signature-name', 'signature.txt', '--component-name',
+      'component.bin'], {env: siteProcessEnvironment, stdio: 'inherit'});
+    execFileSync(bundleTool, [...scope, 'activate', '--bundle-cid',
+      envelope.runtimeBundleCid], {env: siteProcessEnvironment, stdio: 'inherit'});
+  }
   residentPhase('bundle-activated');
   residentPhase('engine-contracts-enter');
   const [registry, values, fragment] = await pinnedEngineContracts(repository);
@@ -686,14 +723,28 @@ try {
     transferJournal = join(root, 'site-transfer.sqlite3'),
     publication = join(root, 'publication'),
     siteJournal = join(root, 'journal.sqlite3'),
+    bundleRoot = runtimeRoot,
+    site = {siteKey, siteGeneration: 1},
+    usePlacedCertificate = false,
   }: {origin?: string; controlOrigin?: string; observationOrigin?: string; transferJournal?: string;
-    publication?: string; siteJournal?: string} = {}): ResidentSite => {
+    publication?: string; siteJournal?: string; bundleRoot?: string;
+    site?: typeof placedSite; usePlacedCertificate?: boolean} = {}): ResidentSite => {
     const configured = [...common];
     configured[configured.indexOf('--publication-root') + 1] = publication;
     configured[configured.indexOf('--journal') + 1] = siteJournal;
+    configured[configured.indexOf('--runtime-root') + 1] = bundleRoot;
+    configured[configured.indexOf('--site-key') + 1] = site.siteKey;
+    configured[configured.indexOf('--site-generation') + 1] = String(site.siteGeneration);
+    if (usePlacedCertificate) {
+      configured.splice(configured.indexOf('--control-bearer-file'), 2,
+        '--control-cert', join(root, 'placed.crt'), '--control-key', join(root, 'placed.key'));
+      configured[configured.indexOf('--transfer-cert') + 1] = join(root, 'placed.crt');
+      configured[configured.indexOf('--transfer-key') + 1] = join(root, 'placed.key');
+      configured[configured.indexOf('--executor-slot') + 1] = join(root, 'placed-executor.slot');
+    }
     for (const [flag, operation] of [['--poll-url', 'poll'], ['--observation-url', 'observations']]) {
       configured[configured.indexOf(flag) + 1] =
-        `${(operation === 'observations' ? observationOrigin : controlOrigin)}/v1/sites/${siteKey}/generations/1/outbound/${operation}`;
+        `${(operation === 'observations' ? observationOrigin : controlOrigin)}/v1/sites/${site.siteKey}/generations/${site.siteGeneration}/outbound/${operation}`;
     }
     residentPhase('site-start');
     const child = spawn(executable, ['run', ...configured,
@@ -1192,11 +1243,71 @@ try {
       const routeCapabilityCid = physicalCid('retained-route');
       const retainedRoot = join(root, 'retained-input');
       await mkdir(retainedRoot, {mode: 0o700});
+      const placedRoot = join(root, 'placed-input');
+      const placedJournal = join(root, 'placed-transfer.sqlite3');
+      const placedPublication = join(root, 'placed-publication');
+      const placedSiteJournal = join(root, 'placed-site.sqlite3');
+      let destinationOrigin: string | undefined;
+      let destinationProcess: ChildProcess | undefined;
+      if (retainedPlacedMode) {
+        await mkdir(placedRoot, {mode: 0o700});
+        await mkdir(placedPublication, {mode: 0o700});
+        const listener = createServer();
+        listener.listen(0, '127.0.0.1');
+        await once(listener, 'listening');
+        const port = (listener.address() as AddressInfo).port;
+        await new Promise<void>((resolve, reject) =>
+          listener.close(error => error ? reject(error) : resolve()));
+        execFileSync(moon, ['build', '--target', 'native', '--frozen', '-j', '1',
+          'src/cmd/native_direct_transfer_site'], {cwd: repository, stdio: 'inherit'});
+        const binary = join(repository, '_build/native/debug/build/actql/actql/cmd',
+          'native_direct_transfer_site/native_direct_transfer_site.exe');
+        destinationOrigin = 'https://127.0.0.1:' + port;
+        const senderCertificate = new X509Certificate(await readFile(join(root, 'transfer.crt')));
+        destinationProcess = spawn(binary, [
+          '--port', String(port), '--cert', join(root, 'server.crt'),
+          '--key', join(root, 'server.key'), '--ca', join(root, 'ca.crt'),
+          '--sqlite-library', directTransferSqliteLibrary!,
+          '--journal', placedJournal, '--clock-journal', join(root, 'placed-transfer-clock.sqlite3'),
+          '--root', placedRoot, '--source-site', siteKey, '--source-generation', '1',
+          '--source-fingerprint', senderCertificate.fingerprint256,
+          '--destination-site', placedSite.siteKey, '--destination-generation', String(placedSite.siteGeneration),
+          '--source-grant-cid', sourceGrantCid, '--destination-grant-cid', destinationGrantCid,
+          '--route-capability-cid', routeCapabilityCid, '--admin-fingerprint', senderCertificate.fingerprint256,
+          '--max-bytes', '1048576', '--max-objects', String(maximumTransferChunks),
+        ], {cwd: root, env: siteProcessEnvironment, stdio: ['ignore', 'pipe', 'inherit']});
+        running.add(destinationProcess);
+        const original = destinationProcess;
+        void once(original, 'exit').then(() => running.delete(original));
+        // The real receipt endpoint must answer under the expected mTLS
+        // identity before the producer offers its first physical output.
+        await waitFor(async () => {
+          if (original.exitCode !== null || original.signalCode !== null) {
+            throw new Error('Native Direct receiver exited');
+          }
+          return new Promise<boolean>(resolve => {
+            const probe = httpsRequest(destinationOrigin!, {ca: readFileSync(join(root, 'ca.crt')),
+              cert: readFileSync(join(root, 'transfer.crt')), key: readFileSync(join(root, 'transfer.key')),
+              servername: 'localhost', timeout: 300}, response => {
+              response.resume();
+              resolve(response.statusCode === 404);
+            });
+            probe.on('error', () => resolve(false));
+            probe.on('timeout', () => probe.destroy());
+            probe.end();
+          });
+        }, 'placed Native Direct receiver');
+      }
       const site = startSite([...extra, '--retained-input-root', retainedRoot,
         '--retained-source-grant-cid', sourceGrantCid,
         '--retained-destination-grant-cid', destinationGrantCid,
         '--retained-route-capability-cid', routeCapabilityCid,
         '--retained-consumer-engine-bytes', '67108864',
+        ...(retainedPlacedMode ? [
+          '--retained-destination-site', placedSite.siteKey,
+          '--retained-destination-generation', String(placedSite.siteGeneration),
+          '--retained-destination-runtime-bundle-cid', envelope.runtimeBundleCid,
+        ] : []),
         ...(retainedMiddleRecreation
           ? ['--holder-kill-at', 'completed-retained-intermediate'] : []),
         ...(retainedProducerHolderRecreation
@@ -1207,7 +1318,7 @@ try {
           '--holder-kill-at', `retained-${retainedHandoffInterruption}`,
           '--holder-pause-at', `retained-${retainedHandoffInterruption}`,
           '--holder-pause-ms', '2000',
-        ])]);
+        ])], {origin: destinationOrigin});
       currentSite = site;
       const retainedJournalRows = (namespace: string) => {
         const database = new DatabaseSync(join(root, 'site-transfer.sqlite3'), {readOnly: true});
@@ -1252,6 +1363,12 @@ try {
         return {allocations, readers, transfers, receipts};
       };
       let interruptedReceiver;
+      const placed = retainedPlacedMode ? startSite([...extra, '--retained-input-root', placedRoot,
+          '--retained-source-grant-cid', sourceGrantCid, '--retained-destination-grant-cid', destinationGrantCid,
+          '--retained-route-capability-cid', routeCapabilityCid, '--retained-consumer-engine-bytes', '67108864'],
+        {site: placedSite, usePlacedCertificate: true, transferJournal: placedJournal,
+          publication: placedPublication, siteJournal: placedSiteJournal,
+          bundleRoot: placedRuntimeRoot}) : undefined;
       const producerDispatch = dispatchFor('retained-producer', 1);
       ensureOutputReceiver(producerDispatch);
       let cancellationRequested = false;
@@ -1295,9 +1412,15 @@ try {
         durableRecordWire: coordinatorFixture.dispatchWire(dispatchCid(producerDispatch)),
       });
       let producer = runHost.prepareRetainedInputProducer(edge, producerCurrent);
+      const placement = retainedPlacedMode
+        ? {...placedSite, runtimeBundleCid: envelope.runtimeBundleCid} : undefined;
       const current = {
-        siteBindingCurrent: (key: string, generation: number, bundle: string) => key === siteKey && generation === 1 &&
-          bundle === envelope.runtimeBundleCid && site.child.exitCode === null && site.child.signalCode === null,
+        siteBindingCurrent: (key: string, generation: number, bundle: string) => bundle === envelope.runtimeBundleCid &&
+          ((key === siteKey && generation === 1 && site.child.exitCode === null &&
+            site.child.signalCode === null) ||
+            (placement !== undefined && key === placement.siteKey && generation === placement.siteGeneration &&
+              placed?.child.exitCode === null && placed.child.signalCode === null)),
+        ...(placement === undefined ? {} : {destination: placement}),
         authority: () => coordinatorAuthority, nowUnixMs: () => BigInt(Date.now()),
         authorized: (dispatchCid: string, wire: string) => dispatchCid === siteControl.identity(producerDispatch) &&
           JSON.parse(wire).source_grant_cid === sourceGrantCid &&
@@ -1310,7 +1433,7 @@ try {
         sourceGrantCid, destinationGrantCid, routeCapabilityCid,
         transferAttempt: 'retained-input-1', transferMaxBytes: 1048576n,
         transferExpiresUnixMs: BigInt(Date.parse(validUntil)),
-      });
+      }, placement);
       let plan = await within(gateway.retainedPlan({dispatch: producerDispatch,
         intent, current, limits: {maxChunks: limits.maxChunks,
           maxManifestBytes: limits.maxManifestBytes,
@@ -1444,7 +1567,7 @@ try {
       let issued = runHost.issueRetainedTaskDispatch(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation,
         retainedAdmission as RunAdmission, retainedDefinition,
         runHost.prepareTaskRequest(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation, coordinatorAuthority, 'retained-request'),
-        1, {taskAttempt: 1, dispatchId: 'retained-consumer', siteKey, siteGeneration: 1,
+        1, {taskAttempt: 1, dispatchId: 'retained-consumer', ...(placement ?? {siteKey, siteGeneration: 1}),
           runtimeBundleCid: envelope.runtimeBundleCid, connectorRegistration: 'local',
           connectorRevision: 'local/1', strategyRevision: 'strategy/1',
           obligationsCid: physicalCid('resident-obligations'), budgetCid: siteControl.budgetIdentity(budget),
@@ -1456,6 +1579,67 @@ try {
         'persisted consumer intent owns its original attempt');
       let consumerEnvelope = coordinator.pollDispatchMaterialsJson(
         coordinator.admitDispatchJson(issued.wire, issued.cid), consumerBinding, 1048576, materials);
+      if (placement !== undefined) {
+        const acceptedConsumer = issued;
+        const acceptedInput = input;
+        const acceptedPlan = plan;
+        const acceptedTransfer = result;
+        let currentAvailable = false;
+        placedCurrent = ({consumerCid, binding}) => {
+          if (!currentAvailable || consumerCid !== acceptedConsumer.cid || binding.siteKey !== placement.siteKey ||
+              binding.siteGeneration !== placement.siteGeneration) return undefined;
+          return {consumer: acceptedConsumer, consumerRecordWire: coordinatorFixture.dispatchWire(consumerCid),
+            input: acceptedInput, dispatch: producerDispatch, plan: acceptedPlan,
+            result: acceptedTransfer, limits: {maxChunks: limits.maxChunks, maxManifestBytes: limits.maxManifestBytes,
+              maxReferencedBytes: limits.maxReferencedBytes}};
+        };
+        assert.ok(placed);
+        currentSite = placed;
+        assert.equal(prepareTaskStart(consumerDispatch, 1), true);
+        await within(gateway.dispatch({dispatch: consumerDispatch, inputBindingBody: consumerBinding,
+          dispatchEnvelope: consumerEnvelope}), 'placed consumer dispatch');
+        await waitFor(() => placed.lines.some(line => line.kind === 'holder-unclaimed'),
+          'placed consumer waits for the original current reply');
+        assert.equal(inspectProgress().executionComplete, false);
+        assert.equal((await entries()).length, 1, 'missing current reply cannot enter the receiver executor');
+        currentAvailable = true;
+        const terminal = await settledQuery(consumerDispatch, 'placed consumer');
+        assert.equal(inspectProgress().executionComplete, true);
+        assert.equal(inspectProgress().publicationReady, true);
+        const output = await planOutput(consumerDispatch, terminal, 'placed-consumer');
+        await within(requestOutput(consumerDispatch, output), 'placed consumer checked Output');
+        const resultCid = transferControl.identity(output.planned.transferRequest);
+        const readResult = async () => {
+          const frames: Buffer[] = [];
+          await receiver.consume(resultCid, () => true, (_index, frame) => frames.push(Buffer.from(frame)));
+          return JSON.parse(Buffer.concat(frames).toString('utf8'));
+        };
+        assert.deepEqual(await readResult(), expectedRows);
+        await within(gateway.release({dispatch: consumerDispatch}), 'placed consumer release');
+        await within(gateway.release({dispatch: producerDispatch}), 'placed producer release');
+        await waitFor(() => placed.lines.some(line => line.kind === 'holder-released'),
+          'placed holder physical release');
+        await waitFor(() => site.lines.some(line => line.kind === 'holder-released'),
+          'producer holder physical release');
+        assert.deepEqual(await readdir(placedRoot), []);
+        assert.equal(inspectProgress().cleanupComplete, true);
+        assert.equal(site.lines.filter(line => line.kind === 'source-acquisition-entered').length, 1);
+        assert.equal(placed.lines.filter(line => line.kind === 'source-acquisition-entered').length, 0);
+        assert.equal((await entries()).length, 2);
+        placed.child.kill('SIGTERM');
+        site.child.kill('SIGTERM');
+        await within(Promise.all([placed.exited, site.exited]), 'separate Site control shutdown');
+        if (destinationProcess !== undefined && destinationProcess.exitCode === null) {
+          destinationProcess.kill('SIGTERM');
+          await within(once(destinationProcess, 'exit'), 'placed receiver shutdown');
+        }
+        assert.deepEqual(await readResult(), expectedRows);
+        console.log(JSON.stringify({kind: 'native-placed-retained-consumer-verified',
+          producerSite: siteKey, consumerSite: placement.siteKey, generation: placement.siteGeneration,
+          runDefinitionCid: definition.identity, consumerDispatchCid: issued.cid, resultCid,
+          rows: expectedRows, starts: 2, sourceAcquisitions: 1, cleanupComplete: true}));
+        return;
+      }
       let resultCid;
       if (retainedCancelBeforeConsumer) {
         cancellationRequested = true;

@@ -9,6 +9,39 @@ pub fn validate_client_retained_input_plan(
   plan : @remote.RemoteRetainedInputPlan,
   current : ClientRetainedInputCurrent,
 ) -> Result[Unit, ClientRetainedTaskInputIssue] {
+  validate_client_retained_input_plan_with(
+    producer, intent, plan, current, validate_client_retained_input_transfer_current,
+  )
+}
+
+///|
+/// Validate a saved plan for physical delivery, without admitting its consumer.
+pub fn validate_client_retained_input_plan_for_send(
+  producer : ClientRetainedInputProducer,
+  intent : @remote.RemoteRetainedInputIntent,
+  plan : @remote.RemoteRetainedInputPlan,
+  current : ClientRetainedInputCurrent,
+) -> Result[Unit, ClientRetainedTaskInputIssue] {
+  validate_client_retained_input_plan_with(
+    producer, intent, plan, current, validate_client_retained_input_transfer_for_send,
+  )
+}
+
+///|
+fn validate_client_retained_input_plan_with(
+  producer : ClientRetainedInputProducer,
+  intent : @remote.RemoteRetainedInputIntent,
+  plan : @remote.RemoteRetainedInputPlan,
+  current : ClientRetainedInputCurrent,
+  validate_transfer : (
+    ClientRetainedInputProducer,
+    @transfer.RemoteTransferRequest,
+    ClientRetainedInputCurrent,
+  ) -> Result[Unit, ClientRetainedTaskInputIssue],
+) -> Result[Unit, ClientRetainedTaskInputIssue] {
+  if !client_retained_input_intent_matches_placement(intent, current) {
+    return Err(ForeignTransfer)
+  }
   match validate_client_retained_input_intent(producer, intent) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -30,8 +63,7 @@ pub fn validate_client_retained_input_plan(
     @remote.remote_retained_input_plan_json(expected) {
     return Err(ForeignTransfer)
   }
-  match
-    validate_client_retained_input_transfer_current(producer, request, current) {
+  match validate_transfer(producer, request, current) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }

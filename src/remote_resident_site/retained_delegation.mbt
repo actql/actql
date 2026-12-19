@@ -7,6 +7,7 @@ pub(all) struct ResidentRetainedInputDelegation {
   source_grant_cid : String
   destination_grant_cid : String
   route_capability_cid : String
+  destination : @remote.RemoteRetainedInputDestination?
 }
 
 ///|
@@ -32,13 +33,17 @@ pub fn check_resident_retained_input_delegation(
     delegation.dispatch.coordinator_authority {
     return Err(ForeignCoordinator)
   }
+  let (destination, generation) = match delegation.destination {
+    Some(value) => (value.site_key, value.site_generation)
+    None => (delegation.dispatch.site_key, site_generation)
+  }
   if @transfer.request_route(request) != @transfer.DirectStream ||
     scope[2] != delegation.dispatch.site_key ||
-    scope[4] != delegation.dispatch.site_key {
+    scope[4] != destination {
     return Err(ForeignSite)
   }
   if scope[3] != site_generation.to_string() ||
-    scope[5] != site_generation.to_string() {
+    scope[5] != generation.to_string() {
     return Err(StaleGeneration)
   }
   if scope[10] != delegation.source_grant_cid ||

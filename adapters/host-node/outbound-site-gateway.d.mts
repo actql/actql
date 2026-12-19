@@ -41,6 +41,11 @@ type PlanAnswer = Readonly<{
   payloadRequest: ReturnType<SiteControl['outputPlanPayloadRequest']>;
   transferRequest: ReturnType<SiteControl['outputPlanTransferRequest']>;
 }>;
+type RetainedConsumerCurrent = Parameters<
+  typeof import('../../packages/run-host-core/index.mjs').prepareRetainedConsumerCurrentQuery>[0] & {
+    dispatch: DispatchOperation['dispatch'];
+    limits: RetainedLimits;
+  };
 type GatewayOptions = Required<Pick<TlsOptions, 'key' | 'cert' | 'ca'>> & {
   host?: string;
   port?: number;
@@ -53,8 +58,14 @@ type GatewayOptions = Required<Pick<TlsOptions, 'key' | 'cert' | 'ca'>> & {
   maxPendingDispatches?: number;
   idlePollMilliseconds?: number;
 } & ({retainedInput: RetainedInput;
-  receiveRetainedInput(observation: RetainedObservation): void | Promise<void>;} |
-  {retainedInput?: undefined; receiveRetainedInput?: undefined});
+  receiveRetainedInput(observation: RetainedObservation): void | Promise<void>;
+  readRetainedConsumerCurrent?: undefined;} |
+  {retainedInput: RetainedInput & Pick<typeof import('../../packages/run-host-core/index.mjs'),
+    'prepareRetainedConsumerCurrentQuery' | 'retainedInputCurrentReplyFacts'>;
+  receiveRetainedInput(observation: RetainedObservation): void | Promise<void>;
+  readRetainedConsumerCurrent(request: Readonly<{binding: SiteBinding; consumerCid: string}>):
+    RetainedConsumerCurrent | undefined;} |
+  {retainedInput?: undefined; receiveRetainedInput?: undefined; readRetainedConsumerCurrent?: undefined});
 
 type OutboundSiteGateway = Readonly<{
   origin: string;

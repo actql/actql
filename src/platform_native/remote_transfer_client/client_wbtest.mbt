@@ -575,16 +575,28 @@ test "native direct retry reconciles a lost commit reply" {
   let uncertain = journal.require(request).unwrap()
   assert_eq(
     @transfer.direct_transfer_progress(uncertain),
-    @transfer.DirectTransferCopying,
+    @transfer.DirectTransferSourceSettled,
   )
   assert_false(@transfer.direct_transfer_cleanup_confirmed(uncertain))
-  let committed = send_durable_direct_transfer(
-    journal,
-    client,
-    origin,
-    request,
-    [],
+  let revision = @transfer.record_revision(uncertain)
+  assert_true(journal.close())
+  let journal = @journal.open_journal(
+    sqlite,
+    sqlite_root + "/direct-transfer-commit-loss.sqlite",
+    1048576L,
+    8,
+    4096,
+    1024L,
   ).unwrap()
+  let original = journal.require(request).unwrap()
+  let (committed, receipt) = reconcile_settled_direct_destination_receipt(
+    journal, client, origin, original,
+  ).unwrap()
+  assert_eq(
+    @transfer.destination_receipt_projection(receipt)[1],
+    @transfer.request_cid(request),
+  )
+  assert_eq(@transfer.record_revision(committed), revision + 1)
   assert_true(@transfer.record_is_destination_committed(committed))
   assert_true(journal.close())
   assert_true(client.close())

@@ -1563,6 +1563,31 @@ pub fn commit_durable_direct_destination(
 }
 
 ///|
+/// Return the receipt already saved by the destination's commit. This is
+/// evidence of the exact transfer, not a reader or a grant to start work.
+pub fn observe_committed_direct_destination_receipt(
+  journal : @journal.Journal,
+  request : @transfer.RemoteTransferRequest,
+) -> Result[
+  @transfer.RemoteTransferDestinationReceipt,
+  NativeRemoteTransferClientIssue,
+] {
+  if @transfer.request_route(request) != @transfer.DirectStream {
+    return Err(InvalidRequest)
+  }
+  match journal.require(request) {
+    Ok(record) if @transfer.record_is_destination_committed(record) => ()
+    Ok(_) => return Err(ReconciliationRequired)
+    Err(issue) => return Err(Durable(issue))
+  }
+  match journal.inspect_destination_receipt(request) {
+    Ok(Some(receipt)) => Ok(receipt)
+    Ok(None) => Err(ReconciliationRequired)
+    Err(issue) => Err(Durable(issue))
+  }
+}
+
+///|
 /// Cancels an uncommitted direct destination and returns its holding only
 /// after every owned generation is durably absent.
 pub fn cancel_durable_direct_destination(
@@ -2141,29 +2166,136 @@ pub fn reclaim_durable_destination_material(
 }
 
 ///|
-fn admit_direct_destination(
+fn direct_destination_envelope_exchange(
   client : @http.Client,
-  base : String,
+  url : String,
   request : @transfer.RemoteTransferRequest,
-) -> Result[@transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue] {
+  observe_material~ : Bool = false,
+) -> Result[@http.NativeHttpResponse, NativeRemoteTransferClientIssue] {
   let projection = @transfer.request_projection(request)
   let envelope = match @transfer.transfer_admission_envelope_json(request) {
     Ok(value) => @utf8.encode(value)
     Err(issue) => return Err(Protocol(issue))
   }
-  transfer_exchange(
-    client,
-    @http.Post,
-    base,
-    [
-      { name: "content-type", value: "application/json", },
-      { name: "content-length", value: envelope.length().to_string(), },
-      { name: "actql-transfer-cid", value: @transfer.request_cid(request), },
-      { name: "actql-manifest-cid", value: projection[7], },
-    ],
-    envelope,
+  let headers : Array[@http.NativeHttpHeader] = [
+    { name: "content-type", value: "application/json", },
+    { name: "content-length", value: envelope.length().to_string(), },
+    { name: "actql-transfer-cid", value: @transfer.request_cid(request), },
+    { name: "actql-manifest-cid", value: projection[7], },
+  ]
+  if observe_material {
+    headers.push({ name: "actql-transfer-observe-material", value: "1", })
+  }
+  client
+  .request(@http.Post, url, headers, envelope)
+  .map_err(issue => Physical(issue))
+}
+
+///|
+fn admit_direct_destination(
+  client : @http.Client,
+  base : String,
+  request : @transfer.RemoteTransferRequest,
+) -> Result[@transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue] {
+  direct_destination_envelope_exchange(client, base, request).bind(response => {
+    transfer_response(response, request)
+  })
+}
+
+///|
+/// Observe the authenticated receiver's original receipt after Direct HTTP
+/// commit, including after either process has restarted.
+pub fn read_direct_destination_receipt(
+  client : @http.Client,
+  origin : String,
+  request : @transfer.RemoteTransferRequest,
+) -> Result[
+  @transfer.RemoteTransferDestinationReceipt,
+  NativeRemoteTransferClientIssue,
+] {
+  observe_direct_destination_material(client, origin, request, false).map(pair => {
+    pair.0
+  })
+}
+
+///|
+/// The same authenticated receipt request can also observe physical custody.
+/// HTTP 410 includes the exact receipt only after the receiver durably
+/// confirms material release. A missing or reclaiming receiver proves neither.
+pub fn observe_direct_destination_material(
+  client : @http.Client,
+  origin : String,
+  request : @transfer.RemoteTransferRequest,
+  observe_material : Bool,
+) -> Result[
+  (@transfer.RemoteTransferDestinationReceipt, Bool),
+  NativeRemoteTransferClientIssue,
+] {
+  let (base, _) = match direct_location(origin, request) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let response = match
+    direct_destination_envelope_exchange(
+      client,
+      base + "/receipt",
+      request,
+      observe_material~,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if response.status != 200 && !(observe_material && response.status == 410) {
+    return Err(Rejected(response.status))
+  }
+  if response.body.length() > 4096 {
+    return Err(Protocol(@transfer.InvalidTransfer))
+  }
+  let body = @utf8.decode(response.body) catch {
+    _ => return Err(Protocol(@transfer.InvalidTransfer))
+  }
+  @transfer.admit_destination_receipt_json(
+    body,
     request,
+    "sha256:" + @sha.hex(response.body),
   )
+  .map_err(issue => Protocol(issue))
+  .map(receipt => (receipt, response.status == 410))
+}
+
+///|
+/// Complete a sender's known-stopped occurrence by reading its exact committed
+/// destination receipt. A missing receipt leaves the existing state intact.
+pub fn reconcile_settled_direct_destination_receipt(
+  journal : @journal.Journal,
+  client : @http.Client,
+  origin : String,
+  record : @transfer.RemoteTransferRecord,
+) -> Result[
+  (@transfer.RemoteTransferRecord, @transfer.RemoteTransferDestinationReceipt),
+  NativeRemoteTransferClientIssue,
+] {
+  let request = @transfer.record_request(record)
+  let progress = @transfer.direct_transfer_progress(record)
+  if progress != @transfer.DirectTransferSourceSettled &&
+    progress != @transfer.DirectTransferCommitted {
+    return Err(ReconciliationRequired)
+  }
+  let receipt = match read_direct_destination_receipt(client, origin, request) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if progress == @transfer.DirectTransferSourceSettled {
+    let committed = match @transfer.prepare_destination_commit(record) {
+      Ok(value) => value
+      Err(issue) => return Err(Protocol(issue))
+    }
+    match commit_durable_transition(journal, committed) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok((record, receipt))
 }
 
 ///|
@@ -2187,6 +2319,7 @@ priv enum DirectSendFailure {
   DirectCopyFailed(NativeRemoteTransferClientIssue)
   DirectCommitUnknown(NativeRemoteTransferClientIssue)
   DirectSourceStopFailed(NativeRemoteTransferClientIssue)
+  DirectSourceSettlementFailed(NativeRemoteTransferClientIssue)
 }
 
 ///|
@@ -2195,6 +2328,10 @@ fn send_direct_transfer_operation_from_source(
   origin : String,
   request : @transfer.RemoteTransferRequest,
   source : NativeRemoteTransferChunkSource,
+  admitted~ : @transfer.RemoteTransferRecord? = None,
+  before_commit~ : () -> Result[Unit, NativeRemoteTransferClientIssue] = () => {
+    Ok(())
+  },
 ) -> Result[@transfer.RemoteTransferRecord, DirectSendFailure] {
   match admit_chunk_source(request, source, "direct") {
     Err(issue) => return Err(DirectCopyFailed(issue))
@@ -2204,9 +2341,13 @@ fn send_direct_transfer_operation_from_source(
     Ok(value) => value
     Err(issue) => return Err(DirectCopyFailed(issue))
   }
-  let admitted = match admit_direct_destination(client, base, request) {
-    Ok(value) => value
-    Err(issue) => return Err(DirectCopyFailed(issue))
+  let admitted = match admitted {
+    Some(value) => value
+    None =>
+      match admit_direct_destination(client, base, request) {
+        Ok(value) => value
+        Err(issue) => return Err(DirectCopyFailed(issue))
+      }
   }
   if @transfer.record_is_destination_committed(admitted) {
     match source.close_source() {
@@ -2240,6 +2381,10 @@ fn send_direct_transfer_operation_from_source(
     Ok(_) => ()
     Err(issue) => return Err(DirectCopyFailed(issue))
   }
+  match before_commit() {
+    Ok(_) => ()
+    Err(issue) => return Err(DirectSourceSettlementFailed(issue))
+  }
   let committed = commit_direct_destination(client, transfer_url, request)
   match committed {
     Err(issue) => Err(DirectCommitUnknown(issue))
@@ -2262,7 +2407,8 @@ pub fn send_direct_transfer_from_source(
   match
     send_direct_transfer_operation_from_source(client, origin, request, source) {
     Ok(record) => Ok(record)
-    Err(DirectCommitUnknown(issue)) =>
+    Err(DirectCommitUnknown(issue))
+    | Err(DirectSourceSettlementFailed(issue)) =>
       Err({
         issue,
         source: if source.stopped {
@@ -2333,7 +2479,7 @@ fn send_durable_direct_transfer_operation(
     Ok(value) => value
     Err(issue) => return Err(Durable(issue))
   }
-  let mut record = accepted
+  let record = accepted
   let mut progress = @transfer.direct_transfer_progress(record)
   if progress == @transfer.DirectTransferCommitted {
     match source.close_source() {
@@ -2352,10 +2498,6 @@ fn send_durable_direct_transfer_operation(
     }
     match commit_durable_transition(journal, transition) {
       Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-    record = match require_durable_record(journal, request) {
-      Ok(value) => value
       Err(issue) => return Err(issue)
     }
     progress = @transfer.direct_transfer_progress(record)
@@ -2396,14 +2538,29 @@ fn send_durable_direct_transfer_operation(
     } else {
       match
         send_direct_transfer_operation_from_source(
-          client, origin, request, source,
+          client,
+          origin,
+          request,
+          source,
+          admitted=Some(observed),
+          before_commit=() => {
+            // Persist confirmed source stop before the first commit request.
+            // An uncertain reply can then resume without reading a chunk.
+            let transition = match
+              @transfer.prepare_source_settled(record, true, false) {
+              Ok(value) => value
+              Err(issue) => return Err(Protocol(issue))
+            }
+            commit_durable_transition(journal, transition)
+          },
         ) {
         Ok(value) => Ok(value)
         Err(DirectCopyFailed(issue)) => {
           cleanup_destination[0] = true
           Err(issue)
         }
-        Err(DirectSourceStopFailed(issue)) => Err(issue)
+        Err(DirectSourceStopFailed(issue))
+        | Err(DirectSourceSettlementFailed(issue)) => Err(issue)
         Err(DirectCommitUnknown(_)) => Err(ReconciliationRequired)
       }
     }
@@ -2417,7 +2574,8 @@ fn send_durable_direct_transfer_operation(
         return Err(Protocol(@transfer.InvalidTransfer))
       }
   }
-  if progress == @transfer.DirectTransferCopying {
+  if @transfer.direct_transfer_progress(record) ==
+    @transfer.DirectTransferCopying {
     let settled = match @transfer.prepare_source_settled(record, true, false) {
       Ok(value) => value
       Err(issue) => return Err(Protocol(issue))
@@ -2426,17 +2584,13 @@ fn send_durable_direct_transfer_operation(
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
-    record = match require_durable_record(journal, request) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
   }
   let committed = match @transfer.prepare_destination_commit(record) {
     Ok(value) => value
     Err(issue) => return Err(Protocol(issue))
   }
   match commit_durable_transition(journal, committed) {
-    Ok(_) => require_durable_record(journal, request)
+    Ok(_) => Ok(record)
     Err(issue) => Err(issue)
   }
 }

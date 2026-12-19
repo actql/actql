@@ -11,10 +11,11 @@ fn ResidentRetainedConsumer::funded_catalog_use_custody(
   @journal.NativeRemoteJournalIssue,
 ] {
   guard self.effect_computation(journal) is Some(_) &&
-    physical_equal(producer.executed.runtime, self.handoff.runtime) &&
+    self.custody is Local(handoff, producer_journal) &&
+    physical_equal(producer.executed.runtime, handoff.runtime) &&
     @remote.dispatch_request_identity(producer.executed.request) ==
-    @remote.dispatch_request_identity(self.handoff.dispatch) &&
-    producer.source_for_capture(self.producer_journal) is Some(_) &&
+    @remote.dispatch_request_identity(handoff.dispatch) &&
+    producer.source_for_capture(producer_journal) is Some(_) &&
     self.initial_catalog_use.val is Some(custody) &&
     producer.owns_initial_catalog_use_custody(custody) &&
     @journal.initial_catalog_use_custody_dispatch(custody) ==

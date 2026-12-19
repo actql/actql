@@ -18,7 +18,7 @@ import {admitEnvironment, prepare, compileTasks, taskExecutionShape, taskKeys,
   prepareRetainedInputIntent, admitRetainedInputIntent, retainedInputIntentFacts,
   retainedInputPlanEnvelope, admitRetainedInputPlan, validateRetainedInputPlan,
   retainedInputPlanFacts, retainedInputTransferEnvelope, admitRetainedInputResult,
-  retainedInputResultFacts, prepareRetainedInputCurrentQuery, retainedInputCurrentEnvelope,
+  retainedInputResultFacts, prepareRetainedInputCurrentQuery, prepareRetainedConsumerCurrentQuery, retainedInputCurrentEnvelope,
   admitRetainedInputCurrentReply, retainedInputCurrentReplyFacts,
   prepareRetainedTaskInput, admitRetainedTaskInput, validateRetainedTaskInput,
   retainedTaskInputFacts, issueRetainedTaskDispatch, inspectTaskProgress, projectTaskSiteRun, projectSiteRun,
@@ -253,7 +253,8 @@ const identified = (body: unknown) => {
 const inputLimits = {maxChunks: 1, maxManifestBytes: 4096,
   maxReferencedBytes: 8n, maxBindingBytes: 32768};
 
-function retainedTransferFixture(original: Parameters<typeof coordinatorProducerFixture>[0]) {
+function retainedTransferFixture(original: Parameters<typeof coordinatorProducerFixture>[0],
+  destination = {siteKey: 'site-a', siteGeneration: 1, runtimeBundleCid: cid('a')}) {
   const manifest = identified({chunks: [{byte_length: 8, cid: cid('a'), row_count: 1}],
     codec_contract_cid: cid('8'), row_count: 1,
     schema_contract_cid: retainedTaskInputEdgeFacts(original.edge()).physicalSchemaCid,
@@ -263,7 +264,7 @@ function retainedTransferFixture(original: Parameters<typeof coordinatorProducer
   const producer = prepareRetainedInputProducer(original.edge(), completed.current);
   const requestWire = identified({codec_contract_cid: cid('8'),
     coordinator_authority: completed.authority, destination_grant_cid: cid('b'),
-    destination_site_generation: 1, destination_site_key: 'site-a',
+    destination_site_generation: destination.siteGeneration, destination_site_key: destination.siteKey,
     expires_unix_ms: '2000000000000', max_bytes: '8', physical_manifest_cid: manifest.cid,
     route: 'direct', route_capability_cid: cid('c'),
     schema_contract_cid: JSON.parse(manifest.wire).schema_contract_cid,
@@ -283,14 +284,15 @@ function retainedTransferFixture(original: Parameters<typeof coordinatorProducer
   // These are protocol Owner tests only. Independent receipt/manifest values
   // do not claim Native bytes, physical holding or execution acceptance.
   const receipt = identified({destination_grant_cid: cid('b'),
-    destination_material_generation: 'receiver-material', destination_site_generation: 1,
-    destination_site_key: 'site-a', physical_manifest_cid: manifest.cid,
+    destination_material_generation: 'receiver-material', destination_site_generation: destination.siteGeneration,
+    destination_site_key: destination.siteKey, physical_manifest_cid: manifest.cid,
     request_cid: requestWire.cid, version: 'actql-remote-transfer-destination-receipt/0.1'});
   let siteCurrent = true, authorized = true, now = 1900000000000n;
   const current = {
     readTransfer: () => durable,
-    siteBindingCurrent: (key, generation, bundle) => siteCurrent && key === 'site-a' &&
-      generation === 1 && bundle === completed.selection.runtimeBundleCid,
+    siteBindingCurrent: (key, generation, bundle) => siteCurrent && (
+      (key === 'site-a' && generation === 1 && bundle === completed.selection.runtimeBundleCid) ||
+      (key === destination.siteKey && generation === destination.siteGeneration && bundle === destination.runtimeBundleCid)),
     authority: () => completed.authority,
     nowUnixMs: () => now,
     authorized: (producerCid, wire) => authorized && producerCid === completed.issued.cid &&
@@ -318,9 +320,10 @@ const transferPolicy = {destinationGrantCid: cid('b'), routeCapabilityCid: cid('
   sourceGrantCid: cid('d'), transferAttempt: 'transfer-1',
   transferExpiresUnixMs: 2000000000000n, transferMaxBytes: 8n};
 const planLimits = {maxChunks: 1, maxManifestBytes: 4096, maxReferencedBytes: 8n};
-function retainedPlanFixture(original: Parameters<typeof retainedTransferFixture>[0]) {
-  const fixture = retainedTransferFixture(original);
-  const intent = prepareRetainedInputIntent(fixture.producer, transferPolicy);
+function retainedPlanFixture(original: Parameters<typeof retainedTransferFixture>[0],
+  destination?: Parameters<typeof retainedTransferFixture>[1]) {
+  const fixture = retainedTransferFixture(original, destination);
+  const intent = prepareRetainedInputIntent(fixture.producer, transferPolicy, destination);
   const savedIntent = retainedInputIntentFacts(intent);
   // Independently authored Site protocol response, not Native execution or
   // physical bytes. The actual Native planning entry has separate acceptance.
@@ -329,10 +332,36 @@ function retainedPlanFixture(original: Parameters<typeof retainedTransferFixture
     intent_cid: savedIntent.cid, physical_manifest_cid: fixture.manifest.cid,
     physical_manifest_json: fixture.manifest.wire, subject_cid: fixture.completed.subject.cid,
     subject_json: fixture.completed.subject.wire, transfer_request_cid: fixture.requestWire.cid,
-    transfer_request_json: fixture.requestWire.wire, version: 'actql-remote-retained-input-plan/0.1'});
+    transfer_request_json: fixture.requestWire.wire, version: destination === undefined
+      ? 'actql-remote-retained-input-plan/0.1' : 'actql-remote-placed-retained-input-plan/0.1'});
   const {readTransfer: _unused, ...current} = fixture.current;
-  return {...fixture, intent, savedIntent, reply, planCurrent: current};
+  const planCurrent = destination === undefined ? current : {...current, destination};
+  return {...fixture, intent, savedIntent, reply, planCurrent, destination};
 }
+
+test('Run Host admits the placed plan against the original selected bundle', () => {
+  const destination = {siteKey: 'site-b', siteGeneration: 7, runtimeBundleCid: cid('b')};
+  const fixture = retainedPlanFixture(run(), destination);
+  const savedIntent = JSON.parse(fixture.savedIntent.wire);
+  assert.equal(savedIntent.version, 'actql-remote-placed-retained-input-intent/0.1');
+  assert.equal(savedIntent.destination_site_key, destination.siteKey);
+  assert.equal(savedIntent.destination_site_generation, destination.siteGeneration);
+  assert.equal(savedIntent.destination_runtime_bundle_cid, destination.runtimeBundleCid);
+  assert.equal(JSON.parse(retainedInputPlanEnvelope(fixture.intent)).version,
+    'actql-remote-poll-placed-retained-input-plan/0.1');
+  const restored = admitRetainedInputIntent(fixture.producer, fixture.savedIntent);
+  const foreignPlacement = {...fixture.planCurrent, destination: {...destination, runtimeBundleCid: cid('f')}};
+  assert.throws(() => admitRetainedInputPlan(restored, fixture.reply, foreignPlacement, planLimits),
+    {code: 'RunHostRetainedInputPlanRejected'});
+  const plan = admitRetainedInputPlan(restored, fixture.reply, fixture.planCurrent, planLimits);
+  assert.equal(retainedInputPlanFacts(plan).transfer.cid, fixture.requestWire.cid);
+  assert.equal(JSON.parse(retainedInputTransferEnvelope(plan)).version,
+    'actql-remote-poll-placed-retained-input-transfer/0.1');
+  const result = retainedResultFixture(fixture);
+  assert.deepEqual(retainedInputResultFacts(admitRetainedInputResult(plan, result)).receipt, fixture.receipt);
+  fixture.siteCurrent(false);
+  assert.throws(() => retainedInputTransferEnvelope(plan), {code: 'RunHostRetainedInputPlanRejected'});
+});
 
 test('retained planning restores original intent and checks the current producer before poll', () => {
   const original = run();
@@ -476,6 +505,37 @@ const issueConsumer = (original: ReturnType<typeof run>, fixture: ReturnType<typ
     original.definition, prepareTaskRequest(original.prepared, original.compilation,
       fixture.completed.authority, 'original-request'), 1,
     {...selection, dispatchId: 'consumer-1'}, input);
+
+test('Run Host restores a placed retained edge at the selected second Site', () => {
+  const original = run();
+  const destination = {siteKey: 'site-b', siteGeneration: 7, runtimeBundleCid: cid('b')};
+  const fixture = retainedTransferFixture(original, destination);
+  const placed = {...fixture.current, destination};
+  const prepareInput = (current: Parameters<typeof prepareRetainedTaskInput>[3]) =>
+    prepareRetainedTaskInput(fixture.producer, fixture.receipt, 'receiver-use', current, inputLimits);
+  assert.throws(() => prepareInput(placed), {code: 'RunHostRetainedTaskInputRejected'});
+  fixture.commit();
+  assert.throws(() => prepareInput(fixture.current), {code: 'RunHostRetainedTaskInputRejected'});
+  const input = prepareInput(placed);
+  const selected = {...fixture.completed.selection, ...destination};
+  const dispatch = issueConsumer(original, fixture, input, selected);
+  const body = JSON.parse(dispatch.wire);
+  assert.equal(body.site_key, 'site-b');
+  assert.equal(body.site_generation, 7);
+  assert.equal(body.runtime_bundle_cid, destination.runtimeBundleCid);
+  const admission = prepareIntent(createJournal(fixture.completed.authority),
+    admitDispatchJson(dispatch.wire, dispatch.cid));
+  const savedIntent = admissionDurableJson(admission);
+  admitDurableJson(savedIntent);
+  const savedInput = retainedTaskInputFacts(input);
+  const restore = () => admitRetainedTaskInput(fixture.producer, savedInput, fixture.receipt,
+    'receiver-use', placed, inputLimits);
+  assert.deepEqual(issueConsumer(original, fixture, restore(), selected), dispatch);
+  assert.throws(() => issueConsumer(original, fixture, input, {...selected, siteGeneration: 8}),
+    {code: 'RunHostRetainedTaskDispatchRejected'});
+  fixture.authorized(false);
+  assert.throws(restore, {code: 'RunHostRetainedTaskInputRejected'});
+});
 
 test('checked remote task progress separates producer completion from Run and cleanup completion', () => {
   const original = run();
@@ -662,7 +722,8 @@ function retainedResultFixture(fixture: ReturnType<typeof retainedPlanFixture>, 
     transfer_reply_json: identifyRetainedWire({requestCid: fixture.requestWire.cid,
       state: [3, 2, 0, 1, 0, 1, 1, 1, 1]}).wire,
     transfer_request_cid: fixture.requestWire.cid,
-    version: 'actql-remote-retained-input-result/0.1', ...changes};
+    version: fixture.destination === undefined
+      ? 'actql-remote-retained-input-result/0.1' : 'actql-remote-placed-retained-input-result/0.1', ...changes};
   return identifyRetainedWire(body);
 }
 
@@ -1044,6 +1105,56 @@ function retainedCurrentReplyFixture(fixture: ReturnType<typeof retainedPlanFixt
     transfer_record_json: fixture.wire(),
     version: 'actql-remote-retained-input-current-reply/0.1', ...changes});
 }
+
+test('placed consumer current binds its accepted Dispatch, peer generation and saved receipt', () => {
+  const original = run();
+  const peer = {siteKey: 'site-b', siteGeneration: 7, runtimeBundleCid: cid('b')};
+  const fixture = retainedPlanFixture(original, peer);
+  const plan = admitRetainedInputPlan(fixture.intent, fixture.reply, fixture.planCurrent, planLimits);
+  const result = admitRetainedInputResult(plan, retainedResultFixture(fixture));
+  fixture.commit();
+  const input = prepareRetainedTaskInput(fixture.producer, fixture.receipt, 'receiver-use',
+    {...fixture.current, destination: peer}, inputLimits);
+  const consumer = issueConsumer(original, fixture, input, {...fixture.completed.selection, ...peer});
+  const accepted = coordinatorProducerFixture(original, 1, cid('7'), consumer);
+  assert.throws(() => prepareRetainedConsumerCurrentQuery(
+    {consumer, consumerRecordWire: accepted.current().durableRecordWire, plan, result, input},
+    peer, 'lent-once'), {code: 'RunHostRetainedConsumerCurrentRejected'});
+  accepted.observe([0, 0, 0, 0, 0], 0, false);
+  const scope = {consumer, consumerRecordWire: accepted.current().durableRecordWire, plan, result, input};
+  const authorize = () => prepareRetainedConsumerCurrentQuery(scope, peer, 'lent-once');
+  const query = authorize();
+  const old = retainedCurrentReplyFixture(fixture, 'older-query', {
+    version: 'actql-remote-placed-retained-input-current-reply/0.1'});
+  const exact = retainedCurrentReplyFixture(fixture, 'lent-once', {
+    version: 'actql-remote-placed-retained-input-current-reply/0.1'});
+  assert.deepEqual(retainedInputCurrentReplyFacts(
+    admitRetainedInputCurrentReply(query, exact, planLimits)).receipt, fixture.receipt);
+  assert.throws(() => admitRetainedInputCurrentReply(query, old, planLimits),
+    {code: 'RunHostRetainedInputCurrentRejected'});
+  assert.throws(() => prepareRetainedConsumerCurrentQuery(scope,
+    {...peer, siteGeneration: 8}, 'lent-once'), {code: 'RunHostRetainedConsumerCurrentRejected'});
+  assert.throws(() => prepareRetainedConsumerCurrentQuery(
+    {...scope, consumer: fixture.completed.issued}, peer, 'lent-once'),
+  {code: 'RunHostRetainedConsumerCurrentRejected'});
+  const replacement = identifyRetainedWire({...JSON.parse(fixture.receipt.wire),
+    destination_material_generation: 'foreign-receiver-material'});
+  const changedReceipt = {destination_receipt_cid: replacement.cid,
+    destination_receipt_json: replacement.wire};
+  const changed = admitRetainedInputResult(plan, retainedResultFixture(fixture, changedReceipt));
+  assert.throws(() => prepareRetainedConsumerCurrentQuery(
+    {...scope, result: changed}, peer, 'lent-once'), {code: 'RunHostRetainedConsumerCurrentRejected'});
+  assert.throws(() => admitRetainedInputCurrentReply(query,
+    retainedCurrentReplyFixture(fixture, 'lent-once', {...changedReceipt,
+      version: 'actql-remote-placed-retained-input-current-reply/0.1'}), planLimits),
+  {code: 'RunHostRetainedInputCurrentRejected'});
+  accepted.observe([5, 0, 2, 0, 0], 1, false);
+  assert.throws(() => prepareRetainedConsumerCurrentQuery(
+    {...scope, consumerRecordWire: accepted.current().durableRecordWire}, peer, 'lent-once'),
+  {code: 'RunHostRetainedConsumerCurrentRejected'});
+  fixture.authorized(false);
+  assert.throws(authorize, {code: 'RunHostRetainedConsumerCurrentRejected'});
+});
 
 test('retained current query joins actual durable protocol record and rejects stale challenges', () => {
   const fixture = retainedPlanFixture(run());

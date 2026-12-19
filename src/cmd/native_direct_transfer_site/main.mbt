@@ -3,6 +3,7 @@ priv enum DirectSiteIssue {
   InvalidRequest
   Unauthorized
   Unavailable
+  DestinationReleased(Bytes)
   Rejected
 }
 
@@ -132,7 +133,7 @@ fn reply_record(
 }
 
 ///|
-fn admit_request(
+fn handle_transfer_envelope(
   request : @https.NativeHttpsRequest,
   journal : @journal.Journal,
   clock : @clock.NativeTrustedClock,
@@ -150,6 +151,7 @@ fn admit_request(
   max_manifest_bytes : Int32,
   max_bytes : Int64,
   max_objects : Int64,
+  read_receipt : Bool,
 ) -> Result[Bytes, DirectSiteIssue] {
   match require_source_peer(request, source_fingerprint) {
     Ok(_) => ()
@@ -178,7 +180,30 @@ fn admit_request(
     projection[12] != route_capability_cid {
     return Err(Unauthorized)
   }
-  match require_active(clock, admitted) {
+  let active = require_active(clock, admitted)
+  if read_receipt {
+    let receipt = match
+      @destination.observe_committed_direct_destination_receipt(
+        journal, admitted,
+      ) {
+      Ok(value) => value
+      Err(_) => return Err(Unavailable)
+    }
+    let body = match @transfer.destination_receipt_json(receipt) {
+      Ok(value) => @utf8.encode(value)
+      Err(_) => return Err(Rejected)
+    }
+    if request.header("actql-transfer-observe-material") == Some("1") {
+      return match journal.inspect_destination_material(admitted, receipt) {
+        Ok(@journal.DestinationMaterialActive) if active is Ok(_) => Ok(body)
+        Ok(@journal.DestinationMaterialReleased) =>
+          Err(DestinationReleased(body))
+        _ => Err(Unavailable)
+      }
+    }
+    return active.map(_ => body)
+  }
+  match active {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -304,6 +329,7 @@ fn respond(
 ) -> Unit {
   let (status, body) = match result {
     Ok(value) => (200, value)
+    Err(DestinationReleased(body)) => (410, body)
     Err(Unauthorized) | Err(Unavailable) => (404, b"{\"error\":\"not_found\"}")
     Err(InvalidRequest) | Err(Rejected) =>
       (409, b"{\"error\":\"transfer_rejected\"}")
@@ -374,15 +400,30 @@ fn main {
             ),
           )
           running = false
-        } else if request.matches("POST", base) {
+        } else if request.matches("POST", base) ||
+          request.matches("POST", base + "/receipt") {
           respond(
             server,
             request,
-            admit_request(
-              request, journal, clock, entries, source_site, source_generation, source_fingerprint,
-              destination_site, destination_generation, source_grant_cid, destination_grant_cid,
-              route_capability_cid, max_chunks, max_entries, max_manifest_bytes,
-              max_bytes, max_objects,
+            handle_transfer_envelope(
+              request,
+              journal,
+              clock,
+              entries,
+              source_site,
+              source_generation,
+              source_fingerprint,
+              destination_site,
+              destination_generation,
+              source_grant_cid,
+              destination_grant_cid,
+              route_capability_cid,
+              max_chunks,
+              max_entries,
+              max_manifest_bytes,
+              max_bytes,
+              max_objects,
+              request.matches("POST", base + "/receipt"),
             ),
           )
         } else {

@@ -1259,6 +1259,53 @@ fn Journal::require_committed_destination(
 }
 
 ///|
+/// Observe the admitted receipt's material phase without taking a reader or
+/// creating a material record. A committed receipt can precede its first reader.
+pub fn Journal::inspect_destination_material(
+  self : Journal,
+  request : @transfer.RemoteTransferRequest,
+  receipt : @transfer.RemoteTransferDestinationReceipt,
+) -> Result[
+  NativeRemoteDestinationMaterialPhase,
+  NativeRemoteTransferJournalIssue,
+] {
+  if self.closed {
+    return Err(Closed)
+  }
+  if self.retiring {
+    return Err(CleanupPending)
+  }
+  if self.database.transaction_fenced() {
+    return Err(TransactionFenced)
+  }
+  let key = match self.require_committed_destination(request, receipt) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  match self.database.read("remote_transfer_destination_material", key) {
+    Ok(value) =>
+      match parse_destination_material(value, receipt) {
+        Some(DestinationMaterialReleased) =>
+          match
+            self.database.read_capacity(
+              "remote_transfer_destination",
+              @transfer.request_cid(request),
+            ) {
+            Err(@sqlite.NotFound) => Ok(DestinationMaterialReleased)
+            Ok(_) => Ok(DestinationMaterialReclaiming)
+            Err(issue) => Err(Physical(issue))
+          }
+        Some(phase) => Ok(phase)
+        None => Err(StateCollision)
+      }
+    // The committed receipt exists before its first reader. Only an existing
+    // material row can record the transition to reclaiming or released.
+    Err(@sqlite.NotFound) => Ok(DestinationMaterialActive)
+    Err(issue) => Err(Physical(issue))
+  }
+}
+
+///|
 fn Journal::ensure_destination_material_active(
   self : Journal,
   key : String,

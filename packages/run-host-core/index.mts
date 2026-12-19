@@ -473,12 +473,17 @@ export interface RetainedInputPlanCurrent {
   readonly nowUnixMs: () => bigint;
   readonly authorized: (producerDispatchCid: string,
     transferRequestWire: string) => boolean;
+  /** Consumer coordinates selected by the Host for this edge. */
+  readonly destination?: RetainedInputDestination;
 }
 
 /** The actual receiver record exists only after physical handoff. */
 export interface RetainedInputCurrent extends RetainedInputPlanCurrent {
   readonly readTransfer: () => string;
 }
+
+export type RetainedInputDestination = Pick<ValuesSiteSelection,
+  'siteKey' | 'siteGeneration' | 'runtimeBundleCid'>;
 
 export interface RetainedInputTransferPolicy {
   readonly destinationGrantCid: string;
@@ -2522,6 +2527,7 @@ export function retainedInputProducerFacts(producer: RetainedInputProducer): Rea
 const retainedPlanPolicyKeys = ['destinationGrantCid', 'routeCapabilityCid',
   'sourceGrantCid', 'transferAttempt', 'transferExpiresUnixMs', 'transferMaxBytes'] as const;
 const retainedPlanCurrentKeys = ['siteBindingCurrent', 'authority', 'nowUnixMs', 'authorized'] as const;
+const retainedDestinationKeys = ['siteKey', 'siteGeneration', 'runtimeBundleCid'] as const;
 const retainedPlanLimitKeys = ['maxChunks', 'maxManifestBytes', 'maxReferencedBytes'] as const;
 const retainedInt64Maximum = 9223372036854775807n;
 const exactRetainedFields = <Key extends string>(value: unknown, keys: readonly Key[]): value is Record<Key, unknown> => value !== null &&
@@ -2530,8 +2536,22 @@ const exactRetainedFields = <Key extends string>(value: unknown, keys: readonly 
 const retainedWire = (value: unknown): value is Readonly<{cid: string; wire: string}> => exactRetainedFields(value, ['cid', 'wire']) &&
   typeof value.cid === 'string' && typeof value.wire === 'string';
 
+function retainedDestination(value: RetainedInputDestination | undefined): RetainedInputDestination | undefined {
+  if (value === undefined) return undefined;
+  if (!exactRetainedFields(value, retainedDestinationKeys)) {
+    throw new TypeError('InvalidRunHostRetainedInputDestination');
+  }
+  const {siteKey, siteGeneration, runtimeBundleCid} = value;
+  if (typeof siteKey !== 'string' || !Number.isSafeInteger(siteGeneration) ||
+      siteGeneration < 0 || siteGeneration > 2147483647 || typeof runtimeBundleCid !== 'string') {
+    throw new TypeError('InvalidRunHostRetainedInputDestination');
+  }
+  return {siteKey, siteGeneration, runtimeBundleCid};
+}
+
 /** The checked producer supplies every edge and completion field. */
-export function prepareRetainedInputIntent(producer: RetainedInputProducer, policy: RetainedInputTransferPolicy): RetainedInputIntent {
+export function prepareRetainedInputIntent(producer: RetainedInputProducer, policy: RetainedInputTransferPolicy,
+  destination?: RetainedInputDestination): RetainedInputIntent {
   const owned = requireHandle(retainedInputProducers, producer);
   if (!exactRetainedFields(policy, retainedPlanPolicyKeys) ||
       retainedPlanPolicyKeys.slice(0, 4).some(key => typeof policy[key] !== 'string') ||
@@ -2542,7 +2562,7 @@ export function prepareRetainedInputIntent(producer: RetainedInputProducer, poli
   }
   const value = checked(owner.clientValuesHostPrepareRetainedInputIntent(owned,
     policy.destinationGrantCid, policy.routeCapabilityCid, policy.sourceGrantCid,
-    policy.transferAttempt, policy.transferExpiresUnixMs, policy.transferMaxBytes),
+    policy.transferAttempt, policy.transferExpiresUnixMs, policy.transferMaxBytes, retainedDestination(destination)),
   'RunHostRetainedInputIntentRejected');
   return handle(retainedInputIntents, {producer: owned, value}, 'retained-input-intent');
 }
@@ -2580,7 +2600,8 @@ export function retainedInputPlanEnvelope(intent: RetainedInputIntent): string {
 export function admitRetainedInputPlan(intent: RetainedInputIntent, saved: Readonly<{cid: string; wire: string}>, current: RetainedInputPlanCurrent, limits: RetainedInputPlanLimits): RetainedInputPlan {
   const owned = requireHandle(retainedInputIntents, intent);
   if (!retainedWire(saved)) throw new TypeError('InvalidRunHostRetainedInputPlanWire');
-  if (!exactRetainedFields(current, retainedPlanCurrentKeys) ||
+  if ((!exactRetainedFields(current, retainedPlanCurrentKeys) &&
+      !exactRetainedFields(current, [...retainedPlanCurrentKeys, 'destination'])) ||
       retainedPlanCurrentKeys.some(key => typeof current[key] !== 'function')) {
     throw new TypeError('InvalidRunHostRetainedPlanCurrent');
   }
@@ -2593,7 +2614,8 @@ export function admitRetainedInputPlan(intent: RetainedInputIntent, saved: Reado
   }
   // Capture ports, not their first successful answers. Every validation reads
   // current trusted state; changing an object's properties cannot swap ports.
-  const {siteBindingCurrent, authority, nowUnixMs, authorized} = current;
+  const {siteBindingCurrent, authority, nowUnixMs, authorized, destination} = current;
+  const placement = retainedDestination(destination);
   const booleanResult = (value: unknown, code: string) => {
     if (typeof value !== 'boolean') throw new TypeError(code);
     return value;
@@ -2616,7 +2638,7 @@ export function admitRetainedInputPlan(intent: RetainedInputIntent, saved: Reado
     },
     (dispatchCid, requestWire) => booleanResult(authorized(dispatchCid, requestWire),
       'InvalidRunHostRetainedAuthorization'),
-    limits.maxChunks, limits.maxManifestBytes, limits.maxReferencedBytes),
+    limits.maxChunks, limits.maxManifestBytes, limits.maxReferencedBytes, placement),
   'RunHostRetainedInputPlanRejected');
   return handle(retainedInputPlans, value, 'retained-input-plan');
 }
@@ -2684,6 +2706,29 @@ export function prepareRetainedInputCurrentQuery(plan: RetainedInputPlan, queryI
   return handle(retainedInputCurrentQueries, value, 'retained-input-current-query');
 }
 
+/** All fields except peer identity and challenge come from one Coordinator Read. */
+export function prepareRetainedConsumerCurrentQuery(
+  original: Readonly<{plan: RetainedInputPlan; result: RetainedInputResult; input: RetainedTaskInput;
+    consumer: Readonly<{wire: string; cid: string}>; consumerRecordWire: string}>,
+  peer: Readonly<{siteKey: string; siteGeneration: number}>,
+  queryId: string,
+): RetainedInputCurrentQuery {
+  if (!retainedWire(original.consumer) || typeof original.consumerRecordWire !== 'string' ||
+      typeof queryId !== 'string' ||
+      typeof peer.siteKey !== 'string' || !Number.isSafeInteger(peer.siteGeneration) ||
+      peer.siteGeneration < 0 || peer.siteGeneration > 2147483647) {
+    throw new TypeError('InvalidRunHostRetainedConsumerCurrentQuery');
+  }
+  const value = checked(owner.clientValuesHostPrepareRetainedConsumerCurrentQuery(
+    requireHandle(retainedInputPlans, original.plan),
+    requireHandle(retainedInputResults, original.result),
+    requireHandle(retainedTaskInputs, original.input),
+    original.consumer.wire, original.consumer.cid, original.consumerRecordWire,
+    peer.siteKey, peer.siteGeneration, queryId),
+  'RunHostRetainedConsumerCurrentRejected');
+  return handle(retainedInputCurrentQueries, value, 'retained-input-current-query');
+}
+
 /** Revalidate current plan authority before offering the same exact query. */
 export function retainedInputCurrentEnvelope(query: RetainedInputCurrentQuery): string {
   return checked(owner.clientValuesHostRetainedInputCurrentEnvelope(
@@ -2734,7 +2779,7 @@ export function prepareRetainedTaskInput(producer: RetainedInputProducer, receip
       typeof receipt.cid !== 'string' || typeof receipt.wire !== 'string' ||
       typeof destinationUseId !== 'string' || !destinationUseId ||
       current === null || typeof current !== 'object' || Array.isArray(current) ||
-      Object.keys(current).sort().join('\0') !== [...retainedCurrentKeys].sort().join('\0') ||
+      Object.keys(current).filter(key => key !== 'destination').sort().join('\0') !== [...retainedCurrentKeys].sort().join('\0') ||
       retainedCurrentKeys.some(key => typeof current[key] !== 'function')) {
     throw new TypeError('InvalidRunHostRetainedInputCurrent');
   }
@@ -2749,7 +2794,8 @@ export function prepareRetainedTaskInput(producer: RetainedInputProducer, receip
   }
   // Capture the installed functions so replacing properties cannot replace an
   // Owner port; each invocation still reads that Owner's current live state.
-  const {readTransfer, siteBindingCurrent, authority, nowUnixMs, authorized} = current;
+  const {readTransfer, siteBindingCurrent, authority, nowUnixMs, authorized, destination} = current;
+  const placement = retainedDestination(destination);
   const stringResult = (read: () => unknown, code: string) => () => {
     const value = read();
     if (typeof value !== 'string') throw new TypeError(code);
@@ -2777,7 +2823,7 @@ export function prepareRetainedTaskInput(producer: RetainedInputProducer, receip
       authorized(dispatchCid, transferRequestWire),
       'InvalidRunHostRetainedAuthorization'),
     limits.maxChunks, limits.maxManifestBytes, limits.maxReferencedBytes,
-    limits.maxBindingBytes), 'RunHostRetainedTaskInputRejected');
+    limits.maxBindingBytes, placement), 'RunHostRetainedTaskInputRejected');
   return handle(retainedTaskInputs, input, 'retained-task-input');
 }
 

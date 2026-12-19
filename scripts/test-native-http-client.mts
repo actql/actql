@@ -827,6 +827,25 @@ verification: try {
       response.writeHead(409).end();
       return;
     }
+    if (request.url === nativeTransferBase + '/receipt' && request.method === 'POST') {
+      const requestCid = request.headers['actql-transfer-cid'];
+      const manifestCid = request.headers['actql-manifest-cid'];
+      if (!nativeTransferCommitted || requestCid !== nativeTransferCid ||
+          typeof requestCid !== 'string' || typeof manifestCid !== 'string') {
+        response.writeHead(404).end();
+        return;
+      }
+      try {
+        const transfer = transferControl.admitAdmissionEnvelopeJson(body, requestCid, manifestCid,
+          {maxChunks: 8, maxManifestBytes: 4096, maxReferencedBytes: 1048576n});
+        const receipt = transferControl.prepareDestinationReceipt(transfer, 'native-destination-material');
+        response.writeHead(200, {'content-type': 'application/json'});
+        response.end(transferControl.destinationReceiptJson(receipt));
+      } catch {
+        response.writeHead(400).end();
+      }
+      return;
+    }
     if (request.url === nativeTransferBase && request.method === 'POST') {
       let envelope;
       try { envelope = JSON.parse(body); }
@@ -2449,8 +2468,9 @@ verification: try {
     request: inputTransfer,
     sourceBodies: inputSources,
   };
+  let observedDirectReceiptCid: string | undefined;
   if (inputRoute === 'direct') {
-    const receiver = await startProductTransferService({
+    const receiverConfiguration: TransferServiceConfiguration = {
       mode: inputRoute,
       host: nativeDestinationHost,
       port: await allocateNativeTransferPort(),
@@ -2480,16 +2500,53 @@ verification: try {
       maxBytes: 1048576,
       maxFrameBytes: 4096,
       maxObjects: 32,
-    }, {destination: true});
+    };
+    const receiptPath = `/v1/sites/${encodeURIComponent(applicationSite)}/generations/1/transfers/receipt`;
+    const envelope = join(applicationRoot, 'receipt-request.json');
+    await writeFile(envelope, transferControl.admissionEnvelopeJson(inputTransfer));
+    const observeReceipt = async (receiver: RunningTransfer, credential: string, expectedStatus: number) => {
+      const reply = await runCaptured('curl', [
+        '--silent', '--show-error', '--max-time', '5',
+        '--cert', join(root, `${credential}.crt`),
+        '--key', join(root, `${credential}.key`),
+        '--cacert', join(root, 'ca.crt'),
+        '--header', 'content-type: application/json',
+        '--header', `actql-transfer-cid: ${transferControl.identity(inputTransfer)}`,
+        '--header', `actql-manifest-cid: ${transferControl.requestProjection(inputTransfer)[7]}`,
+        '--data-binary', `@${envelope}`, '--write-out', '\n%{http_code}',
+        receiver.origin + receiptPath,
+      ]).completed;
+      assert.equal(reply.code, 0, reply.stderr);
+      assert.equal(reply.stdout.slice(-4), `\n${expectedStatus}`);
+      return reply.stdout.slice(0, -4);
+    };
+    const receiver = await startProductTransferService(receiverConfiguration, {destination: true});
+    let savedReceipt: string;
     try {
+      await observeReceipt(receiver, inputCredential, 404);
       const sent = await sendHttpsDirectTransfer({
         ...inputTransport,
         origin: receiver.origin,
       });
       assert.equal(sent.requestCid, transferControl.identity(inputTransfer));
       assert.deepEqual(sent.state, [3, 2, 0, 1, 0, 1, 1, 1, 1]);
+      await observeReceipt(receiver, 'destination-client', 404);
+      savedReceipt = await observeReceipt(receiver, inputCredential, 200);
+      const receipt = JSON.parse(savedReceipt);
+      assert.equal(receipt.request_cid, sent.requestCid);
+      assert.equal(receipt.destination_site_key, applicationSite);
+      assert.equal(receipt.destination_site_generation, 1);
+      observedDirectReceiptCid = physicalCid(Buffer.from(savedReceipt, 'utf8'));
     } finally {
       await stopProductTransferService(receiver);
+    }
+    const restarted = await startProductTransferService({
+      ...receiverConfiguration, port: await allocateNativeTransferPort(),
+    }, {destination: true});
+    try {
+      assert.equal(await observeReceipt(restarted, inputCredential, 200), savedReceipt);
+    } finally {
+      await stopProductTransferService(restarted);
     }
   } else {
     await uploadHttpsTransferObject({...inputTransport, origin: nativeHttpOrigin});
@@ -2539,6 +2596,9 @@ verification: try {
   const received = await receivedRun.completed;
   assert.equal(received.code, 0, received.stderr);
   const inputBindingBody = received.stdout.trim();
+  if (observedDirectReceiptCid !== undefined) {
+    assert.equal(JSON.parse(inputBindingBody).destination_receipt_cid, observedDirectReceiptCid);
+  }
   const inputBinding = remoteSiteControl.prepareInputBinding(inputBindingBody);
 
   const operationCapabilityCid =

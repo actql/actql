@@ -9,6 +9,9 @@ pub fn plan_resident_retained_input_transfer(
   current : @host.ClientRetainedInputCurrent,
   site : @site.ExecutionSite,
 ) -> Result[@remote.RemoteRetainedInputPlan, ResidentRetainedTransferIssue] {
+  if !@host.client_retained_input_intent_matches_placement(intent, current) {
+    return Err(ForeignProducer)
+  }
   match @host.validate_client_retained_input_intent(producer, intent) {
     Ok(_) => ()
     Err(issue) => return Err(Input(issue))
@@ -36,6 +39,11 @@ pub fn plan_resident_retained_input_transfer(
     !@site.site_binding_current(site, generation, scope[2]) {
     return Err(ForeignProducer)
   }
+  let (destination, destination_generation) = match
+    @remote.remote_retained_input_intent_destination(intent) {
+    Some(placed) => (placed.site_key, placed.site_generation)
+    None => (scope[0], generation)
+  }
   let request = match
     @transfer.prepare_request(
       @remote.dispatch_request_journal_key(dispatch)[0],
@@ -43,8 +51,8 @@ pub fn plan_resident_retained_input_transfer(
       @transfer.DirectStream,
       scope[0],
       generation,
-      scope[0],
-      generation,
+      destination,
+      destination_generation,
       facts.material_generation,
       facts.physical_manifest,
       selected.transfer_max_bytes,
@@ -57,7 +65,7 @@ pub fn plan_resident_retained_input_transfer(
     Err(_) => return Err(ForeignProducer)
   }
   match
-    @host.validate_client_retained_input_transfer_current(
+    @host.validate_client_retained_input_transfer_for_send(
       producer, request, current,
     ) {
     Ok(_) => ()

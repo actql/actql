@@ -436,7 +436,7 @@ pub fn prepare_remote_output_result(RemotePollOutput, @publication_payload.Publi
 
 pub fn prepare_remote_retained_input_current_reply(RemotePollRetainedCurrent, @remote_transfer.RemoteTransferRecord, @remote_transfer.RemoteTransferDestinationReceipt) -> Result[RemoteRetainedCurrentReply, DispatchIssue]
 
-pub fn prepare_remote_retained_input_intent(DispatchRequest, RemoteRetainedInputIntentProjection) -> Result[RemoteRetainedInputIntent, DispatchIssue]
+pub fn prepare_remote_retained_input_intent(DispatchRequest, RemoteRetainedInputIntentProjection, destination? : RemoteRetainedInputDestination?) -> Result[RemoteRetainedInputIntent, DispatchIssue]
 
 pub fn prepare_remote_retained_input_plan(RemoteRetainedInputIntent, RemoteManagedOutputSubject, RemoteExecutionEvidence, @remote_transfer.RemoteTransferRequest) -> Result[RemoteRetainedInputPlan, DispatchIssue]
 
@@ -730,6 +730,8 @@ pub fn remote_poll_retained_transfer_intent(RemotePollRetainedTransfer) -> Remot
 
 pub fn remote_poll_retained_transfer_plan(RemotePollRetainedTransfer) -> RemoteRetainedInputPlan
 
+pub fn remote_retained_input_current_intent(RemotePollRetainedCurrent) -> RemoteRetainedInputIntent
+
 pub fn remote_retained_input_current_plan(RemotePollRetainedCurrent) -> RemoteRetainedInputPlan
 
 pub fn remote_retained_input_current_query_identity(RemotePollRetainedCurrent) -> String
@@ -743,6 +745,8 @@ pub fn remote_retained_input_current_reply_receipt(RemoteRetainedCurrentReply) -
 pub fn remote_retained_input_current_reply_transfer_record_json(RemoteRetainedCurrentReply) -> String
 
 pub fn remote_retained_input_current_request(RemotePollRetainedCurrent) -> DispatchRequest
+
+pub fn remote_retained_input_intent_destination(RemoteRetainedInputIntent) -> RemoteRetainedInputDestination?
 
 pub fn remote_retained_input_intent_identity(RemoteRetainedInputIntent) -> String
 
@@ -1125,9 +1129,17 @@ pub struct RemoteRetainedCurrentReply {
   cid : String
 }
 
+#derive(Eq)
+pub(all) struct RemoteRetainedInputDestination {
+  site_key : String
+  site_generation : Int32
+  runtime_bundle_cid : String
+}
+
 pub struct RemoteRetainedInputIntent {
   request : DispatchRequest
   projection : RemoteRetainedInputIntentProjection
+  destination : RemoteRetainedInputDestination?
   body : String
   cid : String
 }
