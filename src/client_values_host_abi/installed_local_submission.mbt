@@ -34,6 +34,7 @@ priv struct InstalledLocalSubmissionRestart {
 priv struct InstalledLocalSourcePorts {
   read : @duckdb_node.NodeInstalledCooperativeSourceRead
   compute : @duckdb_node.NodeInstalledCooperativeCompute
+  site : @installed_host.NativeLocalSiteSources?
 }
 
 ///|
@@ -330,6 +331,7 @@ fn InstalledLocalSubmission::prepare(
   limits : @resources.LedgerLimits,
   values_max_rows : Int32?,
   source_free_max_work : Int32?,
+  site : Bool,
 ) -> Result[
   (
     @installed_host.NativeClientSubmittedPreparation,
@@ -389,6 +391,7 @@ fn InstalledLocalSubmission::prepare(
             assets,
             limits,
             source_free_max_work~,
+            site~,
           )
           .map_err(issue => {
             match issue {
@@ -967,7 +970,8 @@ async fn InstalledLocalSubmission::run_pure(
           { values: None, resident: Some(inputs), file: None, },
         )
       }
-      Some(File(_, normalization)) => {
+      Some(File(_, normalization) | Site(normalization)) => {
+        let site = if selected is Some(Site(_)) { physical.site } else { None }
         let (assets, contracts) = runtime_assets
         let query_contracts = require_installed_local_submission(
           runtime.query_contract_assets().map_err(_ => Environment),
@@ -1011,7 +1015,14 @@ async fn InstalledLocalSubmission::run_pure(
           Some(parent => {
             self.file
             .prepare_request(
-              parent, input, prepared, request, contracts, assets, query_contracts,
+              parent,
+              input,
+              prepared,
+              request,
+              contracts,
+              assets,
+              query_contracts,
+              site~,
             )
             .map_err(issue => FilePreparation(issue))
           }),
@@ -1232,7 +1243,7 @@ pub fn client_installed_local_submit(
       AdoptedLocal,
       wire,
       now,
-      { read, compute, },
+      { read, compute, site: None, },
       () => await_installed_local_turn(yield_turn),
     )
   })
@@ -1250,6 +1261,7 @@ pub fn client_installed_configured_https_submit(
   read : @duckdb_node.NodeInstalledCooperativeSourceRead,
   compute : @duckdb_node.NodeInstalledCooperativeCompute,
   yield_turn : () -> @js_async.Promise[Bool],
+  site : NodeConfiguredHttpsSite?,
 ) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]] {
   @js_async.Promise::from_async(() => {
     guard original.configured_https_scope is Some(_) &&
@@ -1268,7 +1280,7 @@ pub fn client_installed_configured_https_submit(
       ),
       wire,
       now,
-      { read, compute, },
+      { read, compute, site: site.map(value => value.physical_ports()), },
       () => await_installed_local_turn(yield_turn),
     )
   })
@@ -1413,6 +1425,7 @@ async fn submit_installed_local(
         original.request_limits,
         original.values_max_rows,
         original.source_free_max_work,
+        physical.site is Some(_),
       )
       if prepared is Err(_) {
         require_installed_local_submission(submission.close_request())

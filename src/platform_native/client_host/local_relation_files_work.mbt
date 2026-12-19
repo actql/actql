@@ -95,6 +95,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let reads : Array[@local.ClientInstalledSourceRead] = []
   let sources : Array[@row_file.NativeRelationFileCapture] = []
   let restored = []
+  let mut site_reads : Array[() -> Bool]? = None
   let pending : Ref[@row_file.NativeRelationFileFailure?] = Ref(None)
   let close_sources = () => {
     if pending.val is Some(failure) {
@@ -102,6 +103,15 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         return false
       }
       pending.val = None
+    }
+    if site_reads is Some(held) {
+      while held.last() is Some(close) {
+        if !close() {
+          return false
+        }
+        ignore(held.pop())
+      }
+      site_reads = None
     }
     close_managed_relation_file_sources(sources, reads) &&
     close_recovered_whole_file_captures(restored)
@@ -206,11 +216,12 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           Ok(_) => return Err(Configuration)
         }
         reads.push(read)
-        guard physical_equal(acquisition, input.acquisition) &&
+        guard input.physical is FileRow(provider, _, _) &&
+          physical_equal(acquisition, input.acquisition) &&
           @local.installed_provider_row_capture_capacity_matches(
             capacity,
             acquisition,
-            input.provider.capacity(),
+            provider.capacity(),
           ) else {
           return Err(Configuration)
         }
@@ -338,24 +349,27 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     let outcome = match access.source {
       ManagedRelationFiles(_, inputs) => {
         let input = inputs[index]
+        guard input.physical is FileRow(provider, selection, limits) else {
+          return Err(Configuration)
+        }
         @row_file.prepare_native_managed_relation_file_query_capture(
           entry.original.host,
           execution,
           input.declaration,
           read,
           input.acquisition,
-          input.provider.capacity(),
+          provider.capacity(),
           occurrence,
-          input.selection,
-          input.limits,
-          prepared_provider=Some(input.provider),
+          selection,
+          limits,
+          prepared_provider=Some(provider),
           root_primitives?,
         )
       }
       ManagedWholeRelationFiles(_, inputs) => {
         let input = inputs[index]
-        match input.listing {
-          Some(listing) =>
+        match input.physical {
+          FileInput(_, _, _, Some(listing)) =>
             @row_file.prepare_native_managed_relation_file_listing_capture(
               entry.original.host,
               execution,
@@ -365,20 +379,21 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
               occurrence,
               root_primitives?,
             )
-          None =>
+          FileInput(provider, selection, limits, None) =>
             @row_file.prepare_native_managed_relation_file_input_capture(
               entry.original.host,
               execution,
               input.declaration,
               read,
               input.capacity,
-              input.provider.capacity(),
+              provider.capacity(),
               occurrence,
-              input.selection,
-              input.limits,
-              prepared_provider=Some(input.provider),
+              selection,
+              limits,
+              prepared_provider=Some(provider),
               root_primitives?,
             )
+          SiteInput(_, _, _) => return Err(Configuration)
         }
       }
       _ => return Err(Configuration)
@@ -664,11 +679,49 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     retire.map(close => close()).unwrap_or(true)
   })
   let mut acquisition_failure : (NativeClientSourceWorkIssue, Bool)? = None
-  let acquire_task = (
+  let acquire_task = async fn(
     slot : @local.ClientInstalledPendingSourceSlot,
     original : @local.ClientInstalledManagedRun,
-    _ : @resources.Ledger,
-  ) => {
+    ledger : @resources.Ledger,
+  ) noraise {
+    let site = match access.source {
+      ManagedRelationFiles(_, inputs) =>
+        match inputs[slot.occurrence].physical {
+          SiteRow(source, read) => Some((source, read))
+          FileRow(_, _, _) => None
+        }
+      ManagedWholeRelationFiles(_, inputs) =>
+        match inputs[slot.occurrence].physical {
+          SiteInput(source, read, _) => Some((source, read))
+          FileInput(_, _, _, _) => None
+        }
+      _ => None
+    }
+    if site is Some((source_ref, read)) {
+      guard start is FirstValuesStart(first) &&
+        access.require_execution_current(first) is Ok(_) else {
+        return Err(@local.Fenced)
+      }
+      let observed = read(
+        source_ref,
+        prepared,
+        request,
+        slot,
+        original,
+        ledger,
+        () => access.require_execution_current(first) is Ok(_),
+      )
+      if site_reads is Some(held) {
+        held.push(observed.close)
+      } else {
+        site_reads = Some([observed.close])
+      }
+      guard observed.capture is Some(capture) else {
+        acquisition_failure = Some((Configuration, observed.stopped))
+        return Err(@local.Fenced)
+      }
+      return Ok(capture)
+    }
     acquire(slot.occurrence, Some((slot, original))).map_err(issue => {
       acquisition_failure = Some((issue, issue is RelationFile(_)))
       @local.Fenced
@@ -685,8 +738,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     acquisition_failure = Some((original, false))
     @local.Fenced
   }
+  let mut received_count = 0
   let capture_received = () => {
-    if sources.length() != count {
+    received_count += 1
+    if received_count != count {
       return Ok(())
     }
     capture_finished()

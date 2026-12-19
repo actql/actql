@@ -4,9 +4,36 @@
 pub(all) struct NativeRelationFileQuerySource {
   declaration : @rows.RowDeclaration
   acquisition : @rows.RowAcquisition
-  provider : @row_file.NativeRelationFilePreparedProvider
-  selection : @row_file.NativeRelationFileSelection
-  limits : @row_file.NativeRelationFileLimits
+  physical : NativeRelationQueryPhysical
+}
+
+///|
+pub(all) enum NativeRelationQueryPhysical {
+  FileRow(
+    @row_file.NativeRelationFilePreparedProvider,
+    @row_file.NativeRelationFileSelection,
+    @row_file.NativeRelationFileLimits,
+  )
+  SiteRow(String, NativeLocalSiteRead)
+}
+
+///|
+/// Physical operation for the selected slot on the original Read and Ledger.
+pub type NativeLocalSiteRead = async (
+  String,
+  @host.PreparedClientProgram,
+  @host.ClientRequestIdentity,
+  @local.ClientInstalledPendingSourceSlot,
+  @local.ClientInstalledManagedRun,
+  @resources.Ledger,
+  () -> Bool,
+) -> NativeLocalSiteReadOutcome noraise
+
+///|
+pub(all) struct NativeLocalSiteReadOutcome {
+  capture : @rows.RowSourceCapture?
+  close : () -> Bool
+  stopped : Bool
 }
 
 ///|
@@ -49,13 +76,19 @@ fn snapshot_managed_relation_file_sources(
   inputs.map(input => NativeRelationFileQuerySource::{
     declaration: input.declaration,
     acquisition: input.acquisition,
-    provider: input.provider,
-    selection: {
-      ..input.selection,
-      items_path: input.selection.items_path.copy(),
-      key_path: input.selection.key_path.map(path => path.copy()),
+    physical: match input.physical {
+      FileRow(provider, selection, limits) =>
+        FileRow(
+          provider,
+          {
+            ..selection,
+            items_path: selection.items_path.copy(),
+            key_path: selection.key_path.map(path => path.copy()),
+          },
+          limits,
+        )
+      SiteRow(_, _) => input.physical
     },
-    limits: input.limits,
   })
 }
 

@@ -367,8 +367,7 @@ export function startInstalledRowRun({moon, acquisition, nonce, ledger,
     return checked(moon.clientProgramRowSourceCapture(run));
   }
 
-  async function complete({owner, prepared, registry, values, fragment, ordered,
-    retainedRelationOutput, currentRead, signal, captureOnly = false}: CompleteOptions) {
+  async function finishCapture({currentRead, signal}: ReadAuthority) {
     if (keyed) fail('InstalledSourceProgramMismatch');
     const captured = await capture({currentRead, signal});
     if (providerCapacity !== undefined &&
@@ -386,6 +385,12 @@ export function startInstalledRowRun({moon, acquisition, nonce, ledger,
       signal?.throwIfAborted();
       if (closed) fail('InstalledSourceClosed');
     }
+    return captured;
+  }
+
+  async function complete({owner, prepared, registry, values, fragment, ordered,
+    retainedRelationOutput, currentRead, signal, captureOnly = false}: CompleteOptions) {
+    const captured = await finishCapture({currentRead, signal});
     const source = () => checked(
       moon.clientProgramRowSourceCaptureSource(captured));
     const capturedSource = source();
@@ -595,7 +600,7 @@ export function startInstalledRowRun({moon, acquisition, nonce, ledger,
       });
     }
   }
-  return Object.freeze({run, close, capture, complete, cleanup, closeAfterFailure, readProvider,
+  return Object.freeze({run, close, capture, finishCapture, complete, cleanup, closeAfterFailure, readProvider,
     consumeKeyedPage,
     // Only the installed adapter's transport boundary calls this observation.
     // It authorizes cleanup, never response evidence or successful retention.

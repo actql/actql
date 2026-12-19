@@ -38,7 +38,7 @@ type RetainedPreparationOptions = ContractInputs & Readonly<{
   occurrence: Occurrence;
   sourceAccess?: SourceAccess;
 }>;
-type PrepareOptions = ContractInputs & Readonly<{
+type PreparationSelection = Readonly<{
   preparedProgram?: unknown;
   preparedEffect?: unknown;
   sourceAccess?: SourceAccess;
@@ -49,6 +49,10 @@ type PrepareOptions = ContractInputs & Readonly<{
   occurrence?: Occurrence;
   requireSourceReadBeforeAdmission?: boolean;
 }>;
+type PrepareOptions = ContractInputs & PreparationSelection;
+type OriginalPrepareOptions = Pick<PreparationSelection,
+  'preparedProgram' | 'sourceAccess' | 'requestIdentity' | 'managedRun' | 'occurrence'>;
+type PreparationInput = PrepareOptions | (OriginalPrepareOptions & Partial<PrepareOptions>);
 type SourceReadInput = Readonly<{
   checkedOwner: unknown;
   effectful: boolean;
@@ -178,11 +182,11 @@ export function createInstalledRowSourcePreparation({moon, declaration, sourceRe
     return prepared;
   }
 
-  async function prepare({preparedProgram, preparedEffect, registry, values,
+  async function prepareInput({preparedProgram, preparedEffect, registry, values,
     fragment, ordered, sourceAccess: access = sourceAccess,
     queryTimePreparation, requestIdentity, managedRun, preparedSource,
     requireSourceReadBeforeAdmission = false,
-    occurrence = {stage: 0, input: 0, task: 0}}: PrepareOptions) {
+    occurrence = {stage: 0, input: 0, task: 0}}: PreparationInput, originalOnly: boolean) {
     if (immutableTargets !== undefined && currentPhysicalTargetGeneration() === undefined) {
       fail('InstalledSourceInitializationClosed');
     }
@@ -268,12 +272,14 @@ export function createInstalledRowSourcePreparation({moon, declaration, sourceRe
       if (kind !== 0 && kind !== 1) fail('InstalledSourcePlanUnavailable');
       wholeInput = kind === 1;
     }
+    if (originalOnly && planned === undefined) fail('InstalledSourcePlanUnavailable');
     const plannedRead = planned === undefined ? undefined : runtimeField(planned, 0);
     if (plannedRead !== undefined) preparingSourceReads.add(plannedRead);
     try {
+      if (planned === undefined && (values === undefined || registry === undefined)) fail('InstalledSourcePlanUnavailable');
       const requirement = planned === undefined ? prepareOriginalSourceQuery({moon,
         preparedProgram, preparedEffect, stage: occurrence.stage, input: occurrence.input,
-        registry, values, fragment, ordered, queryTimePreparation, requestIdentity}).requirement
+        registry: registry!, values: values!, fragment, ordered, queryTimePreparation, requestIdentity}).requirement
         : runtimeField(planned, 1);
       const plannedAcquisition = wholeInput ? runtimeField(planned, 2) : undefined;
       const {prepared, resource} = describePreparedSource(requirement, occurrence, checkedOwner, wholeInput, plannedAcquisition, effectful);
@@ -343,5 +349,9 @@ export function createInstalledRowSourcePreparation({moon, declaration, sourceRe
     }
   }
 
-  return {prepare, prepareRetained};
+  return {
+    prepare: (options: PrepareOptions) => prepareInput(options, false),
+    prepareOriginal: (options: OriginalPrepareOptions) => prepareInput(options, true),
+    prepareRetained,
+  };
 }

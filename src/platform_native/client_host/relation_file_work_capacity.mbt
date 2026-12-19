@@ -289,13 +289,19 @@ pub fn native_relation_files_work_control_capacity(
   if count <= 0 || count != @strategy.graph_captured_prefix(graph) {
     return None
   }
+  let site_count = sources
+    .iter()
+    .filter(source => source.physical is SiteRow(_, _))
+    .count()
+    .to_int64()
+  let site_vectors = if site_count == 0L { 0L } else { 1L }
   guard relation_file_work_control_bytes() is Some(fixed) &&
     native_relation_whole_file_clock_capacity() is Some(clock) &&
     @local.installed_captured_local_tasks_control_capacity(graph)
     is Some(common) &&
     @execution.preparation_array_representation(
-      12L,
-      12L * count.to_int64(),
+      12L + site_vectors,
+      12L * count.to_int64() + site_count,
       true,
     )
     is Some(vector_units) &&
@@ -320,10 +326,13 @@ pub fn native_relation_files_work_control_capacity(
   }
   let mut retained = fixed
   for input in sources {
+    guard input.physical is FileRow(provider, selection, limits) else {
+      continue
+    }
     guard @row_file.native_relation_file_caller_preparation_inventory(
-        input.selection,
-        input.limits,
-        prepared_provider=Some(input.provider),
+        selection,
+        limits,
+        prepared_provider=Some(provider),
       )
       is Some(units) &&
       @execution.preparation_representation_cost(units) is Some(bytes) &&
@@ -374,8 +383,9 @@ pub fn native_relation_files_entry_read_capacity(
   let mut r = @execution.execution_capacity_retained_bytes(work)
   let mut e = @execution.execution_capacity_execution_bytes(work)
   for source in sources {
+    guard source.physical is FileRow(_, selection, _) else { continue }
     guard native_relation_file_entry_read_control_capacity(
-        source.selection,
+        selection,
         prepared_diagnostic=true,
       )
       is Some(entry) &&

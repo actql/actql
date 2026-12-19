@@ -507,6 +507,7 @@ pub enum NativeLocalInstalledPureInputs {
   Values(@local.ClientLocalRequirements)
   Resident(NativeLocalResidentSourceSettingsOriginal)
   File(NativeLocalDeclaredFileSources, @host.ClientLocalNormalization)
+  Site(@host.ClientLocalNormalization)
 }
 
 ///|
@@ -523,8 +524,9 @@ pub fn select_native_local_source_inputs(
   file : NativeLocalDeclaredFileSources?,
   normalization : @host.ClientLocalNormalization?,
   model_program~ : @host.PreparedClientProgram? = None,
+  site~ : Bool = false,
 ) -> NativeLocalInstalledPureInputs? {
-  if file is Some(declarations) && normalization is Some(normalization) {
+  if (file is Some(_) || site) && normalization is Some(normalization) {
     let graph = @host.prepared_client_graph(prepared)
     if @strategy.graph_result_count(graph) > 0 &&
       !@strategy.graph_program_has_effects(graph) &&
@@ -534,7 +536,10 @@ pub fn select_native_local_source_inputs(
         Some(original) => physical_equal(original, prepared)
         None => @host.prepared_client_composed_infer_count(prepared) == Some(0)
       }) {
-      return Some(File(declarations, normalization))
+      if file is Some(declarations) {
+        return Some(File(declarations, normalization))
+      }
+      return Some(Site(normalization))
     }
   }
   if resident is Some(original) &&
@@ -555,6 +560,7 @@ pub fn NativeLocalFileRun::select_installed_run_inputs(
   assets : @host.ClientLocalProductAssets,
   limits : @resources.LedgerLimits,
   source_free_max_work~ : Int32? = None,
+  site~ : Bool = false,
 ) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue] {
   if @host.prepared_client_has_checked_sources(prepared) {
     let resident = match source {
@@ -567,6 +573,7 @@ pub fn NativeLocalFileRun::select_installed_run_inputs(
         resident,
         self.declared_sources(),
         normalization,
+        site=site && source is Some(HttpsSite(_)),
       ) {
       Some(selection) => Ok(selection)
       None => Err(Unsupported)

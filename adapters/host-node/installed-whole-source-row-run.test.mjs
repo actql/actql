@@ -395,3 +395,59 @@ test('whole Source transfers its original reference only after the RowRun constr
     }
   }
 });
+
+test('the scheduled Whole slot returns the physical capture and its original read', async () => {
+  const pair = ['sha256:' + 'a'.repeat(64), 'sha256:' + 'b'.repeat(64)];
+  const f = await failedPreparationFixture({validFacts: true, identity: pair});
+  const prepared = await f.fixture.prepare(f.input);
+  const capture = {};
+  let selected = 0;
+  let authorized = 0;
+  let captured = 0;
+  const {openPhysicalCapture} = createInstalledRowSourceAcquisition({
+    prepare() {assert.fail('a scheduled slot cannot prepare another query');},
+    async prepareOriginal(options) {
+      assert.strictEqual(options.managedRun, f.input.managedRun);
+      assert.strictEqual(options.preparedProgram, f.input.preparedProgram);
+      selected++;
+      return prepared;
+    },
+    preparations: f.preparations,
+    sourceAccess: f.sourceAccess,
+    currentRead: async () => ({action: 'dispatch'}),
+    site: {issueReadGrant() {assert.fail('this original local read cannot issue a credential');}},
+    moon: {...f.moon, clientProgramWholeSourceRequestWire: () => ok('{}'),
+      clientProgramRowSourceBegin: () => ok(), clientProgramWholeSourceIsListing: () => false},
+    cid: () => pair[0],
+    resourceTransport: () => ({transferBytes: 1024n, executionBytes: 1024n}),
+    limits: {maxPages: 2, maxPageBytes: 512, maxPageRows: 2, maxCaptureRows: 2},
+    startInstalledRowRun({originalRead}) {
+      assert.strictEqual(originalRead, f.originalRead);
+      return {
+        run: {},
+        close: () => f.retireOriginal(),
+        complete() {assert.fail('the scheduled Work owns logical completion');},
+        async finishCapture({owner}) {
+          assert.strictEqual(owner.originalRead, f.originalRead);
+          assert.equal(f.pendingReads.has(originalRead), false);
+          captured++;
+          return capture;
+        },
+      };
+    },
+    preparingSourceReads: f.pendingReads,
+    operationBindings: new Map(),
+    async readPages({rowRun, verifyRead}) {
+      assert.strictEqual(rowRun.originalRead, f.originalRead);
+      await verifyRead();
+    },
+  });
+  const opened = await openPhysicalCapture({...f.input, current() {authorized++; return true;}});
+  assert.strictEqual(opened.capture, capture);
+  assert.equal(selected, 1);
+  assert.equal(authorized, 2);
+  assert.equal(captured, 1);
+  assert.equal(f.retireCalls(), 0);
+  opened.close();
+  assert.equal(f.retireCalls(), 1);
+});

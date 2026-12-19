@@ -4,19 +4,28 @@
 pub(all) struct NativeRelationFileWholeSource {
   declaration : @rows.RowDeclaration
   capacity : @local.ClientInstalledWholeSourceCapacity
-  provider : @row_file.NativeRelationFilePreparedProvider
-  selection : @row_file.NativeRelationFileSelection
-  limits : @row_file.NativeRelationFileLimits
-  listing : @row_file.NativeRelationFileListingProvider?
+  physical : NativeRelationWholePhysical
+}
+
+///|
+pub(all) enum NativeRelationWholePhysical {
+  FileInput(
+    @row_file.NativeRelationFilePreparedProvider,
+    @row_file.NativeRelationFileSelection,
+    @row_file.NativeRelationFileLimits,
+    @row_file.NativeRelationFileListingProvider?,
+  )
+  SiteInput(String, NativeLocalSiteRead, @execution.ExecutionCapacity)
 }
 
 ///|
 fn NativeRelationFileWholeSource::provider_capacity(
   self : Self,
 ) -> @execution.ExecutionCapacity {
-  match self.listing {
-    Some(provider) => provider.capacity()
-    None => self.provider.capacity()
+  match self.physical {
+    FileInput(_, _, _, Some(listing)) => listing.capacity()
+    FileInput(provider, _, _, None) => provider.capacity()
+    SiteInput(_, _, provider) => provider
   }
 }
 
@@ -26,15 +35,15 @@ fn NativeRelationFileWholeSource::matches_provider(
   acquisition : @rows.RowInputAcquisition,
 ) -> Bool {
   let listing = @rows.row_input_acquisition_is_listing(acquisition)
-  match self.listing {
-    Some(provider) =>
+  match self.physical {
+    FileInput(provider, _, _, Some(selected)) =>
       listing &&
-      provider.matches_original(
+      selected.matches_original(
         self.declaration,
         @rows.row_input_acquisition_target_resource(acquisition),
-        self.provider,
+        provider,
       )
-    None => !listing
+    FileInput(_, _, _, None) | SiteInput(_, _, _) => !listing
   }
 }
 
@@ -112,14 +121,20 @@ fn snapshot_managed_whole_relation_file_sources(
   inputs.map(input => NativeRelationFileWholeSource::{
     declaration: input.declaration,
     capacity: input.capacity,
-    provider: input.provider,
-    selection: {
-      ..input.selection,
-      items_path: input.selection.items_path.copy(),
-      key_path: input.selection.key_path.map(path => path.copy()),
+    physical: match input.physical {
+      FileInput(provider, selection, limits, listing) =>
+        FileInput(
+          provider,
+          {
+            ..selection,
+            items_path: selection.items_path.copy(),
+            key_path: selection.key_path.map(path => path.copy()),
+          },
+          limits,
+          listing,
+        )
+      SiteInput(_, _, _) => input.physical
     },
-    limits: input.limits,
-    listing: input.listing,
   })
 }
 

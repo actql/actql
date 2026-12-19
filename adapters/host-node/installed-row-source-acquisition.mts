@@ -19,6 +19,7 @@ type AcquisitionState = Parameters<RowRun['closeAfterFailure']>[0] & {started: b
 type TransportRecovery = NonNullable<Parameters<RowRun['closeAfterFailure']>[1]>;
 type PreparePorts = Parameters<typeof createInstalledRowSourcePreparation>[0];
 type Prepare = ReturnType<typeof createInstalledRowSourcePreparation>['prepare'];
+type PrepareOriginal = ReturnType<typeof createInstalledRowSourcePreparation>['prepareOriginal'];
 type Prepared = Parameters<ReadAuthority['currentRead']>[0];
 type Owner = NonNullable<ReturnType<PreparePorts['preparations']['get']>>;
 type SourceAccess = PreparePorts['sourceAccess'];
@@ -27,6 +28,7 @@ type ContractInputs = Pick<PrepareOptions, 'registry' | 'values' | 'fragment' | 
 type OpenOptions = Pick<PrepareOptions,
   'preparedProgram' | 'preparedEffect' | 'sourceAccess' | 'occurrence' | 'managedRun' | 'requestIdentity'> & Readonly<{
   signal?: AbortSignal;
+  current?: () => boolean;
   retainedRelationOutput?: boolean;
   ledger?: unknown;
   originalOperationScope?: object;
@@ -34,6 +36,10 @@ type OpenOptions = Pick<PrepareOptions,
   Readonly<{preparedSource: Prepared}> & Partial<ContractInputs> |
   Readonly<{preparedSource?: undefined}> & ContractInputs
 );
+type PhysicalOpenOptions = Omit<OpenOptions, keyof ContractInputs | 'preparedSource'>;
+type OriginalOpenOptions = PhysicalOpenOptions & Partial<ContractInputs> &
+  Readonly<{originalOnly: true; preparedSource?: undefined}>;
+type AcquisitionOptions = OpenOptions | OriginalOpenOptions;
 type ReadAuthority = ReturnType<typeof createInstalledRowSourceReadAuthority>;
 type Site = Parameters<typeof createInstalledRowSourceKeyedRead>[0]['site'];
 type Grant = ReturnType<Site['issueReadGrant']>;
@@ -109,11 +115,12 @@ type RowRuntime = RowRunOptions['moon'] & Parameters<typeof bindClientSourceOper
   clientProgramRowSourceAcceptChargedPage(run: unknown, charge: unknown, bytes: Uint8Array): unknown;
 }>;
 
-export function createInstalledRowSourceAcquisition({prepare, preparations, originalReader, captureCapacity, currentRead,
+export function createInstalledRowSourceAcquisition({prepare, prepareOriginal, preparations, originalReader, captureCapacity, currentRead,
   site, moon, directReadIdentity, cidPattern, cid, prepareRead, resourceTransport, limits, readerDemand,
   listingReportCapacity, startInstalledRowRun, preparingSourceReads, closeSourceRead, operationBindings,
   grantBeforeBegin, pageLimits, managedPageLimits, referenceIssuer, text, readPages, sourceAccess}: {
   prepare: Prepare;
+  prepareOriginal?: PrepareOriginal;
   preparations: Pick<PreparePorts['preparations'], 'get'>;
   originalReader?: Readonly<{capacity: unknown; prepare: unknown; receiver: unknown}>;
   captureCapacity(owner: Owner): unknown;
@@ -140,10 +147,13 @@ export function createInstalledRowSourceAcquisition({prepare, preparations, orig
   readPages?: (input: ReadPagesInput) => unknown;
   sourceAccess: SourceAccess;
 }) {
-  async function open(options: OpenOptions) {
+  type Completion = Parameters<RowRun['complete']>[0];
+
+  async function openWith<Output>(options: AcquisitionOptions,
+    finish: (session: RowRun, context: Completion) => Promise<Output>) {
     const state: AcquisitionState = {started: false, closeFailed: false, recovery: undefined};
     try {
-      return await acquire(state, options);
+      return await acquire(state, options, finish);
     } catch (error) {
       if (state.closeFailed && error instanceof AcquisitionOpenError &&
           error.recovery === undefined) {
@@ -154,31 +164,36 @@ export function createInstalledRowSourceAcquisition({prepare, preparations, orig
     }
   }
 
-  // A keyed consumer first borrows this original capture prefix. Its enclosing
-  // task is not complete until the checked JOIN's other inputs are acquired.
-  // This exposes no replacement Program, raw rows or fabricated task result.
-  async function openCapture(options: OpenOptions) {
-    const state: AcquisitionState = {started: false, closeFailed: false, recovery: undefined};
-    try {
-      return await acquire(state, options, true);
-    } catch (error) {
-      if (state.closeFailed && error instanceof AcquisitionOpenError &&
-          error.recovery === undefined) {
-        throw new AcquisitionOpenError(error, 'unknown', state.recovery);
-      }
-      throw acquisitionFailure(error, state.closeFailed ? 'unknown'
-        : !state.started ? 'not_started' : 'stopped', state.recovery);
-    }
+  function open(options: OpenOptions) {
+    return openWith(options, (session, context) => session.complete(context));
   }
 
-  async function acquire(state: AcquisitionState, {preparedProgram, preparedEffect, registry,
-    values, fragment, ordered, sourceAccess: access = sourceAccess, signal,
+  function openCapture(options: OpenOptions) {
+    return openWith(options, (session, context) => session.complete({...context, captureOnly: true}));
+  }
+
+  function openPhysicalCapture(options: PhysicalOpenOptions) {
+    return openWith({...options, originalOnly: true}, async (session, context) => ({
+      capture: await session.finishCapture(context),
+      close: session.close,
+    }));
+  }
+
+  async function acquire<Output>(state: AcquisitionState, {preparedProgram, preparedEffect, registry,
+    values, fragment, ordered, sourceAccess: access = sourceAccess, signal, current,
     preparedSource, retainedRelationOutput = false,
     occurrence = {stage: 0, input: 0, task: 0}, ledger,
-    originalOperationScope, managedRun, requestIdentity}: OpenOptions, captureOnly = false) {
-    const prepared: Prepared = preparedSource ?? await prepare({preparedProgram,
-      preparedEffect, registry, values, fragment, ordered,
-      sourceAccess: access, occurrence, managedRun, requestIdentity} as PrepareOptions);
+    originalOperationScope, managedRun, requestIdentity, ...mode}: AcquisitionOptions,
+    finish: (session: RowRun, context: Completion) => Promise<Output>) {
+    const selected = {preparedProgram, sourceAccess: access, occurrence, managedRun, requestIdentity};
+    let prepared: Prepared;
+    if ('originalOnly' in mode && mode.originalOnly) {
+      if (prepareOriginal === undefined) fail('InstalledSourcePlanUnavailable');
+      prepared = await prepareOriginal!(selected);
+    } else {
+      prepared = preparedSource ?? await prepare({...selected, preparedEffect,
+        registry: registry!, values: values!, fragment, ordered});
+    }
     const owner = preparations.get(prepared);
     if (owner === undefined || owner.retainedOnly === true ||
         owner.checkedOwner !== (preparedEffect ?? preparedProgram) ||
@@ -193,7 +208,11 @@ export function createInstalledRowSourceAcquisition({prepare, preparations, orig
       if (ledger === undefined) fail('InstalledProviderSourceLedgerRequired');
       captureCapacity(owner);
     }
-    const decision = await currentRead(prepared, access, signal);
+    const verifyRead = async () => {
+      if (current !== undefined && current() !== true) fail('ExecutionAuthorizationDenied');
+      return currentRead(prepared, access, signal);
+    };
+    const decision = await verifyRead();
     const granted = decision.basis === 'resumed_approval'
       ? site.admitCheckpointReadApproval!(decision) : decision;
     const acquisition = owner.acquisition;
@@ -257,15 +276,8 @@ export function createInstalledRowSourceAcquisition({prepare, preparations, orig
       }
       externalClosed = true;
     };
-    const complete = async () => {
-      const verifyRead = () => currentRead(prepared, access, signal);
-      // The completed Direct prefix owns its own logical input and Source
-      // observation even when later keyed inputs are still unacquired. Reuse
-      // the existing capture tuple issuer, never label it as JOIN completion.
-      return await session.complete({owner, prepared, registry,
-        values, fragment, ordered, retainedRelationOutput, signal,
-        currentRead: verifyRead, captureOnly});
-    };
+    const complete = () => finish(session, {owner, prepared, registry,
+      values, fragment, ordered, retainedRelationOutput, signal, currentRead: verifyRead});
     try {
       if (prepareRead !== undefined && originalReader !== undefined) {
         // A managed Reader's original facts are prepared only after its SAME
@@ -324,16 +336,16 @@ export function createInstalledRowSourceAcquisition({prepare, preparations, orig
           preparedProgram, prepared, rowRun);
       const readerOptions: ReadPagesInput = {resource: owner.resource, columns, requestWire, preparedRead,
         operation, signal,
-        verifyRead: () => currentRead(prepared, access, signal),
+        verifyRead,
         // Same-runtime opaque borrowing for trusted installed adapters only.
         // The original Host keeps finish/capture/close and physical capacity.
         rowRun,
         ...(withOriginalJob === undefined ? {} : {withOriginalJob}),
         ...(isListing ? {listing: rowListingCallbacks({moon, run, signal,
-          currentRead: () => currentRead(prepared, access, signal)})} : {}),
+          currentRead: verifyRead})} : {}),
         // The current read decision is taken again before every request.
         ...(credentialRead ? {originalAuthorization: grant, authorizationFor: async index => {
-          if (index > 0) await currentRead(prepared, access, signal);
+          if (index > 0) await verifyRead();
           const useId = directReadIdentity === undefined ? `${nonce}-read-${index}`
             : directReadIdentity.useId(nonce, index);
           if (!text(useId)) fail('InvalidInstalledSourceReadIdentity');
@@ -359,7 +371,7 @@ export function createInstalledRowSourceAcquisition({prepare, preparations, orig
             // Spend the original occurrence before any reentrant current or
             // Site callback. Failure cannot restore a consumed request/use.
             readChildOriginals.set(occurrence,true);
-            const decision = await currentRead(prepared,access,signal);
+            const decision = await verifyRead();
             if (supplied !== undefined) return supplied;
             if (selected?.resource !== undefined && selected.resource !== owner.resource) {
               // This child shares the original request/target, not the parent
@@ -430,7 +442,7 @@ export function createInstalledRowSourceAcquisition({prepare, preparations, orig
               entry.uses++;
             }
             readChildIndex++;
-            const decision = await currentRead(prepared, access, signal);
+            const decision = await verifyRead();
             if (supplied !== undefined) return supplied;
             const childGranted = owner.originalRead === undefined && decision.basis === 'resumed_approval'
               ? site.admitCheckpointReadApproval!(decision) : decision;
@@ -451,7 +463,7 @@ export function createInstalledRowSourceAcquisition({prepare, preparations, orig
           // Spend this original ordinal before an external current callback.
           // A failed or reentrant call cannot reuse it to issue another child.
           readChildIndex++;
-          await currentRead(prepared, access, signal);
+          await verifyRead();
           if (supplied !== undefined) return supplied;
           let original = childOperation === operation ? grant : readChildGrants.get(childOperation) as Grant | undefined;
           if (original === undefined) {
@@ -536,5 +548,5 @@ export function createInstalledRowSourceAcquisition({prepare, preparations, orig
     }
   }
 
-  return {open, openCapture};
+  return {open, openCapture, openPhysicalCapture};
 }

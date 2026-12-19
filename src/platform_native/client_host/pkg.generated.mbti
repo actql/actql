@@ -423,7 +423,7 @@ pub fn prepare_native_local_existing_adoption_capture(NativeLocalExistingAdoptio
 
 pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : NativeLocalHttpEffectFiles?, model_authorization? : NativeLocalModelAuthorizationOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
-pub fn[I] prepare_native_local_file_request_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalDeclaredFileSources, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (String, String)?) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue]
+pub fn[I] prepare_native_local_file_request_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalDeclaredFileSources?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (String, String)?, site? : NativeLocalSiteSources?) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue]
 
 pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : NativeLocalHttpEffectFiles?, model_authorization? : NativeLocalModelAuthorizationOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
@@ -449,7 +449,7 @@ pub fn prepare_native_local_retained_product_opening(String, Int32, @installed_a
 
 pub fn prepare_native_local_values_submission_identity(@run_publication_host.PreparedClientProgram, String, NativeClientSubmissionReference) -> Result[@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentityIssue]
 
-pub fn[I] prepare_native_local_whole_files_request_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalDeclaredFileSources, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition]) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue]
+pub fn[I] prepare_native_local_whole_files_request_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalDeclaredFileSources?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition], site? : NativeLocalSiteSources?) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue]
 
 pub fn[Input] prepare_native_model_request_graph(@client_local_host.ClientRequestPreparation[Input], Input, @run_publication_host.ClientInferOccurrence, @check_environment.ModelExecutionContract, @client_local_host.ClientInstalledSequenceContracts, Int32, Bool) -> Result[(@run_publication_host.ClientInferPlanGraph, @client_infer_host.Limits), NativeModelRequestGraphIssue]
 
@@ -473,7 +473,7 @@ pub fn return_native_client_submitted_request_body(NativeClientSubmittedRequestB
 
 pub fn saved_effect_file_outcome_wire(String, @canonical_json.CanonicalValue?, @client_row_source_host.RowPageLimits) -> String?
 
-pub fn select_native_local_source_inputs(@run_publication_host.PreparedClientProgram, NativeLocalResidentSourceSettingsOriginal?, NativeLocalDeclaredFileSources?, @run_publication_host.ClientLocalNormalization?, model_program? : @run_publication_host.PreparedClientProgram?) -> NativeLocalInstalledPureInputs?
+pub fn select_native_local_source_inputs(@run_publication_host.PreparedClientProgram, NativeLocalResidentSourceSettingsOriginal?, NativeLocalDeclaredFileSources?, @run_publication_host.ClientLocalNormalization?, model_program? : @run_publication_host.PreparedClientProgram?, site? : Bool) -> NativeLocalInstalledPureInputs?
 
 pub fn select_native_model_http_configuration(@run_publication_host.ClientInferOccurrence, Array[NativeModelHttpConfiguration]) -> Int32?
 
@@ -1710,7 +1710,7 @@ pub fn NativeLocalFileRun::new() -> Self
 pub fn NativeLocalFileRun::prepare_declarations(Self, NativeLocalJournalCapture, NativeLocalDeclaredFileSourceOriginal, String, (Int64, Int64) -> Bool) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue]
 pub fn NativeLocalFileRun::prepare_installation(Self, NativeLocalJournalCapture, NativeLocalSourceInstallation?, String, @program_check.CheckEnvironment) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
 pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientTaskCompilation, NativeLocalDeclaredFileSources, @client_local_host.ClientInstalledSequenceContracts, Int32, ((@execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?, ((Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, NativeLocalFileModelPreparationIssue]
-pub fn[I] NativeLocalFileRun::prepare_request(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (String, String)?) -> Result[Unit, NativeLocalFilePreparationIssue]
+pub fn[I] NativeLocalFileRun::prepare_request(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (String, String)?, site? : NativeLocalSiteSources?) -> Result[Unit, NativeLocalFilePreparationIssue]
 pub fn NativeLocalFileRun::prepare_request_source_context(Self, NativeLocalJournalCapture, NativeLocalSourceInstallation?, String, @program_check.CheckEnvironment, checking? : Bool) -> Result[(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
 pub fn[I] NativeLocalFileRun::prepare_request_with_declarations(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalDeclaredFileSources, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (String, String)?) -> Result[Unit, NativeLocalFilePreparationIssue]
 pub fn NativeLocalFileRun::prepared_sources(Self) -> NativeLocalManagedFileSources?
@@ -1718,7 +1718,7 @@ pub fn NativeLocalFileRun::release_returned_store(Self) -> Unit
 pub fn NativeLocalFileRun::retain_work(Self, Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure]) -> Unit
 pub fn NativeLocalFileRun::retire_declarations(Self) -> Unit
 pub fn NativeLocalFileRun::retire_model_publication(Self) -> Bool
-pub fn NativeLocalFileRun::select_installed_run_inputs(Self, @run_publication_host.PreparedClientProgram, NativeLocalSourceInstallation?, @run_publication_host.ClientLocalNormalization?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @physical_resources.LedgerLimits, source_free_max_work? : Int32?) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue]
+pub fn NativeLocalFileRun::select_installed_run_inputs(Self, @run_publication_host.PreparedClientProgram, NativeLocalSourceInstallation?, @run_publication_host.ClientLocalNormalization?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @physical_resources.LedgerLimits, source_free_max_work? : Int32?, site? : Bool) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue]
 
 pub(all) struct NativeLocalFileWorkInputs[Failure] {
   prepare : (NativeLocalValuesRunDefinition, NativeLocalPublisherBinding) -> Result[(NativeClientRelationFileWorkEntry, Array[String]), Failure]
@@ -1892,6 +1892,7 @@ pub enum NativeLocalInstalledPureInputs {
   Values(@client_local_host.ClientLocalRequirements)
   Resident(NativeLocalResidentSourceSettingsOriginal)
   File(NativeLocalDeclaredFileSources, @run_publication_host.ClientLocalNormalization)
+  Site(@run_publication_host.ClientLocalNormalization)
 }
 
 pub enum NativeLocalInstalledPureInputsIssue {
@@ -2740,6 +2741,25 @@ pub(all) enum NativeLocalSigningOriginalIssue {
   SigningJournal(NativeClientRunJournalIssue)
 }
 
+pub(all) struct NativeLocalSiteProfile {
+  declaration : @client_row_source_host.RowDeclaration
+  provider : @execution_relation.ExecutionCapacity?
+  input_limits : @client_row_source_host.RowInputLimits
+  transfer_bytes : Int64
+  execution_bytes : Int64
+}
+
+pub(all) struct NativeLocalSiteReadOutcome {
+  capture : @client_row_source_host.RowSourceCapture?
+  close : () -> Bool
+  stopped : Bool
+}
+
+pub(all) struct NativeLocalSiteSources {
+  describe : (String) -> NativeLocalSiteProfile?
+  read : async (String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledPendingSourceSlot, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, () -> Bool) -> NativeLocalSiteReadOutcome noraise
+}
+
 pub(all) enum NativeLocalSourceInstallation {
   DeclaredFile(NativeLocalDeclaredFileSourceOriginal)
   Resident(NativeLocalResidentSourceSettingsOriginal)
@@ -3165,18 +3185,23 @@ pub(all) struct NativeRegisteredSdkPrepared {
 pub(all) struct NativeRelationFileQuerySource {
   declaration : @client_row_source_host.RowDeclaration
   acquisition : @client_row_source_host.RowAcquisition
-  provider : @row_source.NativeRelationFilePreparedProvider
-  selection : @row_source.NativeRelationFileSelection
-  limits : @row_source.NativeRelationFileLimits
+  physical : NativeRelationQueryPhysical
 }
 
 pub(all) struct NativeRelationFileWholeSource {
   declaration : @client_row_source_host.RowDeclaration
   capacity : @client_local_host.ClientInstalledWholeSourceCapacity
-  provider : @row_source.NativeRelationFilePreparedProvider
-  selection : @row_source.NativeRelationFileSelection
-  limits : @row_source.NativeRelationFileLimits
-  listing : @row_source.NativeRelationFileListingProvider?
+  physical : NativeRelationWholePhysical
+}
+
+pub(all) enum NativeRelationQueryPhysical {
+  FileRow(@row_source.NativeRelationFilePreparedProvider, @row_source.NativeRelationFileSelection, @row_source.NativeRelationFileLimits)
+  SiteRow(String, async (String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledPendingSourceSlot, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, () -> Bool) -> NativeLocalSiteReadOutcome noraise)
+}
+
+pub(all) enum NativeRelationWholePhysical {
+  FileInput(@row_source.NativeRelationFilePreparedProvider, @row_source.NativeRelationFileSelection, @row_source.NativeRelationFileLimits, @row_source.NativeRelationFileListingProvider?)
+  SiteInput(String, async (String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledPendingSourceSlot, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, () -> Bool) -> NativeLocalSiteReadOutcome noraise, @execution_relation.ExecutionCapacity)
 }
 
 pub struct NativeResumedModelPublication {
@@ -3288,6 +3313,8 @@ pub(all) struct NativeWholeModelResults {
 pub using @run_publication_host {type ClientCancellationJournalEncoding as NativeClientCancellationRecord}
 
 pub type NativeLocalJournalOpen = (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
+
+pub type NativeLocalSiteRead = async (String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledPendingSourceSlot, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, () -> Bool) -> NativeLocalSiteReadOutcome noraise
 
 pub type NativeModelCooperativeHttp = async (@model_execution.ModelOriginalHttpUse, @filesystem.PrivateFileProjection, NativeModelCooperativeHttpPolicy, Bytes, () -> Bool) -> NativeModelCooperativeHttpObservation noraise
 

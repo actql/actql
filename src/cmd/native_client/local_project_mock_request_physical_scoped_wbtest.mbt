@@ -2110,7 +2110,7 @@ fn native_pure_file_capture_plan(
     facility.input,
     prepared,
     request,
-    @local_host.native_local_project_file_sources(original.sources, None),
+    Some(@local_host.native_local_project_file_sources(original.sources, None)),
     contracts,
     assets,
     direct,

@@ -122,7 +122,13 @@ test('configured HTTPS initializes and returns its adopted Notion Site from the 
       const initialized=site.load({input,capacity,root:f.root,prepare_publication,
         base_environment_wire:f.options.baseEnvironmentWire});
       if(failBeforeConstruction) await assert.rejects(initialized,{code:'InstalledSourceInitializationRuntimeUnavailable'});
-      else assert.equal(await initialized,true);
+      else {
+        assert.equal(await initialized,true);
+        const operation=site.request(undefined);
+        const declared=operation.describe(original.sourceReadAccesses[0].sourceRef);
+        assert.ok(declared?.declaration && declared.provider && declared.input_limits);
+        assert.equal(operation.describe('connector://foreign/site/users'),undefined);
+      }
       assert.equal(f.state.requests.length,0);
       assert.equal(f.state.resolutions,0);
     }finally{

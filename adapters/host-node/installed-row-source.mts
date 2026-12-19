@@ -546,14 +546,14 @@ export async function createInstalledRowSource<Publication extends object = obje
     keyedPreparations, originalReader, moon, declaration, limits, sourceRefs, cidPattern, valueCid, site, physicalTarget: physicalTarget as PhysicalTarget,
     sourceAccess, decideRead, currentRead, connectorRegistration, connectorRevision, bindingCid});
 
-  const {prepare, prepareRetained} = createInstalledRowSourcePreparation({
+  const {prepare, prepareOriginal, prepareRetained} = createInstalledRowSourcePreparation({
     moon, declaration, sourceRefs, site, physicalTarget: physicalTarget as PhysicalTarget, cidPattern, immutableTargets, currentPhysicalTargetGeneration,
     sourceAccess, preparations, preparingSourceReads, reauthorizingPreparations, valueCid,
     ordinaryRecoveryBinding, directReadIdentity, currentRead, originalReader, prepareSourceRead, managedRowRead, decideRead,
     prepareOriginalAcquisition});
 
-  const {open, openCapture} = createInstalledRowSourceAcquisition({
-    prepare, preparations, originalReader, captureCapacity, currentRead, site, moon, directReadIdentity, cidPattern, cid,
+  const {open, openCapture, openPhysicalCapture} = createInstalledRowSourceAcquisition({
+    prepare, prepareOriginal, preparations, originalReader, captureCapacity, currentRead, site, moon, directReadIdentity, cidPattern, cid,
     prepareRead, resourceTransport, limits, readerDemand, listingReportCapacity, startInstalledRowRun, preparingSourceReads,
     closeSourceRead, operationBindings, grantBeforeBegin, pageLimits, managedPageLimits, referenceIssuer, text,
     readPages, sourceAccess});
@@ -673,7 +673,7 @@ export async function createInstalledRowSource<Publication extends object = obje
       return Object.freeze({capacity, transferBytes: keyedTransferBytes,
         executionBytes: keyedExecutionBytes, maxBytes: limits.maxPageBytes, maxWork, maxNodes});
     },
-    prepare, prepareKeyed, verifyKeyedRead, keyedRecoveryBinding, open, openCapture, openKeyed, openKeyedLookup,
+    prepare, prepareKeyed, verifyKeyedRead, keyedRecoveryBinding, open, openCapture, openPhysicalCapture, openKeyed, openKeyedLookup,
     close() {
       // Invalidate this installation's immutable target selection as soon as
       // retirement starts. Physical pending/ACK handling remains below.

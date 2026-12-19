@@ -31,7 +31,8 @@ type ConfiguredHttpsAbi = Readonly<{
     workspace: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsSubmit(original: unknown, principal: string, realization: string,
     account: CurrentAccount, wire: string, now: number, read: Read, compute: Compute,
-    yieldTurn: () => Promise<boolean>): Promise<Reply<string>>;
+    yieldTurn: () => Promise<boolean>,
+    site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined): Promise<Reply<string>>;
   clientInstalledConfiguredHttpsLookupSubmission(original: unknown, principal: string, realization: string,
     account: CurrentAccount, wire: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsAttach(original: unknown, principal: string, account: Uint8Array,
@@ -127,7 +128,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       catch (cause) {siteFailure = {cause}; return false;}
     });
     if (siteFailure !== undefined) throw siteFailure.cause;
-    reply(initialized, 'InstalledSourceInitializationUnavailable');
+    const hasSite = reply(initialized, 'InstalledSourceInitializationUnavailable');
     const handler = createClientHttpHandler({...ingress,
       negotiate({principalId}) {
         return JSON.parse(reply(abi.clientInstalledConfiguredHttpsConnect(original, principalId,
@@ -138,7 +139,8 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         const {read, compute} = duckdb(signal);
         return JSON.parse(reply(await abi.clientInstalledConfiguredHttpsSubmit(original, principalId, realization,
           observedAccount(principalId), requestWire(request), now(), read, compute,
-          () => sleep(0, true, {signal}).catch(() => false)), 'ClientHostFailure'));
+          () => sleep(0, true, {signal}).catch(() => false), hasSite ? site.request(signal) : undefined),
+          'ClientHostFailure'));
       },
       lookupSubmission(request) {
         const {principalId} = request;
