@@ -1,9 +1,20 @@
 ///|
+/// The existing JS Source constructor takes an opaque physical input. Keep
+/// the original documents and the generic capacity's input representation.
+#external
+pub type NodeConfiguredHttpsSiteMaterialInput
+
+///|
+extern "js" fn NodeConfiguredHttpsSiteMaterialInput::from_original(
+  input : @installed_host.NativeLocalAdoptedHttpsSiteDocuments,
+) -> NodeConfiguredHttpsSiteMaterialInput = "input => input"
+
+///|
 /// Original input and empty material token for the installed Site constructor.
 pub struct ConfiguredHttpsSiteMaterial {
-  input : @installed_host.NativeLocalAdoptedHttpsSiteDocuments
+  input : NodeConfiguredHttpsSiteMaterialInput
   capacity : @resources.PreparationCapacity[
-    @installed_host.NativeLocalAdoptedHttpsSiteDocuments,
+    NodeConfiguredHttpsSiteMaterialInput,
     Unit,
   ]
   root : String
@@ -38,16 +49,19 @@ pub fn client_initialize_configured_https_site_material(
       guard context is Some(adopted) && adopted.https_site is Some(input) else {
         return Ok(false)
       }
+      let physical_input = NodeConfiguredHttpsSiteMaterialInput::from_original(
+        input,
+      )
       guard journal.managed_root_path_in_original_read() is Ok(Some(root)) &&
         runtime.installed_assets() is Ok((assets, _)) &&
-        original.read.begin_site_material(input) is Ok(capacity) else {
+        original.read.begin_site_material(physical_input) is Ok(capacity) else {
         return Err("InstalledSourceInitializationUnavailable")
       }
       let environment_cid = @checked.checking_environment_cid(
         adopted.environment,
       )
       let retained = construct({
-        input,
+        input: physical_input,
         capacity,
         root,
         base_environment_wire: assets.environment,

@@ -343,7 +343,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
     }
     let https_site = match source {
       HttpsSite(selection) => {
-        guard host.configured_https_policy is Some(policy) else {
+        guard owner.configured_https_operator is Some((principal, _, _)) else {
           return Err(Journal(UnsupportedPreparation))
         }
         if site_material {
@@ -356,9 +356,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
                 site_file: selection.site_file,
                 site,
                 installation: selection,
-                principal: @host.client_local_node_values_installed_control(
-                  policy,
-                ).0,
+                principal,
               })
           }
         } else {

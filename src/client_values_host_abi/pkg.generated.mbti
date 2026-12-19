@@ -2796,8 +2796,8 @@ pub(all) enum ClientValuesHostTaskResultSchemaIssue {
 }
 
 pub struct ConfiguredHttpsSiteMaterial {
-  input : @client_host.NativeLocalAdoptedHttpsSiteDocuments
-  capacity : @physical_resources.PreparationCapacity[@client_host.NativeLocalAdoptedHttpsSiteDocuments, Unit]
+  input : NodeConfiguredHttpsSiteMaterialInput
+  capacity : @physical_resources.PreparationCapacity[NodeConfiguredHttpsSiteMaterialInput, Unit]
   root : String
   base_environment_wire : String
   prepare_publication : (@program_check.CheckEnvironment) -> Result[@client_source_publication.PreparedPublishedQueryEnvironment, String]
@@ -2929,6 +2929,9 @@ type JsTaskResultSchemaFacts
 
 #external
 pub type NodeConfiguredHttpsSite
+
+#external
+pub type NodeConfiguredHttpsSiteMaterialInput
 
 type StrategyHostManagedResultImport
 
