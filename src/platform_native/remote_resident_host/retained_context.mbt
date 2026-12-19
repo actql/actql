@@ -97,35 +97,34 @@ pub fn prepare_resident_retained_producer_context(
     @remote.dispatch_request_task_scope(request).1 {
     return Err(Refused(@resident.ForeignSource))
   }
-  resident_retained_context_from_edge(
+  let observation = match journal.observation(request) {
+    Ok(value) => value
+    Err(issue) => return Err(Journal(issue))
+  }
+  resident_retained_context_from_observation(
     journal,
     intent,
-    request,
+    observation,
     OrdinaryMaterials(materials),
     edge,
   )
 }
 
 ///|
-fn resident_retained_context_from_edge(
+// The journal restores the dispatch and its evidence together. Movement
+// still inspects the current journal before using this historical binding.
+fn resident_retained_context_from_observation(
   journal : @journal.Journal,
   intent : @remote.RemoteRetainedInputIntent,
-  request : @remote.DispatchRequest,
+  observation : @journal.RecoveredSiteDispatch,
   materials : ResidentRetainedProducerMaterials,
   edge : @host.ClientRetainedInputEdge,
 ) -> Result[ResidentRetainedProducerContext, ResidentHostIssue] {
-  let observation = match journal.observation(request) {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(issue))
-  }
   guard @journal.recovered_site_dispatch_evidence(observation) is Some(evidence) &&
     @journal.recovered_site_dispatch_subject(observation) is Some(subject) else {
     return Err(Protocol(@remote.InvalidDispatch))
   }
-  let record = match journal.require(request) {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(issue))
-  }
+  let record = @journal.recovered_site_dispatch_record(observation)
   let producer = match
     @host.prepare_client_retained_input_producer(
       edge, record, evidence, subject,
@@ -280,10 +279,10 @@ pub fn prepare_resident_effect_retained_producer_context(
     Ok(value) => value
     Err(_) => return Err(Host(Refused(@resident.UnsupportedTask)))
   }
-  resident_retained_context_from_edge(
+  resident_retained_context_from_observation(
     journal,
     intent,
-    request,
+    observation,
     EffectMaterials(materials),
     edge,
   ).map_err(issue => Host(issue))
