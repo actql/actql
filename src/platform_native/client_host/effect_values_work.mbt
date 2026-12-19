@@ -160,8 +160,9 @@ fn open_native_client_effect_values_work(
     }
   }
   let execution = match
-    @local.execute_source_free_values_guarded(
+    @local.execute_retained_effect_local_tasks_guarded(
       setup,
+      captured,
       finalization_quantum,
       max_finalization_rounds,
       () => {

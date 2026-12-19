@@ -76,7 +76,7 @@ test "Effect completed edges survive body reclamation under the same original co
   }
   // Only retire the finished predecessor. The final Result still has its
   // full live/current owner; an alias may keep execution cleanup pending.
-  if (execution.tasks.unwrap().0)(1) is Some((operations, _)) {
+  if (execution.tasks.0)(1) is Some((operations, _)) {
     (operations.close)()
     for _ in 0..<10000 {
       @strategy.close_captured_task_output(run, 1)
@@ -94,7 +94,7 @@ test "Effect completed edges survive body reclamation under the same original co
   // Retire the remaining actual aliases before stopping this Run. The outer
   // execution can still own input cleanup; do not invent its physical ACK.
   for task = count - 1; task >= 1; task = task - 1 {
-    if (execution.tasks.unwrap().0)(task) is Some((operations, _)) {
+    if (execution.tasks.0)(task) is Some((operations, _)) {
       (operations.close)()
       for _ in 0..<10000 {
         @strategy.close_captured_task_output(run, task)

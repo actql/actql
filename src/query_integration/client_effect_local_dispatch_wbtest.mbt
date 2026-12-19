@@ -105,8 +105,9 @@ test "source-free Effect retains its exact Run while the normal Local dispatcher
       ),
     )
     assert_false(@strategy.captured_task_completed(original, 0))
-    let execution = @client_local_host.execute_source_free_values_guarded(
+    let execution = @client_local_host.execute_retained_effect_local_tasks_guarded(
       setup,
+      captured,
       64,
       1000,
       () => true,
@@ -283,8 +284,9 @@ test "source-free Effect configurations share one Run and honor its original man
   assert_eq(@resources.ledger_usage(ledger), before)
   // This controlled fixture denies physical execution; it is not an authority
   // supplier and cannot authorize Compute/Effect/Provider work.
-  let failed = @client_local_host.execute_source_free_values_guarded(
+  let failed = @client_local_host.execute_retained_effect_local_tasks_guarded(
     setup,
+    captured,
     64,
     1000,
     () => false,
@@ -298,8 +300,9 @@ test "source-free Effect configurations share one Run and honor its original man
     @client_local_host.retry_local_values_execution_failure_cleanup(failure),
   )
   // Fencing the original Run through one wrapper also fences the other.
-  let replay = @client_local_host.execute_source_free_values_guarded(
+  let replay = @client_local_host.execute_retained_effect_local_tasks_guarded(
     second,
+    captured,
     64,
     1000,
     () => true,

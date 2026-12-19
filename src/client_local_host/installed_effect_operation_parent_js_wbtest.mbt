@@ -563,7 +563,13 @@ test "planned Effect Compute executes retained sequence on the original managed 
   assert_true(
     open_installed_effect_managed_host(owner, bound, []) is Err(AlreadyBound),
   )
-  let execution = execute_source_free_values_guarded(host, 64, 10000, () => true).unwrap()
+  let execution = execute_retained_effect_local_tasks_guarded(
+    host,
+    captured,
+    64,
+    10000,
+    () => true,
+  ).unwrap()
   assert_eq(execution.rows().unwrap(), ["{\"id\":1}"])
   assert_eq(@resources.ledger_usage(ledger).attempts, 1)
   assert_true(execution.close())
@@ -1533,7 +1539,13 @@ test "planned Effect Compute rejects foreign bound Run and fences same-parent ca
       @strategy.captured_effect_run_dag(captured),
     ),
   )
-  let execution = execute_source_free_values_guarded(host, 64, 10000, () => true).unwrap()
+  let execution = execute_retained_effect_local_tasks_guarded(
+    host,
+    captured,
+    64,
+    10000,
+    () => true,
+  ).unwrap()
   assert_true(execution.close())
   retire_installed_managed_run(owner).unwrap()
 }
@@ -1703,7 +1715,13 @@ test "temporal planned Effect executes the original sampled timestamp on the sam
     ),
   )
   assert_eq(plan.sequences.length(), 1)
-  let execution = execute_source_free_values_guarded(host, 64, 10000, () => true).unwrap()
+  let execution = execute_retained_effect_local_tasks_guarded(
+    host,
+    captured,
+    64,
+    10000,
+    () => true,
+  ).unwrap()
   assert_eq(execution.rows().unwrap(), [
     "{\"id\":1,\"stamp\":\"2026-10-25T01:02:03.123Z\"}",
   ])

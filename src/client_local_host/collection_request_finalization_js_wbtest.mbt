@@ -4178,7 +4178,7 @@ fn collection_node_callback_order(
     completed,
     available,
     require_current,
-    tasks: Some((lookup, cleanup)),
+    tasks: (lookup, cleanup),
   })
 }
 

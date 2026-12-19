@@ -128,7 +128,9 @@ test "nonretained Local entry keeps its original plan and valid Values execution
   )
   let ledger = @strategy.captured_dag_ledger(run)
   assert_eq(@resources.ledger_usage(ledger).attempts, 0)
-  let execution = execute_source_free_values(setup, 64, 100000).unwrap()
+  let execution = execute_source_free_local_tasks_guarded(setup, 64, 100000, () => {
+    true
+  }).unwrap()
   assert_eq(execution.rows().unwrap(), ["{\"id\":1}", "{\"id\":2}"])
   assert_true(execution.close())
   let usage = @resources.ledger_usage(ledger)

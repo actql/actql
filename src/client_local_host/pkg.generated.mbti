@@ -639,10 +639,6 @@ pub fn execute_retained_effect_local_tasks_guarded(@connectors_builtin.Configure
 
 pub fn execute_source_free_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
 
-pub fn execute_source_free_values(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
-
-pub fn execute_source_free_values_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
-
 pub fn explanation_capture_measurement_bytes(Int32) -> Int64?
 
 pub fn explanation_capture_projection_control_bytes() -> Int64
@@ -3337,7 +3333,7 @@ pub struct LocalValuesExecution {
   operations : @driver.LocalManagedDispatchOperations[Int32]
   completed : @execution_relation.ManagedCompletedOutput[Int32]
   available : @ref.Ref[Bool]
-  tasks : ((Int32) -> (@driver.LocalManagedDispatchOperations[Int32], @execution_relation.ManagedCompletedOutput[Int32])?, () -> Bool)?
+  tasks : ((Int32) -> (@driver.LocalManagedDispatchOperations[Int32], @execution_relation.ManagedCompletedOutput[Int32])?, () -> Bool)
   // private fields
 }
 pub fn LocalValuesExecution::close(Self) -> Bool

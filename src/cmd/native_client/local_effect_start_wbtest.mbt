@@ -414,8 +414,9 @@ test "CLI first Effect binding remains the nominal owner through Local Values Co
     fragment,
     None,
   ).unwrap()
-  let execution = @local_values.execute_source_free_values_guarded(
+  let execution = @local_values.execute_retained_effect_local_tasks_guarded(
     setup,
+    captured,
     64,
     1000,
     () => true,

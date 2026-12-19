@@ -20,8 +20,8 @@ fn values_effect_export_fixture(
     fragment,
     None,
   ).unwrap()
-  let execution = @client_local_host.execute_source_free_values_guarded(
-    setup, 64, 1000, require_current,
+  let execution = @client_local_host.execute_retained_effect_local_tasks_guarded(
+    setup, captured, 64, 1000, require_current,
   ).unwrap()
   let inputs = @strategy.pin_captured_effect_sources(captured, 2).unwrap()
   (captured, inputs, execution)

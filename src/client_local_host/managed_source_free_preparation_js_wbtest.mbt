@@ -454,7 +454,7 @@ test "Pure prepared module selects its original factory before Run and never cal
     let execution = if retained_output {
       execute_source_free_local_tasks_guarded(host, 64, 100000, () => true).unwrap()
     } else {
-      execute_source_free_values_guarded(host, 64, 100000, () => true).unwrap()
+      execute_source_free_local_tasks_guarded(host, 64, 100000, () => true).unwrap()
     }
     assert_eq(execution.rows().unwrap(), ["{\"id\":1}", "{\"id\":2}"])
     assert_true(execution.close())

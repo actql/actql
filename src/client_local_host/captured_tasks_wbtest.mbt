@@ -188,7 +188,7 @@ test "captured Common tail executes original Source and downstream tasks on one 
   assert_eq(@resources.ledger_usage(value.ledger).attempts, 3)
   assert_true(@strategy.captured_task_completed(run, 1))
   assert_true(@strategy.captured_task_completed(run, 2))
-  assert_true((execution.tasks.unwrap().0)(0) is None)
+  assert_true((execution.tasks.0)(0) is None)
   assert_true(execution.close())
   assert_true(execution.close())
   let after = @resources.ledger_usage(value.ledger)

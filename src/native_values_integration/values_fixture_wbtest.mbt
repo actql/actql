@@ -114,7 +114,12 @@ test "ordinary AQL values root reaches the installed Local kernel" {
     @builtin.configured_host_driver(setup),
   )
   let ledger = @strategy.captured_dag_ledger(run)
-  let invalid = @client_local_host.execute_source_free_values(setup, 0, 1000).unwrap_err()
+  let invalid = @client_local_host.execute_source_free_local_tasks_guarded(
+    setup,
+    0,
+    1000,
+    () => true,
+  ).unwrap_err()
   assert_true(
     @client_local_host.local_values_execution_failure_issue(invalid)
     is @client_local_host.InvalidLimits,
@@ -131,8 +136,11 @@ test "ordinary AQL values root reaches the installed Local kernel" {
     0L,
     0L,
   ).unwrap()
-  let limited = @client_local_host.execute_source_free_values(
-    limited_setup, 1, 1,
+  let limited = @client_local_host.execute_source_free_local_tasks_guarded(
+    limited_setup,
+    1,
+    1,
+    () => true,
   ).unwrap_err()
   assert_true(
     @client_local_host.local_values_execution_failure_issue(limited)
@@ -144,7 +152,12 @@ test "ordinary AQL values root reaches the installed Local kernel" {
   assert_true(
     @client_local_host.retry_local_values_execution_failure_cleanup(limited),
   )
-  let execution = @client_local_host.execute_source_free_values(setup, 16, 1000).unwrap()
+  let execution = @client_local_host.execute_source_free_local_tasks_guarded(
+    setup,
+    16,
+    1000,
+    () => true,
+  ).unwrap()
   assert_eq(execution.rows().unwrap(), ["{\"id\":1}", "{\"id\":2}"])
   assert_true(@strategy.captured_task_completed(run, 0))
   assert_eq(@strategy.next_captured_task(run), None)
@@ -876,8 +889,11 @@ test "ordinary AQL values root reaches the installed Local kernel" {
       @identity.stringify_value(registered_fragment(), 100000, 10000, 100),
     ),
   ).unwrap()
-  let computed = @client_local_host.execute_source_free_values(
-    computed_setup, 32, 1000,
+  let computed = @client_local_host.execute_source_free_local_tasks_guarded(
+    computed_setup,
+    32,
+    1000,
+    () => true,
   ).unwrap()
   assert_eq(computed.rows().unwrap(), ["{\"id\":2}"])
 }

@@ -42,7 +42,7 @@ test "ordinary source-free Program installs REPLACE and LENGTH through the retai
     None,
   )
   let ledger = @strategy.captured_dag_ledger(run)
-  let execution = @client_local_host.execute_source_free_values_guarded(
+  let execution = @client_local_host.execute_source_free_local_tasks_guarded(
     setup,
     16,
     10000,

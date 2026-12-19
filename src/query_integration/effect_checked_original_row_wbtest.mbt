@@ -108,8 +108,9 @@ fn checked_original_update_execution() -> (
     fragment,
     None,
   ).unwrap()
-  let execution = @client_local_host.execute_source_free_values_guarded(
+  let execution = @client_local_host.execute_retained_effect_local_tasks_guarded(
     configured,
+    captured,
     64,
     1000,
     () => true,

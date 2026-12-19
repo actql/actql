@@ -183,7 +183,7 @@ test "split Local tasks prepare each original Fragment once and retain just the 
       }
       assert_eq(@json.parse(rows[row]), Json::object(expected))
     }
-    let (lookup, _) = result.tasks.unwrap()
+    let (lookup, _) = result.tasks
     let final_task = @strategy.graph_result_task(graph, 0).unwrap()
     let live = []
     for task in 0..<@strategy.graph_task_count(graph) {

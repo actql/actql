@@ -85,7 +85,7 @@ test "the original eight-task public UNION quotes every original input and execu
   assert_eq(execution.rows().unwrap(), ["{\"n\":1}", "{\"n\":2}"])
   assert_eq(@resources.ledger_usage(ledger).attempts, 8)
   assert_eq(@resources.ledger_usage(ledger).holdings, 1)
-  let (lookup, _) = execution.tasks.unwrap()
+  let (lookup, _) = execution.tasks
   let live_outputs = []
   for task in 0..<@strategy.graph_task_count(graph) {
     if lookup(task) is Some(_) {
@@ -382,7 +382,7 @@ test "a shared predecessor lasts through both branches and both named Results st
   }).unwrap()
   let graph = @publication_host.prepared_client_graph(prepared)
   assert_eq(@strategy.graph_result_count(graph), 2)
-  let (lookup, _) = execution.tasks.unwrap()
+  let (lookup, _) = execution.tasks
   let left = @strategy.graph_result_task(graph, 0).unwrap()
   let right = @strategy.graph_result_task(graph, 1).unwrap()
   assert_true(left != right)

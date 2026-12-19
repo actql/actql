@@ -125,10 +125,11 @@ pub fn install_native_remote_values_task_executor(
         None => return values_failure("values-host-open", () => false)
       }
       let execution = match
-        @local.execute_source_free_values(
+        @local.execute_source_free_local_tasks_guarded(
           setup,
           limits.finalization_quantum,
           limits.max_finalization_rounds,
+          () => true,
         ) {
         Ok(value) => value
         Err(failure) =>

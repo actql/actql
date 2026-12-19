@@ -1230,7 +1230,7 @@ fn prepare_local_tasks_guarded(
       completed,
       available,
       require_current,
-      tasks: Some((lookup, cleanup)),
+      tasks: (lookup, cleanup),
     })
   }
   Ok({

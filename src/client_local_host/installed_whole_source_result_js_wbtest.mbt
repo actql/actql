@@ -902,7 +902,7 @@ fn whole_source_result_publication_fixture(
         }),
       ).bind(drive_local_task_execution_scope)
     } else {
-      execute_source_free_values_guarded(host, 64, 10000, () => true)
+      execute_source_free_local_tasks_guarded(host, 64, 10000, () => true)
     }) {
     Ok(value) => value
     Err(original) => {

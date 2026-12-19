@@ -330,7 +330,7 @@ test "product source-free retained factory executes its exact bounded chain" {
   )
   assert_false(@strategy.captured_task_completed(run, 0))
   let ledger = @strategy.captured_dag_ledger(run)
-  let execution = @client_local_host.execute_source_free_values_guarded(
+  let execution = @client_local_host.execute_source_free_local_tasks_guarded(
     setup,
     16,
     10000,
@@ -377,7 +377,7 @@ test "product retained factory admits the exact earlier Values producer of a che
   )
   assert_false(@strategy.captured_task_completed(run, 0))
   let ledger = @strategy.captured_dag_ledger(run)
-  let execution = @client_local_host.execute_source_free_values_guarded(
+  let execution = @client_local_host.execute_source_free_local_tasks_guarded(
     setup,
     16,
     10000,

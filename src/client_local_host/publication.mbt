@@ -723,14 +723,7 @@ fn LocalValuesExecution::publication_original_for_task(
   if !self.available.val {
     return None
   }
-  if self.tasks is Some((lookup, _)) {
-    lookup(task)
-  } else {
-    if task != 0 {
-      return None
-    }
-    Some((self.operations, self.completed))
-  }
+  (self.tasks.0)(task)
 }
 
 ///|

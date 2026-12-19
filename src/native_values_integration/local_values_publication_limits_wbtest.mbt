@@ -105,7 +105,7 @@ test "CLI supported SELECT text reaches the original Local Values Owner without 
         @identity.stringify_value(registered_fragment(), 100000, 10000, 100),
       ),
     ).unwrap()
-    let execution = @client_local_host.execute_source_free_values_guarded(
+    let execution = @client_local_host.execute_source_free_local_tasks_guarded(
       setup,
       16,
       1000,

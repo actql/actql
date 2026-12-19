@@ -47,7 +47,7 @@ test "guarded Local Values preserves the independently expected row and original
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(setup),
   )
-  let execution = @client_local_host.execute_source_free_values_guarded(
+  let execution = @client_local_host.execute_source_free_local_tasks_guarded(
     setup,
     16,
     1000,
@@ -71,7 +71,7 @@ test "guarded Local Values refuses the original fence before any physical attemp
       @builtin.configured_host_driver(setup),
     )
     let mut observed = 0
-    let failure = @client_local_host.execute_source_free_values_guarded(
+    let failure = @client_local_host.execute_source_free_local_tasks_guarded(
       setup,
       16,
       1000,
@@ -104,7 +104,7 @@ test "guarded Local Values preserves cleanup after started work is fenced" {
       @builtin.configured_host_driver(setup),
     )
     let mut observed = 0
-    let failure = @client_local_host.execute_source_free_values_guarded(
+    let failure = @client_local_host.execute_source_free_local_tasks_guarded(
       setup,
       16,
       1000,
@@ -140,7 +140,7 @@ test "guarded Local Values refuses loss of the fence before finalized output is 
       @builtin.configured_host_driver(setup),
     )
     let mut observed = 0
-    let failure = @client_local_host.execute_source_free_values_guarded(
+    let failure = @client_local_host.execute_source_free_local_tasks_guarded(
       setup,
       1,
       1000,
@@ -176,7 +176,7 @@ test "guarded Local Values rechecks the fence after completed-output commitment"
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(setup),
   )
-  let failure = @client_local_host.execute_source_free_values_guarded(
+  let failure = @client_local_host.execute_source_free_local_tasks_guarded(
     setup,
     16,
     1000,
@@ -205,7 +205,7 @@ test "guarded Local Values refuses row handoff after cancellation" {
     @builtin.configured_host_driver(setup),
   )
   let current = Ref(true)
-  let execution = @client_local_host.execute_source_free_values_guarded(
+  let execution = @client_local_host.execute_source_free_local_tasks_guarded(
     setup,
     16,
     1000,
