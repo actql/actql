@@ -24,28 +24,31 @@ fn LocalCommandBusinessPreparation::observe_mock_effect_targets(
         state, run, work, connection, resource, "LocalEffectTargetObservationDenied",
       )
     },
-    () => self.require_mock_effect_target_progress(state, run, work),
+    () => {
+      self.require_mock_effect_read_progress(
+        state, run, work, "LocalEffectTargetObservationDenied",
+      )
+    },
     task => self.original.with_business_request(self.capture, task),
     issue => self.original.retain_primary(issue),
   )
 }
 
 ///|
-fn LocalCommandBusinessPreparation::require_mock_effect_target_progress(
+fn LocalCommandBusinessPreparation::require_mock_effect_read_progress(
   self : Self,
   state : LocalNativeMockEffectPlan,
   run : @local_values.ClientInstalledManagedRun,
   work : @local_host.NativeClientMockModelWork?,
+  reason : String,
 ) -> Unit raise ClientStop {
   let issue : LocalCommandPreparationIssue? = if work is Some(model) {
-    match model.require_target_read_progress_in_original_read() {
+    match model.require_effect_read_progress_in_original_read() {
       Ok(_) => None
       Err(issue) => Some(CommandBusinessModel(issue))
     }
   } else {
-    guard state.source_start is Some(first) else {
-      stop("LocalEffectTargetObservationDenied")
-    }
+    guard state.source_start is Some(first) else { stop(reason) }
     match
       self.capture.require_effect_work_progress_in_original_read(
         first,
@@ -59,7 +62,7 @@ fn LocalCommandBusinessPreparation::require_mock_effect_target_progress(
   }
   if issue is Some(issue) {
     self.original.retain_primary(issue)
-    stop("LocalEffectTargetObservationDenied")
+    stop(reason)
   }
 }
 

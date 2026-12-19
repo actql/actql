@@ -958,8 +958,8 @@ pub fn NativeClientMockModelWork::prepare_model_run_observation(Self, Array[Self
 pub fn NativeClientMockModelWork::prepare_observation(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::prepare_settlement_export(Self, @model_execution.ModelCaptureExportLimits) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(Self, Array[Self], Array[@client_infer_host.OutputUse?], Array[(Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.ClientWholeLocalUnitOriginal, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], @run_publication_host.ClientWholeLocalResultManifest, Int32, @execution_relation.ProducerRead)]) -> Result[Unit, NativeClientMockModelIssue]
+pub fn NativeClientMockModelWork::require_effect_read_progress_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::require_source_in_original_read(Self, String, String, String) -> Result[Unit, NativeClientMockModelIssue]
-pub fn NativeClientMockModelWork::require_target_read_progress_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::requires_model_output_dependencies(Self) -> Bool
 pub async fn NativeClientMockModelWork::retire_cooperative_model_http(Self) -> Bool noraise
 pub fn NativeClientMockModelWork::save_http_raw_in_original_read(Self, NativeClientModelHttpCall, NativeClientModelRawCapture) -> Result[Unit, NativeClientMockModelIssue]

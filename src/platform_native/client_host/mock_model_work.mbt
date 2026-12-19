@@ -243,8 +243,8 @@ pub fn NativeClientMockModelWork::require_source_in_original_read(
 }
 
 ///|
-/// Observe progress on the original work after the target read was admitted.
-pub fn NativeClientMockModelWork::require_target_read_progress_in_original_read(
+/// Observe progress on the original work after a Source or target read was admitted.
+pub fn NativeClientMockModelWork::require_effect_read_progress_in_original_read(
   self : Self,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   guard self.first_start is Some(first) && !self.closing && !self.closed else {

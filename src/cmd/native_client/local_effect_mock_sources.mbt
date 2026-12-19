@@ -145,11 +145,16 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
         }
       }
     })
-    // A bounded Core quantum never nests filesystem/SQLite Account callbacks.
-    // Observe current authority outside that frame before EVERY actual step.
+    // The Source grant admits the read. Between quanta, observe the
+    // original start and cancellation, as for an open Effect target read.
     let mut done = false
     while !done {
-      authorize()
+      self.require_mock_effect_read_progress(
+        state,
+        run,
+        business.model_work.get(0),
+        "LocalSourceAuthorizationUnavailable",
+      )
       done = self.original.with_business_request(self.capture, () => {
         match state.advance_mock_effect_source_capture(capture) {
           Err(issue) => {
