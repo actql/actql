@@ -1,6 +1,6 @@
 ///|
-/// The installed Request backing funds the transient software digest before
-/// the fixed Read reserves the separately retained Site configuration.
+/// Borrow the digest's single working window from the installed Host. Return
+/// that window before the installed Site constructor retains any material.
 priv struct ConfiguredHttpsRuntimeMaterial {
   scope : @installed_arena.InstalledLocalRequestScope[Unit]
   mut capacity : @resources.PreparationCapacity[Unit, Unit]?
@@ -68,7 +68,9 @@ async fn InstalledLocalRuntime::observe_configured_https_runtime(
   ],
 ) -> Result[String, String] noraise {
   let refused = "InstalledRuntimeIdentityUnavailable"
+  let request_limits = self.request_limits
   guard window > 0L &&
+    window <= request_limits.execution_bytes &&
     self.https_runtime_material is None &&
     self.read.prepare_local_request_scope(()) is Some(scope) else {
     return Err(refused)
@@ -81,12 +83,17 @@ async fn InstalledLocalRuntime::observe_configured_https_runtime(
     recover: None,
   }
   self.https_runtime_material = Some(material)
-  let limits = self.request_limits
-  let prepared = scope.acquire(
-    limits.retained_bytes + limits.execution_bytes,
-    limits,
-    { bootstrap_retained: 1048576L, bootstrap_execution: 1048576L, },
-  )
+  // Only one read buffer is live. The existing preparation IO tickets still
+  // charge every attempt and observed transfer against the original limits.
+  let limits = {
+    ..request_limits,
+    retained_bytes: 0L,
+    execution_bytes: window,
+  }
+  let prepared = scope.acquire(window, limits, {
+    bootstrap_retained: 1048576L,
+    bootstrap_execution: 1048576L,
+  })
   let observed = match prepared {
     Ok((_, admission)) =>
       match scope.enter() {
