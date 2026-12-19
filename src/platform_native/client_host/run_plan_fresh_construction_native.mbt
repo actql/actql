@@ -162,17 +162,23 @@ fn native_capture_funded_explanation(
     })
     is Some(encoded) &&
     @execution.checked_preparation_add_product(
-      layout.retained_cost,
-      encoded,
-      1L,
-    )
-    is Some(retained) &&
-    @execution.checked_preparation_add_product(
       layout.execution_cost,
       encoded,
       1L,
     )
-    is Some(execution) else {
+    is Some(execution) &&
+    @execution.preparation_representation_cost({
+      // Only the Plan String, encoded Facts, and their return carriers escape.
+      // Their parsed/sealed trees and the compiler projection remain in the
+      // constructor's existing execution peak.
+      record_headers: 6L,
+      reference_slots: 5L,
+      scalar_words: 3L,
+      owned_utf16_units: view.wire_bytes,
+      owned_wire_bytes: geometry.complete.0.to_int64(),
+    })
+    is Some(retained) &&
+    retained <= execution else {
     return Ok(None)
   }
   match

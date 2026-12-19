@@ -22,6 +22,28 @@ test "fresh plan funded orchestration preserves exact small plan bytes and stops
   assert_eq(funded.original.view, old.original.view)
   assert_true(valid_quotes)
   assert_true(calls >= 3)
+  let last_quote = Ref((0L, 0L))
+  let explained = capture_native_run_plan_original(
+    prepared,
+    compiled,
+    definition,
+    before_construction=Some((_, _, _) => Ok(())),
+    try_explanation=Some((retained, execution, _) => {
+      last_quote.val = (retained, execution)
+      Ok(true)
+    }),
+  ).unwrap()
+  let facts = explained.explanation_facts.unwrap()
+  let retained_output = @execution.preparation_representation_cost({
+    record_headers: 6L,
+    reference_slots: 5L,
+    scalar_words: 3L,
+    owned_utf16_units: @utf8.encode(explained.original.view).length().to_int64(),
+    owned_wire_bytes: facts.length().to_int64(),
+  }).unwrap()
+  assert_eq(explained.original.view, old.original.view)
+  assert_eq(last_quote.val.0, retained_output)
+  assert_true(last_quote.val.1 > retained_output)
   for decline_at in [1, 2] {
     let mut optional_calls = 0
     let declined = capture_native_run_plan_original(
