@@ -3,12 +3,40 @@
 // owns its physical copies and point-read fences. These bounds are the existing
 // legacy limits of the submitted row, RunState original and admission codecs.
 pub fn client_saved_run_state_update_construction_capacity() -> (Int64, Int64)? {
+  client_run_state_update_capacity(65536, 8192)
+}
+
+///|
+// The two saved-status inputs are already available as text. Quote their
+// construction without changing what the RunState codec admits. A JSON
+// escape uses at most six bytes per UTF-16 unit. The only added state fields
+// are the numeric revision and the fixed RunControl object (at most 128 B).
+// Existing value nodes each consume an input unit. Escapes increase the
+// output byte count, not the number of nodes.
+fn client_saved_status_update_construction_capacity(
+  snapshot : ClientSavedSubmissionSnapshot,
+  state_wire : String,
+) -> (Int64, Int64)? {
+  let units = Int32::max(
+    state_wire.length(),
+    snapshot.record.run_state_original.map(wire => wire.length()).unwrap_or(0),
+  )
+  let bytes = Int64::min(65536L, 6L * units.to_int64() + 128L).to_int()
+  let nodes = Int64::min(8192L, units.to_int64() + 16L).to_int()
+  client_run_state_update_capacity(bytes, nodes)
+}
+
+///|
+fn client_run_state_update_capacity(
+  state_bytes : Int32,
+  state_nodes : Int32,
+) -> (Int64, Int64)? {
   let snapshot = client_submitted_journal_retained_inventory(
     262144,
     3L * 262144L + 4096L,
   )
   guard @publication.run_state_observation_construction_inventory(
-      65536, 8192, 64,
+      state_bytes, state_nodes, 64,
     )
     is Some((state, codec)) &&
     @encode.text_writer_construction_inventory(131072, 8, 1)

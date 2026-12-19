@@ -2,7 +2,7 @@
 // This owns only the loan and cleanup for the same SDK connection. The
 // registered Host owns authority, signatures, and the answer Write.
 priv struct InstalledLocalCheckpointAnswerWork {
-  connection : @host.ClientLocalConnectionLease
+  connection : @host.ClientLocalConnectionLease?
   publication_store : InstalledLocalStoreAccess
 }
 
@@ -164,20 +164,71 @@ pub fn client_installed_local_checkpoints(
   checkpoint_id : String,
   now : Double,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  with_installed_local_checkpoint_work(lease, (original, work, journal, runtime) => {
-    let policy = match journal.bind_adopted_sdk_run_policy_in_original_read() {
+  read_installed_checkpoints(
+    lease.original,
+    Some(lease.connection),
+    None,
+    after,
+    limit,
+    checkpoint_id,
+    now,
+  )
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsCheckpoints")
+pub fn client_installed_configured_https_checkpoints(
+  original : InstalledLocalRuntime,
+  principal : String,
+  current_account : Bytes,
+  after : String,
+  limit : Int32,
+  checkpoint_id : String,
+  now : Double,
+) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
+  guard original.configured_https_scope is Some(_) else {
+    return Err(("RunStateAccessDenied", Adoption(Closed)))
+  }
+  read_installed_checkpoints(
+    original,
+    None,
+    Some((principal, current_account)),
+    after,
+    limit,
+    checkpoint_id,
+    now,
+  ).map_err(issue => {
+    configured_https_run_read_issue(issue, "CheckpointLookupUnavailable")
+  })
+}
+
+///|
+fn read_installed_checkpoints(
+  original : InstalledLocalRuntime,
+  connection : @host.ClientLocalConnectionLease?,
+  https_subject : (String, Bytes)?,
+  after : String,
+  limit : Int32,
+  checkpoint_id : String,
+  now : Double,
+) -> Result[String, InstalledLocalRuntimeIssue] {
+  with_installed_checkpoint_store(original, connection, (
+    original,
+    work,
+    journal,
+    runtime,
+  ) => {
+    let (authority, installation) = match
+      journal.bind_pending_checkpoint_read_in_original_read(
+        runtime, https_subject,
+      ) {
       Ok(value) => value
       Err(issue) => return Err(Adoption(issue))
     }
-    guard policy.sdk_publication_store() is Some(installation) else {
-      return Err(Adoption(CustodyLost))
-    }
-    let (principal, connection) = policy.subjects()
     work.with_store(original, runtime, journal, installation, store => {
       journal
       .read_pending_checkpoint_summaries_in_original_read(
-        principal,
-        connection,
+        authority,
         installation.namespace_id,
         store,
         now,
@@ -239,8 +290,25 @@ fn[T] with_installed_local_checkpoint_work(
     @installed_host.NativeLocalPackagedRuntime,
   ) -> Result[T, InstalledLocalRuntimeIssue],
 ) -> Result[T, InstalledLocalRuntimeIssue] {
-  let original = lease.original
-  guard lease.connection.is_open() &&
+  with_installed_checkpoint_store(
+    lease.original,
+    Some(lease.connection),
+    perform,
+  )
+}
+
+///|
+fn[T] with_installed_checkpoint_store(
+  original : InstalledLocalRuntime,
+  connection : @host.ClientLocalConnectionLease?,
+  perform : (
+    InstalledLocalRuntime,
+    InstalledLocalCheckpointAnswerWork,
+    @installed_host.NativeLocalJournalCapture,
+    @installed_host.NativeLocalPackagedRuntime,
+  ) -> Result[T, InstalledLocalRuntimeIssue],
+) -> Result[T, InstalledLocalRuntimeIssue] {
+  guard connection.map(lease => lease.is_open()).unwrap_or(true) &&
     original.journal is Some(journal) &&
     original.runtime is Some(runtime) &&
     original.submission is None &&
@@ -248,10 +316,7 @@ fn[T] with_installed_local_checkpoint_work(
     original.checkpoint_answer is None else {
     return Err(Adoption(OriginalResourceScopePending))
   }
-  let work = {
-    connection: lease.connection,
-    publication_store: local_store_access(),
-  }
+  let work = { connection, publication_store: local_store_access(), }
   original.checkpoint_answer = Some(work)
   let reply = journal
     .with_original_read(_ => perform(original, work, journal, runtime))

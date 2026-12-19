@@ -41,7 +41,7 @@ pub fn prepare_client_run_state_storage_update(
       ).map(update => Some(update))
     })
   }
-  guard client_saved_run_state_update_construction_capacity()
+  guard client_saved_status_update_construction_capacity(current, state_wire)
     is Some((retained, working)) &&
     fund(retained, working) else {
     return Err(Encoding(CapacityExceeded))
@@ -161,7 +161,7 @@ pub fn prepare_client_run_state_storage_stop(
     run.revision <= 2147483647L else {
     return Err(OriginalUnavailable)
   }
-  guard client_saved_run_state_update_construction_capacity()
+  guard client_saved_status_update_construction_capacity(current, state_wire)
     is Some((retained, working)) &&
     fund(retained, working) else {
     return Err(Encoding(CapacityExceeded))

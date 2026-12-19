@@ -74,3 +74,62 @@ fn plan_installed_run(
   })
   .map_err(installed_local_plan_failure)
 }
+
+///|
+#export_name("clientInstalledLocalRunExplanation")
+pub fn client_installed_local_run_explanation(
+  lease : InstalledLocalSdkLease,
+  wire : String,
+  context : Bool,
+) -> Result[String, String] {
+  explain_installed_run(LocalStatus(lease), wire, context)
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsRunExplanation")
+pub fn client_installed_configured_https_run_explanation(
+  original : InstalledLocalRuntime,
+  principal : String,
+  current_account : () -> Bytes?,
+  wire : String,
+  context : Bool,
+) -> Result[String, String] {
+  explain_installed_run(
+    ConfiguredHttpsStatus(original, principal, current_account),
+    wire,
+    context,
+  )
+}
+
+///|
+fn explain_installed_run(
+  owner : InstalledPublicationStatusOwner,
+  wire : String,
+  context : Bool,
+) -> Result[String, String] {
+  let parsed = @json.parse(wire) catch {
+    _ => return Err("InvalidRunExplanationRequest")
+  }
+  guard installed_local_run_ref(parsed) is Some(run_ref) &&
+    installed_local_observation_limits(
+      parsed, @host.client_inspect_limits_valid,
+    )
+    is Some(limits) else {
+    return Err("InvalidRunExplanationRequest")
+  }
+  owner
+  .with_saved_run(run_ref, (journal, authority, selected, _) => {
+    journal
+    .saved_run_explanation_in_original_read(
+      authority, selected, limits, context,
+    )
+    .map_err(issue => Adoption(issue))
+  })
+  .map_err(issue => {
+    match issue {
+      Adoption(Journal(CapacityExceeded | Physical(BodyTooLarge))) =>
+        "RunExplanationReadLimit"
+      _ => installed_local_plan_failure(issue)
+    }
+  })
+}

@@ -271,6 +271,13 @@ async test "status keeps revisions for a reread and writes one new availability 
 
   let fixture = status_contract_fixture()
   let prior = fixture.original()
+  let prior_wire = prior.state_original.unwrap().resolve().unwrap().state_wire()
+  let full = client_saved_run_state_update_construction_capacity().unwrap()
+  let measured = client_saved_status_update_construction_capacity(
+    prior, prior_wire,
+  ).unwrap()
+  assert_eq(measured.0, full.0)
+  assert_true(measured.1 < full.1)
   let stable = fixture.status(false, CommitReturned, read_only=true).unwrap()
   assert_true(
     fixture.status(true, CommitReturned, read_only=true)

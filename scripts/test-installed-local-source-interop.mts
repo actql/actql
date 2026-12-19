@@ -90,8 +90,18 @@ try {
   if (action === 'plan-values') {
     console.log(JSON.stringify(await client.plan('SELECT 42 AS answer', {format: 'sql'})));
   } else if (action === 'first-open-values' || action === 'read-default-values') {
+    const existing = await client.lookupRequest('first-local');
     const result = await client.sql('SELECT 42 AS answer', undefined, {requestId: 'first-local'});
-    if (action === 'first-open-values') expectedPhysicalStarts = [result.ref.run];
+    if (action === 'first-open-values') {
+      assert.deepEqual(existing, {kind: 'not_found'});
+      expectedPhysicalStarts = [result.ref.run];
+    } else {
+      assert.equal(existing.kind, 'found');
+      assert.deepEqual(existing.ref, result.ref.run);
+    }
+    const lookup = await client.lookupRequest('first-local');
+    assert.equal(lookup.kind, 'found');
+    assert.deepEqual(lookup.ref, result.ref.run);
     assert.deepEqual(await result.execution.result('main').all(), [{answer: 42}]);
     console.log(JSON.stringify(result.ref.run));
   } else if (action === 'check-source-alias') {
@@ -557,10 +567,12 @@ async function checkFileSources() {
 
 const remoteOperation = `
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {once} from 'node:events';
 import {readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {connect} from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
@@ -652,6 +664,11 @@ try {
     if (operation === 'submit') {
       const submission = client.newSubmission({nonce: 'https-source'});
       const program = await readFile(input, 'utf8');
+      const {epoch, nonce} = submission;
+      const cid = original => 'sha256:' + createHash('sha256').update(JSON.stringify(original)).digest('hex');
+      const epochCid = cid({authority_scope_cid: epoch.authorityScopeCid, epoch_nonce: epoch.epochNonce,
+        expires_at: epoch.expiresAt, not_before: epoch.notBefore, version: epoch.version});
+      const requestId = cid({caller_nonce: nonce, epoch_cid: epochCid, version: 'actql-submission-identity/0.1'});
       const start = () => client.startSource(program, {format: 'json', submissionRef: submission});
       const withoutWrite = JSON.parse(account);
       withoutWrite.entries = withoutWrite.entries.filter(entry => entry.entry_id !== 'https-submit');
@@ -670,6 +687,13 @@ try {
         assert.equal(report.outcome, 'completed');
         assert.equal(report.report?.verdict, 'verified');
         assert.deepEqual(report.report?.runnable, {verdict: 'yes', reasons: []});
+        assert.deepEqual(await client.checkpoints({limit: 1}), {items: []});
+        assert.deepEqual(await client.lookupRequest(requestId), {kind: 'not_found'});
+        currentAccount = Buffer.from(JSON.stringify({...withoutWrite,
+          entries: withoutWrite.entries.filter(entry => entry.entry_id !== 'run-read')}));
+        await assert.rejects(client.checkpoints({limit: 1}), {code: 'ClientConnectionDenied'});
+        await assert.rejects(client.lookupRequest(requestId), {code: 'ClientConnectionDenied'});
+        currentAccount = Buffer.from(JSON.stringify(withoutWrite));
         const checkSource = () => client.check('SELECT id FROM fixture.records', {
           kind: 'text', format: 'sql', scope: 'bound_input',
         });
@@ -698,9 +722,39 @@ try {
           assert.equal(error.outcome.reason, 'intent');
           return true;
         });
-      await writeFile(handoff, JSON.stringify({submission, ref: run.ref}));
+      const withoutRunRead = JSON.parse(account);
+      withoutRunRead.entries = withoutRunRead.entries.filter(entry => entry.entry_id !== 'run-read');
+      const probe = new DatabaseSync(':memory:');
+      const statement = Object.getPrototypeOf(probe.prepare('SELECT 1'));
+      probe.close();
+      const methods = ['get', 'all', 'iterate'];
+      const originalStatements = methods.map(method => statement[method]);
+      let runReads = 0;
+      for (const [index, method] of methods.entries()) {
+        statement[method] = function(...args) {
+          if (args.includes('client_runs') && this.sourceSQL.includes('actql_records')) runReads++;
+          return originalStatements[index].apply(this, args);
+        };
+      }
+      try {
+        currentAccount = Buffer.from(JSON.stringify(withoutRunRead));
+        await assert.rejects(client.lookupRequest(requestId), {code: 'ClientConnectionDenied'});
+        await assert.rejects(client.lookupSubmission(submission), {code: 'ClientConnectionDenied'});
+        assert.equal(runReads, 0);
+        currentAccount = account;
+        assert.deepEqual((await client.lookupSubmission(submission)).admission.ref, run.ref);
+        assert(runReads > 0, 'The probe observed the original Run read with its current grant');
+      } finally {
+        currentAccount = account;
+        for (const [index, method] of methods.entries()) statement[method] = originalStatements[index];
+      }
+      const request = await client.lookupRequest(requestId);
+      assert.equal(request.kind, 'found');
+      assert.deepEqual(request.ref, run.ref);
+      await writeFile(handoff, JSON.stringify({submission, ref: run.ref, request}));
     } else {
-      const {submission, ref} = JSON.parse(await readFile(handoff, 'utf8'));
+      const {submission, ref, request} = JSON.parse(await readFile(handoff, 'utf8'));
+      assert.deepEqual(await client.lookupRequest(request.requestId), request);
       const lookup = await client.lookupSubmission(submission);
       assert.equal(lookup.kind, 'ready');
       assert.deepEqual(lookup.admission.ref, ref);

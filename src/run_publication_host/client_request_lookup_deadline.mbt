@@ -17,7 +17,7 @@ fn client_request_lookup_deadline_body(
 }
 
 ///|
-fn prepare_client_request_lookup_deadline(
+pub fn prepare_client_request_lookup_deadline(
   reference : ClientSubmissionReferenceRecord,
   request : ClientRequestIdentity,
   definition_cid : String,
@@ -61,6 +61,7 @@ pub fn[E] read_client_request_lookup_deadline(
     ClientJournalDecodingIssue,
   ],
   custody_lost : E,
+  expected_intent~ : String? = None,
 ) -> Result[(String, String)?, E] {
   let scope = match
     @request_scope.prepare_logical_request_scope(
@@ -111,6 +112,9 @@ pub fn[E] read_client_request_lookup_deadline(
       before_construction=Some(fund_submission),
     )
     is Ok(saved) &&
+    expected_intent
+    .map(expected => client_submitted_intent_cid(saved.intent) == expected)
+    .unwrap_or(true) &&
     saved.run_admission is Some(admission) else {
     return Err(custody_lost)
   }

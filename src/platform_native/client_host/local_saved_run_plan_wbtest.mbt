@@ -260,3 +260,81 @@ test "saved Run plan capture rejects an equal foreign preparation and changed re
   )
   database.close_checked().unwrap()
 }
+
+///|
+test "saved explanation reads compiler Facts from the original Run and refuses changed custody" {
+  let (database, journal, authority, reference) = submitted_test_setup(
+    "saved-explanation",
+  )
+  let (intent, preparation, request, compiled, definition) = submitted_run_test_input(
+    reference, "saved-explanation",
+  )
+  guard preparation.preparation is Computation(prepared) else {
+    fail("expected checked program")
+  }
+  let scope = @host.client_request_authority_scope_cid(request)
+  journal
+  .record_submitted_intent(authority, reference, intent, scope, true, 1001.0)
+  .unwrap()
+  |> ignore
+  journal
+  .accept_submitted_run(
+    authority, reference, preparation, request, compiled, definition, scope, true,
+    1001.0,
+  )
+  .unwrap()
+  |> ignore
+  let run = journal.retained(request).unwrap().unwrap()
+  let reads = {
+    ..journal_test_read_access(database, []),
+    before_metadata_construction: Some((_, _, _) => Ok(())),
+  }
+  let limits = (65536, 10000, 64)
+  assert_true(
+    native_saved_run_explanation(run, scope, reads, limits, false)
+    .unwrap()
+    .contains("\"state\":\"not_projected\""),
+  )
+  let original = @host.capture_client_structural_explanation_original(
+    compiled,
+    prepared,
+    limits.0,
+    limits.1,
+    limits.2,
+  ).unwrap()
+  let facts = @host.seal_client_structural_explanation_facts(
+    original,
+    compiled,
+    prepared,
+    limits.0,
+    limits.1,
+    limits.2,
+  ).unwrap()
+  let point = @host.client_local_run_explanation_facts_point(
+    @host.client_request_scope_cid(request),
+  )
+  let body = @utf8.encode(@publication.run_evidence_value_json(facts))
+  assert_eq(database.insert(point.namespace_name, point.key, body).unwrap(), 0L)
+  let projected = native_saved_run_explanation(run, scope, reads, limits, false).unwrap()
+  assert_true(projected.contains(@publication.run_evidence_value_json(facts)))
+  assert_true(
+    native_saved_run_explanation(run, scope, reads, limits, true)
+    .unwrap()
+    .contains("\"reason\":\"not_retained\""),
+  )
+  assert_true(
+    native_saved_run_explanation(run, scope, reads, (1024, 1, 2), false)
+    is Err(CapacityExceeded),
+  )
+  assert_eq(
+    database
+    .compare_exchange(point.namespace_name, point.key, 0L, body)
+    .unwrap(),
+    1L,
+  )
+  assert_true(
+    native_saved_run_explanation(run, scope, reads, limits, false)
+    is Err(CustodyLost),
+  )
+  database.close_checked().unwrap()
+}

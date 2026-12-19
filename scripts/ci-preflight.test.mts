@@ -73,7 +73,7 @@ test('read-only ref lookup verifies exact ref/type and never follows token-beari
   }
 });
 test('preflight remains mandatory at the final gate without delaying independent jobs', () => {
-  const heavy = ['core-js', 'core-common', 'core-darwin', 'host', 'client-packages', 'client-supported-versions', 'client-supported-sdk-versions', 'client-distribution', 'client-distribution-callers',
+  const heavy = ['core-js', 'core-common', 'core-darwin', 'host', 'client-packages', 'client-supported-versions', 'client-supported-sdk-versions', 'client-distribution', 'client-distribution-native', 'client-distribution-callers',
     'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-connectors', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce', 'client-readme-packed', 'client-direct-model',
     'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native-workloads', 'native-http', 'proof-checks', 'pipeline-differential', 'proof-mutations', 'native-macos-workloads',
     'native-separated-network', 'workers', 'connector-addition', 'duckdb-node'];
@@ -126,13 +126,13 @@ test('preflight remains mandatory at the final gate without delaying independent
     } else if (name === 'client-packages') {
       const condition = jobs[name].if.slice(3, -3)
         .replace(/needs\.([a-z-]+)/gu, (_, job) => `needs[${JSON.stringify(job)}]`);
-      const enabled = ({event = 'push', ref = 'refs/heads/ci/integration', native = 'success', ready = 'true',
+      const enabled = ({event = 'push', ref = 'refs/heads/ci/integration', native = 'success', ready = 'true', packages = 'success',
         selected = 'success', profile = 'full', stopped = false, privateRepo = false} = {}) => runInNewContext(condition, {
         github: {event_name: event, ref, event: {repository: {
           visibility: privateRepo ? 'private' : 'public', private: privateRepo,
         }}},
         needs: {'select-targets': {result: selected, outputs: {profile}},
-          'native-cli-linux-local': {result: native, outputs: {'local-release-ready': ready}}},
+          'client-distribution-runtime': {result: packages}, 'native-cli-linux-local': {result: native, outputs: {'local-release-ready': ready}}},
         inputs: {}, cancelled: () => stopped, toJSON: JSON.stringify,
       }, {timeout: 100});
       assert.equal(enabled(), true);
@@ -140,7 +140,7 @@ test('preflight remains mandatory at the final gate without delaying independent
       assert.equal(enabled({event: 'pull_request'}), true);
       assert.equal(enabled({ref: 'refs/heads/main', native: 'failure'}), false);
       assert.equal(enabled({event: 'pull_request', native: 'failure'}), false);
-      for (const refusal of [{ready: 'false'}, {ready: ''}, {stopped: true}, {native: 'cancelled'},
+      for (const refusal of [{packages: 'failure'}, {ready: 'false'}, {ready: ''}, {stopped: true}, {native: 'cancelled'},
         {native: 'skipped'}, {selected: 'failure'}, {profile: 'draft'}, {privateRepo: true}]) {
         assert.equal(enabled(refusal), false);
       }

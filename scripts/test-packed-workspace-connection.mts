@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {packedClientPackage, packedNpmCache} from './packed-client-packages.mjs';
+import {workspaceOperatorAdopter} from './fixtures/native-https-workspace-adoption.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const loopbackHttp = process.argv.includes('--loopback-http');
@@ -35,13 +36,21 @@ run('npm', ['install', '--ignore-scripts', '--offline', '--no-audit', '--no-fund
   '--omit=optional', ...tarballs], application);
 await copyFile(join(repository, 'scripts/fixtures/workspace-dsn-acceptance.mjs'),
   join(application, 'fixture.mjs'));
+const adopt = workspaceOperatorAdopter(join(application, 'node_modules/@actql/local-node/_build/local-runtime'));
+const installations = Object.fromEntries(await Promise.all(['A', 'B'].map(async label => {
+  const directory = join(application, `host-${label}`);
+  return [directory, await adopt(directory)];
+})));
+await writeFile(join(application, 'installations.json'), JSON.stringify(installations), {mode: 0o600});
 await writeFile(join(application, 'acceptance.mjs'), `
+import {readFile} from 'node:fs/promises';
 import * as sdk from '@actql/sdk';
 import * as node from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {exerciseWorkspaceConnection} from './fixture.mjs';
+const installations = JSON.parse(await readFile('installations.json', 'utf8'));
 const evidence = await exerciseWorkspaceConnection({directory: process.cwd(), sdk, node,
-  openHost: openInstalledRemoteHttpHost, loopbackHttp: ${loopbackHttp}});
+  adopt: async directory => installations[directory], openHost: openInstalledRemoteHttpHost, loopbackHttp: ${loopbackHttp}});
 console.log('PACKED_WORKSPACE_DSN', JSON.stringify(evidence));
 `);
 const result = run(process.execPath, ['acceptance.mjs'], application, 30000);
@@ -58,6 +67,8 @@ import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 const hostOptions: Parameters<typeof openInstalledRemoteHttpHost>[0] = {
   directory: '/fixture', workspaceId: 'workspace', loopbackHttp: true,
   authenticate: async () => 'fixture',
+  authorization: {principal: 'fixture', connection: 'cli', realization: 'source-free-values',
+    currentAccount: () => undefined},
 };
 void hostOptions;
 const dsn = 'actql://example.test/workspace';

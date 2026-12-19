@@ -2,30 +2,17 @@
 // Variable projection construction after separately funded measurement. The
 // original Read and fixed constructor basis remain with the caller. Invoke its
 // metadata reservation once for this returned view; do not refill on progress.
-fn native_static_plan_projection_working(
-  geometry : @host.ClientStaticPlanViewConstruction,
-  step_key : @local.ClientStaticPlanCodecLayout,
-  port_key : @local.ClientStaticPlanCodecLayout,
-  map : @local.ClientStaticPlanCodecLayout,
-  view : @local.ClientStaticPlanCodecLayout,
-  carrier : @local.ClientStaticPlanCodecLayout,
-) -> (Int64, Int64, Int64)? {
-  guard @local.client_static_plan_projection_layout(
-      geometry, step_key, port_key, map, view, carrier,
-    )
-    is Some(layout) &&
-    native_static_plan_variable_raw(
-      layout.string_utf16_units,
-      layout.builder_utf16_bound,
-      layout.wire_bytes,
-      layout.reference_array_slots,
-      layout.map_bucket_slots,
-      layout.scalar_array_items,
-    )
-    is Some(raw) else {
-    return None
-  }
-  Some((layout.retained_cost, layout.execution_cost, raw))
+fn native_static_plan_projection_placement(
+  layout : @local.ClientStaticPlanProjectionLayout,
+) -> Int64? {
+  native_static_plan_variable_raw(
+    layout.string_utf16_units,
+    layout.builder_utf16_bound,
+    layout.wire_bytes,
+    layout.reference_array_slots,
+    layout.map_bucket_slots,
+    layout.scalar_array_items,
+  )
 }
 
 ///|

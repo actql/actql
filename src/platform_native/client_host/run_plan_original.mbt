@@ -7,6 +7,7 @@ priv struct NativeClientCapturedRunPlan {
   prepared : String
   authorization : String
   original : @host.ClientRunObservationPlan
+  explanation_facts : Bytes?
 }
 
 ///|
@@ -35,27 +36,35 @@ fn capture_native_run_plan_original(
     Unit,
     NativeClientRunJournalIssue,
   ])? = None,
+  try_explanation~ : ((Int64, Int64, Int64) -> Result[
+    Bool,
+    NativeClientRunJournalIssue,
+  ])? = None,
 ) -> Result[NativeClientCapturedRunPlan, NativeClientRunJournalIssue] {
   if !@host.client_compiled_run_matches(compiled, prepared) ||
     @host.check_client_compiled_run_definition(compiled, definition) is Err(_) {
     return Err(ForeignRun)
   }
-  let view = match before_construction {
+  let capture = match before_construction {
     Some(reserve) =>
-      match native_funded_static_plan_view(prepared, compiled, reserve) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
+      native_funded_static_compilation_plan_view(
+        prepared,
+        compiled.compilation,
+        reserve,
+        explanation=try_explanation.map(admit => (compiled, admit)),
+      )
     // The unowned legacy API retains its finite codec profile. A larger view
     // is admitted only through the original Read constructor callback above.
     None =>
-      match
-        @host.client_compiled_run_static_plan_view(
-          compiled, prepared, 65536, 8192, 64,
-        ) {
-        Ok(value) => value
-        Err(_) => return Err(UnsupportedPreparation)
-      }
+      @host.client_compiled_run_static_plan_view(
+        compiled, prepared, 65536, 8192, 64,
+      )
+      .map(wire => (wire, None))
+      .map_err(_ => UnsupportedPreparation)
+  }
+  let (view, explanation_facts) = match capture {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let original : @host.ClientRunObservationPlan = {
     plan: @host.client_compiled_run_plan(compiled),
@@ -74,6 +83,7 @@ fn capture_native_run_plan_original(
       @host.client_compiled_run_authorization(compiled),
     ),
     original,
+    explanation_facts,
   })
 }
 
@@ -144,7 +154,7 @@ fn capture_native_effect_run_plan_original(
         task.owner,
         @host.Tasks(task),
         retain_variant,
-      )
+      ).map(value => value.0)
     }
   }
   let view = match view {
@@ -160,6 +170,7 @@ fn capture_native_effect_run_plan_original(
     authorization: @publication.run_evidence_value_json(
       @host.client_effect_allowed_run_authorization(allowed),
     ),
+    explanation_facts: None,
     original: {
       plan: @host.client_effect_compilation_compiled_plan(allowed.compilation),
       view,

@@ -322,6 +322,7 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
     definition,
     authority.scope,
     authority.current_for(self.journal, request),
+    request_observed_at=Some(now),
     effect_material_originals=Some(wire),
     effect_material_chunks=material_chunks,
     publication_policy_originals=policy_wire,

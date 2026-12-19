@@ -179,6 +179,7 @@ fn NativeClientRunJournal::accept_submitted_run_with_operations(
           self.database,
           Some(operations.reads),
         ),
+        try_explanation=operations.reads.try_metadata_construction,
       ) {
       Ok(value) => Some(value)
       Err(issue) => return Err(issue)
@@ -192,6 +193,7 @@ fn NativeClientRunJournal::accept_submitted_run_with_operations(
     definition,
     authority_scope_cid,
     current_authorization,
+    request_observed_at=Some(now),
     run_observation_originals=Some(observation),
     run_plan_original=plan,
     operations~,
@@ -262,6 +264,7 @@ pub fn NativeClientRunJournal::accept_submitted_effect_run(
     definition,
     authority_scope_cid,
     current_authorization,
+    request_observed_at=Some(now),
     run_observation_originals=Some(observation),
     run_plan_original=Some(plan),
     operations=standalone_journal_access(self.database),
@@ -314,6 +317,7 @@ fn NativeClientRunJournal::accept_original_submitted_run(
   definition : @publication.PublicationContract,
   authority_scope_cid : String,
   current_authorization : Bool,
+  request_observed_at~ : Double? = None,
   effect_material_originals~ : String? = None,
   effect_material_chunks~ : Array[(String, String)] = [],
   publication_policy_originals~ : String? = None,
@@ -607,6 +611,16 @@ fn NativeClientRunJournal::accept_original_submitted_run(
         }
         return Ok(original)
       }
+      if run_plan_original is Some({ explanation_facts: Some(body), .. }) {
+        let point = @host.client_local_run_explanation_facts_point(
+          @host.client_request_scope_cid(request),
+        )
+        match (operations.insert)(point.namespace_name, point.key, body) {
+          Ok(0L) => ()
+          Ok(_) => return Err(CustodyLost)
+          Err(issue) => return Err(Physical(issue))
+        }
+      }
       let run = match effect_material_originals {
         None => run
         Some(packet) => {
@@ -715,6 +729,35 @@ fn NativeClientRunJournal::accept_original_submitted_run(
         ) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
+      }
+      if request_observed_at is Some(now) {
+        guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
+          return Err(Encoding)
+        }
+        let fund = submitted_encode_construction(self.database, operations).unwrap_or((
+            _,
+            _,
+            _,
+          ) => Ok(()),
+        )
+        let deadline = match
+          @host.prepare_client_request_lookup_deadline(
+            reference.original,
+            request,
+            run_admission.run_definition_cid,
+            at,
+            fund,
+          ) {
+          Ok(row) => row
+          Err(@host.CapacityExceeded) => return Err(CapacityExceeded)
+          Err(@host.Encoding) => return Err(Encoding)
+        }
+        match
+          apply_client_journal_mutation(self.database, deadline, operations) {
+          Ok(0L) => ()
+          Ok(_) => return Err(CustodyLost)
+          Err(issue) => return Err(Physical(issue))
+        }
       }
       self.invalidate_operation_submission()
       apply_client_journal_mutation(self.database, ready, operations)

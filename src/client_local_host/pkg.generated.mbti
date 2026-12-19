@@ -403,7 +403,11 @@ pub fn client_effect_local_ledger_limits(@run_publication_host.PreparedClientEff
 
 pub fn client_effect_model_evidence_copy_capacity(Int32, Int32, Int32, @encode_core.EncodingConstructionGeometry, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn client_explanation_capture_projection_layout(ClientStaticPlanProjectionLayout, ClientStaticPlanCodecLayout, @run_publication_host.ClientExplanationFactsConstruction, Int64) -> ClientStaticPlanProjectionLayout?
+
 pub fn client_fresh_static_plan_codec_layout(String, (Int32, Int32, Int32), Int32) -> ClientStaticPlanCodecLayout?
+
+pub fn client_fresh_static_plan_projection_layout(@run_publication_host.ClientStaticPlanViewConstruction, @run_publication_host.ClientCarrierMeasurementConstruction) -> (ClientStaticPlanProjectionLayout, ClientStaticPlanCodecLayout)?
 
 pub fn client_infer_completed_input(ClientInferInputExecution) -> @execution_relation.CompletedOutput?
 
@@ -630,6 +634,10 @@ pub fn execute_source_free_local_tasks_guarded(@connectors_builtin.ConfiguredCom
 pub fn execute_source_free_values(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
 
 pub fn execute_source_free_values_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
+
+pub fn explanation_capture_measurement_bytes(Int32) -> Int64?
+
+pub fn explanation_capture_projection_control_bytes() -> Int64
 
 pub fn export_client_content_generation_output(@run_publication_host.ClientSerializationGeneration, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, String) -> Result[ClientInferRetainedInputExport, ClientInferRetainedInputIssue]
 
@@ -1964,6 +1972,8 @@ pub fn[I] retain_request_result_metadata_data(ClientRequestPreparation[I], I, In
 pub fn[I] retain_request_submitted_intent(ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn retained_effect_local_tasks_control_capacity(@physical_strategy.CheckedDAG) -> @execution_relation.ExecutionCapacity?
+
+pub fn retained_explanation_context_wire(@run_publication_host.ClientRetainedExplanationContext?, String, String, String, Int32, Int32, Int32) -> Result[String, @run_publication_host.ClientRetainedExplanationIssue]
 
 pub fn retained_installed_source_construction_capacity(@execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity
 

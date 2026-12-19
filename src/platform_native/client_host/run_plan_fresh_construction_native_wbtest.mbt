@@ -22,6 +22,44 @@ test "fresh plan funded orchestration preserves exact small plan bytes and stops
   assert_eq(funded.original.view, old.original.view)
   assert_true(valid_quotes)
   assert_true(calls >= 3)
+  let last_quote = Ref((0L, 0L))
+  let explained = capture_native_run_plan_original(
+    prepared,
+    compiled,
+    definition,
+    before_construction=Some((_, _, _) => Ok(())),
+    try_explanation=Some((retained, execution, _) => {
+      last_quote.val = (retained, execution)
+      Ok(true)
+    }),
+  ).unwrap()
+  let facts = explained.explanation_facts.unwrap()
+  let retained_output = @execution.preparation_representation_cost({
+    record_headers: 6L,
+    reference_slots: 5L,
+    scalar_words: 3L,
+    owned_utf16_units: @utf8.encode(explained.original.view).length().to_int64(),
+    owned_wire_bytes: facts.length().to_int64(),
+  }).unwrap()
+  assert_eq(explained.original.view, old.original.view)
+  assert_eq(last_quote.val.0, retained_output)
+  assert_true(last_quote.val.1 > retained_output)
+  for decline_at in [1, 2] {
+    let mut optional_calls = 0
+    let declined = capture_native_run_plan_original(
+      prepared,
+      compiled,
+      definition,
+      before_construction=Some((_, _, _) => Ok(())),
+      try_explanation=Some((_, _, _) => {
+        optional_calls += 1
+        Ok(optional_calls != decline_at)
+      }),
+    ).unwrap()
+    assert_eq(optional_calls, decline_at)
+    assert_eq(declined.original.view, old.original.view)
+    assert_true(declined.explanation_facts is None)
+  }
   for fail_at in 1..<=calls {
     let mut current = 0
     let result = capture_native_run_plan_original(
@@ -47,15 +85,21 @@ test "fresh static codec quote requires body and complete schemas rather than a 
   for
     name in ["logical_step_key", "logical_port_key", "logical_map", "plan_view"] {
     assert_true(
-      native_fresh_plan_codec_layout(name, (65537, 1000, 16), 30) is Some(_),
+      @local.client_fresh_static_plan_codec_layout(name, (65537, 1000, 16), 30)
+      is Some(_),
     )
   }
   assert_true(
-    native_fresh_plan_codec_layout("carrier_contract", (1000, 100, 8), 0)
+    @local.client_fresh_static_plan_codec_layout(
+      "carrier_contract",
+      (1000, 100, 8),
+      0,
+    )
     is None,
   )
   assert_true(
-    native_fresh_plan_codec_layout("logical_map", (0, 100, 8), 0) is None,
+    @local.client_fresh_static_plan_codec_layout("logical_map", (0, 100, 8), 0)
+    is None,
   )
 }
 
@@ -153,11 +197,16 @@ test "fresh funded projection preserves UNION 11 17 24 issuer bytes" {
     ).unwrap()
     assert_true(expected.length() > 65536)
     let mut calls = 0
-    let actual = native_funded_static_plan_view(prepared, compiled, (_, _, _) => {
-      calls += 1
-      Ok(())
-    }).unwrap()
+    let (actual, facts) = native_funded_static_compilation_plan_view(
+      prepared,
+      compiled.compilation,
+      (_, _, _) => {
+        calls += 1
+        Ok(())
+      },
+    ).unwrap()
     assert_eq(actual, expected)
+    assert_true(facts is None)
     assert_true(calls >= 3)
   }
 }

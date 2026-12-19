@@ -50,12 +50,14 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
     read: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBRead']>,
     compute: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBCompute']>,
     yieldTurn: () => Promise<boolean>, site: SiteRequest | undefined): Promise<MoonResult<string>>;
+  clientInstalledLocalLookupRequest(lease: unknown, requestId: string): MoonResult<string, string>;
   clientInstalledLocalLookupSubmission(lease: unknown, request: string, now: number): MoonResult<string, string>;
   clientInstalledLocalAttach(lease: unknown, request: string): MoonResult<string>;
   clientInstalledLocalStatus(lease: unknown, request: string, now: () => number): Promise<MoonResult<string>>;
   clientInstalledLocalCancellation(lease: unknown, request: string, record: boolean): MoonResult<string, string>;
   clientInstalledLocalInspect(lease: unknown, request: string): MoonResult<string, string>;
   clientInstalledLocalRunPlan(lease: unknown, request: string): MoonResult<string, string>;
+  clientInstalledLocalRunExplanation(lease: unknown, request: string, context: boolean): MoonResult<string, string>;
   clientInstalledLocalLookupControlOperation(lease: unknown, request: string): MoonResult<string, string>;
   clientInstalledLocalCheckpoints(lease: unknown, after: string, limit: number,
     checkpointId: string, now: number): MoonResult<string>;
@@ -226,6 +228,12 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           signal?.throwIfAborted();
           return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
         }
+        if (operation === 'lookup-request' && 'requestId' in request) {
+          signal?.throwIfAborted();
+          const reply = host.clientInstalledLocalLookupRequest(lease, request.requestId);
+          if (reply.$tag === 0) throw new ClientError(reply._0);
+          return JSON.parse(reply._0);
+        }
         if (operation === 'lookup-submission') {
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalLookupSubmission(lease, JSON.stringify(request), Date.now());
@@ -246,6 +254,13 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           signal?.throwIfAborted();
           const reply = await host.clientInstalledLocalStatus(lease, JSON.stringify(request), Date.now);
           return JSON.parse(requireHostReply(reply, 'RunStateObservationUnavailable'));
+        }
+        if (operation === 'run-explanation' || operation === 'run-explanation-context') {
+          signal?.throwIfAborted();
+          const reply = host.clientInstalledLocalRunExplanation(lease, JSON.stringify(request),
+            operation === 'run-explanation-context');
+          if (reply.$tag === 0) throw new ClientError(reply._0);
+          return JSON.parse(reply._0);
         }
         if (operation === 'inspect-run' || operation === 'run-plan' || operation === 'lookup-control-operation') {
           signal?.throwIfAborted();

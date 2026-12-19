@@ -326,6 +326,9 @@ fn NativeLocalJournalReadQueries::access(
     before_metadata_construction: Some((r, e, raw) => {
       self.prepare_metadata_construction(r, e, raw)
     }),
+    try_metadata_construction: Some((r, e, raw) => {
+      self.reserve_metadata_construction(r, e, raw, optional_limit=true)
+    }),
     read_evidence_schema: () => {
       (native_local_journal_physical_port.read_schema)(
         self,

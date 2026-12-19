@@ -11,12 +11,52 @@ test "original Run evidence commits with first Submission and reopens without re
   .record_submitted_intent(authority, reference, intent, scope, true, 1001.0)
   .unwrap()
   |> ignore
-  let accepted = journal
-    .accept_submitted_run(
-      authority, reference, preparation, request, compiled, definition, scope, true,
+  let access = standalone_journal_access(database)
+  let fund = {
+    ..access.reads,
+    before_metadata_construction: Some((_, _, _) => Ok(())),
+    try_metadata_construction: Some((_, _, _) => Ok(true)),
+  }
+  fn accept(
+    operations : NativeClientJournalOperationAccess,
+  ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
+    journal.accept_submitted_run_with_operations(
+      authority,
+      reference,
+      preparation,
+      request,
+      compiled,
+      definition,
+      scope,
+      true,
       1001.0,
+      operations~,
     )
-    .unwrap()
+  }
+  let point = @host.client_local_run_explanation_facts_point(
+    @host.client_request_scope_cid(request),
+  )
+  assert_true(
+    accept({
+      ..access,
+      reads: fund,
+      insert: (table, key, body) => {
+        if table == point.namespace_name {
+          Err(@sqlite.Busy)
+        } else {
+          (access.insert)(table, key, body)
+        }
+      },
+    })
+    is Err(Physical(@sqlite.Busy)),
+  )
+  assert_true(journal.retained(request).unwrap() is None)
+  assert_true(
+    database.read(point.namespace_name, point.key) is Err(@sqlite.NotFound),
+  )
+  let accepted = accept({ ..access, reads: fund, }).unwrap()
+  let facts = database.read(point.namespace_name, point.key).unwrap()
+  assert_eq(facts.revision, 0L)
   let saved = journal.retained(request).unwrap().unwrap()
   let wire = saved.run_observation_originals.unwrap()
   let original = saved.observation_original.unwrap().observation
@@ -54,6 +94,9 @@ test "original Run evidence commits with first Submission and reopens without re
     .unwrap()
   assert_eq(restored.run_observation_originals, Some(wire))
   assert_false(restored.physical_start_claimed)
+  let restored_facts = reopened.read(point.namespace_name, point.key).unwrap()
+  assert_eq(restored_facts.revision, facts.revision)
+  assert_eq(restored_facts.body, facts.body)
   reopened.close_checked().unwrap()
 }
 

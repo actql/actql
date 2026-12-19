@@ -7,6 +7,10 @@ priv struct NativeClientJournalReadAccess {
     Unit,
     NativeClientRunJournalIssue,
   ])?
+  try_metadata_construction : ((Int64, Int64, Int64) -> Result[
+    Bool,
+    NativeClientRunJournalIssue,
+  ])?
   database : @sqlite.Database
   before_submitted_decode : ((@host.ClientSubmittedJournalConstruction) -> Result[
     Unit,

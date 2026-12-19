@@ -699,40 +699,25 @@ fn InstalledLocalRuntime::describe_original_result(
         _ => "ResultDescriptionUnavailable"
       }
     }
-    if https_subject is Some(_) {
-      // Keep the admitted HTTPS Account in this live original Read through
-      // the description and its Manifest grant use.
-      journal
-      .with_original_read(_ => {
-        original
-        .prepare_saved_read_in_original(
-          read,
-          journal,
-          runtime,
-          parsed,
-          now,
-          format~,
-          https_subject~,
-        )
-        .map_err(classify)
-        .bind(describe)
-      })
-      .map_err(_ => "ResultDescriptionUnavailable")
-      .bind(value => value)
-    } else {
+    // The selection and description are synchronous and share the same
+    // admitted Run row. The Manifest use still checks its write snapshot.
+    journal
+    .with_original_read(_ => {
       original
-      .prepare_saved_read(read, journal, runtime, parsed, now, format~)
+      .prepare_saved_read_in_original(
+        read,
+        journal,
+        runtime,
+        parsed,
+        now,
+        format~,
+        https_subject~,
+      )
       .map_err(classify)
-      .bind(selected => {
-        journal
-        .with_original_read(
-          _ => describe(selected),
-          resume_result=Some(selected.binding),
-        )
-        .map_err(_ => "ResultDescriptionUnavailable")
-        .bind(value => value)
-      })
-    }
+      .bind(describe)
+    })
+    .map_err(_ => "ResultDescriptionUnavailable")
+    .bind(value => value)
   } else {
     Err("InvalidResultAccessRequest")
   }
@@ -936,7 +921,8 @@ pub fn client_close_installed_local_sdk(
       }
     }
     if original.checkpoint_answer is Some(answer) &&
-      physical_equal(answer.connection, lease.connection) {
+      answer.connection is Some(connection) &&
+      physical_equal(connection, lease.connection) {
       if original.close_checkpoint_answer() is Err(issue) {
         return Err(issue)
       }
