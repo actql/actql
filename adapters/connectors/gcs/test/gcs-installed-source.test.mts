@@ -164,15 +164,17 @@ async function fixture(t: TestContext, {token, largeListing = false}: {token?: s
 }
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
-function acceptancePrograms(value: Fixture) {
+function acceptancePrograms(value: Fixture, expectedObjects = [{
+  name: value.profile.prefix + 'fixture.pdf', mediaType: 'application/pdf',
+  contentCid: `sha256:${'1'.repeat(64)}`, sizeBytes: 3,
+}]) {
   return gcsAcceptancePrograms({version: 'actql-gcs-files-content-acceptance/0.1',
     project: value.profile.project, bucket: value.profile.bucket, prefix: value.profile.prefix,
     credential: {kind: 'gcloud-impersonation', account: 'fixture@example.invalid',
       serviceAccount: 'actql-content-test@fixture-project.iam.gserviceaccount.com',
       executable: '/fixture/gcloud'}, permissions: ['list', 'read_metadata', 'read_content'],
     limits: {maxRequests: 200, maxResponseBytes: 10485760, maxDurationMs: 900000, maxObjectBytes: 1048576},
-    costLimitUsd: 1, expectedObjects: [{name: value.profile.prefix + 'fixture.pdf',
-      mediaType: 'application/pdf', contentCid: `sha256:${'1'.repeat(64)}`, sizeBytes: 3}]},
+    costLimitUsd: 1, expectedObjects},
   value.profile.connectorId);
 }
 
@@ -539,9 +541,15 @@ test('configured HTTPS publishes GCS keyed Content from the original Store and r
     const token = 'local-gcs-keyed-fixture';
     const value = await fixture(t, {token});
     const {key, cert, ca} = await fixtureCertificates(value.scratch.path);
-    const name = value.profile.prefix + 'fixture.pdf';
-    const item = {bucket: value.profile.bucket, name, generation: '2', metageneration: '3',
-      size: '9', contentType: 'application/pdf', crc32c: '4waSgw=='};
+    const objects = [
+      {name: value.profile.prefix + 'first.pdf', body: '123456789', crc32c: '4waSgw==',
+        contentCid: 'sha256:15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225'},
+      {name: value.profile.prefix + 'second.pdf', body: '9876543210', crc32c: '8NKNIA==',
+        contentCid: 'sha256:7619ee8cea49187f309616e30ecf54be072259b43760f1f550a644945d5572f2'},
+    ].map(({name, body, crc32c, contentCid}) => ({body, contentCid, item: {
+      bucket: value.profile.bucket, name, generation: '2', metageneration: '3',
+      size: String(body.length), contentType: 'application/pdf', crc32c,
+    }}));
     const visits: string[] = [];
     const provider = createServer({key, cert}, (request, reply) => {
       assert.equal(request.method, 'GET');
@@ -552,15 +560,16 @@ test('configured HTTPS publishes GCS keyed Content from the original Store and r
         visits.push('listing');
         assert.equal(url.searchParams.get('prefix'), value.profile.prefix);
         reply.writeHead(200, {'content-type': 'application/json'});
-        reply.end(JSON.stringify({kind: 'storage#objects', items: [item]}));
+        reply.end(JSON.stringify({kind: 'storage#objects', items: objects.map(object => object.item)}));
         return;
       }
-      assert.equal(decodeURIComponent(url.pathname), `${container}/${name}`);
-      assert.equal(url.searchParams.get('generation'), '2');
+      const object = objects.find(({item}) => decodeURIComponent(url.pathname) === `${container}/${item.name}`);
+      assert.ok(object);
+      assert.equal(url.searchParams.get('generation'), object.item.generation);
       const media = url.searchParams.get('alt') === 'media';
-      visits.push(media ? 'media' : 'metadata');
+      visits.push(`${media ? 'media' : 'metadata'}:${object.item.name}`);
       reply.writeHead(200, {'content-type': media ? 'application/pdf' : 'application/json'});
-      reply.end(media ? '123456789' : JSON.stringify(item));
+      reply.end(media ? object.body : JSON.stringify(object.item));
     });
     await new Promise<void>((resolve, reject) => {
       provider.once('error', reject);
@@ -583,7 +592,10 @@ test('configured HTTPS publishes GCS keyed Content from the original Store and r
     });
     let cold: ConfiguredHostFixture | undefined;
     const client = await connectFixture(t, 'HTTPS', value, {onConfigured: input => {cold = input;}});
-    const program = acceptancePrograms(value).capture;
+    const expected = objects.map(({item, body, contentCid}) => ({
+      name: item.name, mediaType: item.contentType, contentCid, sizeBytes: body.length,
+    }));
+    const program = acceptancePrograms(value, expected).capture;
     const check = await client.check(program, {kind: 'program', scope: 'bound_input'});
     assert.equal(('report' in check ? check.report.verdict : undefined), 'verified');
     assert.deepEqual(visits, []);
@@ -592,16 +604,16 @@ test('configured HTTPS publishes GCS keyed Content from the original Store and r
     const terminal = await run.wait({signal});
     assert.equal(terminal.status, 'succeeded', inspect(terminal, {depth: 6}));
     const rows = await run.result('files').all();
-    assert.equal(rows.length, 1);
-    assert.equal((rows[0] as {name: unknown}).name, name);
-    const content = (rows[0] as {content: {$actql_ref: string; media_type: string;
-      metadata: {content_cid: string; size_bytes: number}}}).content;
-    assert.equal(content.$actql_ref, 'content');
-    assert.equal(content.media_type, 'application/pdf');
-    assert.equal(content.metadata.content_cid,
-      'sha256:15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225');
-    assert.equal(content.metadata.size_bytes, 9);
-    assert.deepEqual(visits, ['listing', 'metadata', 'media']);
+    const contents = rows as {name: string; content: {$actql_ref: string; media_type: string;
+      metadata: {content_cid: string; size_bytes: number}}}[];
+    assert.deepEqual(contents.map(({name, content}) => ({
+      name, mediaType: content.media_type, contentCid: content.metadata.content_cid,
+      sizeBytes: content.metadata.size_bytes,
+    })), expected);
+    assert.ok(contents.every(({content}) => content.$actql_ref === 'content'));
+    assert.equal(visits[0], 'listing');
+    assert.deepEqual(visits.slice(1).sort(), expected
+      .flatMap(({name}) => [`metadata:${name}`, `media:${name}`]).sort());
     assert.ok(cold);
     for (const close of value.closers.splice(0).reverse()) await close();
     const reopened = readColdHttpsGcsResult(cold, run.ref);
