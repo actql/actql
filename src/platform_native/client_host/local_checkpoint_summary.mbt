@@ -8,53 +8,24 @@ pub fn NativeLocalJournalCapture::bind_pending_checkpoint_read_in_original_read(
   (NativeLocalPolicyAuthority, @local.ClientLocalRunInstallationData),
   NativeLocalAdoptionIssue,
 ] {
-  let selected = match https_subject {
-    None =>
-      self
-      .bind_adopted_sdk_run_policy_in_original_read()
-      .bind(policy => {
-        let (principal, connection) = policy.subjects()
-        self
-        .admit_run_read_in_original_read(principal, connection)
-        .map_err(checkpoint_run_read_issue)
-        .map(authority => (authority, policy))
-      })
-    Some((principal, account)) =>
-      self
-      .admit_configured_https_run_read_in_original_read(principal, account)
-      .map_err(checkpoint_run_read_issue)
-      .bind(authority => {
-        self
-        .bind_configured_https_read_policy_in_original_read(authority)
-        .bind(policy => {
-          self
-          .bind_adopted_sdk_runtime_in_original_read(
-            runtime,
-            policy,
-            https_authority=Some(authority),
-          )
-          .map(_ => (authority, policy))
-        })
-      })
-  }
-  selected.bind(value => {
-    let (authority, policy) = value
-    match policy.sdk_publication_store() {
-      Some(installation) => Ok((authority, installation))
-      None => Err(CustodyLost)
+  self
+  .select_installed_run_read_policy(https_subject)
+  .bind(pair => {
+    let (authority, policy) = pair
+    guard policy.sdk_publication_store() is Some(installation) else {
+      return Err(CustodyLost)
     }
+    if https_subject is Some(_) {
+      return self
+        .bind_adopted_sdk_runtime_in_original_read(
+          runtime,
+          policy,
+          https_authority=Some(authority),
+        )
+        .map(_ => (authority, installation))
+    }
+    Ok((authority, installation))
   })
-}
-
-///|
-fn checkpoint_run_read_issue(
-  issue : NativeLocalRunReadAdmissionIssue,
-) -> NativeLocalAdoptionIssue {
-  match issue {
-    RunReadDenied => Journal(AuthorizationDenied)
-    RunReadScope(issue) => issue
-    RunReadUnavailable => CustodyLost
-  }
 }
 
 ///|

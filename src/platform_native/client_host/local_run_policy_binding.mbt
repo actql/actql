@@ -1028,6 +1028,7 @@ fn NativeLocalRunPolicyBinding::accept_submitted_run_with_operations(
     definition,
     self.scope,
     current(),
+    request_observed_at=Some(now),
     local_run_policy_original=Some(original),
     publication_policy_originals=publication_policy,
     task_materials~,

@@ -50,6 +50,7 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
     read: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBRead']>,
     compute: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBCompute']>,
     yieldTurn: () => Promise<boolean>, site: SiteRequest | undefined): Promise<MoonResult<string>>;
+  clientInstalledLocalLookupRequest(lease: unknown, requestId: string): MoonResult<string, string>;
   clientInstalledLocalLookupSubmission(lease: unknown, request: string, now: number): MoonResult<string, string>;
   clientInstalledLocalAttach(lease: unknown, request: string): MoonResult<string>;
   clientInstalledLocalStatus(lease: unknown, request: string, now: () => number): Promise<MoonResult<string>>;
@@ -225,6 +226,12 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           const reply = host.clientInstalledLocalStaticPlan(lease, request, site?.request(signal));
           signal?.throwIfAborted();
           return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
+        }
+        if (operation === 'lookup-request' && 'requestId' in request) {
+          signal?.throwIfAborted();
+          const reply = host.clientInstalledLocalLookupRequest(lease, request.requestId);
+          if (reply.$tag === 0) throw new ClientError(reply._0);
+          return JSON.parse(reply._0);
         }
         if (operation === 'lookup-submission') {
           signal?.throwIfAborted();

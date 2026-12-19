@@ -3633,6 +3633,8 @@ pub fn[E] prepare_client_request_cancellation_run_transfer(ClientRequestCancella
 
 pub fn prepare_client_request_identity(PreparedClientProgram, String, String, String) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
 
+pub fn prepare_client_request_lookup_deadline(ClientSubmissionReferenceRecord, ClientRequestIdentity, String, String, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue]
+
 pub fn prepare_client_result_transformation(PreparedClientProgram, Int32, Int32, Int32, Int32) -> Result[ClientResultTransformation, ClientResultTransformationIssue]
 
 pub fn prepare_client_resumed_effect_stop(ClientEffectClosedOriginal, ClientSavedSubmissionSnapshot, String, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding) -> Result[ClientLocalNodeValuesSettledOwner?, ClientSavedRunStateUpdateIssue]
@@ -4009,7 +4011,7 @@ pub fn[E] read_client_relation_sample_start(ClientLocalSavedRunOriginal, (String
 
 pub fn[E] read_client_request_cancellation_target(String, String, String, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32) -> Bool, (ClientSubmissionReferenceRecord) -> Bool, () -> Bool) -> Result[ClientRequestCancellationTarget?, ClientRequestCancellationTargetIssue[E]]
 
-pub fn[E] read_client_request_lookup_deadline(String, String, String, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E) -> Result[(String, String)?, E]
+pub fn[E] read_client_request_lookup_deadline(String, String, String, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E, expected_intent? : String?) -> Result[(String, String)?, E]
 
 pub fn read_client_retained_model_input(Bytes, String, ClientModelCapturedInputReceipt, () -> Bool) -> Result[ClientModelResumeInputOriginal, ClientCheckpointJournalIssue]
 

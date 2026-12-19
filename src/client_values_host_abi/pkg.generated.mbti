@@ -97,6 +97,8 @@ pub fn client_installed_configured_https_inspect(InstalledLocalRuntime, String, 
 
 pub fn client_installed_configured_https_lookup_control_operation(InstalledLocalRuntime, String, () -> Bytes?, String) -> Result[String, String]
 
+pub fn client_installed_configured_https_lookup_request(InstalledLocalRuntime, String, Bytes, String) -> Result[String, String]
+
 pub fn client_installed_configured_https_lookup_submission(InstalledLocalRuntime, String, String, () -> Bytes?, String, Double) -> Result[String, String]
 
 pub fn client_installed_configured_https_read(InstalledLocalRuntime, String, () -> Bytes?, String, (Bytes) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool], () -> Double, @js_async.AbortSignal) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]]
@@ -132,6 +134,8 @@ pub fn client_installed_local_describe_result(InstalledLocalSdkLease, String, Do
 pub fn client_installed_local_inspect(InstalledLocalSdkLease, String) -> Result[String, String]
 
 pub fn client_installed_local_lookup_control_operation(InstalledLocalSdkLease, String) -> Result[String, String]
+
+pub fn client_installed_local_lookup_request(InstalledLocalSdkLease, String) -> Result[String, String]
 
 pub fn client_installed_local_lookup_submission(InstalledLocalSdkLease, String, Double) -> Result[String, String]
 

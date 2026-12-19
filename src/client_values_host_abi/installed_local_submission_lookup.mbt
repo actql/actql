@@ -1,4 +1,42 @@
 ///|
+#export_name("clientInstalledLocalLookupRequest")
+pub fn client_installed_local_lookup_request(
+  lease : InstalledLocalSdkLease,
+  request_id : String,
+) -> Result[String, String] {
+  guard lease.connection.is_open() else { return Err("ClientConnectionDenied") }
+  lookup_installed_request(lease.original, request_id, None)
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsLookupRequest")
+pub fn client_installed_configured_https_lookup_request(
+  original : InstalledLocalRuntime,
+  principal : String,
+  account : Bytes,
+  request_id : String,
+) -> Result[String, String] {
+  guard original.configured_https_scope is Some(_) else {
+    return Err("ClientConnectionDenied")
+  }
+  lookup_installed_request(original, request_id, Some((principal, account)))
+}
+
+///|
+fn lookup_installed_request(
+  original : InstalledLocalRuntime,
+  request_id : String,
+  https_subject : (String, Bytes)?,
+) -> Result[String, String] {
+  original
+  .with_configured_https_control_read(journal => {
+    journal.lookup_installed_request_in_original_read(request_id, https_subject)
+  })
+  .bind(value => value)
+  .map_err(installed_local_submission_lookup_issue)
+}
+
+///|
 fn installed_local_submission_lookup_issue(
   issue : @installed_host.NativeLocalAdoptionIssue,
 ) -> String {

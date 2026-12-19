@@ -2010,6 +2010,7 @@ pub fn NativeLocalJournalCapture::issue_epoch_in_original_read(Self, String, Str
 pub fn NativeLocalJournalCapture::local_submission_current_in_original_read(Self, String, String, String) -> Bool
 pub fn NativeLocalJournalCapture::lookup_configured_https_result_run_in_original_read(Self, NativeLocalPolicyAuthority, String, String, String) -> Result[NativeClientOriginalRunSelection, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::lookup_configured_https_run_in_original_read(Self, NativeLocalPolicyAuthority, String, String, String) -> Result[(NativeClientOriginalRunSelection, Int64), NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::lookup_installed_request_in_original_read(Self, String, (String, Bytes)?) -> Result[String, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::lookup_original_checkpoint_by_id_in_original_read(Self, String, String, String, Double) -> Result[Result[NativeLocalCheckpointSelection?, NativeClientRunJournalIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::lookup_original_result_names_json_in_original_read(Self, String, String, NativeClientOriginalRunSelection, @publication_store.Store, String) -> Result[Result[String?, NativeClientRunJournalIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::lookup_preparation_grant_operation_in_original_read(Self, String, String, String, NativeLocalPreparationGrantReference) -> Result[NativeLocalPreparationGrantLookup, NativeLocalSalesforcePreparationIssue]
