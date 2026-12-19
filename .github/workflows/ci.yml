@@ -4,7 +4,7 @@ name: CI
 # evidence probes remain separate modes, never release/deployment actions.
 on:
   push:
-    branches: ['ci/**']
+    branches: ['ci/**', '!ci/a-client-critical-path-probe']
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   schedule:
@@ -924,13 +924,7 @@ jobs:
     needs: [select-targets, native-cli-linux-local]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !cancelled() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.result == 'success' && needs.select-targets.outputs.profile == 'full' }}
     runs-on: ubuntu-24.04
-    # Three fresh connector package builds take as long as every other Host
-    # check together, so they run on their own runner.
-    name: host (${{ matrix.part }})
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [runtime, connectors]
+    name: host (runtime)
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -949,10 +943,10 @@ jobs:
           node scripts/build-sdk-package.mjs --prepare-core-js
           node scripts/build-node-directory-native.mjs
       - name: Test the Local SQLite catalog and pending Content index
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/store-local/local-sqlite-format-inspection.test.mjs
       - name: Test funded Model registry, Account and REST Common boundaries
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         env:
           ACTQL_TEST_PUBLIC_MODEL_TASK_RUNTIME: ${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
           ACTQL_TEST_BOUND_CONSTRUCTION_RUNTIME: ${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
@@ -964,53 +958,53 @@ jobs:
           node scripts/ci-rest-actual-common.mjs
           node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- --test-name-pattern '^declared catalogue Common projection binds' adapters/local-node/declared-project-catalog.actual.test.mjs
       - name: Test Model HTTP and encrypted response ownership
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: |
           npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
           node scripts/build-local-node-adapters.mjs --stage-host-model-http-test
           node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- adapters/host-node/model-current-cut-ffi.test.mjs adapters/host-node/infer-sdk-raw-store.test.mjs packages/provider-http/model-port.test.mjs packages/provider-ai-sdk/model-port.test.mjs
       - name: Test bounded retained storage and process lifecycle
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/local-node/managed-output-custody.test.mjs adapters/host-common/run-publication-preflight-capacity.test.mjs adapters/host-common/publication-global-capacity.test.mjs adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/store-local/direct-file.test.mjs adapters/store-local/managed-manifest.test.mjs adapters/store-local/managed-representations.test.mjs adapters/store-local/managed-memory-transfer.test.mjs adapters/store-local/publication-store.test.mjs adapters/store-local/prepared-ownership.test.mjs adapters/store-local/original-reader-close-custody.test.mjs adapters/store-local/semantic-read-extent.test.mjs adapters/store-local/semantic-control-custody.test.mjs adapters/store-local/physical-retirement-owner.test.mjs adapters/store-local/publication-commit-owner.test.mjs adapters/store-local/process-service.test.mjs adapters/store-local/process-client.test.mjs adapters/store-local/row-frames.test.mjs adapters/store-local/representations.test.mjs adapters/local-node/retained-input.test.mjs adapters/local-node/retained-output.test.mjs adapters/local-node/carrier-snapshot.test.mjs adapters/local-node/strategy-bundle.test.mjs adapters/local-node/finalization-diagnostic.test.mjs adapters/host-common/execution-sites.test.mjs adapters/host-common/managed-site-transfer.test.mjs adapters/host-common/managed-failure.test.mjs adapters/host-node/client-dispatch-original-failure.test.mjs adapters/host-node/dispatch-failure-observation.test.mjs adapters/host-node/client-original-plan-control.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs adapters/host-node/managed-identity-policy.test.mjs adapters/host-node/process-frames.test.mjs adapters/host-node/process-channel.test.mjs adapters/host-node/host-service.test.mjs adapters/host-node/completion-custody.test.mjs adapters/store-local/publication-capacity.test.mjs adapters/store-local/prepared-custody-queue.test.mjs
       - name: Test prepared holder cleanup owner
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node scripts/local-checks.mjs test node -- adapters/store-local/prepared-holder-owner.test.mjs
       - name: Test bounded metadata and continuation Evidence custody
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/host-node/bounded-continuation-metadata.test.mjs adapters/host-node/local-result-metadata-demand.actual.test.mjs adapters/store-local/bounded-close-custody.test.mjs adapters/store-local/bounded-reader-close-ack.test.mjs
       - name: Test publication object writer cleanup owner
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/store-local/object-writer-owner.test.mjs
       - name: Test retired Result cleanup owner
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/store-local/result-deletion-owner.test.mjs
       - name: Test retired metadata cleanup owner
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/store-local/metadata-deletion-owner.test.mjs
       - name: Test publication commit and delivery custody
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/store-local/delivery-attempt-index.test.mjs adapters/store-local/semantic-publication-commit.test.mjs adapters/store-local/prepared-custody-atomic-record.test.mjs adapters/store-local/prepared-custody-pending-admission.test.mjs
       - name: Test portable publication control with the durable Store
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/host-common/publication-contract-control.test.mjs adapters/host-common/durable-result-payload.test.mjs adapters/host-common/publication-yield.test.mjs adapters/host-common/captured-computation-retention.test.mjs adapters/host-common/publication-capacity.test.mjs adapters/host-common/publication-capacity-common.test.mjs adapters/host-common/run-publication-preflight-capacity.test.mjs
       - name: Test original publication owned extents
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: npm run check:publication-owned-extents
       - name: Test original publication Host extents
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node scripts/local-checks.mjs test moon -- --target js src/physical_resources/preparation_publication_phase_wbtest.mbt src/client_local_host/preparation_scalar_snapshot_layout_wbtest.mbt src/canonical_value/snapshot_normalization_wbtest.mbt src/client_local_host/publication_capture_constructor_layout_wbtest.mbt src/run_publication_host/client_compiled_run_original_definition_wbtest.mbt src/client_local_host/installed_managed_retirement_wbtest.mbt src/client_local_host/preparation_publication_custody_wbtest.mbt src/client_local_host/preparation_publication_snapshot_wbtest.mbt src/client_local_host/preparation_publication_validation_layout_wbtest.mbt src/client_local_host/preparation_publication_validation_custody_wbtest.mbt src/client_local_host/preparation_publication_start_custody_wbtest.mbt src/execution_relation/managed_output_success_retirement_wbtest.mbt
       - name: Test original publication Host callers
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node scripts/local-checks.mjs test node -- adapters/host-node/publication-currentness-boundary.test.mjs adapters/host-node/client-publication-preparation-phase.test.mjs adapters/host-node/result-snapshot-control.test.mjs
       - name: Test retained experiment fixtures and timing assessment
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test benchmarks/retained-results/*.test.mjs
       - name: Test control-side process admission without DuckDB
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: npm run check:process-capacity
       - name: Prepare the Remote Site runtime
         id: remote-site-preparation
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: npm run prepare:remote-site-runtime
       - name: Test durable Remote Site dispatch admission
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
@@ -1033,7 +1027,7 @@ jobs:
         run: node --test packages/coordinator-core/holder-terminal.test.mjs
       - name: Build runtime packages without prebuilt bundles
         id: cold-runtime-preparation
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node scripts/test-runtime-package-build.mjs
       - name: Stage the original Native Local runtime for Host tests
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
@@ -1054,7 +1048,7 @@ jobs:
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/host-common/sqlite-format-inspection.test.mjs adapters/host-node/ordinary-host-journal.test.mjs
       - name: Test bounded Journal preparation and execution
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: >-
           node --test
           adapters/host-node/client-request-journal-inspection-bounds.test.mjs
@@ -1063,7 +1057,7 @@ jobs:
           adapters/host-node/client-request-journal-wal-bounds.test.mjs
           adapters/host-node/combined-journal-database-bounds.test.mjs
       - name: Test durable Checkpoint journal and resumed dispatch admission
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: npm run check:checkpoint-runtime
       - name: Test operation authorization and unchanged Run observations
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
@@ -1071,19 +1065,19 @@ jobs:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: npm run test:host-observations
       - name: Test the installed Node CREATE read grant
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: >-
           node --test --test-name-pattern='^installed Node Host captures two CREATE rows'
           adapters/host-node/installed-row-upsert-absence.integration.test.mjs
       - name: Test native retained task file ownership
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: npm run check:native-retained-task-file
       - name: Test portable Remote Transfer owner package
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: npm run check:transfer-core
       - name: Prepare the Run Host runtime
         id: run-host-preparation
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node scripts/build-runtime-packages.mjs run-host-core coordinator-core
       - name: Check Run Host types
         if: ${{ !cancelled() && steps.run-host-preparation.outcome == 'success' }}
@@ -1098,18 +1092,18 @@ jobs:
         if: ${{ !cancelled() && steps.run-host-preparation.outcome == 'success' }}
         run: node --test adapters/host-node/local-result-authorization.test.mjs adapters/host-node/local-result-read-workspace.actual.test.mjs adapters/host-node/local-result-read-wire-workspace.test.mjs adapters/host-node/local-result-metadata-demand.actual.test.mjs adapters/host-node/ordinary-local-account.test.mjs adapters/host-node/ordinary-mock-account-profile-history.test.mjs
       - name: Test original Local Source inventory and lookup policy
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/host-node/ordinary-source-inventory.test.mjs adapters/host-node/local-files-lookup-policy.test.mjs
       - name: Test Local filesystem scan budgets before listing admission
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: >-
           node --test --test-name-pattern 'Local (enumeration charges examined names|listing enforces its duration)'
           adapters/connectors/local/site/root-filesystem-native.test.mjs
       - name: Test original Model registration and material inventories
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/host-node/installed-model-registration-snapshot.test.mjs adapters/host-node/request-model-material-resources.test.mjs
       - name: Test installed Model input recovery and Source custody
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --experimental-test-module-mocks --test adapters/host-node/infer-cold-source-authorization.test.mjs
       - name: Test actual bound connector initialization and cleanup
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
@@ -1147,26 +1141,98 @@ jobs:
       - name: Test original metadata physical custody
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: node scripts/local-checks.mjs test node -- adapters/host-node/original-metadata-physical-port.test.mjs
+  host-connectors:
+    needs: [select-targets]
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !cancelled() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.result == 'success' && needs.select-targets.outputs.profile == 'full' }}
+    runs-on: ubuntu-24.04
+    name: host (connectors)
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        id: host-toolchain
+        with:
+          python: 'true'
+      # A failed case does not invalidate these unchanged shared build inputs.
+      - name: Prepare the shared Host runtime
+        id: host-runtime-preparation
+        if: ${{ !cancelled() && steps.host-toolchain.outcome == 'success' }}
+        run: |
+          node scripts/stage-node-runtime.mjs --local-package
+          node scripts/build-sdk-package.mjs --prepare-core-js
+          node scripts/build-node-directory-native.mjs
       - name: Test Local runtime source and external connector builds
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'connectors' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: |
           node --test --test-name-pattern '^ordinary Local source binds its finite native delivery images to the actual build inputs$' scripts/runtime-package-inputs.test.mjs
           npm run check:local-node-source-assets
       - name: Test installed Snowflake query progression and response ownership
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'connectors' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: >-
           node --test
           adapters/connectors/snowflake/test/installed-snowflake-source.test.mjs
           adapters/connectors/snowflake/test/snowflake-public-client.integration.test.mjs
           adapters/connectors/snowflake/test/snowflake-sql-read.test.mjs
           adapters/connectors/snowflake/test/snowflake-thrown-value.test.mjs
+  # Compile the source-backed JS inputs while the Native producer is running.
+  client-distribution-runtime:
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
+    needs: [select-targets]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      artifact-id: ${{ steps.runtime.outputs.artifact-id }}
+      package-artifact-id: ${{ steps.early-packages.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.21.0'
+      - name: Retain the ordinary compatibility executable for this platform
+        run: |
+          printf 'ACTQL_NODE_ORDINARY_COMPATIBILITY_EXECUTABLE=%s\n' \
+            "$(node -p 'require("node:fs").realpathSync(process.execPath)')" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          python: 'true'
+      - name: Build the source-backed distribution runtime
+        id: build
+        run: node scripts/ci-distribution-runtime.mjs prepare "$RUNNER_TEMP/actql-distribution-runtime"
+      - name: Retain the source-backed distribution runtime
+        id: runtime
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: actql-distribution-runtime-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/actql-distribution-runtime/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Prepare the locked optional SDK image for the ordinary producer
+        run: npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
+      - name: Pack Client packages that do not carry the Native Local runtime
+        id: client-package-prepack
+        run: node scripts/ci-client-packages.mjs prepare "$RUNNER_TEMP/actql-client-packages"
+      - name: Retain early Client package tarballs
+        id: early-packages
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: actql-client-packages-early-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/actql-client-packages/*.tgz
+            ${{ runner.temp }}/actql-client-packages/optional-provider/packed-client-packages.json
+            ${{ runner.temp }}/actql-client-packages/optional-provider/*.tgz
+          if-no-files-found: error
+          retention-days: 7
   # Share only clean-checkout tarballs and their source/digest manifest.
   # Consumers retain fresh installs and private target/native build outputs.
   client-packages:
-    needs: [select-targets, native-cli-linux-local]
+    needs: [select-targets, native-cli-linux-local, client-distribution-runtime]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !cancelled() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe &&
       needs.select-targets.result == 'success' && needs.select-targets.outputs.profile == 'full' &&
-      needs.native-cli-linux-local.result == 'success' && needs.native-cli-linux-local.outputs['local-release-ready'] == 'true' }}
+      needs.client-distribution-runtime.result == 'success' && needs.native-cli-linux-local.result == 'success' && needs.native-cli-linux-local.outputs['local-release-ready'] == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
@@ -1185,8 +1251,18 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
         with:
           python: 'true'
-      - name: Prepare the locked optional SDK image for the ordinary producer
-        run: npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
+      - name: Download the early Client package tarballs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.client-distribution-runtime.outputs.package-artifact-id }}
+          path: ${{ runner.temp }}/actql-client-packages
+      - name: Download the source-backed distribution runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.client-distribution-runtime.outputs.artifact-id }}
+          path: ${{ runner.temp }}/actql-distribution-runtime
+      - name: Restore shared JS inputs for the Local Node package
+        run: node scripts/ci-distribution-runtime.mjs restore "$RUNNER_TEMP/actql-distribution-runtime"
       - uses: ./.github/actions/stage-linux-local-runtime
         with:
           artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
@@ -1194,17 +1270,8 @@ jobs:
           artifact-run-attempt: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
           artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
           manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
-      - name: Pack the Client packages once for these jobs
-        run: node scripts/packed-client-packages.mjs "$RUNNER_TEMP/actql-client-packages"
-      - name: Pack the optional provider from the same original source
-        run: |
-          node --input-type=module <<'JS'
-          import {join} from 'node:path';
-          import {packClientPackages} from './scripts/packed-client-packages.mjs';
-          await packClientPackages({repository: process.cwd(),
-            destination: join(process.env.RUNNER_TEMP, 'actql-client-packages/optional-provider'),
-            names: ['provider-ai-sdk']});
-          JS
+      - name: Pack the Local Node package and record all Client packages
+        run: node scripts/ci-client-packages.mjs complete "$RUNNER_TEMP/actql-client-packages"
       - name: Retain immutable Client package inputs
         id: packages
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -1263,7 +1330,7 @@ jobs:
           version="$(node -p 'require("./adapters/connectors/duckdb/node/package.json").dependencies["@duckdb/node-api"]')"
           npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
             "$packages"/*.tgz "$release"/*.tgz "@duckdb/node-api@$version"
-      - name: Exercise installed DuckDB and File Source Runs through the CLI and SDK
+      - name: Exercise installed Source Runs through the CLI, SDK, and HTTPS
         run: |
           consumer="$RUNNER_TEMP/phase2-source-consumer"
           node scripts/test-installed-local-source-interop.mjs "$consumer" \
@@ -1304,12 +1371,8 @@ jobs:
         with:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/client-readme-input
-      - name: Test collection, original README workflows and Effect denial/cancel/current controls
-        env:
-          PYTHONDONTWRITEBYTECODE: '1'
-        run: node scripts/test-packed-readme-workflows.mjs "$RUNNER_TEMP/client-readme-packed"
-      - name: Stage the Native adopter for packed UNION runs
-        id: union-native-adopter
+      - name: Stage the Native adopter for packed README and UNION runs
+        id: packed-native-adopter
         if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
         uses: ./.github/actions/stage-linux-local-runtime
         with:
@@ -1319,9 +1382,14 @@ jobs:
           artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
           manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
           test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
+      - name: Test collection, original README workflows and Effect denial/cancel/current controls
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: node scripts/test-packed-readme-workflows.mjs "$RUNNER_TEMP/client-readme-packed"
       - name: Test direct and CTE UNION budgets through original Results and cold Saved
         id: packed-union-budget
-        if: ${{ !cancelled() && steps.union-native-adopter.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.packed-native-adopter.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-public-query.mjs --union-budget-only
@@ -1578,19 +1646,11 @@ jobs:
             ${{ runner.temp }}/main-performance/*/*.stderr
           if-no-files-found: error
           retention-days: 90
-  client-supported-versions:
-    needs: [select-targets, client-packages, native-cli-linux-local]
+  client-supported-sdk-versions:
+    needs: [select-targets, client-packages]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {profile: sdk, node: '22.0.0'}
-          - {profile: sdk, node: '26.13.0'}
-          - {profile: local, node: '22.16.0'}
-          - {profile: local, node: '26.13.0'}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -1603,12 +1663,51 @@ jobs:
       - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Download the exact Client package artifact
+        id: client-inputs
+        uses: ./.github/actions/download-client-packages
+        with:
+          artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
+          path: ${{ runner.temp }}/actql-client-packages
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        id: compatibility-node-1
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        with:
+          node-version: '22.0.0'
+      - name: Accept supported Node 22.0.0 from normal sdk tarballs
+        if: ${{ !cancelled() && steps.compatibility-node-1.outcome == 'success' }}
+        run: node scripts/ci-supported-node.mjs 'sdk' '22.0.0' "$RUNNER_TEMP"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        id: compatibility-node-2
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        with:
+          node-version: '26.13.0'
+      - name: Accept supported Node 26.13.0 from normal sdk tarballs
+        if: ${{ !cancelled() && steps.compatibility-node-2.outcome == 'success' }}
+        run: node scripts/ci-supported-node.mjs 'sdk' '26.13.0' "$RUNNER_TEMP"
+  client-supported-versions:
+    needs: [select-targets, client-packages, native-cli-linux-local]
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      # The artifact downloader uses the normal tooling version. Only the fresh
+      # consumer and its npm install run on the selected compatibility version.
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.22.0'
+      - uses: ./.github/actions/typescript-emit-cache
+      - run: npm ci
+      - name: Download the exact Client package artifact
+        id: client-inputs
         uses: ./.github/actions/download-client-packages
         with:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/actql-client-packages
       - name: Stage the Native adopter for the Local version smoke
-        if: ${{ matrix.profile == 'local' }}
+        id: local-adopter
         uses: ./.github/actions/stage-linux-local-runtime
         with:
           artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
@@ -1618,15 +1717,242 @@ jobs:
           manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
           test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        id: compatibility-node-1
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' && steps.local-adopter.outcome == 'success' }}
         with:
-          node-version: ${{ matrix.node }}
-      - name: Accept the selected supported Node version from normal tarballs
+          node-version: '22.16.0'
+      - name: Accept supported Node 22.16.0 from normal local tarballs
+        if: ${{ !cancelled() && steps.compatibility-node-1.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
-        run: node scripts/ci-supported-node.mjs '${{ matrix.profile }}' '${{ matrix.node }}' "$RUNNER_TEMP"
+        run: node scripts/ci-supported-node.mjs 'local' '22.16.0' "$RUNNER_TEMP"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        id: compatibility-node-2
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' && steps.local-adopter.outcome == 'success' }}
+        with:
+          node-version: '26.13.0'
+      - name: Accept supported Node 26.13.0 from normal local tarballs
+        if: ${{ !cancelled() && steps.compatibility-node-2.outcome == 'success' }}
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+        run: node scripts/ci-supported-node.mjs 'local' '26.13.0' "$RUNNER_TEMP"
   client-distribution:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
-    needs: [select-targets, client-packages, native-cli-linux-local]
+    needs: [select-targets, client-distribution-runtime]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          # The unchanged compatibility consumer reads public pre-extension SDKs.
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          python: 'true'
+      - name: Install pinned AI SDK provider test dependencies
+        run: npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
+      # Separate existing commands so ci-evidence/ci-timing can measure each
+      # preparation stage. The final default-success step remains the barrier.
+      - name: Download the source-backed distribution runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.client-distribution-runtime.outputs.artifact-id }}
+          path: ${{ runner.temp }}/actql-distribution-runtime
+      - name: Restore source-backed distribution runtime
+        id: distribution-runtime
+        env:
+          TMPDIR: ${{ github.workspace }}/_build
+        run: node scripts/ci-distribution-runtime.mjs restore "$RUNNER_TEMP/actql-distribution-runtime"
+      - name: Build source-backed distribution adapters
+        id: distribution-adapters
+        env:
+          TMPDIR: ${{ github.workspace }}/_build
+        run: node scripts/build-local-node-adapters.mjs
+      - name: Check publication wire freshness
+        id: distribution-publication-wire-check
+        env:
+          TMPDIR: ${{ github.workspace }}/_build
+        run: node scripts/generate-client-publication-wire.mjs
+      - name: Check Host wire freshness
+        id: distribution-preparation
+        env:
+          TMPDIR: ${{ github.workspace }}/_build
+        run: node scripts/generate-client-host-wire.mjs
+      - name: Test source-backed distribution contracts
+        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
+        env:
+          TMPDIR: ${{ github.workspace }}/_build
+          ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'
+        run: >-
+          node --test
+          adapters/host-common/file-media-type-consumers.test.mjs
+          adapters/host-node/installed-family-content.test.mjs
+          scripts/packed-public-query-profile.test.mjs
+          scripts/node-local-compile-cache.test.mjs
+          scripts/node-local-owner-selection.test.mjs
+          scripts/node-initial-control-open-routing.test.mjs
+          scripts/node-selected-connect-input.test.mjs
+          adapters/host-node/initial-control-package-custody.test.mjs
+          adapters/host-node/initial-control-image-source.test.mjs
+          adapters/host-node/client-full-join-refusal.test.mjs
+          adapters/host-node/local-analytic-preparation.test.mjs
+          adapters/host-node/installed-composed-infer-run.test.mjs
+          adapters/host-common/strategy-usage.test.mjs
+          adapters/host-node/ledger-usage-consumers.test.mjs
+          adapters/host-node/composed-infer-provider.test.mjs
+          adapters/host-node/infer-evaluation-evidence.test.mjs
+          adapters/host-node/infer-usage-evidence.test.mjs
+          examples/infer-evaluation/capture-sink.test.mjs
+          scripts/typed-json-literal-preparation.test.mjs
+          scripts/typed-json-literal-public.test.mjs
+          scripts/packed-graph-host-dependencies.test.mjs
+          scripts/graph-composition-fixture.test.mjs
+          scripts/packed-salesforce-model-materials.test.mjs
+          scripts/dbt-compat-judge.test.mjs
+          scripts/sga-surface-checker.test.mjs
+          scripts/infer-owner-checker.test.mjs
+          scripts/graph-surface-checker.test.mjs
+          scripts/graph-public-host.test.mjs
+          scripts/generate-client-publication-wire.test.mjs
+          scripts/generate-client-host-wire.test.mjs
+          packages/client-wire/index.test.mjs
+          packages/client-wire/connected-request-shapes.test.mjs
+          packages/client-wire/submission-check-observations.test.mjs
+          packages/sdk/structured-program-check-observations.test.mjs
+          packages/sdk/scoped-authoring-check.test.mjs
+          packages/sdk/cancel-identity.test.mjs
+          packages/sdk/read-progress.test.mjs
+          packages/sdk/host-port.test.mjs
+          packages/sdk/result-description.test.mjs
+          packages/sdk/http-redirect.test.mjs
+          packages/sdk/checkpoints.test.mjs
+          packages/sdk/model-checkpoints.test.mjs
+          adapters/host-node/installed-check-environment.test.mjs
+          adapters/host-node/installed-host-policy.test.mjs
+          adapters/host-node/remote-checkpoint-host.test.mjs
+          adapters/host-node/sealed-effect-review-checkpoints.test.mjs
+          adapters/host-node/client-effect-checkpoints.test.mjs
+          adapters/host-node/client-effect-query-time.test.mjs
+          adapters/host-node/installed-effect-site.test.mjs
+          adapters/host-node/installed-effect-plan-current.test.mjs
+          adapters/host-node/installed-effect-plan-consumer.test.mjs
+          adapters/host-node/installed-effect-plan.test.mjs
+          adapters/host-node/installed-row-effect-create-occurrence.test.mjs
+          adapters/host-node/installed-row-write.test.mjs
+          adapters/host-node/installed-effect-model-plan-consumer.test.mjs
+          adapters/host-node/ordinary-node-resource-runtime.test.mjs
+          adapters/connectors/notion/test/source-configuration-reader.test.mjs
+          adapters/connectors/notion/test/installed-notion-standard-reader.test.mjs
+          adapters/connectors/calendar/test/installed-calendar-standard-reader.test.mjs
+          adapters/connectors/gmail/test/installed-gmail-standard-reader.test.mjs
+          adapters/connectors/gmail/test/installed-gmail-thread-standard-reader.test.mjs
+          adapters/connectors/gmail/test/gmail-thread-sequence.test.mjs
+          adapters/host-node/installed-update-targets.test.mjs
+          adapters/host-node/recovered-command-content.test.mjs
+          adapters/connectors/local/host/local-file-store-declaration.actual.test.mjs
+          adapters/connectors/local/host/local-file-store-driver.test.mjs
+          adapters/connectors/local/host/local-file-store-authorization.test.mjs
+          adapters/connectors/local/host/local-file-store-authorization-physical.test.mjs
+          adapters/host-node/requested-effect-checkpoints.test.mjs
+          adapters/connectors/local/host/local-file-store-target.test.mjs
+          adapters/host-node/acquired-effect-computation.test.mjs
+          adapters/host-node/acquired-effect-installed-capacity.test.mjs
+          adapters/host-node/acquired-effect-source-binding.test.mjs
+          adapters/host-node/remote-acquisition-checkpoint.test.mjs
+          adapters/host-node/acquired-chain-capacity.test.mjs
+          adapters/host-node/duckdb-import-boundary.test.mjs
+          adapters/host-node/embedded-installation.test.mjs
+          adapters/host-node/installed-infer.test.mjs
+          adapters/host-node/installed-infer-capture.test.mjs
+          adapters/host-node/model-resume-public.test.mjs
+          adapters/host-node/model-current-resource-store.test.mjs
+          adapters/host-node/model-resume-effect-public.test.mjs
+          adapters/local-node/model-pause.test.mjs
+          adapters/host-common/result-access-snapshot.test.mjs
+          adapters/host-common/result-description.test.mjs
+          adapters/host-node/client-check.test.mjs
+          adapters/host-node/client-publication-limit-projection.test.mjs
+          adapters/local-node/managed-failure-public.test.mjs
+          adapters/host-node/client-result-alias-routing.test.mjs
+          adapters/host-node/client-result-publication-envelope.test.mjs
+          adapters/host-node/source-selector-check.test.mjs
+          adapters/host-node/client-http.test.mjs
+          adapters/host-node/configured-https-host.test.mjs
+          adapters/host-node/in-process-client.test.mjs
+          adapters/host-node/client-workspace-binding.test.mjs
+          adapters/host-node/client-workspace-installed.test.mjs
+          adapters/host-node/client-read-progress.test.mjs
+          adapters/host-node/client-read-opening-local.test.mjs
+          adapters/host-node/client-read-opening-https.test.mjs
+          adapters/host-node/client-read-run-capacity.test.mjs
+          adapters/host-node/client-values-join-profile.test.mjs
+          adapters/host-node/client-sql-array-struct.test.mjs
+          adapters/host-node/client-values-fragment-capacity.test.mjs
+          adapters/host-node/client-values-capacity-custody.test.mjs
+          adapters/host-node/client-submission-input.test.mjs
+          adapters/host-node/client-cancel-response-loss.test.mjs
+          adapters/host-node/client-cancellation-attempt-public.test.mjs
+          adapters/host-node/client-effect-cancellation-public.test.mjs
+          adapters/host-node/client-effect-uncertainty.test.mjs
+          adapters/host-node/client-owner-cursor.test.mjs
+          adapters/host-node/client-owner-observations.test.mjs
+          adapters/host-node/client-owner-observations-public.test.mjs
+          packages/client-wire/owner-observations.test.mjs
+          packages/sdk/owner-observations.test.mjs
+          adapters/host-node/client-dispatch-owner.test.mjs
+          adapters/host-node/client-failure-catalog-message.test.mjs
+          adapters/host-node/infer-operation-approval.test.mjs
+          adapters/host-node/client-confirmed-cancellation.test.mjs
+          adapters/host-node/infer-dispatch-waiting.test.mjs
+          adapters/host-node/installed-host-cleanup.test.mjs
+          adapters/host-node/installed-effect-profile-cleanup.test.mjs
+          adapters/host-node/installed-duckdb-source-owner.test.mjs
+          adapters/host-node/client-request-journal.test.mjs
+          adapters/host-node/client-request-journal-parent-budget.test.mjs
+          adapters/host-node/host-journal-schema-support.test.mjs
+          adapters/store-local/lookup-raw-evidence.test.mjs
+          adapters/host-node/ordinary-source-binding.test.mjs
+          adapters/host-node/installed-row-source-binding-originals.test.mjs
+          adapters/host-node/ordinary-project-source-managed.test.mjs
+          adapters/connectors/local/host/installed-project-files-managed.test.mjs
+          adapters/host-node/client-mock-source-occurrences.test.mjs
+          adapters/host-node/embedded-values-cleanup.test.mjs
+          adapters/host-node/client-request-lookup.test.mjs
+          adapters/host-node/client-run-attach.test.mjs
+          adapters/host-node/client-run-state-fallback.test.mjs
+          adapters/host-node/client-query-time-journal.test.mjs
+          adapters/host-node/client-request-record-loss.test.mjs
+          adapters/host-node/client-program-bridge.test.mjs
+          adapters/host-node/public-source-preparation.test.mjs
+          adapters/host-node/public-store-source-preparation.test.mjs
+          adapters/host-node/local-values-plan.test.mjs
+          adapters/host-node/local-values-plan-policy.test.mjs
+          packages/sdk/delivery-observation.test.mjs
+          adapters/host-node/client-delivery-observation.test.mjs
+          adapters/host-node/effect-partial-refusal.test.mjs
+          packages/sdk/request-observation.test.mjs
+          packages/sdk/response-capture.test.mjs
+          adapters/host-node/client-submission-epoch.test.mjs
+          adapters/host-node/client-submission.test.mjs
+          adapters/host-node/source-request-lineage.test.mjs
+          adapters/host-node/journal-lifecycle-limits.test.mjs
+          adapters/host-node/client-pre-admission-refusal.test.mjs
+          adapters/host-node/client-timestamp-pattern-refusal.test.mjs
+          adapters/host-node/submission-epoch-public.test.mjs
+          adapters/host-node/client-named-submission-host.integration.test.mjs
+          packages/sdk/submission-identity.test.mjs
+          packages/sdk/submission-attempt.test.mjs
+          adapters/host-node/rest-source-metadata.test.mjs
+          adapters/host-node/rest-source-initial-material.test.mjs
+          scripts/fixtures/external-rest/marker-publication.test.mjs
+          packages/provider-http/*.test.mjs
+          adapters/host-node/client-run-explanation-https.test.mjs
+          adapters/host-node/client-run-explanation-sdk.test.mjs
+          adapters/host-node/client-run-explanation.test.mjs
+  client-distribution-native:
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
+    needs: [select-targets, client-packages, native-cli-linux-local, client-distribution-runtime]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -1659,18 +1985,21 @@ jobs:
         run: npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
       # Separate existing commands so ci-evidence/ci-timing can measure each
       # preparation stage. The final default-success step remains the barrier.
-      - name: Build source-backed distribution runtime
+      - name: Download the source-backed distribution runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.client-distribution-runtime.outputs.artifact-id }}
+          path: ${{ runner.temp }}/actql-distribution-runtime
+      - name: Restore source-backed distribution runtime
         id: distribution-runtime
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/build-runtime-packages.mjs local-node run-host-core sdk
+        run: node scripts/ci-distribution-runtime.mjs restore "$RUNNER_TEMP/actql-distribution-runtime"
       - name: Build source-backed distribution adapters
         id: distribution-adapters
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: |
-          node scripts/build-local-node-adapters.mjs
-          node scripts/stage-node-runtime.mjs --local-package
+        run: node scripts/build-local-node-adapters.mjs
       - name: Check publication wire freshness
         id: distribution-publication-wire-check
         env:
@@ -1688,12 +2017,21 @@ jobs:
         run: |
           npm run test:installed-cancellation-restart
           node --test adapters/host-node/client-combined-control-public.test.mjs adapters/host-node/client-run-wait-since.test.mjs
-      - name: Test source-backed distribution contracts
+      - name: Test distribution contracts that consume packed packages or the Native adopter
+        id: distribution-native-contracts
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
           ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'
-        run: node --test adapters/host-common/file-media-type-consumers.test.mjs adapters/host-node/installed-family-content.test.mjs scripts/packed-public-query-profile.test.mjs scripts/node-local-compile-cache.test.mjs scripts/node-local-owner-selection.test.mjs scripts/node-initial-control-open-routing.test.mjs scripts/node-selected-connect-input.test.mjs adapters/host-node/initial-control-package-custody.test.mjs adapters/host-node/initial-control-image-source.test.mjs adapters/host-node/client-full-join-refusal.test.mjs adapters/host-node/local-analytic-preparation.test.mjs adapters/host-node/local-analytic-public.test.mjs adapters/host-node/installed-composed-infer-run.test.mjs adapters/host-common/strategy-usage.test.mjs adapters/host-node/ledger-usage-consumers.test.mjs adapters/host-node/composed-infer-provider.test.mjs adapters/host-node/infer-evaluation-evidence.test.mjs adapters/host-node/infer-usage-evidence.test.mjs examples/infer-evaluation/capture-sink.test.mjs scripts/typed-json-literal-preparation.test.mjs scripts/typed-json-literal-public.test.mjs scripts/packed-client-packages.test.mjs scripts/packed-graph-host-dependencies.test.mjs scripts/packed-package-boundaries.test.mjs scripts/graph-composition-fixture.test.mjs scripts/packed-salesforce-model-materials.test.mjs scripts/dbt-compat-judge.test.mjs scripts/sga-surface-checker.test.mjs scripts/infer-owner-checker.test.mjs scripts/graph-surface-checker.test.mjs scripts/graph-public-host.test.mjs scripts/generate-client-publication-wire.test.mjs scripts/generate-client-host-wire.test.mjs packages/client-wire/index.test.mjs packages/client-wire/connected-request-shapes.test.mjs packages/client-wire/submission-check-observations.test.mjs packages/sdk/structured-program-check-observations.test.mjs packages/sdk/scoped-authoring-check.test.mjs packages/sdk/index.test.mjs packages/sdk/cancel-identity.test.mjs packages/sdk/read-progress.test.mjs packages/sdk/host-port.test.mjs packages/sdk/result-description.test.mjs packages/sdk/http-redirect.test.mjs packages/sdk/checkpoints.test.mjs packages/sdk/model-checkpoints.test.mjs adapters/host-node/installed-check-environment.test.mjs adapters/host-node/installed-host-policy.test.mjs adapters/host-node/remote-checkpoint-host.test.mjs adapters/host-node/sealed-effect-review-checkpoints.test.mjs adapters/host-node/client-effect-checkpoints.test.mjs adapters/host-node/client-effect-query-time.test.mjs adapters/host-node/installed-effect-site.test.mjs adapters/host-node/installed-effect-plan-current.test.mjs adapters/host-node/installed-effect-plan-consumer.test.mjs adapters/host-node/installed-effect-plan.test.mjs adapters/host-node/installed-row-effect-create-occurrence.test.mjs adapters/host-node/installed-row-write.test.mjs adapters/host-node/installed-effect-model-plan-consumer.test.mjs adapters/host-node/ordinary-node-resource-runtime.test.mjs adapters/connectors/notion/test/source-configuration-reader.test.mjs adapters/connectors/notion/test/installed-notion-standard-reader.test.mjs adapters/connectors/calendar/test/installed-calendar-standard-reader.test.mjs adapters/connectors/gmail/test/installed-gmail-standard-reader.test.mjs adapters/connectors/gmail/test/installed-gmail-thread-standard-reader.test.mjs adapters/connectors/gmail/test/gmail-thread-sequence.test.mjs adapters/host-node/installed-update-targets.test.mjs adapters/host-node/recovered-command-content.test.mjs adapters/connectors/local/host/local-file-store-declaration.actual.test.mjs adapters/connectors/local/host/local-file-store-driver.test.mjs adapters/connectors/local/host/local-file-store-authorization.test.mjs adapters/connectors/local/host/local-file-store-authorization-physical.test.mjs adapters/host-node/requested-effect-checkpoints.test.mjs adapters/connectors/local/host/local-file-store-target.test.mjs adapters/host-node/acquired-effect-computation.test.mjs adapters/host-node/acquired-effect-installed-capacity.test.mjs adapters/host-node/acquired-effect-source-binding.test.mjs adapters/host-node/remote-acquisition-checkpoint.test.mjs adapters/host-node/acquired-chain-capacity.test.mjs adapters/host-node/duckdb-import-boundary.test.mjs adapters/host-node/embedded-installation.test.mjs adapters/host-node/installed-infer.test.mjs adapters/host-node/installed-infer-capture.test.mjs adapters/host-node/model-resume-public.test.mjs adapters/host-node/model-current-resource-store.test.mjs adapters/host-node/model-resume-effect-public.test.mjs adapters/local-node/model-pause.test.mjs adapters/host-common/result-access-snapshot.test.mjs adapters/host-common/result-description.test.mjs adapters/host-node/client-check.test.mjs adapters/host-node/client-publication-limit-projection.test.mjs adapters/local-node/managed-failure-public.test.mjs adapters/host-node/client-result-alias-routing.test.mjs adapters/host-node/client-result-publication-envelope.test.mjs adapters/host-node/source-selector-check.test.mjs adapters/host-node/client-http.test.mjs adapters/host-node/configured-https-host.test.mjs adapters/host-node/in-process-client.test.mjs adapters/host-node/client-workspace-binding.test.mjs adapters/host-node/client-workspace-installed.test.mjs adapters/host-node/client-read-progress.test.mjs adapters/host-node/client-read-opening-local.test.mjs adapters/host-node/client-read-opening-https.test.mjs adapters/host-node/client-read-run-capacity.test.mjs adapters/host-node/client-values-row-limit.test.mjs adapters/host-node/client-values-join-profile.test.mjs adapters/host-node/client-sql-array-struct.test.mjs adapters/host-node/client-values-fragment-capacity.test.mjs adapters/host-node/client-values-capacity-custody.test.mjs adapters/host-node/client-submission-input.test.mjs adapters/host-node/client-cancel-response-loss.test.mjs adapters/host-node/client-cancellation-attempt-public.test.mjs adapters/host-node/client-effect-cancellation-public.test.mjs adapters/host-node/client-effect-uncertainty.test.mjs adapters/host-node/client-owner-cursor.test.mjs adapters/host-node/client-owner-observations.test.mjs adapters/host-node/client-owner-observations-public.test.mjs packages/client-wire/owner-observations.test.mjs packages/sdk/owner-observations.test.mjs adapters/host-node/client-dispatch-owner.test.mjs adapters/host-node/client-failure-catalog-message.test.mjs adapters/host-node/infer-operation-approval.test.mjs adapters/host-node/client-confirmed-cancellation.test.mjs adapters/host-node/infer-dispatch-waiting.test.mjs adapters/host-node/installed-host-cleanup.test.mjs adapters/host-node/installed-effect-profile-cleanup.test.mjs adapters/host-node/installed-duckdb-source-owner.test.mjs adapters/host-node/client-request-journal.test.mjs adapters/host-node/client-request-journal-parent-budget.test.mjs adapters/host-node/host-journal-schema-support.test.mjs adapters/store-local/lookup-raw-evidence.test.mjs adapters/host-node/ordinary-source-binding.test.mjs adapters/host-node/installed-row-source-binding-originals.test.mjs adapters/host-node/ordinary-project-source-managed.test.mjs adapters/connectors/local/host/installed-project-files-managed.test.mjs adapters/host-node/client-mock-source-occurrences.test.mjs adapters/host-node/embedded-values-cleanup.test.mjs adapters/host-node/client-request-lookup.test.mjs adapters/host-node/client-run-attach.test.mjs adapters/host-node/client-run-state-fallback.test.mjs adapters/host-node/client-query-time-journal.test.mjs adapters/host-node/client-request-record-loss.test.mjs adapters/host-node/client-program-bridge.test.mjs adapters/host-node/public-source-preparation.test.mjs adapters/host-node/public-store-source-preparation.test.mjs adapters/host-node/local-values-plan.test.mjs adapters/host-node/local-values-plan-policy.test.mjs packages/sdk/delivery-observation.test.mjs adapters/host-node/client-delivery-observation.test.mjs adapters/host-node/effect-partial-refusal.test.mjs packages/sdk/request-observation.test.mjs packages/sdk/response-capture.test.mjs adapters/host-node/client-submission-epoch.test.mjs adapters/host-node/client-submission.test.mjs adapters/host-node/source-request-lineage.test.mjs adapters/host-node/journal-lifecycle-limits.test.mjs adapters/host-node/client-pre-admission-refusal.test.mjs adapters/host-node/client-timestamp-pattern-refusal.test.mjs adapters/host-node/submission-epoch-public.test.mjs adapters/host-node/client-named-submission-host.integration.test.mjs packages/sdk/submission-identity.test.mjs packages/sdk/submission-attempt.test.mjs scripts/connector-authoring.cli.test.mjs adapters/host-node/rest-source-metadata.test.mjs adapters/host-node/rest-source-initial-material.test.mjs scripts/fixtures/external-rest/preparation.test.mjs scripts/fixtures/external-rest/marker-publication.test.mjs packages/provider-http/*.test.mjs adapters/host-node/client-run-explanation-https.test.mjs adapters/host-node/client-run-explanation-sdk.test.mjs adapters/host-node/client-run-explanation.test.mjs
+        run: >-
+          node --test
+          adapters/host-node/local-analytic-public.test.mjs
+          scripts/packed-client-packages.test.mjs
+          scripts/packed-package-boundaries.test.mjs
+          packages/sdk/index.test.mjs
+          adapters/host-node/client-values-row-limit.test.mjs
+          scripts/connector-authoring.cli.test.mjs
+          scripts/fixtures/external-rest/preparation.test.mjs
       - name: Test declarative REST Sources through the public Host
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
@@ -1724,7 +2062,7 @@ jobs:
         run: npm run check:otel-node
   client-distribution-callers:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
-    needs: [select-targets, client-packages, native-cli-linux-local]
+    needs: [select-targets, client-packages, native-cli-linux-local, client-distribution-runtime]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -1755,20 +2093,23 @@ jobs:
         run: npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
       # Separate existing commands so ci-evidence/ci-timing can measure each
       # preparation stage. The final default-success step remains the barrier.
-      - name: Build source-backed distribution runtime
+      - name: Download the source-backed distribution runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.client-distribution-runtime.outputs.artifact-id }}
+          path: ${{ runner.temp }}/actql-distribution-runtime
+      - name: Restore source-backed distribution runtime
         id: distribution-runtime
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: |
           printf 'ACTQL_TEST_NATIVE_LOCAL_CLI=%s\n' "$RUNNER_TEMP/client-native-local/actql-native-client" >> "$GITHUB_ENV"
-          node scripts/build-runtime-packages.mjs local-node run-host-core sdk
+          node scripts/ci-distribution-runtime.mjs restore "$RUNNER_TEMP/actql-distribution-runtime"
       - name: Build source-backed distribution adapters
         id: distribution-adapters
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: |
-          node scripts/build-local-node-adapters.mjs
-          node scripts/stage-node-runtime.mjs --local-package
+        run: node scripts/build-local-node-adapters.mjs
       - name: Check publication wire freshness
         id: distribution-publication-wire-check
         env:
@@ -1973,7 +2314,7 @@ jobs:
   # Mutation checks run on schedule and manual dispatch only.
   client-distribution-mutations:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && github.event_name != 'pull_request' && needs.select-targets.outputs.profile == 'full' }}
-    needs: [select-targets, client-packages]
+    needs: [select-targets, client-packages, client-distribution-runtime]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -2003,18 +2344,21 @@ jobs:
         run: npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
       # Separate existing commands so ci-evidence/ci-timing can measure each
       # preparation stage. The final default-success step remains the barrier.
-      - name: Build source-backed distribution runtime
+      - name: Download the source-backed distribution runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.client-distribution-runtime.outputs.artifact-id }}
+          path: ${{ runner.temp }}/actql-distribution-runtime
+      - name: Restore source-backed distribution runtime
         id: distribution-runtime
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/build-runtime-packages.mjs local-node run-host-core sdk
+        run: node scripts/ci-distribution-runtime.mjs restore "$RUNNER_TEMP/actql-distribution-runtime"
       - name: Build source-backed distribution adapters
         id: distribution-adapters
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: |
-          node scripts/build-local-node-adapters.mjs
-          node scripts/stage-node-runtime.mjs --local-package
+        run: node scripts/build-local-node-adapters.mjs
       - name: Check publication wire freshness
         id: distribution-publication-wire-check
         env:
@@ -2091,6 +2435,138 @@ jobs:
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/test-packed-client-checkpoint.mjs
+  client-packed-connectors:
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
+    needs: [select-targets, client-packages]
+    runs-on: ubuntu-24.04
+    name: client-packed (connectors)
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          python: 'true'
+      - name: Download the exact Client package artifact
+        id: client-inputs
+        uses: ./.github/actions/download-client-packages
+        with:
+          artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
+          path: ${{ runner.temp }}/actql-client-packages
+      - name: Test packed Local runtime assets
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        run: node scripts/test-packed-local-node-assets.mjs
+      - name: Test packed Sheets
+        id: packed-sheets
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        run: node scripts/test-packed-sheets.mjs
+      - name: Retain packed Sheets child failure diagnostics
+        if: always() && steps.packed-sheets.outputs.evidence-directory != ''
+        uses: ./.github/actions/upload-packed-query-evidence
+        with:
+          directory: ${{ steps.packed-sheets.outputs.evidence-directory }}
+          name: packed-sheets-${{ github.sha }}
+      - name: Test packed HubSpot record approval and original Saved
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        env:
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: node scripts/test-packed-hubspot-source.mjs --ci --approval
+      - name: Test packed kintone record approval and original Saved
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        env:
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: node scripts/test-packed-hubspot-source.mjs --ci --kintone-approval
+      - name: Test packed kintone conditional DELETE and original Saved
+        id: packed-kintone-delete
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        env:
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+          ACTQL_RECORD_APPROVAL_HTTP_CASE: ${{ github.workspace }}/scripts/fixtures/kintone-approval/delete.case.json
+          ACTQL_RECORD_APPROVAL_RESULT_NAMES: '["main","deleted"]'
+        run: node scripts/test-packed-hubspot-source.mjs --ci --kintone-approval
+      - name: Test packed kintone keyed UPSERT present target and original Saved
+        id: packed-kintone-upsert-present
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        env:
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+          ACTQL_RECORD_APPROVAL_HTTP_CASE: ${{ github.workspace }}/scripts/fixtures/kintone-approval/upsert-present.case.json
+          ACTQL_RECORD_APPROVAL_RESULT_NAMES: '["main","upserts"]'
+        run: node scripts/test-packed-hubspot-source.mjs --ci --kintone-approval
+      - name: Test packed kintone keyed UPSERT absent target and original Saved
+        id: packed-kintone-upsert-absent
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        env:
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+          ACTQL_RECORD_APPROVAL_HTTP_CASE: ${{ github.workspace }}/scripts/fixtures/kintone-approval/upsert-absent.case.json
+          ACTQL_RECORD_APPROVAL_RESULT_NAMES: '["main","upserts"]'
+        run: node scripts/test-packed-hubspot-source.mjs --ci --kintone-approval
+      - name: Test packed Salesforce mock approval and original Saved
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        env:
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: node scripts/test-packed-hubspot-source.mjs --ci --mock-salesforce-approval
+      - name: Test packed HubSpot mock approval and original Saved
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        env:
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: node scripts/test-packed-hubspot-source.mjs --ci --mock-hubspot-approval
+      - name: Test packed HubSpot Whole-input mock approval and original Saved
+        id: packed-hubspot-whole
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        env:
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: node scripts/test-packed-hubspot-source.mjs --ci --mock-hubspot-whole-approval
+      - name: Retain packed HubSpot Whole-input qualification and failure evidence
+        if: always() && steps.packed-hubspot-whole.outputs.evidence-directory != ''
+        uses: ./.github/actions/upload-packed-query-evidence
+        with:
+          directory: ${{ steps.packed-hubspot-whole.outputs.evidence-directory }}
+          name: packed-hubspot-whole-${{ github.sha }}
+      - name: Test packed three-Source HubSpot mock approval and original Saved
+        id: packed-hubspot-three-source
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        env:
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: node scripts/test-packed-hubspot-source.mjs --ci --mock-hubspot-three-source-approval
+      - name: Retain packed three-Source HubSpot qualification and failure evidence
+        if: always() && steps.packed-hubspot-three-source.outputs.evidence-directory != ''
+        uses: ./.github/actions/upload-packed-query-evidence
+        with:
+          directory: ${{ steps.packed-hubspot-three-source.outputs.evidence-directory }}
+          name: packed-hubspot-three-source-${{ github.sha }}
+      - name: Test packed binary Whole JOIN HubSpot mock approval and original Saved
+        id: packed-hubspot-binary-source
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        env:
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: node scripts/test-packed-hubspot-source.mjs --ci --mock-hubspot-binary-source-approval
+      - name: Retain packed binary Whole JOIN HubSpot qualification and failure evidence
+        if: always() && steps.packed-hubspot-binary-source.outputs.evidence-directory != ''
+        uses: ./.github/actions/upload-packed-query-evidence
+        with:
+          directory: ${{ steps.packed-hubspot-binary-source.outputs.evidence-directory }}
+          name: packed-hubspot-binary-source-${{ github.sha }}
+      - name: Test packed kintone mock approval and original Saved
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        env:
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: node scripts/test-packed-hubspot-source.mjs --ci --mock-kintone-approval
+      - name: Test packed Embedded Local preparation refusal
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        run: npm run check:packed-embedded-checkpoint
+      - name: Test committed Result descriptions through packed Local and HTTP
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        # The description path reads retained metadata, including empty Results.
+        # It must be exercised from installed packages on both transports.
+        run: node scripts/test-packed-result-description.mjs
+        id: packed-result-description
+      - name: Retain packed Result description evidence
+        if: always() && steps.packed-result-description.outputs.evidence-directory != ''
+        uses: ./.github/actions/upload-packed-query-evidence
+        with:
+          directory: ${{ steps.packed-result-description.outputs.evidence-directory }}
+          name: packed-result-description-${{ github.sha }}
   client-packed:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
     needs: [select-targets, client-packages, native-cli-linux-local]
@@ -2101,7 +2577,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [connectors, infer, query-portable-1, query-portable-2, query-portable-3]
+        group: [infer, query-portable-1, query-portable-2, query-portable-3]
         include:
           - {group: query-portable-1, query-part: portable-1}
           - {group: query-portable-2, query-part: portable-2}
@@ -2120,109 +2596,8 @@ jobs:
         with:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/actql-client-packages
-      - name: Test packed Local runtime assets
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        run: node scripts/test-packed-local-node-assets.mjs
-      - name: Test packed Sheets
-        id: packed-sheets
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        run: node scripts/test-packed-sheets.mjs
-      - name: Retain packed Sheets child failure diagnostics
-        if: matrix.group == 'connectors' && always() && steps.packed-sheets.outputs.evidence-directory != ''
-        uses: ./.github/actions/upload-packed-query-evidence
-        with:
-          directory: ${{ steps.packed-sheets.outputs.evidence-directory }}
-          name: packed-sheets-${{ github.sha }}
-      - name: Test packed HubSpot record approval and original Saved
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        env:
-          ACTQL_TEST_PRESERVE_SCRATCH: '1'
-        run: node scripts/test-packed-hubspot-source.mjs --ci --approval
-      - name: Test packed kintone record approval and original Saved
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        env:
-          ACTQL_TEST_PRESERVE_SCRATCH: '1'
-        run: node scripts/test-packed-hubspot-source.mjs --ci --kintone-approval
-      - name: Test packed kintone conditional DELETE and original Saved
-        id: packed-kintone-delete
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        env:
-          ACTQL_TEST_PRESERVE_SCRATCH: '1'
-          ACTQL_RECORD_APPROVAL_HTTP_CASE: ${{ github.workspace }}/scripts/fixtures/kintone-approval/delete.case.json
-          ACTQL_RECORD_APPROVAL_RESULT_NAMES: '["main","deleted"]'
-        run: node scripts/test-packed-hubspot-source.mjs --ci --kintone-approval
-      - name: Test packed kintone keyed UPSERT present target and original Saved
-        id: packed-kintone-upsert-present
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        env:
-          ACTQL_TEST_PRESERVE_SCRATCH: '1'
-          ACTQL_RECORD_APPROVAL_HTTP_CASE: ${{ github.workspace }}/scripts/fixtures/kintone-approval/upsert-present.case.json
-          ACTQL_RECORD_APPROVAL_RESULT_NAMES: '["main","upserts"]'
-        run: node scripts/test-packed-hubspot-source.mjs --ci --kintone-approval
-      - name: Test packed kintone keyed UPSERT absent target and original Saved
-        id: packed-kintone-upsert-absent
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        env:
-          ACTQL_TEST_PRESERVE_SCRATCH: '1'
-          ACTQL_RECORD_APPROVAL_HTTP_CASE: ${{ github.workspace }}/scripts/fixtures/kintone-approval/upsert-absent.case.json
-          ACTQL_RECORD_APPROVAL_RESULT_NAMES: '["main","upserts"]'
-        run: node scripts/test-packed-hubspot-source.mjs --ci --kintone-approval
-      - name: Test packed Salesforce mock approval and original Saved
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        env:
-          ACTQL_TEST_PRESERVE_SCRATCH: '1'
-        run: node scripts/test-packed-hubspot-source.mjs --ci --mock-salesforce-approval
-      - name: Test packed HubSpot mock approval and original Saved
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        env:
-          ACTQL_TEST_PRESERVE_SCRATCH: '1'
-        run: node scripts/test-packed-hubspot-source.mjs --ci --mock-hubspot-approval
-      - name: Test packed HubSpot Whole-input mock approval and original Saved
-        id: packed-hubspot-whole
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        env:
-          ACTQL_TEST_PRESERVE_SCRATCH: '1'
-        run: node scripts/test-packed-hubspot-source.mjs --ci --mock-hubspot-whole-approval
-      - name: Retain packed HubSpot Whole-input qualification and failure evidence
-        if: matrix.group == 'connectors' && always() && steps.packed-hubspot-whole.outputs.evidence-directory != ''
-        uses: ./.github/actions/upload-packed-query-evidence
-        with:
-          directory: ${{ steps.packed-hubspot-whole.outputs.evidence-directory }}
-          name: packed-hubspot-whole-${{ github.sha }}
-      - name: Test packed three-Source HubSpot mock approval and original Saved
-        id: packed-hubspot-three-source
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        env:
-          ACTQL_TEST_PRESERVE_SCRATCH: '1'
-        run: node scripts/test-packed-hubspot-source.mjs --ci --mock-hubspot-three-source-approval
-      - name: Retain packed three-Source HubSpot qualification and failure evidence
-        if: matrix.group == 'connectors' && always() && steps.packed-hubspot-three-source.outputs.evidence-directory != ''
-        uses: ./.github/actions/upload-packed-query-evidence
-        with:
-          directory: ${{ steps.packed-hubspot-three-source.outputs.evidence-directory }}
-          name: packed-hubspot-three-source-${{ github.sha }}
-      - name: Test packed binary Whole JOIN HubSpot mock approval and original Saved
-        id: packed-hubspot-binary-source
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        env:
-          ACTQL_TEST_PRESERVE_SCRATCH: '1'
-        run: node scripts/test-packed-hubspot-source.mjs --ci --mock-hubspot-binary-source-approval
-      - name: Retain packed binary Whole JOIN HubSpot qualification and failure evidence
-        if: matrix.group == 'connectors' && always() && steps.packed-hubspot-binary-source.outputs.evidence-directory != ''
-        uses: ./.github/actions/upload-packed-query-evidence
-        with:
-          directory: ${{ steps.packed-hubspot-binary-source.outputs.evidence-directory }}
-          name: packed-hubspot-binary-source-${{ github.sha }}
-      - name: Test packed kintone mock approval and original Saved
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        env:
-          ACTQL_TEST_PRESERVE_SCRATCH: '1'
-        run: node scripts/test-packed-hubspot-source.mjs --ci --mock-kintone-approval
-      - name: Test packed Embedded Local preparation refusal
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        run: npm run check:packed-embedded-checkpoint
       - name: Stage the Native adopter for packed Model and Quickstart tests
-        if: ${{ (matrix.group == 'infer' || startsWith(matrix.query-part, 'portable-')) && !cancelled() && steps.client-inputs.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
         uses: ./.github/actions/stage-linux-local-runtime
         with:
           artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
@@ -2298,18 +2673,6 @@ jobs:
         with:
           directory: ${{ steps.packed-query.outputs.evidence-directory }}
           name: packed-public-${{ matrix.group }}-${{ github.sha }}
-      - name: Test committed Result descriptions through packed Local and HTTP
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        # The description path reads retained metadata, including empty Results.
-        # It must be exercised from installed packages on both transports.
-        run: node scripts/test-packed-result-description.mjs
-        id: packed-result-description
-      - name: Retain packed Result description evidence
-        if: matrix.group == 'connectors' && always() && steps.packed-result-description.outputs.evidence-directory != ''
-        uses: ./.github/actions/upload-packed-query-evidence
-        with:
-          directory: ${{ steps.packed-result-description.outputs.evidence-directory }}
-          name: packed-result-description-${{ github.sha }}
   client-packed-query-native:
     name: client-packed (query-native)
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' && needs.native-cli-installed.result == 'success' }}
@@ -2452,8 +2815,8 @@ jobs:
   client:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe &&
       (needs.select-targets.outputs.profile == 'full' ||
-       !(needs.client-packages.result == 'skipped' && needs.client-supported-versions.result == 'skipped' && needs.client-distribution.result == 'skipped' && needs.client-distribution-callers.result == 'skipped' && needs.client-distribution-packed.result == 'skipped' && needs.native-cli-installed.result == 'skipped' && needs.client-packed.result == 'skipped' && needs.client-packed-query-native.result == 'skipped' && needs.client-packed-composition.result == 'skipped' && needs.client-salesforce.result == 'skipped' && needs.client-model-packed.result == 'skipped' && needs.phase2-source-run.result == 'skipped')) }}
-    needs: [select-targets, client-packages, client-supported-versions, client-distribution, client-distribution-callers, client-distribution-packed, native-cli-installed, client-packed, client-packed-query-native, client-packed-composition, client-salesforce, client-model-packed, phase2-source-run]
+       !(needs.client-packages.result == 'skipped' && needs.client-supported-versions.result == 'skipped' && needs.client-supported-sdk-versions.result == 'skipped' && needs.client-distribution.result == 'skipped' && needs.client-distribution-native.result == 'skipped' && needs.client-distribution-callers.result == 'skipped' && needs.client-distribution-packed.result == 'skipped' && needs.native-cli-installed.result == 'skipped' && needs.client-packed.result == 'skipped' && needs.client-packed-connectors.result == 'skipped' && needs.client-packed-query-native.result == 'skipped' && needs.client-packed-composition.result == 'skipped' && needs.client-salesforce.result == 'skipped' && needs.client-model-packed.result == 'skipped' && needs.phase2-source-run.result == 'skipped')) }}
+    needs: [select-targets, client-packages, client-supported-versions, client-supported-sdk-versions, client-distribution, client-distribution-native, client-distribution-callers, client-distribution-packed, native-cli-installed, client-packed, client-packed-connectors, client-packed-query-native, client-packed-composition, client-salesforce, client-model-packed, phase2-source-run]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -2465,7 +2828,7 @@ jobs:
           node -e '
             const results = JSON.parse(process.env.RESULTS);
             let failed = false;
-            const jobs = ["client-packages", "client-supported-versions", "client-distribution", "client-distribution-callers", "client-distribution-packed", "native-cli-installed", "client-packed", "client-packed-query-native", "client-packed-composition", "client-salesforce", "client-model-packed"];
+            const jobs = ["client-packages", "client-supported-versions", "client-supported-sdk-versions", "client-distribution", "client-distribution-native", "client-distribution-callers", "client-distribution-packed", "native-cli-installed", "client-packed", "client-packed-connectors", "client-packed-query-native", "client-packed-composition", "client-salesforce", "client-model-packed"];
             if (process.env.SOURCE_REQUIRED === "true") jobs.push("phase2-source-run");
             for (const job of jobs) {
               const result = results[job]?.result;
@@ -2478,7 +2841,7 @@ jobs:
   # Ordinary install acceptance is separate from transport mocks and source
   # unit tests. It consumes the same run's prepack-enabled Client tarballs.
   native-cli-installed:
-    needs: [select-targets, client-packages]
+    needs: [select-targets, client-packages, native-cli-linux-local]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
     outputs:
       artifact-id: ${{ steps.native_evidence.outputs.artifact-id }}
@@ -2503,7 +2866,18 @@ jobs:
         with:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/actql-client-packages
+      - name: Stage the Native adopter for the installed HTTPS Host fixture
+        uses: ./.github/actions/stage-linux-local-runtime
+        with:
+          artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          artifact-run-id: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
+          artifact-run-attempt: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
+          artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
+          manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
+          test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
       - name: Build normal CLI packages and exercise fresh installed consumers
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/ci-native-cli-installed.mjs "${{ runner.temp }}/native-cli-installed"
       - name: Retain exact CLI artifact and installed acceptance receipts
         id: native_evidence
@@ -3144,7 +3518,7 @@ jobs:
     # protection. Never publish Draft-only evidence under that name.
     name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true && 'draft-preparation' || 'check' }}
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux }}
-    needs: [select-targets, preflight, lint, core, host, client, native-cli-installed, native-cli-linux-local, native-cli-linux-local-installed, native-cli-linux-local-mock, native, spec, proof-checks, pipeline-differential, native-macos, python-wheels, python-native-linux,
+    needs: [select-targets, preflight, lint, core, host, host-connectors, client, native-cli-installed, native-cli-linux-local, native-cli-linux-local-installed, native-cli-linux-local-mock, native, spec, proof-checks, pipeline-differential, native-macos, python-wheels, python-native-linux,
       native-separated-network, workers, connector-addition, duckdb-node, focused-tests, main-performance, health-quick, client-readme-packed, client-direct-model]
     runs-on: ubuntu-24.04
     timeout-minutes: 8

@@ -217,21 +217,23 @@ export function packedNpmCache(root: string) {
     : resolve(shared);
 }
 
+export function packClientTarball(repository: string, destination: string, name: string) {
+  const result = spawnSync('npm', normalNpmPackJsonArgs(['pack', '--pack-destination',
+    resolve(destination), '--json']), {cwd: join(repository, 'packages', name),
+    encoding: 'utf8', timeout: 600_000,
+    env: {...process.env, npm_config_cache: packedNpmCache(destination)}});
+  if (result.error || result.status !== 0) {
+    throw new Error(`npm pack ${name} failed:\n${result.stdout}\n${result.stderr}`,
+      {cause: result.error});
+  }
+}
+
 // Pack `names` from `repository` into `destination` and record the manifest.
 // `pack(name)` must write that package's tarball into `destination`. The
 // manifest is written only when the build inputs are unchanged from the
 // revision before the first pack and after the last.
 export async function packClientPackages({repository, destination,
-  names = CLIENT_PACKAGES, pack = name => {
-    const result = spawnSync('npm', normalNpmPackJsonArgs(['pack', '--pack-destination',
-      resolve(destination), '--json']), {cwd: join(repository, 'packages', name),
-      encoding: 'utf8', timeout: 600_000,
-      env: {...process.env, npm_config_cache: packedNpmCache(destination)}});
-    if (result.error || result.status !== 0) {
-      throw new Error(`npm pack ${name} failed:\n${result.stdout}\n${result.stderr}`,
-        {cause: result.error});
-    }
-  }}: {repository: string; destination: string; names?: readonly string[]; pack?: PackOperation}) {
+  names = CLIENT_PACKAGES, pack = name => packClientTarball(repository, destination, name)}: {repository: string; destination: string; names?: readonly string[]; pack?: PackOperation}) {
   const state = checkoutState(repository);
   if (!state.clean) throw new Error('Build inputs differ from HEAD');
   await mkdir(destination, {recursive: true});
