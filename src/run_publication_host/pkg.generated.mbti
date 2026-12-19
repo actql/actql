@@ -10633,6 +10633,7 @@ pub fn PublicationOutputExport::cancel(Self) -> Unit
 pub fn PublicationOutputExport::captured_effect_metadata_geometry(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, (String, Array[String], String, String, String), Int32, Int32, Int32) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], PublicationOutputExportIssue]
 pub fn PublicationOutputExport::captured_effect_metadata_retained_bytes(Self, Int32, Int32) -> Int64?
 pub fn PublicationOutputExport::captured_managed_metadata_geometry(Self, @physical_strategy_host.CapturedDAG, @run_publication.PublicationContract, @run_publication.PublicationContract, (String, Array[String], String, String, String), Int32, Int32, Int32) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], PublicationOutputExportIssue]
+pub fn PublicationOutputExport::captured_source_identity(Self, @execution_query.CapturedInputSource) -> Result[@execution_query.CapturedSourceRelationIdentity, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::codec_contract_cid(Self) -> Result[String, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::content_bytes(Self) -> Result[Int32, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::content_cid(Self) -> Result[String, PublicationOutputExportIssue]

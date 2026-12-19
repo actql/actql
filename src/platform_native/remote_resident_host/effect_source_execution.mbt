@@ -275,45 +275,35 @@ pub fn execute_resident_effect_source_attempt(
           return Err(reject("effect-source-context"))
         }
         let completed = current_time()
-        let limits = execution.limits.output.output_export
-        guard @query.identify_captured_source_relation(
-            captured,
-            limits.max_rows,
-            limits.values,
-            limits.payload_wire,
-            limits.logical_wire,
-            limits.schema,
-            limits.max_batch_bytes,
-          )
-          is Ok(identity) &&
-          @host.issue_captured_source_input_logical(
-            @strategy.captured_dag_graph(source.run),
-            captured,
-            identity,
-            original.requirement,
-          )
-          is Ok(logical) &&
-          @duckdb_host.issue_native_host_source_evidence(
-            original.capture,
-            context,
-            identity,
-            logical,
-            @remote.dispatch_request_journal_key(request)[0],
-            @planning.query_source_evidence_fact_values(facts)[3],
-            completed,
-          )
-          is Ok(evidence) else {
-          return Err(reject("effect-source-observation"))
-        }
         @output.prepare_native_remote_standard_acquired_task_owner(
           source.run,
           0,
           captured,
           () => source.close(),
-          source_observation=Some(dispatch => {
+          source_observation=Some((dispatch, output) => {
+            guard output.captured_source_identity(captured) is Ok(identity) &&
+              @host.issue_captured_source_input_logical(
+                @strategy.captured_dag_graph(source.run),
+                captured,
+                identity,
+                original.requirement,
+              )
+              is Ok(logical) &&
+              @duckdb_host.issue_native_host_source_evidence(
+                original.capture,
+                context,
+                identity,
+                logical,
+                @remote.dispatch_request_journal_key(request)[0],
+                @planning.query_source_evidence_fact_values(facts)[3],
+                completed,
+              )
+              is Ok(evidence) else {
+              return Err("effect-source-observation")
+            }
             @remote.prepare_remote_source_observation(
               dispatch, 0, evidence, logical, started, completed,
-            )
+            ).map_err(_ => "source-observation-rejected")
           }),
           output_storage=Some(() => {
             @retained_file.begin_native_retained_task_file(

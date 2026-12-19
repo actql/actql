@@ -50,10 +50,10 @@ struct NativeRemoteStandardRunOwner {
   retire_run_after_file_handoff : Bool
   retired_input_cleanup : (() -> Bool)?
   confirm_output : (() -> Bool)?
-  source_observation : ((@remote.DispatchRequest) -> Result[
-    @remote.RemoteSourceObservation,
-    @remote.DispatchIssue,
-  ])?
+  source_observation : ((
+    @remote.DispatchRequest,
+    @publication_host.PublicationOutputExport,
+  ) -> Result[@remote.RemoteSourceObservation, String])?
 }
 
 ///|
@@ -221,10 +221,10 @@ pub fn prepare_native_remote_standard_acquired_run_owner(
   result : Int32,
   finish_input_owner : () -> Bool,
   output_storage~ : (() -> Result[@retained_file.NativeRetainedTaskFile, String])? = None,
-  source_observation~ : ((@remote.DispatchRequest) -> Result[
-    @remote.RemoteSourceObservation,
-    @remote.DispatchIssue,
-  ])? = None,
+  source_observation~ : ((
+    @remote.DispatchRequest,
+    @publication_host.PublicationOutputExport,
+  ) -> Result[@remote.RemoteSourceObservation, String])? = None,
 ) -> Result[NativeRemoteStandardRunOwner, NativeRemoteStandardHostIssue] {
   let graph = @strategy.captured_dag_graph(run)
   guard @strategy.graph_result_task(graph, result) is Some(task) &&
@@ -256,10 +256,10 @@ pub fn prepare_native_remote_standard_acquired_task_owner(
   source : @query.CapturedInputSource,
   finish_input_owner : () -> Bool,
   output_storage~ : (() -> Result[@retained_file.NativeRetainedTaskFile, String])? = None,
-  source_observation~ : ((@remote.DispatchRequest) -> Result[
-    @remote.RemoteSourceObservation,
-    @remote.DispatchIssue,
-  ])? = None,
+  source_observation~ : ((
+    @remote.DispatchRequest,
+    @publication_host.PublicationOutputExport,
+  ) -> Result[@remote.RemoteSourceObservation, String])? = None,
 ) -> Result[NativeRemoteStandardRunOwner, NativeRemoteStandardHostIssue] {
   if !@strategy.captured_task_source_matches(run, task, source) {
     return Err(InvalidConfiguration)
@@ -867,17 +867,6 @@ fn execute_native_remote_standard_task(
       }
     }
   }
-  let observation = match bound.owner.source_observation {
-    None => None
-    Some(issue) =>
-      match issue(request) {
-        Ok(value) => Some(value)
-        Err(_) => {
-          output_export.cancel()
-          return remote_standard_failure(bound, "source-observation-rejected")
-        }
-      }
-  }
   let retained_file = match bound.owner.output_storage {
     None => None
     Some(open) =>
@@ -889,7 +878,7 @@ fn execute_native_remote_standard_task(
         }
       }
   }
-  let physical = prepare_native_remote_standard_output_from_export(
+  prepare_native_remote_standard_output_from_export(
     request,
     expected_task,
     output_export,
@@ -900,14 +889,8 @@ fn execute_native_remote_standard_task(
     retire_run_after_file_handoff=bound.owner.retire_run_after_file_handoff,
     retired_input_cleanup=bound.owner.retired_input_cleanup,
     confirm_output=bound.owner.confirm_output,
+    source_observation=bound.owner.source_observation,
   )
-  match observation {
-    Some(value) =>
-      @runtime.attach_native_remote_source_observation(
-        physical, request, expected_task, value,
-      )
-    None => physical
-  }
 }
 
 ///|
@@ -929,6 +912,10 @@ pub fn prepare_native_remote_standard_output_from_export(
   retire_run_after_file_handoff~ : Bool = false,
   retired_input_cleanup~ : (() -> Bool)? = None,
   confirm_output~ : (() -> Bool)? = None,
+  source_observation~ : ((
+    @remote.DispatchRequest,
+    @publication_host.PublicationOutputExport,
+  ) -> Result[@remote.RemoteSourceObservation, String])? = None,
 ) -> @runtime.NativeRemotePhysicalExecution {
   // The same cleanup callback is retained on every failure, including append
   // and seal failures. Run cleanup cannot hide unconfirmed physical custody.
@@ -1012,6 +999,17 @@ pub fn prepare_native_remote_standard_output_from_export(
     chunk.push(byte)
   }
   record_chunk(chunk, chunk_rows)
+  let observation = match source_observation {
+    None => None
+    Some(issue) =>
+      match issue(request, output_export) {
+        Ok(value) => Some(value)
+        Err(code) => {
+          output_export.cancel()
+          return remote_standard_release_failure(release_run, code)
+        }
+      }
+  }
   let content_cid = match output_export.content_cid() {
     Ok(value) => value
     Err(_) => {
@@ -1215,7 +1213,14 @@ pub fn prepare_native_remote_standard_output_from_export(
         None
       },
     ) {
-    Ok(value) => value
+    Ok(value) =>
+      match observation {
+        Some(original) =>
+          @runtime.attach_native_remote_source_observation(
+            value, request, expected_task, original,
+          )
+        None => value
+      }
     Err(_) =>
       if owner.release() {
         @runtime.prepare_native_remote_failure(
