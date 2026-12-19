@@ -39,6 +39,7 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
     quantum: number, limit: number): Reply<void>;
   clientPrepareConfiguredHttpsRequestBody(body: unknown, wire: string): Reply<void>;
   clientCloseConfiguredHttpsRequestBody(body: unknown): Reply<void>;
+  clientAcceptsInstalledConfiguredHttpsPeer(original: unknown, mode: string, principal: string): boolean;
   clientInstalledConfiguredHttpsConnect(original: unknown, principal: string, account: CurrentAccount,
     workspace: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsCheck(original: unknown, principal: string, account: CurrentAccount,
@@ -97,7 +98,7 @@ const configuredRequestBody = Symbol('configuredRequestBody');
 type Request = Readonly<{principalId: string; connection: unknown; signal?: AbortSignal; preparedProgram?: unknown;
   [configuredRequestBody]?: unknown}>;
 type HttpObservation = Pick<HttpInputs, 'observe' | 'captureResultObservation'>;
-type Ingress = Pick<HttpInputs, 'authenticate' | 'authorizeConnection' | 'workspaceForPrincipal' |
+type Ingress = Pick<HttpInputs, 'authenticate' | 'workspaceForPrincipal' |
   'maxRequestBytes' | 'loopbackHttp'> & HttpObservation;
 
 const uncancelledRequest = new AbortController().signal;
@@ -219,6 +220,8 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         observedAccount(principalId), request, site?.request(signal)), 'ClientHostFailure'));
     }, {unavailable: () => JSON.parse(reply(abi.clientInstalledCheckUnavailable(original), 'ClientHostFailure'))});
     const handler = createClientHttpHandler({...ingress,
+      authorizeConnection: ({principalId, connection}) =>
+        abi.clientAcceptsInstalledConfiguredHttpsPeer(original, connection.mode, principalId),
       prepareRequest: configuredRequestPreparation(abi, original),
       negotiate({principalId, connection}) {
         return JSON.parse(reply(abi.clientInstalledConfiguredHttpsConnect(original, principalId,

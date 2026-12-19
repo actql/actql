@@ -49,6 +49,8 @@ import {
 }
 
 // Values
+pub fn client_accepts_installed_configured_https_peer(InstalledLocalRuntime, String, String) -> Bool
+
 pub fn client_acquire_installed_local_sdk(InstalledLocalRuntime, Bool) -> Result[InstalledLocalSdkLease, InstalledLocalRuntimeIssue]
 
 pub fn client_admit_installed_local_options(InstalledLocalOptions) -> Result[InstalledLocalOptionsSelection, (String, String)]

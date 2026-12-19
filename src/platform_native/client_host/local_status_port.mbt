@@ -502,6 +502,30 @@ fn NativeLocalJournalCapture::select_configured_https_subject_in_original_read(
   guard self.read_operation.may_reuse() && self.opening is JournalAcquired(host) else {
     return Err(RunReadUnavailable)
   }
+  guard host.configured_https_subject(authenticated_principal) is Some(subject) else {
+    return Err(RunReadDenied)
+  }
+  Ok((host, subject))
+}
+
+///|
+/// Only matches the mounted transport subject. Each operation still evaluates
+/// its own permission in the original Read.
+pub fn NativeLocalJournalCapture::accepts_configured_https_peer(
+  self : Self,
+  mode : String,
+  principal : String,
+) -> Bool {
+  mode == "remote" &&
+  self.opening is JournalAcquired(host) &&
+  host.configured_https_subject(principal) is Some(_)
+}
+
+///|
+fn NativeLocalHostConnection::configured_https_subject(
+  host : Self,
+  authenticated_principal : String,
+) -> (String, String, String)? {
   let selected = match host.configured_https_policy {
     Some(policy) => {
       let (principal, connection, _) = @host.client_local_node_values_installed_control(
@@ -520,11 +544,11 @@ fn NativeLocalJournalCapture::select_configured_https_subject_in_original_read(
         opening.configured_https_operator
       })
   }
-  guard selected is Some((principal, _, _) as subject) &&
-    authenticated_principal == principal else {
-    return Err(RunReadDenied)
+  match selected {
+    Some((principal, _, _) as subject) if authenticated_principal == principal =>
+      Some(subject)
+    _ => None
   }
-  Ok((host, subject))
 }
 
 ///|

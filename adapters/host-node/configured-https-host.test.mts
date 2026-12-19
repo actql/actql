@@ -18,6 +18,7 @@ test('configured HTTPS drains the request and awaits one close before retrying t
   let confirm = false;
   const abi = {
     clientOpenInstalledConfiguredHttps: () => ({$tag: 1, _0: original}),
+    clientAcceptsInstalledConfiguredHttpsPeer() {assert.fail('failed authentication cannot reach authorization');},
     clientInstalledConfiguredHttpsScope: () => ({$tag: 1, _0: 'configured-test-scope'}),
     clientInitializeInstalledSiteMaterial: async () => ({$tag: 1, _0: false}),
     async clientCloseInstalledLocalRuntime(owner: unknown) {
@@ -37,7 +38,6 @@ test('configured HTTPS drains the request and awaits one close before retrying t
         await authFinished.promise;
         return undefined;
       },
-      authorizeConnection() {assert.fail('failed authentication cannot reach authorization');},
     },
     currentAccount() {assert.fail('failed authentication cannot observe an Account');},
     realization: 'configured-source',

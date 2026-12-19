@@ -51,6 +51,9 @@ test "configured HTTPS records a named write only in its authorized original Rea
     opening.close(sdk_adoption?=retained.val).unwrap()
     resources.close().unwrap()
   }
+  assert_true(journal.accepts_configured_https_peer("remote", principal))
+  assert_false(journal.accepts_configured_https_peer("remote", "other"))
+  assert_false(journal.accepts_configured_https_peer("local", principal))
   let intent = @host.prepare_client_submitted_intent(
     "{\"kind\":\"program\",\"input\":" +
     preparation_values_document() +

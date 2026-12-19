@@ -67,7 +67,6 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
       openConfiguredHttpsJournal:io.openNodeConfiguredHttpsJournal,
       adopted:{principal,connection,account}},
     ingress:{authenticate, loopbackHttp, maxRequestBytes,
-      authorizeConnection: input => input.principalId === principal && input.connection.mode === 'remote',
       workspaceForPrincipal: () => workspaceId},
     currentAccount, realization, observeAuthorization: authorization.observe,
     sitePorts:{runtimeUrl, ...(resolveSourceSecret === undefined ? {} : {resolveSecret:resolveSourceSecret})},

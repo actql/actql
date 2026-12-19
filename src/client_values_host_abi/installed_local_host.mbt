@@ -691,6 +691,18 @@ pub fn client_installed_local_connect(
 }
 
 ///|
+#export_name("clientAcceptsInstalledConfiguredHttpsPeer")
+pub fn client_accepts_installed_configured_https_peer(
+  original : InstalledLocalRuntime,
+  mode : String,
+  principal : String,
+) -> Bool {
+  original.configured_https_scope is Some(_) &&
+  original.journal is Some(journal) &&
+  journal.accepts_configured_https_peer(mode, principal)
+}
+
+///|
 #export_name("clientInstalledConfiguredHttpsConnect")
 pub fn client_installed_configured_https_connect(
   original : InstalledLocalRuntime,
