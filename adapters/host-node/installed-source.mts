@@ -50,9 +50,9 @@ import {createInstalledSourcePublicationRequests} from './installed-source-publi
 import {createInstalledSourceInventoryLoader} from './installed-source-inventory.mjs';
 
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
-import {assertInstalledConnectorTable, bindInstalledAcquisitionSelector, installedConnectorForTable,
-  installedSourceEffectAcquisition, installedSourceForRegistration, loadInstalledConnectorModule, providerBundleUrl, selectInstalledAcquisition,
-  verifyInstalledConnectorRegistration} from './installed-connectors.mjs';
+import {assertInstalledConnectorTable, installedBuiltinConnectorForProfile,
+  installedConnectorForRegistration, installedConnectorForTable, installedSourceEffectAcquisition,
+  loadInstalledConnectorModule, providerBundleUrl, verifyInstalledConnectorRegistration} from './installed-connectors.mjs';
 
 import type {ConfigurationReader} from './source-alias-construction.mjs';
 import type {InventoryMember, LoadOptions} from './installed-source-inventory.mjs';
@@ -81,7 +81,6 @@ type PublicationFacts = Readonly<{path: string; revision: string; aliases: Query
 type PublishOptions = Pick<LoadOptions, 'root' | 'principalId' | 'runtimeUrl' | 'resolveSecret' | 'connectorTable'> &
   Readonly<{moon: unknown; signal?: AbortSignal}>;
 type SourceCheck = Readonly<{connectorId?: unknown}>;
-const builtinAcquisition = bindInstalledAcquisitionSelector(installedConnectors);
 
 // Original adapters whose metadata generation was stable through installation.
 // This is process-local custody, not a second catalog or a durable certificate.
@@ -102,7 +101,7 @@ export function installedSourcePublicationFacts(source: unknown) {
 // an unknown version is refused before any installation I/O.
 function selectInstallationEntry(profile: unknown, connectorTable: unknown, moon: unknown) {
   return connectorTable === undefined
-    ? selectInstalledAcquisition(builtinAcquisition, profile, moon)
+    ? installedBuiltinConnectorForProfile(installedConnectors, 'source', profile, moon)
     : installedConnectorForTable(connectorTable, 'source', profile);
 }
 
@@ -314,7 +313,7 @@ async function loadInstalledSourceMember(selection: string | AdoptedSourceSelect
   const {profile, providerProfile, queryAliases, construction} = profileOriginal;
   const entry = typeof selection === 'string'
     ? await selectInstallationEntry(profile, connectorTable, moon)
-    : installedSourceForRegistration(installedConnectors, selection.registration);
+    : installedConnectorForRegistration(installedConnectors, 'source', selection.registration);
   const module = await loadInstalledConnectorModule(entry);
   const checked = (construction === undefined ? module.check(providerProfile, moon)
     : construction.construct(() => module.check(providerProfile, moon))) as SourceCheck;

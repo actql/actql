@@ -26,7 +26,6 @@
 // Site hooks (`installed-effect.mjs`).
 import {basename} from 'node:path';
 import {types} from 'node:util';
-import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import type {InstalledConnectorEntry as DeclaredEntry, InstalledConnectorTable} from '../../packages/local-node/index.d.ts';
 import {validInstalledEffectIdentityProfile, validInstalledResponseHeaders,
   validInstalledSourceEffectCapture}
@@ -230,11 +229,33 @@ export function installedConnectorFor(table: ConnectorTable, profile: unknown,
   return entry;
 }
 
-// The common Host already selected this registration from the adopted profile.
-export function installedSourceForRegistration(entries: readonly DeclaredEntry[], registration: string) {
+function invalidInstalledProfile(role: 'source' | 'effect') {
+  return role === 'source' ? 'InvalidInstalledSourceProfile' : 'InvalidInstalledEffectProfile';
+}
+
+// Borrow the physical loader for a registration already selected by the Host.
+export function installedConnectorForRegistration(
+  entries: readonly DeclaredEntry[], role: 'source' | 'effect', registration: string,
+) {
   const entry = entries.find(entry => entry.registration === registration);
-  if (entry?.source === undefined) fail('InvalidInstalledSourceProfile');
+  if (entry?.[role] === undefined) fail(invalidInstalledProfile(role));
   return entry;
+}
+
+// Standalone publication and the old Embedded Local reader still take a
+// profile document. Resolve its version with the same registered Host data.
+export async function installedBuiltinConnectorForProfile(
+  entries: readonly DeclaredEntry[], role: 'source' | 'effect', profile: unknown, runtime: unknown,
+) {
+  const version = (profile as {version?: unknown} | null | undefined)?.version;
+  if (typeof version !== 'string') fail(invalidInstalledProfile(role));
+  const moon: unknown = runtime === undefined
+    ? await import(new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+      import.meta.url).href) : runtime;
+  const select = moon !== null && typeof moon === 'object' && !types.isProxy(moon)
+    ? Object.getOwnPropertyDescriptor(moon, 'clientProgramInstalledConnectorRegistration')?.value : undefined;
+  if (typeof select !== 'function') fail(invalidInstalledProfile(role));
+  return installedConnectorForRegistration(entries, role, select(version, role === 'effect'));
 }
 
 // The connector's compiled provider bundle, next to the standard runtime.
@@ -242,65 +263,6 @@ export function providerBundleUrl(entry: Pick<DeclaredEntry, 'providerBundle'>, 
   if (entry.providerBundle === undefined) return undefined;
   return new URL(`../../_build/js/release/build/${entry.providerBundle}/` +
     `${basename(entry.providerBundle)}.js`, base);
-}
-
-// The standard Host maps the lazy loader references onto its registry once
-// per linked runtime. Versions select a role there; loader references are
-// borrowed only after the selected registration is recovered.
-export function bindInstalledAcquisitionSelector(entries: readonly DeclaredEntry[]) {
-  return bindInstalledProfileSelector(entries, 'source', 'InvalidInstalledSourceProfile',
-    'clientProgramInstallAcquisitionProfiles', 'clientProgramSelectAcquisitionProfile');
-}
-
-export function bindInstalledEffectSelector(entries: readonly DeclaredEntry[]) {
-  return bindInstalledProfileSelector(entries, 'effect', 'InvalidInstalledEffectProfile',
-    'clientProgramInstallEffectProfiles', 'clientProgramSelectEffectProfile');
-}
-
-type InstallProfiles = 'clientProgramInstallAcquisitionProfiles' | 'clientProgramInstallEffectProfiles';
-type SelectProfile = 'clientProgramSelectAcquisitionProfile' | 'clientProgramSelectEffectProfile';
-function bindInstalledProfileSelector(entries: readonly DeclaredEntry[], role: 'source' | 'effect',
-  invalid: string, install: InstallProfiles, select: SelectProfile) {
-  const originals = Object.freeze(entries.map(checkEntry).filter(entry => entry[role] !== undefined));
-  const names = Object.freeze(originals.map(entry => entry.name));
-  const versions = Object.freeze(originals.map(entry => entry[role]!.profileVersion));
-  const states = new WeakMap<object, unknown>();
-  type Runtime = Readonly<Record<InstallProfiles, (names: readonly string[], versions: readonly string[]) => unknown> &
-    Record<SelectProfile, (registry: unknown, version: string) => number>>;
-  return async (profile: unknown, runtime: unknown) => {
-    const version = (profile as {version?: unknown} | null | undefined)?.version;
-    if (typeof version !== 'string') fail(invalid);
-    // Inspect own runtime exports before selecting a registry for either role.
-    const hasRegistry = runtime !== null && typeof runtime === 'object' && !types.isProxy(runtime) &&
-      typeof Object.getOwnPropertyDescriptor(runtime, install)?.value === 'function' &&
-      typeof Object.getOwnPropertyDescriptor(runtime, select)?.value === 'function';
-    if (runtime !== undefined && !hasRegistry) fail(invalid);
-    const moon = hasRegistry ? runtime as Runtime :
-      await import(new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
-        import.meta.url).href) as Runtime;
-    if (!states.has(moon)) {
-      const admitted = moon[install](names, versions);
-      if (runtimeIsError(admitted)) fail(runtimeField(admitted, 0) as string);
-      states.set(moon, runtimeField(admitted, 0));
-    }
-    const selected = originals[moon[select](states.get(moon), version)];
-    if (selected?.[role] === undefined) fail(invalid);
-    return selected;
-  };
-}
-
-// Keep the selected entry's original table visible to the distribution
-// interface inventory at the call site.
-export function selectInstalledAcquisition(
-  select: ReturnType<typeof bindInstalledAcquisitionSelector>, profile: unknown, runtime: unknown,
-) {
-  return select(profile, runtime);
-}
-
-export function selectInstalledEffect(
-  select: ReturnType<typeof bindInstalledEffectSelector>, profile: unknown, runtime: unknown,
-) {
-  return select(profile, runtime);
 }
 
 // Load the selected connector's source installation module and check that

@@ -3,6 +3,7 @@ import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {mock} from 'node:test';
+import {createInstalledConnectorTable} from '../../adapters/host-node/installed-connectors.mjs';
 
 type Scenario = {mode: 'adapter' | 'github' | 'multi-source'; kind: 'source' | 'effect';
   defect: 'registration' | 'revision' | 'environmentWire' | 'prepareCaptured' | 'prepareRecovered'; failClose?: boolean};
@@ -111,8 +112,7 @@ function installConnector(load: (profile: {index: number}) => Promise<ReturnType
   let effectSelections = 0;
   const installation = {check: (profile: unknown) => profile,
     identityParts: (profile: unknown) => [profile], load};
-  mock.module(new URL('../../adapters/connectors-builtin/installations.generated.mjs',
-    import.meta.url).href, {namedExports: {installedConnectors: [{
+  const connectorTable = createInstalledConnectorTable([{
     name: registration, registration, revision,
     source: {profileVersion: sourceVersion, load: async () => {
       sourceSelections++; return installation;
@@ -120,19 +120,9 @@ function installConnector(load: (profile: {index: number}) => Promise<ReturnType
     effect: {profileVersion: effectVersion, load: async () => {
       effectSelections++; return installation;
     }},
-  }]}});
-  return {sourceSelections: () => sourceSelections,
+  }]);
+  return {connectorTable, sourceSelections: () => sourceSelections,
     effectSelections: () => effectSelections};
-}
-
-async function installationSelectors() {
-  const runtime: Record<string, unknown> = await import(new URL(
-    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
-    import.meta.url).href);
-  const {clientProgramInstallAcquisitionProfiles, clientProgramSelectAcquisitionProfile,
-    clientProgramInstallEffectProfiles, clientProgramSelectEffectProfile} = runtime;
-  return {clientProgramInstallAcquisitionProfiles, clientProgramSelectAcquisitionProfile,
-    clientProgramInstallEffectProfiles, clientProgramSelectEffectProfile};
 }
 
 async function adapterFailure() {
@@ -151,7 +141,7 @@ async function adapterFailure() {
   const selections = installConnector(async () => { loads++; return installed; });
   const path = await writeJson('profile.json', {version: scenario.kind === 'source'
     ? sourceVersion : effectVersion});
-  const options = {root, principalId: 'fixture', moon: await installationSelectors(),
+  const options = {root, principalId: 'fixture', moon: {}, connectorTable: selections.connectorTable,
     runtimeUrl: new URL(import.meta.url), baseEnvironmentWire: '{}'};
   const load = scenario.kind === 'source'
     ? (await import('../../adapters/host-node/installed-source.mjs')).loadInstalledSource
@@ -264,9 +254,9 @@ async function multiSourceFailure() {
   const paths = await Promise.all([0, 1].map(index =>
     writeJson(`source-${index}.json`, {version: sourceVersion, index})));
   const {loadInstalledSources} = await import('../../adapters/host-node/installed-source.mjs');
-  const moon = await installationSelectors();
   const failure = await rejected(() => loadInstalledSources(paths,
-    {root, principalId: 'fixture', moon, baseEnvironmentWire: '{}'} as unknown as Parameters<typeof loadInstalledSources>[1]));
+    {root, principalId: 'fixture', moon: {}, connectorTable: selections.connectorTable,
+      baseEnvironmentWire: '{}'} as unknown as Parameters<typeof loadInstalledSources>[1]));
   initializationFailure(failure, 'InstalledConnectorRegistrationMismatch');
   const handle = failure.cleanupHandle;
   assert.equal(handle.status().pending, true);

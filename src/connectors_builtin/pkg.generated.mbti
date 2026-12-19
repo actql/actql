@@ -59,6 +59,8 @@ pub fn[E] execute_configured_in_process(ConfiguredComputeHost[E], @physical_host
 
 pub fn[E] install_configured_estimate_policy(ConfiguredEstimatePolicy[E]) -> Result[Unit, E]
 
+pub fn installed_effect_registration(String) -> String?
+
 pub fn installed_source_registration(String) -> String?
 
 pub let local_compute_capability : @connector_sdk.CapabilityDescription

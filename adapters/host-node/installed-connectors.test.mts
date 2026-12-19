@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {InstalledConnectorEntry} from '../../packages/local-node/index.d.ts';
-import {assertInstalledConnectorTable, bindInstalledAcquisitionSelector, bindInstalledEffectSelector,
-  createInstalledConnectorTable,
+import {assertInstalledConnectorTable, createInstalledConnectorTable, installedBuiltinConnectorForProfile,
   installedConnectorFor, installedConnectorForTable, installedConnectorTable,
   loadInstalledConnectorModule, loadInstalledEffectModule, providerBundleUrl,
   verifyInstalledConnectorRegistration} from './installed-connectors.mjs';
@@ -101,27 +100,31 @@ test('installed profile selection refuses invalid injected runtimes before borro
   const runtime = await import(new URL(
     '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
   const scenarios = [
-    {bind: bindInstalledAcquisitionSelector, role: 'Acquisition', code: 'InvalidInstalledSourceProfile',
+    {role: 'source', code: 'InvalidInstalledSourceProfile',
       version: 'actql-installed-github-source/0.1'},
-    {bind: bindInstalledEffectSelector, role: 'Effect', code: 'InvalidInstalledEffectProfile',
+    {role: 'effect', code: 'InvalidInstalledEffectProfile',
       version: 'actql-installed-github-effect/0.1'},
-  ];
-  for (const {bind, role, code, version} of scenarios) {
-    const select = bind(installedConnectors);
+  ] as const;
+  for (const {role, code, version} of scenarios) {
     const profile = {version};
-    assert.equal((await select(profile, undefined)).name, 'github');
-    assert.equal((await select(profile, runtime)).name, 'github');
-    const install = `clientProgramInstall${role}Profiles`;
-    const find = `clientProgramSelect${role}Profile`;
+    assert.equal((await installedBuiltinConnectorForProfile(installedConnectors, role, profile, undefined)).name, 'github');
+    for (const entry of installedConnectors) {
+      const selected = entry[role];
+      if (selected !== undefined) assert.strictEqual(await installedBuiltinConnectorForProfile(
+        installedConnectors, role, {version: selected.profileVersion}, runtime), entry);
+    }
+    await assert.rejects(installedBuiltinConnectorForProfile(installedConnectors,
+      role === 'source' ? 'effect' : 'source', profile, runtime),
+    {code: role === 'source' ? 'InvalidInstalledEffectProfile' : 'InvalidInstalledSourceProfile'});
+    const select = 'clientProgramInstalledConnectorRegistration';
     const unexpected = () => assert.fail('Invalid runtime property was read or invoked');
     for (const invalid of [null, {},
-      {[install]: unexpected},
-      Object.create({[install]: unexpected, [find]: unexpected}),
-      {[install]: unexpected, get [find]() { return unexpected(); }},
-      {get [install]() { return unexpected(); }, [find]: unexpected},
+      {[select]: 0}, {[select]: null},
+      Object.create({[select]: unexpected}),
+      {get [select]() { return unexpected(); }},
       new Proxy({}, {get: unexpected, getOwnPropertyDescriptor: unexpected}),
     ]) {
-      await assert.rejects(select(profile, invalid), {code});
+      await assert.rejects(installedBuiltinConnectorForProfile(installedConnectors, role, profile, invalid), {code});
     }
   }
 });

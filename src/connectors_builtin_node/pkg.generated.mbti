@@ -2929,11 +2929,7 @@ pub fn client_program_infer_target_name(@run_publication_host.PreparedClientProg
 
 pub fn client_program_initial_jev_decision_profile() -> @check_environment.DecisionProbabilityProfile
 
-pub fn client_program_install_acquisition_profiles(FixedArray[String], FixedArray[String]) -> Result[@connector_sdk.InstalledCapabilityProfiles[Int32], String]
-
 pub fn client_program_install_async_model_provider(String) -> @model_execution.ModelProvider?
-
-pub fn client_program_install_effect_profiles(FixedArray[String], FixedArray[String]) -> Result[@connector_sdk.InstalledCapabilityProfiles[Int32], String]
 
 pub fn client_program_install_mock_profile(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@check_environment.ModelMockProfile, @check_environment.ModelTaskIssue]
 
@@ -2946,6 +2942,8 @@ pub fn client_program_install_relation_sample_journal_scope(@run_publication_js.
 pub fn client_program_installed_calendar_artifact_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_installed_composed_infer_plan_graph(@run_publication_host.ClientInferOccurrence, @check_environment.ModelExecutionContract) -> Result[@run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientInferPlanGraphIssue]
+
+pub fn client_program_installed_connector_registration(String, Bool) -> String
 
 pub fn client_program_installed_described_effect_input_recipe_capacities(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Array[@execution_relation.ExecutionCapacity]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, Int32, Int32, Int32) -> Result[Array[@execution_relation.ExecutionCapacity], @client_local_host.ClientInstalledManagedRunIssue]
 
@@ -6276,10 +6274,6 @@ pub fn client_program_same_saved_run_explanation_original(String, String?, Strin
 pub fn client_program_same_saved_run_plan_original(String, String?, String, String?, String?, String, String?, String, String?, String?) -> Bool
 
 pub fn client_program_seal_source_streamed_transfer(@client_row_source_host.RowRunResponseBorrow, Int64) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowSourceStreamIssue]
-
-pub fn client_program_select_acquisition_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
-
-pub fn client_program_select_effect_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
 
 pub fn client_program_select_installed_chat_transport(@check_environment.NormalizedPublicModelTask, @run_publication.RunEvidenceValue, String, String, String, String, String) -> (String, String, String, String, String, (String, String)?)?
 

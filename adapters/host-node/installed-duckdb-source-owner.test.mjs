@@ -25,15 +25,15 @@ test('declared DuckDB Source enters its original checked Environment before nati
   t.after(() => rm(root, {recursive: true, force: true}));
   const f = await publishedFixture(() => {}, () => {}, root);
   const {moon, services, events, baseWire, sourceWire} = f;
-  const {clientProgramInstallAcquisitionProfiles, clientProgramSelectAcquisitionProfile} =
+  const {clientProgramInstalledConnectorRegistration} =
     await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
-  moon.clientProgramInstallAcquisitionProfiles = (names, versions) => {
-    const slot = versions.indexOf('actql-installed-duckdb-source/0.1');
-    assert.notEqual(slot, -1);
-    assert.equal(names[slot], 'duckdb');
-    return clientProgramInstallAcquisitionProfiles(names, versions);
+  moon.clientProgramInstalledConnectorRegistration = (version, effect) => {
+    assert.equal(version, 'actql-installed-duckdb-source/0.1');
+    assert.equal(effect, false);
+    const registration = clientProgramInstalledConnectorRegistration(version, effect);
+    assert.equal(registration, 'duckdb');
+    return registration;
   };
-  moon.clientProgramSelectAcquisitionProfile = clientProgramSelectAcquisitionProfile;
   moon.clientProgramCheckInstalledDuckDBPlanning = clientProgramCheckInstalledDuckDBPlanning;
   const profile = {version: 'actql-installed-duckdb-source/0.1',
     database: '/UNOPENED/builtin-source.duckdb', schema: 'main', table: 'records',

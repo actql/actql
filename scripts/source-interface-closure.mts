@@ -252,24 +252,12 @@ export async function sourceInterfaceClosure(root: string, {distributionRoots = 
           }
           if ((ownerCall(value, 'installedEffectTable') || ownerCall(value, 'installedConnectorTable')) &&
               (value as OwnerCallOrigin).arguments.length === 1) return entries((value as OwnerCallOrigin).arguments[0]);
-          if (ownerCall(value, 'installedSourceForRegistration') && (value as OwnerCallOrigin).arguments.length === 2) {
-            return entries((value as OwnerCallOrigin).arguments[0]);
-          }
+          if ((ownerCall(value, 'installedConnectorForRegistration') &&
+              (value as OwnerCallOrigin).arguments.length === 3) ||
+              (ownerCall(value, 'installedBuiltinConnectorForProfile') &&
+              (value as OwnerCallOrigin).arguments.length === 4)) return entries((value as OwnerCallOrigin).arguments[0]);
           if (ownerCall(value, 'installedConnectorFor') && (value as OwnerCallOrigin).arguments.length >= 2 && (value as OwnerCallOrigin).arguments.length <= 3) {
             return entries((value as OwnerCallOrigin).arguments[0]);
-          }
-          // Each selector borrows one entry from its matching Owner's binder.
-          if (value?.kind === 'owner-call' && value.arguments.length === 3) {
-            const [selection] = value.arguments;
-            for (const [select, bind] of [
-              ['selectInstalledAcquisition', 'bindInstalledAcquisitionSelector'],
-              ['selectInstalledEffect', 'bindInstalledEffectSelector'],
-            ] as const) {
-              if (ownerCall(value, select) && ownerCall(selection, bind) &&
-                  (selection as OwnerCallOrigin).arguments.length === 1) {
-                return entries((selection as OwnerCallOrigin).arguments[0]);
-              }
-            }
           }
           // Explicit tables are opaque, Owner-admitted runtime installations.
           // Their selector's original role/handle obligation stays visible;

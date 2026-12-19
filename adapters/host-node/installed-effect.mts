@@ -28,15 +28,15 @@ import {retainInstalledHostServiceInstallation, installedSourceConfigurationRead
 export {installedEffectFor} from './installed-effect-inventory.mjs';
 import {installedConnectors} from
   '../connectors-builtin/installations.generated.mjs';
-import {bindInstalledEffectSelector, installedConnectorForTable,
-  loadInstalledEffectModule, providerBundleUrl, selectInstalledEffect,
+import {installedBuiltinConnectorForProfile, installedConnectorForTable,
+  loadInstalledEffectModule, providerBundleUrl,
   verifyInstalledConnectorRegistration} from './installed-connectors.mjs';
 
 import type {EffectOwner} from './installed-effect-inventory.mjs';
 import type {createInstalledEffectSite} from './installed-effect-site.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
-type Installation = Awaited<ReturnType<ReturnType<typeof bindInstalledEffectSelector>>>;
+type Installation = ReturnType<typeof installedConnectorForTable>;
 type ReadLimits = Readonly<{maxBytes?: number}>;
 type ReadProfile = (path: unknown, options?: ReadLimits) => Awaitable<unknown>;
 type Readers = ReturnType<typeof captureConfigurationReaders> & Readonly<{readProfile?: ReadProfile}>;
@@ -70,8 +70,6 @@ type LoadedEffect = EffectOwner & InstalledPorts;
 type LoadedEffectInventory = Awaited<ReturnType<typeof composeInstalledEffects<string, LoadOptions & ComposeOptions, LoadedEffect>>>;
 type EffectPaths = Readonly<{effectProfilePath?: string; effectProfilePaths?: readonly string[]}>;
 
-
-const selectBuiltinEffect = bindInstalledEffectSelector(installedConnectors);
 
 const refuse: (code: string, cause?: unknown) => never = (code, cause) => {
   const failure = Object.assign(new TypeError(code, {cause}), {code});
@@ -138,7 +136,7 @@ async function readConstructedProfile(path: unknown, readers: Readers,
 // back to the standard installation.
 async function selectInstallation(profile: unknown, connectorTable: unknown, moon?: unknown) {
   const entry = connectorTable === undefined
-    ? await selectInstalledEffect(selectBuiltinEffect, profile, moon)
+    ? await installedBuiltinConnectorForProfile(installedConnectors, 'effect', profile, moon)
     : installedConnectorForTable(connectorTable, 'effect', profile,
       'InvalidInstalledEffectProfile');
   return {entry, module: await loadInstalledEffectModule(entry)};

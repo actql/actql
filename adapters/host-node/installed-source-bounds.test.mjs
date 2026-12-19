@@ -354,7 +354,7 @@ test('installed Source preserves parse and read causes without partial initializ
   });
   await writeFile(path, JSON.stringify({...await profile(), unexpected: true}));
   await assert.rejects(loadInstalledSource(path, options), {message: 'InvalidInstalledSourceProfile'});
-  const accessor = Object.defineProperty({}, 'clientProgramInstallAcquisitionProfiles',
+  const accessor = Object.defineProperty({}, 'clientProgramInstalledConnectorRegistration',
     {get: unexpectedProviderOperation});
   await assert.rejects(loadInstalledSource(path, {...options, moon: accessor}),
     {message: 'InvalidInstalledSourceProfile'});
