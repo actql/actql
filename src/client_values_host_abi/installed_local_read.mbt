@@ -266,16 +266,14 @@ fn InstalledLocalRuntime::prepare_saved_read_in_original(
     } else {
       None
     }
-    if https_authority is Some(_) {
-      match
-        journal.bind_adopted_sdk_runtime_in_original_read(
-          runtime,
-          policy,
-          https_authority~,
-        ) {
-        Ok(_) => ()
-        Err(issue) => return Err(Adoption(issue))
-      }
+    match
+      journal.bind_adopted_sdk_runtime_in_original_read(
+        runtime,
+        policy,
+        https_authority~,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(Adoption(issue))
     }
     read.publication_store
     .open(runtime, journal, installation, self.root_primitives)
