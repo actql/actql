@@ -472,10 +472,16 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
   const listing = rowCount !== undefined ? 'LIST_FILES(docs.files)'
     : `LIST_FILES(docs.files, paths => ARRAY<STRING>['${name}'])`;
   const sql = `SELECT f.name, f.media_type FROM ${listing} AS f |> RESULT files`;
-  const run = await client.startSource(sql, {format: 'sql'});
   const signal = AbortSignal.timeout(20000);
   if (scenario === 'cancel') {
-    await held.promise;
+    const submissionRef = client.newSubmission();
+    const submitted = client.startSource(sql, {format: 'sql', submissionRef, signal});
+    // A held physical page can keep the submit reply open. Use the original
+    // submission to observe the admitted Run while that same page is held.
+    await Promise.race([held.promise, submitted.then(() => held.promise)]);
+    const observed = await client.lookupSubmission(submissionRef, {signal});
+    assert.equal(observed.kind, 'ready');
+    const run = await client.attach(observed.admission.ref, {signal});
     const before = await run.status({signal});
     assert.notEqual(before.control?.physical_stop, 'confirmed');
     assert.equal((await run.cancel({signal})).kind, 'accepted');
@@ -485,8 +491,10 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
     assert.equal(terminal.control?.physical_stop, 'confirmed');
     assert.equal(terminal.result_availability.files?.state, 'unavailable');
     assert.deepEqual(requests, [null, 'next']);
+    assert.deepEqual((await submitted).ref, run.ref);
     return;
   }
+  const run = await client.startSource(sql, {format: 'sql'});
   const terminal = await run.wait({signal});
   if (exceedsEvidence) {
     assert.equal(terminal.status, 'failed', inspect(terminal, {depth: 8}));
