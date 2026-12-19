@@ -1,6 +1,7 @@
 supported_targets = "native+js"
 
 import {
+  "moonbitlang/core/async",
   "actql/actql/capacity_arithmetic" @arithmetic,
   "actql/actql/effect_program_binding" @effect_binding,
   "actql/actql/platform_native/installed_arena_control" @arena,
@@ -94,7 +95,6 @@ import {
 #cfg(target="native")
 import {
   "actql/actql/platform_native/filesystem/effective_account",
-  "moonbitlang/core/async",
 } for "wbtest"
 
 #cfg(target="native")

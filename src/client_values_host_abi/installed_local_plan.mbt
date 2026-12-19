@@ -9,6 +9,9 @@ fn installed_local_plan_failure(issue : InstalledLocalRuntimeIssue) -> String {
       "RunObservationAccessDenied"
     Adoption(Journal(CapacityExceeded))
     | SavedState(Journal(CapacityExceeded)) => "InvalidClientHostRunPlanView"
+    Adoption(Journal(CustodyLost | Physical(BodyTooLarge)))
+    | SavedState(Journal(CustodyLost | Physical(BodyTooLarge))) =>
+      "ClientHostFailure"
     _ => "ClientOperationUnavailable"
   }
 }

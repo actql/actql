@@ -38,6 +38,7 @@ struct NativeLocalJournalCapture {
     NativeLocalInitialSigningMaterial,
     @host.ClientLocalSigningBootstrapPolicy,
   )?
+  delivery_turn : @async.Mutex
   mut read_operation : @host.ClientJournalReadOperation
   mut read_material : @host.ClientLocalAdoptedHostMaterial[
     @sqlite.Database,
@@ -95,6 +96,7 @@ pub fn prepare_native_local_journal_capture(
     command_preparation_journal: false,
     signing_installations: [],
     initial_signing: None,
+    delivery_turn: @async.Mutex(),
     read_operation: @host.client_journal_read_operation_idle(),
     read_material: None,
     read_accounts: None,

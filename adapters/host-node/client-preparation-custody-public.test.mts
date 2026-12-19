@@ -8,11 +8,24 @@ import {realpathSync} from 'node:fs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {open} from '../../packages/node/index.mjs';
+import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
 const program = (n: number) => ({version:'actql/0.1',id:'custody-public',stages:[{id:'main',inputs:{},
   steps:[{as:'v',values:{schema:{x:{type:'number',nullable:false}},rows:[{x:n}]}}],
   results:{rows:{from:'v',fields:['x']}}}],results:{answer:{from:{stage:'main',result:'rows'}}}});
+async function adoptPreparationFixture(prefix: string) {
+  const root = realpathSync(await mkdtemp(join(tmpdir(),prefix)));
+  const stateDir = join(root,'install');
+  const cleanup = () => rm(root,{recursive:true,force:true});
+  try {
+    await adoptNativeLocalForTest({directory: stateDir});
+    return {stateDir, cleanup};
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
+}
 test('retired Pure preparation preserves saved plan and original lookup after reopen', async () => {
-  const stateDir = await mkdtemp(join(tmpdir(),'actql-preparation-retire-'));
+  const {stateDir, cleanup} = await adoptPreparationFixture('actql-preparation-retire-');
   let db = await open({stateDir});
   try {
     const original = program(7), submissionRef = db.newSubmission({nonce:'preparation-custody-original'});
@@ -28,10 +41,11 @@ test('retired Pure preparation preserves saved plan and original lookup after re
     const lookup = await db.lookupSubmission(submissionRef);
     assert.equal(lookup.kind,'ready'); assert.deepEqual(lookup.admission.ref,ref);
     assert.equal(original.stages[0].steps[0].values.rows[0].x,7);
-  } finally {await db.close();await rm(stateDir,{recursive:true,force:true});}
+  } finally {await db.close();await cleanup();}
 });
-test('concurrent Pure preparation owners cannot retire each other', async () => {
-  const stateDir = await mkdtemp(join(tmpdir(),'actql-preparation-concurrent-'));
+test('concurrent Pure preparation owners cannot retire each other', async t => {
+  const {stateDir, cleanup} = await adoptPreparationFixture('actql-preparation-concurrent-');
+  t.after(cleanup);
   const db = await open({stateDir});
   try {
     const runs = await Promise.all(Array.from({length:4},(_,n)=>db.start(program(n))));
@@ -40,24 +54,24 @@ test('concurrent Pure preparation owners cannot retire each other', async () => 
       assert.deepEqual(await run.result('answer').all(),[{x:n}]);
       await run.plan();
     }));
-  } finally {await db.close();await rm(stateDir,{recursive:true,force:true});}
+  } finally {await db.close();}
 });
 test('demanded scalar failure retires the same Pure preparation without poisoning the next query', async () => {
-  const stateDir = await mkdtemp(join(tmpdir(),'actql-preparation-failure-'));
+  const {stateDir, cleanup} = await adoptPreparationFixture('actql-preparation-failure-');
   const db = await open({stateDir});
   try {
     const run = await db.startSource('SELECT 1 / 0 AS x',{format:'sql'});
     assert.equal((await run.wait({signal:AbortSignal.timeout(10000)})).status,'failed');
     await run.plan();
     assert.deepEqual(await db.sql('SELECT 9 AS x').all(),[{x:9}]);
-  } finally {await db.close();await rm(stateDir,{recursive:true,force:true});}
+  } finally {await db.close();await cleanup();}
 });
 
 // Whole-Run policy maxima no longer imply a pre-admission body deficit.
 // Real exhaustion/cleanup remains covered by metadata_capacity_refusal_wbtest:
 // "actual metadata growth exhaustion preserves the same Run attempt and cleanup".
 test('source-free incremental preparation preserves original submissions across small UNION and aggregate plans', {timeout:30000}, async () => {
-  const stateDir=await mkdtemp(join(tmpdir(),'actql-source-free-capacity-'));
+  const {stateDir, cleanup} = await adoptPreparationFixture('actql-source-free-capacity-');
   let db=await open({stateDir});
   const accepted=[];
   let success=false;
@@ -87,15 +101,15 @@ test('source-free incremental preparation preserves original submissions across 
     success=true;
   } finally {
     await db.close();
-    if(success) await rm(stateDir,{recursive:true,force:true});
+    if(success) await cleanup();
     else console.error('preserved incremental preparation state',stateDir);
   }
 });
 
 test('the selected Run Plan refuses replaced compiler bytes without rebuilding the saved original', async t => {
-  const stateDir = await mkdtemp(join(tmpdir(), 'actql-retained-plan-original-'));
+  const {stateDir, cleanup} = await adoptPreparationFixture('actql-retained-plan-original-');
   const host = await open({stateDir});
-  t.after(async () => {await host.close(); await rm(stateDir, {recursive: true, force: true});});
+  t.after(async () => {await host.close(); await cleanup();});
   const original = await host.start(program(7));
   assert.equal((await original.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
   const first = await original.plan();
@@ -129,37 +143,49 @@ test('the selected Run Plan refuses replaced compiler bytes without rebuilding t
 });
 
 test('a refused combined Run Write rolls back its original plan and admission together', async t => {
-  const stateDir = await mkdtemp(join(tmpdir(), 'actql-retained-plan-write-'));
-  const path = join(realpathSync(stateDir), 'state/client.sqlite3');
+  const {stateDir, cleanup} = await adoptPreparationFixture('actql-retained-plan-write-');
+  const path = join(stateDir, 'state/client.sqlite3');
   const prepare = DatabaseSync.prototype.prepare;
   const run = StatementSync.prototype.run;
   const statements = new WeakSet<StatementSync>();
-  let refused = 0, allow = false;
+  let refused = 0, stagedPlan = false, allow = false;
   t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
     const statement = prepare.call(this, sql);
-    if ((sql === localSqliteFormat.insertRecord || sql === localSqliteFormat.insertRecordIfAbsent) && this.location('main') === path) {
+    if (/^INSERT INTO (?:main\.)?actql_records\(/u.test(sql) && this.location('main') === path) {
       statements.add(statement);
     }
     return statement;
   });
   t.mock.method(StatementSync.prototype, 'run', function(this: StatementSync, ...args: Parameters<StatementSync['run']>) {
-    const first = args[0];
-    const namespace = typeof first === 'object' && first !== null && '?1' in first ? first['?1'] : first;
-    if (!allow && statements.has(this) && namespace === 'client_run_explanation_originals') {
-      refused++;
-      throw Object.assign(new Error('FixtureRunPlanWriteRefused'), {code: 'EIO'});
+    if (!allow && statements.has(this)) {
+      const first = args[0];
+      const namespace = typeof first === 'object' && first !== null && '?1' in first ? first['?1'] : first;
+      if (namespace === 'client_run_reference_index' && stagedPlan) {
+        refused++;
+        throw Object.assign(new Error('FixtureRunPlanWriteRefused'), {code: 'EIO'});
+      }
+      if (namespace === 'client_runs') {
+        const body = typeof first === 'object' && first !== null && '?3' in first ? first['?3'] : args[2];
+        assert(body instanceof Uint8Array);
+        const record = JSON.parse(Buffer.from(body).toString('utf8'));
+        assert.equal(typeof JSON.parse(record.run_observation_originals).plan, 'string');
+        const written = Reflect.apply(run, this, args);
+        assert.equal(Number(written.changes), 1);
+        stagedPlan = true;
+        return written;
+      }
     }
     return Reflect.apply(run, this, args);
   });
   const host = await open({stateDir});
-  t.after(async () => {await host.close(); await rm(stateDir, {recursive: true, force: true});});
+  t.after(async () => {await host.close(); await cleanup();});
   const submissionRef = host.newSubmission({nonce: 'original-plan-rollback'});
   await assert.rejects(host.start(program(3), {submissionRef}), {code: 'SubmissionUnknown'});
   assert.equal(refused, 1);
   const sqlite = new DatabaseSync(join(stateDir, 'state/client.sqlite3'), {readOnly: true});
   try {
     const count = sqlite.prepare('SELECT COUNT(*) as n FROM actql_records WHERE namespace = ?');
-    for (const namespace of ['client_runs', 'client_run_explanation_originals', 'client_run_reference_index']) {
+    for (const namespace of ['client_runs', 'client_run_id_index', 'client_run_reference_index']) {
       assert.equal(count.get(namespace)?.n, 0, namespace);
     }
     const preserved = await host.lookupSubmission(submissionRef);
@@ -169,7 +195,7 @@ test('a refused combined Run Write rolls back its original plan and admission to
     assert.equal((await successor.wait()).status, 'succeeded');
     assert.deepEqual((await successor.plan()).run_ref, successor.ref);
     assert.equal(count.get('client_runs')?.n, 1);
-    assert.equal(count.get('client_run_explanation_originals')?.n, 1);
+    assert.equal(count.get('client_run_reference_index')?.n, 1);
   } finally {sqlite.close();}
 });
 

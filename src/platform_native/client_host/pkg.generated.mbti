@@ -2049,6 +2049,7 @@ pub fn NativeLocalJournalCapture::submission_nonce_in_original_read(Self, String
 pub fn NativeLocalJournalCapture::submission_originals_in_original_read(Self) -> Result[(NativeClientRunJournal, NativeClientEpochAuthority), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::suspend_original_read_for_preparation(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::upgrade_run_policy_in_original_read(Self, String, String, String, String, String, String, String) -> Result[NativeLocalPolicyUpgradeReceipt, NativeClientRunJournalIssue]
+pub async fn[T] NativeLocalJournalCapture::with_original_delivery_turn(Self, async () -> T noraise) -> T noraise
 pub fn[T] NativeLocalJournalCapture::with_original_read(Self, (NativeLocalHostConnection) -> T, resume_result? : NativeLocalReadPolicyBinding?) -> Result[T, NativeLocalAdoptionIssue]
 pub async fn[T] NativeLocalJournalCapture::with_original_read_async(Self, async (NativeLocalHostConnection) -> T noraise) -> Result[T, NativeLocalAdoptionIssue] noraise
 

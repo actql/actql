@@ -23,6 +23,18 @@ pub fn[T] NativeLocalJournalCapture::with_original_read(
 }
 
 ///|
+/// Stream one delivery at a time from this Journal's retained Store. A
+/// waiting sink holds no Store operation or authority from an earlier Read.
+pub async fn[T] NativeLocalJournalCapture::with_original_delivery_turn(
+  self : Self,
+  operation : async () -> T noraise,
+) -> T noraise {
+  self.delivery_turn.acquire()
+  defer self.delivery_turn.release()
+  operation()
+}
+
+///|
 /// Preserve the same Read owner for an asynchronous request. The callback
 /// must exchange that Read for its admitted Business scope before waiting
 /// on physical work and return the Business scope before its final Read.

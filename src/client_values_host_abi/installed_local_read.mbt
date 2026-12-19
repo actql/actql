@@ -752,10 +752,10 @@ pub fn client_installed_local_read(
   cancelled : () -> Bool,
 ) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
-    let scope = lease.begin_saved_read(wire)
-    finish_installed_result_read(
+    read_installed_result(
       lease.original,
-      scope,
+      Some(lease.connection),
+      wire,
       write_chunk,
       finish_sink,
       now,
@@ -780,15 +780,45 @@ pub fn client_installed_configured_https_read(
     guard original.configured_https_scope is Some(_) else {
       return Err(("ResultAccessDenied", Adoption(Closed)))
     }
-    let scope = original.begin_saved_read(wire, None)
-    finish_installed_result_read(
+    read_installed_result(
       original,
-      scope,
+      None,
+      wire,
       write_chunk,
       finish_sink,
       now,
       cancelled,
       https=Some((authenticated_principal, current_account)),
+    )
+  })
+}
+
+///|
+async fn read_installed_result(
+  original : InstalledLocalRuntime,
+  connection : @host.ClientLocalConnectionLease?,
+  wire : String,
+  write_chunk : (Bytes) -> @js_async.Promise[Bool],
+  finish_sink : () -> @js_async.Promise[Bool],
+  now : () -> Double,
+  cancelled : () -> Bool,
+  https~ : (String, () -> Bytes?)? = None,
+) -> Result[Unit, (String, InstalledLocalRuntimeIssue)] noraise {
+  guard original.journal is Some(journal) else {
+    return Err(("ResultReadFailed", Adoption(Closed)))
+  }
+  journal.with_original_delivery_turn(() => {
+    guard !(connection is Some(lease) && !lease.is_open()) && !cancelled() else {
+      return Err(("ResultReadFailed", Adoption(Closed)))
+    }
+    finish_installed_result_read(
+      original,
+      original.begin_saved_read(wire, connection),
+      write_chunk,
+      finish_sink,
+      now,
+      cancelled,
+      https~,
     )
   })
 }
