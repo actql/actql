@@ -91,6 +91,32 @@ export function startAdoptedHttpsOutboundSiteGateway(material, operations) {
   });
 }
 
+// The common Host lends the admitted credentials and keeps the close port.
+// The physical factory retains its own partial acquisition on refusal.
+export async function initializeAdoptedPlacedFileSite(abi, original, operations, physical) {
+  let gateway;
+  let owner;
+  const result = await abi.clientInitializeInstalledFileSite(original,
+    outboundSiteCertificateFingerprint,
+    async material => {
+      gateway = await startAdoptedHttpsOutboundSiteGateway(material, operations);
+      owner = physical;
+      return await owner.prepare(gateway);
+    },
+    async () => {
+      if (owner !== undefined) {
+        if (await owner.close() !== true) return false;
+        owner = undefined;
+      }
+      if (gateway !== undefined) {
+        if (await gateway.close() !== true) return false;
+        gateway = undefined;
+      }
+      return true;
+    });
+  return placedFileReply(result);
+}
+
 // Convert the installed Work's ABI replies at the physical boundary.
 const placedFileReply = reply => {
   if (reply.$tag === 0) throw reply._0;

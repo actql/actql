@@ -166,6 +166,20 @@ export function startAdoptedHttpsOutboundSiteGateway<Current = RetainedCurrent>(
 ): Promise<OutboundSiteGateway<Current>>;
 
 type WorkAbiReply<T> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: unknown}>;
+export function initializeAdoptedPlacedFileSite<Original, Ports, Current = RetainedCurrent>(
+  abi: Readonly<{
+    clientInitializeInstalledFileSite(original: Original, fingerprint: (pem: string) => string,
+      construct: (material: AdoptedOutboundSiteGatewayMaterial) => Promise<Ports>,
+      close: () => Promise<boolean>): Promise<WorkAbiReply<boolean>>;
+  }>,
+  original: Original,
+  operations: AdoptedGatewayOperations<GatewayOptions<Current>>,
+  physical: Readonly<{
+    prepare(gateway: OutboundSiteGateway<Current>): Ports | Promise<Ports>;
+    close(): boolean | Promise<boolean>;
+  }>,
+): Promise<boolean>;
+
 type WorkRetainedPoll<Reply> = Readonly<{
   dispatch: DispatchOperation['dispatch'];
   envelope: string;

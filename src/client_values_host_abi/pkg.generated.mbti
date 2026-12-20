@@ -71,6 +71,8 @@ pub fn client_drive_result_delivery(@run_publication_js.JsResultDeliveryIO) -> @
 
 pub fn client_initialize_installed_configured_https(String, String, String, String, @client_host.NativeLocalConfiguredHttpsOpening, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], Double) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
+pub fn client_initialize_installed_file_site(InstalledLocalRuntime, (String) -> String, (NodeOutboundSiteGatewayMaterial) -> @js_async.Promise[NodePlacedFileSitePortsInput], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[Bool, InstalledLocalRuntimeIssue]]
+
 pub fn client_initialize_installed_site_material(InstalledLocalRuntime, Int64, (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[ConfiguredHttpsRuntimeObservation], (ConfiguredHttpsSiteMaterial, String) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[Bool, String]]
 
 pub fn client_install_local_authorization_observer(InstalledLocalRuntime, (String, String, String) -> Unit) -> Bool
@@ -78,8 +80,6 @@ pub fn client_install_local_authorization_observer(InstalledLocalRuntime, (Strin
 pub fn client_install_local_model_http(InstalledLocalRuntime, (Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]) -> Bool
 
 pub fn client_install_local_registered_sdk(InstalledLocalRuntime, (String) -> String?, (String, String, String, @model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String), (String, Double, Double, Int64, Int64?), @check_environment.ModelResponseProfileLimits) -> InstalledRegisteredSdkAttempt) -> Bool
-
-pub fn client_install_placed_file_site(InstalledLocalRuntime, @client_host.NativeLocalFileSiteInstallation, NodePlacedFileSitePortsInput) -> Result[Unit, InstalledLocalRuntimeIssue]
 
 pub fn client_installed_check_unavailable(InstalledLocalRuntime) -> Result[String, String]
 
@@ -186,8 +186,6 @@ pub fn client_open_installed_local_sdk(String, String, String, String, Installed
 pub fn client_original_credential_http_exchange((String, String, Double, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport], (@js_http_body.JsOriginalHttpTransport) -> Unit, Int32, Int32, Int32) -> async (@credential_resource.NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[@js_http_body.JsOriginalHttpIssue]] noraise
 
 pub fn client_prepare_configured_https_request_body(ConfiguredHttpsRequestBody, String) -> Result[Unit, InstalledLocalRuntimeIssue]
-
-pub fn client_prepare_installed_file_site(InstalledLocalRuntime, (String) -> String) -> Result[NodePlacedFileSiteStartupInput, InstalledLocalRuntimeIssue]
 
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 
@@ -3031,14 +3029,6 @@ pub type NodePlacedFileOutputMaterial
 
 #external
 pub type NodePlacedFileSitePortsInput
-
-pub struct NodePlacedFileSiteStartup {
-  original : @client_host.NativeLocalFileSiteInstallation
-  material : NodeOutboundSiteGatewayMaterial
-}
-
-#external
-pub type NodePlacedFileSiteStartupInput
 
 type StrategyHostManagedResultImport
 

@@ -52,6 +52,7 @@ struct InstalledLocalRuntime {
   mut https_runtime_material : ConfiguredHttpsRuntimeMaterial?
   site_limits : @resources.LedgerLimits?
   mut site_close : (() -> @js_async.Promise[Bool])?
+  mut placed_file_site_close : (() -> @js_async.Promise[Bool])?
   mut site_material : @installed_host.NativeLocalInstalledSiteMaterial[
     NodeConfiguredHttpsSiteMaterialInput,
   ]?
@@ -150,6 +151,7 @@ fn open_installed_local_runtime(
       https_runtime_material: None,
       site_limits,
       site_close: None,
+      placed_file_site_close: None,
       site_material: None,
       submission: None,
       retained_carrier_cleanup: None,
@@ -331,11 +333,20 @@ async fn InstalledLocalRuntime::close_runtime(
       Err(issue) => return Err(issue)
     }
   }
+  match self.close_runtime_work() {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  if self.placed_file_site_close is Some(close) {
+    let stopped = close().wait() catch { _ => false }
+    guard stopped else { return Err(Adoption(OriginalResourceScopePending)) }
+    self.placed_file_site_close = None
+  }
   self.close_runtime_resources()
 }
 
 ///|
-fn InstalledLocalRuntime::close_runtime_resources(
+fn InstalledLocalRuntime::close_runtime_work(
   original : Self,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   if original.static_check is Some(check) {
@@ -364,6 +375,13 @@ fn InstalledLocalRuntime::close_runtime_resources(
       Ok(_) => original.retained_carrier_cleanup = None
     }
   }
+  Ok(())
+}
+
+///|
+fn InstalledLocalRuntime::close_runtime_resources(
+  original : Self,
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
   if original.retained is Some(retained) {
     match retained.close(sdk_adoption?=original.adoption) {
       Err(issue) => return Err(Adoption(issue))

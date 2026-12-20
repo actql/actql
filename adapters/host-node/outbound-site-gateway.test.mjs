@@ -17,6 +17,7 @@ import * as coordinatorCore from '../../packages/coordinator-core/index.mjs';
 import {residentCoordinator} from '../../scripts/fixtures/resident-coordinator.mjs';
 import {
   bindPlacedFileGatewayDelivery,
+  initializeAdoptedPlacedFileSite,
   outboundSiteCertificateFingerprint,
   startAdoptedHttpsOutboundSiteGateway,
   startHttpsOutboundSiteGateway,
@@ -357,6 +358,44 @@ test('placed output offers once and acknowledges only through the original owner
     assert.equal((await postReport(reportWire)).body, ackWire);
     assert.equal((await recovery).resultWire, reportWire);
     assert.equal(commits, 3);
+  });
+
+test('failed placement startup keeps the adopted listener until its physical owner returns',
+  {timeout: 30_000}, async t => {
+    await mkdir(scratch, {recursive: true});
+    const root = await mkdtemp(join(scratch, 'outbound-placed-startup-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const material = await certificates(root);
+    const original = {};
+    const startupIssue = new Error('physical acquisition pending');
+    let listener;
+    let close;
+    let closes = 0;
+    const abi = {async clientInitializeInstalledFileSite(host, fingerprint, open, retire) {
+      assert.equal(host, original);
+      close = retire;
+      try {
+        await open({key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
+          peers: [{fingerprint: fingerprint(material.siteCertificate.toString()),
+            site_key: 'site-a', site_generation: 1}]});
+        assert.fail('the physical port must refuse startup');
+      } catch (issue) {
+        return {$tag: 0, _0: issue};
+      }
+    }};
+    await assert.rejects(initializeAdoptedPlacedFileSite(abi, original, {control, idlePollMilliseconds: 10}, {
+      prepare(gateway) { listener = gateway; throw startupIssue; },
+      close() { return ++closes > 1; },
+    }), startupIssue);
+    t.after(() => listener.close());
+    const path = '/v1/sites/site-a/generations/1/outbound/poll';
+    assert.equal(await close(), false);
+    assert.equal((await postFromSiteProcess(root, listener.origin, path, 'site')).status, 204);
+    assert.equal(await close(), true);
+    assert.equal(await close(), true);
+    assert.equal(closes, 2);
+    await assert.rejects(post(listener.origin, path, {ca: material.ca,
+      cert: material.siteCertificate, key: material.siteKey}), {code: 'ECONNREFUSED'});
   });
 
 function commonDispatch(request) {
