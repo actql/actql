@@ -55,12 +55,6 @@ pub fn client_bind_installed_host_component(
 }
 
 ///|
-type NodeOpenAdoptedFileProducer = (String) -> Result[
-  Unit,
-  @remote_runtime.NativeRemoteRuntimeIssue,
-]
-
-///|
 /// Place the physical listener under the same Host lifetime before opening it.
 /// The adopted Read has returned before any listener or transport is acquired.
 /// Failed startup retains its close operation until the original Host returns it.
@@ -68,7 +62,7 @@ type NodeOpenAdoptedFileProducer = (String) -> Result[
 pub fn client_initialize_installed_file_site(
   original : InstalledLocalRuntime,
   fingerprint : (String) -> String,
-  construct : (NodeOutboundSiteGatewayMaterial, NodeOpenAdoptedFileProducer) -> @js_async.Promise[
+  construct : (NodeOutboundSiteGatewayMaterial) -> @js_async.Promise[
     NodePlacedFileSitePortsInput,
   ],
   close : () -> @js_async.Promise[Bool],
@@ -170,58 +164,47 @@ pub fn client_initialize_installed_file_site(
         }
       }),
     }
-    let producer_open_available = Ref(true)
-    defer {
-      producer_open_available.val = false
+    let physical_store : @runtime_bundle.NativeRuntimeBundleOpenPorts = {
+      root: path => {
+        @local_filesystem.open_root_in_current_read_context_with_custody(
+          path,
+          original.diagnostic_ceiling,
+          private_root=true,
+          primitives=original.root_primitives,
+        )
+      },
+      database: (path, maximum) => {
+        open_bundle_journal(path, false, maximum).map_err(issue => {
+          @runtime_bundle.DatabaseRefused(issue)
+        })
+      },
     }
-    let open_producer : NodeOpenAdoptedFileProducer = process_hold_id => {
-      if !producer_open_available.val {
-        return Err(@remote_runtime.Closed)
+    let (site, bundles, maximum) = match
+      startup.open_adopted_producer_site(physical_store) {
+      Ok(value) => value
+      Err(RefusedBeforeAcquisition(_)) =>
+        return Err(Adoption(OriginalResourceScopePending))
+      Err(CleanupRequired(failure)) => {
+        pending_producer_cleanup.val = Some(() => {
+          failure.retry_cleanup() is Ok(_)
+        })
+        return Err(Adoption(OriginalResourceScopePending))
       }
-      producer_open_available.val = false
-      let physical_store : @runtime_bundle.NativeRuntimeBundleOpenPorts = {
-        root: path => {
-          @local_filesystem.open_root_in_current_read_context_with_custody(
-            path,
-            original.diagnostic_ceiling,
-            private_root=true,
-            primitives=original.root_primitives,
-          )
-        },
-        database: (path, maximum) => {
-          open_bundle_journal(path, false, maximum).map_err(issue => {
-            @runtime_bundle.DatabaseRefused(issue)
-          })
-        },
-      }
-      let (site, bundles, maximum) = match
-        startup.open_adopted_producer_site(physical_store) {
-        Ok(value) => value
-        Err(RefusedBeforeAcquisition(issue)) =>
-          return Err(@remote_runtime.Bundle(issue))
-        Err(CleanupRequired(original)) => {
-          pending_producer_cleanup.val = Some(() => {
-            original.retry_cleanup() is Ok(_)
-          })
-          return Err(@remote_runtime.Bundle(original.issue()))
-        }
-      }
-      bundle_store.val = Some(bundles)
-      startup
-      .open_producer_runtime(
-        site, bundles, observed_process_component_cid, process_hold_id, maximum,
-      )
-      .map(runtime => producer.val = Some(runtime))
-      .map_err(original => {
-        pending_producer_cleanup.val = original.cleanup
-        original.issue
-      })
     }
-    let ports = construct(material, open_producer).wait() catch {
+    bundle_store.val = Some(bundles)
+    let runtime = match
+      startup.open_producer_runtime(
+        site, bundles, observed_process_component_cid, maximum,
+      ) {
+      Ok(value) => value
+      Err(failure) => {
+        pending_producer_cleanup.val = failure.cleanup
+        return Err(Adoption(OriginalResourceScopePending))
+      }
+    }
+    producer.val = Some(runtime)
+    let ports = construct(material).wait() catch {
       _ => return Err(Adoption(OriginalResourceScopePending))
-    }
-    guard producer.val is Some(runtime) else {
-      return Err(Adoption(OriginalResourceScopePending))
     }
     journal
     .install_file_site_placement(startup, runtime, ports.original())

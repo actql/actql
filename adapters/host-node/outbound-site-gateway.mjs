@@ -201,7 +201,7 @@ export async function initializeAdoptedPlacedFileSite(abi, original, operations,
   let directReturn;
   const result = await abi.clientInitializeInstalledFileSite(original,
     outboundSiteCertificateFingerprint,
-    async (material, openProducer) => {
+    async material => {
       gateway = await startAdoptedHttpsOutboundSiteGateway(material, operations);
       owner = physical;
       const input = material.input;
@@ -209,7 +209,7 @@ export async function initializeAdoptedPlacedFileSite(abi, original, operations,
         origin: input.origin, key: input.key, cert: input.cert, ca: input.ca,
         peerFingerprint: input.peer_fingerprint,
       });
-      const ports = await owner.prepare(gateway, material.output, openProducer);
+      const ports = await owner.prepare(gateway, material.output);
       if (material.output.route === 'direct') {
         directReturn = await listenAdoptedDirectReturn(material, (peer, ...request) =>
           gateway.borrowDirectReturnBody(peer.site_key, peer.site_generation, request,

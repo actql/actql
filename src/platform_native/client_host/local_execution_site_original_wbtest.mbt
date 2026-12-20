@@ -1297,6 +1297,7 @@ test "Local and configured HTTPS File producers use the original runtime and obs
     old="\"output_transfer\":",
     new=execution_site_priced_forward_fixture + "\"output_transfer\":",
   )
+  let claimants : Array[String] = []
   for
     journal_open in [
       @local_journal.open_host_journal, @local_journal.open_configured_https_host_journal,
@@ -1328,9 +1329,7 @@ test "Local and configured HTTPS File producers use the original runtime and obs
     let hold_id = "adopted-file-producer"
     let wrong = @site.create_site("file-producer", 1, cid, 2, 2, 65536L, 65536L).unwrap()
     assert_true(
-      installation.open_producer_runtime(
-        wrong, bundles, component, hold_id, 65536L,
-      )
+      installation.open_producer_runtime(wrong, bundles, component, 65536L)
       is Err(
         {
           issue: @remote_runtime.Journal(@journal.StaleSiteBinding),
@@ -1368,21 +1367,22 @@ test "Local and configured HTTPS File producers use the original runtime and obs
         site,
         bundles,
         execution_site_test_cid("9"),
-        hold_id,
         65536L,
       )
       is Err({ issue: @remote_runtime.RuntimeUnsupported, cleanup: None, }),
     )
-    assert_false(bundles.release(hold_id).unwrap())
+    assert_eq(bundles.inspect(cid).unwrap().unwrap().state[2], "0")
     let failure = installation
-      .open_producer_runtime(site, bundles, component, hold_id, 0L)
+      .open_producer_runtime(site, bundles, component, 0L)
       .unwrap_err()
     assert_true(failure.issue is @remote_runtime.Journal(_))
+    assert_eq(bundles.inspect(cid).unwrap().unwrap().state[2], "1")
     assert_true(failure.cleanup.unwrap()())
-    assert_false(bundles.release(hold_id).unwrap())
+    assert_eq(bundles.inspect(cid).unwrap().unwrap().state[2], "0")
     let producer = installation
-      .open_producer_runtime(site, bundles, component, hold_id, 65536L)
+      .open_producer_runtime(site, bundles, component, 65536L)
       .unwrap()
+    assert_eq(bundles.inspect(cid).unwrap().unwrap().state[2], "1")
     let request = execution_site_test_dispatch(
       "main-coordinator",
       execution_site_test_cid("1"),
@@ -1414,13 +1414,16 @@ test "Local and configured HTTPS File producers use the original runtime and obs
     assert_eq(replies[0].0, "file-producer")
     assert_eq(replies[0].1, 2)
     assert_true(replies[0].2 > 0)
-    assert_eq(
-      producer.journal.start_claimant(request).unwrap(),
-      Some("adopted-file-producer"),
-    )
+    let claimant = producer.journal.start_claimant(request).unwrap().unwrap()
+    assert_true(claimant.has_prefix("runtime-process:file-producer:"))
+    assert_false(claimants.contains(claimant))
+    claimants.push(claimant)
+    assert_eq(bundles.inspect(cid).unwrap().unwrap().state[2], "2")
     assert_true(producer.runtime.retire_dispatch(request).unwrap())
+    assert_eq(bundles.inspect(cid).unwrap().unwrap().state[2], "1")
     assert_true(producer.close())
-    assert_false(bundles.release("adopted-file-producer").unwrap())
+    assert_false(bundles.release(claimant).unwrap())
+    assert_eq(bundles.inspect(cid).unwrap().unwrap().state[2], "0")
     assert_true(
       installation.host.database.read("site_metadata", "binding") is Ok(_),
     )

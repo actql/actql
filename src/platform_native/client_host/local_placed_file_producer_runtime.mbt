@@ -60,14 +60,13 @@ pub struct NativeLocalFileProducerOpenFailure {
 
 ///|
 /// Acquire the component named by the adopted, signed producer manifest.
-/// The physical owner reports the component that this process actually uses
-/// and lends its existing Store and process holding identity.
+/// The Common Host uses one claimant for the existing process holding and
+/// dispatch start, so another opening of this Store cannot share either.
 pub fn NativeLocalFileSiteInstallation::open_producer_runtime(
   self : Self,
   live_site : @site.ExecutionSite,
   bundles : @runtime_bundle.NativeRuntimeBundleStore,
   observed_process_component_cid : String,
-  process_hold_id : String,
   max_record_bytes : Int64,
 ) -> Result[NativeLocalFileProducerRuntime, NativeLocalFileProducerOpenFailure] {
   guard self.site.file_producer is Some(producer) &&
@@ -91,6 +90,16 @@ pub fn NativeLocalFileSiteInstallation::open_producer_runtime(
     Err(issue) => return Err({ issue, cleanup: None, })
   }
   let target = @bundle.bundle_manifest_projection_fixed(producer.manifest)[4]
+  let process_hold_id = match self.journal.crypto.random_bytes(32) {
+    Ok(bytes) => "runtime-process:file-producer:" + @sha.hex_bytes(bytes)
+    Err(_) =>
+      return Err({
+        issue: @remote_runtime.Physical(
+          "file-producer-process-hold-unavailable",
+        ),
+        cleanup: None,
+      })
+  }
   let release = () => bundles.release(process_hold_id) is Ok(_)
   let active = match
     bundles.acquire_active_component_with_custody(

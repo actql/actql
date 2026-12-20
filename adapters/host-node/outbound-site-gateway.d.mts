@@ -196,7 +196,6 @@ type AdoptedPlacedFileMaterial = AdoptedOutboundSiteGatewayMaterial & Readonly<{
     peer_fingerprint: string;
   }>;
 }>;
-type OpenAdoptedFileProducer = (processHoldId: string) => WorkAbiReply<void>;
 type OpenBundleJournal = (path: string, fresh: false, maxRecordBytes: bigint) => WorkAbiReply<unknown>;
 type PlacedFilePhysicalPorts = Readonly<{
   synchronous: unknown;
@@ -212,8 +211,7 @@ type PlacedFileTransportPorts<Current> = Readonly<{
 export function initializeAdoptedPlacedFileSite<Original, Current = RetainedCurrent, Delivery = unknown>(
   abi: Readonly<{
     clientInitializeInstalledFileSite(original: Original, fingerprint: (pem: string) => string,
-      construct: (material: AdoptedPlacedFileMaterial,
-        openProducer: OpenAdoptedFileProducer) => Promise<PlacedFileTransportPorts<Current>>,
+      construct: (material: AdoptedPlacedFileMaterial) => Promise<PlacedFileTransportPorts<Current>>,
       close: () => Promise<boolean>, openBundleJournal: OpenBundleJournal): Promise<WorkAbiReply<boolean>>;
     clientInstalledFileRetainedConsumerCurrentQuery: WorkCurrentBorrow<unknown, Current>;
     clientBorrowPlacedDirectBody(delivery: Delivery, transportCid: string, peerSite: string, peerGeneration: number,
@@ -224,8 +222,8 @@ export function initializeAdoptedPlacedFileSite<Original, Current = RetainedCurr
   original: Original,
   operations: AdoptedGatewayOperations<GatewayOptions<Current>>,
   physical: Readonly<{
-    prepare(gateway: OutboundSiteGateway<Current>, output: AdoptedPlacedFileOutputMaterial,
-      openProducer: OpenAdoptedFileProducer): PlacedFilePhysicalPorts | Promise<PlacedFilePhysicalPorts>;
+    prepare(gateway: OutboundSiteGateway<Current>,
+      output: AdoptedPlacedFileOutputMaterial): PlacedFilePhysicalPorts | Promise<PlacedFilePhysicalPorts>;
     close(): boolean | Promise<boolean>;
   }>,
   openBundleJournal: OpenBundleJournal,

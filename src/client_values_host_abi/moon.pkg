@@ -49,7 +49,6 @@ import {
   "actql/actql/publication_payload" @payload,
   "actql/actql/execution_site" @site,
   "actql/actql/platform_native/runtime_bundle",
-  "actql/actql/platform_native/remote_runtime",
   "actql/actql/remote_credential" @credential,
   "actql/actql/connector_io",
   "actql/actql/connector_io/js_http_body" @js_http,

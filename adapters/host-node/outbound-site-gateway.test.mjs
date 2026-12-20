@@ -322,7 +322,6 @@ test('placed output offers once and acknowledges only through the original owner
     let delivery;
     let receivedBytes = 0;
     let borrowed;
-    const openProducer = () => assert.fail('the wire fixture has no producer Runtime');
     const abi = {
       async clientInitializeInstalledFileSite(_, _fingerprint, open, retire) {
         close = retire;
@@ -332,7 +331,7 @@ test('placed output offers once and acknowledges only through the original owner
           output: {origin: returnOrigin, route: 'direct',
             source_site_key: 'site-a', source_site_generation: 1,
             destination_site_key: 'publication-a', destination_site_generation: 3},
-        }, openProducer);
+        });
         delivery = opened.transport;
         return {$tag: 1, _0: true};
       },
@@ -355,9 +354,8 @@ test('placed output offers once and acknowledges only through the original owner
     assert.equal(await initializeAdoptedPlacedFileSite(abi, {}, {
       control: outputControl, idlePollMilliseconds: 10,
     }, {
-      prepare(opened, output, lendProducer) {
+      prepare(opened, output) {
         assert.equal(output.origin, returnOrigin);
-        assert.equal(lendProducer, openProducer);
         gateway = opened;
         return {synchronous: undefined};
       },
@@ -472,7 +470,6 @@ test('placed startup lends the adopted Direct TLS exchange to its common owner',
   const origin = `https://127.0.0.1:${server.address().port}`;
   const original = {};
   const ports = {};
-  const openProducer = () => assert.fail('this fixture lends only TLS');
   const openBundleJournal = () => assert.fail('this fixture lends only TLS');
   let close;
   const abi = {
@@ -486,7 +483,7 @@ test('placed startup lends the adopted Direct TLS exchange to its common owner',
         output: {route: 'store'},
         input: {origin, key: material.siteKey, cert: material.siteCertificate, ca: material.ca,
           peer_fingerprint: fingerprint(material.serverCertificate.toString())},
-      }, openProducer);
+      });
       const response = await exposed.exchangeInput({
         url: origin + '/receipt', method: 'GET', headers: [], body: new Uint8Array(),
       });
@@ -496,10 +493,7 @@ test('placed startup lends the adopted Direct TLS exchange to its common owner',
   };
   t.after(() => close());
   assert.equal(await initializeAdoptedPlacedFileSite(abi, original, {control}, {
-    prepare(_gateway, _output, producer) {
-      assert.equal(producer, openProducer);
-      return ports;
-    },
+    prepare() { return ports; },
     close() { return true; },
   }, openBundleJournal), true);
 });
