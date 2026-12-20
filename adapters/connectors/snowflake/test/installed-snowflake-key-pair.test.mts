@@ -146,6 +146,6 @@ test('public Local SQL reaches the original key-pair Site and Named Result witho
   const usage = originalSnowflakeRunUsage();
   t.diagnostic(JSON.stringify({entrance: 'repository public Local, retained Core',
     physicalExchanges: 2, materialLookups: lookups, originalNamedResult: true,
-    sameRunAttachAndSubmission: true, originalCleanup: 1, usage},
+    sameRunAttachAndSubmission: true, usage},
   (_, value) => typeof value === 'bigint' ? value.toString() : value));
 });

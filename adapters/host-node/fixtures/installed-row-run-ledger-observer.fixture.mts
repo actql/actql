@@ -3,8 +3,10 @@ import type {ledgerUsageSnapshot} from '../../host-common/ledger-usage.mjs';
 
 type ReadUsage = () => ReturnType<typeof ledgerUsageSnapshot>;
 
-// Read the exact Ledger lent to RowRun. The fixture forwards the original
-// constructor and every argument without creating a replacement owner.
+// The adopted Host currently emits physical_start_reserved. Until it
+// publishes dispatch_cleanup_completed with usage, read the exact Ledger
+// lent to RowRun through the original constructor. These assertions cover
+// accounting and settlement. They leave public notification delivery untested.
 export function observeInstalledRowRunLedgers(observe: (ledger: unknown, read: ReadUsage) => void) {
   const installed = import.meta.resolve('@actql/local-node/http-host');
   const paths = [
