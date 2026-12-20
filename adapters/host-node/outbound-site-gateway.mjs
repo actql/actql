@@ -386,6 +386,7 @@ export async function startHttpsOutboundSiteGateway({
   // Dispatch envelopes that also carry run materials, by dispatch identity.
   const materialsEnvelopes = new Map();
   const pollWaiters = new Map();
+  const currentReads = new AbortController();
   let sequence = 0;
   let admissionClosed = false;
   let listenerClosed = false;
@@ -676,18 +677,21 @@ export async function startHttpsOutboundSiteGateway({
       return;
     }
     const abort = new AbortController();
+    const signal = AbortSignal.any([abort.signal, currentReads.signal]);
     const close = () => abort.abort();
     response.once('close', close);
     try {
+      signal.throwIfAborted();
       const original = prepare(scope);
       if (original === undefined) {
         replyJson(response, 404, {error: 'not_found'});
         return;
       }
       const {envelope} = original;
-      const saved = await waitFor(original.dispatch, abort.signal,
+      const saved = await waitFor(original.dispatch, signal,
         'retained-current', undefined, undefined, undefined, undefined, undefined, undefined,
         {envelope, admitCurrent: original.admit, discardWithoutWaiters: true, returnSaved: true});
+      signal.throwIfAborted();
       // A stopped Work must return its waiter before any report escapes.
       if (waiter !== undefined && pending.get(waiter.key) !== waiter) {
         replyJson(response, 404, {error: 'not_found'});
@@ -1288,6 +1292,9 @@ export async function startHttpsOutboundSiteGateway({
     async close() {
       if (listenerClosed && admissionClosed) return false;
       admissionClosed = true;
+      // These HTTP responses otherwise wait for the producer while the
+      // physical listener waits for the same responses to finish.
+      currentReads.abort();
       for (const binding of bindings.values()) wakePolls(binding);
       if (closeInFlight !== undefined) return await closeInFlight;
       const attempt = (async () => {

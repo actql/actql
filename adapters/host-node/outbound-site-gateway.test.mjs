@@ -99,7 +99,7 @@ async function certificates(root) {
   });
 }
 
-function post(origin, path, material, body = '{}', extraHeaders = {}) {
+function post(origin, path, material, body = '{}', extraHeaders = {}, signal) {
   const bytes = Buffer.from(body, 'utf8');
   return new Promise((resolve, reject) => {
     const request = httpsRequest(new URL(path, origin), {
@@ -109,6 +109,7 @@ function post(origin, path, material, body = '{}', extraHeaders = {}) {
       key: material.key,
       servername: 'localhost',
       minVersion: 'TLSv1.3',
+      signal,
       headers: {
         'content-type': 'application/json',
         'content-length': String(bytes.byteLength),
@@ -2090,6 +2091,20 @@ test('authenticated placed consumer borrows the original producer current reply'
       ['first-reader', 'second-reader']);
     assert.equal(gateway.pending(), 0);
     assert.equal(reads, 9);
+
+    const waitingOnClose = post(gateway.origin, route, consumerTls, '{}',
+      headers('producer-stops-before-reply'), AbortSignal.timeout(5_000));
+    waitingOnClose.catch(() => {});
+    const inFlight = await post(gateway.origin, source + '/poll', sourceTls);
+    assert.equal(inFlight.status, 200);
+    assert.equal(JSON.parse(inFlight.body).challenge, 'producer-stops-before-reply');
+    const closing = gateway.close();
+    const refused = await waitingOnClose;
+    assert.equal(refused.status, 503);
+    assert.deepEqual(JSON.parse(refused.body), {error: 'current_unavailable'});
+    assert.equal(await closing, true);
+    assert.equal(gateway.pending(), 0);
+    assert.equal(reads, 10);
   });
 
 test('placed consumer current uses its exact Work waiter until that waiter returns',
