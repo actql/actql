@@ -127,11 +127,17 @@ fn installed_local_recorded_submission_projection(
         "submissionRef": ref_json,
         "intentCid": @host.client_submitted_intent_cid(intent),
       })
-    PreparationRefused =>
-      installed_local_preparation_failed_outcome(
-        record,
-        ref_json,
-        refusal_report~,
+    PreparationRefused(code, classification) =>
+      Ok(
+        installed_local_preparation_problem_outcome(
+          ref_json,
+          intent,
+          (code, classification),
+          refusal_report~,
+          phase=@host.client_saved_preparation_refusal_phase(
+            @installed_host.native_client_submitted_intent_revision(record),
+          ),
+        ),
       )
   }
   outcome.bind(reply => {

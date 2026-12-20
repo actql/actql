@@ -722,7 +722,7 @@ fn installed_local_observe_accepted_reply(
         ).map(value => Some(value))
       }
       match @installed_host.native_local_submission_record_phase(record) {
-        PreparationRefused =>
+        PreparationRefused(_, _) =>
           installed_local_preparation_failed_reply(record, submitted, kind).map(value => {
               Some(value)
             },

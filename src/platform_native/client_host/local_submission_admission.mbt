@@ -7,7 +7,7 @@ pub(all) enum NativeLocalSubmissionRecordIssue {
 
 ///|
 pub(all) enum NativeLocalSubmissionRecordPhase {
-  PreparationRefused
+  PreparationRefused(String, String)
   AlreadyAdmitted(NativeClientSubmittedRunAdmission)
   AwaitingAdmission
 }
@@ -17,8 +17,9 @@ pub(all) enum NativeLocalSubmissionRecordPhase {
 pub fn native_local_submission_record_phase(
   original : NativeClientSubmittedIntentRecord,
 ) -> NativeLocalSubmissionRecordPhase {
-  if native_client_submitted_preparation_problem(original) is Some(_) {
-    return PreparationRefused
+  if native_client_submitted_preparation_problem(original)
+    is Some((code, classification)) {
+    return PreparationRefused(code, classification)
   }
   match native_client_submitted_run_admission(original) {
     Some(admission) => AlreadyAdmitted(admission)
@@ -143,7 +144,7 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
     Err(issue) => return Err(Recording(issue))
   }
   match native_local_submission_record_phase(original) {
-    PreparationRefused =>
+    PreparationRefused(_, _) =>
       Ok(RefusedPreparation(original, original.recorded_initial_refusal()))
     AlreadyAdmitted(existing) =>
       self

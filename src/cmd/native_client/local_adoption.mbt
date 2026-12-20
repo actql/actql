@@ -525,32 +525,23 @@ fn local_submission_lookup_reply(
           @local_host.native_client_submitted_intent_revision(record).to_string(),
         ),
       )
-      match @local_host.native_client_submitted_run_admission(record) {
-        None =>
-          match
-            @local_host.native_client_submitted_preparation_problem(record) {
-            None => fields.set("phase", Json::string("preparing"))
-            Some((code, classification)) => {
-              fields.set(
-                "phase",
-                Json::string(
-                  @run_host.client_saved_preparation_refusal_phase(
-                    @local_host.native_client_submitted_intent_revision(record),
-                  ),
-                ),
-              )
-              fields.set(
-                "problem",
-                Json::object(
-                  Map::from_array([
-                    ("code", Json::string(code)),
-                    ("classification", Json::string(classification)),
-                  ]),
-                ),
-              )
-            }
-          }
-        Some(admission) => {
+      match @local_host.native_local_submission_record_phase(record) {
+        AwaitingAdmission => fields.set("phase", Json::string("preparing"))
+        PreparationRefused(code, classification) => {
+          fields.set(
+            "phase",
+            Json::string(
+              @run_host.client_saved_preparation_refusal_phase(
+                @local_host.native_client_submitted_intent_revision(record),
+              ),
+            ),
+          )
+          fields.set("problem", {
+            "code": Json::string(code),
+            "classification": Json::string(classification),
+          })
+        }
+        AlreadyAdmitted(admission) => {
           // Resolve the original durable Run rather than rebuilding a reference
           // from current settings or treating admission revision as control.
           let run = match capture {

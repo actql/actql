@@ -3860,7 +3860,7 @@ pub(all) enum NativeLocalSubmissionRecordIssue {
 }
 
 pub(all) enum NativeLocalSubmissionRecordPhase {
-  PreparationRefused
+  PreparationRefused(String, String)
   AlreadyAdmitted(NativeClientSubmittedRunAdmission)
   AwaitingAdmission
 }
