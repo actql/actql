@@ -191,9 +191,9 @@ try {
 const httpsRealization = 'https-source-query';
 
 async function fixture(name: string, {repeatedSourceAttempts, observedRows, fileSource = false, cancellation = false,
-  https = false, residentQueryAlias = false}: {
+  https = false, residentQueryAlias = false, preferBroadForSecond = false}: {
   repeatedSourceAttempts?: number; observedRows?: number; fileSource?: boolean; cancellation?: boolean;
-  https?: boolean; residentQueryAlias?: boolean;
+  https?: boolean; residentQueryAlias?: boolean; preferBroadForSecond?: boolean;
 } = {}) {
   const root = join(scratch.path, name);
   const sourceDirectory = join(root, 'source');
@@ -246,6 +246,11 @@ async function fixture(name: string, {repeatedSourceAttempts, observedRows, file
     ...(files ? {} : {source, configured: selected.environment})});
   if (files) await writeFile(filePayload, canonicalText(files.payload));
   source.native.source.duckdb_library = duckdbLibrary;
+  if (preferBroadForSecond) {
+    const [second] = source.native.source.additional_sources ?? [];
+    assert(second);
+    Object.assign(second, {acquisition_planning: {policy: 'priority', priority: ['broadQuery', 'nativeQuery']}});
+  }
   if (residentQueryAlias) {
     const binding = source.native.source;
     const view = selected.environment.source_views.find(item => item.contract_cid === binding.source_contract_cid);
@@ -339,7 +344,8 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false}
   const fixtureName = fileSource ? `${producer}-file` : `${producer}-${observedRows}-rows`;
   const residentQueryAlias = producer === 'sdk' && observedRows === 3;
   const {root, sourceDirectory, names, expected, sourceFiles, program, runtime, journal} =
-    await fixture(fixtureName, {observedRows, fileSource, residentQueryAlias, cancellation: producer === 'cli'});
+    await fixture(fixtureName, {observedRows, fileSource, residentQueryAlias,
+      cancellation: producer === 'cli', preferBroadForSecond: !fileSource && observedRows === 3});
   const reference = join(sourceDirectory, 'run.json');
   const submission = join(sourceDirectory, 'submission.json');
   const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
@@ -899,7 +905,7 @@ try {
       ? await observeSiblingResultReaders(assert, run.result('earlier'), rows.earlier)
       : undefined;
     assert.deepEqual(starts, operation === 'submit' ? [run.ref] : []);
-    console.log(JSON.stringify({ref: run.ref, rows, siblingReaders}));
+    console.log(JSON.stringify({ref: run.ref, rows, siblingReaders, provider: provider?.snapshot()}));
   }
 } finally {
   await client?.close();
@@ -912,8 +918,9 @@ try {
 }
 `;
 
-async function prepareHttpsSourceFixture(name: string) {
-  const installed = await fixture(name, {https: true, cancellation: true, residentQueryAlias: true});
+async function prepareHttpsSourceFixture(name: string, preferBroadForSecond = false) {
+  const installed = await fixture(name, {https: true, cancellation: true, residentQueryAlias: true,
+    preferBroadForSecond});
   const {root, sourceDirectory, names, program, runtime, journal} = installed;
   const env = {...process.env, HOME: join(root, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
   child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
@@ -930,23 +937,37 @@ async function prepareHttpsSourceFixture(name: string) {
 
 async function checkHttpsSourceReplay() {
   const {root, expected, sourceFiles, program, journal, env, remote} =
-    await prepareHttpsSourceFixture('https-source-replay');
+    await prepareHttpsSourceFixture('https-source-replay', true);
+  const [left, right] = sourceFiles;
+  const databases = {left, right};
   remote('wide-body');
   const remotePlan = remote('narrow-body');
   const localPlan = child(['--input-type=module', '-e', sdkOperation, root, 'plan-values', program],
     consumer, env, 'sdk-plan-values');
   assert.deepEqual(JSON.parse(remotePlan.stdout), JSON.parse(localPlan.stdout));
-  const submitted = remote('submit');
-  const {ref}: {ref: RunReference} = JSON.parse(submitted.stdout);
+  const submitted = remote('submit', databases);
+  const {ref, provider}: {ref: RunReference; provider: ReturnType<ReturnType<typeof observeTwoSourceProvider>['snapshot']>} =
+    JSON.parse(submitted.stdout);
+  assert.deepEqual(provider.sourceProviderOpens, [left, right]);
+  assert.equal(provider.sourceReadSessions, 2);
+  // Native pushes the checked predicate. Broad reads the unfiltered rows and
+  // evaluates the same predicate in the shared residual before the JOIN.
+  assert.match(provider.sourceReadCommands.find(command => command.database === left)?.sql ?? '', /\bWHERE\b/iu);
+  const broad = provider.sourceReadCommands.find(command => command.database === right)?.sql;
+  assert.ok(broad);
+  assert.doesNotMatch(broad, /\bWHERE\b/iu);
   const original = await stat(journal);
   const committed = inspectCommittedSourceRun(journal);
   const manifest = inspectNamedResultManifest(journal, ref.runDefinitionCid);
   const sources = inspectSourceEvidence(journal);
   for (const path of [program, ...sourceFiles]) await rename(path, path + '.withheld');
-  const restored = remote('read');
+  const restored = remote('read', databases);
   assert.notEqual(restored.pid, submitted.pid);
   const {ref: cold, rows} = JSON.parse(restored.stdout);
   assert.deepEqual(cold, ref);
+  assert.deepEqual(JSON.parse(restored.stdout).provider, {
+    sourceIo: 0, sourceReads: 0, sourceReadSessions: 0, sourceReadCommands: [], sourceProviderOpens: [],
+  });
   for (const result of expected) {
     const actual = rows[result.resultName];
     assert.deepEqual(result.unordered ? actual.toSorted((a: {id: number}, b: {id: number}) => a.id - b.id) : actual,
