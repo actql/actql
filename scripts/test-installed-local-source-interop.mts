@@ -170,7 +170,11 @@ try {
     if (action === 'read-plan') {
       console.log(JSON.stringify(await execution.plan()));
     } else {
-      assert.equal(action, 'read');
+      assert.equal(action, 'read-cli-and-check-cancellation');
+      const cancelled = await client.cancelRequest(input);
+      assert.equal(cancelled.kind, 'already_terminal');
+      assert.equal(cancelled.requestId, input);
+      assert.deepEqual(cancelled.ref, ref);
       const rows = {};
       for (const name of JSON.parse(names)) rows[name] = await execution.result(name).all();
       const siblingReaders = 'earlier' in rows
@@ -335,7 +339,7 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false}
   const fixtureName = fileSource ? `${producer}-file` : `${producer}-${observedRows}-rows`;
   const residentQueryAlias = producer === 'sdk' && observedRows === 3;
   const {root, sourceDirectory, names, expected, sourceFiles, program, runtime, journal} =
-    await fixture(fixtureName, {observedRows, fileSource, residentQueryAlias});
+    await fixture(fixtureName, {observedRows, fileSource, residentQueryAlias, cancellation: producer === 'cli'});
   const reference = join(sourceDirectory, 'run.json');
   const submission = join(sourceDirectory, 'submission.json');
   const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
@@ -363,6 +367,7 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false}
     } finally {await rename(held, source);}
   }
   let submitPid: number;
+  let requestId: string | undefined;
   if (producer === 'sdk') {
     submitPid = sdkCall('submit').pid;
   } else {
@@ -373,7 +378,10 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false}
     submitPid = run.pid;
     assert.equal(JSON.parse(run.stdout).status, 'succeeded');
     const lookup = cliCall('lookup-submission', ['lookup-submission', '--submission-ref-file', basename(submission)]);
-    await writeFile(reference, JSON.stringify(JSON.parse(lookup.stdout).ref));
+    const observed = JSON.parse(lookup.stdout);
+    assert.equal(typeof observed.requestId, 'string');
+    requestId = observed.requestId;
+    await writeFile(reference, JSON.stringify(observed.ref));
   }
   const ref: RunReference = JSON.parse(await readFile(reference, 'utf8'));
   assert.match(ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
@@ -408,7 +416,7 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false}
       site: selectedSites[0].registration};
   });
   if (!fileSource) assert.deepEqual(progress.map(task => task.task), [2, 3]);
-  const sdkRead = producer === 'cli' ? sdkCall('read') : undefined;
+  const sdkRead = requestId === undefined ? undefined : sdkCall('read-cli-and-check-cancellation', requestId);
   if (sdkRead) assert.notEqual(sdkRead.pid, submitPid);
   const rows = sdkRead ? JSON.parse(sdkRead.stdout).rows : Object.fromEntries(names.map(name => {
     const result = cliCall(`cli-read-${name}`, ['read', '--ref-file', basename(reference),
