@@ -92,13 +92,9 @@ fn[T] installed_local_with_saved_run(
   ) -> Result[T, InstalledLocalRuntimeIssue],
 ) -> Result[T, InstalledLocalRuntimeIssue] {
   let original = lease.original
-  guard lease.connection.is_open() &&
-    original.journal is Some(journal) &&
-    original.submission is None else {
-    return Err(Adoption(Closed))
-  }
-  journal
-  .with_original_read(_ => {
+  guard lease.connection.is_open() else { return Err(Adoption(Closed)) }
+  original
+  .with_installed_source_control_read(journal => {
     installed_local_adopted_run(journal, reference).bind(result => {
       let (policy, installation, selected, _) = result
       let (principal, connection) = policy.subjects()
@@ -159,7 +155,7 @@ fn[T] InstalledPublicationStatusOwner::with_saved_run(
         return Err(Adoption(Closed))
       }
       original
-      .with_configured_https_control_read(journal => {
+      .with_installed_source_control_read(journal => {
         guard account() is Some(wire) else {
           return Err(Adoption(Journal(AuthorizationDenied)))
         }
@@ -309,7 +305,7 @@ async fn refresh_original_publication_status(
   now : () -> Double,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
   guard original.runtime is Some(runtime) &&
-    original.journal is Some(journal) &&
+    original.journal is Some(_) &&
     original.saved_read is None else {
     return Err(SavedRead(ReadPending))
   }
@@ -380,11 +376,7 @@ async fn refresh_original_publication_status(
           let fund = (capture : @installed_host.NativeLocalJournalCapture) => {
             capture.fund_saved_result_read_metadata(retained, working)
           }
-          (match owner {
-            ConfiguredHttpsStatus(_, _, _) =>
-              original.with_configured_https_control_read(fund)
-            LocalStatus(_) => journal.with_original_read(_ => fund(journal))
-          }).unwrap_or(false)
+          original.with_installed_source_control_read(fund).unwrap_or(false)
         },
       },
     )

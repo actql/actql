@@ -5,12 +5,12 @@ pub fn client_installed_local_cancellation(
   wire : String,
   record : Bool,
 ) -> Result[String, String] {
-  guard lease.connection.is_open() && lease.original.journal is Some(journal) else {
+  guard lease.connection.is_open() && lease.original.journal is Some(_) else {
     return Err("ClientConnectionDenied")
   }
   parse_installed_local_cancellation(wire, record).bind(request => {
-    journal
-    .with_original_read(_ => {
+    lease.original
+    .with_installed_source_control_read(journal => {
       journal.retained_adopted_cancellation_in_original_read(request)
     })
     .bind(value => value)
@@ -32,7 +32,7 @@ pub fn client_installed_configured_https_cancellation(
   }
   parse_installed_local_cancellation(wire, record).bind(request => {
     original
-    .with_configured_https_control_read(journal => {
+    .with_installed_source_control_read(journal => {
       journal.retained_configured_https_cancellation_in_original_read(
         principal, current_account, request,
       )

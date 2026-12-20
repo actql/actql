@@ -1,4 +1,23 @@
 ///|
+// Both transports borrow an active Source Run's exact control Read. Idle
+// requests still read the installed journal under their own current Policy.
+fn[T] InstalledLocalRuntime::with_installed_source_control_read(
+  self : Self,
+  observe : (@installed_host.NativeLocalJournalCapture) -> T,
+) -> Result[T, @installed_host.NativeLocalAdoptionIssue] {
+  guard self.journal is Some(journal) else { return Err(Closed) }
+  match self.submission {
+    None => journal.with_original_read(_ => observe(journal))
+    Some(submission) => {
+      guard submission.publication_store.operation is Some(operation) else {
+        return Err(OriginalResourceScopePending)
+      }
+      operation.with_original_source_control_read(observe)
+    }
+  }
+}
+
+///|
 #export_name("clientInstalledLocalLookupRequest")
 pub fn client_installed_local_lookup_request(
   lease : InstalledLocalSdkLease,
@@ -29,7 +48,7 @@ fn lookup_installed_request(
   https_subject : (String, Bytes)?,
 ) -> Result[String, String] {
   original
-  .with_configured_https_control_read(journal => {
+  .with_installed_source_control_read(journal => {
     journal.lookup_installed_request_in_original_read(request_id, https_subject)
   })
   .bind(value => value)
@@ -224,9 +243,6 @@ fn lookup_installed_submission(
   wire : String,
   now : Double,
 ) -> Result[String, String] {
-  guard !(authority is AdoptedLocal && original.submission is Some(_)) else {
-    return Err("ClientConnectionDenied")
-  }
   let parsed = @json.parse(wire) catch {
     _ => return Err("InvalidSubmissionRef")
   }
@@ -239,7 +255,7 @@ fn lookup_installed_submission(
     return Err("InvalidSubmissionRef")
   }
   original
-  .with_configured_https_control_read(journal => {
+  .with_installed_source_control_read(journal => {
     let policy = match installed_local_submit_policy(journal, authority) {
       Ok(value) => value
       Err(
@@ -289,7 +305,12 @@ fn lookup_installed_submission(
       ).map(reply => reply.stringify())
     })
   })
-  .map_err(installed_local_submission_lookup_issue)
+  .map_err(issue => {
+    match (authority, issue) {
+      (AdoptedLocal, OriginalResourceScopePending) => "ClientConnectionDenied"
+      _ => installed_local_submission_lookup_issue(issue)
+    }
+  })
   .bind(reply => reply)
 }
 
