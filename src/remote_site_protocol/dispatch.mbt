@@ -1050,6 +1050,13 @@ pub fn remote_managed_output_subject_projection(
 }
 
 ///|
+pub fn remote_managed_output_subject_result_contracts(
+  subject : RemoteManagedOutputSubject,
+) -> (String, String) {
+  (subject.logical_view_cid, subject.result_schema_cid)
+}
+
+///|
 /// Typed physical retention facts carried by the admitted output subject.
 /// These facts identify a remote generation and its charged upper bound; they
 /// are not a read capability, a logical CID or proof that the material is

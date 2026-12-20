@@ -1526,6 +1526,8 @@ pub fn result_ordering_evidence_cid(ResultOrderingEvidence) -> String
 
 pub fn result_ordering_evidence_contract(ResultOrderingEvidence) -> PublicationContract
 
+pub fn result_ordering_evidence_matches_output(ResultOrderingEvidence, String, String, String) -> Bool
+
 pub fn result_publication_contract_byte_bounds(ArrayView[String], Int32, Int32, Int32, Int32) -> FixedArray[Int32]
 
 pub fn result_read_availability(PublicationContract, String, PublicationContract, String) -> Result[String, DeliveryIssuanceIssue]

@@ -446,6 +446,8 @@ pub fn prepare_remote_output_intent(DispatchRequest, RemoteOutputIntentProjectio
 
 pub fn prepare_remote_output_plan(RemotePollOutput, RemoteManagedOutputSubject, @publication_payload.PublicationPayloadRequest, @remote_transfer.RemoteTransferRequest) -> Result[RemoteOutputPlan, DispatchIssue]
 
+pub fn prepare_remote_output_plan_poll(DispatchRequest, RemoteOutputIntent) -> Result[(RemotePollOutput, String), DispatchIssue]
+
 pub fn prepare_remote_output_report_custody(RemotePollOutput, @publication_payload.PublicationPayloadRequest, @remote_transfer.RemoteTransferRequest, RemoteOutputResult) -> Result[RemoteOutputReportCustody, DispatchIssue]
 
 pub fn prepare_remote_output_result(RemotePollOutput, @publication_payload.PublicationPayloadRequest, String, @remote_transfer.RemoteTransferRecord) -> Result[RemoteOutputResult, DispatchIssue]
@@ -617,6 +619,8 @@ pub fn remote_managed_output_subject_matches_evidence(RemoteManagedOutputSubject
 pub fn remote_managed_output_subject_matches_measurement(RemoteManagedOutputSubject, RemoteManagedOutputMeasurement) -> Bool
 
 pub fn remote_managed_output_subject_projection(RemoteManagedOutputSubject) -> Array[String]
+
+pub fn remote_managed_output_subject_result_contracts(RemoteManagedOutputSubject) -> (String, String)
 
 pub fn remote_managed_output_subject_retention(RemoteManagedOutputSubject) -> (String, String, String, Int64)
 

@@ -428,14 +428,25 @@ pub(all) struct NativePlacedFileOutputMaterial[P] {
 }
 
 ///|
-pub type NativePlacedFileOutputPlanReceiver = (
-  @remote_site.RemotePollOutput,
-  String,
-  String,
-) -> Result[
-  (@remote_site.DurableCoordinatorOutputRecord, String?),
-  NativeLocalFileTransferIssue,
-]
+pub struct NativePlacedFileOutputPlanPoll {
+  dispatch : @remote_site.DispatchRequest
+  intent : @remote_site.RemoteOutputIntent
+  subject : @remote_site.RemoteManagedOutputSubject
+  envelope : String
+  admit : (String) -> Result[
+    (@remote_site.DurableCoordinatorOutputRecord, String?),
+    NativeLocalFileTransferIssue,
+  ]
+}
+
+///|
+/// The execution and Store owners supply the already checked publication
+/// originals. The physical port receives the exact output poll to carry.
+pub type NativePlacedFileOutputPlanPreparation = (
+  @publication.PublicationContract,
+  @publication.ResultDefinition,
+  @publication.ResultOrderingEvidence,
+) -> Result[NativePlacedFileOutputPlanPoll, NativeLocalFileTransferIssue]
 
 ///|
 pub type NativePlacedFileOutputReportReceiver = (
@@ -827,7 +838,7 @@ pub(all) struct NativePlacedFilePhysical[P] {
     @remote_site.DispatchRequest,
     @remote_completion.RemoteManagedOutputProof,
     Array[@execution.ManagedInputBinding],
-    NativePlacedFileOutputPlanReceiver,
+    NativePlacedFileOutputPlanPreparation,
     NativePlacedFileOutputReportReceiver,
   ) -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue] noraise
   current : (@remote_site.RemoteRetainedInputDestination) -> Bool
@@ -1336,43 +1347,79 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
       guard output.dispatched.completion_inputs() is Some(inputs) else {
         return Err(@local.Fenced)
       }
-      let save_plan : NativePlacedFileOutputPlanReceiver = (
-        poll,
-        wire,
-        definition,
+      let prepare_plan : NativePlacedFileOutputPlanPreparation = (
+        attempt,
+        result,
+        ordering,
       ) => {
-        if !output.dispatched.current(self.run) ||
-          !(physical.current)(destination) {
-          return Err(Placement(@local.TaskNotCurrent))
-        }
-        if @remote_site.dispatch_request_identity(
-            @remote_site.remote_poll_output_request(poll),
-          ) !=
-          @remote_site.dispatch_request_identity(request) {
-          return Err(DispatchUnconfirmed)
-        }
-        let intent = @remote_site.remote_output_intent_projection(
-          @remote_site.remote_poll_output_intent(poll),
+        let definition = @publication.result_definition_cid(result)
+        let (logical, schema) = @remote_site.remote_managed_output_subject_result_contracts(
+          output.output.subject,
         )
-        if !output_transfer.admits_output_intent(intent) ||
-          intent.store_authority_cid != publisher.target_cid ||
-          intent.transfer_expires_unix_ms > transfer_deadline ||
-          intent.transfer_max_bytes > authority.max_referenced_bytes {
+        if @publication.publication_attempt_run_definition(attempt) !=
+          Some(start.definition_cid) ||
+          @publication.result_definition_program_cid(result) !=
+          @host.prepared_client_identity(self.prepared).program_definition_cid ||
+          !@publication.result_ordering_evidence_matches_output(
+            ordering, definition, logical, schema,
+          ) {
           return Err(DispatchUnconfirmed)
         }
-        self.access.base.operation.with_original_file_delivery_read(() => {
-          publisher.with_placed_compute_write(start, request, write => {
-            @journal.claim_coordinator_output_plan_in_original_write(
-              write,
-              coordinator,
-              poll,
-              wire,
-              definition,
-              authority.max_chunks,
-              authority.max_manifest_bytes,
-              authority.max_referenced_bytes,
-            ).map_err(placed_delivery_journal_issue)
-          })
+        let intent = match
+          @remote_site.prepare_remote_output_intent(request, {
+            store_authority_cid: publisher.target_cid,
+            publication_attempt_cid: @publication.publication_contract_identity(
+              attempt,
+            ),
+            result_definition_cid: definition,
+            ordering_evidence_cid: @publication.result_ordering_evidence_cid(
+              ordering,
+            ),
+            coordinator_authority: publisher.authority.scope,
+            transfer_attempt: dispatch_id + "/output",
+            transfer_route: output_transfer.route,
+            destination_site_key: output_transfer.destination_site_key,
+            destination_site_generation: output_transfer.destination_site_generation,
+            transfer_max_bytes: authority.max_referenced_bytes,
+            transfer_expires_unix_ms: transfer_deadline,
+            source_grant_cid: output_transfer.source_grant_cid,
+            destination_grant_cid: output_transfer.destination_grant_cid,
+            route_capability_cid: output_transfer.route_capability_cid,
+            transfer_origin: output_transfer.origin,
+          }) {
+          Ok(value) => value
+          Err(_) => return Err(DispatchUnconfirmed)
+        }
+        let (poll, envelope) = match
+          @remote_site.prepare_remote_output_plan_poll(request, intent) {
+          Ok(value) => value
+          Err(_) => return Err(DispatchUnconfirmed)
+        }
+        Ok({
+          dispatch: request,
+          intent,
+          subject: output.output.subject,
+          envelope,
+          admit: wire => {
+            if !output.dispatched.current(self.run) ||
+              !(physical.current)(destination) {
+              return Err(Placement(@local.TaskNotCurrent))
+            }
+            self.access.base.operation.with_original_file_delivery_read(() => {
+              publisher.with_placed_compute_write(start, request, write => {
+                @journal.claim_coordinator_output_plan_in_original_write(
+                  write,
+                  coordinator,
+                  poll,
+                  wire,
+                  definition,
+                  authority.max_chunks,
+                  authority.max_manifest_bytes,
+                  authority.max_referenced_bytes,
+                ).map_err(placed_delivery_journal_issue)
+              })
+            })
+          },
         })
       }
       let receive_report : NativePlacedFileOutputReportReceiver = (
@@ -1411,7 +1458,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
           request,
           output.output,
           inputs,
-          save_plan,
+          prepare_plan,
           receive_report,
         ) {
         Ok(value) => value
