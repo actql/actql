@@ -44,6 +44,7 @@ import {
   "actql/actql/platform_native/remote_standard_host",
   "actql/actql/platform_native/result_access",
   "actql/actql/platform_native/row_source",
+  "actql/actql/platform_native/runtime_bundle",
   "actql/actql/platform_native/salesforce_effect_preview",
   "actql/actql/platform_native/signature",
   "actql/actql/platform_native/sqlite",
@@ -1883,7 +1884,7 @@ pub struct NativeLocalExecutionSiteOriginals {
   site_binding : Bytes
   bundle_manifest : Bytes
   bundle_signature : Bytes
-  bundle_trust : Bytes
+  bundle_trust : Array[@runtime_bundle.NativeRuntimeBundleTrust]
 }
 
 pub(all) struct NativeLocalExistingAdoptionInput {

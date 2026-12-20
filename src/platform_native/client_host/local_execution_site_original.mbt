@@ -22,7 +22,7 @@ pub struct NativeLocalExecutionSiteOriginals {
   site_binding : Bytes
   bundle_manifest : Bytes
   bundle_signature : Bytes
-  bundle_trust : Bytes
+  bundle_trust : Array[@runtime_bundle.NativeRuntimeBundleTrust]
 }
 
 ///|
@@ -50,7 +50,20 @@ pub fn NativeLocalJournalCapture::execution_site_originals_in_original_read(
         select(files.site_binding).bind(site_binding => {
           select(files.bundle_manifest).bind(bundle_manifest => {
             select(files.bundle_signature).bind(bundle_signature => {
-              select(files.bundle_trust).map(bundle_trust => {
+              select(files.bundle_trust)
+              .bind(trust => {
+                @runtime_bundle.read_native_runtime_bundle_trust(trust, (
+                  name,
+                  maximum,
+                ) => {
+                  match select(name) {
+                    Ok(key) if key.length().to_int64() <= maximum =>
+                      Some(@utf8.decode(key) catch { _ => return None })
+                    _ => None
+                  }
+                }).map_err(_ => InvalidInput)
+              })
+              .map(bundle_trust => {
                 Some({
                   site_binding,
                   bundle_manifest,
