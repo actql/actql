@@ -39,7 +39,7 @@ struct CoordinatorOutputTransition {
 }
 
 ///|
-fn coordinator_output_occurrence_key(output : RemotePollOutput) -> String {
+pub fn coordinator_output_occurrence_key(output : RemotePollOutput) -> String {
   let projection = remote_output_intent_projection(output.intent)
   keyed(dispatch_request_identity(output.request)) +
   keyed(projection.result_definition_cid)

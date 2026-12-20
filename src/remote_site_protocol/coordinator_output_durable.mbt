@@ -77,6 +77,23 @@ pub fn admit_coordinator_output_plan(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  admit_coordinator_output_plan_for_poll(
+    dispatch, output, plan_body, expected_result_definition_cid, max_chunks, max_manifest_bytes,
+    max_referenced_bytes,
+  )
+}
+
+///|
+/// Admit the Site's reply to the same typed poll the Coordinator issued.
+pub fn admit_coordinator_output_plan_for_poll(
+  dispatch : DurableCoordinatorDispatchRecord,
+  output : RemotePollOutput,
+  plan_body : String,
+  expected_result_definition_cid : String,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
+  max_referenced_bytes : Int64,
+) -> Result[(RemotePollOutput, RemoteOutputPlan), DispatchIssue] {
   let request = remote_poll_output_request(output)
   let retained = durable_coordinator_dispatch_record_request(dispatch)
   if dispatch_request_identity(request) != dispatch_request_identity(retained) ||
@@ -337,6 +354,19 @@ pub fn restore_durable_coordinator_output_record(
     durable.progress_code,
     durable.result_json,
   )
+}
+
+///|
+/// Match an independently admitted reply after an insert collision or
+/// unconfirmed COMMIT without changing the retained output revision.
+pub fn DurableCoordinatorOutputRecord::matches_plan(
+  self : DurableCoordinatorOutputRecord,
+  output : RemotePollOutput,
+  plan : RemoteOutputPlan,
+) -> Bool {
+  remote_output_intent_identity(self.output.intent) ==
+  remote_output_intent_identity(output.intent) &&
+  remote_output_plan_identity(self.plan) == remote_output_plan_identity(plan)
 }
 
 ///|

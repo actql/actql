@@ -428,6 +428,16 @@ pub(all) struct NativePlacedFileOutputMaterial[P] {
 }
 
 ///|
+pub type NativePlacedFileOutputPlanReceiver = (
+  @remote_site.RemotePollOutput,
+  String,
+  String,
+) -> Result[
+  @remote_site.DurableCoordinatorOutputRecord,
+  NativeLocalFileTransferIssue,
+]
+
+///|
 pub type NativePlacedFileConsumerCurrent = (String, String, Int32) -> Result[
   @host.ClientRetainedConsumerPlan,
   NativeLocalFileTransferIssue,
@@ -811,6 +821,7 @@ pub(all) struct NativePlacedFilePhysical[P] {
     @remote_site.DispatchRequest,
     @remote_completion.RemoteManagedOutputProof,
     Array[@execution.ManagedInputBinding],
+    NativePlacedFileOutputPlanReceiver,
   ) -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue] noraise
   current : (@remote_site.RemoteRetainedInputDestination) -> Bool
   stopped : (@remote_site.DispatchRequest?) -> Bool
@@ -989,6 +1000,9 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   physical : NativePlacedFilePhysical[P],
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue,
 ) -> Result[@local.InstalledPlacedValuesTask, NativeLocalFileTransferIssue] {
+  guard self.start is FirstValuesStart(start) else {
+    return Err(ForeignAcquisition)
+  }
   let destination = placement.destination()
   guard site.file_producer is Some(adopted) &&
     adopted.destination == destination else {
@@ -1139,9 +1153,6 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
           },
         },
       })
-    }
-    guard self.start is FirstValuesStart(start) else {
-      return Err(ForeignAcquisition)
     }
     let saved : Ref[(String, NativePlacedFileDispatch)?] = Ref(None)
     let receive = fn(receipt : @host.ClientRetainedTransferReceipt) {
@@ -1315,8 +1326,46 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
       guard output.dispatched.completion_inputs() is Some(inputs) else {
         return Err(@local.Fenced)
       }
+      let save_plan : NativePlacedFileOutputPlanReceiver = (
+        poll,
+        wire,
+        definition,
+      ) => {
+        if !output.dispatched.current(self.run) ||
+          !(physical.current)(destination) {
+          return Err(Placement(@local.TaskNotCurrent))
+        }
+        if @remote_site.dispatch_request_identity(
+            @remote_site.remote_poll_output_request(poll),
+          ) !=
+          @remote_site.dispatch_request_identity(request) {
+          return Err(DispatchUnconfirmed)
+        }
+        let intent = @remote_site.remote_output_intent_projection(
+          @remote_site.remote_poll_output_intent(poll),
+        )
+        if intent.store_authority_cid != publisher.target_cid ||
+          intent.transfer_expires_unix_ms > transfer_deadline ||
+          intent.transfer_max_bytes > authority.max_referenced_bytes {
+          return Err(DispatchUnconfirmed)
+        }
+        self.access.base.operation.with_original_file_delivery_read(() => {
+          publisher.with_placed_compute_write(start, request, write => {
+            @journal.stage_coordinator_output_plan_in_original_write(
+              write,
+              coordinator,
+              poll,
+              wire,
+              definition,
+              authority.max_chunks,
+              authority.max_manifest_bytes,
+              authority.max_referenced_bytes,
+            )
+          })
+        })
+      }
       let received = match
-        (physical.receive_output)(request, output.output, inputs) {
+        (physical.receive_output)(request, output.output, inputs, save_plan) {
         Ok(value) => value
         Err(issue) => return Err(refuse(issue))
       }

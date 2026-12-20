@@ -421,6 +421,7 @@ fn test_capability(
 fn test_managed_output(
   request : @remote.DispatchRequest,
   manifest_cid~ : String? = None,
+  material_generation~ : String = "native-material",
 ) -> (
   @remote.RemoteExecutionEvidence,
   @remote.RemoteManagedOutputSubject,
@@ -445,10 +446,10 @@ fn test_managed_output(
     true,
   ).unwrap()
   let holding = @remote.remote_output_holding_evidence_cid(
-    request, "native-material", 1L,
+    request, material_generation, 1L,
   ).unwrap()
   @remote.commit_dispatch_transition(
-    @remote.prepare_retain_remote_output(record, "native-material", holding).unwrap(),
+    @remote.prepare_retain_remote_output(record, material_generation, holding).unwrap(),
     true,
   ).unwrap()
   let measurement = @remote.prepare_remote_managed_output_measurement(
@@ -465,7 +466,7 @@ fn test_managed_output(
   ).unwrap()
   let subject = @remote.prepare_remote_managed_output_subject(
     @remote.dispatch_request_identity(request),
-    "native-material",
+    material_generation,
     holding,
     test_cid("dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"),
     test_cid("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"),
@@ -634,6 +635,9 @@ test "native Site journal atomically restores typed output evidence" {
     test_cid("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
     input_binding_cid=@remote.remote_input_binding_cid(input),
   )
+  let material_generation = test_cid(
+    "7777777777777777777777777777777777777777777777777777777777777777",
+  )
   let (_, record) = journal.accept(request).unwrap()
   journal
   .commit_transition(
@@ -650,12 +654,35 @@ test "native Site journal atomically restores typed output evidence" {
   .commit_transition(
     @remote.prepare_retain_remote_output(
       record,
-      "native-material",
-      @remote.remote_output_holding_evidence_cid(request, "native-material", 1L).unwrap(),
+      material_generation,
+      @remote.remote_output_holding_evidence_cid(
+        request, material_generation, 1L,
+      ).unwrap(),
     ).unwrap(),
   )
   .unwrap()
-  let (evidence, subject, measurement) = test_managed_output(request)
+  let manifest = @manifest.admit(
+    "actql-managed-physical-manifest/0.1",
+    test_cid("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"),
+    test_cid("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"),
+    test_cid("1111111111111111111111111111111111111111111111111111111111111111"),
+    1,
+    [
+      test_cid(
+        "2222222222222222222222222222222222222222222222222222222222222222",
+      ),
+    ],
+    [1L],
+    [1],
+    1,
+    4096,
+    1L,
+  ).unwrap()
+  let (evidence, subject, measurement) = test_managed_output(
+    request,
+    manifest_cid=Some(@manifest.manifest_cid(manifest)),
+    material_generation~,
+  )
   let source = test_completed_source_observation(
     request, subject, "original-capture",
   )
@@ -775,7 +802,76 @@ test "native Site journal atomically restores typed output evidence" {
     input,
     status,
     (restored_evidence, restored_subject, restored_measurement),
+    manifest,
+    material_generation,
   )
+}
+
+///|
+fn test_original_output_plan(
+  request : @remote.DispatchRequest,
+  subject : @remote.RemoteManagedOutputSubject,
+  manifest : @manifest.PhysicalManifest,
+  result_definition : String,
+  transfer_attempt : String,
+  material_generation : String,
+) -> (@remote.RemotePollOutput, String) {
+  let grant = test_cid(
+    "4444444444444444444444444444444444444444444444444444444444444444",
+  )
+  let projection : @remote.RemoteOutputIntentProjection = {
+    store_authority_cid: grant,
+    publication_attempt_cid: grant,
+    result_definition_cid: result_definition,
+    ordering_evidence_cid: grant,
+    coordinator_authority: @remote.dispatch_request_journal_key(request)[0],
+    transfer_attempt,
+    transfer_route: @transfer.DirectStream,
+    destination_site_key: "receiver-site",
+    destination_site_generation: 1,
+    transfer_max_bytes: 1L,
+    transfer_expires_unix_ms: 2000000000000L,
+    source_grant_cid: grant,
+    destination_grant_cid: grant,
+    route_capability_cid: grant,
+    transfer_origin: "https://receiver.example.invalid/output",
+  }
+  let intent = @remote.prepare_remote_output_intent(request, projection).unwrap()
+  let poll = @remote.admit_remote_poll_output_plan_json(
+    @remote.remote_poll_output_plan_json(request, intent).unwrap(),
+  ).unwrap()
+  let payload = @payload.prepare_publication_payload_request(
+    grant,
+    grant,
+    material_generation,
+    result_definition,
+    manifest.view_contract_cid,
+    manifest.schema_contract_cid,
+    grant,
+    manifest.codec_contract_cid,
+    1L,
+    1L,
+  ).unwrap()
+  let transfer = @transfer.prepare_request(
+    projection.coordinator_authority,
+    transfer_attempt,
+    @transfer.DirectStream,
+    @remote.dispatch_request_execution_scope(request)[0],
+    4,
+    projection.destination_site_key,
+    projection.destination_site_generation,
+    material_generation,
+    manifest,
+    1L,
+    projection.transfer_expires_unix_ms,
+    grant,
+    grant,
+    grant,
+  ).unwrap()
+  let plan = @remote.prepare_remote_output_plan(
+    poll, subject, payload, transfer,
+  ).unwrap()
+  (poll, @remote.remote_output_plan_json(plan).unwrap())
 }
 
 ///|
@@ -790,6 +886,8 @@ fn check_borrowed_coordinator_response(
     @remote.RemoteManagedOutputSubject,
     @remote.RemoteManagedOutputMeasurement,
   ),
+  manifest : @manifest.PhysicalManifest,
+  material_generation : String,
 ) -> Unit raise {
   let authority = @remote.dispatch_request_journal_key(request)[0]
   let database = library.open_database(database_path, 1048576L).unwrap()
@@ -856,12 +954,64 @@ fn check_borrowed_coordinator_response(
   @remote.commit_coordinator_dispatch_transition(transition, true).unwrap()
   assert_true(matches(record))
   assert_eq(@remote.coordinator_dispatch_record_revision(record), 2)
+  let result_definition = test_cid(
+    "3333333333333333333333333333333333333333333333333333333333333333",
+  )
+  let (poll, plan_wire) = test_original_output_plan(
+    request, subject, manifest, result_definition, "original-transfer", material_generation,
+  )
+  let save_plan = (write, coordinator, poll, wire) => {
+    stage_coordinator_output_plan_in_original_write(
+      write, coordinator, poll, wire, result_definition, 1, 4096, 1L,
+    )
+  }
+  database.begin_journal_write().unwrap()
+  let rolled_back_plan = save_plan(write, control, poll, plan_wire).unwrap()
+  database.rollback_journal_write().unwrap()
+  database.begin_journal_write().unwrap()
+  assert_true(
+    write
+    .read_access()
+    .read(
+      "native_coordinator_output",
+      @remote.coordinator_output_occurrence_key(poll),
+    )
+    is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    stage_coordinator_output_plan_in_original_write(
+      write, control, poll, plan_wire, authority, 1, 4096, 1L,
+    )
+    is Err(Protocol(@remote.DispatchIdentityMismatch)),
+  )
+  let saved_plan = save_plan(write, control, poll, plan_wire).unwrap()
+  database.commit_journal_write().unwrap()
+  assert_eq(
+    @remote.durable_coordinator_output_record_json(saved_plan),
+    @remote.durable_coordinator_output_record_json(rolled_back_plan),
+  )
+
   database.close_checked().unwrap()
 
   let reopened = library.open_database(database_path, 1048576L).unwrap()
   let cold = @remote.create_coordinator_dispatch_journal(authority).unwrap()
   let write = reopened.enter_store_operation(None).unwrap()
   reopened.begin_journal_write().unwrap()
+  let restored_plan = save_plan(write, cold, poll, plan_wire).unwrap()
+  assert_eq(
+    @remote.durable_coordinator_output_record_json(restored_plan),
+    @remote.durable_coordinator_output_record_json(saved_plan),
+  )
+  assert_eq(
+    @remote.durable_coordinator_output_record_revision(restored_plan),
+    0,
+  )
+  let (other_poll, other_plan) = test_original_output_plan(
+    request, subject, manifest, result_definition, "another-transfer", material_generation,
+  )
+  assert_true(
+    save_plan(write, cold, other_poll, other_plan) is Err(StateCollision),
+  )
   let restored = read_coordinator_dispatch_observation_in_original_read(
     write.read_access(),
     cold,

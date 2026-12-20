@@ -18,6 +18,8 @@ pub fn admit_coordinator_delivery_envelope(DispatchRequest, String) -> Result[Re
 
 pub fn admit_coordinator_output_plan(DurableCoordinatorDispatchRecord, String, String, String, Int32, Int32, Int64) -> Result[(RemotePollOutput, RemoteOutputPlan), DispatchIssue]
 
+pub fn admit_coordinator_output_plan_for_poll(DurableCoordinatorDispatchRecord, RemotePollOutput, String, String, Int32, Int32, Int64) -> Result[(RemotePollOutput, RemoteOutputPlan), DispatchIssue]
+
 pub fn admit_dispatch_request(String, String, String, Int32, String, String, String, Int32, String, String, String, String, String, String, String, String, String) -> Result[DispatchRequest, DispatchIssue]
 
 pub fn admit_dispatch_request_json(String, String) -> Result[DispatchRequest, DispatchIssue]
@@ -203,6 +205,8 @@ pub fn coordinator_output_admission_key(CoordinatorOutputAdmission) -> Array[Str
 pub fn coordinator_output_initial_poll_json(CoordinatorOutputRecord) -> Result[String, DispatchIssue]
 
 pub fn coordinator_output_intent_kind(CoordinatorOutputAdmission) -> DispatchAcceptance
+
+pub fn coordinator_output_occurrence_key(RemotePollOutput) -> String
 
 pub fn coordinator_output_record_key(CoordinatorOutputRecord) -> Array[String]
 
@@ -972,6 +976,7 @@ pub(all) struct DurableCoordinatorOutputPublicationFacts {
 }
 
 type DurableCoordinatorOutputRecord
+pub fn DurableCoordinatorOutputRecord::matches_plan(Self, RemotePollOutput, RemoteOutputPlan) -> Bool
 
 type DurableDispatchRecord
 
