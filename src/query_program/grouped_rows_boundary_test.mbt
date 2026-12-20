@@ -97,7 +97,7 @@ test "wrapped zero ROWS retains legal current row projection and forbidden categ
         analytic_countif_context(),
         construction_limits(),
       )
-      is Err(InvalidQuery),
+      is Err(InvalidAnalyticFrame),
       msg=boundary,
     )
   }

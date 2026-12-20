@@ -84,7 +84,7 @@ test "zero frame projection does not legalize forbidden boundary categories" {
         analytic_countif_context(),
         construction_limits(),
       )
-      is Err(InvalidQuery),
+      is Err(InvalidAnalyticFrame),
       msg=boundary,
     )
   }
