@@ -59,12 +59,6 @@ declare module '*/adapters/host-common/compiler-binding.generated.mjs' {
   export const runtimeUnboxedReferenceOption: typeof import('../../adapters/host-common/compiler-binding.generated.mjs').runtimeUnboxedReferenceOption;
 }
 
-// The staged runtime path resolves to the authoritative Embedded Local
-// producer's types during compile, before the copied runtime graph exists.
-declare module '*/adapters/host-node/embedded-local.mjs' {
-  export const connectEmbeddedLocal: typeof import('../../adapters/host-node/embedded-local.mjs').connectEmbeddedLocal;
-}
-
 declare module '*/adapters/host-node/installed-effect.mjs' {
   export const publishInstalledEffect: typeof import('../../adapters/host-node/installed-effect.mjs').publishInstalledEffect;
 }

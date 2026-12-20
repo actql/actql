@@ -125,6 +125,8 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
       hostModule !== 'adapters/host-node/embedded-local.mjs' ||
       localPublicModule !== 'index.mjs' ||
       hostValidator !== 'assertInitialControlHostPreparation') fail('InvalidInitialControlPackageImage');
+  const selectedHostModule = ordinary ? 'shared-local-host.mjs' : hostModule;
+  const selectedHostPort = ordinary ? 'connectSharedLocal' : hostValidator;
   const groups: ImageGroup[] = [], actualPackages: string[] = [], groupDependencies = new NativeMap<string, ImageDependency[]>(),
     mainSources = new NativeMap<string, ImageSource>(), capturedGroups = new NativeMap<string, ImageGroup>(),
     manifests = new NativeMap<string, unknown>(), capturedOriginalPackages = new NativeMap<string, unknown>();
@@ -388,7 +390,7 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
       fail('InvalidInitialControlPackageImage');
     }
   }
-  if (!apply(mapHas, mainSources, [hostModule]) || !apply(mapHas, mainSources, [localPublicModule])) {
+  if (!apply(mapHas, mainSources, [selectedHostModule]) || !apply(mapHas, mainSources, [localPublicModule])) {
     fail('InvalidInitialControlPackageImage');
   }
   const externalGraphs = new NativeMap<string, readonly ExternalPackage[]>();
@@ -540,8 +542,8 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
     }
     // Actual Source delivery precedes this compilation. Do not capture a
     // mutable pathname later or initialize a replacement caller namespace.
-    const loaded = originalRequire(join(root, hostModule as string));
-    if (typeof descriptor(loaded, hostValidator as string)?.value !== 'function') {
+    const loaded = originalRequire(join(root, selectedHostModule));
+    if (typeof descriptor(loaded, selectedHostPort)?.value !== 'function') {
       fail('InitialControlPackageImageChanged');
     }
     // Compile both actual public ESM namespaces before the Module handoff.

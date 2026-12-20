@@ -38,7 +38,8 @@ const releaseFact = (version: string, bytes: Uint8Array) => {
   const {bytes: length, sha256} = fact('package.json', bytes);
   return {version, bytes: length, sha256};
 };
-function fixture(t: TestContext, host = 'globalThis.actualHostImageValue="original";export function assertInitialControlHostPreparation(){};') {
+function fixture(t: TestContext, host = 'globalThis.actualHostImageValue="original";export function assertInitialControlHostPreparation(){};',
+  ordinaryHost = 'export function connectSharedLocal(){};') {
   const directory = mkdtempSync(join(tmpdir(), 'actql-package-image-custody-'));
   t.after(() => rmSync(directory, {recursive: true}));
   const custody = join(directory, 'initial-control-package-custody.cjs');
@@ -51,6 +52,7 @@ function fixture(t: TestContext, host = 'globalThis.actualHostImageValue="origin
   const sources = {'package.json': Buffer.from(JSON.stringify({name: '@actql/local-node', type: 'module', exports: './index.mjs'})),
     'index.mjs': Buffer.from('globalThis.localPublicInitializations=(globalThis.localPublicInitializations??0)+1;export const originalLocal="original-local-public";'),
     'adapters/host-node/embedded-local.mjs': Buffer.from(host),
+    'shared-local-host.mjs': Buffer.from(ordinaryHost),
     'spec/local-check-environment.json': Buffer.from('{"original":"asset"}\n')};
   for (const [path, bytes] of Object.entries(sources)) {
     mkdirSync(dirname(join(root, path)), {recursive: true}); writeFileSync(join(root, path), bytes);
@@ -503,8 +505,9 @@ function selectPreparedOptionalSdk(inventory: FixtureInventory) {
 }
 
 test('ordinary Local uses its own shared image with a prepared but uninstalled SDK graph', t => {
-  const f = fixture(t, 'import {value} from "@fixture/shared";globalThis.actualHostImageValue=value;' +
-    'export function assertInitialControlHostPreparation(){};');
+  const f = fixture(t, 'throw new Error("LegacyHostEvaluated");',
+    'import {value} from "@fixture/shared";globalThis.actualHostImageValue=value;' +
+    'export function connectSharedLocal(){};');
   const undici = admitFixtureUndici(f);
   const shared = join(f.directory, 'node_modules/@fixture/shared');
   mkdirSync(shared, {recursive: true});
@@ -770,8 +773,9 @@ test('the public Local factory enters the selected direct Chat module after the 
     'assert.equal(calls,1);packageImageCustody.assertCurrent();',
   ].join('\n'), '', '', inventory => {
     original.include(inventory);
-    inventory.images = inventory.images.map(image => image.path === 'index.mjs' ? fact('index.mjs', index) : image);
-    inventory.images.push(fact(sharedHost, sharedHostSource), fact(connectors, connectorsSource));
+    inventory.images = inventory.images.map(image => image.path === 'index.mjs' ? fact('index.mjs', index) :
+      image.path === sharedHost ? fact(sharedHost, sharedHostSource) : image);
+    inventory.images.push(fact(connectors, connectorsSource));
     const binding = inventory.packages.push({name:'@actql/sdk',version:'1.0.0',dependencies:[],
       images:[fact('package.json', sdkManifest),fact('index.mjs', sdkIndex)]}) - 1;
     inventory.dependencies.push({name:'@actql/sdk',package:binding});
