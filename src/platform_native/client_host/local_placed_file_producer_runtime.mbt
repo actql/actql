@@ -169,11 +169,11 @@ fn NativeLocalFileProducerRuntime::site_current(
   binding : @remote_site.RemoteRetainedInputDestination,
 ) -> Bool {
   self.runtime.admission_open() &&
-  binding.site_key == @site.site_key(self.live_site) &&
   @site.site_binding_current(
     self.live_site,
     binding.site_generation,
     binding.runtime_bundle_cid,
+    key=Some(binding.site_key),
   )
 }
 

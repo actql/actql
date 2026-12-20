@@ -102,7 +102,7 @@ fn plan_adopted_file_site_candidate(
     [true][:],
     [false][:],
     [false][:],
-    [transfer is Some(_)][:],
+    [transfer_milliseconds is Some(_)][:],
     [capacity.transfer_bytes][:],
     [transfer.map(value => value.retained_bytes).unwrap_or(0L)][:],
     [transfer.map(value => value.execution_bytes).unwrap_or(0L)][:],

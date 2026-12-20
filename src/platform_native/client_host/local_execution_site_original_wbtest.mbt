@@ -1192,6 +1192,23 @@ test "File placement prices carried statistics and uses the adopted budget for c
     assess(3L, 12L, Some(11L), None, budget, 16L),
     @strategy.SiteCandidateTransferEstimateMissing,
   )
+  assert_eq(
+    assess(9223372036854775807L, 12L, Some(11L), Some(transfer), budget, 16L),
+    @strategy.SiteCandidateTransferEstimateMissing,
+  )
+  assert_eq(
+    plan_adopted_file_site_candidate(
+      3L,
+      12L,
+      @cost.Unknown,
+      capacity,
+      Some(11L),
+      Some(transfer),
+      budget,
+      16L,
+    ),
+    @strategy.SiteCandidateMissingDuration,
+  )
   assert_false(
     prefer_adopted_file_site_candidate(
       None,
