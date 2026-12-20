@@ -91,25 +91,6 @@ pub fn NativeClientRelationFileWork::plan_original_file_compute_placement(
 }
 
 ///|
-/// Register the adopted Compute against the same File Work before Transfer.
-/// The calling task scope retains this original execution through cleanup.
-pub fn NativeClientRelationFileWork::start_original_file_compute(
-  self : Self,
-  placement : @local.InstalledCapturedSitePlacement,
-  prepared : @connector.PreparedManagedExecution[
-    Int32,
-    Unit,
-    @strategy.RunIssue,
-  ],
-) -> Result[@local.InstalledCapturedSiteExecution, NativeLocalFileTransferIssue] {
-  match self.require_current(observe_fresh_run=true) {
-    Ok(_) => ()
-    Err(issue) => return Err(FileWork(issue))
-  }
-  placement.start(self.run, prepared).map_err(issue => Placement(issue))
-}
-
-///|
 /// Bind an already committed Transfer once. Status observation borrows this
 /// same delivery and never opens another Transfer or execution reservation.
 pub fn NativeClientRelationFileWork::prepare_original_file_compute_dispatch(

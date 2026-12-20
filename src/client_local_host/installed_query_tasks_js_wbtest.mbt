@@ -446,10 +446,49 @@ fn retire_installed_query_task_reads(
 }
 
 ///|
-async test "placed Query compute reserves its selected task's original Transfer budget" {
-  let document =
-    #|{"version":"actql/0.1","id":"placed-file-work","stages":[{"id":"capture","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"filter":"id > 0","as":"filtered"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"compute","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}}},"steps":[{"filter":"id > 1","as":"filtered"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"compute","result":"rows"}}}}
-  let value = installed_query_tasks_fixture(document~, pending=true)
+fn installed_query_task_placement_offer(
+  key : String,
+  cid : String,
+  milliseconds : Int64,
+) -> @publication_host.ClientRemoteTaskPlacementOffer {
+  let site = @test_site.create_site(key, 4, cid, 2, 2, 1048576L, 1048576L).unwrap()
+  {
+    key,
+    site: {
+      site_key: key,
+      site_generation: 4,
+      runtime_bundle_cid: cid,
+      connector_registration: "local",
+      connector_revision: "local/1",
+      strategy_revision: "strategy/1",
+      obligations_cid: cid,
+      budget_cid: cid,
+      evidence_issuer_capability_cid: cid,
+      grant_cid: cid,
+    },
+    capability: @remote_site.register_remote_execution_capability(
+      site, cid, "local", "local/1", "strategy/1", cid,
+    ).unwrap(),
+    issuer: @remote_site.register_remote_evidence_issuer(
+      site,
+      cid,
+      "local",
+      "local/1",
+      "strategy/1",
+      @remote_site.remote_managed_output_evidence_kind(),
+      cid,
+    ).unwrap(),
+    estimate: @strategy.SiteCandidateAccepted(milliseconds),
+  }
+}
+
+///|
+fn installed_query_task_placement_materials(
+  value : InstalledQueryTasksFixture,
+) -> (
+  @publication.PublicationContract,
+  @publication_host.ClientCapturedTaskRunMaterials,
+) raise {
   let prepared = value.plan.prepared
   let request = value.plan.request
   let compilation = @publication_host.issue_prepared_client_task_compilation(
@@ -472,6 +511,15 @@ async test "placed Query compute reserves its selected task's original Transfer 
     None,
     (_, _, _, _) => true,
   ).unwrap()
+  (definition, materials)
+}
+
+///|
+async test "placed Query compute reserves its selected task's original Transfer budget" {
+  let document =
+    #|{"version":"actql/0.1","id":"placed-file-work","stages":[{"id":"capture","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"filter":"id > 0","as":"filtered"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"compute","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}}},"steps":[{"filter":"id > 1","as":"filtered"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"compute","result":"rows"}}}}
+  let value = installed_query_tasks_fixture(document~, pending=true)
+  let (definition, materials) = installed_query_task_placement_materials(value)
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(value.setup),
   )
@@ -489,41 +537,10 @@ async test "placed Query compute reserves its selected task's original Transfer 
   let original = @row_source_host.row_capture_source(capture).unwrap()
   let slot = @strategy.next_captured_task(run).unwrap()
   let cid = "sha256:" + "a".repeat(64)
-  let offer = fn(
-    key : String,
-    milliseconds : Int64,
-  ) -> @publication_host.ClientRemoteTaskPlacementOffer {
-    let site = @test_site.create_site(key, 4, cid, 2, 2, 1048576L, 1048576L).unwrap()
-    {
-      key,
-      site: {
-        site_key: key,
-        site_generation: 4,
-        runtime_bundle_cid: cid,
-        connector_registration: "local",
-        connector_revision: "local/1",
-        strategy_revision: "strategy/1",
-        obligations_cid: cid,
-        budget_cid: cid,
-        evidence_issuer_capability_cid: cid,
-        grant_cid: cid,
-      },
-      capability: @remote_site.register_remote_execution_capability(
-        site, cid, "local", "local/1", "strategy/1", cid,
-      ).unwrap(),
-      issuer: @remote_site.register_remote_evidence_issuer(
-        site,
-        cid,
-        "local",
-        "local/1",
-        "strategy/1",
-        @remote_site.remote_managed_output_evidence_kind(),
-        cid,
-      ).unwrap(),
-      estimate: @strategy.SiteCandidateAccepted(milliseconds),
-    }
-  }
-  let offers = [offer("unbound-site", 1L), offer("placed-site", 2L)]
+  let offers = [
+    installed_query_task_placement_offer("unbound-site", cid, 1L),
+    installed_query_task_placement_offer("placed-site", cid, 2L),
+  ]
   let registry = () => {
     @connector.prepare_capability_registry(
       [
@@ -1337,6 +1354,7 @@ test "the shared scope covers all slots but does not redispatch captured inputs"
 ///|
 async test "cooperative Source waits return both captures to their checked JOIN slots" {
   check_pending_query_sources(refuse_right=false)
+  check_pending_query_sources(refuse_right=false, offer_retained_site=true)
 }
 
 ///|
@@ -1538,6 +1556,7 @@ async fn check_pending_query_sources(
   refuse_right~ : Bool,
   placed~ : Bool? = None,
   stop_at_placed_yield~ : Bool = false,
+  offer_retained_site~ : Bool = false,
 ) -> Unit {
   let value = installed_query_tasks_fixture(pending=true)
   let run = @host_driver.dispatch_driver_run(
@@ -1548,7 +1567,40 @@ async fn check_pending_query_sources(
   let starts = Ref(0)
   let observations = Ref(0)
   let returns = Ref(0)
-  let select_placed = placed.map(refuse => {
+  let site_lookups = Ref(0)
+  let local_join = if offer_retained_site {
+    let (definition, materials) = installed_query_task_placement_materials(
+      value,
+    )
+    value.owner.publication_definition = Some(definition)
+    let offers = [
+      installed_query_task_placement_offer(
+        "placed-site",
+        "sha256:" + "a".repeat(64),
+        1L,
+      ),
+    ]
+    Some(index => {
+      let remote = plan_installed_captured_site_placement(
+        value.owner,
+        materials,
+        index,
+        offers[:],
+        (_, _, _) => {
+          site_lookups.val += 1
+          true
+        },
+        _ => None,
+      )
+      match remote {
+        Err(Placement(NoEligibleRemoteSite)) => Ok(None)
+        _ => Err(UnsupportedGraph)
+      }
+    })
+  } else {
+    None
+  }
+  let placed_fixture = placed.map(refuse => {
     index => {
       if index != 2 || value.captures.length() != 2 {
         Err(UnsupportedGraph)
@@ -1568,6 +1620,11 @@ async fn check_pending_query_sources(
       }
     }
   })
+  let select_placed = if local_join is Some(_) {
+    local_join
+  } else {
+    placed_fixture
+  }
   let scope = prepare_installed_pending_source_scope(
     value.owner,
     value.plan.prepared,
@@ -1692,6 +1749,10 @@ async fn check_pending_query_sources(
       result.close()
     }
     assert_true(execution.close())
+    if offer_retained_site {
+      assert_eq(site_lookups.val, 0)
+      assert_eq(starts.val, 0)
+    }
     if placed == Some(false) {
       assert_eq(starts.val, 1)
       assert_eq(observations.val, 1)

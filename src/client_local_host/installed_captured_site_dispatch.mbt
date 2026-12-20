@@ -63,9 +63,12 @@ pub fn plan_installed_captured_site_placement(
   if offers.is_empty() {
     return Err(Placement(@publication_host.NoEligibleRemoteSite))
   }
+  // This transfer can borrow only a single completed acquisition. A
+  // current task with other input geometry remains eligible for Local.
   guard @strategy.captured_next_managed_producers(run) is [producer] &&
-    producer >= 0 else {
-    return Err(TaskNotCurrent)
+    producer >= 0 &&
+    producer < @strategy.captured_compute_first_task(run) else {
+    return Err(Placement(@publication_host.NoEligibleRemoteSite))
   }
   let borrow = (site : @publication_host.ClientValuesSiteSelection) => {
     let destination : @remote_site.RemoteRetainedInputDestination = {

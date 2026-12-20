@@ -1066,7 +1066,6 @@ pub fn NativeClientRelationFileWork::publication_limits(Self, Int32) -> (@execut
 pub fn NativeClientRelationFileWork::read_original_file_consumer_plan(Self, NativeLocalPublisherBinding, NativePlacedFileDispatch, String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]
 pub fn NativeClientRelationFileWork::retire_model_publication(Self) -> Bool
 pub fn NativeClientRelationFileWork::source_capture_usage(Self) -> @physical_resources.LedgerUsage
-pub fn NativeClientRelationFileWork::start_original_file_compute(Self, @client_local_host.InstalledCapturedSitePlacement, @connector_sdk.PreparedManagedExecution[Int32, Unit, @physical_strategy_host.RunIssue]) -> Result[@client_local_host.InstalledCapturedSiteExecution, NativeLocalFileTransferIssue]
 pub fn NativeClientRelationFileWork::usage(Self) -> @physical_resources.LedgerUsage
 
 type NativeClientRelationFileWorkEntry
