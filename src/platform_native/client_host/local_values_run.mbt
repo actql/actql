@@ -145,7 +145,10 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
       selection.request,
       ports.issue_time,
       (ports.clock)(),
-      replay_unstarted=selection.result_policy is Source,
+      replay_unstarted=match selection.result_policy {
+        Source | OrdinaryValues(_, _) => true
+        SourceFree(_, _) => false
+      },
     ) {
     Ok(value) => value
     Err(issue) => return Err((ports.refuse)(PolicyPreparation(issue)))

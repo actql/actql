@@ -46,12 +46,12 @@ pub fn NativeClientSubmittedIntentRecord::submission_execution_phase(
 }
 
 ///|
-fn supports_unstarted_source_replay(
+fn supports_unstarted_computation_replay(
   preparation : NativeClientSubmittedPreparation,
 ) -> Bool {
   native_client_submitted_preparation(preparation) is Computation(prepared) &&
-  @host.prepared_client_has_checked_sources(prepared) &&
-  @host.prepared_client_composed_infer_count(prepared) == Some(0)
+  @host.prepared_client_composed_infer_count(prepared) == Some(0) &&
+  @host.prepared_client_serialization_occurrences(prepared).is_empty()
 }
 
 ///|
@@ -178,7 +178,7 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
     PreparationRefused(_, _) =>
       Ok(RefusedPreparation(original, original.recorded_initial_refusal()))
     AlreadyAdmitted(_) if original.unstarted_run_replay &&
-      supports_unstarted_source_replay(preparation) =>
+      supports_unstarted_computation_replay(preparation) =>
       Ok(PrepareRun(original))
     AlreadyAdmitted(existing) =>
       self

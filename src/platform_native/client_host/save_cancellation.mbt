@@ -576,7 +576,7 @@ fn NativeClientRunJournal::observe_unpublished_accepted_run(
   run : NativeClientRunRecord,
   reads : NativeClientJournalReadAccess,
 ) -> Result[NativeClientSavedRunState?, NativeClientRunJournalIssue] {
-  // The first accepted Source Write retains its policy before Store binding.
+  // The first accepted Write retains its policy before Store binding.
   let accepted_before_reservation = !run.dispatch_reserved &&
     run.local_run_policy_originals is Some(_)
   let reserved = run.dispatch_reserved && run.publication_binding is Some(_)

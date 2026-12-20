@@ -414,10 +414,21 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
         assert_false(run.physical_start_claimed)
         assert_true(accepted.can_replay_unstarted_run(run))
         assert_false(accepted.can_replay_unstarted_run({ ..run, physical_start_claimed: true, }))
-        assert_false(supports_unstarted_source_replay(preparation))
+        assert_true(supports_unstarted_computation_replay(preparation))
         let state = state.unwrap()
         assert_true(state.wire().contains("\"status\":\"preparing\""))
         assert_eq(state.control_revision(), run.revision)
+        guard capture.prepare_run_policy_in_original_read(
+            binding, reference, preparation, request, issued_at, 1003.0,
+            replay_unstarted=true,
+          )
+          is Ok(Accepted({ unstarted: Some((selected, _)), .. })) else {
+          abort("The unstarted computation must reopen its accepted Definition")
+        }
+        assert_eq(
+          @publication.publication_contract_identity(selected),
+          @publication.publication_contract_identity(definition),
+        )
         guard preparation.preparation is Computation(prepared) else {
           abort("Saved SDK test preparation unavailable")
         }
@@ -430,7 +441,7 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
               preparation,
               request,
               namespace_id: "local",
-              result_policy: OrdinaryValues("", ""),
+              result_policy: SourceFree("", ""),
             },
             {
               clock: () => 1003.0,

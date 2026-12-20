@@ -889,7 +889,7 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
           return Err(AuthorizationDenied)
         }
         let unstarted = if replay_unstarted &&
-          supports_unstarted_source_replay(preparation) &&
+          supports_unstarted_computation_replay(preparation) &&
           original.can_replay_unstarted_run(run) &&
           current_submission() {
           Some((run.definition, original))
