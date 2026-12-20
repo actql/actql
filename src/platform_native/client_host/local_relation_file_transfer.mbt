@@ -824,29 +824,48 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   ],
   publisher : NativeLocalPublisherBinding,
   coordinator : @remote_site.CoordinatorDispatchJournal,
-  producer_dispatch : @host.ClientCapturedSiteDispatch,
+  producer_offer : @host.ClientRemoteTaskPlacementOffer,
+  producer_attempt : Int32,
+  producer_dispatch_id : String,
   site : NativeLocalExecutionSite,
   task_attempt : Int32,
   dispatch_id : String,
   limits : @host.PublicationOutputExportLimits,
   physical : NativePlacedFilePhysical[P],
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue,
-) -> @local.InstalledPlacedValuesTask {
-  let delivery : Ref[NativePlacedFileDispatch?] = Ref(None)
-  let producer_claimed = Ref(false)
-  let producer_started = Ref(false)
+) -> Result[@local.InstalledPlacedValuesTask, NativeLocalFileTransferIssue] {
+  let destination = placement.destination()
+  guard site.file_producer is Some(adopted) &&
+    adopted.destination == destination else {
+    return Err(RetainedInput(@host.AuthorizationUnavailable))
+  }
+  let producer_dispatch = match
+    placement.prepare_producer_dispatch(
+      coordinator,
+      producer_offer,
+      producer_attempt,
+      producer_dispatch_id,
+      source => {
+        source.site_key == adopted.binding.site_key &&
+        source.site_generation == adopted.binding.site_generation &&
+        source.runtime_bundle_cid == adopted.binding.runtime_revision
+      },
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Placement(issue))
+  }
   let producer_request = @remote_site.coordinator_dispatch_admission_request(
     producer_dispatch.admission,
   )
+  if !adopted.admits_dispatch(producer_request) {
+    return Err(RetainedInput(@host.AuthorizationUnavailable))
+  }
+  let delivery : Ref[NativePlacedFileDispatch?] = Ref(None)
+  let producer_claimed = Ref(false)
+  let producer_started = Ref(false)
   let transfer : NativePlacedFileTransferGate[
     (@host.ClientRetainedInputProducer, @host.ClientRetainedTransferReceipt),
   ] = { state: TransferNotStarted, started: false, release_input: None, }
-  let destination = placement.destination()
-  let producer_site = site.file_producer.filter(adopted => {
-    adopted.destination == destination &&
-    placement.matches_producer(producer_request) &&
-    adopted.admits_dispatch(producer_request)
-  })
   let begin_transfer = async fn(
     execution : @local.InstalledCapturedSiteExecution,
     adopted : NativeLocalFileProducer,
@@ -880,12 +899,9 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
       Err(issue) => Err(issue)
     }
   }
-  placement.values_task(
+  let task = placement.values_task(
     prepared,
     async fn(execution) noraise {
-      guard producer_site is Some(adopted) else {
-        return Err(refuse(RetainedInput(@host.AuthorizationUnavailable)))
-      }
       let original = match delivery.val {
         Some(original) => original
         None => {
@@ -1046,4 +1062,5 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
     },
     issue => refuse(Placement(issue)),
   )
+  Ok(task)
 }

@@ -4747,7 +4747,7 @@ pub(all) enum ClientCapturedSiteDispatchIssue {
 
 type ClientCapturedSitePlacement
 pub fn ClientCapturedSitePlacement::destination(Self) -> @remote_site_protocol.RemoteRetainedInputDestination
-pub fn ClientCapturedSitePlacement::matches_producer(Self, @remote_site_protocol.DispatchRequest) -> Bool
+pub fn ClientCapturedSitePlacement::prepare_producer_dispatch(Self, @remote_site_protocol.CoordinatorDispatchJournal, ClientRemoteTaskPlacementOffer, Int32, String, (String, Int32, String) -> Bool) -> Result[ClientCapturedSiteDispatch, ClientCapturedSiteDispatchIssue]
 pub fn ClientCapturedSitePlacement::prepare_retained_producer(Self, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, @remote_site_protocol.CoordinatorDispatchIntentRecord, () -> @remote_site_protocol.CoordinatorDispatchIntentRecord?) -> Result[ClientRetainedInputProducer, ClientRetainedInputIssue]
 
 pub(all) enum ClientCapturedSourceLogicalIssue {
@@ -9061,6 +9061,7 @@ pub struct ClientRetainedInputEdge {
   producer_owner : @lowering_relation.BoundPrepared
   producer_target : @pipeline_typing.Target
   program : @pipeline_check_context.ProgramSourceIdentity
+  // private fields
 }
 
 pub(all) enum ClientRetainedInputIssue {

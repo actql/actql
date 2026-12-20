@@ -45,11 +45,44 @@ pub fn ClientCapturedSitePlacement::destination(
 }
 
 ///|
-pub fn ClientCapturedSitePlacement::matches_producer(
+/// Issue the Source predecessor that was already fixed by the checked edge.
+pub fn ClientCapturedSitePlacement::prepare_producer_dispatch(
   self : Self,
-  request : @remote.DispatchRequest,
-) -> Bool {
-  self.edge.matches_producer(request)
+  coordinator : @remote.CoordinatorDispatchJournal,
+  offer : ClientRemoteTaskPlacementOffer,
+  task_attempt : Int32,
+  dispatch_id : String,
+  site_current : (String, Int32, String) -> Bool,
+) -> Result[ClientCapturedSiteDispatch, ClientCapturedSiteDispatchIssue] {
+  let (selected, _) = match
+    choose_client_captured_site([offer][:], site_current, _ => Some(())) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let original = self.original
+  let input = match
+    prepare_client_acquisition_task_input(
+      original.compiled.owner,
+      self.edge.producer_task,
+    ) {
+    Ok(value) => value.binding
+    Err(issue) => return Err(TaskDispatch(issue))
+  }
+  build_original_task_dispatch(
+    self.run,
+    original.request,
+    self.edge.producer,
+    task_attempt,
+    dispatch_id,
+    selected,
+    input,
+  )
+  .map_err(issue => TaskDispatch(issue))
+  .bind(request => {
+    admit_original_site_delivery(
+      original, coordinator, selected, request, input,
+    )
+  })
 }
 
 ///|

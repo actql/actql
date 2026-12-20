@@ -347,7 +347,41 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     _ => Some(()),
   ).unwrap()
   let producer_fixture = retained_coordinator_fixture(placement.edge)
-  assert_true(placement.matches_producer(producer_fixture.request))
+  assert_true(placement.edge.matches_producer(producer_fixture.request))
+  assert_true(
+    placement.prepare_producer_dispatch(
+      coordinator,
+      offers[0],
+      1,
+      "captured-file-producer",
+      (_, _, _) => false,
+    )
+    is Err(NoEligibleRemoteSite),
+  )
+  let file_producer = placement
+    .prepare_producer_dispatch(
+      coordinator,
+      offers[0],
+      1,
+      "captured-file-producer",
+      (_, _, _) => true,
+    )
+    .unwrap()
+  let producer_poll = @remote.admit_remote_poll_dispatch_json(
+    file_producer.wire,
+  ).unwrap()
+  let producer_request = @remote.remote_poll_dispatch_request(producer_poll)
+  assert_true(placement.edge.matches_producer(producer_request))
+  assert_eq(file_producer.destination.site_key, "site-a")
+  assert_eq(file_producer.destination.site_generation, 1)
+  assert_eq(
+    @remote.remote_input_binding_cid(
+      @remote.remote_poll_dispatch_input_binding(producer_poll),
+    ),
+    @remote.remote_input_binding_cid(
+      prepare_client_acquisition_task_input(prepared, 0).unwrap().binding,
+    ),
+  )
   let producer_reads = Ref(0)
   let producer_current = Ref(true)
   let read_producer = () => {
@@ -412,7 +446,7 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   assert_eq(observed_offers, ["site-a", "site-b"])
   let poll = @remote.admit_remote_poll_dispatch_json(issued.wire).unwrap()
   assert_false(
-    placement.matches_producer(@remote.remote_poll_dispatch_request(poll)),
+    placement.edge.matches_producer(@remote.remote_poll_dispatch_request(poll)),
   )
   let scope = @remote.dispatch_request_execution_scope(
     @remote.remote_poll_dispatch_request(poll),

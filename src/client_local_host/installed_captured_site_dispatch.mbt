@@ -26,11 +26,24 @@ pub fn InstalledCapturedSitePlacement::destination(
 }
 
 ///|
-pub fn InstalledCapturedSitePlacement::matches_producer(
+pub fn InstalledCapturedSitePlacement::prepare_producer_dispatch(
   self : Self,
-  request : @remote_site.DispatchRequest,
-) -> Bool {
-  self.placement.matches_producer(request)
+  coordinator : @remote_site.CoordinatorDispatchJournal,
+  offer : @publication_host.ClientRemoteTaskPlacementOffer,
+  task_attempt : Int32,
+  dispatch_id : String,
+  site_current : (@remote_site.RemoteRetainedInputDestination) -> Bool,
+) -> Result[
+  @publication_host.ClientCapturedSiteDispatch,
+  InstalledCapturedSiteDispatchIssue,
+] {
+  self.placement
+  .prepare_producer_dispatch(coordinator, offer, task_attempt, dispatch_id, (
+    site_key,
+    site_generation,
+    runtime_bundle_cid,
+  ) => site_current({ site_key, site_generation, runtime_bundle_cid, }))
+  .map_err(issue => Placement(issue))
 }
 
 ///|

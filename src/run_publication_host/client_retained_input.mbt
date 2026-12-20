@@ -4,6 +4,7 @@
 pub struct ClientRetainedInputEdge {
   run_definition_cid : String
   producer : ClientTaskFragmentNode
+  priv producer_task : Int32
   consumer : ClientTaskFragmentNode
   input_port : String
   producer_schema_cid : String
@@ -177,6 +178,7 @@ fn resolve_client_retained_input_edge(
   Ok({
     run_definition_cid,
     producer,
+    producer_task,
     consumer,
     input_port,
     producer_schema_cid,
