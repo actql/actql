@@ -3792,6 +3792,7 @@ pub fn NativeLocalStoreOperation::source_execution_retired(Self) -> Bool
 pub fn NativeLocalStoreOperation::sqlite_original(Self) -> Result[@sqlite.NativeStoreOperationOriginal, NativeLocalStoreOperationIssue]
 pub async fn[T, Issue] NativeLocalStoreOperation::with_original_business_async(Self, async () -> Result[T, Issue] noraise, (NativeLocalStoreOperationIssue) -> Issue) -> Result[T, Issue] noraise
 pub fn[T, Issue] NativeLocalStoreOperation::with_original_checkpoint_read(Self, (@sqlite.NativeStoreRead) -> Result[T, Issue], (NativeLocalStoreOperationIssue) -> Issue, (NativeLocalStoreOperationIssue) -> Issue) -> Result[T, Issue]
+pub async fn[T] NativeLocalStoreOperation::with_original_run_control(Self, String, String, String, async () -> T noraise, stop? : (() -> Unit)?) -> (T, Bool) noraise
 pub fn[T] NativeLocalStoreOperation::with_original_source_control_read(Self, (NativeLocalJournalCapture) -> T) -> Result[T, NativeLocalAdoptionIssue]
 pub fn[T, Issue] NativeLocalStoreOperation::with_original_work_read(Self, (NativeLocalJournalCapture) -> Result[T, Issue], (NativeLocalJournalCapture) -> Result[Unit, NativeLocalStoreOperationIssue], () -> Unit) -> Result[(Result[T, Issue], Result[Unit, NativeLocalStoreOperationIssue]), NativeLocalStoreOperationIssue]
 

@@ -109,7 +109,7 @@ pub fn client_installed_configured_https_read(InstalledLocalRuntime, String, () 
 
 pub fn client_installed_configured_https_reconcile(InstalledLocalRuntime, String, () -> Bytes?, String, Double) -> Result[String, (String, InstalledLocalRuntimeIssue)]
 
-pub fn client_installed_configured_https_resolve(InstalledLocalRuntime, String, () -> Bytes?, FixedArray[InstalledLocalSignedCheckpointItem], () -> Double) -> Result[String, String]
+pub fn client_installed_configured_https_resolve(InstalledLocalRuntime, String, () -> Bytes?, FixedArray[InstalledLocalSignedCheckpointItem], () -> Double, () -> @js_async.Promise[Bool]) -> Result[String, String]
 
 pub fn client_installed_configured_https_run_explanation(InstalledLocalRuntime, String, () -> Bytes?, String, Bool) -> Result[String, String]
 

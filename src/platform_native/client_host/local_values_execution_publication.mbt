@@ -643,17 +643,13 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
   if operation.enter_business_from_original_read() is Err(issue) {
     return Err(BusinessEntry(issue))
   }
-  let control : NativeLocalSourceControl = {
-    namespace_id: publisher.namespace_id,
-    scope: publisher.authority.scope,
-    definition_cid: @publication.publication_contract_identity(run.definition),
-    stop,
-    reading: false,
-    stop_requested: false,
-  }
-  operation.receiver.source_control = Some(control)
-  let { saved, stopped_source, } = drive(terminal)
-  operation.receiver.source_control = None
+  let ({ saved, stopped_source, }, stop_requested) = operation.with_original_run_control(
+    publisher.namespace_id,
+    publisher.authority.scope,
+    @publication.publication_contract_identity(run.definition),
+    () => drive(terminal),
+    stop~,
+  )
   let managed_return = stopped_source.map(source => {
     @local.retire_installed_managed_run(source.1)
   })
@@ -668,7 +664,7 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
     stopped_source is Some((start, managed)) &&
     managed_return is Some(returned) &&
     finish_stopped_source_execution(operation, managed, returned) {
-    if control.stop_requested {
+    if stop_requested {
       return self
         .finish_original_pure_cancelled(publisher, reference, run.compiled)
         .map(value => (value, None))

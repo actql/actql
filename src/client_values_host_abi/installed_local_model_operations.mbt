@@ -8,15 +8,33 @@ pub fn client_installed_local_resolve(
   yield_turn : () -> @js_async.Promise[Bool],
 ) -> Result[String, String] {
   resolve_installed_local_model_checkpoint_batch(lease, items, now, targets => {
-    start_acknowledged_model_targets(
-      targets,
-      target => lease.handoff_original_model_target(target, now, _ => Ok(())),
-      submission => {
-        lease.drive_original_model_target(submission, now, yield_turn) |> ignore
-        lease.connection.is_open() && lease.original.submission is None
-      },
-    ).map(_ => ())
+    lease.start_original_model_targets(targets, now, yield_turn).map(_ => ())
   })
+}
+
+///|
+fn InstalledLocalSdkLease::start_original_model_targets(
+  self : Self,
+  targets : Array[@installed_host.NativeLocalCheckpointSelection],
+  now : () -> Double,
+  yield_turn : () -> @js_async.Promise[Bool],
+  configured_reviewer~ : (String, () -> Bytes?)? = None,
+) -> Result[@js_async.Promise[Unit]?, InstalledLocalRuntimeIssue] {
+  start_acknowledged_model_targets(
+    targets,
+    target => {
+      self.handoff_original_model_target(
+        target,
+        now,
+        _ => Ok(()),
+        configured_reviewer~,
+      )
+    },
+    submission => {
+      self.drive_original_model_target(submission, now, yield_turn) |> ignore
+      self.connection.is_open() && self.original.submission is None
+    },
+  )
 }
 
 ///|
@@ -121,9 +139,15 @@ fn InstalledLocalSdkLease::handoff_original_model_target(
     Unit,
     InstalledLocalRuntimeIssue,
   ],
+  configured_reviewer~ : (String, () -> Bytes?)? = None,
 ) -> Result[InstalledLocalSubmission?, InstalledLocalRuntimeIssue] {
   match
-    self.handoff_retained_original_model(selected, now, observe_reconciliation) {
+    self.handoff_retained_original_model(
+      selected,
+      now,
+      observe_reconciliation,
+      configured_reviewer~,
+    ) {
     Ok(@installed_host.OriginalModelResumeReady(_)) => ()
     Ok(
       @installed_host.OriginalModelResumeStopped(_)

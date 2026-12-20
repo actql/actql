@@ -126,6 +126,7 @@ fn InstalledLocalSdkLease::open_original_model_resume_request(
   journal : @installed_host.NativeLocalJournalCapture,
   selected : @installed_host.NativeLocalCheckpointSelection,
   retain : (InstalledLocalSubmission) -> Unit,
+  configured_reviewer : (String, () -> Bytes?)?,
 ) -> Result[InstalledLocalModelResumeOriginal, InstalledLocalRuntimeIssue] {
   let original = self.original
   guard self.connection.is_open() &&
@@ -135,8 +136,10 @@ fn InstalledLocalSdkLease::open_original_model_resume_request(
     original.checkpoint_answer is None else {
     return Err(Adoption(OriginalResourceScopePending))
   }
-  installed_local_adopted_run_policy(journal).bind(pair => {
-    let (policy, installation) = pair
+  installed_checkpoint_run_policy(journal, runtime, configured_reviewer).bind(policy => {
+    guard policy.sdk_publication_store() is Some(installation) else {
+      return Err(Adoption(CustodyLost))
+    }
     let (principal, connection) = policy.subjects()
     journal
     .read_original_model_resume_intent_in_original_read(
@@ -203,6 +206,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
     Unit,
     InstalledLocalRuntimeIssue,
   ],
+  configured_reviewer~ : (String, () -> Bytes?)? = None,
 ) -> Result[
   @installed_host.NativeOriginalModelResumeStart,
   InstalledLocalRuntimeIssue,
@@ -233,9 +237,12 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
   let observed = journal
     .with_original_read(host => {
       self
-      .open_original_model_resume_request(journal, selected, submission => {
-        owner.val = Some(submission)
-      })
+      .open_original_model_resume_request(
+        journal,
+        selected,
+        submission => owner.val = Some(submission),
+        configured_reviewer,
+      )
       .bind(original => {
         let submission = original.submission
         guard submission.parent is Some(parent) else {
@@ -501,13 +508,19 @@ async fn InstalledLocalSdkLease::drive_retained_original_model_work(
     physical_equal(submission, current) &&
     physical_equal(submission.connection, self.connection) &&
     submission.model.ready is Some(ready) &&
+    submission.model.resume_reference is Some(reference) &&
     submission.publication_store.operation is Some(operation) else {
     return Err(Adoption(OriginalResourceScopePending))
   }
   let driven = journal.with_original_read_async(_ => {
     operation.with_original_business_async(
       async fn() noraise {
-        let result = ready(now, yield_turn)
+        let (result, _) = operation.with_original_run_control(
+          reference.namespace_id,
+          reference.scope,
+          reference.definition_cid,
+          () => ready(now, yield_turn),
+        )
         submission.model.ready = None
         result
       },

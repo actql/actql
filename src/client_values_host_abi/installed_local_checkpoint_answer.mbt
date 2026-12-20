@@ -228,18 +228,40 @@ pub fn client_installed_configured_https_resolve(
   current_account : () -> Bytes?,
   items : FixedArray[InstalledLocalSignedCheckpointItem],
   now : () -> Double,
+  yield_turn : () -> @js_async.Promise[Bool],
 ) -> Result[String, String] {
   guard original.configured_https_scope is Some(_) else {
     return Err("CheckpointAnswerDenied")
   }
-  resolve_installed_checkpoint_batch(
-    original,
-    None,
-    Some((principal, current_account)),
-    items,
-    now,
-    _ => Ok(()),
-  )
+  let reviewer = Some((principal, current_account))
+  resolve_installed_checkpoint_batch(original, None, reviewer, items, now, targets => {
+    guard original.connections.connect() is Some(connection) else {
+      return Err(Adoption(Closed))
+    }
+    let lease = { original, connection, owns_runtime: false, }
+    let release = () => {
+      connection.seal()
+      connection.release()
+    }
+    let started = lease.start_original_model_targets(
+      targets,
+      now,
+      yield_turn,
+      configured_reviewer=reviewer,
+    )
+    if started is Ok(Some(work)) {
+      @js_async.Promise::from_async(() => {
+        defer release()
+        work.wait() catch {
+          _ => ()
+        }
+      })
+      |> ignore
+    } else {
+      release()
+    }
+    started.map(_ => ())
+  })
 }
 
 ///|
@@ -471,6 +493,25 @@ fn[T] with_installed_checkpoint_store(
 }
 
 ///|
+fn installed_checkpoint_run_policy(
+  journal : @installed_host.NativeLocalJournalCapture,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  configured_reviewer : (String, () -> Bytes?)?,
+) -> Result[
+  @installed_host.NativeLocalRunPolicyBinding,
+  InstalledLocalRuntimeIssue,
+] {
+  let policy = match configured_reviewer {
+    Some((principal, account)) =>
+      journal.bind_configured_checkpoint_resolution_in_original_read(
+        runtime, principal, account,
+      )
+    None => journal.bind_adopted_sdk_run_policy_in_original_read()
+  }
+  policy.map_err(issue => Adoption(issue))
+}
+
+///|
 fn resolve_installed_local_model_checkpoint_in_original_read(
   original : InstalledLocalRuntime,
   work : InstalledLocalCheckpointAnswerWork,
@@ -483,16 +524,10 @@ fn resolve_installed_local_model_checkpoint_in_original_read(
   may_have_answered : Ref[Bool],
   configured_reviewer~ : (String, () -> Bytes?)? = None,
 ) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] {
-  let policy = match configured_reviewer {
-    Some((principal, account)) =>
-      journal.bind_configured_checkpoint_resolution_in_original_read(
-        runtime, principal, account,
-      )
-    None => journal.bind_adopted_sdk_run_policy_in_original_read()
-  }
-  let policy = match policy {
+  let policy = match
+    installed_checkpoint_run_policy(journal, runtime, configured_reviewer) {
     Ok(value) => value
-    Err(issue) => return Err(Adoption(issue))
+    Err(issue) => return Err(issue)
   }
   let (principal, connection) = policy.subjects()
   guard policy.sdk_publication_store() is Some(installation) else {
@@ -523,13 +558,6 @@ fn resolve_installed_local_model_checkpoint_in_original_read(
       now,
       may_have_answered,
       configured_reviewer~,
-    )
-  }
-  if configured_reviewer is Some(_) && selected is Ok(Some(_)) {
-    return Ok(
-      refused_installed_model_checkpoint_answer(
-        checkpoint_cid, "CheckpointNotFound",
-      ),
     )
   }
   answer_selected_model_checkpoint(checkpoint_cid, selected, selected => {

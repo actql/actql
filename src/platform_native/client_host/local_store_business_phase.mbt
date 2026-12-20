@@ -243,7 +243,33 @@ pub fn[T, Issue] NativeLocalStoreOperation::with_original_work_read(
 }
 
 ///|
-/// Admit a separate authenticated operation while Source work is outside the
+/// Lend the active Run's control Read while its driver is in Business.
+pub async fn[T] NativeLocalStoreOperation::with_original_run_control(
+  self : Self,
+  namespace_id : String,
+  scope : String,
+  definition_cid : String,
+  drive : async () -> T noraise,
+  stop~ : (() -> Unit)? = None,
+) -> (T, Bool) noraise {
+  let control : NativeLocalSourceControl = {
+    namespace_id,
+    scope,
+    definition_cid,
+    stop,
+    reading: false,
+    stop_requested: false,
+  }
+  self.receiver.source_control = Some(control)
+  defer {
+    self.receiver.source_control = None
+  }
+  let result = drive()
+  (result, control.stop_requested)
+}
+
+///|
+/// Admit a separate authenticated operation while Run work is outside the
 /// Journal. The same Store receiver exchanges its existing physical scopes.
 pub fn[T] NativeLocalStoreOperation::with_original_source_control_read(
   self : Self,
