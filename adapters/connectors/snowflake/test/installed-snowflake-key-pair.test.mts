@@ -11,7 +11,6 @@ import {installedSnowflakeFixture as fixture} from './installed-snowflake.fixtur
 import {installedFailureCode} from '../../../host-node/fixtures/installed-loader-parent.fixture.mjs';
 import {pending, resultBody, decimal38} from './snowflake-read.fixture.mjs';
 import {publicSnowflakeFixture} from './public-snowflake.fixture.mjs';
-import {clearSnowflakeRunLedgers, originalSnowflakeRunUsage} from './snowflake-public-read-case.fixture.mjs';
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 type AcquisitionSize = Parameters<Fixture['moon']['clientProgramAcquisitionLedger']>[2];
 type StatementFailure = {
@@ -116,7 +115,6 @@ test('issuer selection changes installed identity without resolving or granting 
 });
 
 test('public Local SQL reaches the original key-pair Site and Named Result without attach resends', async t => {
-  clearSnowflakeRunLedgers();
   let lookups = 0;
   const f = await publicSnowflakeFixture(t, 'Local', {
     keyPair: {accountIdentifier: 'testorg-testaccount', user: 'operator', privateKeyEnvironment: 'KEY'},
@@ -143,9 +141,7 @@ test('public Local SQL reaches the original key-pair Site and Named Result witho
   assert.deepEqual(original.ref, run.ref); assert.deepEqual(await original.result('usage').all(), expected);
   assert.deepEqual(f.state.requests.map(r => r.method), ['POST', 'GET']); assert.equal(lookups, 2);
   await client.close();
-  const usage = originalSnowflakeRunUsage();
   t.diagnostic(JSON.stringify({entrance: 'repository public Local, retained Core',
     physicalExchanges: 2, materialLookups: lookups, originalNamedResult: true,
-    sameRunAttachAndSubmission: true, usage},
-  (_, value) => typeof value === 'bigint' ? value.toString() : value));
+    sameRunAttachAndSubmission: true}));
 });

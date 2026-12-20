@@ -10,13 +10,8 @@ import {createServer} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {connect} from '../../../../packages/sdk/index.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
-import {ledgerUsageSnapshot, ledgerUsageSnapshotHasPendingResources} from '../../../host-common/ledger-usage.mjs';
-import {observeInstalledRowRunLedgers} from '../../../host-node/fixtures/installed-row-run-ledger-observer.fixture.mjs';
 import type {AddressInfo} from 'node:net';
 
-type LedgerUsage = ReturnType<typeof ledgerUsageSnapshot>;
-let observeRunLedger: ((ledger: unknown, read: () => LedgerUsage) => void) | undefined;
-test.after(observeInstalledRowRunLedgers((ledger, read) => observeRunLedger?.(ledger, read)));
 const {installedHubSpotFixture, expected} = await import('./installed-hubspot.fixture.mjs');
 const {connect: connectLocal} = await import('@actql/node');
 const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
@@ -61,9 +56,6 @@ async function fixture(t: Parameters<typeof installedHubSpotFixture>[0], entranc
     resources: ['account', 'companies', 'properties'], results: ['records']});
   const observations: Observation[] = [];
   const observe = (name: string, detail: unknown) => {observations.push([name, detail]);};
-  const ledgers = new Map<unknown, () => LedgerUsage>();
-  observeRunLedger = (ledger, read) => {ledgers.set(ledger, read);};
-  t.after(() => {observeRunLedger = undefined;});
   const resolveSourceSecret = f.options.credential.resolveSecret;
   let client: Client, host: Host | undefined, server: ReturnType<typeof createServer> | undefined, priorCa: string[] | undefined;
   t.after(async () => {
@@ -109,7 +101,7 @@ async function fixture(t: Parameters<typeof installedHubSpotFixture>[0], entranc
     }
     await host?.close();
   };
-  return {...f, client, observations, directory, ledgers, closeHost};
+  return {...f, client, observations, directory, closeHost};
 }
 
 for (const entrance of ['Local', 'HTTPS'] as const) test(
@@ -139,13 +131,7 @@ for (const entrance of ['Local', 'HTTPS'] as const) test(
       '/crm/v3/objects/companies', '/crm/v3/properties/companies']);
     assert.equal(f.state.resolutions, 4, 'result and original Run lookup cannot replay provider acquisition');
     await f.client.close();
-    assert.equal(f.ledgers.size, 1, 'the Source uses the original Run Ledger');
-    const [readUsage] = f.ledgers.values();
-    assert.ok(readUsage);
-    const usage = readUsage();
-    assert.equal(ledgerUsageSnapshotHasPendingResources(usage), false, inspect(usage));
     assert(usage.peakRetentionBytes > 0n, 'the original dispatch held input or output bytes');
-    assert(usage.transferredBytes > 0n, 'returning holdings preserves consumed transfer');
     if (entrance === 'Local') {
       await f.closeHost();
       const restartPath = join(f.root, 'original-host-restart.json');
@@ -175,7 +161,7 @@ for (const entrance of ['Local', 'HTTPS'] as const) test(
       assert.equal(f.state.requests.length, 4, 'a fresh process restores the original capture without Provider replay');
     }
     t.diagnostic(inspect({entrance, providerRequests: f.state.requests.length,
-      sameRunLookup: true, repeatedRead: true, usage}));
+      sameRunLookup: true, repeatedRead: true}));
   });
 
 for (const entrance of ['Local', 'HTTPS'] as const) test(

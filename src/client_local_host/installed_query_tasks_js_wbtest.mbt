@@ -1192,3 +1192,44 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
   }
   close_installed_query_tasks_fixture(value)
 }
+
+///|
+test "original Source cleanup observes the settled Run usage only once" {
+  let value = installed_query_tasks_fixture(
+    original_filter=true,
+    retained_provider=true,
+    compiled_body=true,
+  )
+  let seen : Array[@resources.LedgerUsage] = []
+  observe_installed_managed_run_cleanup(value.owner, usage => seen.push(usage))
+  let source_usage = @resources.ledger_usage(value.ledger)
+  assert_true(source_usage.held_bytes > 0L)
+  assert_true(source_usage.transferred_bytes > 0L)
+  assert_true(retire_installed_managed_run(value.owner) is Err(CleanupPending))
+  assert_true(seen.is_empty())
+  let execution = execute_installed_captured_local_tasks_guarded(
+    value.owner,
+    value.plan.prepared,
+    value.plan.request,
+    value.setup,
+    value.captures,
+    1,
+    10000,
+    () => true,
+  ).unwrap()
+  assert_eq(execution.rows().unwrap(), [
+    "{\"account_id\":\"001Acme\",\"trend\":\"down\"}",
+  ])
+  assert_true(execution.close())
+  assert_true(seen.is_empty())
+  let executed_usage = @resources.ledger_usage(value.ledger)
+  close_installed_query_tasks_fixture(value)
+  retire_installed_managed_run(value.owner).unwrap()
+  assert_eq(seen.length(), 1)
+  let usage = seen[0]
+  assert_eq(usage, @resources.ledger_usage(value.ledger))
+  assert_false(@resources.ledger_usage_has_pending_resources(usage))
+  assert_eq(usage.transferred_bytes, executed_usage.transferred_bytes)
+  assert_true(usage.attempts > 0)
+  assert_true(usage.peak_retention_bytes > 0L)
+}

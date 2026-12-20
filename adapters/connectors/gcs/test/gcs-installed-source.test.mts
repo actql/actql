@@ -13,8 +13,6 @@ import {inspect} from 'node:util';
 import * as moon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
-import {ledgerUsageSnapshot, ledgerUsageSnapshotHasPendingResources} from '../../../host-common/ledger-usage.mjs';
-import {observeInstalledRowRunLedgers} from '../../../host-node/fixtures/installed-row-run-ledger-observer.fixture.mjs';
 import type {InventoryMember, LoadOptions} from '../../../host-node/installed-source-inventory.mjs';
 import {connect as connectRemote} from '../../../../packages/sdk/index.mjs';
 import type {HostLookupExecutionPolicy} from '../../../../packages/local-node/host-policy.js';
@@ -24,9 +22,6 @@ import {restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
 import {gcsAcceptancePrograms} from '../../../../scripts/gcs-files-content-environment.mjs';
 import {selectInstalledHostEnvironment} from '../../../host-node/installed-host-policy.mjs';
 
-type Usage = ReturnType<typeof ledgerUsageSnapshot>;
-let observeListingUsage: ((usage: () => Usage) => void) | undefined;
-test.after(observeInstalledRowRunLedgers((_, usage) => observeListingUsage?.(usage)));
 const {loadInstalledSource, installedSourceIdentity} = await import('../../../host-node/installed-source.mjs');
 const {createInstalledLoaderParent, installedFailureCode} =
   await import('../../../host-node/fixtures/installed-loader-parent.fixture.mjs');
@@ -200,7 +195,9 @@ async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture
   const account = await adoptHttpsSiteForTest({directory, profile: {...value.profile, queryAliases: value.queryAliases},
     site: value.site, environment, realization, sourceConnection: `gcs:${value.profile.project}/${value.profile.bucket}`,
     resources: value.resources, results, cancellation: true});
-  const observe = onPhysicalStart === undefined ? {} : {observe: onPhysicalStart};
+  const observe = onPhysicalStart === undefined ? {} : {observe: (name: string) => {
+    if (name === 'physical_start_reserved') onPhysicalStart();
+  }};
   if (entrance === 'Local') {
     onConfigured?.({entrance, directory});
     client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
@@ -365,11 +362,6 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
   const value = await fixture(t, {token, largeListing: rowCount !== undefined});
   const requests: (string | null)[] = [];
   const bytesSent: number[] = [];
-  const usages: Array<() => Usage> = [];
-  if (exceedsEvidence) {
-    observeListingUsage = usage => usages.push(usage);
-    t.after(() => {observeListingUsage = undefined;});
-  }
   const held = Promise.withResolvers<void>();
   const stopped = Promise.withResolvers<void>();
   const name = value.profile.prefix + 'fixture.pdf';
@@ -444,12 +436,6 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
     assert.equal(terminal.result_availability.files?.state, 'unavailable');
     assert.deepEqual(requests, [null, 'next'], 'the advertised third page is never requested');
     assert.equal(bytesSent.length, 2);
-    assert.equal(usages.length, 1);
-    const usage = usages[0]();
-    t.diagnostic(inspect(usage));
-    assert.equal(usage.attempts, 1n);
-    assert.equal(usage.transferredBytes, BigInt(bytesSent[0] + bytesSent[1]));
-    assert.equal(ledgerUsageSnapshotHasPendingResources(usage), false, inspect(usage));
     const attached = await client.attach(run.ref);
     assert.equal((await attached.status()).result_availability.files?.state, 'unavailable');
     return;

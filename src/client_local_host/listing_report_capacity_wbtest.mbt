@@ -2,9 +2,12 @@
 // Real checked Catalog/Query and the existing Row Source owner. Transport and
 // reference issuance remain deterministic fixtures, not public authorization
 // or an adopted installed Node physical profile.
-fn listing_report_acquisition_fixture() -> @row_source_host.RowAcquisition raise {
+fn listing_report_acquisition_fixture(
+  listing_bytes~ : Int64 = 32768L,
+) -> @row_source_host.RowAcquisition raise {
   let (declaration, _, _, _, _, _, requirement) = original_keyed_run_fixture(
     selector_free=true,
+    listing_bytes~,
   )
   let facts = @planning.query_requirement_source_evidence_facts(requirement).unwrap()
   let view = @row_source_host.row_declaration_view(
@@ -245,4 +248,68 @@ test "listing supplier cannot change an ordinary checked Source into a listing a
     is Err(@row_source_host.Source(@row_source_host.ForeignSource)),
   )
   assert_eq(@resources.ledger_usage(ledger), before)
+}
+
+///|
+test "failed listing retires the one attempt and preserves both physical page charges" {
+  let first = @utf8.encode(
+    "{\"items\":[],\"request_token\":null,\"next_token\":\"next\"}",
+  )
+  let rejected = @utf8.encode(
+    "{\"items\":[],\"request_token\":\"next\",\"next_token\":\"third\"}",
+  )
+  let received = first.length().to_int64() + rejected.length().to_int64()
+  let acquisition = listing_report_acquisition_fixture(
+    listing_bytes=received - 1L,
+  )
+  let ledger = @resources.create_ledger({
+    planning_work: 0,
+    attempts: 1,
+    holdings: 1,
+    transfer_bytes: received,
+    retained_bytes: @row_source_host.row_acquisition_retained_capacity(
+      acquisition,
+    ) +
+    47L,
+    execution_bytes: @row_source_host.row_acquisition_execution_capacity(
+      acquisition,
+    ) +
+    49L +
+    4096L,
+  }).unwrap()
+  let run = @row_source_host.start_accounted_listing_row_acquisition(
+    acquisition,
+    @execution.execution_capacity(7L, 9L),
+    "failed-listing-original",
+    _ => true,
+    ledger,
+    received,
+    4096L,
+  ).unwrap()
+  let issuer = @admitted.bind_reference_issuer((_, _) => false, _ => false)
+  @row_source_host.begin_row_run(run, 4096, 3, 3, reference_issuer=Some(issuer)).unwrap()
+  @row_source_host.begin_row_run_listing_request(run, None, 0L).unwrap()
+  @row_source_host.begin_row_run_listing_page(run, first, 1L).unwrap()
+  assert_true(
+    @row_source_host.advance_row_run_listing_page(run, 1000, 1L)
+    is Ok(@row_source_host.ListingPageComplete(rows=0, ..)),
+  )
+  @row_source_host.begin_row_run_listing_request(run, Some("next"), 2L).unwrap()
+  assert_true(
+    @row_source_host.begin_row_run_listing_page(run, rejected, 3L)
+    is Err(
+      @row_source_host.Source(
+        @row_source_host.ListingLimit("max_listing_bytes"),
+      ),
+    ),
+  )
+  assert_true(
+    @row_source_host.begin_row_run_listing_request(run, Some("third"), 4L)
+    is Err(_),
+  )
+  @row_source_host.close_accounted_row_run(run).unwrap()
+  let usage = @resources.ledger_usage(ledger)
+  assert_eq(usage.attempts, 1)
+  assert_eq(usage.transferred_bytes, received)
+  assert_false(@resources.ledger_usage_has_pending_resources(usage))
 }
