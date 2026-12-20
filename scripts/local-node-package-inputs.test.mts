@@ -194,6 +194,8 @@ test('published adapter closure retains concrete Local helpers and their same pr
   for (const path of ['adapters/host-node/configured-https-host.mjs',
     'adapters/host-node/installed-site-initialization.mjs', 'adapters/host-node/configured-https-site.mjs',
     'adapters/host-node/client-http.mjs',
+    'adapters/host-node/outbound-site-gateway.mjs', 'adapters/host-node/remote-site-client.mjs',
+    'adapters/site-node/https-direct-transfer.mjs', 'adapters/site-node/https-listener.mjs',
     'adapters/connectors/duckdb/host/installed-source.mjs',
     'adapters/connectors/duckdb/node/native-runtime.mjs', 'adapters/connectors/duckdb/node/host.mjs',
     'adapters/connectors/duckdb/node/cooperative-compute.mjs', 'adapters/connectors/duckdb/node/cooperative-source.mjs']) {

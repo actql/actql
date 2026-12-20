@@ -1,6 +1,7 @@
 import type {TlsOptions} from 'node:tls';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {projectRemoteDispatchResponse} from './remote-site-client.mjs';
+import type {bindDirectTransferHttps} from '../site-node/https-direct-transfer.mjs';
 
 type SiteControl = ReturnType<typeof runtimeCore>['remoteSiteControl'];
 type SiteBinding = Readonly<{siteKey: string; siteGeneration: number}>;
@@ -181,12 +182,27 @@ type PlacedDirectBody = Readonly<{
 }>;
 type OpenPlacedDirectReturn = () =>
   Promise<Readonly<{origin: string; close(): Promise<boolean>}>>;
+type AdoptedPlacedFileMaterial = AdoptedOutboundSiteGatewayMaterial & Readonly<{
+  output: AdoptedPlacedFileOutputMaterial;
+  input: Readonly<{
+    origin: string;
+    key: string;
+    cert: string;
+    ca: string;
+    peer_fingerprint: string;
+  }>;
+}>;
+type OpenAdoptedFileProducer = (site: unknown, physicalStore: unknown,
+  observedProcessComponentCid: string, processHoldId: string) => WorkAbiReply<void>;
+type PlacedFileTransportPorts<Ports> = Ports & Readonly<{
+  exchangeInput: ReturnType<typeof bindDirectTransferHttps>;
+}>;
 
 export function initializeAdoptedPlacedFileSite<Original, Ports, Current = RetainedCurrent, Delivery = unknown>(
   abi: Readonly<{
     clientInitializeInstalledFileSite(original: Original, fingerprint: (pem: string) => string,
-      construct: (material: AdoptedOutboundSiteGatewayMaterial &
-        Readonly<{output: AdoptedPlacedFileOutputMaterial}>) => Promise<Ports>,
+      construct: (material: AdoptedPlacedFileMaterial,
+        openProducer: OpenAdoptedFileProducer) => Promise<PlacedFileTransportPorts<Ports>>,
       close: () => Promise<boolean>): Promise<WorkAbiReply<boolean>>;
     clientBorrowPlacedDirectBody(delivery: Delivery, transportCid: string, peerSite: string, peerGeneration: number,
       verb: string, path: string, requestCid: string, manifestCid: string, observe: boolean,
@@ -197,7 +213,8 @@ export function initializeAdoptedPlacedFileSite<Original, Ports, Current = Retai
   operations: AdoptedGatewayOperations<GatewayOptions<Current>>,
   physical: Readonly<{
     prepare(gateway: OutboundSiteGateway<Current>, output: AdoptedPlacedFileOutputMaterial,
-      openDirectReturn: OpenPlacedDirectReturn | undefined): Ports | Promise<Ports>;
+      openDirectReturn: OpenPlacedDirectReturn | undefined,
+      openProducer: OpenAdoptedFileProducer): Ports | Promise<Ports>;
     close(): boolean | Promise<boolean>;
   }>,
 ): Promise<boolean>;

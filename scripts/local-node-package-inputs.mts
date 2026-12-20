@@ -28,6 +28,7 @@ const hostAdapters = [
   'adapters/host-node/entry.mjs',
   'adapters/host-node/embedded-local.mjs',
   'adapters/host-node/configured-https-host.mjs',
+  'adapters/host-node/outbound-site-gateway.mjs',
   'adapters/host-node/original-model-http-transport.mjs',
   'adapters/host-node/verified-model-sdk.mjs',
   'adapters/host-node/captured-duckdb-source.mjs',
