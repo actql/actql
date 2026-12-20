@@ -15,6 +15,24 @@ pub(all) struct NativeFileEffectPublication {
 }
 
 ///|
+fn NativeFileEffectPublication::new(
+  members : Array[@publication.PublicationContract],
+) -> NativeFileEffectPublication {
+  {
+    members,
+    bindings: [],
+    schemas: [],
+    generations: [],
+    failed_generation: None,
+    output_failure: None,
+    pending: None,
+    retained_cleanup_failure: None,
+    commit_attempted: false,
+    committed: None,
+  }
+}
+
+///|
 pub(all) struct NativeFileEffectPreparedPublication {
   publisher : NativeLocalPublisherBinding
   pending : @native_publication.NativePreparedEffectfulRunPublication
@@ -54,18 +72,7 @@ pub fn NativeLocalEffectResumeOriginal::publish_completed_file_effect_in_origina
   remember_observation : (NativeLocalObservedRunState) -> Unit,
   sdk_policy? : NativeLocalRunPolicyBinding,
 ) -> NativeClientSavedRunState raise {
-  let saved : NativeFileEffectPublication = {
-    members: [],
-    bindings: [],
-    schemas: [],
-    generations: [],
-    failed_generation: None,
-    output_failure: None,
-    pending: None,
-    retained_cleanup_failure: None,
-    commit_attempted: false,
-    committed: None,
-  }
+  let saved = NativeFileEffectPublication::new([])
   let retained : Ref[NativeClientSavedRunState?] = Ref(None)
   @publication.client_publish_completed_effect({
     confirm_capture: next => next(self.saved_effect_application_subject()),
@@ -112,26 +119,12 @@ pub fn NativeLocalEffectResumeOriginal::publish_completed_file_effect_in_origina
     succeeded: _ => true,
     mark_published: entry => {
       let (prepared, _) = entry
-      let observed = self.host
-        .observe_effectful_publication_run_state(
-          prepared.publisher,
-          prepared.pending,
-          now(),
-          prepared.limits.max_nodes,
-          16,
-          1000,
-        )
-        .unwrap_or_else(() => raise FileEffectObservationFailed)
-      remember_observation(observed)
-      let state = match
-        self.settle_saved_publication_in_original_read(
-          observed,
-          saved.members,
-          @env.now().to_double(),
-        ) {
-        Ok(value) => value
-        Err(issue) => raise FileEffectSettlementFailed(issue)
-      }
+      let state = self.finish_committed_file_effect_publication(
+        prepared,
+        saved.members,
+        now(),
+        remember_observation,
+      )
       retained.val = Some(state)
     },
     idempotent: entry => entry.1.idempotent,
@@ -146,6 +139,36 @@ pub fn NativeLocalEffectResumeOriginal::publish_completed_file_effect_in_origina
   })
   |> ignore
   retained.val.unwrap_or_else(() => raise FileEffectNeedsReconciliation)
+}
+
+///|
+fn NativeLocalEffectResumeOriginal::finish_committed_file_effect_publication(
+  self : Self,
+  prepared : NativeFileEffectPreparedPublication,
+  members : Array[@publication.PublicationContract],
+  now : String,
+  remember_observation : (NativeLocalObservedRunState) -> Unit,
+) -> NativeClientSavedRunState raise NativeFileEffectCompletionIssue {
+  let observed = self.host
+    .observe_effectful_publication_run_state(
+      prepared.publisher,
+      prepared.pending,
+      now,
+      prepared.limits.max_nodes,
+      16,
+      1000,
+    )
+    .unwrap_or_else(() => raise FileEffectObservationFailed)
+  remember_observation(observed)
+  match
+    self.settle_saved_publication_in_original_read(
+      observed,
+      members,
+      @env.now().to_double(),
+    ) {
+    Ok(value) => value
+    Err(issue) => raise FileEffectSettlementFailed(issue)
+  }
 }
 
 ///|
@@ -206,6 +229,7 @@ fn NativeLocalEffectResumeOriginal::stage_file_effect_publication_in_original_re
   max_payload_bytes : Int64,
   now : String,
   retain_service : (@native_publication.NativeRunPublicationService) -> Unit,
+  restore_unstaged~ : Bool = false,
 ) -> NativeFileEffectPreparedPublication raise NativeFileEffectCompletionIssue {
   let store = publisher.store
   let limits = original.wire_limits
@@ -228,10 +252,15 @@ fn NativeLocalEffectResumeOriginal::stage_file_effect_publication_in_original_re
     started_at: now,
     committed_at: now,
   }
-  guard !self.settlement_only && self.action is Some(Claimed(_)) else {
+  guard self.action is Some(Claimed(_)) else {
     raise FileEffectServiceFailed(Construction)
   }
-  let service = match self.saved_publication_service(publisher) {
+  let service = match
+    self.saved_publication_service(
+      publisher,
+      recover_prepared=restore_unstaged,
+      restore_unstaged~,
+    ) {
     Ok(value) => value
     Err(issue) => raise FileEffectServiceFailed(issue)
   }

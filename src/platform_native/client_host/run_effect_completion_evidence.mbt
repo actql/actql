@@ -78,6 +78,19 @@ pub fn NativeFileEffectPublication::prepare_file_effect_evidence(
     saved.members.push(member_receipt)
   }
 
+  saved.prepare_file_effect_members_evidence(original)
+}
+
+///|
+fn NativeFileEffectPublication::prepare_file_effect_members_evidence(
+  saved : Self,
+  original : NativeLocalSavedEffectApprovalOriginal,
+) -> Result[
+  @native_publication.NativeEffectfulPublicationEvidence,
+  NativeFileEffectEvidenceIssue,
+] {
+  let preview = original.preview
+  let limits = original.wire_limits
   let set_receipt = match
     original.issue_applied_file_effect_set(saved.members) {
     Ok(value) => value

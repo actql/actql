@@ -130,14 +130,13 @@ fn NativeClientRunJournal::recover_file_effect_members_locked(
 
 ///|
 /// Reopen the original publication authority for the same recovered File Run.
-pub fn NativeLocalEffectResumeOriginal::settle_original_file_effect_in_original_read(
+fn NativeLocalEffectResumeOriginal::settle_original_file_effect_in_original_read(
   self : Self,
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
-  run_installation : String,
+  answer : NativeLocalSavedEffectAnswer,
+  installed : NativeLocalSavedEffectOriginal,
   now : String,
-  retain : (NativeLocalPublisherBinding) -> Unit,
-  sdk_policy? : NativeLocalRunPolicyBinding,
 ) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue] {
   let original = match self.application_original_in_original_read() {
     Ok(value) => value
@@ -154,16 +153,20 @@ pub fn NativeLocalEffectResumeOriginal::settle_original_file_effect_in_original_
       self.connection,
       request,
       materials.run_definition,
-      run_installation,
+      installed.run_file,
       store,
       journal_operation=Some(operation),
-      sdk_policy~,
+      sdk_policy=installed.policy,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Publisher(issue))
   }
-  retain(publisher)
-  self.settle_recovered_file_effect_in_original_read(publisher, original, now)
+  answer._retained_publisher = Some(publisher)
+  self.settle_recovered_file_effect_in_original_read(publisher, original, now, members => {
+    self.restore_unstaged_file_effect_publication(
+      publisher, original, members, installed, answer, now,
+    )
+  })
 }
 
 ///|
@@ -175,6 +178,10 @@ fn NativeLocalEffectResumeOriginal::settle_recovered_file_effect_in_original_rea
   publisher : NativeLocalPublisherBinding,
   original : NativeLocalSavedEffectApprovalOriginal,
   observed_at : String,
+  restore_unstaged : (Array[@publication.PublicationContract]) -> Result[
+    NativeClientSavedRunState,
+    NativeLocalSavedEffectPublicationIssue,
+  ],
 ) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue] {
   guard self.settlement_only &&
     !self.attempted &&
@@ -199,7 +206,7 @@ fn NativeLocalEffectResumeOriginal::settle_recovered_file_effect_in_original_rea
     @publication.AppliedReceipts,
     members => {
       self.complete_recovered_file_effect(
-        publisher, original, members, observed_at,
+        publisher, original, members, observed_at, restore_unstaged,
       )
     },
     result => result.unwrap_or(Err(Construction)),
@@ -257,12 +264,12 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
   original : NativeLocalSavedEffectApprovalOriginal,
   members : Array[@publication.PublicationContract],
   observed_at : String,
+  restore_unstaged : (Array[@publication.PublicationContract]) -> Result[
+    NativeClientSavedRunState,
+    NativeLocalSavedEffectPublicationIssue,
+  ],
 ) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue] {
   let limits = original.wire_limits
-  let set = match original.issue_applied_file_effect_set(members) {
-    Ok(value) => value
-    Err(_) => return Err(Construction)
-  }
   let store = publisher.store
   let definition = original.materials.run_definition
   let definition_cid = @publication.publication_contract_identity(definition)
@@ -328,12 +335,7 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
           limits.max_depth,
         ) {
         Ok(Some(value)) => value
-        Ok(None) =>
-          return Err(
-            Service(
-              @native_publication.Store(@publication_store.RecoveryRequired),
-            ),
-          )
+        Ok(None) => return restore_unstaged(members)
         Err(issue) => return Err(Service(@native_publication.Store(issue)))
       }
       let bindings = match
@@ -358,6 +360,10 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
     context.publication_target_cid == publisher.target_cid &&
     @publication.publication_request_requested_at(request) is Some(requested_at) else {
     return Err(Construction)
+  }
+  let set = match original.issue_applied_file_effect_set(members) {
+    Ok(value) => value
+    Err(_) => return Err(Construction)
   }
   let final_evidence = match
     original.admit_file_effect_final(
@@ -489,6 +495,68 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
     members,
     @env.now().to_double(),
   )
+}
+
+///|
+/// All receipts were recovered before borrowing a fresh publication attempt.
+/// Stage only the saved Results, under the same original resume claim.
+fn NativeLocalEffectResumeOriginal::restore_unstaged_file_effect_publication(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  original : NativeLocalSavedEffectApprovalOriginal,
+  members : Array[@publication.PublicationContract],
+  installed : NativeLocalSavedEffectOriginal,
+  answer : NativeLocalSavedEffectAnswer,
+  now : String,
+) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue] {
+  let saved = NativeFileEffectPublication::new(members)
+  let evidence = match saved.prepare_file_effect_members_evidence(original) {
+    Ok(value) => value
+    Err(_) => return Err(Construction)
+  }
+  match
+    self.claim_for_recovered_file_publication(
+      publisher,
+      expected_revision=Some(self.record.revision),
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  answer.recovered_publication = Some(saved)
+  let prepared = self.stage_file_effect_publication_in_original_read(
+    publisher,
+    original,
+    saved,
+    evidence,
+    installed.installation.result_payload_bytes,
+    now,
+    service => answer._retained_publication_service = Some(service),
+    restore_unstaged=true,
+  ) catch {
+    FileEffectCommitFailed(issue) => return Err(Service(issue))
+    FileEffectServiceFailed(issue) => return Err(issue)
+    _ => return Err(Construction)
+  }
+  let outcome = saved.commit_publication(prepared) catch {
+    FileEffectCommitFailed(issue) => return Err(Service(issue))
+    _ => return Err(Construction)
+  }
+  guard outcome is @publication.Published(_) else {
+    return Err(
+      Service(@native_publication.Store(@publication_store.RecoveryRequired)),
+    )
+  }
+  Ok(
+    self.finish_committed_file_effect_publication(
+      prepared,
+      members,
+      now,
+      installed.observe_publication,
+    ),
+  ) catch {
+    FileEffectSettlementFailed(issue) => Err(issue)
+    _ => Err(Construction)
+  }
 }
 
 ///|

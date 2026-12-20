@@ -99,6 +99,7 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
   self : Self,
   publisher : NativeLocalPublisherBinding,
   recover_prepared~ : Bool = false,
+  restore_unstaged~ : Bool = false,
 ) -> Result[
   @native_publication.NativeRunPublicationService,
   NativeLocalSavedEffectPublicationIssue,
@@ -153,9 +154,8 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
       publisher.authorize_request(context, facts)
     }),
     bind_original=Some(binding => {
-      if self.settlement_only {
-        // Recovery observes the existing binding on the same original Run.
-        // Preserve the Publisher's current check without another Journal CAS.
+      if self.settlement_only && !restore_unstaged {
+        // A prepared recovery observes the existing binding on the original Run.
         if self.record.publication_binding == Some(binding) &&
           publisher.current() {
           return Ok(())

@@ -6,6 +6,7 @@ struct NativeLocalSavedEffectAnswer {
   file : NativeLocalFileRun
   mut review : NativeLocalSavedEffectReview?
   mut application : NativeLocalSavedEffectFileWork?
+  mut recovered_publication : NativeFileEffectPublication?
   mut continuation : NativeLocalEffectResumeOriginal?
   mut _retained_publisher : NativeLocalPublisherBinding?
   mut _retained_publication_service : @native_publication.NativeRunPublicationService?
@@ -65,6 +66,7 @@ pub fn NativeLocalSavedEffectAnswer::new(
     file: NativeLocalFileRun::new(),
     review: None,
     application: None,
+    recovered_publication: None,
     continuation: None,
     _retained_publisher: None,
     _retained_publication_service: None,
@@ -463,12 +465,7 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         }
         return continuation
           .settle_original_file_effect_in_original_read(
-            operation,
-            store,
-            original.run_file,
-            at,
-            publisher => self._retained_publisher = Some(publisher),
-            sdk_policy?=original.policy,
+            operation, store, self, original, at,
           )
           .map(emit)
           .map_err(_ => SavedEffectAnswerAdoption(TransactionUnknown))
@@ -657,6 +654,12 @@ pub fn NativeLocalSavedEffectAnswer::return_effect_children(
 ) -> Result[Unit, NativeLocalSavedEffectAnswerIssue] {
   let returned = journal.with_original_read(_ => {
     try {
+      if self.recovered_publication is Some(saved) {
+        guard store is Some(store) && saved.close(store) is Ok(_) else {
+          return Err(SavedEffectAnswerAdoption(OriginalResourceScopePending))
+        }
+        self.recovered_publication = None
+      }
       if self.application is Some(work) {
         if work.response_pending is Some(_) {
           guard operation is Some(owner) else {
