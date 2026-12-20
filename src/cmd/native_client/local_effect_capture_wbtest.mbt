@@ -295,7 +295,7 @@ test "Native lookup measures beside its current tables on the original capture r
   assert_eq(@execution.execution_capacity_retained_bytes(simultaneous), 0L)
   assert_true(
     writer_workspace <
-    mock_effect_dependency_measurement_bytes(100000, 64).unwrap(),
+    @local_host.native_local_effect_dependency_measurement_bytes(100000, 64).unwrap(),
   )
   for maximum in [required - 1L, required] {
     with_native_mock_capture_construction(

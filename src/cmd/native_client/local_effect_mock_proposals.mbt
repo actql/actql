@@ -1,4 +1,7 @@
 ///|
+type LocalNativeMockEffectProposals = @local_host.NativeLocalEffectProposals
+
+///|
 type LocalNativeMockEffectProposalIssue = @local_host.NativeLocalEffectProposalIssue
 
 ///|
@@ -23,132 +26,6 @@ fn[T] Result::native_effect_proposal_with_cause(
       stop("LocalOriginalEffectProposalsUnavailable")
     }
   }
-}
-
-///|
-// Caller retention of the original Effect pins/export/projection continuations.
-// These carry DATA only. Target observations, Preview, approval and physical
-// writes retain their separate original Owners and authorizations.
-priv struct LocalNativeMockEffectProposals {
-  inputs : @strategy.CapturedEffectInputs
-  bridge_limits : @execution.ManagedPublicationBridgeLimits
-  mut construction : LocalNativeMockEffectImportConstruction?
-  mut publication_context : (
-    @publication.RunEvidenceValue,
-    @publication.PublicationContract,
-    @publication.PublicationContract,
-  )?
-  members : Array[LocalNativeMockEffectProposalMember]
-  unit_results : Array[LocalNativeMockEffectUnitResult]
-  mut _retained_keyed_identity : @run_host.ClientKeyedLookupRequestIdentity?
-  mut invocation : @run_host.ClientEffectLocalInvocation?
-  mut materials : @run_host.ClientEffectRunMaterials?
-  mut acquired : @run_host.ClientEffectModelAcquiredEvidence?
-  mut _retained_combined_source_unit : @run_host.ClientEffectCombinedSourceUnit?
-  mut _retained_local_manifest : @run_host.ClientEffectLocalManifest?
-  mut _retained_direct_source_manifest : @run_host.ClientEffectLocalManifest?
-  mut measured_model_capture : Bool
-  mut _retained_lookup_dependencies : Array[
-    @publication.CapturedEffectDependencyBody,
-  ]
-  mut _retained_direct_evidence : Array[@run_host.ClientEffectAcquiredEvidence]
-  source_imports : Array[LocalNativeMockEffectSourceImport]
-  mut imports : @run_host.ClientEffectImportedEvidence?
-  import_observations : Array[@run_host.ClientEffectResultImportObservation]
-}
-
-///|
-priv struct LocalNativeMockEffectProposalMember {
-  plan : @strategy.CapturedEffectProposalPlan
-  mut capture_operation : @local_values.ClientInstalledEffectOperationBorrow?
-  mut _retained_invocation : @run_host.ClientEffectLocalInvocation?
-  mut _retained_capture_issue : @local_values.ClientInstalledManagedRunIssue?
-  mut managed_export : @local_values.LocalValuesEffectResultExport?
-  mut exported : @strategy.CapturedEffectLocalResultExport?
-  mut stream : @execution.CompletedOutputExport?
-  mut receipt : @execution.CompletedRelationExportReceipt?
-  mut snapshot : @execution.CompletedRelationSnapshotPreparation?
-  mut _retained_dependency : @run_host.ClientEffectDependencyCapture?
-  mut _retained_definition : @run_host.ClientEffectLocalResultDefinition?
-  mut _retained_artifact : @run_host.ClientEffectLocalResultArtifact?
-  rows : Array[(String, String)]
-}
-
-///|
-fn native_mock_effect_proposals(
-  inputs : @strategy.CapturedEffectInputs,
-  bridge_limits : @execution.ManagedPublicationBridgeLimits,
-) -> LocalNativeMockEffectProposals {
-  {
-    inputs,
-    bridge_limits,
-    construction: None,
-    publication_context: None,
-    members: [],
-    unit_results: [],
-    _retained_keyed_identity: None,
-    invocation: None,
-    materials: None,
-    acquired: None,
-    _retained_combined_source_unit: None,
-    _retained_local_manifest: None,
-    _retained_direct_source_manifest: None,
-    measured_model_capture: false,
-    _retained_lookup_dependencies: [],
-    _retained_direct_evidence: [],
-    source_imports: [],
-    imports: None,
-    import_observations: [],
-  }
-}
-
-///|
-fn native_mock_effect_proposal_member(
-  plan : @strategy.CapturedEffectProposalPlan,
-) -> LocalNativeMockEffectProposalMember {
-  {
-    plan,
-    capture_operation: None,
-    _retained_invocation: None,
-    _retained_capture_issue: None,
-    managed_export: None,
-    exported: None,
-    stream: None,
-    receipt: None,
-    snapshot: None,
-    _retained_dependency: None,
-    _retained_definition: None,
-    _retained_artifact: None,
-    rows: [],
-  }
-}
-
-///|
-// Only the single-member, field-only Model path meters all of its proposal
-// rows and returns its own export and Manifest under the original capture.
-fn LocalNativeMockEffectProposals::uses_measured_model_proposal(
-  self : Self,
-) -> Bool {
-  guard self.measured_model_capture &&
-    @strategy.captured_effect_inputs_count(self.inputs) == 1 &&
-    self.members.get(0) is Some(entry) &&
-    @strategy.captured_effect_proposal_plan_field_only_count(entry.plan)
-    is Some(_) else {
-    return false
-  }
-  // Extra Unit Results with no checked row count still use the fixed export
-  // workspace. Keep the old allowance when any local result needs that route.
-  for index in 0..<@strategy.captured_effect_local_result_count(self.inputs) {
-    guard @strategy.captured_effect_local_result_at(self.inputs, index)
-      is Some(result) &&
-      @strategy.captured_any_result_borrow_row_count(
-        @strategy.captured_effect_local_result_borrow(result),
-      )
-      is Some(_) else {
-      return false
-    }
-  }
-  true
 }
 
 ///|
@@ -217,7 +94,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
     // The initial Host frame holds this record's borrowed references, its
     // measured-capture flag and six empty Arrays within the fixed4096 call frame.
     // Import bodies/producer exports begin only after the first capture borrow.
-    let held = native_mock_effect_proposals(inputs, bridge_limits)
+    let held = @local_host.native_local_effect_proposals(inputs, bridge_limits)
     state.proposals = Some(held)
     @local_values.retain_installed_effect_captured_input_inventory(
       run,
@@ -242,7 +119,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
       } else {
         None
       }
-      let current = native_mock_effect_proposal_member(plan)
+      let current = @local_host.native_local_effect_proposal_member(plan)
       held.members.push(current)
       // Retain the original member capture before its fallible semantic
       // constructors. The existing capture recipe backs Artifact/Preview
@@ -1032,84 +909,6 @@ fn LocalCommandBusinessPreparation::yield_mock_effect_proposal_workspace(
     .map_err(issue => LocalNativeMockEffectProposalIssue::Managed(issue))
     .native_effect_proposal(self.original)
   })
-}
-
-///|
-// Retire pure Core child continuations before returning their actual Result
-// pins. No file, pending write, Store or physical owner is acknowledged here.
-fn LocalNativeMockEffectProposals::close(self : Self) -> Bool {
-  // Shared pure dependency aliases retire before their first member capture
-  // backing. Physical pins and every partial child still close below through
-  // the original owners; clearing metadata is never a physical ACK.
-  self.acquired = None
-  self._retained_combined_source_unit = None
-  self.imports = None
-  self.import_observations.clear()
-  for source in self.source_imports {
-    source.close_export()
-  }
-  self.source_imports.clear()
-  self._retained_local_manifest = None
-  self._retained_direct_source_manifest = None
-  // Direct Effect members borrow their Result owners' retained evidence.
-  for entry in self.members {
-    entry._retained_artifact = None
-    entry._retained_dependency = None
-  }
-  for result in self.unit_results {
-    result.close()
-  }
-  self.unit_results.clear()
-  self._retained_lookup_dependencies.clear()
-  self.materials = None
-  self.publication_context = None
-  self._retained_keyed_identity = None
-  self.invocation = None
-  self._retained_direct_evidence.clear()
-  for entry in self.members {
-    if entry.snapshot is Some(snapshot) {
-      snapshot.cancel()
-      entry.snapshot = None
-    }
-    entry._retained_definition = None
-    @strategy.cancel_captured_effect_proposal_plan(entry.plan)
-    if entry.receipt is Some(receipt) {
-      @execution.cancel_completed_relation_export_receipt(receipt)
-      entry.receipt = None
-    }
-    if entry.stream is Some(stream) {
-      @execution.cancel_completed_output_export(stream)
-      entry.stream = None
-    }
-    if entry.exported is Some(exported) {
-      @execution.cancel_completed_result_relation_export(
-        @strategy.captured_effect_local_result_export_preparation(exported),
-      )
-      |> ignore
-      entry.exported = None
-    }
-    if entry.managed_export is Some(exported) {
-      exported.close()
-      entry.managed_export = None
-    }
-    entry.rows.clear()
-    entry._retained_invocation = None
-    if entry.capture_operation is Some(operation) {
-      match @local_values.retire_installed_effect_operation(operation, true) {
-        Err(issue) => {
-          entry._retained_capture_issue = Some(issue)
-          return false
-        }
-        Ok(false) => return false
-        Ok(true) => {
-          entry.capture_operation = None
-          entry._retained_capture_issue = None
-        }
-      }
-    }
-  }
-  self.construction = None
-  @strategy.release_captured_effect_inputs(self.inputs)
 }
 
 ///|

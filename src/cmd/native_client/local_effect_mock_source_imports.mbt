@@ -1,52 +1,5 @@
 ///|
-// A caller record on the SAME capture operation, never a Source/Run owner.
-// Retain each original before its next fallible constructor or cleanup step.
-priv struct LocalNativeMockEffectSourceImport {
-  source : @run_host.ClientEffectAcquiredEvidence
-  artifacts : Array[@run_host.ClientEffectLocalResultArtifact]
-  names : Array[String]
-  captures : Array[@run_host.ClientEffectDependencyCapture]
-  mut snapshot : @execution.CompletedRelationSnapshotPreparation?
-  mut _snapshot_wire : String?
-  mut manifest : @run_host.ClientEffectLocalManifest?
-  mut managed_export : @local_values.LocalValuesEffectResultExport?
-  mut exported : @strategy.CapturedEffectLocalResultExport?
-  mut stream : @execution.CompletedOutputExport?
-  mut receipt : @execution.CompletedRelationExportReceipt?
-}
-
-///|
-fn LocalNativeMockEffectSourceImport::close_export(self : Self) -> Unit {
-  self._snapshot_wire = None
-  if self.snapshot is Some(snapshot) {
-    snapshot.cancel()
-    self.snapshot = None
-  }
-  if self.receipt is Some(receipt) {
-    // This Source import preserves the receipt's immutable identities and
-    // measurements. Only its temporary export had a row/reference view.
-    @execution.cancel_completed_relation_export_receipt(
-      receipt,
-      discard_reference_inventory=true,
-    )
-    self.receipt = None
-  }
-  if self.stream is Some(stream) {
-    @execution.cancel_completed_output_export(stream)
-    self.stream = None
-  }
-  if self.exported is Some(exported) {
-    @execution.cancel_completed_result_relation_export(
-      @strategy.captured_effect_local_result_export_preparation(exported),
-    )
-    |> ignore
-    self.exported = None
-  }
-  if self.managed_export is Some(exported) {
-    exported.close()
-    self.managed_export = None
-  }
-}
+type LocalNativeMockEffectSourceImport = @local_host.NativeLocalEffectSourceImport
 
 ///|
 // Bind every declared producer Result and every checked consumer import.

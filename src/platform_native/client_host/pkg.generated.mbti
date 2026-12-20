@@ -319,6 +319,8 @@ pub fn native_local_effect_contract_extent_walk_capacity(Int32) -> @execution_re
 
 pub fn native_local_effect_dependency_body_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn native_local_effect_dependency_measurement_bytes(Int32, Int32) -> Int64?
+
 pub fn native_local_effect_extra_unit_results(@run_publication_host.PreparedClientEffectComputation, Int32) -> Int32
 
 pub fn native_local_effect_file_create_preview_row(@json.Json, @json.Json, (String, String, String, String), String, @checkpoint_runtime.WireLimits) -> Result[(@json.Json, String), Unit]
@@ -345,9 +347,15 @@ pub fn native_local_effect_open_export_metadata(@execution_relation.CompletedRes
 
 pub fn native_local_effect_plan_wire_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn native_local_effect_proposal_member(@physical_strategy_host.CapturedEffectProposalPlan) -> NativeLocalEffectProposalMember
+
+pub fn native_local_effect_proposals(@physical_strategy_host.CapturedEffectInputs, @execution_relation.ManagedPublicationBridgeLimits) -> NativeLocalEffectProposals
+
 pub fn native_local_effect_request_identity(NativeClientSubmittedPreparation, String, String, submitted_input_cid? : String?) -> Result[@run_publication_host.ClientRequestIdentity, NativeLocalEffectCompilationIssue]
 
 pub fn native_local_effect_result_consumed(@run_publication_host.PreparedClientEffectComputation, Int32, String) -> Bool
+
+pub fn native_local_effect_unit_result(Int32) -> NativeLocalEffectUnitResult
 
 pub fn native_local_file_check_environment(@program_check.CheckEnvironment, Array[LocalProjectMockSourceDeclaration], @json.Json?, before_admit? : () -> Unit) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
 
@@ -481,6 +489,8 @@ pub fn prepare_native_client_submitted_request(@client_local_host.ClientRequestP
 
 pub fn[I] prepare_native_client_submitted_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?, values_max_rows? : Int32?) -> Result[(NativeClientSubmittedPreparation, NativeClientSubmittedRequestBody), NativeClientSubmittedPreparationIssue]
 
+pub fn prepare_native_local_direct_effect_proposals(@client_local_host.ClientInstalledManagedRun, NativeLocalDirectEffectProposalInputs, @actql/actql/run_publication.PublicationContract, Int32, (NativeLocalEffectProposals) -> Unit, (NativeLocalEffectProposalIssue) -> Unit) -> Unit raise NativeLocalEffectProposalStop
+
 pub fn prepare_native_local_existing_adoption_capture(NativeLocalExistingAdoptionInput, @signature.Library) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
 pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : NativeLocalHttpEffectFiles?, model_authorization? : NativeLocalModelAuthorizationOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
@@ -569,6 +579,13 @@ pub(all) suberror NativeFileEffectCompletionIssue {
   FileEffectObservationFailed
   FileEffectSettlementFailed(NativeLocalSavedEffectPublicationIssue)
   FileEffectNeedsReconciliation
+}
+
+pub(all) suberror NativeLocalEffectProposalStop {
+  Unavailable
+  ResultUnavailable
+  ImportsUnavailable
+  InvocationUnavailable
 }
 
 pub(all) suberror NativeLocalFileEffectAcquisitionIssue {
@@ -1755,6 +1772,18 @@ pub fn NativeLocalDeclaredFileSources::prepare_check_environment(Self, @program_
 pub fn NativeLocalDeclaredFileSources::retire(Self) -> Unit
 pub fn NativeLocalDeclaredFileSources::verify_request_value_policy(Self, String) -> String?
 
+pub(all) struct NativeLocalDirectEffectProposalInputs {
+  first : NativeLocalEffectCompilation
+  prepared : @run_publication_host.PreparedClientEffectComputation
+  plan : @client_local_host.ClientInstalledEffectManagedPlan
+  capture_recipes : Array[Array[@execution_relation.ExecutionCapacity]]
+  direct : NativeLocalFileEffectEvidence
+  captured : @physical_strategy_host.CapturedEffectRunDAG
+  host : @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
+  execution : @client_local_host.LocalValuesExecution
+  acquisition : NativeLocalFileEffectSources
+}
+
 pub(all) struct NativeLocalDirectEffectReviewOwner {
   first : NativeClientWorkFirstStart
   namespace_id : String
@@ -1906,6 +1935,46 @@ pub(all) enum NativeLocalEffectProposalIssue {
   PolicyDependency(@program_check.LocalDependencyBodyIssue)
 }
 
+pub(all) struct NativeLocalEffectProposalMember {
+  plan : @physical_strategy_host.CapturedEffectProposalPlan
+  mut capture_operation : @client_local_host.ClientInstalledEffectOperationBorrow?
+  mut _retained_invocation : @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation]?
+  mut _retained_capture_issue : @client_local_host.ClientInstalledManagedRunIssue?
+  mut managed_export : @client_local_host.LocalValuesEffectResultExport?
+  mut exported : @physical_strategy_host.CapturedEffectLocalResultExport?
+  mut stream : @execution_relation.CompletedOutputExport?
+  mut receipt : @execution_relation.CompletedRelationExportReceipt?
+  mut snapshot : @execution_relation.CompletedRelationSnapshotPreparation?
+  mut _retained_dependency : @run_publication_host.ClientEffectDependencyCapture?
+  mut _retained_definition : @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.PreparedClientEffectComputation]?
+  mut _retained_artifact : @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody]?
+  rows : Array[(String, String)]
+}
+
+pub(all) struct NativeLocalEffectProposals {
+  inputs : @physical_strategy_host.CapturedEffectInputs
+  bridge_limits : @execution_relation.ManagedPublicationBridgeLimits
+  mut construction : NativeLocalEffectCaptureConstruction?
+  mut publication_context : (@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract)?
+  members : Array[NativeLocalEffectProposalMember]
+  unit_results : Array[NativeLocalEffectUnitResult]
+  mut _retained_keyed_identity : @run_publication_host.ClientKeyedLookupRequestIdentity?
+  mut invocation : @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation]?
+  mut materials : @run_publication_host.ClientEffectRunMaterials?
+  mut acquired : @run_publication_host.ClientEffectModelAcquiredEvidence?
+  mut _retained_combined_source_unit : @run_publication_host.ClientEffectCombinedSourceUnit?
+  mut _retained_local_manifest : @run_publication_host.ClientEffectLocalManifest?
+  mut _retained_direct_source_manifest : @run_publication_host.ClientEffectLocalManifest?
+  mut measured_model_capture : Bool
+  mut _retained_lookup_dependencies : Array[@actql/actql/run_publication.CapturedEffectDependencyBody]
+  mut _retained_direct_evidence : Array[@run_publication_host.ClientEffectAcquiredEvidence]
+  source_imports : Array[NativeLocalEffectSourceImport]
+  mut imports : @run_publication_host.ClientEffectImportedEvidence?
+  import_observations : Array[@run_publication_host.ClientEffectResultImportObservation]
+}
+pub fn NativeLocalEffectProposals::close(Self) -> Bool
+pub fn NativeLocalEffectProposals::uses_measured_model_proposal(Self) -> Bool
+
 pub(all) enum NativeLocalEffectPublicationRecordsIssue {
   Manifest(@actql/actql/run_publication.ResultManifestIssuanceIssue)
   Normalization(@run_publication_host.ClientEffectNormalizationIssue)
@@ -1990,6 +2059,34 @@ pub(all) enum NativeLocalEffectSourceIdentityIssue {
   Ledger(@physical_resources.LedgerIssue)
   Invocation(@client_local_host.ClientClosedValuesPreparationIssue)
   Coverage
+}
+
+pub(all) struct NativeLocalEffectSourceImport {
+  source : @run_publication_host.ClientEffectAcquiredEvidence
+  artifacts : Array[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody]]
+  names : Array[String]
+  captures : Array[@run_publication_host.ClientEffectDependencyCapture]
+  mut snapshot : @execution_relation.CompletedRelationSnapshotPreparation?
+  mut _snapshot_wire : String?
+  mut manifest : @run_publication_host.ClientEffectLocalManifest?
+  mut managed_export : @client_local_host.LocalValuesEffectResultExport?
+  mut exported : @physical_strategy_host.CapturedEffectLocalResultExport?
+  mut stream : @execution_relation.CompletedOutputExport?
+  mut receipt : @execution_relation.CompletedRelationExportReceipt?
+}
+pub fn NativeLocalEffectSourceImport::close_export(Self) -> Unit
+
+pub(all) struct NativeLocalEffectUnitResult {
+  index : Int32
+  mut managed_export : @client_local_host.LocalValuesEffectResultExport?
+  mut exported : @physical_strategy_host.CapturedEffectLocalResultExport?
+  mut stream : @execution_relation.CompletedOutputExport?
+  mut receipt : @execution_relation.CompletedRelationExportReceipt?
+  mut snapshot : @execution_relation.CompletedRelationSnapshotPreparation?
+  mut _retained_wire : String?
+  mut _retained_definition : @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.PreparedClientEffectComputation]?
+  mut artifact : @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody]?
+  mut _retained_dependency : @run_publication_host.ClientEffectDependencyCapture?
 }
 
 pub(all) struct NativeLocalExistingAdoptionInput {

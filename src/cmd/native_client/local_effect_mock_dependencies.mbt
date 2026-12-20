@@ -184,10 +184,11 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
   })
   // Measuring uses the existing bounded Writer frame inventory, conservatively
   // including hash state. It owns no output text. No retained body is invented.
-  let measuring = mock_effect_dependency_measurement_bytes(max_nodes, max_depth).unwrap_or_else(() => {
-      stop("LocalOriginalEffectDependencyInventoryUnavailable")
-    },
-  )
+  let measuring = @local_host.native_local_effect_dependency_measurement_bytes(
+    max_nodes, max_depth,
+  ).unwrap_or_else(() => {
+    stop("LocalOriginalEffectDependencyInventoryUnavailable")
+  })
   if !construction.resize(
       self.original.report_file_effect_proposal(),
       construction.recipe,
@@ -452,22 +453,6 @@ fn LocalNativeMockEffectImportConstruction::bind_dependency_inventory_sources(
 }
 
 ///|
-fn mock_effect_dependency_measurement_bytes(
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Int64? {
-  @encode.hash_writer_construction_inventory(max_nodes, max_depth).bind(inventory => {
-    @execution.preparation_representation_cost({
-      record_headers: inventory.record_headers,
-      reference_slots: inventory.reference_slots,
-      scalar_words: inventory.scalar_words,
-      owned_utf16_units: inventory.owned_utf16_units,
-      owned_wire_bytes: inventory.owned_wire_bytes,
-    })
-  })
-}
-
-///|
 // Feed all selected original members to the existing funded dependency owner.
 // That owner checks and deduplicates the Result roots by exact original wire.
 fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_dependencies(
@@ -512,7 +497,7 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_dependencies(
   } else {
     None
   }
-  let measuring = mock_effect_dependency_measurement_bytes(
+  let measuring = @local_host.native_local_effect_dependency_measurement_bytes(
     limits.max_admission_nodes,
     limits.max_admission_depth,
   ).unwrap_or_else(() => {

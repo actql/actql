@@ -1,69 +1,4 @@
 ///|
-// Same capture construction and Result pins, not another execution/resource
-// owner. Retain this record before any exporter/issuer can fail.
-priv struct LocalNativeMockEffectUnitResult {
-  index : Int32
-  mut managed_export : @local_values.LocalValuesEffectResultExport?
-  mut exported : @strategy.CapturedEffectLocalResultExport?
-  mut stream : @execution.CompletedOutputExport?
-  mut receipt : @execution.CompletedRelationExportReceipt?
-  mut snapshot : @execution.CompletedRelationSnapshotPreparation?
-  mut _retained_wire : String?
-  mut _retained_definition : @run_host.ClientEffectLocalResultDefinition?
-  mut artifact : @run_host.ClientEffectLocalResultArtifact?
-  mut _retained_dependency : @run_host.ClientEffectDependencyCapture?
-}
-
-///|
-fn native_mock_effect_unit_result(
-  index : Int32,
-) -> LocalNativeMockEffectUnitResult {
-  {
-    index,
-    managed_export: None,
-    exported: None,
-    stream: None,
-    receipt: None,
-    snapshot: None,
-    _retained_wire: None,
-    _retained_definition: None,
-    artifact: None,
-    _retained_dependency: None,
-  }
-}
-
-///|
-fn LocalNativeMockEffectUnitResult::close(self : Self) -> Unit {
-  self._retained_dependency = None
-  self.artifact = None
-  self._retained_definition = None
-  self._retained_wire = None
-  if self.snapshot is Some(value) {
-    value.cancel()
-    self.snapshot = None
-  }
-  if self.receipt is Some(value) {
-    @execution.cancel_completed_relation_export_receipt(value)
-    self.receipt = None
-  }
-  if self.stream is Some(value) {
-    @execution.cancel_completed_output_export(value)
-    self.stream = None
-  }
-  if self.exported is Some(value) {
-    @execution.cancel_completed_result_relation_export(
-      @strategy.captured_effect_local_result_export_preparation(value),
-    )
-    |> ignore
-    self.exported = None
-  }
-  if self.managed_export is Some(value) {
-    value.close()
-    self.managed_export = None
-  }
-}
-
-///|
 // Complete the SAME Unit Manifest. Select each original borrow's physical
 // exporter, never a Model task number, failed export or equal row contents.
 fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
@@ -105,7 +40,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
       ) {
       continue
     }
-    let entry = native_mock_effect_unit_result(index)
+    let entry = @local_host.native_local_effect_unit_result(index)
     held.unit_results.push(entry)
     // The order and reference collector survive through the returned
     // receipt. A Carrier without a checked count keeps the original basis.
