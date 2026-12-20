@@ -2594,6 +2594,8 @@ jobs:
         if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
         # The description path reads retained metadata, including empty Results.
         # It must be exercised from installed packages on both transports.
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-result-description.mjs
         id: packed-result-description
       - name: Retain packed Result description evidence

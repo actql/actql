@@ -211,10 +211,20 @@ test "retention projection preserves all three selected original bodies and refu
 
 ///|
 test "an Effect uses the 24 and 25 hour window without changing the HTTPS default" {
+  let common = product_common_test_originals()
   let (profile, _) = client_local_run_policy_profile_with_result(
-    product_common_test_originals(),
+    common,
     bootstrap=ConfiguredHttpsHost,
   ).unwrap()
+  let wire = client_local_run_policy_profile_wire(profile)
+  assert_eq(admit_client_local_run_policy_profile(wire, common), Ok(profile))
+  assert_eq(
+    admit_client_local_run_policy_profile(
+      wire.replace(old="\"read_for_ms\":3600000", new="\"read_for_ms\":3600001"),
+      common,
+    ),
+    Err(ForeignProfile),
+  )
   let issued_at = "2026-10-13T00:00:00.000Z"
   assert_eq(
     client_local_run_policy_retention_deadlines(profile, issued_at),

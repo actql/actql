@@ -240,10 +240,10 @@ export const residentSourceFixturePermission = (entry_id: string, resource: stri
   resource: {any_of: [resource]}, operation: {any_of: typeof operation === 'string' ? [operation] : operation}, exclusions: []});
 
 export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifact, root, run, read, source, configured,
-  managed = root, sourceDirectory = root, environmentName = 'source-environment.json', capacity}: {
+  managed = root, sourceDirectory = root, environmentName = 'source-environment.json', capacity, configuredHttps}: {
   artifactDirectory: string; artifact: Pick<Awaited<ReturnType<typeof admitNativeArtifact>>, 'localRuntime' | 'sourceSha' | 'platform'>;
   root: string; run: RunFixture; read: ReadFixture; source?: SourceFixture; configured?: Environment;
-  managed?: string; sourceDirectory?: string; environmentName?: string; capacity?: JsonObject;
+  managed?: string; sourceDirectory?: string; environmentName?: string; capacity?: JsonObject; configuredHttps?: boolean;
 }) {
   const metadata = artifact.localRuntime;
   assert(metadata, 'Ordinary Native Local run requires the selected runtime originals');
@@ -293,7 +293,7 @@ export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifac
   const definition = run.native.run;
   const resultPolicy = asset('result-policy');
   const policyCid = nativeFixtureContractCid(JSON.parse(resultPolicy));
-  const {dependencies, profile, retainedPolicy} = nativeFiniteRunPolicyFixture(policyCid);
+  const {dependencies, profile, retainedPolicy} = nativeFiniteRunPolicyFixture(policyCid, configuredHttps);
   const store = JSON.stringify({version: 'actql-local-store-owner/0.1',
     root: join(managed, definition.store_name), principalId: 'operator'});
   definition.store_authority_cid = `sha256:${hash(store)}`;
@@ -326,19 +326,25 @@ export function finiteValuesOperatorAccount(omitRead?: FixtureRunRead, cancellat
 
 // Install the existing finite Values originals for a public adopted HTTPS fixture.
 export async function writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory,
-  omitRead, cancellation = false, resultName = 'main'}: {
+  omitRead, cancellation = false, resultName = 'main', configuredHttps, resultFormats, resultBytes}: {
   artifactDirectory: string; artifact: Parameters<typeof writeFiniteSourcePolicyFixture>[0]['artifact'];
-  directory: string; omitRead?: FixtureRunRead; cancellation?: boolean; resultName?: string;
+  directory: string; omitRead?: FixtureRunRead; cancellation?: boolean; resultName?: string; configuredHttps?: boolean;
+  resultFormats?: ReadFixture['native']['result_read']['formats']; resultBytes?: number;
 }) {
   const sourceDirectory = join(directory, 'source');
   await mkdir(directory, {mode: 0o700});
   await mkdir(sourceDirectory, {mode: 0o700});
   const {runOriginal, readOriginal} = await inspectNativeLocalSourceFixture();
   const policy = await writeFiniteSourcePolicyFixture({artifactDirectory, artifact, root: directory, sourceDirectory,
-    run: runOriginal, read: readOriginal, environmentName: 'environment.json'});
+    run: runOriginal, read: readOriginal, environmentName: 'environment.json', configuredHttps});
   const runPolicy = runOriginal.native.run;
   assert(runPolicy.source_free);
   readOriginal.native.result_read.result_names = [resultName];
+  if (resultFormats !== undefined) readOriginal.native.result_read.formats = resultFormats;
+  if (resultBytes !== undefined) {
+    runPolicy.result_payload_bytes = resultBytes;
+    readOriginal.native.result_read.max_bytes = resultBytes;
+  }
   readOriginal.native.result_read.data_policy_cids = [runPolicy.source_free.result_policy_cid];
   await mkdir(join(directory, runPolicy.store_name), {mode: 0o700});
   const documents = {

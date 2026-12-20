@@ -2,13 +2,13 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createServer} from 'node:https';
-import {mkdir, readFile} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {userInfo} from 'node:os';
 import type {AddressInfo} from 'node:net';
 import {DatabaseSync} from 'node:sqlite';
 import type {Client, NodeConnectionOptions} from '@actql/node';
 import {connect} from '@actql/node';
+import {DuckDBInstance} from '@duckdb/node-api';
 import {openInstalledRemoteHttpHost} from
   '@actql/local-node/http-host';
 
@@ -21,13 +21,14 @@ type DateArguments = [] | [value: string | number | Date] |
 // persisted publication or retention evidence. No payload is synthesized.
 const RealDate = Date;
 let offset = 0;
+let fixedNow: number | undefined;
 globalThis.Date = class extends RealDate {
   constructor(...args: DateArguments) {
     // Date's overloads do not accept a spread union. Forward the original
     // arguments unchanged; only the omitted-argument clock is shifted.
-    super(...(args.length ? args : [RealDate.now() + offset]) as [number]);
+    super(...(args.length ? args : [fixedNow ?? RealDate.now() + offset]) as [number]);
   }
-  static now() { return RealDate.now() + offset; }
+  static now() { return fixedNow ?? RealDate.now() + offset; }
 } as DateConstructor;
 const canonical = (value: JsonValue): string => Array.isArray(value)
   ? `[${value.map(canonical).join(',')}]`
@@ -71,6 +72,80 @@ const documents: DescriptionFixture[] = [
     schema: complexSchema, fields: ['vec', 'obj', 'arr'], rows: []},
 ];
 const code = (expected: string) => (error: unknown) => (error as {code?: string} | null)?.code === expected;
+async function verifyUnpublishedResult(recordStart: () => void) {
+  const directory = resolve('description-running-source');
+  const account = await readFile(resolve(directory, 'source', 'account.json'));
+  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  const signal = AbortSignal.timeout(15_000);
+  const physicalDatabase = resolve(directory, 'description.duckdb');
+  const create = DuckDBInstance.create;
+  let started = false;
+  // Hold only the admitted query's real Source open. Once released, the
+  // unchanged DuckDB operation must publish the same Run's Named Result.
+  DuckDBInstance.create = async function(path, options) {
+    if (started && path === physicalDatabase) {
+      entered.resolve();
+      await release.promise;
+    }
+    return create.call(this, path, options);
+  };
+  let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
+  let server: ReturnType<typeof createServer> | undefined;
+  let client: Client | undefined;
+  let pending: ReturnType<Client['startSource']> | undefined;
+  try {
+    host = await openInstalledRemoteHttpHost({directory,
+      authorization: {principal: 'operator', connection: 'cli', realization: 'duckdb-acquired',
+        currentAccount: principal => principal === 'operator' ? account : undefined,
+        observe(name) {
+          if (name === 'physical_start_reserved') {
+            started = true;
+            recordStart();
+          }
+        }},
+      authenticate: token => token === 'Bearer description-token' ? 'operator' : undefined});
+    server = createServer({key: await readFile('remote.key'),
+      cert: await readFile('remote.crt')}, host.handler);
+    await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
+    const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+    client = await connect({mode: 'remote', endpoint, token: 'description-token'});
+    const submissionRef = client.newSubmission({nonce: 'unpublished-description'});
+    pending = client.startSource('FROM description.records |> SELECT id |> ORDER BY id |> RESULT answer',
+      {format: 'aql-text', submissionRef, signal});
+    await Promise.race([entered.promise, pending.then(() => assert.fail('Source was not held')),
+      new Promise<never>((_, reject) => signal.addEventListener('abort',
+        () => reject(signal.reason), {once: true}))]);
+    const saved = await client.lookupSubmission(submissionRef, {signal});
+    assert.equal(saved.kind, 'ready');
+    const execution = await client.attach(saved.admission.ref, {signal});
+    await assert.rejects(execution.result('answer').describe(), code('ResultAccessDenied'));
+    await assert.rejects(execution.result('answer').all(), error =>
+      code('ResultAccessDenied')(error) && (error as {rowsYielded?: number}).rowsYielded === 0);
+    const unauthorized = await fetch(new URL('actql/client/0.1/result-describe', endpoint),
+      {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer wrong'},
+        body: '{}'});
+    assert.equal(unauthorized.status, 403);
+    release.resolve();
+    assert.deepEqual((await pending).ref, execution.ref);
+    await execution.wait({signal});
+    const result = execution.result('answer');
+    assert.deepEqual((await result.describe()).ref, execution.ref);
+    assert.deepEqual(await result.all(), [{id: 1}, {id: 2}]);
+  } finally {
+    DuckDBInstance.create = create;
+    release.resolve();
+    await pending?.catch(() => {});
+    try { await client?.close(); }
+    finally {
+      if (server) {
+        server.closeAllConnections();
+        await new Promise<Error | undefined>(resolve => server!.close(resolve));
+      }
+      await host?.close();
+    }
+  }
+}
+
 const observations = [];
 for (const mode of ['local', 'remote'] as const) {
   offset = 0;
@@ -78,33 +153,23 @@ for (const mode of ['local', 'remote'] as const) {
   if (mode === 'local') globalThis.fetch = () => {
     throw new Error('LocalDescriptionUnexpectedNetwork');
   };
-  let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined, server: ReturnType<typeof createServer> | undefined, release: {resolve: () => void; promise?: Promise<void>} | undefined, unpublishedClient: Client | undefined;
+  let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
+  let server: ReturnType<typeof createServer> | undefined;
   const directory = resolve(`description-${mode}`);
-  await mkdir(directory, {recursive: true});
   let options: NodeConnectionOptions;
   let dispatches = 0;
+  const observe = (name: string) => {
+    if (name === 'physical_start_reserved') dispatches++;
+  };
   if (mode === 'local') {
     options = {mode, owner: 'local', installation: {directory}};
   } else {
+    const account = await readFile(resolve(directory, 'source', 'account.json'));
     host = await openInstalledRemoteHttpHost({directory,
-      // The authenticated synthetic principal needs explicit protected reads;
-      // a Program submission's write grant does not authorize observation.
-      authorization: {accountConfiguration: JSON.stringify({
-        version: 'actql-execution-account-config/0.1', account_id: 'description',
-        entries: [{entry_id: 'owner-read', outcome: 'allow',
-          principal: {any_of: [userInfo().username]},
-          connection: {any_of: ['actql-remote-host']},
-          resource: {any_of: ['result/answer', 'run']},
-          operation: {any_of: ['read']}, exclusions: []},
-        {entry_id: 'write', outcome: 'allow', principal: {all: true},
-          connection: {all: true}, resource: {all: true},
-          operation: {any_of: ['write']}, exclusions: []}]})},
-      authenticate: token => token === 'Bearer description-token'
-        ? userInfo().username : undefined,
-      beforeDispatch: async () => {
-        dispatches++;
-        if (release !== undefined) await release.promise;
-      }});
+      authorization: {principal: 'operator', connection: 'cli',
+        realization: 'source-free-values', observe,
+        currentAccount: principal => principal === 'operator' ? account : undefined},
+      authenticate: token => token === 'Bearer description-token' ? 'operator' : undefined});
     server = createServer({key: await readFile('remote.key'),
       cert: await readFile('remote.crt')}, host.handler);
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
@@ -233,6 +298,8 @@ for (const mode of ['local', 'remote'] as const) {
         const advanced = clock.get();
         assert(advanced?.body instanceof Uint8Array);
         lastGood = advanced.body;
+        fixedNow = Date.parse(Buffer.from(lastGood).toString('utf8'));
+        assert.ok(Number.isFinite(fixedNow));
         for (const [body, usable] of [
           [lastGood, true],
           [Buffer.concat([Buffer.from('\uFEFF'), lastGood]), false],
@@ -245,9 +312,12 @@ for (const mode of ['local', 'remote'] as const) {
           assert.equal(availability?.reason, usable ? 'confirmed_present' : 'clock_uncertain');
           assert.deepEqual(clock.get(), saved);
           if (usable) {
+            fixedNow++;
             assert.deepEqual(await result.describe(), description);
             const advanced = clock.get();
-            assert(advanced?.body instanceof Uint8Array);
+            assert(advanced?.body instanceof Uint8Array && typeof saved?.revision === 'number');
+            assert.equal(advanced.revision, saved.revision + 1);
+            assert.equal(Buffer.from(advanced.body).toString('utf8'), new Date(fixedNow).toISOString());
             lastGood = advanced.body;
           } else {
             await assert.rejects(result.describe(), code('ClientHostFailure'));
@@ -255,6 +325,7 @@ for (const mode of ['local', 'remote'] as const) {
           }
         }
       } finally {
+        fixedNow = undefined;
         write.run(lastGood, original.record_key);
         database.close();
       }
@@ -272,28 +343,10 @@ for (const mode of ['local', 'remote'] as const) {
     }
     if (mode === 'remote') {
       offset = 9 * 24 * 60 * 60 * 1000;
-      // New work needs an epoch issued at the advanced Host clock.
-      unpublishedClient = await connect(options);
-      const promise = new Promise<void>(resolve => { release = {resolve}; });
-      release!.promise = promise;
-      const execution = await unpublishedClient.start(documents[0].input);
-      await assert.rejects(execution.result('answer').describe(),
-        code('ResultAccessDenied'));
-      await assert.rejects(execution.result('answer').all(),
-        error => code('ResultAccessDenied')(error) && (error as {rowsYielded?: number}).rowsYielded === 0);
-      const unauthorized = await fetch(new URL(
-        'actql/client/0.1/result-describe', options.endpoint), {method: 'POST',
-        headers: {'content-type': 'application/json', authorization: 'Bearer wrong'},
-        body: '{}'});
-      assert.equal(unauthorized.status, 403);
-      release!.resolve(); release = undefined;
-      await execution.wait();
-      await execution.result('answer').describe();
+      await verifyUnpublishedResult(() => dispatches++);
       assert.equal(dispatches, 3, 'describe and attach never dispatch Compute');
     }
   } finally {
-    release?.resolve();
-    await unpublishedClient?.close();
     await client.close();
     globalThis.fetch = fetch;
     if (server) await new Promise<Error | undefined>(resolve => server!.close(resolve));
