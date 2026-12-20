@@ -130,6 +130,17 @@ try {
       summary.observations[`${name}/${action}`].refusalCode,
       'packed Local and HTTPS expose the same definitive refusal');
   }
+  for (const name of ['local-named-source-before-dispatch', 'named-source-before-dispatch']) {
+    const crashed = await runChild('crash-before', name, 'SIGKILL');
+    const resumed = await runChild('recover-exact', name);
+    const cold = await runChild('verify-source', name);
+    assert.equal(new Set([crashed.pid, resumed.pid, cold.pid]).size, 3);
+    assert.equal(resumed.starts, 1);
+    assert.equal(resumed.provider.sourceReadSessions, 2);
+    assert.equal(cold.starts, 0);
+    assert.equal(cold.provider.sourceIo, 0);
+    assert.deepEqual(cold.journal, resumed.journal);
+  }
   await runChild('crash-before', 'concurrent-replay', 'SIGKILL');
   const race = ['first', 'second'].map(lane => {
     const report = resolve(root, `concurrent-replay.recover-concurrent.${lane}.json`);
@@ -222,7 +233,7 @@ try {
   summary.status = 'passed';
   summary.publicSuccessCases = 12;
   summary.freshRetainedCases = 12;
-  summary.recoveryAndFailureScenarios = 24;
+  summary.recoveryAndFailureScenarios = 26;
   console.log('Packed two-source Local/HTTPS success, retained recovery, refusal, failure and cleanup acceptance passed');
 } catch (error) {
   summary.status = 'failed';
