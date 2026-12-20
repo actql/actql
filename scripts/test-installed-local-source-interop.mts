@@ -1118,17 +1118,41 @@ async function checkTerminalContent() {
 const directFileEffectOperation = `
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
+import {createServer} from 'node:https';
 import {join} from 'node:path';
 import {connect} from '@actql/node';
 
-const [project, phase, handoff, fixture] = process.argv.slice(1);
+const [project, phase, handoff, fixture, mode] = process.argv.slice(1);
 const input = JSON.parse(fixture);
 const starts = [];
-const client = await connect({mode: 'local', installation: {directory: join(project, '.actql'),
-  authorization: {observe(name, detail) {
-    if (name === 'physical_start_reserved') starts.push(detail.ref);
-  }}}});
+const authorization = {observe(name, detail) {
+  if (name === 'physical_start_reserved') starts.push(detail.ref);
+}};
+const directory = join(project, '.actql');
+let host, server, client;
 try {
+  if (mode === 'local') {
+    client = await connect({mode, installation: {directory, authorization}});
+  } else {
+    assert.equal(mode, 'remote');
+    const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
+    const account = JSON.parse(await readFile(join(directory, 'source/account.json'), 'utf8'));
+    const realization = 'nullable-write';
+    account.entries.push({entry_id: 'https-effect-submit', outcome: 'allow',
+      principal: {any_of: ['local-cli']}, connection: {any_of: ['local']},
+      resource: {any_of: [realization]}, operation: {any_of: ['write']}, exclusions: []});
+    account.entries.sort((left, right) => left.entry_id.localeCompare(right.entry_id));
+    const current = Buffer.from(JSON.stringify(account));
+    host = await openInstalledRemoteHttpHost({directory,
+      authenticate: header => header === 'Bearer file-effect-check' ? 'local-cli' : undefined,
+      authorization: {...authorization, principal: 'local-cli', connection: 'local', realization,
+        currentAccount: principal => principal === 'local-cli' ? current : undefined}});
+    const [key, cert] = await Promise.all(['host.key', 'host.crt'].map(name => readFile(join(project, name))));
+    server = createServer({key, cert}, host.handler);
+    await new Promise((resolve, reject) => {server.once('error', reject); server.listen(0, '127.0.0.1', resolve);});
+    client = await connect({mode, endpoint: 'https://127.0.0.1:' + server.address().port + '/',
+      token: 'file-effect-check', durability: 'durable'});
+  }
   if (phase === 'submit') {
     const submissionRef = client.newSubmission({nonce: 'direct-file-effect'});
     const run = await client.startSource(await readFile(join(project, 'nullable-update.aql'), 'utf8'), {
@@ -1159,12 +1183,19 @@ try {
     console.log(JSON.stringify(run.ref));
   }
 } finally {
-  await client.close();
+  try { await client?.close(); }
+  finally {
+    if (server) {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+    }
+    await host?.close();
+  }
 }
 `;
 
-async function checkDirectFileEffect() {
-  const project = join(scratch.path, 'direct-file-effect');
+async function checkDirectFileEffect(mode: 'local' | 'remote') {
+  const project = join(scratch.path, 'direct-file-effect-' + mode);
   const home = join(project, 'home');
   await mkdir(home, {recursive: true, mode: 0o700});
   for (const [file, body] of Object.entries(effectFiles)) {
@@ -1174,7 +1205,13 @@ async function checkDirectFileEffect() {
   }
   const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
   assert(runtime);
-  const environment = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+  const environment: NodeJS.ProcessEnv = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+  if (mode === 'remote') {
+    execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
+      '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
+      '-addext', 'subjectAltName=IP:127.0.0.1'], {cwd: project, stdio: 'ignore', timeout: 15000});
+    environment.NODE_EXTRA_CA_CERTS = join(project, 'host.crt');
+  }
   const state = join(project, '.actql');
   child([cli, ...projectInitialAdoptionArguments({
     configuration: join(project, 'actql.config.json'), stateDirectory: state,
@@ -1183,7 +1220,8 @@ async function checkDirectFileEffect() {
   const handoff = join(project, 'effect-reference.json');
   const step = (phase: 'submit' | 'approve' | 'cold') =>
     child(['--input-type=module', '-e', directFileEffectOperation, project, phase, handoff,
-      JSON.stringify(effectDefinition.effect)], consumer, environment, 'direct-file-effect-' + phase);
+      JSON.stringify(effectDefinition.effect), phase === 'approve' ? 'local' : mode],
+    consumer, environment, 'direct-file-effect-' + mode + '-' + phase);
   const first = step('submit');
   assert.equal(await readFile(target, 'utf8'), effectBefore);
   const approved = step('approve');
@@ -1234,7 +1272,7 @@ try {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkCancelledSaveReplay(), checkHttpsSourceReplay(),
     checkFirstLocalOpening(), checkHttpsFailedAcquisition(), checkHttpsFailedSecondSourceTable(), checkTerminalContent(),
-    checkDirectFileEffect(),
+    checkDirectFileEffect('local'), checkDirectFileEffect('remote'),
   ]);
   const failures = checks.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
   const [duckdb, file] = checks;
