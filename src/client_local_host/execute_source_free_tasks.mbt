@@ -121,33 +121,43 @@ pub(all) struct LocalCarrierSnapshotStorage {
 }
 
 ///|
-/// A Result taken directly from a Stage input borrows a completed Relation
-/// from its checked producer. Retain that producer through the same bounded
-/// Store handoff used by other intermediate carriers.
+/// A Named Result taken directly from a Stage input borrows a completed
+/// Relation through the bounded Store handoff. A generated intermediate
+/// alias with no Named Result keeps the ordinary in-process transfer.
 pub fn input_stage_relation_snapshot_tasks(
   prepared : @publication_host.PreparedClientProgram,
-) -> Array[Bool] {
+) -> Set[Int32] {
   let graph = @publication_host.prepared_client_graph(prepared)
-  let selected = Array::make(@strategy.graph_task_count(graph), false)
+  let inputs : Map[Int32, Int32] = Map([])
+  for index in 0..<@strategy.graph_result_count(graph) {
+    let task = @strategy.graph_result_task(graph, index).unwrap()
+    if @strategy.graph_task_target(graph, task) is Some(@pipeline.Input(input)) {
+      let owner = @strategy.graph_task_owner(graph, task).unwrap()
+      let pipeline = @lower.pipeline(@lower.bound_preparation(owner))
+      if @pipeline.step_count(pipeline) == 0 {
+        inputs[task] = input
+      }
+    }
+  }
+  let selected : Set[Int32] = Set([])
+  if inputs.is_empty() {
+    return selected
+  }
   for index in 0..<@strategy.graph_data_count(graph) {
     let edge = @strategy.graph_data_at(graph, index).unwrap()
-    let producer = @strategy.data_edge_producer(edge)
-    let consumer = @strategy.data_edge_consumer(edge)
-    if @strategy.graph_task_target(graph, consumer)
-      is Some(@pipeline.Input(input)) &&
-      @strategy.data_edge_operation_input(edge) is None &&
-      @strategy.data_edge_input(edge) == input &&
-      @strategy.graph_task_owner(graph, consumer) is Some(owner) &&
-      @pipeline.step_count(@lower.pipeline(@lower.bound_preparation(owner))) ==
-      0 &&
-      @strategy.graph_task_owner(graph, producer) is Some(owner) &&
-      @lower.preparation_carrier_at(
-        @lower.bound_preparation(owner),
-        @strategy.data_edge_target(edge),
-      )
-      is Some(carrier) &&
-      @carrier.kind(carrier) == RelationKind {
-      selected[producer] = true
+    if inputs.get(@strategy.data_edge_consumer(edge)) ==
+      Some(@strategy.data_edge_input(edge)) &&
+      @strategy.data_edge_operation_input(edge) is None {
+      let producer = @strategy.data_edge_producer(edge)
+      let owner = @strategy.graph_task_owner(graph, producer).unwrap()
+      if @lower.preparation_carrier_at(
+          @lower.bound_preparation(owner),
+          @strategy.data_edge_target(edge),
+        )
+        is Some(carrier) &&
+        @carrier.kind(carrier) == RelationKind {
+        selected.insert(producer)
+      }
     }
   }
   selected

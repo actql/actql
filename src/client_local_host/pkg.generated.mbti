@@ -46,6 +46,7 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonbitlang/core/ref",
+  "moonbitlang/core/set",
 }
 
 // Values
@@ -709,7 +710,7 @@ pub fn[I] grow_request_result_read_frame(ClientRequestPreparation[I], I, Int32) 
 
 pub fn[I] grow_request_result_read_row(ClientRequestPreparation[I], I, Int32) -> Result[(Int32, Int32), ClientRequestPreparationIssue]
 
-pub fn input_stage_relation_snapshot_tasks(@run_publication_host.PreparedClientProgram) -> Array[Bool]
+pub fn input_stage_relation_snapshot_tasks(@run_publication_host.PreparedClientProgram) -> @set.Set[Int32]
 
 pub fn[I, P] inspect_program_check_source_collection(ClientProgramCheckPreparation[I, P]) -> Unit raise ClientProgramCheckPreparationIssue
 
