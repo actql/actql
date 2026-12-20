@@ -27,29 +27,8 @@ fn native_original_model_managed_progress(
 }
 
 ///|
-/// Both managed drivers retain the original failure and observe its terminal
-/// facts before returning it. Observation cannot turn a failure into success.
-pub fn advance_original_managed_model(
-  advance : (Int32) -> Result[
-    @local_driver.LocalManagedAdvance,
-    @local_driver.LocalDispatchIssue,
-  ],
-  quantum : Int32,
-  observe_terminal : () -> Unit,
-) -> Result[NativeOriginalModelProgress, @local.LocalValuesExecutionIssue] {
-  match advance(quantum) {
-    Ok(progress) => Ok(native_original_model_managed_progress(progress))
-    Err(issue) => {
-      observe_terminal()
-      Err(@local.Driver(issue))
-    }
-  }
-}
-
-///|
-/// Advance the original Model once. A transport pause is returned only after
-/// the Read returns. Native can poll its physical receiver, and an async
-/// caller can wait for its receiver without another Journal or Request.
+/// Advance the original Model once. The Entry is acknowledged before another
+/// advance or physical wait, and settlement returns before the next turn.
 pub fn[Issue] NativeClientMockModelWork::advance_original_model_step(
   self : Self,
   with_read : (() -> Result[Unit, NativeClientMockModelIssue]) -> Result[
@@ -59,17 +38,36 @@ pub fn[Issue] NativeClientMockModelWork::advance_original_model_step(
   advance : () -> Result[NativeOriginalModelProgress, Issue],
   settle : () -> Result[Unit, Issue],
 ) -> Result[NativeOriginalModelProgress, Issue] {
-  with_read(() => self.observe_step_in_original_read())
+  advance_original_model_turn(
+    () => with_read(() => self.observe_step_in_original_read()),
+    advance,
+    () => {
+      if self.needs_entry_persistence() {
+        Some(() => with_read(() => self.persist_entry_in_original_read()))
+      } else {
+        None
+      }
+    },
+    settle,
+  )
+}
+
+///|
+fn[Issue] advance_original_model_turn(
+  observe : () -> Result[Unit, Issue],
+  advance : () -> Result[NativeOriginalModelProgress, Issue],
+  pending_entry : () -> (() -> Result[Unit, Issue])?,
+  settle : () -> Result[Unit, Issue],
+) -> Result[NativeOriginalModelProgress, Issue] {
+  observe()
   .bind(_ => advance())
   .bind(progress => {
     match progress {
       ModelComplete | ModelWaiting => return Ok(progress)
       ModelContinue | ModelSettling | ModelAwaitIo => ()
     }
-    if self.needs_entry_persistence() {
-      return with_read(() => self.persist_entry_in_original_read()).map(_ => {
-        ModelContinue
-      })
+    if pending_entry() is Some(persist) {
+      return persist().map(_ => ModelContinue)
     }
     match progress {
       ModelSettling => settle().map(_ => ModelContinue)
@@ -246,30 +244,26 @@ fn advance_original_model_task_turn(
   ],
   observe_terminal : () -> Unit,
 ) -> Result[@local.LocalScheduledModelStep, @local.LocalValuesExecutionIssue] {
-  observe().bind(_ => {
-    let progress = match advance() {
-      Ok(value) => value
-      Err(issue) => {
-        observe_terminal()
-        return Err(@local.Driver(issue))
+  advance_original_model_turn(
+    observe,
+    () => {
+      match advance() {
+        Ok(progress) => Ok(native_original_model_managed_progress(progress))
+        Err(issue) => {
+          observe_terminal()
+          Err(@local.Driver(issue))
+        }
       }
+    },
+    pending_entry,
+    settle,
+  ).bind(progress => {
+    match progress {
+      ModelComplete => Ok(@local.ModelComplete)
+      ModelWaiting => waiting()
+      ModelAwaitIo => await_original_io()
+      ModelContinue | ModelSettling => Ok(@local.ModelYield)
     }
-    if progress.complete {
-      return Ok(@local.ModelComplete)
-    }
-    if progress.waiting {
-      return waiting()
-    }
-    if pending_entry() is Some(persist) {
-      return persist().map(_ => @local.ModelYield)
-    }
-    if progress.settlement is Some(_) {
-      return settle().map(_ => @local.ModelYield)
-    }
-    if progress.await_io {
-      return await_original_io()
-    }
-    Ok(@local.ModelYield)
   })
 }
 
