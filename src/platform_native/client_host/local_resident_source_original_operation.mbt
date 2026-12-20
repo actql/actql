@@ -254,6 +254,7 @@ fn NativeLocalResidentSourceEntry::claim(
     Ok(value) => value
     Err(issue) => return Err(OriginalOperation(issue))
   }
+  start.observe_managed_source_cleanup(self.managed, self.definition)
   Ok({ entry: self, start, captured_at, })
 }
 
