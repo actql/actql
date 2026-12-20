@@ -50,7 +50,7 @@ fn client_request_cancellation_body(
 /// A decision taken under the same Journal Write that would admit or start
 /// the original Run. An altered receipt cannot become either authorization
 /// to start or a successful cancellation.
-fn[E] observe_node_request_cancellation(
+pub fn[E] observe_client_request_cancellation(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
   reference : ClientSubmissionReferenceRecord,

@@ -171,6 +171,7 @@ fn local_publisher_journal_issue_code(
     Start(_) => "Start"
     Epoch(_) => "Epoch"
     InvalidSubmission => "InvalidSubmission"
+    RequestCancelled => "RequestCancelled"
     SubmissionReferenceUsed => "SubmissionReferenceUsed"
     NamedSubmission(_) => "NamedSubmission"
     SubmissionEpochRejected(_) => "SubmissionEpochRejected"

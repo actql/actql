@@ -472,6 +472,26 @@ fn NativeClientRunJournal::accept_original_submitted_run(
       if !@host.client_submitted_intent_transition(before, "ready") {
         return Err(CustodyLost)
       }
+      if original.run_admission is None {
+        match
+          @host.observe_client_request_cancellation(
+            request,
+            definition,
+            reference.original,
+            original.intent,
+            (namespace_name, key, max_body_bytes) => {
+              self.read_bounded_journal_point(
+                { key: { namespace_name, key, }, max_body_bytes, },
+                reads,
+              )
+            },
+            CustodyLost,
+          ) {
+          Ok(false) => ()
+          Ok(true) => return Err(RequestCancelled)
+          Err(issue) => return Err(issue)
+        }
+      }
       // An original packet must enter with first admission, not as backfill of
       // an accepted or merely pre-existing Run after custody was lost.
       if (

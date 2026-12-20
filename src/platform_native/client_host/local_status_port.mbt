@@ -228,6 +228,7 @@ pub fn native_status_journal_issue(
     | Start(_)
     | Epoch(_)
     | InvalidSubmission
+    | RequestCancelled
     | SubmissionReferenceUsed
     | NamedSubmission(_)
     | SubmissionEpochRejected(_)

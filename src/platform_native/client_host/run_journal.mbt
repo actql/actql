@@ -80,6 +80,7 @@ pub(all) enum NativeClientRunJournalIssue {
   Start(@host.ClientRunStartIssue)
   Epoch(NativeClientEpochIssue)
   InvalidSubmission
+  RequestCancelled
   SubmissionReferenceUsed
   NamedSubmission(@host.ClientSubmittedNameIssue)
   SubmissionEpochRejected(@scope.SubmissionEpochValidity)

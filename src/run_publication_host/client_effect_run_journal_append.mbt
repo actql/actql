@@ -365,7 +365,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
   }
   if publication_store is Some(_) {
     match
-      observe_node_request_cancellation(
+      observe_client_request_cancellation(
         request,
         definition,
         record.reference,

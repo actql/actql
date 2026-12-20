@@ -53,6 +53,7 @@ fn selected_policy_journal_issue(issue : NativeClientRunJournalIssue) -> String 
     Start(_) => "Start"
     Epoch(_) => "Epoch"
     InvalidSubmission => "InvalidSubmission"
+    RequestCancelled => "RequestCancelled"
     SubmissionReferenceUsed => "SubmissionReferenceUsed"
     NamedSubmission(_) => "NamedSubmission"
     SubmissionEpochRejected(_) => "SubmissionEpochRejected"

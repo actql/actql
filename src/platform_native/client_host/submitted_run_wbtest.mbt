@@ -189,6 +189,85 @@ test "Native original Submission and Run acceptance are atomic immutable and rec
 }
 
 ///|
+test "Native first Run Write honors the original Request cancellation after reopening" {
+  let name = "client-submitted-request-cancelled"
+  let (database, journal, authority, reference) = submitted_test_setup(name)
+  let scope = "sha256:" + "a".repeat(64)
+  let (intent, preparation, request, compiled, definition) = submitted_run_test_input(
+    reference, "cancelled-run",
+  )
+  let namespace_id = @publication.run_definition_namespace(definition).unwrap()
+  let operations = standalone_journal_access(database)
+  journal
+  .record_submitted_intent(authority, reference, intent, scope, true, 1001.0)
+  .unwrap()
+  |> ignore
+  let attempt = @host.prepare_client_submission_preparing_attempt(
+    namespace_id,
+    reference.original,
+    @host.client_submitted_intent_cid(intent),
+    "original-submit",
+    (_, _, _) => Ok(()),
+  ).unwrap()
+  apply_client_journal_mutation(database, attempt, operations).unwrap()
+  |> ignore
+  let read = (namespace_name, key, max_body_bytes) => {
+    journal.read_bounded_journal_point(
+      { key: { namespace_name, key, }, max_body_bytes, },
+      Some(operations.reads),
+    )
+  }
+  let target = @host.read_client_request_cancellation_target(
+    namespace_id,
+    scope,
+    reference.request_id,
+    read,
+    _ => Ok(()),
+    _ => true,
+    candidate => @host.client_submission_reference_record_wire(candidate) ==
+      reference.wire,
+    () => true,
+  ).unwrap().unwrap()
+  let receipt = @host.inspect_client_request_cancellation_target(
+    target, read, () => true,
+  ).unwrap().unwrap()
+  apply_client_journal_mutation(database, receipt, operations).unwrap()
+  |> ignore
+  database.close_checked().unwrap()
+
+  let database = epoch_test_database(name)
+  let journal = open_native_client_run_journal(database, 8).unwrap()
+  let authority = open_native_client_epoch_authority(
+    database,
+    epoch_test_crypto(),
+    100.0,
+  ).unwrap()
+  let accept = now => {
+    journal.accept_submitted_run(
+      authority, reference, preparation, request, compiled, definition, scope,
+      true, now,
+    )
+  }
+  assert_true(accept(1002.0) is Err(RequestCancelled))
+  assert_eq(run_journal_custody(database, 8).unwrap().0, 0)
+  assert_true(journal.lookup(request, true) is Ok(UnresolvedHistory))
+  let operations = standalone_journal_access(database)
+  (operations.compare_exchange)(
+    receipt.target.namespace_name,
+    receipt.target.key,
+    0L,
+    receipt.body,
+  ).unwrap()
+  |> ignore
+  assert_true(accept(1003.0) is Err(CustodyLost))
+  assert_true(
+    database.read("client_runs", @host.client_request_scope_cid(request))
+    is Err(@sqlite.NotFound),
+  )
+  database.close_checked().unwrap()
+}
+
+///|
 test "Native original Run acceptance refuses changed intent foreign owners and references" {
   let (database, journal, authority, reference) = submitted_test_setup(
     "client-submitted-run-refusals",

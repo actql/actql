@@ -117,7 +117,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
     return Err(InvalidOriginal)
   }
   match
-    observe_node_request_cancellation(
+    observe_client_request_cancellation(
       original.request,
       original.definition,
       original.reference,
