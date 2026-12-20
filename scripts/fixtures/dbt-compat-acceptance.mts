@@ -12,7 +12,7 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
 import {inspect} from 'node:util';
-import {join, relative, resolve} from 'node:path';
+import {basename, join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {connect} from '@actql/node';
 import {getSubmissionOutcome} from '@actql/sdk';
@@ -70,15 +70,18 @@ const base = JSON.parse(await readFile('base-environment.json', 'utf8'));
 const adopt = (directory: string, database: string) => {
   const helper = process.env.ACTQL_TEST_QUERY_DUCKDB_ADOPTER;
   if (helper === undefined) throw new Error('Missing Native DuckDB adoption fixture');
+  // Match the durable Store policy used by the original dbt probe. The
+  // checked query capacity above the Store is a separate policy.
+  const store = {capacityBytes: 512 * 1024 * 1024, maxObjects: 10_000, maxResultBytes: 512 * 1024 * 1024};
   execFileSync(process.execPath, [helper, JSON.stringify({directory, database,
     schema: 'main', table: source.table, alias: source.relation,
-    capacity: base.host_policy_profile.capacity, reverseSourceFields: false, resultNames: ['answer', 'main']})]);
+    capacity: base.host_policy_profile.capacity, reverseSourceFields: false,
+    resultNames: ['answer', 'main'], store})]);
 };
 const {DuckDBInstance}: DuckDB = createRequire(new URL(
   './node_modules/@actql/local-node/package.json', import.meta.url))(
   '@duckdb/node-api');
 const database = resolve('probe.duckdb');
-const emptyDatabase = resolve('empty.duckdb');
 const source = specification.source;
 async function installRows(path: string, rows: readonly Row[]) {
   const instance = await DuckDBInstance.create(path);
@@ -97,11 +100,10 @@ async function installRows(path: string, rows: readonly Row[]) {
   }
 }
 await installRows(database, source.rows);
-await installRows(emptyDatabase, []);
 
 async function readAnswer(execution: Execution, format: Format) {
-  // dbt's unmodified text has no explicit RESULT clause; the JSON controls
-  // explicitly name their exported Result.
+  // The public read-only Source profile names the implicit export main.
+  // The JSON controls explicitly export answer (docs/spec/query-text.md).
   const result = execution.result(format === 'json' ? 'answer' : 'main');
   const reader = result.rows();
   const streamed = [];
@@ -256,31 +258,31 @@ async function withClient<T>(transport: Transport, directory: string, database: 
 }
 
 async function exercise(transport: Transport) {
-  let index = 0;
-  // Each independently authored case uses the same configuration and limits
-  // with its own Store, so earlier Results do not consume later cases' capacity.
-  const recordCase = (name: string, item: Expectation, text: string, format: Format,
-    physical: string = database) => withClient(transport, resolve(`${transport}-state-${index++}`),
-    physical, client => record(client, transport, name, item, text, format));
-  for (const item of specification.cases) {
-    const text = compiled[item.name];
-    assert.equal(typeof text, 'string', `no compiled text for ${item.name}`);
-    const entry = await recordCase(item.name, item, text!, item.format);
-    if (entry.stage === 'named-result' && item.program !== undefined) {
-      // The same filter and projection authored as a JSON Program. Both
-      // paths must satisfy the independently authored expected rows.
-      await recordCase(`${item.name}:json-program`, {...item, expect: 'rows'},
-        await readFile(item.program, 'utf8'), 'json');
+  const directory = resolve(transport === 'local' ? 'local-state' : 'remote-state');
+  await withClient(transport, directory, database, async client => {
+    for (const item of specification.cases) {
+      const text = compiled[item.name];
+      assert.equal(typeof text, 'string', `no compiled text for ${item.name}`);
+      const entry = await record(client, transport, item.name, item, text!, item.format);
+      if (entry.stage === 'named-result' && item.program !== undefined) {
+        // Both inputs must satisfy the independently authored expected rows.
+        await record(client, transport, `${item.name}:json-program`, {...item, expect: 'rows'},
+          await readFile(item.program, 'utf8'), 'json');
+      }
     }
-  }
-  for (const item of specification.reproductions ?? []) {
-    await recordCase(`reproduction:${item.name}`, item, item.text, item.format);
-  }
-  // Empty source: the same compiled text yields no rows and the same schema.
-  for (const item of specification.cases.filter(item => item.emptySource)) {
-    await recordCase(`${item.name}:empty-source`, {...item, rows: []}, compiled[item.name]!,
-      item.format, emptyDatabase);
-  }
+    for (const item of specification.reproductions ?? []) {
+      await record(client, transport, `reproduction:${item.name}`, item, item.text, item.format);
+    }
+    // Keep the same adopted Source and Store. Change only the table rows in
+    // that Host's copy of the DuckDB file for the empty-input controls.
+    const installedDatabase = join(directory, basename(database));
+    await installRows(installedDatabase, []);
+    for (const item of specification.cases.filter(item => item.emptySource)) {
+      await record(client, transport, `${item.name}:empty-source`, {...item, rows: []},
+        compiled[item.name]!, item.format);
+    }
+    await installRows(installedDatabase, source.rows);
+  });
 }
 
 let current: Transport = 'local';

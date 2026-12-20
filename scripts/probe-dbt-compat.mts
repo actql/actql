@@ -10,7 +10,8 @@
 //
 // Requires Python 3.13 (ACTQL_PROBE_PYTHON, default `python3.13`), network
 // access for the initial wheel installation, and a repository build that can
-// pack the Client packages. dbt compile itself runs offline.
+// pack the Client packages. Set ACTQL_TEST_NATIVE_LOCAL_CLI to the staged
+// Native adopter for that runtime. dbt compile itself runs offline.
 //
 // Test only: ACTQL_DBT_PROBE_INJECT_RUN_FAILURE=<case>,... records those
 // cases' successful Runs as Run failures (marked `injected`), to show that a

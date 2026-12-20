@@ -18,10 +18,11 @@ type OpenInput = {
   capacity: HostCapacityPolicy;
   reverseSourceFields: boolean;
   resultNames?: string[];
+  store?: {capacityBytes: number; maxObjects: number; maxResultBytes: number};
 };
 
 async function adopt({directory, database, schema, table, alias, capacity, reverseSourceFields,
-  resultNames = ['main']}: OpenInput, installation: string) {
+  resultNames = ['main'], store}: OpenInput, installation: string) {
   const runtime = await realpath(join(installation, 'node_modules/@actql/local-node/_build/local-runtime'));
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
   const require = createRequire(join(installation, 'node_modules/@actql/local-node/package.json'));
@@ -33,6 +34,11 @@ async function adopt({directory, database, schema, table, alias, capacity, rever
   await mkdir(configurationDirectory, {recursive: true, mode: 0o700});
   const {runOriginal: run, readOriginal: read, sourceOriginal: source, environment} =
     await inspectNativeLocalSourceFixture();
+  if (store !== undefined) {
+    run.native.run.store_capacity_bytes = store.capacityBytes;
+    run.native.run.store_objects = store.maxObjects;
+    run.native.run.result_payload_bytes = store.maxResultBytes;
+  }
   const resident = source.native.source;
   const view = environment.source_views.find(view => view.contract_cid === resident.source_contract_cid);
   assert(view);
