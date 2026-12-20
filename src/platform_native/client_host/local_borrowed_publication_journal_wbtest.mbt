@@ -343,9 +343,31 @@ fn check_borrowed_publication_transferred_payload(
   let now = expires - 1L
   let observed_time = Ref(expires)
   let operations = Ref(0)
+  let reader_use = Ref(None)
+  let writer = Ref(None)
+  let borrows = Ref(0)
+  let seal_payload = () => {
+    persist_placed_transfer_payload(
+      store,
+      run,
+      attempt,
+      payload,
+      () => {
+        borrows.val += 1
+        borrow_placed_direct_payload_reader(
+          reader_use, transfer_journal, root, admitted,
+        )
+      },
+      2,
+      writer,
+    ).bind(seal => {
+      return_placed_direct_payload_reader(reader_use).map(_ => seal)
+    })
+  }
+  let seal_available = Ref(false)
   let ingress = bind_placed_file_direct_ingress(
     direct,
-    { retained_bytes: 6L, retained_objects: 2L, },
+    { retained_bytes: 6L, retained_objects: 2L, read_frame_bytes: 2, },
     (incoming, operation) => {
       operations.val += 1
       @transfer_client.advance_direct_destination(
@@ -354,7 +376,18 @@ fn check_borrowed_publication_transferred_payload(
         incoming,
         Some(observed_time.val),
         operation,
-      ).map_err(issue => DirectOutputIngress(issue))
+      )
+      .map_err(issue => DirectOutputIngress(issue))
+      .bind(reply => {
+        finish_placed_direct_destination(operation, reply, store, payload, () => {
+          if !seal_available.val {
+            return Err(
+              placed_transfer_store_issue(@publication_store.CleanupPending),
+            )
+          }
+          seal_payload()
+        })
+      })
     },
   )
   let (base, occurrence) = @transfer_client.direct_destination_paths(request).unwrap()
@@ -447,7 +480,9 @@ fn check_borrowed_publication_transferred_payload(
       false,
     )
     .unwrap()
-  ignore((commit.receive)(b"").unwrap())
+  assert_true((commit.receive)(b"") is Err(Delivery(_)))
+  assert_true(store.reconcile_payload(payload).unwrap() is None)
+  assert_eq(borrows.val, 0)
   let observe = ingress
     .borrow_http_body(
       "compute-site",
@@ -460,6 +495,23 @@ fn check_borrowed_publication_transferred_payload(
       observation_only=true,
     )
     .unwrap()
+  assert_true(
+    (observe.receive)(envelope)
+    is Err(
+      DirectOutputIngress(
+        @transfer_client.DirectDestinationOperation(
+          @transfer_client.ReconciliationRequired,
+        ),
+      ),
+    ),
+  )
+  assert_eq(borrows.val, 0)
+  assert_true(store.reconcile_payload(payload).unwrap() is None)
+  seal_available.val = true
+  ignore((commit.receive)(b"").unwrap())
+  let seal = store.reconcile_payload(payload).unwrap().unwrap()
+  assert_eq(borrows.val, 1)
+  ignore((commit.receive)(b"").unwrap())
   guard (observe.receive)(envelope)
     is Ok(@transfer_client.DirectDestinationBody(receipt_wire)) else {
     fail("expected the admitted destination receipt")
@@ -487,31 +539,8 @@ fn check_borrowed_publication_transferred_payload(
     refused_reader.pin_reader() is Err(@transfer_client.ReconciliationRequired),
   )
 
-  let reader_use = Ref(None)
-  let writer = Ref(None)
-  let borrows = Ref(0)
-  let seal_payload = () => {
-    persist_placed_transfer_payload(
-      store,
-      run,
-      attempt,
-      payload,
-      () => {
-        borrows.val += 1
-        borrow_placed_direct_payload_reader(
-          reader_use, transfer_journal, root, admitted,
-        )
-      },
-      2,
-      writer,
-    ).bind(seal => {
-      return_placed_direct_payload_reader(reader_use).map(_ => seal)
-    })
-  }
-  let seal = seal_payload().unwrap()
   assert_true(reader_use.val is None)
-  assert_eq(borrows.val, 1)
-  let replay = seal_payload().unwrap()
+  let replay = store.reconcile_payload(payload).unwrap().unwrap()
   assert_eq(replay.material_generation_cid, seal.material_generation_cid)
   assert_eq(replay.physical_digest, seal.physical_digest)
   assert_eq(borrows.val, 1)

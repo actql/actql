@@ -86,6 +86,7 @@ pub fn NativePlacedFileDirectReturn::chunk_bytes(
 pub(all) struct NativePlacedFileDirectDestinationCapacity {
   retained_bytes : Int64
   retained_objects : Int64
+  read_frame_bytes : Int32
 }
 
 ///|

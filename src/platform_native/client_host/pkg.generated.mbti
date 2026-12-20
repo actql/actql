@@ -3715,6 +3715,7 @@ pub struct NativePlacedFileDirectBody {
 pub(all) struct NativePlacedFileDirectDestinationCapacity {
   retained_bytes : Int64
   retained_objects : Int64
+  read_frame_bytes : Int32
 }
 
 pub struct NativePlacedFileDirectIngress {
@@ -3746,7 +3747,7 @@ pub struct NativePlacedFileOutputDelivery {
   original : @remote_site_protocol.DurableCoordinatorOutputRecord
   offer : String?
   direct_ingress : NativePlacedFileDirectIngress?
-  retention : NativePlacedFilePayloadRetention
+  retain_store_payload : ((@remote_transfer_client.NativeRemoteDestinationMaterialUse, Int32) -> Result[@publication_store.NativePublicationPayloadInfo, NativeLocalFileTransferIssue])?
 }
 
 pub(all) struct NativePlacedFileOutputMaterial[P] {
@@ -3762,11 +3763,6 @@ pub struct NativePlacedFileOutputPlanPoll {
   subject : @remote_site_protocol.RemoteManagedOutputSubject
   envelope : String
   admit : (String) -> Result[NativePlacedFileOutputDelivery, NativeLocalFileTransferIssue]
-}
-
-pub(all) enum NativePlacedFilePayloadRetention {
-  SealPlacedDirectPayload((Int32) -> Result[@publication_store.NativePublicationPayloadInfo, NativeLocalFileTransferIssue])
-  SealPlacedStorePayload((@remote_transfer_client.NativeRemoteDestinationMaterialUse, Int32) -> Result[@publication_store.NativePublicationPayloadInfo, NativeLocalFileTransferIssue])
 }
 
 pub(all) struct NativePlacedFilePhysical[P] {

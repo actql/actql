@@ -1,4 +1,39 @@
 ///|
+/// A Direct Transfer acknowledges the commit after the Run Store has sealed
+/// its payload. Receipt observation is read-only even after a partial commit.
+fn finish_placed_direct_destination(
+  operation : @transfer_client.NativeDirectDestinationOperation,
+  reply : @transfer_client.NativeDirectDestinationReply,
+  store : @publication_store.Store,
+  payload : @payload.PublicationPayloadRequest,
+  seal : () -> Result[
+    @publication_store.NativePublicationPayloadInfo,
+    NativeLocalFileTransferIssue,
+  ],
+) -> Result[
+  @transfer_client.NativeDirectDestinationReply,
+  NativeLocalFileTransferIssue,
+] {
+  match operation {
+    @transfer_client.CommitDirectDestination => seal().map(_ => reply)
+    @transfer_client.ObserveDirectDestinationReceipt(_) =>
+      match store.reconcile_payload(payload) {
+        Ok(Some(_)) => Ok(reply)
+        Ok(None) =>
+          Err(
+            DirectOutputIngress(
+              @transfer_client.DirectDestinationOperation(
+                @transfer_client.ReconciliationRequired,
+              ),
+            ),
+          )
+        Err(issue) => Err(placed_transfer_store_issue(issue))
+      }
+    _ => Ok(reply)
+  }
+}
+
+///|
 /// Seal the exact committed Transfer in the Run's already selected Store.
 /// The destination reader stays borrowed from its original Transfer owner.
 fn persist_placed_transfer_payload(

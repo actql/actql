@@ -416,29 +416,17 @@ pub struct NativePlacedFileOutputPlanPoll {
 }
 
 ///|
-/// Direct destinations lend the original receipt through the Work. Store
-/// routes instead lend a pinned material from their existing receiver.
-pub(all) enum NativePlacedFilePayloadRetention {
-  SealPlacedDirectPayload(
-    (Int32) -> Result[
-      @publication_store.NativePublicationPayloadInfo,
-      NativeLocalFileTransferIssue,
-    ],
-  )
-  SealPlacedStorePayload(
-    (@transfer_client.NativeRemoteDestinationMaterialUse, Int32) -> Result[
-      @publication_store.NativePublicationPayloadInfo,
-      NativeLocalFileTransferIssue,
-    ],
-  )
-}
-
-///|
 pub struct NativePlacedFileOutputDelivery {
   original : @remote_site.DurableCoordinatorOutputRecord
   offer : String?
   direct_ingress : NativePlacedFileDirectIngress?
-  retention : NativePlacedFilePayloadRetention
+  retain_store_payload : ((
+    @transfer_client.NativeRemoteDestinationMaterialUse,
+    Int32,
+  ) -> Result[
+    @publication_store.NativePublicationPayloadInfo,
+    NativeLocalFileTransferIssue,
+  ])?
 }
 
 ///|
@@ -1543,6 +1531,9 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
               let site_current = () => {
                 (physical.synchronous.current)(destination)
               }
+              let payload = @remote_site.durable_coordinator_output_payload_request(
+                original,
+              )
               let direct_ingress = match
                 (direct_return, direct_destination_capacity) {
                 (Some(expectation), Some(capacity)) =>
@@ -1561,7 +1552,41 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
                             request,
                             Some((authority.now_unix_ms)()),
                             operation,
-                          ).map_err(issue => DirectOutputIngress(issue))
+                          )
+                          .map_err(issue => DirectOutputIngress(issue))
+                          .bind(reply => {
+                            finish_placed_direct_destination(
+                              operation,
+                              reply,
+                              publisher.store,
+                              payload,
+                              () => {
+                                if output_reader.val is Some(reader) &&
+                                  !@transfer_client.destination_material_use_matches_transfer(
+                                    reader, transfer_journal, request,
+                                  ) {
+                                  return Err(ForeignAcquisition)
+                                }
+                                persist_placed_transfer_payload(
+                                  publisher.store,
+                                  publisher.definition,
+                                  attempt,
+                                  payload,
+                                  () => {
+                                    borrow_placed_direct_payload_reader(
+                                      output_reader, transfer_journal, root, request,
+                                    )
+                                  },
+                                  capacity.read_frame_bytes,
+                                  output_writer,
+                                ).bind(seal => {
+                                  return_placed_direct_payload_reader(
+                                    output_reader,
+                                  ).map(_ => seal)
+                                })
+                              },
+                            )
+                          })
                         },
                       )
                     }),
@@ -1569,65 +1594,33 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
                 (Some(_), None) => return Err(TransferUnavailable)
                 _ => None
               }
-              let payload = @remote_site.durable_coordinator_output_payload_request(
-                original,
-              )
-              let persist = fn(
-                borrow : () -> Result[
-                  @transfer_client.NativeRemoteDestinationMaterialUse,
-                  NativeLocalFileTransferIssue,
-                ],
-                frame_bytes : Int32,
-              ) {
-                self.with_current_placed_output(
-                  output.dispatched,
-                  site_current,
-                  () => {
-                    // A different result plan may arrive while this Work still
-                    // owns a reader for the earlier plan.
-                    if output_reader.val is Some(reader) &&
-                      !@transfer_client.destination_material_use_matches_transfer(
-                        reader, transfer_journal, transfer,
-                      ) {
-                      return Err(ForeignAcquisition)
-                    }
-                    persist_placed_transfer_payload(
-                      publisher.store,
-                      publisher.definition,
-                      attempt,
-                      payload,
-                      borrow,
-                      frame_bytes,
-                      output_writer,
-                    ).bind(seal => {
-                      return_placed_direct_payload_reader(output_reader).map(_ =>
-                        seal)
-                    })
-                  },
-                )
-              }
-              let retention = if direct_ingress is Some(_) {
-                SealPlacedDirectPayload(frame_bytes => {
-                  persist(
-                    () => {
-                      borrow_placed_direct_payload_reader(
-                        output_reader, transfer_journal, root, transfer,
-                      )
-                    },
-                    frame_bytes,
-                  )
-                })
+              let retain_store_payload = if direct_ingress is Some(_) {
+                None
               } else {
-                SealPlacedStorePayload((material, frame_bytes) => {
+                Some(fn(material, frame_bytes) {
                   guard @transfer_client.destination_material_use_matches_transfer(
                     material, transfer_journal, transfer,
                   ) else {
                     return Err(ForeignAcquisition)
                   }
-                  persist(() => Ok(material), frame_bytes)
+                  self.with_current_placed_output(
+                    output.dispatched,
+                    site_current,
+                    () => {
+                      persist_placed_transfer_payload(
+                        publisher.store,
+                        publisher.definition,
+                        attempt,
+                        payload,
+                        () => Ok(material),
+                        frame_bytes,
+                        output_writer,
+                      )
+                    },
+                  )
                 })
               }
-              Ok({ original, offer, direct_ingress, retention, })
+              Ok({ original, offer, direct_ingress, retain_store_payload, })
             })
           },
         })
