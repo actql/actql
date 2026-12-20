@@ -6525,7 +6525,7 @@ pub struct ClientHostFileProducerSelection {
   coordinator_authority : String
   operation_capability_cid : String
   evidence_issuer_capability_cid : String
-  budget_cid : String
+  budget : @remote_site_protocol.RemoteDispatchBudget
   source_grant_cid : String
   destination_grant_cid : String
   route_capability_cid : String

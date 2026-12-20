@@ -382,6 +382,8 @@ pub fn[I, P] clear_program_json_preparation(ClientProgramJsonPreparation[I, P]) 
 
 pub fn client_acquired_serialization_prefix_capacity(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> @execution_relation.ExecutionCapacity?
 
+pub fn client_adopted_source_transfer_export_limits(@execution_query.CapturedInputSource, @client_row_source_host.RowAcquisition, Int32, Int32) -> Result[@run_publication_host.PublicationOutputExportLimits, ClientSourceCaptureIssue]
+
 pub fn client_broad_residual_execution(ClientBroadResidual) -> @local.ManagedProviderExecution
 
 pub fn[T] client_capture_input_inventory() -> ClientCaptureInputInventory[T]

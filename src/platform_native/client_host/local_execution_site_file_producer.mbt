@@ -4,6 +4,7 @@
 struct NativeLocalFileProducer {
   binding : @remote_site.SiteJournalBinding
   movement : @resident_site.ResidentRetainedInputDelegation
+  budget : @remote_site.RemoteDispatchBudget
   destination : @remote_site.RemoteRetainedInputDestination
 }
 
@@ -27,6 +28,7 @@ fn admit_original_file_producer(
   }
   Ok({
     binding,
+    budget: selected.budget,
     movement: {
       dispatch: {
         coordinator_authority: selected.coordinator_authority,
@@ -37,7 +39,7 @@ fn admit_original_file_producer(
         strategy_revision,
         grant_cid: selected.operation_capability_cid,
         evidence_issuer_capability_cid: selected.evidence_issuer_capability_cid,
-        budget_cids: [selected.budget_cid],
+        budget_cids: [@remote_site.remote_dispatch_budget_cid(selected.budget)],
       },
       source_grant_cid: selected.source_grant_cid,
       destination_grant_cid: selected.destination_grant_cid,
@@ -63,7 +65,7 @@ fn NativeLocalFileProducer::dispatch_registration(
     connector_registration: dispatch.connector_registration,
     connector_revision: dispatch.connector_revision,
     strategy_revision: dispatch.strategy_revision,
-    budget_cid: dispatch.budget_cids[0],
+    budget_cid: @remote_site.remote_dispatch_budget_cid(self.budget),
     evidence_issuer_capability_cid: dispatch.evidence_issuer_capability_cid,
     grant_cid: dispatch.grant_cid,
   }

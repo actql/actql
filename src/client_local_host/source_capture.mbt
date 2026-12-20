@@ -215,6 +215,71 @@ fn query_source_capture_schema_columns(
 }
 
 ///|
+/// Borrow the registered capture's already admitted envelope for a Site
+/// Transfer. A later Result projection cannot change the Source's columns.
+pub fn client_adopted_source_transfer_export_limits(
+  source : @query.CapturedInputSource,
+  acquisition : @row_source_host.RowAcquisition,
+  transfer_max_bytes : Int32,
+  max_batch_bytes : Int32,
+) -> Result[
+  @publication_host.PublicationOutputExportLimits,
+  ClientSourceCaptureIssue,
+] {
+  let requirement = @row_source_host.row_acquisition_requirement(acquisition)
+  guard client_source_capture_schema_columns(source, requirement)
+    is Some(columns) else {
+    return Err(BindingMismatch)
+  }
+  guard @query.captured_source_row_count(source) is Some(row_count) else {
+    return Err(CustodyUnavailable)
+  }
+  let original = @row_source_host.row_query_acquisition_completion_limits(
+    acquisition,
+  )
+  let measured = original.retention.measurement
+  let bytes = Int32::min(
+    transfer_max_bytes,
+    original.retention.retained_wire_bytes,
+  )
+  // Logical Relation framing adds three nodes and two levels to row wire.
+  // The underlying row/value limits still come from the checked acquisition.
+  let wire = {
+    ..measured,
+    max_columns: columns,
+    max_bytes: Int32::min(bytes, measured.max_bytes),
+  }
+  guard wire.max_bytes > 0 &&
+    max_batch_bytes > 0 &&
+    wire.max_nodes <= 2147483644 &&
+    wire.max_depth <= 2147483645 else {
+    return Err(Export(Wire(InvalidLimits)))
+  }
+  Ok({
+    max_result_fields: columns,
+    max_result_mapping_work: 0,
+    max_result_order_work: 0,
+    max_result_workspace_entries: 0,
+    max_rows: row_count,
+    values: original.execution.rows.output_values,
+    payload_wire: wire,
+    logical_wire: {
+      ..wire,
+      max_bytes: measured.max_bytes,
+      max_nodes: wire.max_nodes + 3,
+      max_depth: wire.max_depth + 2,
+    },
+    schema: {
+      max_fields: columns,
+      max_bytes: original.records.max_bytes,
+      max_nodes: original.records.max_nodes,
+      max_depth: original.records.max_depth,
+    },
+    max_batch_bytes: Int32::min(wire.max_bytes, max_batch_bytes),
+  })
+}
+
+///|
 /// The Host binds Run/request, occurrence, selected configuration, physical
 /// Source, original attempt and authority in its immutable private record.
 /// This string is not an authorization grant. The source/requirement pair is

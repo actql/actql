@@ -122,7 +122,7 @@ pub struct ClientHostFileProducerSelection {
   coordinator_authority : String
   operation_capability_cid : String
   evidence_issuer_capability_cid : String
-  budget_cid : String
+  budget : @remote.RemoteDispatchBudget
   source_grant_cid : String
   destination_grant_cid : String
   route_capability_cid : String
@@ -224,37 +224,41 @@ fn host_execution_site_receiver_registration(
   }
   let budget = match @decode.field(fields, "budget") {
     Missing => None
+    Present(cursor) => Some(host_execution_site_dispatch_budget(cursor))
     ExplicitNull =>
       raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
-    Present(cursor) => {
-      let bytes = host_signer_decoded(
-        @decode.closed_object(cursor, [
-          "retained_bytes", "execution_bytes", "budget_cid",
-        ]),
-      )
-      let retained = host_signer_decoded(
-        @decode.decimal_int64(
-          host_signer_decoded(@decode.required(bytes, "retained_bytes")),
-        ),
-      )
-      let execution = host_signer_decoded(
-        @decode.decimal_int64(
-          host_signer_decoded(@decode.required(bytes, "execution_bytes")),
-        ),
-      )
-      match
-        @remote.admit_remote_dispatch_budget(
-          retained,
-          execution,
-          host_selected_text(bytes, "budget_cid"),
-        ) {
-        Ok(value) => Some(value)
-        Err(_) =>
-          raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
-      }
-    }
   }
   { operation_capability_cid, issuer_capability_cid, budget, }
+}
+
+///|
+fn host_execution_site_dispatch_budget(
+  cursor : @decode.Cursor,
+) -> @remote.RemoteDispatchBudget raise HostSignerConfigurationStop {
+  let fields = host_signer_decoded(
+    @decode.closed_object(cursor, [
+      "retained_bytes", "execution_bytes", "budget_cid",
+    ]),
+  )
+  let retained = host_signer_decoded(
+    @decode.decimal_int64(
+      host_signer_decoded(@decode.required(fields, "retained_bytes")),
+    ),
+  )
+  let execution = host_signer_decoded(
+    @decode.decimal_int64(
+      host_signer_decoded(@decode.required(fields, "execution_bytes")),
+    ),
+  )
+  match
+    @remote.admit_remote_dispatch_budget(
+      retained,
+      execution,
+      host_selected_text(fields, "budget_cid"),
+    ) {
+    Ok(value) => value
+    Err(_) => raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
 }
 
 ///|
@@ -264,7 +268,7 @@ fn host_file_producer_selection(
   let fields = host_signer_decoded(
     @decode.closed_object(cursor, [
       "site", "coordinator_authority", "operation_capability_cid", "evidence_issuer_capability_cid",
-      "budget_cid", "source_grant_cid", "destination_grant_cid", "route_capability_cid",
+      "budget", "source_grant_cid", "destination_grant_cid", "route_capability_cid",
     ]),
   )
   let site = host_execution_site_files(
@@ -289,7 +293,9 @@ fn host_file_producer_selection(
     fields, "destination_grant_cid",
   )
   let route_capability_cid = host_selected_text(fields, "route_capability_cid")
-  let budget_cid = host_selected_text(fields, "budget_cid")
+  let budget = host_execution_site_dispatch_budget(
+    host_signer_decoded(@decode.required(fields, "budget")),
+  )
   let roles = Set([])
   for
     cid in [
@@ -301,15 +307,12 @@ fn host_file_producer_selection(
     }
     roles.insert(cid)
   }
-  if !@publication.valid_contract_cid(budget_cid) {
-    raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
-  }
   {
     site,
     coordinator_authority: host_selected_text(fields, "coordinator_authority"),
     operation_capability_cid,
     evidence_issuer_capability_cid,
-    budget_cid,
+    budget,
     source_grant_cid,
     destination_grant_cid,
     route_capability_cid,

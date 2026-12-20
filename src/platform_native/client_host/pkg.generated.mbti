@@ -2032,6 +2032,7 @@ pub(all) enum NativeLocalFileTransferIssue {
   FileWork(NativeClientSourceWorkIssue)
   ForeignAcquisition
   Output(@run_publication_host.PublicationOutputExportIssue)
+  SourceExport(@client_local_host.ClientSourceCaptureIssue)
   Placement(@client_local_host.InstalledCapturedSiteDispatchIssue)
   Physical(@physical_resources.LedgerIssue)
   Delivery(NativeLocalPublisherBindingIssue)
@@ -3761,7 +3762,7 @@ pub struct NativePlacedFileOutputReportPoll {
 
 pub(all) struct NativePlacedFilePhysical {
   synchronous : NativePlacedFileSynchronousPhysical
-  publish_producer : async (String, (@remote_site_protocol.RemoteDispatchBudget, @remote_standard_host.NativeRemoteStandardTaskLimits) -> Result[@remote_runtime.NativeRemotePhysicalExecution, NativeLocalFileTransferIssue], (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
+  publish_producer : async (String, () -> Result[@remote_runtime.NativeRemotePhysicalExecution, NativeLocalFileTransferIssue], (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
   plan_transfer : async (NativePlacedFilePoll[@remote_site_protocol.RemoteRetainedInputPlan]) -> Result[@remote_site_protocol.RemoteRetainedInputPlan, NativeLocalFileTransferIssue] noraise
   transfer : async (NativePlacedFilePoll[@remote_site_protocol.RemoteRetainedInputResult], (String) -> Result[NativePlacedFileTransferCurrentPoll, NativeLocalFileTransferIssue], (@run_publication_host.ClientRetainedTransferReceipt) -> Result[Unit, NativeLocalFileTransferIssue], (Int64) -> Result[Unit, @physical_resources.LedgerIssue]) -> Result[NativePlacedFileTransferProgress[Unit], NativeLocalFileTransferIssue] noraise
   send : async (String, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
@@ -4021,7 +4022,7 @@ pub type NativePlacedFileConsumerCurrent = (String, String, Int32) -> Result[@ru
 
 pub type NativePlacedFileOutputReportReceiver = (@remote_site_protocol.DurableCoordinatorOutputRecord, String) -> Result[NativePlacedFileOutputAcknowledgement, NativeLocalFileTransferIssue]
 
-pub type NativePlacedFileProducerOutput = (@remote_site_protocol.RemoteDispatchBudget, @remote_standard_host.NativeRemoteStandardTaskLimits) -> Result[@remote_runtime.NativeRemotePhysicalExecution, NativeLocalFileTransferIssue]
+pub type NativePlacedFileProducerOutput = () -> Result[@remote_runtime.NativeRemotePhysicalExecution, NativeLocalFileTransferIssue]
 
 pub type NativePlacedFileReceive = (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue]
 

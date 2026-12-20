@@ -535,6 +535,55 @@ async test "placed Query compute reserves its selected task's original Transfer 
   )
   complete_installed_pending_source_capture(value.owner, run, 0, 0, capture).unwrap()
   let original = @row_source_host.row_capture_source(capture).unwrap()
+  let acquisition = prepared_installed_managed_capture_acquisition(
+    value.plan,
+    0,
+  ).unwrap()
+  let bounds = @row_source_host.row_query_acquisition_completion_limits(
+    acquisition,
+  )
+  let export_limits = client_adopted_source_transfer_export_limits(
+    original,
+    acquisition,
+    bounds.retention.retained_wire_bytes,
+    4096,
+  ).unwrap()
+  assert_eq(
+    export_limits.max_rows,
+    @query.captured_source_row_count(original).unwrap(),
+  )
+  assert_eq(export_limits.schema.max_fields, 1)
+  assert_eq(
+    export_limits.payload_wire.max_bytes,
+    Int32::min(
+      bounds.retention.retained_wire_bytes,
+      bounds.retention.measurement.max_bytes,
+    ),
+  )
+  assert_eq(
+    export_limits.max_batch_bytes,
+    Int32::min(export_limits.payload_wire.max_bytes, 4096),
+  )
+  assert_true(
+    client_adopted_source_transfer_export_limits(original, acquisition, 0, 4096)
+    is Err(Export(Wire(InvalidLimits))),
+  )
+  let exported = @publication_host.prepare_acquired_task_publication_export(
+    run, 0, original, export_limits,
+  ).unwrap()
+  let parts = []
+  while exported.next().unwrap() is Some(part) {
+    parts.push(part)
+  }
+  parts.push(exported.finish().unwrap())
+  assert_eq(parts.join(""), "[{\"id\":1},{\"id\":2}]")
+  assert_eq(
+    @query.captured_source_relation_row_count(
+      exported.captured_source_identity(original).unwrap(),
+    ),
+    export_limits.max_rows,
+  )
+  exported.cancel()
   let slot = @strategy.next_captured_task(run).unwrap()
   let statistics = installed_site_transfer_statistics(value.owner, run, slot).unwrap()
   let captured = @query.captured_source_statistics(original).unwrap()

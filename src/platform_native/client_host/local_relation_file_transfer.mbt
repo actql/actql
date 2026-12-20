@@ -3,6 +3,7 @@ pub(all) enum NativeLocalFileTransferIssue {
   FileWork(NativeClientSourceWorkIssue)
   ForeignAcquisition
   Output(@host.PublicationOutputExportIssue)
+  SourceExport(@local.ClientSourceCaptureIssue)
   Placement(@local.InstalledCapturedSiteDispatchIssue)
   Physical(@resources.LedgerIssue)
   Delivery(NativeLocalPublisherBindingIssue)
@@ -671,15 +672,13 @@ fn NativeClientRelationFileWork::prepare_file_producer_output(
   acquisition : NativePlacedFileAcquisition,
   request : @remote_site.DispatchRequest,
   budget : @remote_site.RemoteDispatchBudget,
-  limits : @remote_output.NativeRemoteStandardTaskLimits,
+  transfer : @host.ClientRetainedTransferAuthority,
   current : () -> Bool,
 ) -> Result[
   @remote_runtime.NativeRemotePhysicalExecution,
   NativeLocalFileTransferIssue,
 ] {
   guard current() &&
-    @remote_site.remote_dispatch_budget_cid(budget) ==
-    @remote_site.dispatch_request_budget_cid(request) &&
     self.access.source is ManagedRelationFiles(owner, _) &&
     self.capture_times is Some((started, completed)) &&
     @local.installed_managed_capture_plan(
@@ -694,6 +693,24 @@ fn NativeClientRelationFileWork::prepare_file_producer_output(
     )
     is Some(original) else {
     return Err(ForeignAcquisition)
+  }
+  let (held, _) = @remote_site.remote_dispatch_budget_capacity(budget)
+  let max_retained_bytes = Int64::min(held, transfer.max_referenced_bytes)
+  let output_export = match
+    @local.client_adopted_source_transfer_export_limits(
+      acquisition.source,
+      original,
+      Int64::min(max_retained_bytes, 2147483647L).to_int(),
+      @transfer.destination_read_window_limit - 1,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(SourceExport(issue))
+  }
+  let limits : @remote_output.NativeRemoteStandardTaskLimits = {
+    output_export,
+    max_manifest_bytes: transfer.max_manifest_bytes,
+    max_retained_bytes,
+    transfer_chunk_target: transfer.max_chunks,
   }
   let output = match
     @host.prepare_acquired_task_publication_export(
@@ -948,10 +965,7 @@ async fn[T] NativePlacedFileTransferGate::advance(
 
 ///|
 /// Prepare the retained producer output under the already claimed Site task.
-pub type NativePlacedFileProducerOutput = (
-  @remote_site.RemoteDispatchBudget,
-  @remote_output.NativeRemoteStandardTaskLimits,
-) -> Result[
+pub type NativePlacedFileProducerOutput = () -> Result[
   @remote_runtime.NativeRemotePhysicalExecution,
   NativeLocalFileTransferIssue,
 ]
@@ -1567,7 +1581,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
                   let output_started = Ref(false)
                   (physical.publish_producer)(
                     wire,
-                    (budget, output_limits) => {
+                    () => {
                       if output_started.val {
                         return Err(TransferUnavailable)
                       }
@@ -1575,8 +1589,8 @@ fn NativeClientRelationFileWork::placed_compute_task(
                       self.prepare_file_producer_output(
                         acquisition,
                         producer_request,
-                        budget,
-                        output_limits,
+                        adopted.budget,
+                        physical.synchronous.transfer_authority,
                         () => {
                           execution.current() &&
                           (physical.synchronous.current)(

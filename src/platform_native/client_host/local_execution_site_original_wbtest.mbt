@@ -7,6 +7,7 @@ fn execution_site_fixture(
   file_producer~ : Bool = false,
   receiver~ : Bool = false,
   receiver_budget~ : Bool = false,
+  producer_budget_cid~ : String = execution_site_producer_budget_cid,
   gateway~ : Bool = false,
   gateway_wire~ : String? = None,
 ) -> (NativeLocalJournalOpen) -> (NativeLocalJournalCapture, () -> Unit) {
@@ -16,11 +17,11 @@ fn execution_site_fixture(
     #|{"version":"actql-host/0.1","execution_site":{"site_binding":"site.json","bundle_manifest":"runtime.json","bundle_signature":"runtime.sig","bundle_trust":"trust.json","signature_key_id":"key-a","target_triple":"TARGET"}}
   let host = if file_producer {
     let producer =
-      #|{"site":{"site_binding":"producer.json","bundle_manifest":"runtime.json","bundle_signature":"runtime.sig","bundle_trust":"trust.json","signature_key_id":"key-a","target_triple":"TARGET"},"coordinator_authority":"main-coordinator","operation_capability_cid":"OPERATION","evidence_issuer_capability_cid":"ISSUER","budget_cid":"BUDGET","source_grant_cid":"SOURCE","destination_grant_cid":"DESTINATION","route_capability_cid":"ROUTE"}
+      #|{"site":{"site_binding":"producer.json","bundle_manifest":"runtime.json","bundle_signature":"runtime.sig","bundle_trust":"trust.json","signature_key_id":"key-a","target_triple":"TARGET"},"coordinator_authority":"main-coordinator","operation_capability_cid":"OPERATION","evidence_issuer_capability_cid":"ISSUER","budget":{"execution_bytes":"65536","retained_bytes":"8192","budget_cid":"BUDGET"},"source_grant_cid":"SOURCE","destination_grant_cid":"DESTINATION","route_capability_cid":"ROUTE"}
     let producer = producer
       .replace_all(old="OPERATION", new=execution_site_test_cid("1"))
       .replace_all(old="ISSUER", new=execution_site_test_cid("2"))
-      .replace_all(old="BUDGET", new=execution_site_test_cid("3"))
+      .replace_all(old="BUDGET", new=producer_budget_cid)
       .replace_all(old="SOURCE", new=execution_site_test_cid("4"))
       .replace_all(old="DESTINATION", new=execution_site_test_cid("5"))
       .replace_all(old="ROUTE", new=execution_site_test_cid("6"))
@@ -349,6 +350,10 @@ fn execution_site_test_cid(character : String) -> String {
 
 ///|
 #cfg(target="js")
+let execution_site_producer_budget_cid = "sha256:50cefcf01483708e11b61e24a97c6e39411c06b2662898d433243047df6199d0"
+
+///|
+#cfg(target="js")
 fn execution_site_test_dispatch(
   authority : String,
   grant : String,
@@ -369,7 +374,7 @@ fn execution_site_test_dispatch(
     "strategy/1",
     cid("b"),
     cid("c"),
-    cid("3"),
+    execution_site_producer_budget_cid,
     issuer,
     grant,
   ).unwrap()
@@ -442,7 +447,11 @@ test "the administrator File producer lends only its original issuer and route t
   assert_eq(registration.connector_registration, "local")
   assert_eq(registration.connector_revision, "local/1")
   assert_eq(registration.strategy_revision, "strategy/1")
-  assert_eq(registration.budget_cid, cid("3"))
+  assert_eq(registration.budget_cid, execution_site_producer_budget_cid)
+  assert_eq(
+    @remote_site.remote_dispatch_budget_capacity(producer.budget),
+    (8192L, 65536L),
+  )
   assert_eq(registration.grant_cid, cid("1"))
   assert_eq(registration.evidence_issuer_capability_cid, cid("2"))
   let dispatch = (grant, issuer) => {
@@ -465,6 +474,31 @@ test "the administrator File producer lends only its original issuer and route t
   assert_false(
     producer.admits_transfer(original, transfer(cid("4"), cid("5"), 6)),
   )
+}
+
+///|
+#cfg(target="js")
+test "the adopted File producer binds the exact byte budget before gateway opening" {
+  let open = execution_site_fixture(
+    execution_site_runtime_bundle_cid,
+    "aarch64-apple-darwin",
+    false,
+    file_producer=true,
+    receiver=true,
+    gateway=true,
+    producer_budget_cid=execution_site_test_cid("3"),
+  )
+  let (journal, close) = open(@local_journal.open_configured_https_host_journal)
+  defer close()
+  let calls = Ref(0)
+  assert_true(
+    journal.prepare_file_site_installation(cert => {
+      calls.val += 1
+      Some(cert)
+    })
+    is Err(InvalidInput),
+  )
+  assert_eq(calls.val, 0)
 }
 
 ///|
