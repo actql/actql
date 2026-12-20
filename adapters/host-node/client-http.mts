@@ -7,12 +7,11 @@ import {isLoopbackHttpRequest} from './loopback-http.mjs';
 import {observeClientAuthorizationFailure} from
   './client-authentication-observation.mjs';
 import type {describeAuthorizedResult, deliverAuthorizedResult} from './result-access.mjs';
-import {clientPublicHttpError, httpsRequestBodyBudget, httpsRoutePrefix, clientHostOperations, clientWorkspaceMatches, validCheckpointPage, validCheckpointLookup, validCheckpointReview,
+import {clientPublicHttpError, httpsRequestBodyBudget, httpsRoutePrefix, clientHostOperations, clientWorkspaceMatches,
   admitAttachedRun, prepareClientHostRequest, validClientProfile, validResourceInspection, validResourceListing,
   validResourcePeek, validResultDescription, validOwnerObservations, validRequestLookup, validDeliveryAttemptLookup,
-  validRequestCancellation,
   validCheckOutcome,
-  validSubmissionAttempt, validNamedSubmissionAttempt, validSubmissionLookup} from
+  validSubmissionAttempt} from
   '../../packages/client-wire/index.mjs';
 import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunInspectView,
   validWireRunPlanViewShape, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape, validWireRunSampleShape, validWireStaticExplanationViewShape,
@@ -377,17 +376,13 @@ export function createClientHttpHandler({
         }
         sendJson(profile);
       } else if (operation === 'submit-named-intent') {
-        const answer = await invoke(submitNamedIntent);
-        if (!validNamedSubmissionAttempt(answer, connection, body.requestName,
-          body.submissionRef, body.intentCid, body.attemptRef)) invalid('InvalidClientHostSubmissionOutcome');
-        sendJson(answer);
-      } else if (['submit-intent', 'restart-intent', 'lookup-submission'].includes(operation)) {
-        const submitting = operation !== 'lookup-submission';
-        const answer = await invoke(submitting ? submitIntent : lookupSubmission);
-        const valid = submitting
-          ? validSubmissionAttempt(answer, connection, body.submissionRef, body.intentCid, body.attemptRef, body.unresolvedHistory)
-          : validSubmissionLookup(answer, connection, body.submissionRef);
-        if (!valid) invalid('InvalidClientHostSubmissionOutcome');
+        sendJson(await invoke(submitNamedIntent));
+      } else if (operation === 'lookup-submission') {
+        sendJson(await invoke(lookupSubmission));
+      } else if (operation === 'submit-intent' || operation === 'restart-intent') {
+        const answer = await invoke(submitIntent);
+        if (!validSubmissionAttempt(answer, connection, body.submissionRef,
+          body.intentCid, body.attemptRef, body.unresolvedHistory)) invalid('InvalidClientHostSubmissionOutcome');
         sendJson(answer);
       } else if (operation === 'result-describe') {
         const observation = observationAttempt(response);
@@ -522,31 +517,17 @@ export function createClientHttpHandler({
         }
         finally { observer.release(); }
       } else if (operation === 'checkpoints') {
-        const page = await invoke(checkpoints);
-        if (!(Object.hasOwn(body, 'checkpointId')
-          ? validCheckpointLookup(page, body.checkpointId!)
-          : validCheckpointPage(page, body.limit))) {
-          invalid('InvalidClientHostCheckpointPage');
-        }
-        sendJson(page);
+        sendJson(await invoke(checkpoints));
       } else if (operation === 'checkpoint-review') {
         // Aborting this read ends only the read attempt.
         const observer = observationAttempt(response);
         try {
-          const review = await invoke(checkpointReview, observer.signal);
-          if (!validCheckpointReview(review, {
-            checkpointCid: body.checkpointCid, maxBytes: body.maxBytes,
-          })) invalid('InvalidClientHostCheckpointReview');
-          sendJson(review);
+          sendJson(await invoke(checkpointReview, observer.signal));
         } finally { observer.release(); }
       } else if (operation === 'resolve') {
         sendJson(await invoke(resolve));
       } else if (operation === 'cancel-request') {
-        const cancelled = await invoke(cancelRequest);
-        if (!validRequestCancellation(cancelled, body.requestId)) {
-          invalid('InvalidClientHostRequestCancellation');
-        }
-        sendJson(cancelled);
+        sendJson(await invoke(cancelRequest));
       } else if (operation === 'check') {
         // Every valid check outcome uses the same transport status; it
         // establishes neither a verified report nor execution success.
