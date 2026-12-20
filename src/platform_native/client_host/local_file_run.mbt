@@ -1,6 +1,6 @@
 ///|
 /// Borrow the original adopted Site operations for the selected File task.
-struct NativeLocalFilePlacement {
+priv struct NativeLocalFilePlacement {
   select : (
     NativeClientRelationFileWork,
     NativeLocalPublisherBinding,
@@ -14,9 +14,16 @@ struct NativeLocalFilePlacement {
 
 ///|
 priv enum NativeLocalFileDispatch {
-  Request(@host.ClientCompiledRun, @publication.PublicationContract)
-  FirstWrite(@host.ClientLocalNodeCapturedTaskFirstWriteMaterials)
-  Accepted(@host.ClientCapturedTaskRunMaterials)
+  Request(
+    @host.ClientCompiledRun,
+    @publication.PublicationContract,
+    NativeLocalFilePlacement,
+  )
+  FirstWrite(
+    @host.ClientLocalNodeCapturedTaskFirstWriteMaterials,
+    NativeLocalFilePlacement,
+  )
+  Accepted(@host.ClientCapturedTaskRunMaterials, NativeLocalFilePlacement)
 }
 
 ///|
@@ -24,7 +31,6 @@ priv enum NativeLocalFileDispatch {
 pub struct NativeLocalFileRun {
   mut declarations : NativeLocalDeclaredFileSources?
   mut sources : NativeLocalManagedFileSources?
-  placement : NativeLocalFilePlacement?
   priv mut dispatch : NativeLocalFileDispatch?
   mut entry : NativeClientRelationFileWorkEntry?
   mut work : NativeClientRelationFileWork?
@@ -34,13 +40,10 @@ pub struct NativeLocalFileRun {
 }
 
 ///|
-pub fn NativeLocalFileRun::new(
-  placement~ : NativeLocalFilePlacement? = None,
-) -> Self {
+pub fn NativeLocalFileRun::new() -> Self {
   {
     declarations: None,
     sources: None,
-    placement,
     dispatch: None,
     entry: None,
     work: None,
@@ -198,11 +201,13 @@ pub fn[I] NativeLocalFileRun::prepare_request(
     None => self.declarations
   }
   let dispatch_materials = match self.dispatch {
-    Some(Request(compiled, definition)) =>
+    Some(Request(compiled, definition, placement)) =>
       Some(@local.ClientCapturedTaskMaterialsSelection::{
         compiled,
         definition,
-        retain: material => self.dispatch = Some(FirstWrite(material)),
+        retain: material => {
+          self.dispatch = Some(FirstWrite(material, placement))
+        },
       })
     _ => None
   }
@@ -224,9 +229,10 @@ pub fn[I] NativeLocalFileRun::prepare_request(
 fn NativeLocalFileRun::bind_dispatch_request(
   self : Self,
   run : NativeLocalValuesRunDefinition,
+  placement : NativeLocalFilePlacement,
 ) -> Unit {
-  if self.placement is Some(_) {
-    self.dispatch = Some(Request(run.compiled, run.definition))
+  if self.declarations is Some(_) {
+    self.dispatch = Some(Request(run.compiled, run.definition, placement))
   }
 }
 
@@ -234,7 +240,7 @@ fn NativeLocalFileRun::bind_dispatch_request(
 fn NativeLocalFileRun::dispatch_first_write(
   self : Self,
 ) -> @host.ClientLocalNodeCapturedTaskFirstWriteMaterials? {
-  guard self.dispatch is Some(FirstWrite(original)) else { return None }
+  guard self.dispatch is Some(FirstWrite(original, _)) else { return None }
   Some(original)
 }
 
@@ -243,8 +249,9 @@ fn NativeLocalFileRun::finish_dispatch_admission(
   self : Self,
   accepted : Bool,
 ) -> Unit {
-  self.dispatch = if accepted && self.dispatch is Some(FirstWrite(original)) {
-    Some(Accepted(original.task_original()))
+  self.dispatch = if accepted &&
+    self.dispatch is Some(FirstWrite(original, placement)) {
+    Some(Accepted(original.task_original(), placement))
   } else {
     None
   }
@@ -259,11 +266,10 @@ fn NativeLocalFileRun::select_placed_task(
   @local.InstalledPlacedValuesTask?,
   @local.LocalValuesExecutionIssue,
 ])? {
-  guard self.placement is Some(select) &&
-    self.dispatch is Some(Accepted(original)) else {
+  guard self.dispatch is Some(Accepted(original, placement)) else {
     return None
   }
-  Some((work, task) => (select.select)(work, publisher, original, task))
+  Some((work, task) => (placement.select)(work, publisher, original, task))
 }
 
 ///|

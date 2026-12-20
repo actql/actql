@@ -205,8 +205,10 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
     definition,
     retention,
   }
-  if file is Some(original) {
-    original.bind_dispatch_request(run)
+  if file is Some(original) &&
+    selection.result_policy is Source &&
+    self.file_site_placement is Some(placement) {
+    original.bind_dispatch_request(run, placement)
   }
   let managed = match (ports.adopt)(run) {
     Ok(originals) => originals

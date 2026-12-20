@@ -81,6 +81,8 @@ pub fn client_install_local_model_http(InstalledLocalRuntime, (Bytes, Int32, Int
 
 pub fn client_install_local_registered_sdk(InstalledLocalRuntime, (String) -> String?, (String, String, String, @model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String), (String, Double, Double, Int64, Int64?), @check_environment.ModelResponseProfileLimits) -> InstalledRegisteredSdkAttempt) -> Bool
 
+pub fn client_install_placed_file_site(InstalledLocalRuntime, (@client_host.NativeLocalExecutionSite, @remote_site_protocol.CoordinatorDispatchJournal) -> NodePlacedFileSitePortsInput) -> Result[Bool, InstalledLocalRuntimeIssue]
+
 pub fn client_installed_check_unavailable(InstalledLocalRuntime) -> Result[String, String]
 
 pub fn client_installed_configured_https_attach(InstalledLocalRuntime, String, Bytes, String) -> Result[String, (String, InstalledLocalRuntimeIssue)]
@@ -3024,6 +3026,12 @@ pub struct NodePlacedFileCurrent {
 
 #external
 pub type NodePlacedFileCurrentInput
+
+#external
+pub type NodePlacedFileOutputMaterial
+
+#external
+pub type NodePlacedFileSitePortsInput
 
 type StrategyHostManagedResultImport
 

@@ -826,10 +826,34 @@ pub(all) struct NativeLocalFileSitePorts[P] {
 }
 
 ///|
+/// Install one adopted placement before admitting any execution from it.
+/// Publication follows the return of the original Read. The outer Host keeps
+/// the physical ports alive until all of its requests have returned.
+pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
+  self : Self,
+  borrow : (NativeLocalExecutionSite, @remote_site.CoordinatorDispatchJournal) -> NativeLocalFileSitePorts[
+    P,
+  ]?,
+) -> Result[Bool, NativeLocalAdoptionIssue] {
+  guard !self.closing && self.file_site_placement is None else {
+    return Err(OriginalResourceScopePending)
+  }
+  self
+  .with_original_read(_ => {
+    self.borrow_file_site_placement_in_original_read(borrow)
+  })
+  .bind(result => result)
+  .map(placement => {
+    self.file_site_placement = placement
+    placement is Some(_)
+  })
+}
+
+///|
 /// Bind Local and HTTPS File Work to the same administrator originals.
 /// Borrow only installed handles here. Neither a Read nor a Write survives
 /// this turn into physical send, observation or input Transfer.
-pub fn[P] NativeLocalJournalCapture::borrow_file_site_placement_in_original_read(
+fn[P] NativeLocalJournalCapture::borrow_file_site_placement_in_original_read(
   self : Self,
   borrow : (NativeLocalExecutionSite, @remote_site.CoordinatorDispatchJournal) -> NativeLocalFileSitePorts[
     P,

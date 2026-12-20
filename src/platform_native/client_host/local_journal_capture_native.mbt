@@ -39,6 +39,7 @@ struct NativeLocalJournalCapture {
     @host.ClientLocalSigningBootstrapPolicy,
   )?
   delivery_turn : @async.Mutex
+  mut file_site_placement : NativeLocalFilePlacement?
   mut read_operation : @host.ClientJournalReadOperation
   mut read_material : @host.ClientLocalAdoptedHostMaterial[
     @sqlite.Database,
@@ -97,6 +98,7 @@ pub fn prepare_native_local_journal_capture(
     signing_installations: [],
     initial_signing: None,
     delivery_turn: @async.Mutex(),
+    file_site_placement: None,
     read_operation: @host.client_journal_read_operation_idle(),
     read_material: None,
     read_accounts: None,
@@ -250,6 +252,7 @@ pub fn NativeLocalJournalCapture::close(
   }
   let issue = match result {
     Ok(_) => {
+      self.file_site_placement = None
       self.cleanup_acknowledged = true
       None
     }

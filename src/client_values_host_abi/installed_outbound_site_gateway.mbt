@@ -69,3 +69,47 @@ pub fn client_borrow_installed_outbound_site_gateway(
     }
   })
 }
+
+///|
+#external
+pub type NodePlacedFileOutputMaterial
+
+///|
+#external
+pub type NodePlacedFileSitePortsInput
+
+///|
+extern "js" fn NodePlacedFileSitePortsInput::is_absent(self : Self) -> Bool = "value => value === undefined"
+
+///|
+extern "js" fn NodePlacedFileSitePortsInput::original(
+  self : Self,
+) -> @installed_host.NativeLocalFileSitePorts[NodePlacedFileOutputMaterial] = "value => value"
+
+///|
+/// Lend the selected physical ports to the same original Journal used by Local
+/// and HTTPS submissions. The shared Journal owns the placement decision.
+#export_name("clientInstallPlacedFileSite")
+pub fn client_install_placed_file_site(
+  original : InstalledLocalRuntime,
+  borrow : (
+    @installed_host.NativeLocalExecutionSite,
+    @remote.CoordinatorDispatchJournal,
+  ) -> NodePlacedFileSitePortsInput,
+) -> Result[Bool, InstalledLocalRuntimeIssue] {
+  guard original.journal is Some(journal) &&
+    original.submission is None &&
+    original.https_body is None else {
+    return Err(Adoption(OriginalResourceScopePending))
+  }
+  journal
+  .install_file_site_placement((site, coordinator) => {
+    let selected = borrow(site, coordinator)
+    if selected.is_absent() {
+      None
+    } else {
+      Some(selected.original())
+    }
+  })
+  .map_err(issue => Adoption(issue))
+}

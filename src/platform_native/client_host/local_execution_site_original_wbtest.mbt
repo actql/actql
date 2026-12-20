@@ -248,16 +248,13 @@ test "Local and HTTPS borrow File Site operations only for their adopted produce
         is Err(OriginalResourceScopePending),
       )
       assert_true(borrowed.is_empty())
-      let result = journal
-        .with_original_read(_ => {
-          journal.borrow_file_site_placement_in_original_read(unavailable)
-        })
-        .unwrap()
+      let result = journal.install_file_site_placement(unavailable)
+      assert_true(journal.file_site_placement is None)
       if producer && receiver {
         assert_true(result is Err(CustodyLost))
         assert_eq(borrowed, [("site-a", 7, true, true, true)])
       } else {
-        assert_true(result is Ok(None))
+        assert_true(result is Ok(false))
         assert_true(borrowed.is_empty())
       }
     }
