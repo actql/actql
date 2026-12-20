@@ -8,7 +8,7 @@ const fail = (code, cause) => {
 const text = value => typeof value === 'string' && value.length > 0;
 const genericResponseOperations = new Set(['dispatch', 'query', 'cancel', 'release']);
 
-async function readBounded(request, maxBytes) {
+async function readBoundedBytes(request, maxBytes) {
   const announced = request.headers['content-length'];
   if (announced !== undefined &&
       (!/^(0|[1-9][0-9]*)$/.test(announced) ||
@@ -22,7 +22,11 @@ async function readBounded(request, maxBytes) {
     if (length > maxBytes) fail('RemoteControlBodyTooLarge');
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks, length).toString('utf8');
+  return Buffer.concat(chunks, length);
+}
+
+async function readBounded(request, maxBytes) {
+  return (await readBoundedBytes(request, maxBytes)).toString('utf8');
 }
 
 function replyJson(response, status, body) {
@@ -91,22 +95,141 @@ export function startAdoptedHttpsOutboundSiteGateway(material, operations) {
   });
 }
 
+async function listenSiteSocket(server, host, port) {
+  server.on('clientError', (_error, socket) => socket.destroy());
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+  const address = server.address();
+  if (address === null || typeof address === 'string') {
+    server.close();
+    fail('OutboundSiteGatewayAddressUnavailable');
+  }
+  return address.port;
+}
+
+function closeSiteSocket(server) {
+  return new Promise((resolve, reject) => server.close(error => {
+    if (error) reject(error);
+    else resolve();
+  }));
+}
+
+function siteHeader(request, name) {
+  const value = request.headers[name];
+  return typeof value === 'string' ? value : '';
+}
+
+async function listenAdoptedDirectReturn(abi, material, findDelivery) {
+  const {output} = material;
+  const location = new URL(output.origin);
+  if (location.protocol !== 'https:' || location.username || location.password ||
+      location.pathname !== '/' || location.search || location.hash) {
+    fail('InvalidOutboundSiteBinding');
+  }
+  const peer = material.peers.find(candidate => candidate.site_key === output.source_site_key &&
+    candidate.site_generation === output.source_site_generation);
+  if (peer === undefined) fail('InvalidOutboundSiteBinding');
+  const hostname = location.hostname.startsWith('[')
+    ? location.hostname.slice(1, -1) : location.hostname;
+  let closed = false;
+  let closing;
+  const server = createServer({
+    key: material.key, cert: material.cert, ca: material.ca,
+    requestCert: true, rejectUnauthorized: true, minVersion: 'TLSv1.3',
+  }, async (request, response) => {
+    try {
+      const certificate = request.socket.getPeerCertificate();
+      if (!request.socket.authorized || certificate.fingerprint256 !== peer.fingerprint) {
+        replyJson(response, 404, {error: 'not_found'});
+        return;
+      }
+      const requestCid = siteHeader(request, 'actql-transfer-cid');
+      const path = request.url ?? '';
+      const delivery = findDelivery(requestCid, path);
+      if (delivery === undefined) {
+        replyJson(response, 404, {error: 'not_found'});
+        return;
+      }
+      const loan = abi.clientBorrowPlacedDirectBody(delivery, peer.site_key, peer.site_generation,
+        request.method ?? '', path, requestCid, siteHeader(request, 'actql-manifest-cid'),
+        siteHeader(request, 'actql-transfer-observe-material') === '1');
+      if (loan.$tag === 0) {
+        replyJson(response, loan._0, {error: 'not_found'});
+        return;
+      }
+      const {exact_bytes, receive} = loan._0;
+      if (!Number.isSafeInteger(exact_bytes) || exact_bytes < 0 || exact_bytes > 2147483647) {
+        fail('RemoteControlBodyTooLarge');
+      }
+      const body = await readBoundedBytes(request, exact_bytes);
+      const reply = receive(body);
+      response.writeHead(reply.status, {
+        'content-type': 'application/json',
+        'content-length': String(reply.body.byteLength),
+        'cache-control': 'no-store',
+      });
+      response.end(reply.body);
+    } catch (error) {
+      if (response.headersSent || response.destroyed) response.destroy(error);
+      else if (error?.code === 'RemoteControlBodyTooLarge') {
+        replyJson(response, 409, {error: 'transfer_rejected'});
+      } else {
+        replyJson(response, 503, {error: 'transfer_unavailable'});
+      }
+    }
+  });
+  server.once('close', () => { closed = true; });
+  const port = await listenSiteSocket(server, hostname, Number(location.port || '443'));
+  location.port = String(port);
+  return Object.freeze({
+    origin: location.origin,
+    async close() {
+      if (closed) return true;
+      closing ??= closeSiteSocket(server);
+      try {
+        await closing;
+        return closed;
+      } finally {
+        closing = undefined;
+      }
+    },
+  });
+}
+
 // The common Host lends the admitted credentials and keeps the close port.
 // The physical factory retains its own partial acquisition on refusal.
 export async function initializeAdoptedPlacedFileSite(abi, original, operations, physical) {
   let gateway;
   let owner;
+  let directReturn;
   const result = await abi.clientInitializeInstalledFileSite(original,
     outboundSiteCertificateFingerprint,
     async material => {
       gateway = await startAdoptedHttpsOutboundSiteGateway(material, operations);
       owner = physical;
-      return await owner.prepare(gateway, material.output);
+      const openDirectReturn = material.output.route === 'direct'
+        ? findDelivery => {
+          if (directReturn !== undefined) fail('DuplicatePlacedDirectReturnListener');
+          directReturn = listenAdoptedDirectReturn(abi, material, findDelivery);
+          return directReturn;
+        }
+        : undefined;
+      return await owner.prepare(gateway, material.output, openDirectReturn);
     },
     async () => {
       if (owner !== undefined) {
         if (await owner.close() !== true) return false;
         owner = undefined;
+      }
+      if (directReturn !== undefined) {
+        const listener = await directReturn.catch(() => undefined);
+        if (listener !== undefined && await listener.close() !== true) return false;
+        directReturn = undefined;
       }
       if (gateway !== undefined) {
         if (await gateway.close() !== true) return false;
@@ -907,23 +1030,11 @@ export async function startHttpsOutboundSiteGateway({
       }
     }
   });
-  server.on('clientError', (_error, socket) => socket.destroy());
   server.once('close', () => { listenerClosed = true; });
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, host, () => {
-      server.off('error', reject);
-      resolve();
-    });
-  });
-  const address = server.address();
-  if (address === null || typeof address === 'string') {
-    server.close();
-    fail('OutboundSiteGatewayAddressUnavailable');
-  }
+  const listeningPort = await listenSiteSocket(server, host, port);
   return Object.freeze({
-    origin: `https://${host}:${address.port}`,
-    port: address.port,
+    origin: `https://${host}:${listeningPort}`,
+    port: listeningPort,
     dispatch({dispatch, inputBindingBody, dispatchEnvelope, receiveOriginalObservation,
       prepareRetainedConsumerCurrent, signal} = {}) {
       if (signal?.aborted) return Promise.reject(signal.reason);
@@ -1133,10 +1244,7 @@ export async function startHttpsOutboundSiteGateway({
       if (closeInFlight !== undefined) return await closeInFlight;
       const attempt = (async () => {
         if (!listenerClosed) {
-          await new Promise((resolve, reject) => server.close(error => {
-            if (error) reject(error);
-            else resolve();
-          }));
+          await closeSiteSocket(server);
           listenerClosed = true;
         }
         const error = Object.assign(

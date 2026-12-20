@@ -17,6 +17,7 @@ pub(all) struct NativeLocalFileSiteOffer {
   issuer : @remote_site.RemoteEvidenceIssuer
   startup_milliseconds : Int64?
   transfer : NativeLocalFileSiteTransferEstimate?
+  direct_destination_capacity : NativePlacedFileDirectDestinationCapacity?
 }
 
 ///|

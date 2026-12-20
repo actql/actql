@@ -59,6 +59,8 @@ pub fn client_begin_configured_https_request_body(InstalledLocalRuntime, @js_asy
 
 pub fn client_bind_result_access_clock() -> (String, String?) -> Bool
 
+pub fn client_borrow_placed_direct_body(@client_host.NativePlacedFileOutputDelivery, String, Int32, String, String, String, String, Bool) -> Result[NodePlacedDirectBody, Int32]
+
 pub fn client_close_configured_https_request_body(ConfiguredHttpsRequestBody) -> Result[Unit, InstalledLocalRuntimeIssue]
 
 pub fn client_close_installed_local_runtime(InstalledLocalRuntime) -> @js_async.Promise[Result[Unit, InstalledLocalRuntimeIssue]]
@@ -3023,6 +3025,16 @@ pub struct NodeOutboundSiteOutputMaterial {
   destination_site_generation : Int32
   source_site_key : String
   source_site_generation : Int32
+}
+
+pub struct NodePlacedDirectBody {
+  exact_bytes : Double
+  receive : (Bytes) -> NodePlacedDirectBodyReply
+}
+
+pub struct NodePlacedDirectBodyReply {
+  status : Int32
+  body : Bytes
 }
 
 pub struct NodePlacedFileCurrent {

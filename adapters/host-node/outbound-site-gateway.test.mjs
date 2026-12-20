@@ -370,43 +370,71 @@ test('failed placement startup keeps the adopted listener until its physical own
     const material = await certificates(root);
     const original = {};
     const output = Object.freeze({
-      origin: 'https://localhost:8443', route: 'direct',
+      origin: 'https://127.0.0.1:0', route: 'direct',
       source_site_key: 'site-a', source_site_generation: 1,
       destination_site_key: 'publication-a', destination_site_generation: 3,
     });
     const startupIssue = new Error('physical acquisition pending');
+    const returnPath = '/v1/sites/publication-a/generations/3/transfers';
+    const delivery = {};
     let listener;
+    let returnListener;
     let close;
     let closes = 0;
-    const abi = {async clientInitializeInstalledFileSite(host, fingerprint, open, retire) {
-      assert.equal(host, original);
-      close = retire;
-      try {
-        await open({key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
-          peers: [{fingerprint: fingerprint(material.siteCertificate.toString()),
-            site_key: 'site-a', site_generation: 1}], output});
-        assert.fail('the physical port must refuse startup');
-      } catch (issue) {
-        return {$tag: 0, _0: issue};
-      }
-    }};
+    let received = 0;
+    const abi = {
+      clientBorrowPlacedDirectBody(original, siteKey, generation, verb, path) {
+        assert.equal(original, delivery);
+        assert.deepEqual([siteKey, generation, verb, path], ['site-a', 1, 'POST', returnPath]);
+        return {$tag: 1, _0: {
+          exact_bytes: 3,
+          receive(body) {
+            assert.deepEqual(body, Buffer.from('abc'));
+            received += 1;
+            return {status: 200, body};
+          },
+        }};
+      },
+      async clientInitializeInstalledFileSite(host, fingerprint, open, retire) {
+        assert.equal(host, original);
+        close = retire;
+        try {
+          await open({key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
+            peers: [{fingerprint: fingerprint(material.siteCertificate.toString()),
+              site_key: 'site-a', site_generation: 1}], output});
+          assert.fail('the physical port must refuse startup');
+        } catch (issue) {
+          return {$tag: 0, _0: issue};
+        }
+      },
+    };
     await assert.rejects(initializeAdoptedPlacedFileSite(abi, original, {control, idlePollMilliseconds: 10}, {
-      prepare(gateway, adoptedOutput) {
+      async prepare(gateway, adoptedOutput, openDirectReturn) {
         assert.equal(adoptedOutput, output);
         listener = gateway;
+        returnListener = await openDirectReturn((_, path) => path === returnPath ? delivery : undefined);
         throw startupIssue;
       },
       close() { return ++closes > 1; },
     }), startupIssue);
-    t.after(() => listener.close());
+    t.after(() => Promise.all([listener.close(), returnListener.close()]));
     const path = '/v1/sites/site-a/generations/1/outbound/poll';
     assert.equal(await close(), false);
     assert.equal((await postFromSiteProcess(root, listener.origin, path, 'site')).status, 204);
+    assert.equal((await postFromSiteProcess(root, returnListener.origin, returnPath, 'foreign', 'abc')).status, 404);
+    assert.equal((await postFromSiteProcess(root, returnListener.origin, returnPath, 'site', 'abcd')).status, 409);
+    assert.equal(received, 0);
+    const returned = await postFromSiteProcess(root, returnListener.origin, returnPath, 'site', 'abc');
+    assert.equal(returned.status, 200);
+    assert.equal(returned.body, 'abc');
+    assert.equal(received, 1);
     assert.equal(await close(), true);
     assert.equal(await close(), true);
     assert.equal(closes, 2);
     await assert.rejects(post(listener.origin, path, {ca: material.ca,
       cert: material.siteCertificate, key: material.siteKey}), {code: 'ECONNREFUSED'});
+    await assert.rejects(post(returnListener.origin, returnPath, {ca: material.ca,
+      cert: material.siteCertificate, key: material.siteKey}, 'abc'), {code: 'ECONNREFUSED'});
   });
 
 function commonDispatch(request) {

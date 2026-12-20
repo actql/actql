@@ -9,6 +9,7 @@ pub(all) enum NativeLocalFileTransferIssue {
   DispatchUnconfirmed
   TransferUnavailable
   OutputTransfer(@transfer_client.NativeRemoteTransferClientIssue)
+  DirectOutputIngress(@transfer_client.NativeDirectDestinationOperationIssue)
   RetainedInput(@host.ClientRetainedTaskInputIssue)
   Producer(@host.ClientRetainedInputIssue)
   DispatchUnavailable(@remote_site.CoordinatorExecutionObservation)
@@ -436,7 +437,7 @@ pub(all) enum NativePlacedFilePayloadRetention {
 pub struct NativePlacedFileOutputDelivery {
   original : @remote_site.DurableCoordinatorOutputRecord
   offer : String?
-  direct_return : NativePlacedFileDirectReturn?
+  direct_ingress : NativePlacedFileDirectIngress?
   retention : NativePlacedFilePayloadRetention
 }
 
@@ -480,6 +481,26 @@ fn NativeLocalStoreOperation::record_file_site_observation(
     publisher
     .record_original_placed_file_response(start, coordinator, request, response)
     .map(record => { record, response, })
+  })
+}
+
+///|
+fn[T] NativeClientRelationFileWork::with_current_placed_output(
+  self : Self,
+  dispatch : @local.InstalledCapturedSiteDispatch,
+  site_current : () -> Bool,
+  work : () -> Result[T, NativeLocalFileTransferIssue],
+) -> Result[T, NativeLocalFileTransferIssue] {
+  if !dispatch.current(self.run) || !site_current() {
+    return Err(Placement(@local.TaskNotCurrent))
+  }
+  self
+  .require_current(observe_fresh_run=true)
+  .map_err(issue => FileWork(issue))
+  .bind(_ => {
+    self.access.base.operation
+    .with_original_file_delivery_read(() => Ok(work()))
+    .bind(result => result)
   })
 }
 
@@ -992,6 +1013,10 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
       is Some(statistics) else {
       return Ok(None)
     }
+    if output_transfer.route == @transfer.DirectStream &&
+      offer.direct_destination_capacity is None {
+      return Ok(None)
+    }
     match work.require_current(observe_fresh_run=true) {
       Ok(_) => ()
       Err(issue) => return Err((ports.refuse)(FileWork(issue)))
@@ -1075,6 +1100,7 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
       prepared,
       physical,
       ports.refuse,
+      direct_destination_capacity=offer.direct_destination_capacity,
     )
     .map(value => Some(value))
     .map_err(ports.refuse)
@@ -1106,6 +1132,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   ],
   physical : NativePlacedFilePhysical[P],
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue,
+  direct_destination_capacity~ : NativePlacedFileDirectDestinationCapacity? = None,
 ) -> Result[@local.InstalledPlacedValuesTask, NativeLocalFileTransferIssue] {
   guard self.start is FirstValuesStart(start) else {
     return Err(ForeignAcquisition)
@@ -1512,6 +1539,36 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
                 Ok(value) => value
                 Err(issue) => return Err(issue)
               }
+              let root = self.access.base.host.session.root
+              let site_current = () => {
+                (physical.synchronous.current)(destination)
+              }
+              let direct_ingress = match
+                (direct_return, direct_destination_capacity) {
+                (Some(expectation), Some(capacity)) =>
+                  Some(
+                    bind_placed_file_direct_ingress(expectation, capacity, (
+                      request,
+                      operation,
+                    ) => {
+                      self.with_current_placed_output(
+                        output.dispatched,
+                        site_current,
+                        () => {
+                          @transfer_client.advance_direct_destination(
+                            transfer_journal,
+                            root,
+                            request,
+                            Some((authority.now_unix_ms)()),
+                            operation,
+                          ).map_err(issue => DirectOutputIngress(issue))
+                        },
+                      )
+                    }),
+                  )
+                (Some(_), None) => return Err(TransferUnavailable)
+                _ => None
+              }
               let payload = @remote_site.durable_coordinator_output_payload_request(
                 original,
               )
@@ -1522,51 +1579,39 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
                 ],
                 frame_bytes : Int32,
               ) {
-                if !output.dispatched.current(self.run) ||
-                  !(physical.synchronous.current)(destination) {
-                  return Err(Placement(@local.TaskNotCurrent))
-                }
-                // A different result plan may arrive while this Work still owns
-                // the earlier reader. Its replay cannot return that reader.
-                if output_reader.val is Some(reader) &&
-                  !@transfer_client.destination_material_use_matches_transfer(
-                    reader, transfer_journal, transfer,
-                  ) {
-                  return Err(ForeignAcquisition)
-                }
-                self
-                .require_current(observe_fresh_run=true)
-                .map_err(issue => FileWork(issue))
-                .bind(_ => {
-                  self.access.base.operation
-                  .with_original_file_delivery_read(() => {
-                    Ok(
-                      persist_placed_transfer_payload(
-                        publisher.store,
-                        publisher.definition,
-                        attempt,
-                        payload,
-                        borrow,
-                        frame_bytes,
-                        output_writer,
-                      ).bind(seal => {
-                        return_placed_direct_payload_reader(output_reader).map(_ =>
-                          seal)
-                      }),
-                    )
-                  })
-                  .bind(result => result)
-                })
+                self.with_current_placed_output(
+                  output.dispatched,
+                  site_current,
+                  () => {
+                    // A different result plan may arrive while this Work still
+                    // owns a reader for the earlier plan.
+                    if output_reader.val is Some(reader) &&
+                      !@transfer_client.destination_material_use_matches_transfer(
+                        reader, transfer_journal, transfer,
+                      ) {
+                      return Err(ForeignAcquisition)
+                    }
+                    persist_placed_transfer_payload(
+                      publisher.store,
+                      publisher.definition,
+                      attempt,
+                      payload,
+                      borrow,
+                      frame_bytes,
+                      output_writer,
+                    ).bind(seal => {
+                      return_placed_direct_payload_reader(output_reader).map(_ =>
+                        seal)
+                    })
+                  },
+                )
               }
-              let retention = if direct_return is Some(_) {
+              let retention = if direct_ingress is Some(_) {
                 SealPlacedDirectPayload(frame_bytes => {
                   persist(
                     () => {
                       borrow_placed_direct_payload_reader(
-                        output_reader,
-                        transfer_journal,
-                        self.access.base.host.session.root,
-                        transfer,
+                        output_reader, transfer_journal, root, transfer,
                       )
                     },
                     frame_bytes,
@@ -1582,7 +1627,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
                   persist(() => Ok(material), frame_bytes)
                 })
               }
-              Ok({ original, offer, direct_return, retention, })
+              Ok({ original, offer, direct_ingress, retention, })
             })
           },
         })

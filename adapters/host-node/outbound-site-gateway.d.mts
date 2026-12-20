@@ -175,17 +175,28 @@ export type AdoptedPlacedFileOutputMaterial = Readonly<{
 }>;
 
 type WorkAbiReply<T> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: unknown}>;
-export function initializeAdoptedPlacedFileSite<Original, Ports, Current = RetainedCurrent>(
+type PlacedDirectBody = Readonly<{
+  exact_bytes: number;
+  receive(body: Uint8Array): Readonly<{status: number; body: Uint8Array}>;
+}>;
+type OpenPlacedDirectReturn<Delivery> = (findDelivery: (requestCid: string, path: string) => Delivery | undefined) =>
+  Promise<Readonly<{origin: string; close(): Promise<boolean>}>>;
+
+export function initializeAdoptedPlacedFileSite<Original, Ports, Current = RetainedCurrent, Delivery = unknown>(
   abi: Readonly<{
     clientInitializeInstalledFileSite(original: Original, fingerprint: (pem: string) => string,
       construct: (material: AdoptedOutboundSiteGatewayMaterial &
         Readonly<{output: AdoptedPlacedFileOutputMaterial}>) => Promise<Ports>,
       close: () => Promise<boolean>): Promise<WorkAbiReply<boolean>>;
+    clientBorrowPlacedDirectBody(delivery: Delivery, peerSite: string, peerGeneration: number,
+      verb: string, path: string, requestCid: string, manifestCid: string, observe: boolean):
+      WorkAbiReply<PlacedDirectBody>;
   }>,
   original: Original,
   operations: AdoptedGatewayOperations<GatewayOptions<Current>>,
   physical: Readonly<{
-    prepare(gateway: OutboundSiteGateway<Current>, output: AdoptedPlacedFileOutputMaterial): Ports | Promise<Ports>;
+    prepare(gateway: OutboundSiteGateway<Current>, output: AdoptedPlacedFileOutputMaterial,
+      openDirectReturn: OpenPlacedDirectReturn<Delivery> | undefined): Ports | Promise<Ports>;
     close(): boolean | Promise<boolean>;
   }>,
 ): Promise<boolean>;

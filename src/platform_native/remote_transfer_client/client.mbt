@@ -444,6 +444,16 @@ fn direct_location(
   if !origin.has_prefix("https://") || origin.has_suffix("/") {
     return Err(InvalidRequest)
   }
+  direct_destination_paths(request).map(pair => {
+    (origin + pair.0, origin + pair.1)
+  })
+}
+
+///|
+/// Return the existing canonical Direct envelope and occurrence paths.
+pub fn direct_destination_paths(
+  request : @transfer.RemoteTransferRequest,
+) -> Result[(String, String), NativeRemoteTransferClientIssue] {
   let projection = @transfer.request_projection(request)
   if projection[1] != "direct" {
     return Err(InvalidRequest)
@@ -455,8 +465,7 @@ fn direct_location(
     is Some(request_identity) else {
     return Err(InvalidRequest)
   }
-  let base = origin +
-    "/v1/sites/" +
+  let base = "/v1/sites/" +
     destination_site +
     "/generations/" +
     projection[5] +

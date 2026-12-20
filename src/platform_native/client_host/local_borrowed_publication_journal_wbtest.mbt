@@ -340,39 +340,114 @@ fn check_borrowed_publication_transferred_payload(
     direct.borrow_request("compute-site", 2, cid(b"other-transfer")) is None,
   )
   let expires = @transfer.request_expires_unix_ms(request)
-  let advance = (now, operation) => {
-    @transfer_client.advance_direct_destination(
-      transfer_journal,
-      root,
-      admitted,
-      Some(now),
-      operation,
-    )
-  }
+  let now = expires - 1L
+  let observed_time = Ref(expires)
+  let operations = Ref(0)
+  let ingress = bind_placed_file_direct_ingress(
+    direct,
+    { retained_bytes: 6L, retained_objects: 2L, },
+    (incoming, operation) => {
+      operations.val += 1
+      @transfer_client.advance_direct_destination(
+        transfer_journal,
+        root,
+        incoming,
+        Some(observed_time.val),
+        operation,
+      ).map_err(issue => DirectOutputIngress(issue))
+    },
+  )
+  let (base, occurrence) = @transfer_client.direct_destination_paths(request).unwrap()
   assert_true(
-    advance(expires, @transfer_client.AdmitDirectDestination(6L, 2L))
-    is Err(@transfer_client.DirectDestinationExpired),
+    ingress.borrow_http_body(
+      "compute-site",
+      1,
+      "POST",
+      base,
+      request_cid,
+      manifest.manifest_cid,
+      false,
+    )
+    is None,
+  )
+  assert_true(
+    ingress.borrow_http_body(
+      "compute-site",
+      2,
+      "PUT",
+      occurrence + "/chunks/01",
+      "",
+      "",
+      false,
+    )
+    is None,
+  )
+  let admission = ingress
+    .borrow_http_body(
+      "compute-site",
+      2,
+      "POST",
+      base,
+      request_cid,
+      manifest.manifest_cid,
+      false,
+    )
+    .unwrap()
+  assert_eq(admission.bytes, envelope.length().to_int64())
+  assert_true((admission.receive)(b"") is Err(DirectOutputIngress(_)))
+  assert_eq(operations.val, 0)
+  assert_true(
+    (admission.receive)(envelope)
+    is Err(DirectOutputIngress(@transfer_client.DirectDestinationExpired)),
   )
   assert_eq(
     transfer_journal.destination_capacity_usage().unwrap().reserved_bytes,
     0L,
   )
-  let now = expires - 1L
-  let receive = operation => {
-    guard advance(now, operation)
-      is Ok(@transfer_client.DirectDestinationBody(body)) else {
-      fail("expected the original Direct destination reply")
-    }
-    body
-  }
-  ignore(receive(@transfer_client.AdmitDirectDestination(6L, 2L)))
+  observed_time.val = now
+  ignore((admission.receive)(envelope).unwrap())
   for index, chunk in bytes {
-    ignore(receive(@transfer_client.WriteDirectDestinationChunk(index, chunk)))
+    let write = ingress
+      .borrow_http_body(
+        "compute-site",
+        2,
+        "PUT",
+        occurrence + "/chunks/" + index.to_string(),
+        "",
+        "",
+        false,
+      )
+      .unwrap()
+    assert_eq(write.bytes, chunk.length().to_int64())
+    ignore((write.receive)(chunk).unwrap())
   }
-  ignore(receive(@transfer_client.CommitDirectDestination))
-  let receipt_wire = receive(
-    @transfer_client.ObserveDirectDestinationReceipt(true),
-  )
+  let commit = ingress
+    .borrow_http_body(
+      "compute-site",
+      2,
+      "POST",
+      occurrence + "/commit",
+      "",
+      "",
+      false,
+    )
+    .unwrap()
+  ignore((commit.receive)(b"").unwrap())
+  let observe = ingress
+    .borrow_http_body(
+      "compute-site",
+      2,
+      "POST",
+      base + "/receipt",
+      request_cid,
+      manifest.manifest_cid,
+      true,
+    )
+    .unwrap()
+  guard (observe.receive)(envelope)
+    is Ok(@transfer_client.DirectDestinationBody(receipt_wire)) else {
+    fail("expected the admitted destination receipt")
+  }
   let receipt = @transfer_client.observe_committed_direct_destination_receipt(
     transfer_journal, request,
   ).unwrap()
@@ -446,14 +521,26 @@ fn check_borrowed_publication_transferred_payload(
   assert_true(
     @transfer_client.reclaim_durable_destination_material(cleanup).unwrap(),
   )
-  guard advance(expires, @transfer_client.ObserveDirectDestinationReceipt(true))
+  observed_time.val = expires
+  guard (observe.receive)(envelope)
     is Ok(@transfer_client.DirectDestinationReleased(released)) else {
     fail("the durable receipt must still confirm material release")
   }
   assert_eq(released, receipt_wire)
+  let receipt_only = ingress
+    .borrow_http_body(
+      "compute-site",
+      2,
+      "POST",
+      base + "/receipt",
+      request_cid,
+      manifest.manifest_cid,
+      false,
+    )
+    .unwrap()
   assert_true(
-    advance(expires, @transfer_client.ObserveDirectDestinationReceipt(false))
-    is Err(@transfer_client.DirectDestinationExpired),
+    (receipt_only.receive)(envelope)
+    is Err(DirectOutputIngress(@transfer_client.DirectDestinationExpired)),
   )
   assert_eq(
     transfer_journal.destination_capacity_usage().unwrap().reserved_bytes,

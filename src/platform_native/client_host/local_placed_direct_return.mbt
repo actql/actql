@@ -80,3 +80,128 @@ pub fn NativePlacedFileDirectReturn::chunk_bytes(
   .get(index)
   .map(chunk => chunk.byte_length)
 }
+
+///|
+/// Limits lent by the installed Direct destination on the existing Host.
+pub(all) struct NativePlacedFileDirectDestinationCapacity {
+  retained_bytes : Int64
+  retained_objects : Int64
+}
+
+///|
+pub struct NativePlacedFileDirectIngress {
+  priv expectation : NativePlacedFileDirectReturn
+  priv capacity : NativePlacedFileDirectDestinationCapacity
+  priv advance : (
+    @transfer.RemoteTransferRequest,
+    @transfer_client.NativeDirectDestinationOperation,
+  ) -> Result[
+    @transfer_client.NativeDirectDestinationReply,
+    NativeLocalFileTransferIssue,
+  ]
+}
+
+///|
+fn bind_placed_file_direct_ingress(
+  expectation : NativePlacedFileDirectReturn,
+  capacity : NativePlacedFileDirectDestinationCapacity,
+  advance : (
+    @transfer.RemoteTransferRequest,
+    @transfer_client.NativeDirectDestinationOperation,
+  ) -> Result[
+    @transfer_client.NativeDirectDestinationReply,
+    NativeLocalFileTransferIssue,
+  ],
+) -> NativePlacedFileDirectIngress {
+  { expectation, capacity, advance, }
+}
+
+///|
+/// Prepared before the physical listener reads. The loan spends no bytes and
+/// holds no Journal Write while that read is pending.
+pub struct NativePlacedFileDirectBody {
+  bytes : Int64
+  receive : (Bytes) -> Result[
+    @transfer_client.NativeDirectDestinationReply,
+    NativeLocalFileTransferIssue,
+  ]
+}
+
+///|
+pub fn NativePlacedFileDirectIngress::borrow_http_body(
+  self : Self,
+  peer_site : String,
+  peer_generation : Int32,
+  verb : String,
+  path : String,
+  request_cid : String,
+  manifest_cid : String,
+  observe_material : Bool,
+) -> NativePlacedFileDirectBody? {
+  let expectation = self.expectation
+  guard expectation.borrow_request(
+      peer_site,
+      peer_generation,
+      expectation.request_cid,
+    )
+    is Some(request) else {
+    return None
+  }
+  guard @transfer_client.direct_destination_paths(request)
+    is Ok((base, occurrence)) else {
+    return None
+  }
+  let control = verb == "POST" && (path == base || path == base + "/receipt")
+  let (bytes, operation) : (
+    Int64,
+    (Bytes) -> @transfer_client.NativeDirectDestinationOperation,
+  ) = if control {
+    guard request_cid == expectation.request_cid &&
+      manifest_cid == expectation.manifest_cid else {
+      return None
+    }
+    let operation = if path == base {
+      _ => {
+        @transfer_client.AdmitDirectDestination(
+          self.capacity.retained_bytes,
+          self.capacity.retained_objects,
+        )
+      }
+    } else {
+      _ => @transfer_client.ObserveDirectDestinationReceipt(observe_material)
+    }
+    (expectation.envelope_bytes().to_int64(), operation)
+  } else if verb == "POST" && path == occurrence + "/commit" {
+    (0L, _ => @transfer_client.CommitDirectDestination)
+  } else if verb == "POST" && path == occurrence + "/cancel" {
+    (0L, _ => @transfer_client.CancelDirectDestination)
+  } else {
+    let prefix = occurrence + "/chunks/"
+    guard verb == "PUT" && path.has_prefix(prefix) else { return None }
+    let suffix = path[prefix.length():].to_owned()
+    let index : Int32 = @string.from_str(suffix) catch { _ => return None }
+    guard suffix == index.to_string() &&
+      expectation.chunk_bytes(index) is Some(length) else {
+      return None
+    }
+    (length, body => @transfer_client.WriteDirectDestinationChunk(index, body))
+  }
+  Some({
+    bytes,
+    receive: body => {
+      guard body.length().to_int64() == bytes else {
+        return Err(
+          DirectOutputIngress(
+            @transfer_client.DirectDestinationOperation(
+              @transfer_client.InvalidRequest,
+            ),
+          ),
+        )
+      }
+      if control && body != expectation.envelope {
+        return Err(ForeignAcquisition)
+      }
+      (self.advance)(request, operation(body))
+    },
+  })
+}
