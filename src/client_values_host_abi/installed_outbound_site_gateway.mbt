@@ -41,10 +41,23 @@ pub struct NodeOutboundSiteGatewayMaterial {
 pub type NodePlacedFileSitePortsInput
 
 ///|
+/// Retain the physical observation on this Runtime before placement can open.
+#export_name("clientBindInstalledHostComponent")
+pub fn client_bind_installed_host_component(
+  original : InstalledLocalRuntime,
+  component_cid : String,
+) -> Unit {
+  if original.journal is Some(_) &&
+    original.host_component_cid is None &&
+    original.placed_file_site_close is None {
+    original.host_component_cid = Some(component_cid)
+  }
+}
+
+///|
 type NodeOpenAdoptedFileProducer = (
   @site.ExecutionSite,
   @runtime_bundle.NativeRuntimeBundleOpenPorts,
-  String,
   String,
 ) -> Result[Unit, @remote_runtime.NativeRemoteRuntimeIssue]
 
@@ -84,7 +97,8 @@ pub fn client_initialize_installed_file_site(
       Err(issue) => return Err(Adoption(issue))
     }
     let gateway = startup.gateway
-    guard startup.adopts_placed_file_producer() &&
+    guard original.host_component_cid is Some(observed_process_component_cid) &&
+      startup.adopts_placed_file_producer() &&
       gateway.listener is Some(listener) &&
       gateway.output_transfer is Some(output) &&
       gateway.input_transfer is Some(input) &&
@@ -163,7 +177,6 @@ pub fn client_initialize_installed_file_site(
     let open_producer : NodeOpenAdoptedFileProducer = (
       site,
       physical_store,
-      observed_process_component_cid,
       process_hold_id,
     ) => {
       if !producer_open_available.val {

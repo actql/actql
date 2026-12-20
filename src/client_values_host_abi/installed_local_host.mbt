@@ -52,6 +52,7 @@ struct InstalledLocalRuntime {
   mut https_runtime_material : ConfiguredHttpsRuntimeMaterial?
   site_limits : @resources.LedgerLimits?
   mut site_close : (() -> @js_async.Promise[Bool])?
+  mut host_component_cid : String?
   mut placed_file_site_close : (() -> @js_async.Promise[Bool])?
   mut site_material : @installed_host.NativeLocalInstalledSiteMaterial[
     NodeConfiguredHttpsSiteMaterialInput,
@@ -151,6 +152,7 @@ fn open_installed_local_runtime(
       https_runtime_material: None,
       site_limits,
       site_close: None,
+      host_component_cid: None,
       placed_file_site_close: None,
       site_material: None,
       submission: None,

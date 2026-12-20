@@ -11,6 +11,8 @@ const runtime: HostInputs['runtime'] = await import(new URL(
 test('configured HTTPS drains the request and awaits one close before retrying the same Host', async t => {
   const original = {};
   const closeOwners: unknown[] = [];
+  const component = "sha256:" + "c".repeat(64);
+  const observed: string[] = [];
   const authEntered = Promise.withResolvers<void>();
   const authFinished = Promise.withResolvers<void>();
   const closeEntered = Promise.withResolvers<void>();
@@ -19,7 +21,14 @@ test('configured HTTPS drains the request and awaits one close before retrying t
   const abi = {
     clientOpenInstalledConfiguredHttps: () => ({$tag: 1, _0: original}),
     clientAcceptsInstalledConfiguredHttpsPeer() {assert.fail('failed authentication cannot reach authorization');},
-    clientInstalledConfiguredHttpsScope: () => ({$tag: 1, _0: 'configured-test-scope'}),
+    clientBindInstalledHostComponent(owner: unknown, cid: string) {
+      assert.strictEqual(owner, original);
+      observed.push(cid);
+    },
+    clientInstalledConfiguredHttpsScope() {
+      assert.deepEqual(observed, [component]);
+      return {$tag: 1, _0: 'configured-test-scope'};
+    },
     clientInitializeInstalledSiteMaterial: async () => ({$tag: 1, _0: false}),
     clientInstallLocalModelHttp(owner: unknown) {
       assert.strictEqual(owner, original);
@@ -35,7 +44,8 @@ test('configured HTTPS drains the request and awaits one close before retrying t
   } as unknown as HostInputs['abi'];
   const host = await bindConfiguredHttpsHost({abi, runtime,
     startup: {root: '/configured-runtime', artifact: '{}', state: '/configured-host', operatorHome: '/operator',
-      configured: {}, options: {}, filesystem: {}, crypto: {}, openConfiguredHttpsJournal: () => {}},
+      configured: {}, options: {}, filesystem: {}, crypto: {}, openConfiguredHttpsJournal: () => {},
+      componentCid: component},
     ingress: {
       async authenticate() {
         authEntered.resolve();

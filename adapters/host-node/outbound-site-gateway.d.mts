@@ -193,7 +193,7 @@ type AdoptedPlacedFileMaterial = AdoptedOutboundSiteGatewayMaterial & Readonly<{
   }>;
 }>;
 type OpenAdoptedFileProducer = (site: unknown, physicalStore: unknown,
-  observedProcessComponentCid: string, processHoldId: string) => WorkAbiReply<void>;
+  processHoldId: string) => WorkAbiReply<void>;
 type PlacedFileTransportPorts<Ports> = Ports & Readonly<{
   exchangeInput: ReturnType<typeof bindDirectTransferHttps>;
 }>;

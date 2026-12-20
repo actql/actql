@@ -33,6 +33,7 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
     configured: unknown, options: unknown, filesystem: unknown, crypto: unknown, journalOpen: unknown,
     now: number): Reply<unknown, OpenIssue>;
   clientInstalledConfiguredHttpsScope(original: unknown): Reply<string>;
+  clientBindInstalledHostComponent(original: unknown, componentCid: string): void;
   clientInstallLocalModelHttp(original: unknown, prepare: ModelHttp): boolean;
   clientInstallLocalAuthorizationObserver(original: unknown,
     emit: (namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) => void): boolean;
@@ -95,6 +96,7 @@ type Startup = Readonly<{
   filesystem: unknown;
   crypto: unknown;
   openConfiguredHttpsJournal: unknown;
+  componentCid?: string;
 }> & (Readonly<{state: string; operatorHome: string; adopted: Readonly<{
   principal: string; connection: string; account: Uint8Array;
 }>; initialize?: undefined; configured?: undefined}> |
@@ -208,6 +210,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
     abi.clientInstalledConfiguredHttpsCancellation(original, request.principalId,
       observedAccount(request.principalId), requestWire(request), record), 'ClientCancellationDenied'));
   try {
+    if (startup.componentCid !== undefined) abi.clientBindInstalledHostComponent(original, startup.componentCid);
     const scope = reply(abi.clientInstalledConfiguredHttpsScope(original), 'LocalHostOpeningUnavailable');
     if (!abi.clientInstallLocalModelHttp(original, prepareModelHttp)) {
       throw failure('LocalHostOpeningUnavailable');
