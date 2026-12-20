@@ -3,17 +3,27 @@ fn admit_native_local_public_host_configuration(
   wire : Bytes,
 ) -> Result[@host.ClientHostSignerConfiguration, NativeLocalAdoptionIssue] {
   let text = @utf8.decode(wire) catch { _ => return Err(Encoding) }
-  @host.admit_client_host_signer_configuration(text, {
-    max_wire_bytes: 65536,
-    max_nodes: 1024,
-    max_depth: 16,
-    max_signers: 64,
-  }).map_err(issue => {
-    match issue {
-      @host.HostSignerConfigurationLimit => ConfigurationLimit
-      @host.InvalidHostSignerConfiguration => InvalidInput
-    }
-  })
+  @host.admit_client_host_signer_configuration(
+    text, local_public_host_read_limits,
+  ).map_err(native_local_host_configuration_issue)
+}
+
+///|
+let local_public_host_read_limits : @host.ClientHostSignerReadLimits = {
+  max_wire_bytes: 65536,
+  max_nodes: 1024,
+  max_depth: 16,
+  max_signers: 64,
+}
+
+///|
+fn native_local_host_configuration_issue(
+  issue : @host.ClientHostSignerConfigurationIssue,
+) -> NativeLocalAdoptionIssue {
+  match issue {
+    @host.HostSignerConfigurationLimit => ConfigurationLimit
+    @host.InvalidHostSignerConfiguration => InvalidInput
+  }
 }
 
 ///|
@@ -192,57 +202,41 @@ pub struct NativeLocalSiteGatewayPeer {
 /// TLS material captured from this Host's adopted originals. The physical
 /// listener receives the projected peer keys and generations from this value.
 pub struct NativeLocalSiteGatewayOriginal {
-  key : Bytes
-  cert : Bytes
-  ca : Bytes
+  key : String
+  cert : String
+  ca : String
   peers : FixedArray[NativeLocalSiteGatewayPeer]
 }
 
 ///|
-fn NativeLocalHostConnection::site_gateway_original(
+fn NativeLocalExecutionSite::admit_gateway_credentials(
   self : Self,
-  gateway : @host.ClientHostExecutionSiteGatewayFiles,
-  site : NativeLocalExecutionSite,
-  fingerprint : (Bytes) -> String?,
+  gateway : @host.ClientHostExecutionSiteGatewayCredentials,
+  fingerprint : (String) -> String?,
 ) -> Result[NativeLocalSiteGatewayOriginal, NativeLocalAdoptionIssue] {
   let peers : Array[NativeLocalSiteGatewayPeer] = []
   for peer in gateway.peers {
     let binding = match peer.role {
-      ExecutionSite => site.binding
+      ExecutionSite => self.binding
       FileProducerSite => {
-        guard site.file_producer is Some(original) else {
+        guard self.file_producer is Some(original) else {
           return Err(InvalidInput)
         }
         original.binding
       }
     }
-    let certificate = match
-      self.session.selected_configuration(peer.certificate) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    guard fingerprint(certificate) is Some(id) &&
+    guard fingerprint(peer.certificate) is Some(id) &&
       !id.is_empty() &&
       !peers.any(peer => peer.fingerprint == id) else {
       return Err(InvalidInput)
     }
     peers.push({ fingerprint: id, binding, })
   }
-  self.session
-  .selected_configuration(gateway.key)
-  .bind(key => {
-    self.session
-    .selected_configuration(gateway.cert)
-    .bind(cert => {
-      self.session
-      .selected_configuration(gateway.ca)
-      .map(ca => {
-        key,
-        cert,
-        ca,
-        peers: FixedArray::makei(peers.length(), index => peers[index]),
-      })
-    })
+  Ok({
+    key: gateway.key,
+    cert: gateway.cert,
+    ca: gateway.ca,
+    peers: FixedArray::makei(peers.length(), index => peers[index]),
   })
 }
 
@@ -251,22 +245,30 @@ fn NativeLocalHostConnection::site_gateway_original(
 /// original Read is returned. The callback only parses the given certificate.
 pub fn NativeLocalJournalCapture::site_gateway_in_original_read(
   self : Self,
-  fingerprint : (Bytes) -> String?,
+  fingerprint : (String) -> String?,
 ) -> Result[NativeLocalSiteGatewayOriginal?, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((host, _, _) => {
     host
     .execution_site_configuration_original()
     .bind(configuration => {
       guard configuration is Some(configuration) &&
-        configuration.execution_site_gateway_files() is Some(gateway) else {
+        configuration.execution_site_gateway_file() is Some(gateway_file) else {
         return Ok(None)
       }
       host
       .admit_execution_site_original(configuration, self.crypto)
       .bind(site => {
         guard site is Some(site) else { return Err(InvalidInput) }
-        host
-        .site_gateway_original(gateway, site, fingerprint)
+        host.session
+        .selected_configuration(gateway_file)
+        .bind(original => {
+          configuration
+          .admit_execution_site_gateway_credentials(
+            original, local_public_host_read_limits,
+          )
+          .map_err(native_local_host_configuration_issue)
+        })
+        .bind(gateway => site.admit_gateway_credentials(gateway, fingerprint))
         .map(value => Some(value))
       })
     })

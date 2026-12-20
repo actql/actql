@@ -273,13 +273,13 @@ test('outbound gateway dispatches without an inbound Site listener',
     const root = await mkdtemp(join(scratch, 'outbound-gateway-'));
     t.after(() => rm(root, {recursive: true, force: true}));
     const certificates_ = await certificates(root);
-    const fingerprint = outboundSiteCertificateFingerprint(certificates_.siteCertificate);
+    const fingerprint = outboundSiteCertificateFingerprint(certificates_.siteCertificate.toString());
     assert.equal(fingerprint, certificates_.siteFingerprint);
-    assert.equal(outboundSiteCertificateFingerprint(Buffer.from('invalid certificate')), '');
+    assert.equal(outboundSiteCertificateFingerprint('invalid certificate'), '');
     const gateway = await startAdoptedHttpsOutboundSiteGateway({
-      key: certificates_.serverKey,
-      cert: certificates_.serverCertificate,
-      ca: certificates_.ca,
+      key: certificates_.serverKey.toString(),
+      cert: certificates_.serverCertificate.toString(),
+      ca: certificates_.ca.toString(),
       peers: [{fingerprint, site_key: 'site-a', site_generation: 1}],
     }, {control});
     t.after(() => gateway.close());
@@ -295,7 +295,8 @@ test('outbound gateway dispatches without an inbound Site listener',
       cert: certificates_.siteCertificate,
       key: certificates_.siteKey,
     };
-    const physicalPoll = async peer => {
+    const physicalPoll = async (peer, generation = 1) => {
+      const poll = `/v1/sites/site-a/generations/${generation}/outbound/poll`;
       const {stdout} = await promisify(execFile)(process.execPath, [
         '--input-type=module', '--eval', `
           import {readFileSync} from 'node:fs';
@@ -317,7 +318,7 @@ test('outbound gateway dispatches without an inbound Site listener',
             }));
           });
           response.end('{}');
-        `, new URL(`${path}/poll`, gateway.origin).href, peer,
+        `, new URL(poll, gateway.origin).href, peer,
       ], {cwd: root});
       const result = JSON.parse(stdout);
       assert.notEqual(result.pid, process.pid);
@@ -325,6 +326,8 @@ test('outbound gateway dispatches without an inbound Site listener',
     };
     const refused = await physicalPoll('foreign');
     assert.equal(refused.status, 404);
+    const stale = await physicalPoll('site', 2);
+    assert.equal(stale.status, 404);
     assert.equal(gateway.pending(), 1);
     const polled = await physicalPoll('site');
     assert.equal(polled.status, 200);

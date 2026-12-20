@@ -73,12 +73,11 @@ export function outboundSiteCertificateFingerprint(certificate) {
 // The admitted projection is returned after the original Host Read. Its peer
 // bindings are already checked; the adapter only converts TLS server inputs.
 export function startAdoptedHttpsOutboundSiteGateway(material, operations) {
-  const tlsBytes = bytes => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   return startHttpsOutboundSiteGateway({
     ...operations,
-    key: tlsBytes(material.key),
-    cert: tlsBytes(material.cert),
-    ca: tlsBytes(material.ca),
+    key: material.key,
+    cert: material.cert,
+    ca: material.ca,
     siteAuthorities: new Map(material.peers.map(peer => [
       peer.fingerprint,
       {siteKey: peer.site_key, siteGeneration: peer.site_generation},

@@ -109,9 +109,9 @@ type OutboundSiteGateway = Readonly<{
 export function startHttpsOutboundSiteGateway<Current = RetainedCurrent>(options: GatewayOptions<Current>): Promise<OutboundSiteGateway>;
 
 export type AdoptedOutboundSiteGatewayMaterial = Readonly<{
-  key: Uint8Array;
-  cert: Uint8Array;
-  ca: Uint8Array;
+  key: string;
+  cert: string;
+  ca: string;
   peers: readonly Readonly<{
     fingerprint: string;
     site_key: string;
@@ -121,7 +121,7 @@ export type AdoptedOutboundSiteGatewayMaterial = Readonly<{
 type AdoptedGatewayOperations<T> = T extends unknown
   ? Omit<T, 'key' | 'cert' | 'ca' | 'siteAuthorities' | 'bearerAuthorities'>
   : never;
-export function outboundSiteCertificateFingerprint(certificate: Uint8Array): string;
+export function outboundSiteCertificateFingerprint(certificate: string): string;
 export function startAdoptedHttpsOutboundSiteGateway<Current = RetainedCurrent>(
   material: AdoptedOutboundSiteGatewayMaterial,
   operations: AdoptedGatewayOperations<GatewayOptions<Current>>,

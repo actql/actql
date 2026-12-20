@@ -103,28 +103,33 @@ it accepts. A project file cannot add to it.
 
 ### Execution Site gateway credentials
 
-An administrator can add `gateway` to the Host's `execution_site` selection.
+An administrator can set `execution_site.gateway` in `host.json` to the name
+of one private installation file, for example `gateway-tls.json`. Include
+that file in the adopted installation file set. The Host applies the
+existing installation file and byte limits to the whole file.
+
+The file contains the PEM values for the listener and the exact peer
+certificates. Each peer has a `site_binding` reference to the existing
+binding file for the selected execution Site or its configured File
+producer. Include the selected execution Site.
 
 ```json
 {
-  "key": "gateway.key",
-  "cert": "gateway.crt",
-  "ca": "gateway-ca.crt",
+  "key": "<gateway private key PEM>",
+  "cert": "<gateway certificate PEM>",
+  "ca": "<CA certificate PEM>",
   "peers": [
     {
-      "certificate": "compute-site.crt",
+      "certificate": "<compute Site certificate PEM>",
       "site_binding": "compute-site.json"
     }
   ]
 }
 ```
 
-Use names in the same adopted installation file set for the gateway credential
-files and peer certificates. The existing installation file limit applies.
-Each peer's `site_binding` names the existing binding file for the selected execution Site or its configured File producer.
-Include the selected execution Site. The Host uses each binding's adopted Site
-key and generation for mTLS authentication. Dispatch and Transfer authorization
-continues to use the existing capabilities and grants.
+Keep the private key in this private file. The Host uses each adopted Site
+key and generation for mTLS authentication. Dispatch and Transfer
+authorization continues to use the existing capabilities and grants.
 
 ### `run_policy` and `effect_policy`
 

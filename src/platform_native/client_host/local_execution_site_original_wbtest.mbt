@@ -29,15 +29,15 @@ fn execution_site_fixture(
     host
   }
   let gateway_files = [
-    ("gateway.key", "selected private key"),
-    ("gateway.crt", "selected server certificate"),
-    ("gateway-ca.crt", "selected CA"),
-    ("destination.crt", "selected destination certificate"),
+    ("config.json", "{}"),
+    ("environment.json", "{}"),
+    ("source.json", "{}"),
+    ("gateway-tls.json", execution_site_gateway_credential_fixture),
   ]
   let host = if gateway {
     let original =
-      #|,"gateway":{"key":"gateway.key","cert":"gateway.crt","ca":"gateway-ca.crt","peers":[{"certificate":"destination.crt","site_binding":"site.json"}]}}
-    host.strip_suffix("}}").unwrap().to_owned() + original + "}"
+      #|,"gateway":"gateway-tls.json"}}
+    host.strip_suffix("}}").unwrap().to_owned() + original
   } else {
     host
   }
@@ -329,8 +329,13 @@ test "the administrator File producer lends only its original issuer and route t
 
 ///|
 #cfg(target="js")
-test "Local and HTTPS lend the adopted gateway credentials in the original Read" {
-  let fingerprint = (bytes : Bytes) => Some(@utf8.decode_lossy(bytes[:]))
+let execution_site_gateway_credential_fixture : String =
+  #|{"key":"fixture gateway key","cert":"fixture gateway cert","ca":"fixture CA","peers":[{"certificate":"destination certificate","site_binding":"site.json"},{"certificate":"producer certificate","site_binding":"producer.json"}]}
+
+///|
+#cfg(target="js")
+test "Local and HTTPS lend both peers from one adopted gateway credential file" {
+  let fingerprint = (certificate : String) => Some(certificate)
   for
     journal_open in [
       @local_journal.open_host_journal, @local_journal.open_configured_https_host_journal,
@@ -339,6 +344,7 @@ test "Local and HTTPS lend the adopted gateway credentials in the original Read"
       execution_site_runtime_bundle_cid,
       "aarch64-apple-darwin",
       false,
+      file_producer=true,
       gateway=true,
     )
     let (journal, close) = open(journal_open)
@@ -354,22 +360,53 @@ test "Local and HTTPS lend the adopted gateway credentials in the original Read"
       .unwrap()
       .unwrap()
       .unwrap()
-    assert_eq(gateway.key, @utf8.encode("selected private key"))
-    assert_eq(gateway.cert, @utf8.encode("selected server certificate"))
-    assert_eq(gateway.ca, @utf8.encode("selected CA"))
-    assert_eq(gateway.peers.length(), 1)
-    assert_eq(gateway.peers[0].fingerprint, "selected destination certificate")
+    assert_eq(gateway.key, "fixture gateway key")
+    assert_eq(gateway.cert, "fixture gateway cert")
+    assert_eq(gateway.ca, "fixture CA")
+    assert_eq(gateway.peers.length(), 2)
+    assert_eq(gateway.peers[0].fingerprint, "destination certificate")
     assert_eq(gateway.peers[0].binding.site_key, "site-a")
     assert_eq(gateway.peers[0].binding.site_generation, 7)
     assert_eq(
       gateway.peers[0].binding.runtime_revision,
       execution_site_runtime_bundle_cid,
     )
+    assert_eq(gateway.peers[1].fingerprint, "producer certificate")
+    assert_eq(gateway.peers[1].binding.site_key, "file-producer")
+    assert_eq(gateway.peers[1].binding.site_generation, 2)
     assert_true(
       journal
-      .with_original_read(_ => journal.site_gateway_in_original_read(_ => None))
+      .with_original_read(_ => {
+        journal.site_gateway_in_original_read(_ => Some("same fingerprint"))
+      })
       .unwrap()
       is Err(InvalidInput),
+    )
+    let root = journal.original_host().unwrap().session.source_root
+    journal
+    .with_original_read(_ => {
+      let name = "gateway-tls.json"
+      let original = root.inspect_file_generation(name).unwrap().unwrap()
+      root.reclaim_file_generation(name, original).unwrap()
+      let writer = root.create_writer(name + ".stage", 4096L).unwrap()
+      writer
+      .append(
+        @utf8.encode(
+          execution_site_gateway_credential_fixture.replace_all(
+            old="destination certificate",
+            new="replacement certificate",
+          ),
+        ),
+      )
+      .unwrap()
+      writer.seal(name).unwrap() |> ignore
+    })
+    .unwrap()
+    assert_true(
+      journal.with_original_read(_ => {
+        journal.site_gateway_in_original_read(fingerprint)
+      })
+      is Err(SourceChanged),
     )
   }
 }

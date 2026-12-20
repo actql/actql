@@ -283,37 +283,46 @@ test "File producer selection requires distinct configured execution, evidence a
 }
 
 ///|
-test "administrator gateway peers refer to adopted Site bindings" {
-  let wire =
-    #|{"version":"actql-host/0.1","execution_site":{"site_binding":"site.json","bundle_manifest":"runtime.json","bundle_signature":"runtime.sig","bundle_trust":"trust.json","signature_key_id":"key-a","target_triple":"aarch64-apple-darwin","gateway":{"key":"gateway.key","cert":"gateway.crt","ca":"ca.crt","peers":[{"certificate":"site.crt","site_binding":"site.json"}]}}}
+test "administrator gateway peers come from one adopted credential file" {
+  let host =
+    #|{"version":"actql-host/0.1","execution_site":{"site_binding":"site.json","bundle_manifest":"runtime.json","bundle_signature":"runtime.sig","bundle_trust":"trust.json","signature_key_id":"key-a","target_triple":"aarch64-apple-darwin","gateway":"gateway-tls.json"}}
   let selected = admit_client_host_signer_configuration(
-      wire, host_signer_read_limits,
+    host, host_signer_read_limits,
+  ).unwrap()
+  assert_eq(selected.execution_site_gateway_file(), Some("gateway-tls.json"))
+  let credentials =
+    #|{"key":"fixture key","cert":"fixture cert","ca":"fixture CA","peers":[{"certificate":"fixture peer cert","site_binding":"site.json"}]}
+  let material = selected
+    .admit_execution_site_gateway_credentials(
+      @utf8.encode(credentials),
+      host_signer_read_limits,
     )
     .unwrap()
-    .execution_site_gateway_files()
-    .unwrap()
-  assert_eq(selected.key, "gateway.key")
-  assert_eq(selected.cert, "gateway.crt")
-  assert_eq(selected.ca, "ca.crt")
-  assert_eq(selected.peers.length(), 1)
-  assert_eq(selected.peers[0].certificate, "site.crt")
-  assert_true(selected.peers[0].role is ExecutionSite)
+  assert_eq(material.key, "fixture key")
+  assert_eq(material.cert, "fixture cert")
+  assert_eq(material.ca, "fixture CA")
+  assert_eq(material.peers.length(), 1)
+  assert_eq(material.peers[0].certificate, "fixture peer cert")
+  assert_true(material.peers[0].role is ExecutionSite)
   let anchor =
-    #|{"certificate":"site.crt","site_binding":"site.json"}
+    #|{"certificate":"fixture peer cert","site_binding":"site.json"}
   let foreign =
-    #|{"certificate":"site.crt","site_binding":"foreign.json"}
+    #|{"certificate":"fixture peer cert","site_binding":"foreign.json"}
   let ca =
-    #|"ca":"ca.crt"
+    #|"ca":"fixture CA"
   let null_ca =
     #|"ca":null
   for
     invalid in [
-      wire.replace_all(old=anchor, new=foreign),
-      wire.replace_all(old=anchor, new=""),
-      wire.replace_all(old=ca, new=null_ca),
+      credentials.replace_all(old=anchor, new=foreign),
+      credentials.replace_all(old=anchor, new=""),
+      credentials.replace_all(old=ca, new=null_ca),
     ] {
     assert_true(
-      admit_client_host_signer_configuration(invalid, host_signer_read_limits)
+      selected.admit_execution_site_gateway_credentials(
+        @utf8.encode(invalid),
+        host_signer_read_limits,
+      )
       is Err(InvalidHostSignerConfiguration),
     )
   }

@@ -7,9 +7,9 @@ pub struct NodeOutboundSiteGatewayPeer {
 
 ///|
 pub struct NodeOutboundSiteGatewayMaterial {
-  key : Bytes
-  cert : Bytes
-  ca : Bytes
+  key : String
+  cert : String
+  ca : String
   peers : FixedArray[NodeOutboundSiteGatewayPeer]
 }
 
@@ -31,7 +31,7 @@ extern "js" fn NodeOutboundSiteGatewayInput::absent() -> NodeOutboundSiteGateway
 #export_name("clientBorrowInstalledOutboundSiteGateway")
 pub fn client_borrow_installed_outbound_site_gateway(
   original : InstalledLocalRuntime,
-  fingerprint : (Bytes) -> String,
+  fingerprint : (String) -> String,
 ) -> Result[NodeOutboundSiteGatewayInput, InstalledLocalRuntimeIssue] {
   guard original.journal is Some(journal) && original.submission is None else {
     return Err(Adoption(OriginalResourceScopePending))

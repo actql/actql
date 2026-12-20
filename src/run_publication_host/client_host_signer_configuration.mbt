@@ -6,7 +6,7 @@ struct ClientHostSignerConfiguration {
   explicit_signers : Bool
   execution_site : ClientHostExecutionSiteFiles?
   file_producer : ClientHostFileProducerSelection?
-  gateway : ClientHostExecutionSiteGatewayFiles?
+  gateway_file : String?
   signers : Array[ClientHostSignerSelection]
 }
 
@@ -36,7 +36,7 @@ pub struct ClientHostExecutionSiteGatewayPeer {
 }
 
 ///|
-pub struct ClientHostExecutionSiteGatewayFiles {
+pub struct ClientHostExecutionSiteGatewayCredentials {
   key : String
   cert : String
   ca : String
@@ -191,11 +191,11 @@ fn host_file_producer_selection(
 }
 
 ///|
-fn host_execution_site_gateway_files(
+fn host_execution_site_gateway_credentials(
   cursor : @decode.Cursor,
   site : ClientHostExecutionSiteFiles,
   producer : ClientHostFileProducerSelection?,
-) -> ClientHostExecutionSiteGatewayFiles raise HostSignerConfigurationStop {
+) -> ClientHostExecutionSiteGatewayCredentials raise HostSignerConfigurationStop {
   let fields = host_signer_decoded(
     @decode.closed_object(cursor, ["key", "cert", "ca", "peers"]),
   )
@@ -240,6 +240,36 @@ fn host_execution_site_gateway_files(
 }
 
 ///|
+fn host_signer_configuration_cursor(
+  wire : Bytes,
+  limits : ClientHostSignerReadLimits,
+) -> @decode.Cursor raise HostSignerConfigurationStop {
+  if limits.max_wire_bytes < 1 ||
+    limits.max_nodes < 1 ||
+    limits.max_depth < 1 ||
+    wire.length() > limits.max_wire_bytes {
+    raise HostSignerConfigurationStop(HostSignerConfigurationLimit)
+  }
+  let source = match
+    @source.parse_json_bytes_preserving(wire, {
+      max_input_bytes: limits.max_wire_bytes,
+      max_nodes: limits.max_nodes,
+      max_depth: limits.max_depth,
+    }) {
+    Ok(value) => value
+    Err(_) => raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
+  host_signer_decoded(
+    @decode.admit(source, {
+      max_nodes: limits.max_nodes,
+      max_depth: limits.max_depth,
+      max_string_bytes: limits.max_wire_bytes,
+      max_total_string_bytes: limits.max_wire_bytes,
+    }),
+  )
+}
+
+///|
 /// Project the explicit signers and execution Site selection from the exact
 /// Host wire. Their original files, authority and custody are admitted by
 /// their own Owners. Missing selections confer no default authority.
@@ -247,31 +277,11 @@ pub fn admit_client_host_signer_configuration(
   wire : String,
   limits : ClientHostSignerReadLimits,
 ) -> Result[ClientHostSignerConfiguration, ClientHostSignerConfigurationIssue] {
-  if limits.max_wire_bytes < 1 ||
-    limits.max_nodes < 1 ||
-    limits.max_depth < 1 ||
-    limits.max_signers < 1 ||
-    @utf8.encode(wire).length() > limits.max_wire_bytes {
+  if limits.max_signers < 1 {
     return Err(HostSignerConfigurationLimit)
   }
-  let source = match
-    @source.parse_json_bytes_preserving(@utf8.encode(wire), {
-      max_input_bytes: limits.max_wire_bytes,
-      max_nodes: limits.max_nodes,
-      max_depth: limits.max_depth,
-    }) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidHostSignerConfiguration)
-  }
   try {
-    let cursor = host_signer_decoded(
-      @decode.admit(source, {
-        max_nodes: limits.max_nodes,
-        max_depth: limits.max_depth,
-        max_string_bytes: limits.max_wire_bytes,
-        max_total_string_bytes: limits.max_wire_bytes,
-      }),
-    )
+    let cursor = host_signer_configuration_cursor(@utf8.encode(wire), limits)
     let root = host_signer_decoded(
       @decode.closed_object(cursor, [
         "version", "account_config", "run_policy", "effect_policy", "signers", "execution_site",
@@ -281,7 +291,7 @@ pub fn admit_client_host_signer_configuration(
       "actql-host/0.1" {
       return Err(InvalidHostSignerConfiguration)
     }
-    let (execution_site, file_producer, gateway) = match
+    let (execution_site, file_producer, gateway_file) = match
       @decode.field(root, "execution_site") {
       Missing => (None, None, None)
       ExplicitNull => return Err(InvalidHostSignerConfiguration)
@@ -298,13 +308,12 @@ pub fn admit_client_host_signer_configuration(
           Present(value) => Some(host_file_producer_selection(value))
         }
         let site = host_execution_site_files(fields)
-        let gateway = match @decode.field(fields, "gateway") {
+        let gateway_file = match @decode.field(fields, "gateway") {
           Missing => None
           ExplicitNull => return Err(InvalidHostSignerConfiguration)
-          Present(gateway) =>
-            Some(host_execution_site_gateway_files(gateway, site, producer))
+          Present(file) => Some(host_signer_text(file))
         }
-        (Some(site), producer, gateway)
+        (Some(site), producer, gateway_file)
       }
     }
     let signers : Array[ClientHostSignerSelection] = []
@@ -374,7 +383,7 @@ pub fn admit_client_host_signer_configuration(
       explicit_signers,
       execution_site,
       file_producer,
-      gateway,
+      gateway_file,
       signers,
     })
   } catch {
@@ -402,10 +411,34 @@ pub fn ClientHostSignerConfiguration::file_producer_selection(
 }
 
 ///|
-pub fn ClientHostSignerConfiguration::execution_site_gateway_files(
+pub fn ClientHostSignerConfiguration::execution_site_gateway_file(
   self : Self,
-) -> ClientHostExecutionSiteGatewayFiles? {
-  self.gateway
+) -> String? {
+  self.gateway_file
+}
+
+///|
+/// Decode one already adopted private file. Resolve peer roles against the
+/// original Host selection and keep filesystem references out of TLS logic.
+pub fn ClientHostSignerConfiguration::admit_execution_site_gateway_credentials(
+  self : Self,
+  wire : Bytes,
+  limits : ClientHostSignerReadLimits,
+) -> Result[
+  ClientHostExecutionSiteGatewayCredentials,
+  ClientHostSignerConfigurationIssue,
+] {
+  guard self.execution_site is Some(site) else {
+    return Err(InvalidHostSignerConfiguration)
+  }
+  try {
+    let cursor = host_signer_configuration_cursor(wire, limits)
+    Ok(
+      host_execution_site_gateway_credentials(cursor, site, self.file_producer),
+    )
+  } catch {
+    HostSignerConfigurationStop(issue) => Err(issue)
+  }
 }
 
 ///|

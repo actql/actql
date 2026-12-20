@@ -59,7 +59,7 @@ pub fn client_begin_configured_https_request_body(InstalledLocalRuntime, @js_asy
 
 pub fn client_bind_result_access_clock() -> (String, String?) -> Bool
 
-pub fn client_borrow_installed_outbound_site_gateway(InstalledLocalRuntime, (Bytes) -> String) -> Result[NodeOutboundSiteGatewayInput, InstalledLocalRuntimeIssue]
+pub fn client_borrow_installed_outbound_site_gateway(InstalledLocalRuntime, (String) -> String) -> Result[NodeOutboundSiteGatewayInput, InstalledLocalRuntimeIssue]
 
 pub fn client_close_configured_https_request_body(ConfiguredHttpsRequestBody) -> Result[Unit, InstalledLocalRuntimeIssue]
 
@@ -3004,9 +3004,9 @@ pub type NodeConfiguredHttpsSiteMaterialInput
 pub type NodeOutboundSiteGatewayInput
 
 pub struct NodeOutboundSiteGatewayMaterial {
-  key : Bytes
-  cert : Bytes
-  ca : Bytes
+  key : String
+  cert : String
+  ca : String
   peers : FixedArray[NodeOutboundSiteGatewayPeer]
 }
 

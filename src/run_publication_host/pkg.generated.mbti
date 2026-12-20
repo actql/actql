@@ -6454,7 +6454,7 @@ pub struct ClientHostExecutionSiteFiles {
   target_triple : String
 }
 
-pub struct ClientHostExecutionSiteGatewayFiles {
+pub struct ClientHostExecutionSiteGatewayCredentials {
   key : String
   cert : String
   ca : String
@@ -6484,8 +6484,9 @@ pub struct ClientHostFileProducerSelection {
 }
 
 type ClientHostSignerConfiguration
+pub fn ClientHostSignerConfiguration::admit_execution_site_gateway_credentials(Self, Bytes, ClientHostSignerReadLimits) -> Result[ClientHostExecutionSiteGatewayCredentials, ClientHostSignerConfigurationIssue]
 pub fn ClientHostSignerConfiguration::execution_site_files(Self) -> ClientHostExecutionSiteFiles?
-pub fn ClientHostSignerConfiguration::execution_site_gateway_files(Self) -> ClientHostExecutionSiteGatewayFiles?
+pub fn ClientHostSignerConfiguration::execution_site_gateway_file(Self) -> String?
 pub fn ClientHostSignerConfiguration::file_producer_selection(Self) -> ClientHostFileProducerSelection?
 pub fn ClientHostSignerConfiguration::has_explicit_signers(Self) -> Bool
 pub fn ClientHostSignerConfiguration::original_wire(Self) -> String
