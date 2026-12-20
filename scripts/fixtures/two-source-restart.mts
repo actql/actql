@@ -16,7 +16,7 @@ import {canonical, expectedTwoSourceResults, loadTwoSourceFixtures, observeTwoSo
   readCommittedRunSourceEvidence,
   verifyTwoSourceRetained} from './two-source-public-query.mjs';
 
-import {withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
+import {observeCommittedUnstartedRun, withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import type {Client, Execution, NodeConnectionOptions, RunReference} from '@actql/node';
 
 type PublicHostInput = Parameters<typeof openTwoSourcePublicHost>[0];
@@ -91,41 +91,6 @@ const noIo = () => {
   assert.deepEqual(provider.snapshot().sourceProviderOpens, [], 'recovery must not open either provider');
   assert.equal(provider.snapshot().sourceIo, 0, 'recovery must not execute Native provider SQL');
 };
-
-function observeCommittedUnstartedRun(directory: string, reserved: boolean, observe: () => void) {
-  const {prepare, exec} = DatabaseSync.prototype;
-  const originalWrite = new WeakSet<DatabaseSync>();
-  const journalPath = resolve(directory, 'state/client.sqlite3');
-  DatabaseSync.prototype.prepare = function(sql) {
-    const statement = prepare.call(this, sql);
-    if (this.location() === journalPath && /^\s*(UPDATE|INSERT)\b/iu.test(sql)) {
-      const run = statement.run;
-      const database = this;
-      statement.run = function(...values) {
-        const result: ReturnType<typeof run> = Reflect.apply(run, this, values);
-        if (values[0] === 'client_runs' && Number(result.changes) > 0) {
-          const wire = values.findLast(value => value instanceof Uint8Array);
-          if (wire !== undefined) {
-            const record = JSON.parse(Buffer.from(wire).toString('utf8'));
-            if (record.dispatch_reserved === reserved && !record.physical_start_claimed) originalWrite.add(database);
-          }
-        }
-        return result;
-      };
-    }
-    return statement;
-  };
-  DatabaseSync.prototype.exec = function(sql) {
-    const result = exec.call(this, sql);
-    if (sql === 'ROLLBACK') originalWrite.delete(this);
-    if (sql === 'COMMIT' && originalWrite.delete(this)) observe();
-    return result;
-  };
-  return () => {
-    DatabaseSync.prototype.prepare = prepare;
-    DatabaseSync.prototype.exec = exec;
-  };
-}
 
 async function exerciseAdoptedValuesReplay() {
   const directory = resolve(root, `${caseName}-state`);

@@ -1,6 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
-import {join} from 'node:path';
+import {join, resolve} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import type {NodeConnectionOptions} from '@actql/node';
 import type {AddressInfo} from 'node:net';
@@ -44,4 +45,39 @@ use: (options: NodeConnectionOptions, closeHost?: () => Promise<void>) => Promis
         server.close(error => error ? reject(error) : done()));
     } finally { await host.close(); }
   }
+}
+
+export function observeCommittedUnstartedRun(directory: string, reserved: boolean, observe: () => void) {
+  const {prepare, exec} = DatabaseSync.prototype;
+  const originalWrite = new WeakSet<DatabaseSync>();
+  const journalPath = resolve(directory, 'state/client.sqlite3');
+  DatabaseSync.prototype.prepare = function(sql) {
+    const statement = prepare.call(this, sql);
+    if (this.location() === journalPath && /^\s*(UPDATE|INSERT)\b/iu.test(sql)) {
+      const run = statement.run;
+      const database = this;
+      statement.run = function(...values) {
+        const result: ReturnType<typeof run> = Reflect.apply(run, this, values);
+        if (values[0] === 'client_runs' && Number(result.changes) > 0) {
+          const wire = values.findLast(value => value instanceof Uint8Array);
+          if (wire !== undefined) {
+            const record = JSON.parse(Buffer.from(wire).toString('utf8'));
+            if (record.dispatch_reserved === reserved && !record.physical_start_claimed) originalWrite.add(database);
+          }
+        }
+        return result;
+      };
+    }
+    return statement;
+  };
+  DatabaseSync.prototype.exec = function(sql) {
+    const result = exec.call(this, sql);
+    if (sql === 'ROLLBACK') originalWrite.delete(this);
+    if (sql === 'COMMIT' && originalWrite.delete(this)) observe();
+    return result;
+  };
+  return () => {
+    DatabaseSync.prototype.prepare = prepare;
+    DatabaseSync.prototype.exec = exec;
+  };
 }

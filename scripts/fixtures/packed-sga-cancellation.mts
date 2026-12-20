@@ -1,147 +1,155 @@
-// Runs unchanged in the clean installation. Only the installed SDK and Host
-// check, admit and control the independent machine-input Graph Program.
+// Exercise cancellation while the original producer is alive between its
+// dispatch reservation and physical start. The barrier observes the real
+// SQLite commit and never supplies a Run, a cancellation, or a receipt.
 import assert from 'node:assert/strict';
-import {generateKeyPairSync, randomUUID} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
-import {createServer} from 'node:https';
-import {userInfo} from 'node:os';
-import {resolve} from 'node:path';
+import {execFile, execFileSync} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
+import {existsSync, writeFileSync} from 'node:fs';
+import {access, readFile, writeFile} from 'node:fs/promises';
+import {join, resolve} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as delay} from 'node:timers/promises';
+import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
 import {connect} from '@actql/node';
-import type {AddressInfo} from 'node:net';
-import type {NodeConnectionOptions} from "../../packages/node/index.d.ts";
-import type {Client, Execution, SubmissionLookup} from '../../packages/sdk/index.mjs';
-import {openInstalledRemoteHttpHost} from
-  '@actql/local-node/http-host';
+import type {Client, RunReference} from '@actql/node';
+import {observeCommittedUnstartedRun, withPackedAdoptedSourceFree} from './packed-adopted-source-free.mjs';
 
-const source = await readFile('fixtures/graph-parallel.program.json',
-  'utf8');
-const deferred = () => {
-  let resolve!: () => void;
-  const promise = new Promise<void>(done => { resolve = done; });
-  return {promise, resolve};
-};
+type Mode = 'local' | 'remote';
+type SubmissionRef = ReturnType<Client['newSubmission']>;
+const source = await readFile('fixtures/graph-parallel.program.json', 'utf8');
+const script = fileURLToPath(import.meta.url);
+const marker = (directory: string, name: string) => join(directory, name);
+const options = (submissionRef: SubmissionRef) => ({format: 'json' as const, submissionRef});
 
-for (const mode of ['local', 'remote'] as const) {
-  const entered = deferred();
-  const release = deferred();
-  const steps: string[] = [];
-  const keys = generateKeyPairSync('ed25519');
-  const reviewer = generateKeyPairSync('ed25519');
-  const authorization = {
-    accountConfiguration: JSON.stringify({
-      version: 'actql-execution-account-config/0.1',
-      account_id: `sga-cancel-${mode}`, entries: [{
-        entry_id: 'run', principal: {all: true}, connection: {all: true},
-        resource: {all: true}, operation: {any_of: ['read', 'write']},
-        exclusions: [], outcome: 'allow',
-      }],
-    }),
-    reviewers: [{keyId: 'sga-cancel-reviewer', reviewerId: 'reviewer',
-      principalId: userInfo().username, publicKey: reviewer.publicKey.export({
-        type: 'spki', format: 'pem'})}],
-    reviewReaders: [userInfo().username],
-    hostKey: {keyId: 'sga-cancel-host', privateKey: keys.privateKey.export({
-      type: 'pkcs8', format: 'pem'})},
-    async faultInjection(name: string) {
-      steps.push(name);
-      if (name === 'dispatch_reserved') {
-        entered.resolve();
-        await release.promise;
-      }
-    },
-  };
-  let host;
-  let server: ReturnType<typeof createServer> | undefined;
-  let client: Client | undefined;
-  let submission: Promise<Execution> | undefined;
+function reservations(directory: string) {
+  const database = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
   try {
-    const directory = resolve(`sga-cancel-${mode}-state`);
-    let options: NodeConnectionOptions;
-    if (mode === 'local') {
-      options = {mode, owner: 'local', durability: 'durable',
-        installation: {directory, authorization}};
-    } else {
-      host = await openInstalledRemoteHttpHost({directory, authorization,
-        authenticate: header => header === 'Bearer sga-cancel-token'
-          ? userInfo().username : undefined});
-      server = createServer({key: await readFile('remote.key'),
-        cert: await readFile('remote.crt')}, host.handler);
-      await new Promise<void>(done => server!.listen(0, '127.0.0.1', done));
-      options = {mode, durability: 'durable', token: 'sga-cancel-token',
-        endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`};
-    }
-    client = await connect(options);
-    const submissionRef = client.newSubmission({nonce: `sga-cancel-${mode}-${randomUUID()}`});
-    submission = client.startSource(source, {format: 'json', submissionRef});
-    // Record a rejection immediately, even if intake fails before the hook.
-    const submitFailure = submission.then(() => new Promise(() => {}),
-      error => { throw error; });
-    await Promise.race([entered.promise, submitFailure,
-      delay(30000, undefined, {ref: false}).then(() => {
-        throw new Error('SgaCancellationBoundaryNotReached');
-      })]);
-    const lookup = await client.lookupSubmission(submissionRef) as Extract<SubmissionLookup, {kind: 'ready'}>;
-    assert.equal(lookup.kind, 'ready');
-    assert.deepEqual(lookup.submissionRef, submissionRef);
-    const execution = await client.attach(lookup.admission.ref);
-    const running = await execution.status();
-    assert.equal(running.status, 'running');
-    if (mode === 'remote') {
-      const foreign = {...execution.ref, authorityScopeCid: `sha256:${'0'.repeat(64)}`};
-      const refused = await fetch(new URL('actql/client/0.1/cancel', options.endpoint), {
-        method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer sga-cancel-token'},
-        body: JSON.stringify({connection: {mode: 'remote', owner: 'remote', runners: [], consentRefs: []},
-          ref: foreign, cancelId: 'foreign-run-cancellation', expectedRevision: running.control!.revision,
-          attemptRef: {operation: 'cancel', attemptId: 'foreign-invocation'}}),
+    const row = database.prepare(`SELECT COUNT(*) AS runs,
+       COALESCE(SUM(json_extract(CAST(body AS TEXT), '$.dispatch_reserved')), 0) AS dispatch,
+       COALESCE(SUM(json_extract(CAST(body AS TEXT), '$.physical_start_claimed')), 0) AS starts
+       FROM actql_records WHERE namespace = 'client_runs'`).get();
+    assert(row);
+    return {...row};
+  } finally { database.close(); }
+}
+
+async function submit(mode: Mode, directory: string) {
+  const events: string[] = [];
+  const release = marker(directory, 'release-cancelled-submission');
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  await withPackedAdoptedSourceFree(mode, directory, name => events.push(name), async connection => {
+    const client = await connect(connection);
+    try {
+      const submissionRef = client.newSubmission({nonce: `sga-cancel-${mode}-${randomUUID()}`});
+      assert.deepEqual(reservations(directory), {runs: 0, dispatch: 0, starts: 0});
+      let reached = false;
+      const restore = observeCommittedUnstartedRun(directory, true, () => {
+        if (reached) return;
+        reached = true;
+        assert.deepEqual(reservations(directory), {runs: 1, dispatch: 1, starts: 0});
+        writeFileSync(marker(directory, 'reserved-submission.json'), JSON.stringify(submissionRef), {flag: 'wx'});
+        const deadline = Date.now() + 30_000;
+        while (!existsSync(release)) {
+          assert(Date.now() < deadline, 'the cancellation did not reach the reserved Run');
+          Atomics.wait(wait, 0, 0, 10);
+        }
       });
-      assert.equal(refused.status, 403);
-      assert.deepEqual(await refused.json(), {code: 'ClientConnectionDenied'});
-      assert.deepEqual((await execution.status()).control, running.control);
-    }
-    const cancelled = await execution.cancel();
-    assert.equal(cancelled.kind, 'accepted');
-    assert.equal((await execution.status()).control!.cancellation_requested, true);
-    release.resolve();
-    const accepted = await submission;
-    assert.deepEqual(accepted.ref, execution.ref);
-    const terminal = await execution.wait({signal: AbortSignal.timeout(30000)});
-    assert.equal(terminal.status, 'cancelled', JSON.stringify(terminal));
-    assert.equal(terminal.control!.physical_stop, 'confirmed');
-    assert.equal(terminal.result_available, false);
-    // This access-controlled Host requires a committed publication index.
-    // A pre-start cancellation has none, so lookup is denied without payload.
-    await assert.rejects(execution.result('answer').all(),
-      error => (error as {code?: string}).code === 'ResultAccessDenied');
-    assert.deepEqual((await client.startSource(source,
-      {format: 'json', submissionRef})).ref, execution.ref);
-    assert.deepEqual((await client.lookupSubmission(submissionRef) as Extract<SubmissionLookup, {kind: 'ready'}>).admission.ref, execution.ref);
-    assert.equal((await (await client.attach(execution.ref)).status()).status,
-      'cancelled');
-    if (mode === 'local') {
-      // Closing the last in-process Client drains and closes its installed
-      // Host. Reconnect reads the durable cancelled Run instead of dispatching.
-      await client.close();
-      client = await connect(options);
-      assert.deepEqual((await client.lookupSubmission(submissionRef) as Extract<SubmissionLookup, {kind: 'ready'}>).admission.ref, execution.ref);
-      const restored = await client.attach(execution.ref);
-      assert.equal((await restored.status()).status, 'cancelled');
-      assert.deepEqual((await client.startSource(source,
-        {format: 'json', submissionRef})).ref, execution.ref);
-    }
-    assert.equal(steps.filter(name => name === 'dispatch_reserved').length, 1);
-    assert.equal(steps.filter(name => name === 'physical_start_reserved').length,
-      0);
-    assert.equal(steps.filter(name => name === 'computed').length, 0);
-    console.log(`packed ${mode} Graph Run cancellation before physical start passed`);
+      try {
+        const execution = await client.startSource(source, options(submissionRef));
+        assert(reached);
+        const terminal = await execution.wait({signal: AbortSignal.timeout(30_000)});
+        assert.equal(terminal.status, 'cancelled');
+        assert.equal(terminal.control!.physical_stop, 'confirmed');
+        assert.equal(terminal.result_available, false);
+        await writeFile(marker(directory, 'producer-result.json'), JSON.stringify({ref: execution.ref, events}), {flag: 'wx'});
+      } finally { restore(); }
+    } finally { await client.close(); }
+  });
+}
+
+async function cancel(mode: Mode) {
+  const directory = resolve(`sga-cancel-${mode}-state`);
+  const adopt = process.env.ACTQL_TEST_INPUT_STAGE_ADOPTER;
+  assert(adopt, 'Packed Graph cancellation needs its same-version Native adopter');
+  execFileSync(process.execPath, [adopt, directory, '--source-only', '["answer"]', '--allow-run-cancellation'], {timeout: 30_000});
+  const reserved = marker(directory, 'reserved-submission.json');
+  const release = marker(directory, 'release-cancelled-submission');
+  const original = promisify(execFile)(process.execPath, [script, mode, directory],
+    {timeout: 60_000, killSignal: 'SIGKILL'});
+  const finish = original.then(() => {throw new Error('Original submission finished before cancellation');});
+  const available = async () => {
+    const deadline = AbortSignal.timeout(30_000);
+    while (!await access(reserved).then(() => true, () => false)) await delay(10, undefined, {signal: deadline});
+  };
+  let cancelledRef: RunReference | undefined;
+  try {
+    await Promise.race([available(), finish]);
+    const submissionRef: SubmissionRef = JSON.parse(await readFile(reserved, 'utf8'));
+    await withPackedAdoptedSourceFree(mode, directory, () => {}, async connection => {
+      const client = await connect(connection);
+      try {
+        const lookup = await client.lookupSubmission(submissionRef);
+        assert.equal(lookup.kind, 'ready');
+        assert.deepEqual(lookup.submissionRef, submissionRef);
+        const execution = await client.attach(lookup.admission.ref);
+        const running = await execution.status();
+        assert.equal(running.status, 'running');
+        if (connection.mode === 'remote') {
+          const foreign = {...execution.ref, authorityScopeCid: `sha256:${'0'.repeat(64)}`};
+          const refused = await fetch(new URL('actql/client/0.1/cancel', connection.endpoint), {
+            method: 'POST', headers: {'content-type': 'application/json', authorization: `Bearer ${connection.token}`},
+            body: JSON.stringify({connection: {mode: 'remote', owner: 'remote', runners: [], consentRefs: []},
+              ref: foreign, cancelId: 'foreign-run-cancellation', expectedRevision: running.control!.revision,
+              attemptRef: {operation: 'cancel', attemptId: 'foreign-invocation'}}),
+          });
+          assert.equal(refused.status, 403);
+          assert.deepEqual(await refused.json(), {code: 'ClientConnectionDenied'});
+          assert.deepEqual((await execution.status()).control, running.control);
+        }
+        assert.equal((await execution.cancel()).kind, 'accepted');
+        assert.equal((await execution.status()).control!.cancellation_requested, true);
+        cancelledRef = execution.ref;
+      } finally { await client.close(); }
+    });
   } finally {
-    release.resolve();
-    await submission?.catch(() => {});
-    await client?.close();
-    if (server !== undefined) {
-      server.closeAllConnections();
-      await new Promise<Error | undefined>(done => server!.close(done));
-    }
-    await host?.close();
+    await writeFile(release, '', {flag: 'wx'});
+    await Promise.allSettled([original, finish]);
   }
+  await original;
+  const producer: {ref: RunReference; events: string[]} = JSON.parse(
+    await readFile(marker(directory, 'producer-result.json'), 'utf8'));
+  assert.deepEqual(producer.ref, cancelledRef);
+  assert.deepEqual(reservations(directory), {runs: 1, dispatch: 1, starts: 0});
+  assert.equal(producer.events.filter(name => name === 'physical_start_reserved').length, 0);
+  assert.equal(producer.events.filter(name => name === 'computed').length, 0);
+
+  const submissionRef: SubmissionRef = JSON.parse(await readFile(reserved, 'utf8'));
+  await withPackedAdoptedSourceFree(mode, directory, name => producer.events.push(name), async connection => {
+    const client = await connect(connection);
+    try {
+      const lookup = await client.lookupSubmission(submissionRef);
+      assert.equal(lookup.kind, 'ready');
+      assert.deepEqual(lookup.admission.ref, producer.ref);
+      const restored = await client.attach(producer.ref);
+      const state = await restored.status();
+      assert.equal(state.status, 'cancelled');
+      assert.equal(state.control!.physical_stop, 'confirmed');
+      assert.equal(state.result_available, false);
+      await assert.rejects(restored.result('answer').all(), {code: 'ResultAccessDenied'});
+      assert.deepEqual((await client.startSource(source, options(submissionRef))).ref, producer.ref);
+      assert.deepEqual((await client.attach(producer.ref)).ref, producer.ref);
+    } finally { await client.close(); }
+  });
+  assert.deepEqual(reservations(directory), {runs: 1, dispatch: 1, starts: 0});
+  assert.equal(producer.events.filter(name => name === 'physical_start_reserved' || name === 'computed').length, 0);
+  console.log(`packed ${mode} Graph Run cancellation before physical start passed`);
+}
+
+const [mode, directory] = process.argv.slice(2);
+if (mode === 'local' || mode === 'remote') {
+  assert(directory);
+  await submit(mode, directory);
+} else {
+  for (const transport of ['local', 'remote'] as const) await cancel(transport);
 }

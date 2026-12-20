@@ -43,6 +43,7 @@ export async function adoptNativePackedGraphFixtures(installation: string) {
 
 type SourceHostInput = {
   sourceOnly: boolean;
+  cancelRun?: boolean;
   standardResultStore?: boolean;
   installation: string;
   stateDirectory?: string;
@@ -98,7 +99,8 @@ async function adoptGraphOperator(installation: string, directory: string,
 }
 
 export async function openNativeGraphSourceHost<Host>({
-  sourceOnly, standardResultStore = false, installation, stateDirectory = join(installation, 'sga-native-state'), cases, observeDispatch,
+  sourceOnly, cancelRun = false, standardResultStore = false, installation,
+  stateDirectory = join(installation, 'sga-native-state'), cases, observeDispatch,
 }: SourceHostInput, openHost: (options: NativeGraphHostOptions) => Promise<Host>, {
   readProfile = readFile, adopt = adoptGraphOperator,
 }: FixtureInputs = {}) {
@@ -116,7 +118,9 @@ export async function openNativeGraphSourceHost<Host>({
     outcome: 'allow', principal: {any_of: [principal]}, connection: {any_of: [connection]},
     resource: {any_of: resources.sort()}, operation: {any_of: operations.sort()}, exclusions: []});
   const account = Buffer.from(canonicalText({version: 'actql-execution-account-config/0.1', account_id: 'operator',
-    entries: [grant('publish', ['run'], ['publish', 'submit']),
+    entries: [
+      ...(cancelRun ? [grant('cancel-original', ['run'], ['cancel'])] : []),
+      grant('publish', ['run'], ['publish', 'submit']),
       grant('read-original', ['run', ...names.map(name => 'result/' + name)], ['read']),
       grant('request-original', [realization], ['write'])]}));
   await adopt(installation, stateDirectory, capacity, names, account, standardResultStore);
@@ -131,9 +135,10 @@ export async function openNativeGraphSourceHost<Host>({
 // The packed fixture's adopter runs in the checkout. Its Client still loads
 // the installed packages in the external consumer, using the same Journal.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [directory, profilePath, resultNames, store] = process.argv.slice(2);
+  const [directory, profilePath, resultNames, ...options] = process.argv.slice(2);
   const cases = [{results: Object.fromEntries((JSON.parse(resultNames) as string[]).map(name => [name, {}]))}];
   await openNativeGraphSourceHost({sourceOnly: profilePath === '--source-only', installation: process.cwd(),
-    stateDirectory: directory, cases, observeDispatch() {}, standardResultStore: store === '--standard-result-store'},
+    stateDirectory: directory, cases, observeDispatch() {},
+    cancelRun: options.includes('--allow-run-cancellation'), standardResultStore: options.includes('--standard-result-store')},
   async () => {}, {readProfile: () => readFile(profilePath, 'utf8')});
 }
