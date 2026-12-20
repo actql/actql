@@ -42,7 +42,8 @@ for (const key of ['ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE', '
 }
 const beforeDispatch = caseName === 'before-dispatch' || caseName === 'local-before-dispatch';
 const concurrentReplay = caseName === 'concurrent-replay';
-const reservedExact = caseName === 'exact-inventory' || caseName === 'local-exact-inventory' || concurrentReplay;
+const repeatedSource = caseName === 'https-same-profile';
+const reservedExact = caseName === 'exact-inventory' || caseName === 'local-exact-inventory' || concurrentReplay || repeatedSource;
 const changedSecondBinding = caseName === 'changed-second-binding' || caseName === 'local-changed-second-binding';
 const changedSecondGeneration = caseName === 'changed-second-generation' || caseName === 'local-changed-second-generation';
 const adoptedRecovery = concurrentReplay ? 'recover-concurrent'
@@ -143,6 +144,18 @@ async function exerciseAdoptedFirstStart() {
   const directory = resolve(root, `${caseName}-state`);
   const crash = action === 'crash-before' || action === 'crash-first';
   const expected = expectedTwoSourceResults(fixture, 'distinct').joined;
+  let document = fixture.program;
+  if (repeatedSource) {
+    const program = JSON.parse(document);
+    program.stages[1].inputs.remote.connector = program.stages[0].inputs.remote.connector;
+    program.stages[1].steps[0].filter = 'id >= 1';
+    document = JSON.stringify(program);
+    expected.rows = [
+      {id: 1, left_amount: null, right_amount: null},
+      {id: 2, left_amount: 20, right_amount: 20},
+      ...Array.from({length: 4}, () => ({id: 3, left_amount: 30, right_amount: 30})),
+    ];
+  }
   const databases = crash
     ? await adoptTwoSourceFixture({directory, mode, fixture, installation, duckdbPackage: runtime.duckdbPackage,
       resultNames: ['joined']})
@@ -288,7 +301,7 @@ async function exerciseAdoptedFirstStart() {
         if (crash) {
           submissionRef = client.newSubmission({nonce: caseName});
           await writeFile(custody, JSON.stringify(submissionRef) + '\n', {flag: 'wx', mode: 0o600});
-          await client.startSource(fixture.program, {format: 'json', submissionRef});
+          await client.startSource(document, {format: 'json', submissionRef});
           assert.fail('expected process loss after the original first-start boundary');
         }
         const previous: CrashReport & {pid: number; original: ReturnType<typeof readReservedTwoSourceOriginal>} =
@@ -326,7 +339,7 @@ async function exerciseAdoptedFirstStart() {
             await delay(10, undefined, {signal: deadline});
           }
           try {
-            const resumed = await client.startSource(fixture.program, {format: 'json', submissionRef});
+            const resumed = await client.startSource(document, {format: 'json', submissionRef});
             assert.deepEqual(resumed.ref, previous.ref);
           } catch (error) {
             // The competing physical-start claim can leave this response
@@ -337,7 +350,7 @@ async function exerciseAdoptedFirstStart() {
           await report({pid: process.pid, ref: previous.ref, starts, provider: acquired.snapshot()});
           return;
         }
-        const resumed = await client.startSource(fixture.program, {format: 'json', submissionRef});
+        const resumed = await client.startSource(document, {format: 'json', submissionRef});
         assert.deepEqual(resumed.ref, previous.ref);
         if (afterFirstAcquisition) {
           const status = await resumed.reconcile();
@@ -358,16 +371,17 @@ async function exerciseAdoptedFirstStart() {
         assert.deepEqual(await resumed.result('joined').all(), expected.rows);
         assert.deepEqual((await resumed.result('joined').describe()).columns, expected.columns);
         assert.equal(starts, 1);
-        const byDatabase = Object.values(databases).sort();
+        const byDatabase = repeatedSource ? [databases.left, databases.left] : Object.values(databases).sort();
         const settled = acquired.snapshot();
         assert.deepEqual(settled.sourceProviderOpens.slice().sort(), byDatabase);
         assert.equal(settled.sourceReadSessions, 2);
         assert.deepEqual(settled.sourceReadCommands.map(command => command.database).sort(), byDatabase);
-        const sources = readCommittedRunSourceEvidence(directory, resumed.ref.runDefinitionCid, byDatabase);
+        const sources = readCommittedRunSourceEvidence(directory, resumed.ref.runDefinitionCid, Object.values(databases));
+        const originalSources = repeatedSource ? [previous.original.files[0], previous.original.files[0]] : previous.original.files;
         assert.deepEqual(sources.map(item => item.source_ref).sort(),
-          previous.original.files.map(file => file.source_ref).sort());
+          originalSources.map(file => file.source_ref).sort());
         assert.equal(new Set(sources.map(item => item.source_evidence_cid)).size, 2);
-        const repeat = await client.startSource(fixture.program, {format: 'json', submissionRef});
+        const repeat = await client.startSource(document, {format: 'json', submissionRef});
         assert.deepEqual(repeat.ref, resumed.ref);
         assert.equal(starts, 1);
         assert.deepEqual(acquired.snapshot(), settled);

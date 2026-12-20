@@ -187,18 +187,18 @@ try {
     const recovered = await runChild('recover-cleanup-retry', name);
     assert.deepEqual(recovered.provider.sourceProviderOpens, []);
   }
+  const repeatedProfile = 'https-same-profile';
+  const unstarted = await runChild('crash-before', repeatedProfile, 'SIGKILL');
+  assert.equal(unstarted.provider.sourceReadSessions, 0);
+  const resumed = await runChild('recover-exact', repeatedProfile);
+  assert.equal(resumed.provider.sourceReadSessions, 2);
+
   const tupleCase = 'local-changed-tuple';
   const originalTuple = await runChild('combined-crash', tupleCase, 'SIGKILL');
   assert.deepEqual(originalTuple.provider.sourceProviderOpens, []);
   const refusedTuple = await runChild('combined-refuse-tuple', tupleCase);
   assert.deepEqual(refusedTuple.provider.sourceProviderOpens, []);
   assert.equal(refusedTuple.provider.sourceReadSessions, 0);
-
-  const repeatedProfile = 'https-same-profile';
-  const unstarted = await runChild('combined-crash', repeatedProfile, 'SIGKILL');
-  assert.equal(unstarted.provider.sourceReadSessions, 0);
-  const resumed = await runChild('combined-resume', repeatedProfile);
-  assert.equal(resumed.provider.sourceReadSessions, 2);
 
   for (const name of ['https-same-profile-started', 'https-delegated-source']) {
     await runChild('combined-crash', name, 'SIGKILL');
