@@ -17,3 +17,35 @@ async test "an HTTPS delivery retains one pending terminal write through Host cl
   assert_true(read.close() is Ok(_))
   assert_eq(tries.val, 2)
 }
+
+///|
+test "saved Result description and delivery agree on an original access refusal" {
+  let failures : Array[InstalledLocalRuntimeIssue] = [
+    Adoption(Journal(ForeignRun)),
+    Adoption(Journal(ChangedIntent)),
+    Adoption(CustodyLost),
+    SavedRead(
+      Binding(Adoption(Journal(PublicationObservation(RecoveryRequired)))),
+    ),
+    SavedRead(Result(SavedResultAccessDenied)),
+  ]
+  for issue in failures {
+    assert_eq(
+      installed_saved_result_public_code(issue, describe=true),
+      "ResultAccessDenied",
+    )
+    assert_eq(installed_result_delivery_issue(issue).0, "ResultAccessDenied")
+  }
+  let conflict : InstalledLocalRuntimeIssue = SavedRead(
+    Result(SavedResultStorageFailure(Storage(Journal(CustodyLost)))),
+  )
+  assert_eq(installed_result_delivery_issue(conflict).0, "ClientHostFailure")
+  let expired : InstalledLocalRuntimeIssue = SavedRead(
+    Result(SavedResultUnavailable),
+  )
+  assert_eq(
+    installed_saved_result_public_code(expired, describe=true),
+    "ResultDescriptionUnavailable",
+  )
+  assert_eq(installed_result_delivery_issue(expired).0, "ResultUnavailable")
+}

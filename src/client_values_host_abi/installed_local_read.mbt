@@ -624,7 +624,7 @@ pub fn client_installed_local_describe_result(
   }
   let (journal, runtime, read, parsed) = match lease.begin_saved_read(wire) {
     Ok(scope) => scope
-    Err(issue) => return Err(installed_result_description_issue(issue))
+    Err(issue) => return Err(installed_saved_result_public_code(issue, describe=true))
   }
   lease.original.describe_original_result(
     journal, runtime, read, parsed, now, at,
@@ -647,7 +647,7 @@ pub fn client_installed_configured_https_describe_result(
   let (journal, runtime, read, parsed) = match
     original.begin_saved_read(wire, None) {
     Ok(scope) => scope
-    Err(issue) => return Err(installed_result_description_issue(issue))
+    Err(issue) => return Err(installed_saved_result_public_code(issue, describe=true))
   }
   original.describe_original_result(
     journal,
@@ -661,14 +661,25 @@ pub fn client_installed_configured_https_describe_result(
 }
 
 ///|
-fn installed_result_description_issue(issue : InstalledLocalRuntimeIssue) -> String {
+fn installed_saved_result_public_code(
+  issue : InstalledLocalRuntimeIssue,
+  describe~ : Bool = false,
+) -> String {
   match issue {
     Adoption(Journal(AuthorizationDenied | ForeignRun | ChangedIntent) | CustodyLost)
     | SavedRead(
-      Binding(AuthorizationDenied | Journal(AuthorizationDenied))
+      Binding(
+        AuthorizationDenied
+        | Journal(AuthorizationDenied)
+        | Adoption(Journal(PublicationObservation(RecoveryRequired))),
+      )
       | Result(SavedResultAccessDenied),
     ) => "ResultAccessDenied"
-    _ => "ResultDescriptionUnavailable"
+    SavedRead(Result(SavedResultStorageFailure(Storage(Journal(CustodyLost))))) =>
+      "ClientHostFailure"
+    _ if describe => "ResultDescriptionUnavailable"
+    SavedRead(Result(SavedResultUnavailable)) => "ResultUnavailable"
+    _ => "ResultReadFailed"
   }
 }
 
@@ -726,7 +737,7 @@ fn InstalledLocalRuntime::describe_original_result(
         https_subject~,
         describe=true,
       )
-      .map_err(installed_result_description_issue)
+      .map_err(issue => installed_saved_result_public_code(issue, describe=true))
       .bind(describe)
     })
     .map_err(_ => "ResultDescriptionUnavailable")
@@ -906,22 +917,7 @@ async fn finish_installed_result_read(
 fn installed_result_delivery_issue(
   issue : InstalledLocalRuntimeIssue,
 ) -> (String, InstalledLocalRuntimeIssue) {
-  let code = match issue {
-    Adoption(Journal(AuthorizationDenied))
-    | SavedRead(
-      Binding(
-        AuthorizationDenied
-        | Journal(AuthorizationDenied)
-        | Adoption(Journal(PublicationObservation(RecoveryRequired))),
-      )
-      | Result(SavedResultAccessDenied),
-    ) => "ResultAccessDenied"
-    SavedRead(Result(SavedResultUnavailable)) => "ResultUnavailable"
-    SavedRead(Result(SavedResultStorageFailure(Storage(Journal(CustodyLost))))) =>
-      "ClientHostFailure"
-    _ => "ResultReadFailed"
-  }
-  (code, issue)
+  (installed_saved_result_public_code(issue), issue)
 }
 
 ///|
