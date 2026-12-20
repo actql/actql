@@ -9,6 +9,57 @@ let captured_run_read_slot_bytes : Int64 = @execution.preparation_representation
 ).unwrap()
 
 ///|
+/// A selected execution Site needs this Run's original Task material.
+pub(all) struct ClientCapturedTaskMaterialsSelection {
+  compiled : @publication_host.ClientCompiledRun
+  definition : @publication.PublicationContract
+  retain : (@publication_host.ClientCapturedTaskRunMaterials) -> Unit
+}
+
+///|
+fn[I] construct_request_capture_task_materials(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  capacity : @resources.PreparationCapacity[
+    I,
+    @publication_host.PreparedClientProgram,
+  ],
+  plan : ClientInstalledManagedCapturePlan,
+  selected : ClientCapturedTaskMaterialsSelection,
+) -> @publication_host.ClientCapturedTaskRunMaterials raise ClientRequestProgramPlanIssue {
+  guard owner.native_parameters_ready &&
+    plan.compilation is Some(Tasks(_) as compilation) &&
+    @publication_host.client_compiled_run_matches_pure_compilation(
+      selected.compiled,
+      plan.prepared,
+      compilation,
+    ) else {
+    raise Preparation(ForeignOriginal)
+  }
+  construct_request_original_materials_owned(
+    owner,
+    input,
+    capacity,
+    () => {
+      owner.phase == Selecting &&
+      owner.program_captured is Some(original) &&
+      physical_equal(original, plan) &&
+      owner.input is Some(original_input) &&
+      physical_equal(original_input, input)
+    },
+    fund => {
+      @publication_host.issue_original_client_captured_task_run_materials(
+        plan.request,
+        selected.compiled,
+        selected.definition,
+        owner.native_parameters,
+        fund,
+      ).map_err(issue => TaskMaterials(issue))
+    },
+  )
+}
+
+///|
 /// Complete the actual captured Plan on the existing Pure prepared capacity.
 /// The Run fields/manager borrow own its Plan dependency until actual cleanup.
 fn[I] complete_request_capture_preparation(

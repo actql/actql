@@ -162,6 +162,7 @@ pub fn[I] NativeLocalFileRun::prepare_request(
   query_contracts : (String, String)?,
   declarations~ : NativeLocalDeclaredFileSources? = None,
   site~ : NativeLocalSiteSources? = None,
+  dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Result[Unit, NativeLocalFilePreparationIssue] {
   if self.sources is Some(_) {
     return Err(InputOriginalUnavailable)
@@ -180,6 +181,7 @@ pub fn[I] NativeLocalFileRun::prepare_request(
     assets,
     query_contracts,
     site~,
+    dispatch_materials~,
   ).map(sources => self.sources = Some(sources))
 }
 

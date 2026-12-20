@@ -337,6 +337,21 @@ test "Project File Request preserves two named Results over one original acquisi
     Err(_) =>
       fail("the original two-Result compilation failed before the module")
   }
+  guard artifact is @publication_host.Tasks(tasks) else {
+    fail("the retained named File Plan must own the actual Tasks compiler")
+  }
+  let at = "2026-10-30T00:00:00.000Z"
+  let originals = @publication_host.client_local_product_common_originals(
+    "/fixture/file-named-results", at, assets,
+  ).unwrap()
+  let profile = @publication_host.client_local_run_policy_profile(originals).unwrap()
+  let retention = @publication_host.issue_client_local_run_retention_policy(
+    profile, at,
+  ).unwrap()
+  let until = @publication.result_retention_available_until(retention).unwrap()
+  let (compiled, definition, foreign_definition) = prepare_file_named_result_definition(
+    prepared, request, tasks, until,
+  )
   let source = client_request_whole_file_source(selected)
   assert_true(
     @publication_host.client_source_acquisition_matches_program(
@@ -370,6 +385,12 @@ test "Project File Request preserves two named Results over one original acquisi
     is Err(WholeFileModule(Preparation(ForeignOriginal))),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), usage)
+  let dispatch = Ref(None)
+  let dispatch_materials : ClientCapturedTaskMaterialsSelection = {
+    compiled,
+    definition,
+    retain: material => dispatch.val = Some(material),
+  }
   let construction = prepare_request_whole_file_module(
     parent,
     input,
@@ -384,6 +405,7 @@ test "Project File Request preserves two named Results over one original acquisi
     manifests~,
     retained_output=false,
     provider_factory~,
+    dispatch_materials=Some(dispatch_materials),
   )
   let capacity = match construction {
     Ok(value) => value
@@ -409,9 +431,11 @@ test "Project File Request preserves two named Results over one original acquisi
       fail("the original Whole module must compile its exact task graph")
     Err(WholeFileModule(_)) => fail("the original Whole module must compile")
   }
-  guard artifact is @publication_host.Tasks(tasks) else {
-    fail("the retained named File Plan must own the actual Tasks compiler")
-  }
+  let funded = @resources.ledger_usage(parent.ledger)
+  assert_eq(funded.live_reservations, usage.live_reservations)
+  assert_true(funded.reserved_retention_bytes > usage.reserved_retention_bytes)
+  assert_eq(funded.attempts, usage.attempts)
+  assert_eq(funded.transferred_bytes, usage.transferred_bytes)
   let inspections = Ref(0)
   let inspect = (original, checked, compilation) => {
     inspections.val += 1
@@ -430,20 +454,14 @@ test "Project File Request preserves two named Results over one original acquisi
   )
   assert_eq(inspections.val, 1)
   assert_eq(@resources.ledger_usage(parent.ledger), usage)
-  let at = "2026-10-30T00:00:00.000Z"
-  let originals = @publication_host.client_local_product_common_originals(
-    "/fixture/file-named-results", at, assets,
-  ).unwrap()
-  let profile = @publication_host.client_local_run_policy_profile(originals).unwrap()
-  let retention = @publication_host.issue_client_local_run_retention_policy(
-    profile, at,
-  ).unwrap()
-  let until = @publication.result_retention_available_until(retention).unwrap()
-  let (compiled, definition, foreign_definition) = prepare_file_named_result_definition(
-    prepared, request, tasks, until,
-  )
   let materials = check_file_named_result_materials(
     parent, input, request, compiled, definition, foreign_definition, manifests,
+  )
+  assert_eq(
+    @publication_host.client_captured_task_run_materials_wire(
+      dispatch.val.unwrap(),
+    ),
+    @publication_host.client_captured_task_run_materials_wire(materials),
   )
   check_file_captured_remote_dispatch(materials, request, definition)
   let policy = @publication_host.bind_client_local_run_policy_original(

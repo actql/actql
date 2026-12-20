@@ -460,6 +460,7 @@ pub suberror ClientRequestProgramPlanIssue {
   ContentSource(@row_source_host.RowHostIssue)
   EffectMaterials(@publication_host.ClientEffectRunMaterialsIssue)
   InferMaterials(@publication_host.ClientTaskRunMaterialsIssue)
+  TaskMaterials(@publication_host.ClientTaskRunMaterialsIssue)
 }
 
 ///|
@@ -633,6 +634,7 @@ pub fn[I] prepare_request_capture_module_body(
     @publication_host.ClientCompiledRun,
     @publication.PublicationContract,
   )? = None,
+  dispatch_materials~ : ClientCapturedTaskMaterialsSelection? = None,
 ) -> Unit raise ClientRequestProgramPlanIssue {
   guard plan.configuration is Some(configuration) else {
     raise Installed(Unsupported)
@@ -647,6 +649,7 @@ pub fn[I] prepare_request_capture_module_body(
     retained_output=configuration.retained_output,
     provider_factory~,
     invocation~,
+    dispatch_materials~,
   )
 }
 
@@ -754,6 +757,7 @@ fn[I] prepare_request_program_module_body_owned(
     @publication.PublicationContract,
   )? = None,
   runtime_compilation_limits~ : @publication_host.ClientPureCompilationLimits? = None,
+  dispatch_materials~ : ClientCapturedTaskMaterialsSelection? = None,
 ) -> Unit raise ClientRequestProgramPlanIssue {
   guard !owner.debug_plan_read else { raise Preparation(WrongPhase) }
   let prepared = retain_request_program_module_inputs(
@@ -908,15 +912,32 @@ fn[I] prepare_request_program_module_body_owned(
         issue => return Err(issue)
       }
       owner.phase = ProgramPlanReserved
-      let completed = match captured {
+      let (completed, staged_material) = match captured {
         Some(original) => {
           original.compilation = Some(artifact)
-          complete_request_capture_preparation(owner, input, original)
+          let material = match dispatch_materials {
+            None => None
+            Some(selected) => {
+              guard owner.program_capacity is Some(capacity) else {
+                return Err(Preparation(WrongPhase))
+              }
+              let material = construct_request_capture_task_materials(
+                owner, input, capacity, original, selected,
+              ) catch {
+                issue => return Err(issue)
+              }
+              Some((selected.retain, material))
+            }
+          }
+          (
+            complete_request_capture_preparation(owner, input, original),
+            material,
+          )
         }
         None => {
           let original = plan.unwrap()
           original.compilation = Some(artifact)
-          complete_request_program_preparation(owner, input, original)
+          (complete_request_program_preparation(owner, input, original), None)
         }
       }
       if completed is Ok(_) {
@@ -931,6 +952,9 @@ fn[I] prepare_request_program_module_body_owned(
         owner.program_artifact_inputs = None
         owner.program_compilation = None
         owner.program_domain_compilation_inputs = None
+        if staged_material is Some((retain, value)) {
+          retain(value)
+        }
       }
       completed.map_err(issue => Preparation(issue))
     },
