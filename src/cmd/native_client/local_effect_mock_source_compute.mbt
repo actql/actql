@@ -272,71 +272,88 @@ fn LocalCommandBusinessPreparation::run_direct_mock_file_effect(
       run,
       installations,
       native_mock_effect_record_bytes(installation),
-      {
-        arena,
-        execution,
-        root_primitives: None,
-        open_store: () => self.open_mock_effect_store(installation),
-        owner_current: () => self.owns_file_effect_read(state, run),
-        execution_current: () => {
-          !self.original.closing &&
-          !self.original.closed &&
-          !business.request_retiring
-        },
-        clock: local_utc_now,
-        enter_request: () => {
-          business.active = true
-          arena.enter_domain_retained_execution(execution)
-        },
-        leave_request: () => {
-          arena
-          .leave_domain_retained_execution(execution)
-          .map(_ => business.active = false)
-        },
-        request_scope_error: issue => {
-          let stage = match issue {
-            SuspendPreparation(_) => "request-suspend"
-            EnterPreparation(_) => "request-enter"
-            LeavePreparation(_) | ResumePreparation(_) => "request-return"
-          }
-          command_preparation_result(
-            Err(local_original_request_preparation_issue(issue)),
-            stage=Some(stage),
-          ) catch {
-            ClientStop(_) as error => error
-          }
-        },
-        request_body_error: (issue, returned) => {
-          try {
-            self.stop_direct_mock_file_effect(issue)
-            issue
-          } catch {
-            ClientStop(message) as error => {
-              self.original.retain_primary(CommandApplication(message))
-              if returned is Err(failure) {
-                self.original.retain_primary(
-                  local_original_request_preparation_issue(failure),
-                )
-              }
-              error
-            }
-          }
-        },
-        report_proposal: issue => {
-          self.original.retain_primary(CommandBusinessEffectProposals(issue))
-        },
-        report_target: issue => {
-          self.original.retain_primary(local_effect_target_cause(issue))
-        },
-      },
+      self.file_effect_ports(
+        state, run, installation, business, arena, execution,
+      ),
     ),
   ) catch {
-    issue => self.stop_direct_mock_file_effect(issue)
+    issue => self.stop_mock_file_effect(issue)
   }
 }
 
 ///|
-fn LocalCommandBusinessPreparation::stop_direct_mock_file_effect(
+fn LocalCommandBusinessPreparation::file_effect_ports(
+  self : Self,
+  state : LocalNativeMockEffectPlan,
+  run : @local_values.ClientInstalledManagedRun,
+  installation : LocalRunInstallation,
+  business : LocalCommandBusinessOriginal,
+  arena : @initial_arena.InstalledArenaHost,
+  execution : @initial_arena.InstalledArenaRetainedExecution,
+) -> @local_host.NativeLocalFileEffectPorts[
+  @initial_arena.InstalledArenaRetainedExecutionIssue,
+] {
+  {
+    arena,
+    execution,
+    root_primitives: None,
+    open_store: () => self.open_mock_effect_store(installation),
+    owner_current: () => self.owns_file_effect_read(state, run),
+    execution_current: () => {
+      !self.original.closing &&
+      !self.original.closed &&
+      !business.request_retiring
+    },
+    clock: local_utc_now,
+    enter_request: () => {
+      business.active = true
+      arena.enter_domain_retained_execution(execution)
+    },
+    leave_request: () => {
+      arena
+      .leave_domain_retained_execution(execution)
+      .map(_ => business.active = false)
+    },
+    request_scope_error: issue => {
+      let stage = match issue {
+        SuspendPreparation(_) => "request-suspend"
+        EnterPreparation(_) => "request-enter"
+        LeavePreparation(_) | ResumePreparation(_) => "request-return"
+      }
+      command_preparation_result(
+        Err(local_original_request_preparation_issue(issue)),
+        stage=Some(stage),
+      ) catch {
+        ClientStop(_) as error => error
+      }
+    },
+    request_body_error: (issue, returned) => {
+      try {
+        self.stop_mock_file_effect(issue)
+        issue
+      } catch {
+        ClientStop(message) as error => {
+          self.original.retain_primary(CommandApplication(message))
+          if returned is Err(failure) {
+            self.original.retain_primary(
+              local_original_request_preparation_issue(failure),
+            )
+          }
+          error
+        }
+      }
+    },
+    report_proposal: issue => {
+      self.original.retain_primary(CommandBusinessEffectProposals(issue))
+    },
+    report_target: issue => {
+      self.original.retain_primary(local_effect_target_cause(issue))
+    },
+  }
+}
+
+///|
+fn LocalCommandBusinessPreparation::stop_mock_file_effect(
   self : Self,
   issue : Error,
 ) -> Unit raise ClientStop {
@@ -344,6 +361,22 @@ fn LocalCommandBusinessPreparation::stop_direct_mock_file_effect(
     ClientStop(message) => stop(message)
     @local_host.NativeLocalFileEffectAcceptanceIssue::_ =>
       self.stop_mock_file_effect_acceptance(issue)
+    @local_host.NativeLocalFileEffectModelIssue::PlanUnavailable =>
+      stop("LocalOriginalEffectPlanUnavailable")
+    @local_host.NativeLocalFileEffectModelIssue::WorkUnavailable =>
+      stop("LocalOriginalModelWorkUnavailable")
+    @local_host.NativeLocalFileEffectModelIssue::Work(cause) => {
+      self.original.retain_primary(CommandBusinessModel(cause))
+      stop("LocalOriginalModelWorkUnavailable")
+    }
+    @local_host.NativeLocalFileEffectModelIssue::Start(cause) => {
+      self.original.retain_primary(CommandBusinessModel(cause))
+      stop("LocalOriginalEffectStartUnavailable")
+    }
+    @local_host.NativeLocalFileEffectModelIssue::Authority(cause) => {
+      self.original.retain_primary(CommandBusinessModel(cause))
+      stop("LocalSourceAuthorizationUnavailable")
+    }
     @local_host.NativeLocalDirectFileEffectIssue::Journal(cause) => {
       self.original.retain_primary(CommandAdoption(cause))
       stop("LocalOriginalEffectStartUnavailable")

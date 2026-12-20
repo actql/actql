@@ -68,80 +68,26 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
     business.request_run is Some(run) &&
     self.original.host is Some(arena) &&
     business.execution is Some(execution) &&
-    state.first._retained_models.length() == 1 &&
-    state.source_started_at is None &&
-    state.acquisition.sources.is_empty() else {
+    business.operation is Some(operation) &&
+    business.store is Some(store) else {
     stop("LocalOriginalEffectPlanUnavailable")
   }
-  let first = state.first
-
-  if first._retained_models
-    is [{ provider: HttpModel(installed), .. } as selected] {
-    guard business.operation is Some(operation) &&
-      business.store is Some(store) &&
-      first.model_compiled is Some(compiled) else {
-      stop("LocalOriginalModelWorkUnavailable")
-    }
-    match
-      @local_host.prepare_native_client_model_http_work(
-        operation,
-        first.request,
-        compiled,
-        first.definition,
-        selected.graph,
-        installed,
-        store,
-        selected._retained_limits,
-        self.principal,
-        self.connection,
-        installation.namespace_id,
-        local_utc_now,
-      ) {
-      Ok(work) => business.model_work.push(work)
-      Err(issue) => {
-        self.original.retain_primary(CommandBusinessModel(issue))
-        stop("LocalOriginalModelWorkUnavailable")
-      }
-    }
-  }
-  guard business.model_work.get(0) is Some(work) else {
-    stop("LocalOriginalModelWorkUnavailable")
-  }
-  if work.claim_start_in_original_read(self.connection) is Err(issue) {
-    self.original.retain_primary(CommandBusinessModel(issue))
-    stop("LocalOriginalEffectStartUnavailable")
-  }
-  state.source_started_at = Some(local_utc_now())
-  state.acquisition.capture_all(
-    first,
-    run,
-    arena,
-    execution,
-    authorize=(connection, resource) => {
-      self.require_mock_effect_source(
-        work, connection, resource, "LocalSourceAuthorizationUnavailable",
-      )
-    },
-    progress=() => {
-      self.require_mock_effect_read_progress(
-        work, "LocalSourceAuthorizationUnavailable",
-      )
-    },
-    open_in_request=work => {
-      self.original.with_business_request(self.capture, () => {
-        self.report_file_effect_source_capture(work)
-      })
-    },
-    with_request=work => {
-      self.original.with_business_request(self.capture, () => {
-        self.report_file_effect_source_capture(work)
-      })
-    },
+  ignore(
+    state.capture_model_sources_in_original_read(
+      self.capture,
+      operation,
+      store,
+      run,
+      (self.principal, self.connection),
+      installation.namespace_id,
+      business.model_work,
+      self.file_effect_ports(
+        state, run, installation, business, arena, execution,
+      ),
+    ),
   ) catch {
-    ClientStop(message) => stop(message)
-    issue => self.stop_direct_mock_file_effect(issue)
+    issue => self.stop_mock_file_effect(issue)
   }
-  state.source_completed_at = Some(local_utc_now())
 }
 
 ///|

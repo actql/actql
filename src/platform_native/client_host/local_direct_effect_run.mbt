@@ -25,7 +25,7 @@ pub(all) suberror NativeLocalFileEffectAcceptanceIssue {
 }
 
 ///|
-pub(all) struct NativeLocalDirectFileEffectPorts[ScopeIssue] {
+pub(all) struct NativeLocalFileEffectPorts[ScopeIssue] {
   arena : @arena.InstalledArenaHost
   execution : @arena.InstalledArenaRetainedExecution
   root_primitives : @filesystem.LocalRootPrimitives?
@@ -47,8 +47,8 @@ pub(all) struct NativeLocalDirectFileEffectPorts[ScopeIssue] {
 }
 
 ///|
-fn[T, ScopeIssue] NativeLocalDirectFileEffectPorts::with_request(
-  self : NativeLocalDirectFileEffectPorts[ScopeIssue],
+fn[T, ScopeIssue] NativeLocalFileEffectPorts::with_request(
+  self : NativeLocalFileEffectPorts[ScopeIssue],
   journal : NativeLocalJournalCapture,
   prepare : () -> T raise Error,
 ) -> T raise Error {
@@ -264,6 +264,114 @@ pub fn NativeLocalEffectCompilation::accept_file_work_in_original_read(
 }
 
 ///|
+fn[ScopeIssue] NativeLocalFileEffectWork::capture_file_sources_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  run : @local.ClientInstalledManagedRun,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+  authorize : (String, String) -> Unit raise Error,
+  progress : () -> Unit raise Error,
+) -> (String, String) raise Error {
+  let started = (ports.clock)()
+  self.source_started_at = Some(started)
+  self.acquisition.capture_all(
+    self.first,
+    run,
+    ports.arena,
+    ports.execution,
+    authorize~,
+    progress~,
+    open_in_request=task => ports.with_request(journal, () => task()),
+    with_request=task => ports.with_request(journal, () => task()),
+    root_primitives?=ports.root_primitives,
+  )
+  let completed = (ports.clock)()
+  self.source_completed_at = Some(completed)
+  (started, completed)
+}
+
+///|
+pub(all) suberror NativeLocalFileEffectModelIssue {
+  PlanUnavailable
+  WorkUnavailable
+  Work(NativeClientMockModelIssue)
+  Start(NativeClientMockModelIssue)
+  Authority(NativeClientMockModelIssue)
+}
+
+///|
+/// Claim the accepted Model's original Work before reading its File inputs.
+pub fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_sources_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  run : @local.ClientInstalledManagedRun,
+  subjects : (String, String),
+  namespace_id : String,
+  models : Array[NativeClientMockModelWork],
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+) -> NativeClientMockModelWork raise Error {
+  let (principal, connection) = subjects
+  let first = self.first
+  guard first._retained_models is [selected] &&
+    self.source_started_at is None &&
+    self.acquisition.sources.is_empty() else {
+    raise NativeLocalFileEffectModelIssue::PlanUnavailable
+  }
+  if selected.provider is HttpModel(installed) {
+    guard first.model_compiled is Some(compiled) else {
+      raise NativeLocalFileEffectModelIssue::WorkUnavailable
+    }
+    let work = match
+      prepare_native_client_model_http_work(
+        operation,
+        first.request,
+        compiled,
+        first.definition,
+        selected.graph,
+        installed,
+        store,
+        selected._retained_limits,
+        principal,
+        connection,
+        namespace_id,
+        ports.clock,
+      ) {
+      Ok(work) => work
+      Err(issue) => raise NativeLocalFileEffectModelIssue::Work(issue)
+    }
+    models.push(work)
+  }
+  guard models is [work] else {
+    raise NativeLocalFileEffectModelIssue::WorkUnavailable
+  }
+  if work.claim_start_in_original_read(connection) is Err(issue) {
+    raise NativeLocalFileEffectModelIssue::Start(issue)
+  }
+  self.capture_file_sources_in_original_read(
+    journal,
+    run,
+    ports,
+    fn(source_connection, resource) raise Error {
+      if work.require_source_in_original_read(
+          connection, source_connection, resource,
+        )
+        is Err(issue) {
+        raise NativeLocalFileEffectModelIssue::Authority(issue)
+      }
+    },
+    fn() raise Error {
+      if work.require_effect_read_progress_in_original_read() is Err(issue) {
+        raise NativeLocalFileEffectModelIssue::Authority(issue)
+      }
+    },
+  )
+  |> ignore
+  work
+}
+
+///|
 /// Advance the same accepted File Effect through capture, computation and
 /// the waiting checkpoint. No approval or target mutation occurs here.
 pub fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
@@ -275,7 +383,7 @@ pub fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
   run : @local.ClientInstalledManagedRun,
   installations : Array[LocalProjectMockWriteInstallation],
   max_bytes : Int32,
-  ports : NativeLocalDirectFileEffectPorts[ScopeIssue],
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
 ) -> NativeClientSubmittedIntentRecord raise Error {
   let request = self.first.request
   let (principal, connection) = policy.subjects()
@@ -334,21 +442,9 @@ pub fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       ),
     )
   }
-  let started = (ports.clock)()
-  self.source_started_at = Some(started)
-  self.acquisition.capture_all(
-    self.first,
-    run,
-    ports.arena,
-    ports.execution,
-    authorize~,
-    progress~,
-    open_in_request=task => ports.with_request(journal, () => task()),
-    with_request=task => ports.with_request(journal, () => task()),
-    root_primitives?=ports.root_primitives,
+  let (started, completed) = self.capture_file_sources_in_original_read(
+    journal, run, ports, authorize, progress,
   )
-  let completed = (ports.clock)()
-  self.source_completed_at = Some(completed)
   let bound = self.first.bound
   let (host, captured, direct) = ports.with_request(journal, () => {
     let (host, captured) = match
