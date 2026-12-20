@@ -338,14 +338,15 @@ function inspectSourceEvidence(journal: string) {
   } finally { database.close(); }
 }
 
-async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false}: {
-  observedRows?: number; fileSource?: boolean;
+async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false, preferBroadForSecond = false}: {
+  observedRows?: number; fileSource?: boolean; preferBroadForSecond?: boolean;
 }) {
-  const fixtureName = fileSource ? `${producer}-file` : `${producer}-${observedRows}-rows`;
+  const acquisition = preferBroadForSecond ? '-mixed-acquisition' : '';
+  const fixtureName = fileSource ? `${producer}-file` : `${producer}-${observedRows}-rows${acquisition}`;
   const residentQueryAlias = producer === 'sdk' && observedRows === 3;
   const {root, sourceDirectory, names, expected, sourceFiles, program, runtime, journal} =
     await fixture(fixtureName, {observedRows, fileSource, residentQueryAlias,
-      cancellation: producer === 'cli', preferBroadForSecond: !fileSource && observedRows === 3});
+      cancellation: producer === 'cli', preferBroadForSecond});
   const reference = join(sourceDirectory, 'run.json');
   const submission = join(sourceDirectory, 'submission.json');
   const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
@@ -601,6 +602,12 @@ async function checkDuckDBSources() {
   assert.notEqual(small.native.progress.find(task => task.task === 3)?.site,
     large.native.progress.find(task => task.task === 3)?.site,
     'The same installed rates select a different FILTER site after observing more Source rows');
+  const mixed = {observedRows: 3, preferBroadForSecond: true};
+  const mixedNative = await cross('cli', mixed);
+  const mixedSdk = await cross('sdk', mixed);
+  assert.deepEqual(mixedNative.logical, small.native.logical);
+  assert.deepEqual(mixedSdk.logical, mixedNative.logical);
+  assert.deepEqual(mixedSdk.progress, mixedNative.progress);
   for (const producer of ['cli', 'sdk'] as const) {
     await checkRepeatedAcquisitions(producer, 2);
     await checkRepeatedAcquisitions(producer, 1);
@@ -609,7 +616,8 @@ async function checkDuckDBSources() {
   await checkFailedAcquisition('sdk', {delayedClose: true});
   await checkFailedAcquisition('sdk', {source: 'duckdb-broad'});
   await checkFailedAcquisition('cli', {source: 'duckdb-broad'});
-  return {duckdb: samples, sourceAttemptLimit: {cli: true, sdk: true}};
+  return {duckdb: samples, duckdbMixedAcquisition: {native: mixedNative, sdk: mixedSdk},
+    sourceAttemptLimit: {cli: true, sdk: true}};
 }
 
 async function checkFileSources() {
