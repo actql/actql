@@ -18,7 +18,8 @@ const counterKey = Symbol.for('actql.sdk.operation-validation.test');
 (globalThis as typeof globalThis & Record<symbol, Map<string, number>>)[counterKey] = admissions;
 const answerPasses = new Map<string, number>();
 (globalThis as typeof globalThis & Record<symbol, Map<string, number>>)[Symbol.for('actql.sdk.operation-validation.answer.test')] = answerPasses;
-const names = ['validClientAdmission', 'validSubmissionAttempt', 'validSubmissionLookup',
+const names = ['admitAttachReference', 'admitAttachedRun', 'validClientAdmission',
+  'validSubmissionAttempt', 'validSubmissionLookup',
   'validRequestLookup', 'validRequestCancellation', 'validCancellationAttempt',
   'validCancellationLookup', 'validDeliveryAttemptLookup', 'validCheckOutcome',
   'validCheckpointPage', 'validCheckpointLookup', 'validResultDescription',
@@ -322,7 +323,7 @@ test('attach validates one admission and pure handle access performs no admissio
   const f = await fixture(t);
   admissions.clear();
   const run = await f.client.attach(ref);
-  assertPasses({validClientAdmission: 1});
+  assertPasses({admitAttachReference: 1, admitAttachedRun: 1});
   admissions.clear();
   assert.deepEqual(run.ref, ref);
   run.result('answer');
