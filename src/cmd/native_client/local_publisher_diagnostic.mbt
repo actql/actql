@@ -73,6 +73,7 @@ fn local_publisher_adoption_issue_code(
     Configuration(_) => "Configuration"
     ForeignAccount => "ForeignAccount"
     UninstalledBootstrapProfile => "UninstalledBootstrapProfile"
+    LegacyHostRootFormat => "LegacyHostRootFormat"
     CustodyLost => "CustodyLost"
     SourceChanged => "SourceChanged"
     AmbiguousInitialization => "AmbiguousInitialization"

@@ -651,6 +651,7 @@ fn command_preparation_cleanup_cause(
         Configuration(_) => "Configuration"
         ForeignAccount => "ForeignAccount"
         UninstalledBootstrapProfile => "UninstalledBootstrapProfile"
+        LegacyHostRootFormat => "LegacyHostRootFormat"
         CustodyLost => "CustodyLost"
         SourceChanged => "SourceChanged"
         AmbiguousInitialization => "AmbiguousInitialization"
