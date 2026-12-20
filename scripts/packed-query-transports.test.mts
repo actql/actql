@@ -318,21 +318,22 @@ test('packed two-source observations retain the same scoped policy as their sour
     operation: {any_of: ['read']}, exclusions: []});
 });
 
-test('documented two-source HTTPS example uses the existing exact Result observer policy', async () => {
+test('documented two-source HTTPS example presents the adopted Account to the public Host', async () => {
   const {source, nodes} = await fixtureSyntax('./fixtures/packed-two-source-example.mjs');
-  const accounts = nodes.filter(node => node.type === 'Property' && node.key.name === 'accountConfiguration');
-  assert.equal(accounts.length, 1);
-  const value = accounts[0].value as SyntaxNode;
-  const actual = JSON.parse(Function('canonical', 'userInfo',
-    `return (${source.slice(value.start, value.end)});`)(JSON.stringify,
-      () => ({username: 'example-operator'})));
-  const original = await fixtureSyntax('./fixtures/packed-public-query.mjs');
-  const declaration = original.nodes.find(node => node.type === 'FunctionDeclaration' &&
-    node.id.name === 'createPublicQueryHttpAuthorization');
-  const create = Function('userInfo', 'canonical', 'publicQueryResultOracles',
-    `return (${original.source.slice(declaration!.start, declaration!.end)});`)(
-      () => ({username: 'example-operator'}), JSON.stringify, publicQueryResultOracles);
-  assert.deepEqual(actual, JSON.parse(create({successes: [{resultName: 'joined'}]}).accountConfiguration));
+  const account = nodes.find(node => node.type === 'VariableDeclarator' && node.id.name === 'account');
+  assert(account);
+  assert.match(source.slice(account.init.start, account.init.end), /readFile\(resolve\(directory, 'source\/account\.json'\)\)/u);
+  const opening = nodes.find(node => node.type === 'CallExpression' && node.callee.name === 'openInstalledRemoteHttpHost');
+  assert(opening);
+  const authorization = opening.arguments[0].properties.find(property => property.key.name === 'authorization');
+  assert(authorization);
+  const input = authorization.value as SyntaxNode;
+  const original = Buffer.from('adopted Account original');
+  const selected = Function('account', `return (${source.slice(input.start, input.end)});`)(original);
+  assert.equal(selected.principal, 'operator');
+  assert.equal(selected.connection, 'cli');
+  assert.equal(selected.realization, 'duckdb-acquired');
+  assert.equal(selected.currentAccount(), original);
 });
 
 test('two-source example setup forwards its existing declared source capacity', async () => {
@@ -340,18 +341,24 @@ test('two-source example setup forwards its existing declared source capacity', 
   const program = nodes.find(node => node.type === 'Program');
   const code = program!.body.filter(node => node.type !== 'ImportDeclaration')
     .map(node => source.slice(node.start, node.end)).join('\n')
+    .replaceAll("import.meta.resolve('@actql/local-node')", "'file:///installed/index.mjs'")
+    .replaceAll('await import(setup.href)', '({adoptNativeDuckDbSources: adoptOriginal})')
     .replaceAll('import.meta.url', JSON.stringify(new URL('../examples/two-source-join/setup-example.mjs', import.meta.url).href));
   const capacity = {max_artifact_rows: 1000};
   for (const changed of [false, true]) {
     const written = new Map();
+    const adoptions: {capacity: typeof capacity}[] = [];
     const ports = {
-      assert, URL, resolve: (...parts: string[]) => parts.join('/'), async mkdir() {}, console: {log() {}},
+      assert, URL, join, pathToFileURL, fileURLToPath: (url: URL) => url.pathname,
+      process: {argv: ['node', 'setup-example.mjs'], env: {ACTQL_CHECKOUT: '/checkout'}},
+      resolve: (...parts: string[]) => parts.join('/'), async mkdir() {}, console: {log() {}},
       async readFile(url: URL) {
         if (url.pathname.endsWith('database-rows.json')) return JSON.stringify({left: [], right: []});
         return JSON.stringify({host_policy_profile: {capacity: changed && url.pathname.endsWith('right.environment.json')
-          ? {...capacity, max_artifact_rows: 999} : capacity}, schema_snapshots: [{source_ref: 'original-source'}]});
+          ? {...capacity, max_artifact_rows: 999} : capacity}, connector_capabilities: [{source_ref: 'original-source'}]});
       },
       async writeFile(path: string, bytes: string) {written.set(path, JSON.parse(bytes));},
+      async adoptOriginal(options: {capacity: typeof capacity}) {adoptions.push(options);},
       DuckDBInstance: {async create() {return {async connect() {return {async run() {}, closeSync() {}};}, closeSync() {}};}},
     };
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -359,9 +366,13 @@ test('two-source example setup forwards its existing declared source capacity', 
     if (changed) {
       await assert.rejects(run(), {code: 'ERR_ASSERTION'});
       assert.equal(written.has('two-source-example-data/connection.json'), false);
+      assert.equal(adoptions.length, 0);
     } else {
       await run();
-      assert.deepEqual(written.get('two-source-example-data/connection.json').installation.hostCapacityPolicy, capacity);
+      assert.equal(adoptions.length, 1);
+      assert.deepEqual(adoptions[0].capacity, capacity);
+      assert.deepEqual(written.get('two-source-example-data/connection.json').installation,
+        {directory: 'two-source-example-data/actql-state'});
     }
   }
 });

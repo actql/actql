@@ -46,4 +46,4 @@ try {
   await writeFile('joined.jsonl', rows.map(row => JSON.stringify(row)).join('\n') + '\n');
   await writeFile('joined.schema.json', JSON.stringify(description, null, 2) + '\n');
   await writeFile('joined.run.json', JSON.stringify(execution.ref) + '\n');
-} finally { client.close(); }
+} finally { await client.close(); }

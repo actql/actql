@@ -3,20 +3,20 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {readFile, writeFile} from 'node:fs/promises';
+import {readFile, rename, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createServer, type Server} from 'node:https';
 import type {AddressInfo} from 'node:net';
-import {userInfo} from 'node:os';
 import {connect, type EmbeddedLocalOptions, type NodeConnectionOptions, type RunReference} from '@actql/node';
 import type {SubmissionReference} from '@actql/sdk';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import * as duckdb from '@duckdb/node-api';
-import {canonical, observeTwoSourceProvider, readTwoSourceJournal} from './two-source-public-query.mjs';
+import {observeTwoSourceProvider, readCommittedRunSourceEvidence, readTwoSourceJournal} from './two-source-public-query.mjs';
 
 const execute = promisify(execFile);
 const example = resolve('two-source-example');
 const expected = JSON.parse(await readFile(resolve(example, 'two-source-join.expected.json'), 'utf8'));
+const environment = JSON.parse(await readFile(resolve(example, 'two-source.environment.json'), 'utf8'));
 const readme = await readFile(resolve(example, 'README.md'), 'utf8');
 const commands = [...readme.matchAll(/```bash\n([\s\S]*?)\n```/gu)].map(match => match[1]);
 assert.equal(commands.length, 2);
@@ -43,6 +43,8 @@ async function run(command: string, args: string[]) {
   if (result.stderr) process.stderr.write(result.stderr);
 }
 async function verify(mode: DocumentedMode, options: NodeConnectionOptions, directory: string, submissionPath: string) {
+  const installed = JSON.parse(await readFile(resolve(directory, 'source/environment.json'), 'utf8'));
+  assert.deepEqual(installed.host_policy_profile.capacity, environment.host_policy_profile.capacity);
   const rows = (await readFile('joined.jsonl', 'utf8')).trimEnd().split('\n').map(line => JSON.parse(line));
   const description = JSON.parse(await readFile('joined.schema.json', 'utf8'));
   const ref = JSON.parse(await readFile('joined.run.json', 'utf8'));
@@ -53,13 +55,12 @@ async function verify(mode: DocumentedMode, options: NodeConnectionOptions, dire
   const before = readTwoSourceJournal(directory);
   assert.equal(before.length, 1);
   assert.equal(before[0].physical_start_reserved, 1);
-  const original = before[0].source_acquisition_original;
-  assert.ok(original, 'the configured Source Run retains its acquisition companion');
-  const inventory = JSON.parse(original);
-  const {acquisitions} = inventory;
-  assert.equal(acquisitions.length, 2);
-  assert.notEqual(acquisitions[0].source_ref, acquisitions[1].source_ref);
-  assert.notEqual(acquisitions[0].physical_binding_cid, acquisitions[1].physical_binding_cid);
+  const inventory = readCommittedRunSourceEvidence(directory, ref.runDefinitionCid);
+  assert.deepEqual(inventory.map(source => source.source_ref).sort(),
+    ['connector://crm/main/r#v', 'connector://crm/right/r#v']);
+  assert.notEqual(inventory[0].source_evidence_cid, inventory[1].source_evidence_cid);
+  for (const evidence of inventory) assert.match(evidence.snapshot_ref, /^sha256:[0-9a-f]{64}$/u);
+  assert.notEqual(inventory[0].snapshot_ref, inventory[1].snapshot_ref);
   const client = await connect(options);
   try {
     const lookup = await client.lookupSubmission(submissionRef);
@@ -75,8 +76,9 @@ async function verify(mode: DocumentedMode, options: NodeConnectionOptions, dire
     const repeated = await client.startSource(await readFile(resolve(example, 'two-source-join.program.json'), 'utf8'),
       {format: 'json', submissionRef});
     assert.deepEqual(repeated.ref, ref);
-  } finally { client.close(); }
+  } finally { await client.close(); }
   assert.deepEqual(readTwoSourceJournal(directory), before);
+  assert.deepEqual(readCommittedRunSourceEvidence(directory, ref.runDefinitionCid), inventory);
   report.cases.push({mode, rows, columns: description.columns, ref, submissionRef,
     acceptedRuns: before.length, sourceInventory: inventory});
   await persist();
@@ -89,33 +91,45 @@ try {
   const firstRef = JSON.parse(await readFile('joined.run.json', 'utf8'));
   const localSubmissionPath = 'two-source-example-data/connection.json.submission.json';
   const originalSubmission = await readFile(localSubmissionPath, 'utf8');
-  // Reexecute the exact public script without running setup twice.
-  await run(process.execPath, ['two-source-example/run-example.mjs']);
-  assert.deepEqual((await readFile('joined.jsonl', 'utf8')).trimEnd().split('\n').map(line => JSON.parse(line)), expected.rows);
-  assert.deepEqual(JSON.parse(await readFile('joined.run.json', 'utf8')), firstRef);
-  assert.equal(await readFile(localSubmissionPath, 'utf8'), originalSubmission);
-  await verify('local', localOptions, localOptions.installation.directory, localSubmissionPath);
-  const directory = resolve('two-source-example-http-state');
-  const provider = observeTwoSourceProvider(duckdb, {
-    left: resolve('two-source-example-data/left.duckdb'),
-    right: resolve('two-source-example-data/right.duckdb'),
-  });
+  // A fresh Client process can read the published Run with neither Source
+  // database available to acquire again.
+  const unavailable: string[] = [];
+  try {
+    for (const name of ['left.duckdb', 'right.duckdb']) {
+      const path = resolve(localOptions.installation.directory, name);
+      await rename(path, path + '.retained');
+      unavailable.push(path);
+    }
+    await run(process.execPath, ['two-source-example/run-example.mjs']);
+    assert.deepEqual((await readFile('joined.jsonl', 'utf8')).trimEnd().split('\n').map(line => JSON.parse(line)), expected.rows);
+    assert.deepEqual(JSON.parse(await readFile('joined.run.json', 'utf8')), firstRef);
+    assert.equal(await readFile(localSubmissionPath, 'utf8'), originalSubmission);
+    await verify('local', localOptions, localOptions.installation.directory, localSubmissionPath);
+  } finally {
+    for (const path of unavailable) await rename(path + '.retained', path);
+  }
+  await run(process.execPath, ['two-source-example/setup-example.mjs', '--https']);
+  const directory = resolve('two-source-example-data/https-state');
+  const account = await readFile(resolve(directory, 'source/account.json'));
+  const permissions = JSON.parse(account.toString('utf8')).entries;
+  assert.deepEqual(permissions.filter((entry: {entry_id: string}) =>
+    ['read-result', 'read-run'].includes(entry.entry_id)), [
+    {entry_id: 'read-result', outcome: 'allow', exclusions: [],
+      principal: {any_of: ['operator']}, connection: {any_of: ['cli']},
+      resource: {any_of: ['result/joined']}, operation: {any_of: ['read']}},
+    {entry_id: 'read-run', outcome: 'allow', exclusions: [],
+      principal: {any_of: ['operator']}, connection: {any_of: ['cli']},
+      resource: {any_of: ['run']}, operation: {any_of: ['read']}},
+  ]);
+  const databases = {left: resolve(directory, 'left.duckdb'), right: resolve(directory, 'right.duckdb')};
+  const provider = observeTwoSourceProvider(duckdb, databases);
   let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined,
     server: Server | undefined;
   try {
     host = await openInstalledRemoteHttpHost({directory,
-      sourceProfilePaths: localOptions.installation.sourceProfilePaths,
-      hostCapacityPolicy: localOptions.installation.hostCapacityPolicy,
-      authorization: {accountConfiguration: canonical({
-        version: 'actql-execution-account-config/0.1', account_id: 'packed-query-http',
-        entries: [{entry_id: 'read-original', outcome: 'allow',
-          principal: {any_of: [userInfo().username]}, connection: {any_of: ['actql-remote-host']},
-          resource: {any_of: ['result/joined', 'run']}, operation: {any_of: ['read']}, exclusions: []},
-        {entry_id: 'request-original', outcome: 'allow',
-          principal: {any_of: [userInfo().username]}, connection: {any_of: ['actql-remote-host']},
-          resource: {any_of: ['duckdb-acquired']}, operation: {any_of: ['write']}, exclusions: []}],
-      })},
-      authenticate: header => header === 'Bearer example-fixture' ? userInfo().username : undefined});
+      authorization: {principal: 'operator', connection: 'cli',
+        realization: 'duckdb-acquired', currentAccount: () => account},
+      authenticate: header => header === 'Bearer example-fixture' ? 'operator' : undefined});
     server = createServer({key: await readFile('remote.key'), cert: await readFile('remote.crt')}, host.handler);
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     const options = {mode: 'remote', durability: 'durable', token: 'example-fixture',
@@ -125,7 +139,7 @@ try {
     const afterExecution = provider.snapshot();
     assert.equal(afterExecution.sourceReadSessions, 2);
     assert.deepEqual([...new Set(afterExecution.sourceReadCommands.map(item => item.database))].sort(),
-      [resolve('two-source-example-data/left.duckdb'), resolve('two-source-example-data/right.duckdb')].sort());
+      Object.values(databases).sort());
     const remoteSubmissionPath = 'example-http-connection.json.submission.json';
     const remoteSubmission = JSON.parse(await readFile(remoteSubmissionPath, 'utf8'));
     assert.notDeepEqual(remoteSubmission.submissionRef, JSON.parse(originalSubmission).submissionRef);

@@ -22,33 +22,63 @@ type OpenInput = {
   store?: {capacityBytes: number; maxObjects: number; maxResultBytes: number};
 };
 
-export async function adoptNativeDuckDbQueryFixture({directory, database, schema, table, alias, capacity, reverseSourceFields,
-  resultNames = ['main'], cancellation = false, store}: OpenInput, packageDirectory: string) {
+type DuckDbSource = Pick<OpenInput, 'database' | 'schema' | 'table'> & {alias?: string; sourceRef?: string};
+type CheckedEnvironment = Awaited<ReturnType<typeof inspectNativeLocalSourceFixture>>['environment'];
+type AdoptedSources = Omit<OpenInput, keyof DuckDbSource | 'reverseSourceFields'> & {
+  sources: readonly [DuckDbSource, ...DuckDbSource[]];
+  checkedEnvironment?: CheckedEnvironment;
+  reverseSourceFields?: boolean;
+  configuredHttps?: boolean;
+  environment?: NodeJS.ProcessEnv;
+};
+
+export function adoptNativeDuckDbQueryFixture({database, schema, table, alias, ...options}: OpenInput, packageDirectory: string) {
+  return adoptNativeDuckDbSources({...options, sources: [{database, schema, table, alias}]}, packageDirectory);
+}
+
+export async function adoptNativeDuckDbSources({directory, sources, checkedEnvironment, capacity, reverseSourceFields,
+  resultNames = ['main'], cancellation = false, store, configuredHttps, environment: processEnvironment}: AdoptedSources,
+packageDirectory: string) {
   const runtime = await realpath(join(packageDirectory, '_build/local-runtime'));
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
   const require = createRequire(join(packageDirectory, 'package.json'));
   const duckdbApi = createRequire(require.resolve('@duckdb/node-api'));
-  const bindings = createRequire(duckdbApi.resolve('@duckdb/node-bindings'));
+  const nativeBinding = createRequire(duckdbApi.resolve('@duckdb/node-bindings'));
   const {platform, arch} = process;
-  const component = bindings.resolve(`@duckdb/node-bindings-${platform}-${arch}/package.json`);
+  const component = nativeBinding.resolve(`@duckdb/node-bindings-${platform}-${arch}/package.json`);
   const library = join(dirname(component), platform === 'darwin' ? 'libduckdb.dylib' : 'libduckdb.so');
   const configurationDirectory = join(directory, 'source');
   await mkdir(configurationDirectory, {recursive: true, mode: 0o700});
-  const {runOriginal: run, readOriginal: read, sourceOriginal: source, environment} =
+  const {runOriginal: run, readOriginal: read, sourceOriginal: source, environment: defaultEnvironment} =
     await inspectNativeLocalSourceFixture();
+  const environment = checkedEnvironment ?? defaultEnvironment;
   if (store !== undefined) {
     run.native.run.store_capacity_bytes = store.capacityBytes;
     run.native.run.store_objects = store.maxObjects;
     run.native.run.result_payload_bytes = store.maxResultBytes;
   }
   const resident = source.native.source;
-  const view = environment.source_views.find(view => view.contract_cid === resident.source_contract_cid);
-  assert(view);
-  const schemaCid = (view.output as {schema: {cid: string}}).schema.cid;
-  Object.assign(resident, {duckdb_library: library, database_file: basename(database), schema, table,
-    query_aliases: [{name: alias, source_ref: resident.source_ref, schema_contract_cid: schemaCid}]});
+  const bindings = sources.map(({database, schema, table, sourceRef = resident.source_ref}) => {
+    const contract = environment.connector_capabilities.find(entry => entry.source_ref === sourceRef)?.source_contract_cid;
+    assert(typeof contract === 'string', sourceRef);
+    return {source_ref: sourceRef, source_contract_cid: contract,
+      database_file: basename(database), memory_bytes: resident.memory_bytes, schema, table};
+  });
+  const [primary, ...additional] = bindings;
+  Object.assign(resident, primary, {duckdb_library: library});
+  if (additional.length) resident.additional_sources = additional;
+  const queryAliases = sources.flatMap(({alias}, index) => {
+    if (alias === undefined) return [];
+    const binding = bindings[index];
+    const view = environment.source_views.find(entry => entry.contract_cid === binding.source_contract_cid);
+    assert(view, binding.source_ref);
+    return [{name: alias, source_ref: binding.source_ref,
+      schema_contract_cid: (view.output as {schema: {cid: string}}).schema.cid}];
+  });
+  if (queryAliases.length) Object.assign(resident, {query_aliases: queryAliases});
   const written = await writeFiniteSourcePolicyFixture({artifactDirectory: runtime, artifact, root: directory,
-    sourceDirectory: configurationDirectory, run, read, source, configured: environment, environmentName: 'environment.json', capacity});
+    sourceDirectory: configurationDirectory, run, read, source, configured: environment,
+    environmentName: 'environment.json', capacity, configuredHttps});
   const {data_policy_cids: _, ...resultRead} = read.native.result_read;
   const retained = {...resultRead, accepted_run_policy: true, result_names: [...resultNames].sort()};
   const account = {version: 'actql-execution-account-config/0.1', account_id: 'operator', entries: [
@@ -57,7 +87,8 @@ export async function adoptNativeDuckDbQueryFixture({directory, database, schema
     {...permission('read-result', 'result/main', 'read'),
       resource: {any_of: retained.result_names.map(name => 'result/' + name)}},
     permission('read-run', 'run', 'read'),
-    permission('read-source', resident.source_ref, 'read'),
+    {...permission('read-source', resident.source_ref, 'read'),
+      resource: {any_of: bindings.map(binding => binding.source_ref).sort()}},
     permission('write-source', 'duckdb-acquired', 'write'),
   ]};
   const boundSource = reverseSourceFields ? Object.fromEntries(Object.entries(resident).reverse()) : resident;
@@ -79,10 +110,10 @@ export async function adoptNativeDuckDbQueryFixture({directory, database, schema
     'source-installation.json': JSON.stringify({...source, native: {...source.native, source: boundSource}}),
   };
   await mkdir(join(directory, run.native.run.store_name), {mode: 0o700});
-  await copyFile(database, join(directory, basename(database)));
+  for (const {database} of sources) await copyFile(database, join(directory, basename(database)));
   await Promise.all(Object.entries(documents).map(([name, bytes]) =>
     writeFile(join(configurationDirectory, name), bytes, {flag: 'wx'})));
-  await adoptNativeLocalForTest({runtime, directory, configurationDirectory});
+  await adoptNativeLocalForTest({runtime, directory, configurationDirectory, environment: processEnvironment});
   return join(configurationDirectory, 'account.json');
 }
 

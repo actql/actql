@@ -10,7 +10,8 @@ the Result. It does not fetch the inputs or implement the JOIN.
 Prepare and install the five development tarballs in a fresh directory outside
 the checkout using the [Quickstart](../../README.md#quickstart).
 Before leaving the checkout, set `ACTQL_CHECKOUT` to its absolute path. From the
-consumer directory, copy this example:
+consumer directory, copy this example. Use the matching Native Local CLI
+as `actql` on `PATH`, or set `ACTQL_NATIVE_LOCAL_CLI` to its executable.
 
 ```bash
 cp -R "$ACTQL_CHECKOUT/examples/two-source-join" two-source-example
@@ -27,9 +28,9 @@ cat joined.jsonl
 
 The setup creates two small local databases from
 [`database-rows.json`](../../adapters/host-node/fixtures/two-source/database-rows.json), with separate source references,
-physical paths and read grants. It does not download data or need credentials.
-Run setup once in a fresh directory; it will not replace an existing table.
-The installed `@duckdb/node-api` dependency is used only for this setup.
+physical paths and read grants. It adopts the checked Source configuration with
+the Native CLI and writes a connection pointing at that installation. It does
+not download data or need credentials. Run setup once in a fresh directory.
 
 Expected rows, including both duplicate occurrences, are:
 
@@ -62,21 +63,19 @@ those Results are no longer needed.
 
 ## Supported boundary
 
-This example uses the installed bounded two-source, effect-free JSON Program
-profile. Each source has its own acquisition stage; their retained Results feed
-the local JOIN stage. Both acquisitions must select the Native query route.
-The profiles explicitly declare `acquisitionPlanning`; priority prefers the
-eligible Native candidate without inventing cost estimates. Current read grants
-and finite Host limits still apply. Broad acquisition for two sources is not
-supported by this profile.
+Each source has its own bounded acquisition stage. Its captured rows feed the
+JOIN in the same execution graph. The checked configuration supplies the two
+Source bindings, their read grants, and the Host capacity policy.
 
 This is not SQL/Pipe two-source or INFER composition, and does not provide a
 live Salesforce or warehouse integration. It reuses the capability described in
 [the two-source Host boundary](../../docs/reviews/2026-10-02-two-source-public-host.md).
-The existing packed acceptance executes these exact files through both Embedded
-Local and HTTPS using one shared tarball set; it also verifies Result schema,
+The packed acceptance executes these exact files through both Local and HTTPS
+using one shared tarball set. It also verifies Result schema,
 stream completion and request reuse. HTTPS accepts an explicit connection file
-as the optional argument to `run-example.mjs`; its submission record uses that
+as the optional argument to `run-example.mjs`. To prepare a second adopted
+installation for the HTTPS Host, run `node two-source-example/setup-example.mjs --https`
+after the Local setup. Its submission record uses the connection
 file's path with `.submission.json` appended. The path selects the record, while
 the saved connection context and current Host scope establish its binding. No
 token is copied into the submission record, and no replacement executor is used.

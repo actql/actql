@@ -183,6 +183,27 @@ export function readTwoSourceJournal(directory: string, {includeResultPolicy = f
   } finally {journal.close();}
 }
 
+type CommittedSourceEvidence = {source_ref: string; source_evidence_cid: string; snapshot_ref: string};
+
+export function readCommittedRunSourceEvidence(directory: string, definitionCid: string): CommittedSourceEvidence[] {
+  const journal = new DatabaseSync(resolve(directory, 'state/client.sqlite3'), {readOnly: true});
+  try {
+    const published = journal.prepare(`SELECT json_extract(CAST(body AS TEXT), '$.run_receipt_cid') AS cid
+      FROM actql_records WHERE namespace = 'publication_contract'
+        AND json_extract(CAST(body AS TEXT), '$.version') = 'actql-public-index-entry/0.1'
+        AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?`).all(definitionCid);
+    assert.equal(published.length, 1, 'exactly one published original Run receipt');
+    const original = journal.prepare(`SELECT CAST(body AS TEXT) AS wire
+      FROM actql_records WHERE namespace = 'publication_contract' AND record_key = ?`).get(published[0].cid);
+    assert(typeof original?.wire === 'string');
+    const receipt: {receipt_identity_cid: string; source_evidence: CommittedSourceEvidence[];
+      source_evidence_cids: string[]} = JSON.parse(original.wire);
+    assert.equal(receipt.receipt_identity_cid, published[0].cid);
+    assert.deepEqual(receipt.source_evidence.map(evidence => evidence.source_evidence_cid), receipt.source_evidence_cids);
+    return receipt.source_evidence;
+  } finally {journal.close();}
+}
+
 export function expectedTwoSourceResults(fixture: Pick<TwoSourceFixture, 'expected' | 'equalExpected'>,
     variant: string): Record<string, ExpectedResult> {
   return variant === 'unused-right' ? {single_source: {

@@ -978,7 +978,8 @@ try {
   }
   if (portableExtras && (twoSourceExampleOnly || !plannerSelectionOnly && !narrowPublicQuery)) {
     console.log(run(process.execPath, ['packed-two-source-example.mjs'], root,
-      runtimeEnvironment, 180_000).trimEnd());
+      {...runtimeEnvironment, ACTQL_CHECKOUT: repository,
+        ACTQL_NATIVE_LOCAL_CLI: runtimeEnvironment.ACTQL_TEST_NATIVE_LOCAL_CLI}, 180_000).trimEnd());
   }
 } catch (error) {
   packedFailure = error;
