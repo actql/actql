@@ -549,72 +549,74 @@ function readColdGcsResult(input: ConfiguredHostFixture, ref: unknown, resultNam
   }));
 }
 
-test('configured HTTPS publishes GCS keyed Content from the original Store and reads it in another process',
-  {timeout: 20000}, async t => {
-    const token = 'local-gcs-keyed-fixture';
-    const value = await fixture(t, {token});
-    const objects = [
-      {name: value.profile.prefix + 'first.pdf', body: '123456789', crc32c: '4waSgw==',
-        contentCid: 'sha256:15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225'},
-      {name: value.profile.prefix + 'second.pdf', body: '9876543210', crc32c: '8NKNIA==',
-        contentCid: 'sha256:7619ee8cea49187f309616e30ecf54be072259b43760f1f550a644945d5572f2'},
-    ].map(({name, body, crc32c, contentCid}) => ({body, contentCid, item: {
-      bucket: value.profile.bucket, name, generation: '2', metageneration: '3',
-      size: String(body.length), contentType: 'application/pdf', crc32c,
-    }}));
-    const visits: string[] = [];
-    await mockGcsProvider(t, value, (request, reply) => {
-      assert.equal(request.method, 'GET');
-      assert.equal(request.headers.authorization, `Bearer ${token}`);
-      const url = new URL(request.url!, 'https://storage.googleapis.com');
-      const container = '/storage/v1/b/actql-fixture/o';
-      if (url.pathname === container) {
-        visits.push('listing');
-        assert.equal(url.searchParams.get('prefix'), value.profile.prefix);
-        reply.writeHead(200, {'content-type': 'application/json'});
-        reply.end(JSON.stringify({kind: 'storage#objects', items: objects.map(object => object.item)}));
-        return;
-      }
-      const object = objects.find(({item}) => decodeURIComponent(url.pathname) === `${container}/${item.name}`);
-      assert.ok(object);
-      assert.equal(url.searchParams.get('generation'), object.item.generation);
-      const media = url.searchParams.get('alt') === 'media';
-      visits.push(`${media ? 'media' : 'metadata'}:${object.item.name}`);
-      reply.writeHead(200, {'content-type': media ? 'application/pdf' : 'application/json'});
-      reply.end(media ? object.body : JSON.stringify(object.item));
+for (const entrance of ['Local', 'HTTPS'] as const) {
+  test(`public ${entrance} GCS keyed Content publishes from the original Store and reads it in another process`,
+    {timeout: 20000}, async t => {
+      const token = 'local-gcs-keyed-fixture';
+      const value = await fixture(t, {token});
+      const objects = [
+        {name: value.profile.prefix + 'first.pdf', body: '123456789', crc32c: '4waSgw==',
+          contentCid: 'sha256:15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225'},
+        {name: value.profile.prefix + 'second.pdf', body: '9876543210', crc32c: '8NKNIA==',
+          contentCid: 'sha256:7619ee8cea49187f309616e30ecf54be072259b43760f1f550a644945d5572f2'},
+      ].map(({name, body, crc32c, contentCid}) => ({body, contentCid, item: {
+        bucket: value.profile.bucket, name, generation: '2', metageneration: '3',
+        size: String(body.length), contentType: 'application/pdf', crc32c,
+      }}));
+      const visits: string[] = [];
+      await mockGcsProvider(t, value, (request, reply) => {
+        assert.equal(request.method, 'GET');
+        assert.equal(request.headers.authorization, `Bearer ${token}`);
+        const url = new URL(request.url!, 'https://storage.googleapis.com');
+        const container = '/storage/v1/b/actql-fixture/o';
+        if (url.pathname === container) {
+          visits.push('listing');
+          assert.equal(url.searchParams.get('prefix'), value.profile.prefix);
+          reply.writeHead(200, {'content-type': 'application/json'});
+          reply.end(JSON.stringify({kind: 'storage#objects', items: objects.map(object => object.item)}));
+          return;
+        }
+        const object = objects.find(({item}) => decodeURIComponent(url.pathname) === `${container}/${item.name}`);
+        assert.ok(object);
+        assert.equal(url.searchParams.get('generation'), object.item.generation);
+        const media = url.searchParams.get('alt') === 'media';
+        visits.push(`${media ? 'media' : 'metadata'}:${object.item.name}`);
+        reply.writeHead(200, {'content-type': media ? 'application/pdf' : 'application/json'});
+        reply.end(media ? object.body : JSON.stringify(object.item));
+      });
+      let cold: ConfiguredHostFixture | undefined;
+      const client = await connectFixture(t, entrance, value, {onConfigured: input => {cold = input;}});
+      const expected = objects.map(({item, body, contentCid}) => ({
+        name: item.name, mediaType: item.contentType, contentCid, sizeBytes: body.length,
+      }));
+      const program = acceptancePrograms(value, expected).capture;
+      const check = await client.check(program, {kind: 'program', scope: 'bound_input'});
+      assert.equal(('report' in check ? check.report.verdict : undefined), 'verified');
+      assert.deepEqual(visits, []);
+      const signal = AbortSignal.timeout(12000);
+      const run = await client.startSource(JSON.stringify(program), {format: 'json', signal});
+      const terminal = await run.wait({signal});
+      assert.equal(terminal.status, 'succeeded', inspect(terminal, {depth: 6}));
+      const rows = await run.result('files').all();
+      const contents = rows as {name: string; content: {$actql_ref: string; media_type: string;
+        metadata: {content_cid: string; size_bytes: number}}}[];
+      assert.deepEqual(contents.map(({name, content}) => ({
+        name, mediaType: content.media_type, contentCid: content.metadata.content_cid,
+        sizeBytes: content.metadata.size_bytes,
+      })), expected);
+      assert.ok(contents.every(({content}) => content.$actql_ref === 'content'));
+      assert.equal(visits[0], 'listing');
+      assert.deepEqual(visits.slice(1).sort(), expected
+        .flatMap(({name}) => [`metadata:${name}`, `media:${name}`]).sort());
+      assert.ok(cold);
+      for (const close of value.closers.splice(0).reverse()) await close();
+      const reopened = readColdGcsResult(cold, run.ref);
+      assert.notEqual(reopened.pid, process.pid);
+      assert.equal(reopened.state, 'succeeded');
+      assert.equal(reopened.credentialReads, 0);
+      assert.deepEqual(reopened.rows, rows);
     });
-    let cold: ConfiguredHostFixture | undefined;
-    const client = await connectFixture(t, 'HTTPS', value, {onConfigured: input => {cold = input;}});
-    const expected = objects.map(({item, body, contentCid}) => ({
-      name: item.name, mediaType: item.contentType, contentCid, sizeBytes: body.length,
-    }));
-    const program = acceptancePrograms(value, expected).capture;
-    const check = await client.check(program, {kind: 'program', scope: 'bound_input'});
-    assert.equal(('report' in check ? check.report.verdict : undefined), 'verified');
-    assert.deepEqual(visits, []);
-    const signal = AbortSignal.timeout(12000);
-    const run = await client.startSource(JSON.stringify(program), {format: 'json', signal});
-    const terminal = await run.wait({signal});
-    assert.equal(terminal.status, 'succeeded', inspect(terminal, {depth: 6}));
-    const rows = await run.result('files').all();
-    const contents = rows as {name: string; content: {$actql_ref: string; media_type: string;
-      metadata: {content_cid: string; size_bytes: number}}}[];
-    assert.deepEqual(contents.map(({name, content}) => ({
-      name, mediaType: content.media_type, contentCid: content.metadata.content_cid,
-      sizeBytes: content.metadata.size_bytes,
-    })), expected);
-    assert.ok(contents.every(({content}) => content.$actql_ref === 'content'));
-    assert.equal(visits[0], 'listing');
-    assert.deepEqual(visits.slice(1).sort(), expected
-      .flatMap(({name}) => [`metadata:${name}`, `media:${name}`]).sort());
-    assert.ok(cold);
-    for (const close of value.closers.splice(0).reverse()) await close();
-    const reopened = readColdGcsResult(cold, run.ref);
-    assert.notEqual(reopened.pid, process.pid);
-    assert.equal(reopened.state, 'succeeded');
-    assert.equal(reopened.credentialReads, 0);
-    assert.deepEqual(reopened.rows, rows);
-  });
+}
 
 // Provider text, expected rows and expected contracts are independent of the
 // product projection. Values exceed binary64's exact integer range; the final

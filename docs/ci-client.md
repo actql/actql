@@ -312,6 +312,8 @@ finish; custody is never inside that disposable installation.
 
 `node scripts/test-gcs-files-content.mjs /absolute/authorized-environment.json`
 uses the standard installed GCS Source through public Local and HTTPS Clients.
+Both entrances use the Native Local adopter and reopen the adopted directory
+through the corresponding public Client.
 It requires an explicit manifest accepted by
 `scripts/gcs-files-content-environment.mjs`: project, bucket, exact prefix,
 impersonated service account, logged-in account, absolute gcloud executable,
@@ -348,9 +350,9 @@ acceptance or complete INFER/COMMAND composition.
 
 `node scripts/test-gcs-content-retained-restart.mjs /absolute/original-acceptance.json`
 checks the same separate-process Result recovery against an explicitly named
-successful real-service record without reacquiring its objects. It retains the
-original record's digest, original source revision and fresh-process observations
-separately. This tests retained Result recovery, not restart of an unfinished
+successful record from the adopted Host without reacquiring its objects. It
+retains the original record's digest, original source revision and fresh-process
+observations separately. This tests retained Result recovery, not restart of an unfinished
 capture or pending Model/COMMAND operation. Runtime artifact provenance remains
 the same explicit source-built limitation above.
 
