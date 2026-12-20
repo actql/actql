@@ -77,6 +77,8 @@ export function outboundSiteCertificateFingerprint(certificate) {
 export function startAdoptedHttpsOutboundSiteGateway(material, operations) {
   return startHttpsOutboundSiteGateway({
     ...operations,
+    host: material.host ?? operations.host,
+    port: material.port ?? operations.port,
     key: material.key,
     cert: material.cert,
     ca: material.ca,

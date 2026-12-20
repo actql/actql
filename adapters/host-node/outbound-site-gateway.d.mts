@@ -144,6 +144,8 @@ type OutboundSiteGateway<Current> = Readonly<{
 export function startHttpsOutboundSiteGateway<Current = RetainedCurrent>(options: GatewayOptions<Current>): Promise<OutboundSiteGateway<Current>>;
 
 export type AdoptedOutboundSiteGatewayMaterial = Readonly<{
+  host?: string;
+  port?: number;
   key: string;
   cert: string;
   ca: string;

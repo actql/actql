@@ -6459,6 +6459,8 @@ pub struct ClientHostExecutionSiteGatewayCredentials {
   cert : String
   ca : String
   peers : FixedArray[ClientHostExecutionSiteGatewayPeer]
+  listener : ClientHostExecutionSiteListener?
+  output_transfer : ClientHostExecutionSiteOutputTransfer?
 }
 
 pub struct ClientHostExecutionSiteGatewayPeer {
@@ -6471,6 +6473,22 @@ pub(all) enum ClientHostExecutionSiteGatewayPeerRole {
   ExecutionSite
   FileProducerSite
 }
+
+pub struct ClientHostExecutionSiteListener {
+  host : String
+  port : Int32
+}
+
+pub struct ClientHostExecutionSiteOutputTransfer {
+  destination_site_key : String
+  destination_site_generation : Int32
+  source_grant_cid : String
+  destination_grant_cid : String
+  route_capability_cid : String
+  route : @remote_transfer.RemoteTransferRoute
+  origin : String
+}
+pub fn ClientHostExecutionSiteOutputTransfer::admits_output_intent(Self, @remote_site_protocol.RemoteOutputIntentProjection) -> Bool
 
 pub struct ClientHostExecutionSiteReceiverRegistration {
   operation_capability_cid : String

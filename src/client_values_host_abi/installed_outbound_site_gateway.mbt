@@ -7,6 +7,8 @@ pub struct NodeOutboundSiteGatewayPeer {
 
 ///|
 pub struct NodeOutboundSiteGatewayMaterial {
+  host : String
+  port : Int32
   key : String
   cert : String
   ca : String
@@ -58,9 +60,15 @@ pub fn client_prepare_installed_file_site(
       None => NodePlacedFileSiteStartupInput::absent()
       Some(original) => {
         let gateway = original.gateway
+        guard gateway.listener is Some(listener) &&
+          gateway.output_transfer is Some(_) else {
+          return NodePlacedFileSiteStartupInput::absent()
+        }
         NodePlacedFileSiteStartupInput::present({
           original,
           material: {
+            host: listener.host,
+            port: listener.port,
             key: gateway.key,
             cert: gateway.cert,
             ca: gateway.ca,

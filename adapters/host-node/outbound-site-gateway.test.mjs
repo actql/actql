@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {execFile, execFileSync} from 'node:child_process';
 import {createHash, X509Certificate} from 'node:crypto';
 import {request as httpsRequest} from 'node:https';
+import {createServer as createTcpServer} from 'node:net';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -394,12 +395,24 @@ test('outbound gateway dispatches without an inbound Site listener',
     const fingerprint = outboundSiteCertificateFingerprint(certificates_.siteCertificate.toString());
     assert.equal(fingerprint, certificates_.siteFingerprint);
     assert.equal(outboundSiteCertificateFingerprint('invalid certificate'), '');
-    const gateway = await startAdoptedHttpsOutboundSiteGateway({
+    const reserved = createTcpServer();
+    await new Promise((resolve, reject) => {
+      reserved.once('error', reject);
+      reserved.listen(0, '127.0.0.1', resolve);
+    });
+    t.after(() => reserved.listening && new Promise(resolve => reserved.close(resolve)));
+    const port = reserved.address().port;
+    const start = () => startAdoptedHttpsOutboundSiteGateway({
+      host: '127.0.0.1', port,
       key: certificates_.serverKey.toString(),
       cert: certificates_.serverCertificate.toString(),
       ca: certificates_.ca.toString(),
       peers: [{fingerprint, site_key: 'site-a', site_generation: 1}],
-    }, {control});
+    }, {control, port: 0});
+    await assert.rejects(start(), {code: 'EADDRINUSE'});
+    await new Promise(resolve => reserved.close(resolve));
+    const gateway = await start();
+    assert.equal(gateway.port, port);
     t.after(() => gateway.close());
     const request = dispatch();
     const completion = gateway.dispatch({dispatch: request, inputBindingBody: '{}'});

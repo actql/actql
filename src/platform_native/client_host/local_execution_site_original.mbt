@@ -242,6 +242,8 @@ pub struct NativeLocalSiteGatewayOriginal {
   cert : String
   ca : String
   peers : FixedArray[NativeLocalSiteGatewayPeer]
+  listener : @host.ClientHostExecutionSiteListener?
+  output_transfer : @host.ClientHostExecutionSiteOutputTransfer?
 }
 
 ///|
@@ -268,11 +270,17 @@ fn NativeLocalExecutionSite::admit_gateway_credentials(
     }
     peers.push({ fingerprint: id, binding, })
   }
+  if gateway.output_transfer is Some(output) &&
+    output.destination_site_key == self.binding.site_key {
+    return Err(InvalidInput)
+  }
   Ok({
     key: gateway.key,
     cert: gateway.cert,
     ca: gateway.ca,
     peers: FixedArray::makei(peers.length(), index => peers[index]),
+    listener: gateway.listener,
+    output_transfer: gateway.output_transfer,
   })
 }
 

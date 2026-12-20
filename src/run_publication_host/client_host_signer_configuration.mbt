@@ -44,11 +44,45 @@ pub struct ClientHostExecutionSiteGatewayPeer {
 }
 
 ///|
+pub struct ClientHostExecutionSiteListener {
+  host : String
+  port : Int32
+}
+
+///|
+/// The administrator's separate return route from the execution Site.
+pub struct ClientHostExecutionSiteOutputTransfer {
+  destination_site_key : String
+  destination_site_generation : Int32
+  source_grant_cid : String
+  destination_grant_cid : String
+  route_capability_cid : String
+  route : @transfer.RemoteTransferRoute
+  origin : String
+}
+
+///|
+pub fn ClientHostExecutionSiteOutputTransfer::admits_output_intent(
+  self : Self,
+  intent : @remote.RemoteOutputIntentProjection,
+) -> Bool {
+  intent.destination_site_key == self.destination_site_key &&
+  intent.destination_site_generation == self.destination_site_generation &&
+  intent.source_grant_cid == self.source_grant_cid &&
+  intent.destination_grant_cid == self.destination_grant_cid &&
+  intent.route_capability_cid == self.route_capability_cid &&
+  intent.transfer_route == self.route &&
+  intent.transfer_origin == self.origin
+}
+
+///|
 pub struct ClientHostExecutionSiteGatewayCredentials {
   key : String
   cert : String
   ca : String
   peers : FixedArray[ClientHostExecutionSiteGatewayPeer]
+  listener : ClientHostExecutionSiteListener?
+  output_transfer : ClientHostExecutionSiteOutputTransfer?
 }
 
 ///|
@@ -221,13 +255,90 @@ fn host_file_producer_selection(
 }
 
 ///|
+fn host_execution_site_gateway_listener(
+  cursor : @decode.Cursor,
+) -> ClientHostExecutionSiteListener raise HostSignerConfigurationStop {
+  let fields = host_signer_decoded(
+    @decode.closed_object(cursor, ["host", "port"]),
+  )
+  let host = host_selected_text(fields, "host")
+  let port = host_signer_decoded(
+    @decode.int32(host_signer_decoded(@decode.required(fields, "port"))),
+  )
+  if port < 1 || port > 65535 || !@credential.valid_origin("https://" + host) {
+    raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
+  { host, port, }
+}
+
+///|
+fn host_execution_site_output_transfer(
+  cursor : @decode.Cursor,
+  producer : ClientHostFileProducerSelection,
+) -> ClientHostExecutionSiteOutputTransfer raise HostSignerConfigurationStop {
+  let fields = host_signer_decoded(
+    @decode.closed_object(cursor, [
+      "destination_site_key", "destination_site_generation", "source_grant_cid",
+      "destination_grant_cid", "route_capability_cid", "route", "origin",
+    ]),
+  )
+  let source_grant_cid = host_selected_text(fields, "source_grant_cid")
+  let destination_grant_cid = host_selected_text(
+    fields, "destination_grant_cid",
+  )
+  let route_capability_cid = host_selected_text(fields, "route_capability_cid")
+  let forward_grants = [
+    producer.source_grant_cid,
+    producer.destination_grant_cid,
+    producer.operation_capability_cid,
+    producer.evidence_issuer_capability_cid,
+  ]
+  if [source_grant_cid, destination_grant_cid].any(cid => {
+      !@publication.valid_contract_cid(cid) || forward_grants.contains(cid)
+    }) ||
+    !@publication.valid_contract_cid(route_capability_cid) ||
+    source_grant_cid == destination_grant_cid ||
+    source_grant_cid == route_capability_cid ||
+    destination_grant_cid == route_capability_cid {
+    raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
+  let route = match host_selected_text(fields, "route") {
+    "direct" => @transfer.DirectStream
+    "store" => @transfer.TransferStore
+    _ => raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
+  let origin = host_selected_text(fields, "origin")
+  let destination_site_generation = host_signer_decoded(
+    @decode.int32(
+      host_signer_decoded(
+        @decode.required(fields, "destination_site_generation"),
+      ),
+    ),
+  )
+  if destination_site_generation < 0 || !@credential.valid_origin(origin) {
+    raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
+  {
+    destination_site_key: host_selected_text(fields, "destination_site_key"),
+    destination_site_generation,
+    source_grant_cid,
+    destination_grant_cid,
+    route_capability_cid,
+    route,
+    origin,
+  }
+}
+
+///|
 fn host_execution_site_gateway_credentials(
   cursor : @decode.Cursor,
   site : ClientHostExecutionSiteFiles,
   producer : ClientHostFileProducerSelection?,
 ) -> ClientHostExecutionSiteGatewayCredentials raise HostSignerConfigurationStop {
   let fields = host_signer_decoded(
-    @decode.closed_object(cursor, ["key", "cert", "ca", "peers"]),
+    @decode.closed_object(cursor, [
+      "key", "cert", "ca", "peers", "listener", "output_transfer",
+    ]),
   )
   let list = host_signer_decoded(@decode.required(fields, "peers"))
   guard @decode.array_length(list) is Some(count) &&
@@ -261,11 +372,30 @@ fn host_execution_site_gateway_credentials(
   if !peers.any(peer => peer.role is ExecutionSite) {
     raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
   }
+  let listener = match @decode.field(fields, "listener") {
+    Missing => None
+    Present(value) => Some(host_execution_site_gateway_listener(value))
+    ExplicitNull =>
+      raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
+  let output_transfer = match @decode.field(fields, "output_transfer") {
+    Missing => None
+    Present(value) => {
+      guard producer is Some(producer) && listener is Some(_) else {
+        raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+      }
+      Some(host_execution_site_output_transfer(value, producer))
+    }
+    ExplicitNull =>
+      raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
   {
     key: host_selected_text(fields, "key"),
     cert: host_selected_text(fields, "cert"),
     ca: host_selected_text(fields, "ca"),
     peers: FixedArray::makei(peers.length(), index => peers[index]),
+    listener,
+    output_transfer,
   }
 }
 

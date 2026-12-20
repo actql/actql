@@ -429,7 +429,7 @@ test "the administrator File producer lends only its original issuer and route t
 ///|
 #cfg(target="js")
 let execution_site_gateway_credential_fixture : String =
-  #|{"key":"fixture gateway key","cert":"fixture gateway cert","ca":"fixture CA 根","peers":[{"certificate":"destination certificate","site_binding":"site.json"},{"certificate":"producer certificate","site_binding":"producer.json"}]}
+  #|{"key":"fixture gateway key","cert":"fixture gateway cert","ca":"fixture CA 根","peers":[{"certificate":"destination certificate","site_binding":"site.json"},{"certificate":"producer certificate","site_binding":"producer.json"}],"listener":{"host":"127.0.0.1","port":51443},"output_transfer":{"destination_site_key":"output-host","destination_site_generation":3,"source_grant_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","destination_grant_cid":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","route_capability_cid":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","route":"direct","origin":"https://127.0.0.1:51444"}}
 
 ///|
 #cfg(target="js")
@@ -484,12 +484,12 @@ test "Local and HTTPS lend both peers from one adopted gateway credential file" 
       fail("expected one retained TLS credential original")
     }
     // Independent SHA-256 and UTF-8 length of the original fixture bytes.
-    assert_eq(credential.get("size"), Some(Json::string("230")))
+    assert_eq(credential.get("size"), Some(Json::string("704")))
     assert_eq(
       credential.get("content_cid"),
       Some(
         Json::string(
-          "sha256:6f7afb85ffab62b70ffa68265a5f29accaaae4c027a09a3e778070d2b17f4191",
+          "sha256:9cb8dcf564eefaf89c12ce44c8f6d0f9c175a113e302081ca06a0a83ae620136",
         ),
       ),
     )
@@ -511,6 +511,46 @@ test "Local and HTTPS lend both peers from one adopted gateway credential file" 
     assert_eq(gateway.peers[1].fingerprint, "producer certificate")
     assert_eq(gateway.peers[1].binding.site_key, "file-producer")
     assert_eq(gateway.peers[1].binding.site_generation, 2)
+    let listener = gateway.listener.unwrap()
+    assert_eq(listener.host, "127.0.0.1")
+    assert_eq(listener.port, 51443)
+    let credited = gateway.output_transfer.unwrap()
+    assert_eq(credited.destination_site_key, "output-host")
+    assert_eq(credited.destination_site_generation, 3)
+    assert_eq(credited.source_grant_cid, execution_site_test_cid("a"))
+    assert_eq(credited.destination_grant_cid, execution_site_test_cid("b"))
+    assert_eq(credited.route_capability_cid, execution_site_test_cid("c"))
+    let output : @remote_site.RemoteOutputIntentProjection = {
+      store_authority_cid: execution_site_test_cid("d"),
+      publication_attempt_cid: execution_site_test_cid("e"),
+      result_definition_cid: execution_site_test_cid("d"),
+      ordering_evidence_cid: execution_site_test_cid("e"),
+      coordinator_authority: "main-coordinator",
+      transfer_attempt: "return",
+      transfer_route: @transfer.DirectStream,
+      destination_site_key: "output-host",
+      destination_site_generation: 3,
+      transfer_max_bytes: 1L,
+      transfer_expires_unix_ms: 1L,
+      source_grant_cid: execution_site_test_cid("a"),
+      destination_grant_cid: execution_site_test_cid("b"),
+      route_capability_cid: execution_site_test_cid("c"),
+      transfer_origin: "https://127.0.0.1:51444",
+    }
+    assert_true(credited.admits_output_intent(output))
+    assert_false(
+      credited.admits_output_intent({
+        ..output,
+        destination_site_generation: 2,
+      }),
+    )
+    assert_false(
+      credited.admits_output_intent({
+        ..output,
+        source_grant_cid: execution_site_test_cid("4"),
+      }),
+    )
+
     assert_true(
       journal.prepare_file_site_installation(_ => Some("same fingerprint"))
       is Err(InvalidInput),

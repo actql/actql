@@ -3003,6 +3003,8 @@ pub type NodeConfiguredHttpsSite
 pub type NodeConfiguredHttpsSiteMaterialInput
 
 pub struct NodeOutboundSiteGatewayMaterial {
+  host : String
+  port : Int32
   key : String
   cert : String
   ca : String

@@ -920,7 +920,7 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
     physical_equal(original.journal, self) else {
     return Err(OriginalResourceScopePending)
   }
-  let { host, site, coordinator, .. } = original
+  let { host, site, coordinator, gateway, .. } = original
   let producer = site.file_producer.unwrap()
   let select = fn(
     work : NativeClientRelationFileWork,
@@ -936,6 +936,7 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
       return Err(@local.Fenced)
     }
     guard work.access.source is ManagedRelationFiles(_, _) &&
+      gateway.output_transfer is Some(output_transfer) &&
       publisher.authority.scope ==
       producer.movement.dispatch.coordinator_authority &&
       (ports.offer)(work, task) is Some(offer) else {
@@ -981,6 +982,7 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
       site,
       1,
       start.definition_cid + "/compute/" + original_task.to_string(),
+      output_transfer,
       ports.physical,
       ports.refuse,
     )
@@ -1004,6 +1006,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   site : NativeLocalExecutionSite,
   task_attempt : Int32,
   dispatch_id : String,
+  output_transfer : @host.ClientHostExecutionSiteOutputTransfer,
   physical : NativePlacedFilePhysical[P],
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue,
 ) -> Result[@local.InstalledPlacedValuesTask, NativeLocalFileTransferIssue] {
@@ -1351,7 +1354,8 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
         let intent = @remote_site.remote_output_intent_projection(
           @remote_site.remote_poll_output_intent(poll),
         )
-        if intent.store_authority_cid != publisher.target_cid ||
+        if !output_transfer.admits_output_intent(intent) ||
+          intent.store_authority_cid != publisher.target_cid ||
           intent.transfer_expires_unix_ms > transfer_deadline ||
           intent.transfer_max_bytes > authority.max_referenced_bytes {
           return Err(DispatchUnconfirmed)
