@@ -182,23 +182,47 @@ fn check_borrowed_publication_transferred_payload(
     cid(b"receive"),
     cid(b"route"),
   ).unwrap()
-  @transfer_client.admit_durable_direct_destination(
-    transfer_journal, request, 6L, 2L,
-  ).unwrap()
-  |> ignore
-  for index, chunk in bytes {
-    @transfer_client.write_durable_direct_destination_chunk(
-      transfer_journal, root, request, index, chunk,
-    ).unwrap()
-    |> ignore
+  let expires = @transfer.request_expires_unix_ms(request)
+  let advance = (now, operation) => {
+    @transfer_client.advance_direct_destination(
+      transfer_journal,
+      root,
+      request,
+      Some(now),
+      operation,
+    )
   }
-  @transfer_client.commit_durable_direct_destination(
-    transfer_journal, root, request,
-  ).unwrap()
-  |> ignore
+  assert_true(
+    advance(expires, @transfer_client.AdmitDirectDestination(6L, 2L))
+    is Err(@transfer_client.DirectDestinationExpired),
+  )
+  assert_eq(
+    transfer_journal.destination_capacity_usage().unwrap().reserved_bytes,
+    0L,
+  )
+  let now = expires - 1L
+  let receive = operation => {
+    guard advance(now, operation)
+      is Ok(@transfer_client.DirectDestinationBody(body)) else {
+      fail("expected the original Direct destination reply")
+    }
+    body
+  }
+  ignore(receive(@transfer_client.AdmitDirectDestination(6L, 2L)))
+  for index, chunk in bytes {
+    ignore(receive(@transfer_client.WriteDirectDestinationChunk(index, chunk)))
+  }
+  ignore(receive(@transfer_client.CommitDirectDestination))
+  let receipt_wire = receive(
+    @transfer_client.ObserveDirectDestinationReceipt(true),
+  )
   let receipt = @transfer_client.observe_committed_direct_destination_receipt(
     transfer_journal, request,
   ).unwrap()
+  assert_eq(
+    receipt_wire,
+    @utf8.encode(@transfer.destination_receipt_json(receipt).unwrap()),
+  )
   let material = @transfer_client.pin_durable_direct_destination_material(
     transfer_journal,
     root,
@@ -225,6 +249,15 @@ fn check_borrowed_publication_transferred_payload(
   @transfer_client.release_destination_material_use(material).unwrap() |> ignore
   @transfer_client.reclaim_durable_destination_material(material).unwrap()
   |> ignore
+  guard advance(expires, @transfer_client.ObserveDirectDestinationReceipt(true))
+    is Ok(@transfer_client.DirectDestinationReleased(released)) else {
+    fail("the durable receipt must still confirm material release")
+  }
+  assert_eq(released, receipt_wire)
+  assert_true(
+    advance(expires, @transfer_client.ObserveDirectDestinationReceipt(false))
+    is Err(@transfer_client.DirectDestinationExpired),
+  )
   assert_eq(
     transfer_journal.destination_capacity_usage().unwrap().reserved_bytes,
     0L,

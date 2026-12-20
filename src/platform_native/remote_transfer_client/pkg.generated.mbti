@@ -17,6 +17,8 @@ pub fn admit_durable_store_object(@remote_transfer_journal.Journal, @remote_tran
 
 pub fn admit_store_source(@remote_transfer.RemoteTransferRequest, Array[Bytes]) -> Result[Unit, NativeRemoteTransferClientIssue]
 
+pub fn advance_direct_destination(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest, Int64?, NativeDirectDestinationOperation) -> Result[NativeDirectDestinationReply, NativeDirectDestinationOperationIssue]
+
 pub fn cancel_durable_direct_destination(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue]
 
 pub fn cancel_durable_direct_transfer(@remote_transfer_journal.Journal, @http_client.Client, String, @remote_transfer.RemoteTransferRequest) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue]
@@ -102,6 +104,25 @@ pub fn write_durable_store_object_chunk(@remote_transfer_journal.Journal, @files
 // Errors
 
 // Types and methods
+pub(all) enum NativeDirectDestinationOperation {
+  AdmitDirectDestination(Int64, Int64)
+  WriteDirectDestinationChunk(Int32, Bytes)
+  CommitDirectDestination
+  CancelDirectDestination
+  ObserveDirectDestinationReceipt(Bool)
+}
+
+pub(all) enum NativeDirectDestinationOperationIssue {
+  DirectDestinationExpired
+  DirectDestinationUnavailable
+  DirectDestinationOperation(NativeRemoteTransferClientIssue)
+}
+
+pub(all) enum NativeDirectDestinationReply {
+  DirectDestinationBody(Bytes)
+  DirectDestinationReleased(Bytes)
+}
+
 type NativeRemoteDestinationMaterialUse
 
 type NativeRemoteTransferChunkSource
