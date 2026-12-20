@@ -4,6 +4,7 @@ import {execFileSync, spawnSync} from 'node:child_process';
 import {mkdir, readdir, readFile, rename, stat, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
+import {setTimeout as delay} from 'node:timers/promises';
 import {basename, dirname, isAbsolute, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
@@ -299,11 +300,16 @@ async function fixture(name: string, {repeatedSourceAttempts, observedRows, file
     payloadDirectory: join(root, run.native.run.store_name)};
 }
 
-function child(args: string[], cwd: string, env: NodeJS.ProcessEnv, label: string, expectedStatus = 0) {
+function child(args: string[], cwd: string, env: NodeJS.ProcessEnv, label: string,
+  expected: number | 'SIGKILL' = 0) {
   const value = spawnSync(process.execPath, args, {cwd, env, encoding: 'utf8', timeout: 15000, maxBuffer: 1048576});
-  report.push({label, pid: value.pid, status: value.status, stdout: value.stdout, stderr: value.stderr});
+  report.push({label, pid: value.pid, status: value.status, signal: value.signal, stdout: value.stdout, stderr: value.stderr});
   assert.ifError(value.error);
-  assert.equal(value.status, expectedStatus, value.stderr);
+  if (expected === 'SIGKILL') {
+    assert.equal(value.signal, expected, value.stderr);
+  } else {
+    assert.equal(value.status, expected, value.stderr);
+  }
   assert(value.pid > 0);
   assert.throws(() => process.kill(value.pid, 0), {code: 'ESRCH'});
   return value;
@@ -1115,7 +1121,7 @@ async function checkTerminalContent() {
   }
 }
 
-const directFileEffectOperation = `
+const directFileEffectOperation = String.raw`
 import assert from 'node:assert/strict';
 import {readFile, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
@@ -1125,6 +1131,32 @@ import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
 
 const [project, phase, handoff, fixture, mode] = process.argv.slice(1);
+if (phase === 'approve-crash') {
+  // This fixture writes one row. Stop the process after its real SQLite
+  // receipt commit, before the caller can begin publication.
+  const {DatabaseSync} = await import('node:sqlite');
+  const {prepare, exec} = DatabaseSync.prototype;
+  const receiptWrites = new WeakSet();
+  DatabaseSync.prototype.prepare = function (sql) {
+    const statement = prepare.call(this, sql);
+    if (/^INSERT INTO (?:main[.])?actql_records\b/iu.test(sql.trim())) {
+      const {run} = statement;
+      const database = this;
+      statement.run = function (...args) {
+        const result = run.apply(this, args);
+        if (args[0] === 'client_effect_row_receipt') receiptWrites.add(database);
+        return result;
+      };
+    }
+    return statement;
+  };
+  DatabaseSync.prototype.exec = function (sql) {
+    const result = exec.call(this, sql);
+    if (sql === 'ROLLBACK') receiptWrites.delete(this);
+    if (sql === 'COMMIT' && receiptWrites.delete(this)) process.kill(process.pid, 'SIGKILL');
+    return result;
+  };
+}
 const input = JSON.parse(fixture);
 const starts = [];
 const authorization = {observe(name, detail) {
@@ -1177,7 +1209,7 @@ try {
     assert.equal(lookup.kind, 'ready');
     assert.deepEqual(lookup.admission.ref, ref);
     const run = await client.attach(ref);
-    if (phase === 'approve') {
+    if (phase === 'approve' || phase === 'approve-crash') {
       assert.equal((await run.status()).status, 'waiting_checkpoint');
       if (mode === 'remote') {
         const {items: [summary]} = await client.checkpoints({checkpointId: checkpoint});
@@ -1213,6 +1245,10 @@ try {
         assert.equal(answer.results[0].decision, 'approved');
       }
     }
+    if (phase === 'recover') {
+      await assert.rejects(run.result(input.resultName).all());
+      assert.equal((await run.reconcile()).status, 'succeeded');
+    }
     assert.equal((await run.status()).status, 'succeeded');
     assert.deepEqual(await run.result(input.resultName).all(), input.expectedRows);
     assert.deepEqual(starts, []);
@@ -1230,8 +1266,9 @@ try {
 }
 `;
 
-async function checkDirectFileEffect(mode: 'local' | 'remote', approveWithCli = false) {
-  const name = approveWithCli ? 'cli-approval' : mode;
+async function checkDirectFileEffect(mode: 'local' | 'remote',
+  approval: 'sdk' | 'cli' | 'crash' = 'sdk') {
+  const name = approval === 'sdk' ? mode : approval + '-approval';
   const project = join(scratch.path, 'direct-file-effect-' + name);
   const home = join(project, 'home');
   await mkdir(home, {recursive: true, mode: 0o700});
@@ -1255,19 +1292,31 @@ async function checkDirectFileEffect(mode: 'local' | 'remote', approveWithCli = 
   })], project, environment, 'direct-file-effect-adopt');
   const target = join(project, 'mock/data.json');
   const handoff = join(project, 'effect-reference.json');
-  const step = (phase: 'submit' | 'approve' | 'cold') =>
+  const step = (phase: 'submit' | 'approve' | 'approve-crash' | 'recover' | 'cold') =>
     child(['--input-type=module', '-e', directFileEffectOperation, project, phase, handoff,
       JSON.stringify(effectDefinition.effect), mode],
-    consumer, environment, 'direct-file-effect-' + name + '-' + phase);
+    consumer, environment, 'direct-file-effect-' + name + '-' + phase,
+    phase === 'approve-crash' ? 'SIGKILL' : 0);
   const first = step('submit');
   assert.equal(await readFile(target, 'utf8'), effectBefore);
   let approved;
-  if (approveWithCli) {
+  if (approval === 'cli') {
     const {checkpoint} = JSON.parse(await readFile(handoff, 'utf8'));
     approved = child([cli, '--mode', 'local', '--config', join(project, 'actql.config.json'),
       '--state-dir', state, 'approve', checkpoint, '--wait', '--json'],
     project, environment, 'direct-file-effect-cli-approval');
     assert.equal(JSON.parse(approved.stdout).status, 'succeeded');
+  } else if (approval === 'crash') {
+    const stopped = step('approve-crash');
+    assert.notEqual(stopped.pid, first.pid);
+    assert.equal(await readFile(target, 'utf8'), effectAfter);
+    const applied = await stat(target, {bigint: true});
+    // Let the original 30-second execution claim expire naturally.
+    await delay(31_000);
+    approved = step('recover');
+    assert.notEqual(approved.pid, stopped.pid);
+    assert.deepEqual(JSON.parse(approved.stdout), JSON.parse(first.stdout));
+    assert.equal((await stat(target, {bigint: true})).ino, applied.ino);
   } else {
     approved = step('approve');
     assert.deepEqual(JSON.parse(approved.stdout), JSON.parse(first.stdout));
@@ -1319,7 +1368,7 @@ try {
     checkDuckDBSources(), checkFileSources(), checkCancelledSaveReplay(), checkHttpsSourceReplay(),
     checkFirstLocalOpening(), checkHttpsFailedAcquisition(), checkHttpsFailedSecondSourceTable(), checkTerminalContent(),
     checkDirectFileEffect('local'), checkDirectFileEffect('remote'),
-    checkDirectFileEffect('local', true),
+    checkDirectFileEffect('local', 'cli'), checkDirectFileEffect('local', 'crash'),
   ]);
   const failures = checks.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
   const [duckdb, file] = checks;
