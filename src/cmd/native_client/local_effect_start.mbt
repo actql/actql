@@ -86,7 +86,7 @@ fn local_effect_first_compilation(
 // Called by the actual CLI Effect preparation branch. The installed Native
 // Model path accepts the same originals and captures its actual file Sources.
 // Other profiles remain preflight-only. No branch issues approval or a grant.
-fn local_effect_prepare_start(
+async fn local_effect_prepare_start(
   host : @local_host.NativeLocalHostConnection,
   settings : LocalHostSettings,
   crypto : @local_crypto.Library,
@@ -136,7 +136,7 @@ fn local_effect_prepare_start(
 ///|
 // Same trusted CLI clock ports, made explicit for controlled Source tests.
 // No public option, new clock source or execution authority is introduced.
-fn local_effect_prepare_start_with_clocks(
+async fn local_effect_prepare_start_with_clocks(
   host : @local_host.NativeLocalHostConnection,
   settings : LocalHostSettings,
   crypto : @local_crypto.Library,
@@ -283,12 +283,7 @@ fn local_effect_prepare_start_with_clocks(
     if original._retained_models.is_empty() {
       selected.run_direct_mock_file_effect(run, binding, submission)
     } else {
-      selected.accept_mock_file_effect(run, binding, submission)
-      let (model, max_work) = selected.prepare_mock_effect_model(run)
-      selected.execute_mock_effect_model(run, model, max_work)
-      selected.prepare_mock_effect_observation()
-      selected.retain_mock_effect_host(original.bound)
-      selected.prepare_mock_effect_local_observation()
+      selected.run_mock_effect_model(run, binding, submission)
       selected.prepare_mock_effect_proposals(
         run.retention,
         native_mock_effect_record_bytes(run),

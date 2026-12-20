@@ -301,27 +301,38 @@ pub(all) suberror NativeLocalFileEffectModelIssue {
 }
 
 ///|
-/// Capture the accepted Model's original File inputs and checked keyed Content.
-pub fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_in_original_read(
+/// Capture and run the accepted Model on its original File inputs and Store.
+pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   operation : NativeLocalStoreOperation,
-  store : @publication_store.Store,
   run : @local.ClientInstalledManagedRun,
-  subjects : (String, String),
+  policy : NativeLocalRunPolicyBinding,
+  submission : NativeLocalFileEffectSubmission,
   installation : @local.ClientLocalRunInstallationData,
+  record_bytes : Int32,
   selected_files : Array[LocalProjectMockFileSource]?,
   adoption_cid : String,
   models : Array[NativeClientMockModelWork],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
-) -> (NativeClientMockModelWork, Int32) raise Error {
-  let (principal, connection) = subjects
+  await_io : async (NativeClientMockModelWork, @publication_store.Store) -> Unit raise Error,
+) -> NativeClientSubmittedIntentRecord raise Error {
+  let (principal, connection) = policy.subjects()
   let first = self.first
   guard first._retained_models is [selected] &&
-    self.acquisition.sources.is_empty() else {
+    self.acquisition.sources.is_empty() &&
+    first.matches_model_work_before_store(models) else {
     raise NativeLocalFileEffectModelIssue::PlanUnavailable
   }
-  if models.is_empty() && selected.provider is HttpModel(installed) {
+  let (accepted, store) = first.accept_file_work_in_original_read(
+    journal,
+    policy,
+    installation,
+    submission,
+    record_bytes,
+    ports.open_store,
+  )
+  if selected.provider is HttpModel(installed) {
     guard first.model_compiled is Some(compiled) else {
       raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }
@@ -381,7 +392,13 @@ pub fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_in_original_read(
   let model_max_work = self.open_captured_model_in_original_read(
     journal, run, scope, work, started, completed, ports,
   )
-  (work, model_max_work)
+  work.drive_file_effect_in_original_read(
+    journal, store, installation, model_max_work, ports, await_io,
+  )
+  prepare_effect_model_observation(journal, work, ports)
+  self.retain_completed_model_effect_host(journal, run, work, ports)
+  self.retain_local_effect_model_observation(journal, work, ports)
+  accepted
 }
 
 ///|

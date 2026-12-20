@@ -172,7 +172,7 @@ fn effect_finite_cli_submission(
 }
 
 ///|
-test "CLI Effect preflight refuses its supplier while actual Policy values remain fresh and unaccepted" {
+async test "CLI Effect preflight refuses its supplier while actual Policy values remain fresh and unaccepted" {
   let (host, settings, crypto, installed) = effect_finite_cli_host(
     "cli-effect-finite-fresh",
   )
@@ -258,7 +258,7 @@ test "CLI Effect preflight refuses its supplier while actual Policy values remai
 }
 
 ///|
-test "CLI Effect finite prefix selects an accepted original before an invalid candidate time" {
+async test "CLI Effect finite prefix selects an accepted original before an invalid candidate time" {
   let (host, settings, crypto, installed) = effect_finite_cli_host(
     "cli-effect-finite-accepted",
   )
@@ -335,7 +335,7 @@ test "CLI Effect finite prefix selects an accepted original before an invalid ca
 }
 
 ///|
-test "CLI Effect finite prefix refuses an accepted legacy missing Policy instead of recompiling it" {
+async test "CLI Effect finite prefix refuses an accepted legacy missing Policy instead of recompiling it" {
   let (host, settings, crypto, installed) = effect_finite_cli_host(
     "cli-effect-finite-missing",
   )

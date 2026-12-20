@@ -1,35 +1,4 @@
 ///|
-// The actual command crosses Journal/Account boundaries in its captured Read,
-// and physical file/Core boundaries in its SAME adopted Request execution.
-// Each partial capture is retained before its first advance or scope return.
-fn LocalCommandBusinessPreparation::accept_mock_file_effect(
-  self : Self,
-  installation : LocalRunInstallation,
-  policy : @local_host.NativeLocalRunPolicyBinding,
-  submission : @local_host.NativeLocalFileEffectSubmission,
-) -> Unit raise ClientStop {
-  guard self.original.business is Some(business) &&
-    business.effect_model is Some(state) &&
-    business.request_run is Some(_) &&
-    state.first.matches_model_work_before_store(business.model_work) else {
-    stop("LocalOriginalEffectPlanUnavailable")
-  }
-  let max_bytes = native_mock_effect_record_bytes(installation)
-  ignore(
-    state.first.accept_file_work_in_original_read(
-      self.capture,
-      policy,
-      installation,
-      submission,
-      max_bytes,
-      () => self.open_mock_effect_store(installation),
-    ),
-  ) catch {
-    issue => self.stop_mock_file_effect_acceptance(issue)
-  }
-}
-
-///|
 fn[T] LocalCommandBusinessPreparation::stop_mock_file_effect_acceptance(
   self : Self,
   issue : Error,
@@ -59,31 +28,38 @@ fn[T] LocalCommandBusinessPreparation::stop_mock_file_effect_acceptance(
 }
 
 ///|
-fn LocalCommandBusinessPreparation::prepare_mock_effect_model(
+async fn LocalCommandBusinessPreparation::run_mock_effect_model(
   self : Self,
   installation : LocalRunInstallation,
-) -> (@local_host.NativeClientMockModelWork, Int32) raise ClientStop {
+  policy : @local_host.NativeLocalRunPolicyBinding,
+  submission : @local_host.NativeLocalFileEffectSubmission,
+) -> Unit raise ClientStop {
   guard self.original.business is Some(business) &&
     business.effect_model is Some(state) &&
     business.request_run is Some(run) &&
     self.original.host is Some(arena) &&
     business.execution is Some(execution) &&
     business.operation is Some(operation) &&
-    business.store is Some(store) &&
     self.original.project is Some({ mock_declarations: Some(mock), .. }) else {
     stop("LocalOriginalEffectPlanUnavailable")
   }
-  state.prepare_model_in_original_read(
-    self.capture,
-    operation,
-    store,
-    run,
-    (self.principal, self.connection),
-    installation,
-    mock.file_sources,
-    self.host.adoption_cid(),
-    business.model_work,
-    self.file_effect_ports(state, run, installation, business, arena, execution),
+  ignore(
+    state.run_model_in_original_read(
+      self.capture,
+      operation,
+      run,
+      policy,
+      submission,
+      installation,
+      native_mock_effect_record_bytes(installation),
+      mock.file_sources,
+      self.host.adoption_cid(),
+      business.model_work,
+      self.file_effect_ports(
+        state, run, installation, business, arena, execution,
+      ),
+      fn(work, store) raise Error { self.drive_original_model_io(work, store) },
+    ),
   ) catch {
     issue => self.stop_mock_file_effect(issue)
   }

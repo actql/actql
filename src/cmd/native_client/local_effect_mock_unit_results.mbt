@@ -12,7 +12,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
     held.construction is Some(construction) &&
     held.materials is Some(materials) &&
     held.acquired is Some(acquired) &&
-    state.model_output is Some(_) &&
+    state.model_use is Some(_) &&
     held.unit_results.is_empty() else {
     stop("LocalOriginalEffectUnitResultsUnavailable")
   }

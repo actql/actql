@@ -10,7 +10,6 @@ pub(all) struct NativeLocalFileEffectWork {
   mut prefix : @local.ClientOriginalComposedKeyedPrefix?
   mut lookup : @host.ClientKeyedLookupInput?
   mut model_read : NativeLocalEffectModelRead?
-  mut model_output : @execution.CompletedOutput?
   mut direct_sources : NativeLocalFileEffectEvidence?
   mut _retained_local_model_observation : @publication.CapturedEffectDependencyBody?
   mut _retained_local_model_dependencies : Array[(String, String, String)]?
@@ -55,7 +54,6 @@ pub fn NativeLocalFileEffectWork::new(
     prefix: None,
     lookup: None,
     model_read: None,
-    model_output: None,
     direct_sources: None,
     _retained_local_model_observation: None,
     _retained_local_model_dependencies: None,

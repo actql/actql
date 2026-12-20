@@ -304,7 +304,6 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
         Ok(false) => return Err(CommandBusinessChildren)
         Ok(true) => ()
       }
-      state.model_output = None
       // The observation issuer owns its original publication backing. Cut
       // this caller alias before Work retires that issuer and its reservation.
       state._retained_local_model_observation = None
@@ -403,7 +402,6 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
       }
       state.keyed_reads.clear()
       state.keyed_reads.shrink_to_fit()
-      state.model_output = None
       if state.model_read is Some(held) {
         held.identities.clear()
         held.identities.shrink_to_fit()

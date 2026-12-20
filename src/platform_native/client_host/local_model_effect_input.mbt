@@ -192,3 +192,76 @@ fn[ScopeIssue] NativeLocalFileEffectWork::open_captured_model_in_original_read(
   })
   limits.model.max_work
 }
+
+///|
+/// Advance the accepted Model while the same Request owns each physical turn.
+/// The transport receiver runs outside that turn, after any durable Entry.
+async fn[ScopeIssue] NativeClientMockModelWork::drive_file_effect_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  store : @publication_store.Store,
+  installation : @local.ClientLocalRunInstallationData,
+  model_max_work : Int32,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+  await_io : async (NativeClientMockModelWork, @publication_store.Store) -> Unit raise Error,
+) -> Unit raise Error {
+  while true {
+    require_model_effect_step(self.observe_step_in_original_read())
+    let poll = ports.with_request(journal, () => {
+      require_model_effect_step(self.advance())
+    })
+    if self.needs_entry_persistence() {
+      require_model_effect_step(self.persist_entry_in_original_read())
+    }
+    match poll {
+      @infer.Settling(_, ..) => {
+        guard installation.store_record_bytes > 0L &&
+          installation.store_record_bytes <= 2147483647L else {
+          refuse_model_effect_input("LocalOriginalStoreRecordCodecUnavailable")
+        }
+        let settled = self.settle_original_model_step(
+          store,
+          @model.model_call_settlement_export_limits(
+            installation.store_record_bytes.to_int(),
+            model_max_work,
+          ),
+          fn(step) -> Result[Bool, Error] {
+            Ok(
+              ports.with_request(journal, () => {
+                match step() {
+                  Ok(value) => value
+                  Err(issue) => raise issue
+                }
+              }),
+            ) catch {
+              issue => Err(issue)
+            }
+          },
+          issue => {
+            NativeLocalFileEffectModelIssue::Step(
+              "LocalOriginalModelExecutionUnavailable", issue,
+            )
+          },
+          issue => {
+            NativeLocalFileEffectModelIssue::Step(
+              "LocalOriginalModelSettlementExportUnavailable", issue,
+            )
+          },
+        )
+        if settled is Err(issue) {
+          raise issue
+        }
+      }
+      @infer.Complete(_, ..) => return
+      @infer.AwaitIo(..) => await_io(self, store)
+      @infer.Continue(..) | @infer.Waiting(..) => ()
+      @infer.Failed(issue, ..) =>
+        raise NativeLocalFileEffectModelIssue::Step(
+          "LocalOriginalModelExecutionUnavailable",
+          Model(issue),
+        )
+      @infer.Stopped(..) =>
+        refuse_model_effect_input("LocalOriginalModelExecutionStopped")
+    }
+  }
+}
