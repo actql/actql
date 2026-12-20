@@ -520,7 +520,9 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
           let before_body = if measured {
             Some((bytes, nodes, depth) => {
               prepare(
-                native_mock_effect_canonical_body_capacity(bytes, nodes, depth),
+                @local_host.native_local_effect_canonical_body_capacity(
+                  bytes, nodes, depth,
+                ),
               )
             })
           } else {

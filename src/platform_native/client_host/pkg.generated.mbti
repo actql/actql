@@ -177,6 +177,8 @@ pub fn inspect_native_client_state(@sqlite.Library, String, Int64, Int64, Int32,
 
 pub fn install_native_client_cancellation_publication(@publication_store.Store, String, Int32, Int32, Int32) -> Result[NativeClientCancellationPublication, NativeClientRunJournalIssue]
 
+pub fn issue_native_local_effect_publication_records(@run_publication_host.ClientEffectRunMaterials, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.RunEvidenceValue, Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.RunEvidenceValue], Array[@actql/actql/run_publication.RunEvidenceValue], Int32, Int32, Int32, (@actql/actql/run_publication.PublicationContract) -> Unit, fund? : ((@execution_relation.ExecutionCapacity?) -> Bool)?) -> Result[@actql/actql/run_publication.PublicationContract, NativeLocalEffectPublicationRecordsIssue]
+
 pub fn journal_run_decode_working(@run_publication_host.ClientRunJournalConstruction) -> (Int64, Int64, Int64)?
 
 pub fn local_native_file_source_declaration(String, String, String, String, String) -> Result[(@json.Json, @client_row_source_host.RowDeclaration, Array[LocalProjectMockFileBinding], String), @client_row_source_host.RowHostIssue]
@@ -307,6 +309,8 @@ pub fn native_local_check_environment_selection(String) -> (String, String) rais
 
 pub fn native_local_effect_artifact_metadata_capacity() -> @execution_relation.ExecutionCapacity?
 
+pub fn native_local_effect_canonical_body_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
 pub fn native_local_effect_dependency_body_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn native_local_effect_extra_unit_results(@run_publication_host.PreparedClientEffectComputation, Int32) -> Int32
@@ -320,6 +324,8 @@ pub fn native_local_effect_file_request_wire(String, String, @canonical_json.Can
 pub fn native_local_effect_import_construction(@run_publication_host.PreparedClientEffectComputation, @execution_relation.RowWireLimits, values_create? : Bool) -> (@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) raise NativeLocalFileEffectPlanIssue
 
 pub fn native_local_effect_invocation_metadata_capacity() -> @execution_relation.ExecutionCapacity?
+
+pub fn native_local_effect_plan_wire_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn native_local_effect_request_identity(NativeClientSubmittedPreparation, String, String, submitted_input_cid? : String?) -> Result[@run_publication_host.ClientRequestIdentity, NativeLocalEffectCompilationIssue]
 
@@ -1796,6 +1802,13 @@ pub(all) struct NativeLocalEffectModelInput {
 pub(all) enum NativeLocalEffectModelProvider {
   MockModel(@check_environment.ModelMockProfile, @model_execution.ModelProvider)
   HttpModel(NativeModelHttpInstallation)
+}
+
+pub(all) enum NativeLocalEffectPublicationRecordsIssue {
+  Manifest(@actql/actql/run_publication.ResultManifestIssuanceIssue)
+  Normalization(@run_publication_host.ClientEffectNormalizationIssue)
+  Bindings(@run_publication_host.ClientEffectReceiptBindingsIssue)
+  Receipt(@actql/actql/run_publication.RunReceiptIssuanceIssue)
 }
 
 type NativeLocalEffectResumeOriginal

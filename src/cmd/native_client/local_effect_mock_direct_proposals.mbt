@@ -434,7 +434,9 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
           before_body=Some((bytes, nodes, depth) => {
             construction
             .prepare_body_result(
-              native_mock_effect_canonical_body_capacity(bytes, nodes, depth),
+              @local_host.native_local_effect_canonical_body_capacity(
+                bytes, nodes, depth,
+              ),
             )
             .retain_mock_effect_proposal_issue(report)
           }),
@@ -533,7 +535,9 @@ fn prepare_direct_mock_effect_result_import(
     let (bytes, nodes, depth) = @encode.construction_geometry_usage(shape)
     construction
     .prepare_body_result(
-      native_mock_effect_canonical_body_capacity(bytes, nodes, depth),
+      @local_host.native_local_effect_canonical_body_capacity(
+        bytes, nodes, depth,
+      ),
     )
     .retain_mock_effect_proposal_issue(report)
   }

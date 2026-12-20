@@ -540,7 +540,9 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_dependencies(
       before_body=Some((bytes, nodes, depth) => {
         construction
         .prepare_body_result(
-          native_mock_effect_canonical_body_capacity(bytes, nodes, depth),
+          @local_host.native_local_effect_canonical_body_capacity(
+            bytes, nodes, depth,
+          ),
         )
         .retain_mock_effect_proposal_issue(report)
       }),

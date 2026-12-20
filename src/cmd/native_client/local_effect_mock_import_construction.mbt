@@ -275,56 +275,6 @@ fn LocalNativeMockEffectImportConstruction::retain_result_artifact(
 }
 
 ///|
-// PublicationContract/RunEvidenceValue and CapturedEffectDependencyBody return
-// immutable span-free canonical values, original wire and typed edge records.
-// Their Source parser/index/NFC controls cannot escape. Keep the COMPLETE old
-// construction/failure peak, but only these actual returned families accumulate
-// beside later constructors. The row decoder below keeps its separate recipe.
-fn native_mock_effect_canonical_body_capacity(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> @execution.ExecutionCapacity? {
-  guard @local_host.native_local_effect_dependency_body_capacity(
-      bytes, nodes, depth,
-    )
-    is Some(peak) &&
-    @source.json_tree_retained_construction_extent(
-      nodes,
-      nodes - 1,
-      nodes,
-      0,
-      bytes.to_int64(),
-      keep_spans=false,
-    )
-    is Some(tree) &&
-    @execution.preparation_representation_cost({
-      // One body/node/wire/contract wrapper family and at most one typed
-      // dependency-reference record per original JSON node. Reference strings
-      // borrow the SAME canonical tree; the original wire remains alongside it.
-      record_headers: tree.record_headers + 8L + nodes.to_int64(),
-      reference_slots: tree.reference_slots + 32L + 4L * nodes.to_int64(),
-      scalar_words: tree.scalar_words + 8L,
-      owned_utf16_units: tree.owned_utf16_units + bytes.to_int64() + 71L,
-      owned_wire_bytes: bytes.to_int64(),
-    })
-    is Some(retained) &&
-    @execution.checked_preparation_add_product(
-      retained,
-      @execution.execution_capacity_execution_bytes(peak) -
-      @execution.execution_capacity_retained_bytes(peak),
-      1L,
-    )
-    is Some(complete) else {
-    return None
-  }
-  @execution.execution_capacity(
-    retained,
-    Int64::max(complete, @execution.execution_capacity_execution_bytes(peak)),
-  )
-}
-
-///|
 fn LocalNativeMockEffectImportConstruction::prepare_canonical(
   self : Self,
   original : LocalCommandPreparationOriginal,
@@ -334,7 +284,7 @@ fn LocalNativeMockEffectImportConstruction::prepare_canonical(
 ) -> Bool {
   self.prepare_body(
     original,
-    native_mock_effect_canonical_body_capacity(bytes, nodes, depth),
+    @local_host.native_local_effect_canonical_body_capacity(bytes, nodes, depth),
   )
 }
 
@@ -348,7 +298,8 @@ fn native_mock_effect_lookup_emit_workspace(
   depth : Int32,
   digest : Bool,
 ) -> @execution.ExecutionCapacity? {
-  guard native_mock_effect_plan_wire_capacity(bytes, nodes, depth) is Some(wire) else {
+  guard @local_host.native_local_effect_plan_wire_capacity(bytes, nodes, depth)
+    is Some(wire) else {
     return None
   }
   guard native_mock_effect_lookup_emitter_workspace(depth) is Some(emitter) &&

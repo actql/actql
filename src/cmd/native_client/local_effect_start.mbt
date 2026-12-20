@@ -163,40 +163,38 @@ fn local_effect_prepare_start_with_clocks(
   // The existing Owner looks up this exact request before issuing a Policy.
   // A concurrent accepted request selects its saved original, not this clock.
   let policy = local_run_policy_binding(host, settings, crypto, business~)
-  let selected = match policy {
-    None =>
+  let selected = match (policy, business) {
+    (None, _) =>
       Ok(
         @local_host.NativeLocalRunPolicyPreparation::Pending(
           installed.retention,
           observed_at,
+        ).compiled_run_preparation(),
+      )
+    (Some(binding), None) =>
+      binding
+      .prepare_submission_policy(
+        reference,
+        preparation,
+        request,
+        observed_at,
+        epoch_now(),
+      )
+      .map(candidate => candidate.compiled_run_preparation())
+    (Some(binding), Some(original)) =>
+      local_business_policy_result(
+        original,
+        original.capture.prepare_local_compiled_run_in_original_read(
+          binding,
+          reference,
+          preparation,
+          request,
+          observed_at,
+          epoch_now(),
         ),
       )
-    Some(binding) =>
-      match business {
-        None =>
-          binding.prepare_submission_policy(
-            reference,
-            preparation,
-            request,
-            observed_at,
-            epoch_now(),
-          )
-        Some(original) =>
-          local_business_policy_result(
-            original,
-            original.capture.prepare_run_policy_in_original_read(
-              binding,
-              reference,
-              preparation,
-              request,
-              observed_at,
-              epoch_now(),
-            ),
-          )
-      }
   }
-  let (run, now, until) = match
-    selected.map(value => value.compiled_run_preparation()) {
+  let (run, now, until) = match selected {
     Ok(ObserveAcceptedRun) => {
       if !local_submit_allowed(host, settings, crypto, scope, business~) {
         stop("LocalSubmissionAuthorizationDenied")
