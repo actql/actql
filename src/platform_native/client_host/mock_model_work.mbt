@@ -1140,14 +1140,15 @@ fn NativeClientMockModelWork::release_observed_step(self : Self) -> Unit {
 pub fn NativeClientMockModelWork::advance(
   self : Self,
 ) -> Result[@infer.Poll, NativeClientMockModelIssue] {
-  guard self.active is Some(active) &&
-    self.enter_managed_model_step(active) is Ok(_) else {
-    return Err(NotOpened)
-  }
-  let progress = @infer.advance(active, 31)
+  guard self.active is Some(active) else { return Err(NotOpened) }
   self
-  .leave_managed_model_step(active, progress is Ok(_))
-  .bind(_ => progress.map_err(issue => Model(issue)))
+  .enter_managed_model_step(active)
+  .bind(_ => {
+    let progress = @infer.advance(active, 31)
+    self
+    .leave_managed_model_step(active, progress is Ok(_))
+    .bind(_ => progress.map_err(issue => Model(issue)))
+  })
 }
 
 ///|
