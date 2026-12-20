@@ -26,9 +26,14 @@ function holdOriginalSnapshot(t: TestContext, directory: string, task: number, f
   const retained = (key: string) => {
     const db = new DatabaseSync(join(directory, 'state/client.sqlite3'), {readOnly: true});
     try {
-      const record = db.prepare(`SELECT CAST(body AS TEXT) AS original FROM actql_records
-        WHERE namespace = 'publication_result_staging' AND record_key = ?`).get(key);
-      return typeof record?.original === 'string' ? record.original.split('|') : undefined;
+      const record = db.prepare(`SELECT
+        (SELECT CAST(body AS TEXT) FROM actql_records
+          WHERE namespace = 'publication_result_staging' AND record_key = ?) AS original,
+        (SELECT reserved_bytes FROM actql_capacity
+          WHERE namespace = 'publication_payload' AND reservation_key = ?) AS reservedBytes`)
+        .get(key, 'stage-' + key.slice('sha256:'.length));
+      return {original: typeof record?.original === 'string' ? record.original.split('|') : undefined,
+        reservedBytes: Number(record?.reservedBytes ?? 0)};
     } finally {
       db.close();
     }
@@ -37,7 +42,7 @@ function holdOriginalSnapshot(t: TestContext, directory: string, task: number, f
     const key = /^alloc-([0-9a-f]{64})-1[/\\](?:stage|output)-graph$/u.exec(relative(store, path))?.[1];
     if (key === undefined) return undefined;
     const cid = 'sha256:' + key;
-    const original = retained(cid);
+    const {original} = retained(cid);
     return original?.[0] === 'carrier' && original[2] === String(task) ? cid : undefined;
   };
   t.mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
@@ -100,16 +105,16 @@ function holdOriginalSnapshot(t: TestContext, directory: string, task: number, f
     stop() { t.mock.restoreAll(); syncBuiltinESMExports(); },
     status() {
       return {linked, failures, refused, body, present: body !== undefined && fs.existsSync(body),
-        original: generation === undefined ? undefined : retained(generation)};
+        ...(generation === undefined ? {original: undefined, reservedBytes: 0} : retained(generation))};
     },
   };
 }
 
 export async function checkOriginalSnapshotCleanup(t: TestContext, mode: 'local' | 'remote',
-  directory: string, sample: {text: string; results: object}, failure: 'append' | 'seal',
+  directory: string, sample: {text: string; results: object}, task: number, failure: 'append' | 'seal',
   tls: (() => Promise<{ca: Buffer; siteKey: Buffer; siteCertificate: Buffer}>) | undefined,
 ) {
-  const fault = holdOriginalSnapshot(t, directory, 3, failure);
+  const fault = holdOriginalSnapshot(t, directory, task, failure);
   const starts: string[] = [];
   const observe: NonNullable<Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['observe']> =
     (operation, detail) => {
@@ -166,7 +171,8 @@ export async function checkOriginalSnapshotCleanup(t: TestContext, mode: 'local'
   assert.equal(original.failures, 1);
   assert.ok(original.refused > 0);
   assert.ok(original.present);
-  assert.deepEqual(original.original?.slice(0, 3), ['carrier', run.ref.runDefinitionCid, '3']);
+  assert.deepEqual(original.original?.slice(0, 3), ['carrier', run.ref.runDefinitionCid, String(task)]);
+  assert.ok(original.reservedBytes > 0, 'the same original holds its Store reservation');
   for (const name of Object.keys(sample.results)) {
     assert.equal(state.result_availability[name].state, 'unavailable');
     await assert.rejects(run.result(name).all());
@@ -180,6 +186,7 @@ export async function checkOriginalSnapshotCleanup(t: TestContext, mode: 'local'
   await assert.rejects(async () => closeOwner());
   assert.equal(fault.status().present, true);
   assert.deepEqual(fault.status().original, original.original);
+  assert.equal(fault.status().reservedBytes, original.reservedBytes);
   fault.allowReturn();
   await closeOwner();
   assert.deepEqual(starts, [run.ref.runDefinitionCid]);
@@ -187,5 +194,6 @@ export async function checkOriginalSnapshotCleanup(t: TestContext, mode: 'local'
   assert.equal(fault.status().failures, 1);
   assert.equal(fault.status().present, false);
   assert.equal(fault.status().original, undefined);
+  assert.equal(fault.status().reservedBytes, 0);
   assert.equal(fs.existsSync(dirname(original.body!)), false);
 }

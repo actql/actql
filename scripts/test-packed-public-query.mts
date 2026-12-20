@@ -308,7 +308,7 @@ run('bash', ['-eu', '-c', exampleCommands[0][1]], root,
 await mkdir(join(root, 'fixtures'));
 for (const path of ['fixtures/graph-host-cases.mjs', 'fixtures/graph-delta-application.mjs',
   'fixtures/graph-snapshot-observation.mjs',
-  'fixtures/graph-snapshot-failure-store.mjs', 'fixtures/retained-graph-observer.mjs',
+  'fixtures/graph-original-carrier-cleanup.mjs', 'fixtures/retained-graph-observer.mjs',
   'fixtures/input-stage-result.mjs',
   'fixtures/graph-union.mjs', 'fixtures/graph-subtraction.mjs', 'fixtures/graph-reach-source-input.mjs',
   'fixtures/graph-shortest-source-input.mjs', 'fixtures/graph-mean-source-input.mjs',
@@ -1080,7 +1080,11 @@ if (process.argv.includes('--time-series-primary-only') ||
     await writeFile(join(root, 'tls/site.key'), await readFile(join(root, 'remote.key')));
     await writeFile(join(root, 'tls/site.crt'), await readFile(join(root, 'remote.crt')));
     await writeFile(join(root, 'tls/ca.crt'), await readFile(join(root, 'remote.crt')));
-    // Reuse the existing real-Store failure harness, not a second custody owner.
+    const failures = join(root, 'snapshot-failure-adopted');
+    await mkdir(failures);
+    for (const mode of ['local', 'remote']) {
+      await adoptNativeGraphResultFixture(root, join(failures, `input-only-relation-${mode}`), 'answer');
+    }
     console.log(run(process.execPath, ['--test', 'graph-public-failure.test.mjs'], root,
       {...runtimeEnvironment, ACTQL_GRAPH_PACKED: '1', ACTQL_TEST_INPUT_STAGE_RESULT_ONLY: '1'},
       180000).trimEnd());
