@@ -114,12 +114,36 @@ pub(all) enum InstalledLocalRuntimeIssue {
 
 ///|
 pub(all) enum InstalledLocalRuntimeFailure {
-  Refused(InstalledLocalRuntimeIssue)
+  Refused(InstalledLocalOpeningRefusal)
   CleanupPending(
     InstalledLocalRuntime,
-    InstalledLocalRuntimeIssue,
+    InstalledLocalOpeningRefusal,
     InstalledLocalRuntimeIssue,
   )
+}
+
+///|
+pub(all) struct InstalledLocalOpeningRefusal {
+  code : String
+  cause : InstalledLocalRuntimeIssue
+}
+
+///|
+fn InstalledLocalRuntimeIssue::opening_refusal(
+  self : Self,
+) -> InstalledLocalOpeningRefusal {
+  let code = match self {
+    Adoption(LegacyHostRootFormat) => "LegacyHostRootFormat"
+    _ => "LocalHostOpeningUnavailable"
+  }
+  { code, cause: self, }
+}
+
+///|
+fn opening_refused(
+  issue : InstalledLocalRuntimeIssue,
+) -> InstalledLocalRuntimeFailure {
+  Refused(issue.opening_refusal())
 }
 
 ///|
@@ -157,7 +181,7 @@ fn open_installed_local_runtime(
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   let crypto = match @local_crypto.bind_local_crypto(crypto) {
     Ok(library) => library
-    Err(issue) => return Err(Refused(Crypto(issue)))
+    Err(issue) => return Err(opening_refused(Crypto(issue)))
   }
   let capture = fn(
     read : @installed_arena.InstalledArenaPinnedLocalRead,
@@ -203,9 +227,15 @@ fn open_installed_local_runtime(
       grow_in_process_read=site_limits is Some(_),
     ) {
     Ok(read) => read
-    Err(Refused(issue)) => return Err(Refused(Read(issue)))
+    Err(Refused(issue)) => return Err(opening_refused(Read(issue)))
     Err(CleanupPending(read, primary, cleanup)) =>
-      return Err(CleanupPending(capture(read), Read(primary), Read(cleanup)))
+      return Err(
+        CleanupPending(
+          capture(read),
+          InstalledLocalRuntimeIssue::Read(primary).opening_refusal(),
+          Read(cleanup),
+        ),
+      )
   }
   let original = capture(read)
   match
@@ -220,8 +250,9 @@ fn open_installed_local_runtime(
     Err(primary) => {
       original.connections.begin_close() |> ignore
       match original.close_runtime_resources() {
-        Ok(_) => Err(Refused(primary))
-        Err(cleanup) => Err(CleanupPending(original, primary, cleanup))
+        Ok(_) => Err(opening_refused(primary))
+        Err(cleanup) =>
+          Err(CleanupPending(original, primary.opening_refusal(), cleanup))
       }
     }
   }
@@ -510,7 +541,7 @@ pub fn client_open_installed_configured_https(
   operator_home : String,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   guard options.profile is AdoptedInstallation else {
-    return Err(Refused(Adoption(UninstalledBootstrapProfile)))
+    return Err(opening_refused(Adoption(UninstalledBootstrapProfile)))
   }
   open_installed_local_packaged_sdk(
     root,
@@ -579,7 +610,7 @@ pub fn client_initialize_installed_configured_https(
   guard options.profile is AdoptedInstallation &&
     options.source_profile is None &&
     @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
-    return Err(Refused(Adoption(UninstalledBootstrapProfile)))
+    return Err(opening_refused(Adoption(UninstalledBootstrapProfile)))
   }
   open_installed_local_packaged_sdk(
     root,
@@ -622,14 +653,14 @@ fn open_installed_local_packaged_sdk(
   fresh_at~ : String? = None,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   let metadata = @json.parse(artifact) catch {
-    _ => return Err(Refused(Runtime(InvalidManifest)))
+    _ => return Err(opening_refused(Runtime(InvalidManifest)))
   }
   guard metadata is Object(fields) &&
     fields.get("sourceSha") is Some(String(source)) &&
     fields.get("platform") is Some(String(platform)) &&
     fields.get("localRuntime") is Some(Object(runtime)) &&
     runtime.get("sha256") is Some(String(manifest)) else {
-    return Err(Refused(Runtime(InvalidManifest)))
+    return Err(opening_refused(Runtime(InvalidManifest)))
   }
   let mib = 1048576L
   let limits = options.request_limits

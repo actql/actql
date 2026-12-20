@@ -16,7 +16,7 @@ test('a partial Runtime opening returns the same owner until close acknowledges'
   const returned: object[] = [];
   let confirmed = false;
   const opening = retainInstalledRuntimeOpening({$tag: 0, _0: {
-    $tag: 1, _0: original, _1: refused, _2: pending,
+    $tag: 1, _0: original, _1: {code: 'LocalHostOpeningUnavailable', cause: refused}, _2: pending,
   }}, async owner => {
     returned.push(owner);
     return confirmed ? {$tag: 1, _0: undefined} : {$tag: 0, _0: pending};

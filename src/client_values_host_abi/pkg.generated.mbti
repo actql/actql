@@ -2871,6 +2871,11 @@ pub struct ConfiguredHttpsSiteMaterial {
 #external
 pub type InstalledLocalCheckRequest
 
+pub(all) struct InstalledLocalOpeningRefusal {
+  code : String
+  cause : InstalledLocalRuntimeIssue
+}
+
 #external
 pub type InstalledLocalOptions
 
@@ -2895,8 +2900,8 @@ pub type InstalledLocalRunObserver
 type InstalledLocalRuntime
 
 pub(all) enum InstalledLocalRuntimeFailure {
-  Refused(InstalledLocalRuntimeIssue)
-  CleanupPending(InstalledLocalRuntime, InstalledLocalRuntimeIssue, InstalledLocalRuntimeIssue)
+  Refused(InstalledLocalOpeningRefusal)
+  CleanupPending(InstalledLocalRuntime, InstalledLocalOpeningRefusal, InstalledLocalRuntimeIssue)
 }
 
 pub(all) enum InstalledLocalRuntimeIssue {

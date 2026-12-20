@@ -18,6 +18,7 @@ fn test_observe_adoption(
     Configuration(_) => emit(102)
     ForeignAccount => emit(103)
     UninstalledBootstrapProfile => emit(104)
+    LegacyHostRootFormat => emit(132)
     CustodyLost => emit(105)
     SourceChanged => emit(106)
     AmbiguousInitialization => emit(107)

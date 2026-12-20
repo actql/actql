@@ -50,8 +50,9 @@ type CredentialSite = {close: SynchronousAction; cleanupPending: () => boolean};
 
 type RuntimeReply<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> |
   Readonly<{$tag: 0; _0: Issue}>;
-type RuntimeOpenIssue<T> = Readonly<{$tag: 0; _0: unknown}> |
-  Readonly<{$tag: 1; _0: T; _1: unknown; _2: unknown}>;
+type RuntimeOpenRefusal = Readonly<{code: string; cause: unknown}>;
+type RuntimeOpenIssue<T> = Readonly<{$tag: 0; _0: RuntimeOpenRefusal}> |
+  Readonly<{$tag: 1; _0: T; _1: RuntimeOpenRefusal; _2: unknown}>;
 export type InstalledRuntimeOpening<T> = RuntimeReply<T, RuntimeOpenIssue<T>>;
 
 export async function retainInstalledRuntimeOpening<T>(
@@ -66,9 +67,11 @@ export async function retainInstalledRuntimeOpening<T>(
   };
   if (opened.$tag === 1) return {original: opened._0, close: close(opened._0)};
   const issue = opened._0;
-  if (issue.$tag === 0) throw failure('LocalHostOpeningUnavailable', issue._0);
+  const {code, cause} = issue.$tag === 0 ? issue._0 : issue._1;
+  const primary = failure(code, cause);
+  if (issue.$tag === 0) throw primary;
   throw await retainInstalledHostInitializationFailure(
-    failure('LocalHostOpeningUnavailable', issue._1),
+    primary,
     {initialControl: {close: close(issue._0)}},
   );
 }

@@ -116,7 +116,16 @@ fn NativeLocalRetainedProductOpening::observe_physical(
     )
     self.acquisition.parent = Some(parent)
     let state = retained_product_value(
-      local_adoption_open_child(parent, state_name, custody),
+      local_adoption_open_child(parent, state_name, custody).map_err(issue => {
+        // A retired Request Journal must remain untouched and cannot seed
+        // a fresh installation.
+        if issue is Filesystem(GenerationMismatch) &&
+          parent.inspect_directory("requests") is Ok(Some(_)) {
+          LegacyHostRootFormat
+        } else {
+          issue
+        }
+      }),
     )
     self.acquisition.root = Some(state)
     let ownership = retained_product_value(

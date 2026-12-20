@@ -1690,6 +1690,7 @@ pub(all) enum NativeLocalAdoptionIssue {
   Configuration(@execution_authorization.ConfigurationIssue)
   ForeignAccount
   UninstalledBootstrapProfile
+  LegacyHostRootFormat
   CustodyLost
   SourceChanged
   AmbiguousInitialization
