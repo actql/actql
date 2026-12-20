@@ -235,6 +235,21 @@ pub fn prepare_client_coordinator_retained_input_producer(
   measurement : @remote.RemoteManagedOutputMeasurement,
   current : () -> @remote.CoordinatorDispatchIntentRecord?,
 ) -> Result[ClientRetainedInputProducer, ClientRetainedInputIssue] {
+  prepare_client_coordinator_retained_input_producer_with_snapshot(
+    edge, request, evidence, subject, measurement, current, current,
+  )
+}
+
+///|
+fn prepare_client_coordinator_retained_input_producer_with_snapshot(
+  edge : ClientRetainedInputEdge,
+  request : @remote.DispatchRequest,
+  evidence : @remote.RemoteExecutionEvidence,
+  subject : @remote.RemoteManagedOutputSubject,
+  measurement : @remote.RemoteManagedOutputMeasurement,
+  snapshot : () -> @remote.CoordinatorDispatchIntentRecord?,
+  current : () -> @remote.CoordinatorDispatchIntentRecord?,
+) -> Result[ClientRetainedInputProducer, ClientRetainedInputIssue] {
   if @remote.dispatch_request_task_scope(request) !=
     (edge.run_definition_cid, edge.producer.node_id) ||
     !@remote.remote_managed_output_subject_matches_evidence(
@@ -244,35 +259,34 @@ pub fn prepare_client_coordinator_retained_input_producer(
     edge.producer_schema_cid {
     return Err(ForeignProducer)
   }
-  let value = {
+  let available = (record : @remote.CoordinatorDispatchIntentRecord) => {
+    if !@remote.coordinator_managed_output_matches(
+        record, request, evidence, subject, measurement,
+      ) {
+      return false
+    }
+    let authority = @remote.dispatch_request_journal_key(request)[0]
+    match
+      @remote.coordinator_execution_observation(
+        record,
+        authority,
+        edge.run_definition_cid,
+        edge.producer.node_id,
+      ) {
+      Ok(observation) => observation.cleanup == Some(@remote.CleanupActive)
+      Err(_) => false
+    }
+  }
+  guard snapshot() is Some(record) && available(record) else {
+    return Err(ProducerUnavailable)
+  }
+  Ok({
     edge,
     request,
     evidence,
     subject,
-    available: () => {
-      guard current() is Some(record) else { return false }
-      if !@remote.coordinator_managed_output_matches(
-          record, request, evidence, subject, measurement,
-        ) {
-        return false
-      }
-      let authority = @remote.dispatch_request_journal_key(request)[0]
-      match
-        @remote.coordinator_execution_observation(
-          record,
-          authority,
-          edge.run_definition_cid,
-          edge.producer.node_id,
-        ) {
-        Ok(observation) => observation.cleanup == Some(@remote.CleanupActive)
-        Err(_) => false
-      }
-    },
-  }
-  if !client_retained_input_producer_available(value) {
-    return Err(ProducerUnavailable)
-  }
-  Ok(value)
+    available: () => current().map_or(false, available),
+  })
 }
 
 ///|
@@ -313,7 +327,7 @@ pub fn prepare_client_retained_input_producer_from_coordinator(
   read_current : () -> (String, String)?,
 ) -> Result[ClientRetainedInputProducer, ClientRetainedInputIssue] {
   guard read_client_retained_coordinator_snapshot(read_current)
-    is Some((durable, _)) &&
+    is Some((durable, record)) &&
     @remote.durable_coordinator_dispatch_record_evidence(durable)
     is Some(evidence) &&
     @remote.durable_coordinator_dispatch_record_subject(durable)
@@ -322,12 +336,13 @@ pub fn prepare_client_retained_input_producer_from_coordinator(
     is Some(measurement) else {
     return Err(ProducerUnavailable)
   }
-  prepare_client_coordinator_retained_input_producer(
+  prepare_client_coordinator_retained_input_producer_with_snapshot(
     edge,
     @remote.durable_coordinator_dispatch_record_request(durable),
     evidence,
     subject,
     measurement,
+    () => Some(record),
     () => {
       read_client_retained_coordinator_snapshot(read_current).map(pair => pair.1)
     },
