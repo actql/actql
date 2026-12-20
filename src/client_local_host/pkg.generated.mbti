@@ -978,6 +978,8 @@ pub fn installed_physical_write_preview_capacity(Int32, Int32, Int32) -> @execut
 
 pub fn installed_physical_write_recipe_capacities(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, @execution_relation.ExecutionCapacity, control_wire_bytes? : Int32?, request_construction? : @execution_relation.ExecutionCapacity?) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
 
+pub fn installed_placed_completion(ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG, Int32) -> InstalledPlacedCompletion?
+
 pub fn installed_preparation_payload_severed(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity) -> Bool
 
 pub fn installed_preserving_json_source_reader_capacity_with_request(Array[Int32], Int32, Int32, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
@@ -3169,6 +3171,19 @@ pub(all) enum InstalledEffectResultCaptureIssue {
 type InstalledEffectResultProposal
 pub fn InstalledEffectResultProposal::field_at(Self, Int32) -> (String, @value_admission.CheckedValue)?
 pub fn InstalledEffectResultProposal::selector(Self) -> @value_admission.CheckedValue
+
+pub struct InstalledPlacedCompletion {
+  preparation : @execution_relation.CompletionPreparation
+  target : @pipeline_typing.Target
+  max_rows : Int32
+  max_wire_bytes : Int32
+  max_batch_bytes : Int32
+  max_entries : Int32
+  max_name_bytes : Int32
+  values : @execution_relation.ValueLimits
+  wire : @execution_relation.RetainedRowDecodeLimits
+  measurement : @execution_relation.FixedInputGuardMeasureLimits
+}
 
 pub(all) enum InstalledPlacedValuesProgress {
   AwaitingPlacedEvidence

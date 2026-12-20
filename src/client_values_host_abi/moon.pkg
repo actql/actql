@@ -24,7 +24,6 @@ import {
   "actql/actql/run_publication" @publication,
   "actql/actql/run_publication_js" @publication_js,
   "actql/actql/remote_site_protocol" @remote,
-  "actql/actql/remote_site_completion" @remote_completion,
   "actql/actql/platform_native/remote_transfer_journal" @transfer_journal,
   "actql/actql/platform_native/remote_transfer_client" @transfer_client,
   "actql/actql/remote_transfer" @transfer,

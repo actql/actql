@@ -31,6 +31,8 @@ pub fn commit_store_use_transition(RemoteTransferStoreUseTransition, Bool) -> Re
 
 pub fn commit_transition(RemoteTransferTransition, Bool) -> Result[RemoteTransferRecord, RemoteTransferIssue]
 
+pub let destination_read_window_limit : Int32
+
 pub fn destination_receipt_cid(RemoteTransferDestinationReceipt) -> String
 
 pub fn destination_receipt_json(RemoteTransferDestinationReceipt) -> Result[String, RemoteTransferIssue]

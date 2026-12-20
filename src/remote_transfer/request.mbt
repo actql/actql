@@ -8,8 +8,11 @@ pub(all) enum RemoteTransferRoute {
 
 ///|
 /// A destination verifies each chunk with at most one MiB per physical read.
+pub let destination_read_window_limit : Int32 = 1048576
+
+///|
 pub fn valid_destination_read_window(bytes : Int32) -> Bool {
-  bytes > 0 && bytes <= 1048576
+  bytes > 0 && bytes <= destination_read_window_limit
 }
 
 ///|

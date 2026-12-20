@@ -603,6 +603,26 @@ async test "placed Query compute reserves its selected task's original Transfer 
   let compute = prepare_installed_site_compute_request(
     run, slot, capacity, 100, 10000,
   ).unwrap()
+  let output = installed_placed_completion(value.owner, run, slot).unwrap()
+  assert_true(
+    physical_equal(
+      @execution.completion_preparation_owner(output.preparation),
+      @connector.managed_fixed_compute_request_owner(compute),
+    ),
+  )
+  assert_true(
+    @strategy.captured_task_target(run, slot) is Some(target) &&
+    output.target == target,
+  )
+  assert_eq(
+    output.max_wire_bytes,
+    value.plan.capacity_plan.exports.wire.max_bytes,
+  )
+  assert_eq(
+    output.wire.max_bytes,
+    value.plan.capacity_plan.imports.row.max_bytes,
+  )
+  assert_true(installed_placed_completion(value.owner, run, 0) is None)
   let original_rows =
     #|[{"id":1},{"id":2}]
   let transfer_bytes = @utf8.encode(original_rows).length().to_int64()

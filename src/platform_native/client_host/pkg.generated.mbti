@@ -45,7 +45,6 @@ import {
   "actql/actql/platform_native/remote_runtime",
   "actql/actql/platform_native/remote_standard_host",
   "actql/actql/platform_native/remote_transfer_client",
-  "actql/actql/platform_native/remote_transfer_journal",
   "actql/actql/platform_native/result_access",
   "actql/actql/platform_native/row_source",
   "actql/actql/platform_native/salesforce_effect_preview",
@@ -3748,13 +3747,6 @@ pub struct NativePlacedFileOutputPlanPoll {
   admit : (String) -> Result[NativePlacedFileOutputDelivery, NativeLocalFileTransferIssue]
 }
 
-pub(all) struct NativePlacedFileOutputReceiver {
-  seal_store : ((NativePlacedFileOutputDelivery) -> Result[Unit, NativeLocalFileTransferIssue])?
-  preparation : @execution_relation.CompletionPreparation
-  limits : @remote_standard_host.NativeRemoteStandardTransferSourceLimits
-  measurement : @execution_relation.FixedInputGuardMeasureLimits
-}
-
 pub struct NativePlacedFileOutputReportPoll {
   dispatch : @remote_site_protocol.DispatchRequest
   intent : @remote_site_protocol.RemoteOutputIntent
@@ -3774,7 +3766,7 @@ pub(all) struct NativePlacedFilePhysical {
   transfer : async (NativePlacedFilePoll[@remote_site_protocol.RemoteRetainedInputResult], (String) -> Result[NativePlacedFileTransferCurrentPoll, NativeLocalFileTransferIssue], (@run_publication_host.ClientRetainedTransferReceipt) -> Result[Unit, NativeLocalFileTransferIssue], (Int64) -> Result[Unit, @physical_resources.LedgerIssue]) -> Result[NativePlacedFileTransferProgress[Unit], NativeLocalFileTransferIssue] noraise
   send : async (String, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
   observe : async (@remote_site_protocol.DispatchRequest, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
-  prepare_output : async (@remote_transfer_journal.Journal, @remote_site_protocol.DispatchRequest, @remote_site_completion.RemoteManagedOutputProof) -> Result[NativePlacedFileOutputReceiver, NativeLocalFileTransferIssue] noraise
+  seal_stored_output : ((NativePlacedFileOutputDelivery) -> Result[Unit, NativeLocalFileTransferIssue])?
   plan_output : async (NativePlacedFileOutputPlanPoll) -> Result[NativePlacedFileOutputDelivery, NativeLocalFileTransferIssue] noraise
   report_output : async (NativePlacedFileOutputReportPoll) -> Result[NativePlacedFileOutputAcknowledgement, NativeLocalFileTransferIssue] noraise
 }

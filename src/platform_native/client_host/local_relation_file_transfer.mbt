@@ -371,16 +371,52 @@ struct NativePlacedFileCompute {
 }
 
 ///|
-/// The receiving installation lends the original checked preparation and limits.
-/// The common Host owns ordering, returned rows and completion.
-pub(all) struct NativePlacedFileOutputReceiver {
-  seal_store : ((NativePlacedFileOutputDelivery) -> Result[
-    Unit,
-    NativeLocalFileTransferIssue,
-  ])?
+/// The returned payload uses its own checked task preparation and capacity.
+priv struct NativePlacedFileOutputReceiver {
   preparation : @execution.CompletionPreparation
+  target : @pipeline.Target
   limits : @remote_output.NativeRemoteStandardTransferSourceLimits
   measurement : @execution.FixedInputGuardMeasureLimits
+}
+
+///|
+fn prepare_placed_file_output_receiver(
+  completion : @local.InstalledPlacedCompletion,
+  route : @host.ClientHostExecutionSiteOutputRoute,
+  transfer_limit : Int64,
+  compute : @connector.ManagedFixedComputeRequest[Int32],
+) -> NativePlacedFileOutputReceiver? {
+  let preparation = completion.preparation
+  guard physical_equal(
+    @execution.completion_preparation_owner(preparation),
+    @connector.managed_fixed_compute_request_owner(compute),
+  ) else {
+    return None
+  }
+  let capacity = @connector.managed_fixed_compute_request_capacity(compute)
+  let (max_wire_bytes, max_read_bytes) = match route {
+    @host.DirectOutput(limits) =>
+      (Int64::min(transfer_limit, limits.max_bytes), limits.max_read_bytes)
+    @host.StoredOutput =>
+      (transfer_limit, @transfer.destination_read_window_limit)
+  }
+  Some({
+    preparation,
+    target: completion.target,
+    limits: {
+      max_rows: Int32::min(completion.max_rows, capacity.max_rows),
+      max_wire_bytes: Int64::min(
+        max_wire_bytes,
+        completion.max_wire_bytes.to_int64(),
+      ).to_int(),
+      max_read_bytes: Int32::min(max_read_bytes, completion.max_batch_bytes),
+      max_entries: completion.max_entries,
+      max_name_bytes: completion.max_name_bytes,
+      values: completion.values,
+      wire: completion.wire,
+    },
+    measurement: completion.measurement,
+  })
 }
 
 ///|
@@ -389,7 +425,6 @@ fn NativePlacedFileCompute::complete_stored_output(
   request : @remote_site.DispatchRequest,
   payload : @payload.PublicationPayloadRequest,
   task : Int32,
-  target : @pipeline.Target,
   compute : @connector.ManagedFixedComputeRequest[Int32],
   receiver : NativePlacedFileOutputReceiver,
   inputs : Array[@execution.ManagedInputBinding],
@@ -409,8 +444,8 @@ fn NativePlacedFileCompute::complete_stored_output(
   let values = match
     @execution.prepare_managed_output_values(
       @connector.managed_fixed_compute_request_owner(compute),
-      target,
-      Int32::min(capacity.max_rows, limits.max_rows),
+      receiver.target,
+      limits.max_rows,
       limits.values,
       capacity.max_value_bytes,
       receiver.measurement,
@@ -443,7 +478,7 @@ fn NativePlacedFileCompute::complete_stored_output(
       expectation,
       profile,
       receiver.preparation,
-      target,
+      receiver.target,
       limits.max_entries,
       limits.max_name_bytes,
       (_ : Unit, _, _, _, _) => {
@@ -994,11 +1029,10 @@ pub(all) struct NativePlacedFilePhysical {
     NativePlacedFileReceive,
     NativePlacedFileConsumerCurrent,
   ) -> NativePlacedFileObservation? noraise
-  prepare_output : async (
-    @transfer_journal.Journal,
-    @remote_site.DispatchRequest,
-    @remote_completion.RemoteManagedOutputProof,
-  ) -> Result[NativePlacedFileOutputReceiver, NativeLocalFileTransferIssue] noraise
+  seal_stored_output : ((NativePlacedFileOutputDelivery) -> Result[
+    Unit,
+    NativeLocalFileTransferIssue,
+  ])?
   plan_output : async (NativePlacedFileOutputPlanPoll) -> Result[
     NativePlacedFileOutputDelivery,
     NativeLocalFileTransferIssue,
@@ -1172,6 +1206,21 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       Ok(value) => value
       Err(issue) => return Err((ports.refuse)(issue))
     }
+    if output_transfer.route is @host.StoredOutput &&
+      physical.seal_stored_output is None {
+      return Ok(None)
+    }
+    guard @local.installed_placed_completion(owner, work.run, task)
+      is Some(completion) &&
+      prepare_placed_file_output_receiver(
+        completion,
+        output_transfer.route,
+        physical.synchronous.transfer_authority.max_referenced_bytes,
+        compute,
+      )
+      is Some(output_receiver) else {
+      return Ok(None)
+    }
     let candidate = @connector.prepared_managed_execution_candidate(prepared)
     let rows = statistics.rows.to_int64()
     let bytes = statistics.canonical_wire_bytes.to_int64()
@@ -1243,6 +1292,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       output_transfer,
       transfer_journal,
       publication,
+      output_receiver,
       task,
       compute,
       prepared,
@@ -1271,6 +1321,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
   output_transfer : @host.ClientHostExecutionSiteOutputTransfer,
   transfer_journal : @transfer_journal.Journal,
   publication : NativePlacedFilePublication,
+  receiver : NativePlacedFileOutputReceiver,
   checked_task : Int32,
   compute : @connector.ManagedFixedComputeRequest[Int32],
   prepared : @connector.PreparedManagedExecution[
@@ -1602,17 +1653,6 @@ fn NativeClientRelationFileWork::placed_compute_task(
       guard output.dispatched.completion_inputs() is Some(inputs) else {
         return Err(@local.Fenced)
       }
-      let receiver = match
-        (physical.prepare_output)(transfer_journal, request, output.output) {
-        Ok(value) => value
-        Err(issue) => return Err(refuse(issue))
-      }
-      if !physical_equal(
-          @execution.completion_preparation_owner(receiver.preparation),
-          @connector.managed_fixed_compute_request_owner(compute),
-        ) {
-        return Err(refuse(ForeignAcquisition))
-      }
       let prepare_plan = fn() -> Result[
         NativePlacedFileOutputPlanPoll,
         NativeLocalFileTransferIssue,
@@ -1650,11 +1690,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
         let definition = @publication.publication_contract_identity(
           publication.result,
         )
-        let return_limit = match output_transfer.route {
-          @host.DirectOutput(limits) =>
-            Int64::min(authority.max_referenced_bytes, limits.max_bytes)
-          @host.StoredOutput => authority.max_referenced_bytes
-        }
+        let return_limit = receiver.limits.max_wire_bytes.to_int64()
         let intent = match
           @remote_site.prepare_remote_output_intent(request, {
             store_authority_cid: publisher.target_cid,
@@ -1775,7 +1811,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
                                         output_reader, transfer_journal, root, request,
                                       )
                                     },
-                                    capacity.max_read_bytes,
+                                    receiver.limits.max_read_bytes,
                                     output_writer,
                                   ).bind(seal => {
                                     return_placed_direct_payload_reader(
@@ -1812,7 +1848,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
                         attempt,
                         payload,
                         () => Ok(material),
-                        frame_bytes,
+                        Int32::min(frame_bytes, receiver.limits.max_read_bytes),
                         output_writer,
                       )
                     },
@@ -1899,7 +1935,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
           }
       }
       let direct = delivered.direct_ingress is Some(_)
-      let seal_store = receiver.seal_store
+      let seal_store = physical.seal_stored_output
       if !direct && seal_store is None {
         return Err(refuse(TransferUnavailable))
       }
@@ -1941,8 +1977,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
         Err(issue) => return Err(refuse(issue))
       }
       guard physical_equal(acknowledgement.attempt, output.dispatched) &&
-        acknowledgement.output.same_plan(delivered.original) &&
-        @strategy.captured_task_target(self.run, checked_task) is Some(target) else {
+        acknowledgement.output.same_plan(delivered.original) else {
         return Err(
           refuse(
             Completion(
@@ -1973,15 +2008,11 @@ fn NativeClientRelationFileWork::placed_compute_task(
             let transfer_request = @remote_site.durable_coordinator_output_transfer_request(
               delivered.original,
             )
-            let limits = receiver.limits
-            let max_rows = @connector.managed_fixed_compute_request_capacity(
-                compute,
-              ).max_rows
             @remote_output.read_native_remote_standard_published_task_output(
               transfer_request,
               receiver.preparation,
-              target,
-              { ..limits, max_rows: Int32::min(limits.max_rows, max_rows), },
+              receiver.target,
+              receiver.limits,
               () => !self.stopping,
               (window, emit) => {
                 stream_placed_store_output(
@@ -2011,7 +2042,6 @@ fn NativeClientRelationFileWork::placed_compute_task(
           delivered.original,
         ),
         checked_task,
-        target,
         compute,
         receiver,
         inputs,

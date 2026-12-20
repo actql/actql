@@ -180,6 +180,57 @@ pub fn prepare_installed_site_compute_request(
 }
 
 ///|
+/// Completion and physical row bounds of a checked slot in the adopted capture
+/// plan. The placement reuses the Local sequence for the exact output port.
+pub struct InstalledPlacedCompletion {
+  preparation : @execution.CompletionPreparation
+  target : @pipeline.Target
+  max_rows : Int32
+  max_wire_bytes : Int32
+  max_batch_bytes : Int32
+  max_entries : Int32
+  max_name_bytes : Int32
+  values : @execution.ValueLimits
+  wire : @execution.RetainedRowDecodeLimits
+  measurement : @execution.FixedInputGuardMeasureLimits
+}
+
+///|
+pub fn installed_placed_completion(
+  owner : ClientInstalledManagedRun,
+  run : @strategy.CapturedDAG,
+  task : Int32,
+) -> InstalledPlacedCompletion? {
+  let graph = @strategy.captured_dag_graph(run)
+  guard owner.source_free_captured is Some(original) &&
+    physical_equal(original, run) &&
+    owner.captured_preparation is Some(plan) &&
+    plan.configuration is Some(configuration) &&
+    @strategy.captured_task_target(run, task) is Some(target) &&
+    @local_driver.local_dispatch_preparation_selected_sequence(
+      configuration.dispatch,
+      graph,
+      task,
+    )
+    is Some(sequence) else {
+    return None
+  }
+  let limits = plan.capacity_plan
+  Some({
+    preparation: @execution.generated_completion_preparation(sequence),
+    target,
+    max_rows: limits.exports.max_rows,
+    max_wire_bytes: limits.exports.wire.max_bytes,
+    max_batch_bytes: limits.exports.max_batch_bytes,
+    max_entries: limits.dispatch_entries,
+    max_name_bytes: limits.dispatch_name_bytes,
+    values: limits.exports.values,
+    wire: limits.imports.row,
+    measurement: limits.measurement,
+  })
+}
+
+///|
 /// The checked slot owns the existing TaskExecution throughout Transfer,
 /// physical dispatch and completion.
 struct InstalledCapturedSiteExecution {

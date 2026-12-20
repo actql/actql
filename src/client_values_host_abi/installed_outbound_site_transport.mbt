@@ -141,17 +141,20 @@ extern "js" fn NodePlacedFileSiteTransport::observe(
 ) -> @js_async.Promise[NodePlacedFileTransportObservation] = "(port, request, receive, current) => port.observe(request, receive, current)"
 
 ///|
-extern "js" fn NodePlacedFileSiteTransport::prepare_output(
+type NodeSealStoredOutput = (@installed_host.NativePlacedFileOutputDelivery) -> Result[
+  Unit,
+  @installed_host.NativeLocalFileTransferIssue,
+]
+
+///|
+extern "js" fn NodePlacedFileSiteTransport::borrow_store_output(
   self : Self,
-  journal : @transfer_journal.Journal,
-  request : @remote.DispatchRequest,
-  output : @remote_completion.RemoteManagedOutputProof,
-) -> @js_async.Promise[
-  Result[
-    @installed_host.NativePlacedFileOutputReceiver,
-    @installed_host.NativeLocalFileTransferIssue,
-  ],
-] = "(port, journal, request, output) => port.prepareOutput(journal, request, output)"
+  absent : NodeSealStoredOutput?,
+  present : (NodeSealStoredOutput) -> NodeSealStoredOutput?,
+) -> NodeSealStoredOutput? =
+  #| (port, absent, present) => typeof port.sealStoredOutput === "function"
+  #|   ? present(delivery => port.sealStoredOutput(delivery))
+  #|   : absent
 
 ///|
 extern "js" fn NodePlacedFileSiteTransport::plan_output(
@@ -209,11 +212,7 @@ fn NodePlacedFileSitePortsInput::original(
           }
         reply.borrow(None, observation => Some(observation))
       },
-      prepare_output: async fn(journal, request, output) noraise {
-        transport.prepare_output(journal, request, output).wait() catch {
-          _ => Err(@installed_host.TransferUnavailable)
-        }
-      },
+      seal_stored_output: transport.borrow_store_output(None, seal => Some(seal)),
       plan_output: async fn(poll) noraise {
         Ok(transport.plan_output(poll).wait()) catch {
           _ => Err(@installed_host.TransferUnavailable)
