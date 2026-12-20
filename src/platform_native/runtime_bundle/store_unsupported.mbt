@@ -45,7 +45,9 @@ pub fn open_runtime_bundle_store_with_custody(
   _max_bundles : Int32,
   _max_owners : Int32,
   _max_record_bytes : Int64,
+  existing_catalog_only~ : Bool = false,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
+  ignore(existing_catalog_only)
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }
 
@@ -108,7 +110,9 @@ pub fn open_runtime_bundle_store_with_trust_and_ports(
   _max_bundles : Int32,
   _max_owners : Int32,
   _max_record_bytes : Int64,
+  existing_catalog_only~ : Bool = false,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
+  ignore(existing_catalog_only)
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }
 

@@ -472,6 +472,7 @@ fn open_site_environment(
       64,
       1024,
       max_record_bytes,
+      existing_catalog_only=true,
     ) {
     Ok(value) => value
     Err(RefusedBeforeAcquisition(issue)) =>

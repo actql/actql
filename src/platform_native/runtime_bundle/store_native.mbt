@@ -1405,9 +1405,10 @@ fn open_runtime_bundle_store_with_authorities_and_custody(
   max_bundles : Int32,
   max_owners : Int32,
   max_record_bytes : Int64,
+  existing_catalog_only~ : Bool = false,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
   open_runtime_bundle_store_in_original(
-    legacy_bundle_store_open_ports(sqlite_library),
+    legacy_bundle_store_open_ports(sqlite_library, existing_catalog_only~),
     signature_library,
     root_path,
     authorities,
@@ -1417,19 +1418,24 @@ fn open_runtime_bundle_store_with_authorities_and_custody(
     max_bundles,
     max_owners,
     max_record_bytes,
+    existing_catalog_only~,
   )
 }
 
 ///|
 fn legacy_bundle_store_open_ports(
   sqlite_library : @sqlite.Library,
+  existing_catalog_only~ : Bool = false,
 ) -> NativeRuntimeBundleOpenPorts {
   {
     root: path => @filesystem.open_root_with_custody(path),
     database: (path, maximum) => {
-      sqlite_library
-      .open_database_with_custody(path, maximum)
-      .map_err(original => DatabaseCleanupRequired(original))
+      let opened = if existing_catalog_only {
+        sqlite_library.open_existing_database_with_custody(path, maximum)
+      } else {
+        sqlite_library.open_database_with_custody(path, maximum)
+      }
+      opened.map_err(original => DatabaseCleanupRequired(original))
     },
   }
 }
@@ -1446,6 +1452,7 @@ fn open_runtime_bundle_store_in_original(
   max_bundles : Int32,
   max_owners : Int32,
   max_record_bytes : Int64,
+  existing_catalog_only~ : Bool = false,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
   if root_path.is_empty() ||
     !valid_authority_set(authorities) ||
@@ -1557,7 +1564,7 @@ fn open_runtime_bundle_store_in_original(
             ),
           )
       }
-    Err(@sqlite.NotFound) => {
+    Err(@sqlite.NotFound) if !existing_catalog_only => {
       let incarnation = match new_catalog_incarnation(signature_library) {
         Ok(value) => value
         Err(issue) =>
@@ -1713,6 +1720,8 @@ pub fn open_runtime_bundle_store_with_trust_and_custody(
 ///|
 /// Open the existing Store through the selected backend's physical ports.
 /// Trust, catalog admission, the active binding and recovery remain shared.
+/// A borrower selects existing_catalog_only and supplies a physical opener
+/// for an existing database. Missing catalog rows then remain absent.
 pub fn open_runtime_bundle_store_with_trust_and_ports(
   ports : NativeRuntimeBundleOpenPorts,
   signature_library : @signature.Library,
@@ -1723,6 +1732,7 @@ pub fn open_runtime_bundle_store_with_trust_and_ports(
   max_bundles : Int32,
   max_owners : Int32,
   max_record_bytes : Int64,
+  existing_catalog_only~ : Bool = false,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
   let (authorities, admission_authorities) = match
     runtime_bundle_trust_sets(trust) {
@@ -1730,8 +1740,17 @@ pub fn open_runtime_bundle_store_with_trust_and_ports(
     Err(issue) => return Err(RefusedBeforeAcquisition(issue))
   }
   open_runtime_bundle_store_in_original(
-    ports, signature_library, root_path, authorities, admission_authorities, target_triple,
-    capacity_bytes, max_bundles, max_owners, max_record_bytes,
+    ports,
+    signature_library,
+    root_path,
+    authorities,
+    admission_authorities,
+    target_triple,
+    capacity_bytes,
+    max_bundles,
+    max_owners,
+    max_record_bytes,
+    existing_catalog_only~,
   )
 }
 

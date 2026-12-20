@@ -52,13 +52,22 @@ test "Node opens the signed RuntimeBundle catalog through the original physical 
     admit_new_bundles: true,
   })
   let target = "aarch64-apple-darwin"
-  let open = () => {
+  let open = (existing_catalog_only : Bool) => {
     open_runtime_bundle_store_with_trust_and_ports(
-      ports, crypto, path, trust, target, 22L, 8, 8, 1048576L,
+      ports,
+      crypto,
+      path,
+      trust,
+      target,
+      22L,
+      8,
+      8,
+      1048576L,
+      existing_catalog_only~,
     )
   }
   if primitives.open_advisory_lock is None {
-    guard open() is Err(CleanupRequired(refusal)) else {
+    guard open(true) is Err(CleanupRequired(refusal)) else {
       fail("RuntimeBundle Store accepted missing advisory lock")
     }
     assert_true(refusal.issue() is Filesystem(@filesystem.UnsupportedTarget))
@@ -66,12 +75,23 @@ test "Node opens the signed RuntimeBundle catalog through the original physical 
     refusal.retry_cleanup().unwrap()
     return
   }
-  let store = open().unwrap()
-  guard open() is Err(CleanupRequired(occupied)) else {
+  guard open(true) is Err(CleanupRequired(empty)) else {
+    fail("A borrower created a missing RuntimeBundle catalog")
+  }
+  assert_true(empty.issue() is Database(@sqlite.NotFound))
+  empty.retry_cleanup().unwrap()
+  let database = @node.open_node_local_journal(opened_path.val, false, 1048576L).unwrap()
+  assert_true(
+    database.read("runtime_bundle", "catalog") is Err(@sqlite.NotFound),
+  )
+  database.close_checked().unwrap()
+
+  let store = open(false).unwrap()
+  guard open(true) is Err(CleanupRequired(occupied)) else {
     fail("A second Store acquired the same catalog lock")
   }
   occupied.retry_cleanup().unwrap()
-  assert_eq(opens.val, 1)
+  assert_eq(opens.val, 2)
   assert_eq(opened_path.val, path + "/.actql-runtime-bundle.sqlite3")
 
   let root = (ports.root)(path).unwrap()
@@ -106,9 +126,9 @@ test "Node opens the signed RuntimeBundle catalog through the original physical 
   assert_eq(native_active_runtime_bundle_cid(binding), cid)
   store.close_checked().unwrap()
 
-  let reopened = open().unwrap()
+  let reopened = open(true).unwrap()
   defer reopened.close_checked().unwrap()
-  assert_eq(opens.val, 2)
+  assert_eq(opens.val, 3)
   reopened.verify_active_component_binding(binding).unwrap()
   assert_true(reopened.release("pid-1").unwrap())
   assert_true(

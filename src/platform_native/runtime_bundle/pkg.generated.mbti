@@ -32,13 +32,13 @@ pub fn native_bundle_component_source_root(NativeRuntimeBundleComponentSource) -
 
 pub fn open_runtime_bundle_store(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleAuthority], String, Int64, Int32, Int32, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreIssue]
 
-pub fn open_runtime_bundle_store_with_custody(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleAuthority], String, Int64, Int32, Int32, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError]
+pub fn open_runtime_bundle_store_with_custody(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleAuthority], String, Int64, Int32, Int32, Int64, existing_catalog_only? : Bool) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError]
 
 pub fn open_runtime_bundle_store_with_trust(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleTrust], String, Int64, Int32, Int32, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreIssue]
 
 pub fn open_runtime_bundle_store_with_trust_and_custody(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleTrust], String, Int64, Int32, Int32, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError]
 
-pub fn open_runtime_bundle_store_with_trust_and_ports(NativeRuntimeBundleOpenPorts, @signature.Library, String, Array[NativeRuntimeBundleTrust], String, Int64, Int32, Int32, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError]
+pub fn open_runtime_bundle_store_with_trust_and_ports(NativeRuntimeBundleOpenPorts, @signature.Library, String, Array[NativeRuntimeBundleTrust], String, Int64, Int32, Int32, Int64, existing_catalog_only? : Bool) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError]
 
 pub fn read_native_runtime_bundle_trust(Bytes, (String, Int64) -> String?) -> Result[Array[NativeRuntimeBundleTrust], NativeRuntimeBundleIssue]
 
