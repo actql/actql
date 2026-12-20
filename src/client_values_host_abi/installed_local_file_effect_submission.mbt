@@ -155,6 +155,7 @@ fn InstalledLocalSubmission::run_direct_file_effect(
         store,
         installation.namespace_id,
         max_bytes,
+        https_write=policy.configured_https_write().map(pair => pair.1),
       ) {
       Ok(_) => ()
       Err(Binding(issue)) => return Err(Journal(issue))

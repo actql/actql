@@ -148,16 +148,27 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
   NativeClientSubmittedIntentRecord,
   NativeClientSubmittedEffectMaterialsIssue,
 ] {
-  let authority = match
-    native_local_policy_authority_for(
-      self,
-      crypto,
-      principal,
-      connection,
-      request,
-      SubmitOriginals,
-      capture~,
-    ) {
+  let authority = match (capture, local_policy) {
+    (Some(original), Some((binding, _))) =>
+      original.original_publication_submit_authority(
+        self,
+        principal,
+        connection,
+        request,
+        binding.configured_https_write().map(pair => pair.1),
+      )
+    _ =>
+      native_local_policy_authority_for(
+        self,
+        crypto,
+        principal,
+        connection,
+        request,
+        SubmitOriginals,
+        capture~,
+      )
+  }
+  let authority = match authority {
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }

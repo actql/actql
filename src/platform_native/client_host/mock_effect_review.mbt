@@ -58,6 +58,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
       String,
     ),
   ],
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[@host.ClientCheckpointWaitingProjection, NativeClientMockModelIssue] {
   try {
     let saved : NativeMockEffectReview = {
@@ -165,18 +166,25 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
           @publication.publication_contract_identity(definition) {
           return Err(Journal(ForeignRun))
         }
+        let scope = @host.client_request_authority_scope_cid(first.request)
         let current = () => {
-          owner_current() &&
-          self.operation_scope(host, material, principal, connection)
-          is Ok(scope) &&
-          scope == @host.client_request_authority_scope_cid(first.request) &&
-          self.operation_account(host, material, {
-            principal,
-            connection,
-            resource: "run",
-            operation: "submit",
-          })
-          is Ok(@authorization.Allow(_))
+          if !owner_current() {
+            return false
+          }
+          match https_write {
+            Some(write) =>
+              // The first-start proof already selected this Run. Reobserve its
+              // live authority after Store admission, which can replace the
+              // cached Read decision without changing the original owner.
+              write.authority.capture is Some(capture) &&
+              physical_equal(capture, self) &&
+              write.authority.current_for(host.journal, first.request)
+            None =>
+              self.original_submit_allowed(
+                host, material, principal, connection, scope,
+              )
+              is Ok(true)
+          }
         }
         if !current() {
           return Err(Journal(AuthorizationDenied))

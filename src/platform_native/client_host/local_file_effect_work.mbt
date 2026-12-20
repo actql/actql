@@ -325,6 +325,7 @@ pub fn NativeLocalFileEffectWork::save_review_in_original_read(
   current_time : () -> String,
   direct_current : (() -> Bool)?,
   max_bytes : Int32,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[
   @host.ClientCheckpointWaitingProjection,
   NativeLocalEffectReviewSaveIssue,
@@ -387,7 +388,13 @@ pub fn NativeLocalFileEffectWork::save_review_in_original_read(
     })
   }
   journal.save_effect_review_in_original_read(
-    store, borrow_materials, models, direct, connection, max_bytes,
+    store,
+    borrow_materials,
+    models,
+    direct,
+    connection,
+    max_bytes,
+    https_write~,
   )
 }
 

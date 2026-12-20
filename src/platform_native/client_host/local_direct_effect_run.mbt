@@ -81,6 +81,7 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
 ) -> @host.ClientCheckpointWaitingProjection raise Error {
   let request = self.first.request
   let (principal, connection) = policy.subjects()
+  let https_write = policy.configured_https_write().map(pair => pair.1)
   guard self.first._retained_models.is_empty() &&
     self.source_start is None &&
     self.source_started_at is None &&
@@ -103,6 +104,7 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
       connection,
       current,
       token => self.source_start = Some(token),
+      https_write~,
     ),
   )
   guard self.source_start is Some(start) else {
@@ -111,7 +113,14 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
   let authorize = fn(source_connection, resource) raise Error {
     require_direct_file_effect_authority(
       journal.require_effect_source_in_original_read(
-        start, request, principal, connection, source_connection, resource, current,
+        start,
+        request,
+        principal,
+        connection,
+        source_connection,
+        resource,
+        current,
+        https_write~,
       ),
     )
   }
@@ -158,7 +167,12 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
   })
   require_direct_file_effect_authority(
     journal.require_effect_start_in_original_read(
-      start, request, principal, connection, current,
+      start,
+      request,
+      principal,
+      connection,
+      current,
+      https_write~,
     ),
   )
   (ports.in_request)(() => {
@@ -272,6 +286,7 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
       ports.clock,
       Some(current),
       max_bytes,
+      https_write~,
     ) {
     Ok(waiting) => waiting
     Err(issue) => raise NativeLocalDirectFileEffectIssue::Review(issue)

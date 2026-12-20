@@ -412,32 +412,40 @@ fn[T] NativeLocalJournalCapture::with_local_effect_start_authority(
     NativeClientJournalOperationAccess,
     () -> Bool,
   ) -> Result[T, NativeLocalAdoptionIssue],
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[T, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
     material,
     operations,
   ) => {
+    let scope = @host.client_request_authority_scope_cid(request)
+    let tuple : @authorization.AccessTuple? = source.map(pair => {
+      principal,
+      connection: pair.0,
+      resource: pair.1,
+      operation: "read",
+    })
     let current = () => {
-      owner_current() &&
-      self.operation_scope(host, material, principal, connection) is Ok(scope) &&
-      scope == @host.client_request_authority_scope_cid(request) &&
-      self.operation_account(host, material, {
-        principal,
-        connection,
-        resource: "run",
-        operation: "submit",
-      })
-      is Ok(@authorization.Allow(_)) &&
-      (match source {
-        None => true
-        Some((connection, resource)) =>
-          self.operation_account(host, material, {
-            principal,
-            connection,
-            resource,
-            operation: "read",
+      if !owner_current() {
+        return false
+      }
+      if https_write is Some(write) {
+        return write.matches_original_read(self, principal, connection, scope) &&
+          write.authority.configured_https_write_account() is Some(account) &&
+          (match tuple {
+            None => true
+            Some(source) =>
+              self.evaluate_read_account(account, source)
+              is @authorization.Allow(_)
           })
+      }
+      self.original_submit_allowed(host, material, principal, connection, scope)
+      is Ok(true) &&
+      (match tuple {
+        None => true
+        Some(source) =>
+          self.operation_account(host, material, source)
           is Ok(@authorization.Allow(_))
       })
     }
@@ -455,6 +463,7 @@ pub fn NativeLocalJournalCapture::claim_effect_start_in_original_read(
   connection : String,
   owner_current : () -> Bool,
   retain : (NativeClientWorkFirstStart) -> Unit,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[Result[Unit, NativeClientSourceWorkIssue], NativeLocalAdoptionIssue] {
   self.with_local_effect_start_authority(
     request,
@@ -471,6 +480,7 @@ pub fn NativeLocalJournalCapture::claim_effect_start_in_original_read(
       )
       Ok(original.map(retain))
     },
+    https_write~,
   )
 }
 
@@ -483,6 +493,7 @@ pub fn NativeLocalJournalCapture::require_effect_start_in_original_read(
   principal : String,
   connection : String,
   owner_current : () -> Bool,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[Result[Unit, NativeClientSourceWorkIssue], NativeLocalAdoptionIssue] {
   self.with_local_effect_start_authority(
     request,
@@ -500,6 +511,7 @@ pub fn NativeLocalJournalCapture::require_effect_start_in_original_read(
         ),
       )
     },
+    https_write~,
   )
 }
 
@@ -514,6 +526,7 @@ pub fn NativeLocalJournalCapture::require_effect_source_in_original_read(
   source_connection : String,
   resource : String,
   owner_current : () -> Bool,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[Result[Unit, NativeClientSourceWorkIssue], NativeLocalAdoptionIssue] {
   self.with_local_effect_start_authority(
     request,
@@ -531,6 +544,7 @@ pub fn NativeLocalJournalCapture::require_effect_source_in_original_read(
         ),
       )
     },
+    https_write~,
   )
 }
 

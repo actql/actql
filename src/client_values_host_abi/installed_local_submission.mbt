@@ -377,7 +377,6 @@ fn InstalledLocalSubmission::prepare(
   source : @installed_host.NativeLocalSourceInstallation?,
   owner : InstalledLocalRuntime,
   site : Bool,
-  local_effect_authority : Bool,
 ) -> Result[
   (
     @installed_host.NativeClientSubmittedPreparation,
@@ -410,8 +409,7 @@ fn InstalledLocalSubmission::prepare(
     self.body = Some(body)
     if @installed_host.native_client_submitted_preparation(prepared)
       is EffectComputation(effect) {
-      guard local_effect_authority &&
-        @host.prepared_client_effect_infer_count(effect) == Some(0) &&
+      guard @host.prepared_client_effect_infer_count(effect) == Some(0) &&
         file_sources is Some(files) &&
         !files.effect_writes.is_empty() else {
         return Err(UnsupportedProfile)
@@ -1697,7 +1695,6 @@ async fn submit_installed_local(
         context.source,
         original,
         physical.site is Some(_),
-        policy.configured_https_write() is None,
       )
       let refusal = match prepared {
         Err(Preparation(issue)) => issue.confirmed_problem(context)

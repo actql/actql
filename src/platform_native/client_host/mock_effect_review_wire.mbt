@@ -47,6 +47,7 @@ pub fn NativeLocalJournalCapture::save_effect_review_in_original_read(
   direct : () -> NativeLocalDirectEffectReviewOwner?,
   connection : String,
   max_bytes : Int32,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[
   @host.ClientCheckpointWaitingProjection,
   NativeLocalEffectReviewSaveIssue,
@@ -59,7 +60,12 @@ pub fn NativeLocalJournalCapture::save_effect_review_in_original_read(
     [] => {
       guard direct() is Some(owner) else { return Err(Unavailable) }
       self.save_original_effect_review_in_original_read(
-        owner, store, borrow_materials, connection, max_bytes,
+        owner,
+        store,
+        borrow_materials,
+        connection,
+        max_bytes,
+        https_write~,
       )
     }
     _ => return Err(Unavailable)
@@ -115,6 +121,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
   connection : String,
   max_bytes : Int32,
   model~ : NativeClientMockModelWork? = None,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[@host.ClientCheckpointWaitingProjection, NativeClientMockModelIssue] {
   let { first, namespace_id, principal, current_time, owner_current, retain, } = owner
   let policy = @host.client_standard_effect_computation_limits().effects
@@ -330,6 +337,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       snapshots.mapi((index, snapshot) => {
         (snapshot, orderings[index], codec_cids[index])
       }),
+      https_write~,
     )
   } catch {
     NativeMockModelStop(issue) => Err(issue)
