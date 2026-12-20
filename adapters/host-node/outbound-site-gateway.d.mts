@@ -76,13 +76,17 @@ type GatewayOptions<Current = RetainedCurrent> = Required<Pick<TlsOptions, 'key'
   prepareRetainedConsumerCurrent?: PrepareRetainedConsumerCurrent<Current>;} |
   {retainedInput?: undefined;
     receiveRetainedInput(observation: RetainedObservation<Current>): void | Promise<void>;
-    prepareRetainedConsumerCurrent: PrepareRetainedConsumerCurrent<Current>;} |
+    prepareRetainedConsumerCurrent?: PrepareRetainedConsumerCurrent<Current>;} |
   {retainedInput?: undefined; receiveRetainedInput?: undefined; prepareRetainedConsumerCurrent?: undefined});
 
-type OutboundSiteGateway = Readonly<{
+type WorkObservation<T extends object, Current> = {
+  receiveOriginalObservation: OriginalSiteObserver<T>;
+  prepareRetainedConsumerCurrent?: PrepareRetainedConsumerCurrent<Current>;
+};
+type OutboundSiteGateway<Current> = Readonly<{
   origin: string;
   port: number;
-  dispatch<T extends object>(options: DispatchDelivery & {receiveOriginalObservation: OriginalSiteObserver<T>}):
+  dispatch<T extends object>(options: DispatchDelivery & WorkObservation<T, Current>):
     Promise<ObservedDispatch<T>>;
   dispatch(options: DispatchDelivery): Promise<DispatchAnswer>;
   output(options: DispatchOperation & {intent: Parameters<SiteControl['admitOutputResult']>[1];
@@ -91,7 +95,7 @@ type OutboundSiteGateway = Readonly<{
   plan(options: DispatchOperation & {intent: Parameters<SiteControl['admitOutputPlan']>[1];
     subject: Parameters<SiteControl['admitOutputPlan']>[2];
     maxChunks: number; maxManifestBytes: number; maxReferencedBytes: bigint}): Promise<PlanAnswer>;
-  query<T extends object>(options: DispatchOperation & {receiveOriginalObservation: OriginalSiteObserver<T>}):
+  query<T extends object>(options: DispatchOperation & WorkObservation<T, Current>):
     Promise<ObservedDispatch<T>>;
   query(options: DispatchOperation): Promise<DispatchAnswer>;
   retainedPlan(options: DispatchOperation & {intent: Parameters<RetainedInput['admitRetainedInputPlan']>[0];
@@ -106,7 +110,7 @@ type OutboundSiteGateway = Readonly<{
   close(): Promise<boolean>;
 }>;
 
-export function startHttpsOutboundSiteGateway<Current = RetainedCurrent>(options: GatewayOptions<Current>): Promise<OutboundSiteGateway>;
+export function startHttpsOutboundSiteGateway<Current = RetainedCurrent>(options: GatewayOptions<Current>): Promise<OutboundSiteGateway<Current>>;
 
 export type AdoptedOutboundSiteGatewayMaterial = Readonly<{
   key: string;
@@ -119,10 +123,11 @@ export type AdoptedOutboundSiteGatewayMaterial = Readonly<{
   }>[];
 }>;
 type AdoptedGatewayOperations<T> = T extends unknown
-  ? Omit<T, 'key' | 'cert' | 'ca' | 'siteAuthorities' | 'bearerAuthorities'>
+  ? Omit<T, 'key' | 'cert' | 'ca' | 'siteAuthorities' | 'bearerAuthorities' |
+    'prepareRetainedConsumerCurrent'>
   : never;
 export function outboundSiteCertificateFingerprint(certificate: string): string;
 export function startAdoptedHttpsOutboundSiteGateway<Current = RetainedCurrent>(
   material: AdoptedOutboundSiteGatewayMaterial,
   operations: AdoptedGatewayOperations<GatewayOptions<Current>>,
-): Promise<OutboundSiteGateway>;
+): Promise<OutboundSiteGateway<Current>>;

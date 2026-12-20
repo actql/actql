@@ -1706,3 +1706,80 @@ test('authenticated placed consumer borrows the original producer current reply'
     assert.equal(gateway.pending(), 0);
     assert.equal(reads, 9);
   });
+
+test('placed consumer current uses its exact Work waiter until that waiter returns',
+  {timeout: 15_000}, async t => {
+    await mkdir(scratch, {recursive: true});
+    const root = await mkdtemp(join(scratch, 'placed-work-current-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const material = await certificates(root);
+    const producer = dispatch({dispatchId: 'work-current-producer'});
+    const source = '/v1/sites/site-a/generations/1/outbound';
+    const consumer = '/v1/sites/site-b/generations/7/outbound';
+    const sourceTls = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
+    const consumerTls = {ca: material.ca, cert: material.foreignCertificate,
+      key: material.foreignKey};
+    const custody = [];
+    const gateway = await startAdoptedHttpsOutboundSiteGateway({
+      key: material.serverKey.toString(),
+      cert: material.serverCertificate.toString(),
+      ca: material.ca.toString(),
+      peers: [
+        {fingerprint: material.siteFingerprint, site_key: 'site-a', site_generation: 1},
+        {fingerprint: new X509Certificate(material.foreignCertificate).fingerprint256,
+          site_key: 'site-b', site_generation: 7},
+      ],
+    }, {control, receiveRetainedInput: report => custody.push(report.saved.wire)});
+    t.after(() => gateway.close());
+    const reads = [];
+    for (const operation of ['dispatch', 'query']) {
+      const request = dispatch({dispatchId: 'work-current-' + operation,
+        siteKey: 'site-b', siteGeneration: 7});
+      const identity = control.identity(request);
+      const stop = new AbortController();
+      t.after(() => stop.abort());
+      const receive = gateway[operation]({
+        dispatch: request,
+        ...(operation === 'dispatch' ? {inputBindingBody: '{}'} : {}),
+        signal: stop.signal,
+        receiveOriginalObservation: () => ({}),
+        prepareRetainedConsumerCurrent: ({binding, consumerCid, queryId}) => {
+          assert.deepEqual(binding, {siteKey: 'site-b', siteGeneration: 7});
+          assert.equal(consumerCid, identity);
+          reads.push(queryId);
+          return {dispatch: producer, envelope: JSON.stringify({challenge: queryId}),
+            admit: saved => {
+              assert.deepEqual(JSON.parse(saved.wire), {challenge: queryId});
+              assert.equal(saved.cid, physicalCid(saved.wire));
+              return saved;
+            }};
+        },
+      });
+      receive.catch(() => {});
+      const headers = id => ({'actql-dispatch-cid': id,
+        'actql-retained-current-query': operation});
+      const route = consumer + '/retained-consumer-current';
+      assert.equal((await post(gateway.origin, route, consumerTls, '{}',
+        headers(physicalCid('foreign-consumer')))).status, 404);
+      const awaiting = post(gateway.origin, route, consumerTls, '{}', headers(identity));
+      awaiting.catch(() => {});
+      const polled = await post(gateway.origin, source + '/poll', sourceTls);
+      assert.deepEqual(JSON.parse(polled.body), {challenge: operation});
+      if (operation === 'query') stop.abort();
+      const body = JSON.stringify({challenge: operation});
+      assert.equal((await post(gateway.origin, source + '/observations', sourceTls, body)).status, 200);
+      const observed = await awaiting;
+      if (operation === 'dispatch') {
+        assert.equal(observed.status, 200);
+        assert.deepEqual(JSON.parse(observed.body), {query: polled.body, reply: body});
+        stop.abort();
+      } else {
+        assert.equal(observed.status, 404);
+      }
+      await assert.rejects(receive, {name: 'AbortError'});
+      assert.equal((await post(gateway.origin, route, consumerTls, '{}', headers(identity))).status, 404);
+      assert.equal(gateway.pending(), 0);
+    }
+    assert.deepEqual(reads, ['dispatch', 'dispatch', 'query']);
+    assert.deepEqual(custody.map(wire => JSON.parse(wire).challenge), ['dispatch', 'query']);
+  });
