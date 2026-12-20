@@ -3007,12 +3007,22 @@ pub struct NodeOutboundSiteGatewayMaterial {
   cert : String
   ca : String
   peers : FixedArray[NodeOutboundSiteGatewayPeer]
+  output : NodeOutboundSiteOutputMaterial
 }
 
 pub struct NodeOutboundSiteGatewayPeer {
   fingerprint : String
   site_key : String
   site_generation : Int32
+}
+
+pub struct NodeOutboundSiteOutputMaterial {
+  origin : String
+  route : String
+  destination_site_key : String
+  destination_site_generation : Int32
+  source_site_key : String
+  source_site_generation : Int32
 }
 
 pub struct NodePlacedFileCurrent {
@@ -3029,6 +3039,23 @@ pub type NodePlacedFileOutputMaterial
 
 #external
 pub type NodePlacedFileSitePortsInput
+
+pub struct NodePlacedFileSiteSynchronous {
+  producer : @run_publication_host.ClientRemoteTaskPlacementOffer
+  offer : (@client_host.NativeClientRelationFileWork, Int32) -> @client_host.NativeLocalFileSiteOffer?
+  registration_at : (@remote_site_protocol.RemoteRetainedInputDestination) -> @connector_sdk.CapabilityRegistration?
+  physical : @client_host.NativePlacedFileSynchronousPhysical
+  refuse : (@client_host.NativeLocalFileTransferIssue) -> @client_local_host.LocalValuesExecutionIssue
+}
+
+#external
+pub type NodePlacedFileSiteTransport
+
+#external
+pub type NodePlacedFileTransferContinuation
+
+#external
+pub type NodePlacedFileTransportObservation
 
 type StrategyHostManagedResultImport
 

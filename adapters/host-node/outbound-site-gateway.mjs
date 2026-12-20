@@ -101,7 +101,7 @@ export async function initializeAdoptedPlacedFileSite(abi, original, operations,
     async material => {
       gateway = await startAdoptedHttpsOutboundSiteGateway(material, operations);
       owner = physical;
-      return await owner.prepare(gateway);
+      return await owner.prepare(gateway, material.output);
     },
     async () => {
       if (owner !== undefined) {

@@ -778,10 +778,8 @@ pub struct NativePlacedFileTransferCurrentPoll {
 }
 
 ///|
-/// I/O borrowed from one already adopted execution Site and its Transfer.
-/// Transfer reads the exact retained producer output. Its physical reader stays
-/// with the Transfer until the receipt or a confirmed stop returns it.
-pub(all) struct NativePlacedFilePhysical[P] {
+/// Synchronous preparation and custody from the admitted implementation.
+pub(all) struct NativePlacedFileSynchronousPhysical {
   compute_capacity : @connector.FixedComputeCapacity
   compute_metadata_entries : Int32
   compute_name_bytes : Int32
@@ -789,12 +787,23 @@ pub(all) struct NativePlacedFilePhysical[P] {
     @connector.PreparedManagedExecution[Int32, Unit, @strategy.RunIssue],
     NativeLocalFileTransferIssue,
   ]
+  stop_producer : (@remote_site.DispatchRequest) -> Bool
+  transfer_authority : @host.ClientRetainedTransferAuthority
+  current : (@remote_site.RemoteRetainedInputDestination) -> Bool
+  stopped : (@remote_site.DispatchRequest?) -> Bool
+}
+
+///|
+/// I/O borrowed from one already adopted execution Site and its Transfer.
+/// Transfer reads the exact retained producer output. Its physical reader stays
+/// with the Transfer until the receipt or a confirmed stop returns it.
+pub(all) struct NativePlacedFilePhysical[P] {
+  synchronous : NativePlacedFileSynchronousPhysical
   publish_producer : async (
     String,
     NativePlacedFileProducerOutput,
     NativePlacedFileReceive,
   ) -> NativePlacedFileObservation? noraise
-  stop_producer : (@remote_site.DispatchRequest) -> Bool
   plan_transfer : async (
     NativePlacedFilePoll[@remote_site.RemoteRetainedInputPlan],
   ) -> Result[
@@ -816,7 +825,6 @@ pub(all) struct NativePlacedFilePhysical[P] {
     NativePlacedFileTransferProgress[Unit],
     NativeLocalFileTransferIssue,
   ] noraise
-  transfer_authority : @host.ClientRetainedTransferAuthority
   send : async (
     String,
     NativePlacedFileReceive,
@@ -835,8 +843,6 @@ pub(all) struct NativePlacedFilePhysical[P] {
     NativePlacedFileOutputPlanPreparation,
     NativePlacedFileOutputReportReceiver,
   ) -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue] noraise
-  current : (@remote_site.RemoteRetainedInputDestination) -> Bool
-  stopped : (@remote_site.DispatchRequest?) -> Bool
 }
 
 ///|
@@ -940,7 +946,9 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
     return Err(OriginalResourceScopePending)
   }
   let transfer_journal = match
-    original.borrow_transfer_journal(ports.physical.transfer_authority) {
+    original.borrow_transfer_journal(
+      ports.physical.synchronous.transfer_authority,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -979,14 +987,14 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
       @local.prepare_installed_site_compute_request(
         work.run,
         task,
-        physical.compute_capacity,
-        physical.compute_metadata_entries,
-        physical.compute_name_bytes,
+        physical.synchronous.compute_capacity,
+        physical.synchronous.compute_metadata_entries,
+        physical.synchronous.compute_name_bytes,
       ) {
       Ok(value) => value
       Err(issue) => return Err((ports.refuse)(Placement(issue)))
     }
-    let prepared = match (physical.prepare_compute)(compute) {
+    let prepared = match (physical.synchronous.prepare_compute)(compute) {
       Ok(value) => value
       Err(issue) => return Err((ports.refuse)(issue))
     }
@@ -999,7 +1007,7 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
       offer.startup_milliseconds,
       offer.transfer,
       budget,
-      physical.transfer_authority.max_referenced_bytes,
+      physical.synchronous.transfer_authority.max_referenced_bytes,
     )
     let candidate : @host.ClientRemoteTaskPlacementOffer = {
       key: offer.key,
@@ -1015,7 +1023,7 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
         task,
         [candidate][:],
         (site_key, site_generation, runtime_bundle_cid) => {
-          (ports.physical.current)({
+          (ports.physical.synchronous.current)({
             site_key,
             site_generation,
             runtime_bundle_cid,
@@ -1125,7 +1133,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
     state: TransferNotStarted,
     started: false,
   }
-  let authority = physical.transfer_authority
+  let authority = physical.synchronous.transfer_authority
   let transfer_current = authority.input_current(
     () => publisher.authority.scope,
     Some(destination),
@@ -1289,7 +1297,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
       let original = match delivery.val {
         Some(original) => original
         None => {
-          if !(physical.current)(destination) {
+          if !(physical.synchronous.current)(destination) {
             return Err(@local.Fenced)
           }
           let first_transfer = if transfer.state is TransferNotStarted {
@@ -1308,12 +1316,12 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
                 acquisition,
                 producer_dispatch,
                 claim,
-                physical.current,
+                physical.synchronous.current,
                 (wire, receive) => {
                   // The parent holds this producer until all dependent
                   // Transfers return, including other checked branches.
                   self.retain_placed_file_producer(() => {
-                    (physical.stop_producer)(producer_request)
+                    (physical.synchronous.stop_producer)(producer_request)
                   })
                   let output_started = Ref(false)
                   (physical.publish_producer)(
@@ -1330,7 +1338,9 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
                         output_limits,
                         () => {
                           execution.current() &&
-                          (physical.current)(producer_dispatch.destination)
+                          (physical.synchronous.current)(
+                            producer_dispatch.destination,
+                          )
                         },
                       )
                     },
@@ -1346,7 +1356,8 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
                 },
               ) {
               Ok(Some(producer)) => {
-                if !execution.current() || !(physical.current)(destination) {
+                if !execution.current() ||
+                  !(physical.synchronous.current)(destination) {
                   return Err(@local.Fenced)
                 }
                 Some(producer)
@@ -1385,7 +1396,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
         self.advance_original_file_compute(
           publisher,
           original,
-          physical.current,
+          physical.synchronous.current,
           (wire, receive) => (physical.send)(wire, receive, consumer_current),
           (request, receive) => {
             (physical.observe)(request, receive, consumer_current)
@@ -1456,7 +1467,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
           envelope,
           admit: wire => {
             if !output.dispatched.current(self.run) ||
-              !(physical.current)(destination) {
+              !(physical.synchronous.current)(destination) {
               return Err(Placement(@local.TaskNotCurrent))
             }
             self.access.base.operation
@@ -1481,7 +1492,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
                 offer,
                 retain_payload: (material, frame_bytes) => {
                   if !output.dispatched.current(self.run) ||
-                    !(physical.current)(destination) {
+                    !(physical.synchronous.current)(destination) {
                     return Err(Placement(@local.TaskNotCurrent))
                   }
                   self
@@ -1516,7 +1527,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
         wire,
       ) => {
         if !output.dispatched.current(self.run) ||
-          !(physical.current)(destination) {
+          !(physical.synchronous.current)(destination) {
           return Err(Placement(@local.TaskNotCurrent))
         }
         self.access.base.operation
@@ -1571,7 +1582,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
         Ok(value) => value
         Err(issue) => return Err(refuse(issue))
       }
-      if !(physical.current)(destination) {
+      if !(physical.synchronous.current)(destination) {
         return Err(@local.Fenced)
       }
       if self.require_current(observe_fresh_run=true) is Err(issue) {
@@ -1593,7 +1604,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
           original.dispatch.delivery().admission,
         )
       })
-      if !transfer.close(() => (physical.stopped)(request)) {
+      if !transfer.close(() => (physical.synchronous.stopped)(request)) {
         return false
       }
       guard output_writer.val is Some(writer) else { return true }

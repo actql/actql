@@ -6,6 +6,16 @@ pub struct NodeOutboundSiteGatewayPeer {
 }
 
 ///|
+pub struct NodeOutboundSiteOutputMaterial {
+  origin : String
+  route : String
+  destination_site_key : String
+  destination_site_generation : Int32
+  source_site_key : String
+  source_site_generation : Int32
+}
+
+///|
 pub struct NodeOutboundSiteGatewayMaterial {
   host : String
   port : Int32
@@ -13,6 +23,7 @@ pub struct NodeOutboundSiteGatewayMaterial {
   cert : String
   ca : String
   peers : FixedArray[NodeOutboundSiteGatewayPeer]
+  output : NodeOutboundSiteOutputMaterial
 }
 
 ///|
@@ -22,11 +33,6 @@ pub type NodePlacedFileOutputMaterial
 ///|
 #external
 pub type NodePlacedFileSitePortsInput
-
-///|
-extern "js" fn NodePlacedFileSitePortsInput::original(
-  self : Self,
-) -> @installed_host.NativeLocalFileSitePorts[NodePlacedFileOutputMaterial] = "value => value"
 
 ///|
 /// Place the physical listener under the same Host lifetime before opening it.
@@ -65,7 +71,7 @@ pub fn client_initialize_installed_file_site(
     }
     let gateway = startup.gateway
     guard gateway.listener is Some(listener) &&
-      gateway.output_transfer is Some(_) &&
+      gateway.output_transfer is Some(output) &&
       startup.site.receiver_registration is Some({ budget: Some(_), .. }) else {
       return Ok(false)
     }
@@ -76,6 +82,17 @@ pub fn client_initialize_installed_file_site(
       key: gateway.key,
       cert: gateway.cert,
       ca: gateway.ca,
+      output: {
+        origin: output.origin,
+        route: match output.route {
+          @transfer.DirectStream => "direct"
+          @transfer.TransferStore => "store"
+        },
+        destination_site_key: output.destination_site_key,
+        destination_site_generation: output.destination_site_generation,
+        source_site_key: startup.site.binding.site_key,
+        source_site_generation: startup.site.binding.site_generation,
+      },
       peers: FixedArray::makei(gateway.peers.length(), index => {
         let peer = gateway.peers[index]
         {

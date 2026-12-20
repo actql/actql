@@ -369,6 +369,11 @@ test('failed placement startup keeps the adopted listener until its physical own
     t.after(() => rm(root, {recursive: true, force: true}));
     const material = await certificates(root);
     const original = {};
+    const output = Object.freeze({
+      origin: 'https://localhost:8443', route: 'direct',
+      source_site_key: 'site-a', source_site_generation: 1,
+      destination_site_key: 'publication-a', destination_site_generation: 3,
+    });
     const startupIssue = new Error('physical acquisition pending');
     let listener;
     let close;
@@ -379,14 +384,18 @@ test('failed placement startup keeps the adopted listener until its physical own
       try {
         await open({key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
           peers: [{fingerprint: fingerprint(material.siteCertificate.toString()),
-            site_key: 'site-a', site_generation: 1}]});
+            site_key: 'site-a', site_generation: 1}], output});
         assert.fail('the physical port must refuse startup');
       } catch (issue) {
         return {$tag: 0, _0: issue};
       }
     }};
     await assert.rejects(initializeAdoptedPlacedFileSite(abi, original, {control, idlePollMilliseconds: 10}, {
-      prepare(gateway) { listener = gateway; throw startupIssue; },
+      prepare(gateway, adoptedOutput) {
+        assert.equal(adoptedOutput, output);
+        listener = gateway;
+        throw startupIssue;
+      },
       close() { return ++closes > 1; },
     }), startupIssue);
     t.after(() => listener.close());

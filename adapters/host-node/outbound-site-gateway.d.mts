@@ -165,17 +165,27 @@ export function startAdoptedHttpsOutboundSiteGateway<Current = RetainedCurrent>(
   operations: AdoptedGatewayOperations<GatewayOptions<Current>>,
 ): Promise<OutboundSiteGateway<Current>>;
 
+export type AdoptedPlacedFileOutputMaterial = Readonly<{
+  origin: string;
+  route: "direct" | "store";
+  destination_site_key: string;
+  destination_site_generation: number;
+  source_site_key: string;
+  source_site_generation: number;
+}>;
+
 type WorkAbiReply<T> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: unknown}>;
 export function initializeAdoptedPlacedFileSite<Original, Ports, Current = RetainedCurrent>(
   abi: Readonly<{
     clientInitializeInstalledFileSite(original: Original, fingerprint: (pem: string) => string,
-      construct: (material: AdoptedOutboundSiteGatewayMaterial) => Promise<Ports>,
+      construct: (material: AdoptedOutboundSiteGatewayMaterial &
+        Readonly<{output: AdoptedPlacedFileOutputMaterial}>) => Promise<Ports>,
       close: () => Promise<boolean>): Promise<WorkAbiReply<boolean>>;
   }>,
   original: Original,
   operations: AdoptedGatewayOperations<GatewayOptions<Current>>,
   physical: Readonly<{
-    prepare(gateway: OutboundSiteGateway<Current>): Ports | Promise<Ports>;
+    prepare(gateway: OutboundSiteGateway<Current>, output: AdoptedPlacedFileOutputMaterial): Ports | Promise<Ports>;
     close(): boolean | Promise<boolean>;
   }>,
 ): Promise<boolean>;

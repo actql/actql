@@ -3735,20 +3735,13 @@ pub struct NativePlacedFileOutputPlanPoll {
 }
 
 pub(all) struct NativePlacedFilePhysical[P] {
-  compute_capacity : @connector_sdk.FixedComputeCapacity
-  compute_metadata_entries : Int32
-  compute_name_bytes : Int32
-  prepare_compute : (@connector_sdk.ManagedFixedComputeRequest[Int32]) -> Result[@connector_sdk.PreparedManagedExecution[Int32, Unit, @physical_strategy_host.RunIssue], NativeLocalFileTransferIssue]
+  synchronous : NativePlacedFileSynchronousPhysical
   publish_producer : async (String, (@remote_site_protocol.RemoteDispatchBudget, @remote_standard_host.NativeRemoteStandardTaskLimits) -> Result[@remote_runtime.NativeRemotePhysicalExecution, NativeLocalFileTransferIssue], (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
-  stop_producer : (@remote_site_protocol.DispatchRequest) -> Bool
   plan_transfer : async (NativePlacedFilePoll[@remote_site_protocol.RemoteRetainedInputPlan]) -> Result[@remote_site_protocol.RemoteRetainedInputPlan, NativeLocalFileTransferIssue] noraise
   transfer : async (NativePlacedFilePoll[@remote_site_protocol.RemoteRetainedInputResult], (String) -> Result[NativePlacedFileTransferCurrentPoll, NativeLocalFileTransferIssue], (@run_publication_host.ClientRetainedTransferReceipt) -> Result[Unit, NativeLocalFileTransferIssue], (Int64) -> Result[Unit, @physical_resources.LedgerIssue]) -> Result[NativePlacedFileTransferProgress[Unit], NativeLocalFileTransferIssue] noraise
-  transfer_authority : @run_publication_host.ClientRetainedTransferAuthority
   send : async (String, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
   observe : async (@remote_site_protocol.DispatchRequest, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
   receive_output : async (@remote_transfer_journal.Journal, @remote_site_protocol.DispatchRequest, @remote_site_completion.RemoteManagedOutputProof, Array[@execution_relation.ManagedInputBinding], (@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.ResultDefinition, @actql/actql/run_publication.ResultOrderingEvidence) -> Result[NativePlacedFileOutputPlanPoll, NativeLocalFileTransferIssue], (@remote_site_protocol.DurableCoordinatorOutputRecord, String) -> Result[NativePlacedFileOutputAcknowledgement, NativeLocalFileTransferIssue]) -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue] noraise
-  current : (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool
-  stopped : (@remote_site_protocol.DispatchRequest?) -> Bool
 }
 
 pub struct NativePlacedFilePoll[Reply] {
@@ -3760,6 +3753,17 @@ pub struct NativePlacedFilePoll[Reply] {
 pub(all) enum NativePlacedFileProgress {
   AwaitingFileEvidence
   PlacedFileOutput(NativePlacedFileCompute)
+}
+
+pub(all) struct NativePlacedFileSynchronousPhysical {
+  compute_capacity : @connector_sdk.FixedComputeCapacity
+  compute_metadata_entries : Int32
+  compute_name_bytes : Int32
+  prepare_compute : (@connector_sdk.ManagedFixedComputeRequest[Int32]) -> Result[@connector_sdk.PreparedManagedExecution[Int32, Unit, @physical_strategy_host.RunIssue], NativeLocalFileTransferIssue]
+  stop_producer : (@remote_site_protocol.DispatchRequest) -> Bool
+  transfer_authority : @run_publication_host.ClientRetainedTransferAuthority
+  current : (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool
+  stopped : (@remote_site_protocol.DispatchRequest?) -> Bool
 }
 
 pub struct NativePlacedFileTransferCurrentPoll {
