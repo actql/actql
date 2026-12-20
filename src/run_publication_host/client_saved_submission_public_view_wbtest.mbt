@@ -256,26 +256,34 @@ test "saved submission lookup masks problems without a diagnostic report" {
       ("ClientProgramImplementationLimit", "implementation_limit"),
     ] {
     assert_eq(
-      client_submission_problem_without_report(problem.0, problem.1),
+      client_submission_problem_view(problem.0, problem.1),
       ("ClientProgramRejected", "operation_failed"),
     )
   }
   assert_eq(
-    client_submission_problem_without_report(
+    client_submission_problem_view(
       client_authored_field_presence_problem, "invalid_input",
     ),
     ("ClientProgramInvalidInput", "invalid_input"),
   )
   assert_eq(
-    client_submission_problem_without_report(
+    client_submission_problem_view(
       client_authored_field_presence_problem, "operation_failed",
     ),
     ("ClientProgramRejected", "operation_failed"),
   )
+  for report_admitted in [false, true] {
+    assert_eq(
+      client_submission_problem_view(
+        client_authored_query_input_problem,
+        "invalid_input",
+        report_admitted~,
+      ),
+      ("ClientProgramInvalidInput", "invalid_input"),
+    )
+  }
   assert_eq(
-    client_submission_problem_without_report(
-      "ClientProgramNeedsInputs", "requirements",
-    ),
+    client_submission_problem_view("ClientProgramNeedsInputs", "requirements"),
     ("ClientProgramNeedsInputs", "requirements"),
   )
 }

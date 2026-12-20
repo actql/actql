@@ -211,6 +211,7 @@ pub fn client_submission_problem_evidence(
 ) -> ClientSubmissionProblemEvidence {
   match code {
     "ClientProgramInvalidInput"
+    | "ClientAuthoredQueryInputInvalid"
     | "ClientProgramParameterUndeclared"
     | "ClientProgramTimestampPatternInvalid"
     | "ClientProgramAggregateOrderRequired"
@@ -228,15 +229,25 @@ pub fn client_submission_problem_evidence(
 pub let client_authored_field_presence_problem : String = "ClientAuthoredFieldPresenceRequired"
 
 ///|
-pub fn client_submission_problem_without_report(
+/// A grammar failure or an undeclared authored Parameter is independent of the
+/// installed Source environment. Keep its public category on cold lookup.
+pub let client_authored_query_input_problem : String = "ClientAuthoredQueryInputInvalid"
+
+///|
+pub fn client_submission_problem_view(
   code : String,
   classification : String,
+  report_admitted~ : Bool = false,
 ) -> (String, String) {
-  if code == client_authored_field_presence_problem &&
-    classification == "invalid_input" {
-    ("ClientProgramInvalidInput", classification)
-  } else if client_submission_problem_evidence(code) is NoneRequired &&
-    code != client_authored_field_presence_problem {
+  if code == client_authored_field_presence_problem ||
+    code == client_authored_query_input_problem {
+    if classification == "invalid_input" {
+      ("ClientProgramInvalidInput", classification)
+    } else {
+      ("ClientProgramRejected", "operation_failed")
+    }
+  } else if report_admitted ||
+    client_submission_problem_evidence(code) is NoneRequired {
     (code, classification)
   } else {
     ("ClientProgramRejected", "operation_failed")

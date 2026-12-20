@@ -182,11 +182,11 @@ fn installed_local_preparation_problem_outcome(
   phase~ : String = "preparation_failed",
   refusal_report~ : Json? = None,
 ) -> Json {
-  let (code, classification) = if refusal_report is Some(_) {
-    problem
-  } else {
-    @host.client_submission_problem_without_report(problem.0, problem.1)
-  }
+  let (code, classification) = @host.client_submission_problem_view(
+    problem.0,
+    problem.1,
+    report_admitted=refusal_report is Some(_),
+  )
   let outcome : Json = {
     "kind": Json::string(phase),
     "submissionRef": reference,

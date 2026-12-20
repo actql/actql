@@ -573,6 +573,8 @@ pub async fn[Original, Cause] client_attach_run(ClientAttachRequest, ClientAttac
 
 pub let client_authored_field_presence_problem : String
 
+pub let client_authored_query_input_problem : String
+
 pub fn client_cancel_paused_checkpoint(ClientLocalSavedRunOriginal, ClientRunCancellationAction, () -> String, String, () -> Bool) -> Result[(String, ClientJournalPhysicalExactRow?, Bool)?, ClientJournalEncodingIssue]
 
 pub fn[R] client_cancellation_append_accepted_head(ClientCancellationJournalAppend[R]) -> ClientAcceptedCancellationHead?
@@ -2435,7 +2437,7 @@ pub fn client_submission_lookup_problem_code(String?) -> String?
 
 pub fn client_submission_problem_evidence(String) -> ClientSubmissionProblemEvidence
 
-pub fn client_submission_problem_without_report(String, String) -> (String, String)
+pub fn client_submission_problem_view(String, String, report_admitted? : Bool) -> (String, String)
 
 pub fn client_submission_reference_matches_request(ClientSubmissionReferenceRecord, ClientRequestIdentity) -> Bool
 

@@ -286,6 +286,11 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
         ),
       ),
     ) => Some(("ClientProgramInvalidInput", "invalid_input"))
+    Request(CheckOutcome(Rejected(diagnostic))) if @checked.diagnostic_undeclared_parameter(
+        diagnostic,
+      )
+      is Some(_) =>
+      Some((@host.client_authored_query_input_problem, "invalid_input"))
     Request(CheckOutcome(Rejected(diagnostic))) =>
       match @checked.diagnostic_cause(diagnostic) {
         Source(
@@ -318,7 +323,15 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
     Request(
       QuerySyntax(Frontend(issue))
       | QueryLowering(Publication(Frontend(issue))),
-    ) => @local_input.client_query_frontend_submission_problem(issue)
+    ) =>
+      match @local_input.client_query_frontend_submission_problem(issue) {
+        Some(("ClientProgramInvalidInput", "invalid_input")) if issue
+          is (QuerySyntax(_) | WrongQueryForm) ||
+          issue
+          is QueryLowering(ExpressionTyping({ kind: UnknownParameter(_), .. })) =>
+          Some((@host.client_authored_query_input_problem, "invalid_input"))
+        original => original
+      }
     _ => None
   }
 }
