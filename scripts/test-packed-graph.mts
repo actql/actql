@@ -59,6 +59,8 @@ for (const name of ['graph-public-host.test.mjs','check-canonical-json.mjs',
   'fixtures/retained-graph-observer.mjs',
   'fixtures/graph-host-cases.mjs',
   'fixtures/graph-snapshot-observation.mjs',
+  'fixtures/typed-json-literal-input.mjs',
+  'typed-json-literal-public.test.mjs',
   'fixtures/packed-graph-endpoint-match.mjs',
   'fixtures/graph-reach-source-input.mjs',
   'fixtures/graph-shortest-source-input.mjs',
@@ -83,6 +85,9 @@ if (selectedProfiles === 0) {
     await import('./fixtures/native-graph-source-host.mjs');
   await adoptNativeGraphResultFixture(root, join(root, 'endpoint-match'), 'main');
   await adoptNativePackedGraphFixtures(root);
+  await adoptNativeGraphResultFixture(root, join(root, 'typed-json-adopted'), 'answer');
+  await run(process.execPath, nodeTestArguments(['typed-json-literal-public.test.mjs']), root,
+    {...environment, PATH:[dirname(process.execPath),'/usr/bin','/bin'].join(':')}, true);
 }
 if (remainingFailuresOnly) {
   const {openNativeGraphSourceHost} = await import('./fixtures/native-graph-source-host.mjs');

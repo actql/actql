@@ -1822,7 +1822,6 @@ jobs:
           adapters/host-node/infer-usage-evidence.test.mjs
           examples/infer-evaluation/capture-sink.test.mjs
           scripts/typed-json-literal-preparation.test.mjs
-          scripts/typed-json-literal-public.test.mjs
           scripts/packed-graph-host-dependencies.test.mjs
           scripts/graph-composition-fixture.test.mjs
           scripts/packed-salesforce-model-materials.test.mjs
