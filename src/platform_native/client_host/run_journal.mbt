@@ -1418,15 +1418,15 @@ fn NativeClientRunJournal::save_observed_run(
         Some(paused) if paused.artifact.checkpoint.kind == @checkpoint.EffectSet &&
           record.effect_material_originals is Some(_) => {
           let cancellation = @host.client_cancellation_append_record(plan)
+          guard @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64())
+            is Some(at) else {
+            return Err(Encoding)
+          }
           match
             @host.client_cancel_paused_checkpoint_record(
               paused,
               () => @host.client_cancellation_intent_cid(cancellation.identity),
-              () => {
-                @values.epoch_milliseconds_timestamp(
-                  @env.now().reinterpret_as_int64(),
-                ).unwrap_or("")
-              },
+              () => at,
               // This Journal operation has no original physical Model stop.
               () => false,
             ) {
