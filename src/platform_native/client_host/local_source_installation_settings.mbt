@@ -267,6 +267,7 @@ fn source_dispatch_limits(
 fn local_source_installation_cursor(
   body : String,
   funding : ((Int64, Int64) -> Bool)?,
+  operator_configuration : Bool,
 ) -> @decode.Cursor raise NativeLocalOperatorSettingsIssue {
   let root = native_local_operator_settings_object(
     funding,
@@ -276,7 +277,11 @@ fn local_source_installation_cursor(
       max_input_bytes=65536,
       max_nodes=8192,
     ),
-    ["version", "native"],
+    if operator_configuration {
+      ["version", "native", "state_dir", "account_config"]
+    } else {
+      ["version", "native"]
+    },
     0,
     "InvalidLocalSourceInstallation",
   )
@@ -286,7 +291,11 @@ fn local_source_installation_cursor(
   let native = native_local_operator_settings_object(
     funding,
     source_setting(root, "native"),
-    ["source"],
+    if operator_configuration {
+      ["check_environment", "local", "source"]
+    } else {
+      ["source"]
+    },
     1,
     "InvalidLocalSourceInstallation",
   )
@@ -544,9 +553,16 @@ pub fn NativeLocalSourceInstallation::site_file_is_selected(
 pub fn admit_native_local_source_installation(
   name : String,
   text : String,
+  operator_configuration~ : Bool = false,
   funding? : (Int64, Int64) -> Bool,
 ) -> NativeLocalSourceInstallation raise NativeLocalOperatorSettingsIssue {
-  prepare_native_local_source_installation(name, text, None, funding)
+  prepare_native_local_source_installation(
+    name,
+    text,
+    None,
+    funding,
+    operator_configuration,
+  )
 }
 
 ///|
@@ -554,6 +570,7 @@ pub fn admit_native_local_source_installation(
 pub fn admit_native_local_source_original(
   name : String,
   body : Bytes,
+  operator_configuration~ : Bool = false,
   funding? : (Int64, Int64) -> Bool,
 ) -> NativeLocalSourceInstallation raise NativeLocalOperatorSettingsIssue {
   if body.length() > 65536 {
@@ -566,7 +583,13 @@ pub fn admit_native_local_source_original(
   let text = @utf8.decode(body) catch {
     _ => operator_settings_stop("LocalInputNotAdmitted")
   }
-  prepare_native_local_source_installation(name, text, Some(body), funding)
+  prepare_native_local_source_installation(
+    name,
+    text,
+    Some(body),
+    funding,
+    operator_configuration,
+  )
 }
 
 ///|
@@ -575,9 +598,15 @@ fn prepare_native_local_source_installation(
   text : String,
   retained_body : Bytes?,
   funding : ((Int64, Int64) -> Bool)?,
+  operator_configuration : Bool,
 ) -> NativeLocalSourceInstallation raise NativeLocalOperatorSettingsIssue {
-  let source = local_source_installation_cursor(text, funding)
+  let source = local_source_installation_cursor(
+    text, funding, operator_configuration,
+  )
   let kind = local_source_installation_kind(source, funding)
+  if operator_configuration && kind != Some("declared_file") {
+    operator_settings_stop("InvalidLocalDeclaredFileSourceInstallation")
+  }
   let binding_cost = operator_metadata_price(
     operator_metadata_units(4L, 8L, 2L, 0L),
   )

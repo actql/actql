@@ -598,7 +598,11 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
       max_input_bytes=65536,
       max_nodes=8192,
     )
-    let settings = admit_native_local_operator_settings(cursor, funding~)
+    let settings = admit_native_local_operator_settings(
+      cursor,
+      configuration_name=name,
+      funding~,
+    )
     let model_file = retained_product_value(
       retained_operator_model_authorization_file(settings, model_http_limits),
     )
@@ -641,12 +645,18 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
       None => None
       Some(file) => {
         guard files.contains(file) else { return Err(CustodyLost) }
-        let (original, _) = retained_product_value(
-          local_adoption_read(root, file, 65536L, prepare~),
-        )
+        let original = if file == name {
+          body
+        } else {
+          let (original, _) = retained_product_value(
+            local_adoption_read(root, file, 65536L, prepare~),
+          )
+          original
+        }
         let installation = admit_native_local_source_original(
           file,
           original,
+          operator_configuration=file == name,
           funding?,
         )
         guard installation.site_file_is_selected(settings.installation_files) else {

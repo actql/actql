@@ -601,7 +601,7 @@ async fn LocalCommandPreparationOriginal::execute_product_command(
   let configuration = local_host_configuration_text_file(
     source_path, configuration_name,
   )
-  let settings = local_host_settings(configuration)
+  let settings = local_host_settings(configuration, configuration_name~)
   if settings.state_parent != configuration_root {
     stop("LocalPublicationOriginalLocationChanged")
   }

@@ -76,7 +76,7 @@ pub fn admit_native_local_model_authorization_selection(@decode_core.Cursor, Arr
 
 pub fn admit_native_local_model_reviewer_selection(String) -> Result[NativeLocalEffectReviewerSelection, NativeLocalEffectReviewerIssue]
 
-pub fn admit_native_local_operator_settings(@decode_core.Cursor, funding? : ((Int64, Int64) -> Bool)?) -> LocalHostSettings raise NativeLocalOperatorSettingsIssue
+pub fn admit_native_local_operator_settings(@decode_core.Cursor, configuration_name? : String, funding? : ((Int64, Int64) -> Bool)?) -> LocalHostSettings raise NativeLocalOperatorSettingsIssue
 
 pub fn admit_native_local_preparation_grant_reference(@signature.Library, String, Bytes) -> Result[NativeLocalPreparationGrantReference, NativeClientRunJournalIssue]
 
@@ -84,9 +84,9 @@ pub fn admit_native_local_read_purpose(String) -> Result[NativeLocalReadPurpose,
 
 pub fn admit_native_local_read_selection(String) -> Result[NativeLocalReadSelection, NativeLocalReadPolicyIssue]
 
-pub fn admit_native_local_source_installation(String, String, funding? : (Int64, Int64) -> Bool) -> NativeLocalSourceInstallation raise NativeLocalOperatorSettingsIssue
+pub fn admit_native_local_source_installation(String, String, operator_configuration? : Bool, funding? : (Int64, Int64) -> Bool) -> NativeLocalSourceInstallation raise NativeLocalOperatorSettingsIssue
 
-pub fn admit_native_local_source_original(String, Bytes, funding? : (Int64, Int64) -> Bool) -> NativeLocalSourceInstallation raise NativeLocalOperatorSettingsIssue
+pub fn admit_native_local_source_original(String, Bytes, operator_configuration? : Bool, funding? : (Int64, Int64) -> Bool) -> NativeLocalSourceInstallation raise NativeLocalOperatorSettingsIssue
 
 pub fn[I] admit_original_local_capture_request(@client_local_host.ClientRequestPreparation[I], @run_publication_host.ClientRequestIdentity, NativeClientSubmittedRequestBody?, () -> Unit) -> Result[@client_local_host.ClientInstalledManagedRun, NativeLocalCaptureAdmissionIssue]
 

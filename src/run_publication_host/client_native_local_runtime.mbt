@@ -443,9 +443,15 @@ fn assemble_client_native_local_product_originals(
             ("resource", Json::string(resource)),
           ])
         }
-        if declared_file is Some(_) {
-          settings["source_file"] = Json::string("source-installation.json")
-          selected.push("source-installation.json")
+        if declared_file is Some((connections, catalog, data_file)) {
+          // The selected configuration already owns these original declarations.
+          settings["source_file"] = Json::string(name)
+          native["source"] = product_object([
+            ("kind", Json::string("declared_file")),
+            ("connections", Json::string(connections.original_wire())),
+            ("catalog", Json::string(catalog.original_wire())),
+            ("data_file", Json::string(data_file)),
+          ])
         }
         settings["installation_files"] = product_texts(selected)
         originals[index] = (
@@ -457,30 +463,6 @@ fn assemble_client_native_local_product_originals(
     // The separate physical operator selection supplies host.json, including
     // its actual file generation, when the settings manifest is assembled.
     originals.push(("runtime.json", @utf8.encode(runtime.wire)))
-    if declared_file is Some((connections, catalog, data_file)) {
-      let wire = product_require(
-        product_wire(
-          product_object([
-            ("version", Json::string("actql-config/0.1")),
-            (
-              "native",
-              product_object([
-                (
-                  "source",
-                  product_object([
-                    ("kind", Json::string("declared_file")),
-                    ("connections", Json::string(connections.original_wire())),
-                    ("catalog", Json::string(catalog.original_wire())),
-                    ("data_file", Json::string(data_file)),
-                  ]),
-                ),
-              ]),
-            ),
-          ]),
-        ),
-      )
-      originals.push(("source-installation.json", @utf8.encode(wire)))
-    }
     Ok(originals)
   } catch {
     ProductConfigurationFailure(issue) => Err(issue)

@@ -181,7 +181,7 @@ pub fn native_local_check_environment_selection(
     operator_settings_stop("InvalidLocalConfiguration")
   }
   let native = match
-    @decode.closed_object(native, ["check_environment", "local"]) {
+    @decode.closed_object(native, ["check_environment", "local", "source"]) {
     Ok(value) => value
     Err(_) => operator_settings_stop("InvalidLocalConfiguration")
   }
@@ -503,6 +503,7 @@ fn local_host_journal_record_limit(records : Int64) -> Int32? {
 // Limits are explicit; no existing Owner budget is silently increased.
 pub fn admit_native_local_operator_settings(
   cursor : @decode.Cursor,
+  configuration_name~ : String = "config.json",
   funding~ : ((Int64, Int64) -> Bool)? = None,
 ) -> LocalHostSettings raise NativeLocalOperatorSettingsIssue {
   operator_settings_fields_prepare(funding)
@@ -520,7 +521,7 @@ pub fn admit_native_local_operator_settings(
   let native = native_local_operator_settings_object(
     funding,
     native,
-    ["check_environment", "local"],
+    ["check_environment", "local", "source"],
     1,
     "InvalidLocalHostConfiguration",
   )
@@ -678,6 +679,10 @@ pub fn admit_native_local_operator_settings(
       None => None
       Some(_) => Some(local_settings_text(fields, "source_file"))
     },
+  }
+  if (settings.source_file == Some(configuration_name)) !=
+    (@decode.lookup(native, "source") is Some(_)) {
+    operator_settings_stop("LocalSourceOriginalNotSelected")
   }
   if settings.principal.length() > 512 || settings.connection.length() > 512 {
     operator_settings_stop("InvalidLocalHostConfiguration")

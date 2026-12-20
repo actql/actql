@@ -236,6 +236,47 @@ test "Native adopts protected File declarations without opening the payload" {
 }
 
 ///|
+test "Native borrows a File declaration from the selected configuration original" {
+  let source = {
+    "kind": Json::string("declared_file"),
+    "connections": Json::string(
+      "{\"version\":\"actql-connectors/0.1\",\"connections\":{\"shared\":{\"connector\":\"file\"}}}",
+    ),
+    "catalog": Json::string("{\"connections\":{\"shared\":{\"files\":{}}}}"),
+    "data_file": Json::string("/selected/original.json"),
+  }
+  let wire = local_reviewer_cli_configuration
+    .replace_all(
+      old="\"local\":",
+      new="\"source\":" + Json::object(source).stringify() + ",\"local\":",
+    )
+    .replace_all(
+      old="\"installation_files\":",
+      new="\"source_file\":\"chosen.json\",\"installation_files\":",
+    )
+  let settings = local_host_settings(wire, configuration_name="chosen.json")
+  assert_eq(settings.source_file, Some("chosen.json"))
+  assert_eq(settings.installation_files, ["reviewer.json"])
+  let original = local_prepare_source_installation(
+    "chosen.json",
+    wire,
+    operator_configuration=true,
+  )
+  guard original is DeclaredFile(file) else {
+    fail("expected the adopted File")
+  }
+  assert_eq(file.name, "chosen.json")
+  assert_eq(file.body, @utf8.encode(wire))
+  let refused = try {
+    ignore(local_host_settings(wire, configuration_name="different.json"))
+    "unexpected acceptance"
+  } catch {
+    ClientStop(issue) => issue
+  }
+  assert_eq(refused, "LocalSourceOriginalNotSelected")
+}
+
+///|
 test "Native configured inventory preserves nine explicit installation originals and supplied policy" {
   let names = Array::makei(9, index => {
     "\"original-" + index.to_string() + ".json\""
