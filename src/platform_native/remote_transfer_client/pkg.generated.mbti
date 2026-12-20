@@ -51,6 +51,8 @@ pub fn pin_durable_direct_destination_material(@remote_transfer_journal.Journal,
 
 pub fn pin_durable_store_destination_material(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest, String, String, String) -> Result[NativeRemoteDestinationMaterialUse, NativeRemoteTransferClientIssue]
 
+pub fn prepare_committed_direct_destination_reader(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest, String) -> Result[NativeRemoteDestinationMaterialUse, NativeRemoteTransferClientIssue]
+
 pub fn prepare_transfer_chunk_source(String, String, (Int32) -> Result[Bytes, String], () -> Result[Unit, String], () -> Result[Unit, String]) -> Result[NativeRemoteTransferChunkSource, NativeRemoteTransferClientIssue]
 
 pub fn read_direct_destination_receipt(@http_client.Client, String, @remote_transfer.RemoteTransferRequest) -> Result[@remote_transfer.RemoteTransferDestinationReceipt, NativeRemoteTransferClientIssue]
@@ -124,6 +126,7 @@ pub(all) enum NativeDirectDestinationReply {
 }
 
 type NativeRemoteDestinationMaterialUse
+pub fn NativeRemoteDestinationMaterialUse::pin_reader(Self) -> Result[Unit, NativeRemoteTransferClientIssue]
 
 type NativeRemoteTransferChunkSource
 

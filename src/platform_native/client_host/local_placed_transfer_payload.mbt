@@ -5,31 +5,28 @@ fn persist_placed_transfer_payload(
   store : @publication_store.Store,
   run : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
-  output : @remote_site.DurableCoordinatorOutputRecord,
-  transfer_journal : @transfer_journal.Journal,
-  material : @transfer_client.NativeRemoteDestinationMaterialUse,
+  payload : @payload.PublicationPayloadRequest,
+  borrow : () -> Result[
+    @transfer_client.NativeRemoteDestinationMaterialUse,
+    NativeLocalFileTransferIssue,
+  ],
   frame_bytes : Int32,
   active_writer : Ref[@publication_store.PayloadWriter?],
 ) -> Result[
   @publication_store.NativePublicationPayloadInfo,
   NativeLocalFileTransferIssue,
 ] {
-  let transfer = @remote_site.durable_coordinator_output_transfer_request(
-    output,
-  )
-  guard @transfer_client.destination_material_use_matches_transfer(
-    material, transfer_journal, transfer,
-  ) else {
-    return Err(ForeignAcquisition)
-  }
   if active_writer.val is Some(_) {
     return Err(placed_transfer_store_issue(@publication_store.CleanupPending))
   }
-  let payload = @remote_site.durable_coordinator_output_payload_request(output)
   match store.reconcile_payload(payload) {
     Ok(Some(seal)) => return Ok(seal)
     Ok(None) => ()
     Err(issue) => return Err(placed_transfer_store_issue(issue))
+  }
+  let material = match borrow() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   match @transfer_client.validate_destination_material_use(material) {
     Ok(_) => ()
@@ -51,6 +48,45 @@ fn persist_placed_transfer_payload(
     seal
   })
   .map_err(placed_transfer_store_issue)
+}
+
+///|
+/// Keep the exact Direct reader before its first possible Journal write.
+/// A retry cannot select another receipt, reader occurrence or storage Root.
+fn borrow_placed_direct_payload_reader(
+  held : Ref[@transfer_client.NativeRemoteDestinationMaterialUse?],
+  journal : @transfer_journal.Journal,
+  root : @filesystem.Root,
+  request : @transfer.RemoteTransferRequest,
+) -> Result[
+  @transfer_client.NativeRemoteDestinationMaterialUse,
+  NativeLocalFileTransferIssue,
+] {
+  let reader = match held.val {
+    Some(value) => value
+    None =>
+      match
+        @transfer_client.prepare_committed_direct_destination_reader(
+          journal, root, request, "output-publication",
+        ) {
+        Ok(value) => {
+          held.val = Some(value)
+          value
+        }
+        Err(issue) => return Err(OutputTransfer(issue))
+      }
+  }
+  reader.pin_reader().map_err(issue => OutputTransfer(issue)).map(_ => reader)
+}
+
+///|
+fn return_placed_direct_payload_reader(
+  held : Ref[@transfer_client.NativeRemoteDestinationMaterialUse?],
+) -> Result[Unit, NativeLocalFileTransferIssue] {
+  guard held.val is Some(reader) else { return Ok(()) }
+  @transfer_client.release_destination_material_use(reader)
+  .map_err(issue => OutputTransfer(issue))
+  .map(_ => held.val = None)
 }
 
 ///|

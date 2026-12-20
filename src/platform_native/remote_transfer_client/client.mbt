@@ -226,6 +226,14 @@ priv enum NativeDestinationReaderCleanup {
 }
 
 ///|
+priv enum NativeDestinationReaderPin {
+  ReaderPinPrepared
+  ReaderPinUnconfirmed
+  ReaderPinned
+  ReaderPinReturned
+}
+
+///|
 /// One committed destination pinned for a consumer occurrence. Releasing
 /// this reader does not return the Transfer's physical holding.
 struct NativeRemoteDestinationMaterialUse {
@@ -240,7 +248,7 @@ struct NativeRemoteDestinationMaterialUse {
   mut reading : Bool
   mut reader_cleanup : NativeDestinationReaderCleanup?
   mut validated : Bool
-  mut released : Bool
+  mut pin : NativeDestinationReaderPin
 }
 
 ///|
@@ -1836,7 +1844,31 @@ pub fn recover_durable_direct_destination_cleanup(
     reading: false,
     reader_cleanup: None,
     validated: false,
-    released: true,
+    pin: ReaderPinReturned,
+  })
+}
+
+///|
+/// Prepare the exact Direct reader before entering its fallible Journal Write.
+/// The caller retains this owner before asking it to pin.
+pub fn prepare_committed_direct_destination_reader(
+  journal : @journal.Journal,
+  root : @filesystem.Root,
+  request : @transfer.RemoteTransferRequest,
+  reader_id : String,
+) -> Result[NativeRemoteDestinationMaterialUse, NativeRemoteTransferClientIssue] {
+  if reader_id.is_empty() {
+    return Err(InvalidRequest)
+  }
+  observe_committed_direct_destination_receipt(journal, request).map(receipt => {
+    prepare_destination_material_use(
+      journal,
+      root,
+      request,
+      receipt,
+      direct_destination_use_id(),
+      reader_id,
+    )
   })
 }
 
@@ -1862,11 +1894,22 @@ fn pin_durable_destination_material(
   if @transfer.destination_receipt_cid(receipt) != expected_receipt_cid {
     return Err(ReconciliationRequired)
   }
-  match journal.acquire_destination_reader(request, receipt, reader_id) {
-    Ok(_) => ()
-    Err(issue) => return Err(Durable(issue))
-  }
-  Ok({
+  let material = prepare_destination_material_use(
+    journal, root, request, receipt, use_id, reader_id,
+  )
+  material.pin_reader().map(_ => material)
+}
+
+///|
+fn prepare_destination_material_use(
+  journal : @journal.Journal,
+  root : @filesystem.Root,
+  request : @transfer.RemoteTransferRequest,
+  receipt : @transfer.RemoteTransferDestinationReceipt,
+  use_id : String,
+  reader_id : String,
+) -> NativeRemoteDestinationMaterialUse {
+  {
     journal,
     root,
     request,
@@ -1878,8 +1921,24 @@ fn pin_durable_destination_material(
     reading: false,
     reader_cleanup: None,
     validated: false,
-    released: false,
-  })
+    pin: ReaderPinPrepared,
+  }
+}
+
+///|
+pub fn NativeRemoteDestinationMaterialUse::pin_reader(
+  self : Self,
+) -> Result[Unit, NativeRemoteTransferClientIssue] {
+  match self.pin {
+    ReaderPinReturned => return Err(ReconciliationRequired)
+    ReaderPinned => return Ok(())
+    ReaderPinPrepared | ReaderPinUnconfirmed => ()
+  }
+  self.pin = ReaderPinUnconfirmed
+  self.journal
+  .acquire_destination_reader(self.request, self.receipt, self.reader_id)
+  .map_err(issue => Durable(issue))
+  .map(_ => self.pin = ReaderPinned)
 }
 
 ///|
@@ -1890,7 +1949,9 @@ fn pin_durable_destination_material(
 pub fn validate_destination_material_use(
   material : NativeRemoteDestinationMaterialUse,
 ) -> Result[Unit, NativeRemoteTransferClientIssue] {
-  if material.released || material.reading || material.reader_cleanup is Some(_) {
+  if !(material.pin is ReaderPinned) ||
+    material.reading ||
+    material.reader_cleanup is Some(_) {
     return Err(ReconciliationRequired)
   }
   match
@@ -2033,7 +2094,7 @@ pub fn stream_destination_material_use(
   max_read_bytes : Int32,
   consume : (Int32, Bytes) -> Result[Unit, String],
 ) -> Result[Unit, NativeRemoteTransferClientIssue] {
-  if material.released ||
+  if !(material.pin is ReaderPinned) ||
     material.reading ||
     material.reader_cleanup is Some(_) ||
     !material.validated ||
@@ -2090,8 +2151,12 @@ pub fn release_destination_material_use(
   if material.reading {
     return Err(ReconciliationRequired)
   }
-  if material.released {
-    return Ok(false)
+  match material.pin {
+    ReaderPinPrepared | ReaderPinReturned => {
+      material.pin = ReaderPinReturned
+      return Ok(false)
+    }
+    ReaderPinUnconfirmed | ReaderPinned => ()
   }
   match material.return_reader() {
     Ok(_) => ()
@@ -2104,9 +2169,13 @@ pub fn release_destination_material_use(
       material.reader_id,
     ) {
     Ok(value) => value
+    // This exact row is absent after returning the original Write. A failed
+    // pin can reserve its ordinal without admitting the Reader itself.
+    Err(@journal.Physical(@sqlite.NotFound)) if material.pin
+      is ReaderPinUnconfirmed => false
     Err(issue) => return Err(Durable(issue))
   }
-  material.released = true
+  material.pin = ReaderPinReturned
   Ok(released)
 }
 

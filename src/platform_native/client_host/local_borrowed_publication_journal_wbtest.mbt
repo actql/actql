@@ -199,11 +199,46 @@ fn check_borrowed_publication_transferred_payload(
   defer transfer_journal.close() |> ignore
   let bytes = [b"42\n", b"41\n"]
   let cid = (body : Bytes) => "sha256:" + @sha.hex(body)
+  let scope = cid(b"placed-output-scope")
+  let (checked_request, _, _, run) = journal_test_run(
+    "placed-output-request",
+    "placed-output-run",
+    scope~,
+  )
+  let definition = @publication.result_definition_contract(
+    @publication.prepare_result_definition(
+      @host.client_request_program_cid(checked_request),
+      "answer",
+    ).unwrap(),
+  )
+  let publication = @publication.issue_publication_request(
+    run,
+    [definition],
+    "local",
+    scope,
+    cid(b"publication-policy"),
+    authority,
+    "2026-10-10T00:00:00.000Z",
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  let attempt = @publication.issue_publication_attempt(
+    publication,
+    run,
+    "placed-output-attempt",
+    cid(b"publication-fence"),
+    None,
+    "2026-10-10T00:00:01.000Z",
+    65536,
+    8192,
+    64,
+  ).unwrap()
   let payload = @payload.prepare_publication_payload_request(
     authority,
-    cid(b"transfer-attempt"),
+    @publication.publication_contract_identity(attempt),
     cid(b"transfer-material"),
-    cid(b"definition"),
+    @publication.publication_contract_identity(definition),
     cid(b"relation"),
     cid(b"schema"),
     cid(b"ordering"),
@@ -345,22 +380,50 @@ fn check_borrowed_publication_transferred_payload(
     receipt_wire,
     @utf8.encode(@transfer.destination_receipt_json(receipt).unwrap()),
   )
-  let material = @transfer_client.pin_durable_direct_destination_material(
-    transfer_journal,
-    root,
-    request,
-    "publish",
-    @transfer.destination_receipt_cid(receipt),
+  let refused_reader = @transfer_client.prepare_committed_direct_destination_reader(
+    transfer_journal, root, admitted, "other-operation-owns-write",
   ).unwrap()
   assert_true(
-    @transfer_client.destination_material_use_matches_transfer(
-      material, transfer_journal, request,
-    ),
+    @transfer_client.validate_destination_material_use(refused_reader) is Err(_),
   )
-  @transfer_client.validate_destination_material_use(material).unwrap()
-  let writer = store.begin_payload(payload).unwrap()
-  append_placed_transfer_payload(writer, material, 2).unwrap()
-  let seal = writer.seal().unwrap()
+  database.begin_immediate().unwrap()
+  assert_true(refused_reader.pin_reader() is Err(_))
+  database.rollback().unwrap()
+  assert_false(
+    @transfer_client.release_destination_material_use(refused_reader).unwrap(),
+  )
+  assert_true(
+    refused_reader.pin_reader() is Err(@transfer_client.ReconciliationRequired),
+  )
+
+  let reader_use = Ref(None)
+  let writer = Ref(None)
+  let borrows = Ref(0)
+  let seal_payload = () => {
+    persist_placed_transfer_payload(
+      store,
+      run,
+      attempt,
+      payload,
+      () => {
+        borrows.val += 1
+        borrow_placed_direct_payload_reader(
+          reader_use, transfer_journal, root, admitted,
+        )
+      },
+      2,
+      writer,
+    ).bind(seal => {
+      return_placed_direct_payload_reader(reader_use).map(_ => seal)
+    })
+  }
+  let seal = seal_payload().unwrap()
+  assert_true(reader_use.val is None)
+  assert_eq(borrows.val, 1)
+  let replay = seal_payload().unwrap()
+  assert_eq(replay.material_generation_cid, seal.material_generation_cid)
+  assert_eq(replay.physical_digest, seal.physical_digest)
+  assert_eq(borrows.val, 1)
   let reader = store.open_payload_reader(seal.material_generation_cid).unwrap()
   assert_eq(reader.next(6).unwrap().bytes, b"42\n41\n")
   reader.finish().unwrap()
@@ -368,9 +431,21 @@ fn check_borrowed_publication_transferred_payload(
     transfer_journal.destination_capacity_usage().unwrap().reserved_bytes,
     6L,
   )
-  @transfer_client.release_destination_material_use(material).unwrap() |> ignore
-  @transfer_client.reclaim_durable_destination_material(material).unwrap()
-  |> ignore
+  assert_true(
+    transfer_journal.validate_destination_reader(
+      request, receipt, "output-publication",
+    )
+    is Err(_),
+  )
+  let cleanup = @transfer_client.recover_durable_direct_destination_cleanup(
+    transfer_journal,
+    root,
+    request,
+    @transfer.destination_receipt_cid(receipt),
+  ).unwrap()
+  assert_true(
+    @transfer_client.reclaim_durable_destination_material(cleanup).unwrap(),
+  )
   guard advance(expires, @transfer_client.ObserveDirectDestinationReceipt(true))
     is Ok(@transfer_client.DirectDestinationReleased(released)) else {
     fail("the durable receipt must still confirm material release")
