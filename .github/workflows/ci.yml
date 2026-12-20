@@ -1016,9 +1016,6 @@ jobs:
           adapters/connectors/calendar/test/installed-calendar-capture.test.mjs
           adapters/connectors/hubspot/test/installed-hubspot-source.test.mjs
           adapters/connectors/bigquery/test/bigquery-sql-read.test.mjs
-      - name: Test HubSpot Named Result recovery and cleanup
-        if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
-        run: node --test --test-concurrency=1 adapters/connectors/hubspot/test/hubspot-public-client.integration.test.mjs
       - name: Test packed Remote coordinator
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
         run: node scripts/test-packed-coordinator-core.mjs
@@ -1039,6 +1036,16 @@ jobs:
           artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
           manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
           test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
+      - name: Test HubSpot Named Result recovery and cleanup
+        if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+        run: node --test --test-concurrency=1 adapters/connectors/hubspot/test/hubspot-public-client.integration.test.mjs
+      - name: Test Kintone Named Result recovery and cleanup
+        if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+        run: node --test --test-concurrency=1 adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs
       - name: Test installed Model SDK image custody
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         env:
