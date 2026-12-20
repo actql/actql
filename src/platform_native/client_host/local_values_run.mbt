@@ -205,6 +205,9 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
     definition,
     retention,
   }
+  if file is Some(original) {
+    original.bind_dispatch_request(run)
+  }
   let managed = match (ports.adopt)(run) {
     Ok(originals) => originals
     Err(CallbackFailed(issue)) => return Err(issue)
@@ -241,12 +244,12 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
       managed~,
       infer_materials=infer_materials(),
       captured_task_materials=file.bind(original => {
-        original.dispatch_first_write
+        original.dispatch_first_write()
       }),
     ) {
     Ok(outcome) => {
       if file is Some(original) {
-        original.dispatch_first_write = None
+        original.finish_dispatch_admission(outcome is AcceptedCompiledRun(_))
       }
       match outcome {
         ObserveWinningRun => Ok(None)

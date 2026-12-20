@@ -94,7 +94,11 @@ test "captured Source task bytes are lent only to the original Run Write" {
     },
     "missing material",
   ).unwrap()
-  assert_eq(saved, client_captured_task_run_materials_wire(original))
+  assert_true(physical_equal(paid.task_original(), original))
+  assert_eq(
+    saved,
+    client_captured_task_run_materials_wire(paid.task_original()),
+  )
   assert_true(paid.journal_inputs(request, issue_run(), definition) is None)
 }
 

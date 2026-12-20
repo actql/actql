@@ -17,6 +17,15 @@ struct ClientLocalNodeCapturedTaskFirstWriteMaterials {
 }
 
 ///|
+/// Keep the funded task original after the first Write returns. Journal
+/// chunks and the write-only policy need not be retained with this view.
+pub fn ClientLocalNodeCapturedTaskFirstWriteMaterials::task_original(
+  self : Self,
+) -> ClientCapturedTaskRunMaterials {
+  self.original
+}
+
+///|
 pub fn client_local_node_infer_first_write_matches_run(
   material : ClientCapturedInferRunMaterials,
   prepared : PreparedClientProgram,

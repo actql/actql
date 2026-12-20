@@ -1,9 +1,26 @@
 ///|
+/// An installed Site supplies the physical operations for one checked slot.
+pub type NativeLocalFilePlacement = (
+  NativeClientRelationFileWork,
+  NativeLocalPublisherBinding,
+  @host.ClientCapturedTaskRunMaterials,
+  Int32,
+) -> Result[@local.InstalledPlacedValuesTask?, @local.LocalValuesExecutionIssue]
+
+///|
+priv enum NativeLocalFileDispatch {
+  Request(@host.ClientCompiledRun, @publication.PublicationContract)
+  FirstWrite(@host.ClientLocalNodeCapturedTaskFirstWriteMaterials)
+  Accepted(@host.ClientCapturedTaskRunMaterials)
+}
+
+///|
 /// Own the original File input and its cleanup until the Local execution returns.
 pub struct NativeLocalFileRun {
   mut declarations : NativeLocalDeclaredFileSources?
   mut sources : NativeLocalManagedFileSources?
-  mut dispatch_first_write : @host.ClientLocalNodeCapturedTaskFirstWriteMaterials?
+  placement : NativeLocalFilePlacement?
+  priv mut dispatch : NativeLocalFileDispatch?
   mut entry : NativeClientRelationFileWorkEntry?
   mut work : NativeClientRelationFileWork?
   mut failure : NativeClientRelationFileWorkFailure?
@@ -12,11 +29,14 @@ pub struct NativeLocalFileRun {
 }
 
 ///|
-pub fn NativeLocalFileRun::new() -> Self {
+pub fn NativeLocalFileRun::new(
+  placement~ : NativeLocalFilePlacement? = None,
+) -> Self {
   {
     declarations: None,
     sources: None,
-    dispatch_first_write: None,
+    placement,
+    dispatch: None,
     entry: None,
     work: None,
     failure: None,
@@ -164,10 +184,6 @@ pub fn[I] NativeLocalFileRun::prepare_request(
   query_contracts : (String, String)?,
   declarations~ : NativeLocalDeclaredFileSources? = None,
   site~ : NativeLocalSiteSources? = None,
-  dispatch_materials~ : (
-    @host.ClientCompiledRun,
-    @publication.PublicationContract,
-  )? = None,
 ) -> Result[Unit, NativeLocalFilePreparationIssue] {
   if self.sources is Some(_) {
     return Err(InputOriginalUnavailable)
@@ -176,14 +192,15 @@ pub fn[I] NativeLocalFileRun::prepare_request(
     Some(_) => declarations
     None => self.declarations
   }
-  let dispatch_materials = dispatch_materials.map(selected => {
-    let (compiled, definition) = selected
-    @local.ClientCapturedTaskMaterialsSelection::{
-      compiled,
-      definition,
-      retain: material => self.dispatch_first_write = Some(material),
-    }
-  })
+  let dispatch_materials = match self.dispatch {
+    Some(Request(compiled, definition)) =>
+      Some(@local.ClientCapturedTaskMaterialsSelection::{
+        compiled,
+        definition,
+        retain: material => self.dispatch = Some(FirstWrite(material)),
+      })
+    _ => None
+  }
   prepare_native_local_file_request_module(
     parent,
     input,
@@ -196,6 +213,52 @@ pub fn[I] NativeLocalFileRun::prepare_request(
     site~,
     dispatch_materials~,
   ).map(sources => self.sources = Some(sources))
+}
+
+///|
+fn NativeLocalFileRun::bind_dispatch_request(
+  self : Self,
+  run : NativeLocalValuesRunDefinition,
+) -> Unit {
+  if self.placement is Some(_) {
+    self.dispatch = Some(Request(run.compiled, run.definition))
+  }
+}
+
+///|
+fn NativeLocalFileRun::dispatch_first_write(
+  self : Self,
+) -> @host.ClientLocalNodeCapturedTaskFirstWriteMaterials? {
+  guard self.dispatch is Some(FirstWrite(original)) else { return None }
+  Some(original)
+}
+
+///|
+fn NativeLocalFileRun::finish_dispatch_admission(
+  self : Self,
+  accepted : Bool,
+) -> Unit {
+  self.dispatch = if accepted && self.dispatch is Some(FirstWrite(original)) {
+    Some(Accepted(original.task_original()))
+  } else {
+    None
+  }
+}
+
+///|
+/// Placement uses the same paid original as admission, after confirmed Write.
+fn NativeLocalFileRun::select_placed_task(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+) -> ((NativeClientRelationFileWork, Int32) -> Result[
+  @local.InstalledPlacedValuesTask?,
+  @local.LocalValuesExecutionIssue,
+])? {
+  guard self.placement is Some(select) &&
+    self.dispatch is Some(Accepted(original)) else {
+    return None
+  }
+  Some((work, task) => select(work, publisher, original, task))
 }
 
 ///|
@@ -279,7 +342,7 @@ pub fn NativeLocalFileRun::close_work(self : Self) -> Bool {
     retire_late_source_acquisition(self.acquisition_failure)
   }
   self.sources = None
-  self.dispatch_first_write = None
+  self.dispatch = None
   self.model_recovery = None
   true
 }
@@ -331,7 +394,7 @@ pub fn NativeLocalFileRun::close_after_execution(
   release_managed : () -> Unit,
   before_entry~ : () -> Bool = () => true,
 ) -> Bool {
-  self.dispatch_first_write = None
+  self.dispatch = None
   if managed is Some(original) {
     if @local.retire_installed_managed_run(original) is Err(_) {
       return false
