@@ -12,7 +12,7 @@ import {verifyNativeCliRelease} from './native-cli-release.mjs';
 import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
 import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 import {exercisePackedInferSource} from './packed-infer-source-acceptance.mjs';
-import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
+import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
 import {graphPublicHostCases, graphPublicHostPattern} from './fixtures/graph-host-cases.mjs';
 import {adoptNativeGraphResultFixture, adoptNativePackedGraphFixtures} from './fixtures/native-graph-source-host.mjs';
 import {validatePackedPublicQueryArguments} from './packed-public-query-options.mjs';
@@ -960,11 +960,9 @@ let acceptanceStarted = false, acceptanceSucceeded = false, packedFailure: unkno
 try {
   if (!plannerSelectionOnly && !twoSourceExampleOnly) {
     acceptanceStarted = true;
-    const adoptionRuntime = await nativeLocalAdoptionRuntimeForTest(
-      join(root, 'node_modules/@actql/local-node/_build/local-runtime'));
     const acceptanceDeadline = Date.now() + acceptanceTimeout;
     const output = run(process.execPath, ['packed-query-transports.mjs'], root,
-      {...runtimeEnvironment, ACTQL_TEST_QUERY_ADOPTION_RUNTIME: adoptionRuntime, ...(portablePart === undefined ? {} : {ACTQL_TEST_QUERY_CI_PART: ciPart}), ACTQL_TEST_QUERY_TIMEOUT_MS: String(acceptanceTimeout),
+      {...runtimeEnvironment, ...(portablePart === undefined ? {} : {ACTQL_TEST_QUERY_CI_PART: ciPart}), ACTQL_TEST_QUERY_TIMEOUT_MS: String(acceptanceTimeout),
         ACTQL_TEST_QUERY_DEADLINE: String(acceptanceDeadline),
         ACTQL_TEST_QUERY_EXPECT_FULL_CORPUS: process.argv.some(flag => flag.endsWith('-only')) ? '0' : '1'}, acceptanceTimeout);
     acceptanceSucceeded = true;

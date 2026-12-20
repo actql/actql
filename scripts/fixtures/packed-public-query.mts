@@ -140,25 +140,13 @@ import {createHash} from 'node:crypto';
 import {readFile, realpath, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
-import {userInfo} from 'node:os';
-import {join, resolve} from 'node:path';
+import {basename, join, resolve} from 'node:path';
 import {mock} from 'node:test';
 import {observeGraphSnapshotFiles} from './graph-snapshot-observation.mjs';
-import {withPackedAdoptedSourceFree} from './packed-adopted-source-free.mjs';
+import {withPackedAdoptedQueryHost, withPackedAdoptedSourceFree} from './packed-adopted-source-free.mjs';
 import {observePackedQueryJournal} from './packed-query-journal.mjs';
 import {exercisePackedGraphArgumentChecks, exercisePackedPublicChecks} from './packed-public-check.mjs';
 const journal = observePackedQueryJournal();
-const adoptedLocalDirectories = new Set<string>();
-function adoptLocalQueryDirectory(directory: string) {
-  if (adoptedLocalDirectories.has(directory)) return;
-  const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
-  const runtime = process.env.ACTQL_TEST_QUERY_ADOPTION_RUNTIME;
-  assert(cli && runtime, 'Packed Local needs its same-version Native adopter');
-  execFileSync(cli, ['--mode', 'local', '--state-dir', directory, 'adopt', '--json'], {
-    env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}, timeout: 15000,
-  });
-  adoptedLocalDirectories.add(directory);
-}
 const [{connect}, {openInstalledRemoteHttpHost}] = await Promise.all([
   import('@actql/node'), import('@actql/local-node/http-host'),
 ]);
@@ -237,9 +225,9 @@ import {graphDiagnosticSourceSuccesses, graphDiagnosticSourceRefusals, graphDiag
   from './graph-diagnostics-source-input.mjs';
 
 import {transportWorker, requireCompleteInventory, sourceFixturePaths,
-  observePackedSubmissionCause, createPackedHostFailureDiagnostics} from './packed-query-transport-owner.mjs';
+  observePackedSubmissionCause} from './packed-query-transport-owner.mjs';
 import type {AddressInfo} from 'node:net';
-import type {EmbeddedLocalOptions, NodeConnectionOptions} from '@actql/node';
+import type {EmbeddedLocalOptions} from '@actql/node';
 import type {PublicQuerySuccess, FixtureRefusal} from './public-query-input.mjs';
 import type {DuckDBInstance as NeoInstance} from '../../adapters/connectors/duckdb/node/neo-session-api.d.mts';
 
@@ -250,11 +238,10 @@ type QueryCases = {successes: PublicQuerySuccess<QueryRows>; refusals: FixtureRe
   executionFailures: PublicQuerySuccess<QueryRows> & {resultNames: readonly string[]}};
 type Cohort = ReturnType<typeof publicQueryCohorts<QueryCases>>[number];
 type QueryCaseResult = Parameters<NonNullable<Parameters<typeof exercisePublicQueryInput>[2]['completedCase']>>[0];
-type Authorization = NonNullable<Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']>;
-type RetainedCohort = {mode: Mode; profileName: string; directory: string; sourceProfilePath?: string;
-  hostCapacityPolicy?: unknown; samples: {source: QueryCases['successes']; ref: QueryCaseResult['ref'];
+type RetainedCohort = {mode: Mode; profileName: string; directory: string; realization: string;
+  samples: {source: QueryCases['successes']; ref: QueryCaseResult['ref'];
     submissionRef: QueryCaseResult['submissionRef']}[];
-  adoptedSourceFree?: true; expectedSampleNames?: (string | undefined)[]; authorization?: Authorization};
+  expectedSampleNames?: (string | undefined)[]};
 type SourceRead = {session?: number; sql?: string; columns: string[]};
 type DuckPrepared = {stream(...args: unknown[]): unknown; columnCount: number; columnName(index: number): string};
 type DuckExtracted = {prepare(index: number): Promise<DuckPrepared>};
@@ -1043,18 +1030,18 @@ try {
 // Install hand-authored rows in the real DuckDB source before each case.
 // Source identity/schema stay fixed; the ordinary acquisition captures the
 // current contents. No rows are injected into the Client or frontend.
-let installedRows = sourceRows;
-async function prepareCase(rows: QueryRows = sourceRows) {
+const installedRows = new Map<string, QueryRows>();
+async function prepareCase(rows: QueryRows = sourceRows, path = database) {
   worker?.check();
-  if (JSON.stringify(rows) === JSON.stringify(installedRows)) return;
-  const instance = await DuckDBInstance.create(database);
+  if (JSON.stringify(rows) === JSON.stringify(installedRows.get(path) ?? sourceRows)) return;
+  const instance = await DuckDBInstance.create(path);
   const connection = await instance.connect();
   try {
     await connection.run('DELETE FROM records');
     for (const row of rows) {
       await connection.run('INSERT INTO records VALUES (?, ?)', [row.id, row.amount]);
     }
-    installedRows = rows;
+    installedRows.set(path, rows);
   } finally {
     connection.closeSync();
     instance.closeSync();
@@ -1214,47 +1201,26 @@ async function exerciseExactPhysicalTargets() {
     }
   }
 }
-const retainedStrings: Partial<Record<Transport, QueryCaseResult & {authorization?: Authorization}>> = {};
-const recordString = (mode: Mode, authorization?: Authorization) => (item: QueryCaseResult) => {
-  if (item.name === 'exact-string-values') retainedStrings[mode] = {
-    ...item, ...(authorization === undefined ? {} : {authorization}),
-  };
-};
+const retainedStrings: Partial<Record<Transport, QueryCaseResult & {
+  directory: string; realization: string;
+}>> = {};
 const cohortDirectory = (root: string, index: number) => index === 0 ? root : `${root}-cohort-${index + 1}`;
 const cohortRunCount = (cohort: Cohort) => cohort.successes.length + cohort.executionFailures.length;
-// The Source profile's account admits its physical read, not public Run/Result
-// observation. Install only this operator's declared fixture targets at HTTPS.
-function createPublicQueryHttpAuthorization(cohort: Pick<Cohort, 'successes'> & {primaryResultName?: string}) {
-  const results = [...new Set(cohort.successes.flatMap(item =>
-    Object.keys(publicQueryResultOracles(item, cohort.primaryResultName))))].sort();
-  return {accountConfiguration: canonical({
-    version: 'actql-execution-account-config/0.1', account_id: 'packed-query-http',
-    entries: [{entry_id: 'read-original', outcome: 'allow',
-      principal: {any_of: [userInfo().username]},
-      connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: ['run', ...results.map(name => 'result/' + name)].sort()},
-      operation: {any_of: ['read']}, exclusions: []},
-    {entry_id: 'request-original', outcome: 'allow',
-      principal: {any_of: [userInfo().username]},
-      connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: ['duckdb-acquired']},
-      operation: {any_of: ['write']}, exclusions: []}],
-  })};
-}
-const recordCohort = (mode: Mode, directory: string, cohort: Cohort, authorization?: Authorization) => {
+const realization = adoptedSourceFree ? 'source-free-values' : 'duckdb-acquired';
+const recordCohort = (mode: Mode, directory: string, cohort: Cohort) => {
   // Save independently authored boundary oracles for the existing fresh-process
   // public Client regression; it never imports or reruns the partition helper.
   const boundaryNames = new Set([cohort.successes[0]?.name,
     cohort.successes.at(-1)?.name]);
-  const saved: RetainedCohort = {mode, profileName, directory, samples: [],
-    ...(adoptedSourceFree ? {adoptedSourceFree: true} : {sourceProfilePath, hostCapacityPolicy})};
+  const saved: RetainedCohort = {mode, profileName, directory, realization, samples: []};
   if (adoptedSourceFree) {
     saved.expectedSampleNames = [...boundaryNames];
   }
-  if (authorization !== undefined) saved.authorization = authorization;
   if (cohort.successes.length > 0) retainedCohorts.push(saved);
   return async (item: QueryCaseResult) => {
-    recordString(mode, authorization)(item);
+    if (item.name === 'exact-string-values') {
+      retainedStrings[mode] = {...item, directory, realization};
+    }
     if (item.name.startsWith('time-series-primary-')) await timeSeriesPrimaryReceipts.record(item, mode);
     if (item.name.startsWith('carrier-continuation-')) await carrierContinuationReceipts.record(item, mode);
     if (item.name.startsWith('temporal-')) await temporalJoinReceipts.record(item, mode);
@@ -1323,85 +1289,62 @@ async function exerciseAdoptedSourceFree(mode: Mode, directory: string, cohort: 
     }
   } finally { snapshots?.close(); }
 }
-try {
-if (transport === undefined || transport === 'local') {
-let localAcceptedRuns = 0, submissionCause;
-const hostFailures = createPackedHostFailureDiagnostics();
-try {
-  submissionCause = await observePackedSubmissionCause({enabled: process.env.ACTQL_TEST_PACKED_QUERY_INSPECTOR === '1', boundary: 'local-submission-500', sourceURL: new URL(
-    './adapters/host-node/in-process-client.mjs', import.meta.resolve('@actql/local-node'))});
-} catch { /* A missing diagnostic cannot replace the original test outcome. */ }
-try {
-for (const [index, cohort] of cohorts.entries()) {
-  const directory = cohortDirectory(localDirectory, cohortIndexes[index]);
-  if (adoptedSourceFree) {
-    await exerciseAdoptedSourceFree('local', directory, cohort);
-  } else {
-    adoptLocalQueryDirectory(directory);
-    await exercisePublicQueryInput(connect, {mode: 'local', owner: 'local',
-      durability: 'durable', installation: {directory,
-        sourceProfilePath, hostCapacityPolicy}},
-    {requestPrefix: 'packed-local', observe: observe(directory), prepareCase,
-      completedCase: recordCohort('local', directory, cohort), ...cohort});
-  }
-  const acceptedRuns = observe(directory)().acceptedRuns;
-  assert.equal(acceptedRuns, cohortRunCount(cohort));
-  localAcceptedRuns += acceptedRuns;
-  completedInventory.push(...(portablePart === undefined ? inventoryKeys(profileName, cohort, completedOffsets) : cohortInventories[index]));
+async function exerciseAdoptedDuckDb(mode: Mode, directory: string, cohort: Cohort) {
+  const setup = process.env.ACTQL_TEST_QUERY_DUCKDB_ADOPTER;
+  assert(setup, 'Packed query cases need their same-version Native adopter');
+  const resultNames = [...new Set([
+    ...cohort.successes.flatMap(item => Object.keys(publicQueryResultOracles(item))),
+    ...cohort.executionFailures.flatMap(item => item.resultNames),
+  ])];
+  execFileSync(process.execPath, [setup, JSON.stringify({
+    directory, capacity: hostCapacityPolicy, checkedEnvironment: environment,
+    sources: [{database, schema: 'main', table: 'records', alias: 'records',
+      acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}}],
+    resultNames, standardResultStore: true, configuredHttps: mode === 'remote',
+  })], {timeout: 30_000});
+  const installedDatabase = join(directory, basename(database));
+  const starts: string[] = [];
+  await withPackedAdoptedQueryHost(mode, directory, realization, (event, detail) => {
+    if (event === 'physical_start_reserved') starts.push(detail.ref.runDefinitionCid);
+  }, options => exercisePublicQueryInput(connect, options, {
+    ...cohort, requestPrefix: mode === 'local' ? 'packed-local' : 'packed-http',
+    observe: observe(directory), prepareCase: rows => prepareCase(rows, installedDatabase),
+    completedCase: recordCohort(mode, directory, cohort),
+  }));
+  assert.equal(new Set(starts).size, starts.length, 'Replaying a saved query cannot start it again');
 }
-assert.equal(localAcceptedRuns, expectedQueryRuns);
-assert.ok(sourceIo >= expectedSourceReads);
-console.log(`packed raw SQL/Pipe Embedded Local ${profileName} acceptance passed`);
-} finally {try {await submissionCause?.close();} finally {hostFailures.report();}}
-}
-if (transport === undefined || transport === 'remote') {
-const beforeRemote = sourceIo;
-let remoteAcceptedRuns = 0, submissionCause;
-const hostFailures = createPackedHostFailureDiagnostics();
 try {
-  submissionCause = await observePackedSubmissionCause({enabled: process.env.ACTQL_TEST_PACKED_QUERY_INSPECTOR === '1', boundary: 'http-500', sourceURL: new URL(
-    './adapters/host-node/client-http.mjs', import.meta.resolve('@actql/local-node'))});
-} catch { /* A missing diagnostic cannot replace the original test outcome. */ }
-try {
-  for (const [index, cohort] of cohorts.entries()) {
-    const directory = cohortDirectory(remoteDirectory, cohortIndexes[index]);
-    if (adoptedSourceFree) {
-      await exerciseAdoptedSourceFree('remote', directory, cohort);
-    } else {
-      const authorization = createPublicQueryHttpAuthorization(cohort);
-      const host = await openInstalledRemoteHttpHost({
-        directory, sourceProfilePath, hostCapacityPolicy,
-        authorization: hostFailures.authorization(authorization),
-        authenticate: header => header === 'Bearer fixture-token'
-          ? userInfo().username : undefined,
-      });
-      const server = createServer({key: await readFile('remote.key'),
-        cert: await readFile('remote.crt')}, host.handler);
-      await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-      try {
-        const options: NodeConnectionOptions = {mode: 'remote',
-          endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
-          token: 'fixture-token', durability: 'durable'};
-        await exercisePublicQueryInput(connect, options,
-          {requestPrefix: 'packed-http', observe: observe(directory), prepareCase,
-            completedCase: recordCohort('remote', directory, cohort, authorization), ...cohort});
-      } finally {
-        server.closeAllConnections();
-        await new Promise(resolve => server.close(resolve));
-        await host.close();
+  for (const mode of ['local', 'remote'] as const) {
+    if (transport !== undefined && transport !== mode) continue;
+    const before = sourceIo;
+    const root = mode === 'local' ? localDirectory : remoteDirectory;
+    let totalAccepted = 0;
+    const submissionCause = await observePackedSubmissionCause({
+      enabled: process.env.ACTQL_TEST_PACKED_QUERY_INSPECTOR === '1',
+      boundary: mode === 'local' ? 'local-submission-500' : 'http-500',
+      sourceURL: new URL(mode === 'local' ? './shared-local-host.mjs' : './adapters/host-node/client-http.mjs',
+        import.meta.resolve('@actql/local-node')),
+    }).catch(() => undefined);
+    try {
+      for (const [index, cohort] of cohorts.entries()) {
+        const directory = cohortDirectory(root, cohortIndexes[index]);
+        if (adoptedSourceFree) await exerciseAdoptedSourceFree(mode, directory, cohort);
+        else await exerciseAdoptedDuckDb(mode, directory, cohort);
+        const acceptedRuns = observe(directory)().acceptedRuns;
+        assert.equal(acceptedRuns, cohortRunCount(cohort));
+        totalAccepted += acceptedRuns;
+        if (mode === 'local' || transport === 'remote') {
+          completedInventory.push(...(portablePart === undefined
+            ? inventoryKeys(profileName, cohort, completedOffsets) : cohortInventories[index]));
+        }
       }
+      assert.equal(totalAccepted, expectedQueryRuns);
+      assert.ok(sourceIo >= before + expectedSourceReads);
+      console.log(`packed raw SQL/Pipe ${mode} ${profileName} acceptance passed`);
+    } finally {
+      await submissionCause?.close();
     }
-    const acceptedRuns = observe(directory)().acceptedRuns;
-    assert.equal(acceptedRuns, cohortRunCount(cohort));
-    remoteAcceptedRuns += acceptedRuns;
-    if (transport === 'remote') completedInventory.push(...(portablePart === undefined
-      ? inventoryKeys(profileName, cohort, completedOffsets) : cohortInventories[index]));
   }
-  assert.equal(remoteAcceptedRuns, expectedQueryRuns);
-  assert.ok(sourceIo >= beforeRemote + expectedSourceReads);
-  console.log(`packed raw SQL/Pipe HTTP ${profileName} acceptance passed`);
-} finally {try {await submissionCause?.close();} finally {hostFailures.report();}}
-}
   if (!scopeOnly && profileName === 'standard' &&
       (transport === undefined || transport === 'tail')) await exerciseExactPhysicalTargets();
 } finally {
@@ -1413,12 +1356,7 @@ if ((transport === undefined && retainedStrings.local && retainedStrings.remote)
     (transport !== undefined && retainedStrings[transport])) {
   // Reopening this installation must preserve its explicitly selected policy.
   await writeFile(transport === undefined ? 'retained-string-results.json' :
-    `retained-string-results.${transport}.json`, JSON.stringify({
-    ...retainedStrings, hostCapacityPolicy, sourceProfilePaths: {
-      ...(retainedStrings.local ? {local: sourceProfilePath} : {}),
-      ...(retainedStrings.remote ? {remote: sourceProfilePath} : {}),
-    },
-  }));
+    `retained-string-results.${transport}.json`, JSON.stringify({...retainedStrings, hostCapacityPolicy}));
 
 }
 }

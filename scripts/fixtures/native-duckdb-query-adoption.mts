@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {basename, dirname, join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import type {HostCapacityPolicy} from '@actql/node';
+import {hostResultStorePolicy} from '../../adapters/host-node/host-result-service-recipe.cjs';
 import {canonicalText} from '../check-canonical-json.mjs';
 import {inspectNativeLocalSourceFixture, residentSourceFixturePermission as permission,
   writeFiniteSourcePolicyFixture} from '../test-native-local-source-result.mjs';
@@ -22,6 +23,7 @@ type OpenInput = {
   resultNames?: string[];
   cancellation?: boolean;
   store?: {capacityBytes: number; maxObjects: number; maxResultBytes: number};
+  standardResultStore?: boolean;
 };
 
 type DuckDbSource = Pick<OpenInput, 'database' | 'schema' | 'table'> & {
@@ -42,7 +44,8 @@ export function adoptNativeDuckDbQueryFixture({database, schema, table, alias, .
 }
 
 export async function adoptNativeDuckDbSources({directory, sources, checkedEnvironment, capacity, reverseSourceFields,
-  resultNames = ['main'], cancellation = false, sourceRead = 'allow', store, configuredHttps, searchRevisions,
+  resultNames = ['main'], cancellation = false, sourceRead = 'allow', store, standardResultStore,
+  configuredHttps, searchRevisions,
   environment: processEnvironment}: AdoptedDuckDbSources,
 packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json')) {
   const runtime = await realpath(join(packageDirectory, '_build/local-runtime'));
@@ -61,6 +64,10 @@ packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json')
     run.native.run.store_capacity_bytes = store.capacityBytes;
     run.native.run.store_objects = store.maxObjects;
     run.native.run.result_payload_bytes = store.maxResultBytes;
+  } else if (standardResultStore) {
+    // Packed cohorts retain multiple Runs in the same Store with the original Node limits.
+    run.native.run.store_capacity_bytes = hostResultStorePolicy.capacityBytes;
+    run.native.run.store_objects = hostResultStorePolicy.maxObjects;
   }
   const resident = source.native.source;
   if (searchRevisions !== undefined) resident.search.max_revisions = searchRevisions;

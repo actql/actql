@@ -11,7 +11,12 @@ type Observe = NonNullable<Parameters<typeof openInstalledRemoteHttpHost>[0]['au
 
 export async function withPackedAdoptedSourceFree<T>(mode: 'local' | 'remote', directory: string,
   observe: Observe, use: (options: NodeConnectionOptions) => Promise<T>) {
-  const config = {directory, realization: 'source-free-values', observe};
+  return withPackedAdoptedQueryHost(mode, directory, 'source-free-values', observe, use);
+}
+
+export async function withPackedAdoptedQueryHost<T>(mode: 'local' | 'remote', directory: string,
+  realization: string, observe: Observe, use: (options: NodeConnectionOptions) => Promise<T>) {
+  const config = {directory, realization, observe};
   if (mode === 'local') return withPackedAdoptedHost({mode, ...config}, use);
   const [key, cert] = await Promise.all([readFile('remote.key'), readFile('remote.crt')]);
   return withPackedAdoptedHost({mode, ...config, tls: {key, cert}}, use);

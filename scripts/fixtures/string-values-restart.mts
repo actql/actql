@@ -1,4 +1,4 @@
-import {withPackedAdoptedSourceFree} from './packed-adopted-source-free.mjs';
+import {withPackedAdoptedQueryHost} from './packed-adopted-source-free.mjs';
 import {decodeRetainedFixture} from './retained-fixture-values.mjs';
 import {publicQueryResultOracles} from './public-query-input.mjs';
 import type {PublicQuerySuccess} from './public-query-input.mjs';
@@ -6,38 +6,27 @@ import type {PublicQuerySuccess} from './public-query-input.mjs';
 // submitting source or invoking a compiler to recreate missing data.
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
-import {createServer} from 'node:https';
-import {userInfo} from 'node:os';
-import {resolve} from 'node:path';
 import {observePackedQueryJournal} from './packed-query-journal.mjs';
-import type {Client, HostCapacityPolicy, NodeConnectionOptions, RunReference} from '@actql/node';
-import type {HostInstallation} from '@actql/local-node';
-import type {AddressInfo} from 'node:net';
+import type {Client, NodeConnectionOptions, RunReference} from '@actql/node';
 
 import {transportWorker} from './packed-query-transport-owner.mjs';
 
 type Transport = 'local' | 'remote';
-type Authorization = HostInstallation['authorization'];
 type StartOptions = NonNullable<Parameters<Client['startSource']>[1]>;
 type RetainedString = {
   ref: RunReference;
   expected: unknown;
   columns: unknown;
-  authorization?: Authorization;
+  directory: string;
+  realization: string;
 };
-type StringRecord = Record<Transport, RetainedString> & {
-  hostCapacityPolicy: HostCapacityPolicy;
-  sourceProfilePaths?: Partial<Record<Transport, string>>;
-};
+type StringRecord = Record<Transport, RetainedString>;
 type RetainedCohort = {
   mode: Transport;
   directory: string;
   samples: {source: PublicQuerySuccess; ref: RunReference; submissionRef: NonNullable<StartOptions['submissionRef']>}[];
   expectedSampleNames?: string[];
-  authorization?: Authorization;
-  sourceProfilePath?: string;
-  hostCapacityPolicy?: HostCapacityPolicy;
-  adoptedSourceFree?: true;
+  realization: string;
 };
 type ReadyLookup = Extract<Awaited<ReturnType<Client['lookupSubmission']>>, {kind: 'ready'}>;
 
@@ -49,51 +38,27 @@ const journal = observePackedQueryJournal();
 const accepted = (directory: string) => journal.counts(directory).runs;
 
 async function verifyRetainedResults() {
-const [{connect}, {openInstalledRemoteHttpHost}] = await Promise.all([
-  import('@actql/node'), import('@actql/local-node/http-host'),
-]);
+const {connect} = await import('@actql/node');
 const cohortOnly = process.env.ACTQL_TEST_RETAINED_COHORT_ONLY === '1';
 if (!cohortOnly) {
-const retained = JSON.parse(await readFile('retained-string-results.json', 'utf8')) as StringRecord;
-const {hostCapacityPolicy} = retained;
-assert.ok(hostCapacityPolicy !== null && typeof hostCapacityPolicy === 'object');
-const sourceProfilePath = (mode: Transport) => resolve(retained.sourceProfilePaths?.[mode] ?? 'source-profile.json');
-async function readRetained(mode: Transport, options: NodeConnectionOptions, directory: string) {
-  const client = await connect(options);
-  try {
-    const before = accepted(directory);
-    const item = retained[mode];
-    const execution = await client.attach(item.ref);
-    assert.equal((await execution.status()).status, 'succeeded');
-    assert.deepEqual(await execution.result('main').all(), item.expected);
-    assert.deepEqual((await execution.result('main').describe()).columns, item.columns);
-    assert.equal(accepted(directory), before, 'restoring Results creates no Run');
-    console.log(`Exact strings retained after fresh ${mode} Host process`);
-  } finally { await client.close(); }
-}
-if (mode === undefined || mode === 'local') await readRetained('local', {mode: 'local', owner: 'local', durability: 'durable',
-  installation: {directory: resolve('local-state'), sourceProfilePath: sourceProfilePath('local'), hostCapacityPolicy,
-    ...(retained.local.authorization === undefined ? {} : {authorization: retained.local.authorization})}}, 'local-state');
-if (mode === undefined || mode === 'remote') {
-const host = await openInstalledRemoteHttpHost({directory: resolve('remote-state'),
-  sourceProfilePath: sourceProfilePath('remote'), hostCapacityPolicy,
-  ...(retained.remote.authorization === undefined ? {} : {authorization: retained.remote.authorization}),
-  authenticate: header => header === 'Bearer fixture-token'
-    ? userInfo().username : undefined});
-const server = createServer({key: await readFile('remote.key'),
-  cert: await readFile('remote.crt')}, host.handler);
-await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-try {
-  await readRetained('remote', {mode: 'remote', durability: 'durable',
-    endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`, token: 'fixture-token'}, 'remote-state');
-} finally {
-  server.closeAllConnections();
-  await new Promise<Error | undefined>(resolve => server.close(resolve));
-  await host.close();
-}
-
-}
-
+  const retained = JSON.parse(await readFile('retained-string-results.json', 'utf8')) as StringRecord;
+  for (const transport of ['local', 'remote'] as const) {
+    if (mode !== undefined && mode !== transport) continue;
+    const item = retained[transport];
+    await withPackedAdoptedQueryHost(transport, item.directory, item.realization, () => {},
+      async options => {
+        const client = await connect(options);
+        try {
+          const before = accepted(item.directory);
+          const execution = await client.attach(item.ref);
+          assert.equal((await execution.status()).status, 'succeeded');
+          assert.deepEqual(await execution.result('main').all(), item.expected);
+          assert.deepEqual((await execution.result('main').describe()).columns, item.columns);
+          assert.equal(accepted(item.directory), before, 'restoring Results creates no Run');
+        } finally { await client.close(); }
+      });
+    console.log(`Exact strings retained after fresh ${transport} Host process`);
+  }
 }
 
 // Independent consumer regression for cohort ownership after every installation
@@ -148,37 +113,12 @@ const physicalDispatches: string[] = [];
 for (const cohort of cohorts) {
   if (mode !== undefined && cohort.mode !== mode) continue;
   worker?.check();
-  const verifyNoPhysicalReplay = cohort.expectedSampleNames !== undefined;
   const beforePhysical = physicalDispatches.length;
-  if (cohort.adoptedSourceFree === true) {
-    await withPackedAdoptedSourceFree(cohort.mode, cohort.directory, event => {
-      if (event === 'physical_start_reserved') physicalDispatches.push(event);
-    }, options => readRetainedCohort(cohort, options));
-  } else if (cohort.mode === 'local') {
-    await readRetainedCohort(cohort, {mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory: cohort.directory, sourceProfilePath: cohort.sourceProfilePath,
-        hostCapacityPolicy: cohort.hostCapacityPolicy,
-        ...(cohort.authorization === undefined ? {} : {authorization: cohort.authorization})}});
-  } else {
-    assert.equal(cohort.mode, 'remote');
-    const host = await openInstalledRemoteHttpHost({directory: cohort.directory,
-      sourceProfilePath: cohort.sourceProfilePath, hostCapacityPolicy: cohort.hostCapacityPolicy,
-      ...(cohort.authorization === undefined ? {} : {authorization: cohort.authorization}),
-      authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined});
-    const server = createServer({key: await readFile('remote.key'),
-      cert: await readFile('remote.crt')}, host.handler);
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-    try {
-      await readRetainedCohort(cohort, {mode: 'remote', durability: 'durable',
-        endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`, token: 'fixture-token'});
-    } finally {
-      server.closeAllConnections();
-      await new Promise<Error | undefined>(resolve => server.close(resolve));
-      await host.close();
-    }
-  }
-  if (verifyNoPhysicalReplay) assert.equal(physicalDispatches.length, beforePhysical,
-    'Restored Graph Result attach/replay/lookup must not dispatch or advance Compute');
+  await withPackedAdoptedQueryHost(cohort.mode, cohort.directory, cohort.realization, event => {
+    if (event === 'physical_start_reserved') physicalDispatches.push(event);
+  }, options => readRetainedCohort(cohort, options));
+  assert.equal(physicalDispatches.length, beforePhysical,
+    'Restored Result attach/replay/lookup must not dispatch or advance Compute');
   completedRoots.push(cohort.directory);
 }
 if (mode !== undefined) await writeFile(`transport-restart.${mode}.json`,

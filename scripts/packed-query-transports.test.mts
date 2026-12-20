@@ -30,9 +30,7 @@ type ConnectionOptions = {mode: string; installation: {directory: string;sourceP
   hostCapacityPolicy?: object; authorization?: Authorization}; endpoint?: string; authorization?: Authorization};
 type QueryInvocation = {options: ConnectionOptions; input: QueryInput};
 type Authorization = {accountConfiguration: string; hostKey?: object; reviewers?: readonly object[]; faultInjection?: unknown};
-type Cohort = {mode: string; directory: string; authorization?: Authorization;
-  expectedSampleNames?: string[]; adoptedSourceFree?: true};
-type AccountEntry = {principal: object; connection: object; resource: object; operation: object};
+type Cohort = {mode: string; directory: string; realization: string; expectedSampleNames?: string[]};
 type FixtureMessage = {kind: string; types?: readonly object[]};
 type FixtureSession = EventEmitter & {connectToMainThread(): void; disconnect(): void;
   post(method: string, parameters: unknown, callback: (error: Error|null, value: object) => void): void};
@@ -153,41 +151,50 @@ for (const [name, expression] of Object.entries({
     'installation estimates must bind this complete original requirement, never a historical hash');
 });
 
-test('public query HTTPS observation selects only its original operator and authored Result names', async () => {
-  const {parse} = await import('acorn');
-  const source = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
-  const syntax = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
-  const declarations: SyntaxNode[] = [];
-  const visit = (node: SyntaxNode | null | undefined) => {
-    if (node === null || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && node.id.name === 'createPublicQueryHttpAuthorization') declarations.push(node);
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(visit);
-      else if (value !== null && typeof value === 'object') visit(value as unknown as SyntaxNode);
-    }
-  };
-  visit(syntax as unknown as SyntaxNode);
-  assert.equal(declarations.length, 1);
-  const declaration = declarations[0];
-  const create = Function('userInfo', 'canonical', 'publicQueryResultOracles',
-    `return (${source.slice(declaration.start, declaration.end)});`)(
-      () => ({username: 'query-operator'}), JSON.stringify, publicQueryResultOracles);
-  const account = JSON.parse(create({primaryResultName: 'selected', successes: [
-    {name: 'one'}, {name: 'two', results: {secondary: {}, selected: {}}},
-  ]}).accountConfiguration);
-  assert.deepEqual(account, {version: 'actql-execution-account-config/0.1',
-    account_id: 'packed-query-http', entries: [
-      {entry_id: 'read-original', outcome: 'allow', principal: {any_of: ['query-operator']},
-        connection: {any_of: ['actql-remote-host']},
-        resource: {any_of: ['result/secondary', 'result/selected', 'run']},
-        operation: {any_of: ['read']}, exclusions: []},
-      {entry_id: 'request-original', outcome: 'allow', principal: {any_of: ['query-operator']},
-        connection: {any_of: ['actql-remote-host']}, resource: {any_of: ['duckdb-acquired']},
-        operation: {any_of: ['write']}, exclusions: []},
-    ]});
-  assert.match(source, /authorization: hostFailures\.authorization\(authorization\)/u);
-  assert.match(source, /recordCohort\('remote', directory, cohort, authorization\)/u);
-  assert.match(source, /if \(authorization !== undefined\)\s+saved\.authorization = authorization/u);
+test('public query adopts the same DuckDB source and original policies on both transports', async () => {
+  const {source, nodes} = await fixtureSyntax('./fixtures/packed-public-query.mjs');
+  const entry = nodes.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'exerciseAdoptedDuckDb');
+  assert.ok(entry);
+  const accounts: string[] = [];
+  const adopted: object[] = [];
+  const prepared: string[] = [];
+  const capacity = {max_artifact_rows: 1000};
+  const environment = {connector_capabilities: [], host_policy_profile: {capacity}};
+  const driver = Function('process', 'assert', 'publicQueryResultOracles', 'execFileSync', 'join', 'basename',
+    'database', 'hostCapacityPolicy', 'environment', 'withPackedAdoptedQueryHost', 'realization',
+    'exercisePublicQueryInput', 'connect', 'observe', 'prepareCase', 'recordCohort',
+    `return (${source.slice(entry.start, entry.end)});`)(
+      {execPath: 'node', env: {ACTQL_TEST_QUERY_DUCKDB_ADOPTER: 'original-adopter.mjs'}}, assert,
+      publicQueryResultOracles, (program: string, args: string[]) => {
+        assert.equal(program, 'node');
+        assert.equal(args[0], 'original-adopter.mjs');
+        adopted.push(JSON.parse(args[1]));
+      }, join, (path: string) => path.split('/').at(-1),
+      '/fixture/records.duckdb', capacity, environment,
+      (mode: string, directory: string, supplied: string, observer: (event: string) => void,
+        use: (options: object) => Promise<void>) => {
+        assert.equal(typeof observer, 'function');
+        accounts.push(directory);
+        assert.equal(supplied, 'duckdb-acquired');
+        return use({mode, directory});
+      },
+      'duckdb-acquired',
+      async (_connect: unknown, _options: unknown, fixture: {prepareCase(rows?: unknown): Promise<void>}) => {
+        await fixture.prepareCase();
+      }, () => {}, () => {}, (_: unknown, path: string) => {prepared.push(path);}, () => {});
+  const grain = {successes: [
+    {name: 'one', format: 'sql', resultName: 'selected', expected: []},
+    {name: 'two', results: {secondary: {}, selected: {}}},
+  ], executionFailures: [{resultNames: ['failed']}]};
+  for (const mode of ['local', 'remote']) await driver(mode, '/fixture/' + mode, grain);
+  assert.deepEqual(adopted, ['local', 'remote'].map(mode => ({
+    directory: '/fixture/' + mode, capacity, checkedEnvironment: environment,
+    sources: [{database: '/fixture/records.duckdb', schema: 'main', table: 'records', alias: 'records',
+      acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}}],
+    resultNames: ['selected', 'secondary', 'failed'], standardResultStore: true, configuredHttps: mode === 'remote',
+  })));
+  assert.deepEqual(accounts, ['/fixture/local', '/fixture/remote']);
+  assert.deepEqual(prepared, ['/fixture/local/records.duckdb', '/fixture/remote/records.duckdb']);
 });
 
 test('exact physical HTTPS targets forward only their authored Run and Result observation policy', async () => {
@@ -412,50 +419,53 @@ test('planner Host observation policy leaves original provider read Deny indepen
       resource: {all: true}, operation: {any_of: ['read']}, exclusions: []}]);
 });
 
-test('exact-string fresh Saved readers forward only the originally recorded operator policy', async () => {
-  const original = await fixtureSyntax('./fixtures/packed-public-query.mjs');
-  const record = original.nodes.find(node => node.type === 'VariableDeclarator' && node.id.name === 'recordString')!.init;
+test('exact-string fresh Saved readers reuse only their original adopted installation', async () => {
   const reader = await fixtureSyntax('./fixtures/string-values-restart.mjs');
   const entry = reader.nodes.find(node => node.type === 'IfStatement' &&
     node.test.type === 'UnaryExpression' && node.test.operator === '!' && node.test.argument.name === 'cohortOnly');
-  assert.match(original.source, /recordString\(mode, authorization\)\(item\)/u);
-  for (const authorization of [undefined, Object.freeze({accountConfiguration: 'original-scoped-policy'})]) {
-    const retained = {hostCapacityPolicy: {original: 'capacity'}, sourceProfilePaths: {local: 'local-source', remote: 'remote-source'}} as {hostCapacityPolicy: object; sourceProfilePaths: {local: string; remote: string}; remote: {authorization?: object}};
-    const recordString = Function('retainedStrings', `return (${original.source.slice(record.start, record.end)});`)(retained);
-    const item = {name: 'exact-string-values', ref: {original: 'run'}, expected: [{value: 'e\u0301'}], columns: [{name: 'value'}]};
-    recordString('local', undefined)(item);
-    recordString('remote', authorization)(item);
-    assert.equal(retained.remote.authorization, authorization);
-    if (authorization === undefined) assert.equal(Object.hasOwn(retained.remote, 'authorization'), false);
-    const opened: HostOptions[] = [], connections = [];
-    let hostCloses = 0, clientCloses = 0;
-    const ports = {
-      assert, cohortOnly: false, mode: undefined, resolve: (path: string) => path, accepted: () => 1,
-      async readFile(path: string) {return path === 'retained-string-results.json' ? JSON.stringify(retained) : 'fixture-TLS';},
-      async connect(options: ConnectionOptions) {
-        connections.push(options);
-        return {async attach(ref: unknown) {
-          assert.deepEqual(ref, item.ref);
-          return {async status() {return {status: 'succeeded'};}, result() {
-            return {async all() {return item.expected;}, async describe() {return {columns: item.columns};}};
-          }};
-        }, async close() {clientCloses++;}};
-      },
-      async openInstalledRemoteHttpHost(options: HostOptions) {
-        opened.push(options);return {handler() {}, async close() {hostCloses++;}};
-      },
-      createServer() {return {listen(_port: number, _host: string, callback: () => void) {callback();}, address() {return {port: 443};},
-        closeAllConnections() {}, close(callback: () => void) {callback();}};},
-      userInfo: () => ({username: 'saved-operator'}), console: {log() {}},
-    };
-    const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-    await AsyncFunction(...Object.keys(ports), reader.source.slice(entry!.start, entry!.end))(...Object.values(ports));
-    assert.equal(opened.length, 1);
-    assert.deepEqual(opened[0].authorization, authorization);
-    assert.equal(connections.length, 2);
-    assert.equal(hostCloses, 1);
-    assert.equal(clientCloses, 2);
-  }
+  assert.ok(entry);
+  const item = {ref: {original: 'run'}, expected: [{value: 'e\u0301'}], columns: [{name: 'value'}]};
+  const retained = {
+    local: {...item, directory: 'original-local-cohort', realization: 'duckdb-acquired'},
+    remote: {...item, directory: 'original-remote-cohort', realization: 'duckdb-acquired'},
+  };
+  const reopened: unknown[] = [], connections: unknown[] = [];
+  let clientCloses = 0;
+  const ports = {
+    assert, cohortOnly: false, mode: undefined, accepted: () => 1,
+    async readFile(path: string) {
+      assert.equal(path, 'retained-string-results.json');
+      return JSON.stringify(retained);
+    },
+    async connect(options: object) {
+      connections.push(options);
+      return {async attach(ref: unknown) {
+        assert.deepEqual(ref, item.ref);
+        return {async status() {return {status: 'succeeded'};}, result(name: string) {
+          assert.equal(name, 'main');
+          return {async all() {return item.expected;}, async describe() {return {columns: item.columns};}};
+        }};
+      }, async close() {clientCloses++;}};
+    },
+    async withPackedAdoptedQueryHost(mode: string, directory: string, realization: string,
+      observe: (operation: string) => void, use: (options: object) => Promise<void>) {
+      assert.equal(typeof observe, 'function');
+      reopened.push({mode, directory, realization});
+      await use({mode, directory});
+    },
+    console: {log() {}},
+  };
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+  await AsyncFunction(...Object.keys(ports), reader.source.slice(entry.start, entry.end))(...Object.values(ports));
+  assert.deepEqual(reopened, [
+    {mode: 'local', directory: retained.local.directory, realization: retained.local.realization},
+    {mode: 'remote', directory: retained.remote.directory, realization: retained.remote.realization},
+  ]);
+  assert.deepEqual(connections, [
+    {mode: 'local', directory: retained.local.directory},
+    {mode: 'remote', directory: retained.remote.directory},
+  ]);
+  assert.equal(clientCloses, 2);
 });
 
 test('planner Local and HTTPS constructors retain the supplied original source capacity', async () => {
@@ -634,104 +644,37 @@ test('Host failure diagnostics retain at most eight recent sanitized records and
   assert.deepEqual(report.records.map(record => record.issueTag), [2, 3, 4, 5, 6, 7, 8, 9]);
 });
 
-test('cold cohorts reuse the adopted directory or their original Account', async () => {
-  const {parse} = await import('acorn');
-  const source = await readFile(new URL('./fixtures/string-values-restart.mjs', import.meta.url), 'utf8');
-  const syntax = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
-  const boundary = syntax.body.find((node): node is import('acorn').FunctionDeclaration =>
-    node.type === 'FunctionDeclaration' && node.id?.name === 'verifyRetainedResults');
-  assert.ok(boundary);
-  const loops = boundary.body.body.filter(node =>
-    node.type === 'ForOfStatement' && (node.right as import('acorn').Identifier).name === 'cohorts');
-  assert.equal(loops.length, 1);
-  const policySource = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
-  const policySyntax = parse(policySource, {sourceType: 'module', ecmaVersion: 'latest'});
-  const declarations: SyntaxNode[] = [];
-  const visit = (node: SyntaxNode | null | undefined) => {
-    if (node === null || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && node.id.name === 'createPublicQueryHttpAuthorization') {
-      declarations.push(node);
-    }
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(visit);
-      else if (value !== null && typeof value === 'object') visit(value as unknown as SyntaxNode);
-    }
-  };
-  visit(policySyntax as unknown as SyntaxNode);
-  assert.equal(declarations.length, 1);
-  const [declaration] = declarations;
-  const create = Function('userInfo', 'canonical', 'publicQueryResultOracles',
-    `return (${policySource.slice(declaration.start, declaration.end)});`)(
-      () => ({username: 'cold-reader'}), JSON.stringify, publicQueryResultOracles);
-  const authorization = Object.freeze(create({primaryResultName: 'answer', successes: [
-    {name: 'recorded', results: {answer: {}, secondary: {}}},
-  ]}));
+test('cold cohorts reuse their recorded installation and observe any physical replay', async () => {
+  const {source, nodes} = await fixtureSyntax('./fixtures/string-values-restart.mjs');
+  const loop = nodes.find(node => node.type === 'ForOfStatement' && node.right.name === 'cohorts');
+  assert.ok(loop);
   const cohorts: Cohort[] = ['local', 'remote'].flatMap(mode => [
-    {mode, directory: `${mode}-ordinary`, authorization},
-    {mode, directory: `${mode}-adopted`, adoptedSourceFree: true as const, expectedSampleNames: ['authored']},
-    {mode, directory: `${mode}-no-recorded-policy`},
+    {mode, directory: `${mode}-duckdb`, realization: 'duckdb-acquired'},
+    {mode, directory: `${mode}-values`, realization: 'source-free-values', expectedSampleNames: ['authored']},
   ]);
-  type RetainedOptions = {mode: string; endpoint?: string;
-    installation?: {directory: string; authorization?: Authorization}};
-  const reads: {cohort: Cohort; options: RetainedOptions}[] = [];
-  const opened: HostOptions[] = [], adopted: [string, string][] = [];
-  const completedRoots: string[] = [], physicalDispatches: string[] = [];
-  let hostsClosed = 0, serversClosed = 0, workerChecks = 0;
+  const opened: object[] = [], reads: unknown[] = [], physicalDispatches: string[] = [], completedRoots: string[] = [];
+  let workerChecks = 0, emitStart = false;
   const ports = {
     assert, cohorts, completedRoots, physicalDispatches, mode: undefined,
     worker: {check() {workerChecks++;}},
-    async withPackedAdoptedSourceFree(mode: string, directory: string, observe: (event: string) => void,
-      use: (options: RetainedOptions) => Promise<void>) {
-      assert.equal(typeof observe, 'function');
-      adopted.push([mode, directory]);
-      await use(mode === 'local' ? {mode, installation: {directory}} : {mode, endpoint: 'https://127.0.0.1:443/'});
+    async withPackedAdoptedQueryHost(mode: string, directory: string, realization: string,
+      observe: (event: string) => void, use: (options: object) => Promise<void>) {
+      opened.push({mode, directory, realization});
+      if (emitStart) observe('physical_start_reserved');
+      await use({mode, directory});
     },
-    async readRetainedCohort(cohort: Cohort, options: RetainedOptions) {reads.push({cohort, options});},
-    async openInstalledRemoteHttpHost(options: HostOptions) {
-      opened.push(options);
-      return {handler() {}, async close() {hostsClosed++;}};
-    },
-    createServer() {
-      return {listen(_port: number, _host: string, callback: () => void) {callback();}, address() {return {port: 443};},
-        closeAllConnections() {}, close(callback: () => void) {serversClosed++; callback();}};
-    },
-    async readFile() {return 'synthetic-TLS-fixture';},
-    userInfo() {return {username: 'cold-reader'};},
+    async readRetainedCohort(cohort: Cohort, options: object) {reads.push([cohort.directory, options]);},
   };
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-  await AsyncFunction(...Object.keys(ports), source.slice(loops[0].start, loops[0].end))(...Object.values(ports));
+  const exercise = AsyncFunction(...Object.keys(ports), source.slice(loop.start, loop.end));
+  await exercise(...Object.values(ports));
   assert.deepEqual(completedRoots, cohorts.map(cohort => cohort.directory));
-  assert.equal(reads.length, 6);
-  assert.equal(workerChecks, 6);
-  assert.equal(hostsClosed, 2);
-  assert.equal(serversClosed, 2);
-  assert.deepEqual(adopted, [['local', 'local-adopted'], ['remote', 'remote-adopted']]);
+  assert.equal(workerChecks, 4);
+  assert.deepEqual(opened, cohorts.map(({mode, directory, realization}) => ({mode, directory, realization})));
+  assert.deepEqual(reads, cohorts.map(({directory, mode}) => [directory, {mode, directory}]));
   assert.deepEqual(physicalDispatches, []);
-  const policy = JSON.parse(authorization.accountConfiguration);
-  assert.deepEqual(policy.entries.map((entry: AccountEntry) => ({principal: entry.principal,
-    connection: entry.connection, resource: entry.resource, operation: entry.operation})), [
-    {principal: {any_of: ['cold-reader']}, connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: ['result/answer', 'result/secondary', 'run']}, operation: {any_of: ['read']}},
-    {principal: {any_of: ['cold-reader']}, connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: ['duckdb-acquired']}, operation: {any_of: ['write']}},
-  ]);
-  for (const {cohort, options} of reads) {
-    if (cohort.adoptedSourceFree) {
-      assert.equal(options.mode, cohort.mode);
-      assert.equal(options.installation?.authorization, undefined);
-      continue;
-    }
-    const original = cohort.authorization;
-    const installed = cohort.mode === 'local' ? options.installation :
-      opened.find(item => item.directory === cohort.directory);
-    assert.ok(installed);
-    if (original === undefined) {
-      assert.equal(installed.authorization, undefined, 'missing recorded policy must not invent grants');
-    } else {
-      assert.equal(installed.authorization, original,
-        'ordinary cold reader forwards the SAME recorded operator policy');
-    }
-  }
+  emitStart = true;
+  await assert.rejects(exercise(...Object.values(ports)), /must not dispatch or advance Compute/u);
 });
 
 test('public query fixture names preserve explicit and structured exports independently of product output', () => {
@@ -1281,22 +1224,20 @@ test('canonical query launcher forwards one selected envelope to deadline and co
   };
   visit(syntax as unknown as SyntaxNode);
   assert.equal(declarations.length, 2);
-  const invoke = Function('run', 'process', 'root', 'runtimeEnvironment', 'acceptanceTimeout', 'Date', 'portablePart', 'ciPart', 'adoptionRuntime',
+  const invoke = Function('run', 'process', 'root', 'runtimeEnvironment', 'acceptanceTimeout', 'Date', 'portablePart', 'ciPart',
     declarations.map(node => source.slice(node.start, node.end)).join('\n'));
   for (const portablePart of [undefined, 1, 2, 3]) for (const environment of [{}, {ACTQL_TEST_QUERY_TIMEOUT_MS: '1800000'}]) {
     const selected = selectAcceptanceTimeout(environment);
     const calls: LaunchArguments[] = [];
     invoke((...args: LaunchArguments) => { calls.push(args); return ''; },
       {execPath: process.execPath, argv: []}, 'owned-consumer', {original: 'unchanged'}, selected,
-      {now: () => 1000}, portablePart, portablePart === undefined ? undefined : `portable-${portablePart}`,
-      'selected Native runtime');
+      {now: () => 1000}, portablePart, portablePart === undefined ? undefined : `portable-${portablePart}`);
     assert.equal(calls.length, 1);
     const [command, args, root, passed, timeout] = calls[0];
     assert.equal(command, process.execPath);
     assert.deepEqual(args, ['packed-query-transports.mjs']);
     assert.equal(root, 'owned-consumer');
     assert.equal(passed!.original, 'unchanged');
-    assert.equal(passed!.ACTQL_TEST_QUERY_ADOPTION_RUNTIME, 'selected Native runtime');
     assert.equal(passed!.ACTQL_TEST_QUERY_TIMEOUT_MS, String(selected));
     assert.equal(passed!.ACTQL_TEST_QUERY_DEADLINE, String(1000 + selected));
     assert.equal(passed!.ACTQL_TEST_QUERY_EXPECT_FULL_CORPUS, '1');

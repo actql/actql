@@ -14,7 +14,7 @@ type Completion = Parameters<typeof import('./distinct-join-order-inventory.mjs'
 };
 type CorpusPin = {version?: string; totalCases: number; inventorySha256: string};
 type Cohort = {mode: string; directory: string; profileName: string; [name: string]: ReturnType<typeof decodeRetainedFixture>};
-type StringReceipt = {hostCapacityPolicy: unknown; local?: unknown; remote?: unknown; sourceProfilePaths?: Record<string, unknown>};
+type StringReceipt = {hostCapacityPolicy: unknown; local?: unknown; remote?: unknown};
 type InventorySummary = {mode: string; expectedCases: number; completedCases: number; retainedCohorts: number;
   expectedSha256: string; completedSha256: string};
 type TransportFailure = {message?: string; evidenceError?: unknown};
@@ -100,7 +100,6 @@ try {
       await writeFile('retained-string-results.json', JSON.stringify({
         local: strings[0].local, remote: strings[1].remote,
         hostCapacityPolicy: strings[0].hostCapacityPolicy,
-        sourceProfilePaths: {...strings[0].sourceProfilePaths, ...strings[1].sourceProfilePaths},
       }) + '\n', {flag: 'wx'});
     }
     if (reports[0].needsTail) {
