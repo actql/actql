@@ -236,7 +236,6 @@ pub fn installed_placed_completion(
 struct InstalledCapturedSiteExecution {
   placement : InstalledCapturedSitePlacement
   execution : @strategy.TaskExecution
-  obligations : @execution.ManagedObligations
 }
 
 ///|
@@ -279,15 +278,16 @@ pub fn[I] InstalledCapturedSitePlacement::start(
     ) {
     return Err(ForeignRegistration)
   }
+  if !self.placement.accepts_obligations(
+      @connector.managed_fixed_compute_request_obligations(original),
+    ) {
+    return Err(Placement(@publication_host.InvalidPlacement))
+  }
   @strategy.select_captured_managed_registration(run, self.slot, registration)
   .bind(_ => {
     @strategy.start_captured_managed_execution(run, self.slot, prepared)
   })
-  .map(pair => {
-    placement: self,
-    execution: pair.1,
-    obligations: @connector.managed_fixed_compute_request_obligations(original),
-  })
+  .map(pair => { placement: self, execution: pair.1, })
   .map_err(issue => Start(issue))
 }
 
@@ -480,7 +480,6 @@ pub fn InstalledCapturedSiteExecution::prepare_dispatch(
     transfer_destination,
     transfer_authority,
     authority,
-    self.obligations,
     authorize_route~,
   )
   .map_err(issue => Placement(issue))

@@ -36,6 +36,7 @@ struct ClientCapturedSitePlacement {
   run : ClientTaskRunBinding
   edge : ClientRetainedInputEdge
   selected : ClientCapturedSiteRegistration
+  obligations_cid : String
 }
 
 ///|
@@ -205,11 +206,28 @@ pub fn[T] plan_client_captured_site_placement(
     Ok(value) => value
     Err(issue) => return Err(RetainedInput(issue))
   }
+  guard checked_placed_client_task_obligations_cid(compiled.owner, task)
+    is Ok(obligations_cid) else {
+    return Err(TaskDispatch(UnsupportedTask))
+  }
   choose_client_captured_site(offers, site_current, borrow, admit_registration~).map(candidate => {
       let (selected, original_registration) = candidate
-      ({ original, run, edge, selected, }, original_registration)
+      (
+        { original, run, edge, selected, obligations_cid, },
+        original_registration,
+      )
     },
   )
+}
+
+///|
+/// A local execution policy can require identities the Resident cannot
+/// reconstruct from the original checked graph. Detect that before Transfer.
+pub fn ClientCapturedSitePlacement::accepts_obligations(
+  self : Self,
+  obligations : @execution.ManagedObligations,
+) -> Bool {
+  @execution.managed_obligations_cid(obligations) == Ok(self.obligations_cid)
 }
 
 ///|
@@ -225,18 +243,15 @@ pub fn prepare_placed_client_site_dispatch(
   transfer_destination : @remote.RemoteRetainedInputDestination,
   transfer_authority : ClientRetainedTransferAuthority,
   authority : () -> String,
-  obligations : @execution.ManagedObligations,
   authorize_route~ : ((@transfer.RemoteTransferRequest) -> Bool)? = None,
 ) -> Result[
   (ClientCapturedSiteDispatch, ClientRetainedTaskHandoff),
   ClientCapturedSiteDispatchIssue,
 ] {
   let original = placement.original
-  let obligations_cid = match @execution.managed_obligations_cid(obligations) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidPlacement)
-  }
-  let selected = placement.selected.dispatch_selection(obligations_cid)
+  let selected = placement.selected.dispatch_selection(
+    placement.obligations_cid,
+  )
   prepare_current_client_retained_task_handoff(
     producer,
     receipt,

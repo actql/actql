@@ -387,7 +387,6 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
       destination,
       transfer_authority,
       () => authority,
-      obligations,
     )
     is Err(RetainedInput(ForeignConsumer)),
   )
@@ -398,6 +397,13 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     observe_adopted_site,
     _ => Some(()),
   ).unwrap()
+  assert_true(placement.accepts_obligations(obligations))
+  let source_obligations = @strategy.checked_process_task_managed_obligations(
+    prepared_client_graph(prepared),
+    0,
+    1,
+  ).unwrap()
+  assert_false(placement.accepts_obligations(source_obligations))
   let producer_site = offers[0].site
   let producer_fixture = retained_coordinator_fixture(placement.edge)
   assert_true(placement.edge.matches_producer(producer_fixture.request))
@@ -494,7 +500,6 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
       destination,
       transfer_authority,
       () => authority,
-      obligations,
       authorize_route=Some(authorize_route),
     )
   }
@@ -515,10 +520,6 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   )
   assert_eq(
     original_obligations, "sha256:f17fd6ea5adc7cc03a4f23a699ee70df21bd88becb14518ae02244bee1be4524",
-  )
-  assert_false(
-    original_obligations ==
-    checked_placed_client_task_obligations_cid(prepared, 0).unwrap(),
   )
   assert_false(
     original_obligations ==
