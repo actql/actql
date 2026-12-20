@@ -84,8 +84,6 @@ import {typedSubscriptSuccesses, typedSubscriptRefusals, typedSubscriptExecution
   from './typed-subscript-input.mjs';
 import {graphRemainingOperationInputs, graphRemainingOperationCohortInputs}
   from './graph-remaining-operation-inputs.mjs';
-import {createRetainedGraphAuthorization, observeRetainedGraphDispatch}
-  from './retained-graph-observer.mjs';
 import {statisticalAggregateSuccesses, statisticalAggregateRefusals, statisticalAggregateExecutionFailures}
   from './statistical-aggregate-source-input.mjs';
 import {limitParameterSuccesses, limitParameterRefusals} from './limit-parameter-source-input.mjs';
@@ -362,7 +360,7 @@ const pipeUnpivotOnly = process.env.ACTQL_TEST_PIPE_UNPIVOT_ONLY === '1';
 const unnestOnly = process.env.ACTQL_TEST_UNNEST_SOURCE_ONLY === '1';
 const inputStageResultOnly = process.env.ACTQL_TEST_INPUT_STAGE_RESULT_ONLY === '1';
 const typedSubscriptOnly = process.env.ACTQL_TEST_TYPED_SUBSCRIPT_ONLY === '1';
-const adoptedSourceFree = inputStageResultOnly || typedSubscriptOnly;
+const adoptedSourceFree = inputStageResultOnly || typedSubscriptOnly || graphRemainingOperationsOnly;
 const sourceFreeOnly = process.env.ACTQL_TEST_SOURCE_FREE_ONLY === '1' || adoptedSourceFree;
 const inferOnly = process.env.ACTQL_TEST_INFER_REFUSAL_ONLY === '1';
 const joinOnly = process.env.ACTQL_TEST_JOIN_ORDER_ONLY === '1';
@@ -1250,7 +1248,7 @@ const recordCohort = (mode: Mode, directory: string, cohort: Cohort, authorizati
     cohort.successes.at(-1)?.name]);
   const saved: RetainedCohort = {mode, profileName, directory, samples: [],
     ...(adoptedSourceFree ? {adoptedSourceFree: true} : {sourceProfilePath, hostCapacityPolicy})};
-  if (graphRemainingOperationsOnly || adoptedSourceFree) {
+  if (adoptedSourceFree) {
     saved.expectedSampleNames = [...boundaryNames];
   }
   if (authorization !== undefined) saved.authorization = authorization;
@@ -1285,7 +1283,8 @@ async function exerciseAdoptedSourceFree(mode: Mode, directory: string, cohort: 
   const adopt = process.env.ACTQL_TEST_INPUT_STAGE_ADOPTER;
   assert(adopt, 'Source-free cases need their same-version Native adopter');
   const names = [...new Set(cohort.successes.flatMap(item => Object.keys(publicQueryResultOracles(item))))];
-  execFileSync(process.execPath, [adopt, directory, sourceProfilePath, JSON.stringify(names)], {timeout: 30000});
+  execFileSync(process.execPath, [adopt, directory, sourceProfilePath, JSON.stringify(names),
+    ...(graphRemainingOperationsOnly ? ['--standard-result-store'] : [])], {timeout: 30000});
   const snapshots = inputStageResultOnly
     ? observeGraphSnapshotFiles(mock, await realpath(join(directory, 'results')), join(directory, 'state/client.sqlite3'))
     : undefined;
@@ -1309,8 +1308,8 @@ async function exerciseAdoptedSourceFree(mode: Mode, directory: string, cohort: 
       },
     }));
     if (snapshots === undefined) {
-      assert.equal(starts.length, cohortRunCount(cohort), 'Every admitted typed subscript starts once');
-      assert.equal(new Set(starts).size, starts.length, 'Replaying a saved typed subscript cannot start it again');
+      assert.equal(starts.length, cohortRunCount(cohort), 'Every admitted query starts once');
+      assert.equal(new Set(starts).size, starts.length, 'Replaying a saved query cannot start it again');
       return;
     }
     assert.deepEqual(starts, completed.map(item => item.run));
@@ -1339,19 +1338,11 @@ for (const [index, cohort] of cohorts.entries()) {
     await exerciseAdoptedSourceFree('local', directory, cohort);
   } else {
     adoptLocalQueryDirectory(directory);
-    const authorization = graphRemainingOperationsOnly
-      ? createRetainedGraphAuthorization() : undefined;
-    const physicalDispatches: string[] = [];
-    // An observe-only authorization object would select the separate Journal.
-    const observedAuthorization = authorization === undefined ? undefined : hostFailures.authorization(
-      observeRetainedGraphDispatch(authorization, physicalDispatches));
     await exercisePublicQueryInput(connect, {mode: 'local', owner: 'local',
       durability: 'durable', installation: {directory,
-        sourceProfilePath, hostCapacityPolicy, authorization: observedAuthorization}},
+        sourceProfilePath, hostCapacityPolicy}},
     {requestPrefix: 'packed-local', observe: observe(directory), prepareCase,
-      completedCase: recordCohort('local', directory, cohort, authorization), ...cohort});
-    if (authorization !== undefined) assert.ok(physicalDispatches.includes('physical_start_reserved'),
-      'Initial retained execution proves the actual dispatch hook is live');
+      completedCase: recordCohort('local', directory, cohort), ...cohort});
   }
   const acceptedRuns = observe(directory)().acceptedRuns;
   assert.equal(acceptedRuns, cohortRunCount(cohort));
@@ -1377,15 +1368,10 @@ try {
     if (adoptedSourceFree) {
       await exerciseAdoptedSourceFree('remote', directory, cohort);
     } else {
-      const authorization = graphRemainingOperationsOnly
-        ? createRetainedGraphAuthorization() : undefined;
-      const physicalDispatches: string[] = [];
-      const httpAuthorization = authorization === undefined
-        ? createPublicQueryHttpAuthorization(cohort)
-        : observeRetainedGraphDispatch(authorization, physicalDispatches);
+      const authorization = createPublicQueryHttpAuthorization(cohort);
       const host = await openInstalledRemoteHttpHost({
         directory, sourceProfilePath, hostCapacityPolicy,
-        authorization: hostFailures.authorization(httpAuthorization),
+        authorization: hostFailures.authorization(authorization),
         authenticate: header => header === 'Bearer fixture-token'
           ? userInfo().username : undefined,
       });
@@ -1398,9 +1384,7 @@ try {
           token: 'fixture-token', durability: 'durable'};
         await exercisePublicQueryInput(connect, options,
           {requestPrefix: 'packed-http', observe: observe(directory), prepareCase,
-            completedCase: recordCohort('remote', directory, cohort, authorization ?? httpAuthorization), ...cohort});
-        if (authorization !== undefined) assert.ok(physicalDispatches.includes('physical_start_reserved'),
-          'Initial Graph execution proves the actual dispatch hook is live');
+            completedCase: recordCohort('remote', directory, cohort, authorization), ...cohort});
       } finally {
         server.closeAllConnections();
         await new Promise(resolve => server.close(resolve));

@@ -1,6 +1,5 @@
 import {withPackedAdoptedSourceFree} from './packed-adopted-source-free.mjs';
 import {decodeRetainedFixture} from './retained-fixture-values.mjs';
-import {observeRetainedGraphDispatch} from './retained-graph-observer.mjs';
 import {publicQueryResultOracles} from './public-query-input.mjs';
 import type {PublicQuerySuccess} from './public-query-input.mjs';
 // Fresh process, installed packages only: restore published Results, without
@@ -145,14 +144,11 @@ async function readRetainedCohort(cohort: RetainedCohort, options: NodeConnectio
 }
 const completedRoots = [];
 // Count the real installed dispatch boundary, not only newly admitted Runs.
-// These private hooks do not change account configuration or Run identity.
 const physicalDispatches: string[] = [];
 for (const cohort of cohorts) {
   if (mode !== undefined && cohort.mode !== mode) continue;
   worker?.check();
   const verifyNoPhysicalReplay = cohort.expectedSampleNames !== undefined;
-  const replayAuthorization = verifyNoPhysicalReplay && !cohort.adoptedSourceFree
-    ? observeRetainedGraphDispatch(cohort.authorization, physicalDispatches) : cohort.authorization;
   const beforePhysical = physicalDispatches.length;
   if (cohort.adoptedSourceFree === true) {
     await withPackedAdoptedSourceFree(cohort.mode, cohort.directory, event => {
@@ -162,12 +158,12 @@ for (const cohort of cohorts) {
     await readRetainedCohort(cohort, {mode: 'local', owner: 'local', durability: 'durable',
       installation: {directory: cohort.directory, sourceProfilePath: cohort.sourceProfilePath,
         hostCapacityPolicy: cohort.hostCapacityPolicy,
-        ...(replayAuthorization === undefined ? {} : {authorization: replayAuthorization})}});
+        ...(cohort.authorization === undefined ? {} : {authorization: cohort.authorization})}});
   } else {
     assert.equal(cohort.mode, 'remote');
     const host = await openInstalledRemoteHttpHost({directory: cohort.directory,
       sourceProfilePath: cohort.sourceProfilePath, hostCapacityPolicy: cohort.hostCapacityPolicy,
-      ...(replayAuthorization === undefined ? {} : {authorization: replayAuthorization}),
+      ...(cohort.authorization === undefined ? {} : {authorization: cohort.authorization}),
       authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined});
     const server = createServer({key: await readFile('remote.key'),
       cert: await readFile('remote.crt')}, host.handler);

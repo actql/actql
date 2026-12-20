@@ -30,7 +30,8 @@ type ConnectionOptions = {mode: string; installation: {directory: string;sourceP
   hostCapacityPolicy?: object; authorization?: Authorization}; endpoint?: string; authorization?: Authorization};
 type QueryInvocation = {options: ConnectionOptions; input: QueryInput};
 type Authorization = {accountConfiguration: string; hostKey?: object; reviewers?: readonly object[]; faultInjection?: unknown};
-type Cohort = {mode: string; directory: string; authorization?: Authorization; expectedSampleNames?: string[]};
+type Cohort = {mode: string; directory: string; authorization?: Authorization;
+  expectedSampleNames?: string[]; adoptedSourceFree?: true};
 type AccountEntry = {principal: object; connection: object; resource: object; operation: object};
 type FixtureMessage = {kind: string; types?: readonly object[]};
 type FixtureSession = EventEmitter & {connectToMainThread(): void; disconnect(): void;
@@ -184,8 +185,8 @@ test('public query HTTPS observation selects only its original operator and auth
         connection: {any_of: ['actql-remote-host']}, resource: {any_of: ['duckdb-acquired']},
         operation: {any_of: ['write']}, exclusions: []},
     ]});
-  assert.match(source, /authorization: hostFailures\.authorization\(httpAuthorization\)/u);
-  assert.match(source, /recordCohort\('remote', directory, cohort, authorization \?\? httpAuthorization\)/u);
+  assert.match(source, /authorization: hostFailures\.authorization\(authorization\)/u);
+  assert.match(source, /recordCohort\('remote', directory, cohort, authorization\)/u);
   assert.match(source, /if \(authorization !== undefined\)\s+saved\.authorization = authorization/u);
 });
 
@@ -633,9 +634,8 @@ test('Host failure diagnostics retain at most eight recent sanitized records and
   assert.deepEqual(report.records.map(record => record.issueTag), [2, 3, 4, 5, 6, 7, 8, 9]);
 });
 
-test('cold cohort restart preserves recorded authorization without Graph-only observer metadata', async () => {
+test('cold cohorts reuse the adopted directory or their original Account', async () => {
   const {parse} = await import('acorn');
-  const {observeRetainedGraphDispatch} = await import('./fixtures/retained-graph-observer.mjs');
   const source = await readFile(new URL('./fixtures/string-values-restart.mjs', import.meta.url), 'utf8');
   const syntax = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
   const boundary = syntax.body.find((node): node is import('acorn').FunctionDeclaration =>
@@ -666,23 +666,27 @@ test('cold cohort restart preserves recorded authorization without Graph-only ob
   const authorization = Object.freeze(create({primaryResultName: 'answer', successes: [
     {name: 'recorded', results: {answer: {}, secondary: {}}},
   ]}));
-  const graphAuthorization = Object.freeze({...authorization,
-    reviewers: [{keyId: 'fixture-only'}], hostKey: {privateKey: 'fixture-only'}});
-  const cohorts = ['local', 'remote'].flatMap(mode => [
+  const cohorts: Cohort[] = ['local', 'remote'].flatMap(mode => [
     {mode, directory: `${mode}-ordinary`, authorization},
-    {mode, directory: `${mode}-observed`, authorization: graphAuthorization, expectedSampleNames: ['authored']},
+    {mode, directory: `${mode}-adopted`, adoptedSourceFree: true as const, expectedSampleNames: ['authored']},
     {mode, directory: `${mode}-no-recorded-policy`},
   ]);
-  const reads: {cohort: Cohort; options: ConnectionOptions}[] = [], opened: HostOptions[] = [], wrapped: unknown[] = [], completedRoots: string[] = [], physicalDispatches: unknown[][] = [];
+  type RetainedOptions = {mode: string; endpoint?: string;
+    installation?: {directory: string; authorization?: Authorization}};
+  const reads: {cohort: Cohort; options: RetainedOptions}[] = [];
+  const opened: HostOptions[] = [], adopted: [string, string][] = [];
+  const completedRoots: string[] = [], physicalDispatches: string[] = [];
   let hostsClosed = 0, serversClosed = 0, workerChecks = 0;
   const ports = {
     assert, cohorts, completedRoots, physicalDispatches, mode: undefined,
     worker: {check() {workerChecks++;}},
-    observeRetainedGraphDispatch(original: Parameters<typeof observeRetainedGraphDispatch>[0], events: Parameters<typeof observeRetainedGraphDispatch>[1]) {
-      wrapped.push(original);
-      return observeRetainedGraphDispatch(original, events);
+    async withPackedAdoptedSourceFree(mode: string, directory: string, observe: (event: string) => void,
+      use: (options: RetainedOptions) => Promise<void>) {
+      assert.equal(typeof observe, 'function');
+      adopted.push([mode, directory]);
+      await use(mode === 'local' ? {mode, installation: {directory}} : {mode, endpoint: 'https://127.0.0.1:443/'});
     },
-    async readRetainedCohort(cohort: Cohort, options: ConnectionOptions) {reads.push({cohort, options});},
+    async readRetainedCohort(cohort: Cohort, options: RetainedOptions) {reads.push({cohort, options});},
     async openInstalledRemoteHttpHost(options: HostOptions) {
       opened.push(options);
       return {handler() {}, async close() {hostsClosed++;}};
@@ -699,9 +703,9 @@ test('cold cohort restart preserves recorded authorization without Graph-only ob
   assert.deepEqual(completedRoots, cohorts.map(cohort => cohort.directory));
   assert.equal(reads.length, 6);
   assert.equal(workerChecks, 6);
-  assert.equal(hostsClosed, 3);
-  assert.equal(serversClosed, 3);
-  assert.deepEqual(wrapped, [graphAuthorization, graphAuthorization]);
+  assert.equal(hostsClosed, 2);
+  assert.equal(serversClosed, 2);
+  assert.deepEqual(adopted, [['local', 'local-adopted'], ['remote', 'remote-adopted']]);
   assert.deepEqual(physicalDispatches, []);
   const policy = JSON.parse(authorization.accountConfiguration);
   assert.deepEqual(policy.entries.map((entry: AccountEntry) => ({principal: entry.principal,
@@ -712,20 +716,20 @@ test('cold cohort restart preserves recorded authorization without Graph-only ob
       resource: {any_of: ['duckdb-acquired']}, operation: {any_of: ['write']}},
   ]);
   for (const {cohort, options} of reads) {
+    if (cohort.adoptedSourceFree) {
+      assert.equal(options.mode, cohort.mode);
+      assert.equal(options.installation?.authorization, undefined);
+      continue;
+    }
     const original = cohort.authorization;
     const installed = cohort.mode === 'local' ? options.installation :
       opened.find(item => item.directory === cohort.directory);
     assert.ok(installed);
     if (original === undefined) {
       assert.equal(installed.authorization, undefined, 'missing recorded policy must not invent grants');
-    } else if (cohort.expectedSampleNames === undefined) {
+    } else {
       assert.equal(installed.authorization, original,
         'ordinary cold reader forwards the SAME recorded operator policy');
-    } else {
-      assert.equal(installed.authorization!.accountConfiguration, original.accountConfiguration);
-      assert.equal(installed.authorization!.hostKey, original.hostKey);
-      assert.equal(installed.authorization!.reviewers, original.reviewers);
-      assert.equal(typeof installed.authorization!.faultInjection, 'function');
     }
   }
 });

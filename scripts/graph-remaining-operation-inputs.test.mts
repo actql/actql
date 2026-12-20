@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
-import {createPrivateKey, createPublicKey} from 'node:crypto';
 import type {BlockStatement, Expression, IfStatement, Statement} from 'acorn';
-import {createRetainedGraphAuthorization, observeRetainedGraphDispatch}
-  from './fixtures/retained-graph-observer.mjs';
+import {openNativeGraphSourceHost} from './fixtures/native-graph-source-host.mjs';
 import {graphRemainingOperationInputs, graphRemainingOperationCohortInputs}
   from './fixtures/graph-remaining-operation-inputs.mjs';
 import {graphGraftSourceSuccesses, graphGraftSourceRefusals,
@@ -138,43 +136,48 @@ test('combined Graph selection stays narrow and rereads after both producers exi
   assert.equal(last.argument, null, 'cold reread completes before returning from this narrow mode');
   const corpus = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
   assert.ok(corpus.includes('graphRemainingOperationsOnly ? graphRemainingOperationInputs'));
-  assert.ok(corpus.includes('graphRemainingOperationCohortInputs(profile.inputs).flatMap(publicQueryCohorts)'));
+  assert.match(corpus, /graphRemainingOperationCohortInputs\(profile.inputs\)\.flatMap\(\(?publicQueryCohorts\)?\)/u);
   assert.ok(corpus.includes('saved.expectedSampleNames = [...boundaryNames]'));
   assert.ok(corpus.includes('cohort.samples.map(sample => sample.source.name), cohort.expectedSampleNames'));
   const reader = await readFile(new URL('./fixtures/string-values-restart.mts', import.meta.url), 'utf8');
   assert.ok(reader.includes('cohort.samples.map(sample => sample.source.name), cohort.expectedSampleNames'));
   assert.ok(reader.includes('cohort.samples.length >= 1 && cohort.samples.length <= 2'));
-  assert.ok(reader.includes('observeRetainedGraphDispatch(cohort.authorization, physicalDispatches)'));
-  assert.ok(corpus.includes('saved.authorization = authorization'));
-  assert.ok(corpus.includes("physicalDispatches.includes('physical_start_reserved')"));
-  assert.equal(reader.match(/authorization: replayAuthorization/g)?.length, 2,
-    'both real Local and HTTPS Hosts observe the installed physical boundary');
+  assert.ok(corpus.includes('inputStageResultOnly || typedSubscriptOnly || graphRemainingOperationsOnly'));
+  assert.ok(corpus.includes('assert.equal(starts.length, cohortRunCount(cohort)'));
+  assert.ok(reader.includes('withPackedAdoptedSourceFree(cohort.mode, cohort.directory'));
+  assert.ok(reader.includes("if (event === 'physical_start_reserved') physicalDispatches.push(event)"));
   assert.ok(reader.includes('assert.equal(physicalDispatches.length, beforePhysical'));
 });
 
-test('retained Graph observer preserves complete scoped Site authorization', () => {
-  const original = createRetainedGraphAuthorization();
-  const saved = JSON.parse(JSON.stringify(original));
-  assert.equal(saved.accountConfig, undefined);
-  const account = JSON.parse(saved.accountConfiguration);
-  assert.equal(account.entries.length, 2);
-  assert.equal(account.entries[0].outcome, 'allow');
-  assert.deepEqual(account.entries[0].connection, {any_of: ['actql-remote-host']});
-  assert.deepEqual(account.entries[0].operation, {any_of: ['write']});
-  assert.deepEqual(account.entries[1], {entry_id: 'synthetic-site-read', outcome: 'allow',
-    principal: account.entries[0].principal, connection: account.entries[0].connection,
-    resource: {any_of: ['result/answer', 'run']}, operation: {any_of: ['read']}, exclusions: []});
-  assert.equal(createPublicKey(createPrivateKey(saved.hostKey.privateKey)).asymmetricKeyType, 'ed25519');
-  assert.equal(createPublicKey(saved.reviewers[0].publicKey).asymmetricKeyType, 'ed25519');
-  const events: string[] = [];
-  const observed = observeRetainedGraphDispatch(saved, events);
-  assert.ok('hostKey' in observed && 'reviewers' in observed && 'accountConfiguration' in observed);
-  assert.deepEqual(observed.hostKey, original.hostKey);
-  assert.deepEqual(observed.reviewers, original.reviewers);
-  assert.equal(observed.accountConfiguration, original.accountConfiguration);
-  for (const name of ['physical_start_reserved', 'computed', 'local_compute_advanced', 'cleanup']) {
-    observed.faultInjection(name);
-  }
-  assert.deepEqual(events, ['physical_start_reserved', 'computed', 'local_compute_advanced']);
-  assert.throws(() => observeRetainedGraphDispatch(undefined, events), /MissingRetainedGraphAuthorization/);
+test('adopted Graph cohorts lend the same scoped Account and physical observer', async () => {
+  const observeDispatch = () => {};
+  let saved: Uint8Array | undefined;
+  await openNativeGraphSourceHost({
+    sourceOnly: true, installation: 'installation', stateDirectory: 'recorded-state',
+    cases: [{results: {nodes: {}, answer: {}}}], observeDispatch,
+  }, async ({directory, authorization, authenticate}) => {
+    assert.equal(directory, 'recorded-state');
+    assert.ok(saved);
+    assert.deepEqual(authorization.currentAccount('operator'), saved);
+    assert.equal(authorization.currentAccount('foreign'), undefined);
+    assert.equal(await authenticate('Bearer fixture-token'), 'operator');
+    assert.equal(await authenticate('Bearer foreign'), undefined);
+    assert.equal(authorization.observe, observeDispatch);
+  }, {
+    async adopt(installation, directory, _capacity, names, accountBytes) {
+      assert.equal(installation, 'installation');
+      assert.equal(directory, 'recorded-state');
+      assert.deepEqual(names, ['answer', 'nodes']);
+      saved = accountBytes;
+      const account = JSON.parse(Buffer.from(accountBytes).toString('utf8'));
+      const scope = {outcome: 'allow', principal: {any_of: ['operator']},
+        connection: {any_of: ['cli']}, exclusions: []};
+      assert.deepEqual(account.entries, [
+        {...scope, entry_id: 'publish', resource: {any_of: ['run']}, operation: {any_of: ['publish', 'submit']}},
+        {...scope, entry_id: 'read-original', resource: {any_of: ['result/answer', 'result/nodes', 'run']},
+          operation: {any_of: ['read']}},
+        {...scope, entry_id: 'request-original', resource: {any_of: ['source-free-values']}, operation: {any_of: ['write']}},
+      ]);
+    },
+  });
 });
