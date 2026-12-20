@@ -1,5 +1,5 @@
 import type {HostCapacityPolicy, HostLookupExecutionPolicy, SourceProfilePaths, EffectProfilePaths,
-  InstalledConnectorTable, HostInstallation} from '@actql/local-node';
+  HostInstallation} from '@actql/local-node';
 export type {HostCapacityPolicy, HostLookupExecutionPolicy, SourceProfilePaths, EffectProfilePaths,
   InstalledConnectorTable, CalendarArtifactInstallation, InferEvidenceCaptureScope} from '@actql/local-node';
 import type {Client, ConnectionOptions, ConnectionStringOptions, Durability} from '@actql/sdk';
@@ -45,7 +45,6 @@ export type InstalledModelSdkRegistration = Readonly<{
 
 export type EmbeddedHostInstallation = Readonly<{
   directory?: string;
-  connectorTable?: InstalledConnectorTable;
   /** Explicit row bound for the installed source-free, single-task Values profile.
    * Positive signed 32-bit integer; the upper bound is the Core integer representation,
    * not an admitted workload size. Work, value, byte and resource admission still apply. */

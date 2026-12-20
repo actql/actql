@@ -157,27 +157,25 @@ author writes no MoonBit package or per-connector Core/Host patch. The
 original generated views wire is DATA for the Host's preparation owner, not
 another author input or a way to acknowledge physical construction.
 
-For that same supported source and normal distribution, install the generated
-tarball alongside its deliberately matching normal framework packages using
-ordinary npm lifecycle. The proposed application composes the existing
-public installation APIs with the required REST implementation:
+Install the generated tarball alongside matching framework packages using the
+ordinary npm lifecycle. Its `installedConnectors` export supplies registration
+material for installation publication. At execution time the Host distribution
+must include the matching registration. An administrator selects the published
+Source in its configuration and adopts the installation before clients connect.
+See [Configuration files](../reference/configuration.md).
 
 ```js
-import {installedConnectors} from '@actql-connectors/acme';
-import {createInstalledConnectorTable} from '@actql/local-node';
 import {connect} from '@actql/node';
 
-const connectorTable = createInstalledConnectorTable(installedConnectors);
 const client = await connect({mode: 'local', owner: 'local', installation: {
-  connectorTable, sourceProfilePath, directory, authorization,
-  resolveSourceSecret,
+  directory, resolveSourceSecret,
 }});
 ```
 
-The profile, directory, authorization and secret resolver are explicit normal
-application inputs. A connector package does not issue them or provide a
-fallback grant. Keep their setup visible and separate from the one-file
-connector implementation. The same Host owns checked declaration preparation,
+The directory identifies the adopted Host. Its configuration supplies the
+profile and authorization, and the application supplies the credential resolver.
+Keep their setup visible and separate from the one-file connector
+implementation. The Host owns checked declaration preparation,
 original implementation/Site association, Request admission, response holds,
 charging before decode, current checks, cancellation and physical cleanup.
 
