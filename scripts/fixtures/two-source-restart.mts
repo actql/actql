@@ -362,6 +362,17 @@ async function exerciseAdoptedFirstStart() {
           assert.deepEqual(acquired.snapshot().sourceProviderOpens, [databases.left]);
           const controlSources = readCommittedRunSourceEvidence(directory, control.ref.runDefinitionCid, [databases.left]);
           assert.deepEqual(controlSources.map(evidence => evidence.source_ref), [right.source_ref]);
+
+          const resumed = await client.startSource(document, {format: 'json', submissionRef});
+          assert.deepEqual(resumed.ref, previous.ref);
+          assert.equal((await resumed.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
+          assert.deepEqual(await resumed.result('single_source').all(),
+            expectedTwoSourceResults(fixture, 'unused-right').single_source.rows);
+          const resumedSources = readCommittedRunSourceEvidence(directory, resumed.ref.runDefinitionCid, [databases.left]);
+          assert.deepEqual(resumedSources.map(evidence => evidence.source_ref), [left.source_ref]);
+          assert.notEqual(resumedSources[0].source_contract_cid, controlSources[0].source_contract_cid);
+          assert.notEqual(resumedSources[0].snapshot_ref, controlSources[0].snapshot_ref);
+          assert.deepEqual(acquired.snapshot().sourceProviderOpens, [databases.left, databases.left]);
           await report({pid: process.pid, ref: previous.ref, starts: 0, provider: refused,
             journal: previous.journal, refusalCode: 'SubmissionConflict'});
           return;
