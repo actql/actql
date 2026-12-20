@@ -26,6 +26,25 @@ pub fn InstalledCapturedSitePlacement::destination(
 }
 
 ///|
+/// Keep the checked edge in the placement when borrowing the producer proof.
+pub fn InstalledCapturedSitePlacement::prepare_retained_producer(
+  self : Self,
+  request : @remote_site.DispatchRequest,
+  evidence : @remote_site.RemoteExecutionEvidence,
+  subject : @remote_site.RemoteManagedOutputSubject,
+  measurement : @remote_site.RemoteManagedOutputMeasurement,
+  snapshot : @remote_site.CoordinatorDispatchIntentRecord,
+  current : () -> @remote_site.CoordinatorDispatchIntentRecord?,
+) -> Result[
+  @publication_host.ClientRetainedInputProducer,
+  @publication_host.ClientRetainedInputIssue,
+] {
+  self.placement.prepare_retained_producer(
+    request, evidence, subject, measurement, snapshot, current,
+  )
+}
+
+///|
 pub fn plan_installed_captured_site_placement(
   owner : ClientInstalledManagedRun,
   materials : @publication_host.ClientCapturedTaskRunMaterials,

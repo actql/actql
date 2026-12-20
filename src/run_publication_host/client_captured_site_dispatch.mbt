@@ -45,6 +45,29 @@ pub fn ClientCapturedSitePlacement::destination(
 }
 
 ///|
+/// Bind the placed edge to the accepted producer attempt from the
+/// Coordinator's Read. Future handoffs still borrow its current custody.
+pub fn ClientCapturedSitePlacement::prepare_retained_producer(
+  self : Self,
+  request : @remote.DispatchRequest,
+  evidence : @remote.RemoteExecutionEvidence,
+  subject : @remote.RemoteManagedOutputSubject,
+  measurement : @remote.RemoteManagedOutputMeasurement,
+  snapshot : @remote.CoordinatorDispatchIntentRecord,
+  current : () -> @remote.CoordinatorDispatchIntentRecord?,
+) -> Result[ClientRetainedInputProducer, ClientRetainedInputIssue] {
+  prepare_client_coordinator_retained_input_producer_with_snapshot(
+    self.edge,
+    request,
+    evidence,
+    subject,
+    measurement,
+    () => Some(snapshot),
+    current,
+  )
+}
+
+///|
 fn selected_site_destination(
   selected : ClientValuesSiteSelection,
 ) -> @remote.RemoteRetainedInputDestination {

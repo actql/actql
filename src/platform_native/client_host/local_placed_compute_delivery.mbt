@@ -172,7 +172,7 @@ pub fn NativeLocalPublisherBinding::record_original_placed_compute_response(
 }
 
 ///|
-fn[T] NativeLocalPublisherBinding::read_original_placed_compute(
+fn[T] NativeLocalPublisherBinding::read_original_placed_dispatch(
   self : Self,
   start : NativeClientWorkFirstStart,
   request : @remote_site.DispatchRequest,

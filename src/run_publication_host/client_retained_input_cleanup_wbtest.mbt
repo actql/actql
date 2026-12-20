@@ -341,6 +341,35 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     observe_adopted_site,
     _ => Some(()),
   ).unwrap()
+  let producer_fixture = retained_coordinator_fixture(placement.edge)
+  let producer_reads = Ref(0)
+  let producer_current = Ref(true)
+  let read_producer = () => {
+    producer_reads.val += 1
+    if producer_current.val {
+      Some(producer_fixture.record)
+    } else {
+      None
+    }
+  }
+  let borrow_producer = () => {
+    placement.prepare_retained_producer(
+      producer_fixture.request,
+      producer_fixture.evidence,
+      producer_fixture.subject,
+      producer_fixture.measurement,
+      producer_fixture.record,
+      read_producer,
+    )
+  }
+  assert_true(borrow_producer() is Err(ProducerUnavailable))
+  ignore(retained_coordinator_complete(producer_fixture))
+  let accepted_producer = borrow_producer().unwrap()
+  assert_eq(producer_reads.val, 0)
+  assert_true(client_retained_input_producer_available(accepted_producer))
+  producer_current.val = false
+  assert_false(client_retained_input_producer_available(accepted_producer))
+  assert_eq(producer_reads.val, 2)
   let placed = placement.destination()
   assert_eq(
     (placed.site_key, placed.site_generation, placed.runtime_bundle_cid),

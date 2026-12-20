@@ -8,6 +8,7 @@ pub(all) enum NativeLocalFileTransferIssue {
   Delivery(NativeLocalPublisherBindingIssue)
   DispatchUnconfirmed
   RetainedInput(@host.ClientRetainedTaskInputIssue)
+  Producer(@host.ClientRetainedInputIssue)
   DispatchUnavailable(@remote_site.CoordinatorExecutionObservation)
   Completion(@remote_completion.RemoteManagedTaskCompletionIssue)
 }
@@ -32,15 +33,13 @@ fn[T] NativeLocalStoreOperation::with_original_file_delivery_read(
 }
 
 ///|
-/// Open the existing Transfer export on the Local File's received holding.
-/// This lends rows to the Transfer provider without transferring ownership
-/// of the RowRun or retiring a producer still needed by another branch.
-pub fn NativeClientRelationFileWork::prepare_original_file_transfer_export(
+/// Borrow the exact File capture selected for Transfer. The RowRun still
+/// owns those rows when another branch needs the same acquisition.
+fn NativeClientRelationFileWork::original_file_acquisition_for_transfer(
   self : Self,
   execution : @local.InstalledCapturedSiteExecution,
-  limits : @host.PublicationOutputExportLimits,
 ) -> Result[
-  (Int32, @host.PublicationOutputExport),
+  (Int32, Int32, @execution_query.CapturedInputSource),
   NativeLocalFileTransferIssue,
 ] {
   match self.require_current(observe_fresh_run=true) {
@@ -57,14 +56,7 @@ pub fn NativeClientRelationFileWork::prepare_original_file_transfer_export(
     is Some(original_task) else {
     return Err(ForeignAcquisition)
   }
-  @host.prepare_acquired_task_publication_export(
-    self.run,
-    producer,
-    source,
-    limits,
-  )
-  .map(stream => (original_task, stream))
-  .map_err(issue => Output(issue))
+  Ok((original_task, producer, source))
 }
 
 ///|
@@ -143,7 +135,7 @@ pub fn NativeClientRelationFileWork::read_original_file_consumer_plan(
   }
   self.access.base.operation
   .with_original_file_delivery_read(() => {
-    publisher.read_original_placed_compute(start, request, read => {
+    publisher.read_original_placed_dispatch(start, request, read => {
       @journal.read_coordinator_consumer_in_original_read(
         read,
         original.coordinator,
@@ -401,15 +393,89 @@ pub type NativePlacedFileConsumerCurrent = (String, String, Int32) -> Result[
 ]
 
 ///|
+fn NativeClientRelationFileWork::prepare_original_file_producer(
+  self : Self,
+  placement : @local.InstalledCapturedSitePlacement,
+  publisher : NativeLocalPublisherBinding,
+  coordinator : @remote_site.CoordinatorDispatchJournal,
+  task : Int32,
+  request : @remote_site.DispatchRequest,
+) -> Result[@host.ClientRetainedInputProducer, NativeLocalFileTransferIssue] {
+  guard self.start is FirstValuesStart(start) else {
+    return Err(ForeignAcquisition)
+  }
+  let read = () => {
+    self.access.base.operation.with_original_file_delivery_read(() => {
+      publisher.read_original_placed_dispatch(start, request, original => {
+        @journal.read_coordinator_dispatch_observation_in_original_read(
+          original, coordinator, request,
+        )
+      })
+    })
+  }
+  let original = match read() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @journal.recovered_coordinator_dispatch_source_observation(original)
+    is Some(source) &&
+    @remote_site.remote_source_observation_projection(source).0 == task &&
+    @journal.recovered_coordinator_dispatch_evidence(original) is Some(evidence) &&
+    @journal.recovered_coordinator_dispatch_subject(original) is Some(subject) &&
+    @journal.recovered_coordinator_dispatch_measurement(original)
+    is Some(measurement) else {
+    return Err(Producer(@host.ProducerUnavailable))
+  }
+  placement
+  .prepare_retained_producer(
+    request,
+    evidence,
+    subject,
+    measurement,
+    @journal.recovered_coordinator_dispatch_record(original),
+    () => {
+      match read() {
+        Ok(value) => Some(@journal.recovered_coordinator_dispatch_record(value))
+        Err(_) => None
+      }
+    },
+  )
+  .map_err(issue => Producer(issue))
+}
+
+///|
+/// The physical Transfer returns its committed destination receipt and the
+/// existing record reader used around subsequent authorization.
+pub(all) struct NativePlacedFileTransferReceipt {
+  read_record : () -> String
+  wire : String
+  cid : String
+  destination_use_id : String
+}
+
+///|
+/// Live and bounded Transfer authority borrowed from the adopted placement.
+pub(all) struct NativePlacedFileTransferAuthority {
+  site_current : (String, String, String) -> Bool
+  now_unix_ms : () -> Int64
+  authorized : (String, String) -> Bool
+  max_chunks : Int32
+  max_manifest_bytes : Int32
+  max_referenced_bytes : Int64
+  max_binding_bytes : Int32
+}
+
+///|
 /// I/O borrowed from one already adopted execution Site and its Transfer.
 /// The prepared execution's lifecycle owns these Transfer and output loans.
 pub(all) struct NativePlacedFilePhysical[P] {
   transfer : async (
-    Int32,
+    @host.ClientRetainedInputProducer,
     @host.PublicationOutputExport,
     @remote_site.RemoteRetainedInputDestination,
     (Int64) -> Result[Unit, @resources.LedgerIssue],
-  ) -> Result[@host.ClientRetainedTaskHandoff, NativeLocalFileTransferIssue] noraise
+  ) -> Result[NativePlacedFileTransferReceipt, NativeLocalFileTransferIssue] noraise
+  transfer_authority : NativePlacedFileTransferAuthority
   send : async (
     String,
     NativePlacedFileReceive,
@@ -441,6 +507,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   ],
   publisher : NativeLocalPublisherBinding,
   coordinator : @remote_site.CoordinatorDispatchJournal,
+  producer_request : @remote_site.DispatchRequest,
   task_attempt : Int32,
   dispatch_id : String,
   limits : @host.PublicationOutputExportLimits,
@@ -448,6 +515,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue,
 ) -> @local.InstalledPlacedValuesTask {
   let delivery : Ref[NativePlacedFileDispatch?] = Ref(None)
+  let transfer_started = Ref(false)
   let destination = placement.destination()
   placement.values_task(
     prepared,
@@ -458,20 +526,59 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
           if !(physical.current)(destination) {
             return Err(@local.Fenced)
           }
-          let (producer, stream) = match
-            self.prepare_original_file_transfer_export(execution, limits) {
+          let (task, producer, source) = match
+            self.original_file_acquisition_for_transfer(execution) {
             Ok(value) => value
             Err(issue) => return Err(refuse(issue))
           }
-          let handoff = {
+          let original = match
+            self.prepare_original_file_producer(
+              placement, publisher, coordinator, task, producer_request,
+            ) {
+            Ok(value) => value
+            Err(issue) => return Err(refuse(issue))
+          }
+          let stream = match
+            @host.prepare_acquired_task_publication_export(
+              self.run,
+              producer,
+              source,
+              limits,
+            ) {
+            Ok(value) => value
+            Err(issue) => return Err(refuse(Output(issue)))
+          }
+          let receipt = {
             defer stream.cancel()
-            (physical.transfer)(producer, stream, destination, bytes => {
-              execution.charge_transfer(bytes)
-            })
+            transfer_started.val = true
+            match
+              (physical.transfer)(original, stream, destination, bytes => {
+                execution.charge_transfer(bytes)
+              }) {
+              Ok(value) => value
+              Err(issue) => return Err(refuse(issue))
+            }
           }
-          let handoff = match handoff {
+          let authority = physical.transfer_authority
+          let handoff = match
+            @host.prepare_client_retained_task_handoff(
+              original,
+              receipt.read_record,
+              receipt.wire,
+              receipt.cid,
+              receipt.destination_use_id,
+              authority.site_current,
+              () => publisher.authority.scope,
+              authority.now_unix_ms,
+              authority.authorized,
+              authority.max_chunks,
+              authority.max_manifest_bytes,
+              authority.max_referenced_bytes,
+              authority.max_binding_bytes,
+              destination=Some(destination),
+            ) {
             Ok(value) => value
-            Err(issue) => return Err(refuse(issue))
+            Err(issue) => return Err(refuse(RetainedInput(issue)))
           }
           match
             self.prepare_original_file_compute_dispatch(
@@ -537,7 +644,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
           original.dispatch.delivery().admission,
         )
       })
-      (physical.stopped)(request)
+      !transfer_started.val || (physical.stopped)(request)
     },
     issue => refuse(Placement(issue)),
   )
