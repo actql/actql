@@ -279,6 +279,10 @@ test('placed output offers once and acknowledges only through the original owner
     const root = await mkdtemp(join(scratch, 'outbound-placed-output-'));
     t.after(() => rm(root, {recursive: true, force: true}));
     const material = await certificates(root);
+    const reserved = createTcpServer().listen(0, '127.0.0.1');
+    await once(reserved, 'listening');
+    const returnOrigin = `https://127.0.0.1:${reserved.address().port}`;
+    await new Promise(resolve => reserved.close(resolve));
     const request = dispatch({dispatchId: 'placed-output'});
     const planEnvelope = '{"kind":"plan-poll"}';
     const outputEnvelope = '{"kind":"output-poll"}';
@@ -313,8 +317,8 @@ test('placed output offers once and acknowledges only through the original owner
     };
     const returnPath = '/v1/sites/publication-a/generations/3/transfers';
     let gateway;
-    let returnListener;
     let close;
+    let closes = 0;
     let delivery;
     let receivedBytes = 0;
     let borrowed;
@@ -325,7 +329,7 @@ test('placed output offers once and acknowledges only through the original owner
         const opened = await open({
           key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
           peers: [{fingerprint: material.siteFingerprint, site_key: 'site-a', site_generation: 1}],
-          output: {origin: 'https://127.0.0.1:0', route: 'direct',
+          output: {origin: returnOrigin, route: 'direct',
             source_site_key: 'site-a', source_site_generation: 1,
             destination_site_key: 'publication-a', destination_site_generation: 3},
         }, openProducer);
@@ -351,16 +355,16 @@ test('placed output offers once and acknowledges only through the original owner
     assert.equal(await initializeAdoptedPlacedFileSite(abi, {}, {
       control: outputControl, idlePollMilliseconds: 10,
     }, {
-      async prepare(opened, _, openDirectReturn, lendProducer) {
+      prepare(opened, output, lendProducer) {
+        assert.equal(output.origin, returnOrigin);
         assert.equal(lendProducer, openProducer);
         gateway = opened;
-        returnListener = await openDirectReturn();
         return {synchronous: undefined};
       },
-      close() { return true; },
+      close() { return ++closes > 1; },
     }), true);
-    t.after(() => close());
-    const postReturn = (peer, body) => postFromSiteProcess(root, returnListener.origin, returnPath, peer, body);
+    t.after(async () => { if (!await close()) await close(); });
+    const postReturn = (peer, body) => postFromSiteProcess(root, returnOrigin, returnPath, peer, body);
     const controller = new AbortController();
     t.after(() => controller.abort());
     const path = '/v1/sites/site-a/generations/1/outbound';
@@ -421,7 +425,7 @@ test('placed output offers once and acknowledges only through the original owner
     abandoned.catch(() => {});
     assert.equal((await poll()).body, outputEnvelope);
     const bodyBorrowed = new Promise(resolve => { borrowed = resolve; });
-    const split = httpsRequest(new URL(returnPath, returnListener.origin), {
+    const split = httpsRequest(new URL(returnPath, returnOrigin), {
       method: 'POST', ca: material.ca, cert: material.siteCertificate, key: material.siteKey,
       headers: {'content-length': '3'},
     });
@@ -439,6 +443,13 @@ test('placed output offers once and acknowledges only through the original owner
     split.end('bc');
     assert.equal(await completed, 404);
     assert.equal(receivedBytes, 3);
+    assert.equal(await close(), false);
+    assert.equal((await poll()).status, 204);
+    assert.equal((await postReturn('site', 'abc')).status, 404);
+    assert.equal(await close(), true);
+    const tls = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
+    await assert.rejects(post(returnOrigin, returnPath, tls, 'abc'), {code: 'ECONNREFUSED'});
+    await assert.rejects(post(gateway.origin, `${path}/poll`, tls), {code: 'ECONNREFUSED'});
   });
 
 test('placed startup lends the adopted Direct TLS exchange to its common owner', async t => {
@@ -485,8 +496,7 @@ test('placed startup lends the adopted Direct TLS exchange to its common owner',
   };
   t.after(() => close());
   assert.equal(await initializeAdoptedPlacedFileSite(abi, original, {control}, {
-    async prepare(_gateway, _output, directReturn, producer) {
-      assert.equal(directReturn, undefined);
+    prepare(_gateway, _output, producer) {
       assert.equal(producer, openProducer);
       return ports;
     },
@@ -494,22 +504,22 @@ test('placed startup lends the adopted Direct TLS exchange to its common owner',
   }, openBundleJournal), true);
 });
 
-test('failed placement startup keeps the adopted listener until its physical owner returns',
+test('an occupied adopted Direct return refuses startup and retains the original cleanup',
   {timeout: 30_000}, async t => {
     await mkdir(scratch, {recursive: true});
     const root = await mkdtemp(join(scratch, 'outbound-placed-startup-'));
     t.after(() => rm(root, {recursive: true, force: true}));
     const material = await certificates(root);
+    const reserved = createTcpServer().listen(0, '127.0.0.1');
+    await once(reserved, 'listening');
+    t.after(() => new Promise(resolve => reserved.close(resolve)));
     const original = {};
     const output = Object.freeze({
-      origin: 'https://127.0.0.1:0', route: 'direct',
+      origin: `https://127.0.0.1:${reserved.address().port}`, route: 'direct',
       source_site_key: 'site-a', source_site_generation: 1,
       destination_site_key: 'publication-a', destination_site_generation: 3,
     });
-    const startupIssue = new Error('physical acquisition pending');
-    const returnPath = '/v1/sites/publication-a/generations/3/transfers';
     let listener;
-    let returnListener;
     let close;
     let closes = 0;
     const abi = {
@@ -530,26 +540,22 @@ test('failed placement startup keeps the adopted listener until its physical own
       },
     };
     await assert.rejects(initializeAdoptedPlacedFileSite(abi, original, {control, idlePollMilliseconds: 10}, {
-      async prepare(gateway, adoptedOutput, openDirectReturn) {
+      prepare(gateway, adoptedOutput) {
         assert.equal(adoptedOutput, output);
         listener = gateway;
-        returnListener = await openDirectReturn();
-        throw startupIssue;
+        return {synchronous: undefined};
       },
       close() { return ++closes > 1; },
-    }), startupIssue);
-    t.after(() => Promise.all([listener.close(), returnListener.close()]));
+    }), {code: 'EADDRINUSE'});
+    t.after(() => listener.close());
     const path = '/v1/sites/site-a/generations/1/outbound/poll';
     assert.equal(await close(), false);
     assert.equal((await postFromSiteProcess(root, listener.origin, path, 'site')).status, 204);
-    assert.equal((await postFromSiteProcess(root, returnListener.origin, returnPath, 'site', 'abc')).status, 404);
     assert.equal(await close(), true);
     assert.equal(await close(), true);
     assert.equal(closes, 2);
     await assert.rejects(post(listener.origin, path, {ca: material.ca,
       cert: material.siteCertificate, key: material.siteKey}), {code: 'ECONNREFUSED'});
-    await assert.rejects(post(returnListener.origin, returnPath, {ca: material.ca,
-      cert: material.siteCertificate, key: material.siteKey}, 'abc'), {code: 'ECONNREFUSED'});
   });
 
 function commonDispatch(request) {

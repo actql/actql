@@ -186,8 +186,6 @@ type PlacedDirectBody = Readonly<{
   exact_bytes: number;
   receive(body: Uint8Array): Readonly<{status: number; body: Uint8Array}>;
 }>;
-type OpenPlacedDirectReturn = () =>
-  Promise<Readonly<{origin: string; close(): Promise<boolean>}>>;
 type AdoptedPlacedFileMaterial = AdoptedOutboundSiteGatewayMaterial & Readonly<{
   output: AdoptedPlacedFileOutputMaterial;
   input: Readonly<{
@@ -227,7 +225,6 @@ export function initializeAdoptedPlacedFileSite<Original, Current = RetainedCurr
   operations: AdoptedGatewayOperations<GatewayOptions<Current>>,
   physical: Readonly<{
     prepare(gateway: OutboundSiteGateway<Current>, output: AdoptedPlacedFileOutputMaterial,
-      openDirectReturn: OpenPlacedDirectReturn | undefined,
       openProducer: OpenAdoptedFileProducer): PlacedFilePhysicalPorts | Promise<PlacedFilePhysicalPorts>;
     close(): boolean | Promise<boolean>;
   }>,

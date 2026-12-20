@@ -178,10 +178,8 @@ async function listenAdoptedDirectReturn(material, borrowBody) {
     }
   });
   server.once('close', () => { closed = true; });
-  const port = await listenSiteSocket(server, hostname, Number(location.port || '443'));
-  location.port = String(port);
+  await listenSiteSocket(server, hostname, Number(location.port || '443'));
   return Object.freeze({
-    origin: location.origin,
     async close() {
       if (closed) return true;
       closing ??= closeSiteSocket(server);
@@ -206,21 +204,17 @@ export async function initializeAdoptedPlacedFileSite(abi, original, operations,
     async (material, openProducer) => {
       gateway = await startAdoptedHttpsOutboundSiteGateway(material, operations);
       owner = physical;
-      const openDirectReturn = material.output.route === 'direct'
-        ? () => {
-          if (directReturn !== undefined) fail('DuplicatePlacedDirectReturnListener');
-          directReturn = listenAdoptedDirectReturn(material, (peer, ...request) =>
-            gateway.borrowDirectReturnBody(peer.site_key, peer.site_generation, request,
-              (...facts) => abi.clientBorrowPlacedDirectBody(...facts)));
-          return directReturn;
-        }
-        : undefined;
       const input = material.input;
       const exchangeInput = input === undefined ? undefined : bindDirectTransferHttps({
         origin: input.origin, key: input.key, cert: input.cert, ca: input.ca,
         peerFingerprint: input.peer_fingerprint,
       });
-      const ports = await owner.prepare(gateway, material.output, openDirectReturn, openProducer);
+      const ports = await owner.prepare(gateway, material.output, openProducer);
+      if (material.output.route === 'direct') {
+        directReturn = await listenAdoptedDirectReturn(material, (peer, ...request) =>
+          gateway.borrowDirectReturnBody(peer.site_key, peer.site_generation, request,
+            (...facts) => abi.clientBorrowPlacedDirectBody(...facts)));
+      }
       const transport = bindPlacedFileGatewayDelivery(gateway, (...facts) =>
         abi.clientInstalledFileRetainedConsumerCurrentQuery(...facts));
       return {synchronous: ports.synchronous,
@@ -232,8 +226,7 @@ export async function initializeAdoptedPlacedFileSite(abi, original, operations,
         owner = undefined;
       }
       if (directReturn !== undefined) {
-        const listener = await directReturn.catch(() => undefined);
-        if (listener !== undefined && await listener.close() !== true) return false;
+        if (await directReturn.close() !== true) return false;
         directReturn = undefined;
       }
       if (gateway !== undefined) {
