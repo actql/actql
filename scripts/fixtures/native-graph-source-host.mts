@@ -1,6 +1,7 @@
 // The configuration used by the packed Native Graph acceptance Host.
 import {readFile, realpath, writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {join, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import type {InstalledRemoteHostOptions, HostCapacityPolicy} from '@actql/local-node/http-host';
 import {canonicalText} from '../check-canonical-json.mjs';
 import {writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
@@ -113,4 +114,14 @@ export async function openNativeGraphSourceHost<Host>({
       observe: observeDispatch},
     authenticate: header => header === 'Bearer fixture-token' ? principal : undefined,
   });
+}
+
+// The packed fixture's adopter runs in the checkout. Its Client still loads
+// the installed packages in the external consumer, using the same Journal.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [directory, profilePath, resultNames] = process.argv.slice(2);
+  const cases = [{results: Object.fromEntries((JSON.parse(resultNames) as string[]).map(name => [name, {}]))}];
+  await openNativeGraphSourceHost({sourceOnly: false, installation: process.cwd(),
+    stateDirectory: directory, cases, observeDispatch() {}},
+  async () => {}, {readProfile: () => readFile(profilePath, 'utf8')});
 }

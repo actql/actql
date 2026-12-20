@@ -1,3 +1,4 @@
+import {withPackedAdoptedSourceFree} from './packed-adopted-source-free.mjs';
 import {decodeRetainedFixture} from './retained-fixture-values.mjs';
 import {observeRetainedGraphDispatch} from './retained-graph-observer.mjs';
 import {publicQueryResultOracles} from './public-query-input.mjs';
@@ -37,7 +38,7 @@ type RetainedCohort = {
   authorization?: Authorization;
   sourceProfilePath?: string;
   hostCapacityPolicy?: HostCapacityPolicy;
-  retainedRelationOutput?: boolean;
+  adoptedSourceFree?: true;
 };
 type ReadyLookup = Extract<Awaited<ReturnType<Client['lookupSubmission']>>, {kind: 'ready'}>;
 
@@ -150,20 +151,22 @@ for (const cohort of cohorts) {
   if (mode !== undefined && cohort.mode !== mode) continue;
   worker?.check();
   const verifyNoPhysicalReplay = cohort.expectedSampleNames !== undefined;
-  const replayAuthorization = verifyNoPhysicalReplay
+  const replayAuthorization = verifyNoPhysicalReplay && !cohort.adoptedSourceFree
     ? observeRetainedGraphDispatch(cohort.authorization, physicalDispatches) : cohort.authorization;
   const beforePhysical = physicalDispatches.length;
-  if (cohort.mode === 'local') {
+  if (cohort.adoptedSourceFree === true) {
+    await withPackedAdoptedSourceFree(cohort.mode, cohort.directory, event => {
+      if (event === 'physical_start_reserved') physicalDispatches.push(event);
+    }, options => readRetainedCohort(cohort, options));
+  } else if (cohort.mode === 'local') {
     await readRetainedCohort(cohort, {mode: 'local', owner: 'local', durability: 'durable',
       installation: {directory: cohort.directory, sourceProfilePath: cohort.sourceProfilePath,
         hostCapacityPolicy: cohort.hostCapacityPolicy,
-        ...(cohort.retainedRelationOutput === true ? {retainedRelationOutput:true} : {}),
         ...(replayAuthorization === undefined ? {} : {authorization: replayAuthorization})}});
   } else {
     assert.equal(cohort.mode, 'remote');
     const host = await openInstalledRemoteHttpHost({directory: cohort.directory,
       sourceProfilePath: cohort.sourceProfilePath, hostCapacityPolicy: cohort.hostCapacityPolicy,
-      ...(cohort.retainedRelationOutput === true ? {retainedRelationOutput:true} : {}),
       ...(replayAuthorization === undefined ? {} : {authorization: replayAuthorization}),
       authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined});
     const server = createServer({key: await readFile('remote.key'),

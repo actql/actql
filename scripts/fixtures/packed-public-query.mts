@@ -139,11 +139,14 @@ import {analyticOffsetSuccesses, analyticOffsetRefusals}
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {readFile, writeFile} from 'node:fs/promises';
+import {readFile, realpath, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
-import {resolve} from 'node:path';
+import {join, resolve} from 'node:path';
+import {mock} from 'node:test';
+import {observeGraphSnapshotFiles} from './graph-snapshot-observation.mjs';
+import {withPackedAdoptedSourceFree} from './packed-adopted-source-free.mjs';
 import {observePackedQueryJournal} from './packed-query-journal.mjs';
 import {exercisePackedGraphArgumentChecks, exercisePackedPublicChecks} from './packed-public-check.mjs';
 const journal = observePackedQueryJournal();
@@ -161,8 +164,6 @@ function adoptLocalQueryDirectory(directory: string) {
 const [{connect}, {openInstalledRemoteHttpHost}] = await Promise.all([
   import('@actql/node'), import('@actql/local-node/http-host'),
 ]);
-const {createLocalRetainedStore} = await import(new URL(
-  './adapters/store-local/files.mjs', import.meta.resolve('@actql/local-node')) as unknown as string) as typeof import('../../adapters/store-local/files.mjs');
 import {exercisePublicQueryInput, publicQueryResultOracles, querySuccesses, queryRefusals, inferRefusals, sourceRows, sourceFreeSuccesses, sourceFreeRefusals, queryCompositionSuccesses, queryCompositionRefusals, pipeResultSuccesses, pipeResultRefusals, pipeResultExecutionFailures, relationDataSuccesses, relationDataRefusals}
   from './public-query-input.mjs';
 
@@ -243,7 +244,6 @@ import type {AddressInfo} from 'node:net';
 import type {EmbeddedLocalOptions, NodeConnectionOptions} from '@actql/node';
 import type {PublicQuerySuccess, FixtureRefusal} from './public-query-input.mjs';
 import type {DuckDBInstance as NeoInstance} from '../../adapters/connectors/duckdb/node/neo-session-api.d.mts';
-import type {LocalRetainedStore} from '../../adapters/store-local/files.mjs';
 
 type Mode = 'local' | 'remote';
 type Transport = Mode | 'tail';
@@ -253,11 +253,10 @@ type QueryCases = {successes: PublicQuerySuccess<QueryRows>; refusals: FixtureRe
 type Cohort = ReturnType<typeof publicQueryCohorts<QueryCases>>[number];
 type QueryCaseResult = Parameters<NonNullable<Parameters<typeof exercisePublicQueryInput>[2]['completedCase']>>[0];
 type Authorization = NonNullable<Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']>;
-type RetainedLease = {key: string; store: LocalRetainedStore};
-type RetainedCohort = {mode: Mode; profileName: string; directory: string; sourceProfilePath: string;
-  hostCapacityPolicy: unknown; samples: {source: QueryCases['successes']; ref: QueryCaseResult['ref'];
+type RetainedCohort = {mode: Mode; profileName: string; directory: string; sourceProfilePath?: string;
+  hostCapacityPolicy?: unknown; samples: {source: QueryCases['successes']; ref: QueryCaseResult['ref'];
     submissionRef: QueryCaseResult['submissionRef']}[];
-  retainedRelationOutput?: boolean; expectedSampleNames?: (string | undefined)[]; authorization?: Authorization};
+  adoptedSourceFree?: true; expectedSampleNames?: (string | undefined)[]; authorization?: Authorization};
 type SourceRead = {session?: number; sql?: string; columns: string[]};
 type DuckPrepared = {stream(...args: unknown[]): unknown; columnCount: number; columnName(index: number): string};
 type DuckExtracted = {prepare(index: number): Promise<DuckPrepared>};
@@ -271,7 +270,6 @@ type DuckDb = {
   DuckDBExtractedStatements: {prototype: DuckExtracted};
   DuckDBConnection: {prototype: DuckConnection};
 };
-type SnapshotRequest = {key: string; bytes: number; frame: number; parentDirectory: string};
 
 async function executePackedQueryFixture(journal: ReturnType<typeof observePackedQueryJournal>) {
 const prepareNativeGraph = process.argv.includes('--prepare-native-graph-fixture');
@@ -1225,25 +1223,6 @@ const recordString = (mode: Mode, authorization?: Authorization) => (item: Query
 };
 const cohortDirectory = (root: string, index: number) => index === 0 ? root : `${root}-cohort-${index + 1}`;
 const cohortRunCount = (cohort: Cohort) => cohort.successes.length + cohort.executionFailures.length;
-function observeInputStageStore(authorization: ReturnType<typeof observeRetainedGraphDispatch>, leases: RetainedLease[]) {
-  if (!inputStageResultOnly) return authorization;
-  Object.assign(authorization.faultInjection, {async localSnapshotStoreFactory({key,bytes,frame,parentDirectory}: SnapshotRequest) {
-    const store = await createLocalRetainedStore({parentDirectory,
-      capacityBytes:bytes,maxFrameBytes:frame,maxEntries:1});
-    leases.push({key,store});
-    return store;
-  }});
-  return authorization;
-}
-function verifyInputStageStore(leases: RetainedLease[]) {
-  if (!inputStageResultOnly) return;
-  assert.ok(leases.some(lease => lease.key === 'task-1'),
-    'Input-only task must transfer its output through the real retained Store');
-  for (const {store} of leases) {
-    assert.equal(store.status().reservedBytes,0);
-    assert.equal(store.status().cleanupPending,false);
-  }
-}
 // The Source profile's account admits its physical read, not public Run/Result
 // observation. Install only this operator's declared fixture targets at HTTPS.
 function createPublicQueryHttpAuthorization(cohort: Pick<Cohort, 'successes'> & {primaryResultName?: string}) {
@@ -1268,8 +1247,8 @@ const recordCohort = (mode: Mode, directory: string, cohort: Cohort, authorizati
   // public Client regression; it never imports or reruns the partition helper.
   const boundaryNames = new Set([cohort.successes[0]?.name,
     cohort.successes.at(-1)?.name]);
-  const saved: RetainedCohort = {mode, profileName, directory, sourceProfilePath, hostCapacityPolicy, samples: []};
-  if (inputStageResultOnly) saved.retainedRelationOutput = true;
+  const saved: RetainedCohort = {mode, profileName, directory, samples: [],
+    ...(inputStageResultOnly ? {adoptedSourceFree: true} : {sourceProfilePath, hostCapacityPolicy})};
   if (graphRemainingOperationsOnly || inputStageResultOnly || typedSubscriptOnly) {
     saved.expectedSampleNames = [...boundaryNames];
   }
@@ -1301,6 +1280,41 @@ const recordCohort = (mode: Mode, directory: string, cohort: Cohort, authorizati
     }
   };
 };
+async function exerciseAdoptedInputStage(mode: Mode, directory: string, cohort: Cohort) {
+  const adopt = process.env.ACTQL_TEST_INPUT_STAGE_ADOPTER;
+  assert(adopt, 'Input-stage results need their same-version Native adopter');
+  const names = [...new Set(cohort.successes.flatMap(item => Object.keys(publicQueryResultOracles(item))))];
+  execFileSync(process.execPath, [adopt, directory, sourceProfilePath, JSON.stringify(names)], {timeout: 30000});
+  const snapshots = observeGraphSnapshotFiles(mock, await realpath(join(directory, 'results')),
+    join(directory, 'state/client.sqlite3'));
+  const starts: string[] = [];
+  const completed: {run: string; rows: number}[] = [];
+  const record = recordCohort(mode, directory, cohort);
+  try {
+    await withPackedAdoptedSourceFree(mode, directory, (event, detail) => {
+      if (event === 'physical_start_reserved') starts.push(detail.ref.runDefinitionCid);
+    }, options => exercisePublicQueryInput(connect, options, {
+      ...cohort, requestPrefix: mode === 'local' ? 'packed-local' : 'packed-http',
+      observe: observe(directory), prepareCase,
+      async completedCase(item) {
+        const original = cohort.successes.find(value => value.name === item.name)!;
+        const rows = original.results?.answer?.rows;
+        assert.ok(rows);
+        completed.push({run: item.ref.runDefinitionCid, rows: rows.length});
+        await record(item);
+      },
+    }));
+    assert.deepEqual(starts, completed.map(item => item.run));
+    const observed = snapshots();
+    assert.equal(observed.length, completed.length);
+    for (const [index, snapshot] of observed.entries()) {
+      assert.deepEqual(snapshot.original, {run: completed[index].run, task: 0});
+      assert.equal(snapshot.rowCount, completed[index].rows);
+      assert.equal(snapshot.verifiedReadBytes, snapshot.bytes);
+      assert.equal(snapshot.reclaimed, true);
+    }
+  } finally { snapshots.close(); }
+}
 try {
 if (transport === undefined || transport === 'local') {
 let localAcceptedRuns = 0, submissionCause;
@@ -1312,25 +1326,24 @@ try {
 try {
 for (const [index, cohort] of cohorts.entries()) {
   const directory = cohortDirectory(localDirectory, cohortIndexes[index]);
-  adoptLocalQueryDirectory(directory);
-  const authorization = graphRemainingOperationsOnly || inputStageResultOnly || typedSubscriptOnly
-    ? createRetainedGraphAuthorization() : undefined;
-  const physicalDispatches: string[] = [];
-  const retainedLeases: RetainedLease[] = [];
-  // Keep the standard Local installation identical to exercisePublicCheck.
-  // An observe-only authorization object would select the separate Journal.
-  const observedAuthorization = authorization === undefined ? undefined : hostFailures.authorization(
-    observeInputStageStore(observeRetainedGraphDispatch(authorization, physicalDispatches), retainedLeases));
-  await exercisePublicQueryInput(connect, {mode: 'local', owner: 'local',
-    durability: 'durable', installation: {directory,
-      sourceProfilePath, hostCapacityPolicy,
-      ...(inputStageResultOnly ? {retainedRelationOutput:true} : {}),
-      authorization: observedAuthorization}}, {requestPrefix: 'packed-local',
-    observe: observe(directory), prepareCase,
-    completedCase: recordCohort('local', directory, cohort, authorization), ...cohort});
-  if (authorization !== undefined) assert.ok(physicalDispatches.includes('physical_start_reserved'),
-    'Initial retained execution proves the actual dispatch hook is live');
-  verifyInputStageStore(retainedLeases);
+  if (inputStageResultOnly) {
+    await exerciseAdoptedInputStage('local', directory, cohort);
+  } else {
+    adoptLocalQueryDirectory(directory);
+    const authorization = graphRemainingOperationsOnly || typedSubscriptOnly
+      ? createRetainedGraphAuthorization() : undefined;
+    const physicalDispatches: string[] = [];
+    // An observe-only authorization object would select the separate Journal.
+    const observedAuthorization = authorization === undefined ? undefined : hostFailures.authorization(
+      observeRetainedGraphDispatch(authorization, physicalDispatches));
+    await exercisePublicQueryInput(connect, {mode: 'local', owner: 'local',
+      durability: 'durable', installation: {directory,
+        sourceProfilePath, hostCapacityPolicy, authorization: observedAuthorization}},
+    {requestPrefix: 'packed-local', observe: observe(directory), prepareCase,
+      completedCase: recordCohort('local', directory, cohort, authorization), ...cohort});
+    if (authorization !== undefined) assert.ok(physicalDispatches.includes('physical_start_reserved'),
+      'Initial retained execution proves the actual dispatch hook is live');
+  }
   const acceptedRuns = observe(directory)().acceptedRuns;
   assert.equal(acceptedRuns, cohortRunCount(cohort));
   localAcceptedRuns += acceptedRuns;
@@ -1352,42 +1365,44 @@ try {
 try {
   for (const [index, cohort] of cohorts.entries()) {
     const directory = cohortDirectory(remoteDirectory, cohortIndexes[index]);
-    const authorization = graphRemainingOperationsOnly || inputStageResultOnly || typedSubscriptOnly
-      ? createRetainedGraphAuthorization() : undefined;
-    const physicalDispatches: string[] = [];
-    const retainedLeases: RetainedLease[] = [];
-    const httpAuthorization = authorization === undefined
-      ? createPublicQueryHttpAuthorization(cohort)
-      : observeInputStageStore(observeRetainedGraphDispatch(authorization, physicalDispatches), retainedLeases);
-    const host = await openInstalledRemoteHttpHost({
-      directory, sourceProfilePath, hostCapacityPolicy,
-      ...(inputStageResultOnly ? {retainedRelationOutput:true} : {}),
-      authorization: hostFailures.authorization(httpAuthorization),
-      authenticate: header => header === 'Bearer fixture-token'
-        ? userInfo().username : undefined,
-    });
-    const server = createServer({key: await readFile('remote.key'),
-      cert: await readFile('remote.crt')}, host.handler);
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-    try {
-      const options: NodeConnectionOptions = {mode: 'remote',
-        endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
-        token: 'fixture-token', durability: 'durable'};
-      await exercisePublicQueryInput(connect, options,
-        {requestPrefix: 'packed-http', observe: observe(directory), prepareCase,
-          completedCase: recordCohort('remote', directory, cohort, authorization ?? httpAuthorization), ...cohort});
-      if (authorization !== undefined) assert.ok(physicalDispatches.includes('physical_start_reserved'),
-        'Initial Graph execution proves the actual dispatch hook is live');
-      const acceptedRuns = observe(directory)().acceptedRuns;
-      assert.equal(acceptedRuns, cohortRunCount(cohort));
-      remoteAcceptedRuns += acceptedRuns;
-      if (transport === 'remote') completedInventory.push(...(portablePart === undefined ? inventoryKeys(profileName, cohort, completedOffsets) : cohortInventories[index]));
-    } finally {
-      server.closeAllConnections();
-      await new Promise(resolve => server.close(resolve));
-      await host.close();
+    if (inputStageResultOnly) {
+      await exerciseAdoptedInputStage('remote', directory, cohort);
+    } else {
+      const authorization = graphRemainingOperationsOnly || typedSubscriptOnly
+        ? createRetainedGraphAuthorization() : undefined;
+      const physicalDispatches: string[] = [];
+      const httpAuthorization = authorization === undefined
+        ? createPublicQueryHttpAuthorization(cohort)
+        : observeRetainedGraphDispatch(authorization, physicalDispatches);
+      const host = await openInstalledRemoteHttpHost({
+        directory, sourceProfilePath, hostCapacityPolicy,
+        authorization: hostFailures.authorization(httpAuthorization),
+        authenticate: header => header === 'Bearer fixture-token'
+          ? userInfo().username : undefined,
+      });
+      const server = createServer({key: await readFile('remote.key'),
+        cert: await readFile('remote.crt')}, host.handler);
+      await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+      try {
+        const options: NodeConnectionOptions = {mode: 'remote',
+          endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+          token: 'fixture-token', durability: 'durable'};
+        await exercisePublicQueryInput(connect, options,
+          {requestPrefix: 'packed-http', observe: observe(directory), prepareCase,
+            completedCase: recordCohort('remote', directory, cohort, authorization ?? httpAuthorization), ...cohort});
+        if (authorization !== undefined) assert.ok(physicalDispatches.includes('physical_start_reserved'),
+          'Initial Graph execution proves the actual dispatch hook is live');
+      } finally {
+        server.closeAllConnections();
+        await new Promise(resolve => server.close(resolve));
+        await host.close();
+      }
     }
-    verifyInputStageStore(retainedLeases);
+    const acceptedRuns = observe(directory)().acceptedRuns;
+    assert.equal(acceptedRuns, cohortRunCount(cohort));
+    remoteAcceptedRuns += acceptedRuns;
+    if (transport === 'remote') completedInventory.push(...(portablePart === undefined
+      ? inventoryKeys(profileName, cohort, completedOffsets) : cohortInventories[index]));
   }
   assert.equal(remoteAcceptedRuns, expectedQueryRuns);
   assert.ok(sourceIo >= beforeRemote + expectedSourceReads);

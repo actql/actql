@@ -188,6 +188,8 @@ for (const [source, destination] of [
   ['scripts/fixtures/graph-shortest-source-input.mjs', 'graph-shortest-source-input.mjs'],
   ['scripts/fixtures/graph-mean-source-input.mjs', 'graph-mean-source-input.mjs'],
   ['scripts/fixtures/input-stage-result.mjs', 'input-stage-result.mjs'],
+  ['scripts/fixtures/packed-adopted-source-free.mjs', 'packed-adopted-source-free.mjs'],
+  ['scripts/fixtures/graph-snapshot-observation.mjs', 'graph-snapshot-observation.mjs'],
   ['scripts/fixtures/typed-subscript-input.mjs', 'typed-subscript-input.mjs'],
   ['scripts/graph-public-failure.test.mjs', 'graph-public-failure.test.mjs'],
   ['scripts/fixtures/graph-remaining-operation-inputs.mjs', 'graph-remaining-operation-inputs.mjs'],
@@ -346,7 +348,8 @@ if (environment.NODE_EXTRA_CA_CERTS) {
 const runtimeEnvironment: NodeJS.ProcessEnv = {...environment,
   PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
   NODE_EXTRA_CA_CERTS: runtimeCaPath,
-  ACTQL_TEST_QUERY_DUCKDB_ADOPTER: join(repository, 'scripts/fixtures/native-duckdb-query-adoption.mjs')};
+  ACTQL_TEST_QUERY_DUCKDB_ADOPTER: join(repository, 'scripts/fixtures/native-duckdb-query-adoption.mjs'),
+  ACTQL_TEST_INPUT_STAGE_ADOPTER: join(repository, 'scripts/fixtures/native-graph-source-host.mjs')};
 if (process.argv.includes('--distinct-join-order-only')) {
   runtimeEnvironment.ACTQL_TEST_DISTINCT_JOIN_ORDER_ONLY = '1';
 }

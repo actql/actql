@@ -49,7 +49,9 @@ for (const mode of ['local', 'remote'] as const) {
         const {adoptNativeGraphResultFixture} = await import('./fixtures/native-graph-source-host.mjs');
         await adoptNativeGraphResultFixture(fileURLToPath(new URL('../', import.meta.url)), directory, 'paths');
       }
-      const snapshotFiles = observeGraphSnapshotFiles(t, await realpath(join(directory, 'results')));
+      const snapshotFiles = observeGraphSnapshotFiles(
+        t.mock, await realpath(join(directory, 'results')), join(directory, 'state', 'client.sqlite3'));
+      t.after(snapshotFiles.close);
       let client: Client;
       if (mode === 'local') {
         client = await connect({mode, owner: 'local', installation: {directory, authorization: {observe}}});
@@ -93,15 +95,16 @@ for (const mode of ['local', 'remote'] as const) {
       assert.deepEqual(await run.result('paths').all(), expectedRows);
       assert.deepEqual((await run.result('paths').describe()).columns, expectedColumns);
       const snapshots = snapshotFiles();
-      assert.equal(snapshots.length, 1, 'one constructed Graph is saved and restored by the existing owner');
-      const [snapshot] = snapshots;
-      assert.match(snapshot!.cid, /^sha256:[0-9a-f]{64}$/u);
-      assert.ok(snapshot!.bytes > 0);
-      assert.equal(snapshot!.verifiedReadBytes, snapshot!.bytes);
-      // Restoring this Graph requires the source to have been released. The
-      // named result above consumes the restored carrier, and the exact file
-      // and its allocation must both have been reclaimed.
-      assert.equal(snapshot!.reclaimed, true);
+      const graphs = snapshots.filter(snapshot => snapshot.rowCount === undefined);
+      assert.equal(graphs.length, 1, 'one constructed Graph is saved and restored by the existing owner');
+      assert.equal(snapshots.length - graphs.length, 4, 'the four Relation handoffs also use the fixed Store');
+      for (const snapshot of snapshots) {
+        assert.equal(snapshot.original?.run, run.ref.runDefinitionCid);
+        assert.match(snapshot.cid, /^sha256:[0-9a-f]{64}$/u);
+        assert.ok(snapshot.bytes > 0);
+        assert.equal(snapshot.verifiedReadBytes, snapshot.bytes);
+        assert.equal(snapshot.reclaimed, true, 'the exact file and its allocation have been reclaimed');
+      }
       assert.deepEqual(starts, [run.ref.runDefinitionCid]);
       assert.deepEqual(await (await client.attach(run.ref)).result('paths').all(), expectedRows);
       assert.deepEqual((await client.startSource(source, options)).ref, run.ref);

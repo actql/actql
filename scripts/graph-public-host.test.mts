@@ -605,7 +605,8 @@ async function withAdoptedGraphStore(t: TestContext, mode: 'local' | 'remote', n
   const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
   const directory = fileURLToPath(new URL(name, import.meta.url));
   const journal = join(directory, 'state', 'client.sqlite3');
-  const snapshots = observeGraphSnapshotFiles(t, await realpath(join(directory, 'results')), journal);
+  const snapshots = observeGraphSnapshotFiles(t.mock, await realpath(join(directory, 'results')), journal);
+  t.after(snapshots.close);
   const starts: string[] = [];
   const observe: NonNullable<Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['observe']> =
     (operation, detail) => {

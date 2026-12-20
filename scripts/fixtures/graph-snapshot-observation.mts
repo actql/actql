@@ -8,12 +8,12 @@ import type {TestContext} from 'node:test';
 
 // Observe the ordinary fixed Store's file operations. Each wrapper returns the
 // real operation result and only records completed I/O for this fixture's Store.
-export function observeGraphSnapshotFiles(t: TestContext, store: string, journal?: string) {
+export function observeGraphSnapshotFiles(mock: TestContext['mock'], store: string, journal?: string) {
   const files = new Map<string, {bytes: number; reads: Map<number, Buffer>;
     reclaimed: boolean; original?: {run: string; task: number}}>();
   const descriptors = new Map<number, string>();
   const {openSync, closeSync, readSync, linkSync, unlinkSync} = fs;
-  t.mock.method(fs, 'linkSync', (from: fs.PathLike, to: fs.PathLike) => {
+  mock.method(fs, 'linkSync', (from: fs.PathLike, to: fs.PathLike) => {
     linkSync(from, to);
     if (typeof to !== 'string') return;
     const key = /^alloc-([0-9a-f]{64})-1[/\\]output-graph$/u.exec(relative(store, to))?.[1];
@@ -33,17 +33,17 @@ export function observeGraphSnapshotFiles(t: TestContext, store: string, journal
     }
     files.set(to, {bytes: fs.statSync(to).size, reads: new Map(), reclaimed: false, original});
   });
-  t.mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
+  mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
     const fd = openSync(...args);
     const [path] = args;
     if (typeof path === 'string' && files.has(path)) descriptors.set(fd, path);
     return fd;
   });
-  t.mock.method(fs, 'closeSync', (fd: number) => {
+  mock.method(fs, 'closeSync', (fd: number) => {
     closeSync(fd);
     descriptors.delete(fd);
   });
-  t.mock.method(fs, 'readSync', (...args: unknown[]) => {
+  mock.method(fs, 'readSync', (...args: unknown[]) => {
     const count = Reflect.apply(readSync, fs, args) as number;
     const [fd, buffer, offset, , position] = args;
     const path = descriptors.get(fd as number);
@@ -54,7 +54,7 @@ export function observeGraphSnapshotFiles(t: TestContext, store: string, journal
     }
     return count;
   });
-  t.mock.method(fs, 'unlinkSync', (path: fs.PathLike) => {
+  mock.method(fs, 'unlinkSync', (path: fs.PathLike) => {
     unlinkSync(path);
     const file = typeof path === 'string' ? files.get(path) : undefined;
     if (file !== undefined) file.reclaimed = true;
@@ -64,10 +64,9 @@ export function observeGraphSnapshotFiles(t: TestContext, store: string, journal
   const close = () => {
     if (!observing) return;
     observing = false;
-    t.mock.restoreAll();
+    mock.restoreAll();
     syncBuiltinESMExports();
   };
-  t.after(close);
   const observations = () => [...files].map(([path, file]) => {
     const chunks: Buffer[] = [];
     let offset = 0;
