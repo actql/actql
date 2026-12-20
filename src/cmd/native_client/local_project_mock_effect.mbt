@@ -120,66 +120,12 @@ fn[I] LocalProjectMockDeclarations::prepare_request_models(
 }
 
 ///|
-// Same domain inventories, before their actual constructors. Each selected
-// provider/profile/Graph is borrowed.
-// The first occurrence also backs selection, Graph projection and Native Work
-// Arrays with their actual checked count. Every later occurrence adds only its
-// own bounds and holder; prior debits survive all failures and parent cleanup.
 fn native_mock_effect_model_selection_storage(
   vector_count : Int32,
   mock_work~ : Bool = true,
 ) -> @execution.PreparationRepresentationUnits raise ClientStop {
-  let holder : @execution.PreparationRepresentationUnits = {
-    record_headers: 2L,
-    reference_slots: if mock_work {
-      5L
-    } else {
-      4L
-    },
-    scalar_words: 0L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-  let arrays = @execution.preparation_array_representation(
-    if vector_count > 0 {
-      3L
-    } else {
-      0L
-    },
-    3L * vector_count.to_int64(),
-    true,
+  @local_host.native_local_effect_model_selection_storage(
+    vector_count,
+    mock_work~,
   ).unwrap_or_else(() => stop("LocalOriginalModelBoundsUnavailable"))
-  // One actual ClientCompiledRun record, Effects/Result/Some wrappers, and
-  // their slots. This view is created once after the first compiler and kept
-  // for all original Model children; no Run/admission or payload is copied.
-  let compiled_view : @execution.PreparationRepresentationUnits = {
-    record_headers: if vector_count > 0 {
-      4L
-    } else {
-      0L
-    },
-    reference_slots: if vector_count > 0 {
-      12L
-    } else {
-      0L
-    },
-    scalar_words: if vector_count > 0 {
-      3L
-    } else {
-      0L
-    },
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-  @execution.compose_preparation_representation([
-    compiled_view,
-    @infer.prepared_composed_bounds_construction(),
-    if mock_work {
-      @local_host.native_client_mock_model_work_construction()
-    } else {
-      { ..holder, record_headers: 0L, reference_slots: 0L, }
-    },
-    holder,
-    arrays,
-  ]).unwrap_or_else(() => stop("LocalOriginalModelBoundsUnavailable"))
 }

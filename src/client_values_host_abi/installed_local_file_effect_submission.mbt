@@ -1,8 +1,11 @@
 ///|
-async fn InstalledLocalSubmission::run_direct_file_effect(
+async fn InstalledLocalSubmission::run_file_effect(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
   runtime : @installed_host.NativeLocalPackagedRuntime,
+  host : @installed_host.NativeLocalHostConnection,
+  http : @installed_host.NativeModelCooperativeHttp?,
+  configured : ArrayView[@installed_host.LocalModelHttpInstallationSettings],
   root_primitives : @local_filesystem.LocalRootPrimitives,
   contracts : @client.ClientInstalledSequenceContracts,
   policy : @installed_host.NativeLocalRunPolicyBinding,
@@ -73,6 +76,40 @@ async fn InstalledLocalSubmission::run_direct_file_effect(
       is Some(source_inputs) else {
       return Err(UnsupportedProfile)
     }
+    let models = if @host.prepared_client_effect_infer_count(prepared) ==
+      Some(0) {
+      []
+    } else {
+      guard http is Some(cooperative) && !source_inputs.is_empty() else {
+        return Err(UnsupportedProfile)
+      }
+      let occurrence = require_installed_local_submission(
+        self.with_request_preparation(journal, () => {
+          @installed_host.native_local_file_effect_http_occurrence(prepared).map_err(
+            installed_local_file_effect_model_plan_issue,
+          )
+        }),
+      )
+      let (model_execution, model_installation) = require_installed_local_submission(
+        journal
+        .select_file_effect_http_model(
+          runtime,
+          configured,
+          occurrence,
+          cooperative=Some(cooperative),
+        )
+        .map_err(installed_local_file_effect_model_plan_issue),
+      )
+      [
+        require_installed_local_submission(
+          self.with_request_preparation(journal, () => {
+            @installed_host.prepare_file_effect_http_model_graph(
+              parent, input, occurrence, model_execution, model_installation, contracts,
+            ).map_err(installed_local_file_effect_model_plan_issue)
+          }),
+        ),
+      ]
+    }
     let first = require_installed_local_submission(
       @installed_host.compile_native_local_effect(
         preparation,
@@ -82,6 +119,8 @@ async fn InstalledLocalSubmission::run_direct_file_effect(
         request_id,
         issued_at,
         until,
+        infers=models.map(model => model.graph),
+        models~,
         request=Some(request),
         source_inputs~,
       ).map_err(_ => UnsupportedProfile),
@@ -106,6 +145,7 @@ async fn InstalledLocalSubmission::run_direct_file_effect(
           work => self.effect_work = Some(work),
           () => self.body = None,
           query_contracts~,
+          model_work=Some(() => self.model.work.get(0)),
         )
         .map(adopted => {
           self.managed = Some(adopted.1)
@@ -126,9 +166,21 @@ async fn InstalledLocalSubmission::run_direct_file_effect(
     let mut proposal = None
     let mut target = None
     let project_issue = issue => {
-      installed_local_direct_file_effect_issue(issue, proposal, target)
+      installed_local_file_effect_issue(issue, proposal, target)
     }
     let current = () => self.connection.is_open()
+    let model : @installed_host.NativeLocalFileEffectModelPorts = {
+      operation: () => self.publication_store.operation,
+      files: None,
+      adoption_cid: host.adoption_cid(),
+      models: self.model.work,
+      await_io: async fn(work, _) raise Error {
+        guard self.publication_store.operation is Some(operation) else {
+          raise InstalledLocalSubmissionStop(PublicationUnavailable)
+        }
+        work.await_cooperative_file_effect_http(operation)
+      },
+    }
     let accepted = work.run_in_original_read(
       journal,
       policy,
@@ -178,6 +230,7 @@ async fn InstalledLocalSubmission::run_direct_file_effect(
         report_proposal: issue => if proposal is None { proposal = Some(issue) },
         report_target: issue => if target is None { target = Some(issue) },
       },
+      model=Some(model),
     ) catch {
       issue => return Err(project_issue(issue))
     }
@@ -199,7 +252,22 @@ async fn InstalledLocalSubmission::run_direct_file_effect(
 }
 
 ///|
-fn installed_local_direct_file_effect_issue(
+fn installed_local_file_effect_model_plan_issue(
+  issue : @installed_host.NativeLocalFileEffectModelPlanIssue,
+) -> InstalledLocalSubmissionIssue {
+  match issue {
+    Configuration(cause)
+    | Selection(ModelHttpInstallation(cause) | ModelHttpBinding(cause)) =>
+      ModelWork(Transport(cause))
+    Graph(cause) => Compilation(cause)
+    Bounds => PublicationUnavailable
+    Unsupported | Selection(ModelHttpOccurrence | ModelHttpSelection) =>
+      UnsupportedProfile
+  }
+}
+
+///|
+fn installed_local_file_effect_issue(
   original : Error,
   proposal : @installed_host.NativeLocalEffectProposalIssue?,
   target : @installed_host.NativeLocalFileEffectTargetIssue?,
@@ -221,8 +289,14 @@ fn installed_local_direct_file_effect_issue(
       SourceWork(issue)
     @installed_host.NativeLocalDirectFileEffectIssue::Host(issue) =>
       Managed(issue)
-    @installed_host.NativeLocalDirectFileEffectIssue::Review(Persistence(issue)) =>
+    @installed_host.NativeLocalDirectFileEffectIssue::Review(Persistence(issue))
+    | @installed_host.NativeLocalFileEffectModelIssue::Work(issue)
+    | @installed_host.NativeLocalFileEffectModelIssue::Start(issue)
+    | @installed_host.NativeLocalFileEffectModelIssue::Authority(issue)
+    | @installed_host.NativeLocalFileEffectModelIssue::Step(_, issue) =>
       ModelWork(issue)
+    @installed_host.NativeLocalFileEffectModelIssue::Store(issue) =>
+      StoreOperation(issue)
     _ =>
       match (proposal, target) {
         (Some(issue), _) => EffectProposal(issue)

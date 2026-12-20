@@ -265,3 +265,42 @@ async fn[ScopeIssue] NativeClientMockModelWork::drive_file_effect_in_original_re
     }
   }
 }
+
+///|
+/// Wait for the already issued HTTP call, lending it the existing Business
+/// scope. Return to the original Read before the shared Effect driver advances.
+pub async fn NativeClientMockModelWork::await_cooperative_file_effect_http(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+) -> Unit raise NativeLocalFileEffectModelIssue {
+  let mut failure = None
+  let wait = self.wait_cooperative_model_http(
+    operation,
+    issue => {
+      failure = Some(
+        NativeLocalFileEffectModelIssue::Step(
+          "LocalOriginalModelTransportUnavailable", issue,
+        ),
+      )
+      @local.Fenced
+    },
+    issue => {
+      failure = Some(NativeLocalFileEffectModelIssue::Store(issue))
+      @local.Fenced
+    },
+  )
+  guard wait is Ok(@local.ModelAwaitIo(drive)) else {
+    raise failure.unwrap_or(NativeLocalFileEffectModelIssue::WorkUnavailable)
+  }
+  if operation.enter_business_from_original_read() is Err(issue) {
+    raise NativeLocalFileEffectModelIssue::Store(issue)
+  }
+  let observed = drive()
+  let returned = operation.return_business_to_original_read()
+  if observed is Err(_) {
+    raise failure.unwrap_or(NativeLocalFileEffectModelIssue::WorkUnavailable)
+  }
+  if returned is Err(issue) {
+    raise NativeLocalFileEffectModelIssue::Store(issue)
+  }
+}

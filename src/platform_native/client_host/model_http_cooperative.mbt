@@ -179,6 +179,10 @@ pub fn NativeClientMockModelWork::wait_cooperative_model_http(
     }
     return Ok(
       @local.ModelAwaitIo(async fn() noraise {
+        self.waiting_for_original_io = true
+        defer {
+          self.waiting_for_original_io = false
+        }
         self.drive_cooperative_model_http(
           operation, call, model_issue, operation_issue,
         )

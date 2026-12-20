@@ -46,6 +46,7 @@ pub fn prepare_native_client_model_http_work(
   current_time : () -> String,
   output_receivers~ : Array[NativeModelHttpInstallation]? = None,
   resumed~ : NativeClaimedModelResume? = None,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue] {
   if resumed is Some(claim) {
     guard @host.client_request_identity_relation(
@@ -86,6 +87,7 @@ pub fn prepare_native_client_model_http_work(
     current_time,
     output_receivers,
     None,
+    https_write~,
   )
 }
 
@@ -217,6 +219,7 @@ fn prepare_owned_native_client_model_http_work(
   current_time : () -> String,
   output_receivers : Array[NativeModelHttpInstallation]?,
   resumption : NativeModelWorkResumption?,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue] {
   let capture = operation.receiver.capture
   let execution = @host.client_infer_plan_graph_execution_contract(graph)
@@ -301,6 +304,7 @@ fn prepare_owned_native_client_model_http_work(
           )
           .map_err(issue => Journal(issue))
         },
+        https_write~,
       )
   }
   if authorized is Err(issue) {

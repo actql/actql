@@ -101,6 +101,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_read(
   }
   let request = self.first.request
   let (principal, connection) = policy.subjects()
+  let https_write = policy.configured_https_write().map(pair => pair.1)
   observe_native_local_file_effect_targets(
     run,
     self._retained_prepared,
@@ -113,7 +114,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_read(
     self.targets,
     fn(target_connection, resource) raise Error {
       if work.require_source_in_original_read(
-          connection, target_connection, resource,
+          connection,
+          target_connection,
+          resource,
+          https_write~,
         )
         is Err(issue) {
         raise NativeLocalFileEffectModelIssue::Step(
@@ -187,7 +191,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_read(
       ports.clock,
       None,
       max_bytes,
-      https_write=policy.configured_https_write().map(pair => pair.1),
+      https_write~,
     ) {
     Ok(_) => ()
     Err(issue) => raise NativeLocalDirectFileEffectIssue::Review(issue)

@@ -194,6 +194,7 @@ fn prepare_native_client_model_work(
 pub fn NativeClientMockModelWork::claim_start_in_original_read(
   self : Self,
   connection : String,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   if self.resumption is Some(_) ||
     self.first_start is Some(_) ||
@@ -208,6 +209,7 @@ pub fn NativeClientMockModelWork::claim_start_in_original_read(
     connection,
     () => !self.closing && !self.closed,
     token => self.first_start = Some(token),
+    https_write~,
   )
   match result {
     Ok(value) => value.map(_ => ()).map_err(issue => Start(issue))
@@ -223,6 +225,7 @@ pub fn NativeClientMockModelWork::require_source_in_original_read(
   control_connection : String,
   source_connection : String,
   resource : String,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   guard self.first_start is Some(first) && !self.closing && !self.closed else {
     return Err(ForeignOriginal)
@@ -235,6 +238,7 @@ pub fn NativeClientMockModelWork::require_source_in_original_read(
     source_connection,
     resource,
     () => !self.closing && !self.closed,
+    https_write~,
   )
   match result {
     Ok(value) => value.map_err(issue => Start(issue))

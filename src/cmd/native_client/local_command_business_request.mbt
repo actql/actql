@@ -429,38 +429,31 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
       self.original.runtime is Some(runtime) else {
       stop("LocalOriginalModelHttpEffectUnavailable")
     }
-    let occurrences = self.original.with_business_request(
-      self.capture,
-      read_occurrences,
-    )
-    guard occurrences is [occurrence] &&
-      @run_host.client_infer_occurrence_has_captured_sources(occurrence) &&
-      @run_host.client_infer_occurrence_keyed_source_identity(occurrence)
-      is None else {
-      stop("LocalOriginalModelHttpEffectUnavailable")
-    }
-    let limits = local_project_mock_task_limits()
-    let configurations = self.original.read_model_http_configurations(
-      self.capture,
-      configured,
-      limits,
-    )
-    let slots = configurations.length().to_int64()
-    let retained = local_host_metadata_price(
-      local_host_metadata_units(2L + slots, 2L * slots + 2L, 2L, 0L),
-    )
-    local_host_metadata_prepare(retained, retained)
+    let occurrence = self.original.with_business_request(self.capture, () => {
+      match @local_host.native_local_file_effect_http_occurrence(prepared) {
+        Ok(value) => value
+        Err(_) => stop("LocalOriginalModelHttpEffectUnavailable")
+      }
+    })
     let (execution, installation) = match
-      self.capture.prepare_native_model_occurrence_in_original_read(
+      self.capture.select_file_effect_http_model(
         runtime,
-        configurations,
+        configured[:],
         occurrence,
-        limits,
         diagnostic_ceiling=Some(self.original.profile.diagnostic_ceiling),
       ) {
       Ok(pair) => pair
-      Err(issue) =>
+      Err(Configuration(Original(failure) as issue)) => {
+        self.original.retain_primary(CommandBusinessModelHttp(issue))
+        stop(local_host_issue(failure))
+      }
+      Err(Configuration(issue)) => {
+        self.original.retain_primary(CommandBusinessModelHttp(issue))
+        stop("LocalModelHttpInstallationRefused")
+      }
+      Err(Selection(issue)) =>
         stop(self.original.model_occurrence_issue(issue, show_egress=false))
+      Err(_) => stop("LocalOriginalModelBoundsUnavailable")
     }
     Some((occurrence, execution, installation))
   } else {
@@ -469,30 +462,22 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
   self.original.with_business_request(self.capture, () => {
     let models : Array[@local_host.NativeLocalEffectModelInput] = if http
       is Some((occurrence, execution, installation)) {
-      let caller_material = native_mock_effect_model_selection_storage(
-        1,
-        mock_work=false,
-      )
-      let graph = @local_values.prepare_request_model_graph(
-        parent,
-        input,
-        occurrence,
-        execution.execution_contract(),
-        self.installed_contracts,
-        manifests=native_request_manifests,
-        compilation_limits=@run_host.client_standard_pure_compilation_limits(),
-        caller_material=Some(caller_material),
-      ) catch {
-        issue => {
+      match
+        @local_host.prepare_file_effect_http_model_graph(
+          parent,
+          input,
+          occurrence,
+          execution,
+          installation,
+          self.installed_contracts,
+        ) {
+        Ok(selected) => [selected]
+        Err(Graph(issue)) => {
           self.original.retain_primary(CommandBusinessModelGraph(issue))
           stop("LocalOriginalModelGraphUnavailable")
         }
+        Err(_) => stop("LocalOriginalModelBoundsUnavailable")
       }
-      let limits = @infer.prepared_composed_bounds(occurrence, graph).unwrap_or_else(() => {
-          stop("LocalOriginalModelBoundsUnavailable")
-        },
-      )
-      [{ graph, provider: HttpModel(installation), _retained_limits: limits, }]
     } else {
       let occurrences = read_occurrences()
       if occurrences.is_empty() {

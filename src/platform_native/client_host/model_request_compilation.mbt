@@ -355,6 +355,7 @@ pub fn NativeLocalJournalCapture::prepare_native_model_occurrence_in_original_re
   limits : @environment.ModelTaskLimits,
   originals~ : Array[NativeModelHttpExecution?]? = None,
   diagnostic_ceiling~ : Int32? = None,
+  cooperative~ : NativeModelCooperativeHttp? = None,
 ) -> Result[
   (NativeModelHttpExecution, NativeModelHttpInstallation),
   NativeOriginalModelHttpExecutionIssue,
@@ -385,6 +386,7 @@ pub fn NativeLocalJournalCapture::prepare_native_model_occurrence_in_original_re
           execution,
           occurrence,
           limits.bodies,
+          cooperative~,
         )
     }
     admitted

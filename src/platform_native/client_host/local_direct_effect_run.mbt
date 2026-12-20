@@ -338,6 +338,7 @@ pub(all) suberror NativeLocalFileEffectModelIssue {
   Retention(NativeLocalAdoptionIssue)
   SourceIdentity(NativeLocalEffectSourceIdentityIssue)
   Step(String, NativeClientMockModelIssue)
+  Store(NativeLocalStoreOperationIssue)
 }
 
 ///|
@@ -370,6 +371,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     record_bytes,
     ports.open_store,
   )
+  let https_write = policy.configured_https_write().map(pair => pair.1)
   if selected.provider is HttpModel(installed) {
     guard operation() is Some(operation) else {
       raise NativeLocalFileEffectModelIssue::WorkUnavailable
@@ -391,6 +393,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
         connection,
         installation.namespace_id,
         ports.clock,
+        https_write~,
       ) {
       Ok(work) => work
       Err(issue) => raise NativeLocalFileEffectModelIssue::Work(issue)
@@ -400,7 +403,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
   guard models is [work] else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
-  if work.claim_start_in_original_read(connection) is Err(issue) {
+  if work.claim_start_in_original_read(connection, https_write~) is Err(issue) {
     raise NativeLocalFileEffectModelIssue::Start(issue)
   }
   let (started, completed) = self.capture_file_sources_in_original_read(
@@ -409,7 +412,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     ports,
     fn(source_connection, resource) raise Error {
       if work.require_source_in_original_read(
-          connection, source_connection, resource,
+          connection,
+          source_connection,
+          resource,
+          https_write~,
         )
         is Err(issue) {
         raise NativeLocalFileEffectModelIssue::Authority(issue)

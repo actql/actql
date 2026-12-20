@@ -222,19 +222,7 @@ pub fn NativeClientMockModelWork::original_scheduled_model_driver(
         await_original_io,
         waiting,
         observe_terminal,
-      ).map(step => {
-        match step {
-          @local.ModelAwaitIo(wait) =>
-            @local.ModelAwaitIo(async fn() noraise {
-              self.waiting_for_original_io = true
-              defer {
-                self.waiting_for_original_io = false
-              }
-              wait()
-            })
-          _ => step
-        }
-      })
+      )
     })
   }
 }

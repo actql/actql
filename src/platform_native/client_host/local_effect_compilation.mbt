@@ -304,3 +304,172 @@ fn native_local_effect_source_free_mock_create(
   @syntax.effect_header_at(headers, 0) is Some(header) &&
   @syntax.effect_header_kind(header) == "create"
 }
+
+///|
+// Same domain inventories, before their actual constructors. Each selected
+// provider/profile/Graph is borrowed.
+// The first occurrence also backs selection, Graph projection and Native Work
+// Arrays with their actual checked count. Every later occurrence adds only its
+// own bounds and holder; prior debits survive all failures and parent cleanup.
+pub fn native_local_effect_model_selection_storage(
+  vector_count : Int32,
+  mock_work~ : Bool = true,
+) -> @execution.PreparationRepresentationUnits? {
+  let holder : @execution.PreparationRepresentationUnits = {
+    record_headers: 2L,
+    reference_slots: if mock_work {
+      5L
+    } else {
+      4L
+    },
+    scalar_words: 0L,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }
+  guard @execution.preparation_array_representation(
+      if vector_count > 0 {
+        3L
+      } else {
+        0L
+      },
+      3L * vector_count.to_int64(),
+      true,
+    )
+    is Some(arrays) else {
+    return None
+  }
+  // One actual ClientCompiledRun record, Effects/Result/Some wrappers, and
+  // their slots. This view is created once after the first compiler and kept
+  // for all original Model children; no Run/admission or payload is copied.
+  let compiled_view : @execution.PreparationRepresentationUnits = {
+    record_headers: if vector_count > 0 {
+      4L
+    } else {
+      0L
+    },
+    reference_slots: if vector_count > 0 {
+      12L
+    } else {
+      0L
+    },
+    scalar_words: if vector_count > 0 {
+      3L
+    } else {
+      0L
+    },
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }
+  @execution.compose_preparation_representation([
+    compiled_view,
+    @infer.prepared_composed_bounds_construction(),
+    if mock_work {
+      native_client_mock_model_work_construction()
+    } else {
+      { ..holder, record_headers: 0L, reference_slots: 0L, }
+    },
+    holder,
+    arrays,
+  ])
+}
+
+///|
+pub(all) enum NativeLocalFileEffectModelPlanIssue {
+  Unsupported
+  Configuration(NativeClientModelHttpIssue)
+  Selection(NativeOriginalModelHttpExecutionIssue)
+  Graph(@local.ClientRequestProgramPlanIssue)
+  Bounds
+}
+
+///|
+pub fn native_local_file_effect_http_occurrence(
+  prepared : @host.PreparedClientEffectComputation,
+) -> Result[@host.ClientInferOccurrence, NativeLocalFileEffectModelPlanIssue] {
+  guard @host.prepared_client_effect_infer_occurrences(prepared)
+    is Some([occurrence]) &&
+    @host.client_infer_occurrence_has_captured_sources(occurrence) &&
+    @host.client_infer_occurrence_keyed_source_identity(occurrence) is None else {
+    return Err(Unsupported)
+  }
+  Ok(occurrence)
+}
+
+///|
+/// Select the existing admitted HTTP provider on the original Read.
+pub fn NativeLocalJournalCapture::select_file_effect_http_model(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+  configured : ArrayView[LocalModelHttpInstallationSettings],
+  occurrence : @host.ClientInferOccurrence,
+  diagnostic_ceiling~ : Int32? = None,
+  cooperative~ : NativeModelCooperativeHttp? = None,
+) -> Result[
+  (NativeModelHttpExecution, NativeModelHttpInstallation),
+  NativeLocalFileEffectModelPlanIssue,
+] {
+  let limits = @host.client_local_model_task_limits()
+  self
+  .read_original_model_http_configurations(configured, limits)
+  .map_err(issue => NativeLocalFileEffectModelPlanIssue::Configuration(issue))
+  .bind(configurations => {
+    let slots = configurations.length().to_int64()
+    guard @execution.preparation_representation_cost({
+        record_headers: 2L + slots,
+        reference_slots: 2L * slots + 2L,
+        scalar_words: 2L,
+        owned_utf16_units: 0L,
+        owned_wire_bytes: 0L,
+      })
+      is Some(retained) else {
+      return Err(Bounds)
+    }
+    self
+    .fund_model_http_material_in_original_read(retained, retained)
+    .map_err(issue => NativeLocalFileEffectModelPlanIssue::Configuration(issue))
+    .bind(_ => {
+      self
+      .prepare_native_model_occurrence_in_original_read(
+        runtime,
+        configurations,
+        occurrence,
+        limits,
+        diagnostic_ceiling~,
+        cooperative~,
+      )
+      .map_err(issue => Selection(issue))
+    })
+  })
+}
+
+///|
+/// Compile the admitted occurrence within the existing Effect Request.
+pub fn[I] prepare_file_effect_http_model_graph(
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  occurrence : @host.ClientInferOccurrence,
+  execution : NativeModelHttpExecution,
+  installation : NativeModelHttpInstallation,
+  contracts : @local.ClientInstalledSequenceContracts,
+) -> Result[NativeLocalEffectModelInput, NativeLocalFileEffectModelPlanIssue] {
+  guard native_local_effect_model_selection_storage(1, mock_work=false)
+    is Some(caller_material) else {
+    return Err(Bounds)
+  }
+  let graph = @local.prepare_request_model_graph(
+    parent,
+    input,
+    occurrence,
+    execution.execution_contract(),
+    contracts,
+    manifests=native_local_request_compilation_manifests(),
+    compilation_limits=@host.client_standard_pure_compilation_limits(),
+    caller_material=Some(caller_material),
+  ) catch {
+    issue => return Err(Graph(issue))
+  }
+  guard @infer.prepared_composed_bounds(occurrence, graph) is Ok(limits) else {
+    return Err(Bounds)
+  }
+  Ok({ graph, provider: HttpModel(installation), _retained_limits: limits, })
+}

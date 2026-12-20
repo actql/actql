@@ -395,7 +395,11 @@ fn InstalledLocalSubmission::prepare(
     self.body = Some(body)
     if @installed_host.native_client_submitted_preparation(prepared)
       is EffectComputation(effect) {
-      guard @host.prepared_client_effect_infer_count(effect) == Some(0) &&
+      let infer_count = @host.prepared_client_effect_infer_count(effect)
+      guard (
+          infer_count == Some(0) ||
+          (infer_count == Some(1) && owner.model_http is Some(_))
+        ) &&
         file_sources is Some(files) &&
         !files.effect_writes.is_empty() else {
         return Err(UnsupportedProfile)
@@ -939,9 +943,12 @@ async fn InstalledLocalSubmission::run_computation(
     }
     if @installed_host.native_client_submitted_preparation(preparation)
       is EffectComputation(effect) {
-      return self.run_direct_file_effect(
+      return self.run_file_effect(
         journal,
         runtime,
+        host,
+        owner.model_http,
+        configured.unwrap_or([][:]),
         root_primitives,
         runtime_assets.1,
         policy,
