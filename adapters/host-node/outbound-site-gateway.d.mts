@@ -46,6 +46,21 @@ type OutputAnswer = Readonly<{
   transferRequestCid: string;
   transferRevision: number;
 }>;
+type OutputDelivery = DispatchOperation & {
+  intent: Parameters<SiteControl['admitOutputResult']>[1];
+  payloadRequest: Parameters<SiteControl['admitOutputResult']>[2];
+  transferRequest: Parameters<SiteControl['admitOutputResult']>[3];
+};
+type PlanDelivery = DispatchOperation & {
+  intent: Parameters<SiteControl['admitOutputPlan']>[1];
+  subject: Parameters<SiteControl['admitOutputPlan']>[2];
+  maxChunks: number;
+  maxManifestBytes: number;
+  maxReferencedBytes: bigint;
+};
+type OriginalOutputObservation = Readonly<{body: string; binding: SiteBinding}>;
+type WorkOutputDelivery = OutputDelivery & {envelope: string; observeOnly?: boolean};
+type WorkPlanDelivery = PlanDelivery & {envelope: string};
 type PlanAnswer = Readonly<{
   plan: ReturnType<SiteControl['admitOutputPlan']>;
   planWire: string;
@@ -93,12 +108,15 @@ type OutboundSiteGateway<Current> = Readonly<{
   dispatch<T extends object>(options: DispatchDelivery & WorkObservation<T, Current>):
     Promise<ObservedDispatch<T>>;
   dispatch(options: DispatchDelivery): Promise<DispatchAnswer>;
-  output(options: DispatchOperation & {intent: Parameters<SiteControl['admitOutputResult']>[1];
-    payloadRequest: Parameters<SiteControl['admitOutputResult']>[2];
-    transferRequest: Parameters<SiteControl['admitOutputResult']>[3]}): Promise<OutputAnswer>;
-  plan(options: DispatchOperation & {intent: Parameters<SiteControl['admitOutputPlan']>[1];
-    subject: Parameters<SiteControl['admitOutputPlan']>[2];
-    maxChunks: number; maxManifestBytes: number; maxReferencedBytes: bigint}): Promise<PlanAnswer>;
+  output(options: WorkOutputDelivery & {
+    receiveOriginal(observation: OriginalOutputObservation): Readonly<{outputAckWire: string}> |
+      Promise<Readonly<{outputAckWire: string}>>;
+  }): Promise<OutputAnswer>;
+  output(options: OutputDelivery): Promise<OutputAnswer>;
+  plan<T>(options: WorkPlanDelivery & {
+    receiveOriginal(observation: OriginalOutputObservation): T | Promise<T>;
+  }): Promise<PlanAnswer & Readonly<{originalObservation: T}>>;
+  plan(options: PlanDelivery): Promise<PlanAnswer>;
   query<T extends object>(options: DispatchOperation & WorkObservation<T, Current>):
     Promise<ObservedDispatch<T>>;
   query(options: DispatchOperation): Promise<DispatchAnswer>;
@@ -168,6 +186,10 @@ export function bindPlacedFileGatewayDelivery<CurrentPort, Current>(
   gateway: OutboundSiteGateway<Current>,
   borrowCurrent: WorkCurrentBorrow<CurrentPort, Current>,
 ): Readonly<{
+  planOutput<Reply>(options: Omit<WorkPlanDelivery, 'signal'>,
+    receive: (wire: string) => WorkAbiReply<Reply>, signal?: AbortSignal): Promise<Reply>;
+  receiveOutput(options: Omit<WorkOutputDelivery, 'signal'>,
+    receive: (wire: string) => WorkAbiReply<string>, signal?: AbortSignal): Promise<OutputAnswer>;
   planTransfer<Reply>(poll: WorkRetainedPoll<Reply>, signal?: AbortSignal): Promise<Reply>;
   transfer<Report, Receipt>(poll: WorkRetainedPoll<Report>,
     receive: (report: Report) => WorkAbiReply<Receipt>, signal?: AbortSignal): Promise<Receipt>;

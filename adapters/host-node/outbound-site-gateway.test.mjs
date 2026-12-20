@@ -270,6 +270,94 @@ test('retained-input transport keeps its obligation across stale status and cust
     assert.equal(gateway.pending(), 0);
   });
 
+test('placed output offers once and acknowledges only through the original owner',
+  {timeout: 30_000}, async t => {
+    await mkdir(scratch, {recursive: true});
+    const root = await mkdtemp(join(scratch, 'outbound-placed-output-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const material = await certificates(root);
+    const request = dispatch({dispatchId: 'placed-output'});
+    const planEnvelope = '{"kind":"plan-poll"}';
+    const outputEnvelope = '{"kind":"output-poll"}';
+    const planWire = '{"kind":"plan"}';
+    const reportWire = '{"kind":"report"}';
+    const ackWire = '{"kind":"durable-ack"}';
+    const intent = {};
+    const subject = {};
+    const plan = {};
+    const payloadRequest = {};
+    const transferRequest = {};
+    const report = {};
+    // These ports isolate transport lifetime. MoonBit verifies the actual
+    // output contracts and durable Coordinator state in its own tests.
+    const outputControl = {...control,
+      managedOutputSubjectIdentity: () => 'subject',
+      pollOutputPlanJson: () => assert.fail('the owner has already prepared the plan poll'),
+      admitPollOutputPlan: wire => {assert.equal(wire, planEnvelope); return intent;},
+      admitOutputPlan: wire => {assert.equal(wire, planWire); return plan;},
+      outputPlanPayloadRequest: value => {assert.equal(value, plan); return payloadRequest;},
+      outputPlanTransferRequest: value => {assert.equal(value, plan); return transferRequest;},
+      pollOutputJson: () => assert.fail('the owner supplied the claimed Output poll'),
+      pollOutputRequest: value => {assert.equal(value, intent); return request;},
+      admitPollOutput: wire => {assert.equal(wire, outputEnvelope); return intent;},
+      outputExpectedIdentity: () => ['payload', 'transfer'],
+      admitOutputResult: wire => {assert.equal(wire, reportWire); return report;},
+      outputResultProjection: value => {
+        assert.equal(value, report);
+        return ['result', 'payload', 'digest', 'transfer', '2'];
+      },
+      admitOutputReportReply: (wire, result) => wire === ackWire && result === report,
+    };
+    const gateway = await startAdoptedHttpsOutboundSiteGateway({
+      key: material.serverKey.toString(), cert: material.serverCertificate.toString(),
+      ca: material.ca.toString(), peers: [{fingerprint: material.siteFingerprint,
+        site_key: 'site-a', site_generation: 1}],
+    }, {control: outputControl, idlePollMilliseconds: 10});
+    t.after(() => gateway.close());
+    const delivery = bindPlacedFileGatewayDelivery(gateway, () => assert.fail('no retained input'));
+    const controller = new AbortController();
+    t.after(() => controller.abort());
+    const path = '/v1/sites/site-a/generations/1/outbound';
+    const poll = () => postFromSiteProcess(root, gateway.origin, `${path}/poll`, 'site');
+    const postReport = (wire, peer = 'site') =>
+      postFromSiteProcess(root, gateway.origin, `${path}/observations`, peer, wire);
+    let attempts = 0;
+    const confirmedPlan = delivery.planOutput({dispatch: request, intent, subject, envelope: planEnvelope,
+      maxChunks: 1, maxManifestBytes: 4096, maxReferencedBytes: 1n}, wire => {
+        assert.equal(wire, planWire);
+        return ++attempts === 1 ? {$tag: 0, _0: new Error('unknown write')} : {$tag: 1, _0: plan};
+      }, controller.signal);
+    confirmedPlan.catch(() => {});
+    assert.equal((await poll()).body, planEnvelope);
+    assert.equal((await postReport(planWire)).status, 503);
+    assert.equal((await postReport(planWire, 'foreign')).status, 404);
+    assert.equal((await postReport(planWire)).status, 200);
+    assert.equal(await confirmedPlan, plan);
+    assert.equal(attempts, 2);
+
+    const options = {dispatch: request, intent, payloadRequest, transferRequest, envelope: outputEnvelope};
+    let commits = 0;
+    const receive = wire => {
+      assert.equal(wire, reportWire);
+      return ++commits === 1 ? {$tag: 0, _0: new Error('unconfirmed store seal')} : {$tag: 1, _0: ackWire};
+    };
+    const received = delivery.receiveOutput(options, receive, controller.signal);
+    received.catch(() => {});
+    assert.equal((await poll()).body, outputEnvelope);
+    assert.equal((await poll()).status, 204);
+    assert.equal((await postReport(reportWire)).status, 503);
+    assert.equal((await poll()).status, 204);
+    assert.equal((await postReport(reportWire)).body, ackWire);
+    assert.equal((await received).resultWire, reportWire);
+
+    const recovery = delivery.receiveOutput({...options, observeOnly: true}, receive, controller.signal);
+    recovery.catch(() => {});
+    assert.equal((await poll()).status, 204);
+    assert.equal((await postReport(reportWire)).body, ackWire);
+    assert.equal((await recovery).resultWire, reportWire);
+    assert.equal(commits, 3);
+  });
+
 function commonDispatch(request) {
   return coordinatorCore.admitDispatchJson(control.requestJson(request), control.identity(request));
 }

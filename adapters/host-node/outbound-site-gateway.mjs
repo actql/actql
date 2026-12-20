@@ -125,6 +125,15 @@ export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
           admit: ({wire, cid}) => placedFileReply(poll.admit(wire, cid)),
           transferEnvelope: transfer_envelope}});
     },
+    async planOutput(options, receive, signal) {
+      const reply = await gateway.plan({...options, signal,
+        receiveOriginal: ({body}) => placedFileReply(receive(body))});
+      return reply.originalObservation;
+    },
+    receiveOutput(options, receive, signal) {
+      return gateway.output({...options, signal,
+        receiveOriginal: ({body}) => ({outputAckWire: placedFileReply(receive(body))})});
+    },
     async send(dispatchEnvelope, receive, current, signal) {
       const reply = await gateway.dispatch({dispatchEnvelope, signal,
         ...observations(receive, current)});
@@ -276,6 +285,10 @@ export async function startHttpsOutboundSiteGateway({
     const inputBindingBody = delivery?.inputBindingBody;
     const suppliedEnvelope = delivery?.dispatchEnvelope;
     const receiveOriginalObservation = delivery?.receiveOriginalObservation;
+    const receiveOriginalOutput = delivery?.receiveOriginalOutput;
+    if (receiveOriginalOutput !== undefined && typeof receiveOriginalOutput !== 'function') {
+      fail('InvalidOutboundOutputReceiver');
+    }
     if (receiveOriginalObservation !== undefined &&
         typeof receiveOriginalObservation !== 'function') {
       fail('InvalidOutboundObservationReceiver');
@@ -290,11 +303,11 @@ export async function startHttpsOutboundSiteGateway({
     const savedEnvelope = operation === 'dispatch'
       ? materialsEnvelopes.get(identity)
       : undefined;
-    const outputEnvelope = operation === 'output'
+    const outputEnvelope = delivery?.outputEnvelope ?? (operation === 'output'
       ? control.pollOutputJson(dispatch, outputIntent)
       : operation === 'plan'
         ? control.pollOutputPlanJson(dispatch, outputIntent)
-        : undefined;
+        : undefined);
     const outputExpected = operation === 'output'
       ? control.outputExpectedIdentity(payloadRequest, transferRequest)
       : undefined;
@@ -311,6 +324,7 @@ export async function startHttpsOutboundSiteGateway({
     }
     if (entry !== undefined) {
       if (entry.receiveOriginalObservation !== receiveOriginalObservation ||
+          entry.receiveOriginalOutput !== receiveOriginalOutput ||
           entry.prepareWorkCurrent !== prepareWorkCurrent) {
         fail('OutboundObservationReceiverCollision');
       }
@@ -339,6 +353,7 @@ export async function startHttpsOutboundSiteGateway({
             planLimits.maxReferencedBytes)) {
         fail('OutboundOutputPlanBindingCollision');
       }
+      if (delivery?.observeOutputOnly) entry.observationOnly = true;
       return entry;
     }
     if (admissionClosed) fail('OutboundSiteGatewayClosed');
@@ -346,11 +361,21 @@ export async function startHttpsOutboundSiteGateway({
       fail('OutboundSiteGatewayCapacityExceeded');
     }
     const siteBinding = exactBinding(dispatch);
-    if ((receiveOriginalObservation !== undefined || retained?.admitOriginal !== undefined) &&
+    if ((receiveOriginalObservation !== undefined || receiveOriginalOutput !== undefined ||
+        retained?.admitOriginal !== undefined) &&
         !Array.from(fingerprints.values()).includes(siteBinding)) {
       fail('OutboundSiteBindingUnavailable');
     }
     const originalEnvelope = suppliedEnvelope ?? savedEnvelope;
+    const output = operation === 'output'
+      ? control.admitPollOutput(outputEnvelope)
+      : operation === 'plan'
+        ? control.admitPollOutputPlan(outputEnvelope)
+        : undefined;
+    if (receiveOriginalOutput !== undefined &&
+        control.identity(control.pollOutputRequest(output)) !== identity) {
+      fail('OutboundOutputDispatchMismatch');
+    }
     const inputBinding = operation === 'dispatch' && originalEnvelope === undefined
       ? control.prepareInputBinding(inputBindingBody)
       : undefined;
@@ -360,14 +385,13 @@ export async function startHttpsOutboundSiteGateway({
       identity,
       inputBindingBody,
       receiveOriginalObservation,
+      receiveOriginalOutput,
       prepareWorkCurrent,
-      oneOffer: operation === 'dispatch' && receiveOriginalObservation !== undefined,
+      observationOnly: delivery?.observeOutputOnly === true,
+      oneOffer: (operation === 'dispatch' && receiveOriginalObservation !== undefined) ||
+        (operation === 'output' && receiveOriginalOutput !== undefined),
       offered: false,
-      output: operation === 'output'
-        ? control.admitPollOutput(outputEnvelope)
-        : operation === 'plan'
-          ? control.admitPollOutputPlan(outputEnvelope)
-          : undefined,
+      output,
       outputExpected,
       payloadRequest,
       transferRequest,
@@ -432,7 +456,8 @@ export async function startHttpsOutboundSiteGateway({
         waiter.abort = () => {
           entry.waiters.delete(waiter);
           if ((entry.operation === 'dispatch' || entry.retained?.discardWithoutWaiters ||
-              entry.receiveOriginalObservation !== undefined) &&
+              entry.receiveOriginalObservation !== undefined ||
+              entry.receiveOriginalOutput !== undefined) &&
               entry.waiters.size === 0 &&
               pending.get(entry.key) === entry) {
             pending.delete(entry.key);
@@ -638,7 +663,13 @@ export async function startHttpsOutboundSiteGateway({
         } catch {}
       }
       if (matched !== undefined) {
+        let originalObservation;
+        if (matched.receiveOriginalOutput !== undefined) {
+          observationAdmissionAttempted = true;
+          originalObservation = await matched.receiveOriginalOutput(Object.freeze({body, binding}));
+        }
         settle(matched, 'resolve', Object.freeze({
+          ...(originalObservation === undefined ? {} : {originalObservation}),
           plan: admitted,
           planWire: body,
           payloadRequest: control.outputPlanPayloadRequest(admitted),
@@ -668,8 +699,9 @@ export async function startHttpsOutboundSiteGateway({
           matched.transferRequest,
         );
         observationAdmissionAttempted = true;
-        if (receiveObservation === undefined) fail('RemoteCoordinatorOutputDurableReceiverMissing');
-        const receipt = await receiveObservation(Object.freeze({body, binding}));
+        const receiver = matched.receiveOriginalOutput ?? receiveObservation;
+        if (receiver === undefined) fail('RemoteCoordinatorOutputDurableReceiverMissing');
+        const receipt = await receiver(Object.freeze({body, binding}));
         if (typeof receipt?.outputAckWire !== 'string' ||
             control.admitOutputReportReply(receipt.outputAckWire, admitted) !== true) {
           fail('RemoteCoordinatorOutputAcceptanceUnconfirmed');
@@ -887,9 +919,15 @@ export async function startHttpsOutboundSiteGateway({
       intent,
       payloadRequest,
       transferRequest,
+      receiveOriginal,
+      envelope,
+      observeOnly = false,
       signal,
     } = {}) {
-      if (dispatch === undefined || intent === undefined ||
+      if (typeof observeOnly !== 'boolean' || (observeOnly && receiveOriginal === undefined) ||
+          ((receiveOriginal !== undefined || envelope !== undefined) &&
+            (receiveOriginal === undefined || !text(envelope))) ||
+          dispatch === undefined || intent === undefined ||
           payloadRequest === undefined || transferRequest === undefined) {
         fail('InvalidOutboundOutput');
       }
@@ -897,7 +935,7 @@ export async function startHttpsOutboundSiteGateway({
         dispatch,
         signal,
         'output',
-        undefined,
+        {receiveOriginalOutput: receiveOriginal, outputEnvelope: envelope, observeOutputOnly: observeOnly},
         intent,
         payloadRequest,
         transferRequest,
@@ -910,6 +948,8 @@ export async function startHttpsOutboundSiteGateway({
       maxChunks,
       maxManifestBytes,
       maxReferencedBytes,
+      receiveOriginal,
+      envelope,
       signal,
     } = {}) {
       if (typeof control.pollOutputPlanJson !== 'function' ||
@@ -918,6 +958,8 @@ export async function startHttpsOutboundSiteGateway({
           typeof control.outputPlanPayloadRequest !== 'function' ||
           typeof control.outputPlanTransferRequest !== 'function' ||
           typeof control.managedOutputSubjectIdentity !== 'function' ||
+          ((receiveOriginal !== undefined || envelope !== undefined) &&
+            (receiveOriginal === undefined || !text(envelope))) ||
           dispatch === undefined || intent === undefined ||
           subject === undefined || !Number.isSafeInteger(maxChunks) ||
           maxChunks < 1 || !Number.isSafeInteger(maxManifestBytes) ||
@@ -930,7 +972,7 @@ export async function startHttpsOutboundSiteGateway({
         dispatch,
         signal,
         'plan',
-        undefined,
+        {receiveOriginalOutput: receiveOriginal, outputEnvelope: envelope},
         intent,
         undefined,
         undefined,
