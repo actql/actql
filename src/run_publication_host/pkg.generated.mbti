@@ -6480,6 +6480,7 @@ pub struct ClientHostExecutionSiteGatewayCredentials {
   ca : String
   peers : FixedArray[ClientHostExecutionSiteGatewayPeer]
   listener : ClientHostExecutionSiteListener?
+  input_transfer : ClientHostExecutionSiteInputTransfer?
   output_transfer : ClientHostExecutionSiteOutputTransfer?
 }
 
@@ -6492,6 +6493,13 @@ pub struct ClientHostExecutionSiteGatewayPeer {
 pub(all) enum ClientHostExecutionSiteGatewayPeerRole {
   ExecutionSite
   FileProducerSite
+}
+
+pub struct ClientHostExecutionSiteInputTransfer {
+  origin : String
+  key : String
+  cert : String
+  ca : String
 }
 
 pub struct ClientHostExecutionSiteListener {

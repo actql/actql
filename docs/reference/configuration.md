@@ -140,6 +140,14 @@ Keep the private key in this private file. The Host uses each adopted Site
 key and generation for mTLS authentication. Dispatch and Transfer
 authorization continues to use the existing capabilities and grants.
 
+For a configured File producer, the same private file can carry an
+`input_transfer` object with `origin`, `key`, `cert`, and `ca`. The origin
+is the execution Site's HTTPS authority without a path. The PEM client
+certificate must match the adopted File producer peer. The execution Site's
+adopted peer certificate supplies the destination pin. These fields are
+included in the same file's adoption byte count. The listener's TLS material
+and the return Transfer's origin and grants retain their own roles.
+
 ### `run_policy` and `effect_policy`
 
 When the account configuration answers `delegate`, the Host consults these

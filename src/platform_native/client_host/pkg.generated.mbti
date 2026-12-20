@@ -3234,12 +3234,19 @@ pub struct NativeLocalSiteGatewayOriginal {
   ca : String
   peers : FixedArray[NativeLocalSiteGatewayPeer]
   listener : @run_publication_host.ClientHostExecutionSiteListener?
+  input_transfer : NativeLocalSiteInputTransfer?
   output_transfer : @run_publication_host.ClientHostExecutionSiteOutputTransfer?
 }
 
 pub struct NativeLocalSiteGatewayPeer {
   fingerprint : String
   binding : @remote_site_protocol.SiteJournalBinding
+}
+
+pub struct NativeLocalSiteInputTransfer {
+  credentials : @run_publication_host.ClientHostExecutionSiteInputTransfer
+  source : NativeLocalSiteGatewayPeer
+  destination : NativeLocalSiteGatewayPeer
 }
 
 pub(all) struct NativeLocalSiteKeyedOutcome {

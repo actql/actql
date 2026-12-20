@@ -882,6 +882,107 @@ test "Local and HTTPS lend both peers from one adopted gateway credential file" 
 
 ///|
 #cfg(target="js")
+test "Local and HTTPS lend the forward mTLS route from the adopted gateway file" {
+  let forward =
+    #|"input_transfer":{"origin":"https://127.0.0.1:51445","key":"forward private key","cert":"producer certificate","ca":"forward CA"},
+  let gateway = execution_site_gateway_credential_fixture.replace_all(
+    old="\"output_transfer\":",
+    new=forward + "\"output_transfer\":",
+  )
+  for
+    journal_open in [
+      @local_journal.open_host_journal, @local_journal.open_configured_https_host_journal,
+    ] {
+    let open = execution_site_fixture(
+      execution_site_runtime_bundle_cid,
+      "aarch64-apple-darwin",
+      false,
+      file_producer=true,
+      receiver=true,
+      gateway=true,
+      gateway_wire=Some(gateway),
+    )
+    let (journal, close) = open(journal_open)
+    defer close()
+    let fingerprint = (certificate : String) => Some(certificate)
+    let adoption = journal
+      .prepare_file_site_installation(fingerprint)
+      .unwrap()
+      .unwrap()
+    let transfer = adoption.gateway.input_transfer.unwrap()
+    let credentials = transfer.credentials
+    assert_eq(credentials.origin, "https://127.0.0.1:51445")
+    assert_eq(credentials.key, "forward private key")
+    assert_eq(credentials.ca, "forward CA")
+    assert_eq(transfer.source.fingerprint, "producer certificate")
+    assert_eq(transfer.source.binding.site_key, "file-producer")
+    assert_eq(transfer.source.binding.site_generation, 2)
+    assert_eq(transfer.destination.fingerprint, "destination certificate")
+    assert_eq(transfer.destination.binding.site_key, "site-a")
+    assert_eq(transfer.destination.binding.site_generation, 7)
+    assert_eq(
+      transfer.destination.binding.runtime_revision,
+      execution_site_runtime_bundle_cid,
+    )
+    assert_eq(adoption.gateway.key, "fixture gateway key")
+    assert_eq(
+      adoption.gateway.output_transfer.unwrap().origin,
+      "https://127.0.0.1:51444",
+    )
+    let root = adoption.host.session.source_root
+    journal
+    .with_original_read(_ => {
+      let name = "gateway-tls.json"
+      let generation = root.inspect_file_generation(name).unwrap().unwrap()
+      root.reclaim_file_generation(name, generation).unwrap()
+      let writer = root.create_writer(name + ".stage", 4096L).unwrap()
+      writer
+      .append(
+        @utf8.encode(
+          gateway.replace_all(old="forward private key", new="replacement key"),
+        ),
+      )
+      .unwrap()
+      writer.seal(name).unwrap() |> ignore
+    })
+    .unwrap()
+    assert_true(
+      journal.prepare_file_site_installation(fingerprint) is Err(SourceChanged),
+    )
+  }
+  for
+    invalid in [
+      gateway.replace_all(
+        old="\"cert\":\"producer certificate\"",
+        new="\"cert\":\"destination certificate\"",
+      ),
+      gateway.replace_all(
+        old="https://127.0.0.1:51445",
+        new="https://127.0.0.1:51445/other",
+      ),
+    ] {
+    let open = execution_site_fixture(
+      execution_site_runtime_bundle_cid,
+      "aarch64-apple-darwin",
+      false,
+      file_producer=true,
+      receiver=true,
+      gateway=true,
+      gateway_wire=Some(invalid),
+    )
+    let (journal, close) = open(
+      @local_journal.open_configured_https_host_journal,
+    )
+    defer close()
+    assert_true(
+      journal.prepare_file_site_installation(cert => Some(cert))
+      is Err(InvalidInput),
+    )
+  }
+}
+
+///|
+#cfg(target="js")
 test "adopted execution and issuer capabilities cannot authorize return Transfer" {
   let fingerprint = (certificate : String) => Some(certificate)
   for role in ["7", "8"] {

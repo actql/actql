@@ -106,12 +106,23 @@ pub fn ClientHostExecutionSiteOutputTransfer::admits_output_intent(
 }
 
 ///|
+/// Client TLS for the File producer's Direct transfer to the execution Site.
+/// Both certificates are bound to the existing adopted peers by the Host.
+pub struct ClientHostExecutionSiteInputTransfer {
+  origin : String
+  key : String
+  cert : String
+  ca : String
+}
+
+///|
 pub struct ClientHostExecutionSiteGatewayCredentials {
   key : String
   cert : String
   ca : String
   peers : FixedArray[ClientHostExecutionSiteGatewayPeer]
   listener : ClientHostExecutionSiteListener?
+  input_transfer : ClientHostExecutionSiteInputTransfer?
   output_transfer : ClientHostExecutionSiteOutputTransfer?
 }
 
@@ -430,6 +441,25 @@ fn host_execution_site_output_transfer(
 }
 
 ///|
+fn host_execution_site_input_transfer(
+  cursor : @decode.Cursor,
+) -> ClientHostExecutionSiteInputTransfer raise HostSignerConfigurationStop {
+  let fields = host_signer_decoded(
+    @decode.closed_object(cursor, ["origin", "key", "cert", "ca"]),
+  )
+  let origin = host_selected_text(fields, "origin")
+  if !@credential.valid_origin(origin) {
+    raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
+  {
+    origin,
+    key: host_selected_text(fields, "key"),
+    cert: host_selected_text(fields, "cert"),
+    ca: host_selected_text(fields, "ca"),
+  }
+}
+
+///|
 fn host_execution_site_gateway_credentials(
   cursor : @decode.Cursor,
   site : ClientHostExecutionSiteFiles,
@@ -437,7 +467,7 @@ fn host_execution_site_gateway_credentials(
 ) -> ClientHostExecutionSiteGatewayCredentials raise HostSignerConfigurationStop {
   let fields = host_signer_decoded(
     @decode.closed_object(cursor, [
-      "key", "cert", "ca", "peers", "listener", "output_transfer",
+      "key", "cert", "ca", "peers", "listener", "input_transfer", "output_transfer",
     ]),
   )
   let list = host_signer_decoded(@decode.required(fields, "peers"))
@@ -478,6 +508,18 @@ fn host_execution_site_gateway_credentials(
     ExplicitNull =>
       raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
   }
+  let input_transfer = match @decode.field(fields, "input_transfer") {
+    Missing => None
+    Present(value) => {
+      guard producer is Some(_) &&
+        peers.any(peer => peer.role is FileProducerSite) else {
+        raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+      }
+      Some(host_execution_site_input_transfer(value))
+    }
+    ExplicitNull =>
+      raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
   let output_transfer = match @decode.field(fields, "output_transfer") {
     Missing => None
     Present(value) => {
@@ -495,6 +537,7 @@ fn host_execution_site_gateway_credentials(
     ca: host_selected_text(fields, "ca"),
     peers: FixedArray::makei(peers.length(), index => peers[index]),
     listener,
+    input_transfer,
     output_transfer,
   }
 }

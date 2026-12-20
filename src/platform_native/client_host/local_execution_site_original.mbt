@@ -253,6 +253,14 @@ pub struct NativeLocalSiteGatewayPeer {
 }
 
 ///|
+/// The exact outgoing HTTPS endpoint and its source and destination Site peers.
+pub struct NativeLocalSiteInputTransfer {
+  credentials : @host.ClientHostExecutionSiteInputTransfer
+  source : NativeLocalSiteGatewayPeer
+  destination : NativeLocalSiteGatewayPeer
+}
+
+///|
 /// TLS material captured from this Host's adopted originals. The physical
 /// listener receives the projected peer keys and generations from this value.
 pub struct NativeLocalSiteGatewayOriginal {
@@ -261,6 +269,7 @@ pub struct NativeLocalSiteGatewayOriginal {
   ca : String
   peers : FixedArray[NativeLocalSiteGatewayPeer]
   listener : @host.ClientHostExecutionSiteListener?
+  input_transfer : NativeLocalSiteInputTransfer?
   output_transfer : @host.ClientHostExecutionSiteOutputTransfer?
 }
 
@@ -271,6 +280,8 @@ fn NativeLocalExecutionSite::admit_gateway_credentials(
   fingerprint : (String) -> String?,
 ) -> Result[NativeLocalSiteGatewayOriginal, NativeLocalAdoptionIssue] {
   let peers : Array[NativeLocalSiteGatewayPeer] = []
+  let mut source = None
+  let mut destination = None
   for peer in gateway.peers {
     let binding = match peer.role {
       ExecutionSite => self.binding
@@ -286,7 +297,25 @@ fn NativeLocalExecutionSite::admit_gateway_credentials(
       !peers.any(peer => peer.fingerprint == id) else {
       return Err(InvalidInput)
     }
-    peers.push({ fingerprint: id, binding, })
+    let selected = { fingerprint: id, binding, }
+    peers.push(selected)
+    match peer.role {
+      FileProducerSite => source = Some(selected)
+      ExecutionSite => destination = Some(selected)
+    }
+  }
+  let input_transfer = match gateway.input_transfer {
+    None => None
+    Some(credentials) => {
+      // The client certificate must authenticate as the already adopted
+      // producer. The receiver pin always comes from the adopted Site peer.
+      guard source is Some(source) &&
+        destination is Some(destination) &&
+        fingerprint(credentials.cert) == Some(source.fingerprint) else {
+        return Err(InvalidInput)
+      }
+      Some({ credentials, source, destination, })
+    }
   }
   if gateway.output_transfer is Some(output) {
     guard self.receiver_registration is Some(receiver) &&
@@ -312,6 +341,7 @@ fn NativeLocalExecutionSite::admit_gateway_credentials(
     ca: gateway.ca,
     peers: FixedArray::makei(peers.length(), index => peers[index]),
     listener: gateway.listener,
+    input_transfer,
     output_transfer: gateway.output_transfer,
   })
 }
