@@ -274,10 +274,16 @@ fn local_effect_prepare_start_with_clocks(
     stop("LocalSubmissionAuthorizationDenied")
   }
   if native_mock && business is Some(selected) && policy is Some(binding) {
-    selected.accept_mock_file_effect(reference, binding, now, epoch_now(), run)
+    let submission : @local_host.NativeLocalFileEffectSubmission = {
+      reference,
+      preparation,
+      issued_at: now,
+      now: epoch_now(),
+    }
     if original._retained_models.is_empty() {
-      selected.run_direct_mock_file_effect(run, binding)
+      selected.run_direct_mock_file_effect(run, binding, submission)
     } else {
+      selected.accept_mock_file_effect(run, binding, submission)
       selected.capture_mock_effect_sources(run)
       selected.capture_mock_effect_content(run)
       selected.execute_mock_effect_model(run)

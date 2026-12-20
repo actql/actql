@@ -10,10 +10,26 @@ pub(all) suberror NativeLocalDirectFileEffectIssue {
 }
 
 ///|
+pub(all) struct NativeLocalFileEffectSubmission {
+  reference : NativeClientSubmissionReference
+  preparation : NativeClientSubmittedPreparation
+  issued_at : String
+  now : Double
+}
+
+///|
+pub(all) suberror NativeLocalFileEffectAcceptanceIssue {
+  Journal(NativeLocalAdoptionIssue)
+  Materials(NativeClientSubmittedEffectMaterialsIssue)
+  Publication(NativeLocalCancellationPublicationIssue)
+}
+
+///|
 pub(all) struct NativeLocalDirectFileEffectPorts {
   arena : @arena.InstalledArenaHost
   execution : @arena.InstalledArenaRetainedExecution
   root_primitives : @filesystem.LocalRootPrimitives?
+  open_store : () -> @publication_store.Store raise Error
   // Read checks may observe the current Account. The execution callback is
   // used while that same Read is suspended for physical Request work.
   owner_current : () -> Bool
@@ -39,7 +55,7 @@ fn require_direct_file_effect_authority(
 }
 
 ///|
-pub fn NativeLocalEffectCompilation::prepare_direct_file_plan(
+fn NativeLocalEffectCompilation::prepare_direct_file_plan(
   self : Self,
   installations : Array[LocalProjectMockWriteInstallation],
   contracts : @local.ClientInstalledSequenceContracts,
@@ -66,6 +82,90 @@ pub fn NativeLocalEffectCompilation::prepare_direct_file_plan(
 }
 
 ///|
+/// Prepare and adopt the checked Plan in its existing Request scope. Retain
+/// the same Work before returning the borrowed body or entering the DAG.
+pub fn[I] NativeLocalEffectCompilation::adopt_direct_file_work(
+  self : Self,
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  body : @resources.PreparationBodyBorrow[@host.PreparedClientEffectComputation],
+  installations : Array[LocalProjectMockWriteInstallation],
+  contracts : @local.ClientInstalledSequenceContracts,
+  max_bytes : Int32,
+  retain : (NativeLocalFileEffectWork) -> Unit,
+  body_returned : () -> Unit,
+  query_contracts~ : (String, String)? = None,
+) -> Result[
+  (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
+  NativeLocalFileEffectAdoptionIssue,
+] raise NativeLocalFileEffectPlanIssue {
+  let capture_recipes = []
+  let plan = self.prepare_direct_file_plan(
+    installations,
+    contracts,
+    max_bytes,
+    capture_recipes,
+    query_contracts~,
+  )
+  let work = NativeLocalFileEffectWork::new(
+    self,
+    self.materials.prepared,
+    plan,
+    capture_recipes,
+  )
+  retain(work)
+  self
+  .adopt_file_plan(parent, input, body, plan, body_returned, scope => {
+    work.scope = Some(scope)
+  })
+  .map(managed => (work, managed))
+}
+
+///|
+/// Open the selected Store after the original acceptance and bind its
+/// cancellation holding before any physical task starts.
+pub fn NativeLocalEffectCompilation::accept_file_work_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  policy : NativeLocalRunPolicyBinding,
+  installation : @local.ClientLocalRunInstallationData,
+  submission : NativeLocalFileEffectSubmission,
+  max_bytes : Int32,
+  open_store : () -> @publication_store.Store raise Error,
+) -> (NativeClientSubmittedIntentRecord, @publication_store.Store) raise Error {
+  let accepted = match
+    self.accept_in_original_read(
+      journal,
+      policy,
+      submission.reference,
+      submission.preparation,
+      installation.retention,
+      submission.issued_at,
+      submission.now,
+    ) {
+    Ok(Ok(value)) => value
+    Ok(Err(issue)) =>
+      raise NativeLocalFileEffectAcceptanceIssue::Materials(issue)
+    Err(issue) => raise NativeLocalFileEffectAcceptanceIssue::Journal(issue)
+  }
+  let store = open_store()
+  let (principal, connection) = policy.subjects()
+  if journal.bind_original_cancellation_publication(
+      principal,
+      connection,
+      self.request,
+      store,
+      installation.namespace_id,
+      max_bytes,
+      https_write=policy.configured_https_write().map(pair => pair.1),
+    )
+    is Err(issue) {
+    raise NativeLocalFileEffectAcceptanceIssue::Publication(issue)
+  }
+  (accepted, store)
+}
+
+///|
 /// Advance the same accepted File Effect through capture, computation and
 /// the waiting checkpoint. No approval or target mutation occurs here.
 pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
@@ -73,12 +173,12 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
   journal : NativeLocalJournalCapture,
   policy : NativeLocalRunPolicyBinding,
   installation : @local.ClientLocalRunInstallationData,
-  store : @publication_store.Store,
+  submission : NativeLocalFileEffectSubmission,
   run : @local.ClientInstalledManagedRun,
   installations : Array[LocalProjectMockWriteInstallation],
   max_bytes : Int32,
   ports : NativeLocalDirectFileEffectPorts,
-) -> @host.ClientCheckpointWaitingProjection raise Error {
+) -> NativeClientSubmittedIntentRecord raise Error {
   let request = self.first.request
   let (principal, connection) = policy.subjects()
   let https_write = policy.configured_https_write().map(pair => pair.1)
@@ -88,6 +188,14 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
     self.acquisition.sources.is_empty() else {
     raise NativeLocalDirectFileEffectIssue::Unavailable
   }
+  let (accepted, store) = self.first.accept_file_work_in_original_read(
+    journal,
+    policy,
+    installation,
+    submission,
+    max_bytes,
+    ports.open_store,
+  )
   let current = () => {
     self.read_lifetime.is_live() &&
     (ports.owner_current)() &&
@@ -288,7 +396,7 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
       max_bytes,
       https_write~,
     ) {
-    Ok(waiting) => waiting
+    Ok(_) => accepted
     Err(issue) => raise NativeLocalDirectFileEffectIssue::Review(issue)
   }
 }

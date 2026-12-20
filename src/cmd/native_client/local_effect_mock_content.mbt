@@ -13,12 +13,11 @@ fn native_mock_effect_record_bytes(
 // Open only the Store selected by the same adopted installation, and bind its
 // actual location to the accepted Run BEFORE first physical start. The existing
 // Store operation retains every partial Root/SQLite/return responsibility.
-fn LocalCommandBusinessPreparation::prepare_mock_effect_store(
+fn LocalCommandBusinessPreparation::open_mock_effect_store(
   self : LocalCommandBusinessPreparation,
   installation : LocalRunInstallation,
-) -> Unit raise ClientStop {
+) -> @local_store.Store raise ClientStop {
   guard self.original.business is Some(business) &&
-    business.effect_model is Some(state) &&
     business.operation is Some(operation) &&
     self.original.host is Some(host) &&
     self.original.pair is Some(pair) else {
@@ -46,28 +45,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_store(
     operation.activate().map_err(issue => CommandStoreOperation(issue)),
     stage=Some("effect-store-activation"),
   )
-  let store = self.open_store(library, managed, installation)
-  match
-    self.capture.bind_original_cancellation_publication(
-      self.principal,
-      self.connection,
-      state.first.request,
-      store,
-      installation.namespace_id,
-      native_mock_effect_record_bytes(installation),
-    ) {
-    Ok(_) => ()
-    Err(issue) => {
-      self.original.retain_primary(
-        match issue {
-          Installation(issue) =>
-            CommandBusinessEffectAcceptance(@local_host.Journal(issue))
-          Binding(issue) => CommandAdoption(issue)
-        },
-      )
-      stop("LocalPublicationBindingUnavailable")
-    }
-  }
+  self.open_store(library, managed, installation)
 }
 
 ///|

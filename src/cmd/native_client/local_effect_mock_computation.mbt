@@ -9,36 +9,22 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_computation(
   }
   let max_bytes = native_mock_effect_record_bytes(installation)
   self.original.with_business_request(self.capture, () => {
-    let limits : @run_host.PublicationOutputExportLimits = match
-      state.first._retained_models.get(0) {
-      Some(model) => {
-        let limits = model._retained_limits
-        let wire = limits.identity.wire
-        {
-          max_result_fields: wire.max_columns,
-          max_result_mapping_work: wire.max_order_work,
-          max_result_order_work: wire.max_order_work,
-          max_result_workspace_entries: limits.output_workspace,
-          max_rows: limits.output_rows,
-          values: limits.output_values,
-          payload_wire: wire,
-          logical_wire: limits.identity.logical_wire,
-          schema: limits.identity.schema,
-          max_batch_bytes: Int32::min(wire.max_bytes, 16384),
-        }
-      }
-      None => {
-        guard business.request_run is Some(run) else {
-          stop("LocalOriginalEffectComputationUnavailable")
-        }
-        @local_values.installed_effect_managed_publication_limits(
-          run,
-          state._retained_prepared,
-          state.first.request,
-          state._retained_plan,
-          max_bytes,
-        ).unwrap_or_else(() => stop("LocalOriginalEffectComputationUnavailable"))
-      }
+    guard state.first._retained_models is [model] else {
+      stop("LocalOriginalEffectComputationUnavailable")
+    }
+    let limits = model._retained_limits
+    let wire = limits.identity.wire
+    let limits : @run_host.PublicationOutputExportLimits = {
+      max_result_fields: wire.max_columns,
+      max_result_mapping_work: wire.max_order_work,
+      max_result_order_work: wire.max_order_work,
+      max_result_workspace_entries: limits.output_workspace,
+      max_rows: limits.output_rows,
+      values: limits.output_values,
+      payload_wire: wire,
+      logical_wire: limits.identity.logical_wire,
+      schema: limits.identity.schema,
+      max_batch_bytes: Int32::min(wire.max_bytes, 16384),
     }
     state.build_mock_effect_computation(
       limits,

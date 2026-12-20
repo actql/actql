@@ -148,19 +148,24 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
     None
   }
   self.original.with_business_request(self.capture, () => {
-    let capture_recipes = []
-    let plan = if first._retained_models.is_empty() {
+    let adopted = if first._retained_models.is_empty() {
       guard mock.write_installations is Some(installations) else {
         stop("LocalOriginalEffectImplementationUnavailable")
       }
       let record_bytes = native_mock_effect_record_bytes(installation)
-      first.prepare_direct_file_plan(
+      first
+      .adopt_direct_file_work(
+        parent,
+        input,
+        borrow,
         installations,
         self.installed_contracts,
         record_bytes,
-        capture_recipes,
+        state => business.effect_model = Some(state),
+        () => business.request_body = None,
         query_contracts~,
-      ) catch {
+      )
+      .map(adopted => adopted.1) catch {
         TargetUnavailable =>
           stop("LocalOriginalEffectImplementationUnavailable")
         CapacityUnavailable => stop("LocalOriginalEffectCapacityUnavailable")
@@ -172,6 +177,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
         }
       }
     } else {
+      let capture_recipes = []
       let selected = first._retained_models[0]
       let limits = selected._retained_limits
       let provider = @infer.composed_local_provider(
@@ -209,13 +215,10 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
           }
         }
       }
-      plan
-    }
-    let state = @local_host.NativeLocalFileEffectWork::new(
-      first, prepared, plan, capture_recipes,
-    )
-    business.effect_model = Some(state)
-    match
+      let state = @local_host.NativeLocalFileEffectWork::new(
+        first, prepared, plan, capture_recipes,
+      )
+      business.effect_model = Some(state)
       first.adopt_file_plan(
         parent,
         input,
@@ -223,7 +226,9 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
         plan,
         () => business.request_body = None,
         scope => state.scope = Some(scope),
-      ) {
+      )
+    }
+    match adopted {
       Ok(run) => business.request_run = Some(run)
       Err(Body(_) | Adoption(_)) => stop("LocalOriginalEffectPlanUnavailable")
       Err(ModelBounds) => stop("LocalOriginalModelBoundsUnavailable")

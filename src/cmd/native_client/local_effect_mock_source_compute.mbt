@@ -252,11 +252,11 @@ fn LocalCommandBusinessPreparation::run_direct_mock_file_effect(
   self : Self,
   installation : LocalRunInstallation,
   policy : @local_host.NativeLocalRunPolicyBinding,
+  submission : @local_host.NativeLocalFileEffectSubmission,
 ) -> Unit raise ClientStop {
   guard self.original.business is Some(business) &&
     business.effect_model is Some(state) &&
     business.request_run is Some(run) &&
-    business.store is Some(store) &&
     self.original.host is Some(arena) &&
     business.execution is Some(execution) &&
     self.original.project is Some({ mock_declarations: Some(mock), .. }) &&
@@ -268,7 +268,7 @@ fn LocalCommandBusinessPreparation::run_direct_mock_file_effect(
       self.capture,
       policy,
       installation,
-      store,
+      submission,
       run,
       installations,
       native_mock_effect_record_bytes(installation),
@@ -276,7 +276,8 @@ fn LocalCommandBusinessPreparation::run_direct_mock_file_effect(
         arena,
         execution,
         root_primitives: None,
-        owner_current: () => self.mock_effect_source_current(state, run),
+        open_store: () => self.open_mock_effect_store(installation),
+        owner_current: () => self.owns_file_effect_read(state, run),
         execution_current: () => {
           !self.original.closing &&
           !self.original.closed &&
@@ -310,6 +311,8 @@ fn LocalCommandBusinessPreparation::stop_direct_mock_file_effect(
 ) -> Unit raise ClientStop {
   match issue {
     ClientStop(message) => stop(message)
+    @local_host.NativeLocalFileEffectAcceptanceIssue::_ =>
+      self.stop_mock_file_effect_acceptance(issue)
     @local_host.NativeLocalDirectFileEffectIssue::Journal(cause) => {
       self.original.retain_primary(CommandAdoption(cause))
       stop("LocalOriginalEffectStartUnavailable")

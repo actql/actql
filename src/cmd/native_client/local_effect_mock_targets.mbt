@@ -6,27 +6,25 @@ fn LocalCommandBusinessPreparation::observe_mock_effect_targets(
     business.effect_model is Some(state) &&
     state.proposals is Some(proposals) &&
     business.request_run is Some(run) &&
-    business.model_work.length() <= 1 &&
-    (business.model_work.length() == 1 || state.source_start is Some(_)) &&
+    business.model_work is [work] &&
     self.original.project is Some(project) &&
     project.mock_declarations is Some(mock) &&
     mock.write_installations is Some(installations) &&
     state.targets.is_empty() else {
     stop("LocalOriginalEffectTargetsUnavailable")
   }
-  let work = business.model_work.get(0)
   state.observe_mock_effect_targets_in_original_request(
     run,
     proposals,
     installations,
     (connection, resource) => {
       self.require_mock_effect_source(
-        state, run, work, connection, resource, "LocalEffectTargetObservationDenied",
+        work, connection, resource, "LocalEffectTargetObservationDenied",
       )
     },
     () => {
       self.require_mock_effect_read_progress(
-        state, run, work, "LocalEffectTargetObservationDenied",
+        work, "LocalEffectTargetObservationDenied",
       )
     },
     task => self.original.with_business_request(self.capture, task),
@@ -37,31 +35,11 @@ fn LocalCommandBusinessPreparation::observe_mock_effect_targets(
 ///|
 fn LocalCommandBusinessPreparation::require_mock_effect_read_progress(
   self : Self,
-  state : LocalNativeMockEffectPlan,
-  run : @local_values.ClientInstalledManagedRun,
-  work : @local_host.NativeClientMockModelWork?,
+  model : @local_host.NativeClientMockModelWork,
   reason : String,
 ) -> Unit raise ClientStop {
-  let issue : LocalCommandPreparationIssue? = if work is Some(model) {
-    match model.require_effect_read_progress_in_original_read() {
-      Ok(_) => None
-      Err(issue) => Some(CommandBusinessModel(issue))
-    }
-  } else {
-    guard state.source_start is Some(first) else { stop(reason) }
-    match
-      self.capture.require_effect_work_progress_in_original_read(
-        first,
-        state.first.request,
-        () => self.mock_effect_source_current(state, run),
-      ) {
-      Ok(Ok(_)) => None
-      Ok(Err(issue)) => Some(CommandBusinessEffectStart(issue))
-      Err(issue) => Some(CommandAdoption(issue))
-    }
-  }
-  if issue is Some(issue) {
-    self.original.retain_primary(issue)
+  if model.require_effect_read_progress_in_original_read() is Err(issue) {
+    self.original.retain_primary(CommandBusinessModel(issue))
     stop(reason)
   }
 }

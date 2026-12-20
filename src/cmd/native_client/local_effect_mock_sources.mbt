@@ -4,11 +4,9 @@
 // Each partial capture is retained before its first advance or scope return.
 fn LocalCommandBusinessPreparation::accept_mock_file_effect(
   self : Self,
-  reference : @local_host.NativeClientSubmissionReference,
-  policy : @local_host.NativeLocalRunPolicyBinding,
-  issued_at : String,
-  now : Double,
   installation : LocalRunInstallation,
+  policy : @local_host.NativeLocalRunPolicyBinding,
+  submission : @local_host.NativeLocalFileEffectSubmission,
 ) -> Unit raise ClientStop {
   guard self.original.business is Some(business) &&
     business.effect_model is Some(state) &&
@@ -16,28 +14,48 @@ fn LocalCommandBusinessPreparation::accept_mock_file_effect(
     state.first.matches_model_work_before_store(business.model_work) else {
     stop("LocalOriginalEffectPlanUnavailable")
   }
-  let first = state.first
-  match
-    first.accept_in_original_read(
+  let max_bytes = native_mock_effect_record_bytes(installation)
+  ignore(
+    state.first.accept_file_work_in_original_read(
       self.capture,
       policy,
-      reference,
-      self.preparation,
-      installation.retention,
-      issued_at,
-      now,
-    ) {
-    Err(issue) => {
-      self.original.retain_primary(CommandAdoption(issue))
-      stop("LocalEffectOriginalAcceptanceUnavailable")
-    }
-    Ok(Err(issue)) => {
-      self.original.retain_primary(CommandBusinessEffectAcceptance(issue))
-      stop("LocalEffectOriginalAcceptanceUnavailable")
-    }
-    Ok(Ok(_)) => ()
+      installation,
+      submission,
+      max_bytes,
+      () => self.open_mock_effect_store(installation),
+    ),
+  ) catch {
+    issue => self.stop_mock_file_effect_acceptance(issue)
   }
-  self.prepare_mock_effect_store(installation)
+}
+
+///|
+fn LocalCommandBusinessPreparation::stop_mock_file_effect_acceptance(
+  self : Self,
+  issue : Error,
+) -> Unit raise ClientStop {
+  match issue {
+    ClientStop(message) => stop(message)
+    @local_host.NativeLocalFileEffectAcceptanceIssue::Journal(cause) => {
+      self.original.retain_primary(CommandAdoption(cause))
+      stop("LocalEffectOriginalAcceptanceUnavailable")
+    }
+    @local_host.NativeLocalFileEffectAcceptanceIssue::Materials(cause) => {
+      self.original.retain_primary(CommandBusinessEffectAcceptance(cause))
+      stop("LocalEffectOriginalAcceptanceUnavailable")
+    }
+    @local_host.NativeLocalFileEffectAcceptanceIssue::Publication(cause) => {
+      self.original.retain_primary(
+        match cause {
+          Installation(issue) =>
+            CommandBusinessEffectAcceptance(@local_host.Journal(issue))
+          Binding(issue) => CommandAdoption(issue)
+        },
+      )
+      stop("LocalPublicationBindingUnavailable")
+    }
+    _ => stop("LocalEffectOriginalAcceptanceUnavailable")
+  }
 }
 
 ///|
@@ -101,20 +119,12 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
     execution,
     authorize=(connection, resource) => {
       self.require_mock_effect_source(
-        state,
-        run,
-        business.model_work.get(0),
-        connection,
-        resource,
-        "LocalSourceAuthorizationUnavailable",
+        work, connection, resource, "LocalSourceAuthorizationUnavailable",
       )
     },
     progress=() => {
       self.require_mock_effect_read_progress(
-        state,
-        run,
-        business.model_work.get(0),
-        "LocalSourceAuthorizationUnavailable",
+        work, "LocalSourceAuthorizationUnavailable",
       )
     },
     with_request=work => {
@@ -158,12 +168,11 @@ fn LocalCommandBusinessPreparation::report_file_effect_source_capture(
 }
 
 ///|
-fn LocalCommandBusinessPreparation::mock_effect_source_current(
+fn LocalCommandBusinessPreparation::owns_file_effect_read(
   self : Self,
   state : LocalNativeMockEffectPlan,
   run : @local_values.ClientInstalledManagedRun,
 ) -> Bool {
-  state.read_lifetime.is_live() &&
   !self.original.closing &&
   !self.original.closed &&
   self.original.journal is Some(capture) &&
@@ -174,58 +183,24 @@ fn LocalCommandBusinessPreparation::mock_effect_source_current(
   business.effect_model is Some(current) &&
   physical_equal(current, state) &&
   business.request_run is Some(active) &&
-  physical_equal(active, run) &&
-  @run_host.client_effect_run_start_current(
-    state.first.allowed,
-    state.first.definition,
-    local_utc_now(),
-  )
+  physical_equal(active, run)
 }
 
 ///|
 fn LocalCommandBusinessPreparation::require_mock_effect_source(
   self : Self,
-  state : LocalNativeMockEffectPlan,
-  run : @local_values.ClientInstalledManagedRun,
-  model : @local_host.NativeClientMockModelWork?,
+  model : @local_host.NativeClientMockModelWork,
   connection : String,
   resource : String,
   reason : String,
 ) -> Unit raise ClientStop {
-  if model is Some(work) {
-    match
-      work.require_source_in_original_read(
-        self.connection,
-        connection,
-        resource,
-      ) {
-      Err(issue) => {
-        self.original.retain_primary(CommandBusinessModel(issue))
-        stop(reason)
-      }
-      Ok(_) => ()
-    }
-  } else {
-    guard state.source_start is Some(first) else { stop(reason) }
-    match
-      self.capture.require_effect_source_in_original_read(
-        first,
-        state.first.request,
-        self.principal,
-        self.connection,
-        connection,
-        resource,
-        () => self.mock_effect_source_current(state, run),
-      ) {
-      Err(issue) => {
-        self.original.retain_primary(CommandAdoption(issue))
-        stop(reason)
-      }
-      Ok(Err(issue)) => {
-        self.original.retain_primary(CommandBusinessEffectStart(issue))
-        stop(reason)
-      }
-      Ok(Ok(_)) => ()
-    }
+  if model.require_source_in_original_read(
+      self.connection,
+      connection,
+      resource,
+    )
+    is Err(issue) {
+    self.original.retain_primary(CommandBusinessModel(issue))
+    stop(reason)
   }
 }

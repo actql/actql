@@ -20,9 +20,7 @@ fn LocalCommandBusinessPreparation::persist_mock_effect_review(
       self.principal,
       self.connection,
       local_utc_now,
-      business.request_run.map(run => {
-        () => self.mock_effect_source_current(state, run)
-      }),
+      None,
       native_mock_effect_record_bytes(installation),
     ) {
     Ok(_) => ()
