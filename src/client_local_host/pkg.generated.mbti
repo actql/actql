@@ -2355,7 +2355,7 @@ pub(all) enum ClientCaptureSelectionIssue {
 pub(all) struct ClientCapturedTaskMaterialsSelection {
   compiled : @run_publication_host.ClientCompiledRun
   definition : @run_publication.PublicationContract
-  retain : (@run_publication_host.ClientCapturedTaskRunMaterials) -> Unit
+  retain : (@run_publication_host.ClientLocalNodeCapturedTaskFirstWriteMaterials) -> Unit
 }
 
 type ClientCheckedRelationSampleProfile

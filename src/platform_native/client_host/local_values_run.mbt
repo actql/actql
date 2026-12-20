@@ -131,6 +131,7 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
   infer_materials~ : () -> @host.ClientLocalNodeInferFirstWriteMaterials? = () => {
     None
   },
+  file~ : NativeLocalFileRun? = None,
 ) -> Result[
   (NativeLocalValuesRunDefinition, NativeClientSubmittedIntentRecord)?,
   Failure,
@@ -239,9 +240,19 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
       ports.clock,
       managed~,
       infer_materials=infer_materials(),
+      captured_task_materials=file.bind(original => {
+        original.dispatch_first_write
+      }),
     ) {
-    Ok(ObserveWinningRun) => Ok(None)
-    Ok(AcceptedCompiledRun(accepted)) => Ok(Some((run, accepted)))
+    Ok(outcome) => {
+      if file is Some(original) {
+        original.dispatch_first_write = None
+      }
+      match outcome {
+        ObserveWinningRun => Ok(None)
+        AcceptedCompiledRun(accepted) => Ok(Some((run, accepted)))
+      }
+    }
     Err(issue) => Err((ports.refuse)(Acceptance(issue)))
   }
 }
@@ -276,6 +287,7 @@ fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_run(
     @publication_store.Store,
   ) -> Result[Work, Failure],
   special : NativeLocalSpecialRun[Output, Failure]?,
+  file~ : NativeLocalFileRun?,
 ) -> Result[NativeLocalPreparedRun[Output, Work], Failure] {
   let (run, accepted) = match
     self.prepare_and_accept_original_local_run(
@@ -323,6 +335,7 @@ fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_run(
       infer_materials=special
         .bind(original => original.infer_materials)
         .unwrap_or(() => None),
+      file~,
     ) {
     Ok(None) => return (ports.observe)().map(value => Observed(value))
     Ok(Some(value)) => value
@@ -770,7 +783,19 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
   }
   let (run, accepted, operation, store, publisher, work) = match
     self.prepare_original_local_run(
-      host, policy, prepared, selection, result_policy, ports, prepare, special,
+      host,
+      policy,
+      prepared,
+      selection,
+      result_policy,
+      ports,
+      prepare,
+      special,
+      file=if has_sources && special is None {
+        inputs.file.map(value => value.original)
+      } else {
+        None
+      },
     ) {
     Ok(Observed(output)) => return Ok(output)
     Ok(Runnable(run, accepted, operation, store, publisher, entry)) =>

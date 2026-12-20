@@ -3,6 +3,7 @@
 pub struct NativeLocalFileRun {
   mut declarations : NativeLocalDeclaredFileSources?
   mut sources : NativeLocalManagedFileSources?
+  mut dispatch_first_write : @host.ClientLocalNodeCapturedTaskFirstWriteMaterials?
   mut entry : NativeClientRelationFileWorkEntry?
   mut work : NativeClientRelationFileWork?
   mut failure : NativeClientRelationFileWorkFailure?
@@ -15,6 +16,7 @@ pub fn NativeLocalFileRun::new() -> Self {
   {
     declarations: None,
     sources: None,
+    dispatch_first_write: None,
     entry: None,
     work: None,
     failure: None,
@@ -162,7 +164,10 @@ pub fn[I] NativeLocalFileRun::prepare_request(
   query_contracts : (String, String)?,
   declarations~ : NativeLocalDeclaredFileSources? = None,
   site~ : NativeLocalSiteSources? = None,
-  dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
+  dispatch_materials~ : (
+    @host.ClientCompiledRun,
+    @publication.PublicationContract,
+  )? = None,
 ) -> Result[Unit, NativeLocalFilePreparationIssue] {
   if self.sources is Some(_) {
     return Err(InputOriginalUnavailable)
@@ -171,6 +176,14 @@ pub fn[I] NativeLocalFileRun::prepare_request(
     Some(_) => declarations
     None => self.declarations
   }
+  let dispatch_materials = dispatch_materials.map(selected => {
+    let (compiled, definition) = selected
+    @local.ClientCapturedTaskMaterialsSelection::{
+      compiled,
+      definition,
+      retain: material => self.dispatch_first_write = Some(material),
+    }
+  })
   prepare_native_local_file_request_module(
     parent,
     input,
@@ -266,6 +279,7 @@ pub fn NativeLocalFileRun::close_work(self : Self) -> Bool {
     retire_late_source_acquisition(self.acquisition_failure)
   }
   self.sources = None
+  self.dispatch_first_write = None
   self.model_recovery = None
   true
 }
@@ -317,6 +331,7 @@ pub fn NativeLocalFileRun::close_after_execution(
   release_managed : () -> Unit,
   before_entry~ : () -> Bool = () => true,
 ) -> Bool {
+  self.dispatch_first_write = None
   if managed is Some(original) {
     if @local.retire_installed_managed_run(original) is Err(_) {
       return false

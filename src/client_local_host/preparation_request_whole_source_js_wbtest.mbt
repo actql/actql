@@ -457,10 +457,34 @@ test "Project File Request preserves two named Results over one original acquisi
   let materials = check_file_named_result_materials(
     parent, input, request, compiled, definition, foreign_definition, manifests,
   )
+  let (_, material_cid, rows) = dispatch.val
+    .unwrap()
+    .journal_inputs(request, compiled, definition)
+    .unwrap()
+  let retained = @publication_host.read_client_task_material_original(
+    @publication_host.client_request_scope_cid(request),
+    material_cid,
+    (table, key) => {
+      if table != "client_task_run_materials" {
+        return Err("wrong table")
+      }
+      for row in rows {
+        if row.0 == key {
+          return Ok(
+            Some(@publication_host.ClientJournalPhysicalRow::{
+              key,
+              body: row.1,
+              revision: 0L,
+            }),
+          )
+        }
+      }
+      Ok(None)
+    },
+    "missing task material",
+  ).unwrap()
   assert_eq(
-    @publication_host.client_captured_task_run_materials_wire(
-      dispatch.val.unwrap(),
-    ),
+    retained,
     @publication_host.client_captured_task_run_materials_wire(materials),
   )
   check_file_captured_remote_dispatch(materials, request, definition)
