@@ -817,9 +817,8 @@ pub(all) struct NativePlacedFilePhysical[P] {
 }
 
 ///|
-/// An installed Coordinator's current registration and physical loans.
+/// Current Site registration and physical loans for the adopted Coordinator.
 pub(all) struct NativeLocalFileSitePorts[P] {
-  coordinator : @remote_site.CoordinatorDispatchJournal
   producer : @host.ClientRemoteTaskPlacementOffer
   offer : (NativeClientRelationFileWork, Int32) -> @host.ClientRemoteTaskPlacementOffer?
   registration_at : (@remote_site.RemoteRetainedInputDestination) -> @connector.CapabilityRegistration?
@@ -834,7 +833,9 @@ pub(all) struct NativeLocalFileSitePorts[P] {
 /// this turn into physical send, observation or input Transfer.
 pub fn[P] NativeLocalJournalCapture::borrow_file_site_placement_in_original_read(
   self : Self,
-  borrow : (NativeLocalExecutionSite) -> NativeLocalFileSitePorts[P]?,
+  borrow : (NativeLocalExecutionSite, @remote_site.CoordinatorDispatchJournal) -> NativeLocalFileSitePorts[
+    P,
+  ]?,
 ) -> Result[NativeLocalFilePlacement?, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((host, _, _) => {
     host
@@ -843,7 +844,16 @@ pub fn[P] NativeLocalJournalCapture::borrow_file_site_placement_in_original_read
       guard selected is Some(site) && site.file_producer is Some(producer) else {
         return Ok(None)
       }
-      guard borrow(site) is Some(ports) else { return Err(CustodyLost) }
+      let coordinator = match
+        @remote_site.create_coordinator_dispatch_journal(
+          producer.movement.dispatch.coordinator_authority,
+        ) {
+        Ok(value) => value
+        Err(_) => return Err(InvalidInput)
+      }
+      guard borrow(site, coordinator) is Some(ports) else {
+        return Err(CustodyLost)
+      }
       let select = fn(
         work : NativeClientRelationFileWork,
         publisher : NativeLocalPublisherBinding,
@@ -897,7 +907,7 @@ pub fn[P] NativeLocalJournalCapture::borrow_file_site_placement_in_original_read
         .placed_compute_task(
           placement,
           publisher,
-          ports.coordinator,
+          coordinator,
           ports.producer,
           1,
           site,

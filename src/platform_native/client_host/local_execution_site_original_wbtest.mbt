@@ -200,15 +200,33 @@ test "Local and HTTPS borrow File Site operations only for their adopted produce
       )
       let (journal, close) = open(journal_open)
       defer close()
-      let borrowed : Array[(String, Int32, Bool)] = []
+      let borrowed : Array[(String, Int32, Bool, Bool, Bool)] = []
       let unavailable = fn(
         site : NativeLocalExecutionSite,
+        coordinator : @remote_site.CoordinatorDispatchJournal,
       ) -> NativeLocalFileSitePorts[Unit]? {
+        let cid = execution_site_test_cid
+        let admitted = @remote_site.prepare_coordinator_dispatch_intent(
+            coordinator,
+            execution_site_test_dispatch("main-coordinator", cid("1"), cid("2")),
+          )
+          is Ok(_)
+        let foreign = @remote_site.prepare_coordinator_dispatch_intent(
+            coordinator,
+            execution_site_test_dispatch(
+              "other-coordinator",
+              cid("1"),
+              cid("2"),
+            ),
+          )
+          is Err(@remote_site.ForeignCoordinator)
         borrowed.push(
           (
             site.binding.site_key,
             site.binding.site_generation,
             site.file_producer is Some(_),
+            admitted,
+            foreign,
           ),
         )
         None
@@ -225,7 +243,7 @@ test "Local and HTTPS borrow File Site operations only for their adopted produce
         .unwrap()
       if producer {
         assert_true(result is Err(CustodyLost))
-        assert_eq(borrowed, [("site-a", 7, true)])
+        assert_eq(borrowed, [("site-a", 7, true, true, true)])
       } else {
         assert_true(result is Ok(None))
         assert_true(borrowed.is_empty())
@@ -238,6 +256,34 @@ test "Local and HTTPS borrow File Site operations only for their adopted produce
 #cfg(target="js")
 fn execution_site_test_cid(character : String) -> String {
   "sha256:" + character.repeat(64)
+}
+
+///|
+#cfg(target="js")
+fn execution_site_test_dispatch(
+  authority : String,
+  grant : String,
+  issuer : String,
+) -> @remote_site.DispatchRequest {
+  let cid = execution_site_test_cid
+  @remote_site.prepare_dispatch_request(
+    authority,
+    cid("a"),
+    "source-slot-0",
+    1,
+    "source-attempt",
+    "file-producer",
+    2,
+    execution_site_runtime_bundle_cid,
+    "local",
+    "local/1",
+    "strategy/1",
+    cid("b"),
+    cid("c"),
+    cid("3"),
+    issuer,
+    grant,
+  ).unwrap()
 }
 
 ///|
@@ -259,24 +305,7 @@ test "the administrator File producer lends only its original issuer and route t
     .unwrap()
   let producer = placement.file_producer.unwrap()
   let dispatch = (grant, issuer) => {
-    @remote_site.prepare_dispatch_request(
-      "main-coordinator",
-      cid("a"),
-      "source-slot-0",
-      1,
-      "source-attempt",
-      "file-producer",
-      2,
-      execution_site_runtime_bundle_cid,
-      "local",
-      "local/1",
-      "strategy/1",
-      cid("b"),
-      cid("c"),
-      cid("3"),
-      issuer,
-      grant,
-    ).unwrap()
+    execution_site_test_dispatch("main-coordinator", grant, issuer)
   }
   let original = dispatch(cid("1"), cid("2"))
   assert_true(producer.admits_dispatch(original))

@@ -2000,7 +2000,6 @@ pub fn NativeLocalFileRun::retire_declarations(Self) -> Unit
 pub fn NativeLocalFileRun::retire_model_publication(Self) -> Bool
 
 pub(all) struct NativeLocalFileSitePorts[P] {
-  coordinator : @remote_site_protocol.CoordinatorDispatchJournal
   producer : @run_publication_host.ClientRemoteTaskPlacementOffer
   offer : (NativeClientRelationFileWork, Int32) -> @run_publication_host.ClientRemoteTaskPlacementOffer?
   registration_at : (@remote_site_protocol.RemoteRetainedInputDestination) -> @connector_sdk.CapabilityRegistration?
@@ -2268,7 +2267,7 @@ pub fn NativeLocalJournalCapture::bind_packaged_runtime_in_original_read(Self, N
 pub fn NativeLocalJournalCapture::bind_pending_checkpoint_read_in_original_read(Self, NativeLocalPackagedRuntime, (String, Bytes)?) -> Result[(NativeLocalPolicyAuthority, @client_local_host.ClientLocalRunInstallationData), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientOriginalRunSelection, @publication_store.Store?, String, String, Double, (Int64, Int64) -> Bool, material_file? : String?, file_configuration? : String?, https_authority? : NativeLocalPolicyAuthority?, https_download? : Int64?) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue]
 pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(Self, String, String, String, String, String, https_authority? : NativeLocalPolicyAuthority?) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue]
-pub fn[P] NativeLocalJournalCapture::borrow_file_site_placement_in_original_read(Self, (NativeLocalExecutionSite) -> NativeLocalFileSitePorts[P]?) -> Result[NativeLocalFilePlacement?, NativeLocalAdoptionIssue]
+pub fn[P] NativeLocalJournalCapture::borrow_file_site_placement_in_original_read(Self, (NativeLocalExecutionSite, @remote_site_protocol.CoordinatorDispatchJournal) -> NativeLocalFileSitePorts[P]?) -> Result[NativeLocalFilePlacement?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::check_current(Self) -> NativeLocalJournalCaptureReply
 pub fn NativeLocalJournalCapture::check_current_in_original_read(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::claim_effect_start_in_original_read(Self, @run_publication_host.ClientRequestIdentity, String, String, () -> Bool, (NativeClientWorkFirstStart) -> Unit) -> Result[Result[Unit, NativeClientSourceWorkIssue], NativeLocalAdoptionIssue]
