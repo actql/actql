@@ -31,7 +31,7 @@ pub(all) struct NativeLocalFileEffectWork {
 }
 
 ///|
-pub fn NativeLocalFileEffectWork::model_graph(
+fn NativeLocalFileEffectWork::model_graph(
   self : Self,
 ) -> @host.ClientInferPlanGraph {
   self.first._retained_models[0].graph
@@ -242,7 +242,7 @@ pub fn NativeLocalFileEffectWork::build_computation(
 
 ///|
 /// Save the waiting checkpoint of the retained File/Model Effect Work.
-pub fn NativeLocalFileEffectWork::save_review_in_original_read(
+fn NativeLocalFileEffectWork::save_review_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   store : @publication_store.Store,
@@ -339,7 +339,7 @@ pub(all) enum NativeLocalFileEffectCloseIssue {
 
 ///|
 /// Release the retained publication children before the original Source Read.
-pub fn NativeLocalFileEffectWork::close_publication_children(
+fn NativeLocalFileEffectWork::close_publication_children(
   self : Self,
   run : @local.ClientInstalledManagedRun?,
 ) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
@@ -404,7 +404,7 @@ pub fn NativeLocalFileEffectWork::close_publication_children(
 
 ///|
 /// Return the direct Effect's original readers after all Result borrowers close.
-pub fn NativeLocalFileEffectWork::close_direct_request(
+fn NativeLocalFileEffectWork::close_direct_request(
   self : Self,
   run : @local.ClientInstalledManagedRun?,
 ) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
