@@ -52,6 +52,7 @@ fn direct_sender_reply(
 async fn direct_sender_cooperative_case(
   lost_commit : Bool,
   cold~ : Bool = false,
+  reject_second~ : Bool = false,
 ) -> Unit {
   let path = create_direct_sender_test_directory()
   defer remove_direct_sender_test_directory(path)
@@ -142,15 +143,23 @@ async fn direct_sender_cooperative_case(
       )
     }
     if call.verb == @http.Post && call.url == base + "/receipt" {
-      guard observe_committed_direct_destination_receipt(receiver, request)
-        is Ok(receipt) else {
-        return Err(@http.InvalidRequest)
-      }
-      return Ok({
-        status: 200,
-        body: @utf8.encode(@transfer.destination_receipt_json(receipt).unwrap()),
-        headers: [],
+      let observe = call.headers.any(header => {
+        header.name == "actql-transfer-observe-material" && header.value == "1"
       })
+      return match
+        advance_direct_destination(
+          receiver,
+          root,
+          request,
+          Some(1791200000000L),
+          ObserveDirectDestinationReceipt(observe),
+        ) {
+        Ok(DirectDestinationBody(body)) =>
+          Ok({ status: 200, body, headers: [], })
+        Ok(DirectDestinationReleased(body)) =>
+          Ok({ status: 410, body, headers: [], })
+        Err(_) => Ok({ status: 404, body: b"", headers: [], })
+      }
     }
     if call.verb == @http.Post && call.url == occurrence + "/cancel" {
       cancellations.val += 1
@@ -163,6 +172,7 @@ async fn direct_sender_cooperative_case(
     }
     Err(@http.InvalidRequest)
   }
+  let funded : Array[Int64] = []
   let send = send_durable_direct_transfer_from_source_cooperative(
     sender,
     origin,
@@ -170,17 +180,29 @@ async fn direct_sender_cooperative_case(
     source,
     http,
     () => true,
+    before_chunk=bytes => {
+      if reject_second && !funded.is_empty() {
+        return Err(Physical(@http.CapacityExceeded))
+      }
+      funded.push(bytes)
+      Ok(())
+    },
   )
   guard send is Err(failure) else {
     fail("the physical interruption was hidden")
   }
   assert_eq(reads.val, 2)
   assert_eq(stops.val, 1)
-  let expected = [
-    (@http.Post, base),
-    (@http.Put, occurrence + "/chunks/0"),
-    (@http.Put, occurrence + "/chunks/1"),
-  ]
+  let expected = [(@http.Post, base), (@http.Put, occurrence + "/chunks/0")]
+  if reject_second {
+    assert_eq(funded, [5L])
+    assert_true(
+      transfer_send_failure_issue(failure) is Physical(@http.CapacityExceeded),
+    )
+  } else {
+    expected.push((@http.Put, occurrence + "/chunks/1"))
+    assert_eq(funded, [5L, 4L])
+  }
   if lost_commit {
     assert_true(transfer_send_failure_issue(failure) is ReconciliationRequired)
     assert_false(transfer_send_failure_cleanup_pending(failure))
@@ -272,6 +294,24 @@ async fn direct_sender_cooperative_case(
       @transfer.destination_receipt_cid(receiver_receipt),
     )
     expected.push((@http.Post, base + "/receipt"))
+    let current = async fn() noraise {
+      observe_direct_destination_material_cooperative(http, origin, request, () => {
+        true
+      })
+    }
+    let (live, released) = current().unwrap()
+    let receipt_cid = @transfer.destination_receipt_cid(receipt)
+    assert_eq(@transfer.destination_receipt_cid(live), receipt_cid)
+    assert_false(released)
+    let cleanup = recover_durable_direct_destination_cleanup(
+      receiver, root, request, receipt_cid,
+    ).unwrap()
+    assert_true(reclaim_durable_destination_material(cleanup).unwrap())
+    let (retired, released) = current().unwrap()
+    assert_eq(@transfer.destination_receipt_cid(retired), receipt_cid)
+    assert_true(released)
+    expected.push((@http.Post, base + "/receipt"))
+    expected.push((@http.Post, base + "/receipt"))
   } else {
     assert_true(transfer_send_failure_cleanup_pending(failure))
     assert_true(retry_transfer_send_failure_cleanup_cooperative(failure))
@@ -311,4 +351,9 @@ async test "cooperative direct sender retries cancellation without copying again
 ///|
 async test "cooperative direct sender restores the settled occurrence without opening the source" {
   direct_sender_cooperative_case(true, cold=true)
+}
+
+///|
+async test "cooperative direct sender funds each verified chunk before upload" {
+  direct_sender_cooperative_case(false, reject_second=true)
 }

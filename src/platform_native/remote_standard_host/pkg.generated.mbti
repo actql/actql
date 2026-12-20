@@ -103,6 +103,8 @@ pub fn open_native_remote_observed_output_manifest_reader(@remote_runtime.Native
 
 pub fn open_native_remote_observed_output_reader(@remote_runtime.NativeRemoteRuntime, @remote_journal.Journal, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, Int32) -> Result[@remote_runtime.NativeRemoteOutputReader, NativeRemoteStandardSiteComponentIssue]
 
+pub fn open_native_remote_observed_transfer_source(@remote_runtime.NativeRemoteRuntime, @remote_journal.Journal, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, @remote_transfer.RemoteTransferRequest, Int32, require_current? : () -> Bool) -> Result[@remote_transfer_client.NativeRemoteTransferChunkSource, NativeRemoteStandardSiteComponentIssue]
+
 pub fn open_native_remote_standard_site_component(@execution_site.ExecutionSite, @runtime_bundle.NativeActiveRuntimeBinding, String, String, Array[NativeRemoteStandardTaskExecutor], @remote_journal.Journal, @runtime_bundle.NativeRuntimeBundleStore, Array[@remote_site_protocol.RemoteDispatchBudget], @http_client.Client, String, String) -> Result[NativeRemoteStandardSiteComponent, NativeRemoteStandardSiteComponentIssue]
 
 pub fn open_native_remote_standard_site_distribution(@execution_site.ExecutionSite, @runtime_bundle.NativeActiveRuntimeBinding, String, String, Array[NativeRemoteStandardTaskExecutor], @remote_journal.Journal, @runtime_bundle.NativeRuntimeBundleStore, Array[@remote_site_protocol.RemoteDispatchBudget], @http_client.Client, String, String) -> Result[NativeRemoteStandardSiteDistribution, NativeRemoteStandardSiteDistributionIssue]

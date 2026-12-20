@@ -156,6 +156,9 @@ fn direct_upload_steps(
   request : @transfer.RemoteTransferRequest,
   source : NativeRemoteTransferChunkSource,
   admitted~ : @transfer.RemoteTransferRecord? = None,
+  before_chunk~ : (Int64) -> Result[Unit, NativeRemoteTransferClientIssue] = _ => {
+    Ok(())
+  },
   before_commit~ : () -> Result[Unit, NativeRemoteTransferClientIssue] = () => {
     Ok(())
   },
@@ -189,6 +192,7 @@ fn direct_upload_steps(
       request,
       source,
       @transfer.request_chunk_cids(request).length(),
+      before_chunk,
       before_commit,
     )
   })
@@ -200,6 +204,7 @@ fn direct_chunk_steps(
   request : @transfer.RemoteTransferRequest,
   source : NativeRemoteTransferChunkSource,
   chunk_count : Int32,
+  before_chunk : (Int64) -> Result[Unit, NativeRemoteTransferClientIssue],
   before_commit : () -> Result[Unit, NativeRemoteTransferClientIssue],
 ) -> DirectHttpStep[Result[@transfer.RemoteTransferRecord, DirectSendFailure]] {
   let index = source.index
@@ -229,12 +234,16 @@ fn direct_chunk_steps(
     Ok(value) => value
     Err(issue) => return DirectDone(Err(DirectCopyFailed(issue)))
   }
+  let byte_length = chunk.length()
+  if before_chunk(byte_length.to_int64()) is Err(issue) {
+    return DirectDone(Err(DirectCopyFailed(issue)))
+  }
   let upload : NativeDirectTransferHttpRequest = {
     verb: @http.Put,
     url: transfer_url + "/chunks/" + index.to_string(),
     headers: [
       { name: "content-type", value: "application/octet-stream", },
-      { name: "content-length", value: chunk.length().to_string(), },
+      { name: "content-length", value: byte_length.to_string(), },
     ],
     body: chunk,
   }
@@ -242,7 +251,7 @@ fn direct_chunk_steps(
     match reply {
       Ok(_) =>
         direct_chunk_steps(
-          transfer_url, request, source, chunk_count, before_commit,
+          transfer_url, request, source, chunk_count, before_chunk, before_commit,
         )
       Err(issue) => DirectDone(Err(DirectCopyFailed(issue)))
     }
@@ -266,6 +275,9 @@ fn durable_direct_send_steps(
   request : @transfer.RemoteTransferRequest,
   source : NativeRemoteTransferChunkSource,
   cleanup_destination : Array[Bool],
+  before_chunk~ : (Int64) -> Result[Unit, NativeRemoteTransferClientIssue] = _ => {
+    Ok(())
+  },
 ) -> DirectHttpStep[
   Result[@transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue],
 ] {
@@ -323,9 +335,14 @@ fn durable_direct_send_steps(
         reply => DirectDone(reply),
       )
     }
-    direct_upload_steps(origin, request, source, admitted=Some(observed), before_commit=() => {
-      mark_direct_source_settled(journal, record)
-    }).then(result => {
+    direct_upload_steps(
+      origin,
+      request,
+      source,
+      admitted=Some(observed),
+      before_chunk~,
+      before_commit=() => mark_direct_source_settled(journal, record),
+    ).then(result => {
       DirectDone(
         result.map_err(issue => {
           match issue {
@@ -428,8 +445,9 @@ fn commit_direct_cancel_observation(
 }
 
 ///|
-/// Run the durable sender with an original cooperative HTTPS port. A response
-/// loss after confirmed source stop retains the same occurrence for observation.
+/// Run the durable sender with an original cooperative HTTPS port. Fund each
+/// verified chunk before upload. Admission, receipt reads and cleanup charge no
+/// payload bytes. A lost response retains the same occurrence for observation.
 pub async fn send_durable_direct_transfer_from_source_cooperative(
   journal : @journal.Journal,
   origin : String,
@@ -437,6 +455,9 @@ pub async fn send_durable_direct_transfer_from_source_cooperative(
   source : NativeRemoteTransferChunkSource,
   http : NativeDirectTransferHttpExchange,
   current : () -> Bool,
+  before_chunk~ : (Int64) -> Result[Unit, NativeRemoteTransferClientIssue] = _ => {
+    Ok(())
+  },
 ) -> Result[@transfer.RemoteTransferRecord, NativeRemoteTransferSendFailure] noraise {
   if !current() {
     return Err(failed_stream_send(ReconciliationRequired, source))
@@ -452,7 +473,12 @@ pub async fn send_durable_direct_transfer_from_source_cooperative(
     drive_direct_http_cooperative(
       send,
       durable_direct_send_steps(
-        journal, origin, request, source, cleanup_destination,
+        journal,
+        origin,
+        request,
+        source,
+        cleanup_destination,
+        before_chunk~,
       ),
     ) {
     Ok(record) => Ok(record)
@@ -630,15 +656,37 @@ pub async fn read_direct_destination_receipt_cooperative(
   @transfer.RemoteTransferDestinationReceipt,
   NativeRemoteTransferClientIssue,
 ] noraise {
+  observe_direct_destination_material_cooperative(
+    http,
+    origin,
+    request,
+    current,
+    observe_material=false,
+  ).map(pair => pair.0)
+}
+
+///|
+/// A live Direct receiver can report release with its exact receipt. Missing
+/// or reclaiming material does not prove release.
+pub async fn observe_direct_destination_material_cooperative(
+  http : NativeDirectTransferHttpExchange,
+  origin : String,
+  request : @transfer.RemoteTransferRequest,
+  current : () -> Bool,
+  observe_material~ : Bool = true,
+) -> Result[
+  (@transfer.RemoteTransferDestinationReceipt, Bool),
+  NativeRemoteTransferClientIssue,
+] noraise {
   if !current() {
     return Err(ReconciliationRequired)
   }
   let reply = drive_direct_http_cooperative(
     http,
-    direct_destination_receipt_step(origin, request, false),
+    direct_destination_receipt_step(origin, request, observe_material),
   )
   if !current() {
     return Err(ReconciliationRequired)
   }
-  reply.map(pair => pair.0)
+  reply
 }
