@@ -155,6 +155,15 @@ uses these coefficients with the captured row count and canonical wire
 size. When the route estimate is absent, its placement cost stays unknown and
 the Host skips opening the File placement transfer and listener.
 
+Set `receiver_limits` independently on `input_transfer` and
+`output_transfer` from the corresponding receiver's existing settings.
+The decimal strings `max_bytes` and `max_objects` name the receiver's
+`--max-bytes` and `--max-objects`. The positive integers `max_chunks`,
+`max_manifest_bytes` and `max_binding_bytes` name the existing
+`--max-chunks`, `--max-manifest-bytes` and `--max-binding-bytes`.
+Placement requires both selections. For a Direct return, the existing
+`direct_receiver` storage limits also apply.
+
 The File producer can select its existing RuntimeBundle Store in
 `execution_site.file_producer.runtime_store`. Set `root` to the producer's
 absolute Resident `--runtime-root` directory and supply the producer's

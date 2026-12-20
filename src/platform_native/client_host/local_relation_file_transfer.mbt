@@ -980,7 +980,8 @@ pub(all) struct NativePlacedFileSynchronousPhysical {
     @connector.PreparedManagedExecution[Int32, Unit, @strategy.RunIssue],
     NativeLocalFileTransferIssue,
   ]
-  transfer_authority : @host.ClientRetainedTransferAuthority
+  now_unix_ms : () -> Int64
+  authorize_transfer : (String, String) -> Bool
   current : (@remote_site.RemoteRetainedInputDestination) -> Bool
   stopped : (@remote_site.DispatchRequest?) -> Bool
 }
@@ -1115,7 +1116,9 @@ pub fn NativeLocalJournalCapture::prepare_file_site_installation(
 pub fn NativeLocalFileSiteInstallation::adopts_placed_file_producer(
   self : Self,
 ) -> Bool {
-  self.priced_input_transfer is Some(_) &&
+  self.priced_input_transfer
+  is Some(({ credentials: { receiver_limits: Some(_), .. }, .. }, _, _)) &&
+  self.gateway.output_transfer is Some({ receiver_limits: Some(_), .. }) &&
   self.site.file_producer is Some({ runtime_store: Some(_), .. })
 }
 
@@ -1161,13 +1164,15 @@ fn NativeLocalFileProducer::check_site_control(
 ///|
 fn NativeLocalFileSiteInstallation::borrow_transfer_journal(
   self : Self,
-  authority : @host.ClientRetainedTransferAuthority,
+  input : @host.ClientHostExecutionSiteTransferReceiverLimits,
+  output : @host.ClientHostExecutionSiteTransferReceiverLimits,
 ) -> Result[@transfer_journal.Journal, NativeLocalAdoptionIssue] {
+  // Both roles share this decoder; each poll and admission uses its own limits.
   @transfer_journal.borrow_pinned_transfer_journal(
     self.host.database,
-    authority.max_chunks,
-    authority.max_manifest_bytes,
-    authority.max_referenced_bytes,
+    Int32::max(input.manifest_chunks(), output.manifest_chunks()),
+    Int32::max(input.max_manifest_bytes, output.max_manifest_bytes),
+    Int64::max(input.max_bytes, output.max_bytes),
     max_destination_readers=1024L,
   ).map_err(_ => OriginalResourceScopePending)
 }
@@ -1186,14 +1191,14 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
     physical_equal(original.journal, self) &&
     physical_equal(producer_runtime.installation, original) &&
     original.receiver is Some(receiver) &&
-    original.gateway.output_transfer is Some(output_transfer) &&
-    original.priced_input_transfer is Some((input_transfer, startup, transfer)) else {
+    original.gateway.output_transfer
+    is Some({ receiver_limits: Some(output_limits), .. } as output_transfer) &&
+    original.priced_input_transfer is Some((input_transfer, startup, transfer)) &&
+    input_transfer.credentials.receiver_limits is Some(input_limits) else {
     return Err(OriginalResourceScopePending)
   }
   let transfer_journal = match
-    original.borrow_transfer_journal(
-      ports.physical.synchronous.transfer_authority,
-    ) {
+    original.borrow_transfer_journal(input_limits, output_limits) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -1252,7 +1257,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       prepare_placed_file_output_receiver(
         completion,
         output_transfer.route,
-        physical.synchronous.transfer_authority.max_referenced_bytes,
+        output_limits.max_bytes,
         compute,
       )
       is Some(output_receiver) else {
@@ -1269,7 +1274,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       Some(startup),
       Some(transfer),
       receiver.budget,
-      physical.synchronous.transfer_authority.max_referenced_bytes,
+      input_limits.max_bytes,
     )
     let registration = @connector.managed_fixed_compute_candidate_registration(
       candidate,
@@ -1327,6 +1332,8 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       start.definition_cid + "/compute/" + original_task.to_string(),
       input_transfer.credentials.origin,
       output_transfer,
+      input_limits,
+      output_limits,
       transfer_journal,
       publication,
       output_receiver,
@@ -1359,6 +1366,8 @@ fn NativeClientRelationFileWork::placed_compute_task(
   dispatch_id : String,
   input_origin : String,
   output_transfer : @host.ClientHostExecutionSiteOutputTransfer,
+  input_limits : @host.ClientHostExecutionSiteTransferReceiverLimits,
+  output_limits : @host.ClientHostExecutionSiteTransferReceiverLimits,
   transfer_journal : @transfer_journal.Journal,
   publication : NativePlacedFilePublication,
   receiver : NativePlacedFileOutputReceiver,
@@ -1417,7 +1426,23 @@ fn NativeClientRelationFileWork::placed_compute_task(
     started: false,
   }
   let input_returned = Ref(true)
-  let authority = physical.synchronous.transfer_authority
+  let source_site = producer_dispatch.destination
+  let authority : @host.ClientRetainedTransferAuthority = {
+    site_current: (key, generation, revision) => {
+      [source_site, destination].any(expected => {
+        key == expected.site_key &&
+        generation == expected.site_generation.to_string() &&
+        revision == expected.runtime_bundle_cid &&
+        (physical.synchronous.current)(expected)
+      })
+    },
+    now_unix_ms: physical.synchronous.now_unix_ms,
+    authorized: physical.synchronous.authorize_transfer,
+    max_chunks: input_limits.manifest_chunks(),
+    max_manifest_bytes: input_limits.max_manifest_bytes,
+    max_referenced_bytes: input_limits.max_bytes,
+    max_binding_bytes: input_limits.max_binding_bytes,
+  }
   let transfer_current = authority.input_current(
     () => publisher.authority.scope,
     Some(destination),
@@ -1566,7 +1591,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
                         acquisition,
                         producer_request,
                         adopted.budget,
-                        physical.synchronous.transfer_authority,
+                        authority,
                         () => {
                           execution.current() &&
                           (physical.synchronous.current)(
@@ -1712,8 +1737,8 @@ fn NativeClientRelationFileWork::placed_compute_task(
           intent,
           subject: output.output.subject,
           envelope,
-          max_chunks: authority.max_chunks,
-          max_manifest_bytes: authority.max_manifest_bytes,
+          max_chunks: output_limits.manifest_chunks(),
+          max_manifest_bytes: output_limits.max_manifest_bytes,
           max_referenced_bytes: return_limit,
           admit: wire => {
             if !output.dispatched.current(self.run) ||
@@ -1729,8 +1754,8 @@ fn NativeClientRelationFileWork::placed_compute_task(
                   poll,
                   wire,
                   definition,
-                  authority.max_chunks,
-                  authority.max_manifest_bytes,
+                  output_limits.manifest_chunks(),
+                  output_limits.max_manifest_bytes,
                   return_limit,
                 ).map_err(placed_delivery_journal_issue)
               })
@@ -1759,8 +1784,11 @@ fn NativeClientRelationFileWork::placed_compute_task(
                   Some(
                     bind_placed_file_direct_ingress(
                       expectation,
-                      capacity.max_bytes,
-                      capacity.max_objects,
+                      Int64::min(capacity.max_bytes, output_limits.max_bytes),
+                      Int64::min(
+                        capacity.max_objects,
+                        output_limits.max_objects,
+                      ),
                       (request, operation) => {
                         self.with_current_placed_output(
                           output.dispatched,
@@ -1864,9 +1892,9 @@ fn NativeClientRelationFileWork::placed_compute_task(
               request,
               expected,
               wire,
-              authority.max_chunks,
-              authority.max_manifest_bytes,
-              authority.max_referenced_bytes,
+              output_limits.manifest_chunks(),
+              output_limits.max_manifest_bytes,
+              receiver.limits.max_wire_bytes.to_int64(),
               (payload, digest, transfer, transfer_reply) => {
                 transfer_journal
                 .confirm_destination_reply_in_original_read(

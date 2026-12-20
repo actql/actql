@@ -75,6 +75,7 @@ pub struct ClientHostExecutionSiteOutputTransfer {
   route_capability_cid : String
   route : ClientHostExecutionSiteOutputRoute
   origin : String
+  receiver_limits : ClientHostExecutionSiteTransferReceiverLimits?
 }
 
 ///|
@@ -117,6 +118,25 @@ pub struct ClientHostExecutionSiteTransferEstimate {
 }
 
 ///|
+/// Transfer receiver policy, copied from the exact participating receiver's
+/// existing command configuration without using Run or execution budgets.
+pub struct ClientHostExecutionSiteTransferReceiverLimits {
+  max_bytes : Int64
+  max_objects : Int64
+  max_chunks : Int32
+  max_manifest_bytes : Int32
+  max_binding_bytes : Int32
+}
+
+///|
+pub fn ClientHostExecutionSiteTransferReceiverLimits::manifest_chunks(
+  self : Self,
+) -> Int32 {
+  // The existing receiver reserves one object per manifest chunk.
+  Int64::min(self.max_chunks.to_int64(), self.max_objects).to_int()
+}
+
+///|
 /// Client TLS for the File producer's Direct transfer to the execution Site.
 /// Both certificates are bound to the existing adopted peers by the Host.
 pub struct ClientHostExecutionSiteInputTransfer {
@@ -124,6 +144,7 @@ pub struct ClientHostExecutionSiteInputTransfer {
   key : String
   cert : String
   ca : String
+  receiver_limits : ClientHostExecutionSiteTransferReceiverLimits?
   estimate : ClientHostExecutionSiteTransferEstimate?
 }
 
@@ -456,6 +477,7 @@ fn host_execution_site_output_transfer(
     @decode.closed_object(cursor, [
       "destination_site_key", "destination_site_generation", "source_grant_cid",
       "destination_grant_cid", "route_capability_cid", "route", "origin", "direct_receiver",
+      "receiver_limits",
     ]),
   )
   let source_grant_cid = host_selected_text(fields, "source_grant_cid")
@@ -507,6 +529,7 @@ fn host_execution_site_output_transfer(
     route_capability_cid,
     route,
     origin,
+    receiver_limits: host_execution_site_receiver_limits(fields),
   }
 }
 
@@ -548,11 +571,61 @@ fn host_execution_site_transfer_estimate(
 }
 
 ///|
+fn host_execution_site_receiver_limits(
+  fields : @decode.ObjectView,
+) -> ClientHostExecutionSiteTransferReceiverLimits? raise HostSignerConfigurationStop {
+  let cursor = match @decode.field(fields, "receiver_limits") {
+    Missing => return None
+    Present(value) => value
+    ExplicitNull =>
+      raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
+  let selected = host_signer_decoded(
+    @decode.closed_object(cursor, [
+      "max_bytes", "max_objects", "max_chunks", "max_manifest_bytes", "max_binding_bytes",
+    ]),
+  )
+  let bytes = fn(name) raise HostSignerConfigurationStop {
+    host_signer_decoded(
+      @decode.decimal_int64(
+        host_signer_decoded(@decode.required(selected, name)),
+      ),
+    )
+  }
+  let count = fn(name) raise HostSignerConfigurationStop {
+    host_signer_decoded(
+      @decode.int32(host_signer_decoded(@decode.required(selected, name))),
+    )
+  }
+  let max_bytes = bytes("max_bytes")
+  let max_objects = bytes("max_objects")
+  let max_chunks = count("max_chunks")
+  let max_manifest_bytes = count("max_manifest_bytes")
+  let max_binding_bytes = count("max_binding_bytes")
+  if max_bytes < 1L ||
+    max_objects < 1L ||
+    max_chunks < 1 ||
+    max_manifest_bytes < 1 ||
+    max_binding_bytes < 1 {
+    raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
+  Some({
+    max_bytes,
+    max_objects,
+    max_chunks,
+    max_manifest_bytes,
+    max_binding_bytes,
+  })
+}
+
+///|
 fn host_execution_site_input_transfer(
   cursor : @decode.Cursor,
 ) -> ClientHostExecutionSiteInputTransfer raise HostSignerConfigurationStop {
   let fields = host_signer_decoded(
-    @decode.closed_object(cursor, ["origin", "key", "cert", "ca", "estimate"]),
+    @decode.closed_object(cursor, [
+      "origin", "key", "cert", "ca", "estimate", "receiver_limits",
+    ]),
   )
   let origin = host_selected_text(fields, "origin")
   if !@credential.valid_origin(origin) {
@@ -570,6 +643,7 @@ fn host_execution_site_input_transfer(
     cert: host_selected_text(fields, "cert"),
     ca: host_selected_text(fields, "ca"),
     estimate,
+    receiver_limits: host_execution_site_receiver_limits(fields),
   }
 }
 

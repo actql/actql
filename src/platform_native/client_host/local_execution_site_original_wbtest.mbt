@@ -517,7 +517,7 @@ test "the adopted File producer binds the exact byte budget before gateway openi
 ///|
 #cfg(target="js")
 let execution_site_gateway_credential_fixture : String =
-  #|{"key":"fixture gateway key","cert":"fixture gateway cert","ca":"fixture CA 根","peers":[{"certificate":"destination certificate","site_binding":"site.json"},{"certificate":"producer certificate","site_binding":"producer.json"}],"listener":{"host":"127.0.0.1","port":51443},"output_transfer":{"destination_site_key":"output-host","destination_site_generation":3,"source_grant_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","destination_grant_cid":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","route_capability_cid":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","route":"direct","origin":"https://127.0.0.1:51444","direct_receiver":{"max_bytes":"262144","max_objects":"32","max_read_bytes":4096}}}
+  #|{"key":"fixture gateway key","cert":"fixture gateway cert","ca":"fixture CA 根","peers":[{"certificate":"destination certificate","site_binding":"site.json"},{"certificate":"producer certificate","site_binding":"producer.json"}],"listener":{"host":"127.0.0.1","port":51443},"output_transfer":{"destination_site_key":"output-host","destination_site_generation":3,"source_grant_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","destination_grant_cid":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","route_capability_cid":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","route":"direct","origin":"https://127.0.0.1:51444","receiver_limits":{"max_bytes":"32768","max_objects":"4","max_chunks":12,"max_manifest_bytes":8192,"max_binding_bytes":4096},"direct_receiver":{"max_bytes":"262144","max_objects":"32","max_read_bytes":4096}}}
 
 ///|
 #cfg(target="js")
@@ -631,6 +631,10 @@ test "the adopted File producer borrows Site state in the fixed Host Journal" {
 ///|
 #cfg(target="js")
 test "the adopted output Transfer uses the original fixed Journal without joining a foreign write" {
+  let gateway = execution_site_gateway_credential_fixture.replace_all(
+    old="\"output_transfer\":",
+    new=execution_site_priced_forward_fixture + "\"output_transfer\":",
+  )
   for
     journal_open in [
       @local_journal.open_host_journal, @local_journal.open_configured_https_host_journal,
@@ -642,6 +646,7 @@ test "the adopted output Transfer uses the original fixed Journal without joinin
       file_producer=true,
       receiver=true,
       gateway=true,
+      gateway_wire=Some(gateway),
     )
     let (journal, close) = open(journal_open)
     defer close()
@@ -649,16 +654,11 @@ test "the adopted output Transfer uses the original fixed Journal without joinin
       .prepare_file_site_installation(certificate => Some(certificate))
       .unwrap()
       .unwrap()
-    let authority : @host.ClientRetainedTransferAuthority = {
-      site_current: (_, _, _) => true,
-      now_unix_ms: () => 0L,
-      authorized: (_, _) => true,
-      max_chunks: 4,
-      max_manifest_bytes: 4096,
-      max_referenced_bytes: 8L,
-      max_binding_bytes: 4096,
-    }
-    let transfer = installation.borrow_transfer_journal(authority).unwrap()
+    let input_limits = installation.gateway.input_transfer.unwrap().credentials.receiver_limits.unwrap()
+    let output_limits = installation.gateway.output_transfer.unwrap().receiver_limits.unwrap()
+    let transfer = installation
+      .borrow_transfer_journal(input_limits, output_limits)
+      .unwrap()
     let request = execution_site_test_transfer(
       execution_site_test_cid("4"),
       execution_site_test_cid("5"),
@@ -679,7 +679,7 @@ test "the adopted output Transfer uses the original fixed Journal without joinin
     assert_true(transfer.close())
 
     let independently_borrowed = installation
-      .borrow_transfer_journal(authority)
+      .borrow_transfer_journal(input_limits, output_limits)
       .unwrap()
     let record = independently_borrowed.require(request).unwrap()
     let start = @transfer.prepare_start(record).unwrap()
@@ -781,12 +781,12 @@ test "Local and HTTPS lend both peers from one adopted gateway credential file" 
       fail("expected one retained TLS credential original")
     }
     // Independent SHA-256 and UTF-8 length of the original fixture bytes.
-    assert_eq(credential.get("size"), Some(Json::string("786")))
+    assert_eq(credential.get("size"), Some(Json::string("911")))
     assert_eq(
       credential.get("content_cid"),
       Some(
         Json::string(
-          "sha256:671b4b5b317dc74660c02ff5b041d25920860ab3fbc9b1a6916d2e2db49e552e",
+          "sha256:431926229417456042930851886aa4918d9758261b8a17e060fcc2fb6d1ee40c",
         ),
       ),
     )
@@ -892,7 +892,7 @@ test "Local and HTTPS lend both peers from one adopted gateway credential file" 
 ///|
 #cfg(target="js")
 let execution_site_priced_forward_fixture : String =
-  #|"input_transfer":{"origin":"https://127.0.0.1:51445","key":"forward private key","cert":"producer certificate","ca":"forward CA","estimate":{"startup_ms":11,"fixed_ms":5,"per_row_ms":2,"per_wire_byte_ms":1,"retained_bytes":"3","execution_bytes":"4"}},
+  #|"input_transfer":{"origin":"https://127.0.0.1:51445","key":"forward private key","cert":"producer certificate","ca":"forward CA","receiver_limits":{"max_bytes":"16384","max_objects":"2","max_chunks":7,"max_manifest_bytes":4096,"max_binding_bytes":2048},"estimate":{"startup_ms":11,"fixed_ms":5,"per_row_ms":2,"per_wire_byte_ms":1,"retained_bytes":"3","execution_bytes":"4"}},
 
 ///|
 #cfg(target="js")
@@ -929,6 +929,14 @@ test "Local and HTTPS lend the forward mTLS route from the adopted gateway file"
     assert_eq(credentials.origin, "https://127.0.0.1:51445")
     assert_eq(credentials.key, "forward private key")
     assert_eq(credentials.ca, "forward CA")
+    let input_bounds = credentials.receiver_limits.unwrap()
+    let output_bounds = adoption.gateway.output_transfer.unwrap().receiver_limits.unwrap()
+    assert_eq(input_bounds.max_bytes, 16384L)
+    assert_eq(input_bounds.manifest_chunks(), 2)
+    assert_eq(input_bounds.max_binding_bytes, 2048)
+    assert_eq(output_bounds.max_bytes, 32768L)
+    assert_eq(output_bounds.manifest_chunks(), 4)
+    assert_eq(output_bounds.max_manifest_bytes, 8192)
     let estimate = credentials.estimate.unwrap()
     assert_eq(estimate.startup_ms, 11L)
     let schedule = adopted_file_site_transfer_schedule(estimate).unwrap()
@@ -1016,6 +1024,14 @@ test "Local and HTTPS lend the forward mTLS route from the adopted gateway file"
         new="https://127.0.0.1:51445/other",
       ),
       gateway.replace_all(old="\"fixed_ms\":5", new="\"fixed_ms\":-5"),
+      gateway.replace_all(
+        old="\"max_objects\":\"2\"",
+        new="\"max_objects\":\"0\"",
+      ),
+      gateway.replace_all(
+        old="\"max_manifest_bytes\":8192",
+        new="\"max_manifest_bytes\":0",
+      ),
     ] {
     let open = execution_site_fixture(
       execution_site_runtime_bundle_cid,
