@@ -101,6 +101,26 @@ fn read_original_coordinator_delivery(
   (@remote.DurableCoordinatorDispatchRecord, String, @remote.RemotePollDispatch),
   NativeRemoteJournalIssue,
 ] {
+  read_original_coordinator_history(read, coordinator, request).bind(pair => {
+    let (attempt, history) = pair
+    coordinator_original_delivery_bytes(read, attempt).bind(body => {
+      let wire = @utf8.decode(body) catch { _ => return Err(StateCollision) }
+      @remote.admit_coordinator_delivery_envelope(request, wire)
+      .map(delivery => (history, wire, delivery))
+      .map_err(issue => Protocol(issue))
+    })
+  })
+}
+
+///|
+fn read_original_coordinator_history(
+  read : @sqlite.NativeStoreRead,
+  coordinator : @remote.CoordinatorDispatchJournal,
+  request : @remote.DispatchRequest,
+) -> Result[
+  (String, @remote.DurableCoordinatorDispatchRecord),
+  NativeRemoteJournalIssue,
+] {
   match original_coordinator_transaction(read) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -131,11 +151,22 @@ fn read_original_coordinator_delivery(
     row.revision {
     return Err(StateCollision)
   }
-  coordinator_original_delivery_bytes(read, attempt).bind(body => {
-    let wire = @utf8.decode(body) catch { _ => return Err(StateCollision) }
-    @remote.admit_coordinator_delivery_envelope(request, wire)
-    .map(delivery => (history, wire, delivery))
-    .map_err(issue => Protocol(issue))
+  Ok((attempt, history))
+}
+
+///|
+/// Refresh the current record of a producer whose original delivery is already
+/// admitted. This comparison observes the original Coordinator transaction.
+pub fn read_current_coordinator_dispatch_in_original_read(
+  read : @sqlite.NativeStoreRead,
+  coordinator : @remote.CoordinatorDispatchJournal,
+  request : @remote.DispatchRequest,
+) -> Result[@remote.CoordinatorDispatchIntentRecord, NativeRemoteJournalIssue] {
+  read_original_coordinator_history(read, coordinator, request).bind(pair => {
+    @remote.restore_durable_coordinator_dispatch_record(coordinator, pair.1).map_err(issue => {
+        Protocol(issue)
+      },
+    )
   })
 }
 

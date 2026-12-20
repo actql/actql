@@ -839,6 +839,15 @@ fn check_borrowed_coordinator_response(
     recovered_coordinator_dispatch_source_observation(rolled_back) is None,
   )
   assert_false(matches(recovered_coordinator_dispatch_record(rolled_back)))
+  assert_false(
+    matches(
+      read_current_coordinator_dispatch_in_original_read(
+        write.read_access(),
+        control,
+        request,
+      ).unwrap(),
+    ),
+  )
   let (record, transition) = stage_coordinator_dispatch_response_in_original_write(
     write, control, request, status,
   ).unwrap()
@@ -883,6 +892,15 @@ fn check_borrowed_coordinator_response(
     @remote.remote_input_binding_cid(input),
   )
   assert_true(matches(current))
+  assert_true(
+    matches(
+      read_current_coordinator_dispatch_in_original_read(
+        write.read_access(),
+        cold,
+        request,
+      ).unwrap(),
+    ),
+  )
   let (record, replay) = stage_coordinator_dispatch_response_in_original_write(
     write, cold, request, status,
   ).unwrap()
@@ -1385,6 +1403,10 @@ test "native Coordinator uses the caller's active Store Write and Read without t
     read_coordinator_consumer_in_original_read(read, foreign, request)
     is Err(Protocol(@remote.ForeignCoordinator)),
   )
+  assert_true(
+    read_current_coordinator_dispatch_in_original_read(read, foreign, request)
+    is Err(Protocol(@remote.ForeignCoordinator)),
+  )
   assert_true(read.transaction_active().unwrap())
   database.rollback_journal_write().unwrap()
   assert_true(
@@ -1393,6 +1415,10 @@ test "native Coordinator uses the caller's active Store Write and Read without t
   )
   assert_true(
     read_coordinator_consumer_in_original_read(read, control, request)
+    is Err(Physical(_)),
+  )
+  assert_true(
+    read_current_coordinator_dispatch_in_original_read(read, control, request)
     is Err(Physical(_)),
   )
   database.close_checked().unwrap()

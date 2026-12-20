@@ -428,16 +428,15 @@ fn NativeClientRelationFileWork::prepare_original_file_producer(
   guard self.start is FirstValuesStart(start) else {
     return Err(ForeignAcquisition)
   }
-  let read = () => {
-    self.access.base.operation.with_original_file_delivery_read(() => {
+  let operation = self.access.base.operation
+  let original = match
+    operation.with_original_file_delivery_read(() => {
       publisher.read_original_placed_dispatch(start, request, original => {
         @journal.read_coordinator_dispatch_observation_in_original_read(
           original, coordinator, request,
         )
       })
-    })
-  }
-  let original = match read() {
+    }) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -458,10 +457,15 @@ fn NativeClientRelationFileWork::prepare_original_file_producer(
     measurement,
     @journal.recovered_coordinator_dispatch_record(original),
     () => {
-      match read() {
-        Ok(value) => Some(@journal.recovered_coordinator_dispatch_record(value))
-        Err(_) => None
-      }
+      operation
+      .with_original_file_delivery_read(() => {
+        publisher.read_original_placed_dispatch(start, request, original => {
+          @journal.read_current_coordinator_dispatch_in_original_read(
+            original, coordinator, request,
+          )
+        })
+      })
+      .to_option()
     },
   )
   .map_err(issue => Producer(issue))

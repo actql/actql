@@ -77,6 +77,8 @@ pub fn read_coordinator_dispatch_delivery_in_original_read(@sqlite.NativeStoreRe
 
 pub fn read_coordinator_dispatch_observation_in_original_read(@sqlite.NativeStoreRead, @remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest) -> Result[RecoveredCoordinatorDispatch, NativeRemoteJournalIssue]
 
+pub fn read_current_coordinator_dispatch_in_original_read(@sqlite.NativeStoreRead, @remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest) -> Result[@remote_site_protocol.CoordinatorDispatchIntentRecord, NativeRemoteJournalIssue]
+
 pub fn recovered_coordinator_dispatch_evidence(RecoveredCoordinatorDispatch) -> @remote_site_protocol.RemoteExecutionEvidence?
 
 pub fn recovered_coordinator_dispatch_key(RecoveredCoordinatorDispatch) -> String
