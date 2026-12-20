@@ -112,6 +112,38 @@ fn checkpoint_test_waiting(
 
 ///|
 #cfg(target="native")
+test "Native unanswered Effect Checkpoint restores a cancelled state only with its original cancellation" {
+  let database = epoch_test_database("unanswered-effect-cancellation")
+  let (_, _, waiting) = checkpoint_test_waiting(database, [])
+  let checkpoint = waiting.checkpoint.unwrap()
+  let exited = @host.client_cancel_paused_checkpoint_record(
+      checkpoint,
+      () => abort("an unanswered Effect has no resume claim"),
+      () => "2026-10-10T00:01:00.000Z",
+      () => abort("an unanswered Effect has no Model to stop"),
+    )
+    .unwrap()
+    .unwrap()
+  let wire = checkpoint_record_body(exited).unwrap()
+  assert_true(
+    read_checkpoint_record(wire, waiting.definition) is Err(InvalidMaterial),
+  )
+  let restored = read_checkpoint_record(
+    wire,
+    waiting.definition,
+    cancelled_review=Some(() => true),
+  ).unwrap()
+  assert_eq(restored.state.status, @publication.Cancelled)
+  assert_eq(
+    restored.artifact.checkpoint_cid,
+    checkpoint.artifact.checkpoint_cid,
+  )
+  assert_true(restored.resume_intent is None)
+  database.close_checked().unwrap()
+}
+
+///|
+#cfg(target="native")
 fn checkpoint_test_resolve(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,

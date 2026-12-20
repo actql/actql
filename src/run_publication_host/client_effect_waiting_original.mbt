@@ -774,6 +774,11 @@ fn[E] read_closed_client_checkpoint(
       limits,
       custody_lost,
       load_entry,
+      cancelled_review=if current is Some(_) {
+        Some(() => confirm_client_unanswered_review_cancellation(run, row.revision, read, custody_lost))
+      } else {
+        None
+      },
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

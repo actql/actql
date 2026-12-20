@@ -79,6 +79,25 @@ pub fn[E] observe_client_accepted_cancellation_head(
 }
 
 ///|
+/// A retained inline File Effect preview has no signed approval or companion
+/// Ledger yet. Its waiting exit is admitted by the same Run cancellation.
+pub fn[E] confirm_client_unanswered_review_cancellation(
+  run : ClientRunJournalEncoding,
+  revision : Int64,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  custody_lost : E,
+) -> Bool {
+  guard run.effect_material_originals is Some(_) &&
+    run.cancellation_head is Some(head) &&
+    @publication.run_definition_namespace(run.definition) is Some(namespace_id) else {
+    return false
+  }
+  observe_client_accepted_cancellation_original(
+    head, namespace_id, run.request, run.definition, revision, read, custody_lost,
+  ) is Ok(_)
+}
+
+///|
 fn[E] observe_client_accepted_cancellation_original(
   head : ClientAcceptedCancellationHead,
   namespace_id : String,

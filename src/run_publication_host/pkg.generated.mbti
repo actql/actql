@@ -577,6 +577,8 @@ pub let client_authored_query_input_problem : String
 
 pub fn client_cancel_paused_checkpoint(ClientLocalSavedRunOriginal, ClientRunCancellationAction, () -> String, String, () -> Bool) -> Result[(String, ClientJournalPhysicalExactRow?, Bool)?, ClientJournalEncodingIssue]
 
+pub fn client_cancel_paused_checkpoint_record(ClientCheckpointJournalRecord, () -> String, () -> String, () -> Bool) -> Result[ClientCheckpointJournalRecord?, ClientJournalEncodingIssue]
+
 pub fn[R] client_cancellation_append_accepted_head(ClientCancellationJournalAppend[R]) -> ClientAcceptedCancellationHead?
 
 pub fn[R] client_cancellation_append_original(ClientCancellationJournalAppend[R]) -> R
@@ -2725,6 +2727,8 @@ pub fn[E] confirm_client_saved_submission_cancellation(ClientSavedSubmissionSnap
 
 pub fn[E] confirm_client_saved_submission_locator(ClientSavedSubmissionSnapshot, (String, String) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Unit, E]
 
+pub fn[E] confirm_client_unanswered_review_cancellation(ClientRunJournalEncoding, Int64, (String, String) -> Result[ClientJournalPhysicalRow?, E], E) -> Bool
+
 pub fn[E] confirm_client_unsent_effect_ledger_witness(ClientRequestIdentity, @run_publication.PublicationContract, ClientCheckpointJournalRecord, (String, String) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Unit, E]
 
 pub fn confirm_expired_client_model_review_original(ClientCheckpointJournalRecord, Bytes, Bytes, @checkpoint_runtime.WireLimits, String, (Int32, Int32, Int32) -> Bool, () -> Bool) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue]
@@ -2735,7 +2739,7 @@ pub fn decode_client_cancellation_journal_row(ClientJournalPhysicalRow) -> Resul
 
 pub fn[E] decode_client_checkpoint_journal_companion_row(String, @run_publication.PublicationContract, E, (String, String) -> Result[@effect_application.EffectLedgerEntry, E]) -> Result[ClientCheckpointJournalRecord, E]
 
-pub fn decode_client_checkpoint_journal_row(String, @run_publication.PublicationContract, @checkpoint_runtime.WireLimits, expired_review_marker? : ((@checkpoint_runtime.SealedCheckpoint) -> Bool)?) -> Result[ClientCheckpointJournalRecord, ClientCheckpointJournalIssue]
+pub fn decode_client_checkpoint_journal_row(String, @run_publication.PublicationContract, @checkpoint_runtime.WireLimits, expired_review_marker? : ((@checkpoint_runtime.SealedCheckpoint) -> Bool)?, cancelled_review? : (() -> Bool)?) -> Result[ClientCheckpointJournalRecord, ClientCheckpointJournalIssue]
 
 pub fn decode_client_checkpoint_locator(ClientJournalPhysicalRow) -> Result[ClientCheckpointLocator, ClientCheckpointJournalIssue]
 

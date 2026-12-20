@@ -307,9 +307,11 @@ pub fn NativeLocalJournalCapture::combined_cancellation_publication(
         host.journal.invalidate_operation_submission()
         host.journal
         .saved_run_state_locked(reference, run.request, reads=Some(reads))
-        .map(pair => {
-          pair.0.restored_state_original is Some(state) &&
-          state.original.is_unpublished_terminal()
+        .bind(pair => {
+          let (submitted, current) = pair
+          restore_native_saved_run_state(submitted, current).map(state => {
+            state.0 is Some(original) && original.is_unpublished_terminal()
+          })
         })
       })
     },
@@ -469,8 +471,14 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
   self.transaction_with_reads(
     () => {
       self.record_run_cancellation_locked(
-        request, namespace_id, cancel_id, expected_revision, current,
-        publication, operations, () => self.retained(request, reads~),
+        request,
+        namespace_id,
+        cancel_id,
+        expected_revision,
+        current,
+        publication,
+        operations,
+        () => self.retained(request, reads~),
       )
     },
     reads~,

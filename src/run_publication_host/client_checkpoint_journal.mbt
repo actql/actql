@@ -511,12 +511,14 @@ pub fn decode_client_checkpoint_journal_row(
   definition : @publication.PublicationContract,
   ledger_limits : @checkpoint.WireLimits,
   expired_review_marker~ : ((@checkpoint.SealedCheckpoint) -> Bool)? = None,
+  cancelled_review~ : (() -> Bool)? = None,
 ) -> Result[ClientCheckpointJournalRecord, ClientCheckpointJournalIssue] {
   decode_client_checkpoint_journal_row_and_approval(
     wire,
     definition,
     ledger_limits,
     expired_review_marker~,
+    cancelled_review~,
   ).map(decoded => decoded.0)
 }
 
@@ -526,6 +528,7 @@ fn decode_client_checkpoint_journal_row_and_approval(
   definition : @publication.PublicationContract,
   ledger_limits : @checkpoint.WireLimits,
   expired_review_marker~ : ((@checkpoint.SealedCheckpoint) -> Bool)? = None,
+  cancelled_review~ : (() -> Bool)? = None,
 ) -> Result[
   (ClientCheckpointJournalRecord, @checkpoint.ResumedApproval?),
   ClientCheckpointJournalIssue,
@@ -537,6 +540,7 @@ fn decode_client_checkpoint_journal_row_and_approval(
     InvalidMaterial,
     None,
     expired_review_marker~,
+    cancelled_review~,
   )
 }
 
@@ -597,6 +601,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
   invalid : E,
   load_entry : ((String, String) -> Result[@effect.EffectLedgerEntry, E])?,
   expired_review_marker~ : ((@checkpoint.SealedCheckpoint) -> Bool)? = None,
+  cancelled_review~ : (() -> Bool)? = None,
 ) -> Result[(ClientCheckpointJournalRecord, @checkpoint.ResumedApproval?), E] {
   let companion = load_entry is Some(_)
   let maximum = if companion {
@@ -792,9 +797,12 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
       ledger_wires.is_empty() &&
       artifact.checkpoint.kind == @checkpoint.EffectSet &&
       (state.status == Cancelled || state.status == NeedsReconciliation) &&
-      @checkpoint.checkpoint_expired_at(artifact, updated_at) == Ok(true) &&
-      expired_review_marker is Some(original_marker) &&
-      original_marker(artifact) =>
+      (
+        (state.status == Cancelled && unknown_effects.is_empty() &&
+          cancelled_review is Some(confirm) && confirm()) ||
+        (@checkpoint.checkpoint_expired_at(artifact, updated_at) == Ok(true) &&
+          expired_review_marker is Some(original_marker) && original_marker(artifact))
+      ) =>
       @checkpoint.issue_waiting_exit_run_state(
         run_id, updated_at, declared_results, unknown_effects, limits,
       )

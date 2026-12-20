@@ -53,12 +53,14 @@ fn read_checkpoint_record(
   wire : String,
   definition : @publication.PublicationContract,
   expired_review_marker~ : ((@checkpoint.SealedCheckpoint) -> Bool)? = None,
+  cancelled_review~ : (() -> Bool)? = None,
 ) -> Result[NativeClientCheckpointRecord, NativeClientCheckpointIssue] {
   @host.decode_client_checkpoint_journal_row(
     wire,
     definition,
     native_client_effect_ledger_limits(),
     expired_review_marker~,
+    cancelled_review~,
   ).map_err(_ => InvalidMaterial)
 }
 

@@ -371,7 +371,25 @@ fn read_run_record_in_mode(
           is Ok(true)
         }
       })
-      match read_checkpoint_record(wire, definition, expired_review_marker~) {
+      let cancelled_review = companion_read.map(owner => {
+        () => {
+          @host.confirm_client_unanswered_review_cancellation(
+            decoded,
+            row.revision,
+            (table, key) => {
+              client_journal_read(owner.0, table, key, reads=owner.1)
+            },
+            CustodyLost,
+          )
+        }
+      })
+      match
+        read_checkpoint_record(
+          wire,
+          definition,
+          expired_review_marker~,
+          cancelled_review~,
+        ) {
         Ok(value) => Some(value)
         Err(_) => return Err(CustodyLost)
       }
@@ -1396,7 +1414,31 @@ fn NativeClientRunJournal::save_observed_run(
         @host.client_cancellation_append_accepted_head(plan) is Some(head) else {
         return Err(CustodyLost)
       }
-      { ..record, cancellation_head: Some(head), debug_park: None, }
+      let checkpoint = match record.checkpoint {
+        Some(paused) if paused.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+          record.effect_material_originals is Some(_) => {
+          let cancellation = @host.client_cancellation_append_record(plan)
+          match
+            @host.client_cancel_paused_checkpoint_record(
+              paused,
+              () => @host.client_cancellation_intent_cid(cancellation.identity),
+              () => {
+                @values.epoch_milliseconds_timestamp(
+                  @env.now().reinterpret_as_int64(),
+                ).unwrap_or("")
+              },
+              // This Journal operation has no original physical Model stop.
+              () => false,
+            ) {
+            Ok(Some(exited)) => Some(exited)
+            Ok(None) => Some(paused)
+            Err(@host.CapacityExceeded) => return Err(CapacityExceeded)
+            Err(@host.Encoding) => return Err(Encoding)
+          }
+        }
+        retained => retained
+      }
+      { ..record, checkpoint, cancellation_head: Some(head), debug_park: None, }
     }
   }
   let reads = Some(operations.reads)

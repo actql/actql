@@ -313,56 +313,24 @@ pub fn client_cancel_paused_checkpoint(
     saved.cancellable_checkpoint is Some(checkpoint) else {
     return Ok(None)
   }
-  let pending_target = checkpoint.is_pending_target_resume()
-  guard pending_target ||
-    (
-      checkpoint.state.status == @publication.WaitingCheckpoint &&
-      (
-        checkpoint.artifact.checkpoint.kind != @checkpoint.ModelInvocation ||
-        model_stop_confirmed()
-      )
-    ) else {
-    return Ok(None)
-  }
-  let (row, run) = saved.run()
-  let limits = client_checkpoint_journal_limits()
-  guard @checkpoint.issue_waiting_exit_run_state(
-      checkpoint.state.run_id,
-      at,
-      checkpoint.declared_results,
-      [],
-      limits,
+  guard client_cancel_paused_checkpoint_record(
+      checkpoint,
+      cancellation_intent_cid,
+      () => at,
+      model_stop_confirmed,
     )
-    is Ok(wire) &&
-    @checkpoint.admit_run_state_wire(wire, limits) is Ok(state) else {
+    is Ok(next) else {
     return Err(Encoding)
   }
-  if pending_target {
-    guard @values.timestamp_epoch_milliseconds(at) is Some(stopped_at) &&
-      stopped_at > 0L &&
-      checkpoint.resume_intent is Some(intent) else {
-      return Err(Encoding)
-    }
-    // Fence the pending intent in the same Write as the accepted cancellation.
-    // A completed fence owns no live lease and cannot start provider work.
-    let exited = {
-      ..checkpoint,
-      state,
-      updated_at: at,
-      resume_intent: Some({
-        state: @checkpoint.ResumeCompleted,
-        generation: intent.generation + 1L,
-        claimant: cancellation_intent_cid(),
-        lease_expires_ms: stopped_at,
-      }),
-    }
-    guard client_checkpoint_journal_row_body(exited) is Ok(body) else {
-      return Err(Encoding)
-    }
-    return Ok(
-      Some((body, None, source_read_identity_matches(checkpoint.artifact))),
-    )
+  guard next is Some(exited) else { return Ok(None) }
+  if checkpoint.is_pending_target_resume() {
+    return client_checkpoint_journal_row_body(exited)
+      .map_err(_ => ClientJournalEncodingIssue::Encoding)
+      .map(body => {
+        Some((body, None, source_read_identity_matches(checkpoint.artifact)))
+      })
   }
+  let (row, run) = saved.run()
   guard client_waiting_checkpoint_indexes(
       run.request,
       run.definition,
@@ -373,7 +341,6 @@ pub fn client_cancel_paused_checkpoint(
     is Ok((_, pending)) else {
     return Err(Encoding)
   }
-  let exited = { ..checkpoint, state, updated_at: at, }
   let body = if checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet {
     client_checkpoint_journal_companion_row_body(exited)
   } else {
@@ -398,6 +365,62 @@ pub fn client_cancel_paused_checkpoint(
       ),
     ),
   )
+}
+
+///|
+/// The typed paused exit used inside an accepted cancellation Write. Only an
+/// unanswered review or an unclaimed Target can stop without provider work.
+pub fn client_cancel_paused_checkpoint_record(
+  checkpoint : ClientCheckpointJournalRecord,
+  cancellation_intent_cid : () -> String,
+  clock : () -> String,
+  model_stop_confirmed : () -> Bool,
+) -> Result[ClientCheckpointJournalRecord?, ClientJournalEncodingIssue] {
+  let pending_target = checkpoint.is_pending_target_resume()
+  if !pending_target &&
+    !(checkpoint.state.status == @publication.WaitingCheckpoint &&
+      checkpoint.resume_intent is None &&
+      checkpoint.unknown_effects.is_empty() &&
+      checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared) &&
+    (
+      checkpoint.artifact.checkpoint.kind != @checkpoint.ModelInvocation ||
+      model_stop_confirmed()
+    )) {
+    return Ok(None)
+  }
+  let at = clock()
+  let limits = client_checkpoint_journal_limits()
+  guard @checkpoint.issue_waiting_exit_run_state(
+      checkpoint.state.run_id,
+      at,
+      checkpoint.declared_results,
+      [],
+      limits,
+    )
+    is Ok(wire) &&
+    @checkpoint.admit_run_state_wire(wire, limits) is Ok(state) else {
+    return Err(Encoding)
+  }
+  let exited = { ..checkpoint, state, updated_at: at, }
+  if pending_target && checkpoint.resume_intent is Some(intent) {
+    guard @values.timestamp_epoch_milliseconds(at) is Some(stopped_at) &&
+      stopped_at > 0L else {
+      return Err(Encoding)
+    }
+    // The accepted cancellation fences the unclaimed intent in this Write.
+    return Ok(
+      Some({
+        ..exited,
+        resume_intent: Some({
+          state: @checkpoint.ResumeCompleted,
+          generation: intent.generation + 1L,
+          claimant: cancellation_intent_cid(),
+          lease_expires_ms: stopped_at,
+        }),
+      }),
+    )
+  }
+  Ok(Some(exited))
 }
 
 ///|
