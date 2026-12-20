@@ -4,13 +4,12 @@
 fn read_original_output_occurrence(
   read : @sqlite.NativeStoreRead,
   dispatch : @remote.DurableCoordinatorDispatchRecord,
-  poll : @remote.RemotePollOutput,
+  key : String,
   result_definition : String,
   max_chunks : Int32,
   max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[@remote.DurableCoordinatorOutputRecord, NativeRemoteJournalIssue] {
-  let key = @remote.coordinator_output_occurrence_key(poll)
   let row = match read.read("native_coordinator_output", key) {
     Ok(value) => value
     Err(@sqlite.NotFound) => return Err(MissingDispatch)
@@ -78,8 +77,7 @@ fn stage_coordinator_output_plan_in_original_write(
     Ok(_) => Ok(original)
     Err(@sqlite.Collision) =>
       read_original_output_occurrence(
-        read, dispatch, output, result_definition, max_chunks, max_manifest_bytes,
-        max_referenced_bytes,
+        read, dispatch, key, result_definition, max_chunks, max_manifest_bytes, max_referenced_bytes,
       ).bind(saved => {
         if saved.matches_plan(output, plan) {
           Ok(saved)
@@ -133,4 +131,65 @@ pub fn claim_coordinator_output_plan_in_original_write(
   )
   .map(_ => (next, Some(wire)))
   .map_err(issue => Physical(issue))
+}
+
+///|
+/// Match the already offered plan and verify the receiver's seal on the same
+/// Write before recording the result. The ACK is usable only after COMMIT.
+pub fn[Issue] stage_coordinator_output_report_in_original_write(
+  write : @sqlite.NativeStoreWrite,
+  coordinator : @remote.CoordinatorDispatchJournal,
+  request : @remote.DispatchRequest,
+  expected : @remote.DurableCoordinatorOutputRecord,
+  body : String,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
+  max_referenced_bytes : Int64,
+  verify_payload : (@payload.PublicationPayloadRequest, String) -> Result[
+    Unit,
+    Issue,
+  ],
+  map_journal_issue : (NativeRemoteJournalIssue) -> Issue,
+) -> Result[String, Issue] {
+  let read = write.read_access()
+  let (_, dispatch) = match
+    read_original_coordinator_history(read, coordinator, request) {
+    Ok(value) => value
+    Err(issue) => return Err(map_journal_issue(issue))
+  }
+  let definition = @remote.durable_coordinator_output_publication_facts(
+      expected,
+    ).result_definition_cid
+  let key = @remote.durable_coordinator_output_occurrence_key(expected)
+  let current = match
+    read_original_output_occurrence(
+      read, dispatch, key, definition, max_chunks, max_manifest_bytes, max_referenced_bytes,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(map_journal_issue(issue))
+  }
+  if !current.same_plan(expected) {
+    return Err(map_journal_issue(StateCollision))
+  }
+  let (next, digest, ack) = match
+    @remote.prepare_durable_coordinator_output_report(current, body) {
+    Ok(value) => value
+    Err(issue) => return Err(map_journal_issue(Protocol(issue)))
+  }
+  guard next is Some(next) else { return Ok(ack) }
+  verify_payload(
+    @remote.durable_coordinator_output_payload_request(current),
+    digest,
+  ).bind(_ => {
+    let revision = @remote.durable_coordinator_output_record_revision(current)
+    write
+    .compare_exchange(
+      "native_coordinator_output",
+      key,
+      revision.to_int64(),
+      @utf8.encode(@remote.durable_coordinator_output_record_json(next)),
+    )
+    .map(_ => ack)
+    .map_err(issue => map_journal_issue(Physical(issue)))
+  })
 }

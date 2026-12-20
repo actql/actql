@@ -438,6 +438,12 @@ pub type NativePlacedFileOutputPlanReceiver = (
 ]
 
 ///|
+pub type NativePlacedFileOutputReportReceiver = (
+  @remote_site.DurableCoordinatorOutputRecord,
+  String,
+) -> Result[String, NativeLocalFileTransferIssue]
+
+///|
 pub type NativePlacedFileConsumerCurrent = (String, String, Int32) -> Result[
   @host.ClientRetainedConsumerPlan,
   NativeLocalFileTransferIssue,
@@ -822,6 +828,7 @@ pub(all) struct NativePlacedFilePhysical[P] {
     @remote_completion.RemoteManagedOutputProof,
     Array[@execution.ManagedInputBinding],
     NativePlacedFileOutputPlanReceiver,
+    NativePlacedFileOutputReportReceiver,
   ) -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue] noraise
   current : (@remote_site.RemoteRetainedInputDestination) -> Bool
   stopped : (@remote_site.DispatchRequest?) -> Bool
@@ -1360,12 +1367,49 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
               authority.max_chunks,
               authority.max_manifest_bytes,
               authority.max_referenced_bytes,
+            ).map_err(placed_delivery_journal_issue)
+          })
+        })
+      }
+      let receive_report : NativePlacedFileOutputReportReceiver = (
+        expected,
+        wire,
+      ) => {
+        if !output.dispatched.current(self.run) ||
+          !(physical.current)(destination) {
+          return Err(Placement(@local.TaskNotCurrent))
+        }
+        self.access.base.operation.with_original_file_delivery_read(() => {
+          publisher.with_placed_compute_write(start, request, write => {
+            @journal.stage_coordinator_output_report_in_original_write(
+              write,
+              coordinator,
+              request,
+              expected,
+              wire,
+              authority.max_chunks,
+              authority.max_manifest_bytes,
+              authority.max_referenced_bytes,
+              (payload, digest) => {
+                publisher.store
+                .confirm_remote_output_payload_in_original_write(
+                  write, payload, digest,
+                )
+                .map_err(issue => PublicationObservation(issue))
+              },
+              placed_delivery_journal_issue,
             )
           })
         })
       }
       let received = match
-        (physical.receive_output)(request, output.output, inputs, save_plan) {
+        (physical.receive_output)(
+          request,
+          output.output,
+          inputs,
+          save_plan,
+          receive_report,
+        ) {
         Ok(value) => value
         Err(issue) => return Err(refuse(issue))
       }

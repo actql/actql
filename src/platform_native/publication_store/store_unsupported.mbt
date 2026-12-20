@@ -237,6 +237,16 @@ pub fn Store::reconcile_payload(
 }
 
 ///|
+pub fn Store::confirm_remote_output_payload_in_original_write(
+  _self : Store,
+  _write : @sqlite.NativeStoreWrite,
+  _request : @payload.PublicationPayloadRequest,
+  _digest : String,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::open_payload_reader(
   _self : Store,
   _material_generation_cid : String,

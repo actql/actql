@@ -46,10 +46,7 @@ fn[T] NativeLocalPublisherBinding::with_placed_compute_write(
   self : Self,
   start : NativeClientWorkFirstStart,
   request : @remote_site.DispatchRequest,
-  stage : (@sqlite.NativeStoreWrite) -> Result[
-    T,
-    @journal.NativeRemoteJournalIssue,
-  ],
+  stage : (@sqlite.NativeStoreWrite) -> Result[T, NativeClientRunJournalIssue],
 ) -> Result[T, NativeLocalPublisherBindingIssue] {
   guard self.owns_placed_compute(request) else { return Err(SelectionMismatch) }
   self.with_original_borrowed_journal((host, operations, loan) => {
@@ -60,7 +57,7 @@ fn[T] NativeLocalPublisherBinding::with_placed_compute_write(
         if !self.placed_start_current(host, operations.reads, start) {
           return Err(AuthorizationDenied)
         }
-        stage(loan.rows).map_err(placed_delivery_journal_issue)
+        stage(loan.rows)
       },
       reads~,
     )
@@ -116,7 +113,7 @@ fn NativeLocalPublisherBinding::stage_original_placed_file_delivery(
         write,
         dispatch.admission,
         dispatch.wire,
-      )
+      ).map_err(placed_delivery_journal_issue)
     }) {
     Ok(_) => Ok(true)
     Err(Journal(Physical(@sqlite.Collision))) => Ok(false)
@@ -189,7 +186,7 @@ fn NativeLocalPublisherBinding::claim_saved_placed_file(
         true,
         false,
         expected_delivery~,
-      )
+      ).map_err(placed_delivery_journal_issue)
     }) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -230,7 +227,7 @@ pub fn NativeLocalPublisherBinding::record_original_placed_file_response(
     self.with_placed_compute_write(start, request, write => {
       @journal.stage_coordinator_dispatch_response_in_original_write(
         write, coordinator, request, response,
-      )
+      ).map_err(placed_delivery_journal_issue)
     }) {
     Ok(value) => value
     Err(issue) => return Err(issue)

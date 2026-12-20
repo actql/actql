@@ -2958,6 +2958,29 @@ fn Store::reconcile_payload_in_scope(
 }
 
 ///|
+/// Confirm the physical output seal on the existing Publisher Write. A Site
+/// report carries the digest it claims, while this Store verifies the exact
+/// retained generation and its bytes before the Coordinator can acknowledge.
+pub fn Store::confirm_remote_output_payload_in_original_write(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  request : @payload.PublicationPayloadRequest,
+  digest : String,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  self.with_borrowed_journal_write(write, rows => {
+    self
+    .reconcile_payload_in_scope(rows.read_access(), request)
+    .bind(seal => {
+      if seal is Some(original) && original.physical_digest == digest {
+        Ok(())
+      } else {
+        Err(StateCollision)
+      }
+    })
+  })
+}
+
+///|
 pub fn Store::supports_capture_wire_replay(self : Store) -> Bool {
   !self.closed && !self.retiring
 }

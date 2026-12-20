@@ -815,7 +815,7 @@ fn test_original_output_plan(
   result_definition : String,
   transfer_attempt : String,
   material_generation : String,
-) -> (@remote.RemotePollOutput, String) {
+) -> (@remote.RemotePollOutput, String, @transfer.RemoteTransferRequest) {
   let grant = test_cid(
     "4444444444444444444444444444444444444444444444444444444444444444",
   )
@@ -871,7 +871,7 @@ fn test_original_output_plan(
   let plan = @remote.prepare_remote_output_plan(
     poll, subject, payload, transfer,
   ).unwrap()
-  (poll, @remote.remote_output_plan_json(plan).unwrap())
+  (poll, @remote.remote_output_plan_json(plan).unwrap(), transfer)
 }
 
 ///|
@@ -957,7 +957,7 @@ fn check_borrowed_coordinator_response(
   let result_definition = test_cid(
     "3333333333333333333333333333333333333333333333333333333333333333",
   )
-  let (poll, plan_wire) = test_original_output_plan(
+  let (poll, plan_wire, output_transfer) = test_original_output_plan(
     request, subject, manifest, result_definition, "original-transfer", material_generation,
   )
   let save_plan = (write, coordinator, poll, wire) => {
@@ -1019,7 +1019,7 @@ fn check_borrowed_coordinator_response(
     @remote.durable_coordinator_output_record_revision(restored_plan),
     1,
   )
-  let (other_poll, other_plan) = test_original_output_plan(
+  let (other_poll, other_plan, _) = test_original_output_plan(
     request, subject, manifest, result_definition, "another-transfer", material_generation,
   )
   assert_true(
@@ -1095,7 +1095,97 @@ fn check_borrowed_coordinator_response(
   reopened.commit_journal_write().unwrap()
   @remote.commit_coordinator_dispatch_transition(replay, true).unwrap()
   assert_eq(@remote.coordinator_dispatch_record_revision(record), 2)
+  check_original_output_report(
+    reopened, write, cold, request, restored_plan, output_transfer,
+  )
   reopened.close_checked().unwrap()
+}
+
+///|
+fn check_original_output_report(
+  database : @sqlite.Database,
+  write : @sqlite.NativeStoreWrite,
+  coordinator : @remote.CoordinatorDispatchJournal,
+  request : @remote.DispatchRequest,
+  original : @remote.DurableCoordinatorOutputRecord,
+  transfer : @transfer.RemoteTransferRequest,
+) -> Unit raise {
+  let record = @transfer.open_record(transfer)
+  @transfer.commit_transition(@transfer.prepare_start(record).unwrap(), true).unwrap()
+  |> ignore
+  @transfer.commit_transition(
+    @transfer.prepare_source_settled(record, true, false).unwrap(),
+    true,
+  ).unwrap()
+  |> ignore
+  @transfer.commit_transition(
+    @transfer.prepare_destination_commit(record).unwrap(),
+    true,
+  ).unwrap()
+  |> ignore
+  let digest = test_cid(
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  )
+  let wire = @remote.durable_coordinator_output_prepare_result_json(
+    original,
+    @transfer.remote_transfer_reply_json(record).unwrap(),
+    digest,
+  ).unwrap()
+  let mut physical_confirms = 0
+  let stage = (confirmed, body) => {
+    stage_coordinator_output_report_in_original_write(
+      write,
+      coordinator,
+      request,
+      original,
+      body,
+      1,
+      4096,
+      1L,
+      (payload, claimed_digest) => {
+        physical_confirms = physical_confirms + 1
+        if confirmed &&
+          claimed_digest == digest &&
+          @payload.publication_payload_request_identity(payload) ==
+          @payload.publication_payload_request_identity(
+            @remote.durable_coordinator_output_payload_request(original),
+          ) {
+          Ok(())
+        } else {
+          Err(StateCollision)
+        }
+      },
+      issue => issue,
+    )
+  }
+  database.begin_journal_write().unwrap()
+  assert_true(stage(false, wire) is Err(StateCollision))
+  assert_eq(physical_confirms, 1)
+  let ack = stage(true, wire).unwrap()
+  database.commit_journal_write().unwrap()
+  database.begin_journal_write().unwrap()
+  assert_eq(physical_confirms, 2)
+  assert_eq(stage(false, wire).unwrap(), ack)
+  assert_eq(physical_confirms, 2)
+  let key = @remote.durable_coordinator_output_occurrence_key(original)
+  assert_eq(
+    write.read_access().read("native_coordinator_output", key).unwrap().revision,
+    2L,
+  )
+  assert_true(
+    stage(
+      false,
+      wire.replace(
+        old=digest,
+        new=test_cid(
+          "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        ),
+      ),
+    )
+    is Err(_),
+  )
+  assert_eq(physical_confirms, 2)
+  database.commit_journal_write().unwrap()
 }
 
 ///|

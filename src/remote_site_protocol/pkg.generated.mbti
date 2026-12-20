@@ -400,6 +400,8 @@ pub fn prepare_durable_coordinator_output_offer(DurableCoordinatorOutputRecord) 
 
 pub fn prepare_durable_coordinator_output_record(RemotePollOutput, RemoteOutputPlan) -> Result[DurableCoordinatorOutputRecord, DispatchIssue]
 
+pub fn prepare_durable_coordinator_output_report(DurableCoordinatorOutputRecord, String) -> Result[(DurableCoordinatorOutputRecord?, String, String), DispatchIssue]
+
 pub fn prepare_durable_execution_evidence(DispatchRecord, RemoteExecutionEvidence) -> Result[DispatchTransition, DispatchIssue]
 
 pub fn prepare_force_loss(SiteDispatchJournal, DispatchRecord, Bool) -> Result[ForceLossTransition, DispatchIssue]
@@ -981,6 +983,7 @@ pub(all) struct DurableCoordinatorOutputPublicationFacts {
 
 type DurableCoordinatorOutputRecord
 pub fn DurableCoordinatorOutputRecord::matches_plan(Self, RemotePollOutput, RemoteOutputPlan) -> Bool
+pub fn DurableCoordinatorOutputRecord::same_plan(Self, Self) -> Bool
 
 type DurableDispatchRecord
 

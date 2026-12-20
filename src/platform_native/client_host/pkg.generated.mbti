@@ -3706,7 +3706,7 @@ pub(all) struct NativePlacedFilePhysical[P] {
   transfer_authority : @run_publication_host.ClientRetainedTransferAuthority
   send : async (String, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
   observe : async (@remote_site_protocol.DispatchRequest, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
-  receive_output : async (@remote_site_protocol.DispatchRequest, @remote_site_completion.RemoteManagedOutputProof, Array[@execution_relation.ManagedInputBinding], (@remote_site_protocol.RemotePollOutput, String, String) -> Result[(@remote_site_protocol.DurableCoordinatorOutputRecord, String?), NativeLocalFileTransferIssue]) -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue] noraise
+  receive_output : async (@remote_site_protocol.DispatchRequest, @remote_site_completion.RemoteManagedOutputProof, Array[@execution_relation.ManagedInputBinding], (@remote_site_protocol.RemotePollOutput, String, String) -> Result[(@remote_site_protocol.DurableCoordinatorOutputRecord, String?), NativeLocalFileTransferIssue], (@remote_site_protocol.DurableCoordinatorOutputRecord, String) -> Result[String, NativeLocalFileTransferIssue]) -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue] noraise
   current : (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool
   stopped : (@remote_site_protocol.DispatchRequest?) -> Bool
 }
@@ -3949,6 +3949,8 @@ pub type NativeOriginalModelHttpRecoveryPlan = NativeSavedModelWorkPreparation[(
 pub type NativePlacedFileConsumerCurrent = (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]
 
 pub type NativePlacedFileOutputPlanReceiver = (@remote_site_protocol.RemotePollOutput, String, String) -> Result[(@remote_site_protocol.DurableCoordinatorOutputRecord, String?), NativeLocalFileTransferIssue]
+
+pub type NativePlacedFileOutputReportReceiver = (@remote_site_protocol.DurableCoordinatorOutputRecord, String) -> Result[String, NativeLocalFileTransferIssue]
 
 pub type NativePlacedFileProducerOutput = (@remote_site_protocol.RemoteDispatchBudget, @remote_standard_host.NativeRemoteStandardTaskLimits) -> Result[@remote_runtime.NativeRemotePhysicalExecution, NativeLocalFileTransferIssue]
 

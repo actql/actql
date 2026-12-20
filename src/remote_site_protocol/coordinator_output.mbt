@@ -332,9 +332,7 @@ pub fn prepare_coordinator_output_success(
   record : CoordinatorOutputRecord,
   result : RemoteOutputResult,
 ) -> Result[CoordinatorOutputTransition, DispatchIssue] {
-  if record.progress == CoordinatorOutputSucceeded ||
-    record.revision >= 2147483647 ||
-    !output_expected_inputs_valid(
+  if !output_expected_inputs_valid(
       record.output,
       record.payload_request,
       record.transfer_request,
@@ -352,15 +350,28 @@ pub fn prepare_coordinator_output_success(
       record.payload_request,
       record.transfer_request,
     ) {
-    Ok(_) =>
-      Ok(
-        prepare_coordinator_output_transition(
-          record,
-          CoordinatorOutputSucceeded,
-          Some(result),
-        ),
-      )
+    Ok(admitted) =>
+      prepare_admitted_coordinator_output_success(record, admitted)
     Err(issue) => Err(issue)
+  }
+}
+
+///|
+fn prepare_admitted_coordinator_output_success(
+  record : CoordinatorOutputRecord,
+  result : RemoteOutputResult,
+) -> Result[CoordinatorOutputTransition, DispatchIssue] {
+  if record.progress == CoordinatorOutputSucceeded ||
+    record.revision >= 2147483647 {
+    Err(InvalidTransition)
+  } else {
+    Ok(
+      prepare_coordinator_output_transition(
+        record,
+        CoordinatorOutputSucceeded,
+        Some(result),
+      ),
+    )
   }
 }
 

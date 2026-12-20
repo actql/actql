@@ -107,6 +107,8 @@ pub fn recovered_site_dispatch_subject(RecoveredSiteDispatch) -> @remote_site_pr
 
 pub fn stage_coordinator_dispatch_response_in_original_write(@sqlite.NativeStoreWrite, @remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteDispatchResponse) -> Result[(@remote_site_protocol.CoordinatorDispatchIntentRecord, @remote_site_protocol.CoordinatorDispatchTransition), NativeRemoteJournalIssue]
 
+pub fn[Issue] stage_coordinator_output_report_in_original_write(@sqlite.NativeStoreWrite, @remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest, @remote_site_protocol.DurableCoordinatorOutputRecord, String, Int32, Int32, Int64, (@publication_payload.PublicationPayloadRequest, String) -> Result[Unit, Issue], (NativeRemoteJournalIssue) -> Issue) -> Result[String, Issue]
+
 // Errors
 
 // Types and methods
