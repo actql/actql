@@ -4,7 +4,7 @@ import {execFileSync, spawnSync} from 'node:child_process';
 import {mkdir, readdir, readFile, rename, stat, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
-import {basename, isAbsolute, join} from 'node:path';
+import {basename, dirname, isAbsolute, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {admitInstalledNativeArtifact} from './native-cli-artifact-reader.mjs';
@@ -14,6 +14,9 @@ import {nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoptio
 import {checkTerminalMockRows, terminalMockScenario}
   from '../adapters/host-node/fixtures/mock-project-terminal-public.mjs';
 import {nativeJoinedFileInput} from './fixtures/native-joined-model-run.mjs';
+import {projectInitialAdoptionArguments} from '../packages/native-cli/lib/project-scaffold.mjs';
+import {after as effectAfter, before as effectBefore, definition as effectDefinition, files as effectFiles}
+  from '../adapters/host-node/fixtures/mock-nullable-update.fixture.mjs';
 import {nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
 import {observeSiblingResultReaders, observeTwoSourceProvider} from './fixtures/public-query-input.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
@@ -1112,6 +1115,93 @@ async function checkTerminalContent() {
   }
 }
 
+const directFileEffectOperation = `
+import assert from 'node:assert/strict';
+import {readFile, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {connect} from '@actql/node';
+
+const [project, phase, handoff, fixture] = process.argv.slice(1);
+const input = JSON.parse(fixture);
+const starts = [];
+const client = await connect({mode: 'local', installation: {directory: join(project, '.actql'),
+  authorization: {observe(name, detail) {
+    if (name === 'physical_start_reserved') starts.push(detail.ref);
+  }}}});
+try {
+  if (phase === 'submit') {
+    const submissionRef = client.newSubmission({nonce: 'direct-file-effect'});
+    const run = await client.startSource(await readFile(join(project, 'nullable-update.aql'), 'utf8'), {
+      format: input.format, stopBefore: 'commit', submissionRef,
+      parameterDeclarations: input.parameterDeclarations, parameters: input.parameters,
+    });
+    const state = await run.status();
+    assert.equal(state.status, 'waiting_checkpoint');
+    assert.deepEqual(starts, [run.ref]);
+    await writeFile(handoff, JSON.stringify({submissionRef, ref: run.ref, checkpoint: state.checkpoint.id}),
+      {flag: 'wx'});
+    console.log(JSON.stringify(run.ref));
+  } else {
+    const {submissionRef, ref, checkpoint} = JSON.parse(await readFile(handoff, 'utf8'));
+    const lookup = await client.lookupSubmission(submissionRef);
+    assert.equal(lookup.kind, 'ready');
+    assert.deepEqual(lookup.admission.ref, ref);
+    const run = await client.attach(ref);
+    if (phase === 'approve') {
+      assert.equal((await run.status()).status, 'waiting_checkpoint');
+      const answer = await client.approve(checkpoint);
+      assert.equal(answer.results[0].status, 'committed');
+      assert.equal(answer.results[0].decision, 'approved');
+    }
+    assert.equal((await run.status()).status, 'succeeded');
+    assert.deepEqual(await run.result(input.resultName).all(), input.expectedRows);
+    assert.deepEqual(starts, []);
+    console.log(JSON.stringify(run.ref));
+  }
+} finally {
+  await client.close();
+}
+`;
+
+async function checkDirectFileEffect() {
+  const project = join(scratch.path, 'direct-file-effect');
+  const home = join(project, 'home');
+  await mkdir(home, {recursive: true, mode: 0o700});
+  for (const [file, body] of Object.entries(effectFiles)) {
+    const destination = join(project, file);
+    await mkdir(dirname(destination), {recursive: true, mode: 0o700});
+    await writeFile(destination, body, {flag: 'wx'});
+  }
+  const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
+  assert(runtime);
+  const environment = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+  const state = join(project, '.actql');
+  child([cli, ...projectInitialAdoptionArguments({
+    configuration: join(project, 'actql.config.json'), stateDirectory: state,
+  })], project, environment, 'direct-file-effect-adopt');
+  const target = join(project, 'mock/data.json');
+  const handoff = join(project, 'effect-reference.json');
+  const step = (phase: 'submit' | 'approve' | 'cold') =>
+    child(['--input-type=module', '-e', directFileEffectOperation, project, phase, handoff,
+      JSON.stringify(effectDefinition.effect)], consumer, environment, 'direct-file-effect-' + phase);
+  const first = step('submit');
+  assert.equal(await readFile(target, 'utf8'), effectBefore);
+  const approved = step('approve');
+  assert.notEqual(approved.pid, first.pid);
+  assert.equal(await readFile(target, 'utf8'), effectAfter);
+  const database = join(state, 'state/client.sqlite3');
+  const original = await stat(database);
+  await rename(target, target + '.withheld');
+  const cold = step('cold');
+  assert.notEqual(cold.pid, approved.pid);
+  assert.deepEqual(JSON.parse(approved.stdout), JSON.parse(first.stdout));
+  assert.deepEqual(JSON.parse(cold.stdout), JSON.parse(first.stdout));
+  const reopened = await stat(database);
+  assert.equal(reopened.dev, original.dev);
+  assert.equal(reopened.ino, original.ino);
+  assert.equal(await readFile(target + '.withheld', 'utf8'), effectAfter);
+}
+
 async function checkFirstLocalOpening() {
   await checkLocalOpening(join(scratch.path, 'first-local'));
   const empty = join(scratch.path, 'first-local-empty');
@@ -1144,6 +1234,7 @@ try {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkCancelledSaveReplay(), checkHttpsSourceReplay(),
     checkFirstLocalOpening(), checkHttpsFailedAcquisition(), checkHttpsFailedSecondSourceTable(), checkTerminalContent(),
+    checkDirectFileEffect(),
   ]);
   const failures = checks.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
   const [duckdb, file] = checks;
