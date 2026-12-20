@@ -705,6 +705,7 @@ fn[T] NativeClientRunJournal::transaction_with_reads(
   self : NativeClientRunJournal,
   work : () -> Result[T, NativeClientRunJournalIssue],
   reads~ : NativeClientJournalReadAccess? = None,
+  return_refused_write~ : Bool = false,
 ) -> Result[T, NativeClientRunJournalIssue] {
   native_timing_begin(7)
   defer native_timing_end(7)
@@ -740,13 +741,13 @@ fn[T] NativeClientRunJournal::transaction_with_reads(
     self.admitted_adoption = None
   }
   match result {
-    Ok(value) =>
-      match
-        client_journal_transaction_operation(
-          self.database,
-          JournalCommit,
-          reads,
-        ) {
+    Ok(value) => {
+      let commit = if return_refused_write {
+        JournalCommitWithOriginalRollback
+      } else {
+        JournalCommit
+      }
+      match client_journal_transaction_operation(self.database, commit, reads) {
         Ok(_) => {
           // Existing opt-in diagnostic counters: 4/5 commit success/failure,
           // 6/7 rollback success/failure. None supplies a durable ACK.
@@ -755,12 +756,40 @@ fn[T] NativeClientRunJournal::transaction_with_reads(
         }
         Err(failure) => {
           native_timing_count(5)
+          // A refused COMMIT can leave the original transaction active.
+          // Only its acknowledged rollback lets this owner continue.
+          let stop_failure : NativeClientRunJournalIssue? = if failure
+            is CommitStillActive(observation) {
+            match
+              client_journal_transaction_operation(
+                self.database,
+                JournalRollback,
+                reads,
+              ) {
+              Ok(_) => {
+                native_timing_count(6)
+                // The Source's checked preparation predates this control Write.
+                // Discard only observations that could have covered its changes.
+                self.invalidate_operation_observations()
+                return Err(
+                  JournalStepFailed(CommitRolledBack(observation), None),
+                )
+              }
+              Err(stop) => {
+                native_timing_count(7)
+                Some(JournalStepFailed(stop, None))
+              }
+            }
+          } else {
+            None
+          }
           self.invalidate_operation_record()
           self.fenced = true
           fence_client_journal_transactions(self.database, reads)
-          Err(JournalStepFailed(failure, None))
+          Err(JournalStepFailed(failure, stop_failure))
         }
       }
+    }
     Err(issue) => {
       // A failed mutation/observation cannot leave a typed target describing
       // uncommitted state available after its rollback or lost return.
@@ -790,10 +819,17 @@ fn[T] NativeClientRunJournal::transaction_with_reads(
 fn NativeClientRunJournal::invalidate_operation_record(
   self : NativeClientRunJournal,
 ) -> Unit {
+  self.invalidate_operation_observations()
+  self.operation_prepared_binding = None
+}
+
+///|
+fn NativeClientRunJournal::invalidate_operation_observations(
+  self : NativeClientRunJournal,
+) -> Unit {
   self.invalidate_operation_run()
   self.invalidate_operation_submission()
   self.observed_evidence_schema = None
-  self.operation_prepared_binding = None
 }
 
 ///|

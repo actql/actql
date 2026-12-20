@@ -200,6 +200,7 @@ pub struct ClientRetainedRunStateOriginal {
   original : ClientRunStateOriginal
   priv model_locator : ClientRunStateModelLocator?
   observation : (Int64, String)?
+  control : (Int64, Bool)?
 }
 
 ///|
@@ -230,7 +231,11 @@ pub fn admit_client_retained_run_state_original(
     observation.wire(revision).to_option() == Some(retained.original.state_wire) else {
     return Err(CustodyLost)
   }
-  Ok({ ..retained, observation: Some((revision, key)), })
+  Ok({
+    ..retained,
+    observation: Some((revision, key)),
+    control: observation.control_revision_and_stop(),
+  })
 }
 
 ///|
@@ -485,6 +490,7 @@ fn decode_client_run_state_original_body(
         original,
         model_locator: Some(locator),
         observation: None,
+        control: None,
       })
     }
     (None, None, Some(attempt), Some(entry)) => {
@@ -505,6 +511,7 @@ fn decode_client_run_state_original_body(
         original,
         model_locator: Some(DependentModelUnknown(attempt_cid, entry_digest)),
         observation: None,
+        control: None,
       })
     }
     _ => return Err(CustodyLost)
@@ -515,7 +522,13 @@ fn decode_client_run_state_original_body(
     return match
       prepare_client_unpublished_run_state_original(definition, state_wire) {
       Ok(original) if original.wire == wire =>
-        Ok({ definition, original, model_locator: None, observation: None, })
+        Ok({
+          definition,
+          original,
+          model_locator: None,
+          observation: None,
+          control: None,
+        })
       _ => Err(CustodyLost)
     }
   }
@@ -542,13 +555,25 @@ fn decode_client_run_state_original_body(
         @publication.Succeeded,
       ) {
       Ok(original) if original.wire == wire =>
-        Ok({ definition, original, model_locator: None, observation: None, })
+        Ok({
+          definition,
+          original,
+          model_locator: None,
+          observation: None,
+          control: None,
+        })
       _ => Err(CustodyLost)
     }
   }
   match prepare_client_run_state_original(definition, manifest, state_wire) {
     Ok(original) if original.wire == wire =>
-      Ok({ definition, original, model_locator: None, observation: None, })
+      Ok({
+        definition,
+        original,
+        model_locator: None,
+        observation: None,
+        control: None,
+      })
     _ => Err(CustodyLost)
   }
 }

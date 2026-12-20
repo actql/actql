@@ -14,7 +14,7 @@ pub fn client_installed_local_cancellation(
       journal.retained_adopted_cancellation_in_original_read(request)
     })
     .bind(value => value)
-    .map_err(installed_local_submission_lookup_issue)
+    .map_err(installed_retained_cancellation_issue)
   })
 }
 
@@ -41,10 +41,21 @@ pub fn client_installed_configured_https_cancellation(
     .map_err(issue => {
       match issue {
         Journal(AuthorizationDenied) => "ClientCancellationDenied"
-        _ => installed_local_submission_lookup_issue(issue)
+        _ => installed_retained_cancellation_issue(issue)
       }
     })
   })
+}
+
+///|
+fn installed_retained_cancellation_issue(
+  issue : @installed_host.NativeLocalAdoptionIssue,
+) -> String {
+  match issue {
+    Journal(ChangedIntent | CancellationOperation(ChangedIntent)) =>
+      "ClientCancellationIntentConflict"
+    _ => installed_local_submission_lookup_issue(issue)
+  }
 }
 
 ///|

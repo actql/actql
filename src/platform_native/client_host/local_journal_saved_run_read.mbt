@@ -387,6 +387,7 @@ fn NativeLocalHostConnection::read_retained_run_reference_locked(
       },
       CustodyLost,
       before_construction=submitted_decode_construction(self.database, reads),
+      missing_locator=Some(ForeignRun),
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value

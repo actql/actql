@@ -120,6 +120,7 @@ priv enum NativeClientJournalTransactionOperation {
   JournalReadBegin
   JournalBegin
   JournalCommit
+  JournalCommitWithOriginalRollback
   JournalRollback
 }
 
@@ -127,6 +128,8 @@ priv enum NativeClientJournalTransactionOperation {
 /// Evidence of a transaction refusal. These values carry no authority to enter or retry the original connection.
 pub(all) enum NativeClientJournalStepFailure {
   ForeignDatabase(@sqlite.NativeSqliteTransactionStep)
+  CommitStillActive(@sqlite.NativeSqliteTransactionObservation)
+  CommitRolledBack(@sqlite.NativeSqliteTransactionObservation)
   SqlStep(
     @sqlite.NativeSqliteTransactionStep,
     @sqlite.NativeSqliteTransactionObservation,
@@ -145,7 +148,7 @@ fn NativeClientJournalTransactionOperation::sqlite_step(
   match self {
     JournalReadBegin => BeginDeferred
     JournalBegin => BeginImmediate
-    JournalCommit => Commit
+    JournalCommit | JournalCommitWithOriginalRollback => Commit
     JournalRollback => Rollback
   }
 }
@@ -205,6 +208,12 @@ fn NativeClientJournalTransactionOperation::check_observation(
   if original_journal_transaction_disposition(step, observation)
     is @host.TransactionAcknowledged {
     Ok(())
+  } else if self is JournalCommitWithOriginalRollback &&
+    observation is {
+      result: Err({ reply: SqlNotIssued | SqlRejected(_) | SqlReplyLost, .. }),
+      state: Some(Ok(@sqlite.ActiveSqliteTransaction)),
+    } {
+    Err(CommitStillActive(observation))
   } else {
     Err(SqlStep(step, observation))
   }
@@ -217,11 +226,11 @@ pub fn NativeClientJournalStepFailure::requires_reconciliation(
   self : Self,
 ) -> Bool {
   match self {
-    ForeignDatabase(_) => false
+    ForeignDatabase(_) | CommitRolledBack(_) => false
     SqlStep(step, observation) =>
       !(original_journal_transaction_disposition(step, observation)
       is @host.TransactionDefinitelyNotStarted)
-    ScopeStep(_, _, _) => true
+    CommitStillActive(_) | ScopeStep(_, _, _) => true
   }
 }
 

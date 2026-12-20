@@ -159,9 +159,21 @@ fn NativeLocalJournalCapture::cancel_operation_in_original_read(
         }
       }
     }
+    // The active Source lends this exact Read for control and needs it
+    // back before resuming the original work.
+    let return_refused_write = self.original_resources is Some(resources) &&
+      resources.combined_store_operation is Some(operation) &&
+      operation.receiver.source_control is Some(control) &&
+      control.reading
     let result = host.journal.cancel_operation_with_operations(
-      request, namespace_id, cancel_id, expected_revision, current, publication,
+      request,
+      namespace_id,
+      cancel_id,
+      expected_revision,
+      current,
+      publication,
       operations,
+      return_refused_write~,
     )
     match failure.val {
       Some(issue) => Err(issue)

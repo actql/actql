@@ -252,8 +252,8 @@ fn NativeClientRunRecord::work_control(
 }
 
 ///|
-// Both successful publication and an authenticated unpublished observation
-// replace only the metadata of the same original Submission.
+// Replace the same Submission's observation. The first acknowledged physical
+// stop also advances the original Run's control revision in this Write.
 fn NativeClientRunJournal::retain_run_state_locked(
   self : NativeClientRunJournal,
   original : NativeClientSubmittedIntentRecord,
@@ -282,6 +282,16 @@ fn NativeClientRunJournal::retain_run_state_locked(
   let run_id = match @publication.run_definition_run_id(run.definition) {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
+  }
+  let advance_stop = control is Some({ physical_close_confirmed: true, .. }) &&
+    !(original.restored_state_original is Some({ control: Some((_, true)), .. }))
+  let control = if advance_stop {
+    guard control is Some(facts) && facts.revision < 2147483647 else {
+      return Err(CapacityExceeded)
+    }
+    Some({ ..facts, revision: facts.revision + 1, })
+  } else {
+    control
   }
   let observation = match
     @publication.prepare_run_state_observation(
@@ -360,6 +370,16 @@ fn NativeClientRunJournal::retain_run_state_locked(
   }
   if !current() {
     return Err(AuthorizationDenied)
+  }
+  let run = if advance_stop {
+    match self.save_observed_run(run, run, operations) {
+      Ok(saved) if control is Some(facts) &&
+        saved.revision == facts.revision.to_int64() => saved
+      Ok(_) => return Err(CustodyLost)
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    run
   }
   let namespace_name = "client_submitted_intents"
   let key = original.reference.request_id

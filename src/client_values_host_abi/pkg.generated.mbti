@@ -167,7 +167,7 @@ pub fn client_installed_local_sign_effect_checkpoint(InstalledLocalSdkLease, Str
 
 pub fn client_installed_local_static_plan(InstalledLocalSdkLease, InstalledLocalCheckRequest, NodeConfiguredHttpsSite) -> Result[String, String]
 
-pub fn client_installed_local_status(InstalledLocalSdkLease, String, () -> Double) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]]
+pub fn client_installed_local_status(InstalledLocalSdkLease, String, () -> Double) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
 pub fn client_installed_local_submit(InstalledLocalSdkLease, String, Double, (String) -> (String, Int64, Int32, Int32, ((@host_node.NativeNodeReadStatement, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool, () -> Bool, (Int64) -> Bool) -> @js_async.Promise[@host_node.NodeSourceSettlement], (String) -> (Int64, Int32, Int32, (Int64) -> Bool, (() -> @js_async.Promise[Bool], (@host_node.NativeNodeReadStatement, Bool, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@host_node.NodeComputeSettlement], () -> @js_async.Promise[Bool], NodeConfiguredHttpsSite) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]]
 

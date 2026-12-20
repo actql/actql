@@ -446,6 +446,7 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
   current : () -> Bool,
   publication : NativeClientCancellationPublication,
   operations : NativeClientJournalOperationAccess,
+  return_refused_write~ : Bool = false,
 ) -> Result[NativeClientCancellationRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   if !physical_equal(operations.reads.database, self.database) {
@@ -482,6 +483,7 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
       )
     },
     reads~,
+    return_refused_write~,
   )
 }
 

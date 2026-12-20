@@ -22,6 +22,7 @@ fn saved_locator_rows() -> (Array[(String, ClientJournalPhysicalRow)], String) {
 fn saved_locator_read(
   rows : Array[(String, ClientJournalPhysicalRow)],
   calls : Array[String],
+  missing_locator~ : String? = None,
 ) -> Result[ClientSavedSubmissionSnapshot, String] {
   let run = saved_snapshot_run()
   read_client_saved_run_reference(
@@ -37,6 +38,7 @@ fn saved_locator_read(
       Ok(run)
     },
     "custody",
+    missing_locator~,
   )
 }
 
@@ -73,11 +75,22 @@ test "saved Run reference locator reads one selected original without unrelated 
 test "saved Run locator missing coverage and corrupt selected originals never imply absence" {
   let (rows, _) = saved_locator_rows()
   assert_true(saved_locator_read(saved_reference_rows(), []) is Err("custody"))
+  assert_true(
+    saved_locator_read(
+      saved_reference_rows(),
+      [],
+      missing_locator=Some("unregistered"),
+    )
+    is Err("unregistered"),
+  )
   rows[rows.length() - 1] = (
     "client_run_reference_index",
     inventory_row(rows[rows.length() - 1].1.key, b"ambiguous"),
   )
-  assert_true(saved_locator_read(rows, []) is Err("custody"))
+  assert_true(
+    saved_locator_read(rows, [], missing_locator=Some("unregistered"))
+    is Err("custody"),
+  )
   let (rows, _) = saved_locator_rows()
   rows[3] = (
     "client_submitted_intents",

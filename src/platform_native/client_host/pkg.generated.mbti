@@ -1016,6 +1016,8 @@ pub fn NativeClientEpochIssue::requires_transaction_reconciliation(Self) -> Bool
 
 pub(all) enum NativeClientJournalStepFailure {
   ForeignDatabase(@sqlite.NativeSqliteTransactionStep)
+  CommitStillActive(@sqlite.NativeSqliteTransactionObservation)
+  CommitRolledBack(@sqlite.NativeSqliteTransactionObservation)
   SqlStep(@sqlite.NativeSqliteTransactionStep, @sqlite.NativeSqliteTransactionObservation)
   ScopeStep(@sqlite.NativeSqliteTransactionStep, NativeLocalAdoptionIssue, @sqlite.NativeSqliteTransactionObservation?)
 }

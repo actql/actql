@@ -184,6 +184,7 @@ pub fn[E] read_client_saved_run_reference(
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
+  missing_locator~ : E? = None,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
   read_client_saved_run_reference_for_original(
     namespace_id,
@@ -200,6 +201,7 @@ pub fn[E] read_client_saved_run_reference(
     read_task_slots~,
     fund_task_read~,
     before_construction~,
+    missing_locator~,
   )
 }
 

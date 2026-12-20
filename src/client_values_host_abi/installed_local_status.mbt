@@ -4,13 +4,13 @@ pub fn client_installed_local_status(
   lease : InstalledLocalSdkLease,
   wire : String,
   now : () -> Double,
-) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]] {
+) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
     let parsed = @json.parse(wire) catch {
-      _ => return Err(Adoption(InvalidInput))
+      _ => return Err(installed_run_status_public_issue(Adoption(InvalidInput)))
     }
     guard installed_local_run_ref(parsed) is Some(reference) else {
-      return Err(Adoption(InvalidInput))
+      return Err(installed_run_status_public_issue(Adoption(InvalidInput)))
     }
     observe_installed_original_status(
       lease.original,
@@ -18,7 +18,7 @@ pub fn client_installed_local_status(
       LocalStatus(lease),
       reference,
       now,
-    )
+    ).map_err(installed_run_status_public_issue)
   })
 }
 
@@ -193,9 +193,7 @@ pub fn client_installed_configured_https_status(
       ConfiguredHttpsStatus(original, authenticated_principal, current_account),
       reference,
       now,
-    ).map_err(issue => {
-      configured_https_run_read_issue(issue, "RunStateObservationUnavailable")
-    })
+    ).map_err(installed_run_status_public_issue)
   })
 }
 
@@ -226,6 +224,17 @@ async fn observe_installed_original_status(
   refresh_original_publication_status(
     original, connection, owner, reference, now,
   )
+}
+
+///|
+fn installed_run_status_public_issue(
+  issue : InstalledLocalRuntimeIssue,
+) -> (String, InstalledLocalRuntimeIssue) {
+  match issue {
+    Adoption(Journal(ForeignRun)) => ("RunStateAccessDenied", issue)
+    _ =>
+      configured_https_run_read_issue(issue, "RunStateObservationUnavailable")
+  }
 }
 
 ///|

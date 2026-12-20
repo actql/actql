@@ -1169,6 +1169,10 @@ fn NativeLocalJournalReadQueries::transaction_with_stamped_write(
     }
     @sqlite.BeginDeferred => result
     @sqlite.Commit | @sqlite.Rollback => {
+      if result is Err(CommitStillActive(_)) {
+        // The same Write remains active until its original rollback returns.
+        return result
+      }
       if host.journal_stamp is Some(owner) {
         if self.stamped_write is Some(write) {
           self.stamped_write = None

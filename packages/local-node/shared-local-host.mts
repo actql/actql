@@ -53,7 +53,8 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientInstalledLocalCancelRequest(lease: unknown, requestId: string): MoonResult<string, string>;
   clientInstalledLocalLookupSubmission(lease: unknown, request: string, now: number): MoonResult<string, string>;
   clientInstalledLocalAttach(lease: unknown, request: string): MoonResult<string>;
-  clientInstalledLocalStatus(lease: unknown, request: string, now: () => number): Promise<MoonResult<string>>;
+  clientInstalledLocalStatus(lease: unknown, request: string, now: () => number):
+    Promise<MoonResult<string, Readonly<{_0: string; _1: unknown}>>>;
   clientInstalledLocalCancellation(lease: unknown, request: string, record: boolean): MoonResult<string, string>;
   clientInstalledLocalInspect(lease: unknown, request: string): MoonResult<string, string>;
   clientInstalledLocalRunPlan(lease: unknown, request: string): MoonResult<string, string>;
@@ -258,7 +259,8 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         if (operation === 'status') {
           signal?.throwIfAborted();
           const reply = await host.clientInstalledLocalStatus(lease, JSON.stringify(request), Date.now);
-          return JSON.parse(requireHostReply(reply, 'RunStateObservationUnavailable'));
+          if (reply.$tag === 0) throw new ClientError(reply._0._0, {cause: reply._0._1});
+          return JSON.parse(reply._0);
         }
         if (operation === 'run-explanation' || operation === 'run-explanation-context') {
           signal?.throwIfAborted();
