@@ -51,8 +51,11 @@ for (const key of ['ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE', '
   assert.equal(process.env[key], undefined, `${key} must not leak into acceptance`);
 }
 const beforeDispatch = caseName === 'before-dispatch' || caseName === 'local-before-dispatch';
-const adoptedRestart = (beforeDispatch || caseName === 'exact-inventory' || caseName === 'local-exact-inventory') &&
-  (action === 'crash-before' || action === 'recover-exact');
+const reservedExact = caseName === 'exact-inventory' || caseName === 'local-exact-inventory';
+const changedSecondBinding = caseName === 'changed-second-binding' || caseName === 'local-changed-second-binding';
+const adoptedRestart = ((beforeDispatch || reservedExact || changedSecondBinding) && action === 'crash-before') ||
+  ((beforeDispatch || reservedExact) && action === 'recover-exact') ||
+  (changedSecondBinding && action === 'recover-changed-binding');
 const adoptedAcceptance = action === 'public-success' || action === 'retained' || adoptedRestart;
 const sdk: Pick<typeof import('@actql/node'), 'connect'> = await import(adoptedAcceptance ? '@actql/node' : runtime.sdk);
 const local: {
@@ -210,10 +213,38 @@ async function exerciseAdoptedFirstStart() {
     };
   }
   const transport = mode === 'local' ? {mode} as const : {mode: 'remote', tls} as const;
-  try {
-    await withPackedAdoptedHost({...transport, directory, realization: 'duckdb-acquired', observe: name => {
+  const withHost = <Value,>(use: (options: NodeConnectionOptions) => Promise<Value>) =>
+    withPackedAdoptedHost({...transport, directory, realization: 'duckdb-acquired', observe: name => {
       if (name === 'physical_start_reserved') starts++;
-    }}, async options => {
+    }}, use);
+  try {
+    let refusalCode: string | undefined;
+    if (changedSecondBinding && !crash) {
+      const settings = resolve(directory, 'source/source-installation.json');
+      const originalSettings = await readFile(settings);
+      const changed = JSON.parse(originalSettings.toString('utf8'));
+      const right = changed.native.source.additional_sources[0];
+      assert.equal(right.source_ref, fixture.environments.right.schema_snapshots[0].source_ref);
+      assert.equal(right.table, 'records');
+      right.table = 'a_different_table';
+      const before = acquired.snapshot();
+      const journal = readTwoSourceJournal(directory);
+      const original = readReservedTwoSourceOriginal(directory);
+      // The adopted file is fenced at open, before the Run can resume.
+      await writeFile(settings, canonical(changed));
+      try {
+        await assert.rejects(withHost(async options => {
+          const client = await connect(options);
+          await client.close();
+        }), {code: 'LocalHostOpeningUnavailable'});
+        refusalCode = 'LocalHostOpeningUnavailable';
+        assert.equal(starts, 0);
+        assert.deepEqual(acquired.snapshot(), before, 'changed Source opens neither provider');
+        assert.deepEqual(readTwoSourceJournal(directory), journal);
+        assert.deepEqual(readReservedTwoSourceOriginal(directory), original);
+      } finally {await writeFile(settings, originalSettings);}
+    }
+    await withHost(async options => {
       const client = await connect(options);
       try {
         const custody = resolve(directory, 'submission-ref.json');
@@ -260,7 +291,8 @@ async function exerciseAdoptedFirstStart() {
         const journal = readTwoSourceJournal(directory);
         assert.equal(journal.length, 1);
         assert.equal(journal[0].physical_start_reserved, 1);
-        await report({pid: process.pid, ref: resumed.ref, journal, starts, provider: settled});
+        await report({pid: process.pid, ref: resumed.ref, journal, starts, provider: settled,
+          ...(refusalCode === undefined ? {} : {refusalCode})});
       } finally {await client.close();}
     });
   } finally {
@@ -497,7 +529,7 @@ if (adoptedRestart) {
     sourceProfilePaths = [installation.profiles.left_broad, installation.profiles[
       ['failure-second', 'cleanup-retry'].includes(action) ? 'right_missing_broad' : 'right_broad']];
   }
-  if (action === 'recover-changed-binding' || action === 'recover-started-drift') {
+  if (action === 'recover-started-drift') {
     const changed = JSON.parse(await readFile(installation.profiles.right, 'utf8'));
     changed.table = 'a_different_table';
     const path = resolve(root, `${caseName}-changed-right.profile.json`);

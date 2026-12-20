@@ -112,8 +112,8 @@ try {
     ['exact-inventory', 'recover-exact'],
     ['local-exact-inventory', 'recover-exact'],
     ['changed-second-binding', 'recover-changed-binding'],
-    ['changed-second-generation', 'recover-changed-generation'],
     ['local-changed-second-binding', 'recover-changed-binding'],
+    ['changed-second-generation', 'recover-changed-generation'],
     ['local-changed-second-generation', 'recover-changed-generation'],
   ] as const) {
     const crashed = await runChild('crash-before', name, 'SIGKILL');
