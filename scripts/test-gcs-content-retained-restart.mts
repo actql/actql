@@ -5,7 +5,6 @@ import {createHash} from 'node:crypto';
 import {lstat, mkdir, readFile, realpath, writeFile} from 'node:fs/promises';
 import {dirname, isAbsolute, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {canonicalJson} from '../packages/sdk/host-port.mjs';
 import type {RunReference} from '../packages/sdk/index.mjs';
 import {createCommandEvidence} from './packed-query-evidence.mjs';
 
@@ -43,19 +42,8 @@ try {
     const root = join(evidence.directory, entrance);
     await mkdir(root, {mode: 0o700});
     const configuration = join(root, 'restart.json');
-    const canonical = (value: unknown) => canonicalJson(value, {dataKeys: true});
     await writeFile(configuration, JSON.stringify({version: 'actql-gcs-content-restart-fixture/0.1',
-      entrance, evidenceDirectory: root, privateKeyPath: join(originalRoot, 'site-key.pem'),
-      installation: {directory: join(originalRoot, entrance, 'host'),
-        sourceProfilePath: join(originalRoot, entrance, 'source.json'),
-        hostLookupExecutionPolicy: {version: 'actql-lookup-execution-policy/0.1',
-          max_network_attempts_per_request: 3, max_request_bytes_per_attempt: 4096,
-          max_total_request_bytes: 73728, max_total_response_bytes: 49152,
-          max_total_decoded_response_bytes: 49152, max_total_duration_ms: 30000}},
-      authorization: {accountConfiguration: canonical({version: 'actql-execution-account-config/0.1',
-        account_id: 'gcs-public-host', entries: [{entry_id: 'run', outcome: 'allow', exclusions: [],
-          principal: {all: true}, connection: {all: true}, resource: {all: true},
-          operation: {any_of: ['read', 'write']}}]})}, cases,
+      entrance, evidenceDirectory: root, installation: {directory: join(originalRoot, entrance, 'host')}, cases,
     }), {flag: 'wx', mode: 0o600});
     const {result, outcome, writeFailure} = evidence.capture(process.execPath,
       ['scripts/gcs-files-content-restart.mjs', configuration], {cwd: repository, timeout: 60000});
