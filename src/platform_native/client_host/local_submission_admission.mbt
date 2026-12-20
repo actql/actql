@@ -28,6 +28,33 @@ pub fn native_local_submission_record_phase(
 }
 
 ///|
+/// Execution can continue preparing an exact accepted intent. A lookup always
+/// reports the saved admission. The original Write still decides replay and
+/// owns the physical-start claim.
+pub fn NativeClientSubmittedIntentRecord::submission_execution_phase(
+  self : Self,
+  continue_preparation~ : Bool,
+  can_recover_cancelled_save~ : () -> Bool = () => true,
+) -> NativeLocalSubmissionRecordPhase {
+  match native_local_submission_record_phase(self) {
+    AlreadyAdmitted(_) if continue_preparation &&
+      (self.unstarted_run_replay ||
+      (self.needs_cancelled_save_recovery && can_recover_cancelled_save())) =>
+      AwaitingAdmission
+    phase => phase
+  }
+}
+
+///|
+fn supports_unstarted_source_replay(
+  preparation : NativeClientSubmittedPreparation,
+) -> Bool {
+  native_client_submitted_preparation(preparation) is Computation(prepared) &&
+  @host.prepared_client_has_checked_sources(prepared) &&
+  @host.prepared_client_composed_infer_count(prepared) == Some(0)
+}
+
+///|
 pub(all) struct NativeLocalSubmissionOptions {
   name : String?
   restart : (NativeClientSubmissionReference, String)?
@@ -150,10 +177,8 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
   match native_local_submission_record_phase(original) {
     PreparationRefused(_, _) =>
       Ok(RefusedPreparation(original, original.recorded_initial_refusal()))
-    AlreadyAdmitted(_) if original.unstarted_run_replay() &&
-      native_client_submitted_preparation(preparation) is Computation(prepared) &&
-      @host.prepared_client_has_checked_sources(prepared) &&
-      @host.prepared_client_composed_infer_count(prepared) == Some(0) =>
+    AlreadyAdmitted(_) if original.unstarted_run_replay &&
+      supports_unstarted_source_replay(preparation) =>
       Ok(PrepareRun(original))
     AlreadyAdmitted(existing) =>
       self

@@ -426,14 +426,6 @@ fn NativeClientSubmittedIntentRecord::can_replay_unstarted_run(
 }
 
 ///|
-/// A replay hint from the authenticated original, never a physical start claim.
-pub fn NativeClientSubmittedIntentRecord::unstarted_run_replay(
-  self : Self,
-) -> Bool {
-  self.unstarted_run_replay
-}
-
-///|
 fn NativeClientSubmittedIntentRecord::cancelled_save_definition(
   self : Self,
   run : NativeClientRunRecord,
@@ -449,14 +441,6 @@ fn NativeClientSubmittedIntentRecord::cancelled_save_definition(
   } else {
     Some(run.definition)
   }
-}
-
-///|
-/// This hint selects a cold replay. It grants no recovery authority.
-pub fn NativeClientSubmittedIntentRecord::needs_cancelled_save_recovery(
-  self : Self,
-) -> Bool {
-  self.needs_cancelled_save_recovery
 }
 
 ///|
@@ -591,7 +575,6 @@ fn NativeClientRunJournal::observe_unpublished_accepted_run(
   submission : NativeClientSubmittedIntentRecord,
   run : NativeClientRunRecord,
   reads : NativeClientJournalReadAccess,
-  include_started : Bool,
 ) -> Result[NativeClientSavedRunState?, NativeClientRunJournalIssue] {
   // The first accepted Source Write retains its policy before Store binding.
   let accepted_before_reservation = !run.dispatch_reserved &&
@@ -599,8 +582,7 @@ fn NativeClientRunJournal::observe_unpublished_accepted_run(
   let reserved = run.dispatch_reserved && run.publication_binding is Some(_)
   guard submission.run_state_original is None &&
     submission.run_state_observation == Some((0L, None)) &&
-    (accepted_before_reservation || reserved) &&
-    (include_started || !run.physical_start_claimed || run.cancellation_requested()) else {
+    (accepted_before_reservation || reserved) else {
     return Ok(None)
   }
   guard @publication.run_definition_namespace(run.definition)

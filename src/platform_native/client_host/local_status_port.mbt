@@ -724,7 +724,7 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
           match restore_native_saved_run_state(submission, run) {
             Ok((None, false)) =>
               host.journal
-              .observe_unpublished_accepted_run(submission, run, reads, true)
+              .observe_unpublished_accepted_run(submission, run, reads)
               .map(value => (value, false))
             other => other
           }

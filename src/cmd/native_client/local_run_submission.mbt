@@ -247,26 +247,18 @@ fn local_explicit_submission_preflight(
         @run_host.client_submitted_intent_wire(intent) {
         stop("LocalSubmissionIntentConflict")
       }
-      if @local_host.native_client_submitted_preparation_problem(record)
-        is Some(_) {
-        stop("LocalSubmissionPreparationFailed")
-      }
-      match @local_host.native_client_submitted_run_admission(record) {
-        None => ExplicitSubmissionInput(selection, original_intent)
-        Some(_) => {
-          if record.unstarted_run_replay() {
-            return ExplicitSubmissionInput(selection, original_intent)
-          }
-          if record.needs_cancelled_save_recovery() &&
-            capture.admit_run_read_in_original_read(
-              settings.principal,
-              settings.connection,
-            )
-            is Ok(_) {
-            // Continue only into stopped-save recovery. The accepted Run
-            // still takes the existing no-start branch of Submission.
-            return ExplicitSubmissionInput(selection, original_intent)
-          }
+      match record.submission_execution_phase(
+        continue_preparation=true,
+        can_recover_cancelled_save=() => {
+          capture.admit_run_read_in_original_read(
+            settings.principal,
+            settings.connection,
+          ) is Ok(_)
+        },
+      ) {
+        PreparationRefused(_, _) => stop("LocalSubmissionPreparationFailed")
+        AwaitingAdmission => ExplicitSubmissionInput(selection, original_intent)
+        AlreadyAdmitted(_) =>
           RetainedSubmissionRun(
             local_public_run_state_selection(
               host,
@@ -276,7 +268,6 @@ fn local_explicit_submission_preflight(
               capture=Some(capture),
             ),
           )
-        }
       }
     }
   }

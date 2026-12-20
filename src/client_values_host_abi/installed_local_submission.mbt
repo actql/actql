@@ -760,17 +760,12 @@ fn installed_local_observe_accepted_reply(
           "intent",
         ).map(value => Some(value))
       }
-      match @installed_host.native_local_submission_record_phase(record) {
+      match record.submission_execution_phase(continue_preparation=defer_recovery) {
         PreparationRefused(_, _) =>
           installed_local_preparation_failed_reply(record, submitted, kind).map(value => {
               Some(value)
             },
           )
-        AlreadyAdmitted(_) if defer_recovery &&
-          (
-            record.needs_cancelled_save_recovery() ||
-            record.unstarted_run_replay()
-          ) => Ok(None)
         AlreadyAdmitted(admission) =>
           installed_local_ready_reply(
             admission, submitted, intent, namespace_id, scope, kind,

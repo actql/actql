@@ -1482,9 +1482,8 @@ pub enum NativeClientSubmittedIntentLookup {
 }
 
 type NativeClientSubmittedIntentRecord
-pub fn NativeClientSubmittedIntentRecord::needs_cancelled_save_recovery(Self) -> Bool
 pub fn NativeClientSubmittedIntentRecord::recorded_initial_refusal(Self) -> Bool
-pub fn NativeClientSubmittedIntentRecord::unstarted_run_replay(Self) -> Bool
+pub fn NativeClientSubmittedIntentRecord::submission_execution_phase(Self, continue_preparation~ : Bool, can_recover_cancelled_save? : () -> Bool) -> NativeLocalSubmissionRecordPhase
 
 type NativeClientSubmittedPreparation
 

@@ -145,8 +145,7 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
       selection.request,
       ports.issue_time,
       (ports.clock)(),
-      replay_unstarted=selection.result_policy is Source &&
-        @host.prepared_client_composed_infer_count(prepared) == Some(0),
+      replay_unstarted=selection.result_policy is Source,
     ) {
     Ok(value) => value
     Err(issue) => return Err((ports.refuse)(PolicyPreparation(issue)))
