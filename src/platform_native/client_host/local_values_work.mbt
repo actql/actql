@@ -211,8 +211,8 @@ fn NativeLocalPreparedValuesTasks::finish(
         _ => None
       }
       let issue = values_original_issue(access, Execution(execution_issue))
-      // These failures come from the entered row kernel. Other refusals
-      // may precede the claim or leave physical execution unconfirmed.
+      // These failures come from the entered kernel or an exhausted managed
+      // reservation. The publication owner still has to confirm cleanup.
       let failed_start = if issue
         is Execution(
           Driver(
@@ -227,6 +227,13 @@ fn NativeLocalPreparedValuesTasks::finish(
                   | AssertionDuplicate(_, _),
                 ),
               ),
+            )
+            | ExecutionCapacityRefusal(
+              @resources.RetentionLimit
+              | @resources.ExecutionLimit,
+              _,
+              _,
+              _,
             ),
           ),
         ) {
@@ -664,4 +671,23 @@ pub fn NativeClientValuesWork::publication_entry_limits(
 ) -> (Int32, Int32)? {
   guard self.requirements is Some(original) else { return None }
   original.publication_entry_limits(self.prepared)
+}
+
+///|
+fn original_values_memory_failure_message(
+  failure : NativeClientValuesWorkIssue,
+) -> String? {
+  guard failure is Execution(Driver(issue)) &&
+    @local_driver.local_managed_failure_budget(issue)
+    is Some((dimension, true, requested, remaining, policy)) else {
+    return None
+  }
+  let setting = if dimension == "retained_bytes" {
+    "retainedBytes"
+  } else {
+    "executionBytes"
+  }
+  Some(
+    "Budget exceeded: phase=local_managed_advance; dimension=\{dimension}; requested_delta=\{requested}; remaining=\{remaining}; policy=\{policy}; unit=logical_bytes; setting=installation.requestMemory.\{setting}. Logical quota, not process RSS.",
+  )
 }

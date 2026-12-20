@@ -109,6 +109,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   result_names : Array[String],
   observed_at : String,
   execution_unknown~ : Bool = false,
+  failure_message~ : String? = None,
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   let max_wire = 65536
   let max_nodes = 8192
@@ -193,6 +194,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                 Some(Failed)
               },
               execution_unknown~,
+              failure_message~,
             )
             is Ok(wire) else {
             return Err(CustodyLost)

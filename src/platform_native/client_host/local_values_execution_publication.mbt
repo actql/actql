@@ -83,7 +83,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   if operation.enter_business_from_original_read() is Err(issue) {
     return Err(refuse(BusinessEntry(issue)))
   }
-  let stopped : Ref[NativeClientWorkFirstStart?] = Ref(None)
+  let stopped : Ref[(NativeClientWorkFirstStart, String?)?] = Ref(None)
   let pending_carrier : Ref[NativeClientValuesWorkFailure?] = Ref(None)
   async fn prepare_save() -> Result[
     (
@@ -130,7 +130,9 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
           None => issue.carrier_start
         }
         if first is Some(start) && issue.close() {
-          stopped.val = Some(start)
+          stopped.val = Some(
+            (start, original_values_memory_failure_message(issue.issue)),
+          )
         } else {
           (input.retain_work)(opened)
           if issue.carrier_start is Some(_) {
@@ -186,13 +188,14 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   }
   if returned is Ok(_) &&
     saved is Err(work_issue) &&
-    stopped.val is Some(start) &&
+    stopped.val is Some((start, failure_message)) &&
     self.retain_original_work_failure_in_original_read(
       start,
       publisher,
       reference,
       @host.client_compiled_run_result_names(compiled),
       now(),
+      failure_message~,
     )
     is Ok(confirmed) {
     return Ok((confirmed, Some(work_issue)))
