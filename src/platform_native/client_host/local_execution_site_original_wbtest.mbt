@@ -359,7 +359,7 @@ test "the administrator File producer lends only its original issuer and route t
 ///|
 #cfg(target="js")
 let execution_site_gateway_credential_fixture : String =
-  #|{"key":"fixture gateway key","cert":"fixture gateway cert","ca":"fixture CA","peers":[{"certificate":"destination certificate","site_binding":"site.json"},{"certificate":"producer certificate","site_binding":"producer.json"}]}
+  #|{"key":"fixture gateway key","cert":"fixture gateway cert","ca":"fixture CA 根","peers":[{"certificate":"destination certificate","site_binding":"site.json"},{"certificate":"producer certificate","site_binding":"producer.json"}]}
 
 ///|
 #cfg(target="js")
@@ -382,16 +382,55 @@ test "Local and HTTPS lend both peers from one adopted gateway credential file" 
       journal.site_gateway_in_original_read(fingerprint)
       is Err(OriginalResourceScopePending),
     )
-    let gateway = journal
-      .with_original_read(_ => {
-        journal.site_gateway_in_original_read(fingerprint)
+    let (gateway, original) = journal
+      .with_original_read(host => {
+        let gateway = journal.site_gateway_in_original_read(fingerprint)
+        let original = journal.with_original_journal_queries((_, queries) => {
+          queries
+          .physical_read_row(
+            @host.ReadKey({
+              namespace_name: "client_local_settings",
+              key: "manifest",
+            }),
+          )
+          .map_err(issue => Physical(issue))
+        })
+        let host_wire = host.session.selected_configuration("host.json")
+        (gateway, (original, host_wire))
       })
       .unwrap()
-      .unwrap()
-      .unwrap()
+    let gateway = gateway.unwrap().unwrap()
+    let (manifest, host_wire) = original
+    let manifest = @utf8.decode(manifest.unwrap().unwrap().body)
+    guard @json.parse(manifest) is Object(fields) &&
+      fields.get("files") is Some(Array(files)) else {
+      fail("expected the retained installation manifest")
+    }
+    assert_eq(files.length(), 11)
+    let credentials = files.filter(file => {
+      file is Object(row) &&
+      row.get("name") == Some(Json::string("gateway-tls.json"))
+    })
+    guard credentials is [Object(credential)] else {
+      fail("expected one retained TLS credential original")
+    }
+    // Independent SHA-256 and UTF-8 length of the original fixture bytes.
+    assert_eq(credential.get("size"), Some(Json::string("230")))
+    assert_eq(
+      credential.get("content_cid"),
+      Some(
+        Json::string(
+          "sha256:6f7afb85ffab62b70ffa68265a5f29accaaae4c027a09a3e778070d2b17f4191",
+        ),
+      ),
+    )
+    assert_false(manifest.contains("fixture gateway key"))
+    assert_false(
+      @utf8.decode(host_wire.unwrap()).contains("fixture gateway key"),
+    )
     assert_eq(gateway.key, "fixture gateway key")
     assert_eq(gateway.cert, "fixture gateway cert")
-    assert_eq(gateway.ca, "fixture CA")
+    assert_eq(gateway.ca, "fixture CA 根")
     assert_eq(gateway.peers.length(), 2)
     assert_eq(gateway.peers[0].fingerprint, "destination certificate")
     assert_eq(gateway.peers[0].binding.site_key, "site-a")
