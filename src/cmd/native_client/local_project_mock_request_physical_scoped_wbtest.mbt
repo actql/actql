@@ -4436,7 +4436,7 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
 fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
   state : Self,
   run : @local_values.ClientInstalledManagedRun,
-  proposals : LocalNativeMockEffectProposals,
+  proposals : @local_host.NativeLocalEffectProposals,
   installations : Array[LocalProjectMockWriteInstallation],
   require_target_read : (String, String) -> Unit raise ClientStop,
   require_progress : () -> Unit raise ClientStop,
@@ -4486,7 +4486,7 @@ fn LocalNativeMockEffectPlan::build_mock_effect_preview(
   ) raise ClientStop,
   report : (LocalNativeMockEffectProposalIssue) -> Unit,
 ) -> (
-  LocalNativeMockEffectProposals,
+  @local_host.NativeLocalEffectProposals,
   @run_host.ClientEffectRunMaterials,
   @local_host.NativeLocalEffectPreview,
 ) raise ClientStop {

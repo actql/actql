@@ -1,4 +1,7 @@
 ///|
+type LocalNativeMockEffectProposalIssue = @local_host.NativeLocalEffectProposalIssue
+
+///|
 type LocalNativeMockEffectPlan = @local_host.NativeLocalFileEffectWork
 
 ///|

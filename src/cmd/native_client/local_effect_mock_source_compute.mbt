@@ -1,38 +1,4 @@
 ///|
-fn LocalCommandBusinessPreparation::run_direct_mock_file_effect(
-  self : Self,
-  installation : LocalRunInstallation,
-  policy : @local_host.NativeLocalRunPolicyBinding,
-  submission : @local_host.NativeLocalFileEffectSubmission,
-) -> Unit raise ClientStop {
-  guard self.original.business is Some(business) &&
-    business.effect_model is Some(state) &&
-    business.request_run is Some(run) &&
-    self.original.host is Some(arena) &&
-    business.execution is Some(execution) &&
-    self.original.project is Some({ mock_declarations: Some(mock), .. }) &&
-    mock.write_installations is Some(installations) else {
-    stop("LocalOriginalEffectContinuationUnavailable")
-  }
-  ignore(
-    state.run_direct_in_original_read(
-      self.capture,
-      policy,
-      installation,
-      submission,
-      run,
-      installations,
-      native_mock_effect_record_bytes(installation),
-      self.file_effect_ports(
-        state, run, installation, business, arena, execution,
-      ),
-    ),
-  ) catch {
-    issue => self.stop_mock_file_effect(issue)
-  }
-}
-
-///|
 fn LocalCommandBusinessPreparation::file_effect_ports(
   self : Self,
   state : LocalNativeMockEffectPlan,

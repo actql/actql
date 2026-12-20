@@ -1,5 +1,5 @@
 ///|
-fn InstalledLocalSubmission::run_direct_file_effect(
+async fn InstalledLocalSubmission::run_direct_file_effect(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
   runtime : @installed_host.NativeLocalPackagedRuntime,
@@ -14,7 +14,7 @@ fn InstalledLocalSubmission::run_direct_file_effect(
   scope : String,
   observed_at : String,
   now : Double,
-) -> Result[String, InstalledLocalSubmissionIssue] {
+) -> Result[String, InstalledLocalSubmissionIssue] noraise {
   guard self.file.declared_sources() is Some(sources) &&
     self.parent is Some(parent) &&
     self.body is Some(@installed_host.Effect(body)) &&
@@ -129,7 +129,7 @@ fn InstalledLocalSubmission::run_direct_file_effect(
       installed_local_direct_file_effect_issue(issue, proposal, target)
     }
     let current = () => self.connection.is_open()
-    let accepted = work.run_direct_in_original_read(
+    let accepted = work.run_in_original_read(
       journal,
       policy,
       installation,

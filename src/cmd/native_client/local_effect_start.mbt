@@ -280,16 +280,7 @@ async fn local_effect_prepare_start_with_clocks(
       issued_at: now,
       now: epoch_now(),
     }
-    if original._retained_models.is_empty() {
-      selected.run_direct_mock_file_effect(run, binding, submission)
-    } else {
-      selected.run_mock_effect_model(run, binding, submission)
-      selected.prepare_mock_effect_proposals(
-        run.retention,
-        native_mock_effect_record_bytes(run),
-      )
-      selected.finish_mock_model_effect(run, binding)
-    }
+    selected.run_mock_file_effect(run, binding, submission)
     return AlreadyAccepted
   }
   AuthoritySupplierUnavailable

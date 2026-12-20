@@ -28,7 +28,7 @@ fn[T] LocalCommandBusinessPreparation::stop_mock_file_effect_acceptance(
 }
 
 ///|
-async fn LocalCommandBusinessPreparation::run_mock_effect_model(
+async fn LocalCommandBusinessPreparation::run_mock_file_effect(
   self : Self,
   installation : LocalRunInstallation,
   policy : @local_host.NativeLocalRunPolicyBinding,
@@ -39,29 +39,45 @@ async fn LocalCommandBusinessPreparation::run_mock_effect_model(
     business.request_run is Some(run) &&
     self.original.host is Some(arena) &&
     business.execution is Some(execution) &&
-    business.operation is Some(operation) &&
-    self.original.project is Some({ mock_declarations: Some(mock), .. }) else {
-    stop("LocalOriginalEffectPlanUnavailable")
+    self.original.project is Some({ mock_declarations: Some(mock), .. }) &&
+    mock.write_installations is Some(installations) else {
+    stop("LocalOriginalEffectContinuationUnavailable")
+  }
+  let project : (Error) -> Unit raise ClientStop = if state.first._retained_models.is_empty() {
+    issue => self.stop_mock_file_effect(issue)
+  } else {
+    issue => self.stop_mock_model_effect_review(issue)
   }
   ignore(
-    state.run_model_in_original_read(
+    state.run_in_original_read(
       self.capture,
-      operation,
-      run,
       policy,
-      submission,
       installation,
+      submission,
+      run,
+      installations,
       native_mock_effect_record_bytes(installation),
-      mock.file_sources,
-      self.host.adoption_cid(),
-      business.model_work,
       self.file_effect_ports(
-        state, run, installation, business, arena, execution,
+        state,
+        run,
+        installation,
+        business,
+        arena,
+        execution,
+        project_body_error=Some(project),
       ),
-      fn(work, store) raise Error { self.drive_original_model_io(work, store) },
+      model=Some({
+        operation: () => business.operation,
+        files: mock.file_sources,
+        adoption_cid: self.host.adoption_cid(),
+        models: business.model_work,
+        await_io: fn(work, store) raise Error {
+          self.drive_original_model_io(work, store)
+        },
+      }),
     ),
   ) catch {
-    issue => self.stop_mock_file_effect(issue)
+    issue => project(issue)
   }
 }
 

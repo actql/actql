@@ -79,7 +79,7 @@ fn model_effect_publication_limits(
 ///|
 /// Finish the accepted Model Effect's Preview, saved computation and review
 /// from the proposal rows already retained by the original Work.
-pub fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_read(
+fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   run : @local.ClientInstalledManagedRun,

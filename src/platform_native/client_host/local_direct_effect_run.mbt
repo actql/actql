@@ -47,6 +47,45 @@ pub(all) struct NativeLocalFileEffectPorts[ScopeIssue] {
 }
 
 ///|
+pub(all) struct NativeLocalFileEffectModelPorts {
+  operation : () -> NativeLocalStoreOperation?
+  files : Array[LocalProjectMockFileSource]?
+  adoption_cid : String
+  models : Array[NativeClientMockModelWork]
+  await_io : async (NativeClientMockModelWork, @publication_store.Store) -> Unit raise Error
+}
+
+///|
+/// Run the accepted Effect from the adopted File Work. The checked occurrence
+/// selects its Model once; both paths publish the same kind of waiting review.
+pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  policy : NativeLocalRunPolicyBinding,
+  installation : @local.ClientLocalRunInstallationData,
+  submission : NativeLocalFileEffectSubmission,
+  run : @local.ClientInstalledManagedRun,
+  installations : Array[LocalProjectMockWriteInstallation],
+  record_bytes : Int32,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+  model~ : NativeLocalFileEffectModelPorts? = None,
+) -> NativeClientSubmittedIntentRecord raise Error {
+  if self.first._retained_models.is_empty() {
+    return self.run_direct_in_original_read(
+      journal, policy, installation, submission, run, installations, record_bytes,
+      ports,
+    )
+  }
+  guard model is Some(model) else {
+    raise NativeLocalFileEffectModelIssue::PlanUnavailable
+  }
+  self.run_model_in_original_read(
+    journal, run, policy, submission, installation, installations, record_bytes,
+    model, ports,
+  )
+}
+
+///|
 fn[T, ScopeIssue] NativeLocalFileEffectPorts::with_request(
   self : NativeLocalFileEffectPorts[ScopeIssue],
   journal : NativeLocalJournalCapture,
@@ -303,23 +342,21 @@ pub(all) suberror NativeLocalFileEffectModelIssue {
 
 ///|
 /// Capture and run the accepted Model on its original File inputs and Store.
-pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
+async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
-  operation : NativeLocalStoreOperation,
   run : @local.ClientInstalledManagedRun,
   policy : NativeLocalRunPolicyBinding,
   submission : NativeLocalFileEffectSubmission,
   installation : @local.ClientLocalRunInstallationData,
+  installations : Array[LocalProjectMockWriteInstallation],
   record_bytes : Int32,
-  selected_files : Array[LocalProjectMockFileSource]?,
-  adoption_cid : String,
-  models : Array[NativeClientMockModelWork],
+  model : NativeLocalFileEffectModelPorts,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
-  await_io : async (NativeClientMockModelWork, @publication_store.Store) -> Unit raise Error,
 ) -> NativeClientSubmittedIntentRecord raise Error {
   let (principal, connection) = policy.subjects()
   let first = self.first
+  let { operation, files, adoption_cid, models, await_io, } = model
   guard first._retained_models is [selected] &&
     self.acquisition.sources.is_empty() &&
     first.matches_model_work_before_store(models) else {
@@ -334,6 +371,9 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     ports.open_store,
   )
   if selected.provider is HttpModel(installed) {
+    guard operation() is Some(operation) else {
+      raise NativeLocalFileEffectModelIssue::WorkUnavailable
+    }
     guard first.model_compiled is Some(compiled) else {
       raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }
@@ -387,7 +427,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     )
   }
   self.capture_model_content_in_original_read(
-    journal, run, scope, work, store, installation, selected_files, connection, adoption_cid,
+    journal, run, scope, work, store, installation, files, connection, adoption_cid,
     completed, ports,
   )
   let model_max_work = self.open_captured_model_in_original_read(
@@ -399,13 +439,26 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
   prepare_effect_model_observation(journal, work, ports)
   self.retain_completed_model_effect_host(journal, run, work, ports)
   self.retain_local_effect_model_observation(journal, work, ports)
+  self.prepare_model_effect_proposals(
+    journal,
+    run,
+    work,
+    files,
+    installation.retention,
+    record_bytes,
+    ports,
+  )
+  self.finish_model_effect_in_original_read(
+    journal, run, policy, store, installation, models, installations, record_bytes,
+    ports,
+  )
   accepted
 }
 
 ///|
 /// Advance the same accepted File Effect through capture, computation and
 /// the waiting checkpoint. No approval or target mutation occurs here.
-pub fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
+fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   policy : NativeLocalRunPolicyBinding,
@@ -419,9 +472,7 @@ pub fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
   let request = self.first.request
   let (principal, connection) = policy.subjects()
   let https_write = policy.configured_https_write().map(pair => pair.1)
-  guard self.first._retained_models.is_empty() &&
-    self.source_start is None &&
-    self.acquisition.sources.is_empty() else {
+  guard self.source_start is None && self.acquisition.sources.is_empty() else {
     raise NativeLocalDirectFileEffectIssue::Unavailable
   }
   let (accepted, store) = self.first.accept_file_work_in_original_read(

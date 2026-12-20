@@ -52,7 +52,6 @@ import {
   "actql/actql/client_row_source_host" @row_host,
   "actql/actql/platform_native/row_source" @row_file,
   "actql/actql/physical_strategy_host" @strategy,
-  "actql/actql/connectors_builtin" @builtin,
   "actql/actql/decode_core" @decode,
   "actql/actql/decode_shape" @shape,
   "actql/actql/parameter_binding" @parameters,
