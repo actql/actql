@@ -227,7 +227,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
             Err(issue) => return Err(issue)
           }
           let proof = if strict_failure {
-            match self.bind_stopped_http_failure(publisher.store, run) {
+            match self.bind_stopped_http_failure(publisher.store, run.definition) {
               Ok(value) => Some(value)
               Err(issue) => return Err(issue)
             }
@@ -354,10 +354,9 @@ fn NativeClientMockModelWork::read_closed_dependent_model_entry_locked(
 fn NativeClientMockModelWork::bind_stopped_http_failure(
   self : Self,
   store : @publication_store.Store,
-  run : NativeClientRunRecord,
+  definition : @publication.PublicationContract,
 ) -> Result[@publication.BoundModelHttpFailure, NativeClientRunJournalIssue] {
-  guard self.closed_http_failure_observed() &&
-    self.settlement is Some(saved) &&
+  guard self.settlement is Some(saved) &&
     saved.store is Some(original_store) &&
     physical_equal(store, original_store) &&
     saved.leaves.get(5) is Some(raw) else {
@@ -373,7 +372,7 @@ fn NativeClientMockModelWork::bind_stopped_http_failure(
     Err(_) => return Err(CustodyLost)
   }
   @publication.bind_retained_model_http_failure(
-    run.definition,
+    definition,
     saved.scope_cid,
     authority,
     (saved.attempt_cid, @publication.run_evidence_value_identity(raw)),

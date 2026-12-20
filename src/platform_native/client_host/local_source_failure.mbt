@@ -110,6 +110,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   observed_at : String,
   execution_unknown~ : Bool = false,
   failure_message~ : String? = None,
+  model_failure~ : @publication.BoundModelHttpFailure? = None,
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   let max_wire = 65536
   let max_nodes = 8192
@@ -178,27 +179,42 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             Ok(true) => return Err(CustodyLost)
             Err(issue) => return Err(issue)
           }
-          guard @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
-            @publication.issue_effect_free_unpublished_run_state_wire(
-              run_id,
-              observed_at,
-              result_names,
-              run.dispatch_reserved,
-              false,
-              max_wire,
-              max_nodes,
-              max_depth,
-              observed_terminal_outcome=if execution_unknown {
-                None
-              } else {
-                Some(Failed)
-              },
-              execution_unknown~,
-              failure_message~,
-            )
-            is Ok(wire) else {
-            return Err(CustodyLost)
+          let state = match model_failure {
+            Some(failure) =>
+              @publication.issue_bound_model_http_failed_run_state_wire(
+                run.definition,
+                failure,
+                observed_at,
+                result_names,
+                max_wire,
+                max_nodes,
+                max_depth,
+              )
+            None => {
+              guard @publication.run_definition_run_id(run.definition)
+                is Ok(run_id) else {
+                return Err(CustodyLost)
+              }
+              @publication.issue_effect_free_unpublished_run_state_wire(
+                run_id,
+                observed_at,
+                result_names,
+                run.dispatch_reserved,
+                false,
+                max_wire,
+                max_nodes,
+                max_depth,
+                observed_terminal_outcome=if execution_unknown {
+                  None
+                } else {
+                  Some(Failed)
+                },
+                execution_unknown~,
+                failure_message~,
+              )
+            }
           }
+          guard state is Ok(wire) else { return Err(CustodyLost) }
           journal.retain_run_state_locked(
             original,
             run,
@@ -206,6 +222,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             None,
             current,
             operations~,
+            model_failure~,
             control=Some(control),
           )
         },
@@ -266,19 +283,12 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   }
   let at = (ports.clock)()
   let model = models.get(0)
-  let observed_model = match (model, @values.timestamp_epoch_milliseconds(at)) {
-    (Some(work), Some(now)) =>
-      work.observe_original_http_terminal(
-        Some(publisher),
-        reference,
-        connection,
-        () => at,
-        () => now.to_double(),
-        _ => (),
-        observe => observe(),
-      )
-      is Some(Ok(_))
-    _ => false
+  let model_failure = match model {
+    Some(work) if work.closed_http_failure_observed() =>
+      work
+      .bind_stopped_http_failure(store, self.first.definition)
+      .map(failure => Some(failure))
+    _ => Ok(None)
   }
   // A stopped receiver without an acknowledged settlement is still an
   // entered call whose outcome may be unknown.
@@ -292,8 +302,11 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   }) catch {
     _ => false
   }
-  if observed_model {
-    return Ok(())
+  let execution_unknown = unsettled_call || !returned
+  let model_failure = match model_failure {
+    _ if execution_unknown => None
+    Ok(value) => value
+    Err(issue) => return Err(Journal(Journal(issue)))
   }
   let prepared = self._retained_prepared
   let names = []
@@ -309,7 +322,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     reference,
     names,
     at,
-    execution_unknown=unsettled_call || !returned,
+    execution_unknown~,
+    model_failure~,
   )
   .map(_ => ())
   .map_err(issue => Journal(issue))
