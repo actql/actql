@@ -7,6 +7,7 @@ pub(all) enum NativeLocalFileTransferIssue {
   Physical(@resources.LedgerIssue)
   Delivery(NativeLocalPublisherBindingIssue)
   DispatchUnconfirmed
+  TransferUnavailable
   RetainedInput(@host.ClientRetainedTaskInputIssue)
   Producer(@host.ClientRetainedInputIssue)
   DispatchUnavailable(@remote_site.CoordinatorExecutionObservation)
@@ -454,6 +455,60 @@ pub(all) struct NativePlacedFileTransferReceipt {
 }
 
 ///|
+/// A lost reply can lend an exact receipt observation for the original
+/// Transfer. That observation has no authority to issue another copy.
+pub(all) enum NativePlacedFileTransferProgress[T] {
+  TransferReceived(T)
+  TransferWaiting(async () -> Result[T?, NativeLocalFileTransferIssue] noraise)
+}
+
+///|
+priv enum NativePlacedFileTransferState[T] {
+  TransferNotStarted
+  TransferObserving(
+    async () -> Result[T?, NativeLocalFileTransferIssue] noraise,
+  )
+  TransferReturned
+}
+
+///|
+priv struct NativePlacedFileTransferGate[T] {
+  mut state : NativePlacedFileTransferState[T]
+}
+
+///|
+async fn[T] NativePlacedFileTransferGate::advance(
+  self : Self[T],
+  begin : async () -> Result[
+    NativePlacedFileTransferProgress[T],
+    NativeLocalFileTransferIssue,
+  ] noraise,
+) -> Result[T?, NativeLocalFileTransferIssue] noraise {
+  let state = self.state
+  self.state = TransferReturned
+  match state {
+    TransferNotStarted =>
+      match begin() {
+        Ok(TransferReceived(receipt)) => Ok(Some(receipt))
+        Ok(TransferWaiting(observe)) => {
+          self.state = TransferObserving(observe)
+          Ok(None)
+        }
+        Err(issue) => Err(issue)
+      }
+    TransferObserving(observe) =>
+      match observe() {
+        Ok(None) => {
+          self.state = TransferObserving(observe)
+          Ok(None)
+        }
+        outcome => outcome
+      }
+    TransferReturned => Err(TransferUnavailable)
+  }
+}
+
+///|
 /// Live and bounded Transfer authority borrowed from the adopted placement.
 pub(all) struct NativePlacedFileTransferAuthority {
   site_current : (String, String, String) -> Bool
@@ -474,7 +529,10 @@ pub(all) struct NativePlacedFilePhysical[P] {
     @host.PublicationOutputExport,
     @remote_site.RemoteRetainedInputDestination,
     (Int64) -> Result[Unit, @resources.LedgerIssue],
-  ) -> Result[NativePlacedFileTransferReceipt, NativeLocalFileTransferIssue] noraise
+  ) -> Result[
+    NativePlacedFileTransferProgress[NativePlacedFileTransferReceipt],
+    NativeLocalFileTransferIssue,
+  ] noraise
   transfer_authority : NativePlacedFileTransferAuthority
   send : async (
     String,
@@ -515,8 +573,52 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue,
 ) -> @local.InstalledPlacedValuesTask {
   let delivery : Ref[NativePlacedFileDispatch?] = Ref(None)
+  let transfer : NativePlacedFileTransferGate[
+    (@host.ClientRetainedInputProducer, NativePlacedFileTransferReceipt),
+  ] = { state: TransferNotStarted, }
   let transfer_started = Ref(false)
   let destination = placement.destination()
+  let begin_transfer = async fn(
+    execution : @local.InstalledCapturedSiteExecution,
+  ) noraise {
+    let (task, producer, source) = match
+      self.original_file_acquisition_for_transfer(execution) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let original = match
+      self.prepare_original_file_producer(
+        placement, publisher, coordinator, task, producer_request,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let stream = match
+      @host.prepare_acquired_task_publication_export(
+        self.run,
+        producer,
+        source,
+        limits,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(Output(issue))
+    }
+    defer stream.cancel()
+    transfer_started.val = true
+    match
+      (physical.transfer)(original, stream, destination, bytes => {
+        execution.charge_transfer(bytes)
+      }) {
+      Ok(TransferReceived(receipt)) => Ok(TransferReceived((original, receipt)))
+      Ok(TransferWaiting(observe)) =>
+        Ok(
+          TransferWaiting(async fn() noraise {
+            observe().map(receipt => receipt.map(value => (original, value)))
+          }),
+        )
+      Err(issue) => Err(issue)
+    }
+  }
   placement.values_task(
     prepared,
     async fn(execution) noraise {
@@ -526,38 +628,11 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
           if !(physical.current)(destination) {
             return Err(@local.Fenced)
           }
-          let (task, producer, source) = match
-            self.original_file_acquisition_for_transfer(execution) {
-            Ok(value) => value
+          let (original, receipt) = match
+            transfer.advance(() => begin_transfer(execution)) {
+            Ok(Some(value)) => value
+            Ok(None) => return Ok(@local.AwaitingPlacedEvidence)
             Err(issue) => return Err(refuse(issue))
-          }
-          let original = match
-            self.prepare_original_file_producer(
-              placement, publisher, coordinator, task, producer_request,
-            ) {
-            Ok(value) => value
-            Err(issue) => return Err(refuse(issue))
-          }
-          let stream = match
-            @host.prepare_acquired_task_publication_export(
-              self.run,
-              producer,
-              source,
-              limits,
-            ) {
-            Ok(value) => value
-            Err(issue) => return Err(refuse(Output(issue)))
-          }
-          let receipt = {
-            defer stream.cancel()
-            transfer_started.val = true
-            match
-              (physical.transfer)(original, stream, destination, bytes => {
-                execution.charge_transfer(bytes)
-              }) {
-              Ok(value) => value
-              Err(issue) => return Err(refuse(issue))
-            }
           }
           let authority = physical.transfer_authority
           let handoff = match

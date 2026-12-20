@@ -157,3 +157,33 @@ test "placed File waits for evidence only while the exact attempt remains usable
     is Err(DispatchUnavailable({ execution: Some(ExecutionCancelled), .. })),
   )
 }
+
+///|
+async test "placed File observes the original Transfer until its receipt is available" {
+  let transfer : NativePlacedFileTransferGate[String] = {
+    state: TransferNotStarted,
+  }
+  let starts = Ref(0)
+  let observations = Ref(0)
+  let read_receipt = async fn() noraise {
+    @async.pause()
+    observations.val += 1
+    if observations.val == 1 {
+      Ok(None)
+    } else {
+      Ok(Some("original receipt"))
+    }
+  }
+  let begin = async fn() noraise {
+    @async.pause()
+    starts.val += 1
+    Ok(TransferWaiting(read_receipt))
+  }
+  assert_true(transfer.advance(begin) is Ok(None))
+  assert_eq(observations.val, 0)
+  assert_true(transfer.advance(begin) is Ok(None))
+  assert_true(transfer.advance(begin) is Ok(Some("original receipt")))
+  assert_true(transfer.advance(begin) is Err(TransferUnavailable))
+  assert_eq(starts.val, 1)
+  assert_eq(observations.val, 2)
+}
