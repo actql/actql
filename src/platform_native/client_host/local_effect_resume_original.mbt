@@ -146,19 +146,19 @@ pub fn NativeLocalInitialHostAttestationSigning::prepare_effect_resume_original(
 }
 
 ///|
-/// Recover the same signed approval and adopted verification authorities for
-/// observation and settlement. This path cannot acquire TargetIO or sign
-/// again. It reads public key originals only.
+/// Recover the same signed approval and adopted verification authorities.
+/// A pending intent can resume only before the first claim or Effect write.
 pub fn NativeLocalSavedEffectReview::restore_effect_settlement_in_original_read(
   self : Self,
   host_configuration_file : String,
+  resume_pending~ : Bool = false,
 ) -> Result[
   NativeLocalEffectResumeOriginal,
   NativeLocalSavedEffectResolutionIssue,
 ] {
   self.restore_effect_resume_in_original_read(
     host_configuration_file,
-    settlement_only=true,
+    settlement_only=if resume_pending { None } else { Some(true) },
   )
 }
 
@@ -195,7 +195,7 @@ fn native_pending_effect_approval(
 fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
   self : Self,
   host_configuration_file : String,
-  settlement_only~ : Bool,
+  settlement_only~ : Bool?,
 ) -> Result[
   NativeLocalEffectResumeOriginal,
   NativeLocalSavedEffectResolutionIssue,
@@ -238,22 +238,25 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
     bytes > 0 else {
     return Err(SavedResolutionUnavailable)
   }
-  if settlement_only {
-    if intent.state != @checkpoint.ResumeClaimed {
-      return Err(SavedResolutionUnavailable)
-    }
-  } else if record.request != selected.request ||
-    @publication.publication_contract_identity(record.definition) !=
-    metadata.run_definition_cid ||
-    checkpoint.artifact.wire != approval.checkpoint.artifact.wire ||
-    !native_pending_effect_approval(record, {
-      authorization_context_cid: @host.client_request_authority_scope_cid(
-        selected.request,
-      ),
-      environment_binding_cid: @host.prepared_client_effect_computation_environment_cid(
-        approval.materials.prepared,
-      ),
-    }) {
+  let settling = intent.state == @checkpoint.ResumeClaimed
+  if settlement_only is Some(required) && required != settling {
+    return Err(SavedResolutionUnavailable)
+  }
+  if !settling &&
+    (
+      record.request != selected.request ||
+      @publication.publication_contract_identity(record.definition) !=
+      metadata.run_definition_cid ||
+      checkpoint.artifact.wire != approval.checkpoint.artifact.wire ||
+      !native_pending_effect_approval(record, {
+        authorization_context_cid: @host.client_request_authority_scope_cid(
+          selected.request,
+        ),
+        environment_binding_cid: @host.prepared_client_effect_computation_environment_cid(
+          approval.materials.prepared,
+        ),
+      })
+    ) {
     return Err(SavedResolutionUnavailable)
   }
   let nodes = Int32::min(bytes, 4096)
@@ -317,7 +320,7 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
       approval.invocation,
     ),
     unit_definition_cid: approval.unit_definition_cid,
-    settlement_only,
+    settlement_only: settling,
     subject: Some(SavedSigningSubject({ owner: self, original: approval, })),
     host_key: Some(host_key),
     attempted: false,

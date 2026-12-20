@@ -25,6 +25,10 @@ priv enum ClientEffectResolutionSource {
   ConfiguredClosed(ClientEffectClosedOriginal)
   ConfiguredReadWaiting(ClientEffectWaitingOriginal)
   ConfiguredReadClosed(ClientEffectClosedOriginal)
+  ConfiguredClosedEffectRecord(
+    ClientRequestIdentity,
+    ClientCheckpointJournalRecord,
+  )
   ConfiguredClosedModel(ClientRequestIdentity, ClientCheckpointJournalRecord)
   ConfiguredModel(
     ClientModelWaitingOriginal,
@@ -42,6 +46,7 @@ fn ClientEffectResolutionSource::waiting(
     ConfiguredClosed(_)
     | ConfiguredReadWaiting(_)
     | ConfiguredReadClosed(_)
+    | ConfiguredClosedEffectRecord(_, _)
     | ConfiguredClosedModel(_, _)
     | ConfiguredModel(_, _) => None
   }
@@ -64,6 +69,7 @@ fn ClientEffectResolutionSource::active(
       Some((waiting.run, waiting.checkpoint, waiting.submission))
     ConfiguredClosed(_)
     | ConfiguredReadClosed(_)
+    | ConfiguredClosedEffectRecord(_, _)
     | ConfiguredClosedModel(_, _) => None
   }
 }
@@ -79,7 +85,8 @@ fn ClientEffectResolutionSource::subject(
       (waiting.run.request, waiting.checkpoint)
     ConfiguredClosed(closed) | ConfiguredReadClosed(closed) =>
       (closed.request, closed.checkpoint)
-    ConfiguredClosedModel(request, checkpoint) => (request, checkpoint)
+    ConfiguredClosedEffectRecord(request, checkpoint)
+    | ConfiguredClosedModel(request, checkpoint) => (request, checkpoint)
     ConfiguredModel(model, _) => (model.run.request, model.checkpoint)
   }
 }
@@ -349,6 +356,10 @@ pub fn prepare_client_effect_resolution_proof_challenge(
 pub(all) enum ClientConfiguredResolutionOriginal {
   EffectResolutionOriginal(ClientEffectCheckpointOriginal)
   ReadAccessResolutionOriginal(ClientEffectCheckpointOriginal)
+  ClosedEffectResolutionRecord(
+    ClientRequestIdentity,
+    ClientCheckpointJournalRecord,
+  )
   ClosedModelResolutionOriginal(
     ClientRequestIdentity,
     ClientCheckpointJournalRecord,
@@ -422,6 +433,13 @@ pub fn[E] prepare_client_configured_checkpoint_resolution(
         ConfiguredReadWaiting(waiting)
       ReadAccessResolutionOriginal(ClosedEffect(closed)) =>
         ConfiguredReadClosed(closed)
+      ClosedEffectResolutionRecord(request, checkpoint) => {
+        guard checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+          checkpoint.verified_wire is Some(_) else {
+          return Err(refuse(InvalidOriginal))
+        }
+        ConfiguredClosedEffectRecord(request, checkpoint)
+      }
       ClosedModelResolutionOriginal(request, checkpoint) =>
         ConfiguredClosedModel(request, checkpoint)
       ModelResolutionOriginal(waiting, binding) =>
@@ -429,7 +447,10 @@ pub fn[E] prepare_client_configured_checkpoint_resolution(
     }
     let (_, checkpoint) = source.subject()
     guard checkpoint.artifact.checkpoint_cid == checkpoint_cid &&
-      checkpoint.effect_authorization is Some(_) else {
+      (
+        checkpoint.effect_authorization is Some(_) ||
+        source is ConfiguredClosedEffectRecord(_, _)
+      ) else {
       return Err(refuse(InvalidOriginal))
     }
     prepare_waiting_effect_resolution_proof(
@@ -638,6 +659,15 @@ pub fn ClientEffectResolutionAttestationOriginal::closed_answer(
 ) -> ClientEffectClosedAnswer? {
   match (self.original, self.candidate) {
     (_, AnswerToClosedModel(answer)) => Some(answer)
+    (ConfiguredClosedEffectRecord(_, checkpoint), AdmittedAnswer(answer)) =>
+      Some(
+        classify_closed_checkpoint_answer(
+          checkpoint,
+          answer.decision,
+          answer.checkpoint_cid,
+          answer.resolution_cid,
+        ),
+      )
     (
       ConfiguredClosed(closed)
       | ConfiguredReadClosed(closed),

@@ -133,7 +133,11 @@ fn InstalledLocalRuntime::close_checkpoint_answer(
             None => Err(Adoption(OriginalResourceScopePending))
             Some(journal) =>
               effect
-              .return_effect_children(journal, work.publication_store.store)
+              .return_effect_children(
+                journal,
+                work.publication_store.store,
+                work.publication_store.operation,
+              )
               .map_err(installed_saved_effect_answer_issue)
               .bind(_ => {
                 work.publication_store
@@ -427,6 +431,14 @@ fn resolve_installed_local_model_checkpoint_in_original_read(
   )
   if selected is Ok(Some(effect)) &&
     effect.checkpoint_kind() == @checkpoint.EffectSet {
+    match
+      journal.observe_recorded_file_effect_answer_in_original_read(
+        effect, principal, connection, resolution_wire, approval_wire, now,
+      ) {
+      Ok(Some(wire)) => return Ok({ wire, target: None, })
+      Ok(None) => ()
+      Err(issue) => return Err(Adoption(issue))
+    }
     return work.resolve_saved_effect(
       original, journal, runtime, policy, installation, effect, resolution_wire,
       approval_wire, now, may_have_answered,

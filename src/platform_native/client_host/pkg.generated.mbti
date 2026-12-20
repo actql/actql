@@ -2276,6 +2276,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_state_for_original_in_ori
 pub fn NativeLocalJournalCapture::managed_root_original_in_original_read(Self) -> Result[@run_publication_host.ClientLocalOriginalManagedRoot?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::managed_root_path_in_original_read(Self) -> Result[String?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::model_checkpoint_registrations_in_original_read(Self) -> Result[Array[@run_publication_host.ClientCheckpointReviewerRegistration], NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::observe_recorded_file_effect_answer_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String, String?, Double) -> Result[String?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::observe_retained_run_receipt_in_original_read(Self, String, String, NativeClientOriginalRunSelection, @publication_store.Store, String, String, String, String) -> Result[Result[NativeLocalRetainedRunReceipt, NativeLocalObservedRunStateIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::observe_status_original_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, @publication_store.Store, String, NativeLocalStoreOperation, Int64) -> Result[@run_publication_host.ClientStatusObservation[NativeClientStatusEvidence], @run_publication_host.ClientStatusIssue[NativeClientStatusCause]]
 pub fn NativeLocalJournalCapture::open(Self) -> NativeLocalJournalCaptureReply
@@ -3004,7 +3005,7 @@ pub fn NativeLocalSavedEffectAnswer::close_after_store(Self) -> Result[Unit, Nat
 pub fn NativeLocalSavedEffectAnswer::new(@installed_arena_control.InstalledLocalRequestScope[Unit]) -> Self
 pub fn NativeLocalSavedEffectAnswer::reconcile(Self, @physical_resources.LedgerLimits, NativeLocalJournalCapture, NativeLocalStoreOperation, @publication_store.Store, NativeLocalPackagedRuntime, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeLocalCheckpointSelection, Double) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue]
 pub fn NativeLocalSavedEffectAnswer::resolve(Self, @physical_resources.LedgerLimits, NativeLocalJournalCapture, NativeLocalStoreOperation, @publication_store.Store, NativeLocalPackagedRuntime, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeLocalCheckpointSelection, String, String?, Double, @ref.Ref[Bool]) -> Result[NativeLocalSavedEffectAnswerResult, NativeLocalSavedEffectAnswerIssue]
-pub fn NativeLocalSavedEffectAnswer::return_effect_children(Self, NativeLocalJournalCapture, @publication_store.Store?) -> Result[Unit, NativeLocalSavedEffectAnswerIssue]
+pub fn NativeLocalSavedEffectAnswer::return_effect_children(Self, NativeLocalJournalCapture, @publication_store.Store?, NativeLocalStoreOperation?) -> Result[Unit, NativeLocalSavedEffectAnswerIssue]
 
 pub(all) enum NativeLocalSavedEffectAnswerIssue {
   SavedEffectAnswerAdoption(NativeLocalAdoptionIssue)
@@ -3078,7 +3079,7 @@ pub(all) struct NativeLocalSavedEffectFileWork {
   receipts : Array[NativeFileEffectRowTerminal]
   mut received : Int64
   mut submitted : Int64
-  mut response_pending : Bool
+  mut response_pending : NativePendingFileEffectResponse?
   mut publication : NativeFileEffectPublication?
 }
 pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(Self, NativeLocalJournalCapture, NativeLocalEffectResumeOriginal, @execution_relation.ExecutionCapacity, Int64, @installed_arena_control.InstalledArenaRetainedExecution, NativeLocalStoreOperation, Array[NativeLocalSavedEffectFileRow], (() -> Unit raise) -> Unit raise, () -> Bool, (NativeLocalSavedEffectApplicationIssue) -> Unit) -> Unit raise
@@ -3086,6 +3087,7 @@ pub fn NativeLocalSavedEffectFileWork::construct_saved_approval(Self, NativeLoca
 pub fn NativeLocalSavedEffectFileWork::finish_business_children(Self) -> Result[Unit, NativeLocalSavedEffectCleanupIssue]
 pub fn NativeLocalSavedEffectFileWork::grow_in_original_read(Self, @execution_relation.ExecutionCapacity) -> Result[Bool, NativeLocalSavedEffectEntryIssue]
 pub fn NativeLocalSavedEffectFileWork::retire_after_store_return(Self) -> Bool
+pub fn NativeLocalSavedEffectFileWork::return_pending_file_response(Self, NativeLocalStoreOperation) -> Result[Unit, NativeLocalSavedEffectApplicationIssue]
 
 pub(all) enum NativeLocalSavedEffectFileWriteIssue {
   TargetUnavailable
@@ -3127,10 +3129,10 @@ pub fn NativeLocalSavedEffectReview::display_preview_in_original_read(Self, Doub
 pub fn NativeLocalSavedEffectReview::observe_checkpoint_before_approval_read(Self, NativeLocalStoreOperation) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalSavedEffectReview::prepare_saved_approval_capture_in_original_read(Self, NativeLocalStoreOperation, () -> Double, Int32, (NativeSavedEffectApprovalCaptureIssue) -> Unit) -> Result[@execution_relation.ExecutionCapacity, NativeSavedEffectApprovalCaptureIssue]
 pub fn NativeLocalSavedEffectReview::prepare_saved_effect_file_entry_in_original_read(Self) -> Result[Unit, NativeLocalInitialHostAttestationIssue]
-pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(Self, NativeLocalStoreOperation, NativeLocalEffectCheckpointAction, String, () -> Double, (NativeLocalEffectResumeOriginal) -> Unit, (NativeLocalStoreOperationIssue) -> Unit, retain_record? : (NativeClientRunRecord) -> Unit) -> Result[String?, NativeLocalEffectCheckpointActionIssue]
+pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(Self, NativeLocalStoreOperation, NativeLocalEffectCheckpointAction, String, () -> Double, (NativeLocalEffectResumeOriginal) -> Unit, (NativeLocalStoreOperationIssue) -> Unit, retain_record? : (NativeClientRunRecord) -> Unit, resume_pending? : Bool) -> Result[String?, NativeLocalEffectCheckpointActionIssue]
 pub fn NativeLocalSavedEffectReview::resolve_initial_in_original_read(Self, String, String) -> Result[NativeClientRunRecord, NativeLocalSavedEffectResolutionIssue]
 pub fn NativeLocalSavedEffectReview::resolve_initial_resume_in_original_read(Self, String) -> Result[(NativeClientRunRecord, NativeLocalEffectResumeOriginal), NativeLocalSavedEffectResolutionIssue]
-pub fn NativeLocalSavedEffectReview::restore_effect_settlement_in_original_read(Self, String) -> Result[NativeLocalEffectResumeOriginal, NativeLocalSavedEffectResolutionIssue]
+pub fn NativeLocalSavedEffectReview::restore_effect_settlement_in_original_read(Self, String, resume_pending? : Bool) -> Result[NativeLocalEffectResumeOriginal, NativeLocalSavedEffectResolutionIssue]
 pub fn NativeLocalSavedEffectReview::restore_in_original_read(Self, Double) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalSavedEffectReview::restored_material_issue(Self) -> NativeClientSubmittedEffectMaterialsIssue?
 pub fn NativeLocalSavedEffectReview::retire_read_aliases(Self) -> Unit
@@ -3637,6 +3639,16 @@ pub(all) enum NativeOriginalValuesPublicationPreparationIssue {
   Prepare(NativeClientValuesPublicationIssue)
 }
 pub fn NativeOriginalValuesPublicationPreparationIssue::save_was_cancelled(Self) -> Bool
+
+pub struct NativePendingFileEffectResponse {
+  continuation : NativeLocalEffectResumeOriginal
+  dispatch : NativeClientEffectDispatchClaim
+  row : NativeLocalSavedEffectFileRow
+  locator : @effect_application.LogicalItemLocator
+  key : @effect_application.EffectDispatchKey
+  basis : @effect_application.EffectLedgerBasis
+  ack : @row_source.NativeRelationFileReplacementAck
+}
 
 pub struct NativePreparedModelResume {
   // private fields

@@ -5081,6 +5081,7 @@ pub fn ClientConfiguredModelHostAnswerOriginal::signing_target(Self) -> (String,
 pub(all) enum ClientConfiguredResolutionOriginal {
   EffectResolutionOriginal(ClientEffectCheckpointOriginal)
   ReadAccessResolutionOriginal(ClientEffectCheckpointOriginal)
+  ClosedEffectResolutionRecord(ClientRequestIdentity, ClientCheckpointJournalRecord)
   ClosedModelResolutionOriginal(ClientRequestIdentity, ClientCheckpointJournalRecord)
   ModelResolutionOriginal(ClientModelWaitingOriginal, @checkpoint_runtime.ModelCheckpointBinding)
 }

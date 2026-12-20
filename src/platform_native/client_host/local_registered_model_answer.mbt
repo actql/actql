@@ -450,7 +450,7 @@ fn NativeLocalRegisteredModelReview::verify_registered_model_reviewer_answer(
   challenge
   .verified(current, (key_id, preimage, signature) => {
     key_id == registration.key_id &&
-    verify_registered_model_reviewer_proof(
+    verify_local_checkpoint_reviewer_proof(
       capture.crypto,
       registration.public_key_pem,
       preimage,
@@ -524,7 +524,7 @@ fn NativeLocalRegisteredModelReview::admit_signed_model_reviewer_answer(
 }
 
 ///|
-fn verify_registered_model_reviewer_proof(
+fn verify_local_checkpoint_reviewer_proof(
   crypto : @crypto.Library,
   public_key_pem : String,
   preimage : String,
@@ -1550,7 +1550,7 @@ fn NativeLocalJournalCapture::observe_recorded_model_answer(
           }
           guard attestation.verified(current, (key_id, preimage, signature) => {
               key_id == authority.key_id &&
-              verify_registered_model_reviewer_proof(
+              verify_local_checkpoint_reviewer_proof(
                 self.crypto,
                 reviewer.reviewer.public_key_pem,
                 preimage,

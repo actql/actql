@@ -531,7 +531,7 @@ pub fn NativeLocalSavedEffectReview::resolve_initial_resume_in_original_read(
     return self
       .restore_effect_resume_in_original_read(
         host_configuration_file,
-        settlement_only=false,
+        settlement_only=Some(false),
       )
       .map(original => (original.record, original))
   }
@@ -576,6 +576,7 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
   retain_resume : (NativeLocalEffectResumeOriginal) -> Unit,
   remember_return : (NativeLocalStoreOperationIssue) -> Unit,
   retain_record? : (NativeClientRunRecord) -> Unit,
+  resume_pending~ : Bool = false,
 ) -> Result[String?, NativeLocalEffectCheckpointActionIssue] {
   match self.observe_checkpoint_before_approval_read(journal) {
     Ok(_) => ()
@@ -592,6 +593,7 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
           match
             self.restore_effect_settlement_in_original_read(
               host_configuration_file,
+              resume_pending~,
             ) {
             Ok(continuation) => {
               retain_resume(continuation)
@@ -646,6 +648,145 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
       JournalReturn
     },
   )
+}
+
+///|
+/// Read an existing Effect answer under the same Run and reviewer authority.
+/// Proof validation and duplicate/conflict classification use the common
+/// Checkpoint path and cannot acquire an Effect execution claim.
+pub fn NativeLocalJournalCapture::observe_recorded_file_effect_answer_in_original_read(
+  self : Self,
+  selected : NativeLocalCheckpointSelection,
+  principal : String,
+  connection : String,
+  resolution_wire : String,
+  approval_wire : String?,
+  now : Double,
+) -> Result[String?, NativeLocalAdoptionIssue] {
+  if !selected.recorded_effect_answer {
+    return Ok(None)
+  }
+  self.with_current_adoption_material_in_original_read((host, material, access) => {
+    let record = match
+      host.journal.retained(selected.request, reads=Some(access.reads)) {
+      Ok(Some(value)) => value
+      Ok(None) => return Err(CustodyLost)
+      Err(issue) => return Err(Journal(issue))
+    }
+    guard record.checkpoint is Some(checkpoint) &&
+      checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+      checkpoint.artifact.checkpoint_cid == selected.checkpoint_cid &&
+      @publication.publication_contract_identity(record.definition) ==
+      selected.run_definition_cid else {
+      return Err(CustodyLost)
+    }
+    if checkpoint.verified_wire is None {
+      return Err(CustodyLost)
+    }
+    let scope = @host.client_request_authority_scope_cid(record.request)
+    guard self.operation_scope(host, material, principal, connection)
+      is Ok(scope_current) &&
+      scope_current == scope &&
+      @host.client_local_adopted_current_account(material, host.database)
+      is Ok(account) &&
+      @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
+      return Err(Journal(AuthorizationDenied))
+    }
+    let initial = match
+      host.restore_initial_signing_original(capture=Some(self)) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let reviewer = match
+      host.install_initial_effect_reviewer(
+        initial, principal, connection, "host.json",
+      ) {
+      Ok(value) => value
+      Err(_) => return Err(Journal(AuthorizationDenied))
+    }
+    let current = () => reviewer.current()
+    let challenge : Result[
+      @host.ClientEffectResolutionProofChallenge,
+      NativeLocalAdoptionIssue,
+    ] = @host.prepare_client_configured_checkpoint_resolution(
+      selected.checkpoint_cid,
+      resolution_wire,
+      approval_wire,
+      at,
+      current,
+      native_checkpoint_limits(),
+      (bytes, nodes, depth) => {
+        self.prepare_model_entry_construction(Some(bytes), nodes~, depth~)
+        is Ok(_)
+      },
+      key => {
+        if key == reviewer.reviewer.key_id {
+          Some({
+            registration: {
+              key_id: key,
+              reviewer_id: reviewer.reviewer.reviewer_id,
+            },
+            policy_cid: account.configuration_cid(),
+          })
+        } else {
+          None
+        }
+      },
+      id => {
+        if id != selected.checkpoint_id {
+          return Err(CustodyLost)
+        }
+        Ok(@host.ClosedEffectResolutionRecord(record.request, checkpoint))
+      },
+      _ => Journal(AuthorizationDenied),
+    )
+    let invalid_proof = Ref(false)
+    let verified = challenge.bind(proof => {
+      proof
+      .verified(current, (key, preimage, signature) => {
+        key == reviewer.reviewer.key_id &&
+        verify_local_checkpoint_reviewer_proof(
+          self.crypto,
+          reviewer.reviewer.public_key_pem,
+          preimage,
+          signature,
+          invalid_proof,
+        )
+      })
+      .map_err(_ => Journal(AuthorizationDenied))
+    })
+    let closed = match verified {
+      Ok(value) => value.closed_answer()
+      Err(_) =>
+        return Ok(
+          Some(
+            @host.client_checkpoint_resolution_refusal_wire(
+              selected.checkpoint_cid,
+              "invalid",
+              "ResolutionAuthenticationFailed",
+            ),
+          ),
+        )
+    }
+    let reply = match closed {
+      Some(@host.RepeatAnswer(decision, cid, resolution)) =>
+        @host.DuplicateCheckpointAnswer(
+          decision,
+          cid,
+          resolution,
+          None,
+          None,
+          None,
+        )
+      Some(@host.ConflictingAnswer) => @host.ConflictingCheckpointAnswer
+      Some(@host.ExpiredAnswer) => @host.ExpiredCheckpointAnswer
+      None => return Err(CustodyLost)
+    }
+    guard reply.client_resolution_wire(selected.checkpoint_cid) is Some(wire) else {
+      return Err(CustodyLost)
+    }
+    Ok(Some(wire))
+  })
 }
 
 ///|

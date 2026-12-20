@@ -213,6 +213,22 @@ fn LocalCommandPreparationOriginal::close_run_observation(
   if self.journal_read_open || self.phase_open {
     return Err(CommandRunObservationPending)
   }
+  if self.business is Some(business) &&
+    business.saved_effect_files is Some(work) &&
+    work.response_pending is Some(_) {
+    guard self.journal is Some(capture) else {
+      return Err(CommandRunObservationPending)
+    }
+    match
+      capture.with_original_read(_ => {
+        work.return_pending_file_response(original.operation)
+      }) {
+      Ok(Ok(_)) => ()
+      Err(issue) => return Err(CommandAdoption(issue))
+      Ok(Err(Journal(issue))) => return Err(CommandStoreOperation(issue))
+      Ok(Err(_)) => return Err(CommandRunObservationPending)
+    }
+  }
   // Cut the dependent continuation before its Saved originals. Retiring
   // this DATA does not erase the durable Resolution/lease, refund work, stop
   // an operation or acknowledge physical Store/Root cleanup below.

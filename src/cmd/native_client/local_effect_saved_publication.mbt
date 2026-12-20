@@ -12,7 +12,7 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
   guard self.business is Some(business) &&
     work.child is None &&
     work.reservation is None &&
-    !work.response_pending &&
+    work.response_pending is None &&
     work.publication is None &&
     self.run_observation is Some(observation) &&
     observation.effect_resume is Some(actual) &&

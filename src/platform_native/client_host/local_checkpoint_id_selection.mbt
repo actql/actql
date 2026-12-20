@@ -8,6 +8,7 @@ struct NativeLocalCheckpointSelection {
   checkpoint_id : String
   checkpoint_cid : String
   kind : @checkpoint.CheckpointKind
+  recorded_effect_answer : Bool
 }
 
 ///|
@@ -316,6 +317,9 @@ fn NativeLocalHostConnection::lookup_original_checkpoint_by_id_with_operations(
           checkpoint_id: id,
           checkpoint_cid: original.checkpoint_cid,
           kind: checkpoint.artifact.checkpoint.kind,
+          recorded_effect_answer: checkpoint.artifact.checkpoint.kind ==
+          @checkpoint.EffectSet &&
+          checkpoint.verified_wire is Some(_),
         })
       },
       reads~,

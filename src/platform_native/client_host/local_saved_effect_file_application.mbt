@@ -15,6 +15,19 @@ pub(all) suberror NativeLocalSavedEffectApplicationStop {
 }
 
 ///|
+// Retain the acknowledged physical result with its exact original dispatch.
+// This record has no Target IO or permission to issue another dispatch.
+pub struct NativePendingFileEffectResponse {
+  continuation : NativeLocalEffectResumeOriginal
+  dispatch : NativeClientEffectDispatchClaim
+  row : NativeLocalSavedEffectFileRow
+  locator : @effect.LogicalItemLocator
+  key : @effect.EffectDispatchKey
+  basis : @effect.EffectLedgerBasis
+  ack : @row_file.NativeRelationFileReplacementAck
+}
+
+///|
 fn[T] require_saved_effect_application_admission(
   result : Result[T, NativeLocalSavedEffectApplicationIssue],
 ) -> T raise NativeLocalSavedEffectApplicationStop {
@@ -491,7 +504,15 @@ pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
       })
       work.acknowledgments.push((selection, ack))
       work.retained_ack_bytes = ack_bytes
-      work.response_pending = true
+      work.response_pending = Some({
+        continuation,
+        dispatch,
+        row,
+        locator,
+        key,
+        basis,
+        ack,
+      })
       match child.close() {
         Ok(true) => work.child = None
         Ok(false) =>
@@ -515,16 +536,6 @@ pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
       )
       work.reservation = None
     })
-    let (_, ack) = work.acknowledgments
-      .last()
-      .unwrap_or_else(() => {
-        stop_saved_effect_application_value(
-          "LocalOriginalEffectReplacementUnacknowledged",
-        )
-      })
-    if ack.identity() != row.identity {
-      stop_saved_effect_application_value("LocalOriginalEffectAckForeignRow")
-    }
     if native_acceptance_enabled() {
       native_acceptance_identity(
         8,
@@ -532,47 +543,125 @@ pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
         @effect.effect_dispatch_key_cid(key),
       )
     }
-    // Prepared DATA becomes outcome evidence only with this SAME actual
-    // fsync/generation ACK, never from the Preview or template alone.
-    let outcome = row.outcome_template
-    let (receipt, head) = in_saved_effect_application_journal(
+    work.confirm_pending_file_response(operation, retain) catch {
+      SavedEffectApplicationAdmission(
+        Resume(HostAttestationJournal(Physical(@sqlite.Busy))),
+      ) => work.confirm_pending_file_response(operation, retain)
+      issue => raise issue
+    }
+  }
+}
+
+///|
+/// Confirm the saved response using its original physical ACK. Repeated
+/// Journal calls compare the same immutable response and terminal receipt.
+fn NativeLocalSavedEffectFileWork::confirm_pending_file_response(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  retain : (NativeLocalSavedEffectApplicationIssue) -> Unit,
+) -> Unit raise {
+  guard self.response_pending is Some(pending) else { return }
+  let { continuation, dispatch, row, locator, key, basis, ack, } = pending
+  if ack.identity() != row.identity {
+    stop_saved_effect_application_value("LocalOriginalEffectAckForeignRow")
+  }
+  let member_index = row._retained_member_index
+  let ordinal = row._retained_row_ordinal
+  let (receipt, head) = in_saved_effect_application_journal(
+    operation,
+    () => {
+      continuation
+      .record_file_row_receipt_in_original_read(
+        dispatch,
+        member_index,
+        ordinal,
+        locator,
+        key,
+        row._retained_installation.binding,
+        row.target_cid,
+        row.request_cid,
+        ack,
+        row.outcome_template,
+        row._retained_row_binding.limits.page.max_bytes,
+      )
+      .map_err(issue => Resume(issue))
+      |> require_saved_effect_application_admission
+    },
+    retain,
+  )
+  if native_acceptance_enabled() {
+    native_acceptance_identity(
+      11,
+      ordinal,
+      @publication.publication_contract_identity(receipt),
+    )
+  }
+  self.receipts.push({
+    member_index,
+    ordinal,
+    locator,
+    key,
+    basis,
+    head,
+    receipt,
+  })
+  self.response_pending = None
+}
+
+///|
+/// Return the held response on the same open Journal before retiring File Work.
+pub fn NativeLocalSavedEffectFileWork::return_pending_file_response(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+) -> Result[Unit, NativeLocalSavedEffectApplicationIssue] {
+  try {
+    self.confirm_pending_file_response(operation, _ => ())
+    Ok(())
+  } catch {
+    SavedEffectApplicationAdmission(
+      Resume(
+        HostAttestationJournal(AuthorizationDenied)
+        | HostAttestationOriginal(Journal(AuthorizationDenied)),
+      ),
+    ) => self.retain_pending_file_unknown(operation)
+    SavedEffectApplicationAdmission(issue) => Err(issue)
+    _ => Err(Resume(HostAttestationUnavailable))
+  }
+}
+
+///|
+fn NativeLocalSavedEffectFileWork::retain_pending_file_unknown(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+) -> Result[Unit, NativeLocalSavedEffectApplicationIssue] {
+  guard self.response_pending is Some({ continuation, dispatch, .. }) &&
+    continuation.subject is Some(SavedSigningSubject(read)) else {
+    return Err(Resume(HostAttestationUnavailable))
+  }
+  try {
+    in_saved_effect_application_journal(
       operation,
       () => {
-        continuation
-        .record_file_row_receipt_in_original_read(
-          dispatch,
-          member_index,
-          ordinal,
-          locator,
-          key,
-          row._retained_installation.binding,
-          row.target_cid,
-          row.request_cid,
-          ack,
-          outcome,
-          row._retained_row_binding.limits.page.max_bytes,
-        )
-        .map_err(issue => Resume(issue))
+        read.owner.capture
+        .with_current_adoption_material_in_original_read((host, _, access) => {
+          guard physical_equal(host, continuation.host) &&
+            physical_equal(host.journal, dispatch.journal) else {
+            return Err(CustodyLost)
+          }
+          host.journal
+          .record_effect_row_unknown_with_operations(dispatch, access)
+          .map_err(issue => Journal(issue))
+        })
+        .map_err(issue => Resume(HostAttestationOriginal(issue)))
         |> require_saved_effect_application_admission
+        |> ignore
       },
-      retain,
+      _ => (),
     )
-    if native_acceptance_enabled() {
-      native_acceptance_identity(
-        11,
-        ordinal,
-        @publication.publication_contract_identity(receipt),
-      )
-    }
-    work.receipts.push({
-      member_index,
-      ordinal,
-      locator,
-      key,
-      basis,
-      head,
-      receipt,
-    })
-    work.response_pending = false
+    self.response_pending = None
+    Ok(())
+  } catch {
+    SavedEffectApplicationAdmission(issue) => Err(issue)
+    _ => Err(Resume(HostAttestationUnavailable))
   }
 }

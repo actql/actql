@@ -18,7 +18,7 @@ pub(all) struct NativeLocalSavedEffectFileWork {
   receipts : Array[NativeFileEffectRowTerminal]
   mut received : Int64
   mut submitted : Int64
-  mut response_pending : Bool
+  mut response_pending : NativePendingFileEffectResponse?
   mut publication : NativeFileEffectPublication?
 }
 
@@ -38,9 +38,9 @@ pub fn saved_effect_file_application_capacity(
   let count = row_count.to_int64()
   guard @execution.preparation_representation_cost({
       // Work, entry/reservation/optional controls and one original child;
-      // ACK/file selection pairs and row-receipt tuples plus both growable backings.
-      record_headers: 29L + 12L * count,
-      reference_slots: 84L + 32L * count,
+      // ACK and receipt backings, and one pending response with borrowed inputs.
+      record_headers: 30L + 12L * count,
+      reference_slots: 91L + 32L * count,
       // One operation kind per retained receipt and one for the rechecked row.
       scalar_words: 30L + 13L * count,
       owned_utf16_units: 0L,
@@ -127,7 +127,7 @@ pub fn NativeLocalJournalCapture::prepare_saved_effect_file_work_in_original_rea
     receipts: [],
     received: 0L,
     submitted: 0L,
-    response_pending: false,
+    response_pending: None,
     publication: None,
   }
   retain(work)
@@ -195,7 +195,7 @@ pub fn NativeLocalSavedEffectFileWork::grow_in_original_read(
     self.acknowledgments.is_empty() &&
     self.receipts.is_empty() &&
     self.publication is None &&
-    !self.response_pending else {
+    self.response_pending is None else {
     return Err(EffectEntryUnavailable)
   }
   guard saved_effect_file_next_phase_capacity(self.capacity, capacity)
@@ -233,7 +233,7 @@ pub fn NativeLocalSavedEffectFileWork::finish_business_children(
       Err(issue) => return Err(Physical(issue))
     }
   }
-  if self.response_pending {
+  if self.response_pending is Some(_) {
     return Err(Pending)
   }
   self.acknowledgments.clear()
@@ -260,7 +260,7 @@ pub fn NativeLocalSavedEffectFileWork::retire_after_store_return(
   guard self.child is None &&
     self.reservation is None &&
     self.ledger is None &&
-    !self.response_pending &&
+    self.response_pending is None &&
     self.publication is None else {
     return false
   }

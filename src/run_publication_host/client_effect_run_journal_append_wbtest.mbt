@@ -1385,7 +1385,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     }
     let mut reads = 0
     fn prepare_actor(
-      original : ClientEffectCheckpointOriginal,
+      original : ClientConfiguredResolutionOriginal,
       cid : String,
       actor_mismatch : Bool,
       actor_after_original : Bool,
@@ -1416,14 +1416,14 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
             return Err(ClientEffectResolutionOriginalIssue::InvalidOriginal)
           }
           reads += 1
-          Ok(EffectResolutionOriginal(original))
+          Ok(original)
         },
         issue => issue,
         actor_after_original~,
       )
     }
     fn prepare(original : ClientEffectCheckpointOriginal, cid : String) {
-      prepare_actor(original, cid, false, false)
+      prepare_actor(EffectResolutionOriginal(original), cid, false, false)
     }
     let candidate = prepare(
       PendingEffect(hosted_waiting),
@@ -1442,7 +1442,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       assert_eq(reads, 2)
       assert_true(
         prepare_actor(
-          PendingEffect(hosted_waiting),
+          EffectResolutionOriginal(PendingEffect(hosted_waiting)),
           partial_review.checkpoint_cid,
           true,
           false,
@@ -1452,7 +1452,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       assert_eq(reads, 2)
       assert_true(
         prepare_actor(
-          PendingEffect(hosted_waiting),
+          EffectResolutionOriginal(PendingEffect(hosted_waiting)),
           partial_review.checkpoint_cid,
           true,
           true,
@@ -1558,6 +1558,28 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
         .unwrap()
       assert_true(
         repeated.closed_answer()
+        is Some(RepeatAnswer(@checkpoint.Rejected, _, cid)) &&
+        cid == previous.resolution_cid,
+      )
+      guard closed is ClosedEffect(closed) else {
+        fail("Missing closed Effect")
+      }
+      let installed_repeat = prepare_actor(
+          ClosedEffectResolutionRecord(closed.request, {
+            ..closed.checkpoint,
+            effect_authorization: None,
+          }),
+          partial_review.checkpoint_cid,
+          false,
+          false,
+        )
+        .unwrap()
+        .verified(() => true, (_, _, proof_signature) => {
+          proof_signature == signature
+        })
+        .unwrap()
+      assert_true(
+        installed_repeat.closed_answer()
         is Some(RepeatAnswer(@checkpoint.Rejected, _, cid)) &&
         cid == previous.resolution_cid,
       )

@@ -214,7 +214,7 @@ fn NativeLocalSavedEffectAnswer::finish(
   policy : NativeLocalRunPolicyBinding,
   installation : @local.ClientLocalRunInstallationData,
   now : Double,
-) -> Unit raise {
+) -> NativeClientSavedRunState raise {
   guard self.continuation is Some(continuation) &&
     self.application is Some(work) &&
     self.scope.retained_execution() is Some(execution) &&
@@ -253,7 +253,7 @@ fn NativeLocalSavedEffectAnswer::finish(
       _ => self.failed = true,
     )
   }
-  (continuation.publish_completed_file_effect_in_original_read(
+  continuation.publish_completed_file_effect_in_original_read(
     operation,
     store,
     work,
@@ -265,8 +265,7 @@ fn NativeLocalSavedEffectAnswer::finish(
     _ => self.failed = true,
     _ => (),
     sdk_policy=policy,
-  )
-  |> ignore) catch {
+  ) catch {
     FileEffectSaveCancelled(publisher) =>
       continuation
       .retain_cancelled_file_save_in_original_read(publisher, at)
@@ -276,7 +275,6 @@ fn NativeLocalSavedEffectAnswer::finish(
         )
       })
       |> require_saved_effect_answer
-      |> ignore
     issue => raise issue
   }
 }
@@ -355,6 +353,7 @@ pub fn NativeLocalSavedEffectAnswer::resolve(
     })
     if self.continuation is Some(_) {
       self.finish(journal, operation, store, policy, installation, now)
+      |> ignore
     }
     Ok(SavedEffectAnswered(wire))
   } catch {
@@ -399,6 +398,7 @@ pub fn NativeLocalSavedEffectAnswer::reconcile(
         () => now,
         continuation => self.continuation = Some(continuation),
         _ => self.failed = true,
+        resume_pending=true,
       )
     match restored {
       Ok(None) => ()
@@ -410,8 +410,15 @@ pub fn NativeLocalSavedEffectAnswer::reconcile(
       Err(JournalReturn | Resolution(_) | StateUnavailable) =>
         return Err(SavedEffectAnswerAdoption(TransactionUnknown))
     }
-    guard self.continuation is Some(continuation) &&
-      @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
+    guard self.continuation is Some(continuation) else {
+      return Err(SavedEffectAnswerAdoption(CustodyLost))
+    }
+    if !continuation.settlement_only {
+      return Ok(
+        self.finish(journal, operation, store, policy, installation, now),
+      )
+    }
+    guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
       return Err(SavedEffectAnswerAdoption(CustodyLost))
     }
     continuation
@@ -435,10 +442,22 @@ pub fn NativeLocalSavedEffectAnswer::return_effect_children(
   self : Self,
   journal : NativeLocalJournalCapture,
   store : @publication_store.Store?,
+  operation : NativeLocalStoreOperation?,
 ) -> Result[Unit, NativeLocalSavedEffectAnswerIssue] {
   let returned = journal.with_original_read(_ => {
     try {
       if self.application is Some(work) {
+        if work.response_pending is Some(_) {
+          guard operation is Some(owner) else {
+            return Err(SavedEffectAnswerAdoption(OriginalResourceScopePending))
+          }
+          match work.return_pending_file_response(owner) {
+            Ok(_) => ()
+            Err(Journal(issue)) =>
+              return Err(SavedEffectAnswerStoreOperation(issue))
+            Err(_) => return Err(SavedEffectAnswerAdoption(TransactionUnknown))
+          }
+        }
         if work.publication is Some(saved) {
           guard store is Some(store) && saved.close(store) is Ok(_) else {
             return Err(SavedEffectAnswerAdoption(OriginalResourceScopePending))
