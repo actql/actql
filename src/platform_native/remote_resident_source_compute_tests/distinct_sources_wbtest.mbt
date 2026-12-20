@@ -133,6 +133,7 @@ async fn check_resident_distinct_sources(
       runtime_admission=true,
     )
   }
+  let capture_execution_bytes : Array[Int64] = []
   let capacities = selected.map(input => {
     let (_, source, requirement) = input
     let profile : @local.ClientInstalledDuckDBProfile = {
@@ -147,6 +148,9 @@ async fn check_resident_distinct_sources(
     assert_eq(
       @duckdb_host.configured_capture_owner(choice) is @duckdb_host.Broad(_),
       use_broad && source.source_ref == left.source_ref,
+    )
+    capture_execution_bytes.push(
+      @duckdb_host.configured_capture_capacity(choice).unwrap().execution_bytes,
     )
     @local.installed_duckdb_capture_capacity(choice, profile~).unwrap()
   })
@@ -260,6 +264,7 @@ async fn check_resident_distinct_sources(
   let run = owner.execution_graph()
   let waits : Array[(Int32, Int32?, Int32)] = []
   let resumes : Array[(Int32, Int32?, Int32)] = []
+  let broad_execution_bytes : Ref[Int64?] = Ref(None)
   let scope = @local.open_local_cooperative_task_scope(
     run,
     () => true,
@@ -269,7 +274,13 @@ async fn check_resident_distinct_sources(
           Ok(value) => value
           Err(_) => return Err(Fenced)
         }
+        let before = owner.usage().reserved_execution_bytes
         let acquired = task.acquire_cooperative()
+        if use_broad && index == 0 {
+          broad_execution_bytes.val = Some(
+            owner.usage().reserved_execution_bytes - before,
+          )
+        }
         waits.push(
           (index, @strategy.next_captured_task(run), owner.usage().attempts),
         )
@@ -304,6 +315,10 @@ async fn check_resident_distinct_sources(
   if pending {
     assert_eq(waits, [(0, Some(0), 1), (1, Some(1), 2)])
     assert_eq(resumes, waits)
+    if use_broad {
+      // The completed scan returned its workspace. The capture retains its quote.
+      assert_eq(broad_execution_bytes.val, Some(capture_execution_bytes[0]))
+    }
   } else {
     assert_eq(waits, [])
     assert_eq(resumes, [])

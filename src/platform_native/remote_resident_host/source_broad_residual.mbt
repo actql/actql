@@ -21,6 +21,18 @@ fn prepare_resident_broad_source(
     Err((issue, close)) =>
       return Err((issue, () => close() && started.settle()))
   }
+  let close = () => (scan.close)() && started.settle()
+  // Both scan ports confirm physical stop before returning a BroadSourceScan.
+  // Return the database workspace while retaining the residual's full quote.
+  match
+    @resources.reduce_execution_reservation(
+      started.ledger,
+      started.reservation,
+      started.input.capacity.execution_bytes,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err((Capacity(issue), close))
+  }
   let limits = @duckdb_host.configured_broad_host_limits(setup)
   match
     @local.prepare_client_broad_residual(
@@ -28,13 +40,7 @@ fn prepare_resident_broad_source(
       limits.completion.records.max_bytes,
     ) {
     Ok(residual) => Ok({ started, scan, residual, })
-    Err(issue) =>
-      Err(
-        (
-          BroadResidualPreparation(issue),
-          () => (scan.close)() && started.settle(),
-        ),
-      )
+    Err(issue) => Err((BroadResidualPreparation(issue), close))
   }
 }
 
