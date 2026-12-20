@@ -99,6 +99,26 @@ test "retained transfer metadata admits 1000 rows and rejects one more before op
 }
 
 ///|
+fn stream_ordered_test_chunks(
+  chunks : Array[Bytes],
+  max_bytes : Int32,
+  emit : (Int32, Bytes) -> Result[Unit, String],
+) -> Result[Unit, String] {
+  for index, chunk in chunks {
+    let mut offset = 0
+    while offset < chunk.length() {
+      let count = Int32::min(max_bytes, chunk.length() - offset)
+      match emit(index, chunk[offset:offset + count].to_owned()) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+      offset += count
+    }
+  }
+  Ok(())
+}
+
+///|
 fn ordered_transfer_source_capture(
   chunks : Array[Bytes],
   rows : Array[Int32],
@@ -114,24 +134,7 @@ fn ordered_transfer_source_capture(
   let physical = register_native_remote_standard_physical_source(
     input,
     () => true,
-    (max_bytes, emit) => {
-      for index, chunk in chunks {
-        let mut offset = 0
-        while offset < chunk.length() {
-          let count = Int32::min(max_bytes, chunk.length() - offset)
-          match
-            emit(
-              index,
-              Bytes::from_array(Array::makei(count, i => chunk[offset + i])),
-            ) {
-            Ok(_) => ()
-            Err(issue) => return Err(issue)
-          }
-          offset += count
-        }
-      }
-      Ok(())
-    },
+    (max_bytes, emit) => stream_ordered_test_chunks(chunks, max_bytes, emit),
     () => {
       releases.val += 1
       cleanup_ready.val
@@ -239,6 +242,38 @@ test "ordered export Transfer admits exact fragmented first middle and last chun
   assert_true(finish_native_remote_standard_transfer_source(source))
   assert_true(finish_native_remote_standard_transfer_source(source))
   assert_eq(releases.val, 1)
+}
+
+///|
+test "published task output uses the retained ordered decoder without a Source binding" {
+  let chunks = [b"[{\"id\":3}", b",{\"id\":1}", b",{\"id\":2}]"]
+  let input = ordered_transfer_source_input(chunks, [1, 1, 1])
+  let (prepared, _, _, _) = retained_transfer_run()
+  let (sequence, _) = retained_source_sequence(prepared)
+  let preparation = @execution.generated_completion_preparation(
+    @query.query_generated_sequence(sequence),
+  )
+  let released = Ref(0)
+  let retained = read_native_remote_standard_published_task_output(
+    input.request,
+    preparation,
+    @pipeline.Step(1),
+    retained_source_limits(),
+    () => true,
+    (max_bytes, emit) => stream_ordered_test_chunks(chunks, max_bytes, emit),
+    () => {
+      released.val += 1
+      true
+    },
+  ).unwrap()
+  let output = native_remote_retained_task_output(retained)
+  let row = @execution.prepare_completed_output_row_wire_reader(output, 100, 10).unwrap()
+  assert_eq(row(0, 100).unwrap(), "{\"id\":3}")
+  assert_eq(row(1, 100).unwrap(), "{\"id\":1}")
+  assert_eq(row(2, 100).unwrap(), "{\"id\":2}")
+  assert_true(finish_native_remote_retained_task_output(retained))
+  assert_true(row(1, 100) is Err(_))
+  assert_eq(released.val, 1)
 }
 
 ///|

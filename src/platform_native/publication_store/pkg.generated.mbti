@@ -390,7 +390,7 @@ pub fn Store::captured_content_custody_construction_inventory(Self, Int32, candi
 pub fn Store::close(Self, recover_private_results? : Bool) -> Result[Bool, NativePublicationStoreIssue]
 pub fn Store::confirm_cancelled_save_before_allocation(Self, String, String) -> Result[Bool, NativePublicationStoreIssue]
 pub fn Store::confirm_journal_publication(Self, @sqlite.NativeStoreWrite, @run_publication.CommittedPublicationConfirmation, terminal_row? : @run_publication_host.ClientJournalPhysicalExactRow?) -> Result[Unit, NativePublicationStoreIssue]
-pub fn Store::confirm_remote_output_payload_in_original_write(Self, @sqlite.NativeStoreWrite, @publication_payload.PublicationPayloadRequest, String) -> Result[Unit, NativePublicationStoreIssue]
+pub fn Store::confirm_remote_output_payload_in_original_write(Self, @sqlite.NativeStoreWrite, @publication_payload.PublicationPayloadRequest, String) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue]
 pub fn Store::custody_location(Self) -> Result[(String, UInt64, UInt64), NativePublicationStoreIssue]
 pub fn Store::defer_unconfirmed_publication_cleanup(Self, Array[String], String) -> Bool
 pub fn Store::effect_capture_restore_construction(Self, @run_publication.PublicationContract, String) -> Result[(EffectCaptureReadExtent, PrivateEvidenceCustodyConstruction), NativePublicationStoreIssue]

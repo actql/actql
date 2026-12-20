@@ -2046,6 +2046,7 @@ pub(all) enum NativeLocalFileTransferIssue {
   DispatchUnconfirmed
   TransferUnavailable
   OutputTransfer(@remote_transfer_client.NativeRemoteTransferClientIssue)
+  OutputDecode(@remote_standard_host.NativeRemoteStandardInputFailure)
   DirectOutputIngress(@remote_transfer_client.NativeDirectDestinationOperationIssue)
   RetainedInput(@run_publication_host.ClientRetainedTaskInputIssue)
   Producer(@run_publication_host.ClientRetainedInputIssue)
@@ -3705,7 +3706,6 @@ pub(all) enum NativeOriginalValuesPublicationPreparationIssue {
 pub fn NativeOriginalValuesPublicationPreparationIssue::save_was_cancelled(Self) -> Bool
 
 type NativePlacedFileCompute
-pub fn[P] NativePlacedFileCompute::complete(Self, NativePlacedFileOutputAcknowledgement, @remote_site_completion.RemoteManagedCompletionPort[P, Int32], P, (Int32, Int32) -> Result[String, @client_local_host.LocalValuesExecutionIssue]) -> Result[@client_local_host.InstalledPlacedValuesResult, @remote_site_completion.RemoteManagedTaskCompletionIssue]
 
 pub struct NativePlacedFileDirectBody {
   bytes : Int64
@@ -3753,7 +3753,6 @@ pub struct NativePlacedFileOutputDelivery {
 pub(all) struct NativePlacedFileOutputMaterial[P] {
   port : @remote_site_completion.RemoteManagedCompletionPort[P, Int32]
   material : P
-  read_row : (Int32, Int32) -> Result[String, @client_local_host.LocalValuesExecutionIssue]
 }
 
 pub struct NativePlacedFileOutputPlanPoll {
@@ -3770,7 +3769,9 @@ pub struct NativePlacedFileOutputPlanPoll {
 pub(all) struct NativePlacedFileOutputReceiver[P] {
   ordering : @actql/actql/run_publication.ResultOrderingEvidence
   seal_store : ((NativePlacedFileOutputDelivery) -> Result[Unit, NativeLocalFileTransferIssue])?
-  finish : () -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue]
+  preparation : @execution_relation.CompletionPreparation
+  limits : @remote_standard_host.NativeRemoteStandardTransferSourceLimits
+  finish : (@execution_relation.CompletedOutput) -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue]
 }
 
 pub struct NativePlacedFileOutputReportPoll {

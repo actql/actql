@@ -9,6 +9,7 @@ pub(all) enum NativeLocalFileTransferIssue {
   DispatchUnconfirmed
   TransferUnavailable
   OutputTransfer(@transfer_client.NativeRemoteTransferClientIssue)
+  OutputDecode(@remote_output.NativeRemoteStandardInputFailure)
   DirectOutputIngress(@transfer_client.NativeDirectDestinationOperationIssue)
   RetainedInput(@host.ClientRetainedTaskInputIssue)
   Producer(@host.ClientRetainedInputIssue)
@@ -370,9 +371,8 @@ struct NativePlacedFileCompute {
 }
 
 ///|
-pub fn[P] NativePlacedFileCompute::complete(
+fn[P] NativePlacedFileCompute::complete(
   self : Self,
-  receipt : NativePlacedFileOutputAcknowledgement,
   port : @remote_completion.RemoteManagedCompletionPort[P, Int32],
   material : P,
   read_row : (Int32, Int32) -> Result[String, @local.LocalValuesExecutionIssue],
@@ -380,13 +380,6 @@ pub fn[P] NativePlacedFileCompute::complete(
   @local.InstalledPlacedValuesResult,
   @remote_completion.RemoteManagedTaskCompletionIssue,
 ] {
-  if !physical_equal(receipt.attempt, self.dispatched) {
-    return Err(
-      @remote_completion.Remote(
-        @remote_completion.UncommittedCoordinatorEvidence,
-      ),
-    )
-  }
   self.dispatched.complete(
     port,
     { coordinator: self.record, output: self.output, material, },
@@ -399,7 +392,6 @@ pub fn[P] NativePlacedFileCompute::complete(
 pub(all) struct NativePlacedFileOutputMaterial[P] {
   port : @remote_completion.RemoteManagedCompletionPort[P, Int32]
   material : P
-  read_row : (Int32, Int32) -> Result[String, @local.LocalValuesExecutionIssue]
 }
 
 ///|
@@ -411,7 +403,9 @@ pub(all) struct NativePlacedFileOutputReceiver[P] {
     Unit,
     NativeLocalFileTransferIssue,
   ])?
-  finish : () -> Result[
+  preparation : @execution.CompletionPreparation
+  limits : @remote_output.NativeRemoteStandardTransferSourceLimits
+  finish : (@execution.CompletedOutput) -> Result[
     NativePlacedFileOutputMaterial[P],
     NativeLocalFileTransferIssue,
   ]
@@ -520,6 +514,8 @@ pub struct NativePlacedFileOutputReportPoll {
 ///|
 pub struct NativePlacedFileOutputAcknowledgement {
   priv attempt : @local.InstalledCapturedSiteDispatch
+  priv output : @remote_site.DurableCoordinatorOutputRecord
+  priv verified_seal : @publication_store.NativePublicationPayloadInfo?
   wire : String
 }
 
@@ -1178,6 +1174,7 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
       output_transfer,
       transfer_journal,
       publication,
+      task,
       compute,
       prepared,
       physical,
@@ -1207,6 +1204,7 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
   output_transfer : @host.ClientHostExecutionSiteOutputTransfer,
   transfer_journal : @transfer_journal.Journal,
   publication : NativePlacedFilePublication,
+  checked_task : Int32,
   compute : @connector.ManagedFixedComputeRequest[Int32],
   prepared : @connector.PreparedManagedExecution[
     Int32,
@@ -1253,6 +1251,10 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
   let delivery : Ref[NativePlacedFileDispatch?] = Ref(None)
   let output_writer : Ref[@publication_store.PayloadWriter?] = Ref(None)
   let output_reader : Ref[@transfer_client.NativeRemoteDestinationMaterialUse?] = Ref(
+    None,
+  )
+  let admitted_store_reader : Ref[@publication_store.PayloadReader?] = Ref(None)
+  let decoded_output : Ref[@remote_output.NativeRemoteRetainedTaskOutput?] = Ref(
     None,
   )
   let producer_claimed = Ref(false)
@@ -1549,6 +1551,12 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
         Ok(value) => value
         Err(issue) => return Err(refuse(issue))
       }
+      if !physical_equal(
+          @execution.completion_preparation_owner(receiver.preparation),
+          @connector.managed_fixed_compute_request_owner(compute),
+        ) {
+        return Err(refuse(ForeignAcquisition))
+      }
       let prepare_plan = fn(
         ordering,
       ) -> Result[NativePlacedFileOutputPlanPoll, NativeLocalFileTransferIssue] {
@@ -1744,6 +1752,7 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
           !(physical.synchronous.current)(destination) {
           return Err(Placement(@local.TaskNotCurrent))
         }
+        let verified_seal = Ref(None)
         self.access.base.operation
         .with_original_file_delivery_read(() => {
           publisher.with_placed_compute_write(start, request, write => {
@@ -1775,6 +1784,7 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
                   .confirm_remote_output_payload_in_original_write(
                     write, payload, digest,
                   )
+                  .map(value => verified_seal.val = Some(value))
                   .map_err(issue => PublicationObservation(issue))
                 })
               },
@@ -1782,7 +1792,12 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
             )
           })
         })
-        .map(wire => { attempt: output.dispatched, wire, })
+        .map(wire => {
+          attempt: output.dispatched,
+          output: expected,
+          verified_seal: verified_seal.val,
+          wire,
+        })
       }
       let poll = match prepare_plan(receiver.ordering) {
         Ok(value) => value
@@ -1845,23 +1860,86 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
         Ok(value) => value
         Err(issue) => return Err(refuse(issue))
       }
-      if !(physical.synchronous.current)(destination) {
-        return Err(@local.Fenced)
+      guard physical_equal(acknowledgement.attempt, output.dispatched) &&
+        acknowledgement.output.same_plan(delivered.original) &&
+        @strategy.captured_task_target(self.run, checked_task) is Some(target) else {
+        return Err(
+          refuse(
+            Completion(
+              @remote_completion.Remote(
+                @remote_completion.UncommittedCoordinatorEvidence,
+              ),
+            ),
+          ),
+        )
       }
-      if self.require_current(observe_fresh_run=true) is Err(issue) {
-        return Err(refuse(FileWork(issue)))
-      }
-      let received = match (receiver.finish)() {
+      let decoded = match
+        self.with_current_placed_output(
+          output.dispatched,
+          () => (physical.synchronous.current)(destination),
+          () => {
+            let expected = @remote_site.durable_coordinator_output_payload_request(
+              delivered.original,
+            )
+            let seal = match acknowledgement.verified_seal {
+              Some(value) => value
+              None =>
+                match publisher.store.reconcile_payload(expected) {
+                  Ok(Some(value)) => value
+                  Ok(None) => return Err(DispatchUnconfirmed)
+                  Err(issue) => return Err(placed_transfer_store_issue(issue))
+                }
+            }
+            let transfer_request = @remote_site.durable_coordinator_output_transfer_request(
+              delivered.original,
+            )
+            @remote_output.read_native_remote_standard_published_task_output(
+              transfer_request,
+              receiver.preparation,
+              target,
+              receiver.limits,
+              () => !self.stopping,
+              (window, emit) => {
+                stream_placed_store_output(
+                  publisher.store,
+                  seal,
+                  transfer_request,
+                  window,
+                  admitted_store_reader,
+                  emit,
+                )
+              },
+              () => {
+                return_placed_store_output_reader(admitted_store_reader)
+                is Ok(_)
+              },
+            ).map_err(issue => OutputDecode(issue))
+          },
+        ) {
         Ok(value) => value
         Err(issue) => return Err(refuse(issue))
       }
+      decoded_output.val = Some(decoded)
+      let completed = @remote_output.native_remote_retained_task_output(decoded)
+      let received = match (receiver.finish)(completed) {
+        Ok(value) => value
+        Err(issue) => return Err(refuse(issue))
+      }
+      let read_row = match
+        @execution.prepare_completed_output_row_wire_reader(
+          completed,
+          receiver.limits.wire.max_nodes,
+          receiver.limits.wire.max_depth,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(refuse(Output(@host.Output(issue))))
+      }
       output
-      .complete(
-        acknowledgement,
-        received.port,
-        received.material,
-        received.read_row,
-      )
+      .complete(received.port, received.material, (_, row) => {
+        read_row(row, receiver.limits.wire.max_bytes).map_err(_ => {
+          @local.MissingOutput
+        })
+      })
       .map(value => @local.PlacedValuesCompleted(value))
       .map_err(issue => refuse(Completion(issue)))
     },
@@ -1874,7 +1952,10 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
       if !transfer.close(() => (physical.synchronous.stopped)(request)) {
         return false
       }
-      if output_writer.val is None && output_reader.val is None {
+      if output_writer.val is None &&
+        output_reader.val is None &&
+        admitted_store_reader.val is None &&
+        decoded_output.val is None {
         return true
       }
       self.access.base.operation
@@ -1885,7 +1966,17 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
             Err(issue) => return Err(Journal(PublicationObservation(issue)))
           }
         }
-        Ok(return_placed_direct_payload_reader(output_reader))
+        if decoded_output.val is Some(decoded) {
+          if !@remote_output.finish_native_remote_retained_task_output(decoded) {
+            return Ok(Err(TransferUnavailable))
+          }
+          decoded_output.val = None
+        }
+        Ok(
+          return_placed_store_output_reader(admitted_store_reader).bind(_ => {
+            return_placed_direct_payload_reader(output_reader)
+          }),
+        )
       })
       .bind(result => result)
       is Ok(_)

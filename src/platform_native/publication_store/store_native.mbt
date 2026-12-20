@@ -2992,13 +2992,13 @@ pub fn Store::confirm_remote_output_payload_in_original_write(
   write : @sqlite.NativeStoreWrite,
   request : @payload.PublicationPayloadRequest,
   digest : String,
-) -> Result[Unit, NativePublicationStoreIssue] {
+) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
   self.with_borrowed_journal_write(write, rows => {
     self
     .reconcile_payload_in_scope(rows.read_access(), request)
     .bind(seal => {
       if seal is Some(original) && original.physical_digest == digest {
-        Ok(())
+        Ok(original)
       } else {
         Err(StateCollision)
       }

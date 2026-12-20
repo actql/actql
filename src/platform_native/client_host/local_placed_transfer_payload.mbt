@@ -160,3 +160,57 @@ fn append_placed_transfer_payload(
     Ok(Ok(_)) => Ok(())
   }
 }
+
+///|
+/// Lend the already sealed Store generation as its original manifest frames.
+/// The decoder consumes provisional bytes until the Store verifies EOF and
+/// digest. An unreturned reader stays with this Work's cleanup.
+fn stream_placed_store_output(
+  store : @publication_store.Store,
+  seal : @publication_store.NativePublicationPayloadInfo,
+  transfer : @transfer.RemoteTransferRequest,
+  frame_bytes : Int32,
+  held : Ref[@publication_store.PayloadReader?],
+  emit : (Int32, Bytes) -> Result[Unit, String],
+) -> Result[Unit, String] {
+  if frame_bytes <= 0 || held.val is Some(_) {
+    return Err("placed-output-reader-unavailable")
+  }
+  let reader = match
+    store.open_payload_reader(seal.material_generation_cid, expected_seal=seal) {
+    Ok(value) => value
+    Err(_) => return Err("placed-output-reader-open")
+  }
+  held.val = Some(reader)
+  for index, length in @transfer.request_chunk_byte_lengths(transfer) {
+    let mut remaining = length
+    while remaining > 0L {
+      let block = Int64::min(remaining, frame_bytes.to_int64()).to_int()
+      guard reader.next(block) is Ok({ bytes, eof: false, }) else {
+        return Err("placed-output-read-frame")
+      }
+      match emit(index, bytes) {
+        Ok(_) => remaining -= bytes.length().to_int64()
+        Err(issue) => return Err(issue)
+      }
+    }
+  }
+  guard reader.next(1) is Ok({ eof: true, .. }) else {
+    return Err("placed-output-read-extent")
+  }
+  match reader.finish() {
+    Ok(_) => {
+      held.val = None
+      Ok(())
+    }
+    Err(_) => Err("placed-output-reader-finish")
+  }
+}
+
+///|
+fn return_placed_store_output_reader(
+  held : Ref[@publication_store.PayloadReader?],
+) -> Result[Unit, NativeLocalFileTransferIssue] {
+  guard held.val is Some(reader) else { return Ok(()) }
+  reader.close().map_err(placed_transfer_store_issue).map(_ => held.val = None)
+}

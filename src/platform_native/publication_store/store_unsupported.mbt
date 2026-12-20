@@ -253,7 +253,7 @@ pub fn Store::confirm_remote_output_payload_in_original_write(
   _write : @sqlite.NativeStoreWrite,
   _request : @payload.PublicationPayloadRequest,
   _digest : String,
-) -> Result[Unit, NativePublicationStoreIssue] {
+) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 

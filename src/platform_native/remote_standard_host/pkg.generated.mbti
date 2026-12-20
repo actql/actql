@@ -9,6 +9,7 @@ import {
   "actql/actql/physical_resources",
   "actql/actql/physical_strategy_host",
   "actql/actql/pipeline_check_context",
+  "actql/actql/pipeline_typing",
   "actql/actql/platform_native/filesystem",
   "actql/actql/platform_native/http_client",
   "actql/actql/platform_native/publication_store",
@@ -137,6 +138,8 @@ pub fn prepare_native_remote_standard_run_owner(@host_native.NativeStandardStrat
 pub fn prepare_native_remote_standard_saved_output_cleanup(@remote_journal.RecoveredSiteDispatch, String, Int64, () -> Bool, () -> Bool) -> (() -> Bool)?
 
 pub fn prepare_native_remote_standard_transfer_input(@remote_transfer.RemoteTransferRequest, String, String, Int32) -> Result[NativeRemoteStandardTransferInput, NativeRemoteStandardTransferInputIssue]
+
+pub fn read_native_remote_standard_published_task_output(@remote_transfer.RemoteTransferRequest, @execution_relation.CompletionPreparation, @pipeline_typing.Target, NativeRemoteStandardTransferSourceLimits, () -> Bool, (Int32, (Int32, Bytes) -> Result[Unit, String]) -> Result[Unit, String], () -> Bool) -> Result[NativeRemoteRetainedTaskOutput, NativeRemoteStandardInputFailure]
 
 pub fn register_native_remote_standard_bound_run_factory(@remote_site_protocol.RemoteInputBinding, () -> Result[NativeRemoteStandardRunOwner, NativeRemoteStandardInputFailure]) -> NativeRemoteStandardBoundRunFactory
 

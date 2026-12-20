@@ -542,9 +542,24 @@ fn check_borrowed_publication_transferred_payload(
   assert_eq(replay.material_generation_cid, seal.material_generation_cid)
   assert_eq(replay.physical_digest, seal.physical_digest)
   assert_eq(borrows.val, 1)
-  let reader = store.open_payload_reader(seal.material_generation_cid).unwrap()
-  assert_eq(reader.next(6).unwrap().bytes, b"42\n41\n")
-  reader.finish().unwrap()
+  let held_store_reader = Ref(None)
+  assert_true(
+    stream_placed_store_output(store, seal, request, 2, held_store_reader, (
+      _,
+      _,
+    ) => Err("decoder-stopped"))
+    is Err("decoder-stopped"),
+  )
+  assert_true(held_store_reader.val is Some(_))
+  assert_true(
+    stream_placed_store_output(store, seal, request, 2, held_store_reader, (
+      _,
+      _,
+    ) => Ok(()))
+    is Err("placed-output-reader-unavailable"),
+  )
+  return_placed_store_output_reader(held_store_reader).unwrap()
+  assert_true(held_store_reader.val is None)
   assert_eq(
     transfer_journal.destination_capacity_usage().unwrap().reserved_bytes,
     6L,
@@ -589,6 +604,17 @@ fn check_borrowed_publication_transferred_payload(
     transfer_journal.destination_capacity_usage().unwrap().reserved_bytes,
     0L,
   )
+  // After Transfer retirement the same Store is the only physical reader.
+  let frames = []
+  stream_placed_store_output(store, seal, request, 2, held_store_reader, (
+    index,
+    frame,
+  ) => {
+    frames.push((index, frame))
+    Ok(())
+  }).unwrap()
+  assert_eq(frames, [(0, b"42"), (0, b"\n"), (1, b"41"), (1, b"\n")])
+  assert_true(held_store_reader.val is None)
   store.reclaim_payload(seal.material_generation_cid).unwrap() |> ignore
 
   if close_probe is Some(check) {
