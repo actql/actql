@@ -116,6 +116,10 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
   NativeLocalPreparedSubmissionIssue[Failure],
 ] {
   let { authority, scope, reference, preparation, intent, preparing_attempt, } = input
+  let can_replay = (record : NativeClientSubmittedIntentRecord) => {
+    record.unstarted_run_replay &&
+    supports_unstarted_computation_replay(preparation)
+  }
   let (principal, connection, recorded) = match authority {
     SelectedSubjects(principal, connection, current) =>
       (
@@ -149,6 +153,15 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
               preparing_attempt.1,
             ) {
             Ok(NamedSubmission(true, original)) => Ok(original)
+            Ok(NamedSubmission(false, original)) if native_local_submission_record_phase(
+                original,
+              )
+              is AlreadyAdmitted(_) &&
+              can_replay(original) =>
+              return self
+                .require_submitted_run_read_in_original_read(policy, scope)
+                .map(_ => PrepareRun(original))
+                .map_err(issue => Recording(Journal(issue)))
             Ok(existing) => return Ok(ExistingName(existing))
             Err(issue) => Err(issue)
           }
@@ -177,9 +190,7 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
   match native_local_submission_record_phase(original) {
     PreparationRefused(_, _) =>
       Ok(RefusedPreparation(original, original.recorded_initial_refusal()))
-    AlreadyAdmitted(_) if original.unstarted_run_replay &&
-      supports_unstarted_computation_replay(preparation) =>
-      Ok(PrepareRun(original))
+    AlreadyAdmitted(_) if can_replay(original) => Ok(PrepareRun(original))
     AlreadyAdmitted(existing) =>
       self
       .recover_cancelled_local_submission(

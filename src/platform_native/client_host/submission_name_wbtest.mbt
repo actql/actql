@@ -101,6 +101,54 @@ test "Native named original resolves before candidate and survives expired same-
 }
 
 ///|
+test "Native accepted named Run only offers unstarted replay during its original epoch" {
+  let (database, journal, authority, reference) = named_test_setup(
+    "named-unstarted-epoch",
+  )
+  let scope = "sha256:" + "a".repeat(64)
+  let (intent, preparation, request, compiled, definition) = submitted_run_test_input(
+    reference, "named-unstarted",
+  )
+  let resolve = (candidate, now) => {
+    journal
+    .resolve_or_bind_submitted_name(
+      authority, "workspace", "actor", "name", intent, candidate, scope, true, now,
+    )
+    .unwrap()
+  }
+  assert_true(resolve(Some(reference), 1001.0) is NamedSubmission(true, _))
+  ignore(
+    journal
+    .accept_submitted_run(
+      authority, reference, preparation, request, compiled, definition, scope, true,
+      1002.0,
+    )
+    .unwrap(),
+  )
+  let replacement = prepare_native_client_submission_reference(
+    reference.epoch,
+    "other",
+  ).unwrap()
+  guard resolve(Some(replacement), 1003.0) is NamedSubmission(false, original) else {
+    fail("the name did not resolve to the accepted Run")
+  }
+  assert_true(original.unstarted_run_replay)
+  assert_eq(original.reference.wire, reference.wire)
+  guard resolve(Some(replacement), 5000.0) is NamedSubmission(false, expired) else {
+    fail("expiration lost the retained named Run")
+  }
+  assert_false(expired.unstarted_run_replay)
+  assert_eq(expired.reference.wire, original.reference.wire)
+  assert_eq(
+    expired.run_admission.unwrap().run_definition_cid,
+    original.run_admission.unwrap().run_definition_cid,
+  )
+  assert_eq(journal.submitted_intent_custody().unwrap().0, 1)
+  assert_eq(run_journal_custody(database, 8).unwrap().0, 1)
+  database.close_checked().unwrap()
+}
+
+///|
 test "Native named intent and authority scope conflict keep the same occupied index" {
   let (database, journal, authority, reference) = named_test_setup(
     "named-conflicts",

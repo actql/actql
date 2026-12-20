@@ -874,7 +874,6 @@ async fn InstalledLocalSubmission::run_computation(
     return Err(Configuration)
   }
   let (principal, connection) = policy.subjects()
-  let reference = submitted.reference
   let https_write = policy.configured_https_write().map(pair => pair.1)
   try {
     let outcome = journal.begin_prepared_local_submission(
@@ -891,7 +890,7 @@ async fn InstalledLocalSubmission::run_computation(
           }),
         }),
         scope,
-        reference,
+        reference: submitted.reference,
         preparation,
         intent: input.intent(),
         preparing_attempt: (installation.namespace_id, submitted.attempt),
@@ -975,6 +974,10 @@ async fn InstalledLocalSubmission::run_computation(
         return Err(Journal(issue))
       Err(Recovery(issue)) => return Err(issue)
     }
+    let reference = @installed_host.native_client_submitted_intent_reference(
+      original,
+    )
+    let submitted = { ..submitted, reference, }
     if @installed_host.native_client_submitted_preparation(preparation)
       is EffectComputation(effect) {
       return self.run_file_effect(
@@ -1664,6 +1667,7 @@ async fn submit_installed_local(
             .map_err(issue => {
               @installed_host.NativeLocalSubmissionRecordIssue::Journal(issue)
             }),
+            defer_recovery=true,
           ),
         )
       } else {

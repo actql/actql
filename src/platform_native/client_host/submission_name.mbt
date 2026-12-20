@@ -95,8 +95,8 @@ fn native_client_submitted_name_index(
 
 ///|
 /// Resolve before considering a candidate reference. A retained name always
-/// authenticates its original epoch for lookup; it never renews it or repeats
-/// preparation. None is lookup-only, not permission to choose a fresh nonce.
+/// authenticates its original epoch without renewing it. None is lookup-only
+/// and does not issue a new nonce or start a Run.
 /// The trusted Host caller retains current callbacks and terminal fences.
 pub fn NativeClientRunJournal::resolve_or_bind_submitted_name(
   self : NativeClientRunJournal,
@@ -261,7 +261,7 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
       Err(@host.ChangedIntent) => return Err(ChangedIntent)
       Err(issue) => return Err(NamedSubmission(issue))
     }
-    match
+    let epoch = match
       self.verify_submission_locked(
         authority,
         original,
@@ -269,14 +269,21 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
         current_authorization,
         reads~,
       ) {
-      Ok(_) => () // Expired is an authenticated historical lookup only.
+      Ok(epoch) => epoch
       Err(issue) => return Err(issue)
     }
     return self
       .retained_submission(original, reads~)
       .map(record => {
         match record {
-          Some(record) => NamedSubmission(false, record)
+          Some(record) =>
+            // Expired names still identify their saved outcome. Only a
+            // currently admissible epoch can reopen an unstarted Run.
+            if epoch is @scope.Admissible {
+              NamedSubmission(false, record)
+            } else {
+              NamedSubmission(false, { ..record, unstarted_run_replay: false, })
+            }
           None => UnresolvedNamedSubmissionHistory
         }
       })

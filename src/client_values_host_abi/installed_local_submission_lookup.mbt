@@ -307,6 +307,7 @@ fn installed_local_named_existing_reply(
     @installed_host.NativeClientNamedSubmissionLookup,
     @installed_host.NativeLocalSubmissionRecordIssue,
   ],
+  defer_recovery~ : Bool = false,
 ) -> Result[String?, InstalledLocalSubmissionIssue] {
   guard submitted.name is Some((name, intent_cid)) &&
     policy.sdk_publication_store() is Some(installation) else {
@@ -315,7 +316,23 @@ fn installed_local_named_existing_reply(
   match selected {
     Ok(UnresolvedName) => Ok(None)
     Ok(UnresolvedNamedSubmissionHistory) => Err(PublicationUnavailable)
-    Ok(NamedSubmission(_, record)) => {
+    Ok(NamedSubmission(fresh, record)) => {
+      let require_read = () => {
+        journal
+        .require_submitted_run_read_in_original_read(policy, scope)
+        .map_err(installed_local_submission_lookup_issue)
+      }
+      if defer_recovery &&
+        !fresh &&
+        @installed_host.native_client_submitted_run_admission(record) is Some(_) &&
+        record.submission_execution_phase(continue_preparation=true, can_recover_cancelled_save=() => {
+          false
+        })
+        is AwaitingAdmission {
+        return require_read()
+          .map(_ => None)
+          .map_err(_ => PublicationUnavailable)
+      }
       let original = @installed_host.native_client_submitted_intent_reference(
         record,
       )
@@ -329,11 +346,7 @@ fn installed_local_named_existing_reply(
         record,
         installation.namespace_id,
         scope,
-        () => {
-          journal
-          .require_submitted_run_read_in_original_read(policy, scope)
-          .map_err(installed_local_submission_lookup_issue)
-        },
+        require_read,
       )
       .map(outcome => {
         Some(installed_local_submit_reply(submitted, "observed", outcome))
