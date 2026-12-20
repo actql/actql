@@ -1884,6 +1884,7 @@ pub(all) enum NativeLocalEffectSourceIdentityIssue {
 pub struct NativeLocalExecutionSite {
   binding : @remote_site_protocol.SiteJournalBinding
   manifest : @remote_bundle.RemoteBundleManifest
+  receiver_registration : @run_publication_host.ClientHostExecutionSiteReceiverRegistration?
   file_producer : NativeLocalFileProducer?
 }
 

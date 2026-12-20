@@ -130,6 +130,7 @@ pub fn[T] plan_client_captured_site_placement(
   offers : ArrayView[ClientRemoteTaskPlacementOffer],
   site_current : (String, Int32, String) -> Bool,
   borrow : (ClientValuesSiteSelection) -> T?,
+  admit_registration~ : ((ClientValuesSiteSelection) -> Bool)? = None,
 ) -> Result[(ClientCapturedSitePlacement, T), ClientCapturedSiteDispatchIssue] {
   if offers.is_empty() {
     return Err(NoEligibleRemoteSite)
@@ -156,10 +157,11 @@ pub fn[T] plan_client_captured_site_placement(
     Ok(value) => value
     Err(issue) => return Err(RetainedInput(issue))
   }
-  choose_client_captured_site(offers, site_current, borrow).map(candidate => {
-    let (selected, original_registration) = candidate
-    ({ original, run, edge, selected, }, original_registration)
-  })
+  choose_client_captured_site(offers, site_current, borrow, admit_registration~).map(candidate => {
+      let (selected, original_registration) = candidate
+      ({ original, run, edge, selected, }, original_registration)
+    },
+  )
 }
 
 ///|
@@ -254,6 +256,7 @@ fn[T] choose_client_captured_site(
   offers : ArrayView[ClientRemoteTaskPlacementOffer],
   site_current : (String, Int32, String) -> Bool,
   borrow : (ClientValuesSiteSelection) -> T?,
+  admit_registration~ : ((ClientValuesSiteSelection) -> Bool)? = None,
 ) -> Result[(ClientValuesSiteSelection, T), ClientCapturedSiteDispatchIssue] {
   let estimates = []
   let keys = []
@@ -263,6 +266,9 @@ fn[T] choose_client_captured_site(
       continue
     }
     let site = offer.site
+    if admit_registration is Some(admit) && !admit(site) {
+      continue
+    }
     guard site_current(
       site.site_key,
       site.site_generation,

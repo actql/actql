@@ -32,6 +32,7 @@ fn native_local_host_configuration_issue(
 pub struct NativeLocalExecutionSite {
   binding : @remote_site.SiteJournalBinding
   manifest : @bundle.RemoteBundleManifest
+  receiver_registration : @host.ClientHostExecutionSiteReceiverRegistration?
   file_producer : NativeLocalFileProducer?
 }
 
@@ -46,6 +47,27 @@ fn NativeLocalExecutionSite::matches_placement(
   binding.site_key == site_key &&
   binding.site_generation == site_generation &&
   binding.runtime_revision == runtime_bundle_cid
+}
+
+///|
+fn NativeLocalExecutionSite::admits_receiver_registration(
+  self : Self,
+  offered : @host.ClientValuesSiteSelection,
+) -> Bool {
+  guard self.receiver_registration is Some(registration) else { return false }
+  self.matches_placement(
+    offered.site_key,
+    offered.site_generation,
+    offered.runtime_bundle_cid,
+  ) &&
+  @bundle.bundle_manifest_matches_runtime_registration(
+    self.manifest,
+    offered.connector_registration,
+    offered.connector_revision,
+    offered.strategy_revision,
+  ) &&
+  offered.grant_cid == registration.operation_capability_cid &&
+  offered.evidence_issuer_capability_cid == registration.issuer_capability_cid
 }
 
 ///|
@@ -86,7 +108,12 @@ fn admit_original_execution_site(
     original.binding.runtime_revision == binding.runtime_revision &&
     execution_site_bundle_selection(original_files) ==
     execution_site_bundle_selection(files) {
-    return Ok({ binding, manifest: original.manifest, file_producer: None, })
+    return Ok({
+      binding,
+      manifest: original.manifest,
+      receiver_registration: None,
+      file_producer: None,
+    })
   }
   let manifest = match select_text(files.bundle_manifest) {
     Ok(value) => value
@@ -119,7 +146,12 @@ fn admit_original_execution_site(
     signature,
     files.target_triple,
   )
-  .map(manifest => { binding, manifest, file_producer: None, })
+  .map(manifest => {
+    binding,
+    manifest,
+    receiver_registration: None,
+    file_producer: None,
+  })
   .map_err(issue => {
     match issue {
       @runtime_bundle.Signature(physical) => Crypto(physical)
@@ -151,7 +183,11 @@ fn NativeLocalHostConnection::admit_execution_site_original(
     return Ok(None)
   }
   let select = (name : String) => self.session.selected_configuration(name)
-  admit_original_execution_site(select, files, crypto).bind(site => {
+  admit_original_execution_site(select, files, crypto).bind(original => {
+    let site = {
+      ..original,
+      receiver_registration: configuration.execution_site_receiver_registration(),
+    }
     guard configuration.file_producer_selection() is Some(producer) else {
       return Ok(Some(site))
     }

@@ -95,13 +95,11 @@ pub fn NativeClientRelationFileWork::plan_original_file_compute_placement(
     materials,
     selected_slot,
     offers,
-    (site_key, site_generation, runtime_bundle_cid) => {
-      // Physical availability cannot make a foreign or older registration an
-      // offer. Authenticate the live peer through the existing Site port.
-      site.matches_placement(site_key, site_generation, runtime_bundle_cid) &&
-      site_current(site_key, site_generation, runtime_bundle_cid)
-    },
+    site_current,
     registration_at,
+    admit_registration=Some(selection => {
+      site.admits_receiver_registration(selection)
+    }),
   ).map_err(issue => Placement(issue))
 }
 
@@ -841,7 +839,9 @@ pub fn[P] NativeLocalJournalCapture::borrow_file_site_placement_in_original_read
     host
     .execution_site_original(self.crypto)
     .bind(selected => {
-      guard selected is Some(site) && site.file_producer is Some(producer) else {
+      guard selected is Some(site) &&
+        site.file_producer is Some(producer) &&
+        site.receiver_registration is Some(_) else {
         return Ok(None)
       }
       let coordinator = match

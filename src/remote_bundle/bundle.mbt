@@ -435,6 +435,18 @@ pub fn admit_bundle_manifest_json(
 }
 
 ///|
+pub fn bundle_manifest_matches_runtime_registration(
+  manifest : RemoteBundleManifest,
+  connector_registration : String,
+  connector_revision : String,
+  strategy_revision : String,
+) -> Bool {
+  manifest.connector_registration == connector_registration &&
+  manifest.connector_revision == connector_revision &&
+  manifest.strategy_revision == strategy_revision
+}
+
+///|
 pub fn bundle_manifest_projection(
   value : RemoteBundleManifest,
 ) -> Array[String] {

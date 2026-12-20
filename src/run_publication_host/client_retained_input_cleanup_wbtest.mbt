@@ -219,6 +219,41 @@ fn retained_compute_placement_offer(
 }
 
 ///|
+test "placement skips unadmitted registration before observing the Site" {
+  let bundle = retained_input_cid("a")
+  let admitted = retained_compute_placement_offer(bundle, "site-a", 7, 2L)
+  let former = retained_compute_placement_offer(bundle, "site-a", 6, 1L)
+  let wrong_role = {
+    ..admitted,
+    site: {
+      ..admitted.site,
+      evidence_issuer_capability_cid: retained_input_cid("7"),
+    },
+  }
+  let observed : Array[Int32] = []
+  let borrowed : Array[String] = []
+  let (selected, original) = choose_client_captured_site(
+    [former, wrong_role, admitted][:],
+    (_, generation, _) => {
+      observed.push(generation)
+      true
+    },
+    offer => {
+      borrowed.push(offer.evidence_issuer_capability_cid)
+      Some(offer.grant_cid)
+    },
+    admit_registration=Some(offer => {
+      offer.site_generation == 7 &&
+      offer.evidence_issuer_capability_cid == retained_input_cid("4")
+    }),
+  ).unwrap()
+  assert_eq(selected.site_generation, 7)
+  assert_eq(original, retained_input_cid("5"))
+  assert_eq(observed, [7])
+  assert_eq(borrowed, [retained_input_cid("4")])
+}
+
+///|
 test "captured dependent dispatch uses the live Transfer at its placed Site" {
   let authority = retained_input_cid("b")
   let bundle = retained_input_cid("a")

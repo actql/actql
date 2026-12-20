@@ -7,6 +7,7 @@ struct ClientHostSignerConfiguration {
   execution_site : ClientHostExecutionSiteFiles?
   file_producer : ClientHostFileProducerSelection?
   gateway_file : String?
+  receiver_registration : ClientHostExecutionSiteReceiverRegistration?
   signers : Array[ClientHostSignerSelection]
 }
 
@@ -20,6 +21,13 @@ pub struct ClientHostExecutionSiteFiles {
   bundle_trust : String
   signature_key_id : String
   target_triple : String
+}
+
+///|
+/// The administrator's selected Resident execution and evidence roles.
+pub struct ClientHostExecutionSiteReceiverRegistration {
+  operation_capability_cid : String
+  issuer_capability_cid : String
 }
 
 ///|
@@ -129,6 +137,28 @@ fn host_execution_site_files(
     signature_key_id: host_selected_text(fields, "signature_key_id"),
     target_triple: host_selected_text(fields, "target_triple"),
   }
+}
+
+///|
+fn host_execution_site_receiver_registration(
+  cursor : @decode.Cursor,
+) -> ClientHostExecutionSiteReceiverRegistration raise HostSignerConfigurationStop {
+  let fields = host_signer_decoded(
+    @decode.closed_object(cursor, [
+      "operation_capability_cid", "issuer_capability_cid",
+    ]),
+  )
+  let operation_capability_cid = host_selected_text(
+    fields, "operation_capability_cid",
+  )
+  let issuer_capability_cid = host_selected_text(
+    fields, "issuer_capability_cid",
+  )
+  if !@publication.valid_contract_cid(operation_capability_cid) ||
+    !@publication.valid_contract_cid(issuer_capability_cid) {
+    raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
+  { operation_capability_cid, issuer_capability_cid, }
 }
 
 ///|
@@ -291,15 +321,15 @@ pub fn admit_client_host_signer_configuration(
       "actql-host/0.1" {
       return Err(InvalidHostSignerConfiguration)
     }
-    let (execution_site, file_producer, gateway_file) = match
+    let (execution_site, file_producer, gateway_file, receiver_registration) = match
       @decode.field(root, "execution_site") {
-      Missing => (None, None, None)
+      Missing => (None, None, None, None)
       ExplicitNull => return Err(InvalidHostSignerConfiguration)
       Present(value) => {
         let fields = host_signer_decoded(
           @decode.closed_object(value, [
             "site_binding", "bundle_manifest", "bundle_signature", "bundle_trust",
-            "signature_key_id", "target_triple", "file_producer", "gateway",
+            "signature_key_id", "target_triple", "file_producer", "gateway", "receiver_registration",
           ]),
         )
         let producer = match @decode.field(fields, "file_producer") {
@@ -313,7 +343,13 @@ pub fn admit_client_host_signer_configuration(
           ExplicitNull => return Err(InvalidHostSignerConfiguration)
           Present(file) => Some(host_signer_text(file))
         }
-        (Some(site), producer, gateway_file)
+        let receiver = match @decode.field(fields, "receiver_registration") {
+          Missing => None
+          ExplicitNull => return Err(InvalidHostSignerConfiguration)
+          Present(value) =>
+            Some(host_execution_site_receiver_registration(value))
+        }
+        (Some(site), producer, gateway_file, receiver)
       }
     }
     let signers : Array[ClientHostSignerSelection] = []
@@ -384,6 +420,7 @@ pub fn admit_client_host_signer_configuration(
       execution_site,
       file_producer,
       gateway_file,
+      receiver_registration,
       signers,
     })
   } catch {
@@ -415,6 +452,13 @@ pub fn ClientHostSignerConfiguration::execution_site_gateway_file(
   self : Self,
 ) -> String? {
   self.gateway_file
+}
+
+///|
+pub fn ClientHostSignerConfiguration::execution_site_receiver_registration(
+  self : Self,
+) -> ClientHostExecutionSiteReceiverRegistration? {
+  self.receiver_registration
 }
 
 ///|

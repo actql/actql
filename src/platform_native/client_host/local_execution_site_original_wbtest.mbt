@@ -5,6 +5,7 @@ fn execution_site_fixture(
   target_triple : String,
   altered_signature : Bool,
   file_producer~ : Bool = false,
+  receiver~ : Bool = false,
   gateway~ : Bool = false,
 ) -> (NativeLocalJournalOpen) -> (NativeLocalJournalCapture, () -> Unit) {
   let (path, root_opening, custody) = product_staging_test_roots()
@@ -25,6 +26,16 @@ fn execution_site_fixture(
     ",\"file_producer\":" +
     producer +
     "}}"
+  } else {
+    host
+  }
+  let host = if receiver {
+    let registration =
+      #|,"receiver_registration":{"operation_capability_cid":"OPERATION","issuer_capability_cid":"ISSUER"}}}
+    host.strip_suffix("}}").unwrap().to_owned() +
+    registration
+    .replace_all(old="OPERATION", new=execution_site_test_cid("7"))
+    .replace_all(old="ISSUER", new=execution_site_test_cid("8"))
   } else {
     host
   }
@@ -191,12 +202,13 @@ test "Local and HTTPS borrow File Site operations only for their adopted produce
     journal_open in [
       @local_journal.open_host_journal, @local_journal.open_configured_https_host_journal,
     ] {
-    for producer in [false, true] {
+    for (producer, receiver) in [(false, false), (true, false), (true, true)] {
       let open = execution_site_fixture(
         execution_site_runtime_bundle_cid,
         "aarch64-apple-darwin",
         false,
         file_producer=producer,
+        receiver~,
       )
       let (journal, close) = open(journal_open)
       defer close()
@@ -241,13 +253,65 @@ test "Local and HTTPS borrow File Site operations only for their adopted produce
           journal.borrow_file_site_placement_in_original_read(unavailable)
         })
         .unwrap()
-      if producer {
+      if producer && receiver {
         assert_true(result is Err(CustodyLost))
         assert_eq(borrowed, [("site-a", 7, true, true, true)])
       } else {
         assert_true(result is Ok(None))
         assert_true(borrowed.is_empty())
       }
+    }
+  }
+}
+
+///|
+#cfg(target="js")
+test "receiver registration pins execution and evidence roles to the adopted Site and bundle" {
+  let cid = execution_site_test_cid
+  let candidate : @host.ClientValuesSiteSelection = {
+    site_key: "site-a",
+    site_generation: 7,
+    runtime_bundle_cid: execution_site_runtime_bundle_cid,
+    connector_registration: "local",
+    connector_revision: "local/1",
+    strategy_revision: "strategy/1",
+    obligations_cid: cid("a"),
+    budget_cid: cid("b"),
+    evidence_issuer_capability_cid: cid("8"),
+    grant_cid: cid("7"),
+  }
+  for receiver in [false, true] {
+    let open = execution_site_fixture(
+      execution_site_runtime_bundle_cid,
+      "aarch64-apple-darwin",
+      false,
+      file_producer=true,
+      receiver~,
+      gateway=true,
+    )
+    let (journal, close) = open(
+      @local_journal.open_configured_https_host_journal,
+    )
+    defer close()
+    let site = journal
+      .with_original_read(_ => journal.execution_site_in_original_read())
+      .unwrap()
+      .unwrap()
+      .unwrap()
+    assert_eq(site.admits_receiver_registration(candidate), receiver)
+    for
+      refusal in [
+        { ..candidate, site_key: "file-producer", site_generation: 2, },
+        { ..candidate, site_generation: 6, },
+        { ..candidate, runtime_bundle_cid: cid("a"), },
+        { ..candidate, connector_registration: "duckdb", },
+        { ..candidate, connector_revision: "local/2", },
+        { ..candidate, strategy_revision: "strategy/2", },
+        { ..candidate, grant_cid: cid("1"), },
+        { ..candidate, grant_cid: cid("5"), },
+        { ..candidate, evidence_issuer_capability_cid: cid("2"), },
+      ] {
+      assert_false(site.admits_receiver_registration(refusal))
     }
   }
 }

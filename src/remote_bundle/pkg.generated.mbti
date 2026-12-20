@@ -104,6 +104,8 @@ pub fn bundle_manifest_identity(RemoteBundleManifest) -> String
 
 pub fn bundle_manifest_json(RemoteBundleManifest) -> Result[String, RemoteBundleIssue]
 
+pub fn bundle_manifest_matches_runtime_registration(RemoteBundleManifest, String, String, String) -> Bool
+
 pub fn bundle_manifest_projection(RemoteBundleManifest) -> Array[String]
 
 pub fn bundle_manifest_projection_fixed(RemoteBundleManifest) -> FixedArray[String]

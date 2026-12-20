@@ -72,6 +72,7 @@ pub fn plan_installed_captured_site_placement(
   offers : ArrayView[@publication_host.ClientRemoteTaskPlacementOffer],
   site_current : (String, Int32, String) -> Bool,
   registration_at : (@remote_site.RemoteRetainedInputDestination) -> @connector.CapabilityRegistration?,
+  admit_registration~ : ((@publication_host.ClientValuesSiteSelection) -> Bool)? = None,
 ) -> Result[InstalledCapturedSitePlacement, InstalledCapturedSiteDispatchIssue] {
   let prepared = @publication_host.client_captured_task_run_materials_prepared(
     materials,
@@ -125,7 +126,12 @@ pub fn plan_installed_captured_site_placement(
     Some(registration)
   }
   @publication_host.plan_client_captured_site_placement(
-    materials, task, offers, site_current, borrow,
+    materials,
+    task,
+    offers,
+    site_current,
+    borrow,
+    admit_registration~,
   )
   .map_err(issue => Placement(issue))
   .bind(choice => {

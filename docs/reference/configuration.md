@@ -101,6 +101,15 @@ it accepts. A project file cannot add to it.
 | `effect_policy` | object | The Host's decision for a delegated Effect Set decision. | `{"decision": "review"}` |
 | `signers` | object | Named signers the Host accepts for approvals, keyed by signer id. | none: approvals are signed with the local key `actql init` generated in the Store, which identifies the machine's user |
 
+### Execution Site receiver registration
+
+Set `execution_site.receiver_registration.operation_capability_cid` and
+`execution_site.receiver_registration.issuer_capability_cid` to the
+administrator's existing Resident `--operation-capability-cid` and
+`--issuer-capability-cid` values. The Host admits the receiver for File
+Compute placement only when both roles and the implementation match the
+adopted Site key, generation and signed runtime bundle.
+
 ### Execution Site gateway credentials
 
 An administrator can set `execution_site.gateway` in `host.json` to the name

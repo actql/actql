@@ -3377,7 +3377,7 @@ pub fn park_client_model_read_consumer_for_state_write(ClientModelReadScope, Cli
 
 pub fn parse_client_cancellation_receipt_kind(String) -> ClientRunCancellationAction?
 
-pub fn[T] plan_client_captured_site_placement(ClientCapturedTaskRunMaterials, Int32, ArrayView[ClientRemoteTaskPlacementOffer], (String, Int32, String) -> Bool, (ClientValuesSiteSelection) -> T?) -> Result[(ClientCapturedSitePlacement, T), ClientCapturedSiteDispatchIssue]
+pub fn[T] plan_client_captured_site_placement(ClientCapturedTaskRunMaterials, Int32, ArrayView[ClientRemoteTaskPlacementOffer], (String, Int32, String) -> Bool, (ClientValuesSiteSelection) -> T?, admit_registration? : ((ClientValuesSiteSelection) -> Bool)?) -> Result[(ClientCapturedSitePlacement, T), ClientCapturedSiteDispatchIssue]
 
 pub fn[E] plan_client_content_evidence_key(ClientPublicationLogicalStoreBinding, ClientContentKeySource, publication_contract? : Bytes) -> ClientContentKeyStep[E]
 
@@ -6472,6 +6472,11 @@ pub(all) enum ClientHostExecutionSiteGatewayPeerRole {
   FileProducerSite
 }
 
+pub struct ClientHostExecutionSiteReceiverRegistration {
+  operation_capability_cid : String
+  issuer_capability_cid : String
+}
+
 pub struct ClientHostFileProducerSelection {
   site : ClientHostExecutionSiteFiles
   coordinator_authority : String
@@ -6487,6 +6492,7 @@ type ClientHostSignerConfiguration
 pub fn ClientHostSignerConfiguration::admit_execution_site_gateway_credentials(Self, Bytes, ClientHostSignerReadLimits) -> Result[ClientHostExecutionSiteGatewayCredentials, ClientHostSignerConfigurationIssue]
 pub fn ClientHostSignerConfiguration::execution_site_files(Self) -> ClientHostExecutionSiteFiles?
 pub fn ClientHostSignerConfiguration::execution_site_gateway_file(Self) -> String?
+pub fn ClientHostSignerConfiguration::execution_site_receiver_registration(Self) -> ClientHostExecutionSiteReceiverRegistration?
 pub fn ClientHostSignerConfiguration::file_producer_selection(Self) -> ClientHostFileProducerSelection?
 pub fn ClientHostSignerConfiguration::has_explicit_signers(Self) -> Bool
 pub fn ClientHostSignerConfiguration::original_wire(Self) -> String

@@ -327,3 +327,36 @@ test "administrator gateway peers come from one adopted credential file" {
     )
   }
 }
+
+///|
+test "receiver registration requires both existing Resident capability CIDs" {
+  let host =
+    #|{"version":"actql-host/0.1","execution_site":{"site_binding":"site.json","bundle_manifest":"runtime.json","bundle_signature":"runtime.sig","bundle_trust":"trust.json","signature_key_id":"key-a","target_triple":"aarch64-apple-darwin","receiver_registration":{"operation_capability_cid":"OPERATION","issuer_capability_cid":"ISSUER"}}}
+  let operation = "sha256:" + "7".repeat(64)
+  let issuer = "sha256:" + "8".repeat(64)
+  let original = host
+    .replace_all(old="OPERATION", new=operation)
+    .replace_all(old="ISSUER", new=issuer)
+  let selected = admit_client_host_signer_configuration(
+      original, host_signer_read_limits,
+    )
+    .unwrap()
+    .execution_site_receiver_registration()
+    .unwrap()
+  assert_eq(selected.operation_capability_cid, operation)
+  assert_eq(selected.issuer_capability_cid, issuer)
+  for
+    invalid in [
+      original.replace_all(old=operation, new="not-a-cid"),
+      original.replace_all(old=issuer, new="not-a-cid"),
+      original.replace_all(
+        old="issuer_capability_cid",
+        new="destination_grant_cid",
+      ),
+    ] {
+    assert_true(
+      admit_client_host_signer_configuration(invalid, host_signer_read_limits)
+      is Err(InvalidHostSignerConfiguration),
+    )
+  }
+}
