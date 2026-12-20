@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import type {Client} from '@actql/node';
+import type {CheckOutcome} from '@actql/sdk';
 import type {FixtureRefusal, PublicQuerySuccess} from './public-query-input.mjs';
+
+type CompletedCheck = Extract<CheckOutcome, {outcome: 'completed'}>;
 
 // Independent values and ordered contracts; no compiler-generated oracle.
 const id = {name: 'id', contract: {type: 'number', nullable: false}};
@@ -33,7 +36,7 @@ export const publicAqlFormatCases = Object.freeze({
 
 export async function exercisePublicAqlFormatCheck(client: Pick<Client, 'check'>,
   {getCheckInput, resolveCheckLocation}: Pick<typeof import('@actql/sdk'),
-    'getCheckInput' | 'resolveCheckLocation'>) {
+    'getCheckInput' | 'resolveCheckLocation'>): Promise<readonly [CompletedCheck, CompletedCheck]> {
   const source = 'SELECT @p AS id';
   const verified = await client.check(source, {kind: 'text', scope: 'bound_input', format: 'aql',
     parameterDeclarations: {p: {type: 'number', nullable: false}}, parameters: {p: 1}});
