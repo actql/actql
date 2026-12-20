@@ -38,17 +38,29 @@ pub fn[Cause] client_wait_interruption(
 }
 
 ///|
-/// Keep polling and stop on the first ready observation or failed step.
-/// The observer completes its original Read before the physical wait.
+/// Check the observation boundary on each side of the original Read. An
+/// unready observation returns its Read before the caller's physical wait.
 pub async fn[State, Issue] client_poll_run_until(
-  observe : async () -> Result[(State, Bool), Issue],
+  observe : async () -> Result[State, Issue],
+  ready : (State) -> Result[Bool, Issue],
   await_change : async () -> Result[Unit, Issue],
+  current : () -> Result[Unit, Issue],
 ) -> Result[State, Issue] {
   while true {
-    match observe() {
+    if current() is Err(issue) {
+      return Err(issue)
+    }
+    let state = match observe() {
       Err(issue) => return Err(issue)
-      Ok((state, true)) => return Ok(state)
-      Ok((_, false)) => if await_change() is Err(issue) { return Err(issue) }
+      Ok(value) => value
+    }
+    if current() is Err(issue) {
+      return Err(issue)
+    }
+    match ready(state) {
+      Err(issue) => return Err(issue)
+      Ok(true) => return Ok(state)
+      Ok(false) => if await_change() is Err(issue) { return Err(issue) }
     }
   }
   abort("unreachable run observation")
@@ -83,24 +95,24 @@ pub async fn[State, Cause] client_wait_run(
     return Err(issue)
   }
   client_poll_run_until(
-    async fn() {
-      let state = match (ports.observe_status)() {
-        Err(issue) => return Err(issue)
-        Ok(value) => value
-      }
-      if (ports.interrupted)() is Some(issue) {
-        return Err(issue)
-      }
+    ports.observe_status,
+    state => {
       let wire = match (ports.state_wire)(state) {
         Err(cause) => return Err(WaitHostFailure(cause))
         Ok(value) => value
       }
       match @publication.run_wait_ready(wire, since, 100000, 10000, 64) {
-        Ok(ready) => Ok((state, ready))
+        Ok(ready) => Ok(ready)
         Err(InvalidSince) => Err(InvalidWaitRevision)
         Err(InvalidState) => Err(InvalidRunWaitState)
       }
     },
     ports.await_change,
+    () => {
+      match (ports.interrupted)() {
+        Some(issue) => Err(issue)
+        None => Ok(())
+      }
+    },
   )
 }

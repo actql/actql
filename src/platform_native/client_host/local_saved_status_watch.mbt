@@ -113,23 +113,18 @@ pub async fn[Failure] watch_original_local_run_status(
     last = now
     Ok(())
   }
-  let observe = async fn() {
-    if deadline() is Err(issue) {
-      return Err(issue)
-    }
-    if !(ports.current)() {
-      return Err(AccessDenied)
-    }
-    let sample = match (ports.read_original)() {
-      Err(issue) => return Err(Callback(issue))
-      Ok(value) => value
-    }
-    if deadline() is Err(issue) {
-      return Err(issue)
-    }
-    if !(ports.current)() {
-      return Err(AccessDenied)
-    }
+  let current = () => {
+    deadline().bind(_ => {
+      if (ports.current)() {
+        Ok(())
+      } else {
+        Err(AccessDenied)
+      }
+    })
+  }
+  let ready = fn(
+    sample : NativeLocalStatusWatchSample,
+  ) -> Result[Bool, NativeLocalStatusWatchIssue[Failure]] {
     guard watch_saved_status_object(sample.wire) is Some(object) else {
       return Err(StateUnavailable)
     }
@@ -197,7 +192,7 @@ pub async fn[Failure] watch_original_local_run_status(
     }
     original_id = Some(id)
     if !options.watch || ready {
-      return Ok((sample, true))
+      return Ok(true)
     }
     let changed = match checkpoint {
       Some(_) => checkpoint != prior_checkpoint
@@ -222,21 +217,26 @@ pub async fn[Failure] watch_original_local_run_status(
     } else {
       prior_revision = revision
     }
-    Ok((sample, false))
+    Ok(false)
   }
-  @host.client_poll_run_until(observe, () => {
-    deadline().bind(_ => {
-      let quantum = Int64::min(
-        @host.CLIENT_WAIT_OBSERVATION_INTERVAL_MS.to_int64(),
-        options.timeout_ms - (last - start),
-      )
-      if (ports.pause_ms)(quantum.to_int()) {
-        Ok(())
-      } else {
-        Err(WaitUnavailable)
-      }
-    })
-  }) catch {
+  @host.client_poll_run_until(
+    () => (ports.read_original)().map_err(issue => Callback(issue)),
+    ready,
+    () => {
+      deadline().bind(_ => {
+        let quantum = Int64::min(
+          @host.CLIENT_WAIT_OBSERVATION_INTERVAL_MS.to_int64(),
+          options.timeout_ms - (last - start),
+        )
+        if (ports.pause_ms)(quantum.to_int()) {
+          Ok(())
+        } else {
+          Err(WaitUnavailable)
+        }
+      })
+    },
+    current,
+  ) catch {
     _ => Err(WaitUnavailable)
   }
 }
