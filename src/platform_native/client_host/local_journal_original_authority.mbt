@@ -464,7 +464,10 @@ pub fn NativeLocalJournalCapture::claim_effect_start_in_original_read(
   owner_current : () -> Bool,
   retain : (NativeClientWorkFirstStart) -> Unit,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
-) -> Result[Result[Unit, NativeClientSourceWorkIssue], NativeLocalAdoptionIssue] {
+) -> Result[
+  Result[NativeClientWorkFirstStart, NativeClientSourceWorkIssue],
+  NativeLocalAdoptionIssue,
+] {
   self.with_local_effect_start_authority(
     request,
     principal,
@@ -478,7 +481,12 @@ pub fn NativeLocalJournalCapture::claim_effect_start_in_original_read(
         current,
         operations~,
       )
-      Ok(original.map(retain))
+      Ok(
+        original.map(start => {
+          retain(start)
+          start
+        }),
+      )
     },
     https_write~,
   )

@@ -210,7 +210,7 @@ pub fn NativeClientMockModelWork::claim_start_in_original_read(
     token => self.first_start = Some(token),
   )
   match result {
-    Ok(value) => value.map_err(issue => Start(issue))
+    Ok(value) => value.map(_ => ()).map_err(issue => Start(issue))
     Err(issue) => Err(Original(issue))
   }
 }

@@ -45,7 +45,24 @@ fn LocalNativeMockEffectPlan::build_mock_effect_computation(
   report : (LocalNativeMockEffectProposalIssue) -> Unit,
   managed_run~ : @local_values.ClientInstalledManagedRun? = None,
 ) -> Unit raise ClientStop {
-  state.build_computation(limits, max_bytes, report, managed_run~) catch {
+  guard state.effect_capture is Some(captured) &&
+    state.proposals is Some(proposals) &&
+    state.preview is Some(preview) &&
+    state.suffix is Some(execution) &&
+    state.computation is None else {
+    stop("LocalOriginalEffectComputationUnavailable")
+  }
+  state.build_computation(
+    captured,
+    proposals,
+    preview,
+    execution,
+    limits,
+    max_bytes,
+    report,
+    direct_sources=state.direct_sources,
+    managed_run~,
+  ) catch {
     Unavailable => stop("LocalOriginalEffectComputationUnavailable")
     ResultUnavailable => stop("LocalOriginalEffectComputationResultUnavailable")
     ProposalUnavailable => stop("LocalOriginalEffectProposalsUnavailable")

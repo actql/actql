@@ -379,7 +379,12 @@ pub fn prepare_native_local_direct_effect_proposals(
   max_bytes : Int32,
   retain : (NativeLocalEffectProposals) -> Unit,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-) -> Unit raise NativeLocalEffectProposalStop {
+) -> (
+  NativeLocalEffectProposals,
+  @publication.RunEvidenceValue,
+  @publication.PublicationContract,
+  @host.PublicationOutputExportLimits,
+) raise NativeLocalEffectProposalStop {
   let {
     first,
     prepared,
@@ -835,6 +840,7 @@ pub fn prepare_native_local_direct_effect_proposals(
       held._retained_direct_source_manifest = Some(manifest)
     }
   }
+  (held, observation, invocation, limits)
 }
 
 ///|

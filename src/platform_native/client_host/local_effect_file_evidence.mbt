@@ -234,7 +234,7 @@ pub fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
   started : String,
   completed : String,
   retain : (NativeLocalFileEffectEvidence) -> Unit,
-) -> Result[Unit, NativeLocalEffectSourceIdentityIssue] {
+) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue] {
   try {
     let count = captured_inputs.length()
     let prepared = first.materials.prepared
@@ -405,7 +405,7 @@ pub fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
       ).map_err(issue => Invocation(issue)),
     )
     held._retained_publication = Some(publication)
-    Ok(())
+    Ok(held)
   } catch {
     LocalDirectSourceEvidenceStop(issue) => Err(issue)
   }
@@ -422,7 +422,7 @@ pub fn NativeLocalEffectCompilation::issue_file_effect_values_evidence(
   captured : @strategy.CapturedEffectRunDAG,
   result_policy_cid : String,
   retain : (NativeLocalFileEffectEvidence) -> Unit,
-) -> Result[Unit, NativeLocalEffectSourceIdentityIssue] {
+) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue] {
   let prepared = first.materials.prepared
   guard first.is_mock_values_create() &&
     @host.client_protocol_metadata_construction_bytes(16384, 1024L, copies=2)
@@ -465,7 +465,7 @@ pub fn NativeLocalEffectCompilation::issue_file_effect_values_evidence(
       ).map_err(issue => Invocation(issue)),
     )
     |> ignore
-    Ok(())
+    Ok(held)
   } catch {
     LocalDirectSourceEvidenceStop(issue) => Err(issue)
   }

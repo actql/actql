@@ -128,12 +128,7 @@ fn InstalledLocalSubmission::run_direct_file_effect(
     let project_issue = issue => {
       installed_local_direct_file_effect_issue(issue, proposal, target)
     }
-    let current = () => {
-      self.effect_work is Some(original) &&
-      physical_equal(original, work) &&
-      self.managed is Some(original_run) &&
-      physical_equal(original_run, managed)
-    }
+    let current = () => self.connection.is_open()
     let accepted = work.run_direct_in_original_read(
       journal,
       policy,
@@ -164,11 +159,21 @@ fn InstalledLocalSubmission::run_direct_file_effect(
             @env.now().to_double().to_int64(),
           ).unwrap_or(observed_at)
         },
-        open_source_in_request: body => {
-          self.with_direct_effect_request(journal, () => body(), project_issue)
+        enter_request: () => self.scope.enter().map(_ => self.entered = true),
+        leave_request: () => self.scope.leave().map(_ => self.entered = false),
+        request_scope_error: issue => {
+          InstalledLocalSubmissionStop(
+            installed_local_request_preparation_scope_issue(issue),
+          )
         },
-        in_request: body => {
-          self.with_direct_effect_request(journal, body, project_issue)
+        request_body_error: (issue, returned) => {
+          match returned {
+            Err(LeavePreparation(_) as failure) =>
+              InstalledLocalSubmissionStop(
+                installed_local_request_preparation_scope_issue(failure),
+              )
+            _ => issue
+          }
         },
         report_proposal: issue => if proposal is None { proposal = Some(issue) },
         report_target: issue => if target is None { target = Some(issue) },
@@ -191,22 +196,6 @@ fn InstalledLocalSubmission::run_direct_file_effect(
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
   }
-}
-
-///|
-fn[T] InstalledLocalSubmission::with_direct_effect_request(
-  self : Self,
-  journal : @installed_host.NativeLocalJournalCapture,
-  work : () -> T raise Error,
-  project_issue : (Error) -> InstalledLocalSubmissionIssue,
-) -> T raise InstalledLocalSubmissionStop {
-  require_installed_local_submission(
-    self.with_request_preparation(journal, () => {
-      Ok(work()) catch {
-        issue => Err(project_issue(issue))
-      }
-    }),
-  )
 }
 
 ///|

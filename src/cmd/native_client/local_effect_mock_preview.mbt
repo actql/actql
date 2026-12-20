@@ -124,7 +124,16 @@ fn LocalNativeMockEffectPlan::build_mock_effect_preview(
   LocalNativeMockEffectPreview,
 ) raise ClientStop {
   project_local_file_effect_preview(() => {
-    state.build_preview(
+    guard state.effect_capture is Some(captured) &&
+      state.proposals is Some(proposals) &&
+      proposals.materials is Some(materials) &&
+      state.preview is None else {
+      raise @local_host.NativeLocalEffectPreviewIssue::Stage(CaptureTuple, None)
+    }
+    let preview = state.build_preview(
+      captured,
+      proposals,
+      materials,
       installations,
       store_authority_cid,
       max_bytes,
@@ -132,6 +141,7 @@ fn LocalNativeMockEffectPlan::build_mock_effect_preview(
       () => observe(),
       report,
     )
+    (proposals, materials, preview)
   })
 }
 

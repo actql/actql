@@ -114,11 +114,11 @@ pub fn NativeLocalFileEffectWork::issue_direct_file_source_evidence(
   self : Self,
   run : @local.ClientInstalledManagedRun,
   bound : @host.PreparedClientEffectRun,
-) -> Result[Unit, NativeLocalEffectSourceIdentityIssue] {
-  guard self.direct_sources is None &&
-    self.effect_capture is Some(captured) &&
-    self.source_started_at is Some(started) &&
-    self.source_completed_at is Some(completed) else {
+  captured : @strategy.CapturedEffectRunDAG,
+  started : String,
+  completed : String,
+) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue] {
+  if self.direct_sources is Some(_) {
     return Err(Coverage)
   }
   self.first.issue_file_effect_source_evidence(
@@ -131,30 +131,6 @@ pub fn NativeLocalFileEffectWork::issue_direct_file_source_evidence(
     self.acquisition.input_originals,
     started,
     completed,
-    held => self.direct_sources = Some(held),
-  )
-}
-
-///|
-fn NativeLocalFileEffectWork::issue_direct_values_evidence(
-  self : Self,
-  run : @local.ClientInstalledManagedRun,
-  bound : @host.PreparedClientEffectRun,
-  installation : @local.ClientLocalRunInstallationData,
-) -> Result[Unit, NativeLocalEffectSourceIdentityIssue] {
-  guard self.direct_sources is None &&
-    self.source_start is Some(_) &&
-    self.acquisition.captured_inputs.is_empty() &&
-    self.effect_capture is Some(captured) &&
-    installation.source_free is Some(values) else {
-    return Err(Coverage)
-  }
-  self.first.issue_file_effect_values_evidence(
-    run,
-    self._retained_plan,
-    bound,
-    captured,
-    values.result_policy_cid,
     held => self.direct_sources = Some(held),
   )
 }
@@ -173,43 +149,11 @@ pub fn NativeLocalFileEffectWork::retire_direct_source_evidence(
 }
 
 ///|
-pub fn NativeLocalFileEffectWork::prepare_direct_proposals(
-  self : Self,
-  run : @local.ClientInstalledManagedRun,
-  retention : @publication.PublicationContract,
-  max_bytes : Int32,
-  report : (NativeLocalEffectProposalIssue) -> Unit,
-) -> Unit raise NativeLocalEffectProposalStop {
-  guard self.proposals is None &&
-    self.direct_sources is Some(direct) &&
-    self.effect_capture is Some(captured) &&
-    self.effect_host is Some(host) &&
-    self.suffix is Some(execution) else {
-    raise NativeLocalEffectProposalStop::Unavailable
-  }
-  prepare_native_local_direct_effect_proposals(
-    run,
-    {
-      first: self.first,
-      prepared: self._retained_prepared,
-      plan: self._retained_plan,
-      capture_recipes: self._retained_import_recipes,
-      direct,
-      captured,
-      host,
-      execution,
-      acquisition: self.acquisition,
-    },
-    retention,
-    max_bytes,
-    held => self.proposals = Some(held),
-    report,
-  )
-}
-
-///|
 pub fn NativeLocalFileEffectWork::build_preview(
   state : Self,
+  captured : @strategy.CapturedEffectRunDAG,
+  proposals : NativeLocalEffectProposals,
+  materials : @host.ClientEffectRunMaterials,
   installations : Array[LocalProjectMockWriteInstallation],
   store_authority_cid : String,
   max_bytes : Int32,
@@ -222,18 +166,8 @@ pub fn NativeLocalFileEffectWork::build_preview(
     String?,
   ) raise Error,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-) -> (
-  NativeLocalEffectProposals,
-  @host.ClientEffectRunMaterials,
-  NativeLocalEffectPreview,
-) raise Error {
-  guard state.effect_capture is Some(captured) &&
-    state.proposals is Some(proposals) &&
-    proposals.materials is Some(materials) &&
-    state.preview is None else {
-    raise NativeLocalEffectPreviewIssue::Stage(CaptureTuple, None)
-  }
-  let preview = build_native_local_effect_preview(
+) -> NativeLocalEffectPreview raise Error {
+  build_native_local_effect_preview(
     {
       captured,
       request: state.first.request,
@@ -251,24 +185,21 @@ pub fn NativeLocalFileEffectWork::build_preview(
     held => state.preview = Some(held),
     report,
   )
-  (proposals, materials, preview)
 }
 
 ///|
 pub fn NativeLocalFileEffectWork::bind_direct_dependencies(
   state : Self,
   run : @local.ClientInstalledManagedRun,
+  direct : NativeLocalFileEffectEvidence,
+  proposals : NativeLocalEffectProposals,
+  preview : NativeLocalEffectPreview,
   retention : Array[@publication.CapturedEffectDependencyBody],
   store_authority : String,
   max_bytes : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
   values_installation~ : @local.ClientLocalValuesInstallationData? = None,
 ) -> Unit raise NativeLocalEffectPreviewIssue {
-  guard state.direct_sources is Some(direct) &&
-    state.proposals is Some(proposals) &&
-    state.preview is Some(preview) else {
-    raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
-  }
   preview.prepare_direct_effect_dependencies(
     run,
     state.first,
@@ -286,18 +217,16 @@ pub fn NativeLocalFileEffectWork::bind_direct_dependencies(
 ///|
 pub fn NativeLocalFileEffectWork::build_computation(
   state : Self,
+  captured : @strategy.CapturedEffectRunDAG,
+  proposals : NativeLocalEffectProposals,
+  preview : NativeLocalEffectPreview,
+  execution : @local.LocalValuesExecution,
   limits : @host.PublicationOutputExportLimits,
   max_bytes : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
+  direct_sources~ : NativeLocalFileEffectEvidence?,
   managed_run~ : @local.ClientInstalledManagedRun? = None,
 ) -> Unit raise NativeLocalEffectComputationIssue {
-  guard state.effect_capture is Some(captured) &&
-    state.proposals is Some(proposals) &&
-    state.preview is Some(preview) &&
-    state.suffix is Some(execution) &&
-    state.computation is None else {
-    raise NativeLocalEffectComputationIssue::Unavailable
-  }
   build_native_local_effect_computation(
     {
       captured,
@@ -307,7 +236,7 @@ pub fn NativeLocalFileEffectWork::build_computation(
       prepared: state._retained_prepared,
       request: state.first.request,
       plan: state._retained_plan,
-      direct_sources: state.direct_sources,
+      direct_sources,
     },
     limits,
     max_bytes,

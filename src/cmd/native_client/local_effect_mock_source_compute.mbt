@@ -284,17 +284,43 @@ fn LocalCommandBusinessPreparation::run_direct_mock_file_effect(
           !business.request_retiring
         },
         clock: local_utc_now,
-        open_source_in_request: work => {
-          self.original.with_business_request(self.capture, () => {
-            self.report_file_effect_source_capture(work)
-          })
+        enter_request: () => {
+          business.active = true
+          arena.enter_domain_retained_execution(execution)
         },
-        in_request: task => {
-          self.original.with_business_request(self.capture, () => {
-            task() catch {
-              issue => self.stop_direct_mock_file_effect(issue)
+        leave_request: () => {
+          arena
+          .leave_domain_retained_execution(execution)
+          .map(_ => business.active = false)
+        },
+        request_scope_error: issue => {
+          let stage = match issue {
+            SuspendPreparation(_) => "request-suspend"
+            EnterPreparation(_) => "request-enter"
+            LeavePreparation(_) | ResumePreparation(_) => "request-return"
+          }
+          command_preparation_result(
+            Err(local_original_request_preparation_issue(issue)),
+            stage=Some(stage),
+          ) catch {
+            ClientStop(_) as error => error
+          }
+        },
+        request_body_error: (issue, returned) => {
+          try {
+            self.stop_direct_mock_file_effect(issue)
+            issue
+          } catch {
+            ClientStop(message) as error => {
+              self.original.retain_primary(CommandApplication(message))
+              if returned is Err(failure) {
+                self.original.retain_primary(
+                  local_original_request_preparation_issue(failure),
+                )
+              }
+              error
             }
-          })
+          }
         },
         report_proposal: issue => {
           self.original.retain_primary(CommandBusinessEffectProposals(issue))

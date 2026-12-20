@@ -25,7 +25,7 @@ pub(all) suberror NativeLocalFileEffectAcceptanceIssue {
 }
 
 ///|
-pub(all) struct NativeLocalDirectFileEffectPorts {
+pub(all) struct NativeLocalDirectFileEffectPorts[ScopeIssue] {
   arena : @arena.InstalledArenaHost
   execution : @arena.InstalledArenaRetainedExecution
   root_primitives : @filesystem.LocalRootPrimitives?
@@ -35,23 +35,48 @@ pub(all) struct NativeLocalDirectFileEffectPorts {
   owner_current : () -> Bool
   execution_current : () -> Bool
   clock : () -> String
-  open_source_in_request : (
-    () -> @row_file.NativeRelationFileCapture raise NativeLocalFileEffectAcquisitionIssue,
-  ) -> @row_file.NativeRelationFileCapture raise Error
-  in_request : (() -> Unit raise Error) -> Unit raise Error
+  enter_request : () -> Result[Unit, ScopeIssue]
+  leave_request : () -> Result[Unit, ScopeIssue]
+  request_scope_error : (NativeLocalRequestPreparationScopeIssue[ScopeIssue]) -> Error
+  request_body_error : (
+    Error,
+    Result[Unit, NativeLocalRequestPreparationScopeIssue[ScopeIssue]],
+  ) -> Error
   report_proposal : (NativeLocalEffectProposalIssue) -> Unit
   report_target : (NativeLocalFileEffectTargetIssue) -> Unit
 }
 
 ///|
-fn require_direct_file_effect_authority(
+fn[T, ScopeIssue] NativeLocalDirectFileEffectPorts::with_request(
+  self : NativeLocalDirectFileEffectPorts[ScopeIssue],
+  journal : NativeLocalJournalCapture,
+  prepare : () -> T raise Error,
+) -> T raise Error {
+  let (prepared, returned) = match
+    journal.with_original_request_execution(
+      self.enter_request,
+      () => Ok(prepare()) catch { issue => Err(issue) },
+      self.leave_request,
+    ) {
+    Ok(value) => value
+    Err(issue) => raise (self.request_scope_error)(issue)
+  }
+  match (prepared, returned) {
+    (Ok(value), Ok(_)) => value
+    (Ok(_), Err(issue)) => raise (self.request_scope_error)(issue)
+    (Err(issue), returned) => raise (self.request_body_error)(issue, returned)
+  }
+}
+
+///|
+fn[T] require_direct_file_effect_authority(
   outcome : Result[
-    Result[Unit, NativeClientSourceWorkIssue],
+    Result[T, NativeClientSourceWorkIssue],
     NativeLocalAdoptionIssue,
   ],
-) -> Unit raise NativeLocalDirectFileEffectIssue {
+) -> T raise NativeLocalDirectFileEffectIssue {
   match outcome {
-    Ok(Ok(_)) => ()
+    Ok(Ok(value)) => value
     Ok(Err(issue)) => raise Authority(issue)
     Err(issue) => raise Journal(issue)
   }
@@ -241,7 +266,7 @@ pub fn NativeLocalEffectCompilation::accept_file_work_in_original_read(
 ///|
 /// Advance the same accepted File Effect through capture, computation and
 /// the waiting checkpoint. No approval or target mutation occurs here.
-pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
+pub fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   policy : NativeLocalRunPolicyBinding,
@@ -250,7 +275,7 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
   run : @local.ClientInstalledManagedRun,
   installations : Array[LocalProjectMockWriteInstallation],
   max_bytes : Int32,
-  ports : NativeLocalDirectFileEffectPorts,
+  ports : NativeLocalDirectFileEffectPorts[ScopeIssue],
 ) -> NativeClientSubmittedIntentRecord raise Error {
   let request = self.first.request
   let (principal, connection) = policy.subjects()
@@ -278,7 +303,7 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
       (ports.clock)(),
     )
   }
-  require_direct_file_effect_authority(
+  let start = require_direct_file_effect_authority(
     journal.claim_effect_start_in_original_read(
       request,
       principal,
@@ -288,9 +313,6 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
       https_write~,
     ),
   )
-  guard self.source_start is Some(start) else {
-    raise NativeLocalDirectFileEffectIssue::Unavailable
-  }
   let authorize = fn(source_connection, resource) raise Error {
     require_direct_file_effect_authority(
       journal.require_effect_source_in_original_read(
@@ -312,7 +334,8 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
       ),
     )
   }
-  self.source_started_at = Some((ports.clock)())
+  let started = (ports.clock)()
+  self.source_started_at = Some(started)
   self.acquisition.capture_all(
     self.first,
     run,
@@ -320,13 +343,14 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
     ports.execution,
     authorize~,
     progress~,
-    open_in_request=ports.open_source_in_request,
-    with_request=task => (ports.in_request)(() => task()),
+    open_in_request=task => ports.with_request(journal, () => task()),
+    with_request=task => ports.with_request(journal, () => task()),
     root_primitives?=ports.root_primitives,
   )
-  self.source_completed_at = Some((ports.clock)())
+  let completed = (ports.clock)()
+  self.source_completed_at = Some(completed)
   let bound = self.first.bound
-  (ports.in_request)(() => {
+  let (host, captured, direct) = ports.with_request(journal, () => {
     let (host, captured) = match
       self.first.open_file_effect_source_host(
         run,
@@ -339,12 +363,25 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
     self.effect_host = Some(host)
     self.effect_capture = Some(captured)
     let evidence = if self.first.is_mock_values_create() {
-      self.issue_direct_values_evidence(run, bound, installation)
+      guard installation.source_free is Some(values) else {
+        raise NativeLocalDirectFileEffectIssue::Evidence(Coverage)
+      }
+      self.first.issue_file_effect_values_evidence(
+        run,
+        self._retained_plan,
+        bound,
+        captured,
+        values.result_policy_cid,
+        held => self.direct_sources = Some(held),
+      )
     } else {
-      self.issue_direct_file_source_evidence(run, bound)
+      self.issue_direct_file_source_evidence(
+        run, bound, captured, started, completed,
+      )
     }
-    if evidence is Err(issue) {
-      raise NativeLocalDirectFileEffectIssue::Evidence(issue)
+    match evidence {
+      Ok(direct) => (host, captured, direct)
+      Err(issue) => raise NativeLocalDirectFileEffectIssue::Evidence(issue)
     }
   })
   require_direct_file_effect_authority(
@@ -357,44 +394,53 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
       https_write~,
     ),
   )
-  (ports.in_request)(() => {
-    guard self.effect_host is Some(host) &&
-      self.effect_capture is Some(captured) &&
-      self.direct_sources is Some(direct) else {
-      raise NativeLocalDirectFileEffectIssue::Unavailable
-    }
-    let current_execution = () => {
-      (ports.execution_current)() &&
-      direct.captures.all(@execution_query.captured_source_available)
-    }
-    match
-      self.first.drive_file_effect_tasks(
-        run,
-        host,
-        captured,
-        current_execution,
-        start_time=Some(ports.clock),
-      ) {
-      Ok(execution) => self.suffix = Some(execution)
-      Err(failure) => {
-        self.suffix_failure = Some(failure)
-        raise NativeLocalDirectFileEffectIssue::Execution(
-          @local.local_values_execution_failure_issue(failure),
-        )
+  let (execution, proposals, observation, invocation, limits) = ports.with_request(
+    journal,
+    () => {
+      let current_execution = () => {
+        (ports.execution_current)() &&
+        direct.captures.all(@execution_query.captured_source_available)
       }
-    }
-    self.prepare_direct_proposals(
-      run,
-      installation.retention,
-      max_bytes,
-      ports.report_proposal,
-    )
-  })
-  guard self.proposals is Some(proposals) &&
-    self.direct_sources is Some(direct) &&
-    direct.publication_originals() is Some((observation, invocation)) else {
-    raise NativeLocalDirectFileEffectIssue::Unavailable
-  }
+      let execution = match
+        self.first.drive_file_effect_tasks(
+          run,
+          host,
+          captured,
+          current_execution,
+          start_time=Some(ports.clock),
+        ) {
+        Ok(execution) => {
+          self.suffix = Some(execution)
+          execution
+        }
+        Err(failure) => {
+          self.suffix_failure = Some(failure)
+          raise NativeLocalDirectFileEffectIssue::Execution(
+            @local.local_values_execution_failure_issue(failure),
+          )
+        }
+      }
+      let (proposals, observation, invocation, limits) = prepare_native_local_direct_effect_proposals(
+        run,
+        {
+          first: self.first,
+          prepared: self._retained_prepared,
+          plan: self._retained_plan,
+          capture_recipes: self._retained_import_recipes,
+          direct,
+          captured,
+          host,
+          execution,
+          acquisition: self.acquisition,
+        },
+        installation.retention,
+        max_bytes,
+        held => self.proposals = Some(held),
+        ports.report_proposal,
+      )
+      (execution, proposals, observation, invocation, limits)
+    },
+  )
   observe_native_local_file_effect_targets(
     run,
     self._retained_prepared,
@@ -407,7 +453,7 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
     self.targets,
     authorize,
     progress,
-    ports.in_request,
+    task => ports.with_request(journal, task),
     ports.report_target,
     root_primitives?=ports.root_primitives,
   )
@@ -416,15 +462,11 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
     Ok(value) => value
     Err(issue) => raise NativeLocalDirectFileEffectIssue::Journal(issue)
   }
-  (ports.in_request)(() => {
-    let limits = @local.installed_effect_managed_publication_limits(
-      run,
-      self._retained_prepared,
-      request,
-      self._retained_plan,
-      max_bytes,
-    ).unwrap_or_else(() => raise NativeLocalDirectFileEffectIssue::Unavailable)
-    self.build_preview(
+  let preview = ports.with_request(journal, () => {
+    let preview = self.build_preview(
+      captured,
+      proposals,
+      self.first.materials,
       installations,
       installation.store_authority_cid,
       max_bytes,
@@ -432,28 +474,29 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
       () => (observation, invocation, [], direct.observations, None),
       ports.report_proposal,
     )
-    |> ignore
     self.bind_direct_dependencies(
       run,
+      direct,
+      proposals,
+      preview,
       retention,
       installation.store_authority_cid,
       max_bytes,
       ports.report_proposal,
       values_installation=installation.source_free,
     )
+    preview
   })
-  (ports.in_request)(() => {
-    let limits = @local.installed_effect_managed_publication_limits(
-      run,
-      self._retained_prepared,
-      request,
-      self._retained_plan,
-      max_bytes,
-    ).unwrap_or_else(() => raise NativeLocalDirectFileEffectIssue::Unavailable)
+  ports.with_request(journal, () => {
     self.build_computation(
+      captured,
+      proposals,
+      preview,
+      execution,
       limits,
       max_bytes,
       ports.report_proposal,
+      direct_sources=Some(direct),
       managed_run=Some(run),
     )
   })
