@@ -281,8 +281,6 @@ pub fn borrow_installed_effect_operation(ClientInstalledManagedRun, @run_publica
 
 pub fn borrow_installed_managed_dispatch_preparation(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Result[@physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientProgram]?, ClientInstalledManagedRunIssue]
 
-pub fn borrow_installed_next_acquisition_for_transfer(ClientInstalledManagedRun, Int32, Int32) -> (Int32, @execution_query.CapturedInputSource)?
-
 pub fn borrow_program_commit_validation(ClientProgramValidation) -> @run_publication.PublicationCommitPreparation?
 
 pub fn[I] borrow_request_content_plan_input(ClientRequestPreparation[I], I) -> Result[@physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientProgram], ClientRequestPreparationIssue]
@@ -3113,12 +3111,12 @@ pub(all) enum InstalledCapturedSiteDispatchIssue {
 }
 
 type InstalledCapturedSiteExecution
+pub fn InstalledCapturedSiteExecution::borrow_acquisition_for_transfer(Self, ClientInstalledManagedRun) -> (Int32, @execution_query.CapturedInputSource)?
 pub fn InstalledCapturedSiteExecution::charge_transfer(Self, Int64) -> Result[Unit, @physical_resources.LedgerIssue]
 pub fn InstalledCapturedSiteExecution::execution(Self) -> @physical_strategy_host.TaskExecution
 pub fn InstalledCapturedSiteExecution::prepare_dispatch(Self, @physical_strategy_host.CapturedDAG, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, @run_publication_host.ClientRetainedTaskHandoff) -> Result[InstalledCapturedSiteDispatch, InstalledCapturedSiteDispatchIssue]
 
 type InstalledCapturedSitePlacement
-pub fn InstalledCapturedSitePlacement::current_slot(Self, @physical_strategy_host.CapturedDAG) -> Int32?
 pub fn InstalledCapturedSitePlacement::destination(Self) -> @remote_site_protocol.RemoteRetainedInputDestination
 pub fn[I] InstalledCapturedSitePlacement::start(Self, @physical_strategy_host.CapturedDAG, @connector_sdk.PreparedManagedExecution[I, Unit, @physical_strategy_host.RunIssue]) -> Result[InstalledCapturedSiteExecution, InstalledCapturedSiteDispatchIssue]
 

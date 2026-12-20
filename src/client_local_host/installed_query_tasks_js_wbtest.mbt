@@ -449,7 +449,7 @@ fn retire_installed_query_task_reads(
 test "placed Query compute reserves its selected task's original Transfer budget" {
   let document =
     #|{"version":"actql/0.1","id":"placed-file-work","stages":[{"id":"capture","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"filter":"id > 0","as":"filtered"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"compute","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}}},"steps":[{"filter":"id > 1","as":"filtered"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"compute","result":"rows"}}}}
-  let value = installed_query_tasks_fixture(document~)
+  let value = installed_query_tasks_fixture(document~, pending=true)
   let prepared = value.plan.prepared
   let request = value.plan.request
   let compilation = @publication_host.issue_prepared_client_task_compilation(
@@ -476,6 +476,17 @@ test "placed Query compute reserves its selected task's original Transfer budget
     @builtin.configured_host_driver(value.setup),
   )
   let graph = @strategy.captured_dag_graph(run)
+  let subject = @publication_host.client_direct_acquisition_occurrence_subject(
+    value.plan.direct_occurrences.unwrap(),
+    0,
+  ).unwrap()
+  assert_eq(@strategy.next_captured_task(run), Some(0))
+  let capture = (value.acquire)(
+    0,
+    Some(({ task: 0, occurrence: 0, subject, }, value.owner, value.ledger)),
+  )
+  complete_installed_pending_source_capture(value.owner, run, 0, 0, capture).unwrap()
+  let original = @row_source_host.row_capture_source(capture).unwrap()
   let slot = @strategy.next_captured_task(run).unwrap()
   let cid = "sha256:" + "a".repeat(64)
   let offer = fn(
@@ -582,6 +593,9 @@ test "placed Query compute reserves its selected task's original Transfer budget
     },
     configured_local_next_managed_obligations(value.setup).unwrap(),
   ).unwrap()
+  let original_rows =
+    #|[{"id":1},{"id":2}]
+  let transfer_bytes = @utf8.encode(original_rows).length().to_int64()
   let starts = Ref(0)
   let candidate = fn(
     registry : @connector.CapabilityRegistry,
@@ -592,7 +606,11 @@ test "placed Query compute reserves its selected task's original Transfer budget
       (),
       1,
       [{ work_slots: [0], milliseconds: Some(1L), }],
-      { transfer_bytes: Some(8L), retained_bytes: Some(0L), money_units: None, },
+      {
+        transfer_bytes: Some(transfer_bytes),
+        retained_bytes: Some(0L),
+        money_units: None,
+      },
       10,
     ).unwrap()
     guard @connector.choose_managed_fixed_compute_candidate(
@@ -609,7 +627,7 @@ test "placed Query compute reserves its selected task's original Transfer budget
       choice,
       physical,
       {
-        transfer_bytes: 8L,
+        transfer_bytes,
         retained_bytes: 0L,
         scratch_bytes: 0L,
         execution_bytes: 0L,
@@ -645,21 +663,45 @@ test "placed Query compute reserves its selected task's original Transfer budget
   let reserved = @resources.ledger_usage(value.ledger)
   assert_eq(
     reserved.reserved_transfer_bytes,
-    before.reserved_transfer_bytes + 8L,
+    before.reserved_transfer_bytes + transfer_bytes,
   )
   assert_eq(reserved.attempts, before.attempts)
+  assert_eq(@strategy.next_captured_task(run), None)
+  guard started.borrow_acquisition_for_transfer(value.owner)
+    is Some((0, borrowed)) else {
+    fail("the running placed task must still borrow its exact received input")
+  }
+  assert_true(physical_equal(borrowed, original))
+  let limits = client_node_publication_limits_original(
+    65536,
+    value.plan.capacity_plan,
+  ).unwrap()
+  let source_stream = @publication_host.prepare_acquired_task_publication_export(
+    run, 0, borrowed, limits,
+  ).unwrap()
+  let content = StringBuilder()
+  while source_stream.next().unwrap() is Some(chunk) {
+    content.write_string(chunk)
+  }
+  content.write_string(source_stream.finish().unwrap())
+  assert_eq(content.to_string(), original_rows)
+  let offered_bytes = source_stream.content_bytes().unwrap().to_int64()
+  assert_eq(offered_bytes, transfer_bytes)
+  assert_eq(value.captures.length(), 1)
+  assert_eq(@resources.ledger_usage(value.ledger), reserved)
   assert_true(selected.start(run, candidate(chosen)) is Err(TaskNotCurrent))
   assert_eq(starts.val, 1)
-  assert_true(started.charge_transfer(9L) is Err(TransferLimit))
+  assert_true(started.charge_transfer(offered_bytes + 1L) is Err(TransferLimit))
   assert_eq(@resources.ledger_usage(value.ledger), reserved)
-  started.charge_transfer(8L).unwrap()
+  started.charge_transfer(offered_bytes).unwrap()
   @strategy.begin_task_execution_use(run, started.execution()).unwrap()
   assert_eq(@resources.ledger_usage(value.ledger).attempts, before.attempts + 1)
   assert_eq(
     @resources.ledger_usage(value.ledger).transferred_bytes,
-    before.transferred_bytes + 8L,
+    before.transferred_bytes + transfer_bytes,
   )
   @strategy.close_task_execution(run, started.execution())
+  assert_true(started.borrow_acquisition_for_transfer(value.owner) is None)
   assert_true(started.charge_transfer(1L) is Err(ClosedReservation))
   @strategy.settle_task_execution(run, started.execution(), true).unwrap()
   assert_true(
@@ -1526,25 +1568,17 @@ async fn check_pending_query_sources(
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = task => {
     selected.push(task)
     if task == 2 {
+      if @strategy.captured_next_managed_producers(run) != [0, 1] {
+        return Err(())
+      }
       for input in 0..<2 {
-        guard borrow_installed_next_acquisition_for_transfer(
-            value.owner,
-            task,
-            input,
-          )
-          is Some((producer, source)) &&
-          producer == input &&
-          @row_source_host.row_capture_source(value.captures[input])
-          is Ok(original) &&
-          physical_equal(source, original) else {
+        guard installed_pending_source_capture_original(value.owner, input)
+          is Some(capture) &&
+          @row_source_host.row_capture_source(capture) is Ok(source) &&
+          @strategy.captured_task_source_original_matches(run, input, source) &&
+          physical_equal(capture, value.captures[input]) else {
           return Err(())
         }
-      }
-      guard borrow_installed_next_acquisition_for_transfer(value.owner, task, 2)
-        is None &&
-        borrow_installed_next_acquisition_for_transfer(value.owner, 1, 0)
-        is None else {
-        return Err(())
       }
     }
     Ok(())
@@ -1574,9 +1608,6 @@ async fn check_pending_query_sources(
   }
   retire_installed_query_task_reads(value)
   assert_true(installed_pending_source_capture_original(value.owner, 0) is None)
-  assert_true(
-    borrow_installed_next_acquisition_for_transfer(value.owner, 2, 0) is None,
-  )
   if refuse_right {
     guard driven is Err((failure, None)) else {
       fail("refused acquisition must fail the original scope")

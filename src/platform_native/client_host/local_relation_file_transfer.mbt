@@ -36,8 +36,7 @@ fn[T] NativeLocalStoreOperation::with_original_file_delivery_read(
 /// of the RowRun or retiring a producer still needed by another branch.
 pub fn NativeClientRelationFileWork::prepare_original_file_transfer_export(
   self : Self,
-  placement : @local.InstalledCapturedSitePlacement,
-  input : Int32,
+  execution : @local.InstalledCapturedSiteExecution,
   limits : @host.PublicationOutputExportLimits,
 ) -> Result[
   (Int32, @host.PublicationOutputExport),
@@ -47,12 +46,8 @@ pub fn NativeClientRelationFileWork::prepare_original_file_transfer_export(
     Ok(_) => ()
     Err(issue) => return Err(FileWork(issue))
   }
-  guard placement.current_slot(self.run) is Some(selected_slot) &&
-    self.access.source is ManagedRelationFiles(owner, files) &&
-    @local.borrow_installed_next_acquisition_for_transfer(
-      owner, selected_slot, input,
-    )
-    is Some((producer, source)) &&
+  guard self.access.source is ManagedRelationFiles(owner, files) &&
+    execution.borrow_acquisition_for_transfer(owner) is Some((producer, source)) &&
     files.get(producer) is Some({ physical: FileRow(_, _, _), .. }) &&
     @strategy.graph_task_original_index(
       @strategy.captured_dag_graph(self.run),

@@ -8,32 +8,12 @@ pub(all) enum InstalledCapturedSiteDispatchIssue {
 }
 
 ///|
-/// Borrow the acquisition already received at the next task's exact input
-/// port. A supplied Whole input has no acquisition-task dispatch identity.
-pub fn borrow_installed_next_acquisition_for_transfer(
-  owner : ClientInstalledManagedRun,
-  slot : Int32,
-  input : Int32,
-) -> (Int32, @query.CapturedInputSource)? {
-  guard owner.source_free_captured is Some(run) &&
-    @strategy.next_captured_task(run) == Some(slot) &&
-    @strategy.captured_next_managed_producers(run).get(input) is Some(producer) &&
-    producer >= 0 &&
-    producer < @strategy.captured_compute_first_task(run) &&
-    installed_pending_source_capture_original(owner, producer) is Some(capture) &&
-    @row_source_host.row_capture_source(capture) is Ok(source) &&
-    @strategy.captured_task_source_original_matches(run, producer, source) else {
-    return None
-  }
-  Some((producer, source))
-}
-
-///|
 /// The existing captured DAG owns the selected slot while Transfer is in
 /// flight. This value lends the exact planned destination to the input owner.
 struct InstalledCapturedSitePlacement {
   run : @strategy.CapturedDAG
   slot : Int32
+  producer : Int32
   placement : @publication_host.ClientCapturedSitePlacement
   registration : @connector.CapabilityRegistration
 }
@@ -43,19 +23,6 @@ pub fn InstalledCapturedSitePlacement::destination(
   self : Self,
 ) -> @remote_site.RemoteRetainedInputDestination {
   self.placement.destination()
-}
-
-///|
-pub fn InstalledCapturedSitePlacement::current_slot(
-  self : Self,
-  run : @strategy.CapturedDAG,
-) -> Int32? {
-  if physical_equal(run, self.run) &&
-    @strategy.next_captured_task(run) == Some(self.slot) {
-    Some(self.slot)
-  } else {
-    None
-  }
 }
 
 ///|
@@ -90,7 +57,9 @@ pub fn plan_installed_captured_site_placement(
       @strategy.captured_dag_graph(run),
       selected_slot,
     )
-    is Some(task) else {
+    is Some(task) &&
+    @strategy.captured_next_managed_producers(run) is [producer] &&
+    producer >= 0 else {
     return Err(TaskNotCurrent)
   }
   let borrow = (site : @publication_host.ClientValuesSiteSelection) => {
@@ -118,7 +87,7 @@ pub fn plan_installed_captured_site_placement(
       return Err(TaskNotCurrent)
     }
     let (placement, registration) = choice
-    Ok({ run, slot: selected_slot, placement, registration, })
+    Ok({ run, slot: selected_slot, producer, placement, registration, })
   })
 }
 
@@ -170,6 +139,28 @@ pub fn[I] InstalledCapturedSitePlacement::start(
   })
   .map(pair => { placement: self, execution: pair.1, })
   .map_err(issue => Start(issue))
+}
+
+///|
+/// Borrow the already received input of this reserved task. Once started,
+/// the slot is running and no longer appears in the selector for new tasks.
+pub fn InstalledCapturedSiteExecution::borrow_acquisition_for_transfer(
+  self : Self,
+  owner : ClientInstalledManagedRun,
+) -> (Int32, @query.CapturedInputSource)? {
+  let run = self.placement.run
+  let producer = self.placement.producer
+  guard owner.source_free_captured is Some(original) &&
+    physical_equal(original, run) &&
+    self.current() &&
+    producer < @strategy.captured_compute_first_task(run) &&
+    installed_pending_source_capture_original(owner, producer) is Some(capture) &&
+    @row_source_host.row_capture_source(capture) is Ok(source) &&
+    @strategy.captured_task_source_original_matches(run, producer, source) &&
+    self.current() else {
+    return None
+  }
+  Some((producer, source))
 }
 
 ///|
