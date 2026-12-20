@@ -649,9 +649,25 @@ async test "placed Query compute reserves its selected task's original Transfer 
     max_value_bytes: 100,
     common_fragment: None,
   }
+  let before_quote = @resources.ledger_usage(value.ledger)
+  assert_true(
+    prepare_installed_site_compute_request(
+      run,
+      slot,
+      { ..capacity, max_rows: 1, },
+      100,
+      10000,
+    )
+    is Ok(None),
+  )
+  assert_eq(@resources.ledger_usage(value.ledger), before_quote)
+  assert_eq(@strategy.next_captured_task(run), Some(slot))
   let compute = prepare_installed_site_compute_request(
-    run, slot, capacity, 100, 10000,
-  ).unwrap()
+      run, slot, capacity, 100, 10000,
+    )
+    .unwrap()
+    .unwrap()
+
   let output = installed_placed_completion(value.owner, run, slot).unwrap()
   assert_true(
     physical_equal(

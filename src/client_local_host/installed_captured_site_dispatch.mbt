@@ -60,6 +60,16 @@ pub fn InstalledCapturedSitePlacement::prepare_retained_producer(
 }
 
 ///|
+fn installed_captured_site_source(run : @strategy.CapturedDAG) -> Int32? {
+  guard @strategy.captured_next_managed_producers(run) is [producer] &&
+    producer >= 0 &&
+    producer < @strategy.captured_compute_first_task(run) else {
+    return None
+  }
+  Some(producer)
+}
+
+///|
 pub fn plan_installed_captured_site_placement(
   owner : ClientInstalledManagedRun,
   materials : @publication_host.ClientCapturedTaskRunMaterials,
@@ -100,9 +110,7 @@ pub fn plan_installed_captured_site_placement(
   }
   // This transfer can borrow only a single completed acquisition. A
   // current task with other input geometry remains eligible for Local.
-  guard @strategy.captured_next_managed_producers(run) is [producer] &&
-    producer >= 0 &&
-    producer < @strategy.captured_compute_first_task(run) else {
+  guard installed_captured_site_source(run) is Some(producer) else {
     return Err(Placement(@publication_host.NoEligibleRemoteSite))
   }
   let borrow = (site : @publication_host.ClientCapturedSiteRegistration) => {
@@ -135,7 +143,9 @@ pub fn plan_installed_captured_site_placement(
 }
 
 ///|
-/// Prepare the actual candidate input before comparing Site costs.
+/// Prepare the actual candidate input before comparing Site costs. A task with
+/// another input geometry or above the candidate's row ceiling stays on the
+/// normal driver before a remote reservation or a physical start.
 pub fn prepare_installed_site_compute_request(
   run : @strategy.CapturedDAG,
   task : Int32,
@@ -143,11 +153,14 @@ pub fn prepare_installed_site_compute_request(
   max_entries : Int32,
   max_name_bytes : Int32,
 ) -> Result[
-  @connector.ManagedFixedComputeRequest[Int32],
+  @connector.ManagedFixedComputeRequest[Int32]?,
   InstalledCapturedSiteDispatchIssue,
 ] {
   if @strategy.next_captured_task(run) != Some(task) {
     return Err(TaskNotCurrent)
+  }
+  if installed_captured_site_source(run) is None {
+    return Ok(None)
   }
   guard @strategy.graph_task_owner(@strategy.captured_dag_graph(run), task)
     is Some(owner) else {
@@ -176,7 +189,15 @@ pub fn prepare_installed_site_compute_request(
     [binding],
     capacity,
     obligations,
-  ).map_err(issue => Start(@strategy.Compute(issue)))
+  )
+  .map_err(issue => Start(@strategy.Compute(issue)))
+  .map(request => {
+    if @execution.producer_read_row_count(input) > capacity.max_rows {
+      None
+    } else {
+      Some(request)
+    }
+  })
 }
 
 ///|

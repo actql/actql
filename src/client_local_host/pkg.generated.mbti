@@ -1404,7 +1404,7 @@ pub fn[I] prepare_installed_saved_model_recovery(ClientRequestPreparation[I], I,
 
 pub fn prepare_installed_sequence_contracts(String, String, String?, String?) -> Result[ClientInstalledSequenceContracts, ClientInstalledManagedRunIssue]
 
-pub fn prepare_installed_site_compute_request(@physical_strategy_host.CapturedDAG, Int32, @connector_sdk.FixedComputeCapacity, Int32, Int32) -> Result[@connector_sdk.ManagedFixedComputeRequest[Int32], InstalledCapturedSiteDispatchIssue]
+pub fn prepare_installed_site_compute_request(@physical_strategy_host.CapturedDAG, Int32, @connector_sdk.FixedComputeCapacity, Int32, Int32) -> Result[@connector_sdk.ManagedFixedComputeRequest[Int32]?, InstalledCapturedSiteDispatchIssue]
 
 pub fn prepare_installed_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowDeclaration, ClientInstalledSequenceContracts, @client_row_source_host.RowInputLimits, @execution_relation.ExecutionCapacity?, serialization? : @run_publication_host.ClientSerializationPlanGraph?, listing_report? : @execution_relation.ExecutionCapacity?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 

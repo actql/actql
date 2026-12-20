@@ -977,7 +977,7 @@ pub(all) struct NativePlacedFileSynchronousPhysical {
   compute_metadata_entries : Int32
   compute_name_bytes : Int32
   prepare_compute : (@connector.ManagedFixedComputeRequest[Int32]) -> Result[
-    @connector.PreparedManagedExecution[Int32, Unit, @strategy.RunIssue],
+    @connector.PreparedManagedExecution[Int32, Unit, @strategy.RunIssue]?,
     NativeLocalFileTransferIssue,
   ]
   now_unix_ms : () -> Int64
@@ -1241,11 +1241,13 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
         physical.synchronous.compute_metadata_entries,
         physical.synchronous.compute_name_bytes,
       ) {
-      Ok(value) => value
+      Ok(Some(value)) => value
+      Ok(None) => return Ok(None)
       Err(issue) => return Err((ports.refuse)(Placement(issue)))
     }
     let prepared = match (physical.synchronous.prepare_compute)(compute) {
-      Ok(value) => value
+      Ok(Some(value)) => value
+      Ok(None) => return Ok(None)
       Err(issue) => return Err((ports.refuse)(issue))
     }
     if output_transfer.route is @host.StoredOutput &&
