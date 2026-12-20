@@ -99,37 +99,57 @@ fn prepare_original_retained_consumer_current_query(
 }
 
 ///|
-/// The gateway lends only the authenticated peer and challenge. The current
-/// Publisher Read supplies the producer, exact route, receipt and bounds.
+pub struct NodePlacedFileCurrent {
+  dispatch : @remote.DispatchRequest
+  envelope : String
+  admit : (String, String) -> Result[
+    @remote.RemoteRetainedCurrentReply,
+    @host.ClientRetainedTaskInputIssue,
+  ]
+}
+
+///|
+#external
+pub type NodePlacedFileCurrentInput
+
+///|
+extern "js" fn NodePlacedFileCurrentInput::present(
+  value : NodePlacedFileCurrent,
+) -> NodePlacedFileCurrentInput = "value => value"
+
+///|
+extern "js" fn NodePlacedFileCurrentInput::absent() -> NodePlacedFileCurrentInput = "() => undefined"
+
+///|
+/// The executing Work supplies its current Coordinator Read. The gateway
+/// supplies the authenticated peer, consumer identity and fresh challenge.
 #export_name("clientInstalledFileRetainedConsumerCurrentQuery")
 pub fn client_installed_file_retained_consumer_current_query(
-  work : @installed_host.NativeClientRelationFileWork,
-  publisher : @installed_host.NativeLocalPublisherBinding,
-  dispatch : @installed_host.NativePlacedFileDispatch,
+  current : @installed_host.NativePlacedFileConsumerCurrent,
   consumer_cid : String,
   peer_site : String,
   peer_generation : Int32,
   query_id : String,
 ) -> Result[
-  (
-    @remote.DispatchRequest,
-    String,
-    (String, String) -> Result[
-      @remote.RemoteRetainedCurrentReply,
-      @host.ClientRetainedTaskInputIssue,
-    ],
-  ),
+  NodePlacedFileCurrentInput,
   @installed_host.NativeLocalFileTransferIssue,
 ] {
-  work
-  .read_original_file_consumer_plan(
-    publisher, dispatch, consumer_cid, peer_site, peer_generation,
-  )
-  .bind(original => {
-    prepare_original_retained_consumer_current_query(original, query_id)
-    .map_err(issue => @installed_host.RetainedInput(issue))
-    .map(query => {
-      let admit = (body, cid) => {
+  let original = match current(consumer_cid, peer_site, peer_generation) {
+    Ok(value) => value
+    Err(
+      @installed_host.ForeignAcquisition
+      | @installed_host.Placement(@client.TaskNotCurrent)
+      | @installed_host.RetainedInput(@host.InvalidBinding),
+    ) => return Ok(NodePlacedFileCurrentInput::absent())
+    Err(issue) => return Err(issue)
+  }
+  prepare_original_retained_consumer_current_query(original, query_id)
+  .map_err(issue => @installed_host.RetainedInput(issue))
+  .map(query => {
+    NodePlacedFileCurrentInput::present({
+      dispatch: @host.client_retained_input_producer_dispatch(original.producer),
+      envelope: query.envelope,
+      admit: (body, cid) => {
         client_values_host_admit_retained_input_current_reply(
           query,
           body,
@@ -138,12 +158,7 @@ pub fn client_installed_file_retained_consumer_current_query(
           original.max_manifest_bytes,
           original.max_referenced_bytes,
         )
-      }
-      (
-        @host.client_retained_input_producer_dispatch(original.producer),
-        query.envelope,
-        admit,
-      )
+      },
     })
   })
 }

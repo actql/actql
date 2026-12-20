@@ -87,6 +87,37 @@ export function startAdoptedHttpsOutboundSiteGateway(material, operations) {
   });
 }
 
+// Convert the installed Work's ABI replies at the physical boundary.
+const placedFileReply = reply => {
+  if (reply.$tag === 0) throw reply._0;
+  return reply._0;
+};
+
+export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
+  const observations = (receive, current) => ({
+    receiveOriginalObservation: ({binding, response}) =>
+      placedFileReply(receive(binding.siteKey, binding.siteGeneration, response)),
+    prepareRetainedConsumerCurrent: ({binding, consumerCid, queryId}) => {
+      const prepared = placedFileReply(borrowCurrent(current, consumerCid,
+        binding.siteKey, binding.siteGeneration, queryId));
+      if (prepared === undefined) return undefined;
+      return {dispatch: prepared.dispatch, envelope: prepared.envelope,
+        admit: ({wire, cid}) => placedFileReply(prepared.admit(wire, cid))};
+    },
+  });
+  return Object.freeze({
+    async send(dispatchEnvelope, receive, current, signal) {
+      const reply = await gateway.dispatch({dispatchEnvelope, signal,
+        ...observations(receive, current)});
+      return reply.originalObservation;
+    },
+    async observe(dispatch, receive, current, signal) {
+      const reply = await gateway.query({dispatch, signal, ...observations(receive, current)});
+      return reply.originalObservation;
+    },
+  });
+}
+
 // An installed durable receiver returns an owner-backed synchronous
 // canRetireCancellationDelivery() projection for Cancel. Missing confirmation
 // retains the waiter. Without a receiver this is only a transport gateway.

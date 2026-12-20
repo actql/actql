@@ -125,7 +125,7 @@ pub fn client_installed_configured_https_submit(InstalledLocalRuntime, String, S
 
 pub fn client_installed_configured_https_wait(InstalledLocalRuntime, String, () -> Bytes?, String, () -> Double, () -> String, (Int32) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, String]]
 
-pub fn client_installed_file_retained_consumer_current_query(@client_host.NativeClientRelationFileWork, @client_host.NativeLocalPublisherBinding, @client_host.NativePlacedFileDispatch, String, String, Int32, String) -> Result[(@remote_site_protocol.DispatchRequest, String, (String, String) -> Result[@remote_site_protocol.RemoteRetainedCurrentReply, @run_publication_host.ClientRetainedTaskInputIssue]), @client_host.NativeLocalFileTransferIssue]
+pub fn client_installed_file_retained_consumer_current_query((String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, @client_host.NativeLocalFileTransferIssue], String, String, Int32, String) -> Result[NodePlacedFileCurrentInput, @client_host.NativeLocalFileTransferIssue]
 
 pub fn client_installed_local_attach(InstalledLocalSdkLease, String) -> Result[String, InstalledLocalRuntimeIssue]
 
@@ -3015,6 +3015,15 @@ pub struct NodeOutboundSiteGatewayPeer {
   site_key : String
   site_generation : Int32
 }
+
+pub struct NodePlacedFileCurrent {
+  dispatch : @remote_site_protocol.DispatchRequest
+  envelope : String
+  admit : (String, String) -> Result[@remote_site_protocol.RemoteRetainedCurrentReply, @run_publication_host.ClientRetainedTaskInputIssue]
+}
+
+#external
+pub type NodePlacedFileCurrentInput
 
 type StrategyHostManagedResultImport
 

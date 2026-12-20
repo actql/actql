@@ -131,3 +131,33 @@ export function startAdoptedHttpsOutboundSiteGateway<Current = RetainedCurrent>(
   material: AdoptedOutboundSiteGatewayMaterial,
   operations: AdoptedGatewayOperations<GatewayOptions<Current>>,
 ): Promise<OutboundSiteGateway<Current>>;
+
+type WorkAbiReply<T> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: unknown}>;
+type WorkObservationReceiver<Observation extends object> = (
+  site: string,
+  generation: number,
+  response: OriginalSiteObservation['response'],
+) => WorkAbiReply<Observation>;
+type WorkCurrentBorrow<CurrentPort, Current> = (
+  current: CurrentPort,
+  consumerCid: string,
+  peerSite: string,
+  peerGeneration: number,
+  queryId: string,
+) => WorkAbiReply<Readonly<{
+  dispatch: DispatchOperation['dispatch'];
+  envelope: string;
+  admit(wire: string, cid: string): WorkAbiReply<Current>;
+}> | undefined>;
+
+export function bindPlacedFileGatewayDelivery<CurrentPort, Current>(
+  gateway: OutboundSiteGateway<Current>,
+  borrowCurrent: WorkCurrentBorrow<CurrentPort, Current>,
+): Readonly<{
+  send<Observation extends object>(dispatchEnvelope: string,
+    receive: WorkObservationReceiver<Observation>, current: CurrentPort,
+    signal?: AbortSignal): Promise<Observation>;
+  observe<Observation extends object>(dispatch: DispatchOperation['dispatch'],
+    receive: WorkObservationReceiver<Observation>, current: CurrentPort,
+    signal?: AbortSignal): Promise<Observation>;
+}>;

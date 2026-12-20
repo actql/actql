@@ -15,6 +15,7 @@ import {openSqliteDispatchJournal} from
 import * as coordinatorCore from '../../packages/coordinator-core/index.mjs';
 import {residentCoordinator} from '../../scripts/fixtures/resident-coordinator.mjs';
 import {
+  bindPlacedFileGatewayDelivery,
   outboundSiteCertificateFingerprint,
   startAdoptedHttpsOutboundSiteGateway,
   startHttpsOutboundSiteGateway,
@@ -1731,30 +1732,38 @@ test('placed consumer current uses its exact Work waiter until that waiter retur
       ],
     }, {control, receiveRetainedInput: report => custody.push(report.saved.wire)});
     t.after(() => gateway.close());
+    const ok = value => ({$tag: 1, _0: value});
     const reads = [];
+    const observations = [];
+    const workDelivery = bindPlacedFileGatewayDelivery(gateway,
+      (expected, consumerCid, site, generation, queryId) => {
+        assert.equal(site, 'site-b');
+        assert.equal(generation, 7);
+        assert.equal(consumerCid, expected);
+        reads.push(queryId);
+        return ok({dispatch: producer, envelope: JSON.stringify({challenge: queryId}),
+          admit(wire, cid) {
+            assert.deepEqual(JSON.parse(wire), {challenge: queryId});
+            assert.equal(cid, physicalCid(wire));
+            return ok(wire);
+          }});
+      });
     for (const operation of ['dispatch', 'query']) {
       const request = dispatch({dispatchId: 'work-current-' + operation,
         siteKey: 'site-b', siteGeneration: 7});
       const identity = control.identity(request);
       const stop = new AbortController();
       t.after(() => stop.abort());
-      const receive = gateway[operation]({
-        dispatch: request,
-        ...(operation === 'dispatch' ? {inputBindingBody: '{}'} : {}),
-        signal: stop.signal,
-        receiveOriginalObservation: () => ({}),
-        prepareRetainedConsumerCurrent: ({binding, consumerCid, queryId}) => {
-          assert.deepEqual(binding, {siteKey: 'site-b', siteGeneration: 7});
-          assert.equal(consumerCid, identity);
-          reads.push(queryId);
-          return {dispatch: producer, envelope: JSON.stringify({challenge: queryId}),
-            admit: saved => {
-              assert.deepEqual(JSON.parse(saved.wire), {challenge: queryId});
-              assert.equal(saved.cid, physicalCid(saved.wire));
-              return saved;
-            }};
-        },
-      });
+      const observe = (site, generation, response) => {
+        assert.equal(site, 'site-b');
+        assert.equal(generation, 7);
+        observations.push(response);
+        return ok({identity});
+      };
+      const receive = operation === 'dispatch'
+        ? workDelivery.send(control.pollJson(request, control.prepareInputBinding('{}')),
+          observe, identity, stop.signal)
+        : workDelivery.observe(request, observe, identity, stop.signal);
       receive.catch(() => {});
       const headers = id => ({'actql-dispatch-cid': id,
         'actql-retained-current-query': operation});
@@ -1772,14 +1781,40 @@ test('placed consumer current uses its exact Work waiter until that waiter retur
       if (operation === 'dispatch') {
         assert.equal(observed.status, 200);
         assert.deepEqual(JSON.parse(observed.body), {query: polled.body, reply: body});
-        stop.abort();
+        const site = runtime.siteControl.create({key: 'site-b', generation: 7,
+          runtimeRevision: cid('a'), maxConcurrentOperations: 4, maxConcurrentTransfers: 4,
+          maxRetainedBytes: 1_048_576n, maxExecutionBytes: 1_048_576n});
+        const siteStore = openSqliteDispatchJournal(join(root, 'consumer'), {
+          siteKey: 'site-b', siteGeneration: 7, runtimeRevision: cid('a'),
+        });
+        t.after(() => siteStore.close());
+        const dispatched = await post(gateway.origin, consumer + '/poll', consumerTls);
+        const delivered = control.pollDispatchRequest(control.admitPollDispatch(dispatched.body));
+        assert.equal(control.identity(delivered), identity);
+        const record = siteStore.accept(control.prepareAdmission(control.createJournal(site),
+          delivered), delivered, control);
+        const accept = await post(gateway.origin, consumer + '/observations', consumerTls,
+          control.replyJson(record));
+        assert.equal(accept.status, 200);
+        siteStore.advance(control.prepareProvisioning(record, control.registerExecutionCapability({
+          site, runtimeBundleCid: cid('a'), connectorRegistration: 'local',
+          connectorRevision: 'local/1', strategyRevision: 'strategy/1',
+          operationCapabilityCid: cid('4'),
+        })), record, control);
+        siteStore.advance(control.prepareExecution(record), record, control);
+        siteStore.advance(control.prepareSettled(record), record, control);
+        const terminal = await post(gateway.origin, consumer + '/observations', consumerTls,
+          control.statusJson(record, undefined, undefined, undefined));
+        assert.equal(terminal.status, 200);
+        assert.deepEqual(await receive, {identity});
       } else {
         assert.equal(observed.status, 404);
+        await assert.rejects(receive, {name: 'AbortError'});
       }
-      await assert.rejects(receive, {name: 'AbortError'});
       assert.equal((await post(gateway.origin, route, consumerTls, '{}', headers(identity))).status, 404);
       assert.equal(gateway.pending(), 0);
     }
     assert.deepEqual(reads, ['dispatch', 'dispatch', 'query']);
+    assert.equal(observations.length, 2);
     assert.deepEqual(custody.map(wire => JSON.parse(wire).challenge), ['dispatch', 'query']);
   });
