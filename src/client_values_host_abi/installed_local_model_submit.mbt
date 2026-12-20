@@ -118,9 +118,7 @@ fn InstalledLocalSubmission::adopt_original_model_request(
 ] {
   guard self.parent is Some(parent) &&
     self.body is Some(body) &&
-    self.managed is None &&
-    @installed_host.native_model_plan_quantities(original.plan.graphs)
-    is Some(quantities) else {
+    self.managed is None else {
     return Err(Configuration)
   }
   self.with_request_preparation(journal, () => {
@@ -129,57 +127,31 @@ fn InstalledLocalSubmission::adopt_original_model_request(
         parent, input, original, prepared, request, run, contracts,
       )
       let (plan, requirements) = require_installed_local_submission(plan)
-      let owner = require_installed_local_submission(
-        @installed_host.prepare_original_model_read_ownership(
-          parent,
-          input,
-          plan,
-          run.compiled,
-          run.definition,
-          original.plan.graphs,
-          quantities,
-        ).map_err(issue => Managed(issue)),
-      )
-      self.model.reads = Some(owner)
-      let material = @client.issue_request_model_run_materials(
+      let materials = original.plan.accept_prepared_request(
         parent,
         input,
+        body,
+        prepared,
         request,
         run.compiled,
         run.definition,
-      ) catch {
-        issue => raise InstalledLocalSubmissionStop(Compilation(issue))
-      }
-      require_installed_local_submission(
-        @client.complete_request_model_preparation(parent, input, plan).map_err(issue => {
-            Request(issue)
-          },
-        ),
-      )
-      require_installed_local_submission(
-        @installed_host.return_native_client_submitted_request_body(body).map_err(issue => {
-            RequestBody(issue)
-          },
-        ),
-      )
-      |> ignore
-      self.body = None
-      let managed = require_installed_local_submission(
-        owner
-        .begin_managed_run(parent, request)
-        .map_err(issue => Managed(issue)),
-      )
-      self.parent = None
-      self.managed = Some(managed)
-      @client.prepare_installed_node_infer_journal_materials(
-        managed,
-        prepared,
-        request,
-        material,
+        plan,
+        owner => self.model.reads = Some(owner),
+        () => self.body = None,
+        managed => {
+          self.parent = None
+          self.managed = Some(managed)
+        },
         () => self.entered,
-      )
-      .map_err(_ => PublicationUnavailable)
-      .map(materials => (requirements, materials))
+      ) catch {
+        ModelQuantitiesUnavailable => return Err(Configuration)
+        ModelManagedPlan(issue) => return Err(Managed(issue))
+        ModelRunMaterial(issue) => return Err(Compilation(issue))
+        ModelRequestPreparation(issue) => return Err(Request(issue))
+        ModelRequestBodyReturn(issue) => return Err(RequestBody(issue))
+        ModelJournalMaterial(_) => return Err(PublicationUnavailable)
+      }
+      Ok((requirements, materials))
     } catch {
       InstalledLocalSubmissionStop(issue) => Err(issue)
     }

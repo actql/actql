@@ -5,6 +5,78 @@ pub(all) enum NativeLocalModelModule {
 }
 
 ///|
+pub(all) suberror NativeLocalModelRequestAdmissionIssue {
+  ModelQuantitiesUnavailable
+  ModelManagedPlan(@local.ClientInstalledManagedRunIssue)
+  ModelRunMaterial(@local.ClientRequestProgramPlanIssue)
+  ModelRequestPreparation(@local.ClientRequestPreparationIssue)
+  ModelRequestBodyReturn(@resources.PreparationCapacityIssue)
+  ModelJournalMaterial(@host.ClientJournalEncodingIssue)
+}
+
+///|
+/// Hand the admitted Model request from its preparation to the sole managed
+/// Run. Retain each child before making the next fallible transition.
+pub fn[Input] NativeLocalModelCompilationPlan::accept_prepared_request(
+  self : Self,
+  parent : @local.ClientRequestPreparation[Input],
+  input : Input,
+  body : NativeClientSubmittedRequestBody,
+  prepared : @host.PreparedClientProgram,
+  request : @host.ClientRequestIdentity,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  plan : @local.ClientInstalledManagedModelPlan,
+  retain_reads : (NativeLocalModelReadOwnership) -> Unit,
+  returned_body : () -> Unit,
+  retain_run : (@local.ClientInstalledManagedRun) -> Unit,
+  current : () -> Bool,
+) -> @host.ClientLocalNodeInferFirstWriteMaterials raise NativeLocalModelRequestAdmissionIssue {
+  guard native_model_plan_quantities(self.graphs) is Some(quantities) else {
+    raise ModelQuantitiesUnavailable
+  }
+  let owner = match
+    prepare_original_model_read_ownership(
+      parent,
+      input,
+      plan,
+      compiled,
+      definition,
+      self.graphs,
+      quantities,
+    ) {
+    Ok(owner) => owner
+    Err(issue) => raise ModelManagedPlan(issue)
+  }
+  retain_reads(owner)
+  let material = @local.issue_request_model_run_materials(
+    parent, input, request, compiled, definition,
+  ) catch {
+    issue => raise ModelRunMaterial(issue)
+  }
+  if @local.complete_request_model_preparation(parent, input, plan)
+    is Err(issue) {
+    raise ModelRequestPreparation(issue)
+  }
+  if return_native_client_submitted_request_body(body) is Err(issue) {
+    raise ModelRequestBodyReturn(issue)
+  }
+  returned_body()
+  let run = match owner.begin_managed_run(parent, request) {
+    Ok(run) => run
+    Err(issue) => raise ModelManagedPlan(issue)
+  }
+  retain_run(run)
+  match
+    @local.prepare_installed_node_infer_journal_materials(
+      run, prepared, request, material, current,
+    ) {
+    Ok(materials) => materials
+    Err(issue) => raise ModelJournalMaterial(issue)
+  }
+}
+
+///|
 /// Both entrances admit the checked Model modules against the same original
 /// request and its full scope budget.
 pub fn[Input] NativeLocalModelCompilationPlan::prepare_managed_model_plan(

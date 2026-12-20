@@ -126,54 +126,27 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
         parent, input, selected, request, compiled, definition,
       ),
     )
-    let quantities = native_model_plan_quantities(model.plan.graphs)
-    let owner = self.original.require_model_plan(
-      @local_host.prepare_original_model_read_ownership(
-        parent,
-        input,
-        plan,
-        compiled,
-        definition,
-        model.plan.graphs,
-        quantities,
-      ),
-    )
-    // Retain the original Read owner before returning the Request body.
-    business.model_run = Some({ owner, requirements, })
-    business.model_work = Array(capacity=count)
-    let material = @local_values.issue_request_model_run_materials(
-      parent, input, request, compiled, definition,
-    ) catch {
-      issue => {
-        self.original.retain_primary(CommandBusinessModelGraph(issue))
-        stop("LocalOriginalModelPreparationUnavailable")
-      }
-    }
-    match
-      @local_values.complete_request_model_preparation(parent, input, plan) {
-      Err(issue) => {
-        self.original.retain_primary(CommandRequestPreparation(issue))
-        stop("LocalOriginalModelPreparationUnavailable")
-      }
-      Ok(_) => ()
-    }
-    match @local_host.return_native_client_submitted_request_body(body) {
-      Err(_) => stop("LocalRequestBodyReturnPending")
-      Ok(_) => business.request_body = None
-    }
-    let run = self.original.require_model_plan(
-      owner.begin_managed_run(parent, request),
-    )
-    business.request_run = Some(run)
-    business.request_parent = None
-    business.request_initial = None
-    business.request_input = None
-    business.request_intent = None
-    @local_values.prepare_installed_node_infer_journal_materials(
-      run,
+    model.plan.accept_prepared_request(
+      parent,
+      input,
+      body,
       model.program,
       request,
-      material,
+      compiled,
+      definition,
+      plan,
+      owner => {
+        business.model_run = Some({ owner, requirements, })
+        business.model_work = Array(capacity=count)
+      },
+      () => business.request_body = None,
+      run => {
+        business.request_run = Some(run)
+        business.request_parent = None
+        business.request_initial = None
+        business.request_input = None
+        business.request_intent = None
+      },
       () => {
         business.active &&
         !self.original.closing &&
@@ -181,17 +154,20 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
         self.original.primary is None &&
         host.require_domain_retained_execution_current(execution) is Ok(_)
       },
-    ).unwrap_or_else(() => stop("LocalOriginalModelPreparationUnavailable"))
-  })
-}
-
-///|
-// The transport policy derives these same totals from each exact contract.
-// Common still applies each member's separate attempt and cumulative guards.
-fn native_model_plan_quantities(
-  graphs : Array[@run_host.ClientInferPlanGraph],
-) -> @initial_resources.QuantityAmounts raise ClientStop {
-  @local_host.native_model_plan_quantities(graphs).unwrap_or_else(() => {
-    stop("LocalOriginalModelBoundsUnavailable")
+    ) catch {
+      ModelQuantitiesUnavailable => stop("LocalOriginalModelBoundsUnavailable")
+      ModelManagedPlan(issue) => self.original.require_model_plan(Err(issue))
+      ModelRunMaterial(issue) => {
+        self.original.retain_primary(CommandBusinessModelGraph(issue))
+        stop("LocalOriginalModelPreparationUnavailable")
+      }
+      ModelRequestPreparation(issue) => {
+        self.original.retain_primary(CommandRequestPreparation(issue))
+        stop("LocalOriginalModelPreparationUnavailable")
+      }
+      ModelRequestBodyReturn(_) => stop("LocalRequestBodyReturnPending")
+      ModelJournalMaterial(_) =>
+        stop("LocalOriginalModelPreparationUnavailable")
+    }
   })
 }

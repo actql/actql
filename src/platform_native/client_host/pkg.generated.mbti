@@ -665,6 +665,15 @@ pub(all) suberror NativeLocalFileEffectTargetIssue {
   Physical(@row_source.NativeRelationFileIssue)
 }
 
+pub(all) suberror NativeLocalModelRequestAdmissionIssue {
+  ModelQuantitiesUnavailable
+  ModelManagedPlan(@client_local_host.ClientInstalledManagedRunIssue)
+  ModelRunMaterial(@client_local_host.ClientRequestProgramPlanIssue)
+  ModelRequestPreparation(@client_local_host.ClientRequestPreparationIssue)
+  ModelRequestBodyReturn(@physical_resources.PreparationCapacityIssue)
+  ModelJournalMaterial(@run_publication_host.ClientJournalEncodingIssue)
+}
+
 pub(all) suberror NativeLocalOperatorSettingsIssue {
   NativeLocalOperatorSettingsIssue(String)
 }
@@ -2905,6 +2914,7 @@ pub(all) struct NativeLocalModelCompilationPlan {
   installations : Array[NativeModelHttpInstallation]
   compilation : @run_publication_host.ClientTaskCompilation
 }
+pub fn[Input] NativeLocalModelCompilationPlan::accept_prepared_request(Self, @client_local_host.ClientRequestPreparation[Input], Input, NativeClientSubmittedRequestBody, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @client_local_host.ClientInstalledManagedModelPlan, (NativeLocalModelReadOwnership) -> Unit, () -> Unit, (@client_local_host.ClientInstalledManagedRun) -> Unit, () -> Bool) -> @run_publication_host.ClientLocalNodeInferFirstWriteMaterials raise NativeLocalModelRequestAdmissionIssue
 pub fn NativeLocalModelCompilationPlan::managed_provider_factories(Self, () -> Array[NativeClientMockModelWork], () -> NativeLocalModelReadOwnership?, (NativeClientMockModelIssue) -> Unit) -> (Int32, ((@execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?, ((Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?)
 pub fn[Input] NativeLocalModelCompilationPlan::prepare_managed_model_plan(Self, @client_local_host.ClientRequestPreparation[Input], Input, NativeLocalModelModule, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract) -> Result[@client_local_host.ClientInstalledManagedModelPlan, @client_local_host.ClientInstalledManagedRunIssue]
 
