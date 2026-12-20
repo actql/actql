@@ -21,9 +21,11 @@ fn retained_cleanup_fixture(
   destination_use_id~ : String = "direct-destination",
   authority~ : String = "authority-a",
   destination~ : ClientRetainedInputDestination? = None,
+  document~ : String = retained_input_program,
 ) -> RetainedCleanupFixture raise {
   let (prepared, compilation, admission, definition) = retained_input_run(
     "cleanup-run",
+    document~,
   )
   let edge = prepare_client_retained_input_edge(
     prepared, compilation, admission, definition, 1, 0,
@@ -225,7 +227,19 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     site_generation: 2,
     runtime_bundle_cid: bundle,
   }
-  let f = retained_cleanup_fixture(authority~, destination=Some(destination))
+  let final_result =
+    #|],"results":{"answer":{"from":{"stage":"compute","result":"rows"}}}}
+  let branch_and_results =
+    #|,{"id":"second","inputs":{"input":{"result":{"stage":"acquire","result":"rows"}}},"steps":[{"filter":"id > 3","as":"filtered"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"compute","result":"rows"}},"second":{"from":{"stage":"second","result":"rows"}}}}
+  let document = retained_input_program.replace(
+    old=final_result,
+    new=branch_and_results,
+  )
+  let f = retained_cleanup_fixture(
+    authority~,
+    destination=Some(destination),
+    document~,
+  )
   let prepared = f.materials.prepared
   guard f.materials.compilation is Tasks(compilation) else {
     fail("retained fixture must have an original Task compilation")
@@ -349,24 +363,26 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   let producer_fixture = retained_coordinator_fixture(placement.edge)
   assert_true(placement.edge.matches_producer(producer_fixture.request))
   assert_true(
-    placement.prepare_producer_dispatch(
-      coordinator,
-      offers[0],
-      1,
-      "captured-file-producer",
-      (_, _, _) => false,
-    )
+    placement.prepare_producer_dispatch(coordinator, offers[0], 1, (_, _, _) => {
+      false
+    })
     is Err(NoEligibleRemoteSite),
   )
   let file_producer = placement
-    .prepare_producer_dispatch(
-      coordinator,
-      offers[0],
-      1,
-      "captured-file-producer",
-      (_, _, _) => true,
-    )
+    .prepare_producer_dispatch(coordinator, offers[0], 1, (_, _, _) => true)
     .unwrap()
+  let (sibling, _) = plan_client_captured_site_placement(
+    materials,
+    2,
+    offers[:],
+    (_, _, _) => true,
+    _ => Some(()),
+  ).unwrap()
+  assert_true(sibling.edge.consumer.node_id != placement.edge.consumer.node_id)
+  let same_producer = sibling
+    .prepare_producer_dispatch(coordinator, offers[0], 1, (_, _, _) => true)
+    .unwrap()
+  assert_eq(file_producer.wire, same_producer.wire)
   let producer_poll = @remote.admit_remote_poll_dispatch_json(
     file_producer.wire,
   ).unwrap()

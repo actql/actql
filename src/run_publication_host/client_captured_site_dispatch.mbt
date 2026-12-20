@@ -51,7 +51,6 @@ pub fn ClientCapturedSitePlacement::prepare_producer_dispatch(
   coordinator : @remote.CoordinatorDispatchJournal,
   offer : ClientRemoteTaskPlacementOffer,
   task_attempt : Int32,
-  dispatch_id : String,
   site_current : (String, Int32, String) -> Bool,
 ) -> Result[ClientCapturedSiteDispatch, ClientCapturedSiteDispatchIssue] {
   let (selected, _) = match
@@ -73,7 +72,12 @@ pub fn ClientCapturedSitePlacement::prepare_producer_dispatch(
     original.request,
     self.edge.producer,
     task_attempt,
-    dispatch_id,
+    // Sibling consumers of this Source share one Coordinator attempt.
+    self.edge.run_definition_cid +
+    "/" +
+    self.edge.producer.node_id +
+    "/" +
+    task_attempt.to_string(),
     selected,
     input,
   )

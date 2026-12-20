@@ -31,14 +31,13 @@ pub fn InstalledCapturedSitePlacement::prepare_producer_dispatch(
   coordinator : @remote_site.CoordinatorDispatchJournal,
   offer : @publication_host.ClientRemoteTaskPlacementOffer,
   task_attempt : Int32,
-  dispatch_id : String,
   site_current : (@remote_site.RemoteRetainedInputDestination) -> Bool,
 ) -> Result[
   @publication_host.ClientCapturedSiteDispatch,
   InstalledCapturedSiteDispatchIssue,
 ] {
   self.placement
-  .prepare_producer_dispatch(coordinator, offer, task_attempt, dispatch_id, (
+  .prepare_producer_dispatch(coordinator, offer, task_attempt, (
     site_key,
     site_generation,
     runtime_bundle_cid,

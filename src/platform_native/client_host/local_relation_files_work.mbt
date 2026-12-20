@@ -44,6 +44,17 @@ fn retire_managed_relation_file_ports(
 }
 
 ///|
+fn close_managed_file_site_children(held : Array[() -> Bool]) -> Bool {
+  while held.last() is Some(close) {
+    if !close() {
+      return false
+    }
+    ignore(held.pop())
+  }
+  true
+}
+
+///|
 /// Execute the complete original finite Query prefix with one Work/claim and
 /// one Common DAG. Each actual pending physical child remains cleanup-owned.
 pub async fn NativeLocalHostConnection::open_original_managed_relation_files_source_work(
@@ -111,11 +122,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let pending : Ref[@row_file.NativeRelationFileFailure?] = Ref(None)
   let close_site_reads = () => {
     if site_reads is Some(held) {
-      while held.last() is Some(close) {
-        if !close() {
-          return false
-        }
-        ignore(held.pop())
+      if !close_managed_file_site_children(held) {
+        return false
       }
       site_reads = None
     }
@@ -562,6 +570,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     run,
     source_usage: pre_captured.map(value => value.0).unwrap_or(diagnostic_usage),
     execution: None,
+    placed_producer_closers: None,
     physical_children_closed: false,
     plan: ManagedSourceFileExecution(rows, entries, evidence_entries),
     entry,
@@ -933,6 +942,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             (if pre_captured is Some(_) {
               owner.close_children()
             } else {
+              owner.close_placed_file_producers() &&
               close_sources() &&
               retire_managed_relation_file_ports(access, prepared)
             })

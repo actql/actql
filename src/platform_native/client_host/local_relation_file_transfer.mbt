@@ -828,7 +828,6 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   coordinator : @remote_site.CoordinatorDispatchJournal,
   producer_offer : @host.ClientRemoteTaskPlacementOffer,
   producer_attempt : Int32,
-  producer_dispatch_id : String,
   site : NativeLocalExecutionSite,
   task_attempt : Int32,
   dispatch_id : String,
@@ -846,7 +845,6 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
       coordinator,
       producer_offer,
       producer_attempt,
-      producer_dispatch_id,
       source => {
         source.site_key == adopted.binding.site_key &&
         source.site_generation == adopted.binding.site_generation &&
@@ -876,7 +874,6 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   }
   let delivery : Ref[NativePlacedFileDispatch?] = Ref(None)
   let producer_claimed = Ref(false)
-  let producer_started = Ref(false)
   let transfer : NativePlacedFileTransferGate[
     (@host.ClientRetainedInputProducer, @host.ClientRetainedTransferReceipt),
   ] = { state: TransferNotStarted, started: false, release_input: None, }
@@ -940,7 +937,11 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
                 claim,
                 physical.current,
                 (wire, receive) => {
-                  producer_started.val = true
+                  // The parent holds this producer until all dependent
+                  // Transfers return, including other checked branches.
+                  self.retain_placed_file_producer(() => {
+                    (physical.stop_producer)(producer_request)
+                  })
                   let output_started = Ref(false)
                   (physical.publish_producer)(
                     wire,
@@ -1069,10 +1070,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
           original.dispatch.delivery().admission,
         )
       })
-      // Stop the Transfer and its dependent Compute before returning the
-      // producer's separately retained output from the same original capture.
-      transfer.reclaim_input(() => (physical.stopped)(request)) &&
-      (!producer_started.val || (physical.stop_producer)(producer_request))
+      transfer.reclaim_input(() => (physical.stopped)(request))
     },
     issue => refuse(Placement(issue)),
   )
