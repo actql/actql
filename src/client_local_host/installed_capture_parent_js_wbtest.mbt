@@ -355,6 +355,12 @@ test "installed DuckDB priority selects either eligible provider for the same ch
   let evidence = capture_parent_contract(
     loader, "actql-query-process-evidence.json",
   )
+  let profile : ClientInstalledDuckDBProfile = {
+    database_schema: "main",
+    table: "records",
+    query_contract_body: query,
+    evidence_contract_body: evidence,
+  }
   let (source_ref, _) = @planning.query_requirement_source(requirement)
   for
     (first, second) in [
@@ -382,6 +388,15 @@ test "installed DuckDB priority selects either eligible provider for the same ch
     )
     assert_eq(fields.get("nativeSupported"), Some(Json::boolean(true)))
     assert_eq(fields.get("broadSupported"), Some(Json::boolean(true)))
+    let installed = prepare_client_resident_duckdb_acquisition(
+      requirement,
+      profile,
+      installed_planning=("records.duckdb", planning),
+    ).unwrap()
+    match @duckdb_host.configured_capture_owner(installed) {
+      Native(_) => assert_eq(first, "nativeQuery")
+      Broad(_) => assert_eq(first, "broadQuery")
+    }
   }
 }
 
