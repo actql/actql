@@ -1966,6 +1966,11 @@ pub enum NativeLocalFilePreparationIssue {
 
 type NativeLocalFileProducer
 
+pub struct NativeLocalFileProducerOpenFailure {
+  issue : @remote_runtime.NativeRemoteRuntimeIssue
+  cleanup : (() -> Bool)?
+}
+
 pub struct NativeLocalFileProducerRuntime {
   // private fields
 }
@@ -2013,7 +2018,7 @@ pub struct NativeLocalFileSiteInstallation {
   // private fields
 }
 pub fn NativeLocalFileSiteInstallation::borrow_producer_site_journal(Self, @remote_site_protocol.SiteDispatchJournal, Int64) -> Result[@remote_journal.Journal, @remote_journal.NativeRemoteJournalIssue]
-pub fn NativeLocalFileSiteInstallation::open_producer_runtime(Self, @execution_site.ExecutionSite, @runtime_bundle.NativeRuntimeBundleStore, @runtime_bundle.NativeActiveRuntimeBinding, Int64) -> Result[NativeLocalFileProducerRuntime, @remote_runtime.NativeRemoteRuntimeIssue]
+pub fn NativeLocalFileSiteInstallation::open_producer_runtime(Self, @execution_site.ExecutionSite, @runtime_bundle.NativeRuntimeBundleStore, String, Int64) -> Result[NativeLocalFileProducerRuntime, NativeLocalFileProducerOpenFailure]
 
 pub(all) struct NativeLocalFileSitePorts {
   physical : NativePlacedFilePhysical

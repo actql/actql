@@ -10,22 +10,57 @@ pub struct NativeLocalFileProducerRuntime {
 }
 
 ///|
-/// Install the actual active Site supplied by the runtime owner. The original
-/// Host Read chose the Site and its grants before these handles were lent.
+pub struct NativeLocalFileProducerOpenFailure {
+  issue : @remote_runtime.NativeRemoteRuntimeIssue
+  cleanup : (() -> Bool)?
+}
+
+///|
+/// Acquire the component named by the adopted, signed producer manifest.
+/// The physical owner lends its existing Store and process holding identity.
 pub fn NativeLocalFileSiteInstallation::open_producer_runtime(
   self : Self,
   live_site : @site.ExecutionSite,
   bundles : @runtime_bundle.NativeRuntimeBundleStore,
-  active : @runtime_bundle.NativeActiveRuntimeBinding,
+  process_hold_id : String,
   max_record_bytes : Int64,
-) -> Result[
-  NativeLocalFileProducerRuntime,
-  @remote_runtime.NativeRemoteRuntimeIssue,
-] {
+) -> Result[NativeLocalFileProducerRuntime, NativeLocalFileProducerOpenFailure] {
   guard self.site.file_producer is Some(producer) &&
-    @runtime_bundle.native_active_runtime_bundle_cid(active) ==
-    producer.binding.runtime_revision else {
-    return Err(@remote_runtime.RuntimeUnsupported)
+    @bundle.bundle_manifest_component(producer.manifest, "runtime_executable")
+    is Some(component) else {
+    return Err({ issue: @remote_runtime.RuntimeUnsupported, cleanup: None, })
+  }
+  let control = match
+    @remote_site.create_site_dispatch_journal(
+      live_site, "actql-remote-site/0.1",
+    )
+    .map_err(issue => @remote_runtime.Protocol(issue))
+    .bind(control => {
+      producer
+      .check_site_control(control)
+      .map_err(issue => @remote_runtime.Journal(issue))
+      .map(_ => control)
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err({ issue, cleanup: None, })
+  }
+  let target = @bundle.bundle_manifest_projection_fixed(producer.manifest)[4]
+  let release = () => bundles.release(process_hold_id) is Ok(_)
+  let active = match
+    bundles.acquire_active_component_with_custody(
+      component.cid,
+      target,
+      process_hold_id,
+      expected_runtime_bundle_cid=producer.binding.runtime_revision,
+    ) {
+    Ok(value) => value
+    Err(RefusedBeforeHolding(issue)) =>
+      return Err({ issue: @remote_runtime.Bundle(issue), cleanup: None, })
+    Err(HoldingUnconfirmed(issue)) =>
+      return Err({
+        issue: @remote_runtime.Bundle(issue),
+        cleanup: Some(release),
+      })
   }
   let scope = producer.movement.dispatch
   let registration = match
@@ -36,19 +71,20 @@ pub fn NativeLocalFileSiteInstallation::open_producer_runtime(
       scope.evidence_issuer_capability_cid,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let control = match
-    @remote_site.create_site_dispatch_journal(
-      live_site, "actql-remote-site/0.1",
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(@remote_runtime.Protocol(issue))
+    Err(issue) => return Err({ issue, cleanup: Some(release), })
   }
   let journal = match
-    self.borrow_producer_site_journal(control, max_record_bytes) {
+    @journal.borrow_pinned_site_journal(
+      self.host.database,
+      max_record_bytes,
+      control,
+    ) {
     Ok(value) => value
-    Err(issue) => return Err(@remote_runtime.Journal(issue))
+    Err(issue) =>
+      return Err({
+        issue: @remote_runtime.Journal(issue),
+        cleanup: Some(release),
+      })
   }
   let runtime = match
     @remote_runtime.open_native_remote_runtime(
@@ -59,17 +95,15 @@ pub fn NativeLocalFileSiteInstallation::open_producer_runtime(
     ) {
     Ok(value) => value
     Err(issue) => {
-      // A failed runtime open has not taken the process hold. This borrowed
-      // view has no connection to close on behalf of the Host.
       ignore(journal.close())
-      return Err(issue)
+      return Err({ issue, cleanup: Some(release), })
     }
   }
+  let owner = { installation: self, producer, live_site, journal, runtime, }
   runtime
-  .claim_starts_as(
-    @runtime_bundle.native_active_runtime_process_hold_id(active),
-  )
-  .map(_ => { installation: self, producer, live_site, journal, runtime, })
+  .claim_starts_as(process_hold_id)
+  .map(_ => owner)
+  .map_err(issue => { issue, cleanup: Some(() => owner.close()), })
 }
 
 ///|

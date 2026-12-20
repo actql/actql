@@ -1108,20 +1108,32 @@ pub fn NativeLocalFileSiteInstallation::borrow_producer_site_journal(
   guard self.site.file_producer is Some(producer) else {
     return Err(@journal.StaleSiteBinding)
   }
+  producer
+  .check_site_control(control)
+  .bind(_ => {
+    @journal.borrow_pinned_site_journal(
+      self.host.database,
+      max_record_bytes,
+      control,
+    )
+  })
+}
+
+///|
+fn NativeLocalFileProducer::check_site_control(
+  self : Self,
+  control : @remote_site.SiteDispatchJournal,
+) -> Result[Unit, @journal.NativeRemoteJournalIssue] {
   let binding = @remote_site.site_dispatch_binding_json(control).bind(
     @remote_site.admit_site_journal_binding_json,
   )
   guard binding is Ok(selected) &&
-    selected.site_key == producer.binding.site_key &&
-    selected.site_generation == producer.binding.site_generation &&
-    selected.runtime_revision == producer.binding.runtime_revision else {
+    selected.site_key == self.binding.site_key &&
+    selected.site_generation == self.binding.site_generation &&
+    selected.runtime_revision == self.binding.runtime_revision else {
     return Err(@journal.StaleSiteBinding)
   }
-  @journal.borrow_pinned_site_journal(
-    self.host.database,
-    max_record_bytes,
-    control,
-  )
+  Ok(())
 }
 
 ///|

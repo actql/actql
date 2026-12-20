@@ -2798,6 +2798,7 @@ fn NativeRuntimeBundleStore::bind_active_component(
   observed_component_cid : String,
   observed_target_triple : String,
   process_hold_id : String,
+  expected_runtime_bundle_cid : String?,
 ) -> Result[NativeActiveRuntimeBinding, NativeRuntimeBundleStoreIssue] {
   let catalog = match load_catalog(self) {
     Ok(value) => value
@@ -2805,6 +2806,10 @@ fn NativeRuntimeBundleStore::bind_active_component(
   }
   guard active_cid(catalog) is Some(runtime_bundle_cid) else {
     return Err(MissingBundle)
+  }
+  if expected_runtime_bundle_cid is Some(expected) &&
+    expected != runtime_bundle_cid {
+    return Err(ComponentMismatch)
   }
   guard entry_index(catalog, runtime_bundle_cid) is Some(index) else {
     return Err(StateCollision)
@@ -2860,13 +2865,14 @@ pub fn NativeRuntimeBundleStore::acquire_active_component_with_custody(
   observed_component_cid : String,
   observed_target_triple : String,
   process_hold_id : String,
+  expected_runtime_bundle_cid? : String,
 ) -> Result[NativeActiveRuntimeBinding, NativeRuntimeBundleProcessAcquireError] {
   if !bounded(process_hold_id, 512) {
     return Err(RefusedBeforeHolding(InvalidConfiguration))
   }
   let binding = match
     self.bind_active_component(
-      observed_component_cid, observed_target_triple, process_hold_id,
+      observed_component_cid, observed_target_triple, process_hold_id, expected_runtime_bundle_cid,
     ) {
     Ok(value) => value
     Err(issue) => return Err(RefusedBeforeHolding(issue))

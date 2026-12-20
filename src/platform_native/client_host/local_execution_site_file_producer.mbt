@@ -3,6 +3,7 @@
 /// generation and use the independently granted route to the destination.
 struct NativeLocalFileProducer {
   binding : @remote_site.SiteJournalBinding
+  manifest : @bundle.RemoteBundleManifest
   movement : @resident_site.ResidentRetainedInputDelegation
   budget : @remote_site.RemoteDispatchBudget
   destination : @remote_site.RemoteRetainedInputDestination
@@ -28,6 +29,7 @@ fn admit_original_file_producer(
   }
   Ok({
     binding,
+    manifest: source.manifest,
     budget: selected.budget,
     movement: {
       dispatch: {

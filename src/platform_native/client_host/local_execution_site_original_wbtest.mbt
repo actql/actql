@@ -1238,17 +1238,36 @@ test "Local and configured HTTPS File producers use the original runtime and obs
       .prepare_file_site_installation(cert => Some(cert))
       .unwrap()
       .unwrap()
-    let active = bundles
-      .acquire_active_component(component, target, "adopted-file-producer")
-      .unwrap()
+    let hold_id = "adopted-file-producer"
     let wrong = @site.create_site("file-producer", 1, cid, 2, 2, 65536L, 65536L).unwrap()
     assert_true(
-      installation.open_producer_runtime(wrong, bundles, active, 65536L)
-      is Err(@remote_runtime.Journal(@journal.StaleSiteBinding)),
+      installation.open_producer_runtime(wrong, bundles, hold_id, 65536L)
+      is Err(
+        {
+          issue: @remote_runtime.Journal(@journal.StaleSiteBinding),
+          cleanup: None,
+        },
+      ),
     )
     let site = @site.create_site("file-producer", 2, cid, 2, 2, 65536L, 65536L).unwrap()
+    assert_true(
+      bundles.acquire_active_component_with_custody(
+        component,
+        target,
+        hold_id,
+        expected_runtime_bundle_cid=execution_site_test_cid("b"),
+      )
+      is Err(RefusedBeforeHolding(@runtime_bundle.ComponentMismatch)),
+    )
+    assert_false(bundles.release(hold_id).unwrap())
+    let failure = installation
+      .open_producer_runtime(site, bundles, hold_id, 0L)
+      .unwrap_err()
+    assert_true(failure.issue is @remote_runtime.Journal(_))
+    assert_true(failure.cleanup.unwrap()())
+    assert_false(bundles.release(hold_id).unwrap())
     let producer = installation
-      .open_producer_runtime(site, bundles, active, 65536L)
+      .open_producer_runtime(site, bundles, hold_id, 65536L)
       .unwrap()
     let request = execution_site_test_dispatch(
       "main-coordinator",

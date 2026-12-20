@@ -44,7 +44,7 @@ pub type NodePlacedFileSitePortsInput
 type NodeOpenAdoptedFileProducer = (
   @site.ExecutionSite,
   @runtime_bundle.NativeRuntimeBundleStore,
-  @runtime_bundle.NativeActiveRuntimeBinding,
+  String,
   Int64,
 ) -> Result[Unit, @remote_runtime.NativeRemoteRuntimeIssue]
 
@@ -93,6 +93,7 @@ pub fn client_initialize_installed_file_site(
     let producer : Ref[@installed_host.NativeLocalFileProducerRuntime?] = Ref(
       None,
     )
+    let pending_producer_cleanup : Ref[(() -> Bool)?] = Ref(None)
     original.placed_file_site_close = Some(() => {
       @js_async.Promise::from_async(async fn() noraise {
         if producer.val is Some(runtime) {
@@ -100,6 +101,12 @@ pub fn client_initialize_installed_file_site(
             return false
           }
           producer.val = None
+        }
+        if pending_producer_cleanup.val is Some(release) {
+          if !release() {
+            return false
+          }
+          pending_producer_cleanup.val = None
         }
         close().wait() catch {
           _ => false
@@ -146,7 +153,7 @@ pub fn client_initialize_installed_file_site(
     let open_producer : NodeOpenAdoptedFileProducer = (
       site,
       bundles,
-      active,
+      process_hold_id,
       maximum,
     ) => {
       if !producer_open_available.val {
@@ -154,8 +161,12 @@ pub fn client_initialize_installed_file_site(
       }
       producer_open_available.val = false
       startup
-      .open_producer_runtime(site, bundles, active, maximum)
+      .open_producer_runtime(site, bundles, process_hold_id, maximum)
       .map(runtime => producer.val = Some(runtime))
+      .map_err(original => {
+        pending_producer_cleanup.val = original.cleanup
+        original.issue
+      })
     }
     let ports = construct(material, open_producer).wait() catch {
       _ => return Err(Adoption(OriginalResourceScopePending))
