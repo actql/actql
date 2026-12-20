@@ -8,10 +8,9 @@ import {observeClientAuthorizationFailure} from
   './client-authentication-observation.mjs';
 import type {describeAuthorizedResult, deliverAuthorizedResult} from './result-access.mjs';
 import {clientErrorHttpStatus, httpsRequestBodyBudget, httpsRoutePrefix, clientHostOperations, clientWorkspaceMatches, validCheckpointPage, validCheckpointLookup, validCheckpointReview,
-  admitAttachedRun, prepareClientHostRequest, validClientProfile, validCancellationAttempt, validCancellationLookup,
-  validDeliveryAttemptLookup, validRequestLookup, validResolveResults,
-  validRequestCancellation, validResourceInspection, validResourceListing,
-  validResourcePeek, validResultDescription, validOwnerObservations,
+  admitAttachedRun, prepareClientHostRequest, validClientProfile, validResourceInspection, validResourceListing,
+  validResourcePeek, validResultDescription, validOwnerObservations, validRequestLookup, validDeliveryAttemptLookup,
+  validRequestCancellation,
   validCheckOutcome,
   validSubmissionAttempt, validNamedSubmissionAttempt, validSubmissionLookup} from
   '../../packages/client-wire/index.mjs';
@@ -543,11 +542,7 @@ export function createClientHttpHandler({
           sendJson(review);
         } finally { observer.release(); }
       } else if (operation === 'resolve') {
-        const answered = await invoke(resolve);
-        if (!validResolveResults(answered, body.items)) {
-          invalid('InvalidClientHostResolveReply');
-        }
-        sendJson(answered);
+        sendJson(await invoke(resolve));
       } else if (operation === 'cancel-request') {
         const cancelled = await invoke(cancelRequest);
         if (!validRequestCancellation(cancelled, body.requestId)) {
@@ -585,15 +580,9 @@ export function createClientHttpHandler({
           sendJson(answer);
         } finally { observer.release(); }
       } else if (operation === 'cancel') {
-        const expected = {...ref!, cancelId: body.cancelId, expectedRevision: body.expectedRevision};
-        const cancelled = await invoke(cancel);
-        if (!validCancellationAttempt(cancelled, expected, body.attemptRef)) invalid('InvalidClientHostCancellation');
-        sendJson(cancelled);
+        sendJson(await invoke(cancel));
       } else if (operation === 'lookup-cancellation') {
-        const expected = {...ref!, cancelId: body.cancelId, expectedRevision: body.expectedRevision};
-        const found = await invoke(lookupCancellation);
-        if (!validCancellationLookup(found, expected)) invalid('InvalidClientHostCancellationLookup');
-        sendJson(found);
+        sendJson(await invoke(lookupCancellation));
       } else if (operation === 'reconcile') {
         // The reply is the Run's current state after the Host's
         // reconciliation attempt; an unknown outcome stays unknown.
