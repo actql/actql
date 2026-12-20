@@ -277,36 +277,21 @@ fn NativeLocalExecutionSite::admit_gateway_credentials(
 }
 
 ///|
-/// Bind the physical certificate fingerprint to the adopted Site before the
-/// original Read is returned. The callback only parses the given certificate.
-pub fn NativeLocalJournalCapture::site_gateway_in_original_read(
+fn NativeLocalHostConnection::admit_execution_site_gateway_original(
   self : Self,
+  configuration : @host.ClientHostSignerConfiguration,
+  gateway_file : String,
+  site : NativeLocalExecutionSite,
   fingerprint : (String) -> String?,
-) -> Result[NativeLocalSiteGatewayOriginal?, NativeLocalAdoptionIssue] {
-  self.with_current_adoption_material_in_original_read((host, _, _) => {
-    host
-    .execution_site_configuration_original()
-    .bind(configuration => {
-      guard configuration is Some(configuration) &&
-        configuration.execution_site_gateway_file() is Some(gateway_file) else {
-        return Ok(None)
-      }
-      host
-      .admit_execution_site_original(configuration, self.crypto)
-      .bind(site => {
-        guard site is Some(site) else { return Err(InvalidInput) }
-        host.session
-        .selected_configuration(gateway_file)
-        .bind(original => {
-          configuration
-          .admit_execution_site_gateway_credentials(
-            original, local_public_host_read_limits,
-          )
-          .map_err(native_local_host_configuration_issue)
-        })
-        .bind(gateway => site.admit_gateway_credentials(gateway, fingerprint))
-        .map(value => Some(value))
-      })
-    })
+) -> Result[NativeLocalSiteGatewayOriginal, NativeLocalAdoptionIssue] {
+  self.session
+  .selected_configuration(gateway_file)
+  .bind(original => {
+    configuration
+    .admit_execution_site_gateway_credentials(
+      original, local_public_host_read_limits,
+    )
+    .map_err(native_local_host_configuration_issue)
   })
+  .bind(gateway => site.admit_gateway_credentials(gateway, fingerprint))
 }

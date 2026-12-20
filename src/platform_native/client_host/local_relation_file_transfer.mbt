@@ -827,126 +827,150 @@ pub(all) struct NativeLocalFileSitePorts[P] {
 }
 
 ///|
-/// Install one adopted placement before admitting any execution from it.
-/// Publication follows the return of the original Read. The outer Host keeps
-/// the physical ports alive until all of its requests have returned.
-pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
+/// The one adopted Host, its execution placement and its gateway credentials
+/// are captured together. The listener and physical ports are acquired after
+/// the Read has returned.
+pub struct NativeLocalFileSiteInstallation {
+  priv host : NativeLocalHostConnection
+  priv journal : NativeLocalJournalCapture
+  site : NativeLocalExecutionSite
+  coordinator : @remote_site.CoordinatorDispatchJournal
+  gateway : NativeLocalSiteGatewayOriginal
+}
+
+///|
+pub fn NativeLocalJournalCapture::prepare_file_site_installation(
   self : Self,
-  borrow : (NativeLocalExecutionSite, @remote_site.CoordinatorDispatchJournal) -> NativeLocalFileSitePorts[
-    P,
-  ]?,
-) -> Result[Bool, NativeLocalAdoptionIssue] {
+  fingerprint : (String) -> String?,
+) -> Result[NativeLocalFileSiteInstallation?, NativeLocalAdoptionIssue] {
   guard !self.closing && self.file_site_placement is None else {
     return Err(OriginalResourceScopePending)
   }
   self
   .with_original_read(_ => {
-    self.borrow_file_site_placement_in_original_read(borrow)
+    self.with_current_adoption_material_in_original_read((host, _, _) => {
+      host
+      .execution_site_configuration_original()
+      .bind(configuration => {
+        guard configuration is Some(configuration) &&
+          configuration.execution_site_gateway_file() is Some(gateway_file) else {
+          return Ok(None)
+        }
+        host
+        .admit_execution_site_original(configuration, self.crypto)
+        .bind(selected => {
+          guard selected is Some(site) &&
+            site.file_producer is Some(producer) &&
+            site.receiver_registration is Some(_) else {
+            return Ok(None)
+          }
+          let coordinator = match
+            @remote_site.create_coordinator_dispatch_journal(
+              producer.movement.dispatch.coordinator_authority,
+            ) {
+            Ok(value) => value
+            Err(_) => return Err(InvalidInput)
+          }
+          host
+          .admit_execution_site_gateway_original(
+            configuration, gateway_file, site, fingerprint,
+          )
+          .map(gateway => {
+            if gateway.peers.length() == 2 {
+              Some({ host, journal: self, site, coordinator, gateway, })
+            } else {
+              None
+            }
+          })
+        })
+      })
+    })
   })
   .bind(result => result)
-  .map(placement => {
-    self.file_site_placement = placement
-    placement is Some(_)
-  })
 }
 
 ///|
-/// Bind Local and HTTPS File Work to the same administrator originals.
-/// Borrow only installed handles here. Neither a Read nor a Write survives
-/// this turn into physical send, observation or input Transfer.
-fn[P] NativeLocalJournalCapture::borrow_file_site_placement_in_original_read(
+/// Install physical ports on the same retained Host. No selected file or Site
+/// is opened again after the listener has been acquired.
+pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
   self : Self,
-  borrow : (NativeLocalExecutionSite, @remote_site.CoordinatorDispatchJournal) -> NativeLocalFileSitePorts[
-    P,
-  ]?,
-) -> Result[NativeLocalFilePlacement?, NativeLocalAdoptionIssue] {
-  self.with_current_adoption_material_in_original_read((host, _, _) => {
-    host
-    .execution_site_original(self.crypto)
-    .bind(selected => {
-      guard selected is Some(site) &&
-        site.file_producer is Some(producer) &&
-        site.receiver_registration is Some(_) else {
+  original : NativeLocalFileSiteInstallation,
+  ports : NativeLocalFileSitePorts[P],
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard !self.closing &&
+    self.file_site_placement is None &&
+    physical_equal(original.journal, self) else {
+    return Err(OriginalResourceScopePending)
+  }
+  let { host, site, coordinator, .. } = original
+  let producer = site.file_producer.unwrap()
+  let select = fn(
+    work : NativeClientRelationFileWork,
+    publisher : NativeLocalPublisherBinding,
+    materials : @host.ClientCapturedTaskRunMaterials,
+    task : Int32,
+  ) -> Result[
+    @local.InstalledPlacedValuesTask?,
+    @local.LocalValuesExecutionIssue,
+  ] {
+    // A loan from another adopted Host cannot plan or send this Run.
+    if !physical_equal(work.access.base.host, host) {
+      return Err(@local.Fenced)
+    }
+    guard work.access.source is ManagedRelationFiles(_, _) &&
+      publisher.authority.scope ==
+      producer.movement.dispatch.coordinator_authority &&
+      (ports.offer)(work, task) is Some(offer) else {
+      return Ok(None)
+    }
+    let placement = match
+      work.plan_original_file_compute_placement(
+        materials,
+        task,
+        site,
+        [offer][:],
+        (site_key, site_generation, runtime_bundle_cid) => {
+          (ports.physical.current)({
+            site_key,
+            site_generation,
+            runtime_bundle_cid,
+          })
+        },
+        ports.registration_at,
+      ) {
+      Ok(value) => value
+      Err(Placement(@local.Placement(@host.NoEligibleRemoteSite))) =>
         return Ok(None)
-      }
-      let coordinator = match
-        @remote_site.create_coordinator_dispatch_journal(
-          producer.movement.dispatch.coordinator_authority,
-        ) {
-        Ok(value) => value
-        Err(_) => return Err(InvalidInput)
-      }
-      guard borrow(site, coordinator) is Some(ports) else {
-        return Err(CustodyLost)
-      }
-      let select = fn(
-        work : NativeClientRelationFileWork,
-        publisher : NativeLocalPublisherBinding,
-        materials : @host.ClientCapturedTaskRunMaterials,
-        task : Int32,
-      ) -> Result[
-        @local.InstalledPlacedValuesTask?,
-        @local.LocalValuesExecutionIssue,
-      ] {
-        // A loan from another adopted Host cannot plan or send this Run.
-        if !physical_equal(work.access.base.host, host) {
-          return Err(@local.Fenced)
-        }
-        guard work.access.source is ManagedRelationFiles(_, _) &&
-          publisher.authority.scope ==
-          producer.movement.dispatch.coordinator_authority &&
-          (ports.offer)(work, task) is Some(offer) else {
-          return Ok(None)
-        }
-        let placement = match
-          work.plan_original_file_compute_placement(
-            materials,
-            task,
-            site,
-            [offer][:],
-            (site_key, site_generation, runtime_bundle_cid) => {
-              (ports.physical.current)({
-                site_key,
-                site_generation,
-                runtime_bundle_cid,
-              })
-            },
-            ports.registration_at,
-          ) {
-          Ok(value) => value
-          Err(Placement(@local.Placement(@host.NoEligibleRemoteSite))) =>
-            return Ok(None)
-          Err(issue) => return Err((ports.refuse)(issue))
-        }
-        guard work.start is FirstValuesStart(start) &&
-          @strategy.graph_task_original_index(
-            @strategy.captured_dag_graph(work.run),
-            task,
-          )
-          is Some(original_task) else {
-          return Err(@local.Fenced)
-        }
-        // This Work has the first-start claim. On an unknown response it
-        // observes the same attempt; no repeat or new attempt is authorized.
-        work
-        .placed_compute_task(
-          placement,
-          publisher,
-          coordinator,
-          ports.producer,
-          1,
-          site,
-          1,
-          start.definition_cid + "/compute/" + original_task.to_string(),
-          ports.physical,
-          ports.refuse,
-        )
-        .map(value => Some(value))
-        .map_err(ports.refuse)
-      }
-      Ok(Some({ select, }))
-    })
-  })
+      Err(issue) => return Err((ports.refuse)(issue))
+    }
+    guard work.start is FirstValuesStart(start) &&
+      @strategy.graph_task_original_index(
+        @strategy.captured_dag_graph(work.run),
+        task,
+      )
+      is Some(original_task) else {
+      return Err(@local.Fenced)
+    }
+    // This Work has the first-start claim. On an unknown response it
+    // observes the same attempt; no repeat or new attempt is authorized.
+    work
+    .placed_compute_task(
+      placement,
+      publisher,
+      coordinator,
+      ports.producer,
+      1,
+      site,
+      1,
+      start.definition_cid + "/compute/" + original_task.to_string(),
+      ports.physical,
+      ports.refuse,
+    )
+    .map(value => Some(value))
+    .map_err(ports.refuse)
+  }
+  self.file_site_placement = Some({ select, })
+  Ok(())
 }
 
 ///|

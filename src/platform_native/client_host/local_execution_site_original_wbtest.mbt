@@ -197,65 +197,74 @@ test "adopted Site refuses a foreign runtime revision, wrong target, or altered 
 
 ///|
 #cfg(target="js")
-test "Local and HTTPS borrow File Site operations only for their adopted producer" {
+test "Local and HTTPS return one original File Site and its gateway after the adoption Read" {
   for
     journal_open in [
       @local_journal.open_host_journal, @local_journal.open_configured_https_host_journal,
     ] {
-    for (producer, receiver) in [(false, false), (true, false), (true, true)] {
+    for
+      (producer, receiver, gateway) in [
+        (false, false, false),
+        (true, false, true),
+        (true, true, false),
+        (true, true, true),
+      ] {
       let open = execution_site_fixture(
         execution_site_runtime_bundle_cid,
         "aarch64-apple-darwin",
         false,
         file_producer=producer,
         receiver~,
+        gateway~,
       )
       let (journal, close) = open(journal_open)
       defer close()
-      let borrowed : Array[(String, Int32, Bool, Bool, Bool)] = []
-      let unavailable = fn(
-        site : NativeLocalExecutionSite,
-        coordinator : @remote_site.CoordinatorDispatchJournal,
-      ) -> NativeLocalFileSitePorts[Unit]? {
+      let certificates = []
+      let startup = journal
+        .prepare_file_site_installation(certificate => {
+          certificates.push(certificate)
+          Some(certificate)
+        })
+        .unwrap()
+      assert_true(journal.file_site_placement is None)
+      assert_true(
+        journal.execution_site_in_original_read()
+        is Err(OriginalResourceScopePending),
+      )
+      if producer && receiver && gateway {
+        let original = startup.unwrap()
         let cid = execution_site_test_cid
-        let admitted = @remote_site.prepare_coordinator_dispatch_intent(
-            coordinator,
+        assert_eq(original.site.binding.site_key, "site-a")
+        assert_eq(original.site.binding.site_generation, 7)
+        assert_eq(
+          original.gateway.peers[0].binding.site_key,
+          original.site.binding.site_key,
+        )
+        assert_eq(original.gateway.peers[1].binding.site_key, "file-producer")
+        assert_eq(certificates, [
+          "destination certificate", "producer certificate",
+        ])
+        assert_true(
+          @remote_site.prepare_coordinator_dispatch_intent(
+            original.coordinator,
             execution_site_test_dispatch("main-coordinator", cid("1"), cid("2")),
           )
-          is Ok(_)
-        let foreign = @remote_site.prepare_coordinator_dispatch_intent(
-            coordinator,
+          is Ok(_),
+        )
+        assert_true(
+          @remote_site.prepare_coordinator_dispatch_intent(
+            original.coordinator,
             execution_site_test_dispatch(
               "other-coordinator",
               cid("1"),
               cid("2"),
             ),
           )
-          is Err(@remote_site.ForeignCoordinator)
-        borrowed.push(
-          (
-            site.binding.site_key,
-            site.binding.site_generation,
-            site.file_producer is Some(_),
-            admitted,
-            foreign,
-          ),
+          is Err(@remote_site.ForeignCoordinator),
         )
-        None
-      }
-      assert_true(
-        journal.borrow_file_site_placement_in_original_read(unavailable)
-        is Err(OriginalResourceScopePending),
-      )
-      assert_true(borrowed.is_empty())
-      let result = journal.install_file_site_placement(unavailable)
-      assert_true(journal.file_site_placement is None)
-      if producer && receiver {
-        assert_true(result is Err(CustodyLost))
-        assert_eq(borrowed, [("site-a", 7, true, true, true)])
       } else {
-        assert_true(result is Ok(false))
-        assert_true(borrowed.is_empty())
+        assert_true(startup is None)
+        assert_true(certificates.is_empty())
       }
     }
   }
@@ -435,17 +444,17 @@ test "Local and HTTPS lend both peers from one adopted gateway credential file" 
       "aarch64-apple-darwin",
       false,
       file_producer=true,
+      receiver=true,
       gateway=true,
     )
     let (journal, close) = open(journal_open)
     defer close()
-    assert_true(
-      journal.site_gateway_in_original_read(fingerprint)
-      is Err(OriginalResourceScopePending),
-    )
-    let (gateway, original) = journal
+    let gateway = journal
+      .prepare_file_site_installation(fingerprint)
+      .unwrap()
+      .unwrap().gateway
+    let original = journal
       .with_original_read(host => {
-        let gateway = journal.site_gateway_in_original_read(fingerprint)
         let original = journal.with_original_journal_queries((_, queries) => {
           queries
           .physical_read_row(
@@ -457,10 +466,9 @@ test "Local and HTTPS lend both peers from one adopted gateway credential file" 
           .map_err(issue => Physical(issue))
         })
         let host_wire = host.session.selected_configuration("host.json")
-        (gateway, (original, host_wire))
+        (original, host_wire)
       })
       .unwrap()
-    let gateway = gateway.unwrap().unwrap()
     let (manifest, host_wire) = original
     let manifest = @utf8.decode(manifest.unwrap().unwrap().body)
     guard @json.parse(manifest) is Object(fields) &&
@@ -504,11 +512,7 @@ test "Local and HTTPS lend both peers from one adopted gateway credential file" 
     assert_eq(gateway.peers[1].binding.site_key, "file-producer")
     assert_eq(gateway.peers[1].binding.site_generation, 2)
     assert_true(
-      journal
-      .with_original_read(_ => {
-        journal.site_gateway_in_original_read(_ => Some("same fingerprint"))
-      })
-      .unwrap()
+      journal.prepare_file_site_installation(_ => Some("same fingerprint"))
       is Err(InvalidInput),
     )
     let root = journal.original_host().unwrap().session.source_root
@@ -532,10 +536,7 @@ test "Local and HTTPS lend both peers from one adopted gateway credential file" 
     })
     .unwrap()
     assert_true(
-      journal.with_original_read(_ => {
-        journal.site_gateway_in_original_read(fingerprint)
-      })
-      is Err(SourceChanged),
+      journal.prepare_file_site_installation(fingerprint) is Err(SourceChanged),
     )
   }
 }

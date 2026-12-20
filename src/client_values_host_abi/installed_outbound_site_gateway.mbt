@@ -15,57 +15,66 @@ pub struct NodeOutboundSiteGatewayMaterial {
 
 ///|
 #external
-pub type NodeOutboundSiteGatewayInput
+pub type NodePlacedFileSiteStartupInput
 
 ///|
-extern "js" fn NodeOutboundSiteGatewayInput::of_material(
-  material : NodeOutboundSiteGatewayMaterial,
-) -> NodeOutboundSiteGatewayInput = "material => material"
+pub struct NodePlacedFileSiteStartup {
+  original : @installed_host.NativeLocalFileSiteInstallation
+  material : NodeOutboundSiteGatewayMaterial
+}
 
 ///|
-extern "js" fn NodeOutboundSiteGatewayInput::absent() -> NodeOutboundSiteGatewayInput = "() => undefined"
+extern "js" fn NodePlacedFileSiteStartupInput::present(
+  startup : NodePlacedFileSiteStartup,
+) -> NodePlacedFileSiteStartupInput = "startup => startup"
 
 ///|
-/// Return the adopted material after its Read has closed. Starting a listener
-/// is the caller's physical operation and never holds this Read.
-#export_name("clientBorrowInstalledOutboundSiteGateway")
-pub fn client_borrow_installed_outbound_site_gateway(
+extern "js" fn NodePlacedFileSiteStartupInput::absent() -> NodePlacedFileSiteStartupInput = "() => undefined"
+
+///|
+/// Lend one captured adoption to the physical listener after its Read.
+#export_name("clientPrepareInstalledFileSite")
+pub fn client_prepare_installed_file_site(
   original : InstalledLocalRuntime,
   fingerprint : (String) -> String,
-) -> Result[NodeOutboundSiteGatewayInput, InstalledLocalRuntimeIssue] {
-  guard original.journal is Some(journal) && original.submission is None else {
+) -> Result[NodePlacedFileSiteStartupInput, InstalledLocalRuntimeIssue] {
+  guard original.journal is Some(journal) &&
+    original.submission is None &&
+    original.https_body is None else {
     return Err(Adoption(OriginalResourceScopePending))
   }
   journal
-  .with_original_read(_ => {
-    journal.site_gateway_in_original_read(cert => {
-      let value = fingerprint(cert)
-      if value.is_empty() {
-        None
-      } else {
-        Some(value)
-      }
-    })
+  .prepare_file_site_installation(cert => {
+    let value = fingerprint(cert)
+    if value.is_empty() {
+      None
+    } else {
+      Some(value)
+    }
   })
   .map_err(issue => Adoption(issue))
-  .bind(result => result.map_err(issue => Adoption(issue)))
-  .map(gateway => {
-    match gateway {
-      None => NodeOutboundSiteGatewayInput::absent()
-      Some(gateway) =>
-        NodeOutboundSiteGatewayInput::of_material({
-          key: gateway.key,
-          cert: gateway.cert,
-          ca: gateway.ca,
-          peers: FixedArray::makei(gateway.peers.length(), index => {
-            let peer = gateway.peers[index]
-            {
-              fingerprint: peer.fingerprint,
-              site_key: peer.binding.site_key,
-              site_generation: peer.binding.site_generation,
-            }
-          }),
+  .map(startup => {
+    match startup {
+      None => NodePlacedFileSiteStartupInput::absent()
+      Some(original) => {
+        let gateway = original.gateway
+        NodePlacedFileSiteStartupInput::present({
+          original,
+          material: {
+            key: gateway.key,
+            cert: gateway.cert,
+            ca: gateway.ca,
+            peers: FixedArray::makei(gateway.peers.length(), index => {
+              let peer = gateway.peers[index]
+              {
+                fingerprint: peer.fingerprint,
+                site_key: peer.binding.site_key,
+                site_generation: peer.binding.site_generation,
+              }
+            }),
+          },
         })
+      }
     }
   })
 }
@@ -79,9 +88,6 @@ pub type NodePlacedFileOutputMaterial
 pub type NodePlacedFileSitePortsInput
 
 ///|
-extern "js" fn NodePlacedFileSitePortsInput::is_absent(self : Self) -> Bool = "value => value === undefined"
-
-///|
 extern "js" fn NodePlacedFileSitePortsInput::original(
   self : Self,
 ) -> @installed_host.NativeLocalFileSitePorts[NodePlacedFileOutputMaterial] = "value => value"
@@ -92,24 +98,15 @@ extern "js" fn NodePlacedFileSitePortsInput::original(
 #export_name("clientInstallPlacedFileSite")
 pub fn client_install_placed_file_site(
   original : InstalledLocalRuntime,
-  borrow : (
-    @installed_host.NativeLocalExecutionSite,
-    @remote.CoordinatorDispatchJournal,
-  ) -> NodePlacedFileSitePortsInput,
-) -> Result[Bool, InstalledLocalRuntimeIssue] {
+  startup : @installed_host.NativeLocalFileSiteInstallation,
+  ports : NodePlacedFileSitePortsInput,
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
   guard original.journal is Some(journal) &&
     original.submission is None &&
     original.https_body is None else {
     return Err(Adoption(OriginalResourceScopePending))
   }
   journal
-  .install_file_site_placement((site, coordinator) => {
-    let selected = borrow(site, coordinator)
-    if selected.is_absent() {
-      None
-    } else {
-      Some(selected.original())
-    }
-  })
+  .install_file_site_placement(startup, ports.original())
   .map_err(issue => Adoption(issue))
 }
