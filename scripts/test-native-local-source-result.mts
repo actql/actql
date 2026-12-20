@@ -313,22 +313,22 @@ export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifac
 
 type FixtureRunRead = 'run-read' | 'result-main-read';
 
-export function finiteValuesOperatorAccount(omitRead?: FixtureRunRead, cancellation = false) {
+export function finiteValuesOperatorAccount(omitRead?: FixtureRunRead, cancellation = false, resultName = 'main') {
   const permission = residentSourceFixturePermission;
   const entries = [
     ...(cancellation ? [permission('cancel', 'run', 'cancel')] : []),
     permission('compute-write', 'source-free-values', 'write'),
     permission('publish', 'run', ['publish', 'submit']),
-    permission('result-main-read', 'result/main', 'read'), permission('run-read', 'run', 'read'),
+    permission('result-main-read', `result/${resultName}`, 'read'), permission('run-read', 'run', 'read'),
   ].filter(entry => entry.entry_id !== omitRead);
   return {version: 'actql-execution-account-config/0.1', account_id: 'operator', entries};
 }
 
 // Install the existing finite Values originals for a public adopted HTTPS fixture.
 export async function writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory,
-  omitRead, cancellation = false}: {
+  omitRead, cancellation = false, resultName = 'main'}: {
   artifactDirectory: string; artifact: Parameters<typeof writeFiniteSourcePolicyFixture>[0]['artifact'];
-  directory: string; omitRead?: FixtureRunRead; cancellation?: boolean;
+  directory: string; omitRead?: FixtureRunRead; cancellation?: boolean; resultName?: string;
 }) {
   const sourceDirectory = join(directory, 'source');
   await mkdir(directory, {mode: 0o700});
@@ -338,11 +338,11 @@ export async function writeFiniteValuesOperatorFixture({artifactDirectory, artif
     run: runOriginal, read: readOriginal, environmentName: 'environment.json'});
   const runPolicy = runOriginal.native.run;
   assert(runPolicy.source_free);
-  readOriginal.native.result_read.result_names = ['main'];
+  readOriginal.native.result_read.result_names = [resultName];
   readOriginal.native.result_read.data_policy_cids = [runPolicy.source_free.result_policy_cid];
   await mkdir(join(directory, runPolicy.store_name), {mode: 0o700});
   const documents = {
-    'account.json': finiteValuesOperatorAccount(omitRead, cancellation),
+    'account.json': finiteValuesOperatorAccount(omitRead, cancellation, resultName),
     'config.json': {version: 'actql-config/0.1', account_config: 'account.json', native: {
       check_environment: {file: 'environment.json', evidence_bundle_cid: policy.environmentCid},
       local: {account_id: 'operator', principal: 'operator', connection: 'cli', state_parent: directory, state_name: 'state',

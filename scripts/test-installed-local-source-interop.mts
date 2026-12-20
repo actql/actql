@@ -11,6 +11,8 @@ import {admitInstalledNativeArtifact} from './native-cli-artifact-reader.mjs';
 import {runInstalledSaveCancellationReplay} from './native-save-cancellation-scenario.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
+import {checkTerminalMockRows, terminalMockScenario}
+  from '../adapters/host-node/fixtures/mock-project-terminal-public.mjs';
 import {nativeJoinedFileInput} from './fixtures/native-joined-model-run.mjs';
 import {nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
 import {observeSiblingResultReaders, observeTwoSourceProvider} from './fixtures/public-query-input.mjs';
@@ -18,7 +20,7 @@ import {checkoutState} from './packed-client-packages.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {inspectCommittedSourceRun, inspectNamedResultManifest, inspectNativeLocalSourceFixture, installedDistinctSourceFixture,
-  residentSourceFixturePermission as permission, writeFiniteSourcePolicyFixture}
+  residentSourceFixturePermission as permission, writeFiniteSourcePolicyFixture, writeFiniteValuesOperatorFixture}
   from './test-native-local-source-result.mjs';
 import type {RunReference} from '../packages/sdk/index.mjs';
 
@@ -1005,6 +1007,111 @@ async function checkCancelledSaveReplay() {
     }});
 }
 
+const terminalContentOperation = `
+import assert from 'node:assert/strict';
+import {readFile, writeFile} from 'node:fs/promises';
+import {createServer} from 'node:https';
+import {join} from 'node:path';
+import {connect} from '@actql/node';
+const [directory, mode, phase, program, result] = process.argv.slice(1);
+let server, host, starts = 0, client;
+const observe = operation => {if (operation === 'physical_start_reserved') starts++;};
+try {
+  if (mode === 'local') {
+    client = await connect({mode, owner: 'local', durability: 'durable',
+      installation: {directory, authorization: {observe}}});
+  } else {
+    const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
+    const [account, key, cert] = await Promise.all(['source/account.json', 'host.key', 'host.crt']
+      .map(name => readFile(join(directory, name))));
+    host = await openInstalledRemoteHttpHost({directory,
+      authenticate: header => header === 'Bearer terminal-test' ? 'operator' : undefined,
+      authorization: {principal: 'operator', connection: 'cli', realization: 'source-free-values',
+        currentAccount: principal => principal === 'operator' ? account : undefined, observe}});
+    server = createServer({key, cert}, host.handler);
+    await new Promise((resolve, reject) => {server.once('error', reject); server.listen(0, '127.0.0.1', resolve);});
+    client = await connect({mode, endpoint: 'https://127.0.0.1:' + server.address().port + '/',
+      token: 'terminal-test', durability: 'durable'});
+  }
+  const reference = join(directory, 'terminal-reference.json');
+  let execution;
+  if (phase === 'submit') {
+    const source = await readFile(program, 'utf8');
+    const check = await client.check(JSON.parse(source), {kind: 'program', scope: 'bound_input'});
+    assert.equal(check.outcome, 'completed');
+    assert.equal(check.report.verdict, 'verified');
+    const submissionRef = client.newSubmission({nonce: 'terminal-content'});
+    execution = await client.startSource(source, {format: 'json', submissionRef});
+    await writeFile(reference, JSON.stringify({ref: execution.ref, submissionRef}), {flag: 'wx'});
+  } else {
+    const {ref, submissionRef} = JSON.parse(await readFile(reference, 'utf8'));
+    const lookup = await client.lookupSubmission(submissionRef);
+    assert.equal(lookup.kind, 'ready');
+    assert.deepEqual(lookup.admission.ref, ref);
+    execution = await client.attach(ref);
+    assert.equal(starts, 0);
+  }
+  assert.equal((await execution.wait()).status, 'succeeded');
+  console.log(JSON.stringify({ref: execution.ref, rows: await execution.result(result).all(), starts}));
+} finally {
+  try {await client?.close();}
+  finally {
+    if (server) {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+    }
+    await host?.close();
+  }
+}
+`;
+
+async function checkTerminalContent() {
+  const variant = 'terminal-content';
+  const input = terminalMockScenario(variant);
+  const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
+  assert(runtime);
+  for (const mode of ['local', 'remote'] as const) {
+    const directory = join(scratch.path, `terminal-content-${mode}`);
+    const configurationDirectory = await writeFiniteValuesOperatorFixture({
+      artifactDirectory: platformPackage, artifact, directory, resultName: input.result,
+    });
+    const env: NodeJS.ProcessEnv = {...process.env, HOME: join(directory, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+    child([cli, '--mode', 'local', '--config-root', configurationDirectory, '--config-file', 'config.json',
+      'adopt', '--json'], directory, env, `terminal-adopt-${mode}`);
+    if (mode === 'remote') {
+      execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
+        '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
+        '-addext', 'subjectAltName=IP:127.0.0.1'], {cwd: directory, stdio: 'ignore', timeout: 15000});
+      env.NODE_EXTRA_CA_CERTS = join(directory, 'host.crt');
+    }
+    const program = join(directory, input.path);
+    await writeFile(program, input.source, {flag: 'wx'});
+    const run = (phase: 'submit' | 'read') =>
+      child(['--input-type=module', '-e', terminalContentOperation, directory, mode, phase, program, input.result],
+        consumer, env, `terminal-${mode}-${phase}`);
+    const original = run('submit');
+    const answer = JSON.parse(original.stdout);
+    checkTerminalMockRows(variant, answer.rows);
+    const {native: {run: {store_name: storeName}}} =
+      JSON.parse(await readFile(join(configurationDirectory, 'run-installation.json'), 'utf8'));
+    const store = join(directory, storeName);
+    const files = (await readdir(store)).filter(name => /^captured-content-[0-9a-f]{64}$/u.test(name));
+    assert.equal(files.length, 1);
+    const holding = join(store, files[0]);
+    const originalHolding = await stat(holding, {bigint: true});
+    const bytes = '{"id":1}\n{"id":2}\n';
+    assert.equal(await readFile(holding, 'utf8'), bytes);
+    await rename(program, program + '.withheld');
+    const cold = run('read');
+    assert.notEqual(cold.pid, original.pid);
+    assert.deepEqual(JSON.parse(cold.stdout), {...answer, starts: 0});
+    const current = await stat(holding, {bigint: true});
+    assert.deepEqual([current.dev, current.ino, current.mtimeNs, current.ctimeNs],
+      [originalHolding.dev, originalHolding.ino, originalHolding.mtimeNs, originalHolding.ctimeNs]);
+    assert.equal(await readFile(holding, 'utf8'), bytes);
+  }
+}
+
 async function checkFirstLocalOpening() {
   await checkLocalOpening(join(scratch.path, 'first-local'));
   const empty = join(scratch.path, 'first-local-empty');
@@ -1036,7 +1143,7 @@ async function checkLocalOpening(root: string) {
 try {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkCancelledSaveReplay(), checkHttpsSourceReplay(),
-    checkFirstLocalOpening(), checkHttpsFailedAcquisition(), checkHttpsFailedSecondSourceTable(),
+    checkFirstLocalOpening(), checkHttpsFailedAcquisition(), checkHttpsFailedSecondSourceTable(), checkTerminalContent(),
   ]);
   const failures = checks.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
   const [duckdb, file] = checks;
