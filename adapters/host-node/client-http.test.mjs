@@ -1,7 +1,6 @@
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {parse} from 'acorn';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -1020,25 +1019,6 @@ test('HTTP publication current refusal keeps its primary and still finishes the 
 });
 
 
-// Existing state-port fixture. The Result tests below use the imported handler.
-async function httpHandlerWithStatePort() {
-  const file = new URL('./client-http.mjs', import.meta.url);
-  const source = await readFile(file, 'utf8');
-  const ast = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
-  const imports = ast.body.filter(node => node.type === 'ImportDeclaration');
-  let projected = source;
-  for (const node of [...imports].reverse()) {
-    const state = `export const refuseUnownedRunState = (service, request) => service.observe(request);`;
-    const specifier = node.source.value === '../host-common/run-state-access.mjs'
-      ? 'data:text/javascript;base64,' + Buffer.from(state).toString('base64')
-      : new URL(node.source.value, file).href;
-    projected = projected.slice(0, node.source.start) + JSON.stringify(specifier) +
-      projected.slice(node.source.end);
-  }
-  return (await import('data:text/javascript;base64,' +
-    Buffer.from(projected).toString('base64'))).createClientHttpHandler;
-}
-
 test('HTTP read response close releases its original Request when end callback is absent',
   {timeout: 10000}, async () => {
     const events = [];
@@ -1307,11 +1287,8 @@ test('HTTP Result bind failure prevents service entry and finishes only its orig
     assert.deepEqual(terminals, ['failed']);
   });
 
-test('HTTP status service binds its prepared Request before fallback observation',
+test('HTTP status binds its prepared Request before observing the Run',
   {timeout: 10000}, async () => {
-    // The same whole handler and actual registry, with only this observation
-    // service entrance selected as a port. No Run state authority is issued.
-    const createHandler = await httpHandlerWithStatePort();
     const registry = createEmbeddedHostRegistry(() => true);
     const host = {}, installation = {}, originals = {host, installation, generation: host};
     registry.registerPreparation(host, installation, host);
@@ -1319,18 +1296,18 @@ test('HTTP status service binds its prepared Request before fallback observation
     const prepare = installHttpRequestPreparation({requestPreparation() {return {};},
       beforeResultPublicationOperation(operation) {assert.equal(operation, 'status');},
       assertResultPublicationCurrent() {}}, registry, originals);
-    const handler = createHandler({
+    const handler = createClientHttpHandler({
       authenticate: () => 'original-principal', authorizeConnection: () => true,
       prepareRequest(operation, request) {originalRequest = request; return prepare(operation, request);},
-      stateService: {observe(request) {
+      observeRun(request) {
         assert.strictEqual(registry.originalSourceRequest(host, installation, host, request),
           originalRequest);
-        assert.deepEqual(request.indexKey, originalRequest.ref);
+        assert.deepEqual(request.ref, originalRequest.ref);
         assert.equal(request.principalId, originalRequest.principalId);
-        assert.equal(request.purpose, 'inspect');
+        assert.deepEqual(request.connection, originalRequest.connection);
         entered++;
         throw new Error('OriginalObservationBoundaryFailure');
-      }},
+      },
     });
     await withServer(handler, async base => {
       const response = await fetch(`${base}/actql/client/0.1/status`, {

@@ -1,6 +1,5 @@
 // Client-Host HTTP ingress. Authentication and connection consent are installed
 // by the Host; Run meaning and read admission stay with the existing services.
-import {refuseUnownedRunState, type RunStateRequest} from '../host-common/run-state-access.mjs';
 import {
   finishResponse, mayReply, readBoundedRequest, startResponse, writeResponse,
 } from '../host-common/http-server-operations.mjs';
@@ -45,7 +44,7 @@ type BodyLifetime = Readonly<{
 }>;
 type AuthorizationReply = boolean | Readonly<{code: string}> | Readonly<{body: unknown}>;
 type HttpInstallation = Omit<HostInstallation, 'authenticate' | 'authorizeConnection' | 'negotiate' | 'maxRowBytes' |
-  'bindOwnedRequest' | 'captureResultOperation'> & Readonly<{
+  'bindOwnedRequest' | 'captureResultOperation' | 'stateService'> & Readonly<{
   authenticate(authorization: string | undefined): unknown;
   authorizeConnection(input: Parameters<HostInstallation['authorizeConnection']>[0]):
     AuthorizationReply | PromiseLike<AuthorizationReply>;
@@ -326,7 +325,7 @@ function observationAttempt(response: ServerResponse) {
 }
 
 export function createClientHttpHandler({
-  authenticate, authorizeConnection, workspaceForPrincipal, stateService, describeResult, deliverResult,
+  authenticate, authorizeConnection, workspaceForPrincipal, describeResult, deliverResult,
   captureResultObservation,
   negotiate, submitIntent, submitNamedIntent, lookupSubmission, attach, lookupRequest, observeRun, observeOwners, wait, cancel, lookupCancellation,
   reconcile, deliveryAttempt, checkpoints, checkpointReview,
@@ -491,17 +490,7 @@ export function createClientHttpHandler({
         }
         sendJson(lookup);
       } else if (operation === 'status') {
-        let state;
-        if (observeRun === undefined) {
-          const stateRequest: RunStateRequest = {
-            indexKey: body.ref!,
-            principalId: principal,
-            purpose: 'inspect',
-          };
-          requestLifetime.bindRequest(stateRequest);
-          state = await refuseUnownedRunState(stateService!, stateRequest);
-        } else state = await invoke(observeRun);
-        sendJson(state);
+        sendJson(await invoke(observeRun));
       } else if (operation === 'plan') {
         const observer = observationAttempt(response);
         try {
