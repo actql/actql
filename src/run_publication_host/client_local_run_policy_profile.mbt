@@ -226,9 +226,14 @@ pub fn admit_client_local_run_policy_profile(
   wire : String,
   originals : ClientLocalProductCommonOriginals,
 ) -> Result[ClientLocalRunPolicyProfile, ClientLocalRunPolicyProfileIssue] {
-  admit_client_local_run_policy_profile_with_result(wire, originals).map(pair => {
-    pair.0
-  })
+  let bootstrap = if retained_run_profile_is_https(wire) {
+    ConfiguredHttpsHost
+  } else {
+    StandardLocal
+  }
+  admit_client_local_run_policy_profile_with_result(wire, originals, bootstrap~).map(
+    pair => pair.0,
+  )
 }
 
 ///|
