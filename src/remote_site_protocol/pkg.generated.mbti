@@ -386,6 +386,8 @@ pub fn prepare_coordinator_outcome_unknown(CoordinatorDispatchIntentRecord) -> R
 
 pub fn prepare_coordinator_output_intent(CoordinatorDispatchJournal, RemotePollOutput, @publication_payload.PublicationPayloadRequest, @remote_transfer.RemoteTransferRequest) -> Result[CoordinatorOutputAdmission, DispatchIssue]
 
+pub fn prepare_coordinator_output_release_observation(CoordinatorDispatchIntentRecord, RemoteDispatchResponse) -> Result[CoordinatorDispatchTransition, DispatchIssue]
+
 pub fn prepare_coordinator_output_success(CoordinatorOutputRecord, RemoteOutputResult) -> Result[CoordinatorOutputTransition, DispatchIssue]
 
 pub fn prepare_coordinator_output_success_json(CoordinatorOutputRecord, String) -> Result[CoordinatorOutputTransition, DispatchIssue]

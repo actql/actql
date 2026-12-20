@@ -636,10 +636,17 @@ fn NativeLocalStoreOperation::record_file_site_observation(
   coordinator : @remote_site.CoordinatorDispatchJournal,
   request : @remote_site.DispatchRequest,
   response : @remote_site.RemoteDispatchResponse,
+  output_release~ : Bool = false,
 ) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue] {
   self.with_original_file_delivery_read(() => {
     publisher
-    .record_original_placed_file_response(start, coordinator, request, response)
+    .record_original_placed_file_response(
+      start,
+      coordinator,
+      request,
+      response,
+      output_release~,
+    )
     .map(record => { record, response, })
   })
 }
@@ -2072,7 +2079,12 @@ fn NativeClientRelationFileWork::placed_compute_task(
           return Err(RetainedInput(@host.AuthorizationUnavailable))
         }
         self.access.base.operation.record_file_site_observation(
-          publisher, start, coordinator, request, response,
+          publisher,
+          start,
+          coordinator,
+          request,
+          response,
+          output_release=true,
         )
       }
       let release = (physical.prepare_release)(request, receive_release, observed => {
@@ -2084,11 +2096,16 @@ fn NativeClientRelationFileWork::placed_compute_task(
         // While the transport lets the response handler yield, another
         // observation can replace this record with loss or quarantine.
         self.access.base.operation.with_original_file_delivery_read(() => {
-          publisher.read_original_placed_dispatch(start, request, read => {
-            @journal.read_current_coordinator_dispatch_in_original_read(
-              read, coordinator, request,
-            ).map(@remote_site.coordinator_can_retire_release_delivery)
-          })
+          publisher.read_original_placed_dispatch(
+            start,
+            request,
+            read => {
+              @journal.read_current_coordinator_dispatch_in_original_read(
+                read, coordinator, request,
+              ).map(@remote_site.coordinator_can_retire_release_delivery)
+            },
+            output_release=true,
+          )
         })
         is Ok(true)
       })

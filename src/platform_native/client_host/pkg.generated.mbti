@@ -2741,7 +2741,6 @@ pub fn NativeLocalPublisherBinding::open_terminal_content_work(Self, @client_loc
 pub fn NativeLocalPublisherBinding::original_values_publication_intent(Self, String, String) -> Result[(@actql/actql/platform_native/run_publication.NativeRunPublicationIntent, @actql/actql/platform_native/run_publication.NativeRunPublicationOccurrence), NativeLocalPublisherBindingIssue]
 pub fn NativeLocalPublisherBinding::original_values_result_contexts(Self, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, String, Array[String], Int64) -> Result[Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext], NativeLocalPublisherBindingIssue]
 pub fn NativeLocalPublisherBinding::publication_policy_cid(Self) -> String
-pub fn NativeLocalPublisherBinding::record_original_placed_file_response(Self, NativeClientWorkFirstStart, @remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteDispatchResponse) -> Result[@remote_site_protocol.CoordinatorDispatchIntentRecord, NativeLocalPublisherBindingIssue]
 pub fn NativeLocalPublisherBinding::sample_original_generation_cid(Self) -> Result[String, NativeLocalPublisherBindingIssue]
 
 pub(all) enum NativeLocalPublisherBindingIssue {

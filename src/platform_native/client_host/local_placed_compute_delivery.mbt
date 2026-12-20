@@ -19,16 +19,52 @@ fn NativeLocalPublisherBinding::placed_start_current(
   host : NativeLocalHostConnection,
   reads : NativeClientJournalReadAccess,
   start : NativeClientWorkFirstStart,
+  output_release~ : Bool = false,
 ) -> Bool {
-  physical_equal(host, self.authority.host) &&
-  start.require_current(
+  guard physical_equal(host, self.authority.host) else { return false }
+  let current = () => self.authority.current_for(host.journal, self.request)
+  if !output_release {
+    return start.require_current(
+        host.journal,
+        self.request,
+        current,
+        reads=Some(reads),
+        observe_fresh_run=true,
+      )
+      is Ok(_)
+  }
+  start.placed_output_release_current(
     host.journal,
     self.request,
-    () => self.authority.current_for(host.journal, self.request),
-    reads=Some(reads),
-    observe_fresh_run=true,
+    self.namespace_id,
+    reads,
+    current,
   )
-  is Ok(_)
+}
+
+///|
+fn NativeClientWorkFirstStart::placed_output_release_current(
+  self : Self,
+  journal : NativeClientRunJournal,
+  request : @host.ClientRequestIdentity,
+  namespace_id : String,
+  reads : NativeClientJournalReadAccess,
+  current : () -> Bool,
+) -> Bool {
+  // A committed cancellation ends execution authority. The same original
+  // claimed Work may still return custody of its already admitted output.
+  guard self.observe_original_claim(
+      journal,
+      request,
+      current,
+      reads=Some(reads),
+      observe_fresh_run=true,
+    )
+    is Ok(run) else {
+    return false
+  }
+  !run.cancellation_requested() ||
+  journal.confirmed_save_cancellation(run, namespace_id, reads) is Ok(_)
 }
 
 ///|
@@ -47,6 +83,7 @@ fn[T] NativeLocalPublisherBinding::with_placed_compute_write(
   start : NativeClientWorkFirstStart,
   request : @remote_site.DispatchRequest,
   stage : (@sqlite.NativeStoreWrite) -> Result[T, NativeClientRunJournalIssue],
+  output_release~ : Bool = false,
 ) -> Result[T, NativeLocalPublisherBindingIssue] {
   guard self.owns_placed_compute(request) else { return Err(SelectionMismatch) }
   self.with_original_borrowed_journal((host, operations, loan) => {
@@ -54,7 +91,12 @@ fn[T] NativeLocalPublisherBinding::with_placed_compute_write(
     host.journal
     .transaction_with_reads(
       () => {
-        if !self.placed_start_current(host, operations.reads, start) {
+        if !self.placed_start_current(
+            host,
+            operations.reads,
+            start,
+            output_release~,
+          ) {
           return Err(AuthorizationDenied)
         }
         stage(loan.rows)
@@ -213,22 +255,32 @@ fn NativeLocalPublisherBinding::claim_saved_placed_file(
 ///|
 /// Admit the authenticated response on the underlying Run's original Write.
 /// The returned record becomes available only after the physical return.
-pub fn NativeLocalPublisherBinding::record_original_placed_file_response(
+fn NativeLocalPublisherBinding::record_original_placed_file_response(
   self : Self,
   start : NativeClientWorkFirstStart,
   coordinator : @remote_site.CoordinatorDispatchJournal,
   request : @remote_site.DispatchRequest,
   response : @remote_site.RemoteDispatchResponse,
+  output_release~ : Bool = false,
 ) -> Result[
   @remote_site.CoordinatorDispatchIntentRecord,
   NativeLocalPublisherBindingIssue,
 ] {
   let (record, transition) = match
-    self.with_placed_compute_write(start, request, write => {
-      @journal.stage_coordinator_dispatch_response_in_original_write(
-        write, coordinator, request, response,
-      ).map_err(placed_delivery_journal_issue)
-    }) {
+    self.with_placed_compute_write(
+      start,
+      request,
+      write => {
+        @journal.stage_coordinator_dispatch_response_in_original_write(
+          write,
+          coordinator,
+          request,
+          response,
+          output_release~,
+        ).map_err(placed_delivery_journal_issue)
+      },
+      output_release~,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -248,6 +300,7 @@ fn[T] NativeLocalPublisherBinding::read_original_placed_dispatch(
     T,
     @journal.NativeRemoteJournalIssue,
   ],
+  output_release~ : Bool = false,
 ) -> Result[T, NativeLocalPublisherBindingIssue] {
   guard self.owns_placed_compute(request) else { return Err(SelectionMismatch) }
   self.with_original_borrowed_journal(
@@ -259,7 +312,12 @@ fn[T] NativeLocalPublisherBinding::read_original_placed_dispatch(
       defer {
         host.journal.publication_read_locked = prior
       }
-      if !self.placed_start_current(host, operations.reads, start) {
+      if !self.placed_start_current(
+          host,
+          operations.reads,
+          start,
+          output_release~,
+        ) {
         return Err(AuthorizationDenied)
       }
       read(loan.rows.read_access()).map_err(issue => {

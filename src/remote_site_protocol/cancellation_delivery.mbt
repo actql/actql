@@ -35,6 +35,33 @@ pub fn coordinator_can_retire_release_delivery(
 }
 
 ///|
+/// Observe cleanup of an already admitted output without accepting new
+/// evidence. A delayed status from the same Site cannot supply new output
+/// proof once the original Work has moved to releasing its copy.
+pub fn prepare_coordinator_output_release_observation(
+  record : CoordinatorDispatchIntentRecord,
+  response : RemoteDispatchResponse,
+) -> Result[CoordinatorDispatchTransition, DispatchIssue] {
+  guard response.kind is StatusReply &&
+    valid_cid(record.accepted_evidence_cid) &&
+    valid_cid(record.accepted_subject_cid) &&
+    valid_cid(record.accepted_measurement_cid) &&
+    response.source_observation is None else {
+    return Err(InvalidTransition)
+  }
+  prepare_coordinator_response_observation(record, response).bind(transition => {
+    if transition.next_accepted_evidence_cid == record.accepted_evidence_cid &&
+      transition.next_accepted_subject_cid == record.accepted_subject_cid &&
+      transition.next_accepted_measurement_cid ==
+      record.accepted_measurement_cid {
+      Ok(transition)
+    } else {
+      Err(InvalidTransition)
+    }
+  })
+}
+
+///|
 /// Delivery custody is discharged only after terminal execution and explicit
 /// physical release. This is not Run cancellation confirmation: success may
 /// win a cancellation race, and recovery-after-loss is not a release receipt.

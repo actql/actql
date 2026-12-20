@@ -282,6 +282,7 @@ pub fn stage_coordinator_dispatch_response_in_original_write(
   coordinator : @remote.CoordinatorDispatchJournal,
   request : @remote.DispatchRequest,
   response : @remote.RemoteDispatchResponse,
+  output_release~ : Bool = false,
 ) -> Result[
   (
     @remote.CoordinatorDispatchIntentRecord,
@@ -303,8 +304,12 @@ pub fn stage_coordinator_dispatch_response_in_original_write(
     Ok(value) => value
     Err(issue) => return Err(Protocol(issue))
   }
-  let transition = match
-    @remote.prepare_coordinator_response_observation(record, response) {
+  let observation = if output_release {
+    @remote.prepare_coordinator_output_release_observation(record, response)
+  } else {
+    @remote.prepare_coordinator_response_observation(record, response)
+  }
+  let transition = match observation {
     Ok(value) => value
     Err(issue) => return Err(Protocol(issue))
   }

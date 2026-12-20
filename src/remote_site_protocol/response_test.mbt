@@ -149,6 +149,45 @@ test "remote status response admits the complete managed evidence tuple" {
   assert_true(
     @remote_site_protocol.coordinator_completion_evidence_available(record),
   )
+  let released = @remote_site_protocol.admit_remote_dispatch_response_json(
+    "{\"version\":\"actql-remote-dispatch-status/0.1\",\"dispatch_request_cid\":\"" +
+    @remote_site_protocol.dispatch_request_identity(request) +
+    "\",\"revision\":6,\"state\":[3,2,2,0,0],\"evidence\":null,\"subject\":null,\"measurement\":null}",
+    request,
+    StatusReply,
+  ).unwrap()
+  let (_, never_observed) = @remote_site_protocol.commit_coordinator_dispatch_intent(
+    @remote_site_protocol.prepare_coordinator_dispatch_intent(
+      @remote_site_protocol.create_coordinator_dispatch_journal("coordinator-a").unwrap(),
+      request,
+    ).unwrap(),
+    true,
+  ).unwrap()
+  assert_true(
+    @remote_site_protocol.prepare_coordinator_output_release_observation(
+      never_observed, response,
+    )
+    is Err(InvalidTransition),
+  )
+  assert_true(
+    @remote_site_protocol.prepare_coordinator_output_release_observation(
+      never_observed, released,
+    )
+    is Err(InvalidTransition),
+  )
+  let transition = @remote_site_protocol.prepare_coordinator_output_release_observation(
+    record, released,
+  ).unwrap()
+  assert_false(
+    @remote_site_protocol.coordinator_can_retire_release_delivery(record),
+  )
+  @remote_site_protocol.commit_coordinator_dispatch_transition(transition, true).unwrap()
+  assert_true(
+    @remote_site_protocol.coordinator_can_retire_release_delivery(record),
+  )
+  assert_false(
+    @remote_site_protocol.coordinator_completion_evidence_available(record),
+  )
 }
 
 ///|
