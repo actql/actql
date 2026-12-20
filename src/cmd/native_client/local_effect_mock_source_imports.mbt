@@ -150,12 +150,13 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_source_imports(
       receipt: None,
     }
     held.source_imports.push(source)
-    construction.retain_wire(
-      self.original,
+    construction
+    .retain_wire(
       @run_host.client_effect_local_invocation_json(
         @run_host.client_effect_acquired_invocation(acquired),
       ),
     )
+    .native_effect_proposal(self.original)
     if state.lookup is None {
       // These are newly encoded whole-input metadata originals. The keyed
       // branch already retains its identical bodies on the original lookup.
@@ -163,7 +164,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_source_imports(
         (_, body) in @run_host.client_effect_acquired_dependency_bodies(
           acquired,
         ) {
-        construction.retain_wire(self.original, body)
+        construction.retain_wire(body).native_effect_proposal(self.original)
       }
     }
     for index in 0..<@strategy.captured_effect_local_result_count(held.inputs) {
@@ -184,7 +185,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_source_imports(
           ) {
           self.prepare_mock_effect_direct_result_export(state, held, index)
         } else {
-          construction.source_copy = Some(0L)
+          construction.begin_source_copy()
           let managed = self.prepare_mock_effect_local_result_export(
             state,
             held,
@@ -237,12 +238,9 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_source_imports(
             @strategy.captured_effect_local_result_borrow(result),
           ),
         )
-        let definition = construction.issue_result_definition(
-          self.original,
-          state._retained_prepared,
-          stage,
-          name,
-        )
+        let definition = construction
+          .issue_result_definition(state._retained_prepared, stage, name)
+          .native_effect_proposal(self.original)
         let artifact = @run_host.issue_acquired_client_effect_local_result_artifact(
             state._retained_prepared,
             held.inputs,
@@ -262,8 +260,10 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_source_imports(
           .native_effect_proposal(self.original)
         source.artifacts.push(artifact)
         source.names.push(name)
-        construction.retain_result_artifact(self.original, artifact, 1024, 20)
-        construction.source_snapshot = Some(0L)
+        construction
+        .retain_result_artifact(artifact, 1024, 20)
+        .native_effect_proposal(self.original)
+        construction.begin_source_snapshot()
         let (bytes, nodes, _, depth) = @execution.completed_relation_export_snapshot_extent(
             stream, receipt,
           )
@@ -272,7 +272,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_source_imports(
         // Original writer measurements precede snapshot allocation. This is an
         // additional retained original, not an assumption that parsing freed it.
         if !construction.prepare_snapshot(
-            self.original,
+            self.original.report_file_effect_proposal(),
             Int32::max(1, bytes),
             Int32::max(1, nodes),
             Int32::max(1, depth),
@@ -318,7 +318,12 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_source_imports(
             wire.max_nodes,
             wire.max_depth,
             before_body=Some((bytes, nodes, depth) => {
-              construction.prepare_canonical(self.original, bytes, nodes, depth)
+              construction.prepare_canonical(
+                self.original.report_file_effect_proposal(),
+                bytes,
+                nodes,
+                depth,
+              )
             }),
           )
           .map_err(issue => {
@@ -333,8 +338,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_source_imports(
       // Artifact's metadata receipt. Close cut the row/reference views;
       // this return also ends the last local bridge, stream and snapshot
       // aliases. Reuse their allowance without lowering the Ledger peak.
-      construction.source_snapshot = None
-      construction.source_copy = None
+      construction.return_source_workspace()
     }
     source.manifest = Some(
       @run_host.issue_client_effect_local_manifest(
@@ -348,10 +352,11 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_source_imports(
       .map_err(issue => LocalNativeMockEffectProposalIssue::Manifest(issue))
       .native_effect_proposal(self.original),
     )
-    construction.retain_wire(
-      self.original,
+    construction
+    .retain_wire(
       @run_host.client_effect_local_manifest_json(source.manifest.unwrap()),
     )
+    .native_effect_proposal(self.original)
   }
   for index in 0..<count {
     let captured = @strategy.capture_effect_result_import(
@@ -403,7 +408,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_source_imports(
       .native_effect_proposal(self.original)
     held.import_observations.push(observed)
     if !construction.prepare_body(
-        self.original,
+        self.original.report_file_effect_proposal(),
         @run_host.client_effect_result_import_observation_retained_capacity(
           observed,
         ),
@@ -429,8 +434,8 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_source_imports(
   // have returned. This walk prices the adopted holder without rebuilding
   // any wire, and the holder stays attached if growth refuses.
   if !construction.prepare_body(
-      self.original,
-      native_mock_effect_contract_extent_walk_capacity(20),
+      self.original.report_file_effect_proposal(),
+      @local_host.native_local_effect_contract_extent_walk_capacity(20),
       previous_workspace_returned=true,
     ) {
     stop("LocalOriginalEffectProposalsUnavailable")
@@ -439,7 +444,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_source_imports(
     imported, 1024, 20,
   ).bind(retained => @execution.execution_capacity(retained, retained))
   if !construction.prepare_body(
-      self.original,
+      self.original.report_file_effect_proposal(),
       backing,
       previous_workspace_returned=true,
     ) {

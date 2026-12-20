@@ -174,7 +174,7 @@ fn LocalNativeMockEffectPlan::build_mock_effect_computation(
         reserve_row_copy=Some((bytes, decoder) => {
           construction
           .reserve_row_copy(bytes, decoder)
-          .retain_mock_effect_proposal_issue(report)
+          .report_native_local_effect_proposal_issue(report)
         }),
       )
       .map_err(issue => {
@@ -376,7 +376,7 @@ fn LocalNativeMockEffectPlan::build_mock_effect_computation(
         Some(capacity => {
           construction
           .prepare_body_result(capacity)
-          .retain_mock_effect_proposal_issue(report)
+          .report_native_local_effect_proposal_issue(report)
         })
       } else {
         None
@@ -596,7 +596,7 @@ fn native_mock_effect_measured_capture(
       .prepare_body_result(
         @local_host.native_local_effect_plan_wire_capacity(bytes, nodes, depth),
       )
-      .retain_mock_effect_proposal_issue(report)
+      .report_native_local_effect_proposal_issue(report)
     }),
   )
   .map_err(issue => LocalNativeMockEffectProposalIssue::PublicCapture(issue))
@@ -777,7 +777,7 @@ fn LocalNativeMockEffectPlan::issue_direct_mock_effect_capture(
       .prepare_body_result(
         @local_host.native_local_effect_plan_wire_capacity(bytes, nodes, depth),
       )
-      .retain_mock_effect_proposal_issue(report)
+      .report_native_local_effect_proposal_issue(report)
     }),
   )
   .map_err(issue => LocalNativeMockEffectProposalIssue::PublicCapture(issue))

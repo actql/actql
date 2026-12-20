@@ -305,12 +305,7 @@ fn LocalNativeMockEffectPlan::build_mock_effect_preview(
   } else {
     construction.recipe
   }
-  match
-    construction.resize_result(
-      recipe,
-      construction.retained,
-      construction.workspace,
-    ) {
+  match construction.rebase(recipe) {
     Ok(_) => ()
     Err(issue) => {
       report(issue)
@@ -320,7 +315,6 @@ fn LocalNativeMockEffectPlan::build_mock_effect_preview(
       )
     }
   }
-  construction.recipe = recipe
   let codec = policy.program.checking.compilation.artifacts
   let max_work = policy.effects.max_work
   let encode_with_usage = fn(

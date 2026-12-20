@@ -78,7 +78,7 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
       .native_effect_proposal_with_cause(report)
     held.members.push(native_mock_effect_proposal_member(proposal))
   }
-  let operation = native_mock_effect_capture_operation(
+  let operation = @local_host.native_local_effect_capture_operation(
       run, prepared, request, plan, 0,
     )
     .map_err(issue => LocalNativeMockEffectProposalIssue::Managed(issue))
@@ -93,14 +93,9 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
   })
   .map_err(issue => LocalNativeMockEffectProposalIssue::Managed(issue))
   .native_effect_proposal_with_cause(report)
-  let construction : LocalNativeMockEffectImportConstruction = {
-    operation,
-    recipe,
-    retained: 0L,
-    workspace: 0L,
-    source_snapshot: None,
-    source_copy: None,
-  }
+  let construction = @local_host.NativeLocalEffectCaptureConstruction::new(
+    operation, recipe,
+  )
   held.construction = Some(construction)
   let admission = @run_host.client_effect_allowed_run_admission(
     self.first.allowed,
@@ -234,7 +229,7 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
             reserve_row_copy=Some((bytes, decoder) => {
               construction
               .reserve_row_copy(bytes, decoder)
-              .retain_mock_effect_proposal_issue(report)
+              .report_native_local_effect_proposal_issue(report)
             }),
           )
           .map_err(issue => {
@@ -438,7 +433,7 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
                 bytes, nodes, depth,
               ),
             )
-            .retain_mock_effect_proposal_issue(report)
+            .report_native_local_effect_proposal_issue(report)
           }),
         )
         .map_err(issue => LocalNativeMockEffectProposalIssue::Dependency(issue))
@@ -539,7 +534,7 @@ fn prepare_direct_mock_effect_result_import(
         bytes, nodes, depth,
       ),
     )
-    .retain_mock_effect_proposal_issue(report)
+    .report_native_local_effect_proposal_issue(report)
   }
   let observed = @run_host.issue_client_effect_result_import_observation(
       prepared,

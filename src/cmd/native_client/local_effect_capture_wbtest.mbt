@@ -129,7 +129,7 @@ fn with_native_mock_capture_construction(
     first.request,
   ).unwrap()
   facility.run = Some(run)
-  let child = native_mock_effect_capture_operation(
+  let child = @local_host.native_local_effect_capture_operation(
     run,
     prepared,
     first.request,
@@ -155,14 +155,11 @@ fn with_native_mock_capture_construction(
           "native.mock.file.capture", future,
         ).unwrap(),
       ).unwrap()
-      let construction : LocalNativeMockEffectImportConstruction = {
-        operation: child,
-        recipe: future,
-        retained: 0L,
-        workspace: 20L,
-        source_snapshot: None,
-        source_copy: None,
-      }
+      let construction = @local_host.NativeLocalEffectCaptureConstruction::new(
+        child,
+        future,
+        workspace=20L,
+      )
       check(construction)
       @local_values.complete_installed_effect_operation_construction(child).unwrap()
       None
@@ -186,14 +183,14 @@ fn with_native_mock_capture_construction(
 ///|
 test "Native first member retains one original capture before input and full recipe growth" {
   with_native_mock_capture_construction(fn(construction) raise {
-    construction.source_copy = Some(0L)
+    construction.begin_source_copy()
     construction.reserve_source_row_copy(40L, 20L).unwrap()
     assert_eq(construction.source_copy, Some(40L))
     assert_eq(construction.workspace, 60L)
     // The previous Source frame returned. The next copy begins at zero
     // and uses the same reservation, including its earlier execution peak.
-    construction.source_copy = None
-    construction.source_copy = Some(0L)
+    construction.return_source_workspace()
+    construction.begin_source_copy()
     construction.reserve_source_row_copy(30L, 20L).unwrap()
     assert_eq(construction.source_copy, Some(30L))
     assert_eq(construction.workspace, 60L)
@@ -209,7 +206,7 @@ test "Native first member retains one original capture before input and full rec
     assert_eq(construction.source_copy, Some(19950L))
     assert_eq(construction.workspace, 19970L)
     assert_eq(construction.retained, 0L)
-    construction.source_copy = None
+    construction.return_source_workspace()
   })
 }
 
@@ -283,9 +280,11 @@ test "Native returned import funds next Model body on the exact original reserva
 
 ///|
 test "Native lookup measures beside its current tables on the original capture reservation" {
-  let table_workspace = native_mock_effect_lookup_table_workspace(3, 237L, 0L).unwrap()
+  let table_workspace = @local_host.native_local_effect_lookup_table_workspace(
+    3, 237L, 0L,
+  ).unwrap()
   let tables = @execution.execution_capacity(0L, table_workspace).unwrap()
-  let writer = native_mock_effect_lookup_measure_workspace(7, 1).unwrap()
+  let writer = @local_host.native_local_effect_lookup_measure_workspace(7, 1).unwrap()
   let writer_workspace = @execution.execution_capacity_execution_bytes(writer)
   let required = 30L + table_workspace + writer_workspace
   let simultaneous = @execution.add_execution_capacity(tables, writer).unwrap()
@@ -349,7 +348,7 @@ test "Native Model Result Artifact reserves measured bodies beside its original 
     ("ordering_evidence", measured[1]),
     ("result_artifact", measured[2]),
   ]
-  let census = native_mock_effect_artifact_measurement_capacity(1L).unwrap()
+  let census = @local_host.native_local_effect_artifact_measurement_capacity(1L).unwrap()
   assert_eq(@execution.execution_capacity_retained_bytes(census), 0L)
   let scratch = @execution.execution_capacity_execution_bytes(census)
   let quote = @local_values.installed_effect_model_result_artifact_capacity(
@@ -502,12 +501,12 @@ test "Native proposal return drops only its old workspace before the next constr
     assert_eq(construction.workspace, 19940L)
 
     // The copied Source prefix still belongs to the live original phase.
-    construction.source_copy = Some(0L)
+    construction.begin_source_copy()
     construction.reserve_source_row_copy(10L, 20L).unwrap()
     assert_true(construction.yield_returned_workspace() is Err(AlreadyBound))
     assert_eq(construction.workspace, 19940L)
     assert_eq(construction.source_copy, Some(10L))
-    construction.source_copy = None
+    construction.return_source_workspace()
 
     construction.yield_returned_workspace().unwrap()
     assert_true(physical_equal(construction.recipe, original_recipe))
@@ -615,21 +614,23 @@ test "Native complete Unit inventory keeps an unconsumed Result alias" {
 test "Native serial Source snapshots reuse the actual overlapping constructor peak" {
   let fixed = @execution.execution_capacity(100L, 120L).unwrap()
   // The 30-byte snapshot remains live beside the 50-byte decoder.
-  let captured = native_mock_effect_import_workspace(fixed, 60L, 30L, 50L).unwrap()
+  let captured = @local_host.native_local_effect_import_workspace(
+    fixed, 60L, 30L, 50L,
+  ).unwrap()
   assert_eq(captured, 80L)
   // After the old bare wire and local aliases returned, the second Source
   // needs 65 bytes including its narrower decoder. The prior peak suffices.
   assert_eq(
-    native_mock_effect_import_workspace(fixed, captured, 40L, 25L),
+    @local_host.native_local_effect_import_workspace(fixed, captured, 40L, 25L),
     Some(80L),
   )
   // The old high-water cannot replace live baseline+snapshot overlap.
   assert_eq(
-    native_mock_effect_import_workspace(fixed, captured, 70L, 15L),
+    @local_host.native_local_effect_import_workspace(fixed, captured, 70L, 15L),
     Some(90L),
   )
   assert_true(
-    native_mock_effect_import_workspace(
+    @local_host.native_local_effect_import_workspace(
       fixed, captured, 9223372036854775807L, 1L,
     )
     is None,

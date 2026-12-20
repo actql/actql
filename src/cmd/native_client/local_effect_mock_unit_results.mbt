@@ -112,7 +112,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
     let before_metadata = if measure_results &&
       @strategy.captured_any_result_borrow_row_count(borrow) is Some(rows) {
       guard construction.prepare_proposal_export(
-          self.original,
+          self.original.report_file_effect_proposal(),
           borrow,
           limits,
           rows,
@@ -121,7 +121,10 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
         stop("LocalOriginalEffectUnitResultsUnavailable")
       }
       Some(
-        construction.export_metadata_funding(self.original, schema_workspace),
+        construction.export_metadata_funding(
+          self.original.report_file_effect_proposal(),
+          schema_workspace,
+        ),
       )
     } else {
       None
@@ -160,11 +163,9 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
     entry.stream = Some(stream)
     let funding = if measure_results {
       let workspace = if before_metadata is Some(_) {
-        native_mock_effect_open_export_metadata(
-          self.original,
-          preparation,
-          stream,
-        )
+        @local_host.native_local_effect_open_export_metadata(
+          preparation, stream,
+        ).native_effect_proposal(self.original)
       } else {
         let fixed = construction.recipe[0]
         @execution.execution_capacity_execution_bytes(fixed) -
@@ -207,18 +208,20 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
       .native_effect_proposal(self.original)
     entry.receipt = Some(receipt)
     if before_metadata is Some(_) {
-      construction.retain_export_metadata(self.original, preparation, receipt)
+      construction
+      .retain_export_metadata(preparation, receipt)
+      .native_effect_proposal(self.original)
     }
-    let definition = construction.issue_result_definition(
-      self.original,
-      state._retained_prepared,
-      unit,
-      name,
-    )
+    let definition = construction
+      .issue_result_definition(state._retained_prepared, unit, name)
+      .native_effect_proposal(self.original)
     entry._retained_definition = Some(definition)
     let funding = if measure_results {
       Some(
-        construction.model_result_artifact_funding(self.original, definition),
+        construction.model_result_artifact_funding(
+          self.original.report_file_effect_proposal(),
+          definition,
+        ),
       )
     } else {
       None
@@ -246,7 +249,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
           @run_host.client_effect_local_result_derivation_json(artifact),
           @run_host.client_effect_local_result_ordering_json(artifact),
         ] {
-        construction.retain_wire(self.original, body)
+        construction.retain_wire(body).native_effect_proposal(self.original)
       }
     }
     let (bytes, nodes, _, depth) = @execution.completed_relation_export_snapshot_extent(
@@ -255,7 +258,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
       .map_err(issue => LocalNativeMockEffectProposalIssue::Completed(issue))
       .native_effect_proposal(self.original)
     if !construction.prepare_snapshot(
-        self.original,
+        self.original.report_file_effect_proposal(),
         Int32::max(1, bytes),
         Int32::max(1, nodes),
         Int32::max(1, depth),
@@ -299,7 +302,12 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
         wire.max_nodes,
         wire.max_depth,
         before_body=Some((bytes, nodes, depth) => {
-          construction.prepare_canonical(self.original, bytes, nodes, depth)
+          construction.prepare_canonical(
+            self.original.report_file_effect_proposal(),
+            bytes,
+            nodes,
+            depth,
+          )
         }),
       )
       .map_err(issue => LocalNativeMockEffectProposalIssue::Dependency(issue))

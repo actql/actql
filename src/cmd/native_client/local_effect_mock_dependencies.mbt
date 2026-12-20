@@ -189,7 +189,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
     },
   )
   if !construction.resize(
-      self.original,
+      self.original.report_file_effect_proposal(),
       construction.recipe,
       construction.retained,
       Int64::max(construction.workspace, measuring),
@@ -203,7 +203,12 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
       max_depth,
       retained_body_keys=Some(seen),
       before_body=Some((bytes, nodes, depth) => {
-        construction.prepare_canonical(self.original, bytes, nodes, depth)
+        construction.prepare_canonical(
+          self.original.report_file_effect_proposal(),
+          bytes,
+          nodes,
+          depth,
+        )
       }),
     )
     .map_err(issue => {
@@ -544,7 +549,7 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_dependencies(
             bytes, nodes, depth,
           ),
         )
-        .retain_mock_effect_proposal_issue(report)
+        .report_native_local_effect_proposal_issue(report)
       }),
     )
     .map_err(issue => {

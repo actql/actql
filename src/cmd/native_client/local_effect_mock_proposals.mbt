@@ -1,41 +1,5 @@
 ///|
-// Original typed failures stay private on this command through diagnosis and
-// cleanup. A generic public stop code never substitutes for the original cause.
-priv enum LocalNativeMockEffectProposalIssue {
-  Managed(@local_values.ClientInstalledManagedRunIssue)
-  Capture(@strategy.RunIssue)
-  Proposal(@strategy.CapturedEffectProposalIssue)
-  ManagedExport(@local_values.LocalValuesEffectResultExportIssue)
-  ManagedPublicExport(@local_values.LocalValuesResultExportIssue)
-  Completed(@execution.CompletedExportIssue)
-  Keyed(@run_host.ClientKeyedRequestIssue)
-  Source(@run_host.ClientEffectAcquiredEvidenceIssue)
-  Definition(@run_host.ClientEffectLocalResultDefinitionIssue)
-  Artifact(@run_host.ClientEffectLocalResultArtifactIssue)
-  UnitPublication(@local_values.ClientEffectUnitPreparationIssue)
-  Dependency(@run_host.ClientEffectDependencyCaptureIssue)
-  Manifest(@run_host.ClientEffectLocalManifestIssue)
-  PreviewSource(@run_host.ClientEffectSourceArtifactIssue)
-  PreviewIdentity(@run_host.ClientEffectLocalIdentityIssue)
-  PreviewBody(@publication.EffectPreviewIdentityIssue)
-  PreviewBinding(@run_host.ClientCapturedEffectPreviewIssue)
-  PreviewDispatch(@effect.EffectIdentityIssue)
-  PreviewKeys(@effect.EffectPreviewApplyIdentityIssue)
-  PreviewPlan(@strategy.CapturedEffectPlanVerifyIssue)
-  CapturedSource(@publication.CapturedRunIssuanceIssue)
-  LocalSource(@publication.CapturedLocalEffectSourceIssue)
-  Inventory(@publication.CapturedEffectDependencyIssue)
-  PublicExport(@run_host.PublicationOutputExportIssue)
-  PublicManifest(@publication.ResultManifestIssuanceIssue)
-  PublicReceipt(@publication.RunReceiptIssuanceIssue)
-  PublicBindings(@run_host.ClientEffectReceiptBindingsIssue)
-  PublicNormalization(@run_host.ClientEffectNormalizationIssue)
-  PublicCapture(@run_host.ClientEffectCapturedRunIssue)
-  HostExecution(@local_values.LocalValuesExecutionIssue)
-  ImportObservation(@run_host.ClientEffectResultImportIssue)
-  Imports(@run_host.ClientEffectImportedEvidenceIssue)
-  PolicyDependency(@checked.LocalDependencyBodyIssue)
-}
+type LocalNativeMockEffectProposalIssue = @local_host.NativeLocalEffectProposalIssue
 
 ///|
 fn[T] Result::native_effect_proposal(
@@ -283,7 +247,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
       // Retain the original member capture before its fallible semantic
       // constructors. The existing capture recipe backs Artifact/Preview
       // metadata; this does not consume another Model or Source allowance.
-      let capture_operation = native_mock_effect_capture_operation(
+      let capture_operation = @local_host.native_local_effect_capture_operation(
           run,
           state._retained_prepared,
           state.first.request,
@@ -310,14 +274,12 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
         })
         .map_err(issue => LocalNativeMockEffectProposalIssue::Managed(issue))
         .native_effect_proposal(self.original)
-        held.construction = Some({
-          operation: capture_operation,
-          recipe: state._retained_import_recipes[0],
-          retained: 0L,
-          workspace: 0L,
-          source_snapshot: None,
-          source_copy: None,
-        })
+        held.construction = Some(
+          @local_host.NativeLocalEffectCaptureConstruction::new(
+            capture_operation,
+            state._retained_import_recipes[0],
+          ),
+        )
       }
       if entry == 0 && state.lookup is Some(lookup) {
         // The SAME completed lookup retains actual typed requests. Its key
@@ -362,10 +324,8 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
         held.publication_context = Some((observation, invocation, retention))
         held.construction
         .unwrap()
-        .retain_wire(
-          self.original,
-          @publication.publication_contract_json(retention),
-        )
+        .retain_wire(@publication.publication_contract_json(retention))
+        .native_effect_proposal(self.original)
         held.materials = Some(state.first.materials)
         self.prepare_mock_effect_source_imports(state, held)
         let construction = held.construction.unwrap()
@@ -378,7 +338,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
           .native_effect_proposal(self.original)
         } else if held.imports is Some(_) {
           if !construction.finish(
-              self.original,
+              self.original.report_file_effect_proposal(),
               state._retained_import_recipes[1],
             ) {
             stop("LocalOriginalEffectProposalsUnavailable")
@@ -391,7 +351,10 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
               let frame = @local_values.installed_effect_imported_model_evidence_frame_capacity(
                 source_slots, 1024, 20,
               )
-              if construction.prepare_body(self.original, frame) {
+              if construction.prepare_body(
+                  self.original.report_file_effect_proposal(),
+                  frame,
+                ) {
                 let capacity = frame.unwrap()
                 inventory_workspace = @execution.execution_capacity_execution_bytes(
                     capacity,
@@ -411,7 +374,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
             )
             Some((kind, geometry) => {
               construction.prepare_body(
-                self.original,
+                self.original.report_file_effect_proposal(),
                 @local_values.installed_effect_imported_model_evidence_body_capacity(
                   kind, geometry, cid, inventory_workspace,
                 ),
@@ -449,7 +412,10 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
         if measured && !held.uses_measured_model_proposal() {
           let capture = state._retained_import_recipes[1].copy()
           capture[1] = @execution.execution_capacity(0L, 0L).unwrap()
-          if !construction.finish(self.original, capture) {
+          if !construction.finish(
+              self.original.report_file_effect_proposal(),
+              capture,
+            ) {
             stop("LocalOriginalEffectProposalsUnavailable")
           }
         }
@@ -486,7 +452,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
           let mut table_workspace = 0L
           let before_tables = if measured {
             Some((entries, keys, wires) => {
-              let tables = native_mock_effect_lookup_table_workspace(
+              let tables = @local_host.native_local_effect_lookup_table_workspace(
                 entries, keys, wires,
               )
               let quote = tables.bind(bytes => {
@@ -496,7 +462,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
               // census has returned. Keep its adopted bodies and reuse its
               // absolute execution reservation for the lookup's live data.
               let funded = construction.prepare_body(
-                self.original,
+                self.original.report_file_effect_proposal(),
                 quote,
                 previous_workspace_returned=table_workspace == 0L,
               )
@@ -515,7 +481,10 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
                 @execution.add_execution_capacity(value, tables)
               })
             })
-            construction.prepare_body(self.original, quote)
+            construction.prepare_body(
+              self.original.report_file_effect_proposal(),
+              quote,
+            )
           }
           let before_body = if measured {
             Some((bytes, nodes, depth) => {
@@ -531,7 +500,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
           let before_emit = if measured {
             Some((bytes, nodes, depth, digest) => {
               prepare(
-                native_mock_effect_lookup_emit_workspace(
+                @local_host.native_local_effect_lookup_emit_workspace(
                   bytes, nodes, depth, digest,
                 ),
               )
@@ -542,7 +511,9 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
           let before_measure = if measured {
             Some((live_keys, depth) => {
               prepare(
-                native_mock_effect_lookup_measure_workspace(live_keys, depth),
+                @local_host.native_local_effect_lookup_measure_workspace(
+                  live_keys, depth,
+                ),
               )
             })
           } else {
@@ -572,7 +543,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
           held._retained_lookup_dependencies = dependencies
           if measured &&
             !construction.retain_lookup_dependency_array(
-              self.original,
+              self.original.report_file_effect_proposal(),
               dependencies.capacity(),
             ) {
             stop("LocalOriginalEffectProposalsUnavailable")
@@ -612,7 +583,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
       let before_metadata = if measure_proposal_rows {
         let construction = held.construction.unwrap()
         guard construction.prepare_proposal_export(
-            self.original,
+            self.original.report_file_effect_proposal(),
             @strategy.captured_effect_local_result_borrow(result),
             limits,
             staged_rows.unwrap(),
@@ -621,7 +592,10 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
           stop("LocalOriginalEffectProposalsUnavailable")
         }
         Some(
-          construction.export_metadata_funding(self.original, schema_workspace),
+          construction.export_metadata_funding(
+            self.original.report_file_effect_proposal(),
+            schema_workspace,
+          ),
         )
       } else {
         None
@@ -689,11 +663,9 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
         0L
       }
       let metadata_workspace = if before_metadata is Some(_) {
-        native_mock_effect_open_export_metadata(
-          self.original,
-          preparation,
-          stream,
-        )
+        @local_host.native_local_effect_open_export_metadata(
+          preparation, stream,
+        ).native_effect_proposal(self.original)
       } else {
         0L
       }
@@ -715,7 +687,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
           // their conservative decoder envelope beside the next writer and
           // the changes String when constructing the selector.
           construction.prepare_body(
-            self.original,
+            self.original.report_file_effect_proposal(),
             native_mock_effect_proposal_write_workspace(
               row_decode_workspace.val,
               projection_workspace.unwrap_or(0L),
@@ -786,7 +758,8 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
       if before_metadata is Some(_) {
         construction
         .unwrap()
-        .retain_export_metadata(self.original, preparation, receipt)
+        .retain_export_metadata(preparation, receipt)
+        .native_effect_proposal(self.original)
       }
       if !@strategy.captured_effect_local_result_export_matches_receipt(
           inputs, exported, receipt,
@@ -816,13 +789,13 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
         construction
         .unwrap()
         .fund_result_definition(
-          self.original,
           state._retained_prepared,
           @strategy.captured_effect_input_stage(input),
           @execution.managed_result_occurrence_name(
             @strategy.captured_effect_input_occurrence(input),
           ),
         )
+        .native_effect_proposal(self.original)
       }
       let definition = @run_host.issue_captured_client_effect_local_result_definition(
           state._retained_prepared,
@@ -839,7 +812,10 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
         Some(
           construction
           .unwrap()
-          .model_result_artifact_funding(self.original, definition),
+          .model_result_artifact_funding(
+            self.original.report_file_effect_proposal(),
+            definition,
+          ),
         )
       } else {
         None
@@ -876,9 +852,9 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
           )
           stop("LocalOriginalEffectProposalsUnavailable")
         }
-        snapshot_owner.source_snapshot = Some(0L)
+        snapshot_owner.begin_source_snapshot()
         if !snapshot_owner.prepare_snapshot(
-            self.original,
+            self.original.report_file_effect_proposal(),
             Int32::max(1, bytes),
             Int32::max(1, nodes),
             Int32::max(1, depth),
@@ -924,7 +900,12 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
           wire.max_nodes,
           wire.max_depth,
           before_body=Some((bytes, nodes, depth) => {
-            snapshot_owner.prepare_canonical(self.original, bytes, nodes, depth)
+            snapshot_owner.prepare_canonical(
+              self.original.report_file_effect_proposal(),
+              bytes,
+              nodes,
+              depth,
+            )
           }),
         )
         .map_err(issue => LocalNativeMockEffectProposalIssue::Dependency(issue))
@@ -934,7 +915,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
       if measure_proposal_rows {
         // The bare text and its writer are no longer borrowed. On failure
         // the original command retains the temporary extent until cleanup.
-        snapshot_owner.source_snapshot = None
+        snapshot_owner.return_source_snapshot()
       }
       @strategy.finish_captured_effect_proposal_plan(
         plan,
@@ -960,12 +941,15 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
       let view = @execution.preparation_array_representation(1L, items, true)
         .bind(@execution.preparation_representation_cost)
         .bind(bytes => @execution.execution_capacity(0L, bytes))
-      if !construction.prepare_body(self.original, view) {
+      if !construction.prepare_body(
+          self.original.report_file_effect_proposal(),
+          view,
+        ) {
         stop("LocalOriginalEffectProposalsUnavailable")
       }
       let mut workspace = 0L
       let fund_inventory = fn(results, headers, artifacts) {
-        let capacity = native_mock_effect_manifest_inventory(
+        let capacity = @local_host.native_local_effect_manifest_inventory(
           results,
           headers,
           artifacts,
@@ -974,7 +958,10 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
         ).bind(inventory => {
           @execution.add_execution_capacity(view.unwrap(), inventory)
         })
-        if !construction.prepare_body(self.original, capacity) {
+        if !construction.prepare_body(
+            self.original.report_file_effect_proposal(),
+            capacity,
+          ) {
           return false
         }
         let capacity = capacity.unwrap()
@@ -985,7 +972,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
       let invocation = held.invocation.unwrap()
       let fund_wire = fn(shape) {
         construction.prepare_body(
-          self.original,
+          self.original.report_file_effect_proposal(),
           @local_values.installed_effect_imported_model_evidence_body_capacity(
             "local_manifest",
             shape,
