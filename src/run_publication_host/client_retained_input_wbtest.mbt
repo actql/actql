@@ -42,6 +42,63 @@ fn retained_input_run(
 }
 
 ///|
+test "captured Source task bytes are lent only to the original Run Write" {
+  let (prepared, compilation, _, _) = retained_input_run("source-material")
+  let issue_run = fn() {
+    issue_client_task_compiled_run(
+      prepared,
+      compilation,
+      retained_input_cid("a"),
+      retained_input_cid("b"),
+      "2099-01-01T00:00:00.000Z",
+    ).unwrap()
+  }
+  let compiled = issue_run()
+  let definition = issue_client_compiled_run_definition(
+    compiled, "retained-scope", "source-material", "2026-10-05T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let request = prepare_client_request_identity(
+    prepared,
+    retained_input_cid("b"),
+    "source-material",
+    retained_input_cid("d"),
+  ).unwrap()
+  let original = issue_original_client_captured_task_run_materials(
+    request,
+    compiled,
+    definition,
+    None,
+    (_, _, _, _) => true,
+  ).unwrap()
+  let paid = prepare_client_local_node_captured_task_first_write_materials(
+    original,
+    (_, _) => true,
+    () => true,
+  ).unwrap()
+  let (_, cid, rows) = paid
+    .journal_inputs(request, compiled, definition)
+    .unwrap()
+  let saved = read_client_task_material_original(
+    client_request_scope_cid(request),
+    cid,
+    (table, key) => {
+      if table != "client_task_run_materials" {
+        return Err("wrong material table")
+      }
+      for row in rows {
+        if row.0 == key {
+          return Ok(Some({ key, body: row.1, revision: 0L, }))
+        }
+      }
+      Ok(None)
+    },
+    "missing material",
+  ).unwrap()
+  assert_eq(saved, client_captured_task_run_materials_wire(original))
+  assert_true(paid.journal_inputs(request, issue_run(), definition) is None)
+}
+
+///|
 fn retained_input_completed(
   run : String,
   task : String,

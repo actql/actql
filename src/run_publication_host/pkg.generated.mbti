@@ -7378,6 +7378,7 @@ pub(all) struct ClientLocalLegacyPolicyRun {
 }
 
 type ClientLocalNodeCapturedTaskFirstWriteMaterials
+pub fn ClientLocalNodeCapturedTaskFirstWriteMaterials::journal_inputs(Self, ClientRequestIdentity, ClientCompiledRun, @run_publication.PublicationContract) -> (String, String, ArrayView[(String, Bytes)])?
 
 type ClientLocalNodeInferFirstWriteMaterials
 pub fn ClientLocalNodeInferFirstWriteMaterials::journal_inputs(Self, ClientRequestIdentity, ClientCompiledRun, @run_publication.PublicationContract) -> (String, String, ArrayView[(String, Bytes)])?

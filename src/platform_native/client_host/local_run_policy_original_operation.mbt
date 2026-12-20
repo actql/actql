@@ -403,6 +403,7 @@ fn NativeLocalJournalCapture::accept_policy_run_in_original_read(
   now : Double,
   managed~ : @local.ClientInstalledManagedRun? = None,
   infer_materials~ : @host.ClientLocalNodeInferFirstWriteMaterials? = None,
+  captured_task_materials~ : @host.ClientLocalNodeCapturedTaskFirstWriteMaterials? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
@@ -425,6 +426,7 @@ fn NativeLocalJournalCapture::accept_policy_run_in_original_read(
       operations~,
       managed~,
       infer_materials~,
+      captured_task_materials~,
     )
     .map_err(issue => Journal(issue))
   })
@@ -452,6 +454,7 @@ pub fn NativeLocalJournalCapture::accept_local_compiled_run_in_original_read(
   now : () -> Double,
   managed~ : @local.ClientInstalledManagedRun? = None,
   infer_materials~ : @host.ClientLocalNodeInferFirstWriteMaterials? = None,
+  captured_task_materials~ : @host.ClientLocalNodeCapturedTaskFirstWriteMaterials? = None,
 ) -> Result[NativeLocalCompiledRunAcceptance, NativeLocalAdoptionIssue] {
   let original = match
     binding.issued_policy_original(
@@ -472,6 +475,7 @@ pub fn NativeLocalJournalCapture::accept_local_compiled_run_in_original_read(
       now(),
       managed~,
       infer_materials~,
+      captured_task_materials~,
     ) {
     Ok(accepted) => Ok(AcceptedCompiledRun(accepted))
     Err(Journal(ForeignRun | ChangedIntent)) =>

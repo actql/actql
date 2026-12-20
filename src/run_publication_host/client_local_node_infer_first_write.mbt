@@ -214,3 +214,22 @@ pub fn ClientLocalNodeInferFirstWriteMaterials::journal_inputs(
   }
   Some((self.publication_policy, self.cid, self.rows[:]))
 }
+
+///|
+/// Lend the existing paid Source material to the original Run acceptance.
+pub fn ClientLocalNodeCapturedTaskFirstWriteMaterials::journal_inputs(
+  self : Self,
+  request : ClientRequestIdentity,
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+) -> (String, String, ArrayView[(String, Bytes)])? {
+  guard client_captured_task_run_materials_match_request(
+      self.original,
+      request,
+      definition,
+    ) &&
+    physical_equal(self.original.compiled, compiled) else {
+    return None
+  }
+  Some((self.publication_policy, self.cid, self.rows[:]))
+}
