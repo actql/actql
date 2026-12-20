@@ -300,6 +300,39 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
         ),
       ),
     ) => Some(("ClientProgramInvalidInput", "invalid_input"))
+    Request(
+      QueryLowering(
+        Publication(
+          Frontend(
+            QueryLowering(
+              InvalidQuery
+              | UnknownRelation
+              | UnknownColumn
+              | ExpressionTyping({ kind: UnknownField(_), .. })
+              | BindingPreparationSource(
+                SourceProgram(
+                  Program(
+                    Pipeline(
+                      _,
+                      {
+                        kind: GraphMatch(
+                          Structure(InvalidBody | InvalidCount)
+                          | UnknownField(_),
+                        )
+                        | Graph(InvalidWeight),
+                        ..,
+                      },
+                    ),
+                  ),
+                ),
+                _,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ) if environment.source is None =>
+      Some((@host.client_authored_query_input_problem, "invalid_input"))
     Request(CheckOutcome(Rejected(diagnostic))) if @checked.diagnostic_undeclared_parameter(
         diagnostic,
       )
