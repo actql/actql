@@ -2814,7 +2814,7 @@ jobs:
       # Rebuild them in this runner rather than sharing another job's _build.
       - name: Build private runtime prerequisites for recovery
         run: |
-          node scripts/build-runtime-packages.mjs local-node
+          node scripts/build-runtime-packages.mjs local-node sdk
           node scripts/stage-node-runtime.mjs --local-package connectors/salesforce/site_test
           node --input-type=module -e "import {buildNodeDirectoryNative} from './scripts/build-node-directory-native.mjs'; buildNodeDirectoryNative()"
       - name: Test Run budget diagnostic observation
