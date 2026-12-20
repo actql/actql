@@ -37,6 +37,7 @@ struct CapturedDAG {
   mut search_report : Array[StrategyAssessment]
   mut search_report_complete : Bool
   revision_history : Array[StrategyRevision]
+  mut retained_task_projection : RetainedTaskProjection?
   mut managed_publication_identity : Bool
   mut managed_consumer_identity : Bool
   mut managed_host_identity : Bool
@@ -1282,6 +1283,7 @@ fn open_checked_dag(
     search_report: [],
     search_report_complete: false,
     revision_history: [],
+    retained_task_projection: None,
     managed_publication_identity: false,
     managed_consumer_identity: false,
     managed_host_identity: false,
@@ -1521,9 +1523,13 @@ pub fn captured_next_managed_obligations(
     return Err(@execution.InvalidLimits)
   }
   run.managed_identity_policy_sealed = true
+  let (graph, original_task) = match run.retained_task_projection {
+    Some(projection) => (projection.original, projection.consumer)
+    None => (run.graph, task)
+  }
   checked_task_managed_obligations(
-    run.graph,
-    task,
+    graph,
+    original_task,
     max_entries,
     run.managed_publication_identity,
     run.managed_consumer_identity,

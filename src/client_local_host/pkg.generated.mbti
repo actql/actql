@@ -1024,6 +1024,8 @@ pub fn installed_sequence_bodies(ClientInstalledSequenceContracts) -> (String, S
 
 pub fn installed_single_whole_publication_source(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication.PublicationContract, @client_row_source_host.RowSourceCapture, @execution_query.CapturedSourceRelationIdentity) -> Result[(@physical_strategy_host.CapturedDAG, String), ClientInstalledManagedRunIssue]
 
+pub fn installed_site_transfer_statistics(ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG, Int32) -> @execution_query.CapturedSourceStatistics?
+
 pub fn installed_slack_source_reader_capacity(Array[Int32], Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_source_child_grant_construction_capacity() -> @execution_relation.ExecutionCapacity?
@@ -1397,6 +1399,8 @@ pub fn prepare_installed_pending_source_scope(ClientInstalledManagedRun, @run_pu
 pub fn[I] prepare_installed_saved_model_recovery(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, String, @run_publication_host.ClientModelResumePreparationOriginal, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation, @run_publication_host.ClientCompiledRun) raise ClientRequestModelRecoveryMaterialsIssue
 
 pub fn prepare_installed_sequence_contracts(String, String, String?, String?) -> Result[ClientInstalledSequenceContracts, ClientInstalledManagedRunIssue]
+
+pub fn prepare_installed_site_compute_request(@physical_strategy_host.CapturedDAG, Int32, @connector_sdk.FixedComputeCapacity, Int32, Int32) -> Result[@connector_sdk.ManagedFixedComputeRequest[Int32], InstalledCapturedSiteDispatchIssue]
 
 pub fn prepare_installed_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowDeclaration, ClientInstalledSequenceContracts, @client_row_source_host.RowInputLimits, @execution_relation.ExecutionCapacity?, serialization? : @run_publication_host.ClientSerializationPlanGraph?, listing_report? : @execution_relation.ExecutionCapacity?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
@@ -3128,7 +3132,6 @@ pub fn InstalledCapturedSiteExecution::prepare_dispatch(Self, @physical_strategy
 
 type InstalledCapturedSitePlacement
 pub fn InstalledCapturedSitePlacement::destination(Self) -> @remote_site_protocol.RemoteRetainedInputDestination
-pub fn InstalledCapturedSitePlacement::prepare_compute_request(Self, @connector_sdk.FixedComputeCapacity, Int32, Int32) -> Result[@connector_sdk.ManagedFixedComputeRequest[Int32], InstalledCapturedSiteDispatchIssue]
 pub fn InstalledCapturedSitePlacement::prepare_producer_dispatch(Self, @remote_site_protocol.CoordinatorDispatchJournal, @run_publication_host.ClientRemoteTaskPlacementOffer, Int32, (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool) -> Result[@run_publication_host.ClientCapturedSiteDispatch, InstalledCapturedSiteDispatchIssue]
 pub fn InstalledCapturedSitePlacement::prepare_retained_producer(Self, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, @remote_site_protocol.CoordinatorDispatchIntentRecord, () -> @remote_site_protocol.CoordinatorDispatchIntentRecord?) -> Result[@run_publication_host.ClientRetainedInputProducer, @run_publication_host.ClientRetainedInputIssue]
 pub fn[I] InstalledCapturedSitePlacement::start(Self, @physical_strategy_host.CapturedDAG, @connector_sdk.ManagedFixedComputeRequest[I], @connector_sdk.PreparedManagedExecution[I, Unit, @physical_strategy_host.RunIssue]) -> Result[InstalledCapturedSiteExecution, InstalledCapturedSiteDispatchIssue]

@@ -1,0 +1,82 @@
+///|
+/// The physically installed route lends its existing rate schedule and
+/// transfer workspace estimate. Unknown measurements stay unknown.
+pub(all) struct NativeLocalFileSiteTransferEstimate {
+  rate : @cost.RateSchedule
+  retained_bytes : Int64
+  execution_bytes : Int64
+}
+
+///|
+/// The selected installation lends registration and physical observations.
+/// The common Host computes the placement estimate against its captured task.
+pub(all) struct NativeLocalFileSiteOffer {
+  key : String
+  site : @host.ClientValuesSiteSelection
+  capability : @remote_site.RemoteExecutionCapability
+  issuer : @remote_site.RemoteEvidenceIssuer
+  startup_milliseconds : Int64?
+  transfer : NativeLocalFileSiteTransferEstimate?
+}
+
+///|
+fn plan_adopted_file_site_candidate(
+  rows : Int64,
+  canonical_wire_bytes : Int64,
+  compute : @cost.DurationEstimate,
+  capacity : @connector.ExecutionCapacity,
+  startup_milliseconds : Int64?,
+  transfer : NativeLocalFileSiteTransferEstimate?,
+  budget : @remote_site.RemoteDispatchBudget,
+  transfer_limit : Int64,
+) -> @strategy.SiteCandidatePlanResult {
+  let compute = match compute {
+    @cost.Complete(value) => Some(value)
+    @cost.Unknown => None
+  }
+  let (retained, execution) = @remote_site.remote_dispatch_budget_capacity(
+    budget,
+  )
+  let supports = (actual_retained : Int64, actual_execution : Int64) => {
+    actual_retained <= retained && actual_execution <= execution
+  }
+  // The capture is canonical row wire, useful to the rate schedule. The
+  // candidate's admitted Transfer capacity separately bounds physical I/O.
+  let transfer_milliseconds = transfer.bind(estimate => {
+    let schedule = estimate.rate
+    match
+      @cost.evaluate_rate_schedule(
+        schedule,
+        Some(rows),
+        Some(canonical_wire_bytes),
+        None,
+      ) {
+      Ok(lines) =>
+        match
+          @cost.assess_serial(1, lines, @cost.rate_schedule_work(schedule)) {
+          Ok(@cost.Complete(value)) => Some(value)
+          _ => None
+        }
+      Err(_) => None
+    }
+  })
+  @strategy.plan_site_candidate_view(
+    compute,
+    startup_milliseconds,
+    capacity.transfer_bytes <= transfer_limit &&
+    supports(capacity.retained_bytes, capacity.execution_bytes),
+    true,
+    true,
+    transfer_milliseconds,
+    [true][:],
+    [false][:],
+    [false][:],
+    [transfer is Some(_)][:],
+    [capacity.transfer_bytes][:],
+    [transfer.map(value => value.retained_bytes).unwrap_or(0L)][:],
+    [transfer.map(value => value.execution_bytes).unwrap_or(0L)][:],
+    placement_capacity=Some(
+      (capacity.retained_bytes, capacity.execution_bytes, supports),
+    ),
+  )
+}

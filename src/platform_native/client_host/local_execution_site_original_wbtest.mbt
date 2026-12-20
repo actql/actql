@@ -721,3 +721,69 @@ test "adopted execution and issuer capabilities cannot authorize return Transfer
     )
   }
 }
+
+///|
+test "File placement prices carried statistics and uses the adopted budget for capacity" {
+  let rate = @cost.prepare_rate_schedule(
+    1,
+    [
+      {
+        work_slots: [0],
+        fixed_ms: Some(5L),
+        per_row_ms: Some(2L),
+        per_wire_byte_ms: Some(1L),
+        per_pair_ms: Some(0L),
+      },
+    ],
+    3,
+  ).unwrap()
+  let transfer : NativeLocalFileSiteTransferEstimate = {
+    rate,
+    retained_bytes: 3L,
+    execution_bytes: 4L,
+  }
+  let capacity : @connector.ExecutionCapacity = {
+    transfer_bytes: 16L,
+    retained_bytes: 4L,
+    scratch_bytes: 5L,
+    execution_bytes: 6L,
+  }
+  let budget = @remote_site.prepare_remote_dispatch_budget(10L, 20L).unwrap()
+  let assess = (rows, wire_bytes, startup, estimate, budget, ceiling) => {
+    plan_adopted_file_site_candidate(
+      rows,
+      wire_bytes,
+      @cost.Complete(7L),
+      capacity,
+      startup,
+      estimate,
+      budget,
+      ceiling,
+    )
+  }
+  assert_eq(
+    assess(3L, 12L, Some(11L), Some(transfer), budget, 16L),
+    @strategy.SiteCandidateAccepted(41L),
+  )
+  assert_eq(
+    assess(6L, 24L, Some(11L), Some(transfer), budget, 16L),
+    @strategy.SiteCandidateAccepted(59L),
+  )
+  assert_eq(
+    assess(3L, 12L, None, Some(transfer), budget, 16L),
+    @strategy.SiteCandidateMissingDuration,
+  )
+  assert_eq(
+    assess(3L, 12L, Some(11L), None, budget, 16L),
+    @strategy.SiteCandidateTransferEstimateMissing,
+  )
+  assert_eq(
+    assess(3L, 12L, Some(11L), Some(transfer), budget, 15L),
+    @strategy.SiteCandidateCapacityExceeded,
+  )
+  let insufficient = @remote_site.prepare_remote_dispatch_budget(6L, 20L).unwrap()
+  assert_eq(
+    assess(3L, 12L, Some(11L), Some(transfer), insufficient, 16L),
+    @strategy.SiteCandidateCapacityExceeded,
+  )
+}

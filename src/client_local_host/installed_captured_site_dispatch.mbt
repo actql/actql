@@ -145,9 +145,10 @@ pub fn plan_installed_captured_site_placement(
 }
 
 ///|
-/// Derive the registered consumer's request from the captured predecessor.
-pub fn InstalledCapturedSitePlacement::prepare_compute_request(
-  self : Self,
+/// Prepare the actual candidate input before comparing Site costs.
+pub fn prepare_installed_site_compute_request(
+  run : @strategy.CapturedDAG,
+  task : Int32,
   capacity : @connector.FixedComputeCapacity,
   max_entries : Int32,
   max_name_bytes : Int32,
@@ -155,8 +156,6 @@ pub fn InstalledCapturedSitePlacement::prepare_compute_request(
   @connector.ManagedFixedComputeRequest[Int32],
   InstalledCapturedSiteDispatchIssue,
 ] {
-  let run = self.run
-  let task = self.slot
   if @strategy.next_captured_task(run) != Some(task) {
     return Err(TaskNotCurrent)
   }
@@ -321,14 +320,43 @@ pub fn InstalledCapturedSiteExecution::borrow_acquisition_for_transfer(
 ) -> (Int32, @query.CapturedInputSource, @row_source_host.RowSourceCapture)? {
   let run = self.placement.run
   let producer = self.placement.producer
-  guard owner.source_free_captured is Some(original) &&
+  guard self.current() &&
+    installed_site_transfer_source(owner, run, producer) is Some(value) &&
+    self.current() else {
+    return None
+  }
+  Some(value)
+}
+
+///|
+/// Use the actual already captured source to estimate this one incoming
+/// Transfer. This only reads carried statistics, without reopening its file.
+pub fn installed_site_transfer_statistics(
+  owner : ClientInstalledManagedRun,
+  run : @strategy.CapturedDAG,
+  task : Int32,
+) -> @query.CapturedSourceStatistics? {
+  guard @strategy.next_captured_task(run) == Some(task) &&
+    @strategy.captured_next_managed_producers(run) is [producer] &&
+    installed_site_transfer_source(owner, run, producer) is Some((_, source, _)) else {
+    return None
+  }
+  @query.captured_source_statistics(source)
+}
+
+///|
+fn installed_site_transfer_source(
+  owner : ClientInstalledManagedRun,
+  run : @strategy.CapturedDAG,
+  producer : Int32,
+) -> (Int32, @query.CapturedInputSource, @row_source_host.RowSourceCapture)? {
+  guard producer >= 0 &&
+    owner.source_free_captured is Some(original) &&
     physical_equal(original, run) &&
-    self.current() &&
     producer < @strategy.captured_compute_first_task(run) &&
     installed_pending_source_capture_original(owner, producer) is Some(capture) &&
     @row_source_host.row_capture_source(capture) is Ok(source) &&
-    @strategy.captured_task_source_original_matches(run, producer, source) &&
-    self.current() else {
+    @strategy.captured_task_source_original_matches(run, producer, source) else {
     return None
   }
   Some((producer, source, capture))

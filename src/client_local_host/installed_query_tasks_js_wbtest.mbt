@@ -535,6 +535,11 @@ async test "placed Query compute reserves its selected task's original Transfer 
   complete_installed_pending_source_capture(value.owner, run, 0, 0, capture).unwrap()
   let original = @row_source_host.row_capture_source(capture).unwrap()
   let slot = @strategy.next_captured_task(run).unwrap()
+  let statistics = installed_site_transfer_statistics(value.owner, run, slot).unwrap()
+  let captured = @query.captured_source_statistics(original).unwrap()
+  assert_eq(statistics.rows, captured.rows)
+  assert_eq(statistics.canonical_wire_bytes, captured.canonical_wire_bytes)
+  assert_true(installed_site_transfer_statistics(value.owner, run, 0) is None)
   let cid = "sha256:" + "a".repeat(64)
   let offers = [
     installed_query_task_placement_offer("unbound-site", cid, 1L),
@@ -594,7 +599,9 @@ async test "placed Query compute reserves its selected task's original Transfer 
     max_value_bytes: 100,
     common_fragment: None,
   }
-  let compute = selected.prepare_compute_request(capacity, 100, 10000).unwrap()
+  let compute = prepare_installed_site_compute_request(
+    run, slot, capacity, 100, 10000,
+  ).unwrap()
   let original_rows =
     #|[{"id":1},{"id":2}]
   let transfer_bytes = @utf8.encode(original_rows).length().to_int64()
@@ -724,7 +731,7 @@ async test "placed Query compute reserves its selected task's original Transfer 
   assert_eq(value.captures.length(), 1)
   assert_eq(@resources.ledger_usage(value.ledger), reserved)
   assert_true(
-    selected.prepare_compute_request(capacity, 100, 10000)
+    prepare_installed_site_compute_request(run, slot, capacity, 100, 10000)
     is Err(TaskNotCurrent),
   )
   assert_true(

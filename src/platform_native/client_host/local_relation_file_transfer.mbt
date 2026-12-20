@@ -70,41 +70,6 @@ fn NativeClientRelationFileWork::original_file_acquisition_for_transfer(
 }
 
 ///|
-/// Choose the exact destination before opening any Transfer writer for the
-/// original File Work. The same placement is used to issue the Compute.
-pub fn NativeClientRelationFileWork::plan_original_file_compute_placement(
-  self : Self,
-  materials : @host.ClientCapturedTaskRunMaterials,
-  selected_slot : Int32,
-  site : NativeLocalExecutionSite,
-  offers : ArrayView[@host.ClientRemoteTaskPlacementOffer],
-  site_current : (String, Int32, String) -> Bool,
-  registration_at : (@remote_site.RemoteRetainedInputDestination) -> @connector.CapabilityRegistration?,
-) -> Result[@local.InstalledCapturedSitePlacement, NativeLocalFileTransferIssue] {
-  match self.require_current(observe_fresh_run=true) {
-    Ok(_) => ()
-    Err(issue) => return Err(FileWork(issue))
-  }
-  guard self.access.source is ManagedRelationFiles(owner, _) else {
-    return Err(ForeignAcquisition)
-  }
-  guard site.file_producer is Some(_) else {
-    return Err(Placement(@local.Placement(@host.NoEligibleRemoteSite)))
-  }
-  @local.plan_installed_captured_site_placement(
-    owner,
-    materials,
-    selected_slot,
-    offers,
-    site_current,
-    registration_at,
-    admit_registration=Some(selection => {
-      site.admits_receiver_registration(selection)
-    }),
-  ).map_err(issue => Placement(issue))
-}
-
-///|
 /// Bind an already committed Transfer once. Status observation borrows this
 /// same delivery and never opens another Transfer or execution reservation.
 fn NativeClientRelationFileWork::prepare_original_file_compute_dispatch(
@@ -878,7 +843,7 @@ pub(all) struct NativePlacedFilePhysical[P] {
 /// Current Site registration and physical loans for the adopted Coordinator.
 pub(all) struct NativeLocalFileSitePorts[P] {
   producer : @host.ClientRemoteTaskPlacementOffer
-  offer : (NativeClientRelationFileWork, Int32) -> @host.ClientRemoteTaskPlacementOffer?
+  offer : (NativeClientRelationFileWork, Int32) -> NativeLocalFileSiteOffer?
   registration_at : (@remote_site.RemoteRetainedInputDestination) -> @connector.CapabilityRegistration?
   physical : NativePlacedFilePhysical[P]
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue
@@ -994,19 +959,61 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
     if !physical_equal(work.access.base.host, host) {
       return Err(@local.Fenced)
     }
-    guard work.access.source is ManagedRelationFiles(_, _) &&
+    guard work.access.source is ManagedRelationFiles(owner, _) &&
       gateway.output_transfer is Some(output_transfer) &&
       publisher.authority.scope ==
       producer.movement.dispatch.coordinator_authority &&
-      (ports.offer)(work, task) is Some(offer) else {
+      (ports.offer)(work, task) is Some(offer) &&
+      site.admits_receiver_registration(offer.site) &&
+      site.receiver_registration is Some({ budget: Some(budget), .. }) &&
+      @local.installed_site_transfer_statistics(owner, work.run, task)
+      is Some(statistics) else {
       return Ok(None)
     }
+    match work.require_current(observe_fresh_run=true) {
+      Ok(_) => ()
+      Err(issue) => return Err((ports.refuse)(FileWork(issue)))
+    }
+    let physical = ports.physical
+    let compute = match
+      @local.prepare_installed_site_compute_request(
+        work.run,
+        task,
+        physical.compute_capacity,
+        physical.compute_metadata_entries,
+        physical.compute_name_bytes,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err((ports.refuse)(Placement(issue)))
+    }
+    let prepared = match (physical.prepare_compute)(compute) {
+      Ok(value) => value
+      Err(issue) => return Err((ports.refuse)(issue))
+    }
+    let candidate = @connector.prepared_managed_execution_candidate(prepared)
+    let estimate = plan_adopted_file_site_candidate(
+      statistics.rows.to_int64(),
+      statistics.canonical_wire_bytes.to_int64(),
+      @connector.managed_fixed_compute_candidate_duration(candidate),
+      @connector.prepared_managed_execution_capacity(prepared),
+      offer.startup_milliseconds,
+      offer.transfer,
+      budget,
+      physical.transfer_authority.max_referenced_bytes,
+    )
+    let candidate : @host.ClientRemoteTaskPlacementOffer = {
+      key: offer.key,
+      site: offer.site,
+      capability: offer.capability,
+      issuer: offer.issuer,
+      estimate,
+    }
     let placement = match
-      work.plan_original_file_compute_placement(
+      @local.plan_installed_captured_site_placement(
+        owner,
         materials,
         task,
-        site,
-        [offer][:],
+        [candidate][:],
         (site_key, site_generation, runtime_bundle_cid) => {
           (ports.physical.current)({
             site_key,
@@ -1017,9 +1024,8 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
         ports.registration_at,
       ) {
       Ok(value) => value
-      Err(Placement(@local.Placement(@host.NoEligibleRemoteSite))) =>
-        return Ok(None)
-      Err(issue) => return Err((ports.refuse)(issue))
+      Err(@local.Placement(@host.NoEligibleRemoteSite)) => return Ok(None)
+      Err(issue) => return Err((ports.refuse)(Placement(issue)))
     }
     guard work.start is FirstValuesStart(start) &&
       @strategy.graph_task_original_index(
@@ -1043,7 +1049,9 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
       start.definition_cid + "/compute/" + original_task.to_string(),
       output_transfer,
       transfer_journal,
-      ports.physical,
+      compute,
+      prepared,
+      physical,
       ports.refuse,
     )
     .map(value => Some(value))
@@ -1068,6 +1076,12 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   dispatch_id : String,
   output_transfer : @host.ClientHostExecutionSiteOutputTransfer,
   transfer_journal : @transfer_journal.Journal,
+  compute : @connector.ManagedFixedComputeRequest[Int32],
+  prepared : @connector.PreparedManagedExecution[
+    Int32,
+    Unit,
+    @strategy.RunIssue,
+  ],
   physical : NativePlacedFilePhysical[P],
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue,
 ) -> Result[@local.InstalledPlacedValuesTask, NativeLocalFileTransferIssue] {
@@ -1103,19 +1117,6 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   )
   if !adopted.admits_dispatch(producer_request) {
     return Err(RetainedInput(@host.AuthorizationUnavailable))
-  }
-  let compute = match
-    placement.prepare_compute_request(
-      physical.compute_capacity,
-      physical.compute_metadata_entries,
-      physical.compute_name_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Placement(issue))
-  }
-  let prepared = match (physical.prepare_compute)(compute) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
   }
   let delivery : Ref[NativePlacedFileDispatch?] = Ref(None)
   let output_writer : Ref[@publication_store.PayloadWriter?] = Ref(None)
