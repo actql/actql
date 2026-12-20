@@ -85,6 +85,8 @@ pub fn recovered_coordinator_dispatch_measurement(RecoveredCoordinatorDispatch) 
 
 pub fn recovered_coordinator_dispatch_record(RecoveredCoordinatorDispatch) -> @remote_site_protocol.CoordinatorDispatchIntentRecord
 
+pub fn recovered_coordinator_dispatch_source_observation(RecoveredCoordinatorDispatch) -> @remote_site_protocol.RemoteSourceObservation?
+
 pub fn recovered_coordinator_dispatch_subject(RecoveredCoordinatorDispatch) -> @remote_site_protocol.RemoteManagedOutputSubject?
 
 pub fn recovered_site_dispatch_evidence(RecoveredSiteDispatch) -> @remote_site_protocol.RemoteExecutionEvidence?
@@ -118,7 +120,8 @@ type CoordinatorJournal
 pub fn CoordinatorJournal::accept(Self, @remote_site_protocol.DispatchRequest, delivery? : String?) -> Result[(@remote_site_protocol.DispatchAcceptance, @remote_site_protocol.CoordinatorDispatchIntentRecord), NativeRemoteJournalIssue]
 pub fn CoordinatorJournal::close(Self) -> Bool
 pub fn CoordinatorJournal::close_checked(Self) -> Result[Unit, NativeRemoteJournalIssue]
-pub fn CoordinatorJournal::commit_transition(Self, @remote_site_protocol.CoordinatorDispatchTransition, evidence? : @remote_site_protocol.RemoteExecutionEvidence?, subject? : @remote_site_protocol.RemoteManagedOutputSubject?, measurement? : @remote_site_protocol.RemoteManagedOutputMeasurement?) -> Result[Unit, NativeRemoteJournalIssue]
+pub fn CoordinatorJournal::commit_response(Self, @remote_site_protocol.CoordinatorDispatchIntentRecord, @remote_site_protocol.RemoteDispatchResponse) -> Result[Unit, NativeRemoteJournalIssue]
+pub fn CoordinatorJournal::commit_transition(Self, @remote_site_protocol.CoordinatorDispatchTransition, evidence? : @remote_site_protocol.RemoteExecutionEvidence?, subject? : @remote_site_protocol.RemoteManagedOutputSubject?, measurement? : @remote_site_protocol.RemoteManagedOutputMeasurement?, source_observation? : @remote_site_protocol.RemoteSourceObservation?) -> Result[Unit, NativeRemoteJournalIssue]
 pub fn CoordinatorJournal::read_dispatch_delivery(Self, @remote_site_protocol.DispatchRequest) -> Result[(String, String), NativeRemoteJournalIssue]
 pub fn CoordinatorJournal::recover_after(Self, String) -> Result[RecoveredCoordinatorDispatch?, NativeRemoteJournalIssue]
 pub fn CoordinatorJournal::require(Self, @remote_site_protocol.DispatchRequest) -> Result[@remote_site_protocol.CoordinatorDispatchIntentRecord, NativeRemoteJournalIssue]

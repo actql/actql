@@ -565,6 +565,48 @@ test "native remote journal durably accepts reconciles and fences transitions" {
 }
 
 ///|
+fn test_completed_source_observation(
+  request : @remote.DispatchRequest,
+  subject : @remote.RemoteManagedOutputSubject,
+  snapshot_ref : String,
+) -> @remote.RemoteSourceObservation {
+  let fields = @remote.remote_managed_output_subject_projection(subject)
+  let metadata_cid = test_cid("b".repeat(64))
+  let logical : Json = {
+    "version": Json::string("actql-source-input-logical/0.1"),
+    "logical_relation_cid": Json::string(fields[5]),
+    "relation_schema_cid": Json::string(fields[4]),
+    "source_contract_cid": Json::string(metadata_cid),
+    "completeness": Json::string("complete"),
+    "ordering_evidence": { "stable": Json::boolean(false), "keys": [] },
+  }
+  let input = @publication.seal_run_evidence_value(
+    "source_input_logical",
+    logical.stringify(),
+    4096,
+    128,
+    16,
+  ).unwrap()
+  let completed = "2026-10-03T00:00:01.000Z"
+  let source = @publication.seal_completed_source_observation({
+    input,
+    source_ref: "connector://local/main/records#v",
+    source_contract_cid: metadata_cid,
+    schema_evidence_cid: metadata_cid,
+    capability_evidence_cid: metadata_cid,
+    authority_scope_cid: test_cid("c".repeat(64)),
+    source_data_policy_cid: metadata_cid,
+    data_classification: "internal",
+    source_view_contract_cid: metadata_cid,
+    observed_at: completed,
+    snapshot_ref,
+  }).unwrap()
+  @remote.prepare_remote_source_observation(
+    request, 0, source, input, "2026-10-03T00:00:00.000Z", completed,
+  ).unwrap()
+}
+
+///|
 test "native Site journal atomically restores typed output evidence" {
   guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY") is Some(path) else {
     return
@@ -614,13 +656,22 @@ test "native Site journal atomically restores typed output evidence" {
   )
   .unwrap()
   let (evidence, subject, measurement) = test_managed_output(request)
+  let source = test_completed_source_observation(
+    request, subject, "original-capture",
+  )
   let transition = @remote.prepare_durable_execution_evidence(record, evidence).unwrap()
   guard journal.commit_transition(transition)
     is Err(Protocol(@remote.InvalidTransition)) else {
     fail("CID-only evidence transition was accepted")
   }
   journal
-  .commit_evidence_transition(transition, evidence, subject, measurement)
+  .commit_evidence_transition(
+    transition,
+    evidence,
+    subject,
+    measurement,
+    source_observation=Some(source),
+  )
   .unwrap()
   assert_true(journal.close())
 
@@ -653,11 +704,18 @@ test "native Site journal atomically restores typed output evidence" {
     @remote.remote_managed_output_measurement_cid(restored_measurement),
     @remote.remote_managed_output_measurement_cid(measurement),
   )
+  let restored_source = recovered_site_dispatch_source_observation(restored)
+  let source_wire = @remote.remote_source_observation_json(source)
+  assert_eq(
+    restored_source.map(@remote.remote_source_observation_json),
+    Some(source_wire),
+  )
   let status_body = @remote.remote_dispatch_status_json(
     recovered_site_dispatch_record(restored),
     Some(restored_evidence),
     Some(restored_subject),
     Some(restored_measurement),
+    source_observation=restored_source,
   ).unwrap()
   let status = @remote.admit_remote_dispatch_response_json(
     status_body,
@@ -665,7 +723,51 @@ test "native Site journal atomically restores typed output evidence" {
     @remote.StatusReply,
   ).unwrap()
   assert_true(@remote.remote_dispatch_response_evidence(status) is Some(_))
+  let substituted_body = @remote.remote_dispatch_status_json(
+    recovered_site_dispatch_record(restored),
+    Some(restored_evidence),
+    Some(restored_subject),
+    Some(restored_measurement),
+    source_observation=Some(
+      test_completed_source_observation(request, subject, "substituted-capture"),
+    ),
+  ).unwrap()
+  let substituted = @remote.admit_remote_dispatch_response_json(
+    substituted_body,
+    request,
+    @remote.StatusReply,
+  ).unwrap()
   assert_true(reopened.close())
+  let open_coordinator = () => {
+    let authority = @remote.dispatch_request_journal_key(request)[0]
+    open_coordinator_journal(
+      library,
+      database_path + ".standalone",
+      1048576L,
+      @remote.create_coordinator_dispatch_journal(authority).unwrap(),
+    ).unwrap()
+  }
+  let standalone = open_coordinator()
+  let (_, admitted) = standalone.accept(request).unwrap()
+  standalone.commit_response(admitted, status).unwrap()
+  assert_true(standalone.close())
+  let standalone = open_coordinator()
+  let cold = standalone.recover_after("").unwrap().unwrap()
+  assert_eq(
+    recovered_coordinator_dispatch_source_observation(cold).map(
+      @remote.remote_source_observation_json,
+    ),
+    Some(source_wire),
+  )
+  let accepted = recovered_coordinator_dispatch_record(cold)
+  let revision = @remote.coordinator_dispatch_record_revision(accepted)
+  standalone.commit_response(accepted, status).unwrap()
+  assert_true(
+    standalone.commit_response(accepted, substituted)
+    is Err(Protocol(@remote.StateCollision)),
+  )
+  assert_eq(@remote.coordinator_dispatch_record_revision(accepted), revision)
+  assert_true(standalone.close())
   check_borrowed_coordinator_response(
     library,
     database_path + ".coordinator",
@@ -733,6 +835,9 @@ fn check_borrowed_coordinator_response(
     request,
   ).unwrap()
   assert_true(recovered_coordinator_dispatch_evidence(rolled_back) is None)
+  assert_true(
+    recovered_coordinator_dispatch_source_observation(rolled_back) is None,
+  )
   assert_false(matches(recovered_coordinator_dispatch_record(rolled_back)))
   let (record, transition) = stage_coordinator_dispatch_response_in_original_write(
     write, control, request, status,
@@ -758,6 +863,14 @@ fn check_borrowed_coordinator_response(
   assert_true(recovered_coordinator_dispatch_evidence(restored) is Some(_))
   assert_true(recovered_coordinator_dispatch_subject(restored) is Some(_))
   assert_true(recovered_coordinator_dispatch_measurement(restored) is Some(_))
+  assert_eq(
+    recovered_coordinator_dispatch_source_observation(restored).map(
+      @remote.remote_source_observation_json,
+    ),
+    @remote.remote_dispatch_response_source_observation(status).map(
+      @remote.remote_source_observation_json,
+    ),
+  )
   let (delivery, current) = read_coordinator_consumer_in_original_read(
     write.read_access(),
     cold,

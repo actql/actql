@@ -293,11 +293,13 @@ pub fn CoordinatorJournal::commit_transition(
   evidence~ : @remote.RemoteExecutionEvidence? = None,
   subject~ : @remote.RemoteManagedOutputSubject? = None,
   measurement~ : @remote.RemoteManagedOutputMeasurement? = None,
+  source_observation~ : @remote.RemoteSourceObservation? = None,
 ) -> Result[Unit, NativeRemoteJournalIssue] {
   ignore(transition)
   ignore(evidence)
   ignore(subject)
   ignore(measurement)
+  ignore(source_observation)
   Err(UnsupportedTarget)
 }
 

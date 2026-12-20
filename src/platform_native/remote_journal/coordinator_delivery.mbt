@@ -217,6 +217,15 @@ pub fn read_coordinator_dispatch_observation_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(Protocol(issue))
   }
+  restore_coordinator_dispatch_observation(coordinator, key, durable)
+}
+
+///|
+fn restore_coordinator_dispatch_observation(
+  coordinator : @remote.CoordinatorDispatchJournal,
+  key : String,
+  durable : @remote.DurableCoordinatorDispatchRecord,
+) -> Result[RecoveredCoordinatorDispatch, NativeRemoteJournalIssue] {
   @remote.restore_durable_coordinator_dispatch_record(coordinator, durable)
   .map_err(issue => Protocol(issue))
   .map(record => {
@@ -225,6 +234,9 @@ pub fn read_coordinator_dispatch_observation_in_original_read(
     evidence: @remote.durable_coordinator_dispatch_record_evidence(durable),
     subject: @remote.durable_coordinator_dispatch_record_subject(durable),
     measurement: @remote.durable_coordinator_dispatch_record_measurement(
+      durable,
+    ),
+    source_observation: @remote.durable_coordinator_dispatch_record_source_observation(
       durable,
     ),
   })

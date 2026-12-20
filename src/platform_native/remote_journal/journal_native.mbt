@@ -1591,20 +1591,7 @@ fn CoordinatorJournal::restore_entry(
     @remote.durable_coordinator_dispatch_record_revision(durable).to_int64() {
     return Err(StateCollision)
   }
-  let record = match
-    @remote.restore_durable_coordinator_dispatch_record(self.control, durable) {
-    Ok(value) => value
-    Err(issue) => return Err(Protocol(issue))
-  }
-  Ok({
-    key,
-    record,
-    evidence: @remote.durable_coordinator_dispatch_record_evidence(durable),
-    subject: @remote.durable_coordinator_dispatch_record_subject(durable),
-    measurement: @remote.durable_coordinator_dispatch_record_measurement(
-      durable,
-    ),
-  })
+  restore_coordinator_dispatch_observation(self.control, key, durable)
 }
 
 ///|
@@ -1824,6 +1811,7 @@ pub fn CoordinatorJournal::commit_transition(
   evidence~ : @remote.RemoteExecutionEvidence? = None,
   subject~ : @remote.RemoteManagedOutputSubject? = None,
   measurement~ : @remote.RemoteManagedOutputMeasurement? = None,
+  source_observation~ : @remote.RemoteSourceObservation? = None,
 ) -> Result[Unit, NativeRemoteJournalIssue] {
   if self.closed {
     return Err(Closed)
@@ -1861,6 +1849,7 @@ pub fn CoordinatorJournal::commit_transition(
       evidence~,
       subject~,
       measurement~,
+      source_observation~,
     ) {
     Ok(value) => @utf8.encode(value)
     Err(issue) => return Err(Protocol(issue))
