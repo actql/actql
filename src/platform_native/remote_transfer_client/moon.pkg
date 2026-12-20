@@ -16,8 +16,15 @@ import {
   "moonbitlang/core/env",
 } for "wbtest"
 
+#cfg(target="js")
+import {
+  "actql/actql/platform_node/local_filesystem" @node,
+  "moonbitlang/core/async",
+} for "wbtest"
+
 options(
   targets: {
+    "direct_sender_js_wbtest.mbt": [ "js" ],
     "destination_receipt_recovery_native_wbtest.mbt": [ "native" ],
     "reconciliation_native_wbtest.mbt": [ "native" ],
     "retry_wait_native.mbt": [ "native" ],

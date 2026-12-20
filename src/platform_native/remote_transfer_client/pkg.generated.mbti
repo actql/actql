@@ -59,6 +59,8 @@ pub fn prepare_transfer_chunk_source(String, String, (Int32) -> Result[Bytes, St
 
 pub fn read_direct_destination_receipt(@http_client.Client, String, @remote_transfer.RemoteTransferRequest) -> Result[@remote_transfer.RemoteTransferDestinationReceipt, NativeRemoteTransferClientIssue]
 
+pub async fn read_direct_destination_receipt_cooperative(async (NativeDirectTransferHttpRequest) -> Result[@http_client.NativeHttpResponse, @http_client.NativeHttpIssue] noraise, String, @remote_transfer.RemoteTransferRequest, () -> Bool) -> Result[@remote_transfer.RemoteTransferDestinationReceipt, NativeRemoteTransferClientIssue] noraise
+
 pub fn read_durable_store_object_chunk(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest, Int32, Int32) -> Result[Bytes, NativeRemoteTransferClientIssue]
 
 pub fn receive_durable_store_transfer(@remote_transfer_journal.Journal, @http_client.Client, @filesystem.Root, String, @remote_transfer.RemoteTransferRequest, String, Int64, Int64) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue]
@@ -69,6 +71,8 @@ pub fn reclaim_durable_store_destination_material(NativeRemoteDestinationMateria
 
 pub fn reconcile_durable_direct_transfer_from_source(@remote_transfer_journal.Journal, @http_client.Client, String, @remote_transfer.RemoteTransferRequest, NativeRemoteTransferChunkSource, () -> Bool) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteTransferSendFailure]
 
+pub async fn reconcile_durable_direct_transfer_from_source_cooperative(@remote_transfer_journal.Journal, String, @remote_transfer.RemoteTransferRequest, NativeRemoteTransferChunkSource, async (NativeDirectTransferHttpRequest) -> Result[@http_client.NativeHttpResponse, @http_client.NativeHttpIssue] noraise, () -> Bool) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteTransferSendFailure] noraise
+
 pub fn reconcile_settled_direct_destination_receipt(@remote_transfer_journal.Journal, @http_client.Client, String, @remote_transfer.RemoteTransferRecord) -> Result[(@remote_transfer.RemoteTransferRecord, @remote_transfer.RemoteTransferDestinationReceipt), NativeRemoteTransferClientIssue]
 
 pub fn recover_durable_direct_destination_cleanup(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest, String) -> Result[NativeRemoteDestinationMaterialUse, NativeRemoteTransferClientIssue]
@@ -76,6 +80,8 @@ pub fn recover_durable_direct_destination_cleanup(@remote_transfer_journal.Journ
 pub fn release_destination_material_use(NativeRemoteDestinationMaterialUse) -> Result[Bool, NativeRemoteTransferClientIssue]
 
 pub fn retry_transfer_send_failure_cleanup(NativeRemoteTransferSendFailure) -> Bool
+
+pub async fn retry_transfer_send_failure_cleanup_cooperative(NativeRemoteTransferSendFailure) -> Bool noraise
 
 pub fn seal_durable_store_object(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue]
 
@@ -86,6 +92,8 @@ pub fn send_direct_transfer_from_source(@http_client.Client, String, @remote_tra
 pub fn send_durable_direct_transfer(@remote_transfer_journal.Journal, @http_client.Client, String, @remote_transfer.RemoteTransferRequest, Array[Bytes]) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue]
 
 pub fn send_durable_direct_transfer_from_source(@remote_transfer_journal.Journal, @http_client.Client, String, @remote_transfer.RemoteTransferRequest, NativeRemoteTransferChunkSource) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteTransferSendFailure]
+
+pub async fn send_durable_direct_transfer_from_source_cooperative(@remote_transfer_journal.Journal, String, @remote_transfer.RemoteTransferRequest, NativeRemoteTransferChunkSource, async (NativeDirectTransferHttpRequest) -> Result[@http_client.NativeHttpResponse, @http_client.NativeHttpIssue] noraise, () -> Bool) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteTransferSendFailure] noraise
 
 pub fn send_durable_store_upload(@remote_transfer_journal.Journal, @http_client.Client, String, @remote_transfer.RemoteTransferRequest, Array[Bytes]) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue]
 
@@ -127,6 +135,13 @@ pub(all) enum NativeDirectDestinationReply {
   DirectDestinationReleased(Bytes)
 }
 
+pub struct NativeDirectTransferHttpRequest {
+  verb : @http_client.NativeHttpMethod
+  url : String
+  headers : FixedArray[@http_client.NativeHttpHeader]
+  body : Bytes
+}
+
 type NativeRemoteDestinationMaterialUse
 pub fn NativeRemoteDestinationMaterialUse::pin_reader(Self) -> Result[Unit, NativeRemoteTransferClientIssue]
 
@@ -147,5 +162,6 @@ pub(all) enum NativeRemoteTransferClientIssue {
 type NativeRemoteTransferSendFailure
 
 // Type aliases
+pub type NativeDirectTransferHttpExchange = async (NativeDirectTransferHttpRequest) -> Result[@http_client.NativeHttpResponse, @http_client.NativeHttpIssue] noraise
 
 // Traits
