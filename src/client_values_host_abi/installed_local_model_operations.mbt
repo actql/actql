@@ -97,6 +97,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
   let status = () => {
     owner
     .saved_status(reference, now())
+    .bind(saved => saved.map_err(issue => SavedState(issue)))
     .bind(installed_local_project_saved_status)
   }
   if self.original.submission is None &&

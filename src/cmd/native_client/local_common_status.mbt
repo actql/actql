@@ -261,21 +261,23 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
             ],
             LocalCommonStatusIssue,
           ] raise ClientStop {
-            let prior = local_host_result(
-              capture.restore_status_original_in_original_read(
-                selected.authority,
-                selected.original,
-                sample.to_double(),
+            let prior = @local_host.native_saved_run_status_observation(
+              local_host_result(
+                capture.restore_status_original_in_original_read(
+                  selected.authority,
+                  selected.original,
+                  sample.to_double(),
+                ),
               ),
             )
             match prior {
-              Ok(value) if !value.refresh_result_availability() =>
+              Ok(@local_host.RetainedStatus(value)) =>
                 @local_host.native_status_retained_observation(value)
-              Ok(value) if by_reference => {
+              Ok(@local_host.ReadPublishedStatus(value)) if by_reference => {
                 journal_only.val = true
                 @local_host.native_status_retained_observation(value)
               }
-              Err(@local_host.ModelProofRequired) if by_reference =>
+              Ok(@local_host.ReadModelTerminalStatus) if by_reference =>
                 @local_host.native_status_retained_observation(
                   self.read_model_terminal_observation_state(
                     host,
@@ -296,7 +298,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
               _ => {
                 let open = self.run_observation is Some(observation) &&
                   observation.store is Some(_)
-                if prior is Ok(value) && !open {
+                if prior is Ok(@local_host.ReadPublishedStatus(value)) && !open {
                   let managed = local_host_result(
                     capture.managed_root_path_in_original_read(),
                   ).unwrap_or_else(() => stop("LocalManagedRootRequired"))

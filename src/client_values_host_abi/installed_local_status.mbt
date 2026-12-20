@@ -41,14 +41,16 @@ fn InstalledPublicationStatusOwner::saved_status(
   reference : InstalledLocalRunRef,
   now : Double,
 ) -> Result[
-  @installed_host.NativeClientSavedRunState,
+  Result[
+    @installed_host.NativeClientSavedRunState,
+    @installed_host.NativeClientSavedRunStateIssue,
+  ],
   InstalledLocalRuntimeIssue,
 ] {
   self.with_saved_run(reference, (journal, authority, selected, _) => {
     journal
     .restore_status_original_in_original_read(authority, selected, now)
     .map_err(issue => Adoption(issue))
-    .bind(observed => observed.map_err(issue => SavedState(issue)))
   })
 }
 
@@ -205,10 +207,21 @@ async fn observe_installed_original_status(
   reference : InstalledLocalRunRef,
   now : () -> Double,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  match owner.saved_status(reference, now()) {
-    Ok(state) if state.refresh_result_availability() => ()
-    Err(SavedState(ModelProofRequired)) => ()
-    other => return other.bind(installed_local_project_saved_status)
+  let observation = owner
+    .saved_status(reference, now())
+    .bind(saved => {
+      @installed_host.native_saved_run_status_observation(saved).map_err(issue => {
+        SavedState(issue)
+      })
+    })
+  match observation {
+    Ok(
+      @installed_host.ReadPublishedStatus(_)
+      | @installed_host.ReadModelTerminalStatus,
+    ) => ()
+    Ok(@installed_host.RetainedStatus(state)) =>
+      return installed_local_project_saved_status(state)
+    Err(issue) => return Err(issue)
   }
   refresh_original_publication_status(
     original, connection, owner, reference, now,

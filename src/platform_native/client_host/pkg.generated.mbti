@@ -452,6 +452,8 @@ pub fn native_saved_effect_constructor_placement(Int64, Int64) -> Int64?
 
 pub fn native_saved_model_command_preparation(@run_publication_host.ClientModelResumePreparationOriginal, NativeLocalCheckpointSelection, @run_publication_host.ClientCompiledRun) -> Result[NativeClientSubmittedPreparation, NativeClientRunJournalIssue]
 
+pub fn native_saved_run_status_observation(Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue]) -> Result[NativeSavedRunStatusObservation, NativeClientSavedRunStateIssue]
+
 pub fn native_status_journal_issue(NativeClientRunJournalIssue) -> @run_publication_host.ClientStatusIssue[NativeClientStatusCause]
 
 pub fn native_status_journal_write_issue(NativeLocalAdoptionIssue) -> @run_publication_host.ClientStatusIssue[NativeClientStatusCause]
@@ -1323,7 +1325,6 @@ pub fn NativeClientSavedRunState::control_revision(Self) -> Int64
 pub fn NativeClientSavedRunState::has_published_manifest(Self) -> Bool
 pub fn NativeClientSavedRunState::is_original_checkpoint(Self) -> Bool
 pub fn NativeClientSavedRunState::is_unpublished_terminal(Self) -> Bool
-pub fn NativeClientSavedRunState::refresh_result_availability(Self) -> Bool
 pub fn NativeClientSavedRunState::wire(Self) -> String
 
 pub(all) enum NativeClientSavedRunStateIssue {
@@ -4411,6 +4412,12 @@ pub(all) struct NativeSavedResultReadObservation[Cause] {
 }
 
 type NativeSavedResultWriteAttempt
+
+pub(all) enum NativeSavedRunStatusObservation {
+  RetainedStatus(NativeClientSavedRunState)
+  ReadPublishedStatus(NativeClientSavedRunState)
+  ReadModelTerminalStatus
+}
 
 pub(all) enum NativeTerminalContentIssue {
   TerminalContentCurrent
