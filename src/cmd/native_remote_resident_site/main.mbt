@@ -1742,6 +1742,9 @@ fn run_control(
   } else {
     None
   }
+  // A placed input needs the same configured consumer to accept and start.
+  let placed_input_ready = placed_input_installed &&
+    effect_configuration is Some(_)
   let generation = required_int(matches, "site-generation")
   let custody_configuration = bundle_custody_configuration(
     matches, site_delegation, generation,
@@ -2083,13 +2086,15 @@ fn run_control(
       continue
     }
     // No holder starts while this process still has the slot for a Store
-    // it could not close yet.
-    if holder is None &&
-      unsettled.is_empty() &&
-      orphan_store is None &&
+    // it could not close yet. The pre-dispatch observation also needs this
+    // existing cleanup fence, while normal admission may still queue work.
+    let previous_work_returned = orphan_store is None &&
       !reclaim_due &&
       !orphan_reconciliation &&
-      recovery.val is None &&
+      recovery.val is None
+    if holder is None &&
+      unsettled.is_empty() &&
+      previous_work_returned &&
       pending_custody is None &&
       @env.now() >= next_start_ms {
       if !slot.is_open() {
@@ -2260,22 +2265,19 @@ fn run_control(
         continue
       }
       Ok(Some(@remote.SiteAdmission(query))) => {
-        let installed = resident_control_admission_scope(
-          environment, site_delegation,
-        )
-        let ready = placed_input_installed &&
-          effect_configuration is Some(_) &&
+        let ready = placed_input_ready &&
           queue.has_capacity() &&
-          !reclaim_due &&
-          !orphan_reconciliation &&
-          orphan_store is None &&
-          recovery.val is None &&
+          previous_work_returned &&
           !@slot.native_termination_requested() &&
-          @remote.remote_site_admission_query_matches(
+          @remote.remote_site_admission_query_current_scope(
             query,
-            installed,
             @env.now().reinterpret_as_int64(),
           )
+          is Some(scope) &&
+          @resident.check_resident_execution_scope(
+            site_delegation, scope, generation,
+          )
+          is Ok(_)
         let current = ready &&
           open_control_replay_journal(
             environment,
@@ -2354,7 +2356,7 @@ fn run_control(
             effect_configuration,
             dispatch,
             start_timestamp(matches),
-            placed_input_installed,
+            placed_input_ready,
           ) {
           Ok(Accepted(attempt, request)) =>
             report("accepted", [

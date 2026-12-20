@@ -1121,7 +1121,6 @@ fn NativeClientRelationFileWork::prepare_placed_dispatch_cleanup(
 ///|
 /// A single observation on the adopted gateway's existing mTLS channel.
 pub(all) struct NativePlacedFileSiteAdmission {
-  timeout_milliseconds : Int32
   observe : async (String, Int32, String, String, Int32, (String) -> Bool) -> Bool noraise
 }
 
@@ -1312,9 +1311,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
     input_transfer.credentials.receiver_limits is Some(input_limits) else {
     return Err(OriginalResourceScopePending)
   }
-  guard admission is Some(admission) && admission.timeout_milliseconds > 0 else {
-    return Ok(())
-  }
+  guard admission is Some(admission) else { return Ok(()) }
   let transfer_journal = match
     original.borrow_transfer_journal(input_limits, output_limits) {
     Ok(value) => value
@@ -1341,7 +1338,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       return None
     }
     let now = (physical.synchronous.now_unix_ms)()
-    let timeout = admission.timeout_milliseconds
+    let timeout = @host.CLIENT_WAIT_OBSERVATION_INTERVAL_MS
     guard now >= 0L &&
       now <= 9223372036854775807L - timeout.to_int64() &&
       @remote_site.prepare_remote_site_admission_query(

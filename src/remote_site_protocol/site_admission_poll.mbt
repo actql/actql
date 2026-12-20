@@ -12,6 +12,22 @@ pub(all) struct RemoteSiteAdmissionScope {
 }
 
 ///|
+/// The shared execution identity carried by a dispatch and an admission poll.
+pub fn dispatch_request_site_admission_scope(
+  request : DispatchRequest,
+) -> RemoteSiteAdmissionScope {
+  {
+    coordinator_authority: request.coordinator_authority,
+    site_key: request.site_key,
+    site_generation: request.site_generation,
+    runtime_bundle_cid: request.runtime_bundle_cid,
+    connector_registration: request.connector_registration,
+    connector_revision: request.connector_revision,
+    strategy_revision: request.strategy_revision,
+  }
+}
+
+///|
 struct RemoteSiteAdmissionQuery {
   scope : RemoteSiteAdmissionScope
   expires_unix_ms : Int64
@@ -132,12 +148,25 @@ fn remote_site_admission_live(
 }
 
 ///|
+pub fn remote_site_admission_query_current_scope(
+  query : RemoteSiteAdmissionQuery,
+  now_unix_ms : Int64,
+) -> RemoteSiteAdmissionScope? {
+  if remote_site_admission_live(query, now_unix_ms) {
+    Some(query.scope)
+  } else {
+    None
+  }
+}
+
+///|
 pub fn remote_site_admission_query_matches(
   query : RemoteSiteAdmissionQuery,
   installed : RemoteSiteAdmissionScope,
   now_unix_ms : Int64,
 ) -> Bool {
-  query.scope == installed && remote_site_admission_live(query, now_unix_ms)
+  remote_site_admission_query_current_scope(query, now_unix_ms) ==
+  Some(installed)
 }
 
 ///|

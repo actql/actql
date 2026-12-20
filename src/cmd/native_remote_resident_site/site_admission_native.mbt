@@ -1,20 +1,4 @@
 ///|
-fn resident_control_admission_scope(
-  environment : ControlEnvironment,
-  delegation : @resident.ResidentSiteDelegation,
-) -> @remote.RemoteSiteAdmissionScope {
-  {
-    coordinator_authority: delegation.coordinator_authority,
-    site_key: environment.site_key,
-    site_generation: environment.site_generation,
-    runtime_bundle_cid: environment.runtime_bundle_cid,
-    connector_registration: delegation.connector_registration,
-    connector_revision: delegation.connector_revision,
-    strategy_revision: delegation.strategy_revision,
-  }
-}
-
-///|
 fn report_resident_control_admission(
   client : @http.Client,
   observation_url : String,

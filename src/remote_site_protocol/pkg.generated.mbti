@@ -278,6 +278,8 @@ pub fn dispatch_request_json(DispatchRequest) -> Result[String, DispatchIssue]
 
 pub fn dispatch_request_obligations_cid(DispatchRequest) -> String
 
+pub fn dispatch_request_site_admission_scope(DispatchRequest) -> RemoteSiteAdmissionScope
+
 pub fn dispatch_request_task_scope(DispatchRequest) -> (String, String)
 
 pub fn dispatch_transition_attempt_identity(DispatchTransition) -> Result[String, DispatchIssue]
@@ -867,6 +869,8 @@ pub fn remote_runtime_step_transition(RemoteRuntimeStep) -> Result[DispatchTrans
 pub fn remote_runtime_success_action_code(RemoteRuntimeSuccessAction) -> Int32
 
 pub fn remote_site_admission_observation_json(RemoteSiteAdmissionQuery, Bool) -> Result[String, DispatchIssue]
+
+pub fn remote_site_admission_query_current_scope(RemoteSiteAdmissionQuery, Int64) -> RemoteSiteAdmissionScope?
 
 pub fn remote_site_admission_query_matches(RemoteSiteAdmissionQuery, RemoteSiteAdmissionScope, Int64) -> Bool
 

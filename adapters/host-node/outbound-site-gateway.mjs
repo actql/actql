@@ -1073,7 +1073,6 @@ export async function startHttpsOutboundSiteGateway({
   return Object.freeze({
     origin: `https://${host}:${listeningPort}`,
     port: listeningPort,
-    siteAdmissionTimeoutMilliseconds: idlePollMilliseconds,
     observeSiteAdmission({siteKey, siteGeneration, requestCid, envelope, admit,
       timeoutMilliseconds, signal} = {}) {
       const binding = bindings.get(bindingKey(siteKey, siteGeneration));

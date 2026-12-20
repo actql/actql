@@ -106,7 +106,6 @@ type WorkObservation<T extends object, Current> = {
 type OutboundSiteGateway<Current> = Readonly<{
   origin: string;
   port: number;
-  siteAdmissionTimeoutMilliseconds: number;
   observeSiteAdmission(options: {
     siteKey: string;
     siteGeneration: number;

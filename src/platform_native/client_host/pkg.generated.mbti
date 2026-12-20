@@ -4431,7 +4431,6 @@ pub(all) enum NativePlacedFileProgress {
 }
 
 pub(all) struct NativePlacedFileSiteAdmission {
-  timeout_milliseconds : Int32
   observe : async (String, Int32, String, String, Int32, (String) -> Bool) -> Bool noraise
 }
 
