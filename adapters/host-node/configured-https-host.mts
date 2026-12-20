@@ -1,7 +1,8 @@
 import {setTimeout as sleep} from 'node:timers/promises';
 import {bindRemoteHttpTransport, createClientHttpHandler} from './client-http.mjs';
 import {initializeInstalledSite, type InstalledSiteAbi} from './installed-site-initialization.mjs';
-import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
+import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening,
+  type InstalledRuntimeOpening} from './installed-host-cleanup.mjs';
 import {finishResultDeliverySink, writeResultDeliverySink} from '../host-common/result-delivery.mjs';
 
 import type {configuredHttpsSite, ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
@@ -18,19 +19,16 @@ type ConsumeBytes = (bytes: Uint8Array) => Promise<boolean>;
 type FinishBytes = () => Promise<boolean>;
 type OperationIssue = Readonly<{_0: string; _1: unknown}>;
 
-type OpenIssue = Readonly<{$tag: 0; _0: unknown}> |
-  Readonly<{$tag: 1; _0: unknown; _1: unknown; _2: unknown}>;
-
 export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
   clientOpenInstalledConfiguredHttps(root: string, artifact: string, state: string,
     configured: unknown, options: unknown, filesystem: unknown, crypto: unknown, journalOpen: unknown,
-    operatorHome: string): Reply<unknown, OpenIssue>;
+    operatorHome: string): InstalledRuntimeOpening<unknown>;
   clientOpenAdoptedConfiguredHttps(root: string, artifact: string, state: string,
     principal: string, connection: string, account: Uint8Array, options: unknown,
-    filesystem: unknown, crypto: unknown, journalOpen: unknown, operatorHome: string): Reply<unknown, OpenIssue>;
+    filesystem: unknown, crypto: unknown, journalOpen: unknown, operatorHome: string): InstalledRuntimeOpening<unknown>;
   clientInitializeInstalledConfiguredHttps(root: string, artifact: string, parent: string, name: string,
     configured: unknown, options: unknown, filesystem: unknown, crypto: unknown, journalOpen: unknown,
-    now: number): Reply<unknown, OpenIssue>;
+    now: number): InstalledRuntimeOpening<unknown>;
   clientInstalledConfiguredHttpsScope(original: unknown): Reply<string>;
   clientBeginConfiguredHttpsRequestBody(original: unknown, signal: AbortSignal, operation: string):
     Promise<Reply<Readonly<{_0: unknown; _1: boolean}>>>;
@@ -179,18 +177,8 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         filesystem, crypto, openConfiguredHttpsJournal, startup.operatorHome)
       : abi.clientInitializeInstalledConfiguredHttps(root, artifact, initialize.parent, initialize.name,
         configured, options, filesystem, crypto, openConfiguredHttpsJournal, now());
-  if (opened.$tag === 0) {
-    const issue = opened._0;
-    if (issue.$tag === 0) throw failure('LocalHostOpeningUnavailable', issue._0);
-    throw await retainInstalledHostInitializationFailure(failure('LocalHostOpeningUnavailable', issue._1),
-      {initialControl: {close: async () => reply(await abi.clientCloseInstalledLocalRuntime(issue._0),
-        'ClientCleanupPending')}});
-  }
-  const original = opened._0;
-  const close = async () => {
-    reply(await abi.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
-    return {pending: false as const};
-  };
+  const {original, close} = await retainInstalledRuntimeOpening(opened,
+    owner => abi.clientCloseInstalledLocalRuntime(owner), failure);
   const observedAccount = (principal: string) => () => currentAccount(principal);
   const accountBytes = (principal: string, code: string) => {
     const bytes = currentAccount(principal);

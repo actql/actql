@@ -3,10 +3,39 @@ import {once} from 'node:events';
 import {createServer} from 'node:http';
 import test from 'node:test';
 import {bindConfiguredHttpsHost} from './configured-https-host.mjs';
+import {retainInstalledRuntimeOpening} from './installed-host-cleanup.mjs';
 
 type HostInputs = Parameters<typeof bindConfiguredHttpsHost>[0];
 const runtime: HostInputs['runtime'] = await import(new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
+
+test('a partial Runtime opening returns the same owner until close acknowledges', async () => {
+  const original = {};
+  const refused = {reason: 'opening refused'};
+  const pending = {reason: 'return pending'};
+  const returned: object[] = [];
+  let confirmed = false;
+  const opening = retainInstalledRuntimeOpening({$tag: 0, _0: {
+    $tag: 1, _0: original, _1: refused, _2: pending,
+  }}, async owner => {
+    returned.push(owner);
+    return confirmed ? {$tag: 1, _0: undefined} : {$tag: 0, _0: pending};
+  }, (code, cause) => Object.assign(new Error(code, {cause}), {code}));
+  type InitializationFailure = Awaited<ReturnType<
+    typeof import('./installed-host-cleanup.mjs').retainInstalledHostInitializationFailure>>;
+  const failure = await opening.then(
+    () => assert.fail('An unreturned Runtime cannot complete opening'),
+    (error: unknown) => error as InitializationFailure);
+  assert.equal(failure.code, 'InstalledHostInitializationFailed');
+  assert.deepEqual(failure.primaryFailure, Object.assign(new Error('LocalHostOpeningUnavailable', {cause: refused}),
+    {code: 'LocalHostOpeningUnavailable'}));
+  assert.equal(failure.cleanupHandle.status().pending, true);
+  assert.deepEqual(returned, [original]);
+  confirmed = true;
+  assert.equal((await failure.cleanupHandle.retry()).pending, false);
+  assert.equal((await failure.cleanupHandle.retry()).pending, false);
+  assert.deepEqual(returned, [original, original]);
+});
 
 test('configured HTTPS drains the request and awaits one close before retrying the same Host', async t => {
   const original = {};

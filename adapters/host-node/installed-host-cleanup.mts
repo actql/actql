@@ -48,6 +48,31 @@ type ShutdownResult = Readonly<{
 }>;
 type CredentialSite = {close: SynchronousAction; cleanupPending: () => boolean};
 
+type RuntimeReply<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> |
+  Readonly<{$tag: 0; _0: Issue}>;
+type RuntimeOpenIssue<T> = Readonly<{$tag: 0; _0: unknown}> |
+  Readonly<{$tag: 1; _0: T; _1: unknown; _2: unknown}>;
+export type InstalledRuntimeOpening<T> = RuntimeReply<T, RuntimeOpenIssue<T>>;
+
+export async function retainInstalledRuntimeOpening<T>(
+  opened: InstalledRuntimeOpening<T>,
+  returnRuntime: (original: T) => Promise<RuntimeReply<unknown>>,
+  failure: (code: string, cause: unknown) => Error,
+) {
+  const close = (original: T) => async () => {
+    const returned = await returnRuntime(original);
+    if (returned.$tag === 0) throw failure('ClientCleanupPending', returned._0);
+    return {pending: false as const};
+  };
+  if (opened.$tag === 1) return {original: opened._0, close: close(opened._0)};
+  const issue = opened._0;
+  if (issue.$tag === 0) throw failure('LocalHostOpeningUnavailable', issue._0);
+  throw await retainInstalledHostInitializationFailure(
+    failure('LocalHostOpeningUnavailable', issue._1),
+    {initialControl: {close: close(issue._0)}},
+  );
+}
+
 // Failed initialization has no returned Host to own its resources. Keep the
 // same retry/status protocol as publication cleanup, without restarting work.
 export function originalInitialControlClose(original: InitialControl) {

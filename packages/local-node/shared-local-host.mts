@@ -6,7 +6,10 @@ import {resolve} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {ClientError} from '@actql/sdk';
 import {connectInProcess} from '@actql/sdk/host-port';
+import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening} from
+  './adapters/host-node/installed-host-cleanup.mjs';
 import type {WireResolveItem} from '@actql/client-wire';
+import type {InstalledRuntimeOpening} from '../../adapters/host-node/installed-host-cleanup.mjs';
 
 type RegisteredSdk = typeof import('../../adapters/host-node/verified-model-sdk.mjs');
 type RegisteredSdkInstallation = Awaited<ReturnType<RegisteredSdk['loadSharedRegisteredSdkInstallation']>>;
@@ -29,7 +32,7 @@ type MoonResult<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$ta
 type HostPort = import('../../adapters/host-node/installed-site-initialization.mjs').InstalledSiteAbi & {
   clientAdmitInstalledLocalOptions(options: unknown): MoonResult<unknown, Readonly<{_0: string; _1: string}>>;
   clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
-    profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown, now: number): MoonResult<unknown>;
+    profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown, now: number): InstalledRuntimeOpening<unknown>;
   clientInstalledLocalRegisteredSdkSelected(options: unknown): boolean;
   clientInstalledLocalRegisteredSdkRouteMatches(admission: unknown, selector: string, modelId: string,
     apiMode: string, endpoint: string): boolean;
@@ -131,10 +134,12 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
   const [{runtime, io, artifact}, {authorizedLocalResultFrames}] = await Promise.all([
     loadInstalledNodeRuntimeOriginals(), import(frames.href) as Promise<ResultFrames>,
   ]);
-  const original = requireHostReply(host.clientOpenInstalledLocalSdk(runtime,
+  const opened = host.clientOpenInstalledLocalSdk(runtime,
     artifact, directory, homedir(), selected._0, io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeLocalJournal,
-    Date.now()),
-    'LocalHostOpeningUnavailable');
+    Date.now());
+  const {original, close: closeHost} = await retainInstalledRuntimeOpening(opened,
+    owner => host.clientCloseInstalledLocalRuntime(owner),
+    (code, cause) => new ClientError(code, {cause}));
   let site: Site;
   try {
     const siteModule = new URL('./adapters/host-node/installed-site-initialization.mjs', import.meta.url);
@@ -168,15 +173,11 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         })) throw new ClientError('LocalHostOpeningUnavailable');
     }
   } catch (error) {
-    requireHostReply(await host.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
-    throw error;
+    const failure = await retainInstalledHostInitializationFailure(error, {initialControl: {close: closeHost}});
+    throw failure.cleanupPending ? failure : error;
   }
   const {mode, runtime: executionRuntime, durability, consentRefs} = options;
   const connectionOptions = {mode, owner: 'local' as const, runtime: executionRuntime, durability, consentRefs};
-  async function closeHost() {
-    requireHostReply(await host.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
-  }
-
   async function connect(...options: []) {
     if (options.length !== 0) throw new ClientError('InvalidConnectionOptions');
     const lease = requireHostReply(host.clientAcquireInstalledLocalSdk(original, ownedByClient), 'ClientConnectionDenied');
@@ -345,7 +346,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
       throw cause;
     }
   }
-  return Object.freeze({connect, close: closeHost});
+  return Object.freeze({connect, async close() {await closeHost();}});
 }
 
 export function openSharedLocalHost(options: Options) {

@@ -31,6 +31,7 @@ declare module '*/adapters/host-node/installed-rest-source.mjs' {
 
 declare module '*/adapters/host-node/installed-host-cleanup.mjs' {
   export const retainInstalledHostInitializationFailure: typeof import('../../adapters/host-node/installed-host-cleanup.mjs').retainInstalledHostInitializationFailure;
+  export const retainInstalledRuntimeOpening: typeof import('../../adapters/host-node/installed-host-cleanup.mjs').retainInstalledRuntimeOpening;
 }
 
 declare module '*/adapters/host-common/runtime-result.mjs' {
